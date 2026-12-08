@@ -1,0 +1,12 @@
+[Unit]
+Description=DeshMap: hourly top-up of new and changed tenders (read-only on the warehouse)
+
+[Service]
+Type=oneshot
+WorkingDirectory=@HOME@/services/deshmap/app
+EnvironmentFile=@HOME@/services/deshmap/deshmap.env
+Environment=PATH=@HOME@/services/deshmap/node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/bash @HOME@/services/deshmap/app/etl/refresh.sh tenders
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

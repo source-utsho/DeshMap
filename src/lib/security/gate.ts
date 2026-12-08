@@ -1,0 +1,59 @@
+// The preview gate (docs/SPEC.md "Routes"): while DESHMAP_PREVIEW_KEY is set the site is private.
+// Every path answers 404 unless the visitor carries the key cookie; opening any page with
+// ?key=<key> sets the cookie. The decision is a pure function so it can be tested without a server.
+
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+export const PREVIEW_COOKIE = 'dm_preview';
+export const PREVIEW_PARAM = 'key';
+export const PREVIEW_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
+/** Paths that answer even without the key: uptime checks must not need a secret. */
+const EXEMPT = new Set(['/api/health']);
+
+/** What the cookie holds: a digest of the key, so the key itself is never stored in a browser. */
+export function previewToken(key: string): string {
+  return createHash('sha256').update(`deshmap-preview-v1:${key}`).digest('hex');
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export type GateDecision =
+  /** Let the request through. */
+  | { action: 'allow' }
+  /** Answer 404, as if nothing were here. */
+  | { action: 'deny' }
+  /** The right key was presented: set the cookie and redirect to the same address without it. */
+  | { action: 'grant'; token: string; search: string };
+
+export interface GateInput {
+  /** DESHMAP_PREVIEW_KEY; empty or undefined means the site is public. */
+  key: string | undefined;
+  pathname: string;
+  /** The query string, with or without the leading "?". */
+  search: string;
+  /** Value of the preview cookie, if the visitor sent one. */
+  cookie: string | undefined;
+}
+
+export function decideGate({ key, pathname, search, cookie }: GateInput): GateDecision {
+  if (!key) return { action: 'allow' };
+  if (EXEMPT.has(pathname)) return { action: 'allow' };
+
+  const token = previewToken(key);
+  const params = new URLSearchParams(search);
+  const presented = params.get(PREVIEW_PARAM);
+  if (presented !== null) {
+    if (!safeEqual(presented, key)) return { action: 'deny' };
+    // The key must not stay in the address bar, the history or a shared link.
+    params.delete(PREVIEW_PARAM);
+    const rest = params.toString();
+    return { action: 'grant', token, search: rest ? `?${rest}` : '' };
+  }
+
+  return cookie && safeEqual(cookie, token) ? { action: 'allow' } : { action: 'deny' };
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=DeshMap (basemap tile server), localhost only, port 3221
+
+[Service]
+Type=simple
+ExecStart=@HOME@/services/deshmap/bin/pmtiles serve @HOME@/services/deshmap/data/basemap --interface=127.0.0.1 --port=3221 --cache-size=256 --quiet
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=DeshMap: nightly encrypted backup of what people created (app schema + uploads)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash @HOME@/services/deshmap/app/deploy/backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h

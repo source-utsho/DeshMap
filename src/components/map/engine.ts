@@ -1,0 +1,246 @@
+// The map itself. This module (and MapLibre with it) is loaded with a dynamic import after the page
+// has painted, so none of it counts against the first-load budget (docs/DESIGN.md "Performance").
+
+import { Map as MapLibreMap, setWorkerUrl, type LngLatBoundsLike, type PaddingOptions } from 'maplibre-gl';
+import type { Lang } from '@/lib/i18n';
+import {
+  BANGLADESH_BBOX,
+  CAMERA_BBOX,
+  CAMERA_MS,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  type BBox,
+  type LngLat,
+} from '@/lib/map/config';
+import type { MapController, MapEvents, MapFilters, MapPadding, PlaceTarget } from '@/lib/map/controller';
+import { addDataLayers, applyDataState, type DataLayerState } from '@/lib/map/data-layers';
+import { Emitter } from '@/lib/map/emitter';
+import { buildBasemapStyle, type MapFonts } from '@/lib/map/style';
+import type { Theme } from '@/lib/theme';
+
+// The bundler copies MapLibre's worker next to the app's other static files and gives its address,
+// so the worker is same-origin (CSP worker-src 'self') and always the version of the library in use.
+const WORKER_URL = new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href;
+
+export interface EngineOptions {
+  container: HTMLElement;
+  lang: Lang;
+  theme: Theme;
+  /** Tile URL template of the basemap. */
+  tiles: string;
+  fonts: MapFonts;
+  padding: MapPadding;
+  /** Accessible name of the map canvas. */
+  label: string;
+}
+
+const toBounds = ([w, s, e, n]: BBox): LngLatBoundsLike => [
+  [w, s],
+  [e, n],
+];
+
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+
+function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Camera moves are eased and short; with reduced motion they are jumps (docs/DESIGN.md "The map"). */
+function moveOptions() {
+  return { duration: reducedMotion() ? 0 : CAMERA_MS, easing: easeOutCubic, linear: true } as const;
+}
+
+/**
+ * Labels are drawn with the page's own fonts (see src/lib/map/style.ts). A font that has not
+ * finished loading would be drawn — and cached — in a fallback face, so wait for both first, but
+ * not for ever: a map with fallback letters is better than no map.
+ */
+async function fontsReady(fonts: MapFonts): Promise<void> {
+  if (!document.fonts?.load) return;
+  const wanted = [
+    document.fonts.load(`400 16px "${fonts.bn}"`, 'বাংলাদেশ'),
+    document.fonts.load(`600 16px "${fonts.bn}"`, 'বাংলাদেশ'),
+    document.fonts.load(`400 16px "${fonts.latin}"`, 'Bangladesh'),
+    document.fonts.load(`600 16px "${fonts.latin}"`, 'Bangladesh'),
+  ];
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, 6000));
+  await Promise.race([Promise.allSettled(wanted).then(() => undefined), timeout]);
+}
+
+class Controller implements MapController {
+  private readonly emitter = new Emitter<MapEvents>();
+  private readonly setups = new Set<(map: MapLibreMap) => void>();
+  private padding: MapPadding;
+  private selectedPlaceId: string | null = null;
+  private filters: MapFilters = {};
+  private destroyed = false;
+
+  constructor(
+    private readonly map: MapLibreMap,
+    private readonly options: EngineOptions,
+  ) {
+    this.padding = { ...options.padding };
+    map.on('moveend', () => {
+      const c = map.getCenter();
+      const b = map.getBounds();
+      this.emitter.emit('moveEnd', {
+        centre: [c.lng, c.lat],
+        zoom: map.getZoom(),
+        bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+      });
+    });
+    this.onStyle((m) => addDataLayers(m, this.dataState(), (event, payload) => this.emitter.emit(event, payload)));
+  }
+
+  private dataState(): DataLayerState {
+    return { theme: this.options.theme, selectedPlaceId: this.selectedPlaceId, filters: this.filters };
+  }
+
+  private runSetups(): void {
+    for (const setup of this.setups) setup(this.map);
+    applyDataState(this.map, this.dataState());
+  }
+
+  private restyle(): void {
+    if (this.destroyed) return;
+    const { theme, lang, tiles, fonts } = this.options;
+    this.map.setStyle(buildBasemapStyle({ theme, lang, tiles, fonts }), { diff: true });
+    // A restyle drops every source and layer that is not in the basemap style; put ours back.
+    this.map.once('styledata', () => {
+      if (!this.destroyed) this.runSetups();
+    });
+  }
+
+  flyToPlace(target: PlaceTarget): void {
+    if (target.bbox) {
+      this.map.fitBounds(toBounds(target.bbox), { ...moveOptions(), padding: 24, maxZoom: 14 });
+    } else if (target.centre) {
+      this.flyTo(target.centre, target.zoom ?? 11);
+    }
+  }
+
+  flyTo(centre: LngLat, zoom?: number): void {
+    this.map.easeTo({ ...moveOptions(), center: centre, zoom: zoom ?? Math.max(this.map.getZoom(), 11) });
+  }
+
+  resetView(): void {
+    this.map.fitBounds(toBounds(BANGLADESH_BBOX), { ...moveOptions(), padding: 12 });
+  }
+
+  setSelectedPlace(placeId: string | null): void {
+    this.selectedPlaceId = placeId;
+    applyDataState(this.map, this.dataState());
+  }
+
+  setFilters(filters: MapFilters): void {
+    this.filters = { ...filters };
+    applyDataState(this.map, this.dataState());
+  }
+
+  getSelectedPlace(): string | null {
+    return this.selectedPlaceId;
+  }
+
+  getFilters(): MapFilters {
+    return { ...this.filters };
+  }
+
+  setPadding(padding: Partial<MapPadding>): void {
+    const next = { ...this.padding, ...padding };
+    const same = (Object.keys(next) as (keyof MapPadding)[]).every((k) => next[k] === this.padding[k]);
+    if (same) return;
+    this.padding = next;
+    this.map.easeTo({ padding: next as PaddingOptions, duration: reducedMotion() ? 0 : 300, easing: easeOutCubic });
+  }
+
+  setTheme(theme: Theme): void {
+    if (theme === this.options.theme) return;
+    this.options.theme = theme;
+    this.restyle();
+  }
+
+  setLang(lang: Lang): void {
+    if (lang === this.options.lang) return;
+    this.options.lang = lang;
+    this.restyle();
+  }
+
+  on<K extends keyof MapEvents>(event: K, handler: (payload: MapEvents[K]) => void): () => void {
+    return this.emitter.on(event, handler);
+  }
+
+  onStyle(setup: (map: MapLibreMap) => void): () => void {
+    this.setups.add(setup);
+    if (this.map.isStyleLoaded()) setup(this.map);
+    return () => {
+      this.setups.delete(setup);
+    };
+  }
+
+  getMap(): MapLibreMap {
+    return this.map;
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.emitter.clear();
+    this.setups.clear();
+    this.map.remove();
+  }
+}
+
+/** Creates the map and resolves when its first style and tiles are on screen. */
+export async function createMapController(options: EngineOptions): Promise<MapController> {
+  setWorkerUrl(WORKER_URL);
+  await fontsReady(options.fonts);
+
+  const { container, theme, lang, tiles, fonts, padding, label } = options;
+  const map = new MapLibreMap({
+    container,
+    style: buildBasemapStyle({ theme, lang, tiles, fonts }),
+    bounds: toBounds(BANGLADESH_BBOX),
+    fitBoundsOptions: { padding: { top: padding.top + 12, right: padding.right + 12, bottom: padding.bottom + 12, left: padding.left + 12 } },
+    maxBounds: toBounds(CAMERA_BBOX),
+    minZoom: MIN_ZOOM,
+    maxZoom: MAX_ZOOM,
+    // Attribution is drawn by the page (MapAttribution), quietly and in the right place for the sheet.
+    attributionControl: false,
+    // A flat, north-up map: nobody should get lost by turning or tilting it by accident.
+    dragRotate: false,
+    pitchWithRotate: false,
+    touchPitch: false,
+    renderWorldCopies: false,
+    fadeDuration: reducedMotion() ? 0 : 200,
+    locale: { 'Map.Title': label },
+  });
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+  // The camera keeps the country centred in what the sheet leaves visible.
+  map.setPadding(padding as PaddingOptions);
+
+  const controller = new Controller(map, { ...options });
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    map.once('load', () => {
+      settled = true;
+      resolve();
+    });
+    map.on('error', (event) => {
+      // Before the first load an error means there is no map to show; afterwards it is a tile or
+      // two missing, which the map survives.
+      if (!settled) {
+        settled = true;
+        reject(event.error);
+      } else {
+        console.warn('[map]', event.error?.message ?? event);
+      }
+    });
+  }).catch((error) => {
+    controller.destroy();
+    throw error;
+  });
+
+  return controller;
+}

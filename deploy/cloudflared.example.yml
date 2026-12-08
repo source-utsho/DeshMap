@@ -1,0 +1,9 @@
+# Copy to ~/.cloudflared/deshmap.yml after `cloudflared tunnel create deshmap`.
+tunnel: TUNNEL_ID
+credentials-file: /path/to/TUNNEL_ID.json
+no-autoupdate: true
+protocol: http2
+ingress:
+  - hostname: deshmap.example.org
+    service: http://127.0.0.1:3220
+  - service: http_status:404

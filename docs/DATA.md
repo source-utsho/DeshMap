@@ -177,3 +177,105 @@ sum of contract value; number of open tenders; per-kind share placed at district
 road / point (DeshMap must be ≥ the warehouse at every level); every `work_place.place_id` exists in
 `pub.place`; every record belongs to exactly one work; no excluded column name appears anywhere in
 `src` or `pub`; a random sample of 200 records compared field by field with the warehouse.
+
+## Places as built
+
+Built by `etl/places/run.sh [schema]` (default `pub`; about 100 s; safe to run again). It exports the
+place sources, loads them into `src`, builds `place`, `place_alias` and `road` as `*__build` tables,
+runs `etl/places/check.sql` on them and only then swaps them in (one transaction). A failed check
+leaves the previous tables untouched. `PLACES_SKIP_EXPORT=1` reuses the last export.
+
+```
+set -a; . ~/services/deshmap/deshmap.env; set +a
+etl/places/run.sh            # export -> src -> build -> check -> swap into pub
+```
+
+The swap uses `DROP TABLE … CASCADE` on the old `place`, `place_alias`, `road`: a view or foreign
+key another table holds on them is dropped with them and must be re-created by its owner.
+
+### Where this differs from §3
+
+- **`place` has 5,554 rows, one per warehouse area, including one `tier = 'national'` row** (`BD`).
+- **Extra columns:** `pcode_v03` (COD-AB v03 code of the outline; `pcode` stays in the warehouse's
+  2020 scheme so it still joins population and `area.pcode`), `outline_source` (`cod_ab_v03` /
+  `geoboundaries_adm4`), `status` and `successor_id` (from the warehouse: 29 rows are not
+  `current` — dissolved pourashavas, Dhaka thanas reclassified into the city corporations, stale
+  duplicates; filter on `status = 'current'` for anything shown as a live unit).
+- **`geom_z9`** is the outline simplified to about 55 m, **`geom_z6`** to about 440 m. Shared borders
+  are simplified once, so neighbours still meet exactly and upazila ⊂ district ⊂ division holds at
+  all three resolutions (checked).
+- **`name_en`** is the COD-AB v03 name wherever the outline came from COD-AB (current official
+  spellings: Chattogram, Barishal, Bogura, Jashore, Shantiganj …); the warehouse spelling is kept as
+  an alias. 50 pourashava rows the warehouse calls "Paurashava Paurashava" are named after their
+  upazila, and pourashavas whose Bangla name was Latin text take the upazila's Bangla name when the
+  two share a name. Still Latin in `name_bn`: 37 pourashavas, 67 unions, 2 upazilas (no Bangla source).
+- **`place_alias`** has two extra columns, `source` and `tier` (see the header of
+  `etl/places/build_alias.sql`). `alias_norm` is not unique: one spelling can name a district, its
+  sadar upazila and its pourashava, so a lookup must choose by tier and context. Skip
+  `source = 'acronym'` (DNCC, DSCC) when reading free text.
+- **`road`** (new): `road_code` pk, `name`, `road_type`, `geom MultiLineString`, `length_m`,
+  `upazila_id`, `district_id` (the upazila holding most of the line), `upazila_ids[]`, `n_segments`,
+  `n_parts`, `n_names`, `scattered`. Only the 25,622 road codes with `road_in_map` in
+  `work_location`; all 383,280 segments stay in `src.lged_road_segments`. `scattered = true`
+  (1,780 roads) means the pieces under one code lie much further apart than the road is long —
+  the code was reused in the source; do not draw those as one line without looking.
+
+### Outlines
+
+| Tier | Source | Rows | With outline |
+|---|---|---|---|
+| national, division, district | COD-AB v03 ADM0–2 by P-code | 1 / 8 / 64 | all |
+| upazila | COD-AB v03 ADM3, full resolution | 515 (503 current) | 495 |
+| city corporation | COD-AB v03 ADM3 | 13 | 12 (not Bogura, declared 2026) |
+| pourashava | geoBoundaries ADM4 | 342 (330 current) | 297 (294 current) |
+| union | geoBoundaries ADM4 | 4,611 (4,606 current) | 4,378 (4,373 current, 94.9%) |
+
+Upazila and city-corporation outlines are the unsimplified COD-AB ADM3 polygons; the engine's
+`work_location_shapes.json` is used only as the key saying which polygon is which `area_id` (each of
+its 506 shapes sits on exactly one ADM3 polygon). The one polygon it leaves unkeyed (Naldanga, Natore)
+is taken by name within its district (`U-494`). The 8 current upazilas without outline were created
+after the outlines were drawn.
+
+Union and pourashava outlines: a geoBoundaries shape may go only to a union of the upazila whose
+outline contains the shape's interior point, and only when the names agree; a pair is accepted only
+when it is the single candidate on both sides. 4,675 of 5,160 shapes matched — 4,525 by exact
+normalised name, 150 by the looser rules listed in `src.places_union_match` (`method`,
+`confidence`; 49 are `medium`). Not matched and left without outline: 285 city wards and 39 old
+unions inside city corporations (not in the place list), 87 shapes whose union the warehouse files
+under a *different* upazila than the one the shape lies in (Osmaninagar's unions are still under
+Balaganj, Purbadhala's under Netrokona Sadar, those of Lalmai, Eidgaon, Karnaphuli, Dasar … under
+the upazila they were split from; giving them the outline would put a child outside its parent —
+`src.places_shape_unmatched` lists them), 72 with no union of that name, 2 outside every outline. Per division (current unions with outline): Barishal 95.2%, Chattogram 92.7%, Dhaka 94.5%,
+Khulna 98.3%, Mymensingh 95.7%, Rajshahi 96.1%, Rangpur 95.4%, Sylhet 92.9%.
+
+Union outlines come from a different, older survey than the upazila outlines, so at high zoom a
+union can spill a little over its upazila's line. They never overlap each other.
+
+`centre` is a point inside the outline; for an upazila without outline it is the COD-AB centre where
+the P-code joins (2 rows), otherwise null. It is for moving the map and for labels, never a pin.
+
+`population` (2022 census, HDX) is filled for national, the 8 divisions, 64 districts and 484
+upazilas. City corporations, pourashavas and unions have none. For an upazila split since 2020 the
+figure is for the old, larger extent.
+
+### `public.dm_norm(text)`
+
+The one normaliser for place names and for text matched against them (`etl/places/dm_norm.sql`,
+tests in `dm_norm_test.sql`, run on every build). Immutable; about 4 µs per short name. Lower case;
+Latin accents, zero-width joiners and punctuation removed; Bangla kept in Bangla with nukta forms,
+ya-phala, ঙ্/ং, ী/ি, ূ/ু, ণ/ন and chandrabindu unified and Bangla digits made ASCII; Latin folds
+z→j, q→k, v→b, y→i, ph→f, chh→ch, sh→s, ee→i, oo→u, doubled letters, word-final gonj/gunj→ganj.
+It does not fold a/o/u, does not drop words such as Sadar, and does not join words — renamings
+(Chittagong/Chattogram, Comilla/Cumilla, Jessore/Jashore, Bogra/Bogura), short forms and joined
+forms (Coxsbazar) are rows in `place_alias`. Always call it on both sides:
+`where alias_norm = dm_norm($1)`; prefix search uses the `text_pattern_ops` index, fuzzy search the
+trigram index. `dm_skel` / `dm_bn_skel` are loose consonant skeletons for comparing a romanisation
+with another or with the Bangla spelling inside one small candidate set — not for search.
+
+### Other things kept in `src`
+
+`src.area`, `src.area_alias` (its `source = 'hostname'` rows map council website names to areas —
+the join key for `portal_local_work`), `src.hdx_admin_unit`, `src.hdx_admin_population`,
+`src.hdx_boundary_shape` (ADM4 only), `src.cod_ab_shape`, `src.engine_shape`,
+`src.lged_road_segments`, `src.work_location_road`, `src.places_union_match`,
+`src.places_shape_unmatched`.

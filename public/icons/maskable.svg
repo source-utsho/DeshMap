@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Full-bleed background; the marked place stays inside the central 80% that every mask shape keeps. -->
+  <rect width="64" height="64" fill="#0a6b4f"/>
+  <g fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M27-4c-3 14 8 20 4 34"/>
+    <path d="M31 30C27 42 19 50 15 70M31 30c2 13 10 22 12 40"/>
+  </g>
+  <circle cx="44" cy="24" r="6.5" fill="#f2b24a"/>
+</svg>

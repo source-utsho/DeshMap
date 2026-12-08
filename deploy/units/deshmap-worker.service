@@ -1,0 +1,16 @@
+[Unit]
+Description=DeshMap (background worker: alerts, images, AI text)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@HOME@/services/deshmap/app
+EnvironmentFile=@HOME@/services/deshmap/deshmap.env
+Environment=NODE_ENV=production
+Environment=PATH=@HOME@/services/deshmap/node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@HOME@/services/deshmap/node/bin/pnpm worker
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

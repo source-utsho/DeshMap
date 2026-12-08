@@ -1,0 +1,12 @@
+[Unit]
+Description=DeshMap: nightly copy from the warehouse (read-only) and rebuild of the public tables
+
+[Service]
+Type=oneshot
+WorkingDirectory=@HOME@/services/deshmap/app
+EnvironmentFile=@HOME@/services/deshmap/deshmap.env
+Environment=PATH=@HOME@/services/deshmap/node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/bash @HOME@/services/deshmap/app/etl/refresh.sh full
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

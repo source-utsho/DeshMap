@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { decideGate, previewToken } from './gate';
+
+const key = 'correct horse battery staple';
+const token = previewToken(key);
+
+describe('decideGate', () => {
+  it('is open when no preview key is set', () => {
+    expect(decideGate({ key: undefined, pathname: '/', search: '', cookie: undefined })).toEqual({ action: 'allow' });
+    expect(decideGate({ key: '', pathname: '/w/T-1', search: '', cookie: undefined })).toEqual({ action: 'allow' });
+  });
+
+  it('answers 404 to everyone without the cookie — pages, assets and the API alike', () => {
+    for (const pathname of ['/', '/w/T-1', '/_next/static/chunks/a.js', '/api/v1/works', '/basemap/bd/5/23/13.mvt', '/manifest.webmanifest']) {
+      expect(decideGate({ key, pathname, search: '', cookie: undefined }), pathname).toEqual({ action: 'deny' });
+    }
+  });
+
+  it('lets the health check through and nothing that merely looks like it', () => {
+    expect(decideGate({ key, pathname: '/api/health', search: '', cookie: undefined })).toEqual({ action: 'allow' });
+    expect(decideGate({ key, pathname: '/api/health/', search: '', cookie: undefined })).toEqual({ action: 'deny' });
+    expect(decideGate({ key, pathname: '/api/healthz', search: '', cookie: undefined })).toEqual({ action: 'deny' });
+  });
+
+  it('lets a visitor with the cookie in', () => {
+    expect(decideGate({ key, pathname: '/place/U-166', search: '?stage=tender_open', cookie: token })).toEqual({ action: 'allow' });
+  });
+
+  it('rejects a wrong or stale cookie', () => {
+    expect(decideGate({ key, pathname: '/', search: '', cookie: 'nope' })).toEqual({ action: 'deny' });
+    expect(decideGate({ key, pathname: '/', search: '', cookie: previewToken('an older key') })).toEqual({ action: 'deny' });
+    // The cookie holds a digest; the key itself is not accepted as a cookie.
+    expect(decideGate({ key, pathname: '/', search: '', cookie: key })).toEqual({ action: 'deny' });
+  });
+
+  it('grants the cookie for the right key and takes the key out of the address', () => {
+    expect(decideGate({ key, pathname: '/', search: `?key=${encodeURIComponent(key)}`, cookie: undefined })).toEqual({
+      action: 'grant',
+      token,
+      search: '',
+    });
+    expect(decideGate({ key, pathname: '/w/T-1', search: `?lang=en&key=${encodeURIComponent(key)}`, cookie: undefined })).toEqual({
+      action: 'grant',
+      token,
+      search: '?lang=en',
+    });
+  });
+
+  it('answers 404 to a wrong key, even from a visitor who already has the cookie', () => {
+    expect(decideGate({ key, pathname: '/', search: '?key=guess', cookie: undefined })).toEqual({ action: 'deny' });
+    expect(decideGate({ key, pathname: '/', search: '?key=', cookie: undefined })).toEqual({ action: 'deny' });
+    expect(decideGate({ key, pathname: '/', search: '?key=guess', cookie: token })).toEqual({ action: 'deny' });
+  });
+
+  it('derives a token that does not contain the key', () => {
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(token).not.toContain(key);
+    expect(previewToken('a')).not.toBe(previewToken('b'));
+  });
+});

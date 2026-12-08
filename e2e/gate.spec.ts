@@ -1,0 +1,67 @@
+import { expect, PREVIEW_KEY, test } from './fixtures';
+
+// The preview gate (docs/SPEC.md "Routes"). These tests use a visitor without the key cookie.
+test.describe('preview gate', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1024, 'no browser layout involved: once is enough');
+
+  test('answers 404 to everything without the key, except the health check', async ({ playwright, baseURL }) => {
+    const stranger = await playwright.request.newContext({ baseURL });
+    for (const path of ['/', '/styleguide', '/manifest.webmanifest', '/icons/icon.svg', '/_next/static/chunks/main.js', '/basemap/bd-20261208/0/0/0.mvt', '/api/v1/works']) {
+      const response = await stranger.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(404);
+      expect(await response.text(), path).toBe('Not found');
+      expect(response.headers()['x-robots-tag'], path).toContain('noindex');
+    }
+
+    const health = await stranger.get('/api/health');
+    expect(health.status()).toBe(200);
+    expect(await health.json()).toEqual({ ok: true });
+    await stranger.dispose();
+  });
+
+  test('a wrong key gets 404; the right key sets an httpOnly cookie and redirects without the key', async ({ playwright, baseURL }) => {
+    const visitor = await playwright.request.newContext({ baseURL });
+
+    const wrong = await visitor.get('/?key=not-the-key', { maxRedirects: 0 });
+    expect(wrong.status()).toBe(404);
+    expect(wrong.headers()['set-cookie']).toBeUndefined();
+
+    const granted = await visitor.get(`/styleguide?lang=en&key=${encodeURIComponent(PREVIEW_KEY)}`, { maxRedirects: 0 });
+    expect(granted.status()).toBe(303);
+    expect(new URL(granted.headers().location, baseURL).pathname + new URL(granted.headers().location, baseURL).search).toBe('/styleguide?lang=en');
+    const cookie = granted.headers()['set-cookie'];
+    expect(cookie).toMatch(/^dm_preview=[0-9a-f]{64};/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    // The cookie is a digest: the key itself is never stored in the browser.
+    expect(cookie).not.toContain(PREVIEW_KEY);
+
+    const home = await visitor.get('/');
+    expect(home.status()).toBe(200);
+    expect(await home.text()).toContain('আপনার এলাকার কাজ দেখুন');
+    await visitor.dispose();
+  });
+
+  test('pages carry the security headers', async ({ page }) => {
+    const response = await page.goto('/');
+    const headers = response!.headers();
+    const csp = headers['content-security-policy'];
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+    expect(csp).toContain("worker-src 'self' blob:");
+    expect(csp).toContain("img-src 'self' data: blob:");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toMatch(/https?:/);
+    expect(headers['x-robots-tag']).toContain('noindex');
+    expect(headers['permissions-policy']).toContain('geolocation=(self)');
+    expect(headers['permissions-policy']).toContain('camera=(self)');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(headers['x-powered-by']).toBeUndefined();
+
+    // A different nonce for every response.
+    const again = await page.request.get('/');
+    expect(again.headers()['content-security-policy']).not.toBe(csp);
+  });
+});

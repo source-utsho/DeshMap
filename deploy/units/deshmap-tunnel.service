@@ -1,0 +1,12 @@
+[Unit]
+Description=Cloudflare Tunnel: DeshMap public hostname -> web app (127.0.0.1:3220)
+After=network-online.target deshmap-web.service
+
+[Service]
+Type=simple
+ExecStart=@HOME@/.local/bin/cloudflared tunnel --config @HOME@/.cloudflared/deshmap.yml run
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,80 @@
+// The request gate. Runs before every request (Next.js "Proxy", the former middleware):
+//   1. the preview key — while DESHMAP_PREVIEW_KEY is set, 404 for everyone without the key cookie;
+//   2. ?lang= — remembers the language and renders this very response in it;
+//   3. the Content-Security-Policy with its per-request nonce, for pages.
+
+import { NextResponse, type NextRequest } from 'next/server';
+import { LANG_COOKIE, LANG_HEADER, parseLang } from '@/lib/i18n/lang';
+import { buildCsp } from '@/lib/security/csp';
+import { decideGate, PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE } from '@/lib/security/gate';
+
+const YEAR = 60 * 60 * 24 * 365;
+
+/** Requests for files and data need neither a nonce nor a language. */
+function isDocumentRequest(pathname: string): boolean {
+  if (pathname.startsWith('/_next/') || pathname.startsWith('/api/') || pathname.startsWith('/basemap/')) return false;
+  return !/\.[a-z0-9]{2,5}$/i.test(pathname);
+}
+
+function isHttps(request: NextRequest): boolean {
+  return request.nextUrl.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https';
+}
+
+export function proxy(request: NextRequest): NextResponse {
+  const { pathname, search } = request.nextUrl;
+  const previewKey = process.env.DESHMAP_PREVIEW_KEY;
+
+  const gate = decideGate({ key: previewKey, pathname, search, cookie: request.cookies.get(PREVIEW_COOKIE)?.value });
+  if (gate.action === 'deny') {
+    // Indistinguishable from a site that does not exist.
+    return new NextResponse('Not found', {
+      status: 404,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' },
+    });
+  }
+  if (gate.action === 'grant') {
+    const target = request.nextUrl.clone();
+    target.search = gate.search;
+    const response = NextResponse.redirect(target, 303);
+    response.cookies.set(PREVIEW_COOKIE, gate.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttps(request),
+      path: '/',
+      maxAge: PREVIEW_COOKIE_MAX_AGE,
+    });
+    response.headers.set('cache-control', 'no-store');
+    response.headers.set('x-robots-tag', 'noindex, nofollow');
+    return response;
+  }
+
+  let response: NextResponse;
+  if (isDocumentRequest(pathname)) {
+    const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+    const csp = buildCsp({ nonce, dev: process.env.NODE_ENV === 'development' });
+    const headers = new Headers(request.headers);
+    // Next.js reads the nonce out of this request header and puts it on its own scripts.
+    headers.set('content-security-policy', csp);
+    headers.delete(LANG_HEADER);
+
+    const lang = parseLang(request.nextUrl.searchParams.get('lang'));
+    if (lang) headers.set(LANG_HEADER, lang);
+
+    response = NextResponse.next({ request: { headers } });
+    response.headers.set('content-security-policy', csp);
+    if (lang) {
+      response.cookies.set(LANG_COOKIE, lang, { sameSite: 'lax', secure: isHttps(request), path: '/', maxAge: YEAR });
+    }
+  } else {
+    response = NextResponse.next();
+  }
+
+  // A private preview must not end up in a search index.
+  if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+  return response;
+}
+
+export const config = {
+  // Everything: the gate has to cover static files and tiles as well as pages.
+  matcher: '/:path*',
+};

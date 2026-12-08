@@ -1,0 +1,9 @@
+[Unit]
+Description=DeshMap: nightly refresh at 07:10 server time (after the engine build and Bid Check's refresh)
+
+[Timer]
+OnCalendar=*-*-* 07:10:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target

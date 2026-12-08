@@ -1,0 +1,27 @@
+# The source objects copied into schema src, in export order (one at a time, small ones first
+# among each group so a failure shows early). Tab-separated:
+#   name                 src table and export file name (etl/export/<name>.sql, etl/load/<name>.sql)
+#   warehouse object     where it comes from (documentation only; the SQL file is what runs)
+#   high-water           SQL expression over the loaded src table, stored in src.load_log
+#                        ("-" when the object has no time column)
+egp_tender_detail	public.egp_tender_detail	max(captured_at)
+egp_tender_status	public.egp_tender_export (view)	max(last_observed_at)
+egp_tender_lot	public.egp_tender_lot	max(captured_at)
+egp_tender_notice_extra	public.egp_tender_notice_extra	max(extracted_at)
+egp_debarments	public.egp_debarments	max(last_seen)
+firm_debarment	public.firm_debarment	-
+core_firm	core.firm	max(built_at)
+core_firm_name	core.firm_name	-
+national_portal_office	public.national_portal_office	max(loaded_at)
+portal_local_work	public.portal_local_work	max(loaded_at)
+gov_projects	public.gov_projects	max(updated_at)
+egp_cms_contract	public.egp_cms_contract	max(loaded_at)
+egp_experience	public.egp_experience	max(corpus_captured_at)
+work_location	public.work_location	max(read_at)
+firm_contract	public.firm_contract	max(observed_at)
+egp_contracts	public.egp_contracts	max(scraped_at at time zone 'Asia/Dhaka')
+egp_award_detail	public.egp_award_detail	max(captured_at)
+egp_award_page_extra	public.egp_award_page_extra	max(read_at)
+egp_app_plan_line	public.egp_app_plan_line (view over egp_app_package)	max(loaded_at)
+egp_app_package_official	public.egp_app_package	-
+egp_app_package_lot	public.egp_app_package_lot	max(loaded_at)

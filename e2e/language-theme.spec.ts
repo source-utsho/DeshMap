@@ -1,0 +1,82 @@
+import { expect, mapReady, test } from './fixtures';
+
+test.describe('language', () => {
+  test('Bangla by default; the switch changes the words, the digits and the map labels', async ({ page }) => {
+    await page.goto('/styleguide');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'bn-BD');
+    const money = page.locator('#money');
+    await expect(money).toContainText('৳ ২.৩ কোটি');
+    await expect(page.locator('#dates')).toContainText('১২ জানুয়ারি ২০২৭ · আর ৩৪ দিন');
+    await expect(page.locator('#numbers')).toContainText('৪২টি কাজ');
+    await expect(page.locator('#numbers')).toContainText('২০২৬-২৭');
+
+    await page.getByTestId('lang-en').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-BD');
+    await expect(money).toContainText('Tk 2.3 crore');
+    await expect(page.locator('#dates')).toContainText('12 January 2027 · in 34 days');
+    await expect(page.locator('#numbers')).toContainText('42 works');
+    await expect(page.locator('#numbers')).toContainText('2026-27');
+    await expect(page.locator('#precision')).toContainText('Somewhere in this upazila');
+    await expect(money).not.toContainText('৳');
+
+    // The choice is remembered (the `lang` cookie): the map route is now English too.
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the work in your area');
+    await expect(page.getByTestId('search-pill')).toContainText('Search a place or a work');
+    await mapReady(page);
+    const field = await page.evaluate(() => window.__deshmap!.getMap().getLayoutProperty('places_locality', 'text-field'));
+    expect(field).toEqual(['coalesce', ['get', 'name:en'], ['get', 'name'], '']);
+
+    // And back, from the button in the sheet's header.
+    await page.getByTestId('lang-switch').click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('আপনার এলাকার কাজ দেখুন');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'bn-BD');
+  });
+
+  test('?lang=en works on the first request, with no cookie yet, and keeps other parameters', async ({ page }) => {
+    await page.goto('/styleguide?lang=en&x=1');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Design reference');
+    await page.getByTestId('lang-bn').click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('নকশার নমুনা');
+    expect(new URL(page.url()).searchParams.get('x')).toBe('1');
+  });
+});
+
+test.describe('theme', () => {
+  const background = (page: import('@playwright/test').Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+  test('follows the device, on the page and on the map', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    expect(await background(page)).toBe('rgb(251, 250, 247)');
+    await mapReady(page);
+    const land = () => page.evaluate(() => window.__deshmap!.getMap().getPaintProperty('earth', 'fill-color'));
+    expect(await land()).toBe('#f6f3ea');
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await background(page)).toBe('rgb(14, 21, 18)');
+    await expect.poll(land).toBe('#121a16');
+    // The map is still a map after the restyle.
+    await expect.poll(() => page.evaluate(() => window.__deshmap!.getMap().getLayer('places_locality') !== undefined)).toBe(true);
+  });
+
+  test('can be pinned against the device, and the choice survives a reload', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/styleguide');
+    expect(await background(page)).toBe('rgb(14, 21, 18)');
+    await expect(page.getByTestId('theme-auto')).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByTestId('theme-light').click();
+    expect(await background(page)).toBe('rgb(251, 250, 247)');
+    await expect(page.getByTestId('theme-light')).toHaveAttribute('aria-checked', 'true');
+
+    await page.reload();
+    // Rendered by the server from the cookie: right on the first paint.
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    expect(await background(page)).toBe('rgb(251, 250, 247)');
+
+    await page.getByTestId('theme-auto').click();
+    expect(await background(page)).toBe('rgb(14, 21, 18)');
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  });
+});

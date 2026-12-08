@@ -1,0 +1,9 @@
+[Unit]
+Description=DeshMap: backup at 05:50 server time
+
+[Timer]
+OnCalendar=*-*-* 05:50:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target
