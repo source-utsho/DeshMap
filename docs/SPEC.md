@@ -1,0 +1,156 @@
+# DeshMap — what it does
+
+One sentence: **open it, and see what the government is planning, tendering, building and has finished
+where you live — what, where, who, how much, by when — in plain Bangla.**
+
+People it is for: (1) anyone curious about the road, school or tube-well near them, on a mid-range
+Android phone with patchy mobile data; (2) local journalists and civil-society groups; (3) contractors
+looking for work nearby. Bangla first. No sign-in needed to read anything.
+
+## The model in one paragraph
+
+A **work** is one piece of government work: a planned package, the tender for it, and the contract
+signed, shown as one story with a **stage** (planned → tender open → tender closed → under way →
+completed; cancelled) and, where true, an **overdue** mark. A work belongs to **places** at an honest
+**precision** (P1 exact … P6 not placed, `docs/DATA.md` §5). Places form a tree: division → district →
+upazila / city corporation → union / pourashava.
+
+## Routes
+
+| Route | What |
+|---|---|
+| `/` | The map. Full-screen map + sheet with the feed for the current place. "Near me" button. |
+| `/place/[placeId]` | Place page (also the sheet content when a place is selected on the map). |
+| `/w/[recordId]` | Work page: the whole story. Any member record id resolves to the same work. |
+| `/firm/[firmId]` | Firm page. |
+| `/office/[officeId]` | Office page. |
+| `/search?q=` | Search results; also the instant search overlay on the map. |
+| `/following` | Followed places, works and firms, with what is new since the last visit. |
+| `/me` | Sign in / passkey, my reports and photos, language, alerts. |
+| `/contribute/[recordId]` | Add a pin, a photo or a report to a work. |
+| `/admin` | Moderation queue and audit log (admin key). |
+| `/data` | Open data: API guide, bulk downloads, licence, how the data is made, known limits. |
+| `/about`, `/corrections` | What DeshMap is; how to ask for a correction or reply to an indicator. |
+| `/api/v1/*` | Public JSON API (see Open data). |
+| `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data. |
+| `/api/card/[kind]/[id]` | Share-card image (1200×630 PNG). |
+
+Language is a cookie (`lang`, default `bn`); `?lang=en` sets it. The request gate (`src/proxy.ts`)
+enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cookie every path answers
+404, `/?key=…` sets the cookie.
+
+## Features and what "done" means
+
+### 1. Map and near-me
+- Basemap with Bangla labels. Data layers from `/api/tiles`: place fills (choropleth by number of
+  current works, switchable to taka and taka per person), P1 pins and P2 road lines coloured by stage.
+- Zoom decides the place tier shown: country → divisions/districts → upazilas → unions.
+- Tapping a place selects it: outline highlighted, sheet shows that place's feed. Tapping a pin or line
+  opens the work preview in the sheet.
+- **Near me:** asks for location once, finds the visitor's union/upazila **in the browser** (point in
+  polygon on the place tiles or a small place-lookup file — the coordinates are not sent to the server),
+  selects it and flies there. If permission is refused: a place picker (district → upazila) and search.
+  The last place is remembered on the device.
+- Filters: stage, work type, fiscal year (slider), value range. Filters are in the URL.
+- Done when: on a 360×740 phone, from cold load to "works in my upazila" takes two taps; the feed and
+  the map always agree; with location refused everything is still reachable.
+
+### 2. Feed
+- For a place: sections in this order — *Tender open now* (closing soonest first), *Under way*,
+  *Overdue*, *Planned this year*, *Finished recently*. Each card: plain headline, place + precision
+  badge, value (lakh/crore), stage chip, key date, firm or office.
+- Works placed only at a coarser level are shown under "Also somewhere in this district" — never mixed
+  in as if they were local.
+- Infinite scroll; server-rendered first page.
+
+### 3. Work page
+- Headline (Bangla plain headline; original English title under it), stage, value, place with
+  precision badge and mini-map (pin / line / shaded place).
+- **Story timeline:** planned (estimate, planned dates) → tender (published, closing, method, number of
+  bids) → award (firm, contract value, difference from estimate) → contract (signed, planned start and
+  completion) → status (ongoing / completed, date). Missing steps are shown as "not published".
+- Everything published: ministry, organisation, office, official contact as published, funding source,
+  development partner, project, lots, security amount, eligibility text, document fee.
+- "What this means" — the plain explanation (AI text when available, labelled as machine-written).
+- Indicators that apply, each with the numbers behind it and a link to `/corrections`.
+- Citizens' pins, photos (before / during / after) and approved reports.
+- Source link to the official page, "last synced" time, share button, follow button, read-aloud button.
+
+### 4. Place page
+- Totals for the current fiscal year and all time; **taka per person** against the parent place's and
+  the national median (bar comparison); works by type; by stage; year-by-year chart; top firms and
+  offices; children places ranked; the feed.
+- Shown honestly: how many works could not be placed below this level.
+
+### 5. Firm and office pages
+- Firm: all contracts (total, count, by year), where it works (map of places), offices it works for,
+  completed / ongoing / overdue counts, debarment status with source, the list of works.
+- Office: works it buys, total, firms it uses most, places it works in.
+
+### 6. Search
+- One box: places (Bangla, English, old and new spellings), works (title words, tender id, package no),
+  firms, offices. Results grouped by kind; places first. Instant results under 150 ms for prefixes.
+- Typing a tender ID goes straight to the work.
+
+### 7. Indicators (neutral, data-derived)
+- `single_bidder` — one bid received. `overdue` — planned completion passed, status not completed.
+  `far_from_estimate` — contract value more than 20% from the plan estimate. `dominant_firm` — one firm
+  holds more than half of an office's contract value in a fiscal year (minimum 5 contracts).
+- Each shows the rule, the numbers, and "This is a fact from published data, not a finding of
+  wrongdoing." Thresholds live in one file with tests.
+
+### 8. Citizens' contributions
+- **Pin the site:** drag a pin on the map for a work → pending → on approval the work gains a P1 place
+  (`source = 'citizen'`).
+- **Photos:** up to 4 per submission, taken now or from the gallery; tagged before / during / after;
+  stored re-encoded (WebP, max 1600 px) with metadata stripped after capture time and GPS are read.
+- **Report:** a category (work not started, stopped, poor quality, finished well, wrong information,
+  other) and up to 500 characters.
+- Sign-in: **passkey** (WebAuthn), display name only — no phone, no e-mail, no password. Contributing
+  without an account is allowed from a device-bound anonymous identity, rate-limited.
+- Everything is **pending until a moderator approves or rejects** it (with a reason); authors see their
+  own pending items. Rate limits per identity and per IP; file type and size checked on the server;
+  images re-encoded before they are ever served.
+- `/admin`: queue (oldest first), approve / reject / remove, audit log of every action, ability to
+  block an identity. Admin sign-in with `DESHMAP_ADMIN_KEY`.
+
+### 9. Follow and alerts
+- Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in
+  users. `/following` shows what is new.
+- Web Push for followed items: new tender in a followed place, a followed work changes stage, a
+  followed firm wins a contract. Sent by the worker after each refresh; at most one digest notification
+  per followed item per day.
+
+### 10. Sharing
+- Every work, place and firm has a share card (Bangla by default): headline, place, value, stage,
+  DeshMap mark. Open Graph tags on the page. Share sheet (native share → WhatsApp / Facebook / copy link).
+
+### 11. App behaviour
+- Installable (manifest, icons, service worker). Offline: the shell, the last viewed place's feed and
+  the works opened recently are readable; the map shows cached tiles; a clear "offline — showing saved"
+  notice.
+- Bangla / English switch, Bangla digits, lakh / crore, dark mode (follows the device, switchable).
+- Read aloud (browser speech synthesis, `bn-BD` voice when the device has one; hidden otherwise).
+- Accessible: keyboard reachable, visible focus, labels on every control, contrast AA, reduced motion
+  respected, the feed is a complete alternative to the map.
+
+### 12. Open data
+- `/api/v1/works`, `/works/{recordId}`, `/places`, `/places/{id}`, `/places/{id}/works`, `/firms/{id}`,
+  `/offices/{id}`, `/search` — JSON, paginated, CORS open, rate-limited, documented on `/data`.
+- `/api/v1/ocds/releases` and per-work release packages in **OCDS 1.1** (planning, tender, award,
+  contract, with locations as gazetteer entries or points per the location extension); nightly bulk
+  file. Validated against the OCDS schema in tests.
+- Attribution and licences of the sources, and a plain page on how locations are derived and how
+  precise they are.
+
+### 13. AI text (worker)
+- Table `app.ai_text` (`record_id`, `source_hash`, `title_bn`, `summary_bn`, `summary_en`, `model`,
+  `created_at`, `origin` (`session`/`api`)). The work page shows it when present.
+- API path: only with `ANTHROPIC_API_KEY` set; queue of records to explain (new open tenders first,
+  then first-opened works); every call logged to `app.ai_spend` with tokens and cost; the worker stops
+  at `DESHMAP_AI_CAP_USD`. Output validated: valid structure, Bangla script, every number in the text
+  present in the source record.
+
+## Not in this build
+Play Store wrapper, phone-OTP sign-in, satellite before/after, natural-language questions, comments
+between users.

@@ -1,0 +1,82 @@
+# DeshMap — working rules
+
+DeshMap shows people in Bangladesh the government work planned, tendered, under way and finished near
+them, with the full details of each. Read `docs/SPEC.md` (what it does), `docs/DATA.md` (where the data
+comes from and the tables you build on) and `docs/DESIGN.md` (how it looks and behaves) before changing
+anything in their area.
+
+## Hard rules
+
+- **This repository is public.** Never commit secrets, passwords, tokens, data extracts, database dumps,
+  uploaded files, or anything copied from another private codebase. Settings live outside the repo
+  (`$DESHMAP_ENV`, default `~/services/deshmap/deshmap.env`, mode 600).
+- **The source warehouse is read-only.** DeshMap copies from it; it never writes to it, never changes a
+  grant, never changes what is collected. Every warehouse query goes through the read-only command in
+  `docs/DATA.md`, one at a time, with a statement timeout. All joins and heavy work happen in DeshMap's
+  own database.
+- **Never export or show:** beneficial owners, anything election-related, `union_reps`, `mps`, the
+  closed citizen-report / RTI / ACC columns of `gov_projects`, national ID numbers. See the allow-list
+  in `docs/DATA.md`. When unsure whether a column may be shown, leave it out and say so in your report.
+- **Location honesty.** A record is drawn as a pin or a line only when its precision is P1 or P2.
+  Everything else belongs to a shaded place and carries a precision badge. Never jitter, never invent
+  coordinates, never put a pin on a centroid.
+- **Indicators are not accusations.** Wording is neutral and factual, the source record is always linked.
+- **A visitor's GPS position stays on their device** unless they deliberately attach it to a report.
+- User-submitted content is invisible to everyone but its author and moderators until approved.
+
+## Stack
+
+Next.js 16 (App Router, `src/app`, request gate in `src/proxy.ts`) · React 19 · TypeScript strict ·
+Tailwind 4 (tokens in `src/app/globals.css`) · MapLibre GL JS 6 + PMTiles basemap · Postgres 16 + PostGIS
+(`postgres` client, `src/lib/db`) · zod · vitest · Playwright. Package manager: pnpm 10.
+
+Check current library documentation (Context7) before using an API you are not certain of — several of
+these libraries had major releases in 2026.
+
+## Layout
+
+```
+src/app/            routes (pages, /api)
+src/components/     UI components
+src/lib/            server and shared logic (db, i18n, format, geo, auth, …)
+worker/             background jobs (alerts, images, AI text)
+db/migrations/      NNN_name.sql, applied in order by `pnpm db:migrate`; never edit an applied file
+etl/                copy from the warehouse, build DeshMap's tables, reconciliation checks
+scripts/            one-off and maintenance scripts
+deploy/             systemd unit templates, install/deploy scripts
+e2e/                Playwright tests
+docs/               SPEC, DATA, DESIGN
+```
+
+Two schemas: `pub` is rebuilt from the warehouse and may be dropped at any time; `app` holds what
+people create and is never rebuilt. `app` tables refer to records by `record_id` (stable, derived from
+the source), never by a `pub` surrogate key.
+
+## Commands
+
+```
+set -a; . ~/services/deshmap/deshmap.env; set +a     # settings for local work
+pnpm dev            # http://127.0.0.1:3220
+pnpm typecheck && pnpm lint && pnpm test
+pnpm db:migrate
+pnpm test:data      # DeshMap's numbers against the warehouse
+pnpm test:e2e
+```
+
+Database shell: `docker exec -it deshmap-pg psql -U deshmap -d deshmap`. Tests that write use the
+database `deshmap_test` in the same container.
+
+## Conventions
+
+- Bangla is the default language; every user-facing string exists in `bn` and `en` in `src/lib/i18n`.
+  No string literals for people in components. Numbers, taka and dates go through `src/lib/format`.
+- Plain words. A farmer and a journalist both use this. No procurement jargon without an explanation.
+- Server components by default; client components only where there is interaction. The map is one
+  client island.
+- SQL is written by hand with the tagged-template client; every query that takes user input is
+  parameterised. No ORM.
+- Every exported function that encodes a rule (stage, precision, indicator, formatter, matcher) has a
+  unit test beside it (`*.test.ts`).
+- Comments say why, not what.
+- Phones first: design and test at 360×740 on a slow connection before anything wider.
+- Do not add a dependency for something 30 lines would do. If you add one, say why in your report.
