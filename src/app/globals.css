@@ -423,6 +423,12 @@
   pointer-events: auto;
 }
 
+/* The legend's road-work line, dashed as on the map (data-layers ROAD_DASH); here, not in a class
+   list, because the map route's first-load JavaScript has no bytes to spare. */
+.dm-road-swatch {
+  background: repeating-linear-gradient(90deg, var(--st-underway) 0 6px, var(--surface) 6px 9px);
+}
+
 .dm-float-bottom {
   position: absolute;
   z-index: 20;

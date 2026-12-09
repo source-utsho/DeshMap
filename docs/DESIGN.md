@@ -124,8 +124,8 @@ As built (map session):
   read "১টি কাজ". When the map comes to rest, a chip whose words the edge, the sheet, the search pill,
   the near-me or layers button, the legend or the attribution would cut is hidden (opacity 0 by
   feature-state; it keeps its room, so the others do not move, and takes no tap):
-  `src/lib/map/chip-edge.ts`, `hideCutChips` in `data-layers.ts`; the controls carry
-  `data-map-overlay`. The pill's padding beside the words may be cut. Still open: the darkest place
+  `src/lib/map/chip-edge.ts`, `hideCutChips` in `data-layers.ts`; the controls are found by
+  `MAP_OVERLAY_SELECTOR` (their class names, and `data-map-overlay` on the legend). The pill's padding beside the words may be cut. Still open: the darkest place
   (Dhaka division on a phone's country view) gives way to the capitals' names and has no chip.
 - Legend: one small card at the bottom left above the sheet (bottom left of the map on wide screens):
   what is counted and by which tier ("এখনকার কাজ · উপজেলা অনুযায়ী"), the colour bar between its two

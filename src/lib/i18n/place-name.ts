@@ -35,7 +35,7 @@ const TIER_IN_NAME: Partial<Record<AnyPlaceTier, true>> = { city_corporation: tr
 // 30 unions are named "Dewanganj Union" in the source (beside a Dewanganj pourashava or upazila),
 // some "কসবা ইউনিয়ন": the tier word is not added twice (review round 4: "Dewanganj Union Union").
 function withTier(name: string, word: string): string {
-  return name.toLowerCase().endsWith(` ${word.toLowerCase()}`) ? name : `${name} ${word}`;
+  return name.endsWith(word) ? name : `${name} ${word}`;
 }
 
 function englishName(place: NamedPlace): string {

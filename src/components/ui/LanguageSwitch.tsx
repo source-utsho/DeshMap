@@ -38,9 +38,9 @@ export function LanguageSwitch({ variant = 'both', className }: LanguageSwitchPr
         aria-label={`${changeLanguageLabel(other)}: ${languageName(other)}`}
         data-testid="lang-switch"
         className={cn(
-          // 36px to the eye, 46px to the finger: the pseudo-element (inside the 1 px border) extends the target, above the
-          // line below it (review round 4: the next line took the lower 4 px).
-          "pressable relative z-10 inline-flex h-9 flex-none items-center justify-center rounded-full border border-line bg-surface px-3.5 text-small font-medium text-fg no-underline after:absolute after:-inset-1.5 after:content-[''] hover:bg-surface-2",
+          // 36px to the eye, 46px to the finger: the pseudo-element (inside the 1 px border) extends the target
+          // (review round 4: at -inset-1 it reached 3 px past the border, 42 px).
+          "pressable relative inline-flex h-9 flex-none items-center justify-center rounded-full border border-line bg-surface px-3.5 text-small font-medium text-fg no-underline after:absolute after:-inset-1.5 after:content-[''] hover:bg-surface-2",
           className,
         )}
       >

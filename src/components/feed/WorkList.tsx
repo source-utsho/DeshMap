@@ -45,10 +45,6 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
   const [status, setStatus] = useState<Status>('idle');
   const [emptyRun, setEmptyRun] = useState(0);
   const sentinel = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  /** The number of cards before a page that "Show more" had focus for: focus goes to the first new card. */
-  const focusFrom = useRef<number | null>(null);
   const inFlight = useRef<AbortController | null>(null);
   const sourceKey = JSON.stringify(source);
 
@@ -91,9 +87,6 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
 
   const loadMore = useCallback(async () => {
     if (!cursor || inFlight.current) return;
-    // Tabbing to "Show more" scrolls it into view and starts the next page: keep the keyboard's
-    // place by moving focus to the first new card once it is there (review round 4: focus fell to <body>).
-    focusFrom.current = more.current && document.activeElement === more.current ? items.length : null;
     const controller = new AbortController();
     inFlight.current = controller;
     setStatus('loading');
@@ -120,16 +113,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
     } finally {
       if (inFlight.current === controller) inFlight.current = null;
     }
-  }, [cursor, pageSize, sourceKey, items.length]);
-
-  useEffect(() => {
-    const from = focusFrom.current;
-    if (from === null || status === 'loading') return;
-    focusFrom.current = null;
-    const card = list.current?.children[from];
-    const target = card?.querySelector<HTMLElement>('a[href]') ?? null;
-    if (target) target.focus();
-  }, [items.length, status]);
+  }, [cursor, pageSize, sourceKey]);
 
   const paused = emptyRun >= AUTO_EMPTY_PAGES;
   useEffect(() => {
@@ -143,7 +127,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
 
   return (
     <div className={cn('flex flex-col gap-3', className)} data-testid="work-list" aria-busy={status === 'loading' || undefined}>
-      <ul ref={list} className="flex flex-col gap-3">
+      <ul className="flex flex-col gap-3">
         {items.map((work) => (
           <li key={work.workId}>
             <WorkCard work={work} lang={lang} headingLevel={headingLevel} feedPlaceId={source.kind === 'place' ? source.placeId : undefined} />
@@ -168,14 +152,14 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
         </div>
       )}
 
-      {/* Kept while the page loads (aria-disabled, not disabled), so a focused button is not taken away. */}
+      {/* Kept while the page loads (aria-disabled, not disabled): tabbing to it scrolls it into view and
+          starts the next page, and a focused button taken away left focus on <body> (review round 4). */}
       {cursor && status !== 'error' && (
         <div ref={sentinel} className="flex justify-center">
           <Button
-            ref={more}
             variant="soft"
-            aria-disabled={status === 'loading' || undefined}
-            onClick={() => status === 'idle' && void loadMore()}
+            aria-disabled={status !== 'idle'}
+            onClick={() => void loadMore()}
             data-testid="work-list-more"
           >
             {t('feed.more')}

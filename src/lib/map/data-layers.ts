@@ -251,8 +251,12 @@ const CHIP_PAINT = (color: string) => {
 };
 const CUT_STATE = 'cut';
 
-/** The controls drawn over the map (search pill, buttons, legend, sheet, attribution) carry this attribute. */
-export const MAP_OVERLAY_SELECTOR = '[data-map-overlay]';
+/**
+ * The controls drawn over the map: the search pill and near-me (.dm-float-top), layers
+ * (.dm-float-bottom), the sheet, the attribution and anything marked data-map-overlay (the legend).
+ * Class names, not new attributes: the map route's first load has no bytes to spare.
+ */
+export const MAP_OVERLAY_SELECTOR = '.dm-float-top > *, .dm-float-bottom > *, .dm-sheet, .dm-attribution, [data-map-overlay]';
 
 const cutNow = new WeakMap<MapLibreMap, Set<string | number>>();
 let measure: CanvasRenderingContext2D | null | undefined;

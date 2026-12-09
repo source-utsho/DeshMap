@@ -98,20 +98,6 @@ export function feedStage(work: StageFacts, today: string): StageKey {
   return work.plannedCompletion < today ? 'completion_unpublished' : work.stage;
 }
 
-/**
- * An open tender whose closing day (Dhaka) has passed is closed, whatever `work.stage` says until the
- * next hourly refresh (review round 4: "Tender open" beside "Closed 9 December 2026 · yesterday").
- * By the day, as the map's open layer and the feed's open section count (closing today or later).
- */
-export function tenderStageNow(stage: StageKey, closesAt: string | null | undefined, today: string): StageKey {
-  if (stage !== 'tender_open' || !closesAt) return stage;
-  const t = Date.parse(closesAt);
-  if (Number.isNaN(t)) return stage;
-  // Dhaka keeps UTC+6 all year.
-  const closingDay = new Date(t + 6 * 3_600_000).toISOString().slice(0, 10);
-  return closingDay < today ? 'tender_closed' : stage;
-}
-
 /** True for the keys that are themselves stages of a work (not overdue or completion_unpublished). */
 export function isStage(value: unknown): value is Stage {
   return typeof value === 'string' && (STAGES as readonly string[]).includes(value);

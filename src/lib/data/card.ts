@@ -4,8 +4,9 @@
 
 import 'server-only';
 import { sql } from '../db';
-import { feedStage, tenderStageNow, isCouncilWorkId, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
+import { feedStage, isCouncilWorkId, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
 import { keyDate } from './key-date';
+import { tenderStageNow } from './tender-now';
 import type { PlaceRef, WorkCardData } from './types';
 
 /** A row a scan found: the work, and (in a place's feed) the place row that put it there. */

@@ -77,7 +77,7 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption leading-4 text-muted" data-testid="legend-marks">
           <span className="flex items-center gap-1">
             {/* dashed as on the map (data-layers ROAD_DASH) */}
-            <span aria-hidden className="h-1 w-4 rounded-full bg-[repeating-linear-gradient(90deg,var(--st-underway)_0_6px,var(--surface)_6px_9px)] ring-1 ring-surface" />
+            <span aria-hidden className="dm-road-swatch h-1 w-4 rounded-full ring-1 ring-surface" />
             {t('map.legend.lines')}
           </span>
           <span className="flex items-center gap-1">

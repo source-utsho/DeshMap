@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { tenderStageNow } from '../data/tender-now';
 import { makeTranslator, splitKey } from './core';
 import {
   ALL_PLACE_TIERS,
   changeLanguageLabel,
   displayStage,
   feedStage,
-  tenderStageNow,
   indicatorName,
   indicatorRule,
   INDICATOR_CODES,
@@ -277,7 +277,7 @@ describe('stageChipLabel', () => {
   });
 });
 
-// Review round 4 (10 Dec 2026): "Tender open" beside "Closed … yesterday" until the hourly refresh.
+// (src/lib/data/tender-now.ts) Review round 4 (10 Dec 2026): "Tender open" beside "Closed … yesterday" until the hourly refresh.
 describe('tenderStageNow', () => {
   it('closes an open tender once its closing day (Dhaka) has passed', () => {
     expect(tenderStageNow('tender_open', '2026-12-09T11:45:00.000Z', '2026-12-10')).toBe('tender_closed');
