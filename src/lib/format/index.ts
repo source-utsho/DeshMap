@@ -102,7 +102,8 @@ function magnitude(abs: number): Magnitude {
 }
 
 function toFiniteNumber(value: number | string | null | undefined): number | null {
-  if (value === null || value === undefined || value === '') return null;
+  // Number('  ') is 0: a blank amount is no amount, never ৳ ০.
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
   const n = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -210,23 +211,35 @@ export interface DhakaParts {
   minute: number;
 }
 
+const BARE_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** A date and time with no zone: "2026-12-31T20:00", "2026-12-31 20:00:00.5". */
+const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?$/;
+
+/** The parts of a calendar date and clock time, or null if there is no such moment ("2027-02-30"). */
+function validParts(year: number, month: number, day: number, hour = 0, minute = 0, second = 0): DhakaParts | null {
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  return { year, month, day, hour, minute };
+}
+
 /**
  * The calendar date and clock time in Dhaka. A bare "2027-01-12" is already a Dhaka calendar date
- * (that is how the sources publish dates) and is never shifted.
+ * (that is how the sources publish dates) and is never shifted. So is a date and time without a
+ * zone ("2026-12-31T20:00:00"): the sources write Dhaka clock time. Only a time with a zone ("…Z",
+ * "…+06:00") or a Date is converted. Nothing here depends on the computer's own time zone.
  */
 export function dhakaParts(input: DateInput | null | undefined): DhakaParts | null {
   if (input === null || input === undefined || input === '') return null;
   if (typeof input === 'string') {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.trim());
-    if (m) {
-      const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
-      const check = new Date(Date.UTC(year, month - 1, day));
-      if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
-      return { year, month, day, hour: 0, minute: 0 };
-    }
+    const text = input.trim();
+    const date = BARE_DATE.exec(text);
+    if (date) return validParts(Number(date[1]), Number(date[2]), Number(date[3]));
+    const local = LOCAL_DATE_TIME.exec(text);
+    if (local) return validParts(Number(local[1]), Number(local[2]), Number(local[3]), Number(local[4]), Number(local[5]), Number(local[6] ?? 0));
   }
-  const ms = input instanceof Date ? input.getTime() : new Date(input).getTime();
-  if (!Number.isFinite(ms)) return null;
+  const ms = toInstant(input);
+  if (ms === null) return null;
   const shifted = new Date(ms + DHAKA_OFFSET_MS);
   return {
     year: shifted.getUTCFullYear(),
@@ -235,6 +248,26 @@ export function dhakaParts(input: DateInput | null | undefined): DhakaParts | nu
     hour: shifted.getUTCHours(),
     minute: shifted.getUTCMinutes(),
   };
+}
+
+/**
+ * The moment a date stands for, in milliseconds since 1970 UTC. Dates and times without a zone are
+ * Dhaka time (see dhakaParts); a bare date is midnight in Dhaka. Null when it is not a date.
+ */
+export function toInstant(input: DateInput | null | undefined): number | null {
+  if (input === null || input === undefined || input === '') return null;
+  if (input instanceof Date) return Number.isFinite(input.getTime()) ? input.getTime() : null;
+  if (typeof input === 'number') return Number.isFinite(input) ? input : null;
+  const text = input.trim();
+  const local = BARE_DATE.exec(text) ?? LOCAL_DATE_TIME.exec(text);
+  if (local) {
+    const [year, month, day, hour, minute, second] = [1, 2, 3, 4, 5, 6].map((i) => Number(local[i] ?? 0));
+    if (!validParts(year, month, day, hour, minute, second)) return null;
+    const fraction = local[7] ? Math.round(Number(`0.${local[7]}`) * 1000) : 0;
+    return Date.UTC(year, month - 1, day, hour, minute, second, fraction) - DHAKA_OFFSET_MS;
+  }
+  const ms = new Date(text).getTime();
+  return Number.isFinite(ms) ? ms : null;
 }
 
 function dayNumber(parts: DhakaParts): number {
@@ -355,9 +388,9 @@ export function formatDateTime(input: DateInput | null | undefined, lang: Lang, 
 
 /** How long ago something happened: "এইমাত্র", "৩ ঘণ্টা আগে", then calendar days. */
 export function formatAgo(input: DateInput | null | undefined, lang: Lang, now: DateInput = new Date()): string {
-  if (input === null || input === undefined || !dhakaParts(input) || !dhakaParts(now)) return '—';
-  const then = input instanceof Date ? input.getTime() : new Date(input).getTime();
-  const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  const then = toInstant(input);
+  const nowMs = toInstant(now);
+  if (then === null || nowMs === null) return '—';
   const minutes = Math.floor((nowMs - then) / 60000);
   if (minutes < 1) return lang === 'bn' ? 'এইমাত্র' : 'just now';
   if (minutes < 60) {

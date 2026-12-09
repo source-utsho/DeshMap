@@ -1,0 +1,738 @@
+// DeshMap's numbers against the warehouse (docs/DATA.md §7). `pnpm test:data` checks the live
+// pub; the nightly refresh runs it on the staging schema before the swap:
+//
+//   pnpm test:data                  # schema pub
+//   pnpm test:data -- --schema pub_next
+//
+// Warehouse numbers are taken in the same run, one cheap single-table query at a time, through the
+// read-only command of docs/DATA.md. Prints one table; exits 1 when any check fails.
+
+import { spawnSync } from 'node:child_process';
+import postgres from 'postgres';
+
+type Row = Record<string, unknown>;
+type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string };
+
+const args = process.argv.slice(2);
+const schemaArg = args.includes('--schema') ? args[args.indexOf('--schema') + 1] : 'pub';
+if (!/^[a-z_][a-z0-9_]*$/.test(schemaArg ?? '')) throw new Error('--schema must be a plain schema name');
+const S = schemaArg as string;
+const SAMPLE = Number(process.env.DESHMAP_CHECK_SAMPLE ?? 200);
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error('DATABASE_URL is not set (source the settings file first)');
+const sql = postgres(url, { max: 2, onnotice: () => {} });
+const checks: Check[] = [];
+
+// ------------------------------------------------------------------------------------------------
+// warehouse: the read-only command of docs/DATA.md, one query at a time
+
+function wh(query: string): string[][] {
+  const container = process.env.DESHMAP_WH_CONTAINER ?? 'deshloop-collections-pg16';
+  const db = process.env.DESHMAP_WH_DB ?? 'deshloop_source';
+  const user = process.env.DESHMAP_WH_USER ?? 'planning_reader';
+  const opts = '-c default_transaction_read_only=on -c statement_timeout=5min -c lock_timeout=20s';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const r = spawnSync(
+      'docker',
+      ['exec', '-e', `PGOPTIONS=${opts}`, container, 'psql', '-X', '-q', '-At', '-F', '\t', '-v', 'ON_ERROR_STOP=1',
+        '-U', user, '-d', db, '-c', query],
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    );
+    if (r.status === 0) return r.stdout.split('\n').filter((l) => l !== '').map((l) => l.split('\t'));
+    // A warehouse rebuild (04:00-06:00 Dhaka) can hold a lock: wait and try again, never hammer.
+    if (attempt < 3) {
+      process.stderr.write(`warehouse query failed (attempt ${attempt}), retrying in 60 s: ${r.stderr.trim()}\n`);
+      spawnSync('sleep', ['60']);
+    } else {
+      throw new Error(`warehouse query failed: ${r.stderr.trim()}`);
+    }
+  }
+  return [];
+}
+const whNumber = (q: string): number => Number(wh(q)[0]?.[0] ?? NaN);
+
+// ------------------------------------------------------------------------------------------------
+
+const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(n));
+function add(name: string, deshmap: number | string, warehouse: number | string, ok: boolean, note?: string) {
+  checks.push({
+    name,
+    deshmap: typeof deshmap === 'number' ? fmt(deshmap) : deshmap,
+    warehouse: typeof warehouse === 'number' ? fmt(warehouse) : warehouse,
+    ok,
+    note,
+  });
+}
+// The warehouse keeps collecting while DeshMap builds: new rows since the copy are allowed, a few.
+const closeEnough = (dm: number, w: number, share = 0.002, floor = 50) => Math.abs(dm - w) <= Math.max(floor, w * share);
+const one = async (q: string): Promise<number> => Number(Object.values((await sql.unsafe(q))[0] as Row)[0]);
+
+// Rows the warehouse collected after DeshMap's copy are the only allowed difference. The copy's
+// high-water mark per source (src.load_log, in the source column's own clock) says which rows
+// those are; a few rows deleted in the warehouse since the copy are the only other slack.
+// (Before 9 Dec 2026 a two-sided 0.2% was allowed: about 2,270 plans or 1,800 contracts could
+// have gone missing silently.)
+async function highWater(object: string, anyMode: boolean, local: boolean): Promise<string> {
+  const r = (await sql.unsafe(
+    `select to_char(high_water at time zone $2, 'YYYY-MM-DD HH24:MI:SS.US') as hw from src.load_log
+      where object = $1 and high_water is not null ${anyMode ? '' : "and mode = 'full'"}
+      order by finished_at desc limit 1`,
+    [object, local ? 'Asia/Dhaka' : 'UTC'],
+  )) as Row[];
+  if (!r.length) throw new Error(`no high-water mark for ${object} in src.load_log`);
+  const hw = String(r[0].hw);
+  if (!/^\d{4}-\d{2}-\d{2} [\d:.]+$/.test(hw)) throw new Error(`odd high-water mark ${hw}`);
+  return local ? hw : `${hw}+00`;
+}
+
+async function counts() {
+  // [label, kind, warehouse table, time column, column is local time (no zone), tenders take hourly updates]
+  const sets: [string, string, string, string, boolean, boolean][] = [
+    ['tenders', 'tender', 'public.egp_tender_detail', 'captured_at', false, true],
+    ['contracts', 'contract', 'public.egp_contracts', 'scraped_at', true, false],
+    ['plan packages', 'plan', 'public.egp_app_package', 'loaded_at', false, false],
+  ];
+  const srcObject: Record<string, string> = { tender: 'egp_tender_detail', contract: 'egp_contracts', plan: 'egp_app_plan_line' };
+  for (const [label, kind, table, col, local, anyMode] of sets) {
+    const dm = await one(`select count(*) from ${S}.record where kind = '${kind}'`);
+    const hw = await highWater(srcObject[kind], anyMode, local);
+    const [w, since] = (wh(`select count(*), count(*) filter (where ${col} > '${hw}') from ${table}`)[0] ?? []).map(Number);
+    const slack = Math.max(10, Math.round(w * 0.0001));
+    const ok = dm <= w + slack && dm >= w - since - slack;
+    add(`number of ${label}`, dm, w, ok,
+      `allowed: ${fmt(since)} rows collected after the copy (${col} > ${hw}), ${fmt(slack)} deleted since`);
+  }
+  // gov_projects: 40 seed rows without data_source are not copied (docs/DATA.md "Source copy as built")
+  const g = await one(`select count(*) from ${S}.record where kind = 'project'`);
+  const gw = whNumber("select count(*) from public.gov_projects where data_source is not null and data_source <> ''");
+  add('number of ADP / other projects', g, gw, g === gw);
+}
+
+async function contractValue() {
+  const dm = await one(
+    `select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'contract' and detail ->> 'value_source' = 'award_page'`,
+  );
+  const hw = await highWater('egp_award_detail', false, false);
+  const [w, since] = (wh(`select coalesce(sum(contract_value_taka), 0),
+                                 coalesce(sum(abs(contract_value_taka)) filter (where captured_at > '${hw}'), 0)
+                            from public.egp_award_detail`)[0] ?? []).map(Number);
+  // values read again after the copy may differ by their whole amount; otherwise Tk 1 crore of slack
+  add('sum of contract value (award pages), taka', dm, w, Math.abs(dm - w) <= since + 1e7,
+    `allowed: Tk ${fmt(since)} of awards read after the copy, plus Tk 1 crore`);
+  // Every contract, including the few hundred with no award-page value (taken from the contract
+  // list), against the contract list's own total: that list rounds to Tk 10,000 and is one taka
+  // low on 5.8% of rows, so the two agree to a small share, not exactly.
+  const dmAll = await one(`select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'contract'`);
+  const wAll = whNumber(
+    "select coalesce(sum(value_taka), 0) from public.egp_contracts where value_confidence is distinct from 'none'",
+  );
+  add('sum of contract value (all contracts) vs contract list, taka', dmAll, wAll, closeEnough(dmAll, wAll, 0.005, 1e6),
+    'allowed: 0.5% (the list is rounded)');
+  const noSource = await one(
+    `select count(*) from ${S}.record where kind = 'contract' and value_taka is not null
+        and coalesce(detail ->> 'value_source', '') not in ('award_page', 'contract_list')`,
+  );
+  add('contract values with no stated source', noSource, 0, noSource === 0);
+}
+
+async function openTenders() {
+  const dm = await one(
+    `select count(*) from ${S}.record where kind = 'tender' and closes_at > now() and coalesce(status, '') <> 'Cancelled'`,
+  );
+  const dmAll = await one(`select count(*) from ${S}.record where kind = 'tender' and closes_at > now()`);
+  const w = whNumber(
+    "select count(*) from public.egp_tender_detail_dated where closes_at_local > (now() at time zone 'Asia/Dhaka')",
+  );
+  add('tenders closing in the future (incl. cancelled)', dmAll, w, closeEnough(dmAll, w, 0.02, 30));
+  const works = await one(`select count(*) from ${S}.work where stage = 'tender_open'`);
+  add('open tenders: not cancelled / works at tender_open', `${fmt(dm)} / ${fmt(works)}`, '-', works <= dm && works > 0);
+  // The stage rule recomputed from the records: a work is tender_open when it has no contract and
+  // its latest tender notice is not cancelled and closes in the future. "Future" is between the
+  // build time (stages were set then; the hourly run moves closed ones on) and now.
+  const expected = async (at: string) =>
+    one(`with t as (select distinct on (work_id) work_id, status, closes_at from ${S}.record
+                     where kind = 'tender' order by work_id, published_at desc nulls last)
+         select count(*) from t join ${S}.work w using (work_id)
+          where w.n_contracts = 0 and t.closes_at > ${at} and coalesce(t.status, '') <> 'Cancelled'`);
+  const lo = await expected('now()');
+  // (stages are set in step 50, a few minutes before build_info is written at the end)
+  const hi = await expected(`(select built_at - interval '1 hour' from ${S}.build_info)`);
+  add('works at tender_open = works whose latest tender is open', works, `${fmt(lo)}-${fmt(hi)}`, works >= lo && works <= hi);
+}
+
+async function placement() {
+  // cumulative share of records placed at least at each level, per kind; DeshMap >= warehouse
+  const levels = ['point', 'road', 'union', 'upazila', 'district'];
+  const w = wh(`
+    select kind, best, count(*) from (
+      select kind, record_id, min(case precision when 'point' then 1
+                                   when 'road' then case when road_in_map then 2 else 4 end
+                                   when 'union' then 3 when 'upazila' then 4 when 'city_corporation' then 4
+                                   when 'district' then 5 else 6 end) as best
+        from public.work_location group by kind, record_id) x
+    group by kind, best`);
+  const whBy: Record<string, number[]> = {};
+  for (const [kind, best, n] of w) {
+    const k = kind === 'plan_package' ? 'plan' : (kind as string);
+    whBy[k] ??= [0, 0, 0, 0, 0, 0, 0];
+    whBy[k][Number(best)] += Number(n);
+  }
+  // each record's OWN best place (record_place), not its work's: a plan record must not borrow its
+  // contract's place, or a record that lost its own place would be hidden
+  const dmRows = await sql.unsafe(`
+    select r.kind, coalesce(b.best, 6) as best, count(*)::bigint as n
+      from ${S}.record r
+      left join (select record_id, min(precision) as best from ${S}.record_place group by record_id) b using (record_id)
+     where r.kind in ('tender', 'contract', 'plan') group by 1, 2`);
+  const dmBy: Record<string, number[]> = {};
+  for (const r of dmRows as Row[]) {
+    const k = String(r.kind);
+    dmBy[k] ??= [0, 0, 0, 0, 0, 0, 0];
+    dmBy[k][Number(r.best)] += Number(r.n);
+  }
+  // Documented exceptions (etl/build/30_place.sql), each allowed only at the levels it can lower:
+  // a road line not drawn (reused code, or more than ~2 km away) stays at its upazila (levels 2-3);
+  // a union that became a pourashava is that pourashava (level 3); a pin that is a shared default
+  // or typed to 2 decimals keeps its union or upazila (levels 1 up to the new one); a place read
+  // from text whose name the text does not contain is dropped (levels 4-5).
+  const firstLevel: Record<string, number> = {
+    road_code_scattered_outside_upazila: 2, road_far_from_named_upazila: 2, union_converted_to_pourashava: 3,
+    shared_point: 1, coarse_point: 1, place_name_not_in_text: 4,
+  };
+  const demRows = (await sql.unsafe(`
+    select left(record_id, 1) as k, evidence, precision, count(distinct record_id)::bigint as n from ${S}.record_place
+     where evidence in (${Object.keys(firstLevel).map((e) => `'${e}'`).join(', ')})
+     group by 1, 2, 3`)) as Row[];
+  const demotedAt: Record<string, number[]> = {};
+  for (const r of demRows) {
+    const kind = { T: 'tender', C: 'contract', P: 'plan' }[String(r.k)] ?? String(r.k);
+    demotedAt[kind] ??= [0, 0, 0, 0, 0, 0, 0];
+    const from = firstLevel[String(r.evidence)];
+    const to = Math.min(5, Number(r.precision) - 1);   // levels the record no longer reaches
+    for (let lvl = from; lvl <= to; lvl++) demotedAt[kind][lvl] += Number(r.n);
+  }
+  for (const kind of ['tender', 'contract', 'plan']) {
+    const wv = whBy[kind] ?? [0, 0, 0, 0, 0, 0, 0];
+    const dv = dmBy[kind] ?? [0, 0, 0, 0, 0, 0, 0];
+    const wTot = wv.reduce((a, b) => a + b, 0);
+    const dTot = dv.reduce((a, b) => a + b, 0);
+    const parts: string[] = [];
+    const wparts: string[] = [];
+    let ok = true;
+    let wCum = 0;
+    let dCum = 0;
+    for (let lvl = 1; lvl <= 5; lvl++) {
+      wCum += wv[lvl];
+      dCum += dv[lvl];
+      const ws = wCum / wTot;
+      const ds = dCum / dTot;
+      parts.push(`${levels[lvl - 1]} ${(ds * 100).toFixed(1)}%`);
+      wparts.push(`${(ws * 100).toFixed(1)}%`);
+      // allowed below the warehouse: the documented demotions, and 0.05 points of drift for rows the
+      // warehouse placed after the copy was taken
+      if (ds + (demotedAt[kind]?.[lvl] ?? 0) / dTot < ws - 0.0005) ok = false;
+    }
+    add(`${kind}: share placed at least at point/road/union/upazila/district`, parts.join(', '), wparts.join(', '), ok,
+      `each record's own places; documented demotions by level ${(demotedAt[kind] ?? []).slice(1, 6).map(fmt).join('/') || 0}`);
+  }
+}
+
+async function integrity() {
+  const badPlace = await one(
+    `select count(*) from ${S}.work_place wp where wp.place_id is not null and not exists (select 1 from ${S}.place p where p.place_id = wp.place_id)`,
+  );
+  add('work_place.place_id missing from place', badPlace, 0, badPlace === 0);
+  const noWork = await one(
+    `select count(*) from ${S}.record r where r.work_id is null or not exists (select 1 from ${S}.work w where w.work_id = r.work_id)`,
+  );
+  add('records without exactly one work', noWork, 0, noWork === 0);
+  const nrec = await one(
+    `select count(*) from ${S}.work w where w.n_records <> (select count(*) from ${S}.record r where r.work_id = w.work_id)`,
+  );
+  add('works whose n_records disagrees with its records', nrec, 0, nrec === 0);
+  const anchors = await one(
+    `select count(*) from ${S}.work w where not exists (select 1 from ${S}.record r where r.record_id = w.anchor_record_id and r.work_id = w.work_id)`,
+  );
+  add('works whose anchor is not one of its records', anchors, 0, anchors === 0);
+  const pins = await one(
+    `select count(*) from ${S}.work_place where (geom is not null) <> (precision in (1, 2))`,
+  );
+  add('geometry only on P1 / P2 rows (and on all of them)', pins, 0, pins === 0);
+  const noPlace = await one(`select count(*) from ${S}.work w where not exists (select 1 from ${S}.work_place wp where wp.work_id = w.work_id)`);
+  add('works with no work_place row', noPlace, 0, noPlace === 0);
+  // orphans
+  const orphans: [string, string][] = [
+    ['work.firm_id not in firm', `select count(*) from ${S}.work w where w.firm_id is not null and not exists (select 1 from ${S}.firm f where f.firm_id = w.firm_id)`],
+    ['work.office_id not in office', `select count(*) from ${S}.work w where w.office_id is not null and not exists (select 1 from ${S}.office o where o.office_id = w.office_id)`],
+    ['record.firm_id not in firm', `select count(*) from ${S}.record r where r.firm_id is not null and not exists (select 1 from ${S}.firm f where f.firm_id = r.firm_id)`],
+    ['record.office_id not in office', `select count(*) from ${S}.record r where r.office_id is not null and not exists (select 1 from ${S}.office o where o.office_id = r.office_id)`],
+    ['indicator.work_id not in work', `select count(*) from ${S}.indicator i where not exists (select 1 from ${S}.work w where w.work_id = i.work_id)`],
+    ['record_place.record_id not in record', `select count(*) from ${S}.record_place rp where not exists (select 1 from ${S}.record r where r.record_id = rp.record_id)`],
+  ];
+  for (const [label, q] of orphans) {
+    const n = await one(q);
+    add(label, n, 0, n === 0);
+  }
+  // Only live places (place.status = 'current') are listed (docs/DATA.md "Places as built").
+  const notCurrent = await one(
+    `select count(*) from ${S}.work_place wp where exists (select 1 from ${S}.place p where p.status <> 'current'
+        and p.place_id in (wp.place_id, wp.district_id, wp.upazila_id, wp.union_id))`,
+  );
+  add('work_place rows on places that are not current', notCurrent, 0, notCurrent === 0);
+  // A road line is drawn only near the upazila the record names (30_place.sql: about 2 km).
+  const farRoads = await one(
+    `select count(*) from ${S}.work_place wp join ${S}.place p using (place_id)
+      where wp.precision = 2 and wp.source = 'warehouse' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.02)`,
+  );
+  add('road lines drawn far from their named place', farRoads, 0, farRoads === 0);
+  // every id a feed filters on names a place
+  const badIds = await one(
+    `select count(*) from ${S}.work_place wp where
+        (wp.district_id is not null and not exists (select 1 from ${S}.place p where p.place_id = wp.district_id))
+     or (wp.upazila_id is not null and not exists (select 1 from ${S}.place p where p.place_id = wp.upazila_id))
+     or (wp.union_id is not null and not exists (select 1 from ${S}.place p where p.place_id = wp.union_id))`,
+  );
+  add('work_place district / upazila / union ids missing from place', badIds, 0, badIds === 0);
+}
+
+// Location honesty beyond the warehouse comparison: errors inherited from the warehouse pass a
+// "DeshMap >= warehouse" check, so these look at the places themselves.
+async function placeHonesty() {
+  // a pin lies inside the place it is listed under (where that place has an outline)
+  const pinOut = await one(
+    `select count(*) from ${S}.work_place wp join ${S}.place p using (place_id)
+      where wp.precision = 1 and p.geom is not null and not st_intersects(wp.geom, p.geom)`,
+  );
+  add('pins outside the place they are listed under', pinOut, 0, pinOut === 0);
+  // no pin typed to 2 decimals (about 1 km), no coordinate the warehouse's text reading puts in
+  // two or more unions (an office default, 30_place.sql)
+  const coarse = await one(
+    `select count(*) from ${S}.work_place where precision = 1
+        and st_x(geom)::numeric = round(st_x(geom)::numeric, 2) and st_y(geom)::numeric = round(st_y(geom)::numeric, 2)`,
+  );
+  add('pins typed to 2 decimals (about 1 km)', coarse, 0, coarse === 0);
+  const shared = await one(
+    `with p as (
+       select round(st_x(wp.geom)::numeric, 5) as x, round(st_y(wp.geom)::numeric, 5) as y, wp.work_id, w.union_area_id
+         from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
+         join src.work_location w on w.kind = case r.kind when 'plan' then 'plan_package' else r.kind end
+                                 and w.record_no = r.source_key and w.precision = 'point'
+        where wp.precision = 1)
+     select count(*) from (select x, y from p group by x, y
+                            having count(distinct work_id) >= 2 and count(distinct union_area_id) >= 2) z`,
+  );
+  add('pin coordinates shared by works the text puts in different unions', shared, 0, shared === 0);
+  // A district read from the text must be named there. Per district, the share of its
+  // district_in_text rows whose text holds one of its names exactly is high (88-100%; spelling
+  // variants make up the rest); Meherpur was 4% on 9 Dec 2026 ("Mirpur" read as Meherpur).
+  const low = (await sql.unsafe(`
+    with r as (
+      select rp.place_id, ' ' || public.dm_norm(concat_ws(' ', x.title_en, x.title_bn, x.description, x.detail ->> 'package',
+               x.detail ->> 'lot', x.detail ->> 'lots', x.detail ->> 'package_name', x.detail ->> 'contract_description',
+               x.detail ->> 'ref_title', x.detail ->> 'work_location')) || ' ' as txt
+        from ${S}.record_place rp join ${S}.record x using (record_id)
+       where rp.evidence = 'district_in_text' and rp.precision = 5)
+    select r.place_id, count(*) as n,
+           avg((exists (select 1 from ${S}.place_alias a where a.place_id = r.place_id and coalesce(a.source, '') <> 'acronym'
+                          and r.txt like '% ' || a.alias_norm || ' %'))::int) as named
+      from r group by r.place_id having count(*) >= 50`)) as Row[];
+  const bad = low.filter((r) => Number(r.named) < 0.75);
+  add('districts read from text whose name is mostly not in the text', bad.length ? bad.map((r) => `${r.place_id} ${(Number(r.named) * 100).toFixed(0)}% of ${r.n}`).join(', ') : 0,
+    '0 (each ≥ 75%)', bad.length === 0,
+    `lowest: ${low.sort((a, b) => Number(a.named) - Number(b.named)).slice(0, 3).map((r) => `${r.place_id} ${(Number(r.named) * 100).toFixed(0)}%`).join(', ')}`);
+  // portal works whose host names a district are placed at least in that district
+  const portal = await one(
+    `select count(*) from ${S}.record r join ${S}.record_place rp using (record_id)
+      where r.kind = 'local_work' and rp.precision = 6
+        and exists (select 1 from ${S}.place_alias a where a.tier = 'district'
+                      and a.alias_norm = public.dm_norm(substring(r.detail ->> 'portal' from '\\.([a-z]+)\\.gov\\.bd$')))`,
+  );
+  add('portal works not placed although the host names a district', portal, 0, portal === 0);
+}
+
+async function stages() {
+  // Overdue rests only on a status that still says something about today: an eCMS / certificate
+  // 'Ongoing' whose own end is less than a year old, or the portal's "under way" with an end date
+  // less than a year old (etl.status_unfinished_current).
+  const staleOverdue = await one(
+    `select count(*) from ${S}.work w where w.overdue and not exists (
+        select 1 from ${S}.record r where r.work_id = w.work_id and (
+          (r.kind = 'contract' and r.status = 'Ongoing' and (r.detail #>> '{ecms,end}')::date >= current_date - 366)
+          or (r.kind = 'local_work' and r.status = 'বাস্তবায়নাধীন' and r.planned_completion >= current_date - 366)))`,
+  );
+  add('overdue works resting on a stale or missing status', staleOverdue, 0, staleOverdue === 0);
+  const overdueNotDue = await one(
+    `select count(*) from ${S}.work w where w.overdue and (w.stage <> 'under_way' or not w.status_published
+        or not exists (select 1 from ${S}.indicator i where i.work_id = w.work_id and i.code = 'overdue'
+                          and (i.detail ->> 'due')::date < current_date))`,
+  );
+  add('overdue works not under way, without status or not past due', overdueNotDue, 0, overdueNotDue === 0);
+  // A cancellation first seen on the warehouse's back-fill day has no known date.
+  const backfill = await one(
+    `select count(*) from ${S}.work w where w.stage = 'cancelled' and w.stage_at = (
+        select min(((detail ->> 'cancelled_at')::timestamptz at time zone 'Asia/Dhaka')::date)
+          from ${S}.record where kind = 'tender' and detail ? 'cancelled_at')`,
+  );
+  add('cancelled works dated on the back-fill day', backfill, 0, backfill === 0);
+  const terminated = await one(
+    `select count(*) from ${S}.work w where w.stage = 'under_way' and exists (select 1 from ${S}.record r
+        where r.work_id = w.work_id and r.kind = 'tender' and r.status = 'Contract Terminated'
+          and r.published_at = (select max(published_at) from ${S}.record t where t.work_id = w.work_id and t.kind = 'tender'))`,
+  );
+  add('works under way whose contract was terminated', terminated, 0, terminated === 0);
+  // Under way, planned completion passed, no current status: the feed and the statistics show
+  // them as "completion not published", never as under way (etl.feed_stage). Judged on the
+  // build's day (a work can pass its planned completion since).
+  const asUnderWay = await one(
+    `select count(*) from ${S}.work_place wp join ${S}.work w using (work_id)
+      where wp.stage = 'under_way' and not w.status_published
+        and w.planned_completion < (select (built_at at time zone 'Asia/Dhaka')::date from ${S}.build_info)`,
+  );
+  add('works past completion with no status shown as under way in the feed', asUnderWay, 0, asUnderWay === 0);
+  const bd = (await sql.unsafe(
+    `select s.n_under_way + s.n_completion_unpublished as feed, (select count(*) from ${S}.work where stage = 'under_way') as works
+       from ${S}.place_summary s where s.place_id = 'BD'`,
+  )) as Row[];
+  const feed = Number(bd[0]?.feed ?? NaN);
+  const uw = Number(bd[0]?.works ?? NaN);
+  add('BD: under way + completion not published = works under way', feed, uw, feed === uw);
+}
+
+async function linking() {
+  // Duplicates: a contract-only work and a plan-only work that are the same package (same
+  // organisation and package number, plan year in the 3 years up to the signing year, one such
+  // plan, titles alike, values within 0.5-2x). The linking rules should have joined them.
+  const dup = await one(`
+    with c as (
+      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(r.package_no, '\\s+', '', 'g')) as pkg,
+             left(r.fiscal_year, 4)::int as fy, left(r.title_en, 80) as title, r.value_taka
+        from ${S}.record r join ${S}.work w using (work_id)
+       where r.kind = 'contract' and w.n_plans = 0 and w.n_tenders = 0 and r.fiscal_year ~ '^\d{4}'
+    ), p as (
+      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(r.package_no, '\\s+', '', 'g')) as pkg,
+             left(r.fiscal_year, 4)::int as fy, left(r.title_en, 80) as title, r.value_taka
+        from ${S}.record r join ${S}.work w using (work_id)
+       where r.kind = 'plan' and w.n_contracts = 0 and w.n_tenders = 0 and r.fiscal_year ~ '^\d{4}'
+    ), m as (
+      select c.work_id, count(*) as n
+        from c join p using (org, pkg)
+       where length(c.pkg) >= 6 and p.fy between c.fy - 3 and c.fy and similarity(c.title, p.title) >= 0.6
+         and c.value_taka between 0.5 * p.value_taka and 2 * p.value_taka
+       group by c.work_id)
+    select count(*) from m where n = 1`);
+  const contractOnly = await one(`select count(*) from ${S}.work where n_contracts > 0 and n_plans = 0 and n_tenders = 0`);
+  add('contract-only works with one obvious plan-only twin', `${fmt(dup)} of ${fmt(contractOnly)}`, '≤ 1%', dup <= contractOnly * 0.01);
+  // A work's members must be of one plan package at most.
+  const twoPlans = await one(`select count(*) from ${S}.work where n_plans > 1`);
+  add('works with more than one plan package', twoPlans, 0, twoPlans === 0);
+  // A re-tendered package: a cancelled plan / tender work beside a contract-only work for the same
+  // package (same organisation and package number, signed after the tender closed and within 400
+  // days, titles alike). The linking rules join them (10_links.sql, third rule).
+  const retender = await one(`
+    with t as (
+      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(coalesce(p.package_no, r.package_no), '\\s+', '', 'g')) as pkg,
+             (r.closes_at at time zone 'Asia/Dhaka')::date as closed, left(r.title_en, 80) as title
+        from ${S}.record r join ${S}.work w using (work_id)
+        left join ${S}.record p on p.work_id = r.work_id and p.kind = 'plan'
+       where r.kind = 'tender' and w.stage = 'cancelled' and w.n_contracts = 0
+    ), c as (
+      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(r.package_no, '\\s+', '', 'g')) as pkg,
+             r.signed_at, left(r.title_en, 80) as title
+        from ${S}.record r join ${S}.work w using (work_id)
+       where r.kind = 'contract' and w.n_plans = 0 and w.n_tenders = 0
+    ), m as (
+      select c.work_id, count(distinct t.work_id) as n from c join t using (org, pkg)
+       where c.signed_at > t.closed and c.signed_at <= t.closed + 400 and similarity(c.title, t.title) >= 0.5
+       group by c.work_id)
+    select count(*) from m where n = 1`);
+  const cancelled = await one(`select count(*) from ${S}.work where stage = 'cancelled' and n_contracts = 0`);
+  add('contract-only works with one cancelled-tender twin', `${fmt(retender)} of ${fmt(cancelled)} cancelled`, '≤ 0.5%',
+    retender <= cancelled * 0.005);
+  const noOffice = await one(`select count(*) from ${S}.work where office_id is null and n_tenders > 0`);
+  add('tender works with no office', noOffice, '≤ 1,000', noOffice <= 1000,
+    'a tender with no plan, no award and no other tender of its address naming an office');
+}
+
+async function publishedText() {
+  // Values, not names: no national ID number in any text that is shown (CLAUDE.md). Written
+  // independently of etl.mask_nid so a fault there is caught here.
+  const nid = `(\m(n\.?\s?i\.?\s?d|national\s*id\w*|smart\s*card|voter\s*id)|জাতীয়\s*পরিচয়|এনআইডি|ভোটার\s*আইডি)[^0-9০-৯a-z]{0,25}[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]`;
+  const pre = `'(nid|n\.i\.d|national|smart|voter|জাতীয়|এনআইডি|ভোটার)'`;
+  const q = (table: string, cols: string) =>
+    `select count(*) from ${S}.${table} where lower(concat_ws(' ', ${cols})) ~ ${pre} and concat_ws(' ', ${cols}) ~* $1`;
+  const found: string[] = [];
+  for (const [table, cols] of [
+    ['record', 'title_en, title_bn, description, office_address, official_name, official_designation, official_phone, official_email, project_name, detail::text'],
+    ['firm', 'name, address'],
+    ['office', 'name, address'],
+    ['work', 'title_en, title_bn, headline_en, headline_bn'],
+  ] as const) {
+    const n = Number(Object.values(((await sql.unsafe(q(table, cols), [nid])) as Row[])[0])[0]);
+    if (n) found.push(`${table} ${n}`);
+  }
+  add('national ID numbers in published text', found.length ? found.join(', ') : 0, 0, found.length === 0);
+  // a bare 13- or 17-digit number in an address (the older NID shapes), not an 880 phone number
+  const bare = `(^|[^0-9+])(?!880)([0-9]{17}|[0-9]{13})([^0-9]|$)`;
+  const addr = await one(
+    `select (select count(*) from ${S}.firm where address ~ '${bare}')
+          + (select count(*) from ${S}.office where address ~ '${bare}')
+          + (select count(*) from ${S}.record where office_address ~ '${bare}' or detail ->> 'contractor_address' ~ '${bare}')`,
+  );
+  add('bare 13- or 17-digit numbers in published addresses', addr, 0, addr === 0);
+  const latin = await one(`select count(*) from ${S}.work where headline_bn ~ '[A-Za-z]'`);
+  add('Bangla headlines with Latin letters', latin, 0, latin === 0);
+  const notWorks = await one(
+    `select count(*) from ${S}.record where kind = 'local_work'
+        and (btrim(title_bn) ~ '^[0-9০-৯.,/=:;()%৳+*\s-]+$' or (title_bn !~ '[ঀ-৿]' and title_bn ~ '[†‡©®ÖÕØ¨ÒÓÔ¯¤¢£¥¦Ð]'))`,
+  );
+  add('portal lines that are a number or SutonnyMJ text', notWorks, 0, notWorks === 0);
+}
+
+async function excludedNames() {
+  const pattern =
+    '^(bo_.*|.*beneficial.*|.*_owner.*|owner_.*|responsible_official.*|mp_name|mps|union_reps|local_officials|' +
+    'rti_.*|acc_.*|.*nid|national_id.*|nid_.*|constituency.*|citizen_report.*|.*election.*|nbr_.*|sc_.*|raw_text|text)$';
+  const cols = await sql.unsafe(
+    `select table_schema || '.' || table_name || '.' || column_name as c from information_schema.columns
+      where table_schema in ('src', '${S}') and column_name ~ $1`,
+    [pattern],
+  );
+  const keys = await sql.unsafe(
+    `select distinct k from ${S}.record, jsonb_object_keys(detail) k where k ~ $1`,
+    [pattern],
+  );
+  // excluded tables (docs/DATA.md §2) by name, in any schema DeshMap fills
+  const tables = await sql.unsafe(
+    `select table_schema || '.' || table_name as t from information_schema.tables
+      where table_schema in ('src', 'src_incr', 'bld', '${S}')
+        and table_name ~ '^(bo_owner.*|egp_award_bo|union_reps|mps|local_officials|responsible_officials|rti_authorities|nbr_.*|sc_.*|bppa_award_notice|acc_enforcement|ra_agency|record|election.*|ec_.*)$'
+        and not (table_schema = '${S}' and table_name = 'record')`,
+  );
+  const found = [...(cols as Row[]).map((r) => String(r.c)), ...(keys as Row[]).map((r) => `detail.${String(r.k)}`),
+    ...(tables as Row[]).map((r) => `table ${String(r.t)}`)];
+  add('excluded column / table names in src / pub (and detail keys)', found.length ? found.join(', ') : 0, 0, found.length === 0);
+}
+
+async function sampleRecords() {
+  // A random sample compared field by field with the warehouse row (tenders, contracts, plans).
+  const per = Math.ceil(SAMPLE / 3);
+  const mismatches: string[] = [];
+  let compared = 0;
+
+  const t = (await sql.unsafe(`
+    select tender_id::text as id, ministry, organization, procurement_method, detail ->> 'package' as package,
+           to_char(published_at at time zone 'Asia/Dhaka', 'DD-Mon-YYYY HH24:MI') as pub,
+           to_char(closes_at at time zone 'Asia/Dhaka', 'DD-Mon-YYYY HH24:MI') as closes
+      from ${S}.record where kind = 'tender' order by random() limit ${per}`)) as Row[];
+  if (t.length) {
+    const rows = wh(`select tender_id, ministry, organization, procurement_method, package, publication_date, closing_date
+                       from public.egp_tender_detail where tender_id in (${t.map((r) => Number(r.id)).join(',')})`);
+    const byId = new Map(rows.map((r) => [r[0], r]));
+    for (const r of t) {
+      const w = byId.get(String(r.id));
+      compared++;
+      if (!w) { mismatches.push(`T-${r.id}: not in warehouse`); continue; }
+      const pairs: [string, unknown, string][] = [
+        ['ministry', r.ministry, w[1]], ['organization', r.organization, w[2]],
+        ['procurement_method', r.procurement_method, w[3]], ['package', r.package, w[4]],
+        ['published', String(r.pub ?? '').toLowerCase(), (w[5] ?? '').toLowerCase()],
+        ['closes', String(r.closes ?? '').toLowerCase(), (w[6] ?? '').toLowerCase()],
+      ];
+      for (const [f, a, b] of pairs) if (String(a ?? '') !== String(b ?? '')) mismatches.push(`T-${r.id}.${f}: ${a} ≠ ${b}`);
+    }
+  }
+
+  const c = (await sql.unsafe(`
+    select source_key::text as id, tender_id::text as tid, value_taka::text as value, signed_at::text as signed,
+           detail ->> 'contractor' as contractor, detail ->> 'value_source' as vs, status
+      from ${S}.record where kind = 'contract' order by random() limit ${per}`)) as Row[];
+  if (c.length) {
+    // status: an eCMS line saying Completed makes the record Completed; any eCMS line gives a status
+    const cms = wh(`select tender_id, status from public.egp_cms_contract
+                     where tender_id in (${c.map((r) => Number(r.tid)).join(',')})`);
+    for (const r of c) {
+      const lines = cms.filter((x) => x[0] === String(r.tid)).map((x) => x[1]);
+      if (lines.includes('Completed') && r.status !== 'Completed') mismatches.push(`C-${r.id}.status: ${r.status} ≠ Completed (eCMS)`);
+      if (lines.length && !r.status) mismatches.push(`C-${r.id}.status: none, eCMS has ${lines.join('/')}`);
+    }
+    const rows = wh(`select id, tender_id, signing_date, contractor, value_taka from public.egp_contracts
+                      where id in (${c.map((r) => Number(r.id)).join(',')})`);
+    const aw = wh(`select tender_id, contract_value_taka from public.egp_award_detail
+                    where tender_id in (${c.map((r) => Number(r.tid)).join(',')})`);
+    const byId = new Map(rows.map((r) => [r[0], r]));
+    const award = new Map(aw.map((r) => [r[0], r[1]]));
+    for (const r of c) {
+      const w = byId.get(String(r.id));
+      compared++;
+      if (!w) { mismatches.push(`C-${r.id}: not in warehouse`); continue; }
+      const expectedValue = r.vs === 'award_page' ? award.get(String(r.tid)) : w[4];
+      const pairs: [string, unknown, unknown][] = [
+        ['tender_id', r.tid, w[1]], ['signed', r.signed, w[2]], ['contractor', r.contractor, w[3]],
+        ['value', Number(r.value), Number(expectedValue)],
+      ];
+      for (const [f, a, b] of pairs) if (String(a ?? '') !== String(b ?? '')) mismatches.push(`C-${r.id}.${f}: ${a} ≠ ${b}`);
+    }
+  }
+
+  const p = (await sql.unsafe(`
+    select source_key::text as id, title_en, value_taka::text as value, fiscal_year, package_no
+      from ${S}.record where kind = 'plan' order by random() limit ${per}`)) as Row[];
+  if (p.length) {
+    // the base table, not the view (the view's office lookup scans an unindexed table)
+    const rows = wh(`select id, package_description, case when est_cost_taka >= 1000 then est_cost_taka end,
+                            financial_year, package_no
+                       from public.egp_app_package where id in (${p.map((r) => Number(r.id)).join(',')})`);
+    const byId = new Map(rows.map((r) => [r[0], r]));
+    for (const r of p) {
+      const w = byId.get(String(r.id));
+      compared++;
+      if (!w) { mismatches.push(`P-${r.id}: not in warehouse`); continue; }
+      const fy = /^\d{4}-\d{4}$/.test(w[3] ?? '') ? `${w[3].slice(0, 4)}-${w[3].slice(7, 9)}` : '';
+      const pairs: [string, unknown, unknown][] = [
+        ['value', r.value === null ? '' : Number(r.value), w[2] === '' ? '' : Number(w[2])],
+        ['fiscal_year', r.fiscal_year ?? '', fy], ['package_no', r.package_no, w[4]],
+        // the title is the description with clerical prefixes removed: it must be inside it
+        // an empty title is right only when the description has no words at all
+        ['title', r.title_en
+          ? w[1].replace(/\s+/g, ' ').includes(String(r.title_en).slice(0, 40))
+          : !/[A-Za-z\u0980-\u09FF]{3}/.test(w[1] ?? ''), true],
+      ];
+      for (const [f, a, b] of pairs) if (String(a ?? '') !== String(b ?? '')) mismatches.push(`P-${r.id}.${f}: ${a} ≠ ${b}`);
+    }
+  }
+  // contracts whose value comes from the contract list (no award-page value)
+  const cl = (await sql.unsafe(`
+    select source_key::text as id, value_taka::text as value from ${S}.record
+     where kind = 'contract' and detail ->> 'value_source' = 'contract_list' order by random() limit 30`)) as Row[];
+  if (cl.length) {
+    const rows = wh(`select id, value_taka from public.egp_contracts where id in (${cl.map((r) => Number(r.id)).join(',')})`);
+    const byId = new Map(rows.map((r) => [r[0], r[1]]));
+    for (const r of cl) {
+      compared++;
+      if (Number(r.value) !== Number(byId.get(String(r.id)))) mismatches.push(`C-${r.id}.value (list): ${r.value} ≠ ${byId.get(String(r.id))}`);
+    }
+  }
+
+  // portal works: no source id, so the line must exist on the same portal with the same title
+  const lw = (await sql.unsafe(`
+    select record_id, detail ->> 'portal' as host, title_bn, value_taka::text as value
+      from ${S}.record where kind = 'local_work' order by random() limit 30`)) as Row[];
+  if (lw.length) {
+    const hosts = [...new Set(lw.map((r) => String(r.host)))].filter((h) => /^[a-z0-9.-]+$/.test(h));
+    // whitespace folded on the warehouse side: a newline inside a title would split the row
+    const rows = wh(`select host, regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka from public.portal_local_work
+                      where host in (${hosts.map((h) => `'${h}'`).join(',')})`);
+    const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
+    for (const r of lw) {
+      compared++;
+      const hit = rows.find((w) => w[0] === r.host && norm(w[1] ?? '') === norm(String(r.title_bn ?? ''))
+        && (r.value === null ? true : Number(w[2]) === Number(r.value)));
+      if (!hit) mismatches.push(`${r.record_id}: no line on ${r.host} with that title and allocation`);
+    }
+  }
+
+  // ADP projects
+  const g = (await sql.unsafe(`
+    select source_key, record_id, title_en, title_bn, value_taka::text as value, ministry
+      from ${S}.record where kind = 'project' order by random() limit 20`)) as Row[];
+  if (g.length) {
+    const ids = g.map((r) => String(r.record_id).slice(2)).filter((id) => /^[0-9a-f-]+$/.test(id));
+    const rows = wh(`select id, regexp_replace(title, '\\s+', ' ', 'g'), regexp_replace(title_bn, '\\s+', ' ', 'g'),
+                            allocated_amount, ministry_name from public.gov_projects
+                      where id::text in (${ids.map((id) => `'${id}'`).join(',')})`);
+    const fold = (t: unknown) => (t == null ? '' : String(t).replace(/\s+/g, ' ').trim());
+    const byId = new Map(rows.map((r) => [r[0], r]));
+    for (const r of g) {
+      compared++;
+      const w = byId.get(String(r.record_id).slice(2));
+      if (!w) { mismatches.push(`${r.record_id}: not in warehouse`); continue; }
+      const titleOk = [r.title_en, r.title_bn].some((t) => fold(t) !== '' && (fold(t) === fold(w[1]) || fold(t) === fold(w[2])));
+      const pairs: [string, unknown, unknown][] = [
+        ['title', titleOk, true],
+        ['value', r.value === null ? '' : Number(r.value), w[3] === '' ? '' : Number(w[3])],
+        ['ministry', r.ministry ?? '', w[4]],
+      ];
+      for (const [f, a, b] of pairs) if (String(a ?? '') !== String(b ?? '')) mismatches.push(`${r.record_id}.${f}: ${a} ≠ ${b}`);
+    }
+  }
+
+  // places: each sampled e-GP record's own warehouse places against the warehouse's
+  // work_location rows (30_place.sql's mapping; a place no longer current stands for its
+  // successor; the documented demotions and the dropped text readings are allowed)
+  const sampled: [string, string, string[]][] = [
+    ['tender', 'T-', t.map((r) => String(r.id))],
+    ['contract', 'C-', c.map((r) => String(r.id))],
+    ['plan_package', 'P-', p.map((r) => String(r.id))],
+  ];
+  const succ = new Map(((await sql.unsafe(
+    `select place_id, successor_id from ${S}.place where status <> 'current' and successor_id is not null`)) as Row[])
+    .map((r) => [String(r.place_id), String(r.successor_id)]));
+  const allowedEv = new Set(['road_code_scattered_outside_upazila', 'road_far_from_named_upazila', 'union_converted_to_pourashava',
+    'shared_point', 'coarse_point', 'place_name_not_in_text']);
+  let placeCompared = 0;
+  for (const [kind, prefix, ids] of sampled) {
+    if (!ids.length) continue;
+    const wrows = wh(`select record_id, precision, road_in_map, district_area_id, upazila_area_id, union_area_id, area_id
+                        from public.work_location where kind = '${kind}' and record_id in (${ids.map((i) => `'${i}'`).join(',')})`);
+    const drows = (await sql.unsafe(
+      `select record_id, precision, place_id, evidence from ${S}.record_place
+        where source = 'warehouse' and record_id = any($1::text[])`, [ids.map((i) => prefix + i)])) as Row[];
+    for (const w of wrows) {
+      const [rid, prec, inMap, d, u, un, area] = w;
+      const level = prec === 'point' ? 1 : prec === 'road' ? (inMap === 't' ? 2 : 4) : prec === 'union' ? 3
+        : prec === 'upazila' || prec === 'city_corporation' ? 4 : prec === 'district' ? 5 : 6;
+      let place = prec === 'union' ? un : prec === 'upazila' || prec === 'road' ? u : prec === 'city_corporation' ? area
+        : prec === 'district' ? d : '';
+      place = succ.get(place) ?? place;
+      const mine = drows.filter((x) => x.record_id === prefix + rid);
+      placeCompared++;
+      const ok = mine.some((x) => allowedEv.has(String(x.evidence)))
+        || mine.some((x) => Number(x.precision) === level && (level === 1 || level === 6 || x.place_id === place))
+        || (level === 3 && mine.some((x) => Number(x.precision) === 4 && x.place_id === place));   // union now a pourashava
+      if (!ok) mismatches.push(`${prefix}${rid}.place: warehouse ${prec} ${place} not found`);
+    }
+  }
+  compared += placeCompared;
+
+  // Records the warehouse changed after the copy differ legitimately; allow 1%.
+  const allowed = Math.floor(compared * 0.01);
+  add(`random records compared field by field`, `${compared} compared, ${mismatches.length} differences`, 'same rows',
+    mismatches.length <= allowed, mismatches.slice(0, 5).join('; ') || undefined);
+}
+
+async function main() {
+  const t0 = Date.now();
+  const exists = await one(`select count(*) from information_schema.schemata where schema_name = '${S}'`);
+  if (!exists) throw new Error(`schema ${S} does not exist`);
+  for (const step of [counts, contractValue, openTenders, placement, integrity, placeHonesty, stages, linking, excludedNames,
+    publishedText, sampleRecords]) {
+    try {
+      await step();
+    } catch (e) {
+      add(step.name, 'error', '-', false, (e as Error).message.slice(0, 300));
+    }
+  }
+  await sql.end();
+
+  const w0 = Math.max(...checks.map((c) => c.name.length), 5);
+  const w1 = Math.max(...checks.map((c) => c.deshmap.length), 7);
+  const w2 = Math.max(...checks.map((c) => c.warehouse.length), 9);
+  const line = (a: string, b: string, c: string, d: string) =>
+    `${a.padEnd(w0)} | ${b.padStart(w1)} | ${c.padStart(w2)} | ${d}`;
+  console.log(`DeshMap reconciliation, schema ${S}, ${new Date().toISOString()}`);
+  console.log(line('check', 'DeshMap', 'warehouse', 'result'));
+  console.log('-'.repeat(w0 + w1 + w2 + 16));
+  for (const c of checks) {
+    console.log(line(c.name, c.deshmap, c.warehouse, c.ok ? 'ok' : 'FAIL'));
+    if (c.note && (!c.ok || c.note.length < 400)) console.log(`${''.padEnd(w0)}   ${c.note}`);
+  }
+  const failed = checks.filter((c) => !c.ok).length;
+  console.log(`\n${checks.length - failed} passed, ${failed} failed, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

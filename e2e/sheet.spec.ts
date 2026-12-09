@@ -95,6 +95,28 @@ test.describe('sheet on a phone', () => {
     await expect(sheet).toHaveAttribute('data-stop', 'half');
   });
 
+  test('a tap anywhere on the header moves it on a stop; the header’s own button keeps its tap', async ({ page }) => {
+    await page.goto('/');
+    const sheet = page.getByTestId('sheet');
+    const handle = page.getByTestId('sheet-handle');
+    // 44px to the finger, though the pill is a 24px band to the eye.
+    expect((await handle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The lower part of the title (the upper part lies under the handle's target, which does the same).
+    await page.getByRole('heading', { level: 1 }).tap({ position: { x: 24, y: 22 } });
+    await expect(sheet).toHaveAttribute('data-stop', 'half');
+    await restingTop(page, VIEWPORT.height - HALF);
+    await handle.tap({ position: { x: VIEWPORT.width / 2, y: 6 } });
+    await expect(sheet).toHaveAttribute('data-stop', 'full');
+    await page.getByText('“আমার কাছে” চাপুন').tap();
+    await expect(sheet).toHaveAttribute('data-stop', 'peek');
+    await restingTop(page, VIEWPORT.height - PEEK);
+    // The language link lies partly under the handle's target; it still gets its own tap.
+    const before = page.url();
+    await page.getByTestId('lang-switch').tap();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-BD');
+    expect(page.url()).not.toBe(before);
+  });
+
   test('the full sheet scrolls its content instead of moving', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('slider').focus();

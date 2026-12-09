@@ -60,6 +60,12 @@ describe.each(['light', 'dark'] as const)('AA contrast, %s theme', (theme) => {
     expect(contrast(c[fg], c[bg])).toBeGreaterThanOrEqual(4.5);
   });
 
+  // The sheet's grab handle is a control: it has to be seen (3:1), and globals.css mixes it like this.
+  it('sheet handle reads as a graphic (3:1)', () => {
+    expect(css).toContain('color-mix(in srgb, var(--muted) 70%, var(--bg))');
+    expect(contrast(mix(c.muted, c.bg, 0.7), c.bg)).toBeGreaterThanOrEqual(3);
+  });
+
   // Stage colours carry an icon and a bar, never the words (the label is set in --fg), so the
   // requirement is the 3:1 of graphical objects — on a card, on the page and on the chip's own tint.
   it.each(STAGE_KEYS.map((s) => [s]))('stage colour %s reads as a graphic (3:1)', (stage) => {

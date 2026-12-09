@@ -2,8 +2,9 @@
 // The type forces every Bangla key to exist here.
 
 import type { MessageKey } from './bn';
+import type { Message } from './index';
 
-export const en: Record<MessageKey, string> = {
+export const en: Record<MessageKey, Message> = {
   'app.name': 'DeshMap',
   'app.tagline': 'Government work near you, on one map',
   'app.description':
@@ -30,7 +31,7 @@ export const en: Record<MessageKey, string> = {
   'action.howWorkedOut': 'How this is worked out',
   'action.viewSource': 'See the official page',
 
-  'search.placeholder': 'Search a place or a work',
+  'search.placeholder': 'Find a place or work',
   'search.soon': 'Search is coming soon.',
   'layers.soon': 'Layers and filters are coming soon.',
 
@@ -63,6 +64,11 @@ export const en: Record<MessageKey, string> = {
   'theme.dark': 'Dark',
 
   'offline.banner': 'Offline — showing saved information',
+  'offline.bannerNoCopy': 'No internet connection',
+  'offline.page.title': 'This page has not been saved yet',
+  'offline.page.body':
+    'There is no internet connection. Pages opened before can be read without one, but this page has not been opened on this device yet.',
+  'offline.page.home': 'Back to the map',
   'toast.dismiss': 'Dismiss message',
 
   'money.notPublished': 'Amount not published',
@@ -71,7 +77,7 @@ export const en: Record<MessageKey, string> = {
   'money.kind.allocation': 'Allocation',
   'date.notPublished': 'Date not published',
   'timeline.notPublished': 'Not published',
-  'count.works': '{n} works',
+  'count.works': { one: '{n} work', other: '{n} works' },
   'synced.at': 'Last checked: {when}',
 
   'compare.thisPlace': 'This place',

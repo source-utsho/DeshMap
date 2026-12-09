@@ -37,6 +37,8 @@ export interface SheetProps {
 
 const WIDE_QUERY = '(min-width: 1024px)';
 const DRAG_THRESHOLD = 6;
+/** What in the header keeps its own tap (everything else in the header moves the sheet). */
+const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [role="link"], [role="radio"], [role="tab"], [role="switch"], [role="checkbox"]';
 
 function translateY(el: HTMLElement): number {
   const transform = getComputedStyle(el).transform;
@@ -162,21 +164,10 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
 
   /* ───────────── dragging ───────────── */
 
-  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (isWide() || event.button > 0 || drag.current) return;
-    const el = sheet.current;
-    if (!el) return;
-    cancelAnimationFrame(frame.current);
-    drag.current = {
-      pointerId: event.pointerId,
-      startY: event.clientY,
-      startTranslate: translateY(el),
-      moved: false,
-      samples: [{ t: event.timeStamp, y: event.clientY }],
-    };
-  };
+  /** The parts of a pointer event the drag uses; React's and the DOM's both have them. */
+  type Pointer = { pointerId: number; clientY: number; timeStamp: number };
 
-  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+  const onPointerMove = (event: Pointer) => {
     const state = drag.current;
     const el = sheet.current;
     if (!state || !el || event.pointerId !== state.pointerId) return;
@@ -184,9 +175,13 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
     if (!state.moved) {
       if (Math.abs(dy) < DRAG_THRESHOLD) return;
       state.moved = true;
-      // From here on the gesture is a drag even if it began on a link, and it keeps working when
-      // the finger leaves the sheet.
-      event.currentTarget.setPointerCapture(event.pointerId);
+      // From here on the gesture is a drag even if it began on a button. Capturing only now (not on
+      // pointerdown) keeps a plain tap on a button in the header a click on that button.
+      try {
+        el.setPointerCapture(event.pointerId);
+      } catch {
+        // The pointer is already gone; the window listeners still see the rest of the gesture.
+      }
     }
     const { peek } = stopOffsets();
     let y = state.startTranslate + dy;
@@ -198,7 +193,7 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
     if (state.samples.length > 6) state.samples.shift();
   };
 
-  const endDrag = (event: PointerEvent<HTMLElement>) => {
+  const endDrag = (event: Pointer) => {
     const state = drag.current;
     const el = sheet.current;
     if (!state || event.pointerId !== state.pointerId) return;
@@ -222,6 +217,45 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
       releaseVelocity.current = velocity;
       change(next);
     }
+  };
+
+  // The window listeners below outlive a render; they call whatever these are now.
+  const latestDrag = useRef({ move: onPointerMove, end: endDrag });
+  useEffect(() => {
+    latestDrag.current = { move: onPointerMove, end: endDrag };
+  });
+  const stopListening = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopListening.current?.(), []);
+
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (isWide() || event.button > 0 || drag.current) return;
+    const el = sheet.current;
+    if (!el) return;
+    cancelAnimationFrame(frame.current);
+    drag.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startTranslate: translateY(el),
+      moved: false,
+      samples: [{ t: event.timeStamp, y: event.clientY }],
+    };
+    // The rest of the gesture is followed on the window: a fast first move can leave the sheet
+    // before the drag has begun (and a mouse, unlike a finger, is not captured by what it pressed).
+    stopListening.current?.();
+    const move = (e: globalThis.PointerEvent) => latestDrag.current.move(e);
+    const end = (e: globalThis.PointerEvent) => {
+      latestDrag.current.end(e);
+      if (!drag.current) stopListening.current?.();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    stopListening.current = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      stopListening.current = null;
+    };
   };
 
   const onClickCapture = (event: React.MouseEvent) => {
@@ -265,13 +299,23 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
     if (next !== stop) change(next);
   };
 
-  const dragHandlers = { onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag };
+  // A tap on the handle, or anywhere in the header that is not a control of its own, moves the
+  // sheet on to the next stop: the whole header is the target, not only the thin handle.
+  const onHeaderClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (isWide()) return;
+    const target = event.target as Element;
+    if (target.closest(INTERACTIVE)) return;
+    change(SHEET_STOPS[(index + 1) % SHEET_STOPS.length]);
+  };
+
+  const dragHandlers = { onPointerDown };
 
   return (
     <section ref={sheet} aria-label={label} data-stop={stop} data-layout={layout} data-testid="sheet" className={cn('dm-sheet', className)} onClickCapture={onClickCapture}>
       <span ref={peekProbe} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 w-0" style={{ height: 'var(--sheet-peek)' }} />
       <span ref={halfProbe} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 w-0" style={{ height: 'var(--sheet-half)' }} />
-      <div ref={headerEl} className="dm-sheet-header" {...dragHandlers}>
+      {/* The handle is the keyboard's way to move the sheet; a pointer has the whole header (onHeaderClick). */}
+      <div ref={headerEl} className="dm-sheet-header" onClick={onHeaderClick} {...dragHandlers}>
         <div
           role="slider"
           tabIndex={0}
@@ -284,7 +328,6 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
           data-testid="sheet-handle"
           className="dm-sheet-handle"
           onKeyDown={onHandleKeyDown}
-          onClick={() => change(SHEET_STOPS[(index + 1) % SHEET_STOPS.length])}
         />
         {header}
       </div>

@@ -1,0 +1,705 @@
+-- Rules shared by the nightly build and the hourly tender update: fiscal year, stable ids, title
+-- cleaning, the work-stage rule, the overdue rule, indicator thresholds, the work-type classifier
+-- and the plain headline. They live in schema etl (not pub), so the hourly run can use them on the
+-- live pub and the swap never drops them. Every function is pure (immutable, no table access) and
+-- is tested in etl/build/test_rules.sql, which the build runs right after this file.
+
+create schema if not exists etl;
+
+-- ------------------------------------------------------------------------------------------
+-- fiscal year (July-June), as '2026-27'
+
+create or replace function etl.fy(d date) returns text
+language sql immutable parallel safe as $$
+  select case when d is null then null
+    else (extract(year from d)::int - (extract(month from d) < 7)::int)::text || '-' ||
+         lpad(((extract(year from d)::int - (extract(month from d) < 7)::int + 1) % 100)::text, 2, '0') end
+$$;
+
+-- '2025-2026' (plan pages) -> '2025-26'
+create or replace function etl.fy_text(t text) returns text
+language sql immutable parallel safe as $$
+  select case when t ~ '^\d{4}-\d{4}$' and right(t, 4)::int = left(t, 4)::int + 1
+              then left(t, 4) || '-' || right(t, 2) end
+$$;
+
+-- Stable positive id from a text key, below 2^52 so JavaScript numbers hold it exactly.
+create or replace function etl.stable_id(k text) returns bigint
+language sql immutable parallel safe as $$
+  select ('x' || substr(md5(k), 1, 13))::bit(52)::bigint
+$$;
+
+-- Name key for offices: lower case, letters and digits only, words kept apart by one space.
+create or replace function etl.name_key(t text) returns text
+language sql immutable parallel safe as $$
+  select nullif(btrim(regexp_replace(lower(coalesce(t, '')), '[^a-z0-9ঀ-৿]+', ' ', 'g')), '')
+$$;
+
+-- small helpers shared by the record build (20) and the hourly tender update (tenders.sql)
+create or replace function etl.nature(t text) returns text language sql immutable parallel safe as $$
+  select case when t ilike 'works%' then 'works' when t ilike 'goods%' then 'goods'
+              when t ilike '%service%' then 'services' end $$;
+create or replace function etl.dhaka(t timestamp) returns timestamptz language sql immutable parallel safe as $$
+  select t at time zone 'Asia/Dhaka' $$;
+create or replace function etl.blank(t text) returns text language sql immutable parallel safe as $$
+  select nullif(btrim(t), '') $$;
+-- Office identity: organisation + office name (ministry names differ between e-GP lists, e.g.
+-- "Local Government Division" vs "Ministry of Local Government, …", so they are not in the key).
+create or replace function etl.office_id(organization text, office_name text) returns bigint
+language sql immutable parallel safe as $$
+  select case when etl.name_key(office_name) is not null
+              then etl.stable_id('office:' || coalesce(etl.name_key(organization), '') || '|' || etl.name_key(office_name)) end $$;
+
+-- e-GP titles carry clerical noise: a leading "ID : 194610" / "Memo-37.07… Dt: 26.02.19" /
+-- "Date-26.12.2024", a trailing closing date "08-Oct-2023 14:00" or "APP-194861".
+-- Also (independent check, 9 Dec 2026): a leading package-number token ("Oil/4thQ/ 2025-2026",
+-- "No:35.01.0000.157…", "& Package No. CAFDRIRP/W-35") left over where the source cut the package
+-- number off badly; mojibake (UTF-8 read as Windows-1252 with the lost bytes turned into '?':
+-- "Lama â?? Suwalac", "noâ??s", "liftsÃ¢??comprising"), whose original character cannot be
+-- known, becomes a dash between words, an apostrophe before a letter, else a space; Bangla text
+-- garbled the same way ("Ã Â¦Â¦Ã Â¦Â¿…") cannot be read at all and the title is dropped; a title with
+-- no letter ("77777777777777777", "1") is no title.
+-- A title that starts with its own package number ("SHED-6821/G-14:MANUFACTURING …",
+-- "CHP/OWN/2018/071 Construction …"): the number is cut off (spaces inside it ignored).
+create or replace function etl.strip_package(t text, pkg text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when etl.blank(pkg) is null or t is null then t
+    else regexp_replace(t,
+           '^\s*' || regexp_replace(regexp_replace(regexp_replace(pkg, '\s+', '', 'g'), '([^A-Za-z0-9])', '\\\1', 'g'),
+                                    '(\\?.)', '\1\s*', 'g') || '[\s:;,.\-]+(?=\S)', '', 'i')
+  end
+$$;
+
+create or replace function etl.fix_mojibake(t text) returns text
+language sql immutable parallel safe as $$
+  select regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+         regexp_replace(regexp_replace(regexp_replace(t,
+    'Â([°±©®§])', '\1', 'g'),                                                   -- Â° -> °
+    '(Ã¢|â)(\?|�|ï¿½|Â|¦|¢)*(�|ï¿½)', '', 'g'),                                  -- a closing quote
+    '(Ã¢|â)(\?|�|ï¿½|Â|¦|¢)+(s\M)', '''\3', 'g'),                                -- no's, Commissioner's
+    '([0-9])(Ã¢|â)(\?|�|ï¿½|Â|¦|¢)+([0-9])', '\1-\4', 'g'),                      -- 000-115m
+    '(\s)(Ã¢|â)(\?|�|ï¿½|Â|¦|¢)+(\s)', ' - ', 'g'),                               -- a dash between words
+    '(^|\s)(Ã¢|â)(\?|�|ï¿½|Â|¦|¢)+', '\1', 'g'),                                  -- an opening quote
+    '(Ã¢|â)(\?|�|ï¿½|Â|¦|¢)+', ' - ', 'g'),                                       -- a dash inside text
+    '(Ã|Â)(\?|�|ï¿½|Â|¦|¢|°|Ã)*', ' ', 'g'),                                     -- anything else
+    '\s{2,}', ' ', 'g')
+$$;
+
+create or replace function etl.clean_title(t text) returns text
+language sql immutable parallel safe as $$
+  select case
+    -- Bangla read as Windows-1252 twice: the letters are lost
+    when t ~ '(Ã Â¦|Ã Â§).*(Ã Â¦|Ã Â§).*(Ã Â¦|Ã Â§)' then null
+    else (select case when x ~ '[A-Za-zঀ-৿]' then x end from (select nullif(btrim(
+    regexp_replace(
+    regexp_replace(
+    regexp_replace(
+    regexp_replace(
+    regexp_replace(etl.fix_mojibake(coalesce(t, '')),
+      '\s+\d{1,2}-[A-Za-z]{3}-\d{4}(\s+\d{1,2}:\d{2})?\s*$', ''),                 -- trailing date
+      '\s+APP-\d+\s*$', ''),
+      '^\s*((ID\s*(No)?[\s:#.\-]*\d+|(Memo\s*)?No\s*[:.\-]\s*[\d.\-/]+\d|Memo[\s:.\-]*(No)?[\s:.\-]*[\d.]+|Date[d]?[\s:.\-]*\d{1,2}[./\-]\d{1,2}[./\-]\d{2,4}|Dt[\s:.\-]*\d{1,2}[./\-]\d{1,2}[./\-]\d{2,4}|&\s*Package\s*No\.?\s*\S+)[\s,;:.\-]*)+', '', 'i'),
+      -- a leading package number: one token with two or more '/' and a digit ("Oil/4thQ/ 2025-2026")
+      -- (and any further such tokens), only when at least three words follow
+      '^\s*(?=\S*\d)[^\s/]*/[^\s/]*/\S*(\s+(?=\S*\d)\S*/\S*)*(\s+\d{4}-\d{2,4})?\s+(?=\S+\s+\S+\s+\S+)', ''),
+      '\s+', ' ', 'g'), ' -,;:.&'), '') as x) y)
+  end
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- Work stage (docs/DATA.md §3). One rule for every kind of work; the inputs are what the build
+-- knows about the work's most advanced members.
+--   n_contract     contracts in the work (0 when none)
+--   n_completed    of those, how many have a published completion (eCMS "Completed" line or an
+--                  experience certificate); for portal works 1 when the portal says done
+--   has_tender     the work has a tender notice
+--   tender_cancelled  the latest tender notice is cancelled
+--   closes_at      closing time of the latest tender notice, Dhaka wall clock
+--   now_local      the time it is now in Dhaka (wall clock)
+--   ongoing_known  a source says the work is going on without a contract (portal works, ADP
+--                  projects): under_way rather than planned
+--   contract_terminated  the latest tender notice says "Contract Terminated": the contract was
+--                  ended before completion, so the work is not under way any more (cancelled)
+drop function if exists etl.work_stage(int, int, bool, bool, timestamp, timestamp, bool);
+create or replace function etl.work_stage(
+  n_contract int, n_completed int, has_tender bool, tender_cancelled bool,
+  closes_at timestamp, now_local timestamp, ongoing_known bool default false,
+  contract_terminated bool default false)
+returns text language sql immutable parallel safe as $$
+  select case
+    when coalesce(n_contract, 0) > 0 and coalesce(n_completed, 0) >= n_contract then 'completed'
+    when coalesce(n_contract, 0) > 0 and coalesce(contract_terminated, false) then 'cancelled'
+    when coalesce(n_contract, 0) > 0 then 'under_way'
+    when coalesce(n_completed, 0) > 0 then 'completed'
+    when coalesce(ongoing_known, false) then 'under_way'
+    when coalesce(has_tender, false) and coalesce(tender_cancelled, false) then 'cancelled'
+    when coalesce(has_tender, false) and closes_at > now_local then 'tender_open'
+    when coalesce(has_tender, false) then 'tender_closed'
+    else 'planned'
+  end
+$$;
+
+-- Overdue: the date the work was due has passed and a source that would show completion still
+-- shows the work as not completed. A contract that no status source covers (no eCMS line, no
+-- certificate: about 75% of contracts) is never called overdue - nothing published says it is
+-- unfinished, so the build cannot say it is late. due = the later of the planned completion and
+-- the end the status source itself prints (an eCMS end later than the award's planned completion
+-- is an extension).
+drop function if exists etl.work_overdue(text, date, bool, date);
+create or replace function etl.work_overdue(
+  stage text, due date, status_published bool, today date)
+returns bool language sql immutable parallel safe as $$
+  select coalesce(stage = 'under_way' and status_published and due < today, false)
+$$;
+
+-- Is an "unfinished" status still news? eCMS keeps the status of a line's first harvest and never
+-- updates it, and the experience certificate copies it (docs/SOURCE.md, trap "eCMS status is
+-- stale"): 15,717 'Ongoing' lines ended more than a year ago. No harvest date per line survives,
+-- so the line's own end date is the only clock: 'Ongoing' counts as published only while that end
+-- is less than etl.threshold('status_stale_days') in the past. An older 'Ongoing' says nothing
+-- about today: the work's completion is then "not published". The same clock applies to the
+-- portal's "বাস্তবায়নাধীন" and the work's end date there. 'Completed' never goes stale.
+create or replace function etl.status_unfinished_current(status_end date, today date)
+returns bool language sql immutable parallel safe as $$
+  select coalesce(status_end >= today - etl.threshold('status_stale_days')::int, false)
+$$;
+
+-- When was a tender cancelled? egp_tender_status.cancelled_at is when the warehouse first SAW the
+-- cancellation. Its first run back-filled every cancellation it found with that day (6,338
+-- tenders on 2026-08-12, many closed years earlier). Since then the warehouse sees a cancellation
+-- within days (99% within two weeks of closing). So the date is used only when it is not the
+-- first observation day and not more than etl.threshold('cancel_seen_late_days') after the
+-- closing; otherwise the cancellation date is unknown (NULL).
+create or replace function etl.cancelled_on(cancelled_at timestamptz, closes_at timestamptz, first_seen date)
+returns date language sql immutable parallel safe as $$
+  select case
+    when cancelled_at is null then null
+    when (cancelled_at at time zone 'Asia/Dhaka')::date <= first_seen then null
+    when closes_at is not null
+         and cancelled_at > closes_at + make_interval(days => etl.threshold('cancel_seen_late_days')::int) then null
+    else (cancelled_at at time zone 'Asia/Dhaka')::date end
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- National ID numbers (CLAUDE.md: never shown). Some firms print an NID in their address
+-- ("…Dhamrai, Dhaka, NID: 3252829027"). Masked wherever text is published: a number of 10-17
+-- digits (Bangladesh NIDs have 10, 13 or 17) after an NID / national ID / smart card / voter ID
+-- label, English or Bangla. Bare long numbers are left alone: on 9 Dec 2026 every bare 13- and
+-- 17-digit number in the records was a budget code, a contract number or a chainage.
+create or replace function etl.nid_label() returns text language sql immutable parallel safe as $$
+  select '(\m(n\.?\s?i\.?\s?d|national\s*id\w*|smart\s*card|voter\s*id)|জাতীয়\s*পরিচয়\S*|এনআইডি|ভোটার\s*আইডি)' $$;
+create or replace function etl.has_nid(t text) returns bool language sql immutable parallel safe as $$
+  select coalesce(t ~* (etl.nid_label() || '[^0-9০-৯a-z]{0,12}(no\.?|number|নং|নম্বর)?[^0-9০-৯]{0,6}[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]'), false) $$;
+create or replace function etl.mask_nid(t text) returns text language sql immutable parallel safe as $$
+  select case when etl.has_nid(t) then
+    regexp_replace(t, '(' || etl.nid_label() || '[^0-9০-৯a-z]{0,12}(?:no\.?|number|নং|নম্বর)?[^0-9০-৯]{0,6})[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]',
+                   '\1[number removed]', 'gi')
+    else t end $$;
+-- every string inside a jsonb value (keys and numbers untouched)
+create or replace function etl.mask_nid_jsonb(j jsonb) returns jsonb language plpgsql immutable parallel safe as $$
+begin
+  return case jsonb_typeof(j)
+    when 'string' then to_jsonb(etl.mask_nid(j #>> '{}'))
+    when 'object' then (select coalesce(jsonb_object_agg(k, etl.mask_nid_jsonb(v)), '{}'::jsonb) from jsonb_each(j) e(k, v))
+    when 'array' then (select coalesce(jsonb_agg(etl.mask_nid_jsonb(v) order by i), '[]'::jsonb) from jsonb_array_elements(j) with ordinality a(v, i))
+    else j end;
+end $$;
+
+-- An address is not a place for serial numbers: a bare 13- or 17-digit number in an address (the
+-- shapes of the older national ID numbers) is masked too, unless it is a phone number with the
+-- 880 country code. Found on 9 Dec 2026: "30, Terribazar, Kotwali, Chittagong.1514718642782"
+-- (15 = the Chattogram district code). Used on firm and contractor addresses and office addresses.
+create or replace function etl.mask_address(t text) returns text language sql immutable parallel safe as $$
+  select regexp_replace(etl.mask_nid(t), '(^|[^0-9+])(?!880)([0-9]{17}|[0-9]{13})(?![0-9])', '\1[number removed]', 'g') $$;
+
+-- ------------------------------------------------------------------------------------------
+-- The stage a place feed and the place statistics show (work_place.stage): 'overdue' for an
+-- overdue work; 'completion_unpublished' for a work under way whose planned completion has
+-- passed while no status source says anything current about it (no eCMS line, no certificate,
+-- or only a stale 'Ongoing'): 707,423 works on 9 Dec 2026, most signed years ago. Nothing
+-- published says they are finished or not, so they are neither "under way" nor "late".
+create or replace function etl.feed_stage(stage text, overdue bool, status_published bool,
+                                          planned_completion date, today date)
+returns text language sql immutable parallel safe as $$
+  select case
+    when coalesce(overdue, false) then 'overdue'
+    when stage = 'under_way' and not coalesce(status_published, false) and planned_completion < today
+      then 'completion_unpublished'
+    else stage end
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- Indicator thresholds (docs/SPEC.md feature 7). The one place they are set; the wording in
+-- src/lib/i18n/glossary.ts states the same numbers.
+create or replace function etl.threshold(name text) returns numeric
+language sql immutable parallel safe as $$
+  select case name
+    when 'single_bidder_bids'          then 1     -- bids received equal to this
+    when 'far_from_estimate_share'     then 0.20  -- |contract - estimate| / estimate above this
+    when 'dominant_firm_share'         then 0.50  -- one firm's share of an office's value in a FY above this
+    when 'dominant_firm_min_contracts' then 5     -- the office signed at least this many contracts that FY
+    when 'status_stale_days'           then 365   -- an "Ongoing" whose own end is older says nothing about today
+    when 'cancel_seen_late_days'       then 30    -- a cancellation first seen later than this after closing: date unknown
+  end
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- Work type (docs/DATA.md §4). English titles are read as noun phrases: the object of the first
+-- "construction of / supply of / repair of …" is the head, and the head noun is the last
+-- keyword in it ("primary school connecting road" is a road, "RCC girder bridge on X road" a
+-- bridge). A generic building head ("boundary wall", "quarter") takes its type from the place
+-- it is at ("… at Patiya Upazila Health Complex"). Repair of buildings, vehicles and equipment is
+-- repair_maintenance; repair of roads, bridges, embankments and water or power lines stays with
+-- the thing repaired. Anything unsure is 'other'.
+
+create or replace function etl.wt_keywords() returns jsonb
+language sql immutable parallel safe as $$ select '{
+  "road":"road","roads":"road","rd":"road","highway":"road","street":"road","footpath":"road",
+  "foot path":"road","pavement":"road","carpeting":"road","hbb":"road","herring bone":"road",
+  "herringbone":"road","soling":"road","bituminous":"road","dbs":"road","wearing course":"road",
+  "uzr":"road","r&h":"road","laning":"road","walkway":"road","sidewalk":"road","footway":"road","ramp":"road",
+  "bridge":"bridge_culvert","culvert":"bridge_culvert","girder":"bridge_culvert",
+  "flyover":"bridge_culvert","overpass":"bridge_culvert","viaduct":"bridge_culvert",
+  "footbridge":"bridge_culvert","foot over bridge":"bridge_culvert","sanko":"bridge_culvert",
+  "school":"building_education","college":"building_education","madrasa":"building_education",
+  "madrasha":"building_education","madrasah":"building_education","madrassa":"building_education",
+  "university":"building_education","institute":"building_education","academic":"building_education",
+  "classroom":"building_education","class room":"building_education","gps":"building_education",
+  "polytechnic":"building_education","kindergarten":"building_education","dakhil":"building_education",
+  "alim":"building_education","fazil":"building_education","kamil":"building_education",
+  "ttc":"building_education","pti":"building_education","rngps":"building_education",
+  "hospital":"building_health","clinic":"building_health","health complex":"building_health",
+  "health centre":"building_health","health center":"building_health","uhc":"building_health",
+  "family welfare":"building_health","fwc":"building_health","mch":"building_health",
+  "medical college":"building_health","isolation ward":"building_health","ward block":"building_health",
+  "embankment":"irrigation_embankment","dyke":"irrigation_embankment","dike":"irrigation_embankment",
+  "sluice":"irrigation_embankment","regulator":"irrigation_embankment","irrigation":"irrigation_embankment",
+  "khal":"irrigation_embankment","canal":"irrigation_embankment","river":"irrigation_embankment",
+  "bank protection":"irrigation_embankment","revetment":"irrigation_embankment","groyne":"irrigation_embankment",
+  "spur":"irrigation_embankment","dredging":"irrigation_embankment","hard point":"irrigation_embankment",
+  "polder":"irrigation_embankment","wmo":"irrigation_embankment","drainage":"irrigation_embankment",
+  "re-excavation":"irrigation_embankment","flood wall":"irrigation_embankment","protection wall":"irrigation_embankment","geobag":"irrigation_embankment",
+  "geobags":"irrigation_embankment","geo bag":"irrigation_embankment","water body":"irrigation_embankment","re excavation":"irrigation_embankment",
+  "water supply":"water_sanitation","tube well":"water_sanitation","tubewell":"water_sanitation",
+  "dtw":"water_sanitation","stw":"water_sanitation","hand pump":"water_sanitation","pipeline":"water_sanitation",
+  "pipe line":"water_sanitation","water treatment":"water_sanitation","wtp":"water_sanitation",
+  "reservoir":"water_sanitation","overhead tank":"water_sanitation","sanitation":"water_sanitation",
+  "latrine":"water_sanitation","toilet":"water_sanitation","wash block":"water_sanitation",
+  "drain":"water_sanitation","sewer":"water_sanitation","sewerage":"water_sanitation",
+  "septic":"water_sanitation","fsm":"water_sanitation","water point":"water_sanitation",
+  "rain water":"water_sanitation","rainwater":"water_sanitation","psf":"water_sanitation",
+  "pond":"water_sanitation","water":"water_sanitation","washroom":"water_sanitation","production well":"water_sanitation",
+  "electrification":"electricity","electric":"electricity","electrical":"electricity",
+  "substation":"electricity","sub-station":"electricity","transformer":"electricity",
+  "solar":"electricity","street light":"electricity","streetlight":"electricity","lighting":"electricity",
+  "lamp post":"electricity","distribution line":"electricity","transmission line":"electricity",
+  "feeder":"electricity","power plant":"electricity","energy meter":"electricity","prepaid meter":"electricity",
+  "electricity":"electricity","grid":"electricity","kv":"electricity","switchgear":"electricity","conductor":"electricity",
+  "market":"market_ghat","bazar":"market_ghat","bazaar":"market_ghat","hat":"market_ghat","haat":"market_ghat",
+  "ghat":"market_ghat","jetty":"market_ghat","landing station":"market_ghat","launch terminal":"market_ghat",
+  "pontoon":"market_ghat","slaughter house":"market_ghat","kitchen market":"market_ghat","growth centre":"market_ghat",
+  "mosque":"religious_community","masjid":"religious_community","temple":"religious_community",
+  "mandir":"religious_community","church":"religious_community","pagoda":"religious_community",
+  "eidgah":"religious_community","graveyard":"religious_community","cremation":"religious_community",
+  "community centre":"religious_community","community center":"religious_community",
+  "auditorium":"religious_community","park":"religious_community","playground":"religious_community",
+  "stadium":"religious_community","shaheed minar":"religious_community","memorial":"religious_community",
+  "monument":"religious_community","library":"religious_community","mazar":"religious_community","mondir":"religious_community","puja":"religious_community",
+  "flat":"building_other","flats":"building_other",
+  "building":"building_other","bhaban":"building_other","bhavan":"building_other","office":"building_other",
+  "quarter":"building_other","quarters":"building_other","residence":"building_other",
+  "dormitory":"building_other","barrack":"building_other","shed":"building_other","garage":"building_other",
+  "boundary wall":"building_other","gate":"building_other","guard room":"building_other",
+  "complex":"building_other","shelter":"building_other","fire station":"building_other",
+  "rest house":"building_other","circuit house":"building_other","parishad":"building_other",
+  "room":"building_other","roof":"building_other","ceiling":"building_other","plaster":"building_other","tiles":"building_other",
+  "corridor":"building_other","hall":"building_other","wall":"building_other","rest room":"building_other",
+  "hostel":"building_other","police station":"building_other","thana":"building_other",
+  "vehicle":"vehicles_equipment","car":"vehicles_equipment","jeep":"vehicles_equipment",
+  "pick-up":"vehicles_equipment","pickup":"vehicles_equipment","motorcycle":"vehicles_equipment",
+  "motor cycle":"vehicles_equipment","bus":"vehicles_equipment","truck":"vehicles_equipment",
+  "ambulance":"vehicles_equipment","boat":"vehicles_equipment","vessel":"vehicles_equipment",
+  "ship":"vehicles_equipment","ferry":"vehicles_equipment","dredger":"vehicles_equipment",
+  "engine":"vehicles_equipment","tyre":"vehicles_equipment","tire":"vehicles_equipment",
+  "battery":"vehicles_equipment","spare parts":"vehicles_equipment","spares":"vehicles_equipment",
+  "machinery":"vehicles_equipment","machine":"vehicles_equipment","machines":"vehicles_equipment",
+  "equipment":"vehicles_equipment","equipments":"vehicles_equipment","tools":"vehicles_equipment",
+  "pump":"vehicles_equipment","generator":"vehicles_equipment","crane":"vehicles_equipment",
+  "excavator":"vehicles_equipment","dozer":"vehicles_equipment","loader":"vehicles_equipment",
+  "tractor":"vehicles_equipment","lift":"vehicles_equipment","elevator":"vehicles_equipment",
+  "air conditioner":"vehicles_equipment","ac":"vehicles_equipment","air cooler":"vehicles_equipment",
+  "cctv":"vehicles_equipment","cc camera":"vehicles_equipment","sound system":"vehicles_equipment",
+  "refrigerator":"vehicles_equipment","fan":"vehicles_equipment","fire extinguisher":"vehicles_equipment",
+  "weapon":"vehicles_equipment","ammunition":"vehicles_equipment","drone":"vehicles_equipment","roller":"vehicles_equipment",
+  "hand cart":"vehicles_equipment","cart":"vehicles_equipment","pick up":"vehicles_equipment","sewing machine":"vehicles_equipment",
+  "photocopier machine":"it_office_supplies","photocopy machine":"it_office_supplies","photocopies":"it_office_supplies",
+  "textbooks":"it_office_supplies","textbook":"it_office_supplies","pabx":"it_office_supplies","ip":"it_office_supplies",
+  "incubator":"medical_supplies","x ray":"medical_supplies","ips":"electricity","reb":"electricity","pbs":"electricity",
+  "ohd":"electricity","overhead line":"electricity","sub station":"electricity","bridge approach":"road",
+  "jame":"religious_community","jam":"religious_community","mosjid":"religious_community","masjed":"religious_community",
+  "gravayed":"religious_community","kabarsthan":"religious_community","investigation":"consultancy_services",
+  "arboriculture":"other","guide wall":"road","bfs":"road","pump house":"irrigation_embankment",
+  "irrigation drain":"irrigation_embankment",
+  "office equipment":"it_office_supplies","office equipments":"it_office_supplies","printer cart":"it_office_supplies",
+  "calender":"it_office_supplies","calendar":"it_office_supplies","envelope":"it_office_supplies",
+  "note book":"it_office_supplies","notebook":"it_office_supplies","diary":"it_office_supplies","file cover":"it_office_supplies",
+  "floor":"building_other","floors":"building_other","fari":"building_other","door":"building_other","doors":"building_other",
+  "window":"building_other","windows":"building_other","grill":"building_other",
+  "llp":"irrigation_embankment","cusec":"irrigation_embankment","cuseec":"irrigation_embankment",
+  "buried pipe":"irrigation_embankment","burried pipe":"irrigation_embankment","buried pipe line":"irrigation_embankment",
+  "burried pipe line":"irrigation_embankment","buried pipeline":"irrigation_embankment","burried pipeline":"irrigation_embankment","asthma":"building_health","rps":"building_education","mosquito":"other","plantation":"other","tree":"other","uniforms":"other","uniform":"other",
+  "medicine":"medical_supplies","medicines":"medical_supplies","drug":"medical_supplies",
+  "drugs":"medical_supplies","msr":"medical_supplies","surgical":"medical_supplies",
+  "reagent":"medical_supplies","reagents":"medical_supplies","vaccine":"medical_supplies",
+  "syringe":"medical_supplies","medical equipment":"medical_supplies","medical device":"medical_supplies",
+  "medical devices":"medical_supplies","x-ray":"medical_supplies","ultrasound":"medical_supplies",
+  "ecg":"medical_supplies","oxygen":"medical_supplies","hospital equipment":"medical_supplies",
+  "dental":"medical_supplies","ppe":"medical_supplies","sanitizer":"medical_supplies",
+  "mask":"medical_supplies","gloves":"medical_supplies","medical":"medical_supplies",
+  "lab equipment":"medical_supplies","laboratory":"medical_supplies","chemicals":"medical_supplies",
+  "computer":"it_office_supplies","computers":"it_office_supplies","laptop":"it_office_supplies",
+  "desktop":"it_office_supplies","printer":"it_office_supplies","scanner":"it_office_supplies",
+  "photocopier":"it_office_supplies","photocopy":"it_office_supplies","toner":"it_office_supplies",
+  "cartridge":"it_office_supplies","ups":"it_office_supplies","server":"it_office_supplies",
+  "software":"it_office_supplies","network":"it_office_supplies","ict":"it_office_supplies",
+  "it":"it_office_supplies","stationery":"it_office_supplies","stationary":"it_office_supplies",
+  "paper":"it_office_supplies","furniture":"it_office_supplies","furnitures":"it_office_supplies",
+  "chair":"it_office_supplies","chairs":"it_office_supplies","table":"it_office_supplies",
+  "almirah":"it_office_supplies","printing":"it_office_supplies","forms":"it_office_supplies",
+  "multimedia":"it_office_supplies","projector":"it_office_supplies","books":"it_office_supplies",
+  "book":"it_office_supplies","register":"it_office_supplies","tab":"it_office_supplies","tablet":"it_office_supplies",
+  "rice":"food_relief","wheat":"food_relief","food":"food_relief","dietary":"food_relief",
+  "diet":"food_relief","ration":"food_relief","lentil":"food_relief","dal":"food_relief",
+  "edible oil":"food_relief","soybean oil":"food_relief","sugar":"food_relief","flour":"food_relief",
+  "atta":"food_relief","milk":"food_relief","relief":"food_relief","blanket":"food_relief",
+  "blankets":"food_relief","vgf":"food_relief","vgd":"food_relief","tarpaulin":"food_relief",
+  "dry food":"food_relief","biscuit":"food_relief","biscuits":"food_relief","paddy":"food_relief",
+  "consultancy":"consultancy_services","consultant":"consultancy_services","consulting":"consultancy_services",
+  "consultants":"consultancy_services","survey":"consultancy_services","feasibility":"consultancy_services",
+  "study":"consultancy_services","supervision":"consultancy_services","audit":"consultancy_services",
+  "training":"consultancy_services","outsourcing":"consultancy_services","manpower":"consultancy_services",
+  "labour":"consultancy_services","labor":"consultancy_services","security service":"consultancy_services",
+  "security services":"consultancy_services","cleaning":"consultancy_services","janitorial":"consultancy_services",
+  "catering":"consultancy_services","insurance":"consultancy_services","advertisement":"consultancy_services",
+  "services":"consultancy_services","service":"consultancy_services","design":"consultancy_services",
+  "hiring":"consultancy_services","event":"consultancy_services","courier":"consultancy_services"
+}'::jsonb $$;
+
+-- Verbs whose object is repaired rather than built.
+create or replace function etl.wt_is_repair(t text) returns bool
+language sql immutable parallel safe as $$
+  select t ~ '\m(repair|repairs|repairing|reapir|maintenance|renovation|renovations|renovating|overhaul|overhauling|servicing|painting|white ?wash|re-?roofing|retrofitting|tiles|plaster|renewal|renewing|replacement|replacing)\M'
+$$;
+
+create or replace function etl.work_type_en(p_title text, p_nature text) returns text
+language plpgsql immutable parallel safe as $$
+declare
+  kw jsonb := etl.wt_keywords();
+  verbs text := '(construction|re-?construction|constructing|const\.?|improvement|improvernent|rehabilitation|repair|repairs|repairing|maintenance|renovation|widening|extension|development|installation|install|supply|supplying|procurement|procure|purchase|purchasing|re-?excavation|excavation|establishment|replacement|upgradation|upgrading|strengthening|protection|dredging|overhauling|overhaul|beautification|raising|providing|provision|hiring|printing|modernization|modernisation|fitting|fixing|setting|carrying|conservation|survey|servicing|painting|preparation|cleaning|delivery|shifting|manufacturing|investigation|fabrication|installing|estimate)';
+  stop text := '(\s(at|on|in|under|for|from|near|inside|within|beside|along|including|incl|in/c|c/w|with|having|during|of|over|across|beneath|adjacent|by|to)\s|[,;(\[:]).*$';
+  t text; head text; rest text; verb text := ''; m text[]; w text[]; n int; i int; j int;
+  cat text; c2 text; repair bool; from_head bool := true; parts text[]; tok text;
+begin
+  t := lower(coalesce(p_title, ''));
+  t := regexp_replace(t, '[“”"`’]', '', 'g');
+  if t ~ '\m(arboriculture|tree plantation|mosquito)' then return 'other'; end if;
+  -- the object of the FIRST verb: after "<verb> [and <verb> …] [works] of", else right after it,
+  -- else after an early "of"; a leading quantity ("3 nos of") is skipped
+  m := regexp_match(t, '^.*?\m' || verbs || '\M(.*)$');
+  if m is not null then
+    verb := m[1];
+    tok := m[2];
+    m := regexp_match(tok, '^((?:\s*(?:,|&|and|/)?\s*' || verbs || '\M)*)(?:\s*(?:,|&|and|/)\s*[a-z\-]+)*(?:\s+works?)?\s+of\s+(.*)$');
+    if m is not null then
+      verb := verb || ' ' || coalesce(m[1], ''); head := m[3];
+    else
+      head := regexp_replace(tok, '^((?:\s*(?:,|&|and|/)?\s*' || verbs || '\M)*)\s*', '');
+    end if;
+  else
+    m := regexp_match(t, '^\S+(?:\s+\S+){0,3}?\s+of\s+(.*)$');
+    head := coalesce(m[1], t);
+  end if;
+  head := regexp_replace(head, '^\d+\s*(nos?\.?|numbers?|units?|sets?|pcs\.?|items?)?\s+of\s+', '');
+  rest := coalesce(substring(head from '(?:\s(?:at|on|in|under|for|from|near|inside|within|beside|along|including|incl|in/c|c/w|with|having|during|of|over|across|beneath|adjacent|by|to)\s|[,;(\[:]).*$'), '');
+  head := regexp_replace(' ' || head, stop, '');   -- a head that starts with "for …" is empty
+  repair := etl.wt_is_repair(verb) or etl.wt_is_repair(head);
+
+  -- "X and Y": X is the main object
+  parts := array[regexp_replace(head, '\s+(and|&)\s+.*$', ''), head];
+  for j in 1 .. 2 loop
+    w := regexp_split_to_array(btrim(regexp_replace(parts[j], '[^a-z0-9&]+', ' ', 'g')), '\s+');
+    n := coalesce(array_length(w, 1), 0);
+    i := n;
+    while i >= 1 and cat is null loop
+      if i > 2 then cat := kw ->> (w[i-2] || ' ' || w[i-1] || ' ' || w[i]); end if;
+      if cat is null and i > 1 then cat := kw ->> (w[i-1] || ' ' || w[i]); end if;
+      if cat is null then cat := kw ->> w[i]; end if;
+      if cat is null and w[i] ~ 's$' then cat := kw ->> regexp_replace(w[i], 's$', ''); end if;
+      if cat is null and w[i] ~ '^\d+(\.\d+)?kv$' then cat := 'electricity'; end if;
+      i := i - 1;
+    end loop;
+    exit when cat is not null;
+  end loop;
+
+  -- labour hired for a road, an embankment …: the thing worked on
+  if cat = 'consultancy_services' and head ~ '\m(labour|labor|manpower)\M' then
+    c2 := substring(rest from '\m(road|highway|embankment|canal|khal|drain)\M');
+    if c2 is not null then cat := kw ->> c2; end if;
+  end if;
+
+  -- a generic building (or nothing) in the head: the place it is at decides - but goods bought
+  -- for a hospital are not a hospital building, and only the words right after the head count
+  -- (not a later item of a numbered list)
+  if cat = 'building_other' or (cat is null and lower(coalesce(p_nature, '')) not like 'goods%') then
+    -- "single storied academic building": the head itself names the institution
+    w := regexp_split_to_array(btrim(regexp_replace(regexp_replace(head, '\s\d{1,2}\s*[.)]\s.*$', ''), '[^a-z0-9&]+', ' ', 'g')), '\s+')
+         || regexp_split_to_array(btrim(regexp_replace(regexp_replace(rest, '\s\d{1,2}\s*[.)]\s.*$', ''), '[^a-z0-9&]+', ' ', 'g')), '\s+');
+    n := coalesce(array_length(w, 1), 0);
+    c2 := null;
+    for i in 1 .. n loop
+      tok := coalesce(kw ->> (w[i] || ' ' || w[i+1]), kw ->> w[i]);
+      -- "Kismot Karimpur School raod": a road named after a school is not the school
+      continue when coalesce(w[i+1], '') ~ '^(road|raod|rd|sarak|sorok)$';
+      if tok in ('building_education', 'building_health', 'religious_community') then c2 := tok; exit; end if;
+      if tok = 'market_ghat' and c2 is null then c2 := tok; end if;
+    end loop;
+    if c2 is not null then cat := c2; end if;
+  end if;
+
+  -- nothing in the head: the first keyword anywhere
+  if cat is null then
+    from_head := false;
+    w := regexp_split_to_array(btrim(regexp_replace(t, '[^a-z0-9&]+', ' ', 'g')), '\s+');
+    n := coalesce(array_length(w, 1), 0);
+    i := 1;
+    while i <= n and cat is null loop
+      if (i = 1 or w[i-1] not in ('beside', 'near', 'adjacent', 'along', 'from', 'to', 'via'))
+         and not (coalesce(w[i+1], '') ~ '^(road|raod|rd|sarak|sorok)$'
+                  and (kw ->> w[i]) in ('building_education', 'building_health', 'religious_community', 'market_ghat')) then
+        if i < n then cat := kw ->> (w[i] || ' ' || w[i+1]); end if;
+        if cat is null then cat := kw ->> w[i]; end if;
+        if cat is null and w[i] ~ '^\d+(\.\d+)?kv$' then cat := 'electricity'; end if;
+        -- goods are not a building: "linen for the Upazila Health Complex" is a purchase
+        if cat in ('building_education', 'building_health', 'building_other', 'religious_community', 'market_ghat')
+           and lower(coalesce(p_nature, '')) like 'goods%' then cat := null; end if;
+      end if;
+      i := i + 1;
+    end loop;
+  end if;
+
+  -- a road id, chainage or road number says road, whatever the road is named after; a voltage
+  -- or a power line says electricity
+  if coalesce(cat, '') not in ('bridge_culvert', 'irrigation_embankment', 'water_sanitation', 'electricity', 'road')
+     and t ~ '\mroad\s*(id|code)\M|\mid\s*(no)?\s*[:.\-]?\s*\d{9}\M|\mch(ainage)?\s*[.:]?\s*\d[\d+.,]*\s*m?\s*(-|to)\s*\d|\([nrz]\s*-?\s*\d{3,4}\)|\d+(st|nd|rd|th)\s*\(p\)' then
+    return 'road';
+  end if;
+  -- (but repair of a building's doors at a sub-station is building repair)
+  if t ~ '\d+\s*kv\M|\m(transmission|distribution) line|sub-?station\M' and coalesce(cat, '') not in ('road', 'bridge_culvert')
+     and not (repair and from_head and cat = 'building_other') then
+    return 'electricity';
+  end if;
+
+  -- repair of the sanitary or electrical works of a building is building repair
+  if repair and cat in ('electricity', 'water_sanitation') and head ~ '\m(sanitary|electrical|electric|plumbing)\M'
+     and rest ~ '\m(building|buildings|bhaban|quarters?|quater|office|school|college|hospital|uhc|complex|hall|hostel|residence|dormitory)\M' then
+    return 'repair_maintenance';
+  end if;
+
+  -- repair of a building, a vehicle or equipment; or repair of something only named further on
+  -- ("repair work including installation of AC …"), except roads, bridges and embankments
+  if repair and (cat in ('building_education', 'building_health', 'building_other', 'religious_community',
+                         'market_ghat', 'vehicles_equipment')
+                 or (not from_head and coalesce(cat, '') not in ('road', 'bridge_culvert', 'irrigation_embankment'))
+                 or head ~ '\mcivil\M') then
+    return 'repair_maintenance';
+  end if;
+  -- spare parts bought for a repair
+  if cat = 'vehicles_equipment' and t ~ '\mspare' and t ~ '\m(repair|repairs|repairing|overhaul\w*|servicing)\M' then
+    return 'repair_maintenance';
+  end if;
+  if cat is null and repair then return 'repair_maintenance'; end if;
+  if cat is null and lower(coalesce(p_nature, '')) ~ 'service' then return 'consultancy_services'; end if;
+  return coalesce(cat, 'other');
+end $$;
+
+-- Bangla letters with a nukta come both precomposed and as letter + nukta; fold to one form.
+create or replace function etl.bn_fold(t text) returns text
+language sql immutable parallel safe as $$
+  select replace(replace(replace(t, U&'\09AF\09BC', U&'\09DF'), U&'\09A1\09BC', U&'\09DC'), U&'\09A2\09BC', U&'\09DD')
+$$;
+
+-- Bangla titles (portal works, ADP projects) are verb-final: the object is the last keyword.
+create or replace function etl.work_type_bn(p_title text) returns text
+language plpgsql immutable parallel safe as $$
+declare
+  t text := etl.bn_fold(coalesce(p_title, ''));
+  stems text[][] := array[
+    ['ব্রিজ','bridge_culvert'],['ব্রীজ','bridge_culvert'],['সেতু','bridge_culvert'],['কালভার্ট','bridge_culvert'],
+    ['কালর্ভাট','bridge_culvert'],['সাঁকো','bridge_culvert'],['সাকো','bridge_culvert'],['বক্স কালভার্ট','bridge_culvert'],
+    ['রাস্তা','road'],['সড়ক','road'],['সড়ক','road'],['রোড','road'],['সলিং','road'],['সোলিং','road'],['এইচবিবি','road'],
+    ['হেরিং','road'],['কার্পেটিং','road'],['ফুটপাত','road'],
+    ['নলকূপ','water_sanitation'],['নলকুপ','water_sanitation'],['টিউবওয়েল','water_sanitation'],['টিউবয়েল','water_sanitation'],
+    ['ল্যাট্রিন','water_sanitation'],['লেট্রিন','water_sanitation'],['পায়খানা','water_sanitation'],['শৌচাগার','water_sanitation'],
+    ['টয়লেট','water_sanitation'],['ড্রেন','water_sanitation'],['নালা','water_sanitation'],['পয়ঃ','water_sanitation'],
+    ['স্যানিটেশন','water_sanitation'],['পানি নিষ্কাশন','water_sanitation'],['পানির','water_sanitation'],['পুকুর','water_sanitation'],
+    ['বাঁধ','irrigation_embankment'],['বেড়িবাঁধ','irrigation_embankment'],['খাল','irrigation_embankment'],['সেচ','irrigation_embankment'],
+    ['স্লুইস','irrigation_embankment'],['নদী','irrigation_embankment'],
+    ['বিদ্যুৎ','electricity'],['বিদ্যুত','electricity'],['সোলার','electricity'],['সৌর','electricity'],['লাইট','electricity'],
+    ['বাতি','electricity'],['ট্রান্সফরমার','electricity'],
+    ['হাট','market_ghat'],['বাজার','market_ghat'],['ঘাট','market_ghat'],['মার্কেট','market_ghat'],
+    ['মসজিদ','religious_community'],['মন্দির','religious_community'],['ঈদগাহ','religious_community'],['ইদগাহ','religious_community'],
+    ['কবরস্থান','religious_community'],['গোরস্থান','religious_community'],['শ্মশান','religious_community'],['গির্জা','religious_community'],
+    ['প্যাগোডা','religious_community'],['মাজার','religious_community'],['কমিউনিটি','religious_community'],['ক্লাব','religious_community'],
+    ['খেলার মাঠ','religious_community'],['শহীদ মিনার','religious_community'],['কবরস্থানের','religious_community'],
+    ['স্কুল','building_education'],['বিদ্যালয়','building_education'],['বিদ্যালয়','building_education'],['মাদ্রাসা','building_education'],
+    ['মাদরাসা','building_education'],['কলেজ','building_education'],['বিশ্ববিদ্যালয়','building_education'],['বিশ্ববিদ্যালয়','building_education'],
+    ['হাসপাতাল','building_health'],['ক্লিনিক','building_health'],['স্বাস্থ্য','building_health'],
+    ['ভবন','building_other'],['অফিস','building_other'],['কার্যালয়','building_other'],['কার্যালয়','building_other'],['প্রাচীর','building_other'],
+    ['গেইট','building_other'],['গেট','building_other'],['সীমানা','building_other'],['ঘর','building_other'],
+    ['চাল','food_relief'],['গম','food_relief'],['খাদ্য','food_relief'],['ত্রাণ','food_relief'],['কম্বল','food_relief'],
+    ['ভিজিএফ','food_relief'],['ভিজিডি','food_relief'],
+    ['গাড়ি','vehicles_equipment'],['গাড়ী','vehicles_equipment'],['মোটরসাইকেল','vehicles_equipment'],['যন্ত্রপাতি','vehicles_equipment'],
+    ['নৌকা','vehicles_equipment'],['কম্পিউটার','it_office_supplies'],['ল্যাপটপ','it_office_supplies'],['প্রিন্টার','it_office_supplies'],
+    ['আসবাব','it_office_supplies'],['ফার্নিচার','it_office_supplies'],
+    ['বেঞ্চ','it_office_supplies'],['টেবিল','it_office_supplies'],['চেয়ার','it_office_supplies'],
+    ['লেট্রিণ','water_sanitation'],['ল্যাট্রিণ','water_sanitation'],['বই','it_office_supplies'],['মোবাইল','it_office_supplies'],['কালবার্ট','bridge_culvert'],['প্রশিক্ষণ','consultancy_services'],['জরিপ','consultancy_services']];
+  w text[]; i int; j int; cat text;
+begin
+  -- phrases that override the last-keyword rule
+  if t ~ '(বৃক্ষরোপ[নণ])' then return 'other'; end if;
+  if t ~ etl.bn_fold('(পানি নি[সষ]্কা[শষস]ন|প্র[সস্র]+াব|পানি নিস্কাশন|নলকূপ|নলকুপ|টিউবওয়েল|ল্যাট্রিন|শৌচাগার)') then return 'water_sanitation'; end if;
+  if t ~ '(কালভার্ট|ব্রিজ|ব্রীজ|সেতু)' and t !~ '(রাস্তা|সড়ক|সড়ক)[^\s]*\s*(নির্মাণ|নির্মান|পাকা|মেরামত|সংস্কার|উন্নয়ন|উন্নয়ন)' then return 'bridge_culvert'; end if;
+  w := regexp_split_to_array(btrim(regexp_replace(t, '[,.;:!?()\[\]{}"''“”‘’/\\|।৷–—_+=*#-]+', ' ', 'g')), '\s+');
+  i := coalesce(array_length(w, 1), 0);
+  while i >= 1 and cat is null loop
+    for j in 1 .. array_length(stems, 1) loop
+      if position(etl.bn_fold(stems[j][1]) in w[i]) = 1
+         or (i > 1 and position(etl.bn_fold(stems[j][1]) in (w[i-1] || ' ' || w[i])) = 1) then
+        cat := stems[j][2]; exit;
+      end if;
+    end loop;
+    i := i - 1;
+  end loop;
+  -- CC casting / carpeting with no object named is a village road ("… হইতে … পর্যন্ত সিসি ঢালাই")
+  if cat is null and t ~ '(সিসি|সি\.সি|ঢালাই|কার্পেটিং|এইচবিবি|হেরিং)' then cat := 'road'; end if;
+  if cat in ('building_education', 'building_health', 'building_other', 'religious_community', 'market_ghat')
+     and t ~ '(মেরামত|সংস্কার|রক্ষণাবেক্ষণ)' then
+    return 'repair_maintenance';
+  end if;
+  if cat is null and t ~ '(মেরামত|সংস্কার|রক্ষণাবেক্ষণ)' then return 'repair_maintenance'; end if;
+  return coalesce(cat, 'other');
+end $$;
+
+create or replace function etl.work_type(p_title text, p_nature text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when p_title is null or btrim(p_title) = '' then 'other'
+    when p_title ~ '[ঀ-৿]' then etl.work_type_bn(p_title)
+    else etl.work_type_en(p_title, p_nature) end
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- Labels (the same words as src/lib/i18n/glossary.ts) and the headline phrase per work type.
+
+create or replace function etl.work_type_phrase(wt text, lang text, nature text default null) returns text
+language sql immutable parallel safe as $$
+  select case lang when 'bn' then case wt
+      when 'road' then 'সড়কের কাজ'
+      when 'bridge_culvert' then 'সেতু বা কালভার্টের কাজ'
+      when 'building_education' then 'শিক্ষা প্রতিষ্ঠানের ভবনের কাজ'
+      when 'building_health' then 'স্বাস্থ্য ভবনের কাজ'
+      when 'building_other' then 'ভবনের কাজ'
+      when 'water_sanitation' then 'পানি ও পয়ঃনিষ্কাশনের কাজ'
+      when 'irrigation_embankment' then 'সেচ বা বাঁধের কাজ'
+      when 'electricity' then 'বিদ্যুতের কাজ'
+      when 'market_ghat' then 'হাট-বাজার বা ঘাটের কাজ'
+      when 'religious_community' then 'ধর্মীয় বা সামাজিক স্থাপনার কাজ'
+      when 'vehicles_equipment' then 'যানবাহন ও যন্ত্রপাতি কেনা'
+      when 'medical_supplies' then 'ওষুধ ও চিকিৎসা সামগ্রী কেনা'
+      when 'it_office_supplies' then 'কম্পিউটার ও অফিস সামগ্রী কেনা'
+      when 'food_relief' then 'খাদ্য ও ত্রাণ সামগ্রী'
+      when 'repair_maintenance' then 'মেরামত ও রক্ষণাবেক্ষণের কাজ'
+      when 'consultancy_services' then 'পরামর্শ ও সেবার কাজ'
+      else case when lower(coalesce(nature, '')) like 'goods%' then 'সরকারি কেনাকাটা' else 'সরকারি কাজ' end end
+    else case wt
+      when 'road' then 'Road work'
+      when 'bridge_culvert' then 'Bridge or culvert work'
+      when 'building_education' then 'School or college building work'
+      when 'building_health' then 'Health building work'
+      when 'building_other' then 'Building work'
+      when 'water_sanitation' then 'Water and sanitation work'
+      when 'irrigation_embankment' then 'Irrigation or embankment work'
+      when 'electricity' then 'Electricity work'
+      when 'market_ghat' then 'Market or ghat work'
+      when 'religious_community' then 'Work on a religious or community place'
+      when 'vehicles_equipment' then 'Purchase of vehicles and equipment'
+      when 'medical_supplies' then 'Purchase of medicine and medical supplies'
+      when 'it_office_supplies' then 'Purchase of computers and office supplies'
+      when 'food_relief' then 'Food and relief supplies'
+      when 'repair_maintenance' then 'Repair and maintenance'
+      when 'consultancy_services' then 'Consultancy and services'
+      else case when lower(coalesce(nature, '')) like 'goods%' then 'Government purchase' else 'Government work' end end
+  end
+$$;
+
+-- "in <place>" in each language for a place of a given tier. Pourashava and city-corporation names
+-- already end in their tier word; unions and upazilas do not.
+create or replace function etl.place_phrase(tier text, name_bn text, name_en text, lang text) returns text
+language sql immutable parallel safe as $$
+  select case lang
+    when 'bn' then case tier
+      when 'union' then name_bn || ' ইউনিয়নে'
+      when 'upazila' then name_bn || ' উপজেলায়'
+      when 'district' then name_bn || ' জেলায়'
+      when 'pourashava' then case when name_bn ~ 'পৌরসভা$' then name_bn || 'য়' else name_bn || ' পৌরসভায়' end
+      when 'city_corporation' then case when name_bn ~ 'কর্পোরেশন$' then name_bn || 'ে' else name_bn || ' সিটি কর্পোরেশনে' end
+      when 'division' then name_bn || ' বিভাগে'
+    end
+    else case tier
+      when 'union' then 'in ' || case when name_en ~* '\munion$' then name_en else name_en || ' union' end
+      when 'upazila' then 'in ' || name_en || ' upazila'
+      when 'district' then 'in ' || name_en || ' district'
+      when 'pourashava' then 'in ' || case when name_en ~* '(pourashava|paurashava|pourasabha|municipality)$' then name_en else name_en || ' pourashava' end
+      when 'city_corporation' then 'in ' || case when name_en ~* 'city corporation$' then name_en else name_en || ' City Corporation' end
+      when 'division' then 'in ' || name_en || ' division'
+    end
+  end
+$$;
+
+create or replace function etl.bn_digits(t text) returns text
+language sql immutable parallel safe as $$ select translate(t, '0123456789', '০১২৩৪৫৬৭৮৯') $$;
+
+-- Plain headline: work type + most precise place. n_more = how many other places the work has at
+-- the same precision ("Road work in Kapasia and other upazilas").
+create or replace function etl.headline(wt text, nature text, tier text, name_bn text, name_en text,
+                                        n_more int, lang text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when tier is null then etl.work_type_phrase(wt, lang, nature)
+    when lang = 'bn' then
+      case when coalesce(n_more, 0) > 0
+        then name_bn || ' ও আরও ' || etl.bn_digits(n_more::text) || 'টি ' ||
+             case tier when 'union' then 'ইউনিয়নে' when 'upazila' then 'উপজেলায়' when 'district' then 'জেলায়'
+                       else 'জায়গায়' end
+        else etl.place_phrase(tier, name_bn, name_en, 'bn') end
+      || ' ' || etl.work_type_phrase(wt, 'bn', nature)
+    else etl.work_type_phrase(wt, 'en', nature) || ' ' ||
+      case when coalesce(n_more, 0) > 0
+        then 'in ' || name_en || ' and ' || n_more::text || ' other ' ||
+             case tier when 'union' then 'union' when 'upazila' then 'upazila' when 'district' then 'district'
+                       else 'place' end || case when n_more > 1 then 's' else '' end
+        else etl.place_phrase(tier, name_bn, name_en, 'en') end
+  end
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- Fingerprint of the rules: every function in schema etl. The build stores it in
+-- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
+-- the live pub was built with, so a nightly build that installed new rules and then failed never
+-- leaves new rules working on the old pub.
+create or replace function etl.rules_md5() returns text language sql stable as $$
+  select md5(string_agg(pg_get_functiondef(p.oid), E'\n' order by p.proname, pg_get_function_identity_arguments(p.oid)))
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'etl' and p.prokind = 'f'
+$$;

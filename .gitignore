@@ -16,3 +16,4 @@ next-env.d.ts
 /playwright-report/
 /e2e/.auth/
 .DS_Store
+/e2e/screenshots/

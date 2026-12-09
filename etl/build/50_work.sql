@@ -1,0 +1,196 @@
+-- Step 50: pub_next.work - one row per piece of work (docs/DATA.md §3), from its member records.
+--   anchor      the most advanced record: the latest contract, else the latest tender, else the
+--               plan package (portal works and projects are their own anchor)
+--   title       the plan's description, else the tender's, else the contract's (cleaned)
+--   stage       etl.work_stage over the members (00_rules.sql), today in Asia/Dhaka
+--   overdue     etl.work_overdue: the later of the planned completion and the status source's own
+--               end has passed, and a status source that is still current shows the work
+--               unfinished (etl.status_unfinished_current)
+--   value       contract value (sum of the work's contracts, exact award value) when there is a
+--               contract, else the plan estimate, else the portal / ADP allocation
+--   place       the first row of work_place (best precision); headline = type + that place
+
+drop table if exists bld.work_fact, bld.work_best, bld.work_office_district;
+\timing on
+
+-- the day the warehouse began watching cancellations (its back-fill day; etl.cancelled_on)
+select coalesce(min((cancelled_at at time zone 'Asia/Dhaka')::date), current_date) as first_seen
+  from src.egp_tender_status \gset
+select (now() at time zone 'Asia/Dhaka')::date as today \gset
+
+create table bld.work_fact as
+select r.work_id,
+       count(*) as n_records,
+       count(*) filter (where r.kind = 'plan') as n_plans,
+       count(*) filter (where r.kind = 'tender') as n_tenders,
+       count(*) filter (where r.kind = 'contract') as n_contracts,
+       count(*) filter (where r.kind = 'contract' and r.status = 'Completed') as n_completed_contracts,
+       -- a status source that still says something about today: 'Completed', or an 'Ongoing'
+       -- whose own end is recent (etl.status_unfinished_current; eCMS status is never updated)
+       bool_or(r.kind = 'contract' and (r.detail ? 'ecms' or r.detail ? 'experience_certificate')
+               and (r.status = 'Completed'
+                    or etl.status_unfinished_current((r.detail #>> '{ecms,end}')::date, :'today'::date))) as contract_status_published,
+       -- the unfinished contracts whose status is still current: only they can make a work late
+       -- (a completed contract beside a stale 'Ongoing' one proves nothing about the other)
+       bool_or(r.kind = 'contract' and r.status = 'Ongoing'
+               and etl.status_unfinished_current((r.detail #>> '{ecms,end}')::date, :'today'::date)) as contract_unfinished_current,
+       max((r.detail #>> '{ecms,end}')::date) filter (where r.kind = 'contract' and r.status = 'Ongoing'
+               and etl.status_unfinished_current((r.detail #>> '{ecms,end}')::date, :'today'::date)) as status_end,
+       -- the record to show first
+       (array_agg(r.record_id order by case r.kind when 'contract' then 1 when 'tender' then 2 when 'plan' then 3 else 4 end,
+                  coalesce(r.signed_at::timestamptz, r.published_at) desc nulls last, r.record_id desc))[1] as anchor_record_id,
+       (array_agg(r.title_en order by case r.kind when 'plan' then 1 when 'tender' then 2 when 'contract' then 3 else 4 end, r.record_id)
+          filter (where r.title_en is not null))[1] as title_en,
+       (array_agg(r.title_bn order by r.record_id) filter (where r.title_bn is not null))[1] as title_bn,
+       (array_agg(r.procurement_nature order by case r.kind when 'plan' then 1 when 'tender' then 2 else 3 end)
+          filter (where r.procurement_nature is not null))[1] as nature,
+       -- latest tender notice
+       (array_agg(r.status order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as tender_status,
+       (array_agg(r.closes_at order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as closes_at,
+       (array_agg(r.published_at order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as published_at,
+       (array_agg(etl.cancelled_on((r.detail ->> 'cancelled_at')::timestamptz, r.closes_at, :'first_seen'::date)
+                  order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as cancelled_on,
+       min(r.signed_at) filter (where r.kind = 'contract') as signed_at,
+       max(r.actual_end) filter (where r.kind = 'contract') as contract_end,
+       max((r.detail #>> '{experience_certificate,issued_on}')::date) as certificate_on,
+       sum(r.value_taka) filter (where r.kind = 'contract') as contract_taka,
+       max(r.value_taka) filter (where r.kind = 'plan') as estimate_taka,
+       max(r.value_taka) filter (where r.kind in ('local_work', 'project')) as allocation_taka,
+       max(r.planned_completion) filter (where r.kind = 'contract') as contract_completion,
+       max(r.planned_completion) filter (where r.kind = 'tender') as tender_completion,
+       max(r.planned_completion) filter (where r.kind = 'plan') as plan_completion,
+       max(r.planned_completion) filter (where r.kind in ('local_work', 'project')) as other_completion,
+       max(r.planned_start) filter (where r.kind in ('local_work', 'project')) as other_start,
+       max(r.actual_end) filter (where r.kind = 'local_work') as local_done_on,
+       bool_or(r.kind = 'local_work' and r.status = 'বাস্তবায়িত') as local_done,
+       bool_or(r.kind = 'local_work' and r.status = 'বাস্তবায়নাধীন') as local_ongoing,
+       bool_or(r.kind = 'local_work' and r.status = 'বাস্তবায়নাধীন'
+               and etl.status_unfinished_current(r.planned_completion, :'today'::date)) as local_ongoing_current,
+       bool_or(r.kind = 'project') as is_project,
+       (array_agg(r.firm_id order by r.value_taka desc nulls last) filter (where r.kind = 'contract'))[1] as firm_id,
+       (array_agg(r.office_id order by case r.kind when 'plan' then 1 when 'contract' then 2 else 3 end)
+          filter (where r.office_id is not null))[1] as office_id,
+       (array_agg(r.ministry order by case r.kind when 'plan' then 1 when 'tender' then 2 else 3 end)
+          filter (where r.ministry is not null))[1] as ministry,
+       (array_agg(r.fiscal_year order by case r.kind when 'plan' then 1 when 'contract' then 2 when 'tender' then 3 else 4 end)
+          filter (where r.fiscal_year is not null))[1] as fiscal_year,
+       (array_agg((r.detail ->> 'planned_advertisement')::date) filter (where r.kind = 'plan'))[1] as plan_advertisement,
+       max(r.synced_at) as updated_at,
+       string_agg(distinct coalesce(r.package_no, '') || ' ' || coalesce(r.tender_id::text, ''), ' ') as search_keys
+  from pub_next.record r
+ group by r.work_id;
+alter table bld.work_fact add primary key (work_id);
+
+-- the best place of each work, and how many other places it has at that precision
+-- 67 unions and some pourashavas have no Bangla name in any source (place.name_bn is Latin):
+-- the Bangla headline then names the nearest larger place that has one.
+create table bld.work_best as
+select wp.work_id, wp.precision, wp.place_id, wp.district_id, wp.upazila_id, wp.union_id,
+       p.tier, p.name_bn, p.name_en,
+       (select count(*) - 1 from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
+           and o.place_id is distinct from wp.place_id) as n_more,
+       bn.tier as bn_tier, bn.name_bn as bn_name, bn.same as bn_same
+  from bld.work_place wp
+  left join pub_next.place p using (place_id)
+  left join lateral (
+    select c.tier, c.name_bn, c.place_id = wp.place_id as same
+      from pub_next.place c
+     where c.place_id in (wp.place_id, wp.upazila_id, wp.district_id) and c.name_bn ~ '[ঀ-৿]' and c.name_bn !~ '[A-Za-z]'
+     order by case c.place_id when wp.place_id then 1 when wp.upazila_id then 2 else 3 end
+     limit 1) bn on true
+ where wp.seq = 1;
+alter table bld.work_best add primary key (work_id);
+
+-- office district: the district printed for the buying office on the work's records
+create table bld.work_office_district as
+select work_id, mode() within group (order by office_district_id) as office_district_id
+  from bld.work_place where office_district_id is not null group by work_id;
+alter table bld.work_office_district add primary key (work_id);
+
+-- The classifier is the slow part (about 200 µs a title): more workers for this statement only.
+-- (Not for the whole build: parallel hash joins of the big steps would outgrow the container's
+-- 1 GB of shared memory.)
+set max_parallel_workers_per_gather = 4;
+set parallel_setup_cost = 10;
+drop table if exists pub_next.work;
+create table pub_next.work as
+with f as (
+  select f.*,
+         etl.work_stage(f.n_contracts::int,
+                        case when f.n_contracts > 0 then f.n_completed_contracts::int
+                             when f.local_done then 1 else 0 end,
+                        f.n_tenders > 0, f.tender_status = 'Cancelled',
+                        f.closes_at at time zone 'Asia/Dhaka', now() at time zone 'Asia/Dhaka',
+                        f.local_ongoing or f.is_project,
+                        f.tender_status = 'Contract Terminated') as stage,
+         coalesce(f.contract_completion, f.tender_completion, f.plan_completion, f.other_completion) as planned_completion,
+         coalesce(f.contract_status_published, false) or coalesce(f.local_ongoing_current, false) as status_published,
+         coalesce(f.contract_unfinished_current, false) or coalesce(f.local_ongoing_current, false) as unfinished_current,
+         etl.work_type(coalesce(f.title_en, f.title_bn), f.nature) as work_type
+    from bld.work_fact f
+)
+select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
+       etl.headline(f.work_type, f.nature, b.bn_tier, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn') as headline_bn,
+       etl.headline(f.work_type, f.nature, b.tier, b.name_bn, b.name_en, b.n_more::int, 'en') as headline_en,
+       f.work_type, f.nature, f.stage,
+       case f.stage
+         when 'planned' then coalesce(f.plan_advertisement, f.other_start)
+         when 'tender_open' then (f.published_at at time zone 'Asia/Dhaka')::date
+         when 'tender_closed' then (f.closes_at at time zone 'Asia/Dhaka')::date
+         when 'under_way' then coalesce(f.signed_at, f.other_start)
+         when 'completed' then coalesce(f.contract_end, f.certificate_on, f.local_done_on, f.signed_at)
+         -- the day of the cancellation when it is known (etl.cancelled_on); a terminated
+         -- contract: not published
+         when 'cancelled' then case when f.n_contracts = 0 then f.cancelled_on end
+       end as stage_at,
+       etl.work_overdue(f.stage, greatest(f.planned_completion, f.status_end), f.unfinished_current, :'today'::date) as overdue,
+       f.status_published,
+       coalesce(f.contract_taka, f.estimate_taka, f.allocation_taka) as value_taka,
+       case when f.contract_taka is not null then 'contract' when f.estimate_taka is not null then 'estimate'
+            when f.allocation_taka is not null then 'allocation' end as value_kind,
+       f.estimate_taka, f.contract_taka,
+       f.office_id, f.firm_id, f.ministry, f.fiscal_year,
+       f.published_at, f.closes_at, f.signed_at, f.planned_completion,
+       f.n_records::int, f.n_plans::int, f.n_tenders::int, f.n_contracts::int,
+       coalesce(b.precision, 6)::smallint as best_precision,
+       b.district_id, b.upazila_id, b.union_id,
+       od.office_district_id,
+       to_tsvector('simple', coalesce(f.title_en, '') || ' ' || coalesce(f.title_bn, '') || ' ' ||
+         coalesce(etl.headline(f.work_type, f.nature, b.tier, b.name_bn, b.name_en, b.n_more::int, 'en'), '') || ' ' ||
+         coalesce(etl.headline(f.work_type, f.nature, b.bn_tier, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn'), '') || ' ' ||
+         coalesce(f.search_keys, '')) as search,
+       f.updated_at
+  from f left join bld.work_best b using (work_id)
+  left join bld.work_office_district od using (work_id);
+alter table pub_next.work add primary key (work_id);
+reset max_parallel_workers_per_gather;
+reset parallel_setup_cost;
+
+-- the places, with the work's stage and date for the feed indexes: overdue and "completion not
+-- published" are shown as stages of their own (etl.feed_stage, 00_rules.sql)
+drop table if exists pub_next.work_place;
+create table pub_next.work_place as
+select wp.work_id, wp.seq, wp.precision, wp.place_id, wp.district_id, wp.upazila_id, wp.union_id, wp.geom,
+       wp.road_code, wp.evidence, wp.confidence, wp.source, wp.differs_from_office, wp.office_district_id,
+       wp.record_id,
+       etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, :'today'::date) as stage,
+       -- the date a feed sorts by: closing day for open tenders (soonest first), else when the work
+       -- reached its stage (newest first)
+       case when w.stage = 'tender_open' then (w.closes_at at time zone 'Asia/Dhaka')::date
+            else coalesce(w.stage_at, w.signed_at, (w.closes_at at time zone 'Asia/Dhaka')::date,
+                          (w.published_at at time zone 'Asia/Dhaka')::date) end as sort_date
+  from bld.work_place wp join pub_next.work w using (work_id);
+alter table pub_next.work_place add primary key (work_id, seq);
+analyze pub_next.work_place;
+
+analyze pub_next.work;
+
+\echo step 50 work
+select stage, count(*) as works, count(*) filter (where overdue) as overdue,
+       count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date) = 'completion_unpublished') as completion_unpublished,
+       round(sum(value_taka) / 1e7) as crore_taka from pub_next.work group by stage order by stage;
+select case when n_plans > 0 then 'plan' else '' end || case when n_tenders > 0 then '+tender' else '' end
+       || case when n_contracts > 0 then '+contract' else '' end as members,
+       count(*) as works, count(*) filter (where n_tenders > 1) as several_tenders,
+       count(*) filter (where n_contracts > 1) as several_contracts
+  from pub_next.work group by 1 order by 2 desc;

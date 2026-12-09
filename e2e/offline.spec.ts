@@ -1,0 +1,120 @@
+import type { Page } from '@playwright/test';
+import { expect, mapIdle, mapReady, PRODUCTION, SCREENSHOTS, setOffline, test } from './fixtures';
+
+// docs/SPEC.md §11: installable, and offline the shell and what was seen stay readable, with a
+// clear notice. The service worker is public/sw.js.
+//
+// Against `next dev` a page loaded offline never starts its scripts (the development client waits
+// for its live-reload connection; the Next.js docs say dev is no guide to offline behaviour), so
+// there these tests check what the saved HTML shows. With E2E_PROD=1 they also check that the page
+// comes to life offline: the notice, and the map drawn from saved tiles.
+
+async function underServiceWorker(page: Page) {
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 30_000 }).toBe(true);
+}
+
+/** A reload that does not wait for the page's scripts (the fixture's page.reload does). */
+async function plainReload(page: Page) {
+  await page.evaluate(() => window.location.reload());
+  await page.waitForLoadState('domcontentloaded');
+}
+
+test.describe('offline', () => {
+  test('losing the connection shows the notice, under which the controls move down', async ({ page, allowProblems }, testInfo) => {
+    allowProblems.value = true; // the development server's live-reload connection complains offline
+    const suffix = testInfo.project.name === 'phone' ? 'phone' : 'desktop';
+    await page.goto('/');
+    await mapReady(page);
+    await underServiceWorker(page);
+
+    await setOffline(page, true);
+    const banner = page.getByTestId('offline-banner');
+    // In the worker's hands, so what is on screen has been saved.
+    await expect(banner).toHaveText('ইন্টারনেট নেই — সংরক্ষিত তথ্য দেখানো হচ্ছে');
+    const strip = (await banner.boundingBox())!;
+    expect(strip.y).toBe(0);
+    for (const id of ['search-pill', 'near-me']) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.y, id).toBeGreaterThanOrEqual(strip.y + strip.height);
+    }
+    if (suffix === 'desktop') {
+      // Over the map only: the panel keeps its header.
+      expect(strip.x).toBe(420);
+    }
+    await mapIdle(page);
+    await page.screenshot({ path: `${SCREENSHOTS}/offline-banner-${suffix}.png` });
+
+    await setOffline(page, false);
+    await expect(banner).toHaveCount(0);
+  });
+
+  test('a page seen before opens with no connection; a page never opened says it is not saved', async ({ page, allowProblems }, testInfo) => {
+    test.slow();
+    allowProblems.value = true; // offline, the browser logs every request it could not make
+    const suffix = testInfo.project.name === 'phone' ? 'phone' : 'desktop';
+
+    await page.goto('/');
+    await mapReady(page);
+    await underServiceWorker(page);
+    // From now on everything the page loads passes through the worker and is saved.
+    await page.reload();
+    await mapReady(page);
+    await mapIdle(page);
+
+    await setOffline(page, true);
+    await plainReload(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('আপনার এলাকার কাজ দেখুন');
+    await expect(page.getByTestId('search-pill')).toContainText('এলাকা বা কাজ খুঁজুন');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(251, 250, 247)');
+    if (PRODUCTION) {
+      await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 });
+      await expect(page.getByTestId('offline-banner')).toHaveText('ইন্টারনেট নেই — সংরক্ষিত তথ্য দেখানো হচ্ছে');
+      // The map comes back from saved tiles.
+      await mapReady(page);
+      await mapIdle(page);
+      const drawn = await page.evaluate(() => window.__deshmap!.getMap().queryRenderedFeatures({ layers: ['earth'] }).length);
+      expect(drawn).toBeGreaterThan(0);
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `${SCREENSHOTS}/offline-reload-${suffix}.png` });
+    }
+
+    // A page never opened: it says so, in both languages, styled, with a way back and a way to retry.
+    await page.evaluate(() => {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a test acting as the browser
+      window.location.href = '/w/never-opened-here';
+    });
+    await page.waitForURL('**/w/never-opened-here');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('এই পাতাটি এখনো সংরক্ষিত হয়নি');
+    await expect(page.getByText('This page has not been saved yet')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'মানচিত্রে ফিরে যান' })).toHaveAttribute('href', '/');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(251, 250, 247)');
+    await page.screenshot({ path: `${SCREENSHOTS}/offline-unsaved-${suffix}.png` });
+
+    // Back online, the network comes first again: the same address is the real answer.
+    await setOffline(page, false);
+    await page.getByTestId('offline-retry-bn').click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('পাতাটি পাওয়া যায়নি');
+  });
+
+  test('the worker sits behind the gate like everything else, saves the offline page, never the API', async ({ page, playwright, baseURL }) => {
+    test.skip(test.info().project.name === 'phone', 'no layout involved: once is enough');
+    await page.goto('/');
+    await underServiceWorker(page);
+    const stranger = await playwright.request.newContext({ baseURL });
+    expect((await stranger.get('/sw.js')).status()).toBe(404);
+    await stranger.dispose();
+    const sw = await page.request.get('/sw.js');
+    expect(sw.status()).toBe(200);
+    expect(sw.headers()['cache-control']).toContain('no-cache');
+    await page.evaluate(() => fetch('/api/health').then((r) => r.json()));
+    const saved = await page.evaluate(async () => {
+      const names = await caches.keys();
+      const paths: string[] = [];
+      for (const name of names) for (const request of await (await caches.open(name)).keys()) paths.push(new URL(request.url).pathname);
+      return { names, paths };
+    });
+    expect(saved.names).toContain('dm-pages-v1');
+    expect(saved.paths).toContain('/offline');
+    expect(saved.paths.some((p) => p.startsWith('/api/'))).toBe(false);
+  });
+});

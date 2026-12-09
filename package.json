@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:data": "tsx etl/check/reconcile.ts",
     "test:e2e": "playwright test",
+    "audit:deps": "pnpm audit --prod --audit-level=moderate",
     "db:migrate": "tsx scripts/migrate.ts",
     "worker": "tsx worker/index.ts"
   },

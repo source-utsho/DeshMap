@@ -16,6 +16,7 @@ import type { MapController, MapEvents, MapFilters, MapPadding, PlaceTarget } fr
 import { addDataLayers, applyDataState, type DataLayerState } from '@/lib/map/data-layers';
 import { Emitter } from '@/lib/map/emitter';
 import { buildBasemapStyle, type MapFonts } from '@/lib/map/style';
+import { StyleSetups } from '@/lib/map/style-setups';
 import type { Theme } from '@/lib/theme';
 
 // The bundler copies MapLibre's worker next to the app's other static files and gives its address,
@@ -69,7 +70,7 @@ async function fontsReady(fonts: MapFonts): Promise<void> {
 
 class Controller implements MapController {
   private readonly emitter = new Emitter<MapEvents>();
-  private readonly setups = new Set<(map: MapLibreMap) => void>();
+  private readonly setups: StyleSetups<MapLibreMap>;
   private padding: MapPadding;
   private selectedPlaceId: string | null = null;
   private filters: MapFilters = {};
@@ -80,6 +81,7 @@ class Controller implements MapController {
     private readonly options: EngineOptions,
   ) {
     this.padding = { ...options.padding };
+    this.setups = new StyleSetups(map, () => applyDataState(map, this.dataState()));
     map.on('moveend', () => {
       const c = map.getCenter();
       const b = map.getBounds();
@@ -89,26 +91,34 @@ class Controller implements MapController {
         bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
       });
     });
-    this.onStyle((m) => addDataLayers(m, this.dataState(), (event, payload) => this.emitter.emit(event, payload)));
+    // `style.load` fires once the first style is ready (before its tiles have arrived), and again
+    // whenever a restyle has replaced it — by diff inside setStyle itself, or later after a rebuild.
+    map.on('style.load', () => {
+      if (!this.destroyed) this.setups.styleLoaded();
+    });
+    this.setups.add((m) => addDataLayers(m, this.dataState(), (event, payload) => this.emitter.emit(event, payload)));
   }
 
   private dataState(): DataLayerState {
     return { theme: this.options.theme, selectedPlaceId: this.selectedPlaceId, filters: this.filters };
   }
 
-  private runSetups(): void {
-    for (const setup of this.setups) setup(this.map);
-    applyDataState(this.map, this.dataState());
+  /** Applies selection and filters now if the data layers exist; otherwise they get them when added. */
+  private applyState(): void {
+    if (this.setups.isReady) applyDataState(this.map, this.dataState());
   }
 
   private restyle(): void {
     if (this.destroyed) return;
     const { theme, lang, tiles, fonts } = this.options;
+    // A restyle drops every source and layer that is not in the basemap style; the `style.load`
+    // that follows puts ours back.
+    const before = this.map.style;
+    this.setups.styleChanging();
     this.map.setStyle(buildBasemapStyle({ theme, lang, tiles, fonts }), { diff: true });
-    // A restyle drops every source and layer that is not in the basemap style; put ours back.
-    this.map.once('styledata', () => {
-      if (!this.destroyed) this.runSetups();
-    });
+    // A diff that changed nothing (or was refused) fires no `style.load`: the old style, with our
+    // layers still in it, stays — so it is ready again as it is.
+    if (!this.setups.isReady && this.map.style === before) this.setups.resume();
   }
 
   flyToPlace(target: PlaceTarget): void {
@@ -129,12 +139,12 @@ class Controller implements MapController {
 
   setSelectedPlace(placeId: string | null): void {
     this.selectedPlaceId = placeId;
-    applyDataState(this.map, this.dataState());
+    this.applyState();
   }
 
   setFilters(filters: MapFilters): void {
     this.filters = { ...filters };
-    applyDataState(this.map, this.dataState());
+    this.applyState();
   }
 
   getSelectedPlace(): string | null {
@@ -170,11 +180,7 @@ class Controller implements MapController {
   }
 
   onStyle(setup: (map: MapLibreMap) => void): () => void {
-    this.setups.add(setup);
-    if (this.map.isStyleLoaded()) setup(this.map);
-    return () => {
-      this.setups.delete(setup);
-    };
+    return this.setups.add(setup);
   }
 
   getMap(): MapLibreMap {

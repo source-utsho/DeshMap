@@ -22,7 +22,7 @@ test.describe('language', () => {
     // The choice is remembered (the `lang` cookie): the map route is now English too.
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('See the work in your area');
-    await expect(page.getByTestId('search-pill')).toContainText('Search a place or a work');
+    await expect(page.getByTestId('search-pill')).toContainText('Find a place or work');
     await mapReady(page);
     const field = await page.evaluate(() => window.__deshmap!.getMap().getLayoutProperty('places_locality', 'text-field'));
     expect(field).toEqual(['coalesce', ['get', 'name:en'], ['get', 'name'], '']);
@@ -53,9 +53,24 @@ test.describe('theme', () => {
     const land = () => page.evaluate(() => window.__deshmap!.getMap().getPaintProperty('earth', 'fill-color'));
     expect(await land()).toBe('#f6f3ea');
 
+    // Code that adds layers (the data layers) runs as soon as it is registered on a ready map, and
+    // again after every restyle, because a restyle drops added layers.
+    const runs = () => page.evaluate(() => (window as unknown as { __runs: number }).__runs);
+    await page.evaluate(() => {
+      const w = window as unknown as { __runs: number };
+      w.__runs = 0;
+      window.__deshmap!.onStyle((map) => {
+        w.__runs += 1;
+        if (!map.getSource('e2e-probe')) map.addSource('e2e-probe', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      });
+    });
+    expect(await runs()).toBe(1);
+
     await page.emulateMedia({ colorScheme: 'dark' });
     expect(await background(page)).toBe('rgb(14, 21, 18)');
     await expect.poll(land).toBe('#121a16');
+    await expect.poll(runs).toBe(2);
+    expect(await page.evaluate(() => window.__deshmap!.getMap().getSource('e2e-probe') !== undefined)).toBe(true);
     // The map is still a map after the restyle.
     await expect.poll(() => page.evaluate(() => window.__deshmap!.getMap().getLayer('places_locality') !== undefined)).toBe(true);
   });

@@ -568,7 +568,10 @@ export default async function Styleguide() {
       </Section>
 
       <Section id="offline" title={sec.offline}>
-        <OfflineBannerView className="rounded-xl" />
+        <div className="flex flex-col gap-2">
+          <OfflineBannerView className="rounded-xl" />
+          <OfflineBannerView saved={false} className="rounded-xl" />
+        </div>
       </Section>
 
       <Section id="sheet" title={sec.sheet}>

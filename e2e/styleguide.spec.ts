@@ -1,4 +1,4 @@
-import { expect, SCREENSHOTS, test } from './fixtures';
+import { expect, fullPageScreenshot, SCREENSHOTS, test } from './fixtures';
 
 const SECTIONS = ['colour', 'type', 'buttons', 'stage', 'precision', 'work-types', 'money', 'dates', 'numbers', 'breadcrumb', 'stats', 'compare', 'cards', 'skeleton', 'timeline', 'indicator', 'empty', 'toast', 'offline', 'sheet', 'mark'];
 
@@ -49,6 +49,16 @@ test.describe('styleguide', () => {
     await expect(sheet).toHaveAttribute('data-stop', 'half');
   });
 
+  test('shows the offline notice in both its forms', async ({ page }) => {
+    await page.goto('/styleguide');
+    const notices = page.locator('#offline [data-testid=offline-banner]');
+    await expect(notices).toHaveCount(2);
+    await expect(notices.first()).toHaveText('ইন্টারনেট নেই — সংরক্ষিত তথ্য দেখানো হচ্ছে');
+    await expect(notices.last()).toHaveText('ইন্টারনেট নেই');
+  });
+});
+
+test.describe('styleguide screenshots', () => {
   test('screenshots in both languages and themes', async ({ page }, testInfo) => {
     test.slow();
     const suffix = testInfo.project.name === 'phone' ? 'phone' : 'desktop';
@@ -57,7 +67,7 @@ test.describe('styleguide', () => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto(`/styleguide?lang=${lang}`);
         await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: `${SCREENSHOTS}/styleguide-${lang}-${scheme}-${suffix}.png`, fullPage: true });
+        await fullPageScreenshot(page, `${SCREENSHOTS}/styleguide-${lang}-${scheme}-${suffix}.png`);
       }
     }
   });

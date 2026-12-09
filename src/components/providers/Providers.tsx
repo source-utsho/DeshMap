@@ -1,11 +1,20 @@
 'use client';
 
+import { useEffect } from 'react';
 import { ToastProvider } from '@/components/ui/Toast';
 import type { Lang } from '@/lib/i18n';
+import { registerServiceWorker } from '@/lib/offline/register';
 import { I18nProvider } from './I18nProvider';
 
 /** Everything client components need from the request: the language, and somewhere to show a toast. */
 export function Providers({ lang, children }: { lang: Lang; children: React.ReactNode }) {
+  // Marks the moment the page answers taps and keys. The end-to-end tests wait for it: on a slow
+  // connection the words arrive seconds before the script that makes the buttons work.
+  // The service worker starts from here too, once, after the page has loaded (src/lib/offline).
+  useEffect(() => {
+    document.documentElement.dataset.hydrated = '';
+    registerServiceWorker();
+  }, []);
   return (
     <I18nProvider lang={lang}>
       <ToastProvider>{children}</ToastProvider>

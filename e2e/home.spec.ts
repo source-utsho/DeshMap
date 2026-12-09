@@ -1,4 +1,4 @@
-import { drawnPlaceNames, expect, mapIdle, mapReady, SCREENSHOTS, test } from './fixtures';
+import { ABROAD_LABELS, drawnPlaceNames, expect, mapIdle, mapReady, SCREENSHOTS, test } from './fixtures';
 
 const BENGALI = /[ঀ-৿]/;
 
@@ -76,6 +76,95 @@ test.describe('home', () => {
     await mapReady(page);
     await page.getByTestId('near-me').click();
     await expect(page.getByText('অবস্থান পাওয়া যায়নি')).toBeVisible();
+  });
+
+  test('at the first view Bangladesh is the subject: its eight division capitals named, places abroad few and quiet', async ({ page }, testInfo) => {
+    await page.goto('/');
+    await mapReady(page);
+    await mapIdle(page);
+    await page.waitForTimeout(600);
+    const home = await drawnPlaceNames(page);
+    for (const name of ['ঢাকা', 'চট্টগ্রাম', 'খুলনা', 'রাজশাহী', 'বরিশাল', 'রংপুর', 'সিলেট', 'ময়মনসিংহ']) expect(home, name).toContain(name);
+    if (testInfo.project.name === 'phone') {
+      // The whole country on a 360px screen: of all the places abroad, only Kolkata is named.
+      expect(await drawnPlaceNames(page, ABROAD_LABELS)).toEqual(['Kolkata']);
+    }
+  });
+
+  test('the keyboard reaches search, near-me, filters and the sheet before the map and its credits', async ({ page }) => {
+    await page.goto('/');
+    await mapReady(page);
+    const order: string[] = [];
+    for (let i = 0; i < 60 && !order.includes('osm'); i++) {
+      await page.keyboard.press('Tab');
+      order.push(
+        await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          if (!el) return 'none';
+          if (el.tagName === 'CANVAS') return 'map';
+          if (el.getAttribute('href')?.includes('openstreetmap')) return 'osm';
+          return el.dataset.testid ?? el.tagName.toLowerCase();
+        }),
+      );
+    }
+    const at = (id: string) => order.indexOf(id);
+    expect(order.slice(0, 3)).toEqual(['search-pill', 'near-me', 'layers']);
+    expect(at('lang-switch'), order.join(' ')).toBeGreaterThan(at('layers'));
+    expect(at('map'), order.join(' ')).toBeGreaterThan(at('lang-switch'));
+    expect(at('osm'), order.join(' ')).toBeGreaterThan(at('map'));
+  });
+
+  test('every control on the map page is at least 44px to the finger', async ({ page }, testInfo) => {
+    await page.goto('/');
+    const controls = [page.getByTestId('search-pill'), page.getByTestId('near-me'), page.getByTestId('layers'), page.getByTestId('lang-switch')];
+    if (testInfo.project.name === 'phone') controls.push(page.getByTestId('sheet-handle'));
+    for (const control of controls) {
+      const box = (await control.boundingBox())!;
+      const name = (await control.getAttribute('data-testid')) ?? '';
+      expect(box.height, name).toBeGreaterThanOrEqual(36);
+      // The language link is 36px to the eye; its ::after makes it 44.
+      const target = await control.evaluate((el) => {
+        const after = getComputedStyle(el, '::after');
+        const inset = after.content !== 'none' && after.position === 'absolute' ? -parseFloat(after.top) - parseFloat(after.bottom) : 0;
+        return el.getBoundingClientRect().height + inset;
+      });
+      expect(target, name).toBeGreaterThanOrEqual(44);
+    }
+    for (const link of await page.getByTestId('map-attribution').getByRole('link').all()) {
+      expect((await link.boundingBox())!.height, (await link.textContent()) ?? '').toBeGreaterThanOrEqual(44);
+    }
+    await page.getByTestId('search-pill').click();
+    const dismiss = page.getByRole('button', { name: 'বার্তা সরান' });
+    // Sub-pixel layout can make 44px read as 43.99999.
+    const box = (await dismiss.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(43.5);
+    expect(box.height).toBeGreaterThanOrEqual(43.5);
+  });
+
+  test('a change of address on the same page keeps the map and its camera', async ({ page }) => {
+    await page.goto('/');
+    await mapReady(page);
+    await page.evaluate(() => {
+      const map = window.__deshmap!.getMap();
+      map.jumpTo({ center: [90.41, 23.81], zoom: 11 });
+      const w = window as unknown as Record<string, unknown>;
+      w.__firstMap = window.__deshmap;
+      w.__firstCanvas = map.getCanvas();
+    });
+    // What a filter or a place change will do (docs/SPEC.md §1: filters live in the URL).
+    await page.evaluate(() => (window as unknown as { next: { router: { replace: (href: string) => void } } }).next.router.replace('/?stage=tender_open'));
+    await expect(page).toHaveURL(/stage=tender_open/);
+    // Long enough for a torn-down map to have been built again.
+    await page.waitForTimeout(2500);
+    const after = await page.evaluate(() => {
+      const w = window as unknown as Record<string, unknown>;
+      return {
+        same: w.__firstMap === window.__deshmap,
+        canvasKept: document.contains(w.__firstCanvas as Node),
+        zoom: window.__deshmap!.getMap().getZoom(),
+      };
+    });
+    expect(after).toEqual({ same: true, canvasKept: true, zoom: 11 });
   });
 
   test('is installable: manifest and icons are served and linked', async ({ page }) => {

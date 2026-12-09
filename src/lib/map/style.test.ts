@@ -1,8 +1,51 @@
 import { describe, expect, it } from 'vitest';
 import { basemapTileUrl, BANGLADESH_BBOX, BASEMAP_BBOX, BASEMAP_Z6_BBOX, CAMERA_BBOX, insideBBox } from './config';
-import { TOKENS } from '../design/tokens';
+import { contrast, TOKENS } from '../design/tokens';
 import { MAP_PALETTES } from './palette';
-import { ANCHOR_AREAS, ANCHOR_MARKS, buildBasemapStyle, fontStack, labelExpression } from './style';
+import { ABROAD_LAYER, ANCHOR_AREAS, ANCHOR_MARKS, buildBasemapStyle, CAPITALS_LAYER, DIVISION_CAPITALS, fontStack, labelExpression, LOCALITY_LAYER } from './style';
+
+/**
+ * Just enough of MapLibre's expression language to evaluate the label filters and colours here:
+ * `all`, `any`, `!`, `==`, `>=`, `<`, `get`, `zoom`, `case`. Anything else fails the test loudly.
+ */
+function evaluate(expr: unknown, props: Record<string, unknown>, zoom: number): unknown {
+  if (!Array.isArray(expr)) return expr;
+  const [op, ...args] = expr as [string, ...unknown[]];
+  const ev = (e: unknown) => evaluate(e, props, zoom);
+  switch (op) {
+    case 'all':
+      return args.every((a) => ev(a) === true);
+    case 'any':
+      return args.some((a) => ev(a) === true);
+    case '!':
+      return !ev(args[0]);
+    case '==':
+      return ev(args[0]) === ev(args[1]);
+    case '>=':
+      return (ev(args[0]) as number) >= (ev(args[1]) as number);
+    case '<':
+      return (ev(args[0]) as number) < (ev(args[1]) as number);
+    case 'get':
+      return props[args[0] as string] ?? null;
+    case 'literal':
+      return args[0];
+    case 'zoom':
+      return zoom;
+    case 'case': {
+      for (let i = 0; i + 1 < args.length; i += 2) if (ev(args[i]) === true) return ev(args[i + 1]);
+      return ev(args[args.length - 1]);
+    }
+    default:
+      throw new Error(`evaluate: ${op} not supported here`);
+  }
+}
+
+/** Every colour an expression can produce. */
+function colours(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value) && value[0] === 'case') return value.slice(1).filter((_, i, a) => i % 2 === 1 || i === a.length - 1).flatMap(colours);
+  throw new Error(`colours: ${JSON.stringify(value)}`);
+}
 
 const fonts = { bn: 'fontBn', latin: 'fontLatin' };
 const tiles = '/basemap/bd-20261208/{z}/{x}/{y}.mvt';
@@ -119,6 +162,80 @@ describe('buildBasemapStyle', () => {
     const layer = (id: string) => style.layers.find((l) => l.id === id);
     expect(layer('dm-extent-fade')).toMatchObject({ minzoom: 7 });
     expect(layer('dm-extent-fade-z6')).toMatchObject({ minzoom: 6, maxzoom: 7 });
+  });
+});
+
+describe('labels: Bangladesh first', () => {
+  const style = build('light', 'bn');
+  const layer = (id: string) => style.layers.find((l) => l.id === id) as { filter?: unknown; minzoom?: number; maxzoom?: number; source?: string } | undefined;
+  /** Whether a layer would draw a place from the tiles at this (tile) zoom. */
+  const draws = (id: string, props: Record<string, unknown>, zoom: number) => {
+    const l = layer(id)!;
+    if (l.minzoom !== undefined && zoom < l.minzoom) return false;
+    if (l.maxzoom !== undefined && zoom >= l.maxzoom) return false;
+    return l.filter === undefined || evaluate(l.filter, props, zoom) === true;
+  };
+  // As the tiles have them (see the extract's zoom-5 and zoom-6 tiles).
+  const kolkata = { kind: 'locality', name: 'Kolkata', population_rank: 14 };
+  const krishnanagar = { kind: 'locality', name: 'Krishnanagar', population_rank: 9 };
+  const khulna = { kind: 'locality', name: 'খুলনা', script: 'Bengali', population_rank: 12 };
+  const tripura = { kind: 'region', name: 'Tripura' };
+
+  it('names Bangladesh by its eight division capitals at the country view, from its own small source', () => {
+    expect(DIVISION_CAPITALS.map((c) => c.en)).toEqual(['Dhaka', 'Chattogram', 'Khulna', 'Rajshahi', 'Barishal', 'Rangpur', 'Sylhet', 'Mymensingh']);
+    for (const c of DIVISION_CAPITALS) expect(insideBBox(c.at, BANGLADESH_BBOX), c.en).toBe(true);
+    expect(layer(CAPITALS_LAYER)).toMatchObject({ source: 'dm-division-capitals', maxzoom: 6 });
+    // The tiles' own Bangladesh localities take over from zoom 6, where all eight are in them.
+    expect(draws(LOCALITY_LAYER, khulna, 5)).toBe(false);
+    expect(draws(LOCALITY_LAYER, khulna, 6)).toBe(true);
+    expect(draws(LOCALITY_LAYER, { ...khulna, script: undefined }, 8)).toBe(true);
+  });
+
+  it('puts the names of the capitals at the east edge to the left of their dots, so they stay on a phone screen', () => {
+    const capitals = style.layers.find((l) => l.id === CAPITALS_LAYER)!;
+    const offsets = (capitals.layout as Record<string, unknown>)['text-variable-anchor-offset'];
+    // [anchor, offset, anchor, offset, …]: the first anchor is the one tried first.
+    const first = (props: Record<string, unknown>) => (evaluate(offsets, props, 5) as unknown[])[0];
+    expect(first({ label_left: true })).toBe('right');
+    expect(first({ label_left: false })).toBe('left');
+    expect(DIVISION_CAPITALS.filter((c) => c.labelLeft).map((c) => c.en)).toEqual(['Chattogram', 'Sylhet']);
+  });
+
+  it('keeps places abroad quiet: only Kolkata at the country view, the rest from zoom 6, states from zoom 7', () => {
+    expect(draws(ABROAD_LAYER, kolkata, 5)).toBe(true);
+    expect(draws(ABROAD_LAYER, krishnanagar, 5)).toBe(false);
+    expect(draws(ABROAD_LAYER, krishnanagar, 6)).toBe(true);
+    expect(draws(LOCALITY_LAYER, krishnanagar, 6)).toBe(false);
+    expect(draws(ABROAD_LAYER, khulna, 6)).toBe(false);
+    expect(draws('places_region', tripura, 6)).toBe(false);
+    expect(draws('places_region', tripura, 7)).toBe(true);
+  });
+
+  it('places every Bangladesh label before any label abroad, and draws those abroad smaller and quieter', () => {
+    const ids = style.layers.map((l) => l.id);
+    // MapLibre places labels from the top layer down: the later in the list, the earlier placed.
+    expect(ids.indexOf(ABROAD_LAYER)).toBeLessThan(ids.indexOf(LOCALITY_LAYER));
+    expect(ids.indexOf(LOCALITY_LAYER)).toBeLessThan(ids.indexOf(CAPITALS_LAYER));
+    const abroad = style.layers.find((l) => l.id === ABROAD_LAYER)!;
+    expect((abroad.layout as Record<string, unknown>)['text-size']).toBe(13);
+    expect((abroad.paint as Record<string, unknown>)['text-color']).toBe(MAP_PALETTES.light.labelAbroad);
+    const country = style.layers.find((l) => l.id === 'places_country')!;
+    const ink = (props: Record<string, unknown>) => evaluate((country.paint as Record<string, unknown>)['text-color'], props, 5);
+    expect(ink({ name: 'বাংলাদেশ', script: 'Bengali' })).toBe(MAP_PALETTES.light.labelCountry);
+    expect(ink({ name: 'भारत', script: 'Devanagari' })).toBe(MAP_PALETTES.light.labelAbroad);
+  });
+
+  // docs/DESIGN.md: AA for every text pair. A map label is drawn on its own halo.
+  it.each(['light', 'dark'] as const)('every label is AA against its halo and the paper, %s', (theme) => {
+    const palette = MAP_PALETTES[theme];
+    for (const l of build(theme, 'bn').layers) {
+      if (l.type !== 'symbol') continue;
+      const paint = l.paint as Record<string, unknown>;
+      for (const ink of colours(paint['text-color'])) {
+        expect(contrast(ink, paint['text-halo-color'] as string), `${l.id} ${ink}`).toBeGreaterThanOrEqual(4.5);
+        if (!l.id.startsWith('water_')) expect(contrast(ink, palette.paper), `${l.id} ${ink} on paper`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });
 

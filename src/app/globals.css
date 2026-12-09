@@ -5,7 +5,7 @@
  * unless the visitor chose a theme (html[data-theme], set from the `theme` cookie).
  * The dark block is written twice on purpose: light-dark() would be shorter, but the phones this is
  * for include Android 7 devices stuck on Chrome 119, which does not have it.
- * src/lib/design/contrast.test.ts reads this file and checks every text/background pair for AA.
+ * src/lib/design/tokens.test.ts reads this file and checks every text/background pair for AA.
  */
 
 :root,
@@ -291,10 +291,17 @@
 }
 
 .dm-sheet-handle {
+  /*
+   * 44px to the finger (DESIGN "Layout"), a 24px band to the eye: the lower 20px lie over the top of
+   * the header row. The row's own controls come later in the page and so stay on top of it.
+   */
+  position: relative;
   display: flex;
   width: 100%;
-  height: 1.5rem;
-  align-items: center;
+  height: 2.75rem;
+  margin-bottom: -1.25rem;
+  padding-top: 0.625rem;
+  align-items: flex-start;
   justify-content: center;
   cursor: grab;
   border-radius: 1.25rem 1.25rem 0 0;
@@ -305,7 +312,8 @@
   width: 2.5rem;
   height: 0.25rem;
   border-radius: 999px;
-  background: var(--line);
+  /* A control, so 3:1 against the sheet (src/lib/design/tokens.test.ts). */
+  background: color-mix(in srgb, var(--muted) 70%, var(--bg));
   transition: background-color 120ms ease;
 }
 
@@ -314,8 +322,14 @@
   background: var(--muted);
 }
 
+/* The ring goes round the pill, not round the whole 44px target that overlaps the title. */
 .dm-sheet-handle:focus-visible {
-  outline-offset: -4px;
+  outline: none;
+}
+
+.dm-sheet-handle:focus-visible::before {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .dm-sheet-body {
@@ -348,7 +362,8 @@
 .dm-float-top {
   position: absolute;
   z-index: 20;
-  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  /* Below the offline notice while it shows (its height includes the safe area). */
+  top: calc(0.75rem + max(env(safe-area-inset-top, 0px), var(--offline-banner-height, 0px)));
   left: calc(0.75rem + env(safe-area-inset-left, 0px));
   right: calc(0.75rem + env(safe-area-inset-right, 0px));
   display: flex;
@@ -386,6 +401,21 @@
 .dm-attribution a {
   color: inherit;
   text-decoration: none;
+  /* A 44px-tall target round a 16px line; the sheet, drawn above, takes the part that reaches it. */
+  display: inline-block;
+  padding: 0.875rem 0.25rem;
+  margin: -0.875rem -0.25rem;
+}
+
+/* The offline notice: a strip across the top; the floating controls and toasts move down under it. */
+.dm-offline {
+  position: absolute;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--fg);
 }
 
 .dm-attribution a:hover,
@@ -443,8 +473,13 @@
   .dm-shell:not([data-framed]) > .dm-float-top {
     left: calc(var(--panel-width) + 1rem);
     right: 1rem;
-    top: 1rem;
+    top: calc(1rem + var(--offline-banner-height, 0px));
     max-width: 30rem;
+  }
+
+  /* Over the map only: the panel keeps its header. */
+  .dm-shell:not([data-framed]) > .dm-offline {
+    left: var(--panel-width);
   }
 
   .dm-shell:not([data-framed]) > .dm-float-bottom {
@@ -521,6 +556,8 @@
 
 .dm-map {
   position: absolute;
+  /* Under everything that floats, wherever it comes in the page (HomeShell puts it last for the keyboard). */
+  z-index: 0;
   inset: 0;
   /* The paper colour of the basemap, so the first paint already looks like the map. */
   background: var(--map-paper);

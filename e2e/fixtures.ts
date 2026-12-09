@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type CDPSession, type Page } from '@playwright/test';
 import { PREVIEW_KEY } from '../playwright.config';
 
 export { expect, PREVIEW_KEY };
@@ -6,6 +6,22 @@ export const SCREENSHOTS = 'e2e/screenshots';
 
 /** Chrome DevTools' "Slow 4G": 1.6 Mbit/s down, 750 kbit/s up, 150 ms latency. */
 const SLOW_4G = { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 };
+
+/** The DevTools session that slows the phone's network, per page, so going offline can go through it too. */
+const throttles = new WeakMap<Page, CDPSession>();
+
+/**
+ * Cuts the connection (or restores it) for the page and its service worker. On the phone the
+ * slow-4G setting lives in its own DevTools session, which would otherwise keep the page online.
+ */
+export async function setOffline(page: Page, offline: boolean): Promise<void> {
+  await page.context().setOffline(offline);
+  const throttle = throttles.get(page);
+  if (throttle) await throttle.send('Network.emulateNetworkConditions', { ...SLOW_4G, offline });
+}
+
+/** True when the tests run against `next start` (E2E_PROD=1), false against `next dev`. */
+export const PRODUCTION = process.env.E2E_PROD === '1';
 
 interface Fixtures {
   /** Console errors and uncaught exceptions seen on the page. Checked after every test. */
@@ -53,6 +69,18 @@ export const test = base.extend<Fixtures>({
       const devtools = await page.context().newCDPSession(page);
       await devtools.send('Network.enable');
       await devtools.send('Network.emulateNetworkConditions', SLOW_4G);
+      throttles.set(page, devtools);
+    }
+
+    // A test acts like a visitor who waits until the page answers: on the throttled phone the HTML
+    // arrives long before the script that makes the sheet and the buttons work.
+    for (const method of ['goto', 'reload'] as const) {
+      const original = page[method].bind(page) as (...args: unknown[]) => ReturnType<Page['goto']>;
+      (page as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+        const response = await original(...args);
+        await page.locator('html[data-hydrated]').waitFor({ state: 'attached', timeout: 60_000 });
+        return response;
+      };
     }
 
     await provide(page);
@@ -62,6 +90,31 @@ export const test = base.extend<Fixtures>({
     if (!allowProblems.value) expect(problems, 'console errors').toEqual([]);
   },
 });
+
+/**
+ * A screenshot of the whole page, however tall. Chromium's software renderer (SwiftShader, used
+ * here for WebGL) draws a capture into textures of at most 8,192 pixels; past that a plain
+ * full-page capture repeats the top of the page. So the page is captured in slices and put
+ * back together.
+ */
+export async function fullPageScreenshot(page: Page, path: string): Promise<void> {
+  const { width, height, scale } = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.scrollHeight,
+    scale: window.devicePixelRatio,
+  }));
+  const slice = Math.floor(3000 / scale) * scale; // well under 8,192 device pixels
+  const parts: { input: Buffer; top: number; left: number }[] = [];
+  for (let y = 0; y < height; y += slice) {
+    const input = await page.screenshot({ fullPage: true, clip: { x: 0, y, width, height: Math.min(slice, height - y) } });
+    parts.push({ input, top: Math.round(y * scale), left: 0 });
+  }
+  const { default: sharp } = await import('sharp');
+  await sharp({ create: { width: Math.round(width * scale), height: Math.round(height * scale), channels: 4, background: '#ffffff' } })
+    .composite(parts)
+    .png()
+    .toFile(path);
+}
 
 /** Waits until the map has drawn its first tiles. */
 export async function mapReady(page: Page): Promise<void> {
@@ -80,12 +133,18 @@ export async function mapIdle(page: Page): Promise<void> {
   );
 }
 
-/** The names on the place labels currently drawn. */
-export async function drawnPlaceNames(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    window
-      .__deshmap!.getMap()
-      .queryRenderedFeatures({ layers: ['places_locality', 'places_country'] })
-      .map((feature) => String(feature.properties.name)),
+/** Label layers of places in Bangladesh (src/lib/map/style.ts), and of places abroad. */
+export const HOME_LABELS = ['places_locality_capitals', 'places_locality', 'places_country'];
+export const ABROAD_LABELS = ['places_locality_abroad', 'places_region'];
+
+/** The names on the place labels currently drawn (by default the country and Bangladesh's places). */
+export async function drawnPlaceNames(page: Page, layers: string[] = HOME_LABELS): Promise<string[]> {
+  return page.evaluate(
+    (ids) =>
+      window
+        .__deshmap!.getMap()
+        .queryRenderedFeatures({ layers: ids })
+        .map((feature) => String(feature.properties.name)),
+    layers,
   );
 }

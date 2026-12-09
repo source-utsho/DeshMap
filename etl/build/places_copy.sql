@@ -1,0 +1,13 @@
+-- Development shortcut (BUILD_PLACES=copy): the place tables of the live pub copied into pub_next
+-- with their keys and indexes, instead of rebuilding them with etl/places/run.sh (100 s).
+create table pub_next.place (like pub.place including all);
+insert into pub_next.place select * from pub.place;
+create table pub_next.place_alias (like pub.place_alias including all);
+insert into pub_next.place_alias select * from pub.place_alias;
+create table pub_next.road (like pub.road including all);
+insert into pub_next.road select * from pub.road;
+alter table pub_next.place add constraint place_parent_fk foreign key (parent_id) references pub_next.place (place_id);
+alter table pub_next.place_alias add constraint place_alias_place_fk foreign key (place_id) references pub_next.place (place_id);
+alter table pub_next.road add constraint road_district_fk foreign key (district_id) references pub_next.place (place_id);
+alter table pub_next.road add constraint road_upazila_fk foreign key (upazila_id) references pub_next.place (place_id);
+analyze pub_next.place; analyze pub_next.place_alias; analyze pub_next.road;

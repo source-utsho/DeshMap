@@ -19,6 +19,15 @@ if ! [[ "$SCHEMA" =~ ^[a-z_][a-z0-9_]*$ ]]; then
 fi
 : "${DESHMAP_EXPORT_DIR:?DESHMAP_EXPORT_DIR is not set (source the settings file first)}"
 
+# The refresh lock (etl/refresh.sh and etl/build/build.sh hold it and say so in
+# DESHMAP_LOCK_HELD): run by hand, this waits for a nightly refresh, a build or an hourly update
+# to finish instead of racing it - it replaces src place tables and swaps into $SCHEMA.
+if [[ -z "${DESHMAP_LOCK_HELD:-}" ]]; then
+  exec 9>"$DESHMAP_EXPORT_DIR/.refresh.lock"
+  flock -w 7200 9 || { echo "run.sh: another refresh held the lock for two hours" >&2; exit 1; }
+  export DESHMAP_LOCK_HELD=1
+fi
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="$DESHMAP_EXPORT_DIR/places"
 COD_AB_ZIP="${PLACES_COD_AB_ZIP:-$HOME/data/raw/geospatial-land/hdx/boundaries/legacy-vault/cod_ab__bgd_admin_boundaries.geojson.zip}"
@@ -52,12 +61,12 @@ done
 step "load schema src"
 sql_file load_src.sql
 for t in area area_alias hdx_admin_unit hdx_admin_population hdx_boundary_shape lged_road_segments work_location_road; do
-  zcat "$OUT/$t.csv.gz" | psql_dm -c "\\copy src.$t from stdin with (format csv, header)"
+  zcat "$OUT/$t.csv.gz" | psql_dm -c "\\copy src.${t}__load from stdin with (format csv, header)"
 done
 for level in 1 2 3; do
-  python3 -I "$HERE/shapes.py" cod_ab "$COD_AB_ZIP" "$level" | psql_dm -c "\\copy src.cod_ab_shape from stdin with (format csv, header)"
+  python3 -I "$HERE/shapes.py" cod_ab "$COD_AB_ZIP" "$level" | psql_dm -c "\\copy src.cod_ab_shape__load from stdin with (format csv, header)"
 done
-python3 -I "$HERE/shapes.py" engine "$ENGINE_SHAPES" | psql_dm -c "\\copy src.engine_shape from stdin with (format csv, header)"
+python3 -I "$HERE/shapes.py" engine "$ENGINE_SHAPES" | psql_dm -c "\\copy src.engine_shape__load from stdin with (format csv, header)"
 sql_file load_src_finish.sql
 
 step "dm_norm and its tests"

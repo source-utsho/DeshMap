@@ -37,6 +37,9 @@ take_lock() {  # take_lock wait|nowait
   else
     flock -n 9 || { log "another refresh is running; nothing done"; exit 0; }
   fi
+  # build.sh, swap.sh and tenders.sh take the same lock when run by hand; under this script they
+  # inherit it
+  export DESHMAP_LOCK_HELD=1
 }
 
 setup_db() { dm_psql -f - < "$ETL_DIR/load/_setup.sql"; }
@@ -92,6 +95,9 @@ copy_stage() {
   log "copy $run_id: start"
   mkdir -p "$EXPORT_NEXT" "$ETL_LOG_DIR"
   rm -rf "$meta"; mkdir -p "$meta"
+  # If the copy dies (an export fails for good), the loads still running in the background must
+  # not go on writing into src_next behind it.
+  trap 'for p in $(jobs -p); do pkill -TERM -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; done; true' EXIT
   setup_db
   dm_psql -c "drop schema if exists src_next cascade" -c "create schema src_next"
 
@@ -126,6 +132,9 @@ copy_stage() {
   # Every table arrived whole: put all of them in place in one transaction, with the log rows.
   {
     echo "begin;"
+    # The build's views over src (etl/build/views.sql) are dropped after each build; one left by a
+    # killed build would block replacing the src tables.
+    echo "drop view if exists etl.v_tender_record, etl.v_tender_plan;"
     for name in $(objects); do
       local hw; hw="$(object_field "$name" 3)"
       if [[ "$hw" == "-" ]]; then hw="null::timestamptz"; else hw="(select $hw from src.$name)"; fi
@@ -150,14 +159,14 @@ SQL
   [[ -d "$EXPORT_CURRENT" ]] && mv "$EXPORT_CURRENT" "$EXPORT_CURRENT.old"
   mv "$EXPORT_NEXT" "$EXPORT_CURRENT"
   rm -rf "$EXPORT_CURRENT.old"
+  trap - EXIT
   log "copy $run_id: done in $(elapsed "$t_all")s"
 }
 
 # ---------------------------------------------------------------------------------------------
-# later stages of the nightly run: HOOK POINTS for the build session.
-# Each runs a script if it is there and stops the refresh if the script fails. Until the swap
-# stage succeeds the site keeps showing the previous pub. Scripts get no arguments; they read
-# DESHMAP_RUN_ID (and the settings already exported from the settings file).
+# later stages of the nightly run: build pub_next, check it, swap it in.
+# Each stage stops the refresh on failure; until the swap succeeds the site keeps the previous
+# pub. Scripts read DESHMAP_RUN_ID and the settings already exported from the settings file.
 
 run_hook() {  # run_hook LABEL SCRIPT [args…]
   local label="$1" script="$2"; shift 2
@@ -165,24 +174,18 @@ run_hook() {  # run_hook LABEL SCRIPT [args…]
     log "$label: $script $*"
     "$script" "$@" || die "$label failed; pub is unchanged"
   else
-    log "$label: $script not present yet, skipped"
+    die "$label: $script is missing or not executable; pub is unchanged"
   fi
 }
 
 later_stages() {
-  local script
   export DESHMAP_RUN_ID="$1"
-  # 1. Places (place spine, outlines, aliases, roads) - etl/places/run.sh [target_schema].
-  #    Called without an argument it builds straight into pub; once the build below works in
-  #    a staging schema, pass that schema's name here so places are swapped with the rest.
-  run_hook "places" "$ETL_DIR/places/run.sh"
-  # 2. Build the pub tables in a staging schema from src - etl/build/NN_*.sh in name order.
-  for script in "$ETL_DIR"/build/[0-9]*.sh; do
-    [[ -e "$script" ]] && run_hook "build" "$script"
-  done
-  # 3. Checks of DATA.md section 7; a failure here must leave pub alone.
-  run_hook "checks" "$ETL_DIR/check/run.sh"
-  # 4. FINAL SWAP: staging schema -> pub in one transaction.
+  # 1. Build every pub table in the staging schema pub_next: the place spine first
+  #    (etl/places/run.sh pub_next), then the steps etl/build/NN_*.sql in name order.
+  run_hook "build" "$ETL_DIR/build/build.sh"
+  # 2. Checks of DATA.md section 7 on pub_next; a failure leaves pub alone.
+  run_hook "checks" "$ETL_DIR/check/run.sh" pub_next
+  # 3. Swap pub_next -> pub in one transaction.
   run_hook "swap" "$ETL_DIR/build/swap.sh"
 }
 
@@ -252,8 +255,10 @@ tenders_run() {
     echo "begin;"
     upsert_sql egp_tender_detail "$dir/egp_tender_detail.csv.gz" tender_id
     upsert_sql egp_tender_notice_extra "$dir/egp_tender_notice_extra.csv.gz" tender_id
-    # A notice read again may have fewer lots than before: replace the tender's lots as a set.
-    echo "delete from src.egp_tender_lot l where l.tender_id in (select tender_id from src_incr.egp_tender_detail union select tender_id from src_incr.egp_tender_lot);"
+    # A notice read again may have fewer lots than before: replace the lots as a set, but only
+    # for the notices exported this hour (all their lots were exported). A lot that arrived by
+    # its own captured_at alone is upserted without touching its tender's other lots.
+    echo "delete from src.egp_tender_lot l where l.tender_id in (select tender_id from src_incr.egp_tender_detail);"
     upsert_sql egp_tender_lot "$dir/egp_tender_lot.csv.gz" tender_id,lot_index
     # Status: the stage holds every tender, so src is made equal to it (changed rows only).
     cat <<'SQL'
@@ -309,6 +314,13 @@ SQL
 }
 
 show_status() {
+  # A nightly run that copied src but failed its checks leaves src newer than pub: say so.
+  dm_psql -At -c "
+    select case when (select max(finished_at) from src.load_log where mode = 'full')
+                     > coalesce((select src_loaded_at from pub.build_info), 'epoch')
+                then 'WARNING: src was copied after the live pub was built (a nightly build, check or swap failed)'
+                else 'pub is built from the latest full copy of src' end
+     where to_regclass('pub.build_info') is not null" || true
   dm_psql -P pager=off -c "
     select object, mode, to_char(finished_at at time zone 'Asia/Dhaka', 'YYYY-MM-DD HH24:MI') as finished_dhaka,
            rows_exported, rows_loaded, rows_total, export_seconds as exp_s, load_seconds as load_s,

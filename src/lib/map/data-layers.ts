@@ -3,8 +3,11 @@
 // the map engine at the right moments, and currently do nothing.
 //
 // For the session that builds them:
-//   • Add sources and layers in `addDataLayers`. It runs once the basemap style is loaded and again
-//     after every theme/language change (a restyle drops added layers).
+//   • Add sources and layers in `addDataLayers`. It runs as soon as the basemap style is ready
+//     (MapLibre's `style.load`, before the basemap tiles have arrived) and again after every
+//     theme/language change (a restyle drops added layers); `applyDataState` follows each run.
+//     Make it safe to run twice on the same style (check `map.getSource` first): a restored WebGL
+//     context also fires `style.load`. See src/lib/map/style-setups.ts.
 //   • Insert area fills before ANCHOR_AREAS (under roads and labels) and pins/lines before
 //     ANCHOR_MARKS (over roads, under labels), both from './style'.
 //   • Colours come from `stageHex(stage, theme)` in '@/lib/design/tokens': MapLibre cannot read CSS variables.

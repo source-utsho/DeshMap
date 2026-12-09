@@ -7,7 +7,7 @@ import { MapView } from '@/components/map/MapView';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
 import { Mark } from '@/components/ui/Mark';
-import { OfflineBanner } from '@/components/ui/OfflineBanner';
+import { OfflineBanner, useOffline } from '@/components/ui/OfflineBanner';
 import { Sheet, type SheetCover, type SheetStop } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
 import { BANGLADESH_BBOX, insideBBox, type LngLat } from '@/lib/map/config';
@@ -26,6 +26,8 @@ export interface HomeShellProps {
 
 /** Room the search pill takes at the top of the map, so a place the camera moves to is not under it. */
 const TOP_CHROME = 76;
+/** The offline notice, one line (src/components/ui/OfflineBanner.tsx): the pill moves down by this much. */
+const OFFLINE_NOTICE = 32;
 
 /**
  * The frame of the map route (docs/DESIGN.md "Layout"): full-bleed map, the sheet over it, a search
@@ -39,9 +41,11 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
   const [stop, setStop] = useState<SheetStop>('peek');
   const [cover, setCover] = useState<SheetCover>({ bottom: 96, left: 0 });
   const [locating, setLocating] = useState(false);
+  const offline = useOffline();
 
   // On wide screens the map starts where the panel ends, so only the top needs keeping clear.
-  const padding = useMemo<MapPadding>(() => ({ top: TOP_CHROME, right: 0, bottom: cover.bottom, left: 0 }), [cover.bottom]);
+  const top = TOP_CHROME + (offline ? OFFLINE_NOTICE : 0);
+  const padding = useMemo<MapPadding>(() => ({ top, right: 0, bottom: cover.bottom, left: 0 }), [top, cover.bottom]);
 
   const onReady = useCallback((created: MapController) => {
     controller.current = created;
@@ -73,10 +77,12 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
     );
   }, [t, toast]);
 
+  // The order here is the keyboard and screen-reader order (the CSS places everything): search and
+  // near-me first, then filters, then the sheet with the feed — a complete alternative to the map —
+  // and only then the map itself and its credits.
   return (
     <div className="dm-shell" data-sheet-stop={stop} data-testid="shell">
-      <MapView tiles={tiles} fonts={fonts} padding={padding} onReady={onReady} />
-      <MapAttribution lang={lang} />
+      <OfflineBanner />
 
       <div className="dm-float-top">
         <button
@@ -111,7 +117,8 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
         {children}
       </Sheet>
 
-      <OfflineBanner className="absolute inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top,0px)]" />
+      <MapView tiles={tiles} fonts={fonts} padding={padding} onReady={onReady} />
+      <MapAttribution lang={lang} />
     </div>
   );
 }

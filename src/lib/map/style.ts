@@ -14,6 +14,11 @@
 //     The engine waits for the real families to load before creating the map.
 //   • No icons: place dots are a circle layer, POIs and road shields are left out
 //     (docs/DESIGN.md "The map": no POI clutter).
+//
+// Bangladesh first: the camera always shows a good deal of India, Bhutan and Myanmar around the
+// country. Below zoom 8 places abroad are drawn in a quieter ink, at the smallest size, and only
+// after every place in Bangladesh has found its room; at the country view only the largest city
+// abroad (Kolkata) is named at all, and states abroad wait until zoom 7.
 
 import { layers as protomapsLayers, type Flavor } from '@protomaps/basemaps';
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
@@ -46,6 +51,57 @@ const MASK_LAYER = 'dm-extent-fade';
 const MASK_Z6_SOURCE = 'dm-extent-z6';
 const MASK_Z6_LAYER = 'dm-extent-fade-z6';
 const DOTS_LAYER = 'places_locality_dot';
+const CAPITALS_SOURCE = 'dm-division-capitals';
+export const LOCALITY_LAYER = 'places_locality';
+export const ABROAD_LAYER = 'places_locality_abroad';
+export const CAPITALS_LAYER = 'places_locality_capitals';
+const CAPITALS_DOTS_LAYER = 'places_locality_capitals_dot';
+
+/**
+ * "This place is in Bangladesh", for labels. The tiles do not say which country a place is in, but
+ * the script of its local name does: Bangladesh's places are named in Bengali script, the places
+ * across the border in Latin (India), Burmese or Tibetan. Checked against the country's outline for
+ * every locality and region in the extract's zoom 6–8 tiles (308 names): the script was right for
+ * all of them, where a simplified outline misplaced two border towns (Baghmara, Belonia). From
+ * zoom 8 villages with only a Latin name appear inside Bangladesh, so it is used below zoom 8 only.
+ */
+const IN_BANGLADESH: ExpressionSpecification = ['==', ['get', 'script'], 'Bengali'];
+const ABROAD_UNTIL_ZOOM = 8;
+/** At the country view, the one foreign city still named (Kolkata, rank 14) is a landmark. */
+const ABROAD_COUNTRY_VIEW_MIN_RANK = 13;
+
+/**
+ * Below zoom 6 the tiles hold only six of the eight division capitals (Sylhet and Mymensingh start
+ * at zoom 7), so at the country view Bangladesh is named by these eight instead: the same
+ * OpenStreetMap names and positions the zoom-8 tiles give. From zoom 6 the tiles have them all.
+ */
+const CAPITALS_UNTIL_ZOOM = 6;
+/**
+ * `labelLeft`: the name goes to the left of the dot first. Chattogram and Sylhet sit at the east
+ * edge of a phone's country view, where a name on the right runs off the screen.
+ */
+export const DIVISION_CAPITALS: { en: string; bn: string; at: [number, number]; rank: number; capital: string; minZoom: number; labelLeft?: boolean }[] = [
+  { en: 'Dhaka', bn: 'ঢাকা', at: [90.389, 23.7643], rank: 14, capital: 'yes', minZoom: 4 },
+  { en: 'Chattogram', bn: 'চট্টগ্রাম', at: [91.8344, 22.3339], rank: 12, capital: '4', minZoom: 4, labelLeft: true },
+  { en: 'Khulna', bn: 'খুলনা', at: [89.5636, 22.817], rank: 12, capital: '4', minZoom: 6 },
+  { en: 'Rajshahi', bn: 'রাজশাহী', at: [88.592, 24.3715], rank: 11, capital: '4', minZoom: 6 },
+  { en: 'Barishal', bn: 'বরিশাল', at: [90.3708, 22.7046], rank: 10, capital: '4', minZoom: 6 },
+  { en: 'Rangpur', bn: 'রংপুর', at: [89.2416, 25.7569], rank: 10, capital: '4', minZoom: 6 },
+  { en: 'Sylhet', bn: 'সিলেট', at: [91.8684, 24.8992], rank: 10, capital: '4', minZoom: 7, labelLeft: true },
+  { en: 'Mymensingh', bn: 'ময়মনসিংহ', at: [90.4099, 24.7481], rank: 10, capital: '4', minZoom: 7 },
+];
+
+function divisionCapitals() {
+  return {
+    type: 'FeatureCollection' as const,
+    features: DIVISION_CAPITALS.map((c) => ({
+      type: 'Feature' as const,
+      // The same properties the tiles carry, so the label layer's expressions read them unchanged.
+      properties: { kind: 'locality', name: c.bn, 'name:en': c.en, script: 'Bengali', population_rank: c.rank, capital: c.capital, min_zoom: c.minZoom, label_left: c.labelLeft === true },
+      geometry: { type: 'Point' as const, coordinates: c.at },
+    })),
+  };
+}
 
 /** Not drawn: they need a sprite, or they are clutter. */
 const DROPPED = new Set(['address_label', 'roads_oneway', 'roads_shields', 'pois']);
@@ -232,12 +288,55 @@ function restyleLabel(layer: LayerSpecification, options: BasemapStyleOptions, p
   }
   if (layer.id === 'places_region') {
     // Protomaps shows the state's abbreviation at low zoom; a division's name is more use than "DA".
-    layer = { ...layer, minzoom: 5 };
+    // States abroad (Tripura, Mizoram, …) wait until the map is close enough to need them.
+    // (Protomaps writes this filter in the legacy syntax, which cannot be mixed with expressions.)
+    layer = { ...layer, minzoom: 5, filter: ['all', ['==', ['get', 'kind'], 'region'], ['any', ['>=', ['zoom'], 7], IN_BANGLADESH]] } as LayerSpecification;
     paint['text-color'] = palette.labelRegion;
+  }
+  if (layer.id === 'places_country') {
+    paint['text-color'] = ['case', IN_BANGLADESH, palette.labelCountry, palette.labelAbroad];
   }
   if (layer.id === 'places_subplace') layout['text-max-width'] = 8;
 
   return { ...layer, layout, paint } as LayerSpecification;
+}
+
+type SymbolLayer = Extract<LayerSpecification, { type: 'symbol' }>;
+
+/**
+ * Protomaps' one locality layer becomes three, top to bottom (the top one places its labels first):
+ * the division capitals at the country view, the localities of Bangladesh, the localities abroad.
+ */
+function localityLayers(restyled: SymbolLayer, options: BasemapStyleOptions, palette: MapPalette): LayerSpecification[] {
+  const isLocality: ExpressionSpecification = ['==', ['get', 'kind'], 'locality'];
+  const home: SymbolLayer = {
+    ...restyled,
+    filter: ['all', isLocality, ['any', ['>=', ['zoom'], ABROAD_UNTIL_ZOOM], ['all', ['>=', ['zoom'], CAPITALS_UNTIL_ZOOM], IN_BANGLADESH]]],
+  };
+  // The same four places for a name as the tiles' localities get, in the order each capital prefers.
+  const r = 0.45;
+  const nameRight = ['left', [r, 0], 'right', [-r, 0], 'bottom', [0, -r], 'top', [0, r]];
+  const nameLeft = ['right', [-r, 0], 'left', [r, 0], 'bottom', [0, -r], 'top', [0, r]];
+  const capitalsLayout: Record<string, unknown> = { ...restyled.layout };
+  delete capitalsLayout['text-variable-anchor'];
+  delete capitalsLayout['text-radial-offset'];
+  const capitals = {
+    id: CAPITALS_LAYER,
+    type: 'symbol',
+    source: CAPITALS_SOURCE,
+    maxzoom: CAPITALS_UNTIL_ZOOM,
+    layout: { ...capitalsLayout, 'text-variable-anchor-offset': ['case', ['==', ['get', 'label_left'], true], ['literal', nameLeft], ['literal', nameRight]] },
+    paint: restyled.paint,
+  } as SymbolLayer;
+  const abroad: SymbolLayer = {
+    ...restyled,
+    id: ABROAD_LAYER,
+    maxzoom: ABROAD_UNTIL_ZOOM,
+    filter: ['all', isLocality, ['!', IN_BANGLADESH], ['any', ['>=', ['zoom'], CAPITALS_UNTIL_ZOOM], ['>=', ['get', 'population_rank'], ABROAD_COUNTRY_VIEW_MIN_RANK]]],
+    layout: { ...restyled.layout, 'text-size': 13, 'text-font': fontStack(options.fonts, 'Regular') },
+    paint: { ...restyled.paint, 'text-color': palette.labelAbroad },
+  };
+  return [abroad, home, capitals];
 }
 
 function restyleLine(layer: LayerSpecification, palette: MapPalette): LayerSpecification {
@@ -306,7 +405,7 @@ function extentFade(box: BBox, stepDegrees: number): ExtentFade {
   return { type: 'FeatureCollection', features };
 }
 
-function ownLayers(palette: MapPalette): { anchorAreas: LayerSpecification; anchorMarks: LayerSpecification; fades: LayerSpecification[]; dots: LayerSpecification } {
+function ownLayers(palette: MapPalette): { anchorAreas: LayerSpecification; anchorMarks: LayerSpecification; fades: LayerSpecification[]; dots: LayerSpecification[] } {
   const anchor = (id: string): LayerSpecification => ({ id, type: 'background', layout: { visibility: 'none' }, paint: { 'background-opacity': 0 } });
   return {
     anchorAreas: anchor(ANCHOR_AREAS),
@@ -327,21 +426,35 @@ function ownLayers(palette: MapPalette): { anchorAreas: LayerSpecification; anch
         'fill-opacity': ['case', ['==', ['get', 'step'], 0], 1, 0.45],
       },
     })) as LayerSpecification[],
-    dots: {
-      id: DOTS_LAYER,
-      type: 'circle',
-      source: BASEMAP_SOURCE,
-      'source-layer': 'places',
-      maxzoom: 8,
-      filter: ['==', ['get', 'kind'], 'locality'],
-      paint: {
-        'circle-radius': ['case', ['==', ['get', 'capital'], 'yes'], 3.5, 2.25],
-        'circle-color': palette.halo,
-        'circle-stroke-color': palette.labelCity,
-        'circle-stroke-width': ['case', ['==', ['get', 'capital'], 'yes'], 2, 1.25],
-        'circle-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 1, 8, 0],
-        'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 1, 8, 0],
+    // The dot beside a place's name until zoom 8, for the same places the labels name (above).
+    dots: [
+      {
+        ...dot(palette),
+        id: DOTS_LAYER,
+        source: BASEMAP_SOURCE,
+        'source-layer': 'places',
+        maxzoom: 8,
+        filter: [
+          'all',
+          ['==', ['get', 'kind'], 'locality'],
+          ['any', ['>=', ['zoom'], CAPITALS_UNTIL_ZOOM], ['all', ['!', IN_BANGLADESH], ['>=', ['get', 'population_rank'], ABROAD_COUNTRY_VIEW_MIN_RANK]]],
+        ],
       },
+      { ...dot(palette), id: CAPITALS_DOTS_LAYER, source: CAPITALS_SOURCE, maxzoom: CAPITALS_UNTIL_ZOOM },
+    ] as LayerSpecification[],
+  };
+}
+
+function dot(palette: MapPalette) {
+  return {
+    type: 'circle' as const,
+    paint: {
+      'circle-radius': ['case', ['==', ['get', 'capital'], 'yes'], 3.5, 2.25],
+      'circle-color': palette.halo,
+      'circle-stroke-color': ['case', IN_BANGLADESH, palette.labelCity, palette.labelAbroad],
+      'circle-stroke-width': ['case', ['==', ['get', 'capital'], 'yes'], 2, 1.25],
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 1, 8, 0],
+      'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 1, 8, 0],
     },
   };
 }
@@ -363,8 +476,12 @@ export function buildBasemapStyle(options: BasemapStyleOptions): StyleSpecificat
       areasPlaced = true;
     }
     if (!marksPlaced && original.type === 'symbol') {
-      layers.push(...own.fades, own.anchorMarks, own.dots);
+      layers.push(...own.fades, own.anchorMarks, ...own.dots);
       marksPlaced = true;
+    }
+    if (original.id === LOCALITY_LAYER) {
+      layers.push(...localityLayers(restyleLabel(original, options, palette) as SymbolLayer, options, palette));
+      continue;
     }
     layers.push(original.type === 'symbol' ? restyleLabel(original, options, palette) : restyleLine(original, palette));
   }
@@ -382,6 +499,7 @@ export function buildBasemapStyle(options: BasemapStyleOptions): StyleSpecificat
       },
       [MASK_SOURCE]: { type: 'geojson', data: extentFade(BASEMAP_BBOX, FADE_STEP_DEGREES.detail) },
       [MASK_Z6_SOURCE]: { type: 'geojson', data: extentFade(BASEMAP_Z6_BBOX, FADE_STEP_DEGREES.z6) },
+      [CAPITALS_SOURCE]: { type: 'geojson', data: divisionCapitals() },
     },
     layers,
   };

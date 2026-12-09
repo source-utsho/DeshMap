@@ -24,8 +24,6 @@ create table src_next.gov_projects (
   union_name               text,
   union_name_normalized    text,
   location_text            text,
-  latitude                 numeric,
-  longitude                numeric,
   allocated_amount         bigint,
   total_project_cost       bigint,
   past_allocation          bigint,

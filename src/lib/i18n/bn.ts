@@ -62,6 +62,11 @@ export const bn = {
   'theme.dark': 'অন্ধকার',
 
   'offline.banner': 'ইন্টারনেট নেই — সংরক্ষিত তথ্য দেখানো হচ্ছে',
+  'offline.bannerNoCopy': 'ইন্টারনেট নেই',
+  'offline.page.title': 'এই পাতাটি এখনো সংরক্ষিত হয়নি',
+  'offline.page.body':
+    'ইন্টারনেট নেই। আগে খোলা পাতাগুলো ইন্টারনেট ছাড়াও দেখা যায়, কিন্তু এই পাতাটি এই ডিভাইসে এখনো খোলা হয়নি।',
+  'offline.page.home': 'মানচিত্রে ফিরে যান',
   'toast.dismiss': 'বার্তা সরান',
 
   'money.notPublished': 'টাকার অঙ্ক প্রকাশিত নয়',

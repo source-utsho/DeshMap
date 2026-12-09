@@ -25,26 +25,32 @@ import {
   translator,
   WORK_TYPES,
   workTypeLabel,
+  type Message,
 } from './index';
 
 const BENGALI = /[ঀ-৿]/;
 const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+/** Every form of a message: itself, or its one and other forms. */
+const forms = (m: Message): string[] => (typeof m === 'string' ? [m] : [m.one, m.other]);
 
 describe('dictionaries', () => {
   it('have the same keys in bn and en, none empty', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(bn).sort());
     for (const key of MESSAGE_KEYS) {
       expect(bn[key].trim(), key).not.toBe('');
-      expect(en[key].trim(), key).not.toBe('');
+      for (const form of forms(en[key])) expect(form.trim(), key).not.toBe('');
     }
   });
-  it('use the same placeholders in both languages', () => {
-    for (const key of MESSAGE_KEYS) expect(placeholders(en[key]), key).toBe(placeholders(bn[key]));
+  it('use the same placeholders in both languages, in every form', () => {
+    for (const key of MESSAGE_KEYS) for (const form of forms(en[key])) expect(placeholders(form), key).toBe(placeholders(bn[key]));
+  });
+  it('give a two-form English message a count to choose by', () => {
+    for (const key of MESSAGE_KEYS) if (typeof en[key] !== 'string') expect(placeholders(bn[key]), key).toContain('{n}');
   });
   it('keep English free of Bangla (except the language names)', () => {
     for (const key of MESSAGE_KEYS) {
       if (key === 'lang.bn') continue;
-      expect(BENGALI.test(en[key]), key).toBe(false);
+      for (const form of forms(en[key])) expect(BENGALI.test(form), key).toBe(false);
     }
   });
 });
@@ -54,13 +60,28 @@ describe('t', () => {
     expect(t('bn', 'action.nearMe')).toBe('আমার কাছে');
     expect(t('en', 'action.nearMe')).toBe('Near me');
   });
-  it('fills placeholders, numbers in the language’s digits', () => {
+  it('fills placeholders, numbers grouped and in the language’s digits', () => {
     expect(t('bn', 'count.works', { n: 42 })).toBe('৪২টি কাজ');
     expect(t('en', 'count.works', { n: 42 })).toBe('42 works');
+    expect(t('bn', 'count.works', { n: 12345 })).toBe('১২,৩৪৫টি কাজ');
+    expect(t('en', 'count.works', { n: 1234567 })).toBe('12,34,567 works');
     expect(t('bn', 'count.works', { n: '১,২০০' })).toBe('১,২০০টি কাজ');
   });
+  it('writes a negative with a real minus sign, and keeps up to two decimals', () => {
+    expect(t('bn', 'count.works', { n: -3 })).toBe('−৩টি কাজ');
+    expect(t('en', 'count.works', { n: 2.5 })).toBe('2.5 works');
+  });
+  it('uses the English singular for exactly one', () => {
+    expect(t('en', 'count.works', { n: 1 })).toBe('1 work');
+    expect(t('en', 'count.works', { n: 0 })).toBe('0 works');
+    expect(t('bn', 'count.works', { n: 1 })).toBe('১টি কাজ');
+  });
   it('leaves an unfilled placeholder visible rather than printing "undefined"', () => {
-    expect(t('en', 'count.works', {})).toBe('{n} works');
+    // @ts-expect-error — the type asks for every placeholder; this checks what happens without the type.
+    expect(t('en', 'synced.at', {})).toBe('Last checked: {when}');
+  });
+  it('fills a message that has no placeholders as it is', () => {
+    expect(t('en', 'action.search')).toBe('Search');
   });
   it('translator binds the language', () => {
     expect(translator('en')('action.search')).toBe('Search');

@@ -22,6 +22,7 @@ import {
   takaParts,
   toAsciiDigits,
   toDigits,
+  toInstant,
 } from './index';
 
 describe('toDigits / toAsciiDigits', () => {
@@ -120,6 +121,16 @@ describe('formatTaka', () => {
   });
 });
 
+describe('blank amounts', () => {
+  it('are no amount, never zero taka', () => {
+    expect(formatTaka('  ', 'bn')).toBe('—');
+    expect(takaParts(' ', 'en')).toBeNull();
+    expect(formatTakaExact('\t', 'en')).toBe('—');
+    expect(formatCount('  ', 'en')).toBe('—');
+    expect(formatTaka(' 2300000 ', 'en')).toBe('Tk 23 lakh');
+  });
+});
+
 describe('formatTakaExact', () => {
   it('writes every taka with grouping', () => {
     expect(formatTakaExact(23_456_789, 'bn')).toBe('৳ ২,৩৪,৫৬,৭৮৯');
@@ -203,6 +214,57 @@ describe('dates in Asia/Dhaka', () => {
     expect(formatTime('2026-12-09T16:00:00Z', 'bn')).toBe('রাত ১০:০০');
     expect(formatDateTime('2026-12-09T04:30:00Z', 'bn')).toBe('৯ ডিসেম্বর ২০২৬, সকাল ১০:৩০');
     expect(formatDateTime(null, 'bn')).toBe('—');
+  });
+});
+
+describe('dates and times without a zone are Dhaka time, whatever the computer’s zone', () => {
+  const zones = ['UTC', 'Asia/Dhaka', 'America/Los_Angeles', 'Pacific/Kiritimati'];
+  const original = process.env.TZ;
+  const inEachZone = (check: () => void) => {
+    try {
+      for (const zone of zones) {
+        process.env.TZ = zone;
+        check();
+      }
+    } finally {
+      process.env.TZ = original;
+    }
+  };
+
+  it('reads "2026-12-31T20:00:00" as 8 pm in Dhaka on 31 December', () => {
+    inEachZone(() => {
+      expect(formatDate('2026-12-31T20:00:00', 'en')).toBe('31 December 2026');
+      expect(formatDate('2026-12-31 20:00', 'en')).toBe('31 December 2026');
+      expect(formatTime('2026-12-31T20:00:00.250', 'en')).toBe('8:00 pm');
+      expect(fiscalYearOf('2026-06-30T20:00:00')).toBe('2025-26');
+      expect(daysUntil('2027-01-01T00:30:00', '2026-12-31T23:30:00')).toBe(1);
+    });
+  });
+  it('converts a time that carries a zone', () => {
+    inEachZone(() => {
+      expect(formatDate('2026-12-31T20:00:00Z', 'en')).toBe('1 January 2027');
+      expect(formatDate('2026-12-31T20:00:00+06:00', 'en')).toBe('31 December 2026');
+    });
+  });
+  it('gives the instant: Dhaka is six hours ahead of UTC', () => {
+    expect(toInstant('2027-01-12T10:00:00')).toBe(Date.UTC(2027, 0, 12, 4));
+    expect(toInstant('2027-01-12')).toBe(Date.UTC(2027, 0, 11, 18));
+    expect(toInstant('2027-01-12T04:00:00Z')).toBe(Date.UTC(2027, 0, 12, 4));
+    expect(toInstant(new Date(Date.UTC(2027, 0, 1)))).toBe(Date.UTC(2027, 0, 1));
+    expect(toInstant('2027-02-30T10:00')).toBeNull();
+    expect(toInstant('2027-01-12T24:00')).toBeNull();
+    expect(toInstant('not a date')).toBeNull();
+    expect(toInstant('')).toBeNull();
+  });
+  it('rejects a time that does not exist', () => {
+    expect(formatDate('2027-02-30T10:00', 'en')).toBe('—');
+    expect(dhakaParts('2027-01-12T25:00')).toBeNull();
+  });
+  it('counts minutes ago between zone-less times as Dhaka times', () => {
+    inEachZone(() => {
+      expect(formatAgo('2026-12-09T10:00:00', 'en', '2026-12-09T13:00:00')).toBe('3 hours ago');
+      expect(formatAgo('2026-12-09T10:00:00', 'en', new Date(Date.UTC(2026, 11, 9, 4, 30)))).toBe('30 minutes ago');
+    });
   });
 });
 

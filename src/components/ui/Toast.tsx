@@ -51,8 +51,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      {/* The live region is always in the page, so a screen reader hears a message the moment it is put in. */}
-      <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 top-[calc(4.75rem+env(safe-area-inset-top,0px))] z-50 flex justify-center px-3 lg:top-6">
+      {/* The live region is always in the page, so a screen reader hears a message the moment it is put in.
+          It sits under the search pill, and under the offline notice too when there is one. */}
+      <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 top-[calc(4.75rem+max(env(safe-area-inset-top,0px),var(--offline-banner-height,0px)))] z-50 flex justify-center px-3 lg:top-[calc(1.5rem+var(--offline-banner-height,0px))]">
         {toast && <ToastView key={toast.id} message={toast.message} onDismiss={dismiss} />}
       </div>
     </ToastContext.Provider>
@@ -70,7 +71,7 @@ export function ToastView({ message, onDismiss }: { message: string; onDismiss?:
         type="button"
         onClick={onDismiss}
         aria-label={t('toast.dismiss')}
-        className="pressable -my-1 flex size-10 flex-none items-center justify-center rounded-full hover:bg-bg/15"
+        className="pressable -my-1.5 flex size-11 flex-none items-center justify-center rounded-full hover:bg-bg/15"
       >
         <X aria-hidden className="size-4" />
       </button>

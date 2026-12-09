@@ -4,6 +4,11 @@ import { defineConfig } from '@playwright/test';
 // 3221. Both are started here unless they are already running (then the running ones are used, and
 // DESHMAP_PREVIEW_KEY in this shell must be the key that server was started with:
 //   set -a; . ~/services/deshmap/deshmap.env; set +a; pnpm test:e2e ).
+//
+// E2E_PROD=1 runs them against a production build instead (`next build && next start`, same port):
+// what only a production build does — offline loading through the service worker, for one — is
+// then tested fully. Stop a running `pnpm dev` first, or it is the one that gets tested.
+const PRODUCTION = process.env.E2E_PROD === '1';
 const PORT = 3220;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
@@ -23,7 +28,10 @@ export default defineConfig({
   workers: process.env.CI ? 2 : 3,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
+  // No HTML report by default: its bundled viewer scripts land in the working tree, where `pnpm lint`
+  // reads them. Failures keep a trace in test-results/ (pnpm exec playwright show-trace …).
+  // For the HTML report: pnpm test:e2e --reporter=html (then delete playwright-report/ before linting).
+  reporter: [['list']],
   use: {
     baseURL: BASE_URL,
     locale: 'bn-BD',
@@ -60,10 +68,10 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: 'pnpm dev',
+      command: PRODUCTION ? `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}` : 'pnpm dev',
       url: `${BASE_URL}/api/health`,
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: PRODUCTION ? 400_000 : 120_000,
       env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY },
     },
   ],

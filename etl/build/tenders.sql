@@ -1,0 +1,175 @@
+-- Hourly: bring the live pub level with src for the tenders the hourly copy just brought in, in
+-- place and in one transaction (docs/DATA.md §6). psql variable: since (timestamptz).
+--   * tenders captured after :since, and tenders whose cancellation changed, get their record row
+--     rebuilt by the same view as the nightly build (etl.v_tender_record);
+--   * a new tender joins the work of its plan package (same rule, etl.v_tender_plan) or of its
+--     contract; otherwise it starts a new work, not placed until the nightly build reads the
+--     warehouse's places for it;
+--   * the tender fields and stage of every touched work are recomputed with etl.work_stage;
+--   * works whose tender closed since the last run move from tender_open to tender_closed.
+-- Everything else (places, firms, offices, statistics, indicators, search) waits for the nightly build.
+
+\set ON_ERROR_STOP on
+-- the day the warehouse began watching cancellations (etl.cancelled_on, 00_rules.sql)
+select coalesce(min((cancelled_at at time zone 'Asia/Dhaka')::date), current_date) as first_seen
+  from src.egp_tender_status \gset
+begin;
+set local lock_timeout = '30s';
+
+create temp table chg on commit drop as
+select tender_id from src.egp_tender_detail where captured_at > :'since'::timestamptz
+union
+select s.tender_id from src.egp_tender_status s join pub.record r on r.record_id = 'T-' || s.tender_id
+ where (s.status = 'cancelled') <> (coalesce(r.status, '') = 'Cancelled');
+
+create temp table tp on commit drop as
+select * from etl.v_tender_plan where tender_id = any (array(select tender_id from chg));
+
+create temp table nt on commit drop as
+select * from etl.v_tender_record where tender_id = any (array(select tender_id from chg));
+
+create temp table nt_work on commit drop as
+select n.record_id, n.tender_id,
+       coalesce(old.work_id, pp.work_id, cc.work_id, etl.stable_id(n.record_id)) as work_id
+  from nt n
+  left join pub.record old on old.record_id = n.record_id
+  left join tp on tp.tender_id = n.tender_id
+  left join pub.record pp on pp.record_id = 'P-' || tp.plan_id
+  left join lateral (select work_id from pub.record c where c.kind = 'contract' and c.tender_id = n.tender_id limit 1) cc on true;
+
+delete from pub.record r using nt where r.record_id = nt.record_id;
+insert into pub.record (record_id, kind, source_key, tender_id, work_id, source_url, title_en, title_bn,
+       description, ministry, organization, office_name, office_id, procurement_nature, procurement_method,
+       funding_source, development_partner, project_code, project_name, package_no, value_taka, value_kind,
+       fiscal_year, published_at, closes_at, opens_at, signed_at, planned_start, planned_completion,
+       actual_end, status, firm_id, n_bids, official_name, official_designation, official_phone,
+       official_email, office_address, detail, synced_at)
+select n.record_id, n.kind, n.source_key, n.tender_id, w.work_id, n.source_url, n.title_en, n.title_bn,
+       n.description, n.ministry, n.organization, n.office_name, etl.office_id(n.organization, n.office_name),
+       n.procurement_nature, n.procurement_method, n.funding_source, n.development_partner, n.project_code,
+       n.project_name, n.package_no, n.value_taka, n.value_kind, n.fiscal_year, n.published_at, n.closes_at,
+       n.opens_at, n.signed_at, n.planned_start, n.planned_completion, n.actual_end, n.status, n.firm_id,
+       n.n_bids, n.official_name, n.official_designation, n.official_phone, n.official_email,
+       n.office_address, n.detail, n.synced_at
+  from nt n join nt_work w using (record_id);
+
+-- the same masking and office lookup as the nightly build (20_record.sql)
+update pub.record set
+       title_en = etl.mask_nid(title_en), description = etl.mask_nid(description),
+       office_address = etl.mask_nid(office_address), official_name = etl.mask_nid(official_name),
+       official_designation = etl.mask_nid(official_designation), official_phone = etl.mask_nid(official_phone),
+       official_email = etl.mask_nid(official_email), project_name = etl.mask_nid(project_name),
+       detail = etl.mask_nid_jsonb(detail)
+ where record_id in (select record_id from nt)
+   and etl.has_nid(concat_ws(' ', title_en, description, office_address, official_name, official_designation,
+                             official_phone, official_email, project_name, detail::text));
+
+update pub.record r
+   set office_name = x.office_name, office_id = etl.office_id(r.organization, x.office_name),
+       detail = r.detail || jsonb_build_object('office_name_from', x.basis)
+  from (
+    with k as (
+      select record_id, etl.name_key(organization) as org, etl.name_key(office_address) as addr,
+             etl.name_key(detail ->> 'procuring_entity_code') as code, office_name
+        from pub.record where kind = 'tender'
+    ), by_addr as (
+      select org, addr, min(office_name) as office_name from k
+       where office_name is not null and addr is not null and org is not null
+       group by org, addr having count(distinct etl.name_key(office_name)) = 1
+    ), by_code as (
+      select org, code, min(office_name) as office_name from k
+       where office_name is not null and code is not null and org is not null
+       group by org, code having count(distinct etl.name_key(office_name)) = 1
+    )
+    select k.record_id, coalesce(a.office_name, c.office_name) as office_name,
+           case when a.office_name is not null then 'same_official_address' else 'same_procuring_entity_code' end as basis
+      from k left join by_addr a using (org, addr) left join by_code c using (org, code)
+     where k.office_name is null and k.record_id in (select record_id from nt)
+       and coalesce(a.office_name, c.office_name) is not null
+  ) x
+ where x.record_id = r.record_id;
+
+-- new works: one tender, not placed yet (P6, listed under the buying office's district)
+create temp table new_work on commit drop as
+select w.work_id as new_work_id, n.*,
+       etl.work_type(n.title_en, n.procurement_nature) as work_type,
+       (select a.place_id from pub.place_alias a
+         where a.alias_norm = public.dm_norm(s.district_canonical) and a.tier = 'district' limit 1) as office_district_id
+  from nt_work w join nt n using (record_id)
+  join src.egp_tender_status s on s.tender_id = n.tender_id
+ where not exists (select 1 from pub.work x where x.work_id = w.work_id);
+
+insert into pub.work (work_id, anchor_record_id, title_en, title_bn, headline_bn, headline_en, work_type, nature,
+       stage, stage_at, overdue, status_published, value_taka, value_kind, estimate_taka, contract_taka,
+       office_id, firm_id, ministry, fiscal_year, published_at, closes_at, signed_at, planned_completion,
+       n_records, n_plans, n_tenders, n_contracts, best_precision, district_id, upazila_id, union_id,
+       office_district_id, search, updated_at)
+select nw.new_work_id, nw.record_id, nw.title_en, null,
+       etl.headline(nw.work_type, nw.procurement_nature, null, null, null, 0, 'bn'),
+       etl.headline(nw.work_type, nw.procurement_nature, null, null, null, 0, 'en'),
+       nw.work_type, nw.procurement_nature, 'planned', null, false, false, null, null, null, null,
+(select r.office_id from pub.record r where r.record_id = nw.record_id), null, nw.ministry, nw.fiscal_year, nw.published_at,
+       nw.closes_at, null, nw.planned_completion, 1, 0, 1, 0, 6, null, null, null, nw.office_district_id,
+       to_tsvector('simple', coalesce(nw.title_en, '') || ' ' || coalesce(nw.package_no, '') || ' ' || nw.tender_id),
+       nw.synced_at
+  from new_work nw;
+
+insert into pub.work_place (work_id, seq, precision, place_id, district_id, upazila_id, union_id, geom, road_code,
+       evidence, confidence, source, differs_from_office, office_district_id, record_id, stage, sort_date)
+select nw.new_work_id, 1, 6, null, null, null, null, null, null, 'no_location_yet', null, 'warehouse', null,
+       nw.office_district_id, nw.record_id, 'planned', null
+  from new_work nw;
+
+-- tender fields and stage of every touched work (stage computed by the same rule as at night)
+create temp table touched on commit drop as
+select distinct work_id from nt_work;
+
+update pub.work w
+   set n_records = x.n_records, n_tenders = x.n_tenders,
+       published_at = x.published_at, closes_at = x.closes_at,
+       anchor_record_id = case when w.n_contracts = 0 then x.latest_tender else w.anchor_record_id end,
+       stage = case when w.n_contracts = 0 and w.stage in ('planned', 'tender_open', 'tender_closed', 'cancelled')
+                    then etl.work_stage(0, 0, true, x.latest_status = 'Cancelled',
+                                        x.closes_at at time zone 'Asia/Dhaka', now() at time zone 'Asia/Dhaka')
+                    else w.stage end,
+       updated_at = greatest(w.updated_at, x.synced_at)
+  from (select r.work_id, count(*) as n_records,
+               count(*) filter (where r.kind = 'tender') as n_tenders,
+               (array_agg(r.record_id order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as latest_tender,
+               (array_agg(r.status order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as latest_status,
+               (array_agg(r.published_at order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as published_at,
+               (array_agg(r.closes_at order by r.published_at desc nulls last) filter (where r.kind = 'tender'))[1] as closes_at,
+               max(r.synced_at) as synced_at
+          from pub.record r where r.work_id in (select work_id from touched) group by r.work_id) x
+ where x.work_id = w.work_id;
+
+-- open tenders whose closing time has passed
+insert into touched
+select work_id from pub.work where stage = 'tender_open' and closes_at <= now()
+except select work_id from touched;
+update pub.work set stage = 'tender_closed'
+ where stage = 'tender_open' and closes_at <= now();
+
+update pub.work w
+   set stage_at = case w.stage
+         when 'tender_open' then (w.published_at at time zone 'Asia/Dhaka')::date
+         when 'tender_closed' then (w.closes_at at time zone 'Asia/Dhaka')::date
+         when 'cancelled' then case when w.n_contracts = 0 then etl.cancelled_on(
+             (select (r.detail ->> 'cancelled_at')::timestamptz from pub.record r
+               where r.work_id = w.work_id and r.kind = 'tender' order by r.published_at desc nulls last limit 1),
+             w.closes_at, :'first_seen'::date) else w.stage_at end
+         else w.stage_at end
+ where w.work_id in (select work_id from touched);
+
+update pub.work_place wp
+   set stage = etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, (now() at time zone 'Asia/Dhaka')::date),
+       sort_date = case when w.stage = 'tender_open' then (w.closes_at at time zone 'Asia/Dhaka')::date
+                        else coalesce(w.stage_at, w.signed_at, (w.closes_at at time zone 'Asia/Dhaka')::date,
+                                      (w.published_at at time zone 'Asia/Dhaka')::date) end
+  from pub.work w
+ where w.work_id = wp.work_id and w.work_id in (select work_id from touched);
+
+select (select count(*) from chg) as tenders_changed, (select count(*) from new_work) as new_works,
+       (select count(*) from touched) as works_updated,
+       (select count(*) from pub.work where stage = 'tender_open') as works_tender_open;
+commit;

@@ -1,0 +1,307 @@
+# Work-type test set (docs/DATA.md §4): 300 real titles drawn at random from src on 9 Dec 2026
+# (150 plan packages, 60 contracts, 50 tenders, 40 portal works), labelled by hand.
+# Labelling rules: the object built or bought decides; repair of buildings, vehicles and equipment
+# is repair_maintenance, repair of roads, bridges, embankments, water and power lines stays with the
+# object; supply of spare parts alone is vehicles_equipment; programme names and unclear lines are other.
+# Columns: n, kind (P/C/T/L), procurement nature, label, title. Tested by etl/build/test_work_type.sql.
+n	kind	nature	label	title
+1	P	Works	road	Periodic Maintenance of Charbhadrasan HQ-Char Sultanpur RHD via Jakirer Shura road from Ch. 00m-3113m [CHARBHADRASON], Road ID: 329212001
+2	P	Works	repair_maintenance	Civil works for repair, maintenance and cleaning the area around different buildings, lands, ponds, lake and roads in Bagbari campus as directed by Chief Engineer, Distribution Zone, Sylhet.
+3	P	Works	repair_maintenance	Repair & Renovation works at Bahagili karamatia alim madrasah, Kaunia, Rangpur.
+4	P	Works	repair_maintenance	Preparation of guest waiting room and other ancillary work in ground floor of administration building in BCS administration academy. FY 2025-26
+5	P	Works	building_education	1. Development of Gawpara Hafezia Madrasa, Bagha Municipality, Bagha, Rajshahi [2024-2025]. 2. Development of Narayanpur Sarkarpara Jame Masjid, Bagha, Rajshahi [2024-2025]. 3. Construction of HBB Road from Nautika High School Gate to Shamrul's House, Bausa, Bagha, Rajshahi [2024-2025].
+6	P	Goods	it_office_supplies	White Offset Paper(Domestic) Size: 43.18cmÃ??68.58cm(17Ã?ï¿½Ã??27Ã?ï¿½) GSM 65+-2%
+7	P	Works	road	Repair by Base Type-2 with Carpeting & Seal Coat work at Ch.29+100 to 29+600 km & Ch.29+700 to 30+000 km of Madhupur (Kakraid)-Garobazar-Sagordhigi-Sokhopur (Z-4014) Road under Tangail Road Division During the Year 2025-2026.
+8	P	Goods	electricity	Wooden Anchor Log (REB Item-Z)
+9	P	Goods	vehicles_equipment	Procurement of Different Emergency Equipment for Different Division, Dhaka WASA
+10	P	Works	repair_maintenance	Renovation of roof and necessary repair works at roof for preventing of damping at roof or water leakage from roof during rainy season at F-type building no.-B-54 under section-02 at Motijheel Government Colony (Ideal Zone). Financial Year-2025-26. APP- 251.
+11	P	Goods	vehicles_equipment	Procurement of Tyre, battery etc. for zip crane, truck etc. of Shahjibazar 60MW Power Station, BPDB, Habiganj.
+12	P	Goods	it_office_supplies	Manufacturing and Supplying of Furniture at Hazi Matiur Rahman Sarker High School, Sonargaon Upazila, Narayanganj District.
+13	P	Works	religious_community	Improvement of Lunti Maddha Para Central Jame Mosque under Karaia Union [Latitude:23.325443 Longitude:90.919983] under Kachua Upazila, District: Chandpur
+14	P	Works	water_sanitation	The main water line of the press following through Sir A F Rahman Hall has been replaced and re-installation at university of Dhaka
+15	P	Goods	medical_supplies	PROCUREMENT OF SURGICAL INSTRUMENT FY 2025-2026
+16	P	Works	road	Periodic Maintenance (Overlay) of Idrackpur Bazar - Khisamot Sheerpur GPS via Isubpur GPS from Ch: 00m - 1700m [Sadullapur] [Road Code: 132824062 ]
+17	P	Works	religious_community	Improvement of Kantopur Jame Mosque Under Union : Khadimpur, Upazila:Alamdanga, District: Chuadanga [Latitude : 23.691067, Longitude : 88.870419]
+18	P	Goods	it_office_supplies	Mail filtering (including SSL Certificate) work and procurement of Site Locker Software and SSL Certificate to maintain the security of application software and to maintain spam free mail accounts of PWD. FY 2025-2026
+19	P	Works	religious_community	Improvernent of Teligram Bazar Jame Mosque Union Balian [Latitude:24.686748 Longitude:90.285924] under Fulbaria Upazila, Dist: Mymensingh
+20	P	Works	religious_community	Improvement of Talipukur Gangopara Sarderpara Jam-E-Mosque under Maria Union under Bagmara Upazila District: Rajshahi [Latitude:24.579959, Longitude:88.850657]
+21	P	Goods	medical_supplies	Procurement of Baby Incubator, fiscal year 2023-24.
+22	P	Works	road	(1) Construction of Guide Wall At Bir Muktijodha Saleh Uddin Ahmed Chowdhury Road.Under Porsuram Upazila,Dist:Feni (2) Development of BFS On Jagatpur Zakaria Vhuiya Bari Infront Social Grave Yard House Road.Under Porsuram Upazila,Dist:Feni (3) Development of BFS On Bir Muktijodha Sohid Kasem Road Infront Moktob To Nasir Munshi Road.Under Porsuram Upazila,Dist:Feni (4) Development of RCC Public Ghatla Infront Uttor Saldhor Gram Boro Pond.Under Porsuram Upazila,Dist:Feni. (5) Construction of Jatree Chawni at Feni-Bilonia Road Infront Alauddin Ahmed Chowdhury Nasim College road, Gupal union, Chhagolniya Upazila, feni. (6) Development of CC At Chitolia Union Noapur Latu Dorbesh Road.Under Porsuram Upazila,Dist:Feni (7) Development of CC Infront Chitolia Union Kabir Ahmmed Mojumder Road-Late Mofijur Rahman Mojumder House Road.Under Porsuram Upazila,Dist:Feni (8) Construction of Drain at Kohua Mojumder House Infront Munir HouseUnder Porsuram Upazila,Dist:Feni. (9) Development of BFS On Boxmahmud Union North Ketranga Zam-E-Mosque Road.Under Porsuram Upazila,Dist:Feni (10) Development of BFS On North Dhonikunda Khandokar Para Soyed Ali Saha (r:) Zam-E-Mosque Road.Under Porsuram Upazila,Dist:Feni
+23	P	Works	road	(1) Development of BFS On Wahab Vhuiya Road-Bet Bepari.Under Sonagazi Upazila,Dist:Feni (2) Development of CC Infront Box Ali Vhuiya Bari Road.Under Sonagazi Upazila,Dist:Feni (3) Development of CC At Dokhin Charchandia Village Infront Hazi Javed Ali Tendol House Mosque Road.Under Sonagazi Upazila,Dist:Feni
+24	P	Works	road	Supplying for Semi-Skilled & Un-Skilled Labour for Routine Maintenance Work (Jungle Cutting of Both Side Soft Shoulder) at Ch. 13+000 to Ch. 15+500 of Munshiganj (Hatimara)-Kunder Bazar-Sreenagar (Sanbari) Road (Z-8004) Under Munshiganj Road Division, During the Year 2021-2022.
+25	P	Works	road	Construction RCC Road From K.B Smail By Lane Road to Mr. Mizanul Islam House Under Faridpur Pourashava, CH-00.00-45.00m Width- 3.5 m & Alauddin Road to SDC Office. CH 00.00-28.00, Width 4.00m Total 73.00m
+26	P	Works	repair_maintenance	Installation of tiles at corridor of ground floor and 1st floor of PWD divisional office ,Faridpur and office room ,general section of Sub-divisional office -2,PWD,Faridpur.
+27	P	Goods	it_office_supplies	Computer & Printer
+28	P	Works	other	(1) Supplying of mosquito killing medicine & Others goods for banaripara pourashava,dist-barishal. (2) Supplying of Covid -19 goods for banaripara pourashava,dist-barishal.
+29	P	Goods	electricity	Procurement of electrical and related accessories for repair of existing street lights and electrical works of savar Poura Bhoban.
+30	P	Works	repair_maintenance	Civil sanitary and electrical repair works at the residence of Civil surgon, Chuadanga including renovation of rooms of 1st floor and installation of garden light.
+31	P	Goods	vehicles_equipment	DRONE
+32	P	Works	irrigation_embankment	10 Nos Re-Construction of Pump house & 50 Nos Riser valve setting works in Durgapur Upozilla Under Rajshahi District.
+33	P	Goods	it_office_supplies	Supplying Furniture for Common Room, Guest Room & Student Room of Titumir Hall.
+34	P	Works	bridge_culvert	Widening of existing Culvert on both sides at 433 (p) km of Dhaka (Mirpur)-Utholi-Paturia- Natakhola-Kashinathpur- Bogra-Rangpur-Beldanga- Banglabandh Road (N5) under Thakurgaon Road division during the year 2015-2016.
+35	P	Works	repair_maintenance	Supplying, Fitting, Fixing Obscure Panel & Glass Roof Suhrawardy Hall.
+36	P	Works	electricity	Yearly Repair and Maintenance of 11 KV, 11/0.4KV & 0.4KV Distribution Line, Replacement/Change of distribution transformer for burnt and refurbish of transformer, installation of new distribution transformer against overloaded transformer under NOCS Jurain, DPDC.
+37	P	Works	electricity	Installation of New Line and Distribution Transformer at load center due to load rearrangement of feeder no 04 and 12 and repair maintenance of existing line and transformer due to develop power system of those feeder under S&D Patharghata BPDB Chattogram.
+38	P	Works	road	(a) Improvement of Bhuai- Teghari Ghat Road by RCC Ch. 760- 1460m. (b) Protective works from Ch. (1100-1220m. = 120.00m) on the Same Road under Juri Upazila, Dist: Moulvibazar [Road ID: 658844051]
+39	P	Works	repair_maintenance	Replacement of compressor motor, blower motor, Timer, PCB Board, fan motor, etc. necessary works of package type air conditioning units installed at Boarding bridge No-04 at HSIA
+40	P	Goods	vehicles_equipment	Supply of Hand Cart for 32 Pourashava Under Water supply & Environmental Sanitation including Faecal Sludge Management Project 32 Pourashava.
+41	P	Goods	vehicles_equipment	Procure of 03 Item Spare Parts for Ferry B.S.Md. Ruhul Amin
+42	P	Goods	it_office_supplies	Manufacturing & supplying of class room furniture at Singkapon Aptab Uddin high school, Sadar, Moulvibazar
+43	P	Works	building_education	Vertical Extension of 1st Floor 3 Class Room Toilet Block Stair Case 2nd Floor3 Class Room Toilet Block Stair Case & 3rd Floor 3 Class Room Toilet Block Stair Case of Existing Academic Building (Category-C4) of Sabdalpur Union Secondary School under Sreepur Upazila of Magura District.
+44	P	Goods	it_office_supplies	Supply and installation of Desktop Computer for Machine Shop & Camera for Information and Publication Wing, DAERS, BUET, Dhaka
+45	P	Goods	it_office_supplies	Supplying and placing of VIP/CIP Lounge Furniture at Saidpur Airport.
+46	P	Works	religious_community	Improvement of Rupsha Sumon Bepari Bari Jame Mosque under Rupsa North Union [Latitude: 23.135 Longitude: 90.782] Faridganj Upazila, District: Chandpur.
+47	P	Goods	other	Procurement of R&D Related Glassware for BRD, PSRD, IPD and F&PRD
+48	P	Works	water_sanitation	Construction of 8 nos Two Storied RCC WASH Block having 2 storied foundation for MT & boys and FT & girls including all associated construction, sanitary, plumbing & electrical works under NBIDGPS-1 Project, DPHE, Mymensingh.
+49	P	Goods	vehicles_equipment	Supply of Spare Parts for 375 HP Man Engine (D2676LE441) at different Ferry Ghat under RHD, Ferry Maintenance Division, Dhaka during the financial year 2023-2024.
+50	P	Works	repair_maintenance	Plaster repairing & painting of IPS substation building outside.
+51	P	Goods	other	INVITATION OF TENDER FOR PROCUREMENT OF JCL DRY STORE(07 LINE) ITEMS FOR 01(ONE)YEAR CONTRACT BASIS.
+52	P	Works	repair_maintenance	Repair and Renovation Works of Academic Building At Monshirhat High School Under Matlab South Upazilla Chandpur District.
+53	P	Works	road	(1) Improvement of Cattle hat Road from Alia Madrasa link Road to Kheyaghat Road & Police Line Road in Ward No.-4, Under Bhola Pourashava. (Ch:0.00m -775.00m0+26.00m) (2) Construction of Cattle hat Road side Drain from Alia Madrasa Road Link road to Kheyaghat Road & Police Line Road in Ward No.-4, Under Bhola Pourashava. (Ch:0.00m - 55.00m + Ch : 70.00 - 175.00m)
+54	P	Works	road	Improvement of Sabdal hat-Zatibhanga hat Road at Ch. 2130m - 5010m under Sadar Upazila District Thakurgaon [Road ID No 194944044]
+55	P	Goods	repair_maintenance	Repair and maintenance work of defective different model Wheel Mounted Waste management Heavy Equipments by installing spare parts under framework contract
+56	P	Goods	other	Supply of Poly-propylene bags for Nursery raising.
+57	P	Works	water_sanitation	Installation of 16 nos (75mm x 38mm dia) Shallow Tara system Tube well with 6 no hand pump (Non Extractble) at different unions of Chapainawabganj Sadar & Shibganj Upazila of Chapainawabganj District during FY 2021-22 under revenue Budget (Mujib Centenary-2nd Phase Extra Allocation).
+58	P	Works	repair_maintenance	Construction in/c Repair & Renovation Works of Boundary Wall at Debiganj Govt College, Debiganj, Panchagarh.
+59	P	Works	repair_maintenance	Repair and renovation works at Shutkigachha K D School and College, Atrai, Naogaon. FY: 2022-23
+60	P	Works	road	Improvement of Santir Bazar- Paikpara Ch. 00m-580m [Araihazar] (Road ID 367024053)
+61	P	Works	water_sanitation	Repair maintenance of 3 nos of deep tube well.
+62	P	Works	repair_maintenance	Tangail PWD E / M Sub-Divisional Office Exterior and Interior Painting, Door Window Repair, Roof Repair and other repair and maintenance work.
+63	P	Works	building_health	Vertical Extension of Asthma Center at Mohakhali Dhaka.(S.H: Construction of Asthma Bhaban from 8th floor to 9th floor over the Existing 7th floor including Civil, Sanitary, Water Supply and Internal Electification other ancillary works.)
+64	P	Goods	electricity	IPS purchase
+65	P	Works	repair_maintenance	Non-Govt.-05: Repair and Renovation Work at Dhakin Bisarot Johura Alim Dhakil Madrasha, Sadar, Barisal.
+66	P	Works	water_sanitation	Construction of Drain from Upazila Gazette Quarter to Ansar shed Under Tala Upazila, District: Satkhira.
+67	P	Works	building_education	Lot No-20: Construction work of New Retaining Wall at Shaherkhali High School, Mirsharai, Chattogram. (2020-21)
+68	P	Works	building_education	Pre-Cast Pile Works of One-Storied Academic Building With Four Storied Foundation at Naldanga Shamsul Alam Khan Dakhil Madrasha Under Sadar Upazila of Jhenaidah District.
+69	P	Works	irrigation_embankment	River bank protection work along the left bank of Jamuna river from km.1.550 to km.1.900 = 0.350km at Jamthal in upazila-Sariakandi of Bogra district in connection with â??Protection erosion of Jamuna river at Pakerdaha & Balijuri of Madarganj Upazila of Jamalpur district and at Jamthal of Sariakandi Upazila of Bogra districtâ?� under Jamalpur O&M division during the year 2021-2022 & 2022-2023.
+70	P	Goods	vehicles_equipment	Supply, Installation, Testing and Commissioning of 01 No 1000 Kg Passenger Cum Bed Lift at Victoria Hospital, Narayanganj.
+71	P	Works	building_education	e-Tender/PEDP4/SYL/GOA2022-23/W14.02376 Construction of Boundary wall & Gate Bogaya,Hakur Bazar,Kholamadhab,Shangram GPS Under PEDP-4 Gowainghat Upazila Dist-Sylhet
+72	P	Works	road	Periodic Maintenance of Manu Station Bazar-Tilakpur (Nosirgonj Bazar) via Hazipur UP office from Ch.00m - 3050m Upazila: Kulaura, Dist: Moulvibazar [Road ID:658653001]
+73	P	Goods	vehicles_equipment	Supply of Engineering and other Materials for Automotive Maintenance & Repair Shop for Auto Technology.
+74	P	Works	water_sanitation	Installation of 100 nos (100 x 38 mm dia) deep tube well with submersible pump at different primary schools of Bogura District under PEDP4 Project during FY 2023-2024.
+75	P	Works	repair_maintenance	Minor Repairing works of friction drive unit & others works at arrival Belt TB-1 & TB-2 at HSIA.
+76	P	Works	road	Supplying Labour (Skilled and Unskilled) for Bituminous Repair & Jungle Cutting work at 385th (P), 386th (P), 387th (P), 388th (P) & 389th (P) Km. of Dhaka (Jatrabari)-Cumilla (Moinamati)-Chattogram-Coxâ??s Bazar-Teknaf National Highway (N-1) under Cox's Bazar Road Division during the financial year 2023-2024.
+77	P	Works	building_education	Construction of Boundary Wall at Agarghata Secondary School, Paikgacha, Khulna (2022-23)
+78	P	Works	religious_community	Improvement of Sharifpur Fotigoli Gravayed under Sharifpur Union, Kulaura Upazila, District : Moulvibazar. [Latitude: 24.368931, Longitude: 91.975431]
+79	P	Goods	it_office_supplies	Purchase of photocopies for National University
+80	P	Goods	vehicles_equipment	Supply of Cleaning Equipment (3211102)
+81	P	Goods	vehicles_equipment	Procurement of Equipment ( Cold Room , Temp: 0 to Minus 45 degree celsius Chest type freezer 392-500 L net , etc) for laboratory under office of the Senior Assistant Director , Biologics And Applied Research , Cumilla.
+82	P	Works	road	Maintenance of Bhugaon point-Fulbari Road via Shikanderpur Road from Ch. 500-2300m Road ID. 690235069 under Chhatak Upazila, Dist: Sunamganj.
+83	P	Goods	it_office_supplies	/24 Public APNIC IP Address subscription ( Membership as RHD authority) for 5 Years.
+84	P	Works	building_other	Construction of Steel frame passenger Shed at 5th Km. (p) (Signboard) of Dhaka(Jatrabari) - Cumilla (Mainamati) - Chattogram - Teknaf Road (N-1) under Narayanganj Road Division during the FY 2023-2024.
+85	P	Goods	vehicles_equipment	Supply, installation, testing and commissioning of 1x1000KVA (prime) Diesel Generator in 1st Phase keeping all provision for total capacity of 3x1000KVA (prime) & 1x500KVA (prime) in future for Chattogram WASA Head Office Building
+86	P	Works	irrigation_embankment	Re-excavation of Water Body by Excavator Machine including various leads and lift water body
+87	P	Works	water_sanitation	Remaining work of changing of overhead water tank and renovation and repair of water supply line from pump to tank of ladies hostel of College of Nursing at Mohakhali, Dhaka
+88	P	Works	road	A) Const. of Guard wall on Mirpur School front to Grave Yeard under Kandigaon Union, Sylhet Sadar, Sylhet. B) Improvement of Basirpur Pucca road to Mayna Miah House road by CC Casting under Kandigaon Union, Sylhet Sadar, Sylhet. C) Improvement of Sujatpur Pucca road to Siraj Miah House road by CC Casting under Kandigaon Union, Sylhet Sadar, Sylhet. D) Improvement of Paschim Darsha Ana Miah Chowdhory House to Anwar Mullah House road by CC Casting under Kandigaon Union, Sylhet Sadar, Sylhet. E) Const. of two side Guard wall on Inatabad Main road to Eidgah under Kandigaon Union, Sylhet Sadar, Sylhet. F) Improvement of Gobinda Pur Pucca road to Samsul Haque House road by CC Paved under Kandigaon Union, Sylhet Sadar, Sylhet. G) Improvement of Pakirrgaon Village Pucca to Jahingir Gong House road by CC Paved under Kandigaon Union, Sylhet Sadar, Sylhet. H) Improvement of Paschim Darsha Pucca road to Taymus Gong House road by CC Paved under Kandigaon Union, Sylhet Sadar, Sylhet. I) Improvement of Paschim Darsha Pucca road to Uttor Anwar Gong House road by CC Paved under Kandigaon Union, Sylhet Sadar, Sylhet.
+89	P	Works	electricity	Installation of Insulated conductor, Conversion of LT to HT & HT (1Ph to 3Ph) 20.746 KM Line along with testing commissioning etc. all complete as required in Gopalganj PBS.
+90	P	Works	road	1.Estimate for Construction of RCC Road on Rasulpur Bara Bari Pacca Road to Mir Bari Endin Point Under Amrataly UP Adarsha Sadar, Cumilla. 2.Estimate for Construction Work of U- Drain Culvert Rasulpur Bara Bari Pacca Road to Mir Bari Endin Point Under Amrataly UP Adarsha Sadar, Cumilla.
+91	P	Works	repair_maintenance	Renovation and Installation of MS made file cabinet with others civil related works at office of the Directorate of IPP Cell-3 Bidyut Bhaban 9th floor North Block,1Abdul Gani Road,Dhaka1000.
+92	P	Works	repair_maintenance	Major maintenance of Gandrabpur GPS, Itna, Kishoreganj.
+93	P	Works	other	Construction of threshing floor for BRRI Sonagazi Regional station at Feni
+94	P	Works	road	Widening of Baniachang Gc-Markuli Road. (Kadirgonj Gc) Road from Ch. 00m-2308m [Baniachong] Road ID: 636112003
+95	P	Goods	food_relief	Supply of "Excellent Quality Soybean Oil" (Vitamin A Rich) for first quarter of FY 2022-2023 for SMP Ration Store.
+96	P	Goods	it_office_supplies	Supplying Furnitures to BKSP under the project titled 'Modernization of shooting zone'
+97	P	Works	irrigation_embankment	Re-excavation of D-16N Drainage Canal from KM 1.000 to KM 2.000 = 1.000 KM under the operational budget of Chuadanga O&M Division, BWDB, Chuadanga during the financial year 2022-23.
+98	P	Works	repair_maintenance	Repair work including installation of AC capacitor fan of Children's Ward, Cabin Block, Female Medicine Ward, Main Medicine Ward, Gynecology Ward, Surgery Ward, Diarrhea Ward at Patuakhali 250 bedded General Hospital.
+99	P	Works	water_sanitation	Construction of Public Toilet with water connection in Dighinala and Matiranga Upazilla under the Project for Safe water supply and sanitation management project in different villages of Khagrachhari district (2022-2023).
+100	P	Works	repair_maintenance	Maintenance of LGED XEN Office Main Building, District-Kushtia.
+101	P	Goods	repair_maintenance	Supply of Spare parts for repairing of Pickup No D M Tha-11-3130 , MT Pool, HSIA.
+102	P	Works	road	Repair and Seal Coat work at 55th(P),56th(P),62th(P) & 63th(P) km of Barisal-Jhalokathi-Bhandaria-Pirojpur Road (R-870) under Pirojpur Road Division during the year 2023-2024.
+103	P	Works	irrigation_embankment	1. a) Improvement of Somaddar khali to Arang Ghata Khal from CH. 0.00m to 1456.152m Under Morrelganj Upazila Dist Bagerhat. b) Construction of reference Bed Block & TBM at Somaddar khali to Arang Ghata Khal [Morrelganj] [Bagerhat]
+104	P	Works	repair_maintenance	Repairing plaster wall & ceiling , paint (Part) and floor tiles works (class room) at Bio-Technology & Genetic Engineering Faculty Building -1 & 2
+105	P	Works	repair_maintenance	Repairing works construction protection wall as well as Bricks works also Earth/sandy soil filling work at the factory west side & other place boundary wall out side damaged Embankment portion of JFCL Plant area, Tarakandi, Jamalpur.
+106	P	Works	irrigation_embankment	Repair of Embankment from km. 8.990 to km. 10.150, total 1.160 km of polder No 64/2B at Hazi Market (Rajakhali) of Pekua Upazilla in Cox's Bazar District under Bandarban O & M Division, BWDB, Bandarban.
+107	P	Works	repair_maintenance	Repair and Renovation works of 3-Storied Science Building at Gopalpur Govt. College, Gopalpur, Tangail
+108	P	Goods	it_office_supplies	Procurement of Stationery
+109	P	Goods	it_office_supplies	Procurement of CCTV, PABX and Different IT Components for Haripur 412 MW CCPP.
+110	P	Works	bridge_culvert	Construction of water pass/pipe culvert/cattle crossing
+111	P	Goods	it_office_supplies	For Printing (with paper), Binding and Supplying of textbooks of Ebtadie 1, 2 & 3, Secondary (Bangla & English Version), Dakhil, and Technical Class-6 to be distributed free of cost for the Academic Year 2025.
+112	P	Works	vehicles_equipment	1. Supplying of Five* Swing Machines at Charbhaga Union, Bhedarganj , Shariatpur. 2. Supplying of Twenty* Swing Machines at Shakhipur union, Bhedarganj, Shariatpur. *[As per the list of Upazila Parishad Resolution]
+113	P	Goods	other	Enhancement of physical infrastructure and training capacity of National Agricultural Training Academy, Gazipur. (Sub-Head: supply, Installation, Testing & commissioning of Air Cooler System including wiring)
+114	P	Works	repair_maintenance	Repair, Servicing and Maintenance work of Air Cooler in Medicine Building and Old Hospital Building of Sher-E-Bangla Medical College Hospital ,Barishal.
+115	P	Works	building_education	Construction of Incomplete Works of 4th storied Academic Building of Sosalia Mosarof Hossen High School, Upazilla Chatkhil, Noakhali.
+116	P	Works	vehicles_equipment	Supply and Installation of Air-Cooler in Different Officers room of Purtabhaban Campus, Segunbagicha, Dhaka.
+117	P	Works	water_sanitation	Sewer line repair and renovation work of 600 Sft residential building No. 1 and No. 2 located inside PWD Resource Division.
+118	P	Works	water_sanitation	Installation of 90 Nos Deep Tube Well (100x38)mm with Submersible Pump at LamaUpazilla of Bandarban Districts Under Safe Water Supply Through Out The Country (SWSC) Project.
+119	P	Works	road	(i) Improvement of Laskar hat GC road to Diabibi road (Ali Akbar High School Road) Ch. 425-885m (ID No. 430145004) (ii) Providing Palisading work 30.00m & Toe Wall 60.00m (iii) Construction of 2 nos U-drain culvert at Ch. 750m & 770m under Chagalnaiya, Feni (Salvaged Materials Cost Tk. 3,29,221.00)
+120	P	Goods	it_office_supplies	Supply and installation of Photocopier Machine for the Central Library, BUET.
+121	P	Works	repair_maintenance	Repair and maintenance work of Auditorium'71 at the Public Service Commission building in Agargaon.
+122	P	Goods	it_office_supplies	Supply of Desktop Computer and UPS at RDA, Bogura.
+123	P	Goods	repair_maintenance	Purchasing and repairing works of Khulna Metro Sha-11-0057 No Ladder, Eicher No- 18/20, Back Wheel Loder-2, Dhaka Metro Sha-14-2712 No Truck, Eicher No- 11/20, Khulna Metro U-11-0101 No Dump Truck & Eicher No- 11/20.
+124	P	Works	repair_maintenance	Urgent sanitary repair and renewing works of superior officers residences at 71 circuit house of Kakrail Dhaka.
+125	P	Works	bridge_culvert	Bridge Painting work at Different Km. of Netrokona-Madan-Khaliajuri Road (Z-3701) under Road Division, Netrokona during the year 2022-2023
+126	P	Works	water_sanitation	Improvement of RCC Drain at Starting from Post Office Road to H/O Mr. Haradon at Bazar(Word-03) Under Mohangonj Pourashava.
+127	P	Works	road	Construction of BFS Road From Signboard to Gondorbpur High School Road East Side to to N/H/O Emarat At Ch: 0+000-0+122m at ward No-02 Under tarabo Pourashava.
+128	P	Goods	it_office_supplies	Manufacturing & supplying of Furniture for Academic Building at Gonipur Kamalgonj School And College, Zakiganj, Sylhet.
+129	P	Works	building_education	Development work of Provati Children Education Institute
+130	P	Goods	it_office_supplies	Supply of Offset Paper A4 Size, File Cover and Paper Weight for HSIA
+131	P	Works	repair_maintenance	Yearly Operation, Maintenance and Servicing of 3 nos 800kg lifts in Office Block and Residence Block and Swimming Complex at Bangabhaban. FY: 24_25
+132	P	Works	repair_maintenance	Yearly Servicing of Air Cooler for Different Room of at 100 Bed Hospital, District Narsingdi. (FY: 2024-2025).
+133	P	Works	building_education	Construction of Boundary Wall & Gate of CHAR HORI CHANDI GPS & GOONVARI GPS, Under Fulchari, Gaibandha
+134	P	Works	road	(A)Improvement Work of Mouchak UP Azmot Houes to Kholil House Road by HBB under Mouchak UP, Kaliakoir,Gazipur. (ADP), (B) Improvement Work of Mouchak UP Arabari Hazi Somir Uddin Pukur Pare to Sanower Munsi House Road by HBB under Mouchak UP, Kaliakoir,Gazipur. (ADP)
+135	P	Works	road	(1) Improvement of road by BFS work starting from Boiragirchalla -Madholhola road to Mollah House towards at ward no-04, under Sreepur Pourashava, Gazipur. (2) Improvement of road by C.C and Palasiding work starting from Vangnahati Rahmania Kamil Madrasha Near Mosjid road to Alhaj Maoulana Hazrat Ali House towards at ward no-04, under Sreepur Pourashava, Gazipur. (3) (A) Improvement of road by HBB work starting from Ansar road to Haams towards road to West Side Jaynal house towards at ward no-04, under Sreepur Pourashava, Gazipur. (B) Improvement of road by C.C work starting from Sreepur-Masterbari road to Shafiq Master house towards at ward no-04, under Sreepur Pourashava, Gazipur. (4) (A) Construction of R.C.C Pipe Drain work starting from Boiragirchalla Doly Shayontoni house to West Side Byde l towards at ward no-04, under Sreepur Pourashava, Gazipur. (B) Repairing of road by BFS Work starting from Boiragirchalla road to North side Doly Shayontoni house at ward no-04, under Sreepur Pourashava, Gazipur. (5) Construction of R.C.C Pipe Drain work Starting from Boiragirchalla Gafur Khan House Gurastan to Khal towards at ward no-04, Under Sreepur Pourashava, Gazipur.
+136	P	Works	religious_community	Improvement of Agpoyla Jame Mosque. Union: Mahmudpur [Latitude: . Longitude:.]
+137	P	Works	building_health	Re-Construction of Karnakathi Community Clinic (Ward No -02,Type-A) at Charkaua Union under Sadar Upazila in Barishal District.
+138	P	Works	electricity	Shifting the existing 11KV Overhead Line Through over the Layout of under construction multistoried Buildings (Zone-A) in the premises of Govt. Colony at Azimpur, Dhaka. Sub-Head: Line No-02.
+139	P	Works	irrigation_embankment	River bank protective work along the right bank of Hurasagor River km 7.400 to km 7.800 = 400.00 m from the erosion of the Hurasagor River at Mohongonj in connection with the Project "River bank protective work along the right bank Jamuna river from Munshigonj to Khanpura & Kazirhat to Rajdhardia in Bera upazila of Pabna district (1st Revised)" under Bera O&M Division, BWDB, Bera, Pabna.
+140	P	Goods	vehicles_equipment	Procurement of Brand new 6(Six) nos. Vibratory Tandem Roller.
+141	P	Works	water_sanitation	Construction of 2-storied RCC WASH Block having 2 storied foundations for MT & Boys and FT & Girls including all associated construction, sanitary, plumbing & electrical works at Alamdanga Upazila in Chuadanga District during 22-23 F.Y.
+142	P	Goods	other	Supply of Uniforms and Liveries for NOCS Matuail, DPDC
+143	P	Goods	irrigation_embankment	Supply of 175 kg weight (polyester) geobags for use in emergency situations in the coming monsoon season under Operational Expenditure Budget of Jashore WD Division, BWDB, Jashore during the year 2024-25.
+144	P	Works	religious_community	Improvement of Chakpara Baitul Nur Central Jame Mosjid Under Kakrajan Union, Upazila: Shakhipur, District:Tangail. [Latitude:24.40481843, Longitude: 90.16916323]
+145	P	Works	bridge_culvert	Construction of Overhead Pedestrain Bridge ( Footover Bridge) at ch.83+100 km ( Hasmoter Mor) of Dhaka (Banani)- Joydebpur - Mymensingh Road (N-3) Under Mymensingh Road Division During the Year 2024-2025.
+146	P	Works	repair_maintenance	Special repair works including plaster renewal, renovation and change of door frame and door, change of sanitary fittings, fixtures and internal painting work of various flats of east and west side of stair at Building no.1 of Govt. D type Quarter in Paikpara, Mirpur, Dhaka.
+147	P	Works	electricity	Installation of Solar Light system at Kishoreganj Sub-Divisional Engineer Residence, Kishoreganj Division Office, Kishoreganj East Stackyard & Kishoreganj Vehical Shed and Garaj under Kishoreganj Road Division during the year 2024-2025.
+148	P	Works	building_education	Construction of Vertical Extension of Existing Academic Building (1st & 2nd Floor) including Sanitary, Water Supply & Electrification Works at Chiharchar Balikandi Sheikh Fazilatunnessa Mujib High School, Sadar, Madaripur.
+149	P	Works	repair_maintenance	Repair, Maintenance & Renovation of Civil, Sanitary & Electrical work at Old Hospital Building Under Nangalkot Upazila Health Complex in Cumilla District.
+150	P	Works	religious_community	(a) Construction of Boundary wall at Goalpara Shorkar House Graveyard under kamarerchar Union, (b) Supplying of C I Sheet at Shonnashir Char Dalpara, Shahabdir Char Doyabari, 6No Char Kamrbari, Dubarchar Ponditbari & Shibuttor Madrasha under kamarerchar Union, (c) Construction of CC Road at Shatanipara Khorshed Ali shop to Munsur Ali House under Char sherpur union Upazila Sadar, District-Sherpur.
+151	C		religious_community	ID: 194721 Improvement of Miarbazar Jame Mosque under Targaon Union. [Latitude: 2415597 Longitude:9058509741] Under Upazila: Kapasia District: Gazippur. 19-Oct-2023 10:00
+152	C		religious_community	ID : 196701 Improvement of Shah Sufi Momotajia Jame Mosque at 5 no Ward under Dakua Union. [Latitude: 22.17 Longitude: 90.43] Upazila : Golachipa District: Patuakhali. 21-Sep-2023 08:00
+153	C		repair_maintenance	Repair and maintenance work of defective different model Paver Finisher and Bitumen Distributor for road repairing and maintenance work potholes repair and Crush Program work by installing spare parts under framework contract. 24-Sep-2023 23:59
+154	C		road	ID : 195626 Improvement of Chandahor hat-Dhakhan Nowapara Reg. P/School at Ch.00m-700m under Pirganj Upazila District Thakurgaon [Road ID No 194825064] 27-Sep-2023 13:00
+155	C		building_education	Construction of single storied academic building with 4-storied foundation including sanitary water supply & electrification works at Ayer Mary Islamia Mahila Madrasha Bakshiganj Jamalpur. dt-27.07.2022
+156	C		repair_maintenance	In the Year of 2022-2023 the Supply of spare parts for repair work of Pajero jeep (Model-V-73) Dhaka Metro-Gha-11-9375 Microbus (Model-4G-63) Dhaka Metro-Cha-51-3070 Toyota land cruiser jeep (Model-22-R) Charto Metro-Gha-02-0414 Pajero jeep (Model-4G-64) Dhaka Metro-Gha-13-1936 Pajero jeep (Model-4G-64) Dhaka Metro-Gha-11-3298 Prado jeep (Model-3RZ) Dhaka Metro-Gha-11-4748 Nissan sunny car (Model-N-16) Dhaka Metro-Kha-11-9068 Toyota plas car (Model-INZ) Dhaka Metro-Kha-11-8872 & Mitsubishi pickup (Model-L-200/KB-4) Dhaka Metro-Tha-13-2654 of RHD different division Dhaka through Workshop Division Tejgaon Dhaka. Memo No-435
+157	C		water_sanitation	Date:10/08/2023 Installation of 156 (One Hundred Fifty Six) nos. (38 mm) dia Deep Tube well (DTW) at Terokhada Upazila in Khulna District Under Safe Water Supply Through Out the Country (PSWSC) of Department of Public Health Engineering. FY: 2023-2024. 13-Aug-2023 16:30
+158	C		vehicles_equipment	AND NMDC/2022-2023 SUPPLY INSTALLATION AND COMMISSIONING OF C.C.T.V. SYSTEM AND ARCHWAY GATE METAL DETECTOR FOR NATIONAL ART GALLERY AND NATIONAL MUSIC & DANCE CENTRE AT BANGLADESH SHILPAKALA ACADEMY SEGUNBAGICHA DHAKA. 01-Mar-2023 10:00
+159	C		road	ID-187770 Rehabilitation of Dhanushikder Hat (Harinathpur UP office) - Nasukati Bazar Road By RCC work from Ch. 1450m - 5353m under Hizla Upazila District : Barishal. [Road ID 506363009]. 22-Jun-2023 09:00
+160	C		religious_community	Improvement of MadrashaparaBitulMoyazzamKhoyar Jam-E-Mosque under RohanpurPourashava union GomostapurUpazilaDist: Chapainawabganj. [Latitude:24.81461 Longitude:88.3226] 12-Jul-2023 19:33
+161	C		road	ID :218206 Rehabilitation of Isapasha Girl's School to South Madargona Bharani khal via Zamaddar bari mosque from Ch: 00m-1000m (Road ID: 542734095) [Salvage Cost =1385405.00] Rehabilitation of Barisal Patuakhali RHD to Abdul sha Mazar via Ramnakati RPS from Ch: 00m-1018m (Road ID: 542735072) Rehabilitation of Baparebari RHD to Gopalpur Madrisha from Ch: 00m-1000m (Road ID: 542734117) 25-Jan-2026 16:00
+162	C		building_other	Construction of judicial aspirant rest room named Naykunjo in the district and session judge court premises of every district of the country 1 (one) at Gaibandha including Civil Sanitary Electrification & Ancillary works (FY-2022-2023). 14-May-2023 11:00
+163	C		irrigation_embankment	Const. of Fisharies and Irrigation Embankment beside Khalil house at kalapakujja Under Langadu Upazila Rangamati. Date-14/08/2019
+164	C		water_sanitation	ID No-160455 Construction of RCC Drain at Ghugarkul Dakkinpara from Infront of Fozlur Rohman House to infront of Faruk Miah House. Ch 0+00-0+125m W-06 08-Dec-2019 10:00
+165	C		religious_community	ID : 195123 Improvement of Dibakorkati AI-Aksha Jame Mosque under Natthullabad Union. [Latitude:22.6948942. Longitude:90.2682108] 28-Dec-2023 11:00
+166	C		repair_maintenance	Repair & Maintenance Works of Bangodda UH&FWC (Quarter) at Nangalkot Upazila in Cumilla District. Date : 03.04.201
+167	C		repair_maintenance	Installation of tiles Renewal painting and other ancillary work at 5-no & 6-no ward Nurses room on 2nd floor of National Institute of Kidney Diseases & Urology (NIKDU) Shere Bangla Nagar. 16-May-2023 09:40
+168	C		repair_maintenance	Other building Repair and Conservation 04-Jun-2026 15:05
+169	C		other	Supply of different types of copper fittings pipe and other materials under the jurisdiction of SSAE(AC)-PHT. 30-Sep-2026 11:30
+170	C		religious_community	ID No: 190013 Improvement of Raghunathpur Burimar Bottola Sarbajonin Mondir under Raghunatpur Union [Latitude 23.0038 Longitude 89.5116] under Sadar Upazila District Gopalganj. 16-Mar-2023 09:00
+171	C		electricity	Refined of unusable transformer oil with carrying and testing. Recovery of refined transformer oil should be 85% (205 liter/barrel). Old drums will be replaced with new drums. Additional old drums will not be returned to DPDC store. 09-Oct-2019 12:00
+172	C		other	Construction of R.C.C. Container Yard no-03 in the vacant land beside Mohesh khal adjacent to East R/A. 06-Nov-2024 11:00
+173	C		repair_maintenance	Dated : 02/02/2021 Repair & maintenance work of External water supply line and External Electrical work of Mehendigonj Upazila Health Complex in Barishal District. 11-Feb-2021 11:00
+174	C		building_education	APP ID:170371 Construction of additional class room of Boro Shoshe Kazipara Primary school under PEDP4 of Boda Upazila District Panchagarh. 25-Feb-2021 12:00
+175	C		it_office_supplies	dt-24/03/2021 Manufacturing Supplying & fixing furniture at Monohardi Upazila in Narsingdi District under project of Establishment of 40 forty Technical training centre TTC at Upazila level and 01 one Institute of Marine Technology IMT at Chittagong 24-Mar-2021 13:55
+176	C		irrigation_embankment	Construction of small size irrigation Structure (Cattle Crossing / submerged weir / Cross Dam / Siphon etc.) (Lot-27). 18-Feb-2021 19:30
+177	C		road	ID-168003 Rehabilitation of Chandpasha UP south side High Culvert to Freedom Fighter Late Abdul Ohab Khan house Road from Ch. 00m - 1775m. [Road ID 506034101] 01-Feb-2021 09:00
+178	C		road	Date: 24/08/2020 Construction of Internal R.C.C Road at Narail Govt. High School Under Sadar Upazila Narail District. 24-Aug-2020 11:00
+179	C		irrigation_embankment	Notice No:LGED/Hab/SHOU III/85/2020-2021 Maintenance of Brick Mound Protection Wall at Paharpur village under Muradpur Union Baniachong Upazila Habiganj District. 03-Dec-2020 09:00
+180	C		repair_maintenance	A: Anu:/043.2020.649 Dt:9.9.20 Repair and Renovation Works of Mojaddediya High School Matlab North Chandpur. 07-Oct-2020 09:00
+181	C		road	ID-165509 Rehabilitation of Biswamvarpur HQ ..Krishnagar..- Polash GC - Chinakandi ..via Thana Sadar Pry. School .. Road from Ch.4125m-4950m ..BISWAMVARPUR.. ..Road ID 690182001.. 01-Nov-2020 09:00
+182	C		repair_maintenance	Repair and maintenance of store 11-Oct-2020 10:00
+183	C		repair_maintenance	Dated: 24-08-2020 Repair & maintenance supplying fitting fixing of wooden door PVC door & veneered door shutter etc. at Jatrabari Staff Quarter under Dhaka O&M Division-II BWDB Dhaka during the year-2020-2021. 24-Aug-2020 19:00
+184	C		road	Emergency Maintenance of Bridge Appproach on UZR/2001 Taltola More Ã¢?? Mirzaganj Bazar Pacca Rroad at Ch.800m [Road ID 177344107] [Debiganj] dt:01.09.20
+185	C		road	ID: 167122 Periodic Maintenance of Jongra UP-Baura UP Via Nabinagar BOP Road from Ch. 00m-503m [Patgram] Road ID 152703012 13-Sep-2020 13:00
+186	C		electricity	Construction of 4.758 Km OHD (33KV line relocation) line under the geographical area of Brahmanbaria PBS. Date: 12/07/2020
+187	C		vehicles_equipment	Supplying Foreign made spare parts of Hydromaster Propulsion Unit Fitted with 200 H.P. DOOSAN Engine (Model-L-136 TIH) for different ferry Division under RHD Procurement & Storage Division Dhaka during the fiscal year 2020-2021. Dhaka Memo No.:405(2)
+188	C		bridge_culvert	Construction of 37.0m Long Bridge Over Mothbaria-kholputia Khal on Bhaish Kura Bazar at Ch. 10m (Road ID : 579584070) Upazila : Mothbaria District: Pirojpur. 22-Apr-2020 11:00
+189	C		consultancy_services	with labour cost 2ndQ/2026-2027/05 Procurement of Transport with labour cost (iner and outer dist.) for ration of Bhola district police (2nd quarter) FY-2026-27 (1st October 2026 to 31 December 2026) 24-Aug-2026 10:32
+190	C		consultancy_services	Memo No-4593 Sub-soil investigation for the site of Construction of Art Galleries Audio visual Library Hall at Rayer Bazar Bodhybhumi Mohammadpur Dhaka. Date: 07.06.2021
+191	C		building_education	ID : 159930 Construction of Boundary Wall and Gate for APASHI and DHOKIN KHAGSARA RPS e-Tender/PEDP4/MDR/SAD/2019-20/W14.0527 03-Mar-2020 10:00
+192	C		building_education	Date: 26.02.2019 Construction of 4-storied Academic Building with 4-storied foundation in/c. Sanitary Water supply Electrification works at Awlianagar Mohammadia Alim Madrasha Bijoynagar Brahmanbaria 27-Aug-2019 22:00
+193	C		repair_maintenance	Emergency electric repair works at EPI building of Netrakona Modern Sadar hospital . During the financial year: 2019-2020 27-May-2020 19:38
+194	C		road	(a) R-30817 : Improvement of Lotakhola Primary School Road Toward west Late Goijoddin House Ward No-01[Ch:0.00m-205m]. (b) R-50391: Improvement oF Uttar Joypara Khalpar Road with Enbankment Protection Ward no-02 [Ch:.00m-25m] 12-Feb-2020 17:23
+195	C		bridge_culvert	ID : 159902 1. Construction of 1 vent 3.00x3.00m RCC Box Culvert at Ch.850m Gobindopur RHD RHD at Cinema Hall to Ramkola GC under Khansama Upazila Dist. Dinajpur. 2. Construction of 1 vent 2.00x2.00m RCC Box Culvert at Ch.1260m Jahangirpur to Khansama Halipad upto UZ HQ under Khansama Upazila Dist. Dinajpur 03-Feb-2020 12:00
+196	C		repair_maintenance	(2019-2020) Internal special repair & kitchen toilet tiles works of Govt. residential staff quarter No F-229 231 and 234 at Sher-e-Bangla Nagar Dhaka. 15-Sep-2019 10:00
+197	C		repair_maintenance	4931-SHED/LOT-35: REPAIR AND RENOVATION WORKS OF ACADEMIC BUILDING AT ANOWARA GOVT. COLLEGE ANOWARA CHATTOGRAM. (2024-25) 25-Jun-2026 13:15
+198	C		road	Supplying Skilled & Unskilled Labour for Routine maintenance & other work at Jamalganj road section for different Roads of Sunamganj road Sub-division under Road division Sunamganj during the year 2019-2020. 12-May-2020 12:00
+199	C		road	1) Construction of RCC road from Roads & Highways Road to Charcolony Back side road via Ad.Jahir Ad.Ruhul Amian House in ward no. 01 under Barguna Pourashava. Ch.00-250.00 2) Construction RCC road from KG School BC Road up to Hanif Misturi house towards The East in ward no. 04 under Barguna Pourashava. Ch.00-124.00 12-Jul-2026 09:00
+200	C		water_sanitation	Construction of RCC Box Drain at Chowhatta to Amborkhana point. 28-Jul-2019 10:00
+201	C		water_sanitation	Construction of 12 nos. Community latrines (including electrical mechanical & running water supply system) at different tea gardens of Moulvibazar district. dt. 14/8/2019
+202	C		repair_maintenance	Repair of broken doorswindowsreplacement of glassbroken basin at ground floor to 3rd floor of main building at Dr. Fazle Rabbi Boys Hostel at Bakshi Bazar under Dhaka Medical College with other necessary works. 28-Aug-2019 13:30
+203	C		repair_maintenance	No-MC-659 date: 29/4/2019 Interior & Exterior Electrification maintenance works and other repair & maintenance works of House No.-16 New IskatonDhaka allotted to Martyrs families . 23-May-2019 17:00
+204	C		building_other	Construction of Single Storied Union Bhumi Office with 2 Storied Foundation in/c Cilvil & Sanitary Works under 08-May-2019 10:15
+205	C		road	: 152084 1) Rehabilitataion of Chan Khola Police Fari-Tajmohol Dighi near K G Road from Ch: 00-1305m (ID : 415824025); Upazila: Satkania District: Chattogram. 13-Mar-2019 12:00
+206	C		building_education	Construction of single storied Academic Building with 4-storied foundation including Sanitary Water Supply and Internal Electrification Works of Jamalpur Technical High School Bhairab Kishoreganj. Dt:17/1/2019
+207	C		it_office_supplies	Date: 08.01.2019 computer HDD RAM Monitor Mother board (3255101) 30-Jan-2019 10:00
+208	C		religious_community	ID: 134759 Improvement of Bhitorband Daknirpat Jame Mosque Under Bhitorband Union. Latitude: 25.8806 Longitude: 89.7199 [Nageswari] 06-Jan-2019 22:00
+209	C		irrigation_embankment	ID-151313 a. Construction of 18.40m Irrigation Drain at Hazradi under Kalagachia UP Bandar Narayanganj. b. Supplying of Furniture at Madobpasha GPS under Kalagachia UP Bandar Narayanganj. c. Construction of 90.00m CC road from Kallandi Graveyard to H/o Farid Miah under Kalagachia UP Bandar Narayanganj. 29-Jan-2019 11:00
+210	C		building_education	Memo No:EED/Desk-1/10306 Dated:16.08.2018 Construction of 4-Storied Academic Building With 4-Storied Foundation in/c Sanitary Water Supply Electrification Under Ground Water Reservoir at Paikgacha Agriculture College Paikgacha Khulna 05-Sep-2018 15:00
+211	T	Works	road	Wearing Course with Necessary Repair Work at Ch.81st (p) & 82nd(p) km of Barabari- Lalmonirhat- Burimari National Highway Road (N-509) under Road Division,Lalmonirhat during the year 2025-2026.
+212	T	Works	repair_maintenance	Renovation and repair (civil, sanitary, electrical) work of Shaheed Tajuddin Ahmed Indoor Stadium, Dhaka
+213	T	Goods	medical_supplies	Procurement of Chemical Reagent for the F.Y 2025-2026 at Haripur Upazila Health Complex, Thakurgaon.
+214	T	Works	electricity	Fabrication, installing tower members, brass welding and painting work on various towers of Madunaghat-Chandraghona 132kV transmission line under GMD, Rangamati, Power Grid.
+215	T	Works	electricity	Extension & upgradation of existing 3 nos 11 KV feeder at Chattogram EPZ.
+216	T	Works	repair_maintenance	Cleaning of master drain, C/R, SPR, Wash room, switch yard & septic tank at Bogura (west) 400/230 KV & Rohanpur 400/132/33 KV Grid Sub Station Under Grid Circle, Power Grid, Bogura.
+217	T	Goods	repair_maintenance	Supplying spare parts for suspension system and other Repair works for Ashok Leyland- 03 Ton (on test) truck owned by Road Division, Thakurgaon, under Workshop Division, Santahar, Bogura during the year 2025-26.
+218	T	Works	electricity	Line maintenace and necessary repair works of 33 KV lines Halishahar-CEPZ and Halishahar-GEM Plant under S&D Halishahar, BPDB, Ctg.
+219	T	Goods (Framework Agreement)	food_relief	Procurement of Diet for the F.Y 2025-2026 at Sylhet Shahid Shamsuddin Ahmed District Hospital, Sylhet.
+220	T	Works	road	CDWSP/CTG/ANWA/W-03 Widening & Strengthening of Hazrat Mohsin Awolia-Gahira-Fakirhat-Dhalghat Ch: 00-8820m & Ch: 9430-12650m ; Upazila: Anwara, District: Chattogram (Road ID: 415042007) (Value of Recovered Material Tk=1369195.00)
+221	T	Works	irrigation_embankment	Installation of Buried pipe line (500m/pump) (Lot no. 224)
+222	T	Works	repair_maintenance	Repairing & maintenance of different DTW compound boundary wall at IRP-1 under SKWP
+223	T	Works	water_sanitation	Construction of 10 nos Two Storied RCC WASH Block having 2 storied foundation for MT & boys and FT & girls including all associated construction, sanitary, plumbing & electrical works under NBIDGPS-1 project at different upazila of Lakshmipur district during the FY 2024-25.
+224	T	Goods	repair_maintenance	Repair of Truck No. 0054 By Supplying & Fitting Fixing of Necessary Spare Parts Under Kishoreganj Road Division,During The Year of 2024-2025
+225	T	Goods	vehicles_equipment	AC Scroll Compressor - 02 (Two) Nos.
+226	T	Goods	food_relief	Procurement of Dietary Articles of Package-10 for the Period of 01 January/2025 to 30 June/2025
+227	T	Works	road	Improvement work of road and drain from Shaheed milon road panchayet mor to Nexus Tower Lane bylane and from Mahmudnagar New Town Road Holding No. 265 to Shaheed Milon Road and Jamiatul Ibrahim Madrasa Road under ward no 66
+228	T	Goods	road	Supplying of Asphalt materials for Routine Maintenance Repairing Works at Different Roads under Rangamati Road Division during the year 2024-2025.
+229	T	Works	consultancy_services	Water quality test in the government primary schools of Bangladesh at Thakurgaon district
+230	T	Goods	vehicles_equipment	Supply of spare parts for hydraulic system 190kw Man (Schottle) engine at different ferry ghat under RHD, Ferry maintenance division, Dhaka during the financial year 2026-27.
+231	T	Works	repair_maintenance	Repair of Boundary Wall in Boalmari BWDB Colony in C/W " Bank Protective works to Protect the Connecting road to Shahid Bir Shresta Munshi Abdur Rouf Smriti Museum including other areas and Dredging Project" in upzallia- Boalmari, District- Faridpur Under Faridpur O & M Division, BWDB, Faridpur During the FY 2023-24. ( Package No- MM-02/BLDG)
+232	T	Works	vehicles_equipment	Supplying spare parts of Ittefaq Road Roller, China Road Roller and Seed Road Roller under Road Division, Khulna during the year 2023-2024.
+233	T	Works	road	Package no: LGCRRP/Tangail/2023-24/W-07. (a) Upgrading of Road starting from near the h/o Nojrul islam at Enayetpur Paschrimpara by WBM & Dense Carpeting Ch.0-171m under Tangail Pourahava Ward no-02, (b) Upgrading of Kagmara Tatultola Road by WBM & Dense Carpeting at Kagmara Under Tangail Pourashava Ch.0+000-0+370m Ward no-03, (c) Construction of New RCC Drain starting from Soap Factory to h/o Banker Mr.Kamrul Ch.0+000-0+111m at Beradoma Under Tangail Pourashava Ward no-04, (d) Upgrading of HBB Road starting from Beradoma Ghona para road h/o Mr.Gafur to Hazrat omar faruk (Ra:) madrasha Ch.0+000-0+100 m Under Tangail Pourashava.Ward no-04, (e) Upgrading of RCC Drain & HBB Road Starting from Shop of Mr.Akabbar to Fakir Para h/o Mr.Mannan Ch.0+000-0+220m at Beradoma Under Tangail Pourashava Ward no-04, (f) Upgrading of BC road starting from Sakrail Amtola Towards h/o Mr.Abdul Malek by WBM & Dense Carpeting Ch.0+000-0+445 m at Sakrail Under Tangail Pourashava Ward no-05, (g) Upgrading of Road by Uni-block & new RCC drain starting from Dighulia road to h/o Mr. Anwar Ch.0+000-0+198m by Uni-block at ward no-04 Under tangail pourashava, Tangail.
+234	T	Works	building_other	EDC/NAOG/MAND/W1.047 Vertical Extension of 4th Floor at Manda Upazila Complex Administrative Extension Building under EDC Project, Upazila: Manda, District: Naogaon.
+235	T	Works	repair_maintenance	Package No-DA-3.106.54: At Shajahanpur, Dhaka: Through repairs to quarter no. D/3-C, D/13-D, D/16-A = 03 Units including floor tiles, wall tiles, plaster work, sanitary work, plastic paint, mosquito net with thai frame with other related works etc.
+236	T	Goods	medical_supplies	Procurement of Machine Readable Reagent -Auto Hematology, Biocell-86 for the fiscal year 2023-24
+237	T	Goods	food_relief	Supply of Unnatamaner Cholar Dal for the period of April/2024 to September/2024
+238	T	Works	other	Arboriculture work in the project Construction of Morhum Abdur Rab Textile Vocation Institute at Kalkini in Madaripur
+239	T	Goods	electricity	Procurement of Electric Goods
+240	T	Works	road	LGED/W-7(G)/Sunamganj-7 [ADB Package: LGED/W-2(G)/Sunamganj-7] Road rehabilitation works in Sunamganj District, Area R-7 Rehabilitation of Sachna GC-Joynagar GC via Ramnagar Bazar Road at ch. 00-8700m under Jamalganj Upazila, Dist-Sunamganj. ID NO- 690502006 (Salvage Material Cost: 6,46,520.00)
+241	T	Works	repair_maintenance	Special cleaning, sanitation, plumbing and other renovations of the North-East and Sangsad Block areas of the 2nd Session of the 12th National Parliament.
+242	T	Works	irrigation_embankment	Construction of Dug well for solar operated pumping system at any upazila under Project Area(Lot-01).
+243	T	Works	repair_maintenance	Renewal of plaster, installation of tiles, hygienic wash, painting and other special civil sanitary repair works in various units of gazetted officers dormitory officers quarter, Narsingdi. FY 2023-24
+244	T	Works	water_sanitation	R/M of surface drain of 'B' type block no- K, N, P, Q, R, S, T & U at ERA.
+245	T	Works	irrigation_embankment	NDR/kishore/W-12/2023-24 Repair and Maintenance of Humaipur 3-Vent Regulator (Gate, Diversion canal etc) at Nikli Upazilla in C/W Non- Development Revenue Budget (NDR) under Kishoreganj WD Division, BWDB, Kishoreganj during the FY 2023-24.
+246	T	Works	building_education	Construction of One Class room with Future Extension of Nachole Upazila School under Nachole Upazila, Dist.: Chapainawabganj.
+247	T	Works	water_sanitation	Construction of 5 nos Single Storied RCC WASH Block having 2 storied foundation for MT & boys and FT & girls including all associated construction, sanitary, plumbing & electrical works at Shariatpur Sadar Upazila under NBIDGPS-1 (FY: 2023-2024)
+248	T	Works	irrigation_embankment	Construction of Solar Drip Irrigation System in Thanchi Upazila under Bandarban District (Lot 01)
+249	T	Works	irrigation_embankment	Re-Excavation/Renovation of Small Width Khal/Chara including levelling dressing & turfing at any upazila in Project Area. (Lot No: 12).
+250	T	Works	repair_maintenance	Repairing and Maintenance of damaged MS grill, renewing plaster, painting, Sanitary and electrical fittings, door, chowkath and other related works of 1st floor of 1000sft officers dormitory building at PC Pole Manufacturing Plant, BPDB, Aricha, Manikganj.
+251	T	Goods	it_office_supplies	NBIDGPS-1/G1.0468 NBIDGPS-1/G1.0468. Furniture supply for 46 nos classroom and 02 nos teachers room of selected 14 nos Govt. primary school at different location of RAIPURA UPAZILA, and SHIBPUR Upazila of NARSINGDI DISTRICT. The school names are 1.HOGLAKANDI GPS, 2.RAIPURA (1) GPS , 3.MIRZAR CHAR KANDA PARA GPS, 4. SHERPUR GPS of RAIPURA Upazila of Narsingdi District. 5. 56 NO DORI PURA GPS, 6. 60 NO MOISHAR TEK GPS, 7.AJKITOLA NO.-2 GPS, 8.ATASHIA GPS, 9.BHITI CHINADI GPS, 10.BHONGAR TEK GPS, 11.BIR LAKH PUR GPS, 12.DHANUA GPS, 13.DOTTER GAON BHITY PARA GPS, 14.UTTOR SADHARCHAR POSHCHIM GPS of SHIBPUR Upazila of Narsingdi District.
+252	T	Works	repair_maintenance	Civil and sanitary repair work at Block-C of the hospital building of Kushtia Medical College. . FY-2024-2025
+253	T	Goods	it_office_supplies	Supply of Books(Code: 3211127)
+254	T	Goods	vehicles_equipment	Supply, Installation and commissioning of Engineering Machinery for Transportation Engineering Lab. in Civil Engineering Dept.
+255	T	Works	repair_maintenance	Installation of pavement tiles, installation of glass, painting and accessories repair work on the open terrace on the 4th floor of the archeology building of the head office of the Directorate of Archeology at Agargaon.
+256	T	Goods	vehicles_equipment	Tender No: 94/e-GP/PSDDha/2024-2025 Supply of New Spare Parts of Standard Quality (As Per Sample/Part Number) for 375 H.P. MAN (Model-D2676LE441) Engine of RHD through Procurement and Storage Division, Dhaka during the Fiscal Year 2024-2025.
+257	T	Works	repair_maintenance	Supplying, Installation of Spare Parts, and Local Repairing of Hino 7 Ton and Isuzu 5, 7 Ton Capacity Dump truck Under the Framework Contract Method for The Year 2024-2025
+258	T	Works	building_other	Construction of 4 Storied Horticulture Center Main Building in Comilla Horticulture Center, Comilla
+259	T	Goods	other	Supply of Materials for Maintenance 116.0 Ha. Non-Mangrove Nursery Raising.
+260	T	Goods	it_office_supplies	Supply of Printer-tuners, Cartridges, Paper-rolls, ribbons & other related parts of computer, other stationary parts for Pre-payment customization center & vending stations of S&D Division- Hathazari, BPDB, Chattogram.
+261	L	Works	water_sanitation	হাতুড় ইউনিয়নের বিভিন্ন সহানে পানি নিস্কাষনের জন্য রিং পাইপ সরবরাহ
+262	L	Works	other	কাবিখা
+263	L	Works	other	বালাতৈড় সপ্রাবি,ভাতকুন্ডু সপ্রাবি, আঘোর সপ্রাবি,গুজিশহর সপ্রাবি,ঘোষকুড়া সপ্রাবি,গয়েসপুর সপ্রাবি,রাধানগর সপ্রাবি,বরিয়া সপ্রাবি,লতিফপুর সপ্রাবি,নাকইল সপ্রাবি,রামগাঁ সপ্রাবি, সাদাপুর খড়িবাড়ী সপ্রাবি,আদমপুর সপ্রাবি-তে ছাত্র-ছাত্রীদের মাঝে শিক্ষা সহায়ক উপকরণ ছাতা,বাটি সরবরাহ এবং গোকুলপুর বালিকা বিদ্যালয়ে ০১টি আলমিরা, ০১টি ফাইল কেবিনেট সরবরাহ ও গুজিশহর উচ্চ বিদ্যালয়ে ইলেকট্রিক ঘন্টা এবং ডিজিটাল হাজিরা মেশিন সরবরাহ ।
+264	L	Works	road	নিখিলের বাড়ি হতে আসলামের বাড়ি অভিমুখে রাস্তা ফ্লাটসলিং ও মাটি ভরাট।
+265	L	Works	bridge_culvert	সুতানরী খালের উপর ব্রীজের দুই পাশে মাটি ভরাট
+266	L	Works	road	সদরাবাদ ইটসলিং এর শেষ হইতে মোকাম পর্যন্ত রাস্তা
+267	L	Works	other	এলজিএসপি
+268	L	Works	other	জি আর
+269	L	Works	other	নাম
+270	L	Works	water_sanitation	বানিয়াল উচ্চ বিদ্যালেয়র প্রসাব থানা সংস্কার
+271	L	Works	other	এডিবি
+272	L	Works	road	ভৈরবা জুনাবের বাড়ী হইতে আমিন মৌলভীর বাড়ী পযন্ত রাস্তা ফ্লড সলিং করন
+273	L	Works	other	কাবিখা
+274	L	Works	other	কাবিখা
+275	L	Works	road	মুরাদনগর রোস্তম মেম্বারের বাড়ি হতে মন্তাজ মিয়ার বাড়ি পর্যন্ত রাস্তা পুন: নির্মান।
+276	L	Works	road	নাজিরপুর কাদিরের বাড়ি হতে মনিরের বাড়ি পর্যন্ত রাস্তা পুন: নির্মান।
+277	L	Works	other	এলজিএসপি
+278	L	Works	other	বিদ্যাকুট অমর বহুমুখী উচ্চ বিদ্যালয়ের মাঠে বৃক্ষরোপন
+279	L	Works	building_education	বিশ্বনাথ আলিয়া মাদ্রাসার উন্নয়ন।
+280	L	Works	road	পুরন্দরপুর নজরুল হাজির বাড়ি হতে মসজিদ অভিমুখে রাস্তা এইচবিবিকরণ
+281	L	Works	other	কাবিখা
+282	L	Works	other	প্রকল্পের নাম
+283	L	Works	road	কুতুবদী মালেকের দোকান হইতে বেপারী পাড়া অভিমুখী রাস্তায় ইটের সলিং নির্মাণ।
+284	L	Works	religious_community	দঃ চরভৈরবী গৌর নিতাই মন্দিরের মাঠ ভরাট।
+285	L	Works	building_education	চরকাটারী কাঠালা মাদ্রাসা উন্নয়ন
+286	L	Works	it_office_supplies	টাকিমারী এতবেদায়ী মাদরাসায় আসবাবপত্র সরবরাহ।
+287	L	Works	it_office_supplies	চিতলিয়া সমিতির হাট উচ্চ বিদ্যালয়ে বই সরবরাহ।
+288	L	Works	it_office_supplies	৪ নং ওয়ার্ডের মাটিভাংগা হাতেমিয়া দাখিল মাদ্রাসায় আসবাব পত্র সরবরাহ
+289	L	Works	it_office_supplies	মোবাইল ক্রয়
+290	L	Works	bridge_culvert	ইসমাইল মাঝির বাড়ী সংলগ্ন কালবার্ট নির্মান
+291	L	Works	road	কৈয়ামধু ফজলুর বাড়ির পাশ হতে আঃ রউফের ফার্মের ‍দিকে রাস্তা মাটি ভরাট।
+292	L	Works	road	মধ্যনগর শেষ সীমা হতে কৃষ্ণ নগর পর্যন্ত রাস্তা নির্মান
+293	L	Works	road	ডৌকারচর হাসিম কারির বাড়ি হইতে রেজাউল করিমের বাড়ীর রাস্তায় মাটি ভরাট ।
+294	L	Works	other	বাগপাঁচরা-পালপাড়া সড়কের ব্যাপারী বাড়ীর পুকুরের পশ্চিম পাড়ে গাইড ওয়াল নির্মাণ
+295	L	Works	bridge_culvert	করিম আকন বাজারের পাশে খালের কালভার্ট নির্মাণ।
+296	L	Works	electricity	ধনপুর ইউনিয়নের বিভিন্ন স্থানে সৌর বিদ্যুতের প্যানেল স্থাপন
+297	L	Works	road	নয়াবাড়ি পাকা রাস্তা হতে কাদের এসপি বাড়ি পর্যন্ত রাস্তা আর সি সি করন।
+298	L	Works	road	উপজেলা খেয়াঘাটের রাস্তার উন্নয়ন
+299	L	Works	building_education	কাবিটাঃ পূর্ব ঝিনিয়া মৌজার দারুত তাকওয়া মহিলা কওমী ও হাফেজিয়া মাদ্রাসার মাঠ ভরাট
+300	L	Works	other	টি. আর

@@ -67,7 +67,8 @@ visible, "no data" hatched — not white). Check contrast AA for every text/back
 ## The map
 
 - Basemap restyled to recede: paper-coloured land, soft river blue, roads as thin warm greys, labels in
-  Bangla (`name:bn`, falling back to `name`). No POI clutter below zoom 14.
+  Bangla (`name:bn`, then `name` when it is in Bengali script, then `name:en` — never a third script
+  such as Hindi or Burmese). In English: `name:en`, falling back to `name`. No POI clutter below zoom 14.
 - Our data is the only strong ink. Selected place: 2 px accent outline + soft accent fill; unselected
   places: hairline boundaries.
 - P1 pins: 28 px circle in the stage colour with the work-type glyph, white ring, small shadow. P2 road

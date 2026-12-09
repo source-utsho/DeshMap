@@ -422,6 +422,12 @@ select a.area_id,
        end as name_en,
        case
          when a.tier = 'national' then 'বাংলাদেশ'
+         -- the one current upazila with no Bangla name in any source (1,444 works on 9 Dec 2026)
+         when a.area_id = 'U-hBD100925' and a.name_bn !~ '[\u0980-\u09FF]' then 'চরফ্যাশন'
+         -- a Sadar upazila whose Bangla name lacks the word sadar ("নরসিংদী" for Narsingdi Sadar,
+         -- "নোয়াখালী" for Noakhali Sadar): the Bangla headline would name the town, not the upazila
+         when a.tier = 'upazila' and coalesce(o.name_v03, a.name_en) ~* '\msadar$' and a.name_bn ~ '^[\u0980-\u09FF]' and a.name_bn !~ 'সদর'
+           then btrim(regexp_replace(a.name_bn, '\s+', ' ', 'g')) || ' সদর'
          when a.tier = 'pourashava' and a.name_bn !~ '^[\u0980-\u09FF]' and p.name_bn ~ '^[\u0980-\u09FF]'
               and (pg_temp.ukey(a.name_en) = ''
                    or pg_temp.ukey(a.name_en) in (pg_temp.ukey(pg_temp.base_en(p.name_en)), pg_temp.ukey(pg_temp.base_en(coalesce(po.name_v03, p.name_en)))))

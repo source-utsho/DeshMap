@@ -24,9 +24,14 @@ export interface MapPalette {
   rail: string;
   boundary: string;
   boundaryCountry: string;
-  /** Label ink, from loudest to quietest. */
+  /**
+   * Label ink, from loudest to quietest. Every one is AA (4.5:1) against the halo it is drawn on
+   * (src/lib/map/style.test.ts).
+   */
   labelCountry: string;
   labelCity: string;
+  /** Places outside Bangladesh: there for orientation, quieter than anything inside the country. */
+  labelAbroad: string;
   labelRegion: string;
   labelSubplace: string;
   labelRoad: string;
@@ -55,10 +60,12 @@ export const MAP_PALETTES: Record<Theme, MapPalette> = {
     boundaryCountry: '#8d8371',
     labelCountry: '#14201b',
     labelCity: '#2a3832',
-    labelRegion: '#7d766a',
+    labelAbroad: '#6e675b',
+    labelRegion: '#6e675b',
     labelSubplace: '#5f6b64',
-    labelRoad: '#857d6e',
-    labelWater: '#2f7590',
+    labelRoad: '#6f685b',
+    // Water labels sit on the water colour, with a halo of it.
+    labelWater: '#245f75',
     halo: '#f6f3ea',
   },
   dark: {
@@ -81,6 +88,7 @@ export const MAP_PALETTES: Record<Theme, MapPalette> = {
     boundaryCountry: '#66756c',
     labelCountry: '#eef3ef',
     labelCity: '#d3ddd6',
+    labelAbroad: '#7f8d85',
     labelRegion: '#7f8d85',
     labelSubplace: '#9aa9a0',
     labelRoad: '#7d8b83',

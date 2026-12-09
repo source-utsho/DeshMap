@@ -41,6 +41,14 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // The development badge sits exactly where the sheet's text is.
   devIndicators: false,
+  experimental: {
+    // `next dev` otherwise keeps an "upgrade reminders" block in AGENTS.md that tells coding agents to
+    // act on upgrade prompts, and a reminder can stop `next build` when an agent runs it. Versions
+    // here are pinned on purpose and upgraded deliberately. The agent-rules block (where to read the
+    // bundled docs) stays. `false` also silences Next.js's own security-advisory reminder, so
+    // advisories are checked by `pnpm audit:deps` instead (all dependencies, not only Next.js).
+    agentUpgrade: false,
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -52,6 +60,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      {
+        // The offline service worker (public/sw.js): browsers check it for updates, never a stale copy.
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
       {
         // An extract never changes once it is named (the date is in the tileset name).
         source: `${BASEMAP_URL}/:path*`,

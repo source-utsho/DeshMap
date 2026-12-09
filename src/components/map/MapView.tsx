@@ -24,7 +24,7 @@ type State = 'waiting' | 'ready' | 'error';
  * loads MapLibre and draws over it. If the map cannot start (no WebGL, tiles unreachable) it says
  * so and the rest of the page keeps working: the feed is a complete alternative to the map.
  */
-export function MapView({ tiles, fonts, padding, onReady }: MapViewProps) {
+export function MapView({ tiles, fonts: { bn: fontBn, latin: fontLatin }, padding, onReady }: MapViewProps) {
   const { lang, t } = useI18n();
   const theme = useTheme();
   const container = useRef<HTMLDivElement>(null);
@@ -52,7 +52,7 @@ export function MapView({ tiles, fonts, padding, onReady }: MapViewProps) {
           lang: now.lang,
           theme: now.theme,
           tiles,
-          fonts,
+          fonts: { bn: fontBn, latin: fontLatin },
           padding: now.padding,
           label: now.label,
         });
@@ -89,7 +89,9 @@ export function MapView({ tiles, fonts, padding, onReady }: MapViewProps) {
       controller.current?.destroy();
       controller.current = null;
     };
-  }, [tiles, fonts]);
+    // Strings only: every server render sends the fonts as a new object, and an object here would
+    // tear the map down and rebuild it (camera lost, tiles fetched again) on each soft navigation.
+  }, [tiles, fontBn, fontLatin]);
 
   useEffect(() => {
     controller.current?.setTheme(theme);
