@@ -10,6 +10,8 @@ export const map = {
   // The first look, before a place is chosen.
   'home.peek.title': 'আপনার এলাকার কাজ দেখুন',
   'home.peek.summary': 'ওপরে ডানের গোল বোতাম চাপুন, বা খুঁজুন',
+  // Wide screens: the round button sits beside the search pill and the sheet shows its own buttons right below (review round 4).
+  'home.peek.summaryWide': 'নিচের বোতাম চাপুন, বা খুঁজুন',
   'home.cta.nearMe': 'কাছের কাজ দেখুন',
   'home.cta.pick': 'এলাকা বেছে নিন',
   'home.country.heading': 'সারা দেশে এখন',

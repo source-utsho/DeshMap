@@ -1,5 +1,5 @@
 import { LoaderCircle } from 'lucide-react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from './cn';
 
 export type ButtonVariant = 'primary' | 'soft' | 'outline' | 'ghost';
@@ -25,6 +25,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Shows the spinner and blocks a second press. The label stays, so the width does not jump. */
   busy?: boolean;
   icon?: ReactNode;
+  /** React 19 passes `ref` as a prop; it lands on the <button>. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /** One primary action per view (docs/DESIGN.md "Layout"); the rest are soft, outline or ghost. */

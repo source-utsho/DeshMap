@@ -64,6 +64,23 @@ test.describe('place feed', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  // Review round 4 (10 Dec 2026): the button went away while the page loaded and focus fell to <body>.
+  test('"show more" keeps the keyboard’s place: focus moves to the first new card', async ({ page }) => {
+    await page.goto(KAPASIA);
+    const section = page.locator('[data-section=finished_recently]');
+    const cards = section.getByTestId('work-card');
+    const before = await cards.count();
+    const more = section.getByTestId('work-list-more');
+    // Focusing it scrolls it into view, which starts the next page by itself; Enter if it did not.
+    await more.focus();
+    await page.waitForTimeout(800);
+    if ((await cards.count()) === before && (await more.evaluate((el) => el === document.activeElement))) await page.keyboard.press('Enter');
+    await expect.poll(() => cards.count(), { timeout: 30_000 }).toBeGreaterThan(before);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.closest('[data-testid=work-card]')?.getAttribute('data-work-id') ?? document.activeElement?.tagName))
+      .toBe(await cards.nth(before).getAttribute('data-work-id'));
+  });
+
   test('a card opens the work; a member record id opens the same work', async ({ page }) => {
     await page.goto(KAPASIA);
     const link = page.locator('[data-section=finished_recently] [data-testid=work-card] a').first();

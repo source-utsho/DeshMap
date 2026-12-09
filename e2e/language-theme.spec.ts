@@ -42,6 +42,24 @@ test.describe('language', () => {
   });
 });
 
+// Review round 4 (10 Dec 2026): the switch is 36 px to the eye; its target must reach 44 px.
+test.describe('touch targets', () => {
+  test('the language switch answers 4 px above and below its pill; a work\'s source links are 44 px tall', async ({ page }) => {
+    for (const path of ['/', '/place/gazipur-kapasia']) {
+      await page.goto(path);
+      const reach = await page.getByTestId('lang-switch').evaluate((a) => {
+        const b = a.getBoundingClientRect();
+        const at = (y: number) => a.contains(document.elementFromPoint(b.left + b.width / 2, y));
+        return [at(b.top - 4), at(b.bottom + 4)];
+      });
+      expect(reach, path).toEqual([true, true]);
+    }
+    await page.goto('/w/C-852809');
+    const heights = await page.locator('a[href^="#record-"]').evaluateAll((links) => links.slice(0, 3).map((a) => a.getBoundingClientRect().height));
+    for (const h of heights) expect(h).toBeGreaterThanOrEqual(44);
+  });
+});
+
 test.describe('theme', () => {
   const background = (page: import('@playwright/test').Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 

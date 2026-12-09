@@ -183,7 +183,8 @@ test.describe('place page', () => {
 
   test('a phone page does not scroll sideways', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'phone only');
-    for (const path of [KAPASIA, '/place/D-20', '/place/BD', '/place/UN-3485']) {
+    // English too (review round 4: "Tk 12.3 lakh crore" ran out of the stats card on /place/BD).
+    for (const path of [KAPASIA, '/place/D-20', '/place/BD', '/place/UN-3485', '/place/BD?lang=en', '/place/D-20?lang=en']) {
       await page.goto(path);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), path).toBe(true);
     }

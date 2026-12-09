@@ -203,3 +203,15 @@ test.describe('sheet on a wide screen', () => {
     expect(pill!.x).toBeGreaterThan(420);
   });
 });
+
+// Review round 4 (10 Dec 2026): on a wide screen the round button is not at the top right, and the
+// panel shows its own near-me button right below the line.
+test.describe('the country panel on a wide screen', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1024, 'wide screens only');
+  test('points at the buttons below it, in both languages', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('peek-summary')).toHaveText('নিচের বোতাম চাপুন, বা খুঁজুন', { useInnerText: true });
+    await page.goto('/?lang=en');
+    await expect(page.getByTestId('peek-summary')).toHaveText('Use the buttons below, or search', { useInnerText: true });
+  });
+});

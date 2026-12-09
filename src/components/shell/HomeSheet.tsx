@@ -102,7 +102,8 @@ export function CountryHeader({ t }: Words) {
       <p className="flex items-center gap-1.5 text-small text-muted" data-testid="peek-summary">
         <LocateFixed aria-hidden className="size-4 flex-none text-accent" />
         {/* Wraps rather than cut: the line is the first screen's one instruction (review round 2). */}
-        <span className="min-w-0">{t('map.home.peek.summary')}</span>
+        <span className="min-w-0 lg:hidden">{t('map.home.peek.summary')}</span>
+        <span className="hidden min-w-0 lg:inline">{t('map.home.peek.summaryWide')}</span>
       </p>
     </div>
   );

@@ -28,10 +28,19 @@ export function Money({ taka, lang, kind, size = 'card', className }: MoneyProps
     <span className={cn('inline-flex flex-col', className)}>
       {label && <span className="text-caption text-muted">{label}</span>}
       {parts ? (
-        <span className={cn('num font-bold whitespace-nowrap text-fg', SIZES[size])}>
-          {parts.negative && '−'}
-          {parts.symbol} {parts.value}
-          {parts.unit && <span className="font-normal text-muted"> {parts.unit}</span>}
+        // The unit may go under the number when the box is narrow ("Tk 12.3 / lakh crore" in a
+        // two-column stats card at 360 px ran out of it; review round 4); each part stays whole.
+        <span className={cn('num font-bold text-fg', SIZES[size])} data-testid="money">
+          <span className="whitespace-nowrap">
+            {parts.negative && '−'}
+            {parts.symbol} {parts.value}
+          </span>
+          {parts.unit && (
+            <>
+              {' '}
+              <span className="font-normal whitespace-nowrap text-muted">{parts.unit}</span>
+            </>
+          )}
         </span>
       ) : (
         <span className="text-small text-muted">{uiWord('moneyNotPublished', lang)}</span>

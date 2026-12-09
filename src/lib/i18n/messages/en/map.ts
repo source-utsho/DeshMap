@@ -8,7 +8,9 @@ export const map: Translation<typeof source> = {
   'action.skipToMap': 'Skip the list, go to the map',
 
   'home.peek.title': 'See the work in your area',
-  'home.peek.summary': 'Tap the round button above, or search',
+  'home.peek.summary': 'Tap the round button at the top right, or search',
+  // Wide screens: the round button sits beside the search pill and the sheet shows its own buttons right below (review round 4).
+  'home.peek.summaryWide': 'Use the buttons below, or search',
   'home.cta.nearMe': 'Works around me',
   'home.cta.pick': 'Choose a place',
   'home.country.heading': 'Across the country now',
