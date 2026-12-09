@@ -69,3 +69,13 @@ export function tidyPath(pathname: string): string | null {
   const tidy = pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
   return tidy === pathname ? null : tidy;
 }
+
+/**
+ * The cache rule for the build's own files (/_next/static) while the preview key keeps the site
+ * private: Next sends them as `public, … immutable`, and a CDN that caches by extension (Cloudflare
+ * caches .js, .css and .woff2 by default) would then hand them to anyone, past the gate (review
+ * round 3). `private` keeps them in the browser only. Null: leave Next's header as it is.
+ */
+export function privateStaticCacheControl(previewKey: string | undefined, pathname: string): string | null {
+  return previewKey && pathname.startsWith('/_next/static/') ? 'private, max-age=31536000, immutable' : null;
+}

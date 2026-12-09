@@ -51,6 +51,8 @@ export const contrib: Translation<typeof source> = {
   'photos.notImage': 'That is not a photo. Please use a JPEG, PNG or WebP picture.',
   'photos.tooSmall': 'That photo is too small to show anything.',
   'photos.tooBig': 'That photo is too large.',
+  'photos.tooNarrow': 'That picture is a long, thin strip. Send an ordinary photo of the work.',
+  'photos.busy': 'Many photos are arriving right now. Send it again in a moment.',
   'photos.unreadable': 'That photo could not be opened.',
   'photos.send': { one: 'Send {n} photo', other: 'Send {n} photos' },
   'photos.sendNone': 'Send photos',

@@ -23,6 +23,8 @@ const PHOTO_STATUS: Record<PhotoError['problem'], number> = {
   unreadable: 422,
   too_small: 422,
   too_many_pixels: 413,
+  too_narrow: 422,
+  busy: 503,
 };
 
 export async function POST(request: NextRequest): Promise<Response> {

@@ -71,3 +71,12 @@ describe('tidyPath', () => {
     expect(tidyPath('//')).toBe('/');
   });
 });
+
+describe('privateStaticCacheControl', () => {
+  it('keeps the build files out of shared caches while the site is private', async () => {
+    const { privateStaticCacheControl } = await import('./gate');
+    expect(privateStaticCacheControl('k', '/_next/static/chunks/a.js')).toBe('private, max-age=31536000, immutable');
+    expect(privateStaticCacheControl(undefined, '/_next/static/chunks/a.js')).toBeNull();
+    expect(privateStaticCacheControl('k', '/w/C-1')).toBeNull();
+  });
+});

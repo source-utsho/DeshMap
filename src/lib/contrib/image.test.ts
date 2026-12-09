@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { PhotoError, processPhoto } from './image';
+import { PhotoError, processPhoto, withDecodeSlot } from './image';
 import { MAX_UPLOAD_BYTES } from './rules';
 import { sniffImageType } from './sniff';
 import { makeJpeg, makePng } from './testing/images';
@@ -97,5 +97,34 @@ describe('processPhoto', () => {
     const bomb = await sharp({ create: { width: 10_000, height: 10_000, channels: 3, background: '#000' } }).png({ compressionLevel: 9 }).toBuffer({ resolveWithObject: false });
     expect(bomb.length).toBeLessThan(MAX_UPLOAD_BYTES);
     expect(await problemOf(bomb)).toBe('too_many_pixels');
+  });
+});
+
+// Review round 3: a 240 × 249,000 strip was stored 2 px wide; uploads decoded without a cap.
+describe('photo shape and decoding load', () => {
+  it('refuses a strip far longer than it is wide, accepts a panorama', async () => {
+    expect(await problemOf(await makePng(240, 2400))).toBe('too_narrow');
+    const pano = await processPhoto(await makeJpeg(2400, 480), NOW);
+    expect([pano.full.width, pano.full.height]).toEqual([1600, 320]);
+  });
+
+  it('decodes at most three at once and answers busy past the queue', async () => {
+    let running = 0;
+    let most = 0;
+    const job = () =>
+      withDecodeSlot(async () => {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((r) => setTimeout(r, 20));
+        running -= 1;
+        return 'ok';
+      });
+    const results = await Promise.allSettled(Array.from({ length: 20 }, job));
+    expect(most).toBe(3);
+    const busy = results.filter((r) => r.status === 'rejected' && r.reason instanceof PhotoError && r.reason.problem === 'busy');
+    expect(busy).toHaveLength(5);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(15);
+    // and every slot is given back
+    expect(await job()).toBe('ok');
   });
 });

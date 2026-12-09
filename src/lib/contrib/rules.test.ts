@@ -12,6 +12,7 @@ import {
   letterCount,
   MAX_REPORT_LETTERS,
   mediaAccess,
+  mediaCacheControl,
   pinInBangladesh,
   roundCoord,
 } from './rules';
@@ -167,5 +168,17 @@ describe('the rules the pages share', () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(new URL('./rules.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/from 'zod'/);
+  });
+});
+
+describe('mediaCacheControl', () => {
+  // Review round 3: a year and "immutable" kept a taken-down photo in every browser that saw it.
+  it('lets an approved photo be kept an hour, never for good', () => {
+    expect(mediaCacheControl('public', false)).toBe('public, max-age=3600, must-revalidate');
+    expect(mediaCacheControl('public', true)).toBe('private, max-age=3600, must-revalidate');
+    expect(mediaCacheControl('public', false)).not.toMatch(/immutable|31536000/);
+  });
+  it('keeps a waiting photo out of every cache', () => {
+    expect(mediaCacheControl('private', false)).toBe('private, no-store');
   });
 });

@@ -1,6 +1,8 @@
 #!/bin/bash
-# Puts the committed code of this checkout into ~/services/deshmap/app, builds it and restarts the
-# services. Run from the repository:  deploy/deploy.sh [git-ref]   (default: HEAD)
+# Builds the committed code of this checkout as a new release in ~/services/deshmap/releases, points
+# ~/services/deshmap/app at it and restarts the services; when the new release is not healthy it
+# goes back to the previous one (deploy/release.sh). Run from the repository:
+#   deploy/deploy.sh [git-ref]   (default: HEAD)
 # The log is ~/services/deshmap/deploy.log and ends with "DEPLOY OK".
 set -uo pipefail
 REF=${1:-HEAD}
@@ -23,22 +25,47 @@ LOG=$S/deploy.log
     [ -n "${DESHMAP_BACKUP_REMOTE:-}" ] \
       || echo "WARNING: DESHMAP_BACKUP_REMOTE is not set: backups stay on this server's own disk, beside the database and the key"
   ) || { echo "DEPLOY REFUSED"; exit 1; }
-  mkdir -p "$S/app" "$U"
-  # Remove files that no longer exist in the repository, keep installed packages and the build cache.
-  find "$S/app" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next -exec rm -rf {} +
-  git -C "$REPO" archive "$REF" | tar -x -C "$S/app" || { echo "UNPACK FAILED"; exit 1; }
-  git -C "$REPO" rev-parse "$REF" > "$S/app/REVISION"
-  for u in "$S"/app/deploy/units/*; do sed "s#@HOME@#$HOME#g" "$u" > "$U/$(basename "$u")"; done
+  # Each release is built in a folder of its own (deploy/release.sh); the site keeps serving the
+  # running one until the new one is built and switched in, and a failed build changes nothing.
+  . "$REPO/deploy/release.sh"
+  REV=$(git -C "$REPO" rev-parse "$REF")
+  REL=$S/releases/$(date +%Y%m%d-%H%M%S)-${REV:0:10}
+  PREV=$(release_current "$S")
+  mkdir -p "$REL" "$U"
+  git -C "$REPO" archive "$REF" | tar -x -C "$REL" || { echo "UNPACK FAILED (the site is unchanged)"; exit 1; }
+  echo "$REV" > "$REL/REVISION"
+  # The build cache of the running release makes the build faster; it is copied, never shared.
+  [ -n "$PREV" ] && [ -d "$PREV/.next/cache" ] && { mkdir -p "$REL/.next"; cp -a "$PREV/.next/cache" "$REL/.next/cache"; }
+  cd "$REL" || exit 1
+  set -a; . "$S/deshmap.env"; set +a
+  pnpm install --frozen-lockfile && NODE_ENV=production pnpm build \
+    || { echo "BUILD FAILED: the site still runs ${PREV:-nothing} ($REL left for a look)"; exit 1; }
+  # Migrations add to the schema; the running release keeps working on it until the restart.
+  pnpm db:migrate || { echo "MIGRATION FAILED: the site still runs ${PREV:-nothing}"; exit 1; }
+  for u in "$REL"/deploy/units/*; do sed "s#@HOME@#$HOME#g" "$u" > "$U/$(basename "$u")"; done
   systemctl --user daemon-reload
-  cd "$S/app" || exit 1
-  set -a; . ../deshmap.env; set +a
-  pnpm install --frozen-lockfile && pnpm db:migrate && NODE_ENV=production pnpm build || { echo "BUILD FAILED"; exit 1; }
+  release_switch "$S" "$REL"
   systemctl --user enable --now deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer
   systemctl --user restart deshmap-tiles deshmap-web deshmap-worker
-  sleep 5
-  systemctl --user is-active deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer || { echo "A SERVICE IS NOT ACTIVE"; exit 1; }
   # The health answer includes a database round trip (src/app/api/health/route.ts).
-  curl -fsS http://127.0.0.1:3220/api/health | grep -q '"db":true' || { echo "HEALTH CHECK FAILED"; exit 1; }
+  healthy() {
+    for _ in $(seq 1 20); do
+      curl -fsS http://127.0.0.1:3220/api/health 2>/dev/null | grep -q '"db":true' && return 0
+      sleep 2
+    done
+    return 1
+  }
+  if ! systemctl --user is-active deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer || ! healthy; then
+    if [ -n "$PREV" ]; then
+      release_switch "$S" "$PREV"
+      systemctl --user restart deshmap-web deshmap-worker
+      echo "NOT HEALTHY: rolled back to $PREV"
+    else
+      echo "NOT HEALTHY (no earlier release to go back to)"
+    fi
+    exit 1
+  fi
+  release_prune "$S" "$PREV" 3
   echo
   echo "DEPLOY OK $(date -Is)"
 } > "$LOG" 2>&1

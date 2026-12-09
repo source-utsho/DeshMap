@@ -120,7 +120,7 @@ test('a photo must really be a photo of a sensible size; what is served has no m
   expect((await mod.act('/api/admin/moderate', { contributionId: id, action: 'approve' })).status()).toBe(200);
   const shared = await stranger.req.get(`/api/media/${up.mediaId}?size=thumb`);
   expect(shared.status()).toBe(200);
-  expect(shared.headers()['cache-control']).toMatch(/^(public|private), max-age=31536000, immutable$/);
+  expect(shared.headers()['cache-control']).toMatch(/^(public|private), max-age=3600, must-revalidate$/);
   expect((await sharp(await shared.body()).metadata()).width).toBe(480);
 
   // One photo taken down: gone for everyone else; the rest of the set stays.

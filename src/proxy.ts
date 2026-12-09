@@ -6,7 +6,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { LANG_COOKIE, LANG_HEADER, parseLang } from '@/lib/i18n/lang';
 import { buildCsp } from '@/lib/security/csp';
-import { decideGate, PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE, tidyPath } from '@/lib/security/gate';
+import { decideGate, PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE, privateStaticCacheControl, tidyPath } from '@/lib/security/gate';
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -80,6 +80,8 @@ export function proxy(request: NextRequest): NextResponse {
 
   // A private preview must not end up in a search index.
   if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+  const staticCache = privateStaticCacheControl(previewKey, pathname);
+  if (staticCache) response.headers.set('cache-control', staticCache);
   return response;
 }
 

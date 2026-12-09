@@ -1,12 +1,12 @@
 #!/bin/bash
 # One-time setup of the DeshMap service folder on a server. Safe to run again.
-#   ~/services/deshmap/{node,app,bin,data,exports}  and  ~/services/deshmap/deshmap.env (mode 600)
+#   ~/services/deshmap/{node,releases,bin,data,exports} (app is a link to the running release, made by deploy.sh)  and  ~/services/deshmap/deshmap.env (mode 600)
 # Needs: docker, curl, tar, openssl. Does not need root.
 set -euo pipefail
 S=$HOME/services/deshmap
 NODE_VERSION=${NODE_VERSION:-24.19.0}
 PNPM_VERSION=${PNPM_VERSION:-10.28.0}
-mkdir -p "$S"/{app,bin,data/basemap,data/uploads,exports}
+mkdir -p "$S"/{releases,bin,data/basemap,data/uploads,exports}
 
 if [ ! -x "$S/node/bin/node" ]; then
   t=$(mktemp -d)

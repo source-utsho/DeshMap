@@ -1,13 +1,13 @@
 // GET /api/media/<id>[?size=thumb] — a photo of a contribution, as the re-encoded WebP (never the
-// original; it was never stored). Approved photos are served to everyone and may be kept for a
-// year (their address never changes content); a photo still waiting is served only to its author
+// original; it was never stored). Approved photos are served to everyone and may be kept for an
+// hour (a photo can be taken down later); a photo still waiting is served only to its author
 // and to moderators, and is not kept; anything else is answered as if it did not exist.
 
 import type { NextRequest } from 'next/server';
 import { currentViewer } from '@/lib/auth/viewer';
 import { limitByIp } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
-import { mediaAccess } from '@/lib/contrib/rules';
+import { mediaAccess, mediaCacheControl } from '@/lib/contrib/rules';
 import { readPhotoFile } from '@/lib/contrib/storage';
 import { mediaForServing } from '@/lib/contrib/store';
 import { notFound } from '@/lib/http';
@@ -38,14 +38,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const bytes = await readPhotoFile(media.storedName, size);
   if (!bytes) return notFound();
 
-  // While the preview key keeps the site private, no shared cache may hold even approved photos.
-  const shared = access === 'public' && !process.env.DESHMAP_PREVIEW_KEY;
+  // An hour, then asked again: a photo taken down stops showing (mediaCacheControl). The stored
+  // file under an id never changes, so the id and size make the validator.
+  const cacheControl = mediaCacheControl(access, Boolean(process.env.DESHMAP_PREVIEW_KEY));
+  const etag = `"${id}-${size}"`;
+  if (access === 'public' && request.headers.get('if-none-match') === etag) {
+    return new Response(null, { status: 304, headers: { etag, 'cache-control': cacheControl } });
+  }
   return new Response(new Uint8Array(bytes), {
     status: 200,
     headers: {
       'content-type': 'image/webp',
       'content-length': String(bytes.length),
-      'cache-control': access === 'public' ? `${shared ? 'public' : 'private'}, max-age=31536000, immutable` : 'private, no-store',
+      'cache-control': cacheControl,
+      ...(access === 'public' ? { etag } : {}),
       'content-disposition': `inline; filename="deshmap-${id}${size === 'thumb' ? '-small' : ''}.webp"`,
       // An image and nothing else, even if opened on its own.
       'x-content-type-options': 'nosniff',

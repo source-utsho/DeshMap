@@ -14,6 +14,8 @@ export type UploadProblemKey =
   | 'contrib.photos.tooSmall'
   | 'contrib.photos.tooBig'
   | 'contrib.photos.unreadable'
+  | 'contrib.photos.tooNarrow'
+  | 'contrib.photos.busy'
   | 'contrib.error.rate_limited'
   | 'contrib.error.too_many_unsent'
   | 'contrib.page.blocked'
@@ -46,6 +48,8 @@ export function uploadProblem(code: string): UploadProblemKey {
   if (code === 'too_small') return 'contrib.photos.tooSmall';
   if (code === 'too_big' || code === 'payload_too_large' || code === 'too_many_pixels') return 'contrib.photos.tooBig';
   if (code === 'unreadable') return 'contrib.photos.unreadable';
+  if (code === 'too_narrow') return 'contrib.photos.tooNarrow';
+  if (code === 'busy') return 'contrib.photos.busy';
   if (code === 'rate_limited') return 'contrib.error.rate_limited';
   if (code === 'too_many_unsent') return 'contrib.error.too_many_unsent';
   if (code === 'blocked') return 'contrib.page.blocked';

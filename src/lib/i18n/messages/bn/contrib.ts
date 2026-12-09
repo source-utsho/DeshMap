@@ -54,6 +54,8 @@ export const contrib = {
   'photos.notImage': 'এটি ছবি নয়। JPEG, PNG বা WebP ছবি দিন।',
   'photos.tooSmall': 'ছবিটি খুব ছোট, কিছু বোঝা যাবে না।',
   'photos.tooBig': 'ছবিটি খুব বড়।',
+  'photos.tooNarrow': 'ছবিটি খুব লম্বা ও সরু। কাজের একটি সাধারণ ছবি দিন।',
+  'photos.busy': 'এই মুহূর্তে অনেক ছবি আসছে। একটু পরে আবার পাঠান।',
   'photos.unreadable': 'ছবিটি খোলা গেল না।',
   'photos.send': 'ছবি পাঠান ({n})',
   'photos.sendNone': 'ছবি পাঠান',

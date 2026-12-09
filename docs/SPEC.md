@@ -37,7 +37,14 @@ upazila / city corporation → union / pourashava.
 
 Language is a cookie (`lang`, default `bn`); `?lang=en` sets it. The request gate (`src/proxy.ts`)
 enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cookie every path answers
-404, `/?key=…` sets the cookie.
+404, `/?key=…` sets the cookie. Known exception (review rounds 2-3, accepted): an address with
+doubled slashes (`//api/v1`, `/api//v1`) is answered by Next.js itself with a 308 to the single-slash
+address before the gate runs (no configuration turns that normalisation off). The redirect stays on
+the site and leads to the gated 404, so nothing private is shown; it does tell a visitor without the
+key that a Next.js server is there. Closing it needs a URL-normalisation rule at the CDN (Cloudflare
+"Normalize URLs" / a Transform Rule merging slashes) once the site has its public hostname. While the
+key is set, the gate also marks `/_next/static` files `private`, so a CDN does not cache them for
+visitors without the key.
 
 ## Features and what "done" means
 

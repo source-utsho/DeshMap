@@ -32,8 +32,10 @@ export const MAX_REPORT_CODEPOINTS = 2000;
  * bigger photo is made smaller in the browser before it is sent.
  */
 export const MAX_UPLOAD_BYTES = 9_500_000;
-/** Pixels in a photo we will decode at all (a 50-megapixel phone camera is 8,160 × 6,120). */
-export const MAX_UPLOAD_PIXELS = 60_000_000;
+/** Pixels in a photo we will decode at all (a 50-megapixel phone camera is 8,160 × 6,120 = 49.9 M). */
+export const MAX_UPLOAD_PIXELS = 50_000_000;
+/** The long side at most this many times the short one: a panorama passes, a strip does not. */
+export const MAX_PHOTO_ASPECT = 6;
 /** Smaller than this on its short side and a photo shows nothing useful. */
 export const MIN_PHOTO_SIDE = 240;
 /** The stored photo: WebP, at most this on its long side (docs/SPEC.md §8). */
@@ -190,6 +192,17 @@ export function mediaAccess(m: { contributionStatus: ContributionStatus | null; 
   // The author keeps seeing their own photo whatever became of it, except after they withdrew it.
   if (m.isAuthor && m.contributionStatus !== 'withdrawn') return 'private';
   return 'none';
+}
+
+/**
+ * How long a browser (and, once the site is public, a shared cache) may keep a photo. An approved
+ * photo can still be taken down (a face, a house number: /api/admin/photo, moderation "remove"),
+ * so it is kept an hour and then asked about again, never a year as "immutable" (review round 3).
+ * While the preview key keeps the site private no shared cache may hold it.
+ */
+export function mediaCacheControl(access: MediaAccess, sitePrivate: boolean): string {
+  if (access !== 'public') return 'private, no-store';
+  return `${sitePrivate ? 'private' : 'public'}, max-age=3600, must-revalidate`;
 }
 
 /** Reasons moderators pick from most often (each has words in the admin namespace); "other" means type one. */
