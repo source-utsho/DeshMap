@@ -26,14 +26,3 @@ export function basemapCacheControl(status: number, previewKey: string | undefin
   if (status !== 200 && status !== 204) return 'no-store';
   return `${previewKey ? 'private' : 'public'}, max-age=31536000, immutable`;
 }
-
-/** Whether a request's Accept-Encoding takes gzip (not "gzip;q=0"). */
-export function acceptsGzip(header: string | null): boolean {
-  if (!header) return false;
-  return header.split(',').some((part) => {
-    const [name, ...params] = part.trim().toLowerCase().split(';');
-    if (name.trim() !== 'gzip' && name.trim() !== '*') return false;
-    const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
-    return !q || Number(q.slice(2)) > 0;
-  });
-}

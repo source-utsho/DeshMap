@@ -114,17 +114,4 @@ test.describe('preview gate', () => {
     const form = await page.request.post('/corrections', { headers: { origin: 'https://evil.example' }, multipart: { $ACTION_ID_403c62a5950f7ebfee1d00396987bfd674d97ad2ab: '', message: 'short' } });
     expect(form.status()).toBe(403);
   });
-
-  // Review round 5: the route unpacked the tile server's gzip and sent tiles 35% larger.
-  test('basemap tiles leave gzipped to a client that takes gzip, and plain to one that does not', async ({ page }) => {
-    const gz = await page.request.get('/basemap/bd-20261208/7/95/56.mvt', { headers: { 'accept-encoding': 'gzip, br' } });
-    expect(gz.status()).toBe(200);
-    expect(gz.headers()['content-encoding']).toBe('gzip');
-    expect(gz.headers()['vary']).toMatch(/accept-encoding/i);
-    const plain = await page.request.get('/basemap/bd-20261208/7/95/56.mvt', { headers: { 'accept-encoding': 'identity' } });
-    expect(plain.status()).toBe(200);
-    expect(plain.headers()['content-encoding']).toBeUndefined();
-    // the same tile either way (Playwright unpacks the gzip one)
-    expect((await plain.body()).equals(await gz.body())).toBe(true);
-  });
 });
