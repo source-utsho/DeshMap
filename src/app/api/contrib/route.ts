@@ -1,0 +1,58 @@
+// POST /api/contrib — a pin, a photo set or a report for a work (docs/SPEC.md §8). Stored as
+// pending: nobody but its author and the moderators sees it until a moderator approves it.
+// Works from the anonymous device identity; a signed-in account is recorded too.
+
+import type { NextRequest } from 'next/server';
+import { currentAccount } from '@/lib/auth/session';
+import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
+import { LIMITS } from '@/lib/contrib/limits';
+import { checkReportText, contributionBody, MAX_PENDING_PER_IDENTITY, MIN_PIN_ZOOM, pinInBangladesh, roundCoord } from '@/lib/contrib/rules';
+import { ContribError, countPending, createContribution, type NewContribution } from '@/lib/contrib/store';
+import { workIdOfRecord } from '@/lib/data';
+import { json, readJson } from '@/lib/http';
+import { ensureIdentity } from '@/lib/identity';
+import { parseRecordId } from '@/lib/ids';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(request: NextRequest): Promise<Response> {
+  const refused = await guardWrite(request, LIMITS.contribIp);
+  if (refused) return refused;
+  const body = await readJson(request, contributionBody, 8_192);
+  if (!body.ok) return body.response;
+  const input = body.data;
+
+  const record = parseRecordId(input.recordId);
+  if (!record || !(await workIdOfRecord(record.id))) return refuse(404, 'no_such_work');
+
+  let item: NewContribution;
+  if (input.kind === 'pin') {
+    if (!pinInBangladesh([input.lng, input.lat])) return refuse(422, 'outside_bangladesh');
+    if (input.zoom < MIN_PIN_ZOOM) return refuse(422, 'zoom_in');
+    item = { kind: 'pin', lng: roundCoord(input.lng), lat: roundCoord(input.lat), zoom: Math.round(input.zoom * 10) / 10 };
+  } else if (input.kind === 'report') {
+    const text = checkReportText(input.text);
+    if (!text.ok) return refuse(422, text.reason === 'empty' ? 'empty_report' : 'report_too_long');
+    item = { kind: 'report', category: input.category, text: text.text };
+  } else {
+    item = { kind: 'photos', photos: input.photos };
+  }
+
+  const identity = await ensureIdentity();
+  const account = await currentAccount();
+  if (identity.blocked || account?.blocked) return refuse(403, 'blocked');
+  for (const rule of [LIMITS.contribIdentity, LIMITS.contribIdentityDay]) {
+    const limited = await limitByKey(identity.identityId, rule);
+    if (limited) return limited;
+  }
+  const author = { identityId: identity.identityId, accountId: account?.accountId ?? null };
+  if ((await countPending(author)) >= MAX_PENDING_PER_IDENTITY) return refuse(429, 'too_many_pending');
+
+  try {
+    const id = await createContribution({ ...author, recordId: record.id, item });
+    return json({ id, status: 'pending' }, { status: 201 });
+  } catch (error) {
+    if (error instanceof ContribError && error.code === 'photos_not_found') return refuse(409, 'photos_not_found');
+    throw error;
+  }
+}

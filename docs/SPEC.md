@@ -177,6 +177,16 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   images re-encoded before they are ever served.
 - `/admin`: queue (oldest first), approve / reject / remove, audit log of every action, ability to
   block an identity. Admin sign-in with `DESHMAP_ADMIN_KEY`.
+- As built (docs/ARCHITECTURE.md "Contributions, accounts and moderation"): one kind per
+  submission (a pin, a set of 1–4 photos, or a report), each moderated on its own; a moderator can
+  also take one photo of a set down. A pin counts only when it was put down or looked at from zoom
+  15 or closer. Photos upload one at a time before the set is sent; a 480 px copy is kept besides
+  the 1,600 px one. The capture day of a photo is shown with it; the place stored in it is shown to
+  moderators only, as its distance from the work's place. The display name is seen by its owner
+  and moderators only — contributions appear as "a citizen". Authors can take back an item that is
+  still waiting; at most 20 wait per author. Blocking a sender also blocks the accounts it used
+  and rejects what it has waiting. Signing out also forgets the device identity. The last passkey
+  of an account cannot be removed.
 
 ### 9. Follow and alerts
 - Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in

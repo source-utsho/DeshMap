@@ -7,6 +7,7 @@
 
 import 'server-only';
 import type { Fragment } from 'postgres';
+import { citizenPlacesForRecords } from '../contrib/store';
 import { sql } from '../db';
 import { isIndicatorCode, isPrecision, isRecordKind, isValueKind, type IndicatorCode, type Precision, type RecordKind, type StageKey, type ValueKind } from '../i18n/glossary';
 import { parseNumericId, parseRecordId } from '../ids';
@@ -724,6 +725,22 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
   ]);
   const w = workRows[0];
   if (!w || !card) return null;
+  // Approved citizen pins are P1 places of the work too (docs/DATA.md §5), kept in `app` by record id.
+  const citizen = await citizenPlacesForRecords(records.map((r) => r.record_id));
+  const citizenPlaces: WorkPlace[] = await Promise.all(
+    citizen.map(async (c, i) => ({
+      seq: -1 - i,
+      precision: 1 as Precision,
+      place: await placeRef(c.unionId ?? c.upazilaId ?? c.districtId),
+      geometry: { type: 'Point' as const, coordinates: [c.lng, c.lat] },
+      roadCode: null,
+      evidence: 'citizen_pin',
+      confidence: 'high',
+      source: 'citizen',
+      recordId: c.recordId,
+      differsFromOffice: null,
+    })),
+  );
 
   const bestPlaceId = w.union_id ?? w.upazila_id ?? w.district_id;
   const [trail, officeDistrict, firmRows, officeRows] = await Promise.all([
@@ -809,22 +826,25 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
     signedAt: w.signed_at,
     plannedCompletion: w.planned_completion,
     counts: { records: w.n_records ?? records.length, plans: w.n_plans ?? 0, tenders: w.n_tenders ?? 0, contracts: w.n_contracts ?? 0 },
-    bestPrecision: isPrecision(w.best_precision) ? w.best_precision : 6,
+    bestPrecision: citizenPlaces.length ? 1 : isPrecision(w.best_precision) ? w.best_precision : 6,
     trail,
     officeDistrict,
     records: recordsOut,
-    places: places.map((p) => ({
-      seq: p.seq,
-      precision: isPrecision(p.precision) ? p.precision : 6,
-      place: p.place_id && p.tier ? { placeId: p.place_id, tier: p.tier as PlaceRef['tier'], nameBn: p.name_bn ?? '', nameEn: p.name_en ?? '', slug: p.slug ?? '' } : null,
-      geometry: p.geometry ? (JSON.parse(p.geometry) as GeoJsonGeometry) : null,
-      roadCode: p.road_code,
-      evidence: p.evidence,
-      confidence: p.confidence,
-      source: p.source,
-      recordId: p.record_id,
-      differsFromOffice: p.differs_from_office,
-    })),
+    places: [
+      ...citizenPlaces,
+      ...places.map((p) => ({
+        seq: p.seq,
+        precision: isPrecision(p.precision) ? p.precision : 6,
+        place: p.place_id && p.tier ? { placeId: p.place_id, tier: p.tier as PlaceRef['tier'], nameBn: p.name_bn ?? '', nameEn: p.name_en ?? '', slug: p.slug ?? '' } : null,
+        geometry: p.geometry ? (JSON.parse(p.geometry) as GeoJsonGeometry) : null,
+        roadCode: p.road_code,
+        evidence: p.evidence,
+        confidence: p.confidence,
+        source: p.source,
+        recordId: p.record_id,
+        differsFromOffice: p.differs_from_office,
+      })),
+    ],
     indicators: indicators.filter((i) => isIndicatorCode(i.code)).map((i) => ({ code: i.code as IndicatorCode, recordId: i.record_id, detail: i.detail })),
     firm: f ? { firmId: f.firm_id, name: f.name, address: f.address, nContracts: f.n_contracts, totalTaka: f.total_taka, debarred: Boolean(f.debarred) } : null,
     office: o

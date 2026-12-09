@@ -1,11 +1,21 @@
-// ROUTE STUB — owner: the contributions session (dev port 3246).
-// TODO(contrib): sign in with a passkey (display name only), my reports and photos with their
-// status, alerts. The anonymous device identity (src/lib/identity) is what an account builds on.
+// /me — sign in with a passkey (display name only), the passkeys of the account, and everything
+// this person has sent with where it stands (docs/SPEC.md §8: authors see their own pending items).
+// Language and colours too. Owner: the contributions session.
 
+import { Inbox, ShieldAlert } from 'lucide-react';
 import type { Metadata } from 'next';
+import { AccountPanel } from '@/components/contrib/AccountPanel';
+import { ContributionCard } from '@/components/contrib/ContributionCard';
+import { WithdrawButton } from '@/components/contrib/WithdrawButton';
+import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
+import { listPasskeys } from '@/lib/auth/accounts';
+import { authorOf, currentViewer } from '@/lib/auth/viewer';
+import { workSummaries } from '@/lib/contrib/places';
+import { listOwn } from '@/lib/contrib/store';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,13 +25,62 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function MePage() {
   const { t } = await getT();
+  const viewer = await currentViewer();
+  const [passkeys, items] = await Promise.all([viewer.account ? listPasskeys(viewer.account.accountId) : Promise.resolve([]), listOwn(authorOf(viewer))]);
+  const works = await workSummaries(items.map((i) => i.recordId));
+  const blocked = viewer.identityBlocked || Boolean(viewer.account?.blocked);
+
   return (
-    <PageFrame stub>
+    <PageFrame>
       <h1 className="text-page font-bold text-fg">{t('contrib.me.title')}</h1>
-      <div className="mt-5 flex flex-wrap gap-3">
-        <LanguageSwitch />
-        <ThemeSwitch serverChoice={await getThemeChoice()} />
-      </div>
+
+      <section aria-labelledby="account-h" className="mt-5 rounded-card border border-line bg-surface p-4 sm:p-5">
+        <h2 id="account-h" className="mb-3 text-small font-semibold tracking-normal text-muted">
+          {t('contrib.me.account')}
+        </h2>
+        <ClientMessages namespaces={['contrib']}>
+          <AccountPanel
+            account={viewer.account ? { displayName: viewer.account.displayName } : null}
+            passkeys={passkeys.map((p) => ({ credentialId: p.credentialId, deviceType: p.deviceType, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt }))}
+          />
+        </ClientMessages>
+      </section>
+
+      {blocked && (
+        <p className="mt-4 flex gap-2 rounded-card border border-line bg-surface-2 p-3 text-small text-fg" role="note">
+          <ShieldAlert aria-hidden className="mt-0.5 size-5 flex-none text-muted" />
+          {t('contrib.me.blocked')}
+        </p>
+      )}
+
+      <section aria-labelledby="mine-h" className="mt-8" data-testid="my-contributions">
+        <h2 id="mine-h" className="text-title font-semibold text-fg">
+          {viewer.account ? t('contrib.me.mine') : t('contrib.me.mineDevice')}
+        </h2>
+        {items.length === 0 ? (
+          <EmptyState icon={Inbox} title={t('contrib.me.mineEmpty')} className="mt-3" />
+        ) : (
+          <ClientMessages namespaces={['contrib']}>
+            <ul className="mt-3 flex flex-col gap-3">
+              {items.map((item) => (
+                <li key={item.id}>
+                  <ContributionCard item={item} work={works.get(item.recordId) ?? null} actions={item.status === 'pending' ? <WithdrawButton id={item.id} /> : undefined} />
+                </li>
+              ))}
+            </ul>
+          </ClientMessages>
+        )}
+      </section>
+
+      <section aria-labelledby="settings-h" className="mt-8">
+        <h2 id="settings-h" className="text-title font-semibold text-fg">
+          {t('contrib.me.settings')}
+        </h2>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <LanguageSwitch />
+          <ThemeSwitch serverChoice={await getThemeChoice()} />
+        </div>
+      </section>
     </PageFrame>
   );
 }
