@@ -16,8 +16,6 @@ export const work = {
   'value.estimate.more': 'আনুমানিক খরচ ছিল {estimate} — তার চেয়ে {share} বেশি',
   'value.estimate.same': 'আনুমানিক খরচ ছিল {estimate} — প্রায় সমান',
   'actions.label': 'এই কাজ নিয়ে যা করতে পারেন',
-  'readAloud.start': 'পড়ে শোনান',
-  'readAloud.stop': 'থামান',
 
   /* the mini-map */
   'map.label': '{place}: মানচিত্রে কাজের জায়গা',

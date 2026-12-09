@@ -181,8 +181,9 @@ test.describe('work page', () => {
     const button = page.getByTestId('read-aloud');
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
+    // The reading is sent in pieces of at most 180 letters (src/lib/offline/speech.ts speechChunks).
     const spoken = await page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
-    expect(spoken[0]).toMatch(KAPASIA);
+    expect(spoken.join(' ')).toMatch(KAPASIA);
   });
 });
 

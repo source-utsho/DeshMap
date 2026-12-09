@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { FollowingLink } from '@/components/follow/FollowingLink';
 import { cn } from '@/components/ui/cn';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { Mark } from '@/components/ui/Mark';
@@ -36,6 +37,7 @@ export async function PageFrame({ children, stub = false, width = 'page', classN
             <span>{t('common.nav.backToMap')}</span>
           </Link>
           <div className="flex-1" />
+          <FollowingLink />
           <LanguageSwitch variant="other" />
         </div>
       </header>

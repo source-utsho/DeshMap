@@ -61,6 +61,7 @@ pnpm dev            # http://127.0.0.1:3220
 pnpm typecheck && pnpm lint && pnpm test
 pnpm test:int       # integration tests: live pub (read) and deshmap_test (write)
 pnpm db:migrate
+pnpm worker         # background jobs (alerts, housekeeping); --once, --force <job>
 pnpm test:data      # DeshMap's numbers against the warehouse
 pnpm test:e2e       # E2E_PORT=<your dev port> to run beside other sessions; E2E_PROD=1 against next start
 ```

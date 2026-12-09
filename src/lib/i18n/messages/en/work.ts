@@ -14,8 +14,6 @@ export const work: Translation<typeof source> = {
   'value.estimate.more': 'The estimate was {estimate} — this is {share} more',
   'value.estimate.same': 'The estimate was {estimate} — about the same',
   'actions.label': 'What you can do with this work',
-  'readAloud.start': 'Read aloud',
-  'readAloud.stop': 'Stop',
 
   'map.label': '{place}: where the work is, on a map',
   'map.inset': '{place} on the map of Bangladesh',

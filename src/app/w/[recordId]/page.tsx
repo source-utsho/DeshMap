@@ -15,6 +15,7 @@ import { CitizenMedia } from '@/components/contrib/CitizenMedia';
 import { ContributeEntry } from '@/components/contrib/ContributeEntry';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { shareMetadata } from '@/components/share/metadata';
+import { ReadAloud } from '@/components/offline/ReadAloud';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { buttonClass } from '@/components/ui/Button';
@@ -28,17 +29,17 @@ import { correctionPath, IndicatorList } from '@/components/work/IndicatorList';
 import { MiniMap } from '@/components/work/MiniMap';
 import { miniMapDrawing } from '@/components/work/minimap-data';
 import { PublishedFields } from '@/components/work/PublishedFields';
-import { ReadAloud } from '@/components/work/ReadAloud';
 import { RecordList } from '@/components/work/RecordList';
 import { buildStory } from '@/components/work/story';
 import { StoryTimeline } from '@/components/work/StoryTimeline';
 import { workHeadline } from '@/components/work/WorkCard';
 import { getWork, type WorkFull } from '@/lib/data';
-import { daysUntil, formatDate, formatPercent, formatTaka } from '@/lib/format';
+import { daysUntil, formatPercent, formatTaka } from '@/lib/format';
 import { placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, parseRecordId, placePath, workPath } from '@/lib/ids';
+import { workSpeechText } from '@/lib/offline/speech';
 
 type Props = {
   params: Promise<{ recordId: string }>;
@@ -114,16 +115,6 @@ export default async function WorkPage({ params, searchParams }: Props) {
   const keyDays = card.keyDate ? daysUntil(card.keyDate) : null;
   const citizenPin = work.places.some((p) => p.precision === 1 && p.source === 'citizen');
 
-  const readText = [
-    headline,
-    card.place ? placeName(card.place, lang) : t('work.meta.unplaced'),
-    formatTaka(card.valueTaka, lang),
-    stageLabel(card.stage, lang),
-    card.keyDate ? `${stageDateLabel(card.stage, lang, (keyDays ?? 0) < 0)} ${formatDate(card.keyDate, lang)}` : '',
-  ]
-    .filter(Boolean)
-    .join(lang === 'bn' ? '। ' : '. ');
-
   return (
     <PageFrame>
       <article data-testid="work-page" data-work-id={work.workId} data-record-id={work.recordId} data-stage={card.stage}>
@@ -194,7 +185,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
         <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label={t('work.actions.label')}>
           <FollowButton kind="work" id={work.recordId} />
           <ShareButton kind="work" id={work.recordId} title={headline} />
-          <ReadAloud text={readText} lang={lang} startLabel={t('work.readAloud.start')} stopLabel={t('work.readAloud.stop')} />
+          <ReadAloud text={workSpeechText(card, lang, headline)} />
         </div>
 
         <section aria-labelledby="where-h" className="mt-8">

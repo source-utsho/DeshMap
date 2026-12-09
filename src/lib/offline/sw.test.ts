@@ -65,7 +65,55 @@ describe('service worker routing (public/sw.js)', () => {
     expect(storable(null)).toBe(false);
   });
 
+  it('keeps the feed’s further pages, so a list scrolled before scrolls again offline', () => {
+    expect(route(req('/api/feed?place=U-166&section=under_way&cursor=abc'), ORIGIN)).toBe('data');
+    expect(route(req('/api/feed?place=U-166', { method: 'POST' }), ORIGIN)).toBeNull();
+    expect(route(req('/api/follow/updates'), ORIGIN)).toBeNull();
+    expect(route(req('/api/push'), ORIGIN)).toBeNull();
+  });
+
   it('attaches no handlers outside a service worker', () => {
     expect(scope.self).toEqual({});
+  });
+});
+
+const pageTitle = scope.pageTitle as (html: string) => string;
+const savedListHtml = scope.savedListHtml as (entries: { path: string; title: string }[]) => string;
+const withSavedList = scope.withSavedList as (html: string, list: string) => string;
+const notificationOf = scope.notificationOf as (data: unknown, origin: string) => { title: string; options: Record<string, unknown> };
+
+describe('the offline page’s list of saved pages', () => {
+  it('names a saved page by its own title, without the site’s name', () => {
+    expect(pageTitle('<html><head><title>কাপাসিয়া উপজেলায় সড়কের কাজ · দেশম্যাপ</title></head>')).toBe('কাপাসিয়া উপজেলায় সড়কের কাজ');
+    expect(pageTitle('<title>Rahman &amp; Sons · DeshMap</title>')).toBe('Rahman & Sons');
+    expect(pageTitle('<title>দেশম্যাপ — আপনার এলাকার সরকারি কাজ, এক মানচিত্রে</title>')).toBe('দেশম্যাপ — আপনার এলাকার সরকারি কাজ, এক মানচিত্রে');
+    expect(pageTitle('<p>no title</p>')).toBe('');
+  });
+
+  it('writes the list safely, whatever a title holds', () => {
+    expect(savedListHtml([{ path: '/w/T-1?x="1"', title: '<img src=x onerror=alert(1)> & co' }])).toBe(
+      '<li><a href="/w/T-1?x=&quot;1&quot;">&lt;img src=x onerror=alert(1)&gt; &amp; co</a></li>',
+    );
+  });
+
+  it('puts the list in its place and takes the scripts out (the page is plain text and links)', () => {
+    const html =
+      '<head><link rel="stylesheet" href="/_next/static/a.css"/><link rel="preload" as="script" href="/_next/static/b.js"/><script src="/_next/static/b.js" async=""></script></head>' +
+      '<body><ul id="dm-saved-list" class="flex"></ul><script nonce="n">self.__next_f.push([1,"x"])</script></body>';
+    const out = withSavedList(html, '<li><a href="/w/T-1">A</a></li>');
+    expect(out).toBe('<head><link rel="stylesheet" href="/_next/static/a.css"/></head><body><ul id="dm-saved-list" class="flex"><li><a href="/w/T-1">A</a></li></ul></body>');
+    expect(withSavedList(html, '')).not.toContain('<script');
+  });
+});
+
+describe('alerts', () => {
+  it('shows what the worker sent, and opens only this site’s pages', () => {
+    const shown = notificationOf({ title: 'কাপাসিয়া উপজেলায় ৩টি নতুন টেন্ডার', body: 'নতুন', url: '/place/gazipur-kapasia?stage=tender_open', tag: 'place:U-166', lang: 'bn' }, ORIGIN);
+    expect(shown.title).toBe('কাপাসিয়া উপজেলায় ৩টি নতুন টেন্ডার');
+    expect(shown.options).toMatchObject({ body: 'নতুন', tag: 'place:U-166', lang: 'bn', icon: '/icons/icon-192.png', data: { url: '/place/gazipur-kapasia?stage=tender_open' } });
+    expect(notificationOf({ title: 'x', url: 'https://evil.example/phish' }, ORIGIN).options.data).toEqual({ url: '/following' });
+    expect(notificationOf({ title: 'x', url: `${ORIGIN}/w/T-1` }, ORIGIN).options.data).toEqual({ url: '/w/T-1' });
+    expect(notificationOf(null, ORIGIN).title).toBe('দেশম্যাপ');
+    expect(notificationOf({ title: 'x'.repeat(500) }, ORIGIN).title).toHaveLength(200);
   });
 });

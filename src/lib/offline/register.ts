@@ -1,6 +1,8 @@
 // Starts the service worker (public/sw.js) that keeps what a visitor has seen readable offline
 // (docs/SPEC.md §11). Browser only.
 
+import { captureInstallPrompt } from './install';
+
 export const SERVICE_WORKER_URL = '/sw.js';
 
 /**
@@ -13,6 +15,8 @@ export const SERVICE_WORKER_URL = '/sw.js';
  * worker and is saved as it goes, in both modes.
  */
 export function registerServiceWorker(): void {
+  // The browser's install offer can come at any moment from here on (src/lib/offline/install.ts).
+  captureInstallPrompt();
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !window.isSecureContext) return;
   const start = () => {
     const wasInCharge = navigator.serviceWorker.controller !== null;

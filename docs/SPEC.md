@@ -194,6 +194,14 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
 - Web Push for followed items: new tender in a followed place, a followed work changes stage, a
   followed firm wins a contract. Sent by the worker after each refresh; at most one digest notification
   per followed item per day.
+- As built (docs/ARCHITECTURE.md "Follow, alerts and offline"): a visitor's list never leaves the
+  device until they turn on alerts; then it is kept on the server under their anonymous device
+  identity, and turning alerts off deletes it there. "New" for a place means open tenders not seen
+  at the last visit (also ones DeshMap learnt of late), for a firm contracts signed in the last 180
+  days not seen before, for a work a change of its stage chip (overdue and "completion not
+  published" count). A device that has never looked since following gets only what is dated after
+  the follow. "Per day" is enforced both ways: 24 hours between two digests of one item, and one
+  per Dhaka calendar day.
 
 ### 10. Sharing
 - Every work, place and firm has a share card (Bangla by default): headline, place, value, stage,
@@ -209,6 +217,12 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   notice.
 - Bangla / English switch, Bangla digits, lakh / crore, dark mode (follows the device, switchable).
 - Read aloud (browser speech synthesis, `bn-BD` voice when the device has one; hidden otherwise).
+  As built: a `bn-BD` voice first, then another Bangla voice (`bn-IN` reads the same script with an
+  Indian accent — better than nothing for someone who wants it read); hidden when the device has no
+  Bangla voice at all. English pages read in English (`en-BD`/`en-IN`, then `en-GB`, then any).
+- Offline as built: pages opened inside the app are saved as well as pages loaded; the notice says
+  how old the saved copy on screen is ("saved 3 hours ago"), or only "no internet" when the device
+  has none; a page never saved lists the pages that are saved.
 - Accessible: keyboard reachable, visible focus, labels on every control, contrast AA, reduced motion
   respected, the feed is a complete alternative to the map.
 

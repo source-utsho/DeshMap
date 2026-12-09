@@ -147,6 +147,18 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   matched are marked with `--accent-soft` behind the text (never bold, so lines never reflow), and
   a mark never ends inside a Bangla letter cluster. Before typing: recent searches with a remove
   button each and "this list stays on this phone", or what can be searched and three examples.
+- Follow button: a toggle — soft "অনুসরণ করুন" with a bell, then outline "অনুসরণ করছেন" with a
+  ringing bell. Once anything is followed, the page frame shows a bell with the count, linking to
+  `/following`.
+- `/following`: a short status (what is new, when last looked, "kept on this device only"), the alerts
+  card, then places, works and firms, each in a quiet well (`--surface-2`) with its own unfollow
+  button; what is new gets an accent "নতুন" mark, the new tenders or contracts as work cards, and a
+  faint accent border, and comes first. Alerts card: one primary action ("নোটিফিকেশন চালু করুন");
+  where alerts are impossible it says why instead of what they would do.
+- Offline notice: says only what is true — "ইন্টারনেট নেই — ৩ ঘণ্টা আগে সংরক্ষিত তথ্য দেখানো হচ্ছে"
+  for a saved copy, else just "ইন্টারনেট নেই". The page for a page never saved lists what is saved.
+- Read aloud: an outline button "পড়ে শোনান" / "থামান" beside follow and share; absent when the device
+  has no voice for the language.
 - Skeletons mirror final layout; no spinners except inside buttons.
 - Empty states say what is true and what to do next ("এই ইউনিয়নে এখন কোনো খোলা টেন্ডার নেই। উপজেলার কাজ দেখুন →").
 
