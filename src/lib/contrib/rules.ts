@@ -1,8 +1,9 @@
 // The rules of citizens' contributions (docs/SPEC.md §8), in one place for the server, the browser
 // and the tests: what may be sent, how text is cleaned, how many photos, how big, who may see a
-// photo. Pure functions; safe in the browser (no server imports).
+// photo. Pure functions; safe in the browser (no server imports). The request bodies' schemas are in
+// ./bodies.ts: zod stays out of the pages that only need these rules (review round 1, 9 Dec 2026:
+// zod's eval probe broke the CSP on /me, /contribute and /admin, and its weight came with it).
 
-import { z } from 'zod';
 import type { StageKey } from '../i18n';
 import { BANGLADESH_BBOX, insideBBox, type LngLat } from '../map/config';
 
@@ -190,59 +191,6 @@ export function mediaAccess(m: { contributionStatus: ContributionStatus | null; 
   if (m.isAuthor && m.contributionStatus !== 'withdrawn') return 'private';
   return 'none';
 }
-
-/* ───────────── what the browser sends ───────────── */
-
-const recordIdField = z.string().min(3).max(60);
-
-export const pinBody = z.object({
-  kind: z.literal('pin'),
-  recordId: recordIdField,
-  lng: z.number().finite(),
-  lat: z.number().finite(),
-  zoom: z.number().finite().min(0).max(24),
-});
-
-export const photosBody = z.object({
-  kind: z.literal('photos'),
-  recordId: recordIdField,
-  photos: z
-    .array(z.object({ mediaId: z.string().regex(/^[A-Za-z0-9_-]{22}$/), tag: z.enum(PHOTO_TAGS) }))
-    .min(1)
-    .max(MAX_PHOTOS)
-    .refine((list) => new Set(list.map((p) => p.mediaId)).size === list.length, 'Each photo once.'),
-});
-
-export const reportBody = z.object({
-  kind: z.literal('report'),
-  recordId: recordIdField,
-  category: z.enum(REPORT_CATEGORIES),
-  // Measured again after cleaning; this only keeps absurd bodies out early.
-  text: z.string().max(MAX_REPORT_CODEPOINTS * 2),
-});
-
-export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody]);
-export type ContributionBody = z.infer<typeof contributionBody>;
-
-/** Moderator actions on a contribution. A reason is required for anything but approval. */
-export const moderationBody = z
-  .object({
-    contributionId: z.string().regex(/^[1-9]\d{0,15}$/),
-    action: z.enum(['approve', 'reject', 'remove']),
-    reason: z.string().max(MAX_REASON_LETTERS * 4).optional(),
-  })
-  .refine((b) => b.action === 'approve' || cleanLine(b.reason ?? '').length > 0, { message: 'A reason is needed.', path: ['reason'] });
-
-export const photoModerationBody = z.object({
-  mediaId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-  reason: z.string().min(1).max(MAX_REASON_LETTERS * 4),
-});
-
-export const blockBody = z.object({
-  identityId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-  action: z.enum(['block', 'unblock']),
-  reason: z.string().max(MAX_REASON_LETTERS * 4).optional(),
-});
 
 /** Reasons moderators pick from most often (each has words in the admin namespace); "other" means type one. */
 export const REJECT_REASONS = ['not_this_work', 'unclear_photo', 'shows_people', 'personal_info', 'abusive', 'spam', 'duplicate', 'wrong_place'] as const;

@@ -15,7 +15,7 @@ import { LIMITS } from '@/lib/contrib/limits';
 import { sql } from '@/lib/db';
 import { linkIdentityFollows } from '@/lib/follow/store';
 import { json, readJson } from '@/lib/http';
-import { ensureIdentity } from '@/lib/identity';
+import { identityOrRefusal } from '@/lib/identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,8 +43,10 @@ export async function POST(request: NextRequest): Promise<Response> {
       await addPasskey(account.accountId, passkey);
       return json({ ok: true, added: true });
     }
+    // The device identity first: refused (too many new ones from this address), no account is left without it.
+    const identity = await identityOrRefusal();
+    if (identity instanceof Response) return identity;
     const accountId = await createAccount({ displayName: ceremony.displayName!, webauthnUserId: ceremony.webauthnUserId!, passkey });
-    const identity = await ensureIdentity();
     await startSession(accountId, identity.identityId);
     await adoptDeviceContributions(identity.identityId, accountId);
     await linkIdentityFollows(sql, identity.identityId, accountId);

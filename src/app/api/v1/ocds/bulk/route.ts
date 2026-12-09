@@ -6,11 +6,16 @@
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { NextRequest } from 'next/server';
-import { notFound, problem } from '@/lib/http';
+import { clientIp, ipKey, notFound, problem, tooManyRequests } from '@/lib/http';
+import { rateLimit } from '@/lib/http/rate-limit';
 import { downloadName, latestBulkFile, parseRange } from '@/lib/ocds/bulk';
 import { api, preflight } from '../../_lib/http';
 
 export const dynamic = 'force-dynamic';
+
+/** Downloads of most of the file per address a day, and of smaller pieces. docs/ARCHITECTURE.md buckets. */
+const BULK_FULL_RATE = { bucket: 'ocds-bulk:ip', limit: 5, windowSec: 86_400 } as const;
+const BULK_RESUME_RATE = { bucket: 'ocds-bulk-range:ip', limit: 200, windowSec: 86_400 } as const;
 
 export function OPTIONS() {
   return preflight();
@@ -42,6 +47,14 @@ async function answer(request: NextRequest, withBody: boolean): Promise<Response
     }
     const start = range?.start ?? 0;
     const end = range?.end ?? file.bytes - 1;
+    // The file is over half a gigabyte and every download leaves this machine: a few downloads of
+    // most of it per address a day, and smaller pieces (a resumed download, a peek) more freely
+    // (review round 1, 9 Dec 2026: only the general 600 a 10 minutes applied).
+    if (withBody) {
+      const rule = end - start + 1 > file.bytes / 2 ? BULK_FULL_RATE : BULK_RESUME_RATE;
+      const limit = await rateLimit({ ...rule, key: ipKey(clientIp(request.headers)) });
+      if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+    }
     headers['content-length'] = String(end - start + 1);
     if (range) headers['content-range'] = `bytes ${start}-${end}/${file.bytes}`;
     const body = withBody ? (Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream<Uint8Array>) : null;

@@ -14,7 +14,7 @@ import { LIMITS } from '@/lib/contrib/limits';
 import { sql } from '@/lib/db';
 import { linkIdentityFollows } from '@/lib/follow/store';
 import { json, readJson } from '@/lib/http';
-import { ensureIdentity } from '@/lib/identity';
+import { identityOrRefusal } from '@/lib/identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!verified) return refuse(400, 'not_verified');
 
   await passkeyUsed(passkey.credentialId, verified.counter, verified.backedUp);
-  const identity = await ensureIdentity();
+  const identity = await identityOrRefusal();
+  if (identity instanceof Response) return identity;
   await startSession(passkey.accountId, identity.identityId);
   await adoptDeviceContributions(identity.identityId, passkey.accountId);
   await linkIdentityFollows(sql, identity.identityId, passkey.accountId);

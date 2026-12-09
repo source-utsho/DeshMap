@@ -176,8 +176,11 @@ test('rate limits: per device for contributions, per address for the moderation 
   expect(tries[8]).toBe(429);
   // Even the right key waits now.
   expect((await guesser.request.post('/api/admin/login', { data: { key: process.env.DESHMAP_ADMIN_KEY, label }, headers })).status()).toBe(429);
-  const failed = await e2eDb()<{ n: number }[]>`select count(*)::int as n from app.moderation_log where actor = ${label} and action = 'sign_in_failed'`;
+  // Logged under no moderator's name: the name typed is kept apart (review round 1).
+  const failed = await e2eDb()<{ n: number }[]>`select count(*)::int as n from app.moderation_log where actor = 'anonymous' and detail ->> 'label' = ${label} and action = 'sign_in_failed'`;
   expect(failed[0].n).toBe(8);
+  const underName = await e2eDb()<{ n: number }[]>`select count(*)::int as n from app.moderation_log where actor = ${label}`;
+  expect(underName[0].n).toBe(0);
 });
 
 test('moderation needs a moderator session; a blocked device reads but cannot send', async ({ browser, baseURL }) => {

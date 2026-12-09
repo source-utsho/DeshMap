@@ -12,7 +12,7 @@ import { storeUpload } from '@/lib/contrib/media';
 import { MAX_UNATTACHED_UPLOADS, MAX_UPLOAD_BYTES } from '@/lib/contrib/rules';
 import { countUnattached } from '@/lib/contrib/store';
 import { json, payloadTooLarge } from '@/lib/http';
-import { ensureIdentity } from '@/lib/identity';
+import { identityOrRefusal } from '@/lib/identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +33,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   const declared = Number(request.headers.get('content-length') ?? 0);
   if (declared > MAX_UPLOAD_BYTES) return payloadTooLarge(`At most ${MAX_UPLOAD_BYTES} bytes.`);
 
-  const identity = await ensureIdentity();
+  const identity = await identityOrRefusal();
+  if (identity instanceof Response) return identity;
   const account = await currentAccount();
   if (identity.blocked || account?.blocked) return refuse(403, 'blocked');
   const limited = await limitByKey(identity.identityId, LIMITS.uploadIdentity);

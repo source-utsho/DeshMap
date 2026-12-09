@@ -1,0 +1,57 @@
+// What the browser sends to the contribution and moderation routes (zod schemas). Server-side only
+// in practice: the rules the pages share are in ./rules.ts, without zod.
+
+import { z } from 'zod';
+import { cleanLine, MAX_PHOTOS, MAX_REASON_LETTERS, MAX_REPORT_CODEPOINTS, PHOTO_TAGS, REPORT_CATEGORIES } from './rules';
+
+const recordIdField = z.string().min(3).max(60);
+
+export const pinBody = z.object({
+  kind: z.literal('pin'),
+  recordId: recordIdField,
+  lng: z.number().finite(),
+  lat: z.number().finite(),
+  zoom: z.number().finite().min(0).max(24),
+});
+
+export const photosBody = z.object({
+  kind: z.literal('photos'),
+  recordId: recordIdField,
+  photos: z
+    .array(z.object({ mediaId: z.string().regex(/^[A-Za-z0-9_-]{22}$/), tag: z.enum(PHOTO_TAGS) }))
+    .min(1)
+    .max(MAX_PHOTOS)
+    .refine((list) => new Set(list.map((p) => p.mediaId)).size === list.length, 'Each photo once.'),
+});
+
+export const reportBody = z.object({
+  kind: z.literal('report'),
+  recordId: recordIdField,
+  category: z.enum(REPORT_CATEGORIES),
+  // Measured again after cleaning; this only keeps absurd bodies out early.
+  text: z.string().max(MAX_REPORT_CODEPOINTS * 2),
+});
+
+export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody]);
+export type ContributionBody = z.infer<typeof contributionBody>;
+
+/** Moderator actions on a contribution. A reason is required for anything but approval. */
+export const moderationBody = z
+  .object({
+    contributionId: z.string().regex(/^[1-9]\d{0,15}$/),
+    action: z.enum(['approve', 'reject', 'remove']),
+    reason: z.string().max(MAX_REASON_LETTERS * 4).optional(),
+  })
+  .refine((b) => b.action === 'approve' || cleanLine(b.reason ?? '').length > 0, { message: 'A reason is needed.', path: ['reason'] });
+
+export const photoModerationBody = z.object({
+  mediaId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  reason: z.string().min(1).max(MAX_REASON_LETTERS * 4),
+});
+
+export const blockBody = z.object({
+  identityId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  action: z.enum(['block', 'unblock']),
+  reason: z.string().max(MAX_REASON_LETTERS * 4).optional(),
+});
+

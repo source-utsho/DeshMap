@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { defineConfig } from '@playwright/test';
 
 // End-to-end tests run against the development server on port 3220 with the basemap tile server on
@@ -12,6 +13,20 @@ const PRODUCTION = process.env.E2E_PROD === '1';
 // E2E_PORT lets several working copies test side by side (each runs its own server).
 const PORT = Number(process.env.E2E_PORT || 3220);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+
+// The deployed site (deshmap-web.service) listens on 3220 too. These tests sign in as a moderator
+// and approve contributions: they must never run against it (review round 1, 9 Dec 2026). Refuse
+// the port while that service runs; test on another one (E2E_PORT) or stop it.
+function productionServiceRunning(): boolean {
+  try {
+    return execFileSync('systemctl', ['--user', 'is-active', 'deshmap-web'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === 'active';
+  } catch {
+    return false;
+  }
+}
+if (PORT === 3220 && productionServiceRunning()) {
+  throw new Error('deshmap-web.service (the deployed site) is running on port 3220: run the e2e tests with E2E_PORT=<another port>.');
+}
 
 // The gate is always on in these tests, so that it is tested. Without settings, a throwaway key is used.
 export const PREVIEW_KEY = process.env.DESHMAP_PREVIEW_KEY || 'e2e-preview-key';

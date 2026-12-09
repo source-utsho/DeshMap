@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetSavedPages } from '@/lib/offline/saved';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { Fingerprint, KeyRound, LogOut, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -106,6 +107,7 @@ export function AccountPanel({ account, passkeys }: AccountPanelProps) {
   const signOut = () =>
     run('signout', async () => {
       const result = await call('/api/auth/logout');
+      if (result.ok) await forgetSavedPages();
       return result.ok ? null : result.code;
     });
 

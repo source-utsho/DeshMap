@@ -3,7 +3,8 @@
 import type { NextRequest } from 'next/server';
 import { requireAdmin } from '@/lib/auth/guard';
 import { refuse } from '@/lib/contrib/http';
-import { cleanReason, photoModerationBody } from '@/lib/contrib/rules';
+import { cleanReason } from '@/lib/contrib/rules';
+import { photoModerationBody } from '@/lib/contrib/bodies';
 import { ContribError, removePhoto } from '@/lib/contrib/store';
 import { json, readJson } from '@/lib/http';
 

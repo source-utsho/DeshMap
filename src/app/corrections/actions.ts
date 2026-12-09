@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation';
 import { sql } from '@/lib/db';
 import { clientIp, ipKey } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
-import { ensureIdentity } from '@/lib/identity';
+import { identityOrRefusal } from '@/lib/identity';
 import { parseRequest, storeRequest } from './request';
 
 function back(params: Record<string, string | null | undefined>, hash = 'form'): never {
@@ -28,7 +28,8 @@ export async function sendCorrection(form: FormData): Promise<void> {
   const ip = ipKey(clientIp(await headers()));
   const byIp = await rateLimit({ bucket: 'corrections:ip', key: ip, limit: 10, windowSec: 3600 });
   if (!byIp.allowed) back({ ...keep, error: 'rate' });
-  const identity = await ensureIdentity();
+  const identity = await identityOrRefusal();
+  if (identity instanceof Response) back({ ...keep, error: 'rate' });
   if (identity.blocked) back({ ...keep, error: 'blocked' });
   const byIdentity = await rateLimit({ bucket: 'corrections:identity', key: identity.identityId, limit: 20, windowSec: 86_400 });
   if (!byIdentity.allowed) back({ ...keep, error: 'rate' });

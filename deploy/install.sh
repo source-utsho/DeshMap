@@ -35,6 +35,23 @@ ENV
   chmod 600 "$S/deshmap.env"
   umask 022
 fi
+
+# The nightly backup (deploy/backup.sh) encrypts to an age key kept beside the settings file; without
+# it every backup would fail (review round 1, 9 Dec 2026). Kept off the server too: back the key file
+# up somewhere safe by hand, or nothing encrypted with it can be read again.
+if ! grep -q '^DESHMAP_BACKUP_KEY_FILE=' "$S/deshmap.env"; then
+  command -v age-keygen >/dev/null || { echo "install age (age-keygen) first: the backup needs it" >&2; exit 1; }
+  if [ ! -f "$S/backup-key.txt" ]; then
+    umask 077
+    age-keygen -o "$S/backup-key.txt" 2>/dev/null
+    umask 022
+  fi
+  chmod 600 "$S/backup-key.txt"
+  echo "DESHMAP_BACKUP_KEY_FILE=$S/backup-key.txt" >> "$S/deshmap.env"
+  echo "made the backup key $S/backup-key.txt: copy it somewhere safe, off this server"
+fi
+# The public address (passkeys, the same-origin check, share previews); deploy.sh refuses without it.
+grep -q '^DESHMAP_ORIGIN=' "$S/deshmap.env" || echo "set DESHMAP_ORIGIN=https://<the site's address> in $S/deshmap.env before deploying"
 set -a; . "$S/deshmap.env"; set +a
 
 if ! docker ps -a --format '{{.Names}}' | grep -qx deshmap-pg; then

@@ -12,6 +12,9 @@ import { json, readJson } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
+/** The log's actor for a sign-in with a wrong key. */
+const FAILED_ACTOR = 'anonymous';
+
 const Body = z.object({ key: z.string().max(512), label: z.string().max(400).optional() });
 
 export async function POST(request: NextRequest): Promise<Response> {
@@ -22,7 +25,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   const label = clipLine(body.data.label ?? '', 40, 60) || 'moderator';
 
   if (!adminKeyMatches(body.data.key)) {
-    await logAction({ actor: label, action: 'sign_in_failed' });
+    // Anyone can type a name: a failed try is logged under no moderator's name, the name it gave
+    // kept apart (review round 1, 9 Dec 2026: guesses were logged as a real moderator's).
+    await logAction({ actor: FAILED_ACTOR, action: 'sign_in_failed', detail: { label } });
     return refuse(403, 'wrong_key');
   }
   await startAdminSession(label);

@@ -9,8 +9,10 @@
 // replace them (so a person's pending reports stay theirs after signing in).
 
 import 'server-only';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { sql as defaultSql, type Sql } from '../db';
+import { clientIp, ipKey, tooManyRequests } from '../http';
+import { rateLimit } from '../http/rate-limit';
 import { IDENTITY_ID, newIdentityId, sessionKey, signedValue, verifySigned } from './token';
 
 export const IDENTITY_COOKIE = 'dm_id';
@@ -45,6 +47,35 @@ async function load(identityId: string, db: Sql): Promise<Identity | null> {
   return row ? { identityId: row.identity_id, createdAt: row.created_at, blocked: row.blocked_at !== null } : null;
 }
 
+/** New device identities per address an hour (a household or an office shares one address). */
+export const NEW_IDENTITY_RATE = { bucket: 'identity:new:ip', limit: 30, windowSec: 3600 } as const;
+
+/** Too many new identities from one address: the route answers 429 (identityOrRefusal). */
+export class IdentityLimitError extends Error {
+  constructor(readonly retryAfterSec: number) {
+    super('too many new identities from this address');
+  }
+}
+
+/**
+ * Deletes identities that never did anything (no follow, report, photo, request, push
+ * subscription or session) and were last seen more than 30 days ago. For the worker.
+ */
+export async function pruneIdentities(db: Sql = defaultSql): Promise<number> {
+  const r = await db`
+    delete from app.identity i
+     where i.last_seen_at < now() - interval '30 days' and i.blocked_at is null
+       and not exists (select 1 from app.follow f where f.identity_id = i.identity_id)
+       and not exists (select 1 from app.contribution c where c.identity_id = i.identity_id)
+       and not exists (select 1 from app.media m where m.identity_id = i.identity_id)
+       and not exists (select 1 from app.correction_request r where r.identity_id = i.identity_id)
+       and not exists (select 1 from app.push_subscription p where p.identity_id = i.identity_id)
+       and not exists (select 1 from app.push_log l where l.identity_id = i.identity_id)
+       and not exists (select 1 from app.session s where s.identity_id = i.identity_id)
+       and not exists (select 1 from app.moderation_log g where g.identity_id = i.identity_id)`;
+  return r.count;
+}
+
 /** The visitor's identity from the request cookie, or null. Read-only: safe in server components. */
 export async function currentIdentity(db: Sql = defaultSql): Promise<Identity | null> {
   const id = readIdentityCookie((await cookies()).get(IDENTITY_COOKIE)?.value);
@@ -71,6 +102,10 @@ export async function ensureIdentity(db: Sql = defaultSql): Promise<Identity> {
   if (identity) {
     await db`update app.identity set last_seen_at = now() where identity_id = ${identity.identityId} and last_seen_at < now() - interval '1 hour'`;
   } else {
+    // A cookieless script made one row per request (review round 1, 9 Dec 2026): new identities
+    // per address are limited apart from the routes' own limits.
+    const limit = await rateLimit({ ...NEW_IDENTITY_RATE, key: ipKey(clientIp(await headers())) }, db);
+    if (!limit.allowed) throw new IdentityLimitError(limit.retryAfterSec);
     identity = await createIdentity(db);
   }
   jar.set(IDENTITY_COOKIE, identityCookieValue(identity.identityId), {
@@ -81,4 +116,14 @@ export async function ensureIdentity(db: Sql = defaultSql): Promise<Identity> {
     maxAge: MAX_AGE,
   });
   return identity;
+}
+
+/** ensureIdentity() for a route handler: the identity, or the 429 to answer with. */
+export async function identityOrRefusal(db: Sql = defaultSql): Promise<Identity | Response> {
+  try {
+    return await ensureIdentity(db);
+  } catch (error) {
+    if (error instanceof IdentityLimitError) return tooManyRequests(error.retryAfterSec);
+    throw error;
+  }
 }

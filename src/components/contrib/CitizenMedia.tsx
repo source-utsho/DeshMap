@@ -87,7 +87,8 @@ export async function CitizenMedia({ workId, className }: CitizenMediaProps) {
       )}
 
       {ownPending.length > 0 && (
-        <div className="mt-5" data-testid="own-pending">
+        // data-dm-private: the service worker never saves a page with this (public/sw.js).
+        <div className="mt-5" data-testid="own-pending" data-dm-private="">
           <h3 className="text-small font-semibold text-muted">{t('contrib.media.yours')}</h3>
           <div className="mt-2 flex flex-col gap-3">
             {ownPending.map((c) => (

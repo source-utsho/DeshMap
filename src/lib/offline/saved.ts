@@ -27,6 +27,23 @@ export function savePage(href: string = window.location.href): void {
   navigator.serviceWorker.controller?.postMessage({ type: 'dm-save-page', url: withoutHash(href) });
 }
 
+/**
+ * Forgets every page saved for offline reading but the offline page itself: on sign-out, so a phone
+ * passed on does not show its last owner's pages offline (review round 1, 9 Dec 2026). Pages that
+ * show someone's own items are never saved (public/sw.js isPrivatePage); this also drops pages
+ * saved while signed in.
+ */
+export async function forgetSavedPages(): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    if (!(await caches.has(PAGES_CACHE))) return;
+    const cache = await caches.open(PAGES_CACHE);
+    for (const key of await cache.keys()) if (new URL(key.url).pathname !== '/offline') await cache.delete(key);
+  } catch {
+    // Storage refused: nothing was saved there either.
+  }
+}
+
 /** When the saved copy of a page was saved (ISO), or null when there is none. */
 export async function savedCopyAt(href: string): Promise<string | null> {
   if (typeof caches === 'undefined') return null;

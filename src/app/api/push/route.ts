@@ -16,7 +16,7 @@ import { applyFollowOps, clearDeviceFollows } from '@/lib/follow/store';
 import { MAX_FOLLOWS } from '@/lib/follow/types';
 import { clientIp, forbidden, ipKey, json, problem, readJson, requireSameOrigin, tooManyRequests } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
-import { currentIdentity, ensureIdentity } from '@/lib/identity';
+import { currentIdentity, identityOrRefusal } from '@/lib/identity';
 import { vapidConfig } from '@/lib/push/config';
 import { removeSubscription, saveSubscription, subscriptionSchema } from '@/lib/push/subscriptions';
 
@@ -62,7 +62,8 @@ export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, subscribeSchema, 64 * 1024);
   if (!body.ok) return body.response;
 
-  const identity = await ensureIdentity();
+  const identity = await identityOrRefusal();
+  if (identity instanceof Response) return identity;
   if (identity.blocked) return forbidden('This device may not change anything.');
   let lang = body.data.lang;
   if (body.data.replaces && body.data.replaces !== body.data.subscription.endpoint) {

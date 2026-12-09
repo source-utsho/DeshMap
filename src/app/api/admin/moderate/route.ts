@@ -4,7 +4,8 @@ import type { NextRequest } from 'next/server';
 import { requireAdmin } from '@/lib/auth/guard';
 import { refuse } from '@/lib/contrib/http';
 import { placeAtPoint } from '@/lib/contrib/places';
-import { cleanReason, moderationBody } from '@/lib/contrib/rules';
+import { cleanReason } from '@/lib/contrib/rules';
+import { moderationBody } from '@/lib/contrib/bodies';
 import { ContribError, moderate } from '@/lib/contrib/store';
 import { json, readJson } from '@/lib/http';
 

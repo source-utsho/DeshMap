@@ -153,6 +153,9 @@ describe('photos', () => {
 
     await moderate({ contributionId: id, action: 'approve', reason: null, actor: 'test-mod' }, fakeLocate, db);
     expect((await mediaForServing(one.mediaId, db))?.contributionStatus).toBe('approved');
+    // Decided: the photo's own place is not kept (review round 1, 9 Dec 2026).
+    const [gps] = await db<{ lat: number | null; lng: number | null }[]>`select gps_lat as lat, gps_lng as lng from app.media where media_id = ${one.mediaId}`;
+    expect(gps).toEqual({ lat: null, lng: null });
     await removePhoto({ mediaId: one.mediaId, reason: 'shows_people', actor: 'test-mod' }, db);
     const shown = (await listForRecords([RECORD], { identityId: null, accountId: null }, db)).approved.find((c) => c.id === id);
     expect(shown?.photos.map((p) => p.mediaId)).toEqual([two.mediaId]);

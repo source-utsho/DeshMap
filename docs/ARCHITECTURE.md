@@ -335,6 +335,17 @@ and the filter panel are Next navigations in a transition (`router.push` / `repl
 island is never rebuilt by one. The metric alone is changed with `history.replaceState` (no round
 trip: the tiles hold every metric's shading).
 
+**The way back (review round 1).** `src/lib/map/map-return.ts` keeps, for this visit only
+(sessionStorage), the map address last shown and, per address, the sheet's stop and scroll;
+`HomeShell` saves them as the sheet moves and restores them once on arrival by the browser's Back
+(a `popstate` the module hears while other pages show) or by "back to the map"
+(`src/components/shell/BackToMapLink.tsx` in `PageFrame`: the page's own place via `mapPlaceId`,
+else the map as left, else the last place). `src/components/feed/kept-pages.ts` keeps a list's
+loaded pages (up to 4 lists, 200 cards) so the scroll position has its cards to land on. Chips:
+`dm-chips` (districts, exactly at the label point) and `dm-chips-local` (divisions, upazilas and
+smaller: a step up or down, never sideways); a crowded chip gives way (`chipLayout`,
+`data-layers.test.ts`, e2e "every number stands on its own place").
+
 **Counting, and why the map agrees with the feed.** `src/lib/map/server/data.ts` reads the
 `pub.work_place` rows of a feed stage (joined to their work's type, fiscal year and value) once per
 data version into typed arrays, and counts them per place in JavaScript (`src/lib/map/counting.ts`,
@@ -494,6 +505,8 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   - `corrections:ip` (10 / 3600 s), `corrections:identity` (20 / 86400 s)
   - `search:ip` (1,800 / 600 s)
   - `api:ip` (600 / 600 s, the public API `/api/v1`)
+  - `ocds-bulk:ip` (5 a day: downloads of more than half of the bulk OCDS file) and
+    `ocds-bulk-range:ip` (200 a day: smaller ranges, a resumed download), on top of `api:ip`
   - contributions, all in `src/lib/contrib/limits.ts`: `contrib:ip` 30/h, `contrib:identity` 12/h,
     `contrib:identity:day` 40/day, `media:upload:ip` 60/h, `media:upload:identity` 30/h, `media:ip`
     1,200/10 min (reading photos), `auth:ip` 40/10 min, `admin:signin:ip` 8/15 min, `admin:ip`
@@ -501,6 +514,8 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   - follow and push: `follow:ip` (300 / 600 s), `follow:updates:ip` (120 / 600 s), `push:ip` (30 / h),
     `push:test:ip` (20 / h), `push:test:identity` (5 / h)
   - `ai:ip` (120 / 600 s, the AI-text request of a work page view)
+  - `identity:new:ip` (30 / h: new device identities, inside `ensureIdentity`; route handlers use
+    `identityOrRefusal()` to answer 429)
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
   (id vs slug), `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.

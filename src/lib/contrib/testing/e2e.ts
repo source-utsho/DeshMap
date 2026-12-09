@@ -81,7 +81,7 @@ export async function cleanUp({ identities = [], accounts: accountIds = [], mode
     await db`delete from app.identity where identity_id = any(${ids})`;
   }
   if (moderators.length) {
-    await db`delete from app.moderation_log where actor = any(${moderators})`;
+    await db`delete from app.moderation_log where actor = any(${moderators}) or (action = 'sign_in_failed' and detail ->> 'label' = any(${moderators}))`;
     await db`delete from app.admin_session where label = any(${moderators})`;
   }
 }

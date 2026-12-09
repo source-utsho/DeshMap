@@ -9,7 +9,7 @@ S=$HOME/services/deshmap
 set -a; . "$S/deshmap.env"; set +a
 CT=deshmap-pg
 KEY=${DESHMAP_BACKUP_KEY_FILE:?set DESHMAP_BACKUP_KEY_FILE to an age identity file}
-FILES=$S/data/uploads
+FILES=${DESHMAP_DATA_DIR:-$S/data}/uploads
 STAGE=${DESHMAP_BACKUP_DIR:-$HOME/backups/deshmap}
 LOG=${DESHMAP_BACKUP_LOG:-$HOME/backups/logs/deshmap-backup.log}
 STAMP=$(date +%Y-%m-%d)

@@ -214,7 +214,7 @@ export default async function CorrectionsPage({ searchParams }: Props) {
         </section>
 
         {mine.length > 0 && (
-          <section aria-labelledby="mine-h" className="mt-8" data-testid="correction-mine">
+          <section aria-labelledby="mine-h" className="mt-8" data-testid="correction-mine" data-dm-private="">
             <h2 id="mine-h" className="text-title font-semibold text-fg">
               {c.mineHeading}
             </h2>

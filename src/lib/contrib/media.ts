@@ -7,7 +7,7 @@ import { sql as defaultSql, type Sql } from '../db';
 import { newIdentityId } from '../identity/token';
 import { processPhoto } from './image';
 import { deletePhotoFiles, newStoredName, uploadsDir, writePhotoFiles } from './storage';
-import { deleteUnattached, filesToPurge, insertMedia } from './store';
+import { deleteUnattached, filesToPurge, forgetDecidedGps, insertMedia } from './store';
 
 export interface StoredUpload {
   mediaId: string;
@@ -54,5 +54,6 @@ export async function purgeMedia(now: Date = new Date(), db: Sql = defaultSql, d
   const { unattached, decided } = await filesToPurge(now, db);
   for (const m of [...unattached, ...decided]) await deletePhotoFiles(m.storedName, dir);
   await deleteUnattached(unattached.map((m) => m.mediaId), db);
+  await forgetDecidedGps(db);
   return unattached.length + decided.length;
 }

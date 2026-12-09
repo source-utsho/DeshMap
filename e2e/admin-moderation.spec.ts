@@ -143,7 +143,8 @@ for (const lang of LANGS) {
     const mine = page.getByTestId('log-row').filter({ hasText: label });
     await expect(mine.first()).toBeVisible();
     const actions = await mine.evaluateAll((rows) => rows.map((r) => r.getAttribute('data-action')));
-    expect(actions).toEqual(['unblock', 'remove', 'block', 'reject', 'reject', 'approve', 'sign_in', 'sign_in_failed']);
+    // (the wrong key tried first is logged under no moderator's name: review round 1)
+    expect(actions).toEqual(['unblock', 'remove', 'block', 'reject', 'reject', 'approve', 'sign_in']);
     await expect(mine.filter({ hasText: `Names a private person ${token}` })).toHaveCount(1);
     await shot(page, 'log', info.project.name, lang);
 

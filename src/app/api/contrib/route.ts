@@ -6,11 +6,12 @@ import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
 import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
-import { checkReportText, contributionBody, MAX_PENDING_PER_IDENTITY, MIN_PIN_ZOOM, pinInBangladesh, roundCoord } from '@/lib/contrib/rules';
+import { checkReportText, MAX_PENDING_PER_IDENTITY, MIN_PIN_ZOOM, pinInBangladesh, roundCoord } from '@/lib/contrib/rules';
+import { contributionBody } from '@/lib/contrib/bodies';
 import { ContribError, countPending, createContribution, type NewContribution } from '@/lib/contrib/store';
 import { workIdOfRecord } from '@/lib/data';
 import { json, readJson } from '@/lib/http';
-import { ensureIdentity } from '@/lib/identity';
+import { identityOrRefusal } from '@/lib/identity';
 import { parseRecordId } from '@/lib/ids';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +39,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     item = { kind: 'photos', photos: input.photos };
   }
 
-  const identity = await ensureIdentity();
+  const identity = await identityOrRefusal();
+  if (identity instanceof Response) return identity;
   const account = await currentAccount();
   if (identity.blocked || account?.blocked) return refuse(403, 'blocked');
   for (const rule of [LIMITS.contribIdentity, LIMITS.contribIdentityDay]) {

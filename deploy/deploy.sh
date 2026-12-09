@@ -11,6 +11,14 @@ export PATH=$S/node/bin:/usr/local/bin:/usr/bin:/bin
 LOG=$S/deploy.log
 {
   echo "start $(date -Is) ref $(git -C "$REPO" rev-parse --short "$REF")"
+  # Settings a running site cannot do without (review round 1, 9 Dec 2026): the public address
+  # (passkeys, the same-origin check, absolute share-preview images) and the backup's key (the
+  # timer enabled below would fail every night). Checked before anything is changed.
+  ( set -a; . "$S/deshmap.env"; set +a
+    case "${DESHMAP_ORIGIN:-}" in https://?*) ;; *) echo "SETTINGS: DESHMAP_ORIGIN must be the site's https:// address"; exit 1 ;; esac
+    [ -r "${DESHMAP_BACKUP_KEY_FILE:-/nonexistent}" ] && age-keygen -y "$DESHMAP_BACKUP_KEY_FILE" >/dev/null 2>&1 \
+      || { echo "SETTINGS: DESHMAP_BACKUP_KEY_FILE must name a readable age key (deploy/install.sh makes one)"; exit 1; }
+  ) || { echo "DEPLOY REFUSED"; exit 1; }
   mkdir -p "$S/app" "$U"
   # Remove files that no longer exist in the repository, keep installed packages and the build cache.
   find "$S/app" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next -exec rm -rf {} +
@@ -25,7 +33,8 @@ LOG=$S/deploy.log
   systemctl --user restart deshmap-tiles deshmap-web deshmap-worker
   sleep 5
   systemctl --user is-active deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer || { echo "A SERVICE IS NOT ACTIVE"; exit 1; }
-  curl -fsS http://127.0.0.1:3220/api/health || { echo "HEALTH CHECK FAILED"; exit 1; }
+  # The health answer includes a database round trip (src/app/api/health/route.ts).
+  curl -fsS http://127.0.0.1:3220/api/health | grep -q '"db":true' || { echo "HEALTH CHECK FAILED"; exit 1; }
   echo
   echo "DEPLOY OK $(date -Is)"
 } > "$LOG" 2>&1

@@ -19,7 +19,9 @@
 //   • Push: shows the alert the worker sent (worker/jobs/alerts.ts) and opens its page on a tap.
 //
 // Private pages (/me, /admin, /contribute) are never saved: a phone is often shared. Nor is the
-// API opened as a page.
+// API opened as a page, nor any page that shows the viewer something of their own (their reports
+// still waiting, the requests sent from this device): those carry `data-dm-private` (review round
+// 1, 9 Dec 2026: offline, a work page showed the last owner's waiting report after sign-out).
 // Everything stays on the device; this file sends nothing anywhere except to DeshMap itself.
 //
 // To switch it off for everyone, replace this file with one whose `activate` handler calls
@@ -70,6 +72,11 @@ function route(request, origin) {
 /** Only a complete, same-origin, successful answer is worth keeping (never a redirect or a 404). */
 function storable(response) {
   return !!response && response.ok && response.type === 'basic' && response.status !== 206;
+}
+
+/** A page that shows the viewer's own items (src/components/contrib/CitizenMedia.tsx, /corrections). */
+function isPrivatePage(html) {
+  return /\bdata-dm-private\b/.test(html);
 }
 
 /** The page's own title, without the " · দেশম্যাপ" every title ends with. */
@@ -157,7 +164,16 @@ async function save(kind, request, response) {
   const cache = await caches.open(CACHES[kind]);
   // Pages and feed cards change; scripts and tiles under the same address do not, so keep the first copy.
   if (kind !== 'pages' && kind !== 'data' && (await cache.match(request, MATCH))) return;
-  await cache.put(request, kind === 'pages' ? await stamped(response) : response);
+  let body = response;
+  if (kind === 'pages') {
+    body = await stamped(response);
+    // Someone's own items: not kept, and an older copy of the same page goes too.
+    if (isPrivatePage(await body.clone().text())) {
+      await cache.delete(request, MATCH);
+      return;
+    }
+  }
+  await cache.put(request, body);
   unsavedSince[kind] += 1;
   if (unsavedSince[kind] >= 25) {
     unsavedSince[kind] = 0;

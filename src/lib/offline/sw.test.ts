@@ -117,3 +117,14 @@ describe('alerts', () => {
     expect(notificationOf({ title: 'x'.repeat(500) }, ORIGIN).title).toHaveLength(200);
   });
 });
+
+// Review round 1 (9 Dec 2026): a work page showing the viewer's own waiting report was saved and,
+// offline after sign-out, shown to whoever held the phone next.
+describe('pages with the viewer’s own items (public/sw.js)', () => {
+  const isPrivatePage = scope.isPrivatePage as (html: string) => boolean;
+  it('are recognised by their mark and never saved', () => {
+    expect(isPrivatePage('<main><div data-testid="own-pending" data-dm-private="">…</div></main>')).toBe(true);
+    expect(isPrivatePage('<section data-dm-private>')).toBe(true);
+    expect(isPrivatePage('<main><h1>রাস্তার কাজ</h1></main>')).toBe(false);
+  });
+});

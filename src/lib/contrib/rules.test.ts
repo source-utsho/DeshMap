@@ -7,16 +7,15 @@ import {
   cleanText,
   clipLine,
   clipLetters,
-  contributionBody,
   defaultPhotoTag,
   distanceMeters,
   letterCount,
   MAX_REPORT_LETTERS,
   mediaAccess,
-  moderationBody,
   pinInBangladesh,
   roundCoord,
 } from './rules';
+import { contributionBody, moderationBody } from './bodies';
 
 describe('cleanText', () => {
   it('normalises to NFC, so য় is always written the same way, and unifies newlines', () => {
@@ -158,5 +157,15 @@ describe('request bodies', () => {
     expect(moderationBody.safeParse({ contributionId: '12', action: 'reject', reason: '  ' }).success).toBe(false);
     expect(moderationBody.safeParse({ contributionId: '12', action: 'remove', reason: 'shows_people' }).success).toBe(true);
     expect(moderationBody.safeParse({ contributionId: '0', action: 'approve' }).success).toBe(false);
+  });
+});
+
+// Review round 1 (9 Dec 2026): pages that only need these rules shipped zod, whose eval probe the
+// production CSP refused on every visit to /me, /contribute and /admin.
+describe('the rules the pages share', () => {
+  it('do not bring zod with them', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('./rules.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/from 'zod'/);
   });
 });

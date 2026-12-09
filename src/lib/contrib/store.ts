@@ -456,11 +456,28 @@ export async function moderate(
                values (${contributionId}, ${c.record_id}, ${c.lng}, ${c.lat}, ${place?.unionId ?? null}, ${place?.upazilaId ?? null}, ${place?.districtId ?? null})`;
     }
     if (action === 'remove') await tx`delete from app.citizen_place where contribution_id = ${contributionId}`;
+    // The photos' own place served the decision; it is not kept after it (forgetDecidedGps).
+    await tx`update app.media set gps_lat = null, gps_lng = null where contribution_id = ${contributionId} and gps_lat is not null`;
     await logAction(
       { actor, action, contributionId, identityId: c.identity_id, accountId: c.account_id, reason: action === 'approve' ? null : reason, detail: { kind: c.kind, recordId: c.record_id, from: c.status, to } },
       tx,
     );
   });
+}
+
+/**
+ * Clears the place stored in photos whose set is no longer waiting. A phone photo's position often
+ * says where its author lives; moderators need it only to judge "inside the work's place or N km
+ * away", before they decide (review round 1, 9 Dec 2026: it was kept for ever and backed up).
+ * Called on each decision and by the worker's hourly housekeeping (purgeMedia), which also
+ * catches sets withdrawn or rejected by a block.
+ */
+export async function forgetDecidedGps(db: Sql = defaultSql): Promise<number> {
+  const r = await db`
+    update app.media m set gps_lat = null, gps_lng = null
+      from app.contribution c
+     where m.contribution_id = c.contribution_id and c.status <> 'pending' and (m.gps_lat is not null or m.gps_lng is not null)`;
+  return r.count;
 }
 
 /** Takes one photo of a set off the site (the rest of the set stays as it is). */

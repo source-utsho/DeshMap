@@ -4,6 +4,7 @@
 import type { Sql } from 'postgres';
 import { pruneSessions } from '../../src/lib/auth/session';
 import { purgeMedia } from '../../src/lib/contrib/media';
+import { pruneIdentities } from '../../src/lib/identity';
 import { vapidConfig } from '../../src/lib/push/config';
 import { runAlerts } from './alerts';
 import { runHousekeeping } from './housekeeping';
@@ -68,7 +69,8 @@ const housekeeping: Job = {
 
 /**
  * The contributions feature's housekeeping (docs/ARCHITECTURE.md "Contributions"): photo files of
- * uploads never sent and of items decided against, and ended sign-in sessions and challenges.
+ * uploads never sent and of items decided against (and the place stored in decided photos), ended
+ * sign-in sessions and challenges, and device identities that never did anything (30 days unseen).
  */
 const contributions: Job = {
   name: 'contributions',
@@ -79,8 +81,9 @@ const contributions: Job = {
   async run(ctx) {
     const files = await purgeMedia(ctx.now, ctx.sql);
     const sessions = await pruneSessions(ctx.sql);
+    const identities = await pruneIdentities(ctx.sql);
     await ctx.setState('contributions:last', ctx.now.toISOString());
-    return `purged photo files ${files}, ended sessions and challenges ${sessions}`;
+    return `purged photo files ${files}, ended sessions and challenges ${sessions}, unused identities ${identities}`;
   },
 };
 

@@ -12,7 +12,7 @@ import { followOpsSchema } from '@/lib/follow/schemas';
 import { applyFollowOps, listFollows } from '@/lib/follow/store';
 import { clientIp, forbidden, ipKey, json, readJson, requireSameOrigin, tooManyRequests } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
-import { currentIdentity, ensureIdentity } from '@/lib/identity';
+import { currentIdentity, identityOrRefusal } from '@/lib/identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +38,8 @@ export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, followOpsSchema, 64 * 1024);
   if (!body.ok) return body.response;
 
-  const identity = await ensureIdentity();
+  const identity = await identityOrRefusal();
+  if (identity instanceof Response) return identity;
   if (identity.blocked) return forbidden('This device may not change anything.');
   const result = await applyFollowOps(sql, await followOwner(identity), body.data.ops);
   return json({ items: result.items, refused: result.refused } satisfies FollowOpsResponse);

@@ -15,7 +15,8 @@ test.describe('preview gate', () => {
 
     const health = await stranger.get('/api/health');
     expect(health.status()).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
+    // It answers for the database too (deploy/deploy.sh relies on it).
+    expect(await health.json()).toEqual({ ok: true, db: true });
     await stranger.dispose();
   });
 
