@@ -19,6 +19,9 @@ export interface ListPage<T> {
 
 /** How many reads one request may make while filters leave pages short. */
 const MAX_READS = 12;
+/** A page that has found nothing yet keeps reading this long (a rare filter on the whole country), at most READS_CAP reads. */
+const EMPTY_PAGE_MS = 1000;
+const READS_CAP = 60;
 
 /** Ties a cursor to the list it came from: the place and the filters. */
 export function placeListKind(placeId: string, filters: FeedFilters): string {
@@ -39,7 +42,9 @@ export async function placeWorks(placeId: string, filters: FeedFilters, cursor: 
   let s = cursor?.s ?? 0;
   let c = cursor?.c ?? null;
   const items: WorkCardData[] = [];
-  for (let reads = 0; s < sections.length && items.length < limit && reads < MAX_READS; reads++) {
+  const started = Date.now();
+  const more = (reads: number) => reads < MAX_READS || (items.length === 0 && reads < READS_CAP && Date.now() - started < EMPTY_PAGE_MS);
+  for (let reads = 0; s < sections.length && items.length < limit && more(reads); reads++) {
     const page = await getFeedPage(placeId, sections[s], { filters: withStages, cursor: c, limit: limit - items.length });
     if (!page) return null;
     items.push(...page.items);
