@@ -50,14 +50,14 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
         <span className="font-semibold">{title}</span> <span className="text-muted">· {t(`map.legend.by.${tier}`)}</span>
       </span>
       {scale.classes.length > 0 ? (
-        <span className="num flex items-center gap-1.5 text-caption leading-4 text-muted">
-          {ends && <span aria-hidden>{ends.low}</span>}
+        <span className="num flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption leading-4 text-muted">
+          {ends && <span aria-hidden className="whitespace-nowrap">{ends.low}</span>}
           <span className="flex h-2.5 overflow-hidden rounded-full" aria-hidden>
             {scale.classes.map((c) => (
-              <span key={c.ramp} className="h-full w-6 border-r border-surface/80 last:border-r-0" style={{ background: ramp[c.ramp] }} />
+              <span key={c.ramp} className="h-full w-5 border-r border-surface/80 last:border-r-0" style={{ background: ramp[c.ramp] }} />
             ))}
           </span>
-          {ends && <span aria-hidden>{ends.high}</span>}
+          {ends && <span aria-hidden className="whitespace-nowrap">{ends.high}</span>}
           {scale.noData && (
             <span className="ml-1 flex items-center gap-1" aria-hidden>
               <span className="dm-hatch h-2.5 w-4 flex-none rounded-full border border-line" />

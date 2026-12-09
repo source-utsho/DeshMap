@@ -118,11 +118,11 @@ export function FilterPanel({ open, onClose, filters, metric, onMetric, onApply,
       testId="filter-panel"
       footer={
         <>
-          <Button variant="ghost" onClick={() => change({}, 0)} className="px-3" data-testid="filters-clear">
+          <Button variant="ghost" onClick={() => change({}, 0)} className="px-3 whitespace-nowrap" data-testid="filters-clear">
             {t('map.filters.clear')}
           </Button>
           <span className="flex-1" />
-          <Button onClick={onClose} busy={pending} data-testid="filters-done">
+          <Button onClick={onClose} busy={pending} className="whitespace-nowrap" data-testid="filters-done">
             {t('map.filters.done')}
           </Button>
         </>

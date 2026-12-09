@@ -119,13 +119,14 @@ export const map = {
   'legend.noPopulation': 'জনসংখ্যা জানা নেই',
   'legend.empty': 'এখানে গোনার মতো কাজ নেই',
   'legend.open': 'রং কী বোঝায়, বদলান',
-  'legend.range': '{from}–{to}',
 
   'label': 'বাংলাদেশের মানচিত্র',
   'loading': 'মানচিত্র আসছে…',
   'error': 'মানচিত্র দেখানো যাচ্ছে না। নিচের তালিকা থেকে সব তথ্য পড়া যাবে।',
   'attribution.osm': '© OpenStreetMap',
   'attribution.protomaps': 'Protomaps',
+  'attribution.boundaries': 'সীমানার উৎস',
+  'attribution.boundariesTitle': 'এলাকার সীমানা: OCHA (COD-AB, CC BY-IGO) ও geoBoundaries (CC BY 4.0)',
   'zoomIn': 'বড় করুন',
   'zoomOut': 'ছোট করুন',
 

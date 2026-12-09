@@ -173,7 +173,7 @@ function chipLayout(state: DataLayerState, selected: boolean): Record<string, un
     'icon-text-fit': 'both',
     'icon-text-fit-padding': [1, 7, 1, 7],
     // Where the label point is taken, the chip may stand just above or below it.
-    'text-variable-anchor': ['center', 'top', 'bottom'],
+    'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
     'text-radial-offset': 0.9,
     // Room between chips: where they would crowd, the smaller ones give way (the shading still tells).
     'text-padding': 10,
@@ -354,7 +354,8 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       source: SOURCES.works,
       'source-layer': SOURCE_LAYER.roads,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': palette.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 13, 7, 16, 9] },
+      // A road, not a river: a firm casing round a line wider than the basemap's own roads.
+      paint: { 'line-color': palette.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 13, 8, 16, 11] },
     },
     {
       id: LAYERS.roads,
@@ -362,7 +363,7 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       source: SOURCES.works,
       'source-layer': SOURCE_LAYER.roads,
       layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['-', 10, STAGE_ORDER] },
-      paint: { 'line-color': stageColorExpression(state.theme), 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2, 13, 4, 16, 5] },
+      paint: { 'line-color': stageColorExpression(state.theme), 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4, 16, 6] },
     },
     {
       id: LAYERS.pinsSelected,

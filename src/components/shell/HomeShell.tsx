@@ -97,11 +97,14 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   const top = TOP_CHROME + (offline ? OFFLINE_NOTICE : 0);
   const padding = useMemo<MapPadding>(() => ({ top, right: 0, bottom: cover.bottom, left: 0 }), [top, cover.bottom]);
 
+  // The newest of these, for handlers registered once on the map (a language switch must reach them).
   const viewRef = useRef(view);
   const metricRef = useRef(metric);
+  const langRef = useRef(lang);
   useEffect(() => {
     viewRef.current = view;
     metricRef.current = metric;
+    langRef.current = lang;
   });
 
   const navigate = useCallback(
@@ -125,11 +128,11 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
       }
       if (options.stop) setStop(options.stop);
       if (current.kind === 'place' && current.place?.placeId === choice.placeId) return;
-      const name = choice.tier && (choice.nameBn || choice.nameEn) ? placeName({ tier: choice.tier, nameBn: choice.nameBn ?? '', nameEn: choice.nameEn ?? '' }, lang) : null;
+      const name = choice.tier && (choice.nameBn || choice.nameEn) ? placeName({ tier: choice.tier, nameBn: choice.nameBn ?? '', nameEn: choice.nameEn ?? '' }, langRef.current) : null;
       setOpening({ placeId: choice.placeId, name });
       navigate(homeHref({ place: choice.placeId, filters: current.filters, metric: metricRef.current }));
     },
-    [lang, navigate],
+    [navigate],
   );
 
   const pick = useCallback(
@@ -189,7 +192,9 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
     (created: MapController) => {
       controller.current = created;
       created.on('placeClick', (click) => {
-        selectPlace({ placeId: click.placeId, tier: click.tier, nameBn: lang === 'bn' ? click.name : undefined, nameEn: lang === 'en' ? click.name : undefined, bbox: click.bbox });
+        // The tile's name is in the map's language.
+        const bn = langRef.current === 'bn';
+        selectPlace({ placeId: click.placeId, tier: click.tier, nameBn: bn ? click.name : undefined, nameEn: bn ? undefined : click.name, bbox: click.bbox });
       });
       created.on('workClick', (click) => {
         const current = viewRef.current;
@@ -202,7 +207,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
       setTier(zoomTier(created.getMap().getZoom()));
       setReady(true);
     },
-    [lang, navigate, selectPlace],
+    [navigate, selectPlace],
   );
 
   // The map follows the page: selection, filters, data version, metric — and the camera, once per place.

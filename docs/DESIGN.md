@@ -65,6 +65,11 @@ status source speaks for (docs/DATA.md "Stage and overdue"): a quiet slate, not 
 
 Choropleth: a single-hue 5-step ramp from `--surface-2` to `--accent` (quantile breaks, legend always
 visible, "no data" hatched — not white). Check contrast AA for every text/background pair in both themes.
+As built (`src/lib/map/choropleth.ts`): the steps are interpolated in OKLab; the lightest step means
+**none** (zero is a class of its own) and is never given to a place with works, because it is almost
+the paper's colour — the positive values make up to four equal-count classes on the other four steps.
+The fill is laid at 78% (light) / 70% (dark) over the paper and fades to a third from zoom 10 to 14,
+where pins, roads and the basemap's names are what a person reads.
 
 ## The map
 
@@ -79,6 +84,28 @@ visible, "no data" hatched — not white). Check contrast AA for every text/back
 - Precision is drawn, not only written: exact = solid pin; road = line; area = shaded with a dashed
   outline and the words "somewhere in this …".
 - Camera moves are eased and short (≤ 700 ms), never bounce, and respect reduced-motion (jump instead).
+
+As built (map session):
+- Chips: a pill (`--surface`, hairline border) with 13 px semibold words, drawn **under** the basemap's
+  names, so a town keeps its name and chips take the remaining room (larger classes first; a chip may
+  stand just above or below its label point). The **selected place's** chip is accent with
+  `--on-accent` words, on top of everything, at every zoom (also when the map shows its unions): it
+  carries the sheet's own number. Pins draw on top of everything at overlap ("hiding one would hide a
+  work"), ordered open tender > overdue > under way > the rest; from zoom 10 at half size, full 28 px
+  from 13. On the dark map the pin's ring and glyph are `--bg` (the stage colours are light there).
+- Legend: one small card at the bottom left above the sheet (bottom left of the map on wide screens):
+  what is counted and by which tier ("এখনকার কাজ · উপজেলা অনুযায়ী"), the colour bar between its two
+  ends, and the hatched "no data" / "population not known". A tap opens the layers panel. A place the
+  camera frames is kept clear of it.
+- Layers and filters open as a panel (a sheet from the bottom on phones, a card by the layers button on
+  wide screens): metric (segmented), stage and work-type toggles with their icons, two-thumb sliders for
+  the fiscal year and the value. Choices apply after a short pause; a dot on the layers button says
+  filters are on. The metric switches at once (the tiles hold every metric's shading).
+- The place picker is a list in the same panel: division › district › upazila, each with "all of …",
+  and a search button first. After "near me", the chosen place's sheet starts with a card: the position
+  stayed on this device, the union the visitor seems to be in (one tap), and "not the right place?".
+- A tapped place's name is in the sheet's header at once (from the tile) while its feed loads.
+- Keyboard: a "skip the list, go to the map" link follows the layers button (the feed never ends).
 
 ## Components
 
