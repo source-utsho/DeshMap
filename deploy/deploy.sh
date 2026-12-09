@@ -40,6 +40,11 @@ LOG=$S/deploy.log
   set -a; . "$S/deshmap.env"; set +a
   pnpm install --frozen-lockfile && NODE_ENV=production pnpm build \
     || { echo "BUILD FAILED: the site still runs ${PREV:-nothing} ($REL left for a look)"; exit 1; }
+  # A data refresh (etl/refresh.sh, nightly 07:10 and hourly :35) runs its steps one after another
+  # from the release it started in; a switch halfway would run the rest from the new release on
+  # data the old one loaded (review round 4). Wait for it, and hold its lock until the end.
+  exec 9>"$DESHMAP_EXPORT_DIR/.refresh.lock"
+  flock -w 3600 9 || { echo "A DATA REFRESH held its lock for an hour: the site still runs ${PREV:-nothing}"; exit 1; }
   # Migrations add to the schema; the running release keeps working on it until the restart.
   pnpm db:migrate || { echo "MIGRATION FAILED: the site still runs ${PREV:-nothing}"; exit 1; }
   for u in "$REL"/deploy/units/*; do sed "s#@HOME@#$HOME#g" "$u" > "$U/$(basename "$u")"; done
@@ -55,7 +60,8 @@ LOG=$S/deploy.log
     done
     return 1
   }
-  if ! systemctl --user is-active deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer || ! healthy; then
+  if ! systemctl --user is-active deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer \
+     || ! healthy || ! release_pages_ok http://127.0.0.1:3220; then
     if [ -n "$PREV" ]; then
       release_switch "$S" "$PREV"
       systemctl --user restart deshmap-web deshmap-worker

@@ -38,7 +38,8 @@ const DEFAULT_TILESET = 'bd-20261208';
 
 /**
  * The tile URL template the browser uses. DESHMAP_BASEMAP_URL is the public prefix of the tile
- * server (`pmtiles serve`, proxied same-origin under /basemap by next.config.ts); the tileset is
+ * server (`pmtiles serve`, served same-origin under /basemap by src/app/basemap/[...path]/route.ts;
+ * another value must be a full URL); the tileset is
  * the name of the .pmtiles file it serves, so a new extract can be switched to without a deploy.
  * Server only: the page passes the result to the map as a prop.
  */

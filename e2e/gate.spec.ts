@@ -65,4 +65,39 @@ test.describe('preview gate', () => {
     const again = await page.request.get('/');
     expect(again.headers()['content-security-policy']).not.toBe(csp);
   });
+
+  // Review round 4 (10 Dec 2026): an escape that is not UTF-8 (a Bangla link cut short in an SMS)
+  // gave a bare 500 "Internal Server Error" in English, without the site's headers.
+  test('an address with a broken escape gets the site’s own not-found page, or a 400 problem from the API', async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the browser logs the 404 it was given
+    for (const path of ['/place/%E0%A4', '/w/%C0%AF', '/firm/%ED%A0%80']) {
+      const response = await page.goto(path);
+      expect(response!.status(), path).toBe(404);
+      expect(response!.headers()['x-content-type-options'], path).toBe('nosniff');
+      await expect(page.locator('html'), path).toHaveAttribute('lang', /^bn/);
+      await expect(page.getByTestId('not-found-search'), path).toBeVisible();
+    }
+    for (const path of ['/api/v1/offices/%ED%A0%80', '/api/tiles/%C0%AF/6/46/27', '/api/card/work/%C0%AF']) {
+      const response = await page.request.get(path);
+      expect(response.status(), path).toBe(400);
+      expect(response.headers()['content-type'], path).toContain('application/problem+json');
+      expect((await response.json()).type, path).toBe('bad_request');
+    }
+  });
+
+  // Review round 4: tiles of the basemap had none of the site's headers and no freshness time.
+  test('basemap tiles carry the site’s headers and are kept a year, privately while the site is', async ({ page }) => {
+    const response = await page.request.get('/basemap/bd-20261208/7/95/56.mvt');
+    expect(response.status()).toBe(200);
+    const headers = response.headers();
+    expect(headers['cache-control']).toBe('private, max-age=31536000, immutable');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['x-robots-tag']).toContain('noindex');
+    expect(headers['content-type']).toBe('application/x-protobuf');
+    expect((await response.body()).byteLength).toBeGreaterThan(1000);
+    const etag = headers.etag;
+    expect(etag).toBeTruthy();
+    expect((await page.request.get('/basemap/bd-20261208/7/95/56.mvt', { headers: { 'if-none-match': etag } })).status()).toBe(304);
+    expect((await page.request.get('/basemap/../../etc/passwd')).status()).toBe(404);
+  });
 });

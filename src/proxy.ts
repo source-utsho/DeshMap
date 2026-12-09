@@ -1,12 +1,22 @@
 // The request gate. Runs before every request (Next.js "Proxy", the former middleware):
 //   1. the preview key — while DESHMAP_PREVIEW_KEY is set, 404 for everyone without the key cookie;
 //   2. ?lang= — remembers the language and renders this very response in it;
-//   3. the Content-Security-Policy with its per-request nonce, for pages.
+//   3. the Content-Security-Policy with its per-request nonce, for pages;
+//   4. an address whose escapes are not UTF-8: the not-found page (404), or a 400 problem for the API.
 
 import { NextResponse, type NextRequest } from 'next/server';
 import { LANG_COOKIE, LANG_HEADER, parseLang } from '@/lib/i18n/lang';
 import { buildCsp } from '@/lib/security/csp';
-import { decideGate, PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE, privateStaticCacheControl, tidyPath } from '@/lib/security/gate';
+import { problem } from '@/lib/http';
+import {
+  BAD_ADDRESS_PATH,
+  decideGate,
+  PREVIEW_COOKIE,
+  PREVIEW_COOKIE_MAX_AGE,
+  privateStaticCacheControl,
+  tidyPath,
+  undecodablePath,
+} from '@/lib/security/gate';
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -57,6 +67,18 @@ export function proxy(request: NextRequest): NextResponse {
     return redirect;
   }
 
+  // A broken escape ("/place/%E0%A4", a Bangla link cut short): Next would fail decoding it
+  // after the gate and answer a bare 500 (review round 4).
+  const undecodable = undecodablePath(pathname);
+  if (undecodable && !isDocumentRequest(pathname)) {
+    const bad = pathname.startsWith('/api/')
+      ? problem(400, 'bad_request', 'Bad request', 'The address holds an escape that is not UTF-8.')
+      : new Response('Bad request', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    const response = new NextResponse(bad.body, { status: bad.status, headers: bad.headers });
+    if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+    return response;
+  }
+
   let response: NextResponse;
   if (isDocumentRequest(pathname)) {
     const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
@@ -69,7 +91,9 @@ export function proxy(request: NextRequest): NextResponse {
     const lang = parseLang(request.nextUrl.searchParams.get('lang'));
     if (lang) headers.set(LANG_HEADER, lang);
 
-    response = NextResponse.next({ request: { headers } });
+    response = undecodable
+      ? NextResponse.rewrite(new URL(BAD_ADDRESS_PATH, request.url), { request: { headers } })
+      : NextResponse.next({ request: { headers } });
     response.headers.set('content-security-policy', csp);
     if (lang) {
       response.cookies.set(LANG_COOKIE, lang, { sameSite: 'lax', secure: isHttps(request), path: '/', maxAge: YEAR });

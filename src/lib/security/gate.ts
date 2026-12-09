@@ -79,3 +79,22 @@ export function tidyPath(pathname: string): string | null {
 export function privateStaticCacheControl(previewKey: string | undefined, pathname: string): string | null {
   return previewKey && pathname.startsWith('/_next/static/') ? 'private, max-age=31536000, immutable' : null;
 }
+
+/**
+ * True when a path segment holds a percent-escape that is not UTF-8 ("/place/%E0%A4", a Bangla
+ * link cut short in an SMS; "/w/%C0%AF"). Next fails to decode such a path after the gate and
+ * answers a bare 500 "Internal Server Error" without the site's headers (review round 4); the
+ * gate answers it instead: the site's not-found page, or a problem+json 400 for the API.
+ */
+export function undecodablePath(pathname: string): boolean {
+  if (!pathname.includes('%')) return false;
+  try {
+    for (const segment of pathname.split('/')) decodeURIComponent(segment);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Where the gate sends a page address it cannot decode: no route matches it, so Next renders not-found.tsx with 404. */
+export const BAD_ADDRESS_PATH = '/_dm-bad-address';

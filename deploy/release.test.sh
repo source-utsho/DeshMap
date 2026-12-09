@@ -30,3 +30,17 @@ release_prune "$S" "$old" 3
 [ -d "$S/releases/20261209-160000-eeee" ] || fail "pruned the newest"
 [ "$(ls "$S/releases" | wc -l)" -eq 5 ] || fail "expected 5 releases left, got $(ls "$S/releases" | wc -l)"
 echo "release.sh: all passed"
+
+# The page check sends the preview cookie and wants 200 from the map and from /api/v1.
+curl() { # stub: 200 only with the right cookie, 500 for /api/v1 when BROKEN_API is set
+  local cookie="" url=""
+  while [ $# -gt 0 ]; do case "$1" in -b) cookie=$2; shift 2 ;; -o|-w|--max-time) shift 2 ;; -s) shift ;; *) url=$1; shift ;; esac; done
+  if [ "$cookie" != "dm_preview=$(printf 'deshmap-preview-v1:k1' | sha256sum | cut -d' ' -f1)" ]; then printf 404; return 0; fi
+  case "$url" in *"/api/v1/"*) [ -n "${BROKEN_API:-}" ] && { printf 500; return 0; } ;; esac
+  printf 200
+}
+DESHMAP_PREVIEW_KEY=k1 release_pages_ok http://x >/dev/null || fail "pages_ok with the key"
+DESHMAP_PREVIEW_KEY=k1 BROKEN_API=1 release_pages_ok http://x >/dev/null && fail "pages_ok passed a broken API"
+DESHMAP_PREVIEW_KEY=wrong release_pages_ok http://x >/dev/null && fail "pages_ok passed without the right cookie"
+unset -f curl
+echo "release.sh page check: all passed"

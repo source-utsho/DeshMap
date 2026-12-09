@@ -80,3 +80,16 @@ describe('privateStaticCacheControl', () => {
     expect(privateStaticCacheControl('k', '/w/C-1')).toBeNull();
   });
 });
+
+// Review round 4 (10 Dec 2026): a broken escape gave a bare 500 without the site's headers.
+describe('undecodablePath', () => {
+  it('finds escapes that are not UTF-8, in any segment', async () => {
+    const { undecodablePath } = await import('./gate');
+    expect(undecodablePath('/place/%E0%A4')).toBe(true);
+    expect(undecodablePath('/w/%C0%AF')).toBe(true);
+    expect(undecodablePath('/api/tiles/places/6/%ED%A0%80/27')).toBe(true);
+    expect(undecodablePath('/place/%E0%A6%95')).toBe(false); // ক
+    expect(undecodablePath('/w/C-520801')).toBe(false);
+    expect(undecodablePath('/search')).toBe(false);
+  });
+});

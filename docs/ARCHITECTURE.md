@@ -364,6 +364,12 @@ against SQL over the feed's scope, for every kind of place and several filters).
 in `src/lib/data`; they are server-only, parameterised, and read only `place`, `work_place`,
 `work`, `build_info` and `pg_stat_user_tables`.
 
+**Place page open tenders** (review round 4): the place page takes its "N tenders open now" and the
+stage chart's open-tender bar from `placeNow` (the map's counts, closing today or later), not from
+`place_summary.n_tender_open`, which is fixed at build time (`src/lib/data/live-open.ts`). A card's
+chip, the work page, the API and the share card turn an open tender whose closing day has passed
+into "tender closed" (`tenderStageNow`, glossary) until the hourly refresh catches up.
+
 **Tiles** (`/api/tiles/[layer]/[z]/[x]/[y]`, `src/lib/map/server/tiles.ts`, names in
 `src/lib/map/tile-schema.ts`): `places` = layer `places` (outlines of the zoom's tier: `geom_z6` to
 zoom 7, `geom_z9` 8–10 and the full outline from 11, simplified to half a pixel; properties id,
@@ -385,6 +391,13 @@ and `PlaceTarget.instant`; `MapFilters` is now the feed's filters plus `metric`
 (`src/lib/map/metric.ts`). Components: `MapLegend`, `FilterPanel` (+ `RangeSlider`), `PlacePicker`,
 `MapDialog`, `useNearMe`; sheet parts `HomeSheet.tsx` (server) and `HomeSheetActions.tsx` (client,
 through `home-context.tsx`).
+
+**Basemap** (review round 4): `/basemap/<tileset>/<z>/<x>/<y>.mvt` is a route handler
+(`src/app/basemap/[...path]/route.ts`, rules in `src/lib/map/basemap-proxy.ts`) that fetches the tile
+from `DESHMAP_TILES_UPSTREAM` (the deshmap-tiles service) and answers with the site's headers:
+`private`/`public, max-age=31536000, immutable` (a tileset's name carries its extract date), an ETag
+(304), nosniff and, during the preview, x-robots-tag. The rewrite in next.config.ts it replaces
+passed tiles through with none of them. Only a tileset name and three numbers reach the tile server.
 
 **Near me** (`src/lib/map/nearme.ts`, `geo-codec.ts`): `scripts/build-nearme.ts` writes
 `public/geo/<hash>/districts.json` (64 districts, coarse), `d/<districtId>.json` (its upazilas and

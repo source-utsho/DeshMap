@@ -40,3 +40,21 @@ release_prune() {
     rm -rf "${s:?}/releases/$r"
   done
 }
+
+# The preview gate's cookie for this script's own requests (src/lib/security/gate.ts previewToken),
+# empty when the site is public. Never printed.
+release_preview_cookie() {
+  [ -n "${DESHMAP_PREVIEW_KEY:-}" ] || return 0
+  printf 'dm_preview=%s' "$(printf 'deshmap-preview-v1:%s' "$DESHMAP_PREVIEW_KEY" | sha256sum | cut -d' ' -f1)"
+}
+
+# The new release renders: the map page and one open-data answer must be 200 (review round 4: the
+# health check alone, a database round trip exempt from the gate, kept a release whose pages threw).
+release_pages_ok() {
+  local origin=$1 cookie code p
+  cookie=$(release_preview_cookie)
+  for p in / /api/v1/places/BD; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 ${cookie:+-b "$cookie"} "$origin$p") || code=000
+    [ "$code" = 200 ] || { echo "release check: $p answered $code"; return 1; }
+  done
+}

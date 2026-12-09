@@ -1,10 +1,9 @@
 import type { NextConfig } from "next";
 
-// Where the basemap tile server listens (scripts/dev-tiles.sh in development, the deshmap-tiles
-// service in production). The browser never talks to it directly: /basemap on the site's own origin
-// is passed on to it, so the page makes no cross-origin request and the request gate covers tiles too.
-const TILES_UPSTREAM = (process.env.DESHMAP_TILES_UPSTREAM || "http://127.0.0.1:3221").replace(/\/+$/, "");
-const BASEMAP_URL = (process.env.DESHMAP_BASEMAP_URL || "/basemap").replace(/\/+$/, "");
+// The basemap tile server (scripts/dev-tiles.sh in development, the deshmap-tiles service in
+// production) is reached through src/app/basemap/[...path]/route.ts, on the site's own origin, so
+// the page makes no cross-origin request, the request gate covers tiles too and they carry the
+// site's headers (a rewrite here passed them through without any; review round 4).
 
 // Headers that are the same for every response. The Content-Security-Policy is not here: it needs a
 // per-request nonce and is set by the request gate (src/proxy.ts, src/lib/security/csp.ts).
@@ -68,17 +67,7 @@ const nextConfig: NextConfig = {
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache" }],
       },
-      {
-        // An extract never changes once it is named (the date is in the tileset name).
-        source: `${BASEMAP_URL}/:path*`,
-        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
-      },
     ];
-  },
-  async rewrites() {
-    // Only a same-origin path is proxied; a full URL in DESHMAP_BASEMAP_URL means tiles are served elsewhere.
-    if (!BASEMAP_URL.startsWith("/")) return [];
-    return [{ source: `${BASEMAP_URL}/:path*`, destination: `${TILES_UPSTREAM}/:path*` }];
   },
 };
 

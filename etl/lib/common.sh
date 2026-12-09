@@ -3,7 +3,9 @@
 
 set -euo pipefail
 
-ETL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# -P: the release folder itself, not the ~/services/deshmap/app link, so a deploy that switches the
+# link during a refresh does not change the scripts the rest of the refresh runs (review round 4).
+ETL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 DESHMAP_ENV="${DESHMAP_ENV:-$HOME/services/deshmap/deshmap.env}"
 set -a
 # shellcheck disable=SC1090
