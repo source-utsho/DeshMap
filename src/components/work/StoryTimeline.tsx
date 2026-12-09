@@ -69,6 +69,12 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
       break;
     }
     case 'tender': {
+      if (step.state === 'not_yet' && step.stale) {
+        // Planned two fiscal years ago or more and never tendered: not "not yet" (review round 1).
+        if (step.plannedPublish) out.push(<Line tone="muted">{t('work.story.plan.tender', { date: d(step.plannedPublish) })}</Line>);
+        out.push(<Line>{t('work.story.tender.stale')}</Line>);
+        break;
+      }
       if (step.state === 'not_yet') {
         out.push(<Line tone="muted">{step.plannedPublish ? t('work.story.plan.tender', { date: d(step.plannedPublish) }) : t('work.story.tender.notYet')}</Line>);
         break;
@@ -192,14 +198,18 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
         case 'under_way':
           if (step.outcome === 'ongoing') out.push(<Line>{t('work.story.status.ongoing')}</Line>);
           out.push(
-            step.plannedCompletion ? (
+            (step.date ?? step.plannedCompletion) ? (
               <Line>
-                {t('work.story.status.due', { date: '' }).trim()} <DateText date={step.plannedCompletion} lang={lang} />
+                {t('work.story.status.due', { date: '' }).trim()} <DateText date={(step.date ?? step.plannedCompletion)!} lang={lang} />
               </Line>
             ) : (
               <Line tone="muted">{t('work.story.status.dueUnknown')}</Line>
             ),
           );
+          // A later end from the status source is an extension: the contract's own date is said too.
+          if (step.date && step.plannedCompletion && step.date !== step.plannedCompletion) {
+            out.push(<Line tone="muted">{t('work.story.status.extended', { planned: d(step.plannedCompletion) })}</Line>);
+          }
           break;
         case 'cancelled':
           out.push(<Line>{step.date ? t('work.story.status.cancelledOn', { date: d(step.date) }) : t('work.story.status.cancelled')}</Line>);

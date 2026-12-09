@@ -3,7 +3,7 @@
 
 import type { WorkCardData } from '../data/types';
 import { daysUntil, formatDate, takaParts } from '../format';
-import { placeName, precisionBadge, stageDateLabel, stageLabel, valueKindLabel, type Lang } from '../i18n';
+import { isCouncilWorkId, placeName, precisionBadge, stageChipLabel, stageDateLabel, valueKindLabel, type Lang } from '../i18n';
 
 /** What of a SpeechSynthesisVoice the choice needs. */
 export interface VoiceLike {
@@ -85,14 +85,14 @@ export function spokenTaka(taka: string | number | null | undefined, lang: Lang)
 export function workSpeechText(work: WorkCardData, lang: Lang, headline: string, now: Date = new Date()): string {
   const stop = lang === 'bn' ? '।' : '.';
   const parts: string[] = [`${headline}${stop}`];
-  parts.push(`${lang === 'bn' ? 'অবস্থা' : 'Stage'}: ${stageLabel(work.stage, lang)}${stop}`);
+  parts.push(`${lang === 'bn' ? 'অবস্থা' : 'Stage'}: ${stageChipLabel(work.stage, lang, work.planStale)}${stop}`);
   if (work.place) parts.push(`${placeName(work.place, lang)}, ${precisionBadge(work.precision, lang)}${stop}`);
   else parts.push(`${precisionBadge(work.precision, lang)}${stop}`);
   const money = spokenTaka(work.valueTaka, lang);
   if (money) parts.push(`${work.valueKind ? `${valueKindLabel(work.valueKind, lang)}: ` : ''}${money}${stop}`);
   if (work.keyDate) {
     const past = (daysUntil(work.keyDate, now) ?? 0) < 0;
-    parts.push(`${stageDateLabel(work.stage, lang, past)}: ${formatDate(work.keyDate, lang)}${stop}`);
+    parts.push(`${stageDateLabel(work.stage, lang, past, { council: isCouncilWorkId(work.recordId) })}: ${formatDate(work.keyDate, lang)}${stop}`);
   }
   return parts.join(' ');
 }

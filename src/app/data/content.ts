@@ -237,7 +237,7 @@ const bn: DataContent = {
       3: 'ইউনিয়ন বা ওয়ার্ড জানা।',
       4: 'উপজেলা, সিটি কর্পোরেশন বা পৌরসভা জানা।',
       5: 'শুধু জেলা জানা।',
-      6: 'জায়গা লেখা নেই। কাজটি দেখানো হয় কেনার অফিসের জেলার তালিকায়, “স্থান জানা নেই” লিখে।',
+      6: 'রেকর্ড থেকে দেশম্যাপ জায়গা বুঝতে পারেনি (প্রায়ই রেকর্ডে শুধু অফিস বা শহরের নাম থাকে)। কাজটি দেখানো হয় কেনার অফিসের জেলার তালিকায়, “স্থান জানা নেই” লিখে।',
     },
     notDrawnTitle: 'যা পিন বা রেখা হিসেবে আঁকা হয় না',
     notDrawn: [
@@ -437,7 +437,7 @@ const en: DataContent = {
       3: 'The union or ward is known.',
       4: 'The upazila, city corporation or pourashava is known.',
       5: 'Only the district is known.',
-      6: 'No place stated. The work is listed under the buying office’s district, marked “Place not stated”.',
+      6: 'DeshMap could not tell the place from the record (often the record names only an office or a city). The work is listed under the buying office’s district, marked “Place not known”.',
     },
     notDrawnTitle: 'What is never drawn as a pin or a line',
     notDrawn: [
@@ -474,7 +474,7 @@ const en: DataContent = {
       },
       {
         title: 'How fresh it is',
-        body: 'New tenders arrive every hour; places, totals and everything else every night. So a new tender may show “Place not stated” until the next day. Every work page says when its source pages were last read.',
+        body: 'New tenders arrive every hour; places, totals and everything else every night. So a new tender may show “Place not known” until the next day. Every work page says when its source pages were last read.',
       },
       {
         title: 'Outlines and names of places',

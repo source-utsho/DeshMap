@@ -23,6 +23,10 @@ describe('keyDate', () => {
     expect(keyDate('under_way', { ...d, plannedCompletion: null })).toBeNull();
     expect(keyDate('cancelled', { ...d, stageAt: null })).toBeNull();
   });
+  it('gives an overdue work the date it was due, a later status end included (one date on a page)', () => {
+    expect(keyDate('overdue', { ...d, overdueDue: '2026-06-28' })).toBe('2026-06-28');
+    expect(keyDate('under_way', { ...d, overdueDue: '2026-06-28' })).toBe(d.plannedCompletion);
+  });
 });
 
 describe('cursor', () => {

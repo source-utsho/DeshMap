@@ -27,7 +27,7 @@ export const office: Translation<typeof source> = {
   'where.heading': 'Where its works are',
   'where.note': 'By the district where each work is. An office in one district can buy work in another.',
   'where.mapLabel': 'Districts where this office has works',
-  'where.unplaced': { one: 'For {n} work no place is stated.', other: 'For {n} works no place is stated.' },
+  'where.unplaced': { one: 'For {n} work DeshMap could not tell the place from the record.', other: 'For {n} works DeshMap could not tell the place from the records.' },
   'where.more': { one: '{n} more district', other: '{n} more districts' },
 
   'dominant.heading': 'Facts worth noticing',

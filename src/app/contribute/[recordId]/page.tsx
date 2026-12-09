@@ -72,7 +72,7 @@ export default async function ContributePage({ params, searchParams }: Props) {
         <div className="mt-2 flex flex-wrap items-center gap-2 text-small text-muted">
           {work.card.place && <span>{placeName(work.card.place, lang)}</span>}
           <PrecisionBadge precision={work.bestPrecision} lang={lang} />
-          <StageChip stage={work.card.stage} lang={lang} />
+          <StageChip stage={work.card.stage} lang={lang} planStale={work.card.planStale} />
         </div>
       </section>
 

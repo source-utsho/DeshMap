@@ -185,7 +185,19 @@ function yearsJson(rows: { fiscalYear: string; nWorks: number; taka: string | nu
   return rows.map((y) => ({ fiscalYear: y.fiscalYear, works: y.nWorks, taka: amount(y.taka) }));
 }
 
-export function firmJson(f: FirmDetail, stats: FirmStats | null, origin: string) {
+/**
+ * A firm's contracts by the stage of their work, counted as the firm page counts them: "ongoing" is
+ * under way with a current status or before its planned finish, never a contract past its planned
+ * finish that no source speaks for (review round 1, 9 Dec 2026: 90 of 90 contracts of 2012-16 were
+ * "ongoing" here while the page said "completion not published").
+ */
+function firmStages(f: FirmDetail, stages: { stage: string; n: number }[] | null) {
+  if (!stages) return { completed: f.nCompleted, ongoing: f.nOngoing, overdue: f.nOverdue, completionUnpublished: null };
+  const n = (key: string) => stages.filter((s) => s.stage === key).reduce((sum, s) => sum + s.n, 0);
+  return { completed: n('completed'), ongoing: n('under_way'), overdue: n('overdue'), completionUnpublished: n('completion_unpublished') };
+}
+
+export function firmJson(f: FirmDetail, stats: FirmStats | null, origin: string, stages: { stage: string; n: number }[] | null = null) {
   return {
     id: f.firmId,
     name: f.name,
@@ -195,9 +207,7 @@ export function firmJson(f: FirmDetail, stats: FirmStats | null, origin: string)
     contractTaka: amount(f.totalTaka),
     firstSigned: f.firstSigned,
     lastSigned: f.lastSigned,
-    completed: f.nCompleted,
-    ongoing: f.nOngoing,
-    overdue: f.nOverdue,
+    ...firmStages(f, stages),
     onTime: f.nOnTime,
     late: f.nLate,
     offices: f.nOffices,

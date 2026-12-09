@@ -14,7 +14,7 @@ export const feed: Translation<typeof source> = {
   'section.completion_unpublished': 'Completion not published',
   'section.completed': 'Completed',
   'section.cancelled': 'Cancelled',
-  'section.unplaced': 'Place not stated',
+  'section.unplaced': 'Place not known',
   'section.coarser': 'Also somewhere in {place}',
   'section.works': 'All works',
 
@@ -24,7 +24,7 @@ export const feed: Translation<typeof source> = {
     'The finish date has passed, but no official page says yet whether the work is finished.',
   'note.coarser': 'These are only known to be somewhere in {place}. They may be here, or elsewhere.',
   'note.unplaced':
-    'Offices in this district are buying these, but where the work is was not stated. It may be outside the district.',
+    'Offices in this district are buying these, but DeshMap could not tell from the records where the work is. It may be outside the district.',
 
   'more': 'Show more',
   'loading': 'Loading more works…',

@@ -10,7 +10,7 @@
 
 import type { WorkFull, WorkRecord } from '@/lib/data/works';
 import type { StageKey } from '@/lib/i18n/glossary';
-import { daysBetween, estimateDifference, toNumber } from '@/lib/indicators';
+import { comparableToEstimate, daysBetween, estimateDifference, toNumber } from '@/lib/indicators';
 
 export type StepKey = 'plan' | 'tender' | 'award' | 'contract' | 'status';
 export type StepState = 'done' | 'missing' | 'not_yet' | 'skipped';
@@ -57,6 +57,8 @@ export interface TenderStep extends StepBase {
   cancelled: boolean;
   /** False when no tender notice was collected and the facts come from the award page. */
   noticeCaptured: boolean;
+  /** A plan more than two fiscal years old with no tender seen (`work.plan_stale`): not "not yet". */
+  stale: boolean;
   bidsReceived: number | null;
   bidsResponsive: number | null;
   documentsSold: number | null;
@@ -104,7 +106,7 @@ export type StatusOutcome =
 export interface StatusStep extends StepBase {
   key: 'status';
   outcome: StatusOutcome;
-  /** completed: when; cancelled: when (if known); overdue: the due date. */
+  /** completed: when; cancelled: when (if known); overdue, under way: the due date (the later of the planned completion and a current status's end). */
   date: string | null;
   plannedCompletion: string | null;
   /** completed: days after (+) or before (−) the planned completion. */
@@ -120,7 +122,24 @@ export type StoryStep = PlanStep | TenderStep | AwardStep | ContractStep | Statu
 export type StoryInput = Pick<
   WorkFull,
   'stage' | 'baseStage' | 'stageAt' | 'overdue' | 'statusPublished' | 'estimateTaka' | 'contractTaka' | 'plannedCompletion' | 'records' | 'firm' | 'indicators'
->;
+> &
+  Partial<Pick<WorkFull, 'planStale'>>;
+
+/**
+ * Whether this work's contract value may be set against its plan estimate ("X% more than the
+ * estimate"): the rule of `far_from_estimate` (src/lib/indicators comparableToEstimate).
+ */
+export function estimateComparable(work: Pick<StoryInput, 'estimateTaka' | 'contractTaka' | 'records'>): boolean {
+  const contracts = work.records.filter((r) => r.kind === 'contract');
+  return comparableToEstimate({
+    estimateTaka: toNumber(work.estimateTaka),
+    contractTaka: toNumber(work.contractTaka),
+    contractTenders: contracts.map((c) => c.tenderId),
+    texts: work.records
+      .filter((r) => r.kind === 'plan' || r.kind === 'tender' || r.kind === 'contract')
+      .map((r) => [r.titleEn, r.description, str(r.detail.package_name)].filter(Boolean).join(' ')),
+  });
+}
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 const day = (v: string | null | undefined): string | null => (v ? v.slice(0, 10) : null);
@@ -240,6 +259,7 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
       cancelledBefore: tenders.filter((r) => r !== notice && isCancelledNotice(r) && recordTime(r) <= recordTime(notice)).length,
       cancelled,
       noticeCaptured: true,
+      stale: false,
       ...bids,
     };
   } else if (hasContract) {
@@ -261,6 +281,7 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
       cancelledBefore: tenders.filter(isCancelledNotice).length,
       cancelled: false,
       noticeCaptured: false,
+      stale: false,
       ...bids,
     };
   } else {
@@ -278,6 +299,7 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
       cancelledBefore: 0,
       cancelled: false,
       noticeCaptured: false,
+      stale: stage === 'planned' && !!work.planStale,
       ...bids,
     };
   }
@@ -295,7 +317,10 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
         contractor: work.firm ? null : (str(fromAward.contractor) ?? str(fromAward.supplier)),
         contractTaka,
         estimateTaka: estimate,
-        difference: estimateDifference(estimate, contractTaka),
+        // Not across two tenders' contracts, not for a rate or hire contract (estimateComparable).
+        difference: estimateComparable({ estimateTaka: work.estimateTaka, contractTaka: contractTaka === null ? null : String(contractTaka), records: work.records })
+          ? estimateDifference(estimate, contractTaka)
+          : null,
         notifiedAt: day(str(fromAward.notification_of_award_on)),
         contracts: contracts.length,
       }
@@ -382,7 +407,9 @@ function statusStep(
         stage: 'completed',
         outcome: 'completed',
         date,
-        lateDays: date && planned ? daysBetween(planned, date) : null,
+        // A council's website prints one end date, which the build keeps as both the planned and
+        // the actual end: comparing them would invent "on the planned day" (review round 1).
+        lateDays: date && planned && !(local && !contract) ? daysBetween(planned, date) : null,
         daysPast: null,
         source,
       };
@@ -412,17 +439,22 @@ function statusStep(
         daysPast: planned ? daysBetween(planned, today) : null,
         source: null,
       };
-    case 'under_way':
+    case 'under_way': {
+      // With a current status, the end that status prints counts when it is later (an extension):
+      // the same due date as the overdue rule (etl.work_overdue; review round 1, 9 Dec 2026).
+      const statusEnd = work.statusPublished ? latest(contracts.filter((c) => c.status === 'Ongoing').map((c) => day(str(obj(c.detail.ecms)?.end)))) : null;
+      const due = latest([planned, statusEnd]);
       return {
         ...base,
         state: 'not_yet',
         stage: 'under_way',
         outcome: work.statusPublished ? 'ongoing' : 'under_way',
-        date: null,
+        date: due,
         lateDays: null,
-        daysPast: planned ? daysBetween(planned, today) : null,
+        daysPast: due ? daysBetween(due, today) : null,
         source: work.statusPublished ? source : null,
       };
+    }
     case 'cancelled':
       return {
         ...base,

@@ -26,9 +26,10 @@ export const work = {
   'map.caption.area': 'ঠিক কোন জায়গায় কাজ, তা প্রকাশিত হয়নি। কাজটি {place} কোথাও।',
   'map.caption.areaMany': 'ঠিক কোন জায়গায় কাজ, তা প্রকাশিত হয়নি। কাজটি এই {n}টি জায়গার কোথাও: {places}।',
   'map.placeLink': '{place} সব কাজ',
-  'map.unplaced.title': 'কাজের জায়গা জানা নেই',
-  'map.unplaced.office': 'সরকারি রেকর্ডে কাজটি কোথায় হবে তা লেখা নেই। শুধু জানা যায়, যে অফিস কিনছে সেটি {place}।',
-  'map.unplaced.none': 'সরকারি রেকর্ডে কাজটি কোথায় হবে তা লেখা নেই।',
+  'map.unplaced.title': 'স্থান জানা নেই',
+  'map.unplaced.office': 'রেকর্ড থেকে দেশম্যাপ বুঝতে পারেনি কাজটি ঠিক কোথায়। শুধু জানা যায়, যে অফিস কিনছে সেটি {place}।',
+  'map.unplaced.none': 'রেকর্ড থেকে দেশম্যাপ বুঝতে পারেনি কাজটি ঠিক কোথায়।',
+  'map.unplaced.written': 'রেকর্ডে জায়গা যেভাবে লেখা: “{text}”',
 
   /* the story */
   'story.heading': 'পরিকল্পনা থেকে শেষ পর্যন্ত',
@@ -71,6 +72,7 @@ export const work = {
   'story.tender.cancelled': 'টেন্ডারটি বাতিল হয়েছে',
   'story.tender.noNotice': 'টেন্ডারের বিজ্ঞপ্তি সংগ্রহে নেই; এই তথ্য চুক্তির পাতা থেকে।',
   'story.tender.notYet': 'টেন্ডার এখনো প্রকাশিত হয়নি',
+  'story.tender.stale': 'পরিকল্পনার পর দুই অর্থবছরের বেশি পেরিয়ে গেছে, কিন্তু এর কোনো টেন্ডার দেখা যায়নি।',
 
   'story.award.value': 'চুক্তির মূল্য {amount}',
   'story.award.less': 'আনুমানিক খরচের চেয়ে {share} কম',
@@ -94,6 +96,7 @@ export const work = {
   'story.status.unpublishedUndated': 'কাজটি শেষ হয়েছে কি না, কোনো সরকারি সূত্রে এখন তা প্রকাশিত নয়।',
   'story.status.ongoing': 'সরকারি সূত্রে কাজটি চলমান দেখানো হচ্ছে।',
   'story.status.due': 'শেষ হওয়ার কথা {date}',
+  'story.status.extended': 'চুক্তিতে শেষের তারিখ ছিল {planned}; সরকারি অবস্থায় পরের তারিখ দেওয়া আছে।',
   'story.status.dueUnknown': 'কবে শেষ হওয়ার কথা, তা প্রকাশিত নয়',
   'story.status.cancelled': 'বাতিল হয়েছে',
   'story.status.cancelledOn': 'বাতিল হয়েছে {date}',

@@ -9,6 +9,7 @@
 import { sql as defaultSql, type Sql } from '../db';
 import { isPlaceTier, isPrecision, isRecordKind, type AnyPlaceTier, type RecordKind } from '../i18n/glossary';
 import type { GeoJsonGeometry } from '../data/types';
+import { parseRecordId } from '../ids';
 import { parseOcid } from './rules';
 import type { OcdsFirm, OcdsOffice, OcdsPlace, OcdsRecord, OcdsWork, OcdsWorkPlace } from './types';
 
@@ -34,13 +35,16 @@ export async function countOcdsWorks(db: Sql = defaultSql): Promise<number> {
 
 /** The work an ocid ("ocds-deshmap-P-346833", "ocds-deshmap-W…") or any member record id names. */
 export async function workIdForOcdsId(text: string, db: Sql = defaultSql): Promise<string | null> {
-  const parsed = parseOcid(text) ?? { recordId: text };
-  if ('workId' in parsed) {
+  const parsed = parseOcid(text);
+  if (parsed && 'workId' in parsed) {
     const [row] = await db<{ work_id: string }[]>`select work_id::text as work_id from pub.work where work_id = ${parsed.workId}::bigint`;
     return row?.work_id ?? null;
   }
-  if (parsed.recordId.length > 60) return null;
-  const [row] = await db<{ work_id: string }[]>`select work_id::text as work_id from pub.record where record_id = ${parsed.recordId}`;
+  // Only a well-formed record id reaches the database: a NUL or any other control character made
+  // Postgres raise an error and the API answer 500 (review round 1, 9 Dec 2026).
+  const recordId = parseRecordId(parsed ? parsed.recordId : text)?.id;
+  if (!recordId || recordId.length > 60) return null;
+  const [row] = await db<{ work_id: string }[]>`select work_id::text as work_id from pub.record where record_id = ${recordId}`;
   return row?.work_id ?? null;
 }
 

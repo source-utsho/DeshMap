@@ -17,12 +17,8 @@ export function OPTIONS() {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   return api(request, async ({ origin }) => {
     const { id } = await params;
-    let text = id.trim();
-    try {
-      text = decodeURIComponent(text);
-    } catch {
-      // Already decoded, or not encoded at all: use it as it is.
-    }
+    // Next has decoded the address once; a second decode turned "%2500" into a NUL (review round 1).
+    const text = id.trim();
     const workId = text.length <= 80 ? await workIdForOcdsId(text) : null;
     if (!workId) return notFound('No work has this ocid or record id.');
     const [release] = await releasesOf([workId]);

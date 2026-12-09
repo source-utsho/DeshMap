@@ -5,6 +5,7 @@
 
 import type { NextRequest } from 'next/server';
 import { getFirm, getFirmStats } from '@/lib/data';
+import { getFirmProfile } from '@/lib/data/profiles';
 import { notFound } from '@/lib/http';
 import { api, ok, preflight } from '../../_lib/http';
 import { firmJson } from '../../_lib/shapes';
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { firmId } = await params;
     const firm = await getFirm(firmId);
     if (!firm) return notFound('No such firm.');
-    return ok(firmJson(firm, await getFirmStats(firm.firmId), origin));
+    const [stats, profile] = await Promise.all([getFirmStats(firm.firmId), getFirmProfile(firm.firmId)]);
+    return ok(firmJson(firm, stats, origin, profile?.stages ?? null));
   });
 }

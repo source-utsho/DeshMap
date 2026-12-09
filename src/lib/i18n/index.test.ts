@@ -175,7 +175,7 @@ describe('glossary', () => {
       ['এই ইউনিয়নের কোথাও', 'Somewhere in this union'],
       ['এই উপজেলার কোথাও', 'Somewhere in this upazila'],
       ['এই জেলার কোথাও', 'Somewhere in this district'],
-      ['স্থান জানা নেই', 'Place not stated'],
+      ['স্থান জানা নেই', 'Place not known'],
     ];
     PRECISIONS.forEach((p, i) => {
       expect(precisionBadge(p, 'bn')).toBe(expected[i][0]);

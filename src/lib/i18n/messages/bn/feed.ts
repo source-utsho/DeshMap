@@ -14,7 +14,7 @@ export const feed = {
   'section.completion_unpublished': 'শেষের খবর প্রকাশিত নয়',
   'section.completed': 'কাজ শেষ',
   'section.cancelled': 'বাতিল',
-  'section.unplaced': 'কোথায়, তা লেখা নেই',
+  'section.unplaced': 'স্থান জানা নেই',
   'section.coarser': 'এ ছাড়া {place} কোথাও',
   'section.works': 'সব কাজ',
 
@@ -23,7 +23,7 @@ export const feed = {
   'note.completion_unpublished':
     'শেষ হওয়ার তারিখ পেরিয়েছে, কিন্তু কাজটি শেষ হয়েছে কি না তা কোনো সরকারি পাতায় এখনো লেখা নেই।',
   'note.coarser': 'এগুলোর জায়গা শুধু {place} পর্যন্ত জানা। এখানেও হতে পারে, অন্য কোথাও-ও হতে পারে।',
-  'note.unplaced': 'এই জেলার অফিস এগুলো কিনছে, কিন্তু কাজটি কোথায় তা লেখা নেই। এই জেলার বাইরেও হতে পারে।',
+  'note.unplaced': 'এই জেলার অফিস এগুলো কিনছে, কিন্তু কাজটি কোথায় তা রেকর্ড থেকে দেশম্যাপ বুঝতে পারেনি। এই জেলার বাইরেও হতে পারে।',
 
   'more': 'আরও দেখুন',
   'loading': 'আরও কাজ আসছে…',

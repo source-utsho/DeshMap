@@ -75,7 +75,7 @@ describe('what a work page reads', () => {
       'কাপাসিয়া উপজেলায় সড়কের কাজ। অবস্থা: কাজ চলছে। কাপাসিয়া উপজেলা, এই উপজেলার কোথাও। চুক্তির মূল্য: ২.৩ কোটি টাকা। শেষ হওয়ার কথা: ১২ জানুয়ারি ২০২৭।',
     );
     expect(workSpeechText({ ...work, place: null, precision: 6, valueTaka: null, keyDate: null }, 'en', 'Road work', now)).toBe(
-      'Road work. Stage: Under way. Place not stated.',
+      'Road work. Stage: Under way. Place not known.',
     );
   });
 });

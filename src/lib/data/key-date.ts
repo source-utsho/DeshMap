@@ -10,11 +10,15 @@ export interface WorkDates {
   stageAt: string | null;
   signedAt: string | null;
   plannedCompletion: string | null;
+  /** The overdue indicator's due date (a later status end is an extension); falls back to plannedCompletion. */
+  overdueDue?: string | null;
 }
 
 /**
  * planned → when the tender is expected (the plan's date) · tender open / closed → closing time ·
- * under way, overdue, completion not published → planned finish · completed → when it finished ·
+ * under way, completion not published → planned finish · overdue → the date it was due (the later
+ * of the planned finish and the end a current status gives: the same date the story and the
+ * indicator say; review round 1, 9 Dec 2026) · completed → when it finished ·
  * cancelled → when, if known. Null when the source did not publish that date: a card then shows
  * no date rather than a different one under the wrong label.
  */
@@ -25,8 +29,9 @@ export function keyDate(stage: StageKey, d: WorkDates): string | null {
     case 'tender_open':
     case 'tender_closed':
       return d.closesAt;
-    case 'under_way':
     case 'overdue':
+      return d.overdueDue ?? d.plannedCompletion;
+    case 'under_way':
     case 'completion_unpublished':
       return d.plannedCompletion;
     case 'completed':

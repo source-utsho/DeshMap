@@ -47,6 +47,18 @@ export function stageLabel(stage: StageKey, lang: Lang): string {
   return STAGE_LABELS[stage][lang];
 }
 
+/**
+ * A planned work whose plan is more than two fiscal years old and whose tender was never seen
+ * (`work.plan_stale`, docs/DATA.md "Stage and overdue"): still planned on paper, but "Planned" alone
+ * read as live (review round 1, 9 Dec 2026: 173,000 works).
+ */
+const STALE_PLAN_LABEL: Labels = { bn: 'পরিকল্পনায়, টেন্ডার দেখা যায়নি', en: 'Planned, no tender seen' };
+
+/** The chip's words: the stage, or for a stale plan what is true of it. */
+export function stageChipLabel(stage: StageKey, lang: Lang, planStale = false): string {
+  return stage === 'planned' && planStale ? STALE_PLAN_LABEL[lang] : stageLabel(stage, lang);
+}
+
 /** The chip to show for a work: overdue wins over the stage it is stuck in, but never over a final stage. */
 export function displayStage(stage: Stage, overdue: boolean): StageKey {
   if (overdue && stage !== 'completed' && stage !== 'cancelled') return 'overdue';
@@ -99,7 +111,20 @@ const STAGE_DATE_LABELS: Record<StageKey, { future: Labels; past: Labels }> = {
   cancelled: { future: { bn: 'বাতিল', en: 'Cancelled' }, past: { bn: 'বাতিল হয়েছে', en: 'Cancelled' } },
 };
 
-export function stageDateLabel(stage: StageKey, lang: Lang, past: boolean): string {
+/** A council's (portal) work has no tender: its planned date is when the work was to start. */
+const COUNCIL_START_LABELS = { future: { bn: 'কাজ শুরুর কথা', en: 'Work to start' }, past: { bn: 'কাজ শুরুর কথা ছিল', en: 'Work was to start' } } satisfies {
+  future: Labels;
+  past: Labels;
+};
+
+/** Whether a work's own address is a council's work (portal record, `L-…`): no tender, no contract. */
+export function isCouncilWorkId(recordId: string | null | undefined): boolean {
+  return typeof recordId === 'string' && recordId.startsWith('L-');
+}
+
+export function stageDateLabel(stage: StageKey, lang: Lang, past: boolean, options: { council?: boolean } = {}): string {
+  // Review round 1, 9 Dec 2026: a council work's start date was labelled "tender was expected".
+  if (stage === 'planned' && options.council) return COUNCIL_START_LABELS[past ? 'past' : 'future'][lang];
   return STAGE_DATE_LABELS[stage][past ? 'past' : 'future'][lang];
 }
 
@@ -116,7 +141,7 @@ const PRECISION_BADGES: Record<Precision, Labels & { shape: PrecisionShape }> = 
   3: { bn: 'এই ইউনিয়নের কোথাও', en: 'Somewhere in this union', shape: 'area' },
   4: { bn: 'এই উপজেলার কোথাও', en: 'Somewhere in this upazila', shape: 'area' },
   5: { bn: 'এই জেলার কোথাও', en: 'Somewhere in this district', shape: 'area' },
-  6: { bn: 'স্থান জানা নেই', en: 'Place not stated', shape: 'none' },
+  6: { bn: 'স্থান জানা নেই', en: 'Place not known', shape: 'none' },
 };
 
 export function isPrecision(value: unknown): value is Precision {
@@ -199,15 +224,15 @@ const INDICATOR_LABELS: Record<IndicatorCode, { name: Labels; rule: Labels }> = 
   overdue: {
     name: { bn: 'শেষ হওয়ার তারিখ পেরিয়েছে', en: 'Past its planned finish date' },
     rule: {
-      bn: 'চুক্তিতে লেখা শেষ হওয়ার তারিখ পার হয়েছে, কিন্তু সরকারি পাতায় কাজটি এখনো শেষ দেখানো হয়নি।',
-      en: 'The planned completion date in the contract has passed and the official page does not yet show the work as completed.',
+      bn: 'শেষ হওয়ার তারিখ পার হয়েছে — চুক্তির তারিখ, বা সরকারি অবস্থার পাতায় পরের কোনো তারিখ থাকলে সেটি — কিন্তু সেই পাতা কাজটিকে এখনো শেষ দেখায় না।',
+      en: 'The date it was due to finish has passed — the contract’s date, or a later one on the official status page — and that page does not yet show the work as completed.',
     },
   },
   far_from_estimate: {
     name: { bn: 'আনুমানিক খরচ থেকে অনেক আলাদা', en: 'Far from the estimated cost' },
     rule: {
-      bn: 'চুক্তির মূল্য পরিকল্পনার আনুমানিক খরচের চেয়ে ২০%-এর বেশি কম বা বেশি হলে এই তথ্যটি দেখানো হয়।',
-      en: 'This note appears when the contract value is more than 20% above or below the estimate in the plan.',
+      bn: 'চুক্তির মূল্য পরিকল্পনার আনুমানিক খরচের চেয়ে ২০%-এর বেশি কম বা বেশি হলে এই তথ্যটি দেখানো হয়। একক-দরের, ভাড়ার বা কাঠামো চুক্তিতে, আর দুই বা ততোধিক টেন্ডারের চুক্তি যোগ করে নয়।',
+      en: 'This note appears when the contract value is more than 20% above or below the estimate in the plan. Not for unit-rate, hire or framework contracts, nor for contracts of two or more tenders added up.',
     },
   },
   dominant_firm: {
@@ -333,6 +358,7 @@ const UI_WORDS = {
   firm: { bn: 'প্রতিষ্ঠান', en: 'Firm' },
   office: { bn: 'অফিস', en: 'Office' },
   workType: { bn: 'কাজের ধরন', en: 'Type of work' },
+  officialTitle: { bn: 'সরকারি শিরোনাম', en: 'Official title' },
 } satisfies Record<string, Labels>;
 
 export type UiWord = keyof typeof UI_WORDS;

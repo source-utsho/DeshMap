@@ -45,7 +45,7 @@ export const firm: Translation<typeof source> = {
   'where.heading': 'Where it works',
   'where.note': 'By the district where each contract’s work is.',
   'where.mapLabel': 'Districts where this firm has works',
-  'where.unplaced': { one: 'For {n} contract the place of the work is not stated.', other: 'For {n} contracts the place of the work is not stated.' },
+  'where.unplaced': { one: 'For {n} contract DeshMap could not tell the place of the work from the record.', other: 'For {n} contracts DeshMap could not tell the place of the work from the records.' },
   'where.more': { one: '{n} more district', other: '{n} more districts' },
 
   'offices.heading': 'Offices it works for',

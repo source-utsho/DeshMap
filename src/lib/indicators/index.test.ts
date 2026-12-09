@@ -16,7 +16,7 @@ import {
 
 describe('thresholds', () => {
   it('are the numbers docs/SPEC.md §7 states', () => {
-    expect(THRESHOLDS).toEqual({ singleBidderBids: 1, farFromEstimateShare: 0.2, dominantFirmShare: 0.5, dominantFirmMinContracts: 5 });
+    expect(THRESHOLDS).toEqual({ singleBidderBids: 1, farFromEstimateShare: 0.2, dominantFirmShare: 0.5, dominantFirmMinContracts: 5, unitRateMaxShare: 0.02 });
   });
 
   it('are the numbers the plain-language rules state, in both languages', () => {

@@ -2,6 +2,7 @@
 // year and stage, the firms it uses most, where its works are, the dominant-firm notes for its
 // years, and its works. Owner: the place/firm/office session.
 
+import { officeNameFor } from '@/lib/ai/organizations';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -32,7 +33,8 @@ type Props = { params: Promise<{ officeId: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, t } = await getT();
   const office = await getOffice((await params).officeId);
-  if (!office) return {};
+  // The not-found page's title, not the home's (review round 1).
+  if (!office) return { title: t('common.notFound.title'), robots: { index: false } };
   const description = t('office.meta.description', { name: office.name, works: t('common.count.works', { n: office.nWorks }), taka: formatTaka(office.totalTaka, lang) });
   return shareMetadata({ kind: 'office', id: office.officeId, title: office.name, description, path: officePath(office.officeId), lang, siteName: t('common.app.name') });
 }
@@ -64,7 +66,7 @@ export default async function OfficePage({ params }: Props) {
           <header className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
               <p className="text-small text-muted">{t('office.kind')}</p>
-              <h1 className="text-page font-bold break-words text-fg">{office.name}</h1>
+              <h1 className="text-page font-bold break-words text-fg">{officeNameFor(office.name, lang)}</h1>
             </div>
             <dl className="flex flex-col gap-1 text-small">
               {office.organization && <Row label={t('office.organization')} value={office.organization} />}

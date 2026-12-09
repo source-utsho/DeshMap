@@ -24,6 +24,8 @@ export interface MiniMapProps {
   officeDistrict: PlaceRef | null;
   /** The place a citizen's approved pin came from (source = 'citizen'), for the caption. */
   citizenPin?: boolean;
+  /** For "place not known": where the record itself says the work is, as written (writtenLocation). */
+  writtenPlace?: string | null;
   lang: Lang;
   t: Translator;
   className?: string;
@@ -41,7 +43,7 @@ function caption(drawing: MiniMapDrawing, lang: Lang, t: Translator, citizenPin:
   return t('work.map.caption.area', { place: placeName(first, lang, 'of') });
 }
 
-export function MiniMap({ drawing, stage, workType, officeDistrict, citizenPin = false, lang, t, className }: MiniMapProps) {
+export function MiniMap({ drawing, stage, workType, officeDistrict, citizenPin = false, writtenPlace = null, lang, t, className }: MiniMapProps) {
   if (!drawing) {
     return (
       <div className={cn('rounded-card border border-dashed border-line bg-surface-2/60 p-4', className)} data-testid="minimap" data-precision={6}>
@@ -52,6 +54,11 @@ export function MiniMap({ drawing, stage, workType, officeDistrict, citizenPin =
             <p className="mt-0.5 text-small text-muted">
               {officeDistrict ? t('work.map.unplaced.office', { place: placeName(officeDistrict, lang, 'in') }) : t('work.map.unplaced.none')}
             </p>
+            {writtenPlace && (
+              <p className="mt-1 text-small break-words text-fg" data-testid="minimap-written">
+                {t('work.map.unplaced.written', { text: writtenPlace })}
+              </p>
+            )}
             {officeDistrict && (
               <Link href={placePath(officeDistrict)} className="tap -my-2 mt-0 inline-flex items-center text-small font-medium">
                 {t('work.map.placeLink', { place: placeName(officeDistrict, lang, 'of') })} →

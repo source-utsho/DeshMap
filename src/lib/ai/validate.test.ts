@@ -9,6 +9,7 @@ import {
   moneyIn,
   nameAmongWords,
   numberTokens,
+  numberWordsToDigits,
   placesNamed,
   validateAnswer,
   type Answer,
@@ -169,5 +170,41 @@ describe('places and spellings', () => {
     expect(nameAmongWords('dollai nowabab pur', ['at', '6', 'no', 'dollai', 'nowabpur', 'union'])).toBe(true);
     expect(nameAmongWords('kabakhali', ['kobakhali', 'union'])).toBe(true);
     expect(nameAmongWords('dhaka', ['chattogram', 'district'])).toBe(false);
+  });
+});
+
+// Review round 1 (9 Dec 2026): for an open tender with no amount published, these false answers
+// were accepted. Each must now be refused.
+describe('claims the fact sheet does not make', () => {
+  const with_ = (field: 'summary_bn' | 'summary_en', line: string) =>
+    rules(
+      edit((a) => {
+        a[field][2] = line;
+      }),
+    );
+  it('refuses a stage or status the sheet does not have', () => {
+    expect(with_('summary_bn', 'কাজটি ইতিমধ্যে শেষ হয়ে গেছে, আর বেড়ার খালের বাঁধ এখন ঠিক আছে বলে জানা গেছে।')).toContain('claim');
+    expect(with_('summary_en', 'The work has already been finished and the dyke at Bera stands repaired again.')).toContain('claim');
+    expect(with_('summary_bn', 'দরপত্রটি বাতিল করা হয়েছে, তাই বেড়ার খালের বাঁধ মেরামতের কাজ এখন আর হবে না।')).toContain('claim');
+    expect(with_('summary_en', 'A contract has been signed with a firm to repair the dyke of the canal at Bera.')).toContain('claim');
+    expect(with_('summary_en', 'The work is late, and the dyke of the I3 canal at Bera is still waiting for repair.')).toContain('claim');
+    expect(with_('summary_bn', 'মাত্র একটি প্রতিষ্ঠান দর দিয়েছে; বেড়ার খালের বাঁধ মেরামতের টেন্ডার জমা চলছে এখনো।')).toContain('claim');
+  });
+  it('refuses an exact site for a work known only by its district', () => {
+    expect(with_('summary_bn', 'কাজের সঠিক জায়গা ম্যাপে চিহ্নিত আছে, বেড়ার আই-৩ প্রধান সেচ খালের বাম পাড়ে।')).toContain('claim');
+  });
+  it('refuses people and firms named in Bangla letters that the sheet does not name', () => {
+    expect(with_('summary_bn', 'কাজটি পেতে পারে মেসার্স করিম ট্রেডার্স, বেড়ার একটি পরিচিত ঠিকাদারি প্রতিষ্ঠান।')).toContain('name');
+    expect(with_('summary_bn', 'দায়িত্বে আছেন নির্বাহী প্রকৌশলী মোহাম্মদ রহিম উদ্দিন, বেড়া পানি উন্নয়ন বিভাগে।')).toContain('name');
+  });
+  it('checks numbers written in words like numbers in digits', () => {
+    expect(with_('summary_bn', 'খরচ ধরা হয়েছে প্রায় দশ লাখ টাকা, যা দেবে বাংলাদেশ পানি উন্নয়ন বোর্ড, সরকারি টাকায়।')).toContain('money');
+    expect(with_('summary_en', 'Ten new guard rooms will be built beside the dyke of the I3 canal at Bera, Pabna.')).toContain('number');
+    expect(numberWordsToDigits('দুটি ভবন আর পাঁচজন শ্রমিক, বিশেষ কাজ', 'bn')).toBe('2 ভবন আর 5 শ্রমিক, বিশেষ কাজ');
+    expect(numberWordsToDigits('a tender for ten rooms, one of them', 'en')).toBe('a tender for 10 rooms, one of them');
+  });
+  it('lets a denial or a doubt stand', () => {
+    expect(with_('summary_bn', 'কাজের সঠিক জায়গা প্রকাশিত হয়নি; জানা যায় শুধু এটি পাবনার বেড়ায়, আই-৩ খালে।')).toEqual([]);
+    expect(with_('summary_en', 'The exact site is not published; the work is on the I3 canal at Bera, Pabna.')).toEqual([]);
   });
 });

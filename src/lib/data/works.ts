@@ -404,7 +404,7 @@ export async function getPlaceFeed(placeId: string, options: FeedOptions = {}): 
   const summary =
     place.tier === 'national' || place.tier === 'division'
       ? ((await sql<Record<string, number | null>[]>`
-          select n_tender_open, n_under_way, n_overdue, n_completed from pub.place_summary where place_id = ${place.placeId}`)[0] ?? null)
+          select n_tender_open, n_under_way - coalesce(n_overdue, 0) as n_under_way, n_overdue, n_completed from pub.place_summary where place_id = ${place.placeId}`)[0] ?? null)
       : null;
 
   const read = await Promise.all(
@@ -569,6 +569,8 @@ export interface WorkFull {
   stageAt: string | null;
   overdue: boolean;
   statusPublished: boolean;
+  /** Planned more than two fiscal years ago, no tender seen (`work.plan_stale`). */
+  planStale?: boolean;
   estimateTaka: string | null;
   contractTaka: string | null;
   ministry: string | null;
@@ -817,6 +819,7 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
     stageAt: w.stage_at,
     overdue: Boolean(w.overdue),
     statusPublished: Boolean(w.status_published),
+    planStale: Boolean(card.planStale),
     estimateTaka: w.estimate_taka,
     contractTaka: w.contract_taka,
     ministry: w.ministry,

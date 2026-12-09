@@ -30,12 +30,13 @@ import { MiniMap } from '@/components/work/MiniMap';
 import { miniMapDrawing } from '@/components/work/minimap-data';
 import { PublishedFields } from '@/components/work/PublishedFields';
 import { RecordList } from '@/components/work/RecordList';
-import { buildStory } from '@/components/work/story';
+import { writtenLocation } from '@/components/work/minimap';
+import { buildStory, estimateComparable } from '@/components/work/story';
 import { StoryTimeline } from '@/components/work/StoryTimeline';
 import { workHeadline } from '@/components/work/WorkCard';
 import { getWork, type WorkFull } from '@/lib/data';
 import { daysUntil, formatPercent, formatTaka } from '@/lib/format';
-import { placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
+import { isCouncilWorkId, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, parseRecordId, placePath, workPath } from '@/lib/ids';
@@ -66,7 +67,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { recordId } = await params;
   const { lang, t } = await getT();
   const work = await getWork(recordId);
-  if (!work) return {};
+  // The not-found page's title, not the home's (review round 1).
+  if (!work) return { title: t('common.notFound.title'), robots: { index: false } };
   // Every member record id shows this page; the anchor's address is the one to index and share.
   return shareMetadata({
     kind: 'work',
@@ -111,8 +113,13 @@ export default async function WorkPage({ params, searchParams }: Props) {
   // The value at the top: the contract when there is one (with how far it is from the estimate), else the estimate or allocation.
   const contractTaka = toNumber(work.contractTaka);
   const estimateTaka = toNumber(work.estimateTaka);
-  const difference = contractTaka !== null ? estimateDifference(estimateTaka, contractTaka) : null;
-  const keyDays = card.keyDate ? daysUntil(card.keyDate) : null;
+  // Not across two tenders' contracts, a rate or hire contract (review round 1): the same rule as far_from_estimate.
+  const difference = contractTaka !== null && estimateComparable(work) ? estimateDifference(estimateTaka, contractTaka) : null;
+  // One due date on the page: a work under way or overdue shows the one its status step gives
+  // (the later of the planned finish and a current status's end).
+  const status = story.find((s) => s.key === 'status');
+  const keyDateShown = status?.key === 'status' && (status.outcome === 'overdue' || status.outcome === 'ongoing') && status.date ? status.date : card.keyDate;
+  const keyDays = keyDateShown ? daysUntil(keyDateShown) : null;
   const citizenPin = work.places.some((p) => p.precision === 1 && p.source === 'citizen');
 
   return (
@@ -123,7 +130,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
         )}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <StageChip stage={card.stage} lang={lang} />
+          <StageChip stage={card.stage} lang={lang} planStale={card.planStale} />
           <span className="inline-flex items-center gap-1.5 text-small text-muted">
             <TypeIcon aria-hidden className="size-4 flex-none" />
             {workTypeLabel(card.workType, lang)}
@@ -153,9 +160,9 @@ export default async function WorkPage({ params, searchParams }: Props) {
                 : t(difference < 0 ? 'work.value.estimate.less' : 'work.value.estimate.more', { estimate: formatTaka(estimateTaka, lang), share: formatPercent(Math.abs(difference), lang) })}
             </p>
           )}
-          {card.keyDate && (
-            <p className="mt-3 text-small text-muted">
-              {stageDateLabel(card.stage, lang, (keyDays ?? 0) < 0)} <DateText date={card.keyDate} lang={lang} className="font-medium text-fg" />
+          {keyDateShown && (
+            <p className="mt-3 text-small text-muted" data-testid="key-date">
+              {stageDateLabel(card.stage, lang, (keyDays ?? 0) < 0, { council: isCouncilWorkId(work.recordId) })} <DateText date={keyDateShown} lang={lang} className="font-medium text-fg" />
             </p>
           )}
           {(work.firm || work.office) && (
@@ -198,6 +205,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
             workType={card.workType}
             officeDistrict={work.officeDistrict}
             citizenPin={citizenPin}
+            writtenPlace={drawing ? null : writtenLocation(work.records)}
             lang={lang}
             t={t}
             className="mt-3"

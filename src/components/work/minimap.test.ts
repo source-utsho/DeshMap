@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, fitProjection, MAP_BOX, parseGeometry, pathOf, pointsOf, simplify, toPercent, type Position } from './minimap';
+import { boundsOf, fitProjection, MAP_BOX, parseGeometry, pathOf, pointsOf, simplify, toPercent, writtenLocation, type Position } from './minimap';
 
 const square = { type: 'Polygon' as const, coordinates: [[[90, 23], [91, 23], [91, 24], [90, 24], [90, 23]]] };
 
@@ -107,5 +107,14 @@ describe('pins and labels', () => {
     expect(parseGeometry('{"type":"Point","coordinates":[1,2]}')).toEqual({ type: 'Point', coordinates: [1, 2] });
     expect(parseGeometry('not json')).toBeNull();
     expect(parseGeometry(null)).toBeNull();
+  });
+});
+
+describe('writtenLocation', () => {
+  it('is the award page’s work location, else a lot’s location, else nothing', () => {
+    expect(writtenLocation([{ kind: 'contract', detail: { work_location: ' Motijheel  Thana Dhaka ' } }])).toBe('Motijheel Thana Dhaka');
+    expect(writtenLocation([{ kind: 'tender', detail: { lot: { location: 'any upazila under project area' } } }])).toBe('any upazila under project area');
+    expect(writtenLocation([{ kind: 'contract', detail: { work_location: 'N/A' } }, { kind: 'plan', detail: {} }])).toBeNull();
+    expect(writtenLocation([])).toBeNull();
   });
 });

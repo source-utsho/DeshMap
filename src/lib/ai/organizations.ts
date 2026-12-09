@@ -97,3 +97,25 @@ export function fundingWords(source: string | null | undefined): { bn: string; e
     en: unique.map((w) => w.en).join(' and '),
   };
 }
+
+/** The English name of an organisation listed above, from its Bangla name; null when not listed. */
+/** One spelling for a Bangla name: NFC (so য় is always য + nukta), brackets and extra spaces dropped. */
+const bnKey = (name: string) => name.normalize('NFC').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+const ENGLISH_OF_BANGLA = new Map(Object.entries(ORGANIZATIONS).map(([en, bn]) => [bnKey(bn), en]));
+const SMALL_WORDS = new Set(['and', 'of', 'the', 'for']);
+
+/**
+ * A buying office's name for the page's language. Some sources (the Annual Development Programme)
+ * name the agency in Bangla only; on an English page a known one reads in English ("স্থানীয় সরকার
+ * প্রকৌশল অধিদপ্তর" → "Local Government Engineering Department"; review round 1, 9 Dec 2026).
+ * Any other name is shown as published.
+ */
+export function officeNameFor(name: string, lang: 'bn' | 'en'): string {
+  if (lang !== 'en' || !/[ঀ-৿]/u.test(name)) return name;
+  const en = ENGLISH_OF_BANGLA.get(bnKey(name));
+  if (!en) return name;
+  return en
+    .split(' ')
+    .map((w, i) => (i > 0 && SMALL_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
+}

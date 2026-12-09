@@ -42,7 +42,9 @@ export type ProblemRule =
   | 'name'
   | 'place'
   | 'judgement'
-  | 'guess';
+  | 'guess'
+  /** A statement of stage, status, bids or precision that the fact sheet does not support. */
+  | 'claim';
 
 export interface Problem {
   rule: ProblemRule;
@@ -259,6 +261,114 @@ function containsWord(text: string, phrase: string): boolean {
   return new RegExp(`(^|[^a-z])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`, 'i').test(text);
 }
 
+/* ───────────────────────── numbers written in words ───────────────────────── */
+
+// "দশ লাখ টাকা", "ten new guard rooms": a number in words is checked like one in digits (review
+// round 1, 9 Dec 2026). Not "এক"/"একটি"/"one": in both languages they are also the article.
+// Not "নয়" (also "is not").
+const BN_NUMBER_WORDS: [string, number][] = (
+  [
+    ['দুই', 2], ['দু', 2], ['তিন', 3], ['চার', 4], ['পাঁচ', 5], ['ছয়', 6], ['ছয়', 6], ['সাত', 7], ['আট', 8], ['দশ', 10],
+    ['এগারো', 11], ['বারো', 12], ['তেরো', 13], ['চৌদ্দ', 14], ['পনেরো', 15], ['ষোলো', 16], ['সতেরো', 17], ['আঠারো', 18],
+    ['উনিশ', 19], ['বিশ', 20], ['কুড়ি', 20], ['পঁচিশ', 25], ['ত্রিশ', 30], ['চল্লিশ', 40], ['পঞ্চাশ', 50], ['ষাট', 60],
+    ['সত্তর', 70], ['আশি', 80], ['নব্বই', 90], ['একশ', 100], ['একশো', 100], ['শত', 100],
+  ] as [string, number][]
+).map(([w, n]) => [nfc(w), n]);
+const EN_NUMBER_WORDS: [string, number][] = [
+  ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10],
+  ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14], ['fifteen', 15], ['sixteen', 16], ['seventeen', 17],
+  ['eighteen', 18], ['nineteen', 19], ['twenty', 20], ['thirty', 30], ['forty', 40], ['fifty', 50], ['sixty', 60],
+  ['seventy', 70], ['eighty', 80], ['ninety', 90], ['hundred', 100], ['dozen', 12],
+];
+const BN_COUNT_ENDINGS = '(?:টি|টা|জন|খানা|তলা)?';
+
+/** The text with numbers written in words turned into digits, for the number and money checks. */
+export function numberWordsToDigits(text: string, lang: 'bn' | 'en'): string {
+  if (lang === 'en') {
+    return EN_NUMBER_WORDS.reduce((t, [w, n]) => t.replace(new RegExp(`\\b${w}\\b`, 'gi'), String(n)), text);
+  }
+  let out = nfc(text);
+  for (const [w, n] of [...BN_NUMBER_WORDS].sort((a, b) => b[0].length - a[0].length)) {
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{M}])${w}${BN_COUNT_ENDINGS}(?![\\p{L}\\p{M}])`, 'gu'), String(n));
+  }
+  return out;
+}
+
+/* ───────────────────────── claims of stage, status, bids, precision ───────────────────────── */
+
+interface Claim {
+  name: string;
+  bn: RegExp;
+  en: RegExp;
+  /** Whether the sheet supports the claim. */
+  allowed: (sheet: FactSheet) => boolean;
+}
+
+const UNDER_WAY_KEYS = new Set(['under_way', 'overdue', 'completion_unpublished', 'completed']);
+
+// A model asked for a plain explanation can say a work is finished, cancelled, signed or late when
+// the sheet says none of it (review round 1, 9 Dec 2026: all accepted for an open tender). Each
+// claim is a positive statement; "not yet", "no contractor has been chosen" are not claims.
+const CLAIMS: Claim[] = [
+  {
+    name: 'that the work is finished',
+    bn: /কাজ(?:টি|টা)?\s+(?:ইতিমধ্যে\s+|এরই মধ্যে\s+)?(?:শেষ|সম্পন্ন|সমাপ্ত)\s+(?:হয়ে\s*গেছে|হয়েছে|হয়েছিল)/u,
+    en: /\b(?:work|it|project)\s+(?:has|had)\s+(?:already\s+)?been\s+(?:finished|completed)\b|\b(?:work|it|project)\s+(?:is|was)\s+(?:already\s+)?(?:finished|completed|complete)\b|\balready\s+(?:been\s+)?(?:finished|completed)\b/i,
+    allowed: (s) => s.stage.key === 'completed',
+  },
+  {
+    name: 'that something was cancelled',
+    bn: /বাতিল/u,
+    en: /\bcancel(?:l?ed|lation)\b|\bterminated\b/i,
+    allowed: (s) => s.stage.key === 'cancelled' || s.dates.some((d) => d.kind === 'cancelled'),
+  },
+  {
+    name: 'that a contract was signed or awarded',
+    bn: /চুক্তি\s+(?:সই|স্বাক্ষর|স্বাক্ষরিত|হয়েছে|হয়ে\s*গেছে)|কাজ\s+পেয়েছে|কার্যাদেশ\s+(?:দেওয়া|পেয়েছে)/u,
+    en: /\bcontract\s+(?:has|had)\s+been\s+(?:signed|awarded)\b|\bcontract\s+was\s+(?:signed|awarded)\b|\bsigned\s+(?:a|the)\s+contract\b|\b(?:was|has been)\s+awarded\s+to\b|\bwon\s+the\s+(?:contract|tender)\b/i,
+    allowed: (s) => UNDER_WAY_KEYS.has(s.stage.key) || s.dates.some((d) => d.kind === 'contract_signed') || !!s.firm,
+  },
+  {
+    name: 'that the work is late',
+    bn: /দেরি|দেরিতে|সময়\s*পেরিয়ে|পিছিয়ে\s+(?:আছে|পড়েছে)|মেয়াদ\s+(?:শেষ|পেরিয়ে)/u,
+    en: /\b(?:is|was|running)\s+late\b|\boverdue\b|\bbehind\s+schedule\b|\bdelay(?:ed|s)?\b|\bpast\s+(?:its|the)\s+(?:due|planned|finish)/i,
+    allowed: (s) => s.stage.key === 'overdue',
+  },
+  {
+    name: 'that work is going on',
+    bn: /কাজ(?:টি|টা)?\s+(?:এখন\s+)?চলছে|কাজ\s+চলমান|নির্মাণ\s+চলছে/u,
+    en: /\b(?:work|construction)\s+is\s+(?:now\s+)?(?:under\s*way|ongoing|in\s+progress|going\s+on)\b/i,
+    allowed: (s) => s.stage.key === 'under_way' || s.stage.key === 'overdue',
+  },
+  {
+    name: 'how many bids came in',
+    bn: /দর\s*(?:দিয়েছে|দিয়েছিল|জমা\s*(?:পড়েছে|দিয়েছে|দেয়))|দরদাতা/u,
+    en: /\bbids?\s+(?:was|were|has|have)\s+(?:been\s+)?(?:received|submitted|made)\b|\bbidders?\b|\b(?:only|just)\s+(?:one|1|a single)\s+(?:bid|firm|company|offer)\b/i,
+    allowed: () => false,
+  },
+  {
+    name: 'that the exact site is known',
+    bn: /সঠিক\s+(?:জায়গা|স্থান)|নির্দিষ্ট\s+(?:জায়গা|স্থান)|(?:ম্যাপে|মানচিত্রে)\s+চিহ্নিত/u,
+    en: /\bexact\s+(?:site|place|location|spot)\b|\bmarked\s+on\s+the\s+map\b|\bpinned\b/i,
+    allowed: (s) => s.where.precision.level === 1,
+  },
+];
+
+// A person's or a firm's name written in Bangla letters cannot be checked against the sheet's
+// English names, so the words that mark one need the sheet to carry them (review round 1: an
+// invented "মেসার্স করিম ট্রেডার্স" and "মোহাম্মদ রহিম উদ্দিন" passed).
+const BN_NAME_MARKERS: [RegExp, RegExp][] = [
+  [/মেসার্স/u, /\b(?:m\/s|messrs)\b/i],
+  [/ট্রেডার্স|ট্রেডিং/u, /\btrad(?:ers|ing)\b/i],
+  [/এন্টারপ্রাইজ|এন্টারপ্রাইজেস/u, /\benterprises?\b/i],
+  [/কনস্ট্রাকশন/u, /\bconstructions?\b/i],
+  [/লিমিটেড|লিঃ/u, /\b(?:limited|ltd)\b/i],
+  [/বিল্ডার্স/u, /\bbuilders\b/i],
+  [/ইঞ্জিনিয়ার্স|ইঞ্জিনিয়ারিং/u, /\bengineer(?:s|ing)\b/i],
+  [/কর্পোরেশন/u, /\bcorporation\b/i],
+  [/মোহাম্মদ|মোহাম্মাদ|মুহাম্মদ|মোঃ|মো\.|জনাব|বেগম/u, /\b(?:md|mohammad|mohammed|muhammad|mst|mrs|begum)\b/i],
+];
+
 /* ───────────────────────── names ───────────────────────── */
 
 /** Latin words a text may use: those of the sheet, plus words any plain sentence needs. */
@@ -454,9 +564,9 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     }
   }
 
-  // Numbers, dates and money must be the sheet's own.
+  // Numbers, dates and money must be the sheet's own (numbers written in words too).
   for (const field of [...FIELDS_BN, ...FIELDS_EN]) {
-    const text = fieldText(answer, field);
+    const text = numberWordsToDigits(fieldText(answer, field), field.includes('_bn') ? 'bn' : 'en');
     const strange = [...new Set(numberTokens(text).filter((n) => !allowedNumbers.has(n)))];
     if (strange.length) add('number', field, `has numbers not in the fact sheet: ${strange.join(', ')}`);
     for (const d of durationsIn(text)) if (!allowedDurations.has(d)) add('number', field, `gives a length of time the fact sheet does not: ${d}`);
@@ -489,6 +599,30 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     for (const field of FIELDS_BN) {
       const strange = [...new Set(placesNamed(fieldText(answer, field), gazetteer).filter((p) => !known(p)))];
       if (strange.length) add('place', field, `names a place not in the fact sheet: ${strange.join(', ')}`);
+    }
+  }
+
+  // Claims of stage, status, bids and precision, and names in Bangla letters.
+  const sheetLower = sheetText.toLowerCase();
+  for (const field of [...FIELDS_BN, ...FIELDS_EN]) {
+    const bn = field.includes('_bn');
+    const text = bn ? nfc(fieldText(answer, field)) : fieldText(answer, field);
+    for (const claim of CLAIMS) {
+      const re = bn ? claim.bn : claim.en;
+      const match = text.match(re);
+      // "… is not known", "… কি না, তা জানা নেই": a denial or a doubt right after is not the claim.
+      const after = match ? text.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 30) : '';
+      const negated = /নেই|নয়|নয়|হয়নি|হয়নি|যায়নি|যায়নি|কি না|কিনা|\bnot\b|n't\b|\bunknown\b|\bwhether\b/iu.test(after);
+      // A claim the sheet's own words make (its title, its labels) is the sheet's, not the model's.
+      if (match && !negated && !claim.allowed(sheet) && !(bn ? nfc(sheetText) : sheetLower).includes(bn ? match[0] : match[0].toLowerCase())) {
+        add('claim', field, `says ${claim.name}, which the fact sheet does not (stage: ${sheet.stage.key}): "${match[0]}"`);
+      }
+    }
+    if (bn) {
+      for (const [mark, latin] of BN_NAME_MARKERS) {
+        const m = text.match(mark);
+        if (m && !nfc(sheetText).includes(m[0]) && !latin.test(sheetText)) add('name', field, `names a person or firm the fact sheet does not: "${m[0]}"`);
+      }
     }
   }
 

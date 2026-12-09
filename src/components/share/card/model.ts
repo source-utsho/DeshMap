@@ -14,7 +14,8 @@ import {
   precisionBadge,
   precisionShape,
   stageDateLabel,
-  stageLabel,
+  stageChipLabel,
+  isCouncilWorkId,
   valueKindLabel,
   type Lang,
   type StageKey,
@@ -63,7 +64,7 @@ async function workCard(id: string, lang: Lang): Promise<CardModel | null> {
     kind: 'work',
     lang,
     colour: stageHex(stage, 'light'),
-    chip: { label: stageLabel(stage, lang), icon: stage, colour: stageHex(stage, 'light') },
+    chip: { label: stageChipLabel(stage, lang, card.planStale), icon: stage, colour: stageHex(stage, 'light') },
     eyebrow: null,
     title: workHeadline(card, lang),
     place: { icon: precisionShape(card.precision), text: place ? `${place} · ${precisionBadge(card.precision, lang)}` : precisionBadge(card.precision, lang) },
@@ -73,7 +74,7 @@ async function workCard(id: string, lang: Lang): Promise<CardModel | null> {
         : card.valueTaka
           ? { label: card.valueKind ? valueKindLabel(card.valueKind, lang) : '', value: formatTaka(card.valueTaka, lang) }
           : null,
-    facts: card.keyDate ? [`${stageDateLabel(stage, lang, (days ?? 0) < 0)} ${formatDate(card.keyDate, lang)}`] : [],
+    facts: card.keyDate ? [`${stageDateLabel(stage, lang, (days ?? 0) < 0, { council: isCouncilWorkId(card.recordId) })} ${formatDate(card.keyDate, lang)}`] : [],
     footer: party,
     map: await miniMapDrawing(work, CARD_MAP_BOX),
   };

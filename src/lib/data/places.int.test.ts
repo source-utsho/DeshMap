@@ -125,3 +125,23 @@ describe('search', () => {
     expect((await search('x')).places).toEqual([]);
   });
 });
+
+// Review round 1 (9 Dec 2026): the country page said "Under way 47,930" over its feed and 42,326 in
+// its stage block; the API's underWay counted the overdue works too.
+describe('works under way, counted once', () => {
+  it('leave the overdue works out, in the summary and in the feed’s heading alike', async () => {
+    const { getPlaceFeed } = await import('./works');
+    const { getPlaceStats } = await import('./places');
+    for (const id of ['BD', 'DIV-5']) {
+      const [raw] = await sql<{ n_under_way: number; n_overdue: number }[]>`select n_under_way, n_overdue from pub.place_summary where place_id = ${id}`;
+      const summary = await getPlaceSummary(id);
+      expect(summary!.nUnderWay + summary!.nOverdue, id).toBe(raw.n_under_way);
+      const feed = await getPlaceFeed(id, { limit: 1 });
+      const section = feed!.sections.find((s) => s.key === 'under_way');
+      expect(section?.total, id).toBe(summary!.nUnderWay);
+      const stages = await getPlaceStats(id, 'stage');
+      const underWay = stages.filter((r) => r.key === 'under_way').reduce((s, r) => s + r.n - r.nOverdue - r.nCompletionUnpublished, 0);
+      expect(underWay, id).toBe(summary!.nUnderWay);
+    }
+  });
+});

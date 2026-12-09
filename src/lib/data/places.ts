@@ -128,7 +128,7 @@ export interface PlaceSummary {
   nWorksPrevFy: number;
   takaPrevFy: string | null;
   nTenderOpen: number;
-  /** Under way with a current status (the works whose completion is not published are apart). */
+  /** Under way, neither overdue nor with completion not published (both are apart). */
   nUnderWay: number;
   nCompletionUnpublished: number;
   nOverdue: number;
@@ -170,7 +170,10 @@ export async function getPlaceSummary(placeId: string): Promise<PlaceSummary | n
     nWorksPrevFy: n(r.n_works_prev_fy),
     takaPrevFy: s(r.taka_prev_fy),
     nTenderOpen: n(r.n_tender_open),
-    nUnderWay: n(r.n_under_way),
+    // place_summary.n_under_way includes the overdue works (docs/DATA.md); here, as in the feed's
+    // "under way" section and the stage block, it is the works under way that are not overdue
+    // (review round 1, 9 Dec 2026: BD said 47,930 over the feed and 42,326 beside it).
+    nUnderWay: Math.max(0, n(r.n_under_way) - n(r.n_overdue)),
     nCompletionUnpublished: n(r.n_completion_unpublished),
     nOverdue: n(r.n_overdue),
     nCompleted: n(r.n_completed),

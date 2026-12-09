@@ -17,6 +17,8 @@ export const THRESHOLDS = {
   dominantFirmShare: 0.5,
   /** … and the office signed at least this many contracts that year. */
   dominantFirmMinContracts: 5,
+  /** A contract below this share of its estimate is a unit price, not a package total. */
+  unitRateMaxShare: 0.02,
 } as const;
 
 /** The names of the same thresholds in `etl.threshold(name)`. */
@@ -25,6 +27,7 @@ export const ETL_THRESHOLD_NAMES: Record<keyof typeof THRESHOLDS, string> = {
   farFromEstimateShare: 'far_from_estimate_share',
   dominantFirmShare: 'dominant_firm_share',
   dominantFirmMinContracts: 'dominant_firm_min_contracts',
+  unitRateMaxShare: 'unit_rate_max_share',
 };
 
 const finite = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -58,6 +61,45 @@ export function isFarFromEstimate(estimateTaka: number | null | undefined, contr
   const d = estimateDifference(estimateTaka, contractTaka);
   // Compared in whole basis points, so 0.2 computed as 0.20000000000000004 is still "exactly 20%".
   return d !== null && Math.round(Math.abs(d) * 10_000) > Math.round(THRESHOLDS.farFromEstimateShare * 10_000);
+}
+
+/**
+ * A contract priced per unit, per month or per call-off (rate contracts, framework agreements, hire,
+ * outsourced labour, diet, linen washing): its value is a rate or one period, not the package total.
+ * The same words as `etl.is_rate_or_hire` (etl/build/00_rules.sql; checked against it by
+ * thresholds.int.test.ts).
+ */
+const RATE_OR_HIRE = new RegExp(
+  '\\b(framework|rate contract|unit rate|rate basis|rate schedule|per (unit|month|day|kg|litre|liter|ton|tonne|piece|pcs|hour|trip|person|head|bed)|monthly|per annum|on hire|hiring|hire of|rental|rent-a|lease|outsourc\\w*|labou?r supply|supply of (skilled|unskilled|regular|irregular|daily|casual)' +
+    '|daily (basis|wage)|man ?power|msr|diet|linen washing|washing of linen|catering|cleaning service\\w*|security service\\w*|janitorial)\\b',
+  'i',
+);
+
+export function isRateOrHire(text: string | null | undefined): boolean {
+  return !!text && RATE_OR_HIRE.test(text);
+}
+
+/**
+ * Whether a work's contract value can be set against its plan estimate at all (the page's "X% more
+ * than the estimate" and `far_from_estimate`, etl/build/80_indicator.sql): not when its contracts
+ * come from two or more tenders (the same package awarded twice, a yearly repeat - their sum is not
+ * one package's price), not for a rate, hire or framework contract, not below 2% of the estimate.
+ * Review round 1, 9 Dec 2026.
+ */
+export function comparableToEstimate(input: {
+  estimateTaka: number | null | undefined;
+  contractTaka: number | null | undefined;
+  /** The tender id of each contract (null when it has none: then the contract counts on its own). */
+  contractTenders: (string | null)[];
+  /** Titles and descriptions of the work's plan, tender and contract records. */
+  texts: (string | null | undefined)[];
+}): boolean {
+  const { estimateTaka, contractTaka, contractTenders, texts } = input;
+  if (!finite(estimateTaka) || !finite(contractTaka) || estimateTaka <= 0 || contractTaka <= 0) return false;
+  const tenders = new Set(contractTenders.map((t, i) => t ?? `own:${i}`));
+  if (tenders.size !== 1) return false;
+  if (contractTaka < THRESHOLDS.unitRateMaxShare * estimateTaka) return false;
+  return !texts.some(isRateOrHire);
 }
 
 /** One firm's share of an office's contract value in a year is over half, with enough contracts to mean something. */

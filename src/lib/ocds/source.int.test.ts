@@ -101,6 +101,8 @@ describe('OCDS from pub', () => {
     expect(await workIdForOcdsId(`ocds-deshmap-W${row.work_id}`)).toBe(row.work_id);
     expect(await workIdForOcdsId('ocds-deshmap-T-1')).toBeNull();
     expect(await workIdForOcdsId('nonsense')).toBeNull();
+    // A NUL reached Postgres and the API answered 500 (review round 1, 9 Dec 2026).
+    for (const bad of ['\u0000', '%00', 'T-1\u0000', 'ocds-deshmap-\u0000', 'ocds-deshmap-%00']) expect(await workIdForOcdsId(bad), JSON.stringify(bad)).toBeNull();
     expect(parseOcid('ocds-deshmap-W1')).toEqual({ workId: '1' });
   });
 

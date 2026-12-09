@@ -8,7 +8,7 @@ export const work: Translation<typeof source> = {
   'party.office': 'Office',
   'places.heading': 'Where',
 
-  'meta.unplaced': 'Place not stated',
+  'meta.unplaced': 'Place not known',
   'value.contracts': { one: 'Value of {n} contract', other: 'Total of {n} contracts' },
   'value.estimate.less': 'The estimate was {estimate} — this is {share} less',
   'value.estimate.more': 'The estimate was {estimate} — this is {share} more',
@@ -23,9 +23,10 @@ export const work: Translation<typeof source> = {
   'map.caption.area': 'The exact site is not published. The work is somewhere in {place}.',
   'map.caption.areaMany': 'The exact site is not published. The work is somewhere in these {n} places: {places}.',
   'map.placeLink': 'All works in {place}',
-  'map.unplaced.title': 'Place not stated',
-  'map.unplaced.office': 'The official records do not say where this work is. We only know the office buying it is in {place}.',
-  'map.unplaced.none': 'The official records do not say where this work is.',
+  'map.unplaced.title': 'Place not known',
+  'map.unplaced.office': 'DeshMap could not tell from the record where this work is. We only know the office buying it is in {place}.',
+  'map.unplaced.none': 'DeshMap could not tell from the record where this work is.',
+  'map.unplaced.written': 'The place as the record writes it: “{text}”',
 
   'story.heading': 'From plan to finish',
   'story.step.plan': 'Planned',
@@ -67,6 +68,7 @@ export const work: Translation<typeof source> = {
   'story.tender.cancelled': 'The tender was cancelled',
   'story.tender.noNotice': 'The tender notice was not collected; these facts come from the award page.',
   'story.tender.notYet': 'No tender has been published yet',
+  'story.tender.stale': 'More than two fiscal years have passed since it was planned, and no tender for it has been seen.',
 
   'story.award.value': 'Contract value {amount}',
   'story.award.less': '{share} below the estimate',
@@ -96,6 +98,7 @@ export const work: Translation<typeof source> = {
   'story.status.unpublishedUndated': 'No official source currently says whether it is finished.',
   'story.status.ongoing': 'The official status says the work is ongoing.',
   'story.status.due': 'Due to finish {date}',
+  'story.status.extended': 'The contract said {planned}; the official status gives a later date.',
   'story.status.dueUnknown': 'When it is due to finish is not published',
   'story.status.cancelled': 'Cancelled',
   'story.status.cancelledOn': 'Cancelled {date}',

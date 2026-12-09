@@ -191,3 +191,23 @@ export function parseGeometry(json: string | null | undefined): GeoJsonGeometry 
     return null;
   }
 }
+
+/**
+ * Where the record itself says the work is, as written ("Motijheel Thana Dhaka"), for a work DeshMap
+ * could not place: the award page's work location, else a tender lot's location. The page then
+ * shows what the record says next to "DeshMap could not tell" (review round 1, 9 Dec 2026: the
+ * panel said the records do not say where, above a field that said it).
+ */
+export function writtenLocation(records: { kind: string; detail: Record<string, unknown> }[]): string | null {
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' && !/^(n\/?a|-+|none|\.+)$/i.test(v.trim()) ? v.replace(/\s+/g, ' ').trim() : null);
+  for (const r of records) if (r.kind === 'contract') {
+    const t = text(r.detail.work_location);
+    if (t) return t.slice(0, 200);
+  }
+  for (const r of records) if (r.kind === 'tender') {
+    const lot = r.detail.lot;
+    const t = lot && typeof lot === 'object' ? text((lot as Record<string, unknown>).location) : null;
+    if (t) return t.slice(0, 200);
+  }
+  return null;
+}

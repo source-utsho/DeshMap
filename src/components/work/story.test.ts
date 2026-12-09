@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkRecord } from '@/lib/data/works';
-import { buildStory, dhakaToday, type AwardStep, type ContractStep, type PlanStep, type StatusStep, type StoryInput, type TenderStep } from './story';
+import { buildStory, estimateComparable, dhakaToday, type AwardStep, type ContractStep, type PlanStep, type StatusStep, type StoryInput, type TenderStep } from './story';
 
 const NOW = new Date('2026-12-09T06:00:00Z');
 
@@ -263,14 +263,74 @@ describe('buildStory', () => {
         estimateTaka: '300',
         records: [
           record('plan', { valueTaka: '300' }),
-          record('contract', { recordId: 'C-1', valueTaka: '100', signedAt: '2026-01-01', publishedAt: '2025-12-01T00:00:00Z' }),
-          record('contract', { recordId: 'C-2', valueTaka: '150', signedAt: '2026-02-01', publishedAt: '2026-01-01T00:00:00Z' }),
+          record('contract', { recordId: 'C-1', tenderId: '7', valueTaka: '100', signedAt: '2026-01-01', publishedAt: '2025-12-01T00:00:00Z' }),
+          record('contract', { recordId: 'C-2', tenderId: '7', valueTaka: '150', signedAt: '2026-02-01', publishedAt: '2026-01-01T00:00:00Z' }),
         ],
       }),
     );
     expect(s.award).toMatchObject({ contracts: 2, contractTaka: 250, recordId: 'C-2' });
+    // two lots of one tender: their sum is the package's price
     expect(s.award.difference).toBeCloseTo(-1 / 6);
     expect(s.contract.signedAt).toBe('2026-02-01');
+  });
+
+  it('contracts of two tenders against one plan line are not set against its estimate (review round 1, C-451713)', () => {
+    const input = work({
+      stage: 'under_way',
+      estimateTaka: '3149416',
+      contractTaka: '6240362',
+      records: [
+        record('plan', { valueTaka: '3149416' }),
+        record('contract', { recordId: 'C-523528', tenderId: '1', valueTaka: '3093300', signedAt: '2021-06-10' }),
+        record('contract', { recordId: 'C-451713', tenderId: '2', valueTaka: '3147062', signedAt: '2022-05-18' }),
+      ],
+    });
+    expect(estimateComparable(input)).toBe(false);
+    expect(steps(input).award.difference).toBeNull();
+  });
+
+  it('a unit-rate contract is not set against the package estimate (review round 1, C-184350)', () => {
+    const rate = work({
+      stage: 'under_way',
+      estimateTaka: '1200000',
+      contractTaka: '4400',
+      records: [record('plan', { valueTaka: '1200000', titleEn: 'Procurement of Diet' }), record('contract', { recordId: 'C-184350', valueTaka: '4400' })],
+    });
+    expect(estimateComparable(rate)).toBe(false);
+    expect(steps(rate).award.difference).toBeNull();
+    const cheap = work({ ...rate, records: [record('plan', { valueTaka: '1200000', titleEn: 'Supply of chairs' }), record('contract', { valueTaka: '4400' })] });
+    expect(estimateComparable(cheap)).toBe(false);
+    const normal = work({ ...rate, contractTaka: '1000000', records: [record('plan', { titleEn: 'Supply of chairs' }), record('contract', { valueTaka: '1000000' })] });
+    expect(estimateComparable(normal)).toBe(true);
+  });
+
+  it('a council work’s one printed end date is not an "on the planned day" (review round 1, L-8d56a9ec002b)', () => {
+    const s = steps(
+      work({
+        stage: 'completed',
+        stageAt: '2016-05-31',
+        plannedCompletion: '2016-05-31',
+        records: [record('local_work', { recordId: 'L-8d56a9ec002b', plannedCompletion: '2016-05-31', actualEnd: '2016-05-31' })],
+      }),
+    );
+    expect(s.status).toMatchObject({ outcome: 'completed', date: '2016-05-31', lateDays: null, source: 'portal' });
+  });
+
+  it('a stale plan’s tender is "not seen", not "not yet" (review round 1, P-1193403)', () => {
+    expect(steps(work({ stage: 'planned', planStale: true, records: [record('plan')] })).tender).toMatchObject({ state: 'not_yet', stale: true });
+    expect(steps(work({ stage: 'planned', records: [record('plan')] })).tender.stale).toBe(false);
+  });
+
+  it('an ongoing work is due on the later of its planned finish and its current status’s end (review round 1, C-209108)', () => {
+    const s = steps(
+      work({
+        stage: 'under_way',
+        statusPublished: true,
+        plannedCompletion: '2026-12-03',
+        records: [record('contract', { status: 'Ongoing', plannedCompletion: '2026-12-03', detail: { ecms: { end: '2026-12-31' } } })],
+      }),
+    );
+    expect(s.status).toMatchObject({ outcome: 'ongoing', date: '2026-12-31', plannedCompletion: '2026-12-03' });
   });
 
   it('a council work: the allocation, then the portal’s status; e-GP steps not published', () => {

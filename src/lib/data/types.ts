@@ -32,6 +32,8 @@ export interface WorkCardData {
   valueKind: ValueKind | null;
   /** The one date that matters at this stage (src/lib/data/key-date.ts). ISO date or timestamp. */
   keyDate: string | null;
+  /** Planned, but its plan is more than two fiscal years old and no tender was ever seen (`work.plan_stale`). */
+  planStale?: boolean;
   /** The place shown on the card and how precisely the work is known to be there; null = not placed. */
   place: PlaceRef | null;
   precision: Precision;

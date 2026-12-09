@@ -2,6 +2,7 @@ import { ChartSection } from '@/components/charts/ChartSection';
 import { RankedBars, type RankedItem } from '@/components/charts/RankedBars';
 import { Skeleton } from '@/components/ui/Skeleton';
 import type { PlaceDetail, TopParty } from '@/lib/data';
+import { officeNameFor } from '@/lib/ai/organizations';
 import { getPlaceParties } from '@/lib/data/profiles';
 import { formatTaka } from '@/lib/format';
 import { uiWord } from '@/lib/i18n';
@@ -9,7 +10,7 @@ import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath } from '@/lib/ids';
 
 function items(parties: TopParty[], href: (id: string) => string, sub: (n: number) => string, lang: 'bn' | 'en'): RankedItem[] {
-  return parties.map((p) => ({ key: p.id, label: p.name, href: href(p.id), value: p.taka === null ? null : Number(p.taka), valueText: p.taka === null ? uiWord('notPublished', lang) : formatTaka(p.taka, lang), sub: sub(p.nWorks) }));
+  return parties.map((p) => ({ key: p.id, label: officeNameFor(p.name, lang), href: href(p.id), value: p.taka === null ? null : Number(p.taka), valueText: p.taka === null ? uiWord('notPublished', lang) : formatTaka(p.taka, lang), sub: sub(p.nWorks) }));
 }
 
 /**
