@@ -69,7 +69,7 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: PRODUCTION ? `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}` : 'pnpm dev',
+      command: PRODUCTION ? `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}` : `pnpm exec next dev --hostname 127.0.0.1 --port ${PORT}`,
       url: `${BASE_URL}/api/health`,
       reuseExistingServer: true,
       timeout: PRODUCTION ? 400_000 : 120_000,
