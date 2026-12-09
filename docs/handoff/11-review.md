@@ -117,3 +117,79 @@ memory heard the event (fixed: the decision waits a task).
   but a reviewer may want a different answer (e.g. shorter chips at the country view).
 - The live `app.media` rows decided before this round still hold GPS until the worker's
   `contributions` job first runs (it is not installed yet).
+
+## Round 2 (9 Dec 2026)
+
+The round-2 panel (26 findings, 6 major; three lenses) reviewed main at `64acaba`. Numbering below
+follows the order of the findings: 1-10 citizen journey and design, 11-19 truth of what is shown,
+20-26 security, privacy, performance and operations.
+
+### Data (etl/build, rebuilt and swapped)
+
+`pub` rebuilt with `BUILD_PLACES=copy etl/build/build.sh` (1,512 s; places unchanged), step 70 run
+again after the undated-council rule was added (`--only 70`), checked with `etl/check/run.sh
+pub_next` (**68 passed**; the 5 new checks fail on the old `pub` with 11,047 / 23,959 / 44 / 3,184 /
+2,179) and swapped with `etl/build/swap.sh` at 21:30 Dhaka; `pnpm test:data` **68 passed**. Details:
+DATA.md "Review round 2".
+
+### Findings
+
+| # | Sev | Finding | Outcome |
+|---|---|---|---|
+| 1 | major | A tap selected a nearby chip's place; the selected chip made taps do nothing | **Fixed.** `src/lib/map/tap.ts` `chooseTap`: nearest pin/road within 10 px; else a chip exactly under the finger (nearest); else the fill under the finger; the nearest chip only where no fill is under the finger; `dm-chip-selected` never takes a tap. Unit tests (`tap.test.ts`, the reviewer's cases); e2e `map-taps.spec.ts` (a real tap beside a neighbour's chip selects the place under it; a tap on Gazipur's selected chip selects the upazila beneath). |
+| 2 | major | Desktop framed an upazila at union zoom, its own area shaded "none" | **Fixed.** `frameMaxZoom` (`tiers.ts`): an upazila is framed below zoom 10 on every screen (Kapasia on desktop now 9.99, upazila tier, shaded by its 74); unit test + e2e (legend tier `upazila`, zoom < 10). Selected outline 3 px on a 6 px casing (the district was hard to find). A visitor who zooms into the unions by hand still sees the unions' own counts (no hatched overlay built). |
+| 3 | minor | After near me no work at half | **Improved.** The sheet's trail is gone (the header's parent is now a link, one tap up, `place-up`), the "map and list count the same works" line moved to the layers panel note, the privacy caption is one line, an empty summary row takes no space. Phone, Kapasia at half: the first card's headline in view at ~610 px (was 685; screenshot). Not re-measured after near me. |
+| 4 | minor | English peek line and place status line cut off | **Fixed.** Both wrap (no `truncate`); en line shortened ("Tap the round button above, or search"). e2e `sheet.spec.ts` (no overflow, bn and en, and on UN-3483). |
+| 5 | minor | Cards shared an accessible name | **Fixed.** The link carries "official title: …" (sr-only); the visible title is `aria-hidden` so it is read once. e2e `feed.spec.ts` (titled card names all differ). |
+| 6 | minor | Empty section offered no next step | **Fixed.** Empty "open tenders" links to the place above's open tenders (on the map: its sheet; on a place page: its `#feed-tender_open`). e2e. |
+| 7 | minor | Vocabulary leftovers | **Fixed** 1 (মানচিত্র), 2 (টেন্ডারের কাগজ), 3 (place.ts wording), 4 (lot numbers and project codes in Bangla digits; the unit "Place" is the source's word and stays). 5 (pourashava names in English in Bangla tiles) **deferred**: no Bangla name in any source (data gap). |
+| 8 | minor | Chips under controls; Dhaka chip; en legend; 11 px attribution | 3 **fixed** (legend "2.6k … 10.3k", one line, screenshot); 4 **fixed** (Bangla attribution links 13 px). 1-2 **deferred**: MapLibre cannot collide symbols with HTML overlays; the division chips that give way to capitals' names are unchanged. |
+| 9 | minor | Sub-44 px targets | Breadcrumb links: the invisible target grew to 45 px (`after:-inset-y-3.5`). Language switch: **not a defect** (36 px to the eye, 44 px by its pseudo-element; the reviewer measured the box). Year-chart columns: **not changed** — each is the full slot (22-33 × 160 px, no gaps) of a radiogroup that also takes arrow keys; 44 px columns would hide years on a phone. |
+| 10 | minor | Closing a place offline showed "not saved yet" | **Fixed.** The worker saves the bare map (`/`) whenever a map address with a query is saved (`companionPages`, `sw.test.ts`); e2e in `offline.spec.ts` (offline close shows the country sheet, not the "not saved" page). |
+| 11 | major | 11,047 council works shown as Planned (encoding of য়) | **Fixed** in the build (`etl.council_status`, `bn_fold`/`bn_either`; other literals audited: portal headings, NID label and prefilter, union words). Check "council lines whose printed status was not read" = 0. `/w/L-7c3041ea8308` now "কাজ শেষ" (screenshot). |
+| 12 | major | Validator accepted paraphrases | **Fixed.** `validate.ts` reads status *families* by clause (finished, started, going on now, contractor chosen, bids, late, stopped, cancelled, exact site), each allowed only when the stage supports it, or in a plan/denial clause as the prompt's own lines are; Bangla name parts and "… অ্যান্ড সন্স"/"নামের", lowercase English firm markers; every Bangla number word to 99, fractions, "twenty-one", "half a"; rough counts; relative dates; more judging/guessing words. All 66 reviewer probes refused on the two open tenders; on the completed C-485289 31 of 33, and the two that pass are true ("construction is complete", "হস্তান্তর করা হয়েছে") pass. All 21 stored texts still pass (`validate.int.test.ts`). Unit tests for each family. AI.md table updated. |
+| 13 | major | 13,734 old council allocations as live Planned | **Fixed.** `etl.council_plan_stale` (fiscal year > 2 behind, end passed, or no date): 12,976 council works; chip "পরিকল্পনায় ছিল, পরে খবর নেই / Planned, no later news" (`planStale: 'council'`), status step "not published: the council's list gives no status, nothing later published". Check = 0. |
+| 14 | minor | "Ongoing" on 44 multi-contract works | **Fixed** in the build (status from unfinished contracts) and in the story (`ongoing` only when a contract says Ongoing). Check = 0; `story.test.ts`. C-488316 now "Completion not published". |
+| 15 | minor | Card key date vs page | **Fixed.** `work.status_end` (new column); `keyDate('under_way')` takes the later of it and the planned finish. `/api/v1/works/C-911857` keyDate 2027-05-31 (was 2026-06-28). `rules.test.ts`. |
+| 16 | minor | "X Union Union Parishad" | **Fixed** (3,184 offices; their ids changed — nothing in `app` refers to offices). Check = 0. |
+| 17 | minor | "Finished recently" counted everything | **Fixed by wording**: "শেষ হওয়া কাজ, নতুনগুলো আগে / Finished, newest first". |
+| 18 | minor | Redaction marks and impossible dates shown | **Fixed** in the build: marks → "[…]", fields of marks only left out (2,179 records); a start > 2 years ahead or after the end is not read (146 lines). Check = 0 for marks. |
+| 19 | minor | Stale plans in place stage blocks and OCDS | **Fixed.** `place_stat.n_plan_stale` → a line under the stage block ("পরিকল্পনায় থাকা ৯৬টি কাজের ৭৯টির পরে আর কোনো টেন্ডার বা খবর দেখা যায়নি", Tentulia); OCDS keeps `planned` and adds `tender.statusDetails` (schema-valid, `release.test.ts`). e2e `place-page.spec.ts`. |
+| 20 | minor | Bulk file limit dodged with halves | **Fixed.** Counted by kilobytes sent per address a day (three whole files, `bulkAllowance`, `rateLimit` `cost`), plus 200 requests a day. Unit + int test. Not re-run against the real file (it would spend the day's allowance). |
+| 21 | minor | Nothing ran the bulk export | **Fixed.** `etl/refresh.sh` runs `scripts/export-ocds.ts` after the swap; a failure is logged and keeps the previous file. Not run in this session: the file on disk is still 9 Dec 12:27 and does not carry this round's data or `statusDetails` until tonight's refresh (or `pnpm export:ocds`). |
+| 22 | minor | CLS 0.133 from the Bangla font | **Fixed at the cause**: "২০২৬-২৭ অর্থবছর,⏎এ পর্যন্ত" is two lines in every font (`StatBlock` notes keep their line breaks). Re-measured with the reviewer's `cls.cjs` on `next start` (slow 4G, CPU ×4): Kapasia 0.044 (was 0.133), Dhaka division 0.006 (0.025). The rest is a 46 px move of one later paragraph when the font arrives; not chased. |
+| 23 | minor | Trailing slash 308 before the gate | **Fixed for trailing slashes**: `skipTrailingSlashRedirect` + the gate redirects `/x/` after the key check (`tidyPath`, unit test). Checked on `next start`: `/w/C-520801/`, `/basemap/` answer 404 without the key, 308 with the security headers with it. **Not fixed: doubled slashes** (`//api/v1`) are still redirected by Next before the proxy runs (a separate normalisation no config turns off); it leads to the gated 404, nothing leaks. |
+| 24 | minor | Tiles uncompressed | **Fixed for the deploy**: served as `application/x-protobuf`, which Cloudflare (the tunnel) compresses by default; it does not compress `application/vnd.mapbox-vector-tile` (Cloudflare's compression docs). `next start` itself still sends them raw. Not measured through the tunnel. |
+| 25 | minor | Backups on one disk; missed nights skipped | **Fixed**: timer `Persistent=true`; `deploy.sh` warns when `DESHMAP_BACKUP_REMOTE` is unset (not refused: where copies go is the owner's choice). |
+| 26 | minor | Selected chip's sort key null | **Fixed**: `chipSortKey` coalesces to 0 (unit test). |
+
+### Tests (round 2)
+
+| Run | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | clean (lint's one warning is in `.claude/worktrees/integration`, not main) |
+| `pnpm test` | 741 passed (77 files) |
+| `pnpm test:int` | 121 passed (22 files; live `pub` after the swap + `deshmap_test`) |
+| `etl/check/run.sh pub_next`, `pnpm test:data` | 68 passed, 0 failed (5 new checks) |
+| `pnpm build` | ok |
+| e2e, `E2E_PROD=1` (`next start` on 3252, stopped) | **328 passed, 0 failed**, 52 skipped (10.3 min); JS on `/` **169.8 KB** gzip (budget 170) |
+| e2e, dev server (3250) | first run 322 passed, 3 failed: one real (the new sheet test ran in English after a `?lang=en` visit; fixed), two dev-only console noise ("Can't perform a React state update…", a hydration mismatch of a `C-520801/` segment left by my own curl of the trailing-slash URL before the fix) that passed when re-run (52 passed in the four specs). **Second full run on the committed code: 325 passed, 0 failed**, 55 skipped (18.2 min). |
+
+**Port note.** The leftover `next dev` on 3250 (PID 3429286, from the round-1 session) is still
+running; stopping it was again refused by the permission system, so the dev e2e ran against it
+(`E2E_PORT=3250`; it serves this working tree). Its `next.config.ts` is the old one until it is
+restarted (`skipTrailingSlashRedirect` was checked on `next start`). Stop it (`kill 3429286`) before
+using 3220.
+
+### Left for the next round / the owner
+
+- **Map route budget margin is 0.2 KB** (169.8 of 170): anything new on `/` must load on demand.
+- **Deferred**: chips under the legend/search pill/layers button and the phone country view's
+  missing Dhaka/Mymensingh/Barishal chips (8.1-8.2); Bangla names of pourashavas (7.5, data gap);
+  doubled slashes redirected by Next before the gate (23); a hatched "somewhere in this upazila"
+  overlay when a visitor zooms into the unions by hand (2); year-chart columns under 44 px (9).
+- **Not measured**: tile compression through the Cloudflare tunnel (24); the bulk-file limit
+  against the real file (20); near me's first card at the half stop (3).
+- The bulk OCDS file is first rewritten by tonight's refresh (21).
+- The AI validator is now stricter: an agent session's answers that use a status word outside a
+  plan or denial clause, a Bangla number word, or a relative date will be refused (AI.md table).
