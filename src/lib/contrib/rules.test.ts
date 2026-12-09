@@ -3,7 +3,9 @@ import {
   checkDisplayName,
   checkReportText,
   cleanLine,
+  cleanReason,
   cleanText,
+  clipLine,
   clipLetters,
   contributionBody,
   defaultPhotoTag,
@@ -60,6 +62,17 @@ describe('letters', () => {
   });
 });
 
+describe('clipLine', () => {
+  it('fits a column measured in code points without cutting a conjunct', () => {
+    const long = 'ক্ষ'.repeat(400);
+    const reason = cleanReason(long);
+    expect([...reason].length).toBeLessThanOrEqual(500);
+    expect(reason).toBe('ক্ষ'.repeat(166));
+    expect(clipLine('  e2e \n moderator  ', 40, 60)).toBe('e2e moderator');
+    expect(clipLine('x'.repeat(100), 40, 60)).toBe('x'.repeat(40));
+  });
+});
+
 describe('checkReportText', () => {
   it('accepts up to 500 letters after cleaning, refuses empty and longer', () => {
     expect(checkReportText('   ')).toEqual({ ok: false, reason: 'empty' });
@@ -76,6 +89,8 @@ describe('checkDisplayName', () => {
     expect(checkDisplayName('...')).toEqual({ ok: false, reason: 'too_short' });
     expect(checkDisplayName('')).toEqual({ ok: false, reason: 'empty' });
     expect(checkDisplayName('x'.repeat(41))).toEqual({ ok: false, reason: 'too_long' });
+    // 30 conjuncts are 30 letters but 90 code points: more than the column holds.
+    expect(checkDisplayName('ক্ষ'.repeat(30))).toEqual({ ok: false, reason: 'too_long' });
   });
 });
 

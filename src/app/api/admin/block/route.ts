@@ -4,7 +4,7 @@
 import type { NextRequest } from 'next/server';
 import { requireAdmin } from '@/lib/auth/guard';
 import { refuse } from '@/lib/contrib/http';
-import { blockBody, cleanLine, clipLetters, MAX_REASON_LETTERS } from '@/lib/contrib/rules';
+import { blockBody, cleanReason } from '@/lib/contrib/rules';
 import { ContribError, setBlocked } from '@/lib/contrib/store';
 import { json, readJson } from '@/lib/http';
 
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (response) return response;
   const body = await readJson(request, blockBody, 4_096);
   if (!body.ok) return body.response;
-  const reason = body.data.reason ? clipLetters(cleanLine(body.data.reason), MAX_REASON_LETTERS) : '';
+  const reason = body.data.reason ? cleanReason(body.data.reason) : '';
   if (body.data.action === 'block' && !reason) return refuse(400, 'reason_needed');
   try {
     const rejected = await setBlocked({ identityId: body.data.identityId, block: body.data.action === 'block', reason: reason || null, actor: admin.label });

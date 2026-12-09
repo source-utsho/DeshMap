@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { adminKeyMatches, startAdminSession } from '@/lib/auth/admin';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
-import { cleanLine, clipLetters } from '@/lib/contrib/rules';
+import { clipLine } from '@/lib/contrib/rules';
 import { logAction } from '@/lib/contrib/store';
 import { json, readJson } from '@/lib/http';
 
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (refused) return refused;
   const body = await readJson(request, Body, 2_048);
   if (!body.ok) return body.response;
-  const label = clipLetters(cleanLine(body.data.label ?? ''), 40) || 'moderator';
+  const label = clipLine(body.data.label ?? '', 40, 60) || 'moderator';
 
   if (!adminKeyMatches(body.data.key)) {
     await logAction({ actor: label, action: 'sign_in_failed' });

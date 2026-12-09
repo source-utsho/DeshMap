@@ -106,6 +106,21 @@ export function clipLetters(text: string, max: number): string {
   return out;
 }
 
+/**
+ * One line of a moderator's own (a reason, a name for the log), cleaned and cut to fit: at most
+ * `letters` letters and `codePoints` code points (the column's limit), never inside a conjunct.
+ */
+export function clipLine(input: string, letters: number, codePoints: number): string {
+  let text = clipLetters(cleanLine(input), letters);
+  for (let n = letterCount(text); [...text].length > codePoints && n > 0; n--) text = clipLetters(text, n - 1);
+  return text.trimEnd();
+}
+
+/** A reason as stored (app.contribution.reason and app.media.removed_reason hold 500 code points). */
+export function cleanReason(input: string): string {
+  return clipLine(input, MAX_REASON_LETTERS, 500);
+}
+
 export type TextCheck = { ok: true; text: string } | { ok: false; reason: 'empty' | 'too_long' | 'too_short' };
 
 /** A report's words after cleaning: 1–500 letters. */
@@ -125,7 +140,8 @@ export function checkDisplayName(input: string): TextCheck {
   if (!text) return { ok: false, reason: 'empty' };
   const n = letterCount(text);
   if (n < DISPLAY_NAME_MIN || !/[\p{L}\p{N}]/u.test(text)) return { ok: false, reason: 'too_short' };
-  if (n > DISPLAY_NAME_MAX) return { ok: false, reason: 'too_long' };
+  // The column holds 80 code points: 40 Bangla letters can be more.
+  if (n > DISPLAY_NAME_MAX || [...text].length > 80) return { ok: false, reason: 'too_long' };
   return { ok: true, text };
 }
 
