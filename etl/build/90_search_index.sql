@@ -19,6 +19,10 @@ create unique index if not exists work_anchor on pub_next.work (anchor_record_id
 create index if not exists work_search on pub_next.work using gin (search);
 create index if not exists work_title_trgm on pub_next.work using gin (lower(title_en) gin_trgm_ops);
 create index if not exists work_title_bn_trgm on pub_next.work using gin (title_bn gin_trgm_ops) where title_bn is not null;
+-- "title_en ilike '%…%'" (case-insensitive without lower()): pg_trgm folds case itself, so a
+-- trigram index on the plain column serves ILIKE; without it the query read every work (208 ms
+-- for a rare word; third independent check, 9 Dec 2026)
+create index if not exists work_title_ilike_trgm on pub_next.work using gin (title_en gin_trgm_ops) where title_en is not null;
 create index if not exists work_firm on pub_next.work (firm_id, signed_at desc) where firm_id is not null;
 create index if not exists work_office on pub_next.work (office_id, stage_at desc nulls last);
 create index if not exists work_stage on pub_next.work (stage, stage_at desc nulls last);
@@ -36,6 +40,11 @@ create index if not exists work_place_geom on pub_next.work_place using gist (ge
 -- firm and office -------------------------------------------------------------------------------
 create index if not exists firm_search on pub_next.firm using gin (search);
 create index if not exists firm_name_trgm on pub_next.firm using gin (name_norm gin_trgm_ops);
+-- fuzzy firm search as nearest names first: "order by name_norm <-> $1 limit 10" walks this GiST
+-- index and stops after ten; "name_norm % $1 order by similarity(…) desc" must score every
+-- candidate (24,611 for "rahman enterprise": 104-188 ms)
+create index if not exists firm_name_knn on pub_next.firm using gist (name_norm gist_trgm_ops);
+create index if not exists office_name_knn on pub_next.office using gist (lower(name) gist_trgm_ops);
 create index if not exists firm_name_prefix on pub_next.firm (name_norm text_pattern_ops);
 create index if not exists office_search on pub_next.office using gin (search);
 create index if not exists office_name_trgm on pub_next.office using gin (lower(name) gin_trgm_ops);

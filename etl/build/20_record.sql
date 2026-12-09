@@ -150,7 +150,8 @@ select 'P-' || p.id, 'plan', p.id, null, null,
 union all
 -- union and upazila portal works (Bangla) -------------------------------------------------------
 select w.record_id, 'local_work', null, null, null, w.page_url,
-       null, w.title, etl.blank(w.description),
+       -- a heading in the title column (a programme name) gives way to the description (step 10)
+       null, w.title_shown, etl.blank(w.description),
        null, case w.level when 'union' then 'Union Parishad' else 'Upazila Parishad' end,
        coalesce(etl.blank(po.title_en), w.portal_name) || case w.level when 'union' then ' Union Parishad' else ' Upazila Parishad' end,
        'works', null, null, null, null, etl.blank(w.project_name), null,
@@ -164,6 +165,7 @@ select w.record_id, 'local_work', null, null, null, w.page_url,
        null, null, null, null, null, null, null,
        jsonb_strip_nulls(jsonb_build_object(
          'level', w.level, 'portal', w.host, 'portal_name', w.portal_name, 'serial', etl.blank(w.serial_text),
+         'title_as_printed', case when w.heading then etl.blank(w.title) end,
          'ward', etl.blank(w.ward), 'allocation_as_printed', etl.blank(w.allocation_taka_text),
          'allocation_in_kind', etl.blank(w.allocation_other), 'start_as_printed', etl.blank(w.start_text),
          'end_as_printed', etl.blank(w.end_text), 'updated_as_printed', etl.blank(w.updated_text),

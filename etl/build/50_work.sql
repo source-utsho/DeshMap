@@ -9,6 +9,9 @@
 --   value       contract value (sum of the work's contracts, exact award value) when there is a
 --               contract, else the plan estimate, else the portal / ADP allocation
 --   place       the first row of work_place (best precision); headline = type + that place
+--   plan        a work can hold several plan lines that are versions of one package (10_links.sql,
+--               plan versions); its estimate, planned dates and title come from the line it is
+--               rooted at (the one with the tender or contract, else the latest revision)
 
 drop table if exists bld.work_fact, bld.work_best, bld.work_office_district;
 \timing on
@@ -39,7 +42,8 @@ select r.work_id,
        -- the record to show first
        (array_agg(r.record_id order by case r.kind when 'contract' then 1 when 'tender' then 2 when 'plan' then 3 else 4 end,
                   coalesce(r.signed_at::timestamptz, r.published_at) desc nulls last, r.record_id desc))[1] as anchor_record_id,
-       (array_agg(r.title_en order by case r.kind when 'plan' then 1 when 'tender' then 2 when 'contract' then 3 else 4 end, r.record_id)
+       (array_agg(r.title_en order by case r.kind when 'plan' then 1 when 'tender' then 2 when 'contract' then 3 else 4 end,
+                  r.work_id = etl.stable_id(r.record_id) desc, r.record_id)
           filter (where r.title_en is not null))[1] as title_en,
        (array_agg(r.title_bn order by r.record_id) filter (where r.title_bn is not null))[1] as title_bn,
        (array_agg(r.procurement_nature order by case r.kind when 'plan' then 1 when 'tender' then 2 else 3 end)
@@ -54,11 +58,11 @@ select r.work_id,
        max(r.actual_end) filter (where r.kind = 'contract') as contract_end,
        max((r.detail #>> '{experience_certificate,issued_on}')::date) as certificate_on,
        sum(r.value_taka) filter (where r.kind = 'contract') as contract_taka,
-       max(r.value_taka) filter (where r.kind = 'plan') as estimate_taka,
+       (array_agg(r.value_taka order by r.value_taka is null, r.work_id = etl.stable_id(r.record_id) desc, r.record_id) filter (where r.kind = 'plan'))[1] as estimate_taka,
        max(r.value_taka) filter (where r.kind in ('local_work', 'project')) as allocation_taka,
        max(r.planned_completion) filter (where r.kind = 'contract') as contract_completion,
        max(r.planned_completion) filter (where r.kind = 'tender') as tender_completion,
-       max(r.planned_completion) filter (where r.kind = 'plan') as plan_completion,
+       (array_agg(r.planned_completion order by r.planned_completion is null, r.work_id = etl.stable_id(r.record_id) desc, r.record_id) filter (where r.kind = 'plan'))[1] as plan_completion,
        max(r.planned_completion) filter (where r.kind in ('local_work', 'project')) as other_completion,
        max(r.planned_start) filter (where r.kind in ('local_work', 'project')) as other_start,
        max(r.actual_end) filter (where r.kind = 'local_work') as local_done_on,
@@ -74,7 +78,8 @@ select r.work_id,
           filter (where r.ministry is not null))[1] as ministry,
        (array_agg(r.fiscal_year order by case r.kind when 'plan' then 1 when 'contract' then 2 when 'tender' then 3 else 4 end)
           filter (where r.fiscal_year is not null))[1] as fiscal_year,
-       (array_agg((r.detail ->> 'planned_advertisement')::date) filter (where r.kind = 'plan'))[1] as plan_advertisement,
+       (array_agg((r.detail ->> 'planned_advertisement')::date order by r.work_id = etl.stable_id(r.record_id) desc, r.record_id)
+          filter (where r.kind = 'plan'))[1] as plan_advertisement,
        max(r.synced_at) as updated_at,
        string_agg(distinct coalesce(r.package_no, '') || ' ' || coalesce(r.tender_id::text, ''), ' ') as search_keys
   from pub_next.record r
@@ -87,7 +92,10 @@ alter table bld.work_fact add primary key (work_id);
 create table bld.work_best as
 select wp.work_id, wp.precision, wp.place_id, wp.district_id, wp.upazila_id, wp.union_id,
        p.tier, p.name_bn, p.name_en,
-       (select count(*) - 1 from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
+       -- the other places at the same precision (the subquery already leaves this place out:
+       -- the "- 1" it once had made "X and 1 other upazila" read "in X" on 29,281 works; third
+       -- independent check, 9 Dec 2026). Distinct places: two pins in one union are one union.
+       (select count(distinct o.place_id) from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
            and o.place_id is distinct from wp.place_id) as n_more,
        bn.tier as bn_tier, bn.name_bn as bn_name, bn.same as bn_same
   from bld.work_place wp
@@ -145,6 +153,9 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
        end as stage_at,
        etl.work_overdue(f.stage, greatest(f.planned_completion, f.status_end), f.unfinished_current, :'today'::date) as overdue,
        f.status_published,
+       -- a plan line years old with no tender or contract seen: the app says "planned (no tender
+       -- seen)" (etl.plan_stale; third independent check, 9 Dec 2026)
+       etl.plan_stale(f.stage, f.n_plans::int, f.n_tenders::int, f.n_contracts::int, f.fiscal_year, :'today'::date) as plan_stale,
        coalesce(f.contract_taka, f.estimate_taka, f.allocation_taka) as value_taka,
        case when f.contract_taka is not null then 'contract' when f.estimate_taka is not null then 'estimate'
             when f.allocation_taka is not null then 'allocation' end as value_kind,
@@ -163,6 +174,8 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
   from f left join bld.work_best b using (work_id)
   left join bld.work_office_district od using (work_id);
 alter table pub_next.work add primary key (work_id);
+-- the hourly update inserts new works without naming it
+alter table pub_next.work alter column plan_stale set default false, alter column plan_stale set not null;
 reset max_parallel_workers_per_gather;
 reset parallel_setup_cost;
 
@@ -186,7 +199,7 @@ analyze pub_next.work_place;
 analyze pub_next.work;
 
 \echo step 50 work
-select stage, count(*) as works, count(*) filter (where overdue) as overdue,
+select stage, count(*) as works, count(*) filter (where overdue) as overdue, count(*) filter (where plan_stale) as plan_stale,
        count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date) = 'completion_unpublished') as completion_unpublished,
        round(sum(value_taka) / 1e7) as crore_taka from pub_next.work group by stage order by stage;
 select case when n_plans > 0 then 'plan' else '' end || case when n_tenders > 0 then '+tender' else '' end

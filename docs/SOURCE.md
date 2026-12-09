@@ -816,7 +816,22 @@ are empty on every kept row: these projects can be placed by district at best.
   Dhaka); notices captured since have no row until the next build.
 - **Portal works.** Drop `is_header_repeat` rows. `allocation_taka` is NULL where the allocation is
   in kind (`allocation_other`, rice / wheat tonnes). Dates use Bangla digits; years before 1990 are
-  the portal's empty-field filler and parse to NULL.
+  the portal's empty-field filler and parse to NULL. `is_header_repeat` catches only repeated
+  standard headers: about a quarter of the lines have a programme name in `title` ("কাবিখা",
+  "টিআর", "এলজিএসপি-২"; the work, if any, is then in `description`), a table header ("প্রকল্পের
+  নাম") or a total ("মোট"), and 380 titles are only the collector's roster redaction mark (DATA.md,
+  "Portal lines that are not works").
+- **A demonstration tender.** `egp_tender_detail` holds e-GP's own test notice (tender 18659: "This
+  is an Invalid Tender. This is used to explain corrigendum process in egp system", published 2016,
+  closing 2028).
+- **`work_location.union_area_id` is filled on 9% of point rows** (2.2% of all rows), so it cannot
+  tell whether one coordinate carries works in different unions; and 9,069 `gps_outside_named_place`
+  conflicts show that typed points are often off. DeshMap reads the union named in the text itself
+  (DATA.md, "Pins that are not a site").
+- **Plan lines of one package.** An APP revision often re-enters a package under a new `pkg_id`
+  (same `app_id`, package number, office, year and description; sometimes a revised estimate) and
+  keeps the old line: both are in `egp_app_plan_line`. Package numbers ("W-1") are reused every year
+  and by every office of an organisation.
 
 ## 5. What is not copied
 

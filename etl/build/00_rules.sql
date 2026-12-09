@@ -107,6 +107,23 @@ language sql immutable parallel safe as $$
   end
 $$;
 
+-- A title as letters and digits only, lower case: two plan lines whose descriptions differ only in
+-- spacing, case or punctuation say the same thing (plan versions, 10_links.sql).
+create or replace function etl.title_norm(t text) returns text
+language sql immutable parallel safe as $$
+  select nullif(regexp_replace(lower(coalesce(t, '')), '[^a-z0-9ঀ-৿]+', '', 'g'), '')
+$$;
+-- One title contains the other: the first 30 letters and digits of one occur in the other. A plan
+-- title often carries its package code in front of the contract's title ("WR-160: Annual
+-- maintenance …"); two titles that are merely alike ("Supply of Indigenous Buffalo" / "Supply of
+-- Murrah Buffalo") do not contain one another. Used for links whose titles have trigram
+-- similarity under 0.9 (fourth independent check, 9 Dec 2026; measured in 10_links.sql).
+create or replace function etl.title_contained(a text, b text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(position(left(etl.title_norm(a), 30) in etl.title_norm(b)) > 0
+               or position(left(etl.title_norm(b), 30) in etl.title_norm(a)) > 0, false)
+$$;
+
 -- ------------------------------------------------------------------------------------------
 -- Work stage (docs/DATA.md §3). One rule for every kind of work; the inputs are what the build
 -- knows about the work's most advanced members.
@@ -181,19 +198,32 @@ returns date language sql immutable parallel safe as $$
     else (cancelled_at at time zone 'Asia/Dhaka')::date end
 $$;
 
+-- A place name used as the grade of a material, not as a place: "Sylhet sand" is coarse sand of a
+-- stated fineness, bought all over the country (fourth independent check, 9 Dec 2026: it put 170
+-- works from offices in other districts into Sylhet district). Taken out of a text before the
+-- text is searched for the place it names (30_place.sql). No word boundaries: the texts run words
+-- together ("Coarse sandSylhet sand", "Sylhet SandLocal Sand").
+create or replace function etl.material_grade_re() returns text language sql immutable parallel safe as $$
+  select '(sylhet[\s''’-]*(coarse|type|quality|origin|grade)?[\s-]*sand|সিলেট[ীের]?\s*(বালু|বালি))' $$;
+
 -- ------------------------------------------------------------------------------------------
 -- National ID numbers (CLAUDE.md: never shown). Some firms print an NID in their address
--- ("…Dhamrai, Dhaka, NID: 3252829027"). Masked wherever text is published: a number of 10-17
+-- ("…Dhamrai, Dhaka, NID: <10 digits>"; every number in this file and its tests is made up - a
+-- real one from the source must never be copied into the repository). Masked wherever text is published: a number of 10-17
 -- digits (Bangladesh NIDs have 10, 13 or 17) after an NID / national ID / smart card / voter ID
 -- label, English or Bangla. Bare long numbers are left alone: on 9 Dec 2026 every bare 13- and
 -- 17-digit number in the records was a budget code, a contract number or a chainage.
 create or replace function etl.nid_label() returns text language sql immutable parallel safe as $$
   select '(\m(n\.?\s?i\.?\s?d|national\s*id\w*|smart\s*card|voter\s*id)|জাতীয়\s*পরিচয়\S*|এনআইডি|ভোটার\s*আইডি)' $$;
+-- Between the label and the number: up to 25 characters that are not digits, letters included
+-- ("National Identity Card No. 1234567890", "NID Number: …"; independent check 3, 9 Dec 2026:
+-- the earlier gap allowed no letters except a bare "no", so "Card No." hid the number), and no
+-- bracket: "nid [number removed] Mob 01700000000" is a masked number and then a phone.
 create or replace function etl.has_nid(t text) returns bool language sql immutable parallel safe as $$
-  select coalesce(t ~* (etl.nid_label() || '[^0-9০-৯a-z]{0,12}(no\.?|number|নং|নম্বর)?[^0-9০-৯]{0,6}[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]'), false) $$;
+  select coalesce(t ~* (etl.nid_label() || '[^][0-9০-৯]{0,25}[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]'), false) $$;
 create or replace function etl.mask_nid(t text) returns text language sql immutable parallel safe as $$
   select case when etl.has_nid(t) then
-    regexp_replace(t, '(' || etl.nid_label() || '[^0-9০-৯a-z]{0,12}(?:no\.?|number|নং|নম্বর)?[^0-9০-৯]{0,6})[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]',
+    regexp_replace(t, '(' || etl.nid_label() || '[^][0-9০-৯]{0,25})[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]',
                    '\1[number removed]', 'gi')
     else t end $$;
 -- every string inside a jsonb value (keys and numbers untouched)
@@ -208,8 +238,8 @@ end $$;
 
 -- An address is not a place for serial numbers: a bare 13- or 17-digit number in an address (the
 -- shapes of the older national ID numbers) is masked too, unless it is a phone number with the
--- 880 country code. Found on 9 Dec 2026: "30, Terribazar, Kotwali, Chittagong.1514718642782"
--- (15 = the Chattogram district code). Used on firm and contractor addresses and office addresses.
+-- 880 country code. Found on 9 Dec 2026 in one firm address: "…Kotwali, Chittagong." followed by
+-- 13 digits starting with 15 (the Chattogram district code). Used on firm and contractor addresses and office addresses.
 create or replace function etl.mask_address(t text) returns text language sql immutable parallel safe as $$
   select regexp_replace(etl.mask_nid(t), '(^|[^0-9+])(?!880)([0-9]{17}|[0-9]{13})(?![0-9])', '\1[number removed]', 'g') $$;
 
@@ -241,7 +271,53 @@ language sql immutable parallel safe as $$
     when 'dominant_firm_min_contracts' then 5     -- the office signed at least this many contracts that FY
     when 'status_stale_days'           then 365   -- an "Ongoing" whose own end is older says nothing about today
     when 'cancel_seen_late_days'       then 30    -- a cancellation first seen later than this after closing: date unknown
+    when 'unit_rate_max_share'         then 0.02  -- a contract below this share of its estimate is a unit price, not a total
+    when 'plan_stale_years'            then 2     -- a plan line this many fiscal years old with no tender: "no tender seen"
   end
+$$;
+
+-- A contract priced per unit, per month or per call-off (rate contracts, framework agreements,
+-- hire, outsourced labour): its "contract value" is a rate or one period, so comparing it with the
+-- package estimate says nothing (independent check 3, 9 Dec 2026: Tk 234 against an estimate of
+-- Tk 16 lakh for "Supply of Linen Washing", -99.99%). far_from_estimate is not set on these.
+create or replace function etl.is_rate_or_hire(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(t ~* ('\m(framework|rate contract|unit rate|rate basis|rate schedule|per (unit|month|day|kg|litre|liter|ton|tonne|piece|pcs|hour|trip|person|head|bed)|monthly|per annum|on hire|hiring|hire of|rental|rent-a|lease|outsourc\w*|labou?r supply|supply of (skilled|unskilled|regular|irregular|daily|casual)'
+                         || '|daily (basis|wage)|man ?power|msr|diet|linen washing|washing of linen|catering|cleaning service\w*|security service\w*|janitorial)\M'), false)
+$$;
+
+-- The length of road a title says the work covers, in metres, from its chainage ("Ch. 00m-3113m",
+-- "Ch: 1000-1750m", "ch. 11+100 km to 28+100 km"); NULL when it states none. Used to tell a work on
+-- a stretch of road from a road code that covers a whole network (30_place.sql).
+create or replace function etl.chainage_m(v text, unit text) returns numeric
+language sql immutable parallel safe as $$
+  select case when v ~ '\+' then split_part(v, '+', 1)::numeric * 1000 + split_part(v, '+', 2)::numeric
+              else replace(v, ',', '.')::numeric * case when unit = 'km' then 1000 else 1 end end
+$$;
+create or replace function etl.stated_length_m(t text) returns numeric
+language sql immutable parallel safe as $$
+  select nullif(abs(etl.chainage_m(m[3], coalesce(m[4], m[2])) - etl.chainage_m(m[1], coalesce(m[2], m[4]))), 0)
+    from (select regexp_match(lower(coalesce(t, '')),
+      'ch(?:ainage)?\s*[.:\-]?\s*(\d+(?:\+\d{1,3})?(?:[.,]\d+)?)\s*(km|m)?\s*(?:-|to|–)\s*(?:ch\.?\s*)?(\d+(?:\+\d{1,3})?(?:[.,]\d+)?)\s*(km|m)?') as m) x
+$$;
+
+-- An e-GP notice that is not a procurement: the system's own demonstration tender ("This is an
+-- Invalid Tender. This is used to explain corrigendum process in egp system", T-18659, published in
+-- 2016 and "closing" in 2028, was listed as open). Not a work: left out of record and work.
+create or replace function etl.is_test_notice(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(t ~* '\mthis is an? (invalid|test|dummy|demo) tender|\mused to explain\M.*\m(process|system)\M|\mfor (e-?gp )?(testing|test|training|demo) purposes? only\M', false)
+$$;
+
+-- A plan line whose fiscal year is more than etl.threshold('plan_stale_years') years behind the
+-- current one, with no tender and no contract seen: still "planned" by the rules, but the app says
+-- "planned (no tender seen)" (work.plan_stale) instead of presenting it as coming work.
+create or replace function etl.plan_stale(stage text, n_plans int, n_tenders int, n_contracts int,
+                                          fiscal_year text, today date)
+returns bool language sql immutable parallel safe as $$
+  select coalesce(stage = 'planned' and n_plans > 0 and coalesce(n_tenders, 0) = 0 and coalesce(n_contracts, 0) = 0
+                  and fiscal_year ~ '^\d{4}'
+                  and left(fiscal_year, 4)::int + etl.threshold('plan_stale_years')::int < left(etl.fy(today), 4)::int, false)
 $$;
 
 -- ------------------------------------------------------------------------------------------
@@ -344,11 +420,17 @@ language sql immutable parallel safe as $$ select '{
   "office equipment":"it_office_supplies","office equipments":"it_office_supplies","printer cart":"it_office_supplies",
   "calender":"it_office_supplies","calendar":"it_office_supplies","envelope":"it_office_supplies",
   "note book":"it_office_supplies","notebook":"it_office_supplies","diary":"it_office_supplies","file cover":"it_office_supplies",
+  "stationeries":"it_office_supplies","folder":"it_office_supplies","folders":"it_office_supplies","file folder":"it_office_supplies",
+  "sports goods":"other","sports items":"other","sports":"other","crockery":"other","crokaries":"other","crockeries":"other",
   "floor":"building_other","floors":"building_other","fari":"building_other","door":"building_other","doors":"building_other",
   "window":"building_other","windows":"building_other","grill":"building_other",
   "llp":"irrigation_embankment","cusec":"irrigation_embankment","cuseec":"irrigation_embankment",
   "buried pipe":"irrigation_embankment","burried pipe":"irrigation_embankment","buried pipe line":"irrigation_embankment",
-  "burried pipe line":"irrigation_embankment","buried pipeline":"irrigation_embankment","burried pipeline":"irrigation_embankment","asthma":"building_health","rps":"building_education","mosquito":"other","plantation":"other","tree":"other","uniforms":"other","uniform":"other",
+  "burried pipe line":"irrigation_embankment","buried pipeline":"irrigation_embankment","burried pipeline":"irrigation_embankment",
+  "car parking":"building_other","storage house":"building_other","storage houses":"building_other",
+  "store house":"building_other","godown":"building_other","warehouse":"building_other","cold storage":"building_other",
+  "lift gate":"irrigation_embankment","flap gate":"irrigation_embankment","house connection":"water_sanitation",
+  "house connections":"water_sanitation","asthma":"building_health","rps":"building_education","mosquito":"other","plantation":"other","tree":"other","uniforms":"other","uniform":"other",
   "medicine":"medical_supplies","medicines":"medical_supplies","drug":"medical_supplies",
   "drugs":"medical_supplies","msr":"medical_supplies","surgical":"medical_supplies",
   "reagent":"medical_supplies","reagents":"medical_supplies","vaccine":"medical_supplies",
@@ -480,9 +562,10 @@ begin
         if i < n then cat := kw ->> (w[i] || ' ' || w[i+1]); end if;
         if cat is null then cat := kw ->> w[i]; end if;
         if cat is null and w[i] ~ '^\d+(\.\d+)?kv$' then cat := 'electricity'; end if;
-        -- goods are not a building: "linen for the Upazila Health Complex" is a purchase
+        -- goods are not a building: "linen for the Upazila Health Complex" is a purchase; nor
+        -- is a service ("Transportation of … urea fertilizer from … to … Buffer Godown")
         if cat in ('building_education', 'building_health', 'building_other', 'religious_community', 'market_ghat')
-           and lower(coalesce(p_nature, '')) like 'goods%' then cat := null; end if;
+           and lower(coalesce(p_nature, '')) ~ '^goods|service' then cat := null; end if;
       end if;
       i := i + 1;
     end loop;
@@ -518,6 +601,32 @@ begin
   if cat = 'vehicles_equipment' and t ~ '\mspare' and t ~ '\m(repair|repairs|repairing|overhaul\w*|servicing)\M' then
     return 'repair_maintenance';
   end if;
+  -- Goods are a purchase, typed by what is bought (independent check 3, 9 Dec 2026: "Supply of
+  -- furniture … Library Building" was a religious or community place, "Office Stationeries at
+  -- Payra Port" a building, "Sports goods … at Highway Police" road work). A building or place
+  -- type on goods holds only when the title starts by building something (a works package filed
+  -- as goods); otherwise the first goods keyword in the title, else a plain purchase. A road,
+  -- bridge, embankment or water type found outside the object holds only for construction
+  -- materials bought for it ("Supply of asphalt materials for … roads").
+  if lower(coalesce(p_nature, '')) like 'goods%' then
+    if cat in ('building_education', 'building_health', 'building_other', 'religious_community', 'market_ghat')
+       and t !~ '^\W*(\d+\s*[.)]\s*)?(construction|const\.?|re-?construction|vertical extension|extension|renovation|repair|repairs|rehabilitation|improvement|development|remaining work)\M' then
+      w := regexp_split_to_array(btrim(regexp_replace(t, '[^a-z0-9&]+', ' ', 'g')), '\s+');
+      n := coalesce(array_length(w, 1), 0);
+      c2 := null;
+      for i in 1 .. n loop
+        tok := coalesce(kw ->> (w[i] || ' ' || w[i+1]), kw ->> w[i]);
+        if tok in ('it_office_supplies', 'vehicles_equipment', 'medical_supplies', 'food_relief', 'electricity') then
+          c2 := tok; exit;
+        end if;
+      end loop;
+      return coalesce(c2, 'other');
+    end if;
+    if cat in ('road', 'bridge_culvert', 'irrigation_embankment', 'water_sanitation') and not from_head
+       and substring(t from '^(.*?)(\s(for|at|in|under|to)\s|$)') !~ '\m(materials?|asphalt|bitumen|emulsion|stone|chips?|bricks?|sand|gravels?|boulders?|cement|rods?|geo-?bags?|pipes?|labou?r)\M' then
+      return 'other';
+    end if;
+  end if;
   if cat is null and repair then return 'repair_maintenance'; end if;
   if cat is null and lower(coalesce(p_nature, '')) ~ 'service' then return 'consultancy_services'; end if;
   return coalesce(cat, 'other');
@@ -538,7 +647,7 @@ declare
     ['ব্রিজ','bridge_culvert'],['ব্রীজ','bridge_culvert'],['সেতু','bridge_culvert'],['কালভার্ট','bridge_culvert'],
     ['কালর্ভাট','bridge_culvert'],['সাঁকো','bridge_culvert'],['সাকো','bridge_culvert'],['বক্স কালভার্ট','bridge_culvert'],
     ['রাস্তা','road'],['সড়ক','road'],['সড়ক','road'],['রোড','road'],['সলিং','road'],['সোলিং','road'],['এইচবিবি','road'],
-    ['হেরিং','road'],['কার্পেটিং','road'],['ফুটপাত','road'],
+    ['হেরিং','road'],['কার্পেটিং','road'],['ফুটপাত','road'],['এইচ বিবি','road'],
     ['নলকূপ','water_sanitation'],['নলকুপ','water_sanitation'],['টিউবওয়েল','water_sanitation'],['টিউবয়েল','water_sanitation'],
     ['ল্যাট্রিন','water_sanitation'],['লেট্রিন','water_sanitation'],['পায়খানা','water_sanitation'],['শৌচাগার','water_sanitation'],
     ['টয়লেট','water_sanitation'],['ড্রেন','water_sanitation'],['নালা','water_sanitation'],['পয়ঃ','water_sanitation'],
@@ -564,22 +673,37 @@ declare
     ['আসবাব','it_office_supplies'],['ফার্নিচার','it_office_supplies'],
     ['বেঞ্চ','it_office_supplies'],['টেবিল','it_office_supplies'],['চেয়ার','it_office_supplies'],
     ['লেট্রিণ','water_sanitation'],['ল্যাট্রিণ','water_sanitation'],['বই','it_office_supplies'],['মোবাইল','it_office_supplies'],['কালবার্ট','bridge_culvert'],['প্রশিক্ষণ','consultancy_services'],['জরিপ','consultancy_services']];
-  w text[]; i int; j int; cat text;
+  w text[]; i int; j int; cat text; c2 text; first_work text; tt text; pass int;
 begin
   -- phrases that override the last-keyword rule
   if t ~ '(বৃক্ষরোপ[নণ])' then return 'other'; end if;
   if t ~ etl.bn_fold('(পানি নি[সষ]্কা[শষস]ন|প্র[সস্র]+াব|পানি নিস্কাশন|নলকূপ|নলকুপ|টিউবওয়েল|ল্যাট্রিন|শৌচাগার)') then return 'water_sanitation'; end if;
   if t ~ '(কালভার্ট|ব্রিজ|ব্রীজ|সেতু)' and t !~ '(রাস্তা|সড়ক|সড়ক)[^\s]*\s*(নির্মাণ|নির্মান|পাকা|মেরামত|সংস্কার|উন্নয়ন|উন্নয়ন)' then return 'bridge_culvert'; end if;
-  w := regexp_split_to_array(btrim(regexp_replace(t, '[,.;:!?()\[\]{}"''“”‘’/\\|।৷–—_+=*#-]+', ' ', 'g')), '\s+');
-  i := coalesce(array_length(w, 1), 0);
-  while i >= 1 and cat is null loop
-    for j in 1 .. array_length(stems, 1) loop
-      if position(etl.bn_fold(stems[j][1]) in w[i]) = 1
-         or (i > 1 and position(etl.bn_fold(stems[j][1]) in (w[i-1] || ' ' || w[i])) = 1) then
-        cat := stems[j][2]; exit;
-      end if;
+  -- A solar panel or a light put up at the end of a line of other work ("… রাস্তা মাটি দ্বারা পুনঃ
+  -- নির্মান ও … মসজিদে সোলার প্যানেল স্থাপন", a KABIKHA / TR line) is not the work: when the last
+  -- keyword is electricity, the object of the first clause (up to the first verb followed by "ও",
+  -- "এবং" or a stop) is taken when it names one (fourth independent check, 9 Dec 2026: such a dirt
+  -- road was typed electricity). Not for other pairs: in "X বিদ্যালয় হতে Y পর্যন্ত মাটি ভরাট ও ইট
+  -- সলিং" the first clause names only a landmark.
+  first_work := substring(t from etl.bn_fold('^(.*?(নির্মাণ|নির্মান|মেরামত|সংস্কার|স্থাপন|ভরাট|খনন|পাকাকরণ|পাকাকরন|িংকরণ|িংকরন|\sকরণ|\sকরন|ঢালাই|বিতরণ|বিতরন))(\s+(ও|এবং)\s+|\s*[।,;]\s*)\S'));
+  for pass in 1 .. 2 loop
+    exit when pass = 2 and (cat is distinct from 'electricity' or first_work is null);
+    tt := case when pass = 1 then t else first_work end;
+    w := regexp_split_to_array(btrim(regexp_replace(tt, '[,.;:!?()\[\]{}"''“”‘’/\\|।৷–—_+=*#-]+', ' ', 'g')), '\s+');
+    i := coalesce(array_length(w, 1), 0);
+    c2 := null;
+    while i >= 1 and c2 is null loop
+      for j in 1 .. array_length(stems, 1) loop
+        if position(etl.bn_fold(stems[j][1]) in w[i]) = 1
+           or (i > 1 and position(etl.bn_fold(stems[j][1]) in (w[i-1] || ' ' || w[i])) = 1) then
+          c2 := stems[j][2]; exit;
+        end if;
+      end loop;
+      i := i - 1;
     end loop;
-    i := i - 1;
+    if pass = 1 then cat := c2;
+    elsif c2 is not null and c2 <> 'electricity' then cat := c2; t := first_work;
+    end if;
   end loop;
   -- CC casting / carpeting with no object named is a village road ("… হইতে … পর্যন্ত সিসি ঢালাই")
   if cat is null and t ~ '(সিসি|সি\.সি|ঢালাই|কার্পেটিং|এইচবিবি|হেরিং)' then cat := 'road'; end if;

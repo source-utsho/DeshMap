@@ -11,7 +11,8 @@
 -- id up to the district (union_id holds a union or a pourashava, the tier below the upazila).
 
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
-  bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur;
+  bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur,
+  bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag;
 \timing on
 
 -- Places that are no longer current (docs/DATA.md "Places as built": Dhaka thanas reclassified
@@ -99,33 +100,250 @@ select pa.road_code, pa.upazila_id, st_multi(st_collect(pa.geom))::geometry(Mult
  group by pa.road_code, pa.upazila_id;
 create index on bld.scattered_road_part (road_code, upazila_id);
 
--- Pins that are not a site (independent check, 9 Dec 2026). Two kinds are not drawn:
+-- Pins that are not a site. A pin is drawn only when nothing says it is not the place of the
+-- work; otherwise the record keeps the place its own text names. The text is read here by
+-- DeshMap (the warehouse's union_area_id, which the first version of this rule relied on, is
+-- empty on 91% of point rows; third independent check, 9 Dec 2026): a union or upazila named
+-- explicitly ("X Union", "Union: X", "8 No X", "X Upazila", "Upazila: X") in the record's title,
+-- description, award-page location or lot text, in the pin's district or the office's, one place
+-- per name, the longest name read (a district's name is the district unless the text says
+-- "X Union" / "X Upazila"; "X Pourashava" is not union X), a union only
+-- inside the upazila the text names when it names one. Flags, first that applies:
 --  * shared_point: one coordinate (to 5 decimals, about 1 m) given to records of two or more
---    works that the warehouse's own text reading puts in two or more different unions - a
---    default the office typed for everything (25.09468, 88.59655 carries 16 works naming
---    Patari, Aihai, Shironti and Sapahar unions; 110 + 24 such points). Each record keeps the
---    union its text names (P3), else the upazila (P4).
+--    works whose texts name two or more different unions - a default the office typed for
+--    everything (25.09468, 88.59655 carries 16 works naming Patari, Aihai, Shironti and Sapahar
+--    unions). Each record keeps the union its text names (P3), else the warehouse's
+--    text-confirmed upazila (gps_confirmed) or the upazila its text names (P4), else its
+--    district (P5).
+--  * point_on_place_centre: within about 30 m of the centre of a union, pourashava, upazila or
+--    district (DeshMap's outline centroid or label point, or the COD-AB centre): a centroid typed
+--    as a site. The record keeps that place (P3 union, P4, P5 district).
+--  * point_far_from_named_place: the text names exactly one union, of the pin's district, and the
+--    pin lies more than about 2 km (0.02 degrees) outside its outline: the pin contradicts the
+--    text and the named union stands (P3) - as the warehouse does for an upazila (conflict
+--    gps_outside_named_place). Closer than 2 km is outline noise (union outlines are an older
+--    survey than the upazila outlines). (Not for an upazila read here: a sample of 25 such
+--    cases was mostly misreadings - "District Jashore", an office's name - and the warehouse
+--    already tests the pin against the upazila its own reading names.) Not when the pin lies in
+--    a union of another upazila whose name is the one the text gives, give or take a letter
+--    (one letter off or the same consonant skeleton): the reading took the wrong one of two
+--    namesakes and the pin settles which (fourth independent check, 9 Dec 2026: "Sonaray Union,
+--    Upazila: Sadar, Dist: Nilphamari" was read as Sonaray of Domar, the pin lies in Sonaroy of
+--    Nilphamari Sadar; "Dewpara Union … Godagari" as Dwippur of Bagmara, the pin in Deopara,
+--    Godagari: 13 of 2,099 demotions). Two such unions of one upazila (Padua / Parua, Rangunia)
+--    stay demoted: there the text's spelling is all there is to go by.
 --  * coarse_point: latitude and longitude both typed with at most 2 decimals (about 1 km): the
 --    union or pourashava the point falls in (P3 / P4), else its upazila.
+-- current places by every spelling (not acronyms), with their district
+create table bld.alias_cur as
+select a.alias_norm, a.place_id, coalesce(p.district_id, p.place_id) as district_id
+  from pub_next.place_alias a join pub_next.place p using (place_id)
+ where p.status = 'current' and coalesce(a.source, '') <> 'acronym';
+create index on bld.alias_cur (alias_norm);
+
+create table bld.pin_text as
+select distinct on (w.rid) w.rid, w.kind, w.record_id, pu.place_id as pin_upazila, up.district_id as pin_district,
+       w.office_district_area_id as office_district,
+       regexp_replace(concat_ws(' . ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location',
+         r.detail ->> 'package_name',
+         (select string_agg(concat_ws(' ', l.location, l.identification), ' . ') from src.egp_tender_lot l
+           where l.tender_id = r.tender_id)), '[''’`]', '', 'g') as txt
+  from (select w.*, case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no as rid
+          from src.work_location w where w.precision = 'point' and w.lat is not null and w.lon is not null) w
+  join pub_next.record r on r.record_id = w.rid
+  left join bld.wl_point_up pu on pu.kind = w.kind and pu.record_id = w.record_id and pu.place_seq = w.place_seq
+  left join bld.place_up up on up.place_id = pu.place_id
+ order by w.rid, w.place_seq;
+alter table bld.pin_text add primary key (rid);
+
+-- words, each normalised once (dm_norm of a phrase = its words normalised, joined by a space)
+create table bld.pin_word as
+select t.rid, q.i, q.w
+  from bld.pin_text t,
+       unnest(regexp_split_to_array(btrim(regexp_replace(left(t.txt, 1500), '[^a-zA-Z0-9ঀ-৿]+', ' ', 'g')), ' ')) with ordinality q(w, i)
+ where q.w <> '';
+create table bld.pin_wnorm as select w, public.dm_norm(w) as n from (select distinct w from bld.pin_word) d;
+alter table bld.pin_wnorm add primary key (w);
+
+create table bld.pin_alias as
+select a.alias_norm, a.place_id, p.tier, up.upazila_id, up.district_id,
+       -- a district's name ("Chandpur") is that district unless the text says "Chandpur Union"
+       exists (select 1 from bld.alias_cur d join pub_next.place dp on dp.place_id = d.place_id
+                where d.alias_norm = a.alias_norm and dp.tier in ('district', 'division')) as district_name
+  from bld.alias_cur a join pub_next.place p using (place_id) join bld.place_up up using (place_id)
+ where p.tier in ('union', 'upazila', 'city_corporation') and length(a.alias_norm) >= 4
+   -- generic words that some sources list as a place's name ("Upazila: Sadar" is not Sadarpur)
+   and a.alias_norm not in (select public.dm_norm(x) from unnest(string_to_array(
+         'sadar,sador,sodor,nagar,bazar,bazaar,para,char,uttar,dakshin,purba,paschim,madhya,north,south,east,west,'
+         'model,city,union,upazila,upazilla,thana,pourashava,paurashava,municipality,ward,village,mouza', ',')) x);
+create index on bld.pin_alias (alias_norm);
+
+create table bld.pin_hit as
+with x as (
+  select p.rid, p.i, n.n, lower(p.w) as lw from bld.pin_word p join bld.pin_wnorm n using (w)
+), y as (
+  select rid, i, n, lag(lw) over v as prev_word, lead(n) over v as n2, lead(n, 2) over v as n3,
+         lead(lw) over v as next1, lead(lw, 2) over v as next2, lead(lw, 3) over v as next3
+    from x window v as (partition by rid order by i)
+), runs as (
+  select rid, i, 1 as len, n as run, prev_word, next1 as next_word from y
+  union all select rid, i, 2, n || ' ' || n2, prev_word, next2 from y where n2 is not null
+  union all select rid, i, 3, n || ' ' || n2 || ' ' || n3, prev_word, next3 from y where n3 is not null
+)
+select r.rid, r.i, r.len, r.run, a.place_id, a.tier, a.upazila_id, a.district_id, t.pin_district, a.district_name,
+       -- (a name that itself ends in "union", "Fulbari Union", says so)
+       coalesce(r.next_word, '') ~ '^(union|unoin|uinon|up|u|ইউনিয়ন|ইউনিয়নের|ইউপি|পরিষদ)$' or r.run ~ ' (union|unian|up)$' as next_union,
+       coalesce(r.prev_word, '') ~ '^(union|unoin|uinon|no|nong|নং|ইউনিয়ন|ইউপি)$' as prev_union,
+       coalesce(r.next_word, '') ~ '^(up[a-z]*z[a-z]*l+a|upz|thana|sadar|উপজেলা|উপজেলার)$' as next_upazila,
+       coalesce(r.prev_word, '') ~ '^(up[a-z]*z[a-z]*l+a|upz|thana|উপজেলা)$' as prev_upazila,
+       -- "X District", "X Pourashava": neither a union nor an upazila of that name
+       coalesce(r.next_word, '') ~ '^(district|dist|zila|zilla|জেলা|জেলার|pou?ra?sh?a?[bv]?a|paurashava|municipality|পৌরসভা|city)$' as next_other,
+       coalesce(r.prev_word, '') ~ '^(district|dist|zila|zilla|জেলা)$' as prev_district
+  from runs r join bld.pin_text t using (rid)
+  join bld.pin_alias a on a.alias_norm = r.run
+ where a.district_id in (t.pin_district, t.office_district);
+
+create table bld.pin_read as
+with h0 as (
+  -- the longest name only: "Char Bhurungamari Union" is not Bhurungamari union
+  select * from bld.pin_hit h
+   where not exists (select 1 from bld.pin_hit l where l.rid = h.rid and l.len > h.len
+                       and l.i <= h.i and l.i + l.len >= h.i + h.len)
+), h as (
+  select * from h0
+   where (tier = 'union' and (next_union or (prev_union and not next_upazila and not next_other and not district_name)))
+      or (tier in ('upazila', 'city_corporation') and not next_union and not prev_district
+          and (next_upazila or (prev_upazila and not district_name))
+          and not (next_other and not prev_upazila))
+), upz_runs as (
+  select * from h
+   where tier in ('upazila', 'city_corporation')
+     and not exists (select 1 from h o where o.rid = h.rid and o.i = h.i and o.run = h.run
+                       and o.place_id <> h.place_id and o.tier = h.tier)
+), named_upazila as (
+  select rid, array_agg(distinct place_id) as upz from upz_runs group by rid
+), cand as (
+  -- a union counts only inside the upazila the same text names, when it names one ("Union
+  -- Dewpara … Godagari Upazila": a Dewpara elsewhere in the district is not it)
+  select h.* from h left join named_upazila n using (rid)
+   where h.tier <> 'union' or n.upz is null or h.upazila_id = any (n.upz)
+), runs as (
+  -- one place per name
+  select * from cand
+   where not exists (select 1 from cand o where o.rid = cand.rid and o.i = cand.i and o.run = cand.run
+                       and o.place_id <> cand.place_id and o.tier = cand.tier)
+), pick as (
+  -- "X Union" before "Union X" (in "Kodalia Union, Kaliakoir Upazila" the word after "Union"
+  -- starts the next phrase)
+  select r.* from runs r
+   where r.tier <> 'union' or r.next_union
+      or not exists (select 1 from runs o where o.rid = r.rid and o.tier = 'union' and o.next_union)
+)
+select t.rid,
+       array_agg(distinct p.place_id) filter (where p.tier = 'union') as unions,
+       array_agg(distinct p.run) filter (where p.tier = 'union') as union_runs,
+       array_agg(distinct coalesce(p.upazila_id, p.place_id)) filter (where p.tier in ('union', 'upazila', 'city_corporation')) as upazilas,
+       array_agg(distinct p.place_id) filter (where p.tier = 'union' and p.district_id = t.pin_district) as unions_here,
+       array_agg(distinct p.place_id) filter (where p.tier in ('upazila', 'city_corporation') and p.district_id = t.pin_district) as upazilas_here
+  from bld.pin_text t left join pick p using (rid)
+ group by t.rid;
+alter table bld.pin_read add primary key (rid);
+
+-- centres a pin must not sit on
+create table bld.place_centre as
+select p.place_id, p.tier, st_centroid(p.geom) as c from pub_next.place p
+ where p.geom is not null and p.status = 'current' and p.tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district')
+union all
+select p.place_id, p.tier, p.centre from pub_next.place p
+ where p.centre is not null and p.status = 'current' and p.tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district')
+union all
+select p.place_id, p.tier, st_setsrid(st_point(h.center_lon, h.center_lat), 4326)
+  from src.hdx_admin_unit h join pub_next.place p on h.pcode in (p.pcode, p.pcode_v03)
+ where h.center_lat is not null and p.status = 'current'
+   and p.tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district');
+create index on bld.place_centre using gist (c);
+
 create table bld.wl_point_flag as
 with p as (
-  select w.kind, w.record_id, w.place_seq, w.union_area_id, w.lon, w.lat,
+  select w.kind, w.record_id, w.place_seq, w.evidence, w.union_area_id, w.upazila_area_id, w.district_area_id,
+         w.lon, w.lat, st_setsrid(st_point(w.lon, w.lat), 4326) as pt,
          round(w.lon::numeric, 5) as x, round(w.lat::numeric, 5) as y,
-         coalesce(m.root_id, w.kind || ':' || w.record_id) as root_id
+         coalesce(m.root_id, w.kind || ':' || w.record_id) as root_id,
+         rd.unions, rd.union_runs, rd.upazilas, rd.unions_here, rd.upazilas_here, pt0.pin_district,
+         coalesce(case when cardinality(rd.unions) = 1 then rd.unions[1] end, w.union_area_id) as text_union,
+         case when cardinality(rd.upazilas) = 1 then rd.upazilas[1] end as text_upazila
     from src.work_location w
     left join bld.member m
       on m.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
+    left join bld.pin_read rd on rd.rid = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
+    left join bld.pin_text pt0 on pt0.rid = rd.rid
    where w.precision = 'point' and w.lat is not null and w.lon is not null
 ), shared as (
   select x, y from p group by x, y
-  having count(distinct root_id) >= 2 and count(distinct union_area_id) >= 2
+  having count(distinct root_id) >= 2 and count(distinct text_union) >= 2
+), centre as (
+  select distinct on (p.kind, p.record_id, p.place_seq) p.kind, p.record_id, p.place_seq, c.place_id, c.tier
+    from p join bld.place_centre c on st_dwithin(p.pt, c.c, 0.0003)
+   order by p.kind, p.record_id, p.place_seq,
+            case c.tier when 'union' then 1 when 'pourashava' then 2 when 'upazila' then 3 when 'city_corporation' then 3 else 4 end
+), far as (
+  select p.kind, p.record_id, p.place_seq, pl.place_id, pl.tier
+    from p join pub_next.place pl
+      on pl.place_id = case when cardinality(p.unions) = 1 and cardinality(p.unions_here) = 1 then p.unions_here[1] end
+   where pl.geom is not null and not st_dwithin(p.pt, pl.geom, 0.02)
+     -- the pin lies in a namesake union of another upazila: the pin is not contradicted
+     and not exists (
+       select 1 from bld.wl_point_sub s
+         join bld.place_up su on su.place_id = s.place_id
+         join bld.place_up nu on nu.place_id = pl.place_id
+         join pub_next.place_alias a on a.place_id = s.place_id and coalesce(a.source, '') <> 'acronym'
+         cross join unnest(p.union_runs) r(run)
+        where s.kind = p.kind and s.record_id = p.record_id and s.place_seq = p.place_seq
+          and s.place_id <> pl.place_id and su.upazila_id is distinct from nu.upazila_id
+          and (a.alias_norm = r.run
+               or (abs(length(a.alias_norm) - length(r.run)) <= 1 and levenshtein(a.alias_norm, r.run) <= 1)
+               or (length(public.dm_skel(r.run)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(r.run))))
 )
 select p.kind, p.record_id, p.place_seq,
-       case when s.x is not null then 'shared_point' else 'coarse_point' end as flag
-  from p left join shared s using (x, y)
- where s.x is not null
+       case when s.x is not null then 'shared_point'
+            when c.place_id is not null then 'point_on_place_centre'
+            when f.place_id is not null then 'point_far_from_named_place'
+            else 'coarse_point' end as flag,
+       case when s.x is not null then
+              case when p.text_union is not null then 3
+                   when p.evidence = 'gps_confirmed' and p.upazila_area_id is not null then 4
+                   when p.text_upazila is not null then 4 else 5 end
+            when c.place_id is not null then case c.tier when 'union' then 3 when 'district' then 5 else 4 end
+            when f.place_id is not null then case f.tier when 'union' then 3 else 4 end
+       end::smallint as precision,
+       case when s.x is not null then
+              coalesce(p.text_union, case when p.evidence = 'gps_confirmed' then p.upazila_area_id end,
+                       p.text_upazila, p.pin_district, p.district_area_id)
+            when c.place_id is not null then c.place_id
+            when f.place_id is not null then f.place_id
+       end as place_id
+  from p
+  left join shared s using (x, y)
+  left join centre c using (kind, record_id, place_seq)
+  left join far f using (kind, record_id, place_seq)
+ where s.x is not null or c.place_id is not null or f.place_id is not null
     or (p.lon::numeric = round(p.lon::numeric, 2) and p.lat::numeric = round(p.lat::numeric, 2));
 alter table bld.wl_point_flag add primary key (kind, record_id, place_seq);
+
+-- Road codes that cover a road network, not a road (third independent check, 9 Dec 2026: code
+-- 506034050, a "Village Road A" of 119 pieces and 174 km over five upazilas, was drawn as "on
+-- this road"): a code of 10 or more separate pieces, or a line longer than 20 km when the title
+-- states no chainage or a stretch under a tenth of it. The record stays at its upazila (P4),
+-- evidence road_network, road_code kept.
+create table bld.wl_road_flag as
+select w.kind, w.record_id, w.place_seq
+  from src.work_location w
+  join pub_next.road r on r.road_code = w.road_code
+  join pub_next.record rec on rec.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
+ where w.precision = 'road' and w.road_in_map
+   and (r.n_parts >= 10
+        or (r.length_m > 20000 and (etl.stated_length_m(rec.title_en) is null or r.length_m > 10 * etl.stated_length_m(rec.title_en))));
+alter table bld.wl_road_flag add primary key (kind, record_id, place_seq);
 
 -- Places read from the record's text whose name is not in the text (independent check, 9 Dec
 -- 2026): the warehouse read "Mirpur" (Dhaka, Kushtia) as Meherpur district, 11,886 rows, and
@@ -139,11 +357,9 @@ alter table bld.wl_point_flag add primary key (kind, record_id, place_seq);
 -- district is that place, not a misspelling ("mirpur" is not "meherpur"). A row that fails
 -- is not used (P6, evidence place_name_not_in_text). Measured on 9 Dec 2026: 11,886 of
 -- 82,081 district_in_text rows fail, 11,878 of them Meherpur.
-create table bld.alias_cur as
-select a.alias_norm, a.place_id, coalesce(p.district_id, p.place_id) as district_id
-  from pub_next.place_alias a join pub_next.place p using (place_id)
- where p.status = 'current' and coalesce(a.source, '') <> 'acronym';
-create index on bld.alias_cur (alias_norm);
+-- A place name used as a material grade does not name the place (fourth independent check, 9 Dec
+-- 2026): "Sylhet sand" (coarse sand of a stated fineness, used all over the country) put 170
+-- works from offices in other districts into Sylhet district; it is taken out of the text first.
 
 create table bld.wl_text_cand as
 select w.kind, w.record_id, w.place_seq,
@@ -157,11 +373,11 @@ create index on bld.wl_text_cand (rid);
 
 create table bld.wl_text as
 select r.record_id as rid,
-       ' ' || public.dm_norm(concat_ws(' ', r.title_en, r.title_bn, r.description, r.project_name,
+       ' ' || public.dm_norm(regexp_replace(concat_ws(' ', r.title_en, r.title_bn, r.description, r.project_name,
          r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots', r.detail ->> 'package_name',
          r.detail ->> 'contract_description', r.detail ->> 'ref_title', r.detail ->> 'work_location',
          (select string_agg(concat_ws(' ', l.location, l.identification), ' ') from src.egp_tender_lot l
-           where l.tender_id = r.tender_id))) || ' ' as txt
+           where l.tender_id = r.tender_id)), etl.material_grade_re(), ' ', 'gi')) || ' ' as txt
   from pub_next.record r
  where r.record_id in (select rid from bld.wl_text_cand);
 alter table bld.wl_text add primary key (rid);
@@ -207,20 +423,20 @@ insert into bld.record_place
 select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no,
        case
          when un.record_id is not null then 6
-         when w.precision = 'point' and fl.flag = 'shared_point' then case when w.union_area_id is not null then 3 else 4 end
          when w.precision = 'point' and fl.flag = 'coarse_point' then
            case when pt.tier = 'union' then 3 when pt.tier is not null then 4 when w.union_area_id is not null then 3 else 4 end
+         when w.precision = 'point' and fl.flag is not null then fl.precision
          else case w.precision
          when 'point' then 1
-         when 'road' then case when r.road_code is not null and (not r.scattered or rg.geom is not null) then 2 else 4 end
+         when 'road' then case when r.road_code is not null and (not r.scattered or rg.geom is not null) and rf.record_id is null then 2 else 4 end
          when 'union' then 3
          when 'upazila' then 4 when 'city_corporation' then 4
          when 'district' then 5
          else 6 end end,
        case
          when un.record_id is not null then null
-         when w.precision = 'point' and fl.flag = 'shared_point' then coalesce(w.union_area_id, w.upazila_area_id, pu.place_id, w.area_id)
          when w.precision = 'point' and fl.flag = 'coarse_point' then coalesce(pp.place_id, w.union_area_id, w.upazila_area_id, w.area_id)
+         when w.precision = 'point' and fl.flag is not null then coalesce(fl.place_id, w.upazila_area_id, pu.place_id, w.area_id)
          else case w.precision
          when 'point' then coalesce(pp.place_id, w.area_id)
          when 'road' then w.upazila_area_id
@@ -231,11 +447,12 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
        case when un.record_id is not null or fl.flag is not null then null
             else case w.precision
          when 'point' then st_setsrid(st_point(w.lon, w.lat), 4326)
-         when 'road' then case when r.scattered then rg.geom else r.geom end end end,
+         when 'road' then case when rf.record_id is not null then null when r.scattered then rg.geom else r.geom end end end,
        case when w.precision = 'road' and un.record_id is null then w.road_code end,
        case when un.record_id is not null then 'place_name_not_in_text'
             when w.precision = 'point' and fl.flag is not null then fl.flag
             when w.precision = 'road' and r.scattered and rg.geom is null then 'road_code_scattered_outside_upazila'
+            when w.precision = 'road' and rf.record_id is not null then 'road_network'
             else w.evidence end,
        w.confidence, 'warehouse', w.differs_from_office, w.office_district_area_id, w.conflict
   from src.work_location w
@@ -247,6 +464,7 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
   left join pub_next.place pt on pt.place_id = pp.place_id
   left join bld.wl_point_up pu on pu.kind = w.kind and pu.record_id = w.record_id and pu.place_seq = w.place_seq
   left join bld.wl_unnamed un on un.kind = w.kind and un.record_id = w.record_id and un.place_seq = w.place_seq
+  left join bld.wl_road_flag rf on w.precision = 'road' and rf.kind = w.kind and rf.record_id = w.record_id and rf.place_seq = w.place_seq
  where w.kind in ('contract', 'tender', 'plan_package');
 
 -- portal works: the portal's union (hostname alias, else BBS code, else the union name in the
@@ -371,10 +589,16 @@ update bld.record_place rp set office_district_id = o.office_district_id
           from src.work_location order by kind, record_no, place_seq) o
  where o.record_id = rp.record_id and rp.office_district_id is null;
 
+-- records left out of pub_next.record (the e-GP demonstration notice, etl.is_test_notice) have
+-- no places either
+delete from bld.record_place rp where not exists (select 1 from pub_next.record r where r.record_id = rp.record_id);
+
 create index on bld.record_place (record_id);
 analyze bld.record_place;
 
 \echo step 30 record places (before sharpening)
+select flag, precision, count(*) as pin_rows from bld.wl_point_flag group by 1, 2
+union all select 'road_network', 4, count(*) from bld.wl_road_flag order by 1, 2;
 select left(record_id, 1) as kind, precision, count(*) as rows, count(distinct record_id) as records,
        count(geom) as with_geom
   from bld.record_place group by 1, 2 order by 1, 2;

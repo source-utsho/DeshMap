@@ -18,6 +18,8 @@ const schemaArg = args.includes('--schema') ? args[args.indexOf('--schema') + 1]
 if (!/^[a-z_][a-z0-9_]*$/.test(schemaArg ?? '')) throw new Error('--schema must be a plain schema name');
 const S = schemaArg as string;
 const SAMPLE = Number(process.env.DESHMAP_CHECK_SAMPLE ?? 200);
+// --only <step>[,<step>]: run some steps only (development; the nightly run runs them all)
+const ONLY = args.includes('--only') ? String(args[args.indexOf('--only') + 1]).split(',') : null;
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is not set (source the settings file first)');
@@ -146,7 +148,14 @@ async function openTenders() {
   );
   add('tenders closing in the future (incl. cancelled)', dmAll, w, closeEnough(dmAll, w, 0.02, 30));
   const works = await one(`select count(*) from ${S}.work where stage = 'tender_open'`);
-  add('open tenders: not cancelled / works at tender_open', `${fmt(dm)} / ${fmt(works)}`, '-', works <= dm && works > 0);
+  // Stages were set during the build: compare with the tenders open then (a tender that closed
+  // between the build and this check made the check fail on a correct build until 9 Dec 2026).
+  const dmAtBuild = await one(
+    `select count(*) from ${S}.record where kind = 'tender' and coalesce(status, '') <> 'Cancelled'
+        and closes_at > (select built_at - interval '1 hour' from ${S}.build_info)`,
+  );
+  add('open tenders at build time (not cancelled) / works at tender_open', `${fmt(dmAtBuild)} / ${fmt(works)}`, '-',
+    works <= dmAtBuild && works > 0, `${fmt(dm)} still open now`);
   // The stage rule recomputed from the records: a work is tender_open when it has no contract and
   // its latest tender notice is not cancelled and closes in the future. "Future" is between the
   // build time (stages were set then; the hourly run moves closed ones on) and now.
@@ -197,8 +206,8 @@ async function placement() {
   // or typed to 2 decimals keeps its union or upazila (levels 1 up to the new one); a place read
   // from text whose name the text does not contain is dropped (levels 4-5).
   const firstLevel: Record<string, number> = {
-    road_code_scattered_outside_upazila: 2, road_far_from_named_upazila: 2, union_converted_to_pourashava: 3,
-    shared_point: 1, coarse_point: 1, place_name_not_in_text: 4,
+    road_code_scattered_outside_upazila: 2, road_far_from_named_upazila: 2, road_network: 2, union_converted_to_pourashava: 3,
+    shared_point: 1, coarse_point: 1, point_on_place_centre: 1, point_far_from_named_place: 1, place_name_not_in_text: 4,
   };
   const demRows = (await sql.unsafe(`
     select left(record_id, 1) as k, evidence, precision, count(distinct record_id)::bigint as n from ${S}.record_place
@@ -294,6 +303,16 @@ async function integrity() {
      or (wp.union_id is not null and not exists (select 1 from ${S}.place p where p.place_id = wp.union_id))`,
   );
   add('work_place district / upazila / union ids missing from place', badIds, 0, badIds === 0);
+  // "X and N other upazilas": N = the distinct other places at the work's best precision. (Until
+  // 9 Dec 2026 the build subtracted one place twice: 29,281 works with two places read as one.)
+  const nMore = await one(String.raw`
+    with b as (
+      select wp.work_id, count(distinct wp.place_id) - 1 as n_more
+        from ${S}.work_place wp join ${S}.work w using (work_id)
+       where wp.precision = w.best_precision and w.best_precision <= 5 group by wp.work_id)
+    select count(*) from b join ${S}.work w using (work_id)
+     where coalesce((regexp_match(w.headline_en, ' and (\d+) other '))[1]::int, 0) <> b.n_more`);
+  add('headlines whose "and N other places" is not the number of other places', nMore, 0, nMore === 0);
 }
 
 // Location honesty beyond the warehouse comparison: errors inherited from the warehouse pass a
@@ -312,17 +331,129 @@ async function placeHonesty() {
         and st_x(geom)::numeric = round(st_x(geom)::numeric, 2) and st_y(geom)::numeric = round(st_y(geom)::numeric, 2)`,
   );
   add('pins typed to 2 decimals (about 1 km)', coarse, 0, coarse === 0);
-  const shared = await one(
-    `with p as (
-       select round(st_x(wp.geom)::numeric, 5) as x, round(st_y(wp.geom)::numeric, 5) as y, wp.work_id, w.union_area_id
-         from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
-         join src.work_location w on w.kind = case r.kind when 'plan' then 'plan_package' else r.kind end
-                                 and w.record_no = r.source_key and w.precision = 'point'
-        where wp.precision = 1)
-     select count(*) from (select x, y from p group by x, y
-                            having count(distinct work_id) >= 2 and count(distinct union_area_id) >= 2) z`,
-  );
-  add('pin coordinates shared by works the text puts in different unions', shared, 0, shared === 0);
+  // No pin coordinate shared by works whose texts name different unions (an office default,
+  // 30_place.sql). The names are read here on their own, not with the build's reading: the word
+  // before "union" / "UP" or after "union:" in the record's text, counted when it is the name of
+  // one union of the pin's district. (The first version of this check used the warehouse's
+  // union_area_id, empty on 91% of point rows: it saw such coordinates as fine.)
+  const shared = await one(String.raw`
+    with p as (
+      select round(st_x(wp.geom)::numeric, 5) as x, round(st_y(wp.geom)::numeric, 5) as y, wp.work_id, wp.district_id,
+             r.record_id, concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location') as txt
+        from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
+       where wp.precision = 1
+    ), multi as (
+      select x, y from p group by x, y having count(distinct work_id) >= 2
+    ), words as (
+      -- "X union" / "X UP" (with the word before X: "Char Bhurungamari Union") or "union: X"
+      select p.x, p.y, p.work_id, p.record_id, p.district_id, lower(m[1]) as w1, lower(coalesce(m[2], m[3])) as w2
+        from p join multi using (x, y),
+             regexp_matches(p.txt, '(?:([A-Za-z]+)[\s-]+)?([A-Za-z]{4,})\s+(?:union|UP)\M|\munion\s*[:\-]\s*([A-Za-z]{4,})', 'gi') m
+       where lower(coalesce(m[2], m[3])) not in ('under', 'this', 'each', 'same', 'that', 'from', 'with', 'different', 'various',
+                                                 'other', 'parishad', 'sadar', 'pourashava', 'paurashava', 'municipality', 'latitude')
+    ), named as (
+      select w.x, w.y, w.work_id, w.record_id, w.district_id,
+             case when w.w1 is not null and exists (select 1 from ${S}.place_alias a
+                         where a.alias_norm = public.dm_norm(w.w1 || ' ' || w.w2) and a.tier = 'union')
+                  then public.dm_norm(w.w1 || ' ' || w.w2) else public.dm_norm(w.w2) end as nm
+        from words w
+    ), upz as (
+      -- upazilas the text names ("X Upazila", "Upazila: X"): a union read outside them is another
+      -- union of that name
+      select q.record_id, array_agg(distinct a.place_id) as upazilas
+        from (select p.record_id, m[1] as nm from p join multi using (x, y)
+                cross join lateral regexp_matches(p.txt, '([A-Za-z]{4,})\s+upa?zil+a\M', 'gi') m
+              union all
+              select p.record_id, m[1] from p join multi using (x, y)
+                cross join lateral regexp_matches(p.txt, '\mupa?zil+a\s*[:\-]?\s*([A-Za-z]{4,})', 'gi') m) q
+        join ${S}.place_alias a on a.alias_norm = public.dm_norm(q.nm) and a.tier = 'upazila'
+       group by q.record_id
+    ), resolved as (
+      -- a name counts when it is one union of the pin's district (inside the upazila named)
+      select n.x, n.y, n.work_id, n.record_id, min(a.place_id) as union_id
+        from named n join ${S}.place_alias a on a.alias_norm = n.nm and a.tier = 'union'
+        join ${S}.place pl on pl.place_id = a.place_id and pl.district_id = n.district_id and pl.status = 'current'
+        left join upz on upz.record_id = n.record_id
+       where upz.upazilas is null or pl.parent_id = any (upz.upazilas)
+       group by n.x, n.y, n.work_id, n.record_id, n.nm having count(distinct a.place_id) = 1
+    ), per_record as (
+      -- a record that names two unions says nothing about where its pin is
+      select x, y, work_id, min(union_id) as union_id from resolved
+       group by x, y, work_id, record_id having count(distinct union_id) = 1
+    )
+    select count(*) from (select x, y from per_record group by x, y having count(distinct union_id) >= 2) z`);
+  add('pin coordinates shared by works whose texts name different unions', shared, 0, shared === 0);
+  // A pin more than ~2 km outside the one union its text names ("X union" / "union: X"), where that
+  // name is one union of the pin's district (30_place.sql: point_far_from_named_place).
+  const farPins = await one(String.raw`
+    with p as (
+      select wp.work_id, wp.geom, wp.district_id, r.record_id,
+             concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location') as txt
+        from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
+       where wp.precision = 1
+    ), w as (
+      -- the word before "union" and the one before that ("Char Bhurungamari Union", "Ishan Gopalpur Union")
+      select p.record_id, p.work_id, p.geom, p.district_id, lower(m[1]) as w1, lower(m[2]) as w2
+        from p, regexp_matches(p.txt, '(?:([A-Za-z]+)[\s-]+)?([A-Za-z]{4,})\s+union\M', 'gi') m
+       where lower(m[2]) not in ('under', 'this', 'each', 'same', 'that', 'from', 'with', 'different', 'various', 'other', 'parishad', 'sadar', 'pourashava', 'paurashava', 'municipality')
+    ), n as (
+      -- the two-word name when it is a union's name, else the last word
+      select w.record_id, w.work_id, w.geom, w.district_id,
+             case when w.w1 is not null and exists (select 1 from ${S}.place_alias a
+                         where a.alias_norm = public.dm_norm(w.w1 || ' ' || w.w2) and a.tier = 'union')
+                  then w.w1 || ' ' || w.w2 else w.w2 end as nm
+        from w
+    ), one_name as (
+      select record_id, work_id, geom, district_id, min(nm) as nm from n
+       group by record_id, work_id, geom, district_id having count(distinct public.dm_skel(nm)) = 1
+    ), upz as (
+      -- upazilas the text names ("X Upazila", "Upazila: X"): a union read outside them is a
+      -- misreading (another union of that name), not a misplaced pin
+      -- (two patterns, not one alternation: in "Under Upazila: Kapasia" the first would consume
+      -- "Upazila" and hide the second)
+      select q.record_id, array_agg(distinct a.place_id) as upazilas
+        from (select p.record_id, m[1] as nm from p cross join lateral regexp_matches(p.txt, '([A-Za-z]{4,})\s+upa?zil+a\M', 'gi') m
+              union all
+              select p.record_id, m[1] from p cross join lateral regexp_matches(p.txt, '\mupa?zil+a\s*[:\-]?\s*([A-Za-z]{4,})', 'gi') m) q
+        join ${S}.place_alias a on a.alias_norm = public.dm_norm(q.nm) and a.tier = 'upazila'
+       group by q.record_id
+    ), u as (
+      select o.work_id, o.geom, min(a.place_id) as union_id, public.dm_norm(min(o.nm)) as nm
+        from one_name o join ${S}.place_alias a on a.alias_norm = public.dm_norm(o.nm) and a.tier = 'union'
+        join ${S}.place pl on pl.place_id = a.place_id and pl.district_id = o.district_id and pl.status = 'current'
+        left join upz on upz.record_id = o.record_id
+       where upz.upazilas is null or pl.parent_id = any (upz.upazilas)
+       group by o.record_id, o.work_id, o.geom having count(distinct a.place_id) = 1
+    )
+    -- (a pin inside a union of another upazila spelled within one letter of the name - or with its
+    -- consonant skeleton - is in the namesake the text means: "Sonaray Union … Nilphamari" pinned
+    -- in Sonaroy of Nilphamari Sadar, not Sonaray of Domar)
+    select count(*) from u join ${S}.place pl on pl.place_id = u.union_id
+     where pl.geom is not null and not st_dwithin(u.geom, pl.geom, 0.0201)
+       and not exists (select 1 from ${S}.place s join ${S}.place_alias a on a.place_id = s.place_id
+                        where s.tier = 'union' and s.status = 'current' and s.place_id <> pl.place_id
+                          and s.parent_id is distinct from pl.parent_id and st_intersects(s.geom, u.geom)
+                          and (levenshtein(a.alias_norm, u.nm) <= 1
+                               or (length(public.dm_skel(u.nm)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(u.nm))))`);
+  add('pins more than 2 km outside the union their text names', farPins, 0, farPins === 0);
+  // A pin on the centre of a place is a centroid typed as a site (CLAUDE.md: never a pin on a centroid).
+  // (driven by the ~16,000 centres, each probing the pin index work_place_geom)
+  const onCentre = await one(`
+    with c as materialized (
+      select st_centroid(geom) as c from ${S}.place
+       where geom is not null and status = 'current' and tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district')
+      union all
+      select centre from ${S}.place
+       where centre is not null and status = 'current' and tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district'))
+    select count(distinct (wp.work_id, wp.seq)) from c join ${S}.work_place wp
+      on wp.geom is not null and st_dwithin(wp.geom, c.c, 0.0003) and wp.precision = 1`);
+  add('pins within 30 m of a place centre', onCentre, 0, onCentre === 0);
+  // A road code that covers a network is not drawn as "on this road" (30_place.sql: road_network)
+  const network = await one(`
+    select count(*) from ${S}.work_place wp join ${S}.road r using (road_code) join ${S}.record rec on rec.record_id = wp.record_id
+     where wp.precision = 2 and (r.n_parts >= 10 or (r.length_m > 20000
+           and (etl.stated_length_m(rec.title_en) is null or r.length_m > 10 * etl.stated_length_m(rec.title_en))))`);
+  add('road lines that are a whole road network', network, 0, network === 0);
   // A district read from the text must be named there. Per district, the share of its
   // district_in_text rows whose text holds one of its names exactly is high (88-100%; spelling
   // variants make up the rest); Meherpur was 4% on 9 Dec 2026 ("Mirpur" read as Meherpur).
@@ -341,6 +472,21 @@ async function placeHonesty() {
   add('districts read from text whose name is mostly not in the text', bad.length ? bad.map((r) => `${r.place_id} ${(Number(r.named) * 100).toFixed(0)}% of ${r.n}`).join(', ') : 0,
     '0 (each ≥ 75%)', bad.length === 0,
     `lowest: ${low.sort((a, b) => Number(a.named) - Number(b.named)).slice(0, 3).map((r) => `${r.place_id} ${(Number(r.named) * 100).toFixed(0)}%`).join(', ')}`);
+  // A place name used as a material grade is not a place: no record placed in Sylhet district by
+  // its text, from an office elsewhere, whose only "Sylhet" is "Sylhet sand" (fourth independent
+  // check, 9 Dec 2026: 275 record rows, 170 works).
+  const sand = await one(String.raw`
+    with r as (
+      select rp.record_id, concat_ws(' ', r.title_en, r.description, r.detail ->> 'package_name', r.detail ->> 'work_location',
+                                     r.detail ->> 'ref_title', r.detail ->> 'contract_description') as txt
+        from ${S}.record_place rp join ${S}.record r using (record_id) join ${S}.work w using (work_id)
+       where rp.place_id = (select place_id from ${S}.place where tier = 'district' and name_en ilike 'sylhet')
+         and rp.evidence in ('district_in_text', 'lot_district', 'named_district')
+         and w.office_district_id is distinct from rp.place_id)
+    select count(*) from r
+     where txt ~* 'sylhet[\s''’-]*(coarse|type|quality|origin|grade)?[\s-]*sand'
+       and regexp_replace(txt, 'sylhet[\s''’-]*(coarse|type|quality|origin|grade)?[\s-]*sand', '', 'gi') !~* 'sylhet'`);
+  add('records placed in Sylhet only by "Sylhet sand"', sand, 0, sand === 0);
   // portal works whose host names a district are placed at least in that district
   const portal = await one(
     `select count(*) from ${S}.record r join ${S}.record_place rp using (record_id)
@@ -397,35 +543,112 @@ async function stages() {
   const feed = Number(bd[0]?.feed ?? NaN);
   const uw = Number(bd[0]?.works ?? NaN);
   add('BD: under way + completion not published = works under way', feed, uw, feed === uw);
+  // The app says "status not published" and "planned (no tender seen)" from these two columns.
+  const cols = await one(`select count(*) from information_schema.columns where table_schema = '${S}' and table_name = 'work'
+                            and column_name in ('status_published', 'plan_stale')`);
+  add('work.status_published and work.plan_stale present', cols, 2, cols === 2);
+  const staleWrong = await one(String.raw`
+    select count(*) from ${S}.work w, (select left(etl.fy((select (built_at at time zone 'Asia/Dhaka')::date from ${S}.build_info)), 4)::int as fy_now) f
+     where (w.plan_stale and (w.stage <> 'planned' or w.n_tenders > 0 or w.n_contracts > 0 or w.n_plans = 0))
+        or (not w.plan_stale and w.stage = 'planned' and w.n_plans > 0 and w.n_tenders = 0 and w.n_contracts = 0
+            and w.fiscal_year ~ '^\d{4}' and left(w.fiscal_year, 4)::int + 2 < f.fy_now)`);
+  add('plan lines more than two fiscal years old with no tender not marked plan_stale (or marked wrongly)', staleWrong, 0, staleWrong === 0);
+  // far_from_estimate compares a package total with its estimate; a unit rate, a month's hire or a
+  // framework call-off is not a total (80_indicator.sql)
+  const rateFar = await one(String.raw`
+    select count(*) from ${S}.indicator i join ${S}.work w using (work_id)
+     where i.code = 'far_from_estimate' and (w.contract_taka < 0.02 * w.estimate_taka
+        or exists (select 1 from ${S}.record r where r.work_id = w.work_id
+                     and concat_ws(' ', r.title_en, r.description) ~* '\m(framework|rate contract|unit rate|linen washing|on hire|hiring|per month|monthly|outsourcing)\M'))`);
+  add('far_from_estimate on unit-rate, framework or hire contracts', rateFar, 0, rateFar === 0);
 }
 
-async function linking() {
-  // Duplicates: a contract-only work and a plan-only work that are the same package (same
-  // organisation and package number, plan year in the 3 years up to the signing year, one such
-  // plan, titles alike, values within 0.5-2x). The linking rules should have joined them.
-  const dup = await one(`
+// Duplicates: a contract-only work and a plan-only work that are the same package (same
+// organisation and package number, plan fiscal year from 3 years before the contract's fiscal
+// year to the one after it - a package for the coming year is often signed in May or June -,
+// titles alike, values within 0.5-2x). The linking rules should have joined them. Written over
+// two relations so the self-test can run it on a fixture. (Until 9 Dec 2026 the regex '^\d{4}'
+// lost its backslash in a template string, matched nothing and the check could never fail; it
+// hid 3,798 twins. String.raw keeps every backslash as typed. The window ended at the contract's
+// own year until the fourth independent check, like the build's, so it could not see the 1,169
+// twins in the next year.)
+const twinSql = (rec: string, work: string) => String.raw`
     with c as (
-      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(r.package_no, '\\s+', '', 'g')) as pkg,
+      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(r.package_no, '\s+', '', 'g')) as pkg,
              left(r.fiscal_year, 4)::int as fy, left(r.title_en, 80) as title, r.value_taka
-        from ${S}.record r join ${S}.work w using (work_id)
+        from ${rec} join ${work} using (work_id)
        where r.kind = 'contract' and w.n_plans = 0 and w.n_tenders = 0 and r.fiscal_year ~ '^\d{4}'
     ), p as (
-      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(r.package_no, '\\s+', '', 'g')) as pkg,
+      select r.work_id, etl.name_key(r.organization) as org, lower(regexp_replace(r.package_no, '\s+', '', 'g')) as pkg,
              left(r.fiscal_year, 4)::int as fy, left(r.title_en, 80) as title, r.value_taka
-        from ${S}.record r join ${S}.work w using (work_id)
+        from ${rec} join ${work} using (work_id)
        where r.kind = 'plan' and w.n_contracts = 0 and w.n_tenders = 0 and r.fiscal_year ~ '^\d{4}'
     ), m as (
       select c.work_id, count(*) as n
         from c join p using (org, pkg)
-       where length(c.pkg) >= 6 and p.fy between c.fy - 3 and c.fy and similarity(c.title, p.title) >= 0.6
+       where length(c.pkg) >= 6 and p.fy between c.fy - 3 and c.fy + 1 and similarity(c.title, p.title) >= 0.6
          and c.value_taka between 0.5 * p.value_taka and 2 * p.value_taka
        group by c.work_id)
-    select count(*) from m where n = 1`);
+    select count(*) filter (where n = 1) as one, count(*) filter (where n > 1) as several from m`;
+
+// The fixture for the twin check: one contract-only work beside one plan-only twin and one beside
+// a twin planned for the next fiscal year (both must be found), and a contract whose package
+// number differs (must not).
+const twinFixture = {
+  rec: String.raw`(values
+      (1::bigint, 'contract', 'Local Government Engineering Department', 'LGED/KAP/W-12', '2024-25', 'Construction of RCC road from Kapasia bazar to Toke', 1000000::numeric),
+      (2::bigint, 'plan', 'Local Government Engineering Department', 'LGED/KAP/W-12', '2024-25', 'Construction of RCC road from Kapasia bazar to Toke', 1100000::numeric),
+      (3::bigint, 'contract', 'Local Government Engineering Department', 'LGED/KAP/W-99', '2024-25', 'Construction of RCC road from Kapasia bazar to Toke', 1000000::numeric),
+      (4::bigint, 'contract', 'Department of Public Health Engineering', 'DPHE/OUT-8/2025-26', '2024-25', 'Outsourcing of drivers and guards', 534514::numeric),
+      (5::bigint, 'plan', 'Department of Public Health Engineering', 'DPHE/OUT-8/2025-26', '2025-26', 'Outsourcing of drivers and guards', 534648::numeric))
+    r(work_id, kind, organization, package_no, fiscal_year, title_en, value_taka)`,
+  work: String.raw`(values (1::bigint, 0, 0, 1), (2::bigint, 1, 0, 0), (3::bigint, 0, 0, 1), (4::bigint, 0, 0, 1), (5::bigint, 1, 0, 0))
+    w(work_id, n_plans, n_tenders, n_contracts)`,
+};
+
+async function linking() {
+  const [dupRow] = (await sql.unsafe(twinSql(`${S}.record r`, `${S}.work w`))) as Row[];
+  const dup = Number(dupRow.one);
+  const [self] = (await sql.unsafe(twinSql(twinFixture.rec, twinFixture.work))) as Row[];
+  if (Number(self.one) !== 2) {
+    add('self-test: twin check finds the planted twins', Number(self.one), 2, false, 'the check cannot fail: fix its SQL');
+  }
   const contractOnly = await one(`select count(*) from ${S}.work where n_contracts > 0 and n_plans = 0 and n_tenders = 0`);
-  add('contract-only works with one obvious plan-only twin', `${fmt(dup)} of ${fmt(contractOnly)}`, '≤ 1%', dup <= contractOnly * 0.01);
-  // A work's members must be of one plan package at most.
-  const twoPlans = await one(`select count(*) from ${S}.work where n_plans > 1`);
-  add('works with more than one plan package', twoPlans, 0, twoPlans === 0);
+  add('contract-only works with one obvious plan-only twin', `${fmt(dup)} of ${fmt(contractOnly)}`, '≤ 1%', dup <= contractOnly * 0.01,
+    `${fmt(Number(dupRow.several))} more have two or more such twins (left unlinked as ambiguous); self-test found ${fmt(Number(self.one))} of 2 planted`);
+  // A work's members must be of one plan package at most: several plan lines in one work only
+  // as versions of one package (same office, package number, fiscal year and title; 10_links.sql).
+  const twoPlans = await one(String.raw`
+    select count(*) from (
+      select r.work_id from ${S}.record r where r.kind = 'plan'
+       group by r.work_id
+      having count(distinct (lower(regexp_replace(coalesce(r.package_no, ''), '\s+', '', 'g')),
+                             lower(regexp_replace(coalesce(r.office_name, ''), '[^a-zA-Z0-9]+', '', 'g')),
+                             coalesce(r.fiscal_year, ''),
+                             regexp_replace(lower(coalesce(r.title_en, '')), '[^a-z0-9ঀ-৿]+', '', 'g'))) > 1) x`);
+  const versions = await one(`select count(*) from ${S}.work where n_plans > 1`);
+  add('works with more than one plan package (other than versions of one)', twoPlans, 0, twoPlans === 0,
+    `${fmt(versions)} works hold two or more versions of one plan package`);
+  // A plan line that repeats a package with a tender or contract (same office, package number,
+  // year and title: an APP revision) must not stand as a plan-only work beside it (fourth
+  // independent check, 9 Dec 2026: 4,604 such works, Tk 80.5 bn counted twice). Allowed: groups
+  // where two or more lines have their own tender or contract (ambiguous, left alone).
+  const planTwins = await one(String.raw`
+    with k as (
+      select r.work_id, w.n_tenders + w.n_contracts > 0 as linked, w.n_plans,
+             lower(regexp_replace(coalesce(r.package_no, ''), '\s+', '', 'g')) as pkg,
+             lower(regexp_replace(coalesce(r.office_name, ''), '[^a-zA-Z0-9]+', '', 'g')) as office,
+             r.fiscal_year as fy, regexp_replace(lower(coalesce(r.title_en, '')), '[^a-z0-9ঀ-৿]+', '', 'g') as t
+        from ${S}.record r join ${S}.work w using (work_id)
+       where r.kind = 'plan' and coalesce(r.package_no, '') <> '' and coalesce(r.title_en, '') <> '' and r.fiscal_year is not null
+    ), g as (
+      select pkg, office, fy, t, count(distinct work_id) filter (where linked) as n_linked
+        from k group by pkg, office, fy, t having count(distinct work_id) > 1)
+    select count(distinct k.work_id) from k join g using (pkg, office, fy, t)
+     where not k.linked and g.n_linked = 1`);
+  const planOnly = await one(`select count(*) from ${S}.work where n_plans > 0 and n_tenders = 0 and n_contracts = 0`);
+  add('plan-only works that repeat a package with a tender or contract', `${fmt(planTwins)} of ${fmt(planOnly)}`, '≤ 0.05%',
+    planTwins <= planOnly * 0.0005);
   // A re-tendered package: a cancelled plan / tender work beside a contract-only work for the same
   // package (same organisation and package number, signed after the tender closed and within 400
   // days, titles alike). The linking rules join them (10_links.sql, third rule).
@@ -454,13 +677,42 @@ async function linking() {
     'a tender with no plan, no award and no other tender of its address naming an office');
 }
 
+// Values, not names: no national ID number in any text that is shown (CLAUDE.md). Written
+// independently of etl.mask_nid so a fault there is caught here: any NID label, then up to 30
+// characters that are neither digits nor brackets (letters too: "National Identity Card No."; a
+// bracket ends it, so "[number removed] Mob 017…" is not read as an ID), then 10-17 digits
+// with spaces or dashes. (Until 9 Dec 2026 this pattern lost its backslashes in a template
+// string: "\m" became "m" and the check could not match an ID.)
+const nidPattern = String.raw`(\m(n\.?\s?i\.?\s?d|national\s*id\w*|smart\s*card|voter\s*id\w*)|জাতীয়\s*পরিচয়|এনআইডি|এন\s*আই\s*ডি|ভোটার\s*আইডি)[^][0-9০-৯]{0,30}[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]`;
+const nidPrefilter = String.raw`(nid|n\.i\.d|national|smart|voter|জাতীয়|এনআইডি|এন আই ডি|ভোটার)`;
+// realistic ID strings the check must catch, and two it must not
+const nidMustMatch = [
+  'House 12, Road 3, Dhamrai, Dhaka, NID: 1111222233',
+  'Prop. Abdul Karim, National Identity Card No. 1234567890123, Bogura',
+  'NID No-19901234567890123',
+  'N.I.D Number : 1234 5678 90',
+  'Smart Card No. 1234567890',
+  'জাতীয় পরিচয়পত্র নং ১৯৮৫২৬৯৪৮১২৩৪৫৬৭৮',
+  'এনআইডি কার্ড নম্বর: ১২৩৪৫৬৭৮৯০',
+];
+const nidMustNot = ['Road ID No: 333325073 Under Upazila: Kaliakoir', 'NID: [number removed]',
+  'Mirpur, Dhaka-1216 Proprietor nid [number removed] Mob 01700000000'];
+// a portal line whose title is a number or an amount, or legacy SutonnyMJ text
+const portalNotWork = String.raw`(btrim(title_bn) ~ '^[0-9০-৯.,/=:;()%৳+*\s-]+$' or (title_bn !~ '[ঀ-৿]' and title_bn ~ '[†‡©®ÖÕØ¨ÒÓÔ¯¤¢£¥¦Ð]'))`;
+const portalMustMatch = ['৮', '১৬,৬৪,৪৮৯/৭৬', '১২ ৩৪৫ /=', 'jvB‡mÝ I cviwgU wd'];
+
 async function publishedText() {
-  // Values, not names: no national ID number in any text that is shown (CLAUDE.md). Written
-  // independently of etl.mask_nid so a fault there is caught here.
-  const nid = `(\m(n\.?\s?i\.?\s?d|national\s*id\w*|smart\s*card|voter\s*id)|জাতীয়\s*পরিচয়|এনআইডি|ভোটার\s*আইডি)[^0-9০-৯a-z]{0,25}[0-9০-৯][0-9০-৯ -]{8,20}[0-9০-৯]`;
-  const pre = `'(nid|n\.i\.d|national|smart|voter|জাতীয়|এনআইডি|ভোটার)'`;
+  // self-tests: each pattern must catch what it is there to catch
+  const caught = Number(Object.values(((await sql.unsafe(
+    `select count(*) from unnest($2::text[]) t where lower(t) ~ $3 and t ~* $1`, [nidPattern, nidMustMatch, nidPrefilter])) as Row[])[0])[0]);
+  const wrong = Number(Object.values(((await sql.unsafe(
+    `select count(*) from unnest($2::text[]) t where lower(t) ~ $3 and t ~* $1`, [nidPattern, nidMustNot, nidPrefilter])) as Row[])[0])[0]);
+  if (caught !== nidMustMatch.length || wrong !== 0) {
+    add('self-test: national ID pattern', `${caught} of ${nidMustMatch.length} caught, ${wrong} false`, 'all, 0', false,
+      'the check cannot be trusted: fix nidPattern');
+  }
   const q = (table: string, cols: string) =>
-    `select count(*) from ${S}.${table} where lower(concat_ws(' ', ${cols})) ~ ${pre} and concat_ws(' ', ${cols}) ~* $1`;
+    `select count(*) from ${S}.${table} where lower(concat_ws(' ', ${cols})) ~ $2 and concat_ws(' ', ${cols}) ~* $1`;
   const found: string[] = [];
   for (const [table, cols] of [
     ['record', 'title_en, title_bn, description, office_address, official_name, official_designation, official_phone, official_email, project_name, detail::text'],
@@ -468,10 +720,11 @@ async function publishedText() {
     ['office', 'name, address'],
     ['work', 'title_en, title_bn, headline_en, headline_bn'],
   ] as const) {
-    const n = Number(Object.values(((await sql.unsafe(q(table, cols), [nid])) as Row[])[0])[0]);
+    const n = Number(Object.values(((await sql.unsafe(q(table, cols), [nidPattern, nidPrefilter])) as Row[])[0])[0]);
     if (n) found.push(`${table} ${n}`);
   }
-  add('national ID numbers in published text', found.length ? found.join(', ') : 0, 0, found.length === 0);
+  add('national ID numbers in published text', found.length ? found.join(', ') : 0, 0, found.length === 0,
+    `self-test: ${caught} of ${nidMustMatch.length} realistic ID strings caught, ${wrong} of ${nidMustNot.length} non-IDs`);
   // a bare 13- or 17-digit number in an address (the older NID shapes), not an 880 phone number
   const bare = `(^|[^0-9+])(?!880)([0-9]{17}|[0-9]{13})([^0-9]|$)`;
   const addr = await one(
@@ -482,11 +735,29 @@ async function publishedText() {
   add('bare 13- or 17-digit numbers in published addresses', addr, 0, addr === 0);
   const latin = await one(`select count(*) from ${S}.work where headline_bn ~ '[A-Za-z]'`);
   add('Bangla headlines with Latin letters', latin, 0, latin === 0);
-  const notWorks = await one(
-    `select count(*) from ${S}.record where kind = 'local_work'
-        and (btrim(title_bn) ~ '^[0-9০-৯.,/=:;()%৳+*\s-]+$' or (title_bn !~ '[ঀ-৿]' and title_bn ~ '[†‡©®ÖÕØ¨ÒÓÔ¯¤¢£¥¦Ð]'))`,
-  );
-  add('portal lines that are a number or SutonnyMJ text', notWorks, 0, notWorks === 0);
+  const portalCaught = Number(Object.values(((await sql.unsafe(
+    `select count(*) from unnest($1::text[]) title_bn where ${portalNotWork}`, [portalMustMatch])) as Row[])[0])[0]);
+  if (portalCaught !== portalMustMatch.length) {
+    add('self-test: portal number / SutonnyMJ pattern', `${portalCaught} of ${portalMustMatch.length}`, 'all', false,
+      'the check cannot fail: fix portalNotWork');
+  }
+  const notWorks = await one(`select count(*) from ${S}.record where kind = 'local_work' and ${portalNotWork}`);
+  add('portal lines that are a number or SutonnyMJ text', notWorks, 0, notWorks === 0,
+    `self-test: ${portalCaught} of ${portalMustMatch.length} planted lines caught`);
+  // programme names, table headers and totals in the title column are headings, not works
+  // (10_links.sql); a fixed list, independent of the build's rule
+  const headings = await one(String.raw`
+    select count(*) from ${S}.record where kind = 'local_work'
+       and regexp_replace(title_bn, '[^ঀ-৿a-zA-Z]+', '', 'g') in
+           ('কাবিখা', 'কাবিটা', 'টিআর', 'জিআর', 'এলজিএসপি', 'এলজিইডি', 'এডিপি', 'এডিবি', 'থোকবরাদ্দ',
+            'উন্নয়নসহায়তাতহবিল', 'প্রকল্পেরনাম', 'স্কিমেরনাম', 'নাম', 'মোট', 'সর্বমোট', 'সকলপ্রকল্পসমূহ', 'প্রকল্পসমূহ',
+            'স্বাস্থ্য', 'ভিজিডি', 'ভিজিএফ', 'RICE')
+        or title_bn ~* '(https?://|www\.|click\s*(and|&)\s*download)'`);
+  add('portal lines whose title is a programme name, header, total or a link', headings, 0, headings === 0);
+  // the e-GP system's demonstration tender is not shown
+  const testNotice = await one(String.raw`
+    select count(*) from ${S}.record where kind = 'tender' and concat_ws(' ', title_en, description) ~* 'invalid tender|used to explain'`);
+  add('e-GP demonstration ("invalid") tenders shown', testNotice, 0, testNotice === 0);
 }
 
 async function excludedNames() {
@@ -621,12 +892,14 @@ async function sampleRecords() {
   if (lw.length) {
     const hosts = [...new Set(lw.map((r) => String(r.host)))].filter((h) => /^[a-z0-9.-]+$/.test(h));
     // whitespace folded on the warehouse side: a newline inside a title would split the row
-    const rows = wh(`select host, regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka from public.portal_local_work
-                      where host in (${hosts.map((h) => `'${h}'`).join(',')})`);
+    const rows = wh(`select host, regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka, regexp_replace(description, '\\s+', ' ', 'g')
+                       from public.portal_local_work where host in (${hosts.map((h) => `'${h}'`).join(',')})`);
     const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
     for (const r of lw) {
       compared++;
-      const hit = rows.find((w) => w[0] === r.host && norm(w[1] ?? '') === norm(String(r.title_bn ?? ''))
+      // the title is the line's title, or its description where the title is a programme name
+      const hit = rows.find((w) => w[0] === r.host
+        && (norm(w[1] ?? '') === norm(String(r.title_bn ?? '')) || norm(w[3] ?? '').includes(norm(String(r.title_bn ?? ''))))
         && (r.value === null ? true : Number(w[2]) === Number(r.value)));
       if (!hit) mismatches.push(`${r.record_id}: no line on ${r.host} with that title and allocation`);
     }
@@ -668,8 +941,9 @@ async function sampleRecords() {
   const succ = new Map(((await sql.unsafe(
     `select place_id, successor_id from ${S}.place where status <> 'current' and successor_id is not null`)) as Row[])
     .map((r) => [String(r.place_id), String(r.successor_id)]));
-  const allowedEv = new Set(['road_code_scattered_outside_upazila', 'road_far_from_named_upazila', 'union_converted_to_pourashava',
-    'shared_point', 'coarse_point', 'place_name_not_in_text']);
+  const allowedEv = new Set(['road_code_scattered_outside_upazila', 'road_far_from_named_upazila', 'road_network',
+    'union_converted_to_pourashava', 'shared_point', 'coarse_point', 'point_on_place_centre', 'point_far_from_named_place',
+    'place_name_not_in_text']);
   let placeCompared = 0;
   for (const [kind, prefix, ids] of sampled) {
     if (!ids.length) continue;
@@ -707,6 +981,7 @@ async function main() {
   if (!exists) throw new Error(`schema ${S} does not exist`);
   for (const step of [counts, contractValue, openTenders, placement, integrity, placeHonesty, stages, linking, excludedNames,
     publishedText, sampleRecords]) {
+    if (ONLY && !ONLY.includes(step.name)) continue;
     try {
       await step();
     } catch (e) {

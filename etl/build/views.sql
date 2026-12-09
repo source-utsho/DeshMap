@@ -72,5 +72,7 @@ select 'T-' || t.tender_id as record_id, 'tender'::text as kind, t.tender_id as 
   left join src.egp_tender_lot l on l.tender_id = t.tender_id and l.lot_index = 1
   left join etl.v_tender_plan tp on tp.tender_id = t.tender_id
   left join src.egp_app_plan_line p on p.id = tp.plan_id
-  left join src.egp_award_detail ad on ad.tender_id = t.tender_id;
+  left join src.egp_award_detail ad on ad.tender_id = t.tender_id
+ -- the e-GP system's own demonstration notice is not a procurement (etl.is_test_notice)
+ where not etl.is_test_notice(t.brief_description);
 

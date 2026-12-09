@@ -56,7 +56,12 @@ select wp.work_id, wp.precision, wp.stage, st_asmvtgeom(st_transform(wp.geom, 38
 explain (analyze, buffers, costs off)
 select work_id, headline_bn from work where search @@ plainto_tsquery('simple', 'kapasia road') limit 20;
 explain (analyze, buffers, costs off)
+select firm_id, name from firm order by name_norm <-> 'rahman enterprise' limit 10;
+\echo    (the slow form, for comparison: every candidate is scored)
+explain (analyze, buffers, costs off)
 select firm_id, name from firm where name_norm % 'rahman enterprise' order by similarity(name_norm, 'rahman enterprise') desc limit 10;
+explain (analyze, buffers, costs off)
+select work_id, headline_bn from work where title_en ilike '%rajarhat%' limit 20;
 explain (analyze, buffers, costs off)
 select office_id, name from office where lower(name) like '%lged%narsingdi%' limit 10;
 explain (analyze, buffers, costs off)

@@ -3,6 +3,7 @@
 --   single_bidder      the award page says one bid was received (a missing count is not 1)
 --   overdue            work.overdue (etl.work_overdue): due date passed, current status unfinished
 --   far_from_estimate  contract value differs from the plan estimate by more than 20% of the estimate
+--                      (not on unit-rate, framework, hire or labour contracts: etl.is_rate_or_hire)
 --   dominant_firm      one firm holds more than half of an office's contract value in a fiscal year,
 --                      the office having signed at least 5 contracts that year; set on that firm's
 --                      works for that office and year
@@ -53,7 +54,15 @@ select w.work_id, 'far_from_estimate', w.anchor_record_id,
          'threshold', etl.threshold('far_from_estimate_share'))
   from pub_next.work w
  where w.estimate_taka > 0 and w.contract_taka > 0
-   and abs(w.contract_taka - w.estimate_taka) / w.estimate_taka > etl.threshold('far_from_estimate_share');
+   and abs(w.contract_taka - w.estimate_taka) / w.estimate_taka > etl.threshold('far_from_estimate_share')
+   -- not for a contract priced per unit, per month or per call-off (rate contracts, framework
+   -- agreements, hire, outsourced labour, diet, linen washing): its value is a rate or one period,
+   -- not the package total; nor for a contract below 2% of its estimate, which is such a rate
+   -- whatever the title says (Tk 234 against Tk 16 lakh). Third independent check, 9 Dec 2026.
+   and w.contract_taka >= etl.threshold('unit_rate_max_share') * w.estimate_taka
+   and not exists (select 1 from pub_next.record r
+                    where r.work_id = w.work_id and r.kind in ('plan', 'tender', 'contract')
+                      and etl.is_rate_or_hire(concat_ws(' ', r.title_en, r.description, r.detail ->> 'package_name')));
 
 insert into pub_next.indicator
 with c as (

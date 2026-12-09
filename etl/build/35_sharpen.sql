@@ -20,7 +20,9 @@
 --  7. A place inside another matched place replaces it; more than three places: the text is a
 --     list and is not used.
 --  8. A sharpened place is kept only if it is finer than what the record already has and lies
---     inside it (inside the warehouse's upazila or district when the record has one).
+--     inside it (inside the warehouse's upazila or district when the record has one); a text
+--     naming two or three places is used only when all of them are kept (a multi-site work is
+--     not shown as one of its unions).
 
 drop table if exists bld.sharp_text, bld.sharp_dtext, bld.sharp_run, bld.sharp_stop, bld.sharp_alias,
   bld.sharp_hit, bld.sharp_pick, bld.sharp_new;
@@ -208,17 +210,25 @@ with picked as (
     from bld.record_place rp left join bld.place_up up using (place_id)
    where rp.record_id in (select record_id from counted)
    group by rp.record_id
+), judged as (
+  select c.*, h.best, h.upazilas,
+         coalesce(case c.tier when 'union' then 3 when 'district' then 5 else 4 end < h.best
+                  and (h.upazilas is null or c.upazila_id = any (h.upazilas))
+                  and (h.districts is null or c.district_id = any (h.districts)), false) as fits
+    from counted c join have h using (record_id)
+   where c.n_places <= 3
 )
-select c.record_id, c.place_id, c.tier, c.district_id, c.upazila_id, c.union_id,
-       case c.tier when 'union' then 3 when 'district' then 5 else 4 end::smallint as precision,
-       c.words, h.best,
-       case when h.upazilas is not null and c.upazila_id = any (h.upazilas) then 'high'
-            when c.words > 1 then 'high' else 'medium' end as confidence
-  from counted c join have h using (record_id)
- where c.n_places <= 3
-   and case c.tier when 'union' then 3 when 'district' then 5 else 4 end < h.best
-   and (h.upazilas is null or c.upazila_id = any (h.upazilas))
-   and (h.districts is null or c.district_id = any (h.districts));
+-- A text that names two or three places (none inside another) is used only when every one of
+-- them can be: keeping one union of "Kasba Pourashava, Kharera UP" or of "Panka- Narayanpur"
+-- would show a multi-site work as "somewhere in this union" (third independent check, 9 Dec
+-- 2026: 114 records). The record then keeps what it had (the upazila holding them).
+select j.record_id, j.place_id, j.tier, j.district_id, j.upazila_id, j.union_id,
+       case j.tier when 'union' then 3 when 'district' then 5 else 4 end::smallint as precision,
+       j.words, j.best,
+       case when j.upazilas is not null and j.upazila_id = any (j.upazilas) then 'high'
+            when j.words > 1 then 'high' else 'medium' end as confidence
+  from judged j
+ where j.fits and not exists (select 1 from judged o where o.record_id = j.record_id and not o.fits);
 
 insert into bld.record_place (record_id, precision, place_id, evidence, confidence, source,
                               differs_from_office, office_district_id)

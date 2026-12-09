@@ -305,10 +305,11 @@ SQL
   } | dm_psql -f -
   log "tenders $run_id: src updated in $(elapsed "$t_all")s (${exported[egp_tender_detail]} notices)"
 
-  # HOOK POINT for the build session: bring pub level with src for these tenders, in place.
-  # The tenders touched are those in src.egp_tender_detail with captured_at >
-  # DESHMAP_TENDERS_SINCE (the previous high-water mark less the overlap); status may have
-  # changed on any tender (compare src.egp_tender_status with pub).
+  # Bring pub level with src for these tenders, in place (etl/build/tenders.sh -> tenders.sql):
+  # the tenders touched are those in src.egp_tender_detail with captured_at >
+  # DESHMAP_TENDERS_SINCE (the previous high-water mark less the overlap), and those whose
+  # cancellation changed. It holds the refresh lock this script took (DESHMAP_LOCK_HELD) and
+  # refuses to run while the rules in schema etl differ from those pub was built with.
   export DESHMAP_RUN_ID="$run_id" DESHMAP_TENDERS_SINCE="$since"
   run_hook "tenders build" "$ETL_DIR/build/tenders.sh"
 }

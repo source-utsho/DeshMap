@@ -132,6 +132,8 @@ update pub.work w
                     then etl.work_stage(0, 0, true, x.latest_status = 'Cancelled',
                                         x.closes_at at time zone 'Asia/Dhaka', now() at time zone 'Asia/Dhaka')
                     else w.stage end,
+       -- a tender has now been seen for the plan (etl.plan_stale)
+       plan_stale = w.plan_stale and x.n_tenders = 0,
        updated_at = greatest(w.updated_at, x.synced_at)
   from (select r.work_id, count(*) as n_records,
                count(*) filter (where r.kind = 'tender') as n_tenders,

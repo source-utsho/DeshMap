@@ -331,27 +331,32 @@ Measured on 9 Dec 2026 (`etl/refresh.sh full`, 06:13-06:32 Dhaka): copy 71 s, bu
 checks 76 s, swap under 1 s; 1,127 s in all. After the fixes of the independent check (07:12-07:47
 Dhaka) the build steps add up to about 1,070 s and the checks take 110-235 s (more of them, see
 *Checks*). After the second check's fixes (08:34-08:58 Dhaka, under load from other sessions) the
-build took 1,419 s (step 30 288 s, since made about 90 s faster) and the checks 160 s. The hourly
-`etl/refresh.sh tenders` takes about 16-25 s.
+build took 1,419 s (step 30 288 s, since made about 90 s faster) and the checks 160 s. After the
+third check's fixes (`etl/refresh.sh full`, 13:01-13:42 Dhaka, machine load average about 48 from
+other sessions): copy 241 s, build 2,037 s (places 126, step 10 460 - one statement 313 s, since
+rewritten to take under a second with the same result -, 20 304, 30 275, 35 212, 50 410, 90 153),
+checks 194 s, swap under 1 s. After the fourth check's fixes (`build.sh` on the same copy,
+16:13-16:41 Dhaka): build 1,672 s (places 103, step 10 183, 20 264, 30 243, 35 195, 50 450, 90 158),
+checks 245 s, swap under 1 s. The hourly `etl/refresh.sh tenders` takes about 16-35 s.
 
 Steps (`etl/build/`, each prints its row counts; build.sh prints seconds):
 
 | file | builds | s |
 |---|---|---|
-| `00_rules.sql` + `test_rules.sql` | schema `etl`: stage, overdue, feed stage, fiscal year, stable ids, title cleaning, NID and address masking, thresholds, work-type classifier, headline; 100 test cases | 1 |
+| `00_rules.sql` + `test_rules.sql` | schema `etl`: stage, overdue, feed stage, fiscal year, stable ids, title cleaning, NID and address masking, thresholds, work-type classifier, headline, title agreement, material grades; 142 test cases (16 stage, 126 other) | 1 |
 | `test_work_type.sh` | classifier on `fixtures/work_type_labels.tsv`; fails under 85% | 1 |
 | `views.sql` | `etl.v_tender_plan`, `etl.v_tender_record` (shared with the hourly run; dropped after the build so they never block the copy into `src`) | 0 |
 | `etl/places/run.sh pub_next` | `place`, `place_alias`, `road` (exports the place sources itself) | 99 |
-| `10_links.sql` | `bld.member`: which records form one work (incl. re-tendered packages); which portal lines are works | 79 |
+| `10_links.sql` | `bld.member`: which records form one work (incl. re-tendered packages and plan versions); which portal lines are works (headings, demonstration notice) | 79-425 |
 | `20_record.sql` | `record` (with NID and address masking and the tender office lookup) | 255 |
-| `30_place.sql` | `bld.record_place` from `work_location`, portal hosts, project districts; successors of places that are not current; far road lines, default and coarse pins not drawn; text readings whose place is not named dropped | 200-290 |
+| `30_place.sql` | `bld.record_place` from `work_location`, portal hosts, project districts; successors of places that are not current; far road lines and road networks, default, centre, far-from-text and coarse pins not drawn (DeshMap's own reading of the pin records' text, `bld.pin_read`); text readings whose place is not named dropped | 200-310 |
 | `35_sharpen.sql` | sharpened rows from award-page and lot location text | 97-190 |
 | `40_work_place.sql` | the places of each work; `record_place` | 18 |
-| `50_work.sql` | `work`, then `work_place` with the feed columns (the classifier is most of it) | 325 |
+| `50_work.sql` | `work` (incl. `plan_stale`), then `work_place` with the feed columns (the classifier is most of it) | 325-713 |
 | `60_firm_office.sql` | `firm`, `office` | 14 |
 | `70_stats.sql` | `place_stat`, `place_summary` | 18 |
 | `80_indicator.sql` | `indicator` | 8 |
-| `90_search_index.sql` | search columns, indexes, `load_log`, `build_info`, statistics | 100 |
+| `90_search_index.sql` | search columns, indexes (incl. trigram GiST for nearest names, GIN for title ILIKE), `load_log`, `build_info`, statistics | 100-170 |
 
 The build runs with `enable_parallel_hash = off`: parallel hash joins on the big joins outgrew the
 container's 1 GB `/dev/shm` ("could not resize shared memory segment"). Working tables live in schema `bld` (rebuilt each night, never read by the app). Rules live in
@@ -379,23 +384,76 @@ schema `etl` (functions only; not swapped).
   (1,661 tenders): the package whose description equals the rest of the text, then the most similar
   description, the longest package number, `RevisePackage` over `Package`, the newest id.
 - contract → tender: `tender_id` (one contract per tender).
-- contract → plan for a contract whose tender has no plan link: same package number (spaces
-  ignored) and same office name (letters and digits only), plan year from three years before the
-  signing year up to it, the latest such year, one package only. Where the tender route also
-  exists the two agree on 99.97% (158,527 of 158,577). It links 540,900 contracts.
-- contract → plan, second rule, for the contracts neither rule reaches. e-GP spells one office
-  differently from list to list (Comilla / Cumilla, Chittagong / Chattogram, Jessore / Jashore,
-  "Noakhali O&M Division" / "Noakhali WD Division, BWDB", "Tangail Pourashava" / "Office Of The
-  Tangail Pourashava, Tangail"), and the exact office rule missed about 86,000 of them; each became
-  a contract-only work beside a plan-only work that stayed `planned` for ever (counted twice in
-  the statistics, no estimate to compare). The rule: same organisation (`etl.name_key`) instead of
-  office, same package number, the same year window, exactly one package in the latest fitting
-  year, and titles that agree (trigram similarity of the first 80 characters of the cleaned
-  titles ≥ 0.5). Validated by applying it to contracts the other routes link: 156,181 of 156,236
-  agree with the tender route (99.965%; the rest are one package planned twice), 509,357 of
-  509,363 with the office rule. It links 86,395 contracts (`bld.contract_plan.rule =
-  'organisation_title'`). A tie-break among several packages by best title was 98.4% right on the
-  tender route and is not used.
+- contract → plan for a contract whose tender has no plan link (rules revised after the third
+  and fourth independent checks, 9 Dec 2026; `10_links.sql`): every plan line with the same package
+  number (spaces ignored) planned for a **fiscal year** from three years before the fiscal year of
+  the signing date up to that year is a candidate, and the **next** fiscal year's lines too for a
+  contract signed in June (or in May when nothing of its own window agrees, see below),
+  **first rule** of the same office name (letters and digits only), **second rule** (for the
+  contracts the first does not link) of the same organisation (`etl.name_key`; e-GP spells one
+  office differently from list to list: Comilla / Cumilla, "Noakhali O&M Division" / "Noakhali WD
+  Division, BWDB", "Tangail Pourashava" / "Office Of The Tangail Pourashava, Tangail"). The titles
+  must agree (trigram similarity of the first 80 characters of the cleaned titles ≥ 0.9, or ≥ 0.5
+  when one title contains the other: `etl.title_contained`, the first 30 letters and digits of one
+  occur in the other; the contract's title is the award page's package name with its own package
+  number cut off, else the contract list's title; the first rule also accepts a pair where one
+  side has no title). Among
+  the agreeing candidates the latest plan year wins; several plan lines left in that year are
+  versions of one package (an APP revision re-enters a package under a new id: same office,
+  number, year and title) and the best title, then `RevisePackage` over `Package`, then the newest
+  package id is taken (the tender route's own tie-break) - for the second rule only when they are
+  all of one office, else the contract stays unlinked (ambiguous). `bld.contract_plan.rule` =
+  `office` / `organisation_title`, `n_versions` = how many plan lines were left in that year.
+  **Why:** the first rule used to link by number alone (about 270 links with unrelated titles:
+  "Lube Oil, Gear Oil" joined a plan for "Spare Parts of Travelling Band Screen" whose open tender
+  the contract then hid, C-945289 / T-1376447) and both rules took the latest year before looking at
+  titles, so a number reused the next year won over the right, older plan, and two plan lines of
+  one package left the contract unlinked; the second rule read the contract list's badly cut
+  title first. The twin check (below) counted 3,798 contract-only works beside exactly one obvious
+  plan-only twin and 3,895 beside two or more. **Validated** by applying both rules to the
+  contracts the tender route links (the answer key): first rule 160,939 of 161,102 agree (99.90%;
+  99.95% when one plan line fits; among versions 94%, the other being the same package's other
+  line), second rule 5,244 of 5,247 with one plan line and 23 of 25 with versions in one office;
+  versions in several offices 0 of 1 (so not linked). They link 545,708 (office) and 91,202
+  (organisation) contracts (540,900 and 86,395 before); twins left: 23 contract-only works with one,
+  82 with two or more (ambiguous, left unlinked). The open tender the old link hid is shown again
+  (works with a live tender hidden by another package's contract: 1 → 0).
+  **Fourth independent check (9 Dec 2026).** (1) The window ended at the fiscal year of the
+  signing date (this text said "the signing year", which read as a calendar year would have
+  included them), but packages for the coming year - outsourcing, yearly maintenance, medicine -
+  are signed in May and June, before their plan year starts: on the tender route 1,061 of 168,155
+  contracts (0.63%) have their plan in the next fiscal year, 1,025 signed in June, 34 in May, 2 in
+  October. The twin check shared the window and so could not see the 1,169 contract-only works
+  with one plan-only twin this left (1,147 of them in the next year, Tk 3.0 bn of plans shown as
+  planned beside the contract): the "3,798 → 23 twins" above was an artefact of that window. A June
+  contract now also sees the next year (the latest year wins, as before); a May contract only when
+  no plan of its own window agrees (May treated like June took a reused number's next-year plan:
+  62 more wrong links on the answer key). (2) Titles of similarity 0.5-0.9 agreed with the tender
+  route only 101 times in 139: right ones are mostly the same title behind the plan's package code
+  ("WR-160: Annual maintenance …"), wrong ones a different object under one number ("Supply of
+  Indigenous Buffalo" / "Supply of Murrah Buffalo", furniture for two different schools); with the
+  containment test 97 of the 101 right ones are kept and 25 of the 38 wrong ones dropped.
+  **Validated** on the answer key: first rule 161,957 of 162,098 agree (99.91%; wrong package 58,
+  was 86; the other 83 are the same package's other version), second rule 5,273 of 5,274 (wrong
+  0, was 4); 1,096 links to a next-year plan, 1,052 exact. **Effect** (9 Dec 2026): 546,570 office
+  and 91,447 organisation links (545,708 and 91,202 before), 1,144 of them to a next-year plan;
+  of the contracts linked before, 150 now go to another plan (78 to the next year's line, 72
+  away from a plan whose title only looked alike, 69 of them to an earlier plan with the same
+  title) and 11 are no longer linked; 1,116 are newly linked (1,066 to a next-year plan).
+- plan versions (fourth independent check, 9 Dec 2026): an APP revision re-enters a package under
+  a new id and only one line gets the tender or contract, so the other stood as a plan-only work:
+  the package showed twice, under way and planned (4,604 works, Tk 80.5 bn counted twice in planned
+  totals, 1,428 shown as upcoming). Plan lines of the same office, package number, fiscal year and
+  **identical** title (the whole cleaned description, letters and digits only, case ignored;
+  `etl.title_norm`) are one package: the lines without a tender or contract join the work of the
+  one that has one (`bld.member.link = 'plan_version'`); when none has, they join the
+  `RevisePackage`, else the newest package id. A group in which two or more lines have their own
+  tender or contract is left alone. Only identical titles, because where two lines of one office,
+  number and year with titles of similarity ≥ 0.8 but not identical both had a contract, 388 of 492
+  pairs went to different firms (two packages); with identical titles 11 of 159. On 9 Dec 2026:
+  3,628 lines joined a work with a tender or contract, 1,135 joined another plan-only line. Such a
+  work has `n_plans` > 1 (the versions); its estimate, planned dates and title come from the line it
+  is rooted at (`50_work.sql`).
 - contract → cancelled tender, third rule (a re-tendered package): the package's tender was
   cancelled and the contract was later signed under a new tender whose notice was never captured;
   the package is often planned twice (two APP revisions), so neither plan rule gives one plan, and
@@ -405,31 +463,51 @@ schema `etl` (functions only; not swapped).
   text), signed after the cancelled tender closed and at most 400 days later, titles alike
   (trigram similarity of the first 80 characters ≥ 0.5), the tender has no contract of its own,
   exactly one such tender. The contract joins that tender's work (`bld.member.link =
-  'contract_retender'`; 247 contracts on 9 Dec 2026).
+  'contract_retender'`; 247 contracts on 9 Dec 2026, 126 after the revised plan rules, which now
+  link the others to their plan directly).
 - Many-to-one: all tenders of a plan package (re-tenders after a cancellation, 1,586 packages) and
   all their contracts (194 packages have 2-22 contracts) are one work. `contract_taka` is the sum
   of the contracts, `firm_id` the firm of the largest; the stage is `completed` only when every
   contract is.
 - Anchor (`/w/<anchor_record_id>`): the latest contract, else the latest tender, else the plan.
 
-| members (9 Dec 2026, after the third rule) | works |
+| members (9 Dec 2026: before → after the third check's fixes → after the fourth's) | works |
 |---|---|
-| plan + contract (no tender notice) | 627,571 |
-| plan only | 315,999 |
-| contract only | 101,386 |
-| plan + tender + contract | 169,333 |
-| plan + tender | 23,664 |
-| tender + contract | 9,167 |
-| tender only | 2,139 |
-| portal work / ADP project | 36,189 / 1,567 |
+| plan + contract (no tender notice) | 627,571 → 635,829 → 636,962 |
+| plan only | 315,999 → 307,652 → 301,745 |
+| contract only | 101,386 → 93,258 → 92,151 |
+| plan + tender + contract | 169,333 → 169,226 → 169,226 |
+| plan + tender | 23,664 → 23,860 → 23,871 |
+| tender + contract | 9,167 → 9,155 → 9,157 |
+| tender only | 2,139 → 2,202 → 2,218 |
+| portal work / ADP project | 36,189 → 27,963 → 27,892 / 1,567 |
+
+After the fourth check's fixes (same copy of the source; the "before" figures include the hourly
+runs since 13:42): `planned` works 331,804 → 325,841 and Tk 3,947 bn → 3,865 bn (82 bn of
+planned value was counted twice), `plan_stale` 177,339 → 173,212; 4,593 works hold two or more
+versions of one plan package.
 
 **Portal lines that are not works** are left out in step 10 (they are in `src`, not in `pub`): a
 title that is only a number or an amount (492 lines: a misread column or a budget line, "৮",
 "১৬,৬৪,৪৮৯/৭৬"), a title in the legacy SutonnyMJ font encoding (80: Latin letters standing for
 Bangla ones; budget heads, fees, table headers that cannot be shown as typed), a title that is only
 a place name (99), and an English title that names no object (122: "LGSP-2", "T R", "fdd", "Test
-project"). 36,189 of 37,015 portal lines remain. Titles that contain the collector's redaction mark
-inside the text are kept: they are real works.
+project"). Titles that contain the collector's redaction mark inside the text are kept: they are
+real works; a title made only of redaction marks (a beneficiary roster, 380 lines) is not.
+**Headings** (third independent check, 9 Dec 2026: about 26% of the lines): many portals put the
+programme in the title column ("কাবিখা", "টিআর", "এলজিএসপি-২", "উন্নয়ন সহায়তা তহবিল", "এডিপি"), and
+their tables carry header and total rows ("প্রকল্পের নাম", "মোট") and allowance heads ("বয়স্ক ভাতা").
+A title that names no object (`etl.work_type` = `other`, no verb of work such as নির্মাণ / মেরামত /
+সংস্কার / ভরাট) and stands, letters only, on three or more portals is a heading
+(`bld.portal_heading`, 201 such titles). When the line's description names a work and is not a
+pasted table ("ক্রমিক নং প্রকল্পের নাম …"), the description is the title shown (`record.title_bn`;
+the heading stays in `detail.title_as_printed`; 2,690 lines); otherwise the line is not a work.
+27,963 of 37,015 portal lines remain (36,189 before): 8,226 fewer.
+After the fourth independent check (9 Dec 2026): a title usually printed as **one word** on three
+or more portals is a heading whatever type the classifier gives it ("স্বাস্থ্য", health, on 4
+portals was typed a health building; "ভিজিডি" - also "ভি জি ডি" - and "ভিজিএফ", the VGD and VGF
+allowances, on 23 and 18 portals); a description of one word ("RICE") does not stand in for a
+heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 
 ### Stage and overdue (`etl.work_stage`, `etl.work_overdue`; tests in `test_rules.sql`)
 
@@ -470,6 +548,16 @@ inside the text are kept: they are real works.
   counts them; `place_summary.n_under_way` **leaves them out** and `place_summary.n_completion_unpublished`
   holds them (BD: 707,422 completion not published, 48,036 under way on 9 Dec 2026). The app
   should say "completion not published" for them. The hourly run uses the same function.
+- **`plan_stale`** (extra column, `etl.plan_stale`, third independent check): a `planned` work with
+  a plan line and no tender or contract seen whose fiscal year is more than two years behind the
+  current one (`plan_stale_years` = 2; in 2026-27 that is 2023-24 and older). The stage stays
+  `planned`; the app should say "planned (no tender seen)" / "পরিকল্পনায় আছে (দরপত্র দেখা যায়নি)".
+  The hourly run clears it when a tender joins the work. 177,339 of 331,815 planned works on 9 Dec
+  2026.
+- **The e-GP system's demonstration notice** ("This is an Invalid Tender. This is used to explain
+  corrigendum process in egp system", T-18659, published 2016, "closing" 2028, shown as open) is
+  not a procurement: `etl.is_test_notice` leaves it out of `record` and `work` (night and hourly;
+  the tender count check allows it within its slack).
 - `stage_at`: planned advertisement (planned), publication (open), closing (closed), signing
   (under way), eCMS end / certificate / portal end (completed), cancellation (cancelled) — **only
   when the cancellation date is known** (`etl.cancelled_on`): `egp_tender_status.cancelled_at` is
@@ -482,8 +570,8 @@ inside the text are kept: they are real works.
 
 | `work_location.precision` / `evidence` | P |
 |---|---|
-| `point` (`gps_confirmed`, `gps_only`; `gps_only`+`low` = outside the office district, kept with confidence low) | 1 |
-| `road` with `road_in_map` | 2 (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows) |
+| `point` (`gps_confirmed`, `gps_only`; `gps_only`+`low` = outside the office district, kept with confidence low) | 1, unless a shared default, a place centre, far from the place its text names or typed to 2 decimals (below) |
+| `road` with `road_in_map` | 2 (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows; a road network → P4, `road_network`) |
 | `union` | 3 |
 | `upazila`, `city_corporation` (all evidences incl. `office_upazila`, `office_territory`) | 4 |
 | `district` (all evidences incl. `office_district_in_text`, `office_territory_district`) | 5 |
@@ -491,13 +579,49 @@ inside the text are kept: they are real works.
 
 - A pin's union / upazila is recomputed by point-in-outline on DeshMap's own outlines, so a pin
   always lies in the place it is listed under.
-- **Pins that are not a site are not drawn** (independent check, 9 Dec 2026): a coordinate (to 5
-  decimals) given to records of two or more works that the warehouse's text reading puts in two or
-  more different unions is an office default (25.09468, 88.59655 carried 16 works naming Patari,
-  Aihai, Shironti and Sapahar unions): each record keeps the union its text names (P3), else its
-  upazila (P4), evidence `shared_point`. A pin typed with at most 2 decimals (about 1 km) becomes
-  the union or pourashava it falls in (P3 / P4), else its upazila, evidence `coarse_point`.
-  On 9 Dec 2026: 358 coarse and 118 shared pin rows (of 56,258), none drawn.
+- **Pins that are not a site are not drawn** (independent checks, 9 Dec 2026; rule rewritten
+  after the third, `30_place.sql`). DeshMap reads the record's own text (title, description,
+  award-page location, lot text): a union or upazila named explicitly ("X Union", "Union: X",
+  "8 No X", "X UP", "X Upazila", "Upazila: X") in the pin's district or the office's, one place per
+  name, the longest name read ("Char Bhurungamari Union" is not Bhurungamari), a district's name
+  is the district, "X Pourashava" is not union X, generic words ("Sadar") are not names, and a union
+  counts only inside the upazila the same text names. (The first version relied on the
+  warehouse's `union_area_id`, empty on 91% of point rows: 95 office-default coordinates carrying
+  238 works stayed drawn.) Not drawn, first that applies:
+  - `shared_point`: one coordinate (5 decimals) given to records of two or more works whose texts
+    name two or more different unions - an office default (25.09468, 88.59655 carried 16 works
+    naming Patari, Aihai, Shironti and Sapahar unions). The record keeps the union its text names
+    (P3), else the warehouse's text-confirmed upazila (`gps_confirmed`) or the upazila its text
+    names (P4), else its district (P5).
+  - `point_on_place_centre`: within 30 m (0.0003°) of the centre of a union, pourashava, upazila or
+    district (outline centroid, label point or COD-AB centre): a centroid typed as a site; the
+    record keeps that place.
+  - `point_far_from_named_place`: the text names exactly one union, in the pin's district, and the
+    pin lies more than about 2 km (0.02°) outside its outline: the pin contradicts the text and the
+    named union stands (P3), as the warehouse does for an upazila (`conflict =
+    gps_outside_named_place`). Closer is outline noise (union outlines are an older survey). 40
+    random cases read by hand: 38 right, 2 wrong ("Upazila: Sadar" read as Sadarpur), fixed by the
+    generic-word rule. Not done for an upazila DeshMap reads: 25 such cases were mostly misreadings
+    ("District Jashore", an office's name), and the warehouse already tests a pin against the
+    upazila its own reading names. **Not when the pin lies in a namesake** (fourth independent
+    check, 9 Dec 2026): a union of another upazila whose name is the one the text gives, one
+    letter off or with the same consonant skeleton (`dm_skel`). The reading took the wrong one of
+    two namesakes and the pin settles which: "Sonaray Union, Upazila: Sadar, Dist: Nilphamari"
+    was read as Sonaray of Domar (the generic-word rule skips "Sadar"), the pin lies in Sonaroy of
+    Nilphamari Sadar; "Dewpara Union … Godagari" as Dwippur of Bagmara, the pin in Deopara,
+    Godagari; "R Ataikula Union Santhia" as Ataikola of Pabna Sadar; "Saitara Union …
+    Chirirbandar" as Satair of Birganj. 15 records keep their pin. Two such unions of one upazila
+    (Padua / Parua, both Rangunia) stay demoted: there the text's spelling is all there is.
+  - `coarse_point`: typed with at most 2 decimals (about 1 km): the union or pourashava it falls in
+    (P3 / P4), else its upazila.
+  On 9 Dec 2026 (full refresh 13:01-13:42 Dhaka): 3,144 pin rows of 56,254 not drawn - 2,099
+  `point_far_from_named_place` (2,084 after the namesake rule of the fourth check), 692 `shared_point` (659 to the named union, 29 to an upazila, 4 to
+  the district), 21 `point_on_place_centre`, 332 `coarse_point` (476 before: 358 coarse, 118
+  shared). 30 random far cases read by hand: each union read is the one the text names ("Under
+  Fulbaria Union … Upazila: Kaliakoir"), the pins 2.1-15 km outside it. Checks (independent readings): no drawn coordinate shared by works
+  whose texts name different unions of the pin's district (104 coordinates before), no drawn pin
+  more than 2 km outside the one union its text names (857 before), no pin within 30 m of a place
+  centre (12 before).
 - **A place read from the text must be named in the text.** The warehouse read "Mirpur" (Dhaka,
   Kushtia) as Meherpur district (11,886 `district_in_text` rows, 95.8% of that district's) and
   "Mirpur Thana, Dhaka" as Meherpur Sadar upazila; more than half of Meherpur's page was Dhaka
@@ -513,7 +637,12 @@ inside the text are kept: they are real works.
   `lot_district`, 264 `named_upazila`, 2 `named_district`); most of the rest are the reverse
   misreading ("Kushtia–Meherpur road" read as Mirpur upazila). Meherpur's page went from 13,160
   works and Tk 213 bn to 5,590 works and Tk 31 bn; 265 rows from offices elsewhere remain, each
-  naming Meherpur.
+  naming Meherpur. **A place name used as a material grade is not the place** (fourth independent
+  check, 9 Dec 2026): "Sylhet sand" (coarse sand of a stated fineness, bought all over the
+  country) put 170 works from offices in other districts into Sylhet district (275 record rows),
+  145 of them headlined "… in Sylhet district". `etl.material_grade_re()` takes "Sylhet sand",
+  "Sylhet coarse sand", "সিলেট বালু" … out of the text before the test, so such a row stands only
+  when the text names Sylhet elsewhere.
 - **Only current places.** A place that is not current stands for its `successor_id`
   (`bld.place_cur`): the Dhaka thanas reclassified into the city corporations (9,577 works were on
   Banani, Demra … on 9 Dec 2026; now Dhaka North 8,949 / South 5,797 `work_place` rows), unions
@@ -525,6 +654,13 @@ inside the text are kept: they are real works.
   ID 333325073 … Upazila Kaliakoir" drawn in Kaliganj) stays at that upazila, P4, evidence
   `road_far_from_named_upazila`, `road_code` kept. Closer lines are border noise between the road
   map and the outlines.
+- **A road code that covers a network is not drawn as "on this road"** (third independent check,
+  9 Dec 2026: code 506034050, a "Village Road A" of 119 pieces and 174 km over five upazilas): a code
+  of 10 or more separate pieces (`road.n_parts`), or a line longer than 20 km when the title states
+  no chainage or a stretch under a tenth of it (`etl.stated_length_m`: "Ch. 00m-3113m", "ch. 11+100
+  km to 28+100 km"). The record stays at its upazila (P4), evidence `road_network`, `road_code`
+  kept: 1,025 record rows (525 drawn work rows before). Shorter roads stay drawn whole even when the
+  work is a stretch of them: the work is on that road.
 - Portal works: the portal's union (warehouse hostname alias, else BBS code, else the union name in
   the host inside the portal's upazila) = P3, else the portal's upazila = P4; where the portal
   list's codes meet no place, the host still names the district ("panchgaonup.moulvibazar.gov.bd"):
@@ -557,8 +693,11 @@ line route) were then excluded by the last three rules (re-checked: all 9 no lon
 The independent check read 36 more (32 right, 2 wrong: an N6 corridor pinned to Kansat union,
 "Sundarban" taken as the union; 2 partial: a text naming two places gave one); the two wrong kinds
 are now excluded (both examples re-checked). After that a further 40 random sharpened rows read
-by hand: 39 right, 1 partial ("Basail Sakhipur upazila" gave Sakhipur only), none wrong. Partial
-results (one of two named places) remain.
+by hand: 39 right, 1 partial ("Basail Sakhipur upazila" gave Sakhipur only), none wrong. **A text
+naming two or three places is used only when all of them can be kept** (third independent check,
+9 Dec 2026): "Kasba Pourashava, Kharera UP" or "Panka- Narayanpur" used to give one union, showing
+a multi-site work as "somewhere in this union" (114 records); such a record now keeps what it had
+(the upazila holding them).
 
 ### Work type and headline
 
@@ -591,33 +730,69 @@ Bangla headline names the nearest larger place with a Bangla name; Char Fasson u
 works) has its Bangla name চরফ্যাশন set in `etl/places/build_place.sql`; a Sadar upazila whose
 Bangla name lacks সদর (Narsingdi Sadar "নরসিংদী", Noakhali Sadar "নোয়াখালী") gets it there too, so the
 Bangla headline names the upazila, not the town.
+**Goods are a purchase** (third independent check): a building, religious-place or market type on
+goods holds only when the title starts by building something (a works package filed as goods);
+otherwise the first goods keyword in the title (furniture, stationery, vehicles, medicine, food,
+electrical items), else `other` ("Government purchase"); a road, bridge, embankment or water type
+found outside the object holds only for construction materials bought for it ("Supply of asphalt
+materials for … roads"). Goods works typed as a building or place went from 3,812 to 712, as
+road, bridge, embankment or water from 12,395 to 8,893 (mostly materials bought for them). The
+labelled sets are unchanged: 91.7% and 83% (each new rule is a case in `test_rules.sql`).
+Rules added after the fourth independent check (9 Dec 2026; each a case in `test_rules.sql`): a
+car park ("Multilevel Car Parking System"), a storage house, store house, godown, warehouse or
+cold storage is a building (godowns were food relief or vehicles); a lift gate or flap gate is
+irrigation (a sluice's gates were a building); a house connection is water supply; a building
+type found only by the fallback scan of a **service** title is not taken ("Transportation of urea
+fertilizer … to … Buffer Godown" stays a service); in a Bangla title whose last keyword is
+electricity, the object of the first clause wins when it names one ("… রাস্তা মাটি দ্বারা পুনঃ নির্মান
+ও … মসজিদে সোলার প্যানেল স্থাপন", a KABIKHA / TR line with a solar panel at the end, is road work, not
+electricity: 78 portal works now road, 28 repair, 8 a mosque); only then, because in "X বিদ্যালয়
+হতে Y পর্যন্ত মাটি ভরাট ও ইট সলিং" the first clause names only a landmark. The labelled sets are
+unchanged: 91.7% and 83%. 1,990 works changed type in all (1,859 with English titles: 878 sluice-gate
+works from a building, repair, vehicle or market type to irrigation, 323 godowns from food relief
+to a building or its repair, 238 godowns, warehouses and storage houses from `other` to a
+building, 147 car parks from vehicles to a building, 94 services from a building to services).
+**"… and N other upazilas"**: N is the number of other places at the work's best precision. The
+build subtracted the work's own place twice until 9 Dec 2026, so 29,218 works with two places read
+"in X" only; checked now (0).
 
-### Tables (rows on 9 Dec 2026, after the nightly run and two hourly runs)
+### Tables (rows on 9 Dec 2026, after the rebuild for the fourth independent check, swapped 16:45 Dhaka)
 
 | table | rows | notes |
 |---|---|---|
-| `record` | 2,288,017 | extra columns: `source_key` (numeric source id), `tender_id`, `office_name`, `package_no`; `published_at`/`closes_at`/`opens_at` are `timestamptz` (Dhaka wall clock converted), `signed_at`, `planned_*`, `actual_end` are dates; `detail.value_source` = `award_page` / `contract_list`; `detail.office_name_from` (see below) |
-| `record_place` (new) | 2,467,669 | each record's own places before records are merged into works: `record_id`, `precision`, `place_id`, `source`, `evidence` |
-| `work` | 1,287,015 | extra: `title_bn`, `status_published`, `n_plans`, `n_tenders`, `n_contracts` |
-| `work_place` | 1,337,203 | see above |
+| `record` | 2,279,899 | extra columns: `source_key` (numeric source id), `tender_id`, `office_name`, `package_no`; `published_at`/`closes_at`/`opens_at` are `timestamptz` (Dhaka wall clock converted), `signed_at`, `planned_*`, `actual_end` are dates; `detail.value_source` = `award_page` / `contract_list`; `detail.office_name_from` (see below) |
+| `record_place` (new) | 2,459,519 | each record's own places before records are merged into works: `record_id`, `precision`, `place_id`, `source`, `evidence` |
+| `work` | 1,264,789 | extra: `title_bn`, `status_published`, `plan_stale`, `n_plans`, `n_tenders`, `n_contracts` |
+| `work_place` | 1,314,532 | see above |
 | `firm` | 80,880 | extra: `tenderer_id`, `n_on_time` / `n_late` (eCMS end vs planned completion, where both exist), `n_offices` |
-| `office` | 15,994 | extra: `contract_taka`, `n_contracts` |
-| `place_stat` | 247,215 | extra: `n_overdue`, `n_completion_unpublished`; `fiscal_year = 'unknown'` when none |
+| `office` | 15,602 | extra: `contract_taka`, `n_contracts` |
+| `place_stat` | 244,465 | extra: `n_overdue`, `n_completion_unpublished`; `fiscal_year = 'unknown'` when none |
 | `place_summary` | 5,525 | current places only |
-| `indicator` | 231,314 | extra: `record_id` (the record the numbers come from) |
+| `indicator` | 229,907 | extra: `record_id` (the record the numbers come from) |
 | `load_log` | per run | from `src.load_log` (`source`, `rows_read`, `rows_loaded`, `started_at`, `finished_at`, `high_water`) |
 | `build_info` (new) | 1 | `built_at`, `rules_md5` (`etl.rules_md5()`: the rules this pub was built with), `src_loaded_at` |
 
-Rows on 9 Dec 2026 after the rebuild for the second independent check's findings (swapped 09:04
-Dhaka) and one hourly run.
+Rows after the rebuild for the fourth independent check's findings (`etl/build/build.sh` on the
+copy of 9 Dec 2026, checks 60 of 60, swapped 16:45 Dhaka; the first hourly run after it changed 280
+tenders and added 49 works, and `pnpm test:data` passed 60 of 60 before and after it). Fewer
+works than after the third check (1,270,712): plan versions joined their package's work (4,763
+plan lines), contracts joined next-year plans, 71 portal lines became headings or links. After
+the third check's rebuild (13:42 Dhaka) 8,226 portal headings and the e-GP demonstration notice
+stopped being records.
 
 **National ID numbers** (CLAUDE.md) are masked in every published text: a 10-17-digit number after
 an NID / national ID / smart card / voter ID label, English or Bangla, becomes `[number removed]`
 (`etl.mask_nid`, `etl.mask_nid_jsonb` for every string in `detail`; 10 contract records and 2 firm
-addresses on 9 Dec 2026). In **addresses** (firm address, `detail.contractor_address`,
+addresses on 9 Dec 2026). Between the label and the number up to 25 characters that are neither
+digits nor brackets, letters included ("National Identity Card No. …", "NID Number- …"; until
+the third independent check only a bare "no" was allowed there, and the check that should have
+caught it had lost its backslashes); a bracket ends the gap, so "nid [number removed] Mob 017…"
+keeps its phone number. In **addresses** (firm address, `detail.contractor_address`,
 `office_address`, office address) a bare 13- or 17-digit number (the older NID shapes) is masked
 too unless it starts with the 880 country code of a phone number (`etl.mask_address`; one firm,
-"…Kotwali, Chittagong.1514718642782", 15 = the Chattogram district code). Elsewhere bare long
+"…Kotwali, Chittagong." followed by 13 digits starting with 15, the Chattogram district code).
+Every ID-shaped number in the repository (rules, tests, checks, docs) is made up; a real one from
+the source is never copied into it (the repository is public). Elsewhere bare long
 numbers are not touched: every bare 13- or 17-digit number in other text was a budget code,
 contract number or chainage. `src` keeps the text as copied (it is never shown).
 
@@ -668,16 +843,36 @@ not published), `n_completion_unpublished`, `n_overdue`, `n_completed`,
 
 **indicator** (thresholds only in `etl.threshold`): `single_bidder` (award page says 1 bid; NULL is
 not 1), `overdue` (= `work.overdue`), `far_from_estimate` (|contract − estimate| > 20% of the
-estimate), `dominant_firm` (> 50% of an office's contract value in a fiscal year, ≥ 5 contracts; on
-that firm's works for that office and year).
+estimate; **not** on a contract priced per unit, per month or per call-off - `etl.is_rate_or_hire`:
+framework agreements, rate contracts, hire, outsourced or supplied labour, MSR, diet, linen washing,
+catering, cleaning and security services - nor on one below 2% of its estimate
+(`unit_rate_max_share`), which is such a rate whatever its title: Tk 234 against an estimate of
+Tk 16 lakh for "Supply of Linen Washing"; third independent check, 9 Dec 2026: 74,024 →
+72,628 works),
+`dominant_firm` (> 50% of an office's contract value in a fiscal year, ≥ 5 contracts; on that firm's
+works for that office and year).
 
 ### Search and indexes
 
 `work.search`, `firm.search`, `office.search`: `tsvector` (`simple` configuration: no stemming,
 English and Bangla mixed) over titles / headlines / package numbers and tender ids / names. Trigram
-GIN on `lower(work.title_en)`, `work.title_bn`, `firm.name_norm`, `lower(office.name)`,
-`place_alias.alias_norm`; prefix btree (`text_pattern_ops`) on `firm.name_norm` and
-`place_alias.alias_norm`. Typing a tender id: `record (tender_id)`.
+GIN on `lower(work.title_en)`, `work.title_en` (for `title_en ilike '%…%'`: pg_trgm folds case
+itself; without it an ILIKE read every work), `work.title_bn`, `firm.name_norm`,
+`lower(office.name)`, `place_alias.alias_norm`; trigram GiST on `firm.name_norm` and
+`lower(office.name)` for nearest names first; prefix btree (`text_pattern_ops`) on `firm.name_norm`
+and `place_alias.alias_norm`. Typing a tender id: `record (tender_id)`.
+**Query forms that use them** (third independent check: fuzzy firm search 104-188 ms, title ILIKE
+208 ms): fuzzy names as `order by name_norm <-> $1 limit 10` (trigrams ignore case and
+punctuation; optionally `where name_norm % $1`), which walks the GiST index and stops after ten,
+not `where name_norm % $1
+order by similarity(…) desc`, which scores every candidate (24,611 for "rahman enterprise");
+title fragments as `title_en ilike '%' || $1 || '%'` or `lower(title_en) like …`. Whole words should
+use `search @@ plainto_tsquery('simple', $1)`; a fragment that occurs in many titles combined with
+an `order by` other than the index's reads every match (`lower(title_en) like '%road%'` with `order by
+stage_at` takes over a second whatever the index). Measured on 9 Dec 2026 on the live `pub` under
+load (machine load average about 48): nearest firm names 15-41 ms for five names against 143-210
+ms for the old form on the same names; `title_en ilike '%rajarhat%'` 5 ms (a sequential read of
+every work before, 114 ms); `lower(office.name) like '%lged%narsingdi%'` 2 ms.
 
 Feed: `work_place (district_id | upazila_id | union_id, stage, sort_date desc, work_id)`; firm:
 `work (firm_id, signed_at desc)`; office: `work (office_id, stage_at desc)`; unplaced works of a
@@ -710,7 +905,18 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 
 ### Checks (`etl/check/reconcile.ts`, `pnpm test:data`)
 
-49 checks, about 160 s; any failure stops the nightly refresh before the swap. Besides §7:
+60 checks, about 220-245 s; any failure stops the nightly refresh before the swap.
+`--only <step>[,<step>]` runs some of them (development). Besides §7:
+- **every check whose SQL holds a regular expression is written with `String.raw`** and the three
+  that once lost their backslashes in a JavaScript template string (the twin check's `'^\d{4}'`
+  became `'^d{4}'` and matched nothing; the national-ID pattern lost every `\m`, `\s`, `\.`; the
+  portal-number pattern lost `\s`) - so they could not fail - carry a **self-test**: the twin
+  check runs on a fixture with two planted twins (one planned for the contract's fiscal year, one
+  for the next) and one non-twin (must find exactly 2), the ID
+  pattern on 7 realistic ID strings and 3 non-IDs (must catch all 7 and none of the 3), the portal
+  pattern on 4 planted lines. A self-test that does not come out right is a failed check.
+  Run correctly on the build of 9 Dec 2026 (third independent check) the twin check found 3,798
+  twins (3.7%, limit 1%) and the ID pattern 2 strings;
 - **counts and the award-value sum are exact up to what the warehouse collected after the copy**:
   the copy's high-water mark per source (`src.load_log`, in the source column's own clock) says
   which warehouse rows are newer (`captured_at` / `scraped_at` / `loaded_at` later than it); those,
@@ -721,9 +927,15 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   lower (a dropped text reading at upazila / district, a demoted pin at point and road …);
 - place honesty, independent of the warehouse: every pin inside the place it is listed under;
   every `work_place` district / upazila / union id a place; no pin typed to 2 decimals; no pin
-  coordinate shared by works the warehouse's text reading puts in different unions; for every
+  coordinate shared by works whose texts name different unions of the pin's district, no pin more
+  than 2 km outside the one union its text names (unless it lies in a namesake union of another
+  upazila: one letter off or the same skeleton), no pin within 30 m of a place centre (each read
+  by the check itself, not by the build's reading); no road line of a road network (10+ pieces,
+  or over 20 km with no chainage or a stretch under a tenth of it); for every
   district with 50+ `district_in_text` rows, at least 75% of them name the district exactly in
-  the text (88-100% elsewhere; Meherpur was 4%); no portal work unplaced whose host names a district;
+  the text (88-100% elsewhere; Meherpur was 4%); no record placed in Sylhet district by its text
+  (from an office elsewhere) whose only "Sylhet" is "Sylhet sand" (275 rows before the fourth
+  check's fix); no portal work unplaced whose host names a district;
 - no work past its planned completion without a current status shown as `under_way` in a feed;
   BD's `n_under_way + n_completion_unpublished` = the works under way;
 - re-tendered packages: contract-only works with exactly one cancelled plan / tender twin (same
@@ -736,12 +948,15 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   `work_location` rows (successors and the documented demotions allowed).
 - placement per kind on each record's **own** places (`record_place`), not its work's (a plan
   record must not borrow its contract's place); allowed below the warehouse only by the documented
-  demotions (`road_code_scattered_outside_upazila`, `road_far_from_named_upazila`,
-  `union_converted_to_pourashava`);
+  demotions (`road_code_scattered_outside_upazila`, `road_far_from_named_upazila`, `road_network`,
+  `union_converted_to_pourashava`, `shared_point`, `coarse_point`, `point_on_place_centre`,
+  `point_far_from_named_place`, `place_name_not_in_text`), each only at the levels it can lower;
 - the sum of all contract values against the contract list's own total (0.5%, the list is
   rounded); no contract value without a stated source; 30 contract-list values field by field;
 - works at `tender_open` equal the works whose latest tender is open and not cancelled (between
-  build time and now);
+  build time and now), and are no more than the tenders open at build time (until 9 Dec 2026 the
+  latter compared with the tenders open *now*, so a tender closing between build and check failed a
+  correct build);
 - orphans: `work`/`record` → `firm`, `office`; `indicator`, `record_place` → their parents;
 - no `work_place` row on a place that is not current; no road line drawn more than ~2 km from
   its named place;
@@ -749,12 +964,26 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   published status and a due date passed; no cancelled work dated on the back-fill day; no work
   under way whose contract was terminated;
 - linking: contract-only works with exactly one obvious plan-only twin (same organisation and
-  package number, plan year in the window, titles alike ≥ 0.6, values within 0.5-2x) at most 1%
-  of contract-only works (84,571 on the old build; 0 now); no work with two plan packages; tender
-  works without an office at most 1,000;
+  package number, plan fiscal year from three before the contract's to the one after it, titles
+  alike ≥ 0.6, values within 0.5-2x) at most 1% of contract-only works (84,571 on the first build;
+  3,798 after the second check's fix, which the broken regex hid; 23 of 93,258 after the third, but
+  the window then ended at the contract's own year, like the build's: widened, the same build has
+  1,169), and how many have two or more (3,895 → 82); no work with plan lines of two packages
+  (several lines only as versions of one: same office, package number, year and title); plan-only
+  works that repeat a package with a tender or contract (same office, number, year, identical
+  title) at most 0.05% of plan-only works (4,604 works before the fourth check's fix); tender works
+  without an office at most 1,000;
+- headlines: "… and N other upazilas" says the number of other places at the work's best
+  precision (29,218 wrong before the third check's fix);
+- `work.status_published` and `work.plan_stale` exist, and `plan_stale` is set exactly on planned
+  works with a plan line more than two fiscal years old and no tender or contract;
+  `far_from_estimate` never on a contract under 2% of its estimate or titled as a framework, rate,
+  hire or outsourcing contract;
 - no national ID number in any published text (`record`, `firm`, `office`, `work`), written
   independently of `etl.mask_nid`; no Latin letters in a Bangla headline; no portal line whose
-  title is a number or SutonnyMJ text;
+  title is a number or SutonnyMJ text, or a programme name, table header or total from a fixed
+  list (8,395 before the third check's fix; "স্বাস্থ্য", "ভিজিডি", "RICE" and link titles added after
+  the fourth); no e-GP demonstration ("invalid") tender;
 - the field-by-field sample also covers portal works (same portal, title and allocation) and ADP
   projects (title, allocation, ministry); an empty plan title passes only when the plan's
   description has no words.
