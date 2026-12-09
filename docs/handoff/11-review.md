@@ -272,3 +272,82 @@ Servers this session started (`next start` on 3252) are stopped.
   `/_next/static` caching through Cloudflare; the photo limits under real load.
 - The review's offline scenario 2b: offline, tapping an unsaved place moves the camera there while
   the sheet keeps the old place (with a toast).
+
+## Round 4 (10 Dec 2026)
+
+The round-4 panel (21 findings, 3 major; three lenses) reviewed main at `b7b7588`. Numbering
+follows the order of the findings: 1-10 citizen journey and design, 11-17 truth of what is shown,
+18-21 security, privacy, performance and operations.
+
+### Data (etl/build, rebuilt and swapped)
+
+`pub` rebuilt (`BUILD_PLACES=copy etl/build/build.sh`, then `--from 30` twice while tuning the
+road-name rule), checked with `etl/check/run.sh pub_next` (74 passed, 1 failed: "tenders closing in the future", 4,558 against 4,676 — the `src` copy was from 9 Dec 16:49, the same on the old `pub`) and swapped with
+`etl/build/swap.sh` at 02:56 Dhaka; `pnpm test:data` **75 passed** after `etl/refresh.sh tenders` caught up (306 tenders, 75 new works). Details: DATA.md "Review round 4".
+
+### Findings
+
+| # | Sev | Finding | Outcome |
+|---|---|---|---|
+| 1 | major | Chips cut by the screen edge read a smaller number ("১টি কাজ" for ৬১টি) | **Fixed.** At rest (`idle`) the map hides, by feature-state (`text-opacity`/`icon-opacity` 0; `promoteId` on the labels layer), every chip whose words the canvas edge or a control over the map would cut: the search pill, near-me, layers, legend, attribution and the sheet (found by class name, `MAP_OVERLAY_SELECTOR`; the legend carries `data-map-overlay`) (`src/lib/map/chip-edge.ts` + `hideCutChips` in `data-layers.ts`). Width measured in the page's font; a local chip's possible step up or down counts; the pill's 6 px padding may be cut. A hidden chip keeps its room (nothing jumps) and takes no tap. Seen: /?place=D-20 and U-166 at 360×740 and 1440×900, no chip cut (screenshots below); e2e `map-journeys.spec.ts` "map: no number is cut" scans the chips' rendered boxes past the edges (fails without the fix: U-168, U-36, U-155 … on D-20). **Still deferred** (#7 of earlier rounds): Dhaka division's chip on the phone's country view gives way to the capitals' names. |
+| 2 | minor | "Tk 12.3 lakh crore" ran out of the stats card (/place/BD en, 360 px) | **Fixed.** `Money`: number and unit are separate unbreakable parts, the unit wraps under the number. e2e "a phone page does not scroll sideways" now includes /place/BD?lang=en and /place/D-20?lang=en. |
+| 3 | minor | "আরও দেখুন" unmounted while loading; focus fell to <body> | **Fixed.** The button stays while the page loads (`aria-disabled`, not `disabled`, which would drop focus too), so focus stays on it; the new cards are just before it (Shift+Tab reaches them). Moving focus to the first new card was built and measured but cost the map route 0.1 KB it does not have (budget, below). e2e `feed.spec.ts` "show more keeps the keyboard's place". |
+| 4 | minor | Packages of road works headlined by their one school or mosque item | **Fixed** in the build: numbered lists are typed by their most common item; road surfaces and "A to B road" read as roads (DATA.md). T-1373197, T-1373212 now "কাপাসিয়া উপজেলায় রাস্তার কাজ"; the reviewer's count: religious 598 → 149, school 456 → 98. |
+| 5 | minor | Desktop hint pointed at a "round button top right"; bn/en disagreed | **Fixed.** Phones: "ওপরে ডানের গোল বোতাম চাপুন, বা খুঁজুন" / "Tap the round button at the top right, or search"; wide screens: "নিচের বোতাম চাপুন, বা খুঁজুন" / "Use the buttons below, or search" (`map.home.peek.summaryWide`). e2e `sheet.spec.ts`. |
+| 6 | minor | Broken percent-encoding gave a bare 500 | **Fixed** with 19 (below). |
+| 7 | minor | Language switch 79×36; timeline source links 16 px | **Fixed.** The switch's target reached past the pill by a pseudo-element, but only 3 px past the border (42 px): now `after:-inset-1.5`, 46 px to the finger, the pill unchanged. Source links are 44 px tall (`min-h-11`). Measured with elementFromPoint; e2e `language-theme.spec.ts` "touch targets". |
+| 8 | minor | "যত অফিসের জন্য" / "যত জেলায়"; "রাস্তা" vs "সড়কের কাজ"; "লট Single", "পরিমাণ ২ Place" | **Fixed.** Firm stats "কাজ দেওয়া অফিস" / "জেলা"; the build's Bangla road headline is "রাস্তার কাজ"; lots: "একক লট" for Single, numbers read out of "01." "Lot-02", known units in Bangla (টি, মিটার, কিলোমিটার, লট, কাজ, থোক, জায়গা …), anything else marked `lang="en"` (`src/lib/i18n/lot-words.ts`, unit tests). |
+| 9 | minor | Open tenders 4,546 on the map, 4,547 on /place/BD | **Fixed.** The place page takes the open-tender count (and the stage chart's open bar, the difference moving to "tender closed") from the map's counts of now (`placeNow`, `src/lib/data/live-open.ts`, unit test). |
+| 10 | minor | Blue road lines read as rivers; union sheet leaves out crossing roads | **Fixed (lines):** dashed (2 on, 1 off, round caps) over the continuous casing; the legend swatch is dashed too. **Deferred:** the per-union intersection for roads listed under the upazila (a build step). |
+| 11 | major | Highway works placed in an upazila named only as an end of the road | **Fixed** in the build (DATA.md): road names and project names are taken out before the place-name test; a work left unplaced stands in its office's district (P5). Teknaf's N-1 works from offices elsewhere: 268 (Tk 1,307 crore) → 16 (Tk 270 crore; they name Teknaf otherwise, e.g. "Coxs Bazar - Teknaf portion"); Teknaf's FY 2026-27 value Tk 847 → 315 crore; C-331707 now Cumilla district, C-2721791 Chandpur, C-865675 Lakshmipur, T-1384920 Chattogram. New check = 0 (3,981 on the old `pub`). |
+| 12 | major | Validator: 9 of 38 and 7 of 12 new paraphrases accepted | **Fixed** for English by grounding: every English word must be the sheet's or the template's (`src/lib/ai/grounding.ts`); new claim families for both languages: progress, a finished work still going on, finishing early, the state of the thing, plus the listed words (AI.md). The reviewer's probes: **0 of 38**, **0 of 12**, round 3 **0 of 35** on both tenders; all 21 stored texts pass; new wordings of my own in `validate.test.ts`. Prompt `dm-ai-2` says so. **Not done:** a per-stage whitelist for Bangla sentences (Bangla lines translate the title, so their words cannot be looked up in the sheet). |
+| 13 | minor | Sum of contracts shown as one record's value (176 works) | **Fixed.** "Everything published" lists each contract's own value with its record, then "সব চুক্তি মিলিয়ে মোট" without a record; the award step says "২টি চুক্তির মোট মূল্য …" (unit test). Not changed: the estimate of a work of two plans still shows the chosen plan's figure. |
+| 14 | minor | "Tender open" beside "Closed … yesterday" between hourly refreshes | **Fixed.** `tenderStageNow`: an open tender whose closing day (Dhaka) has passed is "tender closed" on cards, the work page, the API's `stage` and the share card (all read `toCard`); unit tests. `baseStage` in the API stays as built. |
+| 15 | minor | Road lists headlined by a landmark word | **Fixed** with 4 (C-61351, P-116500, P-609446, T-1384920 now road). C-479309, C-778259, P-795925 unchanged (a mixed package and two building cases). |
+| 16 | minor | "Dewanganj Union Union" (30 unions) | **Fixed in the app**: `placeName` adds the tier word only when the name does not already end with it (bn and en; unit test). `pub.place.name_en` left as the source has it: slugs are built from it. |
+| 17 | minor | Town pins headlined by a neighbouring rural union | **Fixed** in the build: such a headline names the upazila (642 works; C-131597 "বগুড়া সদর উপজেলায় …"); pin and union kept. |
+| 18 | minor | /basemap tiles had none of the configured headers | **Fixed.** A route handler (`src/app/basemap/[...path]/route.ts`) replaces the rewrite: `private`/`public, max-age=31536000, immutable`, ETag/304, nosniff, x-robots-tag; only `<tileset>/<z>/<x>/<y>.mvt` reaches the tile server. e2e `gate.spec.ts`. Tiles leave uncompressed (Cloudflare compresses `application/x-protobuf`, as for `/api/tiles`). |
+| 19 | minor | Broken escapes gave 500 without headers | **Fixed** in the gate (`undecodablePath`, unit test): pages are rewritten to an unknown path, so Next renders the site's not-found page with 404 and every header; API, tiles and the rest answer a 400 problem+json. e2e `gate.spec.ts` (production and dev). |
+| 20 | minor | A deploy during a refresh switched its scripts halfway | **Fixed both ways:** `deploy.sh` takes the refresh lock (waits up to an hour) before migrating and switching, held to the end; `etl/lib/common.sh` resolves `ETL_DIR` with `pwd -P`. Not run for real (nothing deployed here). |
+| 21 | minor | Deploy health check never loaded a page | **Fixed.** `release_pages_ok` (deploy/release.sh) wants 200 from `/` and `/api/v1/places/BD` with the preview cookie computed in the script; else roll back. `bash deploy/release.test.sh` tests it with a stubbed curl. |
+
+Screenshots (scratch, not committed): `/tmp/claude-1000/-home-deshloop/cf93928d-e306-45ae-a873-a8031bae2193/scratchpad/r4/shots/` — edge-phone-__place_D-20.png, edge-phone-__place_U-166.png, edge-phone-_.png, edge-desktop-__place_DIV-3.png (no chip cut), bd-en-stats.png (the unit under the number), road-dark.png (dashed road line, dashed key), desk-home.png (wide-screen hint), c573420-money.png.
+
+### Map route budget
+
+The new code on `/` first took it to 170.1 KB. Recovered: the map overlays are found by class name
+(`MAP_OVERLAY_SELECTOR`) instead of new attributes, the dashed key swatch is a CSS class, `Money` is
+one span shorter, and "show more" keeps focus on itself instead of moving it to the new card.
+**JS on `/`: 169.9 KB gzip** (173,973 bytes; budget 170 KB = 174,080; margin 107 bytes).
+
+### Tests (round 4)
+
+| Run | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | clean (lint's one warning is in `.claude/worktrees/integration`, not main) |
+| `pnpm test` | 783 passed (83 files) |
+| `pnpm test:int` | 121 passed (22 files; live `pub` after the swap + `deshmap_test`) |
+| `etl/check/run.sh pub_next` / `pnpm test:data` | 74 passed, 1 failed (source age, above) / **75 passed** after the tender update |
+| `bash deploy/release.test.sh` | passed (switch, prune, page check with the cookie) |
+| AI probes (`review-4/ai-probe4.mts`, `ai-probe4b.mts`, `review-3/ai-probe.mts`) | 0 of 38, 0 of 12, 0 of 35 ×2 accepted; stored texts 21 of 21 pass |
+| `pnpm build` | ok; JS on `/` 169.9 KB gzip |
+| e2e, `E2E_PROD=1` (`next start` on 3252, stopped) | **341 passed, 0 failed**, 55 skipped (13.3 min) |
+| e2e, dev server on 3220 | **338 passed, 0 failed**, 58 skipped (21.4 min) |
+
+**Servers.** The leftover `next dev` on 3250 from the round-1 session was stopped; this round's
+`next dev` on 3220 is stopped at the end; `next start` on 3252 stopped.
+
+### Left for the next round / the owner
+
+- **Map route budget margin is about 0.1 KB.**
+- **Deferred:** 1's darkest-place chip (Dhaka division on the phone's country view gives way to the
+  capitals' names); 10's per-union line for road works listed under the upazila (a build step); 12's
+  per-stage whitelist for Bangla sentences (English lines are grounded; Bangla relies on families);
+  13's estimate of a work of two plans (one plan's figure); 15's C-479309, C-778259, P-795925.
+- **Road-name rule residue:** 17 works still placed outside their office's district by a road-type
+  name (a number before the road word, "(R-140) Road"; two-name stretches; misspelt or joined
+  names); the check allows ≤ 20.
+- **Not run for real:** the deploy lock and page check (nothing is deployed on this machine).
+- **No refresh timer runs on this machine:** `pub` goes stale against the warehouse between manual
+  runs (this round's tender check failed on it until `etl/refresh.sh tenders`).
+
