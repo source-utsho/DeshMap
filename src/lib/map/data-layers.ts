@@ -1,41 +1,493 @@
-// DeshMap's own layers on the map: place fills, P1 pins, P2 road lines (docs/SPEC.md §1,
-// docs/DESIGN.md "The map"). NOT BUILT YET — the functions below are the agreed shape, called by
-// the map engine at the right moments, and currently do nothing.
+// DeshMap's own layers on the map (docs/SPEC.md §1, docs/DESIGN.md "The map"):
+//   • places of the zoom's tier, shaded by the chosen metric (5-step ramp, "no data" hatched),
+//     hairline boundaries, and a count chip at each place's label point (P3–P5 get no marker);
+//   • the selected place: 2 px accent outline over a soft accent fill;
+//   • P1 pins (28 px, stage colour, work-type glyph) and P2 road lines (stage colour on a casing);
+//   • the visitor's own position, when "near me" found it (drawn only on their screen).
+// Location honesty (CLAUDE.md): only precision 1 is a pin and only precision 2 a line — the tile
+// server never sends anything else as a point or a line.
 //
-// For the session that builds them:
-//   • Add sources and layers in `addDataLayers`. It runs as soon as the basemap style is ready
-//     (MapLibre's `style.load`, before the basemap tiles have arrived) and again after every
-//     theme/language change (a restyle drops added layers); `applyDataState` follows each run.
-//     Make it safe to run twice on the same style (check `map.getSource` first): a restored WebGL
-//     context also fires `style.load`. See src/lib/map/style-setups.ts.
-//   • Insert area fills before ANCHOR_AREAS (under roads and labels) and pins/lines before
-//     ANCHOR_MARKS (over roads, under labels), both from './style'.
-//   • Colours come from `stageHex(stage, theme)` in '@/lib/design/tokens': MapLibre cannot read CSS variables.
-//   • Location honesty (CLAUDE.md): only precision 1 becomes a pin and only precision 2 a line.
-//     Everything else shades a place. Never a pin on a centroid.
-//   • Emit `placeClick` / `workClick` through the `emit` function given to `addDataLayers`.
+// `addDataLayers` runs as soon as a style is ready and again after every restyle (theme, language),
+// so it is safe to run twice on one style. `applyDataState` follows each run and every change of
+// selection, filters or data version; it only touches what changed (a new tile address reloads tiles).
 
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type {
+  ExpressionSpecification,
+  FilterSpecification,
+  GeoJSONSource,
+  LayerSpecification,
+  Map as MapLibreMap,
+  MapGeoJSONFeature,
+  MapMouseEvent,
+  VectorTileSource,
+} from 'maplibre-gl';
+import { TOKENS, stageHex } from '../design/tokens';
+import { STAGE_KEYS, isPlaceTier, type Lang } from '../i18n';
 import type { Theme } from '../theme';
-import type { MapEvents, MapFilters } from './controller';
+import { rampColors } from './choropleth';
+import { BASEMAP_BBOX, type LngLat } from './config';
+import type { Here, MapEvents } from './controller';
+import type { GeoData, GeoFeature, GeoFeatureCollection } from './geojson';
+import type { SelectedChip } from './home-view';
+import { filterQuery } from './home-link';
+import { imageId, paintImage, parseImageId, PIN_SIZE } from './images';
+import { DEFAULT_METRIC, type MapFilters } from './metric';
+import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';
+import { decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
+import { PLACES_MAX_ZOOM, PLACES_MIN_ZOOM, WORKS_MAX_ZOOM, WORKS_MIN_ZOOM } from './tiers';
 
 export interface DataLayerState {
   theme: Theme;
+  lang: Lang;
+  fonts: MapFonts;
   selectedPlaceId: string | null;
+  /** The selected place's outline (GeoJSON), once fetched. */
+  selectedOutline: GeoFeature | null;
+  /** Anchor record id of the work whose preview is open. */
+  selectedWork: string | null;
+  /** The selected place's chip with the sheet's numbers, drawn at every zoom. */
+  selectedChip: SelectedChip | null;
   filters: MapFilters;
+  /** Data version: part of the tile addresses. */
+  version: string;
+  here: Here | null;
 }
 
 export type EmitMapEvent = <K extends keyof MapEvents>(event: K, payload: MapEvents[K]) => void;
 
-/** Adds DeshMap's sources and layers to a freshly loaded style. Stub. */
-export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: EmitMapEvent): void {
-  void map;
-  void state;
-  void emit;
+export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-selected', selectedChip: 'dm-selected-chip', here: 'dm-here' } as const;
+
+export const LAYERS = {
+  fill: 'dm-place-fill',
+  noData: 'dm-place-nodata',
+  line: 'dm-place-line',
+  selectedFill: 'dm-selected-fill',
+  selectedCasing: 'dm-selected-casing',
+  selectedLine: 'dm-selected-line',
+  roadsCasing: 'dm-roads-casing',
+  roadsSelected: 'dm-roads-selected',
+  roads: 'dm-roads-line',
+  pinsSelected: 'dm-pins-selected',
+  pins: 'dm-pins',
+  hereHalo: 'dm-here-halo',
+  here: 'dm-here',
+  chips: 'dm-chips',
+  chipSelected: 'dm-chip-selected',
+} as const;
+
+const EMPTY: GeoFeatureCollection = { type: 'FeatureCollection', features: [] };
+
+/** Tile addresses carry the filters, the data version and (for places) the language. */
+export function tileUrls(state: Pick<DataLayerState, 'filters' | 'version' | 'lang'>): { places: string; works: string } {
+  const query = filterQuery(state.filters);
+  const tail = `${query ? `&${query}` : ''}`;
+  return {
+    places: `/api/tiles/places/{z}/{x}/{y}?v=${encodeURIComponent(state.version)}&lang=${state.lang}${tail}`,
+    works: `/api/tiles/works/{z}/{x}/{y}?v=${encodeURIComponent(state.version)}${tail}`,
+  };
 }
 
-/** Updates the selection outline and the layer filters after a change. Stub. */
+/** The colours of DeshMap's own ink in a theme (MapLibre cannot read CSS variables). */
+export function dataPalette(theme: Theme) {
+  const t = TOKENS[theme];
+  return {
+    ramp: rampColors(theme),
+    // The ramp is laid over the paper; a little of it shows through so rivers still read.
+    fillOpacity: theme === 'light' ? 0.78 : 0.7,
+    hairline: theme === 'light' ? '#b9b09c' : '#45554d',
+    accent: t.accent,
+    casing: theme === 'light' ? '#ffffff' : t.bg,
+    selectedCasing: theme === 'light' ? 'rgba(255,255,255,0.85)' : 'rgba(14,21,18,0.85)',
+    chipText: t.fg,
+    chipTextSelected: t['on-accent'],
+    here: t.river,
+  };
+}
+
+/**
+ * The shading gives way as the map comes close: from street level the pins, the roads and the
+ * basemap's own names are what a person reads, and a dark place would drown them.
+ */
+function fadeWithZoom(opacity: number): ExpressionSpecification {
+  return ['interpolate', ['linear'], ['zoom'], 10, opacity, 12, opacity * 0.55, 14, opacity * 0.3];
+}
+
+function stageColorExpression(theme: Theme): ExpressionSpecification {
+  const pairs = STAGE_KEYS.flatMap((stage) => [stage, stageHex(stage, theme)]);
+  return ['match', ['get', WORK_PROPS.stage], ...pairs, stageHex('planned', theme)] as unknown as ExpressionSpecification;
+}
+
+/** Open tenders on top, then work going on, then the rest: what matters now is never hidden under the past. */
+const STAGE_ORDER: ExpressionSpecification = [
+  'match',
+  ['get', WORK_PROPS.stage],
+  'tender_open',
+  0,
+  'overdue',
+  1,
+  'under_way',
+  2,
+  'completion_unpublished',
+  3,
+  'tender_closed',
+  4,
+  'planned',
+  5,
+  'completed',
+  6,
+  7,
+];
+
+function fillColor(state: DataLayerState): ExpressionSpecification {
+  const ramp = dataPalette(state.theme).ramp;
+  const key = rampProp(state.filters.metric ?? DEFAULT_METRIC);
+  return ['match', ['get', key], 0, ramp[0], 1, ramp[1], 2, ramp[2], 3, ramp[3], 4, ramp[4], 'rgba(0,0,0,0)'];
+}
+
+function rampFilter(state: DataLayerState, noData: boolean): FilterSpecification {
+  const key = rampProp(state.filters.metric ?? DEFAULT_METRIC);
+  return noData ? ['==', ['get', key], -1] : ['>=', ['get', key], 0];
+}
+
+/** Every place's chip but the selected one's (that one comes from the page: selectedChipData). */
+function chipFilter(state: DataLayerState, selected: boolean): FilterSpecification {
+  const has: FilterSpecification = ['has', labelProp(state.filters.metric ?? DEFAULT_METRIC)];
+  return selected ? has : ['all', has, ['!', isSelectedPlace(state)]];
+}
+
+function isSelectedPlace(state: DataLayerState): ExpressionSpecification {
+  return ['==', ['get', PLACE_PROPS.id], state.selectedPlaceId ?? ''];
+}
+
+function chipLayout(state: DataLayerState, selected: boolean): Record<string, unknown> {
+  const metric = state.filters.metric ?? DEFAULT_METRIC;
+  return {
+    'text-field': ['get', labelProp(metric)],
+    'icon-image': imageId({ kind: 'chip', theme: state.theme, selected }),
+    // The darker places first: those are what the shading is about.
+    'symbol-sort-key': ['-', 0, ['get', rampProp(metric)]],
+    'text-font': fontStack(state.fonts, 'Semibold'),
+    // Bangla is never set below 13px (docs/DESIGN.md "Type").
+    'text-size': 13,
+    'text-line-height': 1.2,
+    'icon-text-fit': 'both',
+    'icon-text-fit-padding': [1, 7, 1, 7],
+    // Where the label point is taken, the chip may stand just above or below it.
+    'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
+    'text-radial-offset': 0.9,
+    // Room between chips: where they would crowd, the smaller ones give way (the shading still tells).
+    'text-padding': 10,
+  };
+}
+
+/** The selected place's chip as a point with the same properties a tile's label point has. */
+function selectedChipData(chip: SelectedChip | null): GeoFeatureCollection {
+  if (!chip) return EMPTY;
+  const props: Record<string, unknown> = { [PLACE_PROPS.id]: chip.placeId };
+  for (const metric of ['works', 'taka', 'per_person'] as const) if (chip[metric]) props[labelProp(metric)] = chip[metric];
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: chip.lngLat } }] };
+}
+
+function hereData(here: Here | null): GeoFeatureCollection {
+  if (!here) return EMPTY;
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { accuracy: here.accuracy }, geometry: { type: 'Point', coordinates: here.lngLat } }] };
+}
+
+/** Metres to pixels at the equator for zoom 0 with 512px tiles; MapLibre scales it by 2^zoom (exponential base 2). */
+const METRES_PER_PIXEL_Z0 = 40_075_016.686 / 512;
+
+const registered = new WeakSet<MapLibreMap>();
+
+/** Click and hover, once per map (MapLibre keeps listeners across restyles). */
+function listen(map: MapLibreMap, emit: EmitMapEvent) {
+  if (registered.has(map)) return;
+  registered.add(map);
+
+  const present = (ids: string[]) => ids.filter((id) => map.getLayer(id));
+
+  map.on('click', (event: MapMouseEvent) => {
+    const { x, y } = event.point;
+    const lngLat: LngLat = [event.lngLat.lng, event.lngLat.lat];
+    // A finger is not a cursor: a work within 10 px of the tap counts.
+    const near = map.queryRenderedFeatures(
+      [
+        [x - 10, y - 10],
+        [x + 10, y + 10],
+      ],
+      { layers: present([LAYERS.pins, LAYERS.roads, LAYERS.chipSelected, LAYERS.chips]) },
+    );
+    const work = near.find((f) => f.layer.id === LAYERS.pins) ?? near.find((f) => f.layer.id === LAYERS.roads);
+    if (work && typeof work.properties[WORK_PROPS.recordId] === 'string') {
+      emit('workClick', { recordId: work.properties[WORK_PROPS.recordId] as string, lngLat });
+      return;
+    }
+    const place: MapGeoJSONFeature | undefined =
+      near.find((f) => f.layer.id === LAYERS.chipSelected || f.layer.id === LAYERS.chips) ?? map.queryRenderedFeatures(event.point, { layers: present([LAYERS.fill, LAYERS.noData]) })[0];
+    if (!place) return;
+    const id = place.properties[PLACE_PROPS.id];
+    if (typeof id !== 'string') return;
+    // A chip has no outline of its own; the outline feature with the same id has the box and name.
+    const outline =
+      place.layer.id === LAYERS.chips || place.layer.id === LAYERS.chipSelected ? map.querySourceFeatures(SOURCES.places, { sourceLayer: SOURCE_LAYER.places, filter: ['==', ['get', PLACE_PROPS.id], id] })[0] : place;
+    const tier = place.properties[PLACE_PROPS.tier];
+    emit('placeClick', {
+      placeId: id,
+      tier: isPlaceTier(tier) ? tier : undefined,
+      name: typeof outline?.properties[PLACE_PROPS.name] === 'string' ? (outline.properties[PLACE_PROPS.name] as string) : undefined,
+      bbox: decodeBBox(outline?.properties[PLACE_PROPS.bbox]),
+      lngLat,
+    });
+  });
+
+  // A pointer over something that answers a click says so.
+  let frame = 0;
+  map.on('mousemove', (event: MapMouseEvent) => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const layers = present([LAYERS.pins, LAYERS.roads, LAYERS.chipSelected, LAYERS.chips, LAYERS.fill, LAYERS.noData]);
+      const hit = layers.length > 0 && map.queryRenderedFeatures(event.point, { layers }).length > 0;
+      map.getCanvas().style.cursor = hit ? 'pointer' : '';
+    });
+  });
+
+  map.on('zoom', () => emit('zoom', map.getZoom()));
+
+  // Pictures are painted when a layer first asks for them (MapLibre 6: a resolver, not an event).
+  map.setMissingStyleImageResolver((id) => {
+    const image = parseImageId(id);
+    if (!image || map.hasImage(id)) return;
+    const ratio = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    const painted = paintImage(image, ratio);
+    map.addImage(id, painted.data, {
+      pixelRatio: painted.pixelRatio,
+      ...(painted.stretchX ? { stretchX: painted.stretchX, stretchY: painted.stretchY, content: painted.content } : {}),
+    });
+  });
+}
+
+/** Adds DeshMap's sources and layers to a freshly loaded style (safe to run twice). */
+export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: EmitMapEvent): void {
+  listen(map, emit);
+  if (map.getSource(SOURCES.places)) return;
+
+  const palette = dataPalette(state.theme);
+  const urls = tileUrls(state);
+  const bounds = BASEMAP_BBOX;
+  map.addSource(SOURCES.places, { type: 'vector', tiles: [urls.places], minzoom: PLACES_MIN_ZOOM, maxzoom: PLACES_MAX_ZOOM, bounds });
+  map.addSource(SOURCES.works, { type: 'vector', tiles: [urls.works], minzoom: WORKS_MIN_ZOOM, maxzoom: WORKS_MAX_ZOOM, bounds });
+  map.addSource(SOURCES.selected, { type: 'geojson', data: (state.selectedOutline ?? EMPTY) as never });
+  map.addSource(SOURCES.selectedChip, { type: 'geojson', data: selectedChipData(state.selectedChip) as never });
+  map.addSource(SOURCES.here, { type: 'geojson', data: hereData(state.here) as never });
+  remember(map, state);
+
+  const areas: LayerSpecification[] = [
+    {
+      id: LAYERS.fill,
+      type: 'fill',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.places,
+      filter: rampFilter(state, false),
+      paint: { 'fill-color': fillColor(state), 'fill-opacity': fadeWithZoom(palette.fillOpacity), 'fill-antialias': true },
+    },
+    {
+      id: LAYERS.noData,
+      type: 'fill',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.places,
+      filter: rampFilter(state, true),
+      paint: { 'fill-pattern': imageId({ kind: 'hatch', theme: state.theme }), 'fill-opacity': fadeWithZoom(palette.fillOpacity) },
+    },
+    {
+      id: LAYERS.line,
+      type: 'line',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.places,
+      paint: { 'line-color': palette.hairline, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 0.75, 12, 1], 'line-opacity': 0.9 },
+    },
+    {
+      id: LAYERS.selectedFill,
+      type: 'fill',
+      source: SOURCES.selected,
+      paint: { 'fill-color': palette.accent, 'fill-opacity': state.theme === 'light' ? 0.1 : 0.14 },
+    },
+  ];
+  for (const layer of areas) map.addLayer(layer, ANCHOR_AREAS);
+
+  const marks: LayerSpecification[] = [
+    {
+      // Under the basemap's names: a town's name keeps its room, and the chips take the rest.
+      id: LAYERS.chips,
+      type: 'symbol',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.labels,
+      filter: chipFilter(state, false),
+      layout: chipLayout(state, false) as never,
+      paint: { 'text-color': palette.chipText },
+    },
+    {
+      id: LAYERS.selectedCasing,
+      type: 'line',
+      source: SOURCES.selected,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': palette.selectedCasing, 'line-width': 5 },
+    },
+    {
+      id: LAYERS.selectedLine,
+      type: 'line',
+      source: SOURCES.selected,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': palette.accent, 'line-width': 2 },
+    },
+    {
+      id: LAYERS.roadsSelected,
+      type: 'line',
+      source: SOURCES.works,
+      'source-layer': SOURCE_LAYER.roads,
+      filter: ['==', ['get', WORK_PROPS.recordId], state.selectedWork ?? ''],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': palette.accent, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 8, 14, 14], 'line-opacity': 0.35 },
+    },
+    {
+      id: LAYERS.roadsCasing,
+      type: 'line',
+      source: SOURCES.works,
+      'source-layer': SOURCE_LAYER.roads,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      // A road, not a river: a firm casing round a line wider than the basemap's own roads.
+      paint: { 'line-color': palette.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 13, 8, 16, 11] },
+    },
+    {
+      id: LAYERS.roads,
+      type: 'line',
+      source: SOURCES.works,
+      'source-layer': SOURCE_LAYER.roads,
+      layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['-', 10, STAGE_ORDER] },
+      paint: { 'line-color': stageColorExpression(state.theme), 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4, 16, 6] },
+    },
+    {
+      id: LAYERS.pinsSelected,
+      type: 'circle',
+      source: SOURCES.works,
+      'source-layer': SOURCE_LAYER.pins,
+      filter: ['==', ['get', WORK_PROPS.recordId], state.selectedWork ?? ''],
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, PIN_SIZE * 0.4, 13, PIN_SIZE * 0.75],
+        'circle-color': palette.accent,
+        'circle-opacity': 0.25,
+        'circle-stroke-color': palette.accent,
+        'circle-stroke-width': 2,
+      },
+    },
+    {
+      id: LAYERS.pins,
+      type: 'symbol',
+      source: SOURCES.works,
+      'source-layer': SOURCE_LAYER.pins,
+      layout: {
+        'icon-image': ['concat', 'dm-pin:', state.theme, ':', ['get', WORK_PROPS.stage], ':', ['get', WORK_PROPS.workType]],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.55, 13, 1],
+        // Every exact place is drawn, even where pins crowd: hiding one would hide a work.
+        'icon-overlap': 'always',
+        'symbol-sort-key': STAGE_ORDER,
+      },
+    },
+    {
+      id: LAYERS.hereHalo,
+      type: 'circle',
+      source: SOURCES.here,
+      paint: {
+        // The accuracy circle, in metres on the ground at Bangladesh's latitude (cos 23.7° ≈ 0.916).
+        'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 0, ['/', ['get', 'accuracy'], METRES_PER_PIXEL_Z0 * 0.916], 22, ['/', ['*', ['get', 'accuracy'], 4194304], METRES_PER_PIXEL_Z0 * 0.916]],
+        'circle-color': palette.here,
+        'circle-opacity': 0.12,
+        'circle-stroke-color': palette.here,
+        'circle-stroke-width': 1,
+        'circle-stroke-opacity': 0.4,
+      },
+    },
+    {
+      id: LAYERS.here,
+      type: 'circle',
+      source: SOURCES.here,
+      paint: { 'circle-radius': 7, 'circle-color': palette.here, 'circle-stroke-color': palette.casing, 'circle-stroke-width': 2.5 },
+    },
+  ];
+  for (const layer of marks) map.addLayer(layer, ANCHOR_MARKS);
+
+  // The selected place's chip goes on top of everything, at every zoom: its words are the sheet's.
+  map.addLayer({
+    id: LAYERS.chipSelected,
+    type: 'symbol',
+    source: SOURCES.selectedChip,
+    filter: chipFilter(state, true),
+    layout: { ...chipLayout(state, true), 'icon-overlap': 'always', 'text-overlap': 'always' } as never,
+    paint: { 'text-color': palette.chipTextSelected },
+  });
+}
+
+/* ───────────────────────── changes after the layers exist ───────────────────────── */
+
+interface Applied {
+  places: string;
+  works: string;
+  metric: string;
+  selectedPlaceId: string | null;
+  outline: GeoFeature | null;
+  selectedWork: string | null;
+  chip: SelectedChip | null;
+  here: Here | null;
+}
+
+const applied = new WeakMap<MapLibreMap, Applied>();
+
+function remember(map: MapLibreMap, state: DataLayerState) {
+  const urls = tileUrls(state);
+  applied.set(map, {
+    places: urls.places,
+    works: urls.works,
+    metric: state.filters.metric ?? DEFAULT_METRIC,
+    selectedPlaceId: state.selectedPlaceId,
+    outline: state.selectedOutline,
+    selectedWork: state.selectedWork,
+    chip: state.selectedChip,
+    here: state.here,
+  });
+}
+
+function setGeo(map: MapLibreMap, source: string, data: GeoData) {
+  void (map.getSource(source) as GeoJSONSource | undefined)?.setData(data as never);
+}
+
+/** Brings the layers in line with the state, touching only what changed. */
 export function applyDataState(map: MapLibreMap, state: DataLayerState): void {
-  void map;
-  void state;
+  const before = applied.get(map);
+  if (!before || !map.getSource(SOURCES.places)) return;
+  const urls = tileUrls(state);
+  const metric = state.filters.metric ?? DEFAULT_METRIC;
+
+  if (urls.places !== before.places) (map.getSource(SOURCES.places) as VectorTileSource).setTiles([urls.places]);
+  if (urls.works !== before.works) (map.getSource(SOURCES.works) as VectorTileSource).setTiles([urls.works]);
+
+  if (metric !== before.metric) {
+    map.setFilter(LAYERS.fill, rampFilter(state, false));
+    map.setFilter(LAYERS.noData, rampFilter(state, true));
+    map.setPaintProperty(LAYERS.fill, 'fill-color', fillColor(state));
+    for (const id of [LAYERS.chips, LAYERS.chipSelected]) {
+      map.setLayoutProperty(id, 'text-field', ['get', labelProp(metric)]);
+      map.setLayoutProperty(id, 'symbol-sort-key', ['-', 0, ['get', rampProp(metric)]]);
+    }
+  }
+  if (metric !== before.metric || state.selectedPlaceId !== before.selectedPlaceId) {
+    map.setFilter(LAYERS.chips, chipFilter(state, false));
+    map.setFilter(LAYERS.chipSelected, chipFilter(state, true));
+  }
+  if (state.selectedOutline !== before.outline) setGeo(map, SOURCES.selected, state.selectedOutline ?? EMPTY);
+  if (state.selectedWork !== before.selectedWork) {
+    map.setFilter(LAYERS.pinsSelected, ['==', ['get', WORK_PROPS.recordId], state.selectedWork ?? '']);
+    map.setFilter(LAYERS.roadsSelected, ['==', ['get', WORK_PROPS.recordId], state.selectedWork ?? '']);
+  }
+  if (state.selectedChip !== before.chip) setGeo(map, SOURCES.selectedChip, selectedChipData(state.selectedChip));
+  if (state.here !== before.here) setGeo(map, SOURCES.here, hereData(state.here));
+  remember(map, state);
 }

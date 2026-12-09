@@ -55,6 +55,28 @@ enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cook
 - Done when: on a 360×740 phone, from cold load to "works in my upazila" takes two taps; the feed and
   the map always agree; with location refused everything is still reachable.
 
+As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map route"):
+- **What the map counts.** "Works now" = open tenders (closing today or later), work under way, overdue
+  work — the first three sections of every place's feed, read from the same rows with the same
+  conditions. With a stage filter the map counts the chosen stages (then exactly the feed's sections);
+  type, year and value filters apply to both. The section headings of the feed carry the map's numbers,
+  and the selected place's chip shows the sheet's own number at every zoom, so the two cannot differ.
+  "Planned this year" and "finished recently" stay in the feed below; they are not counted on the map.
+- **Taka** is the value of the counted works (whole value in every place, as `place_summary`), **taka
+  per person** that over the 2022 population — known only for divisions, districts and most upazilas,
+  so unions and city corporations show "population not known" (hatched), never zero.
+- **Tiers by zoom:** divisions below 6, districts at 6, upazilas and city corporations 7–9, unions,
+  pourashavas and city corporations from 10. P1 pins and P2 lines from zoom 10.
+- **The URL:** `/?place=<id>&work=<recordId>&stage=…&type=…&fy=…&min=…&max=…&metric=works|taka|per_person`.
+  A tap on a place or a pin, a place picked, "near me" are navigations (the back button undoes them); the
+  map is never rebuilt by one.
+- **Near me** selects the **upazila** (where most works are placed) and names the union the visitor
+  seems to be in, one tap away, on a card that also says the position stayed on the device. The lookup
+  reads two static files (the districts, then the one district's upazilas and unions: 35 KB gzipped
+  for a typical district). Refused, unavailable or abroad: the place picker opens (division › district ›
+  upazila, each with "all of …", and search). The last place opened is kept in `localStorage` (id and
+  name only) and reopened once per visit on a bare `/`.
+
 ### 2. Feed
 - For a place: sections in this order — *Tender open now* (closing soonest first), *Under way*,
   *Overdue*, *Planned this year*, *Finished recently*. Each card: plain headline, place + precision

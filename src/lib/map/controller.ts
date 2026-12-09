@@ -2,9 +2,13 @@
 // paint as a separate chunk; this file has only types, so importing it costs nothing.
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import type { Lang, PlaceTier, Stage, WorkType } from '../i18n';
+import type { AnyPlaceTier, Lang } from '../i18n';
 import type { Theme } from '../theme';
 import type { BBox, LngLat } from './config';
+import type { SelectedChip } from './home-view';
+import type { MapFilters } from './metric';
+
+export type { MapFilters };
 
 /** Where to move the camera for a place: its bounding box if it has an outline, else its centre. */
 export interface PlaceTarget {
@@ -13,18 +17,8 @@ export interface PlaceTarget {
   centre?: LngLat | null;
   /** Used with `centre` when there is no bbox. Default 11. */
   zoom?: number;
-}
-
-/** What the visitor chose to see (docs/SPEC.md §1 "Filters"). Mirrors the URL. */
-export interface MapFilters {
-  stages?: Stage[];
-  workTypes?: WorkType[];
-  /** "2026-27" */
-  fiscalYear?: string;
-  minTaka?: number;
-  maxTaka?: number;
-  /** What the place shading counts. */
-  metric?: 'works' | 'taka' | 'taka_per_person';
+  /** Jump instead of easing (the first view of a shared link). */
+  instant?: boolean;
 }
 
 /** Space covered by the sheet, the panel and the floating controls, in CSS pixels. */
@@ -37,7 +31,10 @@ export interface MapPadding {
 
 export interface PlaceClick {
   placeId: string;
-  tier?: PlaceTier;
+  tier?: AnyPlaceTier;
+  /** The place's name in the map's language, from the tile (for an instant header). */
+  name?: string;
+  bbox?: BBox | null;
   lngLat: LngLat;
 }
 
@@ -57,6 +54,15 @@ export interface MapEvents extends Record<string, unknown> {
   placeClick: PlaceClick;
   workClick: WorkClick;
   moveEnd: MapMove;
+  /** The zoom changed (also during a move); for the legend, which follows the tier shown. */
+  zoom: number;
+}
+
+/** The visitor's position, drawn as a dot on their own screen only (never sent anywhere). */
+export interface Here {
+  lngLat: LngLat;
+  /** Metres. */
+  accuracy: number;
 }
 
 export interface MapController {
@@ -67,10 +73,18 @@ export interface MapController {
   /** Back to the whole country. */
   resetView(): void;
 
-  /** Highlights a place (2px accent outline + soft fill). Stub until the data layers exist. */
+  /** Highlights a place (2px accent outline + soft fill); null clears. */
   setSelectedPlace(placeId: string | null): void;
-  /** Applies the visitor's filters to the data layers. Stub until the data layers exist. */
+  /** Rings a work's pin or road (its anchor record id); null clears. */
+  setSelectedWork(recordId: string | null): void;
+  /** The selected place's chip, drawn at every zoom with the sheet's numbers; null clears. */
+  setSelectedChip(chip: SelectedChip | null): void;
+  /** Applies the visitor's filters and metric to the data layers, without rebuilding the map. */
   setFilters(filters: MapFilters): void;
+  /** The data version of the page (`pub` rebuilt or updated): tile addresses change with it. */
+  setDataVersion(version: string): void;
+  /** The visitor's position dot; null hides it. */
+  setHere(here: Here | null): void;
   getSelectedPlace(): string | null;
   getFilters(): MapFilters;
 

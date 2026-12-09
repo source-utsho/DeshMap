@@ -1,0 +1,81 @@
+// The last place a visitor looked at, remembered on their device (docs/SPEC.md §1 "The last place is
+// remembered on the device"). Only the place's id and name: never a position. Browser storage can be
+// missing or refuse (private windows, blocked site data), so every access is guarded and the map
+// works without it.
+
+import type { AnyPlaceTier } from '../i18n/glossary';
+import { isPlaceTier } from '../i18n/glossary';
+import { isPlaceId } from '../ids';
+import type { BBox } from './config';
+
+const KEY = 'deshmap.lastPlace';
+/** Set for the rest of the visit once the remembered place has been opened, so closing it stays closed. */
+const RESTORED_KEY = 'deshmap.lastPlaceOpened';
+
+export interface LastPlace {
+  placeId: string;
+  tier: AnyPlaceTier;
+  nameBn: string;
+  nameEn: string;
+  bbox: BBox | null;
+}
+
+type KeyValue = Pick<Storage, 'getItem' | 'setItem'>;
+
+function local(): KeyValue | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function session(): KeyValue | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readLastPlace(storage: KeyValue | null = local()): LastPlace | null {
+  try {
+    const raw = storage?.getItem(KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<LastPlace>;
+    if (typeof v.placeId !== 'string' || !isPlaceId(v.placeId) || !isPlaceTier(v.tier)) return null;
+    const bbox = Array.isArray(v.bbox) && v.bbox.length === 4 && v.bbox.every((n) => typeof n === 'number') ? (v.bbox as BBox) : null;
+    return { placeId: v.placeId, tier: v.tier, nameBn: String(v.nameBn ?? ''), nameEn: String(v.nameEn ?? ''), bbox };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastPlace(place: LastPlace, storage: KeyValue | null = local()): void {
+  try {
+    storage?.setItem(KEY, JSON.stringify(place));
+  } catch {
+    // Storage full or refused: the map still works, it just will not remember.
+  }
+}
+
+/**
+ * Whether to open the remembered place: only on a bare map address (no place, no work in it — a
+ * shared link is opened as shared) and only once per visit.
+ */
+export function shouldRestore(search: URLSearchParams, storage: KeyValue | null = session()): boolean {
+  if (search.has('place') || search.has('work')) return false;
+  try {
+    return storage?.getItem(RESTORED_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markRestored(storage: KeyValue | null = session()): void {
+  try {
+    storage?.setItem(RESTORED_KEY, '1');
+  } catch {
+    // Nothing to do: at worst the place is opened again on the next bare address.
+  }
+}

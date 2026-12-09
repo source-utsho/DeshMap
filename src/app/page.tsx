@@ -1,82 +1,123 @@
+// The map route (docs/SPEC.md §1–2): the map of DeshMap's data, and in the sheet the feed of the
+// place chosen — the whole country until one is. What is chosen and how it is filtered is in the
+// address (src/lib/map/home-url.ts), so the server renders the sheet and a link shows the same view.
+
+import type { Metadata } from 'next';
+import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeader, type NowNumbers, type SheetPlace } from '@/components/shell/HomeSheet';
 import { HomeShell } from '@/components/shell/HomeShell';
-import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
-import { Mark } from '@/components/ui/Mark';
-import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
-import { StageChip } from '@/components/ui/StageChip';
-import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
-import { PRECISIONS, STAGE_KEYS } from '@/lib/i18n';
+import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
+import { placeCrumbName, placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
 import { basemapTileUrl } from '@/lib/map/config';
+import { geometryBBox, unionBBox } from '@/lib/map/geometry';
+import { emptyFeed, withMapTotals } from '@/lib/map/home-feed';
+import { homeHref, parseHomeParams, type HomeState } from '@/lib/map/home-url';
+import type { HomePlace, HomeView } from '@/lib/map/home-view';
+import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
+import { chipText } from '@/lib/map/server/tiles';
 import { mapFontFamilies } from './fonts';
 
-/**
- * The map route. There are no works on the map yet (the data is being built), so the sheet holds an
- * honest placeholder: what the map will show and how to read it. Nothing here is invented data.
- */
-export default async function Home() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** The place an address names, as it stands today: a place that is no longer current means its successor. */
+async function currentPlace(state: HomeState): Promise<PlaceDetail | null> {
+  if (!state.place) return null;
+  let place = await getPlace(state.place);
+  if (place && place.status !== 'current' && place.successorId) place = await getPlace(place.successorId);
+  if (!place || place.status !== 'current' || place.tier === 'national') return null;
+  return place;
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  const state = parseHomeParams(await searchParams);
+  const place = await currentPlace(state);
+  if (!place) return {};
+  const { lang } = await getT();
+  return { title: placeName(place, lang) };
+}
+
+export default async function Home({ searchParams }: { searchParams: SearchParams }) {
+  const state = parseHomeParams(await searchParams);
   const { lang, t } = await getT();
   const themeChoice = await getThemeChoice();
+  const { filters } = state;
+  const chosen = Boolean(filters.stages?.length);
 
-  const header = (
-    <div className="px-4 pb-3">
-      <div className="mb-4 hidden items-center gap-2.5 lg:flex">
-        <Mark className="size-9" />
-        <div className="min-w-0">
-          <p className="text-card leading-6 font-bold text-fg">{t('common.app.name')}</p>
-          <p className="text-caption text-muted">{t('common.app.tagline')}</p>
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        <h1 className="min-w-0 flex-1 text-card font-semibold text-fg">{t('map.home.peek.title')}</h1>
-        <LanguageSwitch variant="other" />
-      </div>
-      <p className="truncate text-small text-muted">{t('map.home.peek.summary')}</p>
-    </div>
-  );
+  const [place, work] = await Promise.all([currentPlace(state), state.work ? getWork(state.work) : Promise.resolve(null)]);
+  const placeId = place?.placeId ?? 'BD';
+  const [feed, now, legend, version, ancestors] = await Promise.all([
+    work ? Promise.resolve(null) : getPlaceFeed(placeId, { filters }),
+    placeNow(placeId, filters),
+    mapLegend(filters),
+    mapDataVersion(),
+    place ? getPlaceAncestors(place.placeId) : Promise.resolve([]),
+  ]);
+  const numbers: NowNumbers = now ?? { n: 0, taka: null, perPerson: null, byStage: [] };
+
+  const homePlace: HomePlace | null = place
+    ? { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, bbox: place.bbox, centre: place.centre }
+    : null;
+  const workBox = work ? unionBBox(work.places.filter((p) => p.precision <= 2).map((p) => geometryBBox(p.geometry))) : null;
+  const chip =
+    place?.centre && now
+      ? {
+          placeId: place.placeId,
+          lngLat: place.centre,
+          works: chipText('works', now.n, lang),
+          taka: chipText('taka', now.taka, lang),
+          per_person: chipText('per_person', now.perPerson, lang),
+        }
+      : null;
+  const view: HomeView = {
+    kind: work ? 'work' : place ? 'place' : 'country',
+    place: homePlace,
+    work: work ? { recordId: work.recordId, bbox: workBox } : null,
+    filters,
+    metric: state.metric,
+    legend,
+    version,
+    chip,
+  };
+
+  const keep = { filters, metric: state.metric };
+  const countryHref = homeHref(keep);
+  let header: React.ReactNode;
+  let body: React.ReactNode;
+
+  if (work) {
+    const backHref = homeHref({ ...keep, place: place?.placeId ?? null });
+    const backLabel = place ? t('map.work.back', { place: placeName(place, lang, 'in') }) : t('map.work.backCountry');
+    header = <WorkHeader lang={lang} t={t} backHref={backHref} backLabel={backLabel} />;
+    body = <WorkBody lang={lang} t={t} card={work.card} />;
+  } else if (place) {
+    const parent = ancestors[ancestors.length - 1] ?? null;
+    const sheetPlace: SheetPlace = { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, slug: place.slug, parent };
+    const trail = [
+      { name: t('map.place.country'), href: countryHref },
+      ...ancestors.map((a) => ({ name: placeCrumbName(a, lang), href: homeHref({ ...keep, place: a.placeId }) })),
+      { name: placeCrumbName(place, lang) },
+    ];
+    header = <PlaceHeader lang={lang} t={t} place={sheetPlace} now={numbers} chosen={chosen} closeHref={countryHref} />;
+    body = <PlaceBody lang={lang} t={t} place={sheetPlace} trail={trail} feed={withMapTotals(feed ?? emptyFeed(placeId, filters), numbers.byStage)} now={numbers} chosen={chosen} />;
+  } else {
+    const notice = state.place ? t('map.place.notFound') : state.work ? t('map.work.notFound') : null;
+    header = <CountryHeader lang={lang} t={t} />;
+    body = (
+      <CountryBody
+        lang={lang}
+        t={t}
+        feed={withMapTotals(feed ?? emptyFeed('BD', filters), numbers.byStage)}
+        now={numbers}
+        chosen={chosen}
+        notice={notice}
+        themeChoice={themeChoice}
+      />
+    );
+  }
 
   return (
-    <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} sheetHeader={header}>
-      <div className="flex flex-col gap-6 px-4 pt-1 pb-8">
-        <p className="rounded-card border border-dashed border-line px-4 py-3 text-small text-muted">{t('map.home.data.pending')}</p>
-
-        <section aria-labelledby="home-stages">
-          <h2 id="home-stages" className="text-body font-semibold text-fg">
-            {t('map.home.intro.heading')}
-          </h2>
-          <p className="mt-0.5 text-small text-muted">{t('map.home.intro.body')}</p>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {STAGE_KEYS.map((stage) => (
-              <li key={stage}>
-                <StageChip stage={stage} lang={lang} />
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section aria-labelledby="home-precision">
-          <h2 id="home-precision" className="text-body font-semibold text-fg">
-            {t('map.home.precision.heading')}
-          </h2>
-          <p className="mt-0.5 text-small text-muted">{t('map.home.precision.body')}</p>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {PRECISIONS.map((precision) => (
-              <li key={precision}>
-                <PrecisionBadge precision={precision} lang={lang} />
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section aria-labelledby="home-settings">
-          <h2 id="home-settings" className="text-body font-semibold text-fg">
-            {t('map.home.settings.heading')}
-          </h2>
-          <div className="mt-3 flex flex-wrap gap-3">
-            <LanguageSwitch />
-            <ThemeSwitch serverChoice={themeChoice} />
-          </div>
-        </section>
-      </div>
+    <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header}>
+      {body}
     </HomeShell>
   );
 }

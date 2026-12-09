@@ -10,7 +10,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 |---|---|---|
 | `src/proxy.ts`, `src/lib/security` | request gate (preview key), CSP nonce, `?lang=` | shell |
 | `src/app/layout.tsx` | language, theme, the messages sent to the browser | foundation |
-| `src/app/page.tsx`, `src/components/shell/HomeShell.tsx`, `src/components/map`, `src/lib/map` | the map route: map, sheet, search pill, near-me, layers | map (3241) |
+| `src/app/page.tsx`, `src/components/shell/{HomeShell,HomeSheet*,home-context}.tsx`, `src/components/map`, `src/lib/map`, `src/app/api/tiles`, `public/geo`, `scripts/build-nearme.ts` | the map route: map, data layers and tiles, sheet, search pill, near-me, place picker, layers and filters, legend ("The map route" below) | map (3241) |
 | `src/app/w/[recordId]`, `src/components/work/*` (not `WorkCard`) | work page | work (3242) |
 | `src/app/{place,firm,office}/…` | place, firm and office pages | place/firm/office (3243) |
 | `src/app/search`, `src/components/search` | search page and overlay | search (3244) |
@@ -54,7 +54,10 @@ amounts as strings, dates `YYYY-MM-DD`, timestamps ISO), so they pass from serve
 components and out of `/api/feed` unchanged. Import from `@/lib/data`.
 
 Isomorphic parts, importable from client code by file: `types.ts`, `filters.ts`, `cursor.ts`,
-`sections.ts`, `key-date.ts`, `feed-source.ts`.
+`sections.ts`, `key-date.ts`, `feed-source.ts`. **In browser code import `filter-params.ts` and
+`feed-url.ts` instead of `filters.ts` and `feed-source.ts`:** they hold the same types and writers
+without the zod parsers (zod is about 30 KB gzipped, which put the map route over its budget);
+`filters.ts` and `feed-source.ts` re-export them, so server code is unchanged (map session, 9 Dec).
 
 ### Works (`works.ts`)
 
@@ -156,6 +159,63 @@ gate is on. Not the public API (`/api/v1`, open-data session).
 
 The UI kit (`src/components/ui`) and all of the above are on `/styleguide`.
 
+## The map route (`/`)
+
+What is selected and how the map is filtered is the address (`src/lib/map/home-url.ts`):
+`/?place=<id>&work=<recordId>&stage=&type=&fy=&min=&max=&metric=works|taka|per_person`. The server
+page (`src/app/page.tsx`) renders the sheet for it — the country, a place (`getPlaceFeed`), or a
+work's preview (`getWork`) — and hands `HomeShell` a `HomeView` (selection, filters, metric, the
+legend, the data version, the selected place's chip). A tap on the map, a place picked, "near me"
+and the filter panel are Next navigations in a transition (`router.push` / `replace`); the map
+island is never rebuilt by one. The metric alone is changed with `history.replaceState` (no round
+trip: the tiles hold every metric's shading).
+
+**Counting, and why the map agrees with the feed.** `src/lib/map/server/data.ts` reads the
+`pub.work_place` rows of a feed stage (joined to their work's type, fiscal year and value) once per
+data version into typed arrays, and counts them per place in JavaScript (`src/lib/map/counting.ts`,
+unit-tested): a work once in every place it has a row in and once in each ancestor; open tenders
+from today, as the feed. SQL over the same scope took 0.2 s per tier warm and seconds cold (30,000
+primary-key reads into `pub.work`), too slow for a tile. In memory: the three "now" stages are
+56,000 rows (~2 MB, read in ~0.5 s); all eight stages 1.34 M rows (~40 MB), read only when someone
+filters by them. The **data version** is a hash of `build_info.built_at`, the oid of
+`pub.work_place` (a nightly swap) and its insert/update/delete counters from `pg_stat_user_tables`
+(an hourly run), checked at most every 10 s; a new version reloads everything. The page puts the
+map's per-stage counts on the feed's section headings (`withMapTotals`) and draws the selected
+place's chip from the same numbers, so the two always agree (`map.int.test.ts` checks the counts
+against SQL over the feed's scope, for every kind of place and several filters).
+**Deviation:** these reads of `pub` live in `src/lib/map/server/` (owned by the map session), not
+in `src/lib/data`; they are server-only, parameterised, and read only `place`, `work_place`,
+`work`, `build_info` and `pg_stat_user_tables`.
+
+**Tiles** (`/api/tiles/[layer]/[z]/[x]/[y]`, `src/lib/map/server/tiles.ts`, names in
+`src/lib/map/tile-schema.ts`): `places` = layer `places` (outlines of the zoom's tier: `geom_z6` to
+zoom 7, `geom_z9` 8–10 and the full outline from 11, simplified to half a pixel; properties id,
+tier, name, bbox, ramp step per metric) + layer `labels` (`place.centre`, the chip's words per metric
+formatted by `src/lib/format` on the server); `works` = layers `pins` (P1 only) and `roads` (P2
+only), from zoom 10, with the anchor record id, feed stage and work type. Query: the filters, `v`
+(data version) and, for places, `lang`. Tiles are cut by `ST_AsMVT`, kept in memory (48 MB LRU,
+`tile-cache.ts`), sent `private, max-age=300` while the preview gate is on (`public, …` otherwise),
+204 when empty, with `Server-Timing`. `GET /api/tiles/outline/<placeId>` gives the selected place's
+outline (GeoJSON, `geom_z9`; `geom_z6` for a division). Rate limit bucket `tiles:ip` (6,000 per
+10 min, shared by both).
+
+**Browser side.** `src/components/map/engine.ts` (the controller; MapLibre chunk) +
+`src/lib/map/data-layers.ts` (sources, layers, click and hover, images painted on a canvas through
+`setMissingStyleImageResolver`: pins with the work-type glyphs of `glyphs.ts`, the chip background,
+the hatch). The controller gained `setSelectedWork`, `setSelectedChip`, `setDataVersion`, `setHere`
+and `PlaceTarget.instant`; `MapFilters` is now the feed's filters plus `metric`
+(`src/lib/map/metric.ts`). Components: `MapLegend`, `FilterPanel` (+ `RangeSlider`), `PlacePicker`,
+`MapDialog`, `useNearMe`; sheet parts `HomeSheet.tsx` (server) and `HomeSheetActions.tsx` (client,
+through `home-context.tsx`).
+
+**Near me** (`src/lib/map/nearme.ts`, `geo-codec.ts`): `scripts/build-nearme.ts` writes
+`public/geo/<hash>/districts.json` (64 districts, coarse), `d/<districtId>.json` (its upazilas and
+city corporations at `geom_z9`, unions and pourashavas a little coarser) and `places.json` (the
+picker's tree), quantised to 1/10,000° and delta-encoded, plus `src/lib/map/geo-files.ts` with the
+directory. Re-run it after the places change and commit the result. The browser reads the
+districts, then the one district (and any neighbour within 2 km), and finds the upazila and union
+by point-in-polygon; the position is never sent.
+
 ## Slots
 
 Final props, stub bodies. Replace the body in your own file; do not change the props without
@@ -214,7 +274,8 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
-  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s). Name new
+  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s), `tiles:ip`
+  (6,000 / 600 s: `/api/tiles/*`). Name new
   ones `<feature>:<what>` (`contrib:ip`, `contrib:identity`, `api:ip`).
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
@@ -271,3 +332,14 @@ you work: a "relation does not exist" error goes away after a minute.
 JS on `/`: 154.8 KB gzip in 9 files without the `noModule` polyfill (budget 170 KB; 153.3 KB
 before this foundation). HTML of `/`: 58 KB, 11.2 KB gzip (the client messages are in it). A place
 page loads 189 KB gzip of JS (the feed's client components), HTML 21.8 KB gzip.
+
+After the map session (the feed now renders on `/`): **JS on `/` 167.9 KB gzip in 9 files** —
+200.6 KB before zod was kept out of the browser (`filter-params.ts`, `feed-url.ts`) and the layers
+panel and place picker were loaded on demand; `e2e/map-budget.spec.ts` fails above 170 KB (production
+runs only). HTML of `/` (the country's feed): 187 KB, 26 KB gzip. Warm pages under `next start`: `/`
+33 ms, a place 20–25 ms, a work preview 13 ms. Tiles: a cut 2–35 ms (busiest: zoom-7 and zoom-8
+upazila tiles, 25–34 ms on a machine at load 30–50), then about 0 ms from memory; the very first
+tile after a start or a data change waits about 0.7–0.9 s for the counts to load. Tiles are sent
+uncompressed (Next strips a route's `content-encoding`; the front proxy should gzip
+`application/vnd.mapbox-vector-tile`): the busiest place tiles are 50–67 KB raw, 32–35 KB gzipped.
+"Near me" downloads 18 KB + about 17 KB (gzip) for a typical district, after the button is pressed.

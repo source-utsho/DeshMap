@@ -3,7 +3,7 @@
 import { useI18n } from '@/components/providers/I18nProvider';
 import { cn } from '@/components/ui/cn';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { hasFilters } from '@/lib/data/filters';
+import { hasFilters } from '@/lib/data/filter-params';
 import type { PlaceFeed } from '@/lib/data/types';
 import { FeedSection } from './FeedSection';
 
