@@ -18,6 +18,10 @@ LOG=$S/deploy.log
     case "${DESHMAP_ORIGIN:-}" in https://?*) ;; *) echo "SETTINGS: DESHMAP_ORIGIN must be the site's https:// address"; exit 1 ;; esac
     [ -r "${DESHMAP_BACKUP_KEY_FILE:-/nonexistent}" ] && age-keygen -y "$DESHMAP_BACKUP_KEY_FILE" >/dev/null 2>&1 \
       || { echo "SETTINGS: DESHMAP_BACKUP_KEY_FILE must name a readable age key (deploy/install.sh makes one)"; exit 1; }
+    # Said every deploy, not refused (where copies go is the owner's choice): without a remote every
+    # backup, and the key that opens it, sits on this one disk (review round 2).
+    [ -n "${DESHMAP_BACKUP_REMOTE:-}" ] \
+      || echo "WARNING: DESHMAP_BACKUP_REMOTE is not set: backups stay on this server's own disk, beside the database and the key"
   ) || { echo "DEPLOY REFUSED"; exit 1; }
   mkdir -p "$S/app" "$U"
   # Remove files that no longer exist in the repository, keep installed packages and the build cache.

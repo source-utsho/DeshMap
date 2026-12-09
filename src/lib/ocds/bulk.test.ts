@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BULK_FILE, downloadName, latestBulkFile, MANIFEST_FILE, parseRange, publicDir, readManifest, type BulkFile } from './bulk';
+import { BULK_FILE, BULK_FILES_PER_DAY, bulkAllowance, downloadName, latestBulkFile, MANIFEST_FILE, parseRange, publicDir, readManifest, type BulkFile } from './bulk';
 
 describe('parseRange', () => {
   it('reads one byte range, as resumed downloads send it', () => {
@@ -76,5 +76,21 @@ describe('latestBulkFile', () => {
   it('never opens a file the manifest does not name as the OCDS file', async () => {
     await writeFile(join(dir, MANIFEST_FILE), JSON.stringify({ files: [{ ...entry(5), name: '../current/egp_contracts.csv.gz' }] }));
     expect(await latestBulkFile(dir)).toBeNull();
+  });
+});
+
+// Review round 2 (9 Dec 2026): ranges of exactly half the file each dodged the "whole file" limit.
+describe('bulkAllowance', () => {
+  const bytes = 570_857_568;
+  it('counts every range by its size, so two halves cost one file', () => {
+    const { limitKb } = bulkAllowance(bytes, 0, bytes - 1);
+    const half = bulkAllowance(bytes, 0, bytes / 2 - 1).costKb + bulkAllowance(bytes, bytes / 2, bytes - 1).costKb;
+    const whole = bulkAllowance(bytes, 0, bytes - 1).costKb;
+    expect(half).toBeGreaterThanOrEqual(whole);
+    expect(Math.floor(limitKb / half)).toBe(BULK_FILES_PER_DAY);
+    expect(Math.floor(limitKb / whole)).toBe(BULK_FILES_PER_DAY);
+  });
+  it('never lets a range be free', () => {
+    expect(bulkAllowance(bytes, 0, 0).costKb).toBe(1);
   });
 });

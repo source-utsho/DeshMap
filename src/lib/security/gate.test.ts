@@ -58,3 +58,16 @@ describe('decideGate', () => {
     expect(previewToken('a')).not.toBe(previewToken('b'));
   });
 });
+
+// Review round 2 (9 Dec 2026): Next's own trailing-slash 308 answered before the gate.
+describe('tidyPath', () => {
+  it('drops a trailing slash and doubled slashes, leaves the rest', async () => {
+    const { tidyPath } = await import('./gate');
+    expect(tidyPath('/w/C-520801/')).toBe('/w/C-520801');
+    expect(tidyPath('/basemap/')).toBe('/basemap');
+    expect(tidyPath('//api/v1')).toBe('/api/v1');
+    expect(tidyPath('/')).toBeNull();
+    expect(tidyPath('/w/C-520801')).toBeNull();
+    expect(tidyPath('//')).toBe('/');
+  });
+});

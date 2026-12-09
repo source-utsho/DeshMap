@@ -99,3 +99,17 @@ export function parseRange(header: string | null, size: number): { start: number
   if (start >= size || start > end) return 'unsatisfiable';
   return { start, end };
 }
+
+/** Whole bulk files one address may take a day, however they are cut into ranges. */
+export const BULK_FILES_PER_DAY = 3;
+const KB = 1024;
+
+/**
+ * The day's allowance in kilobytes for one address, and what a range costs (never nothing): two
+ * halves cost a whole file (review round 2, 9 Dec 2026: a limit on "more than half the file" let
+ * two halves at a time through, about 100 copies a day).
+ */
+export function bulkAllowance(fileBytes: number, start: number, end: number): { limitKb: number; costKb: number } {
+  // Kilobytes (the counter is a 32-bit integer); a little room for each range's rounding up.
+  return { limitKb: Math.ceil((BULK_FILES_PER_DAY * fileBytes) / KB) + 1024, costKb: Math.max(1, Math.ceil((end - start + 1) / KB)) };
+}

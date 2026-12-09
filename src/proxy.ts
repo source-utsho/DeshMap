@@ -6,7 +6,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { LANG_COOKIE, LANG_HEADER, parseLang } from '@/lib/i18n/lang';
 import { buildCsp } from '@/lib/security/csp';
-import { decideGate, PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE } from '@/lib/security/gate';
+import { decideGate, PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE, tidyPath } from '@/lib/security/gate';
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -46,6 +46,15 @@ export function proxy(request: NextRequest): NextResponse {
     response.headers.set('cache-control', 'no-store');
     response.headers.set('x-robots-tag', 'noindex, nofollow');
     return response;
+  }
+
+  // Only now, past the gate: "/w/C-1/" → "/w/C-1" (next.config.ts skipTrailingSlashRedirect).
+  const tidy = tidyPath(pathname);
+  if (tidy) {
+    // A plain URL: NextURL keeps the slash it was parsed with, which made this redirect to itself.
+    const redirect = NextResponse.redirect(new URL(`${tidy}${search}`, request.url), 308);
+    if (previewKey) redirect.headers.set('x-robots-tag', 'noindex, nofollow');
+    return redirect;
   }
 
   let response: NextResponse;

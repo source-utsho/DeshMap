@@ -8,14 +8,19 @@ import { Readable } from 'node:stream';
 import type { NextRequest } from 'next/server';
 import { clientIp, ipKey, notFound, problem, tooManyRequests } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
-import { downloadName, latestBulkFile, parseRange } from '@/lib/ocds/bulk';
+import { bulkAllowance, downloadName, latestBulkFile, parseRange } from '@/lib/ocds/bulk';
 import { api, preflight } from '../../_lib/http';
 
 export const dynamic = 'force-dynamic';
 
-/** Downloads of most of the file per address a day, and of smaller pieces. docs/ARCHITECTURE.md buckets. */
-const BULK_FULL_RATE = { bucket: 'ocds-bulk:ip', limit: 5, windowSec: 86_400 } as const;
-const BULK_RESUME_RATE = { bucket: 'ocds-bulk-range:ip', limit: 200, windowSec: 86_400 } as const;
+/**
+ * Per address a day: the bytes sent, in kilobytes, up to three whole files however they are cut
+ * into ranges (review round 2, 9 Dec 2026: two halves at a time dodged a limit on "more than half
+ * the file", about 100 copies a day); and at most 200 requests, so a stream of tiny ranges is
+ * bounded too. docs/ARCHITECTURE.md buckets.
+ */
+const BULK_BYTES_RATE = { bucket: 'ocds-bulk-kb:ip', windowSec: 86_400 } as const;
+const BULK_REQUEST_RATE = { bucket: 'ocds-bulk-range:ip', limit: 200, windowSec: 86_400 } as const;
 
 export function OPTIONS() {
   return preflight();
@@ -51,9 +56,12 @@ async function answer(request: NextRequest, withBody: boolean): Promise<Response
     // most of it per address a day, and smaller pieces (a resumed download, a peek) more freely
     // (review round 1, 9 Dec 2026: only the general 600 a 10 minutes applied).
     if (withBody) {
-      const rule = end - start + 1 > file.bytes / 2 ? BULK_FULL_RATE : BULK_RESUME_RATE;
-      const limit = await rateLimit({ ...rule, key: ipKey(clientIp(request.headers)) });
-      if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+      const key = ipKey(clientIp(request.headers));
+      const requests = await rateLimit({ ...BULK_REQUEST_RATE, key });
+      if (!requests.allowed) return tooManyRequests(requests.retryAfterSec);
+      const { limitKb, costKb } = bulkAllowance(file.bytes, start, end);
+      const bytes = await rateLimit({ ...BULK_BYTES_RATE, key, limit: limitKb, cost: costKb });
+      if (!bytes.allowed) return tooManyRequests(bytes.retryAfterSec);
     }
     headers['content-length'] = String(end - start + 1);
     if (range) headers['content-range'] = `bytes ${start}-${end}/${file.bytes}`;

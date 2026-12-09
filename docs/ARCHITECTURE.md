@@ -294,7 +294,8 @@ The public API and the OCDS output (docs/SPEC.md §12; the guide people read is 
   file; restarts if `pub.build_info.built_at` changes under it; holds no long transaction (the
   nightly swap is never kept waiting). Measured 9 Dec 2026: 1,249,259 releases, 571 MB, 271 s
   (6 batches of 500 read in parallel, about 4,600 releases/s), 3,497 checked against the schema,
-  all valid. **Not scheduled yet**: run it after `etl/build/swap.sh` (data session / deploy).
+  all valid. Run every night by `etl/refresh.sh full` right after the swap (review round 2); a
+  failed export is logged and keeps the previous file.
 
 ## Shared UI
 
@@ -505,8 +506,9 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   - `corrections:ip` (10 / 3600 s), `corrections:identity` (20 / 86400 s)
   - `search:ip` (1,800 / 600 s)
   - `api:ip` (600 / 600 s, the public API `/api/v1`)
-  - `ocds-bulk:ip` (5 a day: downloads of more than half of the bulk OCDS file) and
-    `ocds-bulk-range:ip` (200 a day: smaller ranges, a resumed download), on top of `api:ip`
+  - `ocds-bulk-kb:ip` (kilobytes of the bulk OCDS file sent a day, however cut into ranges: three
+    whole files; `bulkAllowance`, review round 2) and `ocds-bulk-range:ip` (200 requests a day),
+    on top of `api:ip`
   - contributions, all in `src/lib/contrib/limits.ts`: `contrib:ip` 30/h, `contrib:identity` 12/h,
     `contrib:identity:day` 40/day, `media:upload:ip` 60/h, `media:upload:identity` 30/h, `media:ip`
     1,200/10 min (reading photos), `auth:ip` 40/10 min, `admin:signin:ip` 8/15 min, `admin:ip`
@@ -733,9 +735,11 @@ panel and place picker were loaded on demand; `e2e/map-budget.spec.ts` fails abo
 runs only). HTML of `/` (the country's feed): 187 KB, 26 KB gzip. Warm pages under `next start`: `/`
 33 ms, a place 20–25 ms, a work preview 13 ms. Tiles: a cut 2–35 ms (busiest: zoom-7 and zoom-8
 upazila tiles, 25–34 ms on a machine at load 30–50), then about 0 ms from memory; the very first
-tile after a start or a data change waits about 0.7–0.9 s for the counts to load. Tiles are sent
-uncompressed (Next strips a route's `content-encoding`; the front proxy should gzip
-`application/vnd.mapbox-vector-tile`): the busiest place tiles are 50–67 KB raw, 32–35 KB gzipped.
+tile after a start or a data change waits about 0.7–0.9 s for the counts to load. Tiles leave
+`next start` uncompressed (Next strips a route's `content-encoding`) as `application/x-protobuf`,
+a type Cloudflare (the tunnel in front of the site) compresses by default; it does not compress
+`application/vnd.mapbox-vector-tile` (review round 2). The busiest place tiles are 50–67 KB raw,
+32–35 KB gzipped. Not measured through the tunnel yet (no public hostname during the preview).
 "Near me" downloads 18 KB + about 17 KB (gzip) for a typical district, after the button is pressed.
 
 With the full place, firm and office pages (same method, place/firm/office session): JS 187 KB

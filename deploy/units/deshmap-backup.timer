@@ -3,7 +3,8 @@ Description=DeshMap: backup at 05:50 server time
 
 [Timer]
 OnCalendar=*-*-* 05:50:00
-Persistent=false
+# A night the machine was off at 05:50 is caught up when it starts (review round 2).
+Persistent=true
 
 [Install]
 WantedBy=timers.target

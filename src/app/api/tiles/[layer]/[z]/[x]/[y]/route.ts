@@ -42,10 +42,12 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ layer: 
       'server-timing': `tile;dur=${(performance.now() - started).toFixed(1)};desc="${hit ? 'hit' : 'cut'}"`,
     });
     if (tile.byteLength === 0) return new Response(null, { status: 204, headers });
-    // Sent uncompressed: Next drops a route's own `content-encoding` (server/send-response.js) and
-    // does not gzip this type itself. A busy tile is 50–70 KB raw, about half gzipped: the front
-    // proxy should compress `application/vnd.mapbox-vector-tile`.
-    headers.set('content-type', 'application/vnd.mapbox-vector-tile');
+    // Next drops a route's own `content-encoding` (server/send-response.js) and does not gzip
+    // this type itself, so the site's front (the Cloudflare tunnel) compresses it. Cloudflare
+    // compresses `application/x-protobuf` by default and not `application/vnd.mapbox-vector-tile`
+    // (its compression docs, checked 9 Dec 2026): a busy tile is 50–70 KB raw, about half gzipped
+    // (review rounds 1-2). MapLibre reads the bytes whatever the type says.
+    headers.set('content-type', 'application/x-protobuf');
     return new Response(tile as unknown as BodyInit, { status: 200, headers });
   } catch (error) {
     // Most likely `pub` being swapped by the nightly build: the map asks again later.

@@ -9,7 +9,8 @@ test.describe('map tiles', () => {
   test('cut places and works as vector tiles, privately cached, quickly once cut', async ({ page }) => {
     const places = await page.request.get('/api/tiles/places/6/47/27?lang=bn');
     expect(places.status()).toBe(200);
-    expect(places.headers()['content-type']).toBe('application/vnd.mapbox-vector-tile');
+    // The type Cloudflare compresses by default (review round 2)
+    expect(places.headers()['content-type']).toBe('application/x-protobuf');
     // The preview gate is on in the tests: a shared cache must not keep the tiles.
     expect(places.headers()['cache-control']).toContain('private');
     expect((await places.body()).byteLength).toBeGreaterThan(1000);

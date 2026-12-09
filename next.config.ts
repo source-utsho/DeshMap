@@ -38,6 +38,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The request gate (src/proxy.ts) runs first and redirects "/x/" to "/x" itself: Next's own 308
+  // answered before the gate, without the security headers, for anyone (review round 2).
+  skipTrailingSlashRedirect: true,
   reactStrictMode: true,
   // The development badge sits exactly where the sheet's text is.
   devIndicators: false,

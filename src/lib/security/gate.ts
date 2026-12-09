@@ -57,3 +57,15 @@ export function decideGate({ key, pathname, search, cookie }: GateInput): GateDe
 
   return cookie && safeEqual(cookie, token) ? { action: 'allow' } : { action: 'deny' };
 }
+
+/**
+ * The address without a trailing slash or doubled slashes ("/w/C-1/" → "/w/C-1", "//api/v1" →
+ * "/api/v1"), or null when it is already so. Next.js made this redirect itself, before the gate
+ * ran: a 308 without the security headers, telling anyone without the key that a Next.js site is
+ * there (review round 2). With `skipTrailingSlashRedirect` the gate decides first, then redirects.
+ */
+export function tidyPath(pathname: string): string | null {
+  if (pathname === '/') return null;
+  const tidy = pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+  return tidy === pathname ? null : tidy;
+}

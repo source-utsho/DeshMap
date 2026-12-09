@@ -17,6 +17,8 @@ export interface RateLimitRule {
   /** Hits allowed per window. */
   limit: number;
   windowSec: number;
+  /** What this hit costs (default 1): a download counts its megabytes. */
+  cost?: number;
 }
 
 export interface RateLimitResult {
@@ -44,11 +46,12 @@ export async function rateLimit(rule: RateLimitRule, db: Sql = defaultSql, now: 
   if (!(rule.limit > 0) || !(rule.windowSec > 0)) throw new Error('rateLimit: limit and windowSec must be positive');
   const start = windowStart(now, rule.windowSec);
   const resetAt = new Date(start.getTime() + rule.windowSec * 1000);
+  const cost = Math.max(1, Math.ceil(rule.cost ?? 1));
   const [row] = await db<{ hits: number }[]>`
     insert into app.rate_limit (bucket, key_hash, window_start, window_sec, hits)
-    values (${rule.bucket}, ${hashKey(rule.bucket, rule.key)}, ${start}, ${rule.windowSec}, 1)
+    values (${rule.bucket}, ${hashKey(rule.bucket, rule.key)}, ${start}, ${rule.windowSec}, ${cost})
     on conflict (bucket, key_hash, window_start)
-      do update set hits = app.rate_limit.hits + 1
+      do update set hits = app.rate_limit.hits + ${cost}
     returning hits`;
   const hits = Number(row.hits);
   const allowed = hits <= rule.limit;

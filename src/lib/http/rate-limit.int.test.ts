@@ -45,6 +45,17 @@ describe('rateLimit', () => {
     expect(Math.max(...results.map((r) => r.hits))).toBe(15);
   });
 
+  // Review round 2 (9 Dec 2026): the bulk file is limited by megabytes sent, not by requests.
+  it('counts a hit by its cost when it has one', async () => {
+    const now = new Date('2026-12-09T12:00:00Z');
+    const rule = { bucket, key: 'bytes', limit: 1635, windowSec: 86_400 };
+    expect((await rateLimit({ ...rule, cost: 545 }, db, now)).hits).toBe(545);
+    expect((await rateLimit({ ...rule, cost: 545 }, db, now)).allowed).toBe(true);
+    expect((await rateLimit({ ...rule, cost: 545 }, db, now)).allowed).toBe(true);
+    const fourth = await rateLimit({ ...rule, cost: 545 }, db, now);
+    expect(fourth).toMatchObject({ allowed: false, hits: 2180 });
+  });
+
   it('never stores the key itself', async () => {
     const rows = await db`select key_hash from app.rate_limit where bucket = ${bucket}`;
     for (const r of rows) expect(r.key_hash).not.toContain('103.4');
