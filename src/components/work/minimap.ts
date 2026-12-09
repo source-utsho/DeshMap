@@ -116,27 +116,35 @@ export function simplify(points: Position[], tolerance: number): Position[] {
   return points.filter((_, k) => keep[k] === 1);
 }
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
+/** Numbers of a path, written as SVG allows: no space before a minus sign. */
+function joinNumbers(nums: number[]): string {
+  let out = '';
+  for (const n of nums) out += out === '' || n < 0 ? String(n) : ` ${n}`;
+  return out;
+}
 
+/**
+ * One ring or line as path data in whole units of the box (at most half a unit off, under a
+ * pixel at the sizes it is drawn) and relative steps ("M12 30l3-2 4 5"): the outlines are the
+ * bulk of a work page's HTML, and short integers are half the bytes of decimals.
+ */
 function ringPath(ring: Position[], proj: Projection, tolerance: number, closed: boolean): string {
   const projected = simplify(
     ring.map((p) => proj.project(p)),
     tolerance,
   );
-  // A ring that shrinks below a pixel says nothing at this scale.
-  if (closed && projected.length < 3) return '';
-  if (!closed && projected.length < 2) return '';
-  let d = '';
-  let last = '';
-  for (let i = 0; i < projected.length; i++) {
-    const x = r1(projected[i][0]);
-    const y = r1(projected[i][1]);
-    const xy = `${x} ${y}`;
-    if (xy === last) continue;
-    d += `${i === 0 ? 'M' : 'L'}${xy}`;
-    last = xy;
+  const pts: Position[] = [];
+  for (const [x, y] of projected) {
+    const p: Position = [Math.round(x), Math.round(y)];
+    const last = pts[pts.length - 1];
+    if (!last || last[0] !== p[0] || last[1] !== p[1]) pts.push(p);
   }
-  return closed ? `${d}Z` : d;
+  // A ring that shrinks below a pixel says nothing at this scale.
+  if (closed && pts.length < 3) return '';
+  if (!closed && pts.length < 2) return '';
+  const steps: number[] = [];
+  for (let i = 1; i < pts.length; i++) steps.push(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return `M${joinNumbers(pts[0])}l${joinNumbers(steps)}${closed ? 'z' : ''}`;
 }
 
 /** SVG path data for a (Multi)Polygon or (Multi)LineString; '' for points and empty shapes. */

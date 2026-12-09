@@ -50,13 +50,39 @@ describe('simplify', () => {
   });
 });
 
+/** The absolute points of "M x y l dx dy dx dy … [z]" paths, one list per subpath. */
+function decode(d: string): Position[][] {
+  return d
+    .split('M')
+    .filter(Boolean)
+    .map((sub) => {
+      const [start, rest = ''] = sub.replace(/z$/, '').split('l');
+      const nums = (s: string) => (s.match(/-?\d+/g) ?? []).map(Number);
+      const [x0, y0] = nums(start);
+      const pts: Position[] = [[x0, y0]];
+      const steps = nums(rest);
+      for (let i = 0; i < steps.length; i += 2) {
+        const [px, py] = pts[pts.length - 1];
+        pts.push([px + steps[i], py + steps[i + 1]]);
+      }
+      return pts;
+    });
+}
+
 describe('pathOf', () => {
-  it('draws polygons closed and lines open, with one decimal', () => {
+  it('draws polygons closed and lines open, in whole units and relative steps', () => {
     const proj = fitProjection({ west: 90, south: 23, east: 91, north: 24 });
     const d = pathOf(square, proj);
-    expect(d).toMatch(/^M[\d.]+ [\d.]+(L[\d.]+ [\d.]+){3,4}Z$/);
+    expect(d).toMatch(/^M\d+ \d+l[-\d ]+z$/);
+    // Decoded, the corners are where the projection puts them, to within half a unit.
+    const [ring] = decode(d);
+    for (const corner of [[90, 23], [91, 23], [91, 24], [90, 24]] as Position[]) {
+      const [x, y] = proj.project(corner);
+      expect(ring.some(([px, py]) => Math.abs(px - x) <= 0.5 && Math.abs(py - y) <= 0.5)).toBe(true);
+    }
     const line = pathOf({ type: 'LineString', coordinates: [[90, 23], [91, 24]] }, proj);
-    expect(line).toMatch(/^M[\d.]+ [\d.]+L[\d.]+ [\d.]+$/);
+    expect(line).toMatch(/^M\d+ \d+l-?\d+-?\s?-?\d+$/);
+    expect(decode(line)[0]).toHaveLength(2);
     expect(pathOf({ type: 'MultiLineString', coordinates: [[[90, 23], [91, 24]], [[90, 24], [91, 23]]] }, proj).match(/M/g)).toHaveLength(2);
     expect(pathOf({ type: 'Point', coordinates: [90, 23] }, proj)).toBe('');
     expect(pathOf(null, proj)).toBe('');

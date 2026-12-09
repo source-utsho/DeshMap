@@ -213,6 +213,11 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   e-mail is collected. **The moderation queue (`/admin`, contributions session) should list
   `status = 'new'` oldest first** (index `correction_request_queue`) and set `status`,
   `reviewed_at`, `review_note`.
+- Measured under `next start` (9 Dec 2026): work pages 25-60 ms warm (first hit after start
+  50-290 ms); C-520801's HTML 35.4 KB gzip (the outlines are written as integer relative paths:
+  44.7 KB before), 191.7 KB gzip of JS (the place page's order); a card 140-450 ms to draw the
+  first time, 11-20 ms from the cache, 19-30 KB PNG. JS on `/`: 155.3 KB gzip (unchanged within
+  noise; nothing of this lands on the map route).
 
 ## i18n (`src/lib/i18n`)
 
