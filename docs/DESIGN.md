@@ -97,6 +97,14 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   "not published".
 - Indicator note: calm, bordered, never red-filled; icon + one factual sentence + "how this is worked
   out" disclosure.
+- Search overlay: on a phone the whole screen — back arrow, the box (16 px text, its own clear
+  button), then results grouped under quiet small headings (places, works, firms, offices); each
+  result a 36 px round icon (a work's in its stage colour) with a title and one or two muted lines.
+  A shortcut to a filtered list and a tender number sit first on an accent-tinted icon. From
+  1024 px a 34 rem panel drops from the pill over the map dimmed to 30% black. The words that
+  matched are marked with `--accent-soft` behind the text (never bold, so lines never reflow), and
+  a mark never ends inside a Bangla letter cluster. Before typing: recent searches with a remove
+  button each and "this list stays on this phone", or what can be searched and three examples.
 - Skeletons mirror final layout; no spinners except inside buttons.
 - Empty states say what is true and what to do next ("এই ইউনিয়নে এখন কোনো খোলা টেন্ডার নেই। উপজেলার কাজ দেখুন →").
 

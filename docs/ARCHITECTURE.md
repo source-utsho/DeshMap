@@ -13,7 +13,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/page.tsx`, `src/components/shell/HomeShell.tsx`, `src/components/map`, `src/lib/map` | the map route: map, sheet, search pill, near-me, layers | map (3241) |
 | `src/app/w/[recordId]`, `src/components/work/*` (not `WorkCard`) | work page | work (3242) |
 | `src/app/{place,firm,office}/…` | place, firm and office pages | place/firm/office (3243) |
-| `src/app/search`, `src/components/search` | search page and overlay | search (3244) |
+| `src/app/search`, `src/app/api/search`, `src/components/search`, `src/lib/search` | search: the overlay, `/search`, `/api/search` ("Search" below) | search (3244) |
 | `src/app/data`, `src/app/api/v1` | open data, public API | open data (3245) |
 | `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
 | `src/app/following`, `src/components/follow`, `public/sw.js`, `src/lib/offline` | follow, push, offline | follow/offline (3247) |
@@ -100,7 +100,7 @@ to go on; `WorkList` continues by itself up to 4 empty pages, then shows "Show m
 | `getPlaceOutline(id, 'z6' \| 'z9' \| 'full')` | GeoJSON string or null |
 | `getFirm(id)`, `getFirmStats(id)` | firm with its debarment list; by year, offices, districts |
 | `getOffice(id)`, `getOfficeStats(id)` | office; by year, firms, districts |
-| `search(q, { limit })` | `{ exact, places, works, firms, offices }`: a record id or tender number → `exact`; places by prefix of any spelling (`dm_norm`); works by whole words, firms and offices by words with a prefix last word. Basic: the search session owns ranking |
+| `search(q, { limit })` | `{ exact, places, works, firms, offices }`: a record id or tender number → `exact`; places by prefix of any spelling (`dm_norm`); works by whole words, firms and offices by words with a prefix last word. The basic search the foundation started with; the product's search is `src/lib/search/server.ts` ("Search" below), and a new caller (the public `/api/v1/search`) should use that one |
 
 `memo.ts` keeps slow aggregates in process memory keyed by `pub.build_info.built_at`.
 
@@ -143,6 +143,82 @@ query; `400` problem JSON for a bad query, `404` for an unknown place or section
 (`feed:ip`, 600 per 10 min). `Cache-Control: private, max-age=60` — never shared while the preview
 gate is on. Not the public API (`/api/v1`, open-data session).
 
+## Search (`src/lib/search`, `/api/search`, `/search`, the overlay)
+
+`search(q, { partial, page, limits })` in `src/lib/search/server.ts` (server only) answers the
+overlay while typing (`partial`: the last word is a prefix) and the `/search` page. It returns
+`SearchResponse` (`src/lib/search/types.ts`): `exact` (the work a record id or tender number
+names), `intent` (a shortcut to a place's feed filtered by type or stage), `places`, `works`
+(`WorkCardData`), `worksTotal`, `firms`, `offices`, `suggestions` (places spelled alike, only when
+nothing else matched) and `words` (what to mark, `highlight.ts`).
+
+- **Reading a query** (`query.ts`, `normalize.ts`, `intent.ts`, `terms.ts`; pure, unit-tested).
+  "T-1048576", "t 1048576", "টেন্ডার নং ১০৪৮৫৭৬" are ids; a tender number of 5+ digits goes straight
+  to its work, a shorter one ("2024", a year?) is offered first. Words: up to 6; one Latin letter or
+  one Bangla letter is not a word; **Bangla words always match as prefixes** (রাস্তা → রাস্তার,
+  রাস্তায়), Latin ones only while being typed. Each word is sent in every Unicode form the index
+  may hold it (য় ড় ঢ় as one or two code points; joiners dropped; Bangla and ASCII digits). A word
+  or run of up to 3 that is a place's exact spelling (`place_alias`, `dm_norm`) also matches all
+  that place's one-word spellings ("comilla" finds "Cumilla" and "কুমিল্লা" in titles); a type
+  word (রাস্তা, rasta, road, স্কুল …) also matches the words the data uses for that type and ranks
+  works of that type first; tier words (upazila, ইউনিয়ন …) pick among places of one name; stage
+  words (tender, টেন্ডার, চলমান) become the shortcut's filter and a ranking boost, not text.
+- **Planning a works query** (`tsquery.ts`). GIN skips through a common whole word using a rare one
+  ("kapasia & road" ~5 ms) but must collect every word a prefix matches ("kapasia & ro:*" 80 ms).
+  So each word is costed from `pg_stats.most_common_elems` of `pub.work.search` (the 1,000 most
+  common words and their share of rows, read once per build, `stats.ts`): a dear prefix is given
+  to GIN as its common completions (roa → road | roads | …) and checked exactly on each row; a word
+  in ≤ 50,000 rows (or words that seldom meet) leads an **index** search (GIN reads at most 10 rows
+  per candidate, at most 300 candidates while typing, 1,000 on the page; more = "N+ works"; open
+  tenders are then looked up beside it); when every word is common the search **walks** the
+  `work_stage` index — open tenders by closing day, then under way, planned … newest first, at most
+  2,500 rows per stage — and stops at the first screenful. Order: the named type first, then open
+  tenders (closing soonest), under way, planned, closed, completed, cancelled; newest first.
+- **Places**: prefix of any spelling (`place_alias_prefix`), exact spellings first, then larger
+  tiers, then busier places (`place_summary.n_works`); "also written “Comilla”" only for real
+  spellings (not the machine-joined `source = 'joined'` forms). Firms: name starts with the query
+  (`firm_name_prefix` on `name_norm`), then every word in the name; offices: every word in name or
+  organisation; the busiest first. Nothing at all: trigram suggestions (`place_alias_trgm`).
+- **Safety**: every query is parameterised; words reach `to_tsquery` only quoted, with quotes and
+  backslashes removed. Search runs on its own small pool (`db.ts`, `DESHMAP_SEARCH_POOL`, default 6)
+  with `statement_timeout` 2 s, so a plan gone wrong costs one group, never a stuck shared pool;
+  each group fails soft (comes back empty, logged).
+- **`GET /api/search?q=&mode=instant|page&page=`** → `SearchResponse`; `400` problem JSON for a bad
+  query; rate limited `search:ip` (1,800 per 10 min: every keystroke is a request, and many phones
+  share one address); `Cache-Control: private, max-age=60`; `Server-Timing: search;dur=`.
+- **The overlay** (`SearchOverlay`, the slot): full screen on a phone, a 34 rem panel dropping from
+  the pill over a dimmed map from 1024 px. Its results panel (`SearchPanel.tsx`, 6.4 KB gzip) is
+  loaded when the page is idle, never with the map. WAI-ARIA combobox (the input keeps focus,
+  arrows move `aria-activedescendant`, Enter opens the active option, else the work a tender number
+  names, else `/search?q=`); Enter and arrows are left to the keyboard while a phonetic keyboard is
+  composing (`isComposing`, key 229); Escape, the back arrow and **the phone's back button** close
+  it (it pushes one history entry; choosing a result replaces it, so back returns to the map).
+  A keystroke after a pause asks at once, one inside a burst waits 60 ms; answers are cached for
+  the visit; the last answer stays on screen while the next loads. Recent searches (queries and
+  chosen results, at most 8) live in `localStorage` (`deshmap.search.recent.v1`) only — never sent.
+- **`/search?q=`** renders on the server and works without JavaScript: places, a few works, firms,
+  offices; `?kind=place|work|firm|office` shows one kind (works paged, `&page=`, 20 a page, at most
+  25 pages); a record id or a 5+ digit tender number redirects to the work.
+
+Asked of the data session (`etl/` is theirs; nothing in `pub` was changed for search):
+- `work.search` keeps Bangla words as published: two encodings of য় ড় ঢ় (105,270 headlines use
+  U+09DF), joiners, and every inflected form (সড়কের, সড়কে …). Search sends each word in both
+  encodings and matches Bangla by prefix, but a prefix of a common Bangla word (সড়ক:* — 254,000
+  works) cannot be skipped through. Building the column from NFC text without joiners, plus the
+  stem of each Bangla word (endings -র -এর -য় -এ -তে -টি -গুলো cut), would make Bangla words whole
+  words: faster, and exact.
+- Package numbers are single tokens in `work.search` ("gpbridp-2/bog/shib/br-01/23-24"): the whole
+  number or its start is found, a part from its middle ("BR-01") is not. A prefix or trigram index
+  on `lower(record.package_no)` would allow it.
+- The plan relies on `pg_stats` of `work/firm/office.search`; step 90's `analyze` provides them.
+
+Measured (9 Dec 2026, live `pub`, machine load average 40–160 on 16 cores from other sessions;
+`pnpm test:int src/lib/search/search.int.test.ts` prints the table): the whole server call while
+typing 8 queries letter by letter plus 6 page queries (94 calls) — **median 10–12 ms, slowest
+25–38 ms** (a 2-letter Latin prefix searches places only). Through `/api/search` on `next start`
+the request took a median of 38–93 ms in the browser under that load; keystroke to results painted
+was 150–360 ms median because the browser itself was starved (see the handoff for the numbers).
+
 ## Shared UI
 
 | Component | Kind | Props |
@@ -163,7 +239,7 @@ saying so in your handoff (other pages already render them).
 
 | Slot | Kind | Props | Owner | Stub does |
 |---|---|---|---|---|
-| `search/SearchOverlay` | client | `{ open, onClose, initialQuery?, onPlaceSelect?(place: { placeId, slug }) }` | search | input; Enter → `/search?q=`; Escape closes; opened by the map's search pill (wired in `HomeShell`, focus returns to the pill) |
+| `search/SearchOverlay` | client | `{ open, onClose, initialQuery?, onPlaceSelect?(place: { placeId, slug }) }` | search | **built** ("Search" above). With `onPlaceSelect`, choosing a place calls it (the map can fly there) instead of opening the place page; `HomeShell` does not pass it yet |
 | `follow/FollowButton` | client | `{ kind: 'place'\|'work'\|'firm', id, className? }` (id: place id, the work's record id, firm id) | follow | toast "coming soon" |
 | `share/ShareButton` | client | `{ kind: 'place'\|'work'\|'firm'\|'office', id, title, className? }` | share | native share sheet, else copies the link |
 | `contrib/ContributeEntry` | server | `{ recordId, className? }` | contributions | link to `/contribute/[recordId]` |
@@ -214,7 +290,7 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
-  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s). Name new
+  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s), `search:ip` (1,800 / 600 s). Name new
   ones `<feature>:<what>` (`contrib:ip`, `contrib:identity`, `api:ip`).
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
