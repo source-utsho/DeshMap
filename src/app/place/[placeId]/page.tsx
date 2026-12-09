@@ -30,11 +30,13 @@ import {
   type PlaceRef,
   type PlaceSummary,
 } from '@/lib/data';
+import { withLiveOpenTenders } from '@/lib/data/live-open';
 import { getRankedChildren, getShapes } from '@/lib/data/profiles';
 import { formatCount, formatDate, formatPercent, formatTaka } from '@/lib/format';
 import { placeName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { placePath } from '@/lib/ids';
+import { placeNow } from '@/lib/map/server/data';
 
 type Props = { params: Promise<{ placeId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -74,7 +76,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
   const id = place.placeId;
   const ancestors = await getPlaceAncestors(id, { includeNational: true });
   const coarser = coarserPlaces(place, ancestors);
-  const [summary, byYear, byType, byStage, children, feed, siblings, childShapes, coarserSummaries, builtAt] = await Promise.all([
+  const [builtSummary, byYear, byType, builtByStage, children, feed, siblings, childShapes, coarserSummaries, builtAt, now] = await Promise.all([
     getPlaceSummary(id),
     getPlaceStats(id, 'year'),
     getPlaceStats(id, 'type'),
@@ -85,7 +87,10 @@ export default async function PlacePage({ params, searchParams }: Props) {
     getShapes(id, { size: 480 }),
     Promise.all(coarser.map((c) => getPlaceSummary(c.placeId))),
     pubBuiltAt(),
+    placeNow(id, {}).catch(() => null),
   ]);
+  // Open tenders as the map counts them now, not as the build left them (review round 4).
+  const { summary, byStage } = withLiveOpenTenders(builtSummary, builtByStage, now?.byStage.find((s) => s.stage === 'tender_open')?.n ?? null);
   const parent = ancestors.at(-1) ?? null;
   const base = placePath(place);
   const unplacedOffice = place.tier === 'district' ? (summary?.nUnplacedOffice ?? 0) : place.tier === 'division' ? children.reduce((s, c) => s + c.nUnplacedOffice, 0) : 0;

@@ -4,7 +4,7 @@
 
 import 'server-only';
 import { sql } from '../db';
-import { feedStage, isCouncilWorkId, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
+import { feedStage, tenderStageNow, isCouncilWorkId, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
 import { keyDate } from './key-date';
 import type { PlaceRef, WorkCardData } from './types';
 
@@ -18,7 +18,7 @@ export interface ScanRow {
   stage?: string | null;
 }
 
-interface CardRow {
+export interface CardRow {
   work_id: string;
   anchor_record_id: string | null;
   headline_bn: string | null;
@@ -54,7 +54,7 @@ interface CardRow {
 }
 
 export function toCard(row: CardRow, today: string): WorkCardData {
-  const stage: StageKey = isStageKey(row.feed_stage)
+  const built: StageKey = isStageKey(row.feed_stage)
     ? row.feed_stage
     : feedStage(
         {
@@ -66,6 +66,7 @@ export function toCard(row: CardRow, today: string): WorkCardData {
         },
         today,
       );
+  const stage = tenderStageNow(built, row.closes_at ? row.closes_at.toISOString() : null, today);
   const precisionRaw = row.row_precision ?? row.best_precision ?? 6;
   const precision: Precision = isPrecision(precisionRaw) ? precisionRaw : 6;
   const place: PlaceRef | null =

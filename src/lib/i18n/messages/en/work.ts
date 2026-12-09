@@ -71,6 +71,7 @@ export const work: Translation<typeof source> = {
   'story.tender.stale': 'More than two fiscal years have passed since it was planned, and no tender for it has been seen.',
 
   'story.award.value': 'Contract value {amount}',
+  'story.award.valueTotal': 'Total of {n} contracts {amount}',
   'story.award.less': '{share} below the estimate',
   'story.award.more': '{share} above the estimate',
   'story.award.same': 'About the same as the estimate',
@@ -132,6 +133,7 @@ export const work: Translation<typeof source> = {
   'field.planApprovedBy': 'Plan approved by',
   'field.estimate': 'Estimated cost',
   'field.contractValue': 'Contract value',
+  'field.contractTotal': 'All contracts together',
   'field.allocation': 'Allocation',
   'field.totalCost': 'Whole project cost',
   'field.funding': 'Where the money comes from',
@@ -166,6 +168,7 @@ export const work: Translation<typeof source> = {
   'funding.own_fund': 'The organisation’s own funds',
   'project.code': 'code {code}',
   'lot.title': 'Lot {no}',
+  'lot.single': 'Single lot',
   'lot.quantity': 'Quantity {quantity} {unit}',
   'lot.estimate': 'estimate {amount}',
   'lot.security': 'security {amount}',

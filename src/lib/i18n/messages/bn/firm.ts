@@ -10,8 +10,8 @@ export const firm = {
   'stats.total': 'মোট চুক্তিমূল্য',
   'stats.period': 'চুক্তি সই হয়েছে',
   'stats.periodValue': '{from} থেকে {to}',
-  'stats.offices': 'যত অফিসের জন্য',
-  'stats.districts': 'যত জেলায়',
+  'stats.offices': 'কাজ দেওয়া অফিস',
+  'stats.districts': 'জেলা',
 
   'debar.heading': 'নিষিদ্ধ তালিকা',
   'debar.debarred': 'e-GP-র নিষিদ্ধ তালিকায় এখন এই নামের একটি প্রতিষ্ঠান আছে।',

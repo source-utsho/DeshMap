@@ -48,3 +48,12 @@ describe('placeName', () => {
     expect(placeShortName(kapasia, 'en')).toBe('Kapasia');
   });
 });
+
+// Review round 4 (10 Dec 2026): 30 unions' names already end in "Union".
+describe('placeName with the tier word already in the name', () => {
+  it('does not add it twice', () => {
+    expect(placeName({ tier: 'union', nameBn: 'দেওয়ানগঞ্জ', nameEn: 'Dewanganj Union' }, 'en')).toBe('Dewanganj Union');
+    expect(placeName({ tier: 'union', nameBn: 'কসবা ইউনিয়ন', nameEn: 'Kasba Union' }, 'bn', 'in')).toBe('কসবা ইউনিয়নে');
+    expect(placeName({ tier: 'union', nameBn: 'রায়েদ', nameEn: 'Raeyd' }, 'en')).toBe('Raeyd Union');
+  });
+});

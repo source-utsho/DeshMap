@@ -6,6 +6,7 @@ import {
   changeLanguageLabel,
   displayStage,
   feedStage,
+  tenderStageNow,
   indicatorName,
   indicatorRule,
   INDICATOR_CODES,
@@ -273,5 +274,17 @@ describe('stageChipLabel', () => {
     expect(stageChipLabel('planned', 'en', 'council')).toBe('Planned, no later news');
     expect(stageChipLabel('planned', 'bn', 'council')).toBe('পরিকল্পনায় ছিল, পরে খবর নেই');
     expect(stageChipLabel('under_way', 'en', 'council')).toBe('Under way');
+  });
+});
+
+// Review round 4 (10 Dec 2026): "Tender open" beside "Closed … yesterday" until the hourly refresh.
+describe('tenderStageNow', () => {
+  it('closes an open tender once its closing day (Dhaka) has passed', () => {
+    expect(tenderStageNow('tender_open', '2026-12-09T11:45:00.000Z', '2026-12-10')).toBe('tender_closed');
+    // 17:45 Dhaka on the 9th is still the 9th; 23:30 UTC on the 9th is the 10th in Dhaka
+    expect(tenderStageNow('tender_open', '2026-12-09T11:45:00.000Z', '2026-12-09')).toBe('tender_open');
+    expect(tenderStageNow('tender_open', '2026-12-09T23:30:00.000Z', '2026-12-10')).toBe('tender_open');
+    expect(tenderStageNow('tender_open', null, '2026-12-10')).toBe('tender_open');
+    expect(tenderStageNow('under_way', '2020-01-01T00:00:00.000Z', '2026-12-10')).toBe('under_way');
   });
 });

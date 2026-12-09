@@ -9,7 +9,7 @@ import { cn } from '@/components/ui/cn';
 import { DateText } from '@/components/ui/DateText';
 import { STAGE_ICONS } from '@/components/ui/icons';
 import { stageVar } from '@/lib/design/tokens';
-import { formatDate, formatFiscalYear, formatPercent, formatTaka } from '@/lib/format';
+import { formatCount, formatDate, formatFiscalYear, formatPercent, formatTaka } from '@/lib/format';
 import { recordKindLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { methodKey } from './fields';
 import type { StoryStep } from './story';
@@ -137,7 +137,15 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
       } else {
         out.push(<Line tone={step.contractor ? 'fg' : 'muted'}>{step.contractor ?? t('work.story.award.noFirm')}</Line>);
       }
-      if (step.contractTaka) out.push(<Line>{t('work.story.award.value', { amount: formatTaka(step.contractTaka, lang) })}</Line>);
+      // Beside one firm, a sum of several contracts says so (review round 4).
+      if (step.contractTaka)
+        out.push(
+          <Line>
+            {step.contracts > 1
+              ? t('work.story.award.valueTotal', { n: formatCount(step.contracts, lang), amount: formatTaka(step.contractTaka, lang) })
+              : t('work.story.award.value', { amount: formatTaka(step.contractTaka, lang) })}
+          </Line>,
+        );
       if (step.difference !== null) {
         const share = formatPercent(Math.abs(step.difference), lang);
         out.push(
@@ -309,8 +317,12 @@ export function StoryTimeline({ steps, lang, t, kinds, className }: StoryTimelin
               </div>
               {lines.length > 0 && <ul className="mt-1 flex flex-col gap-0.5 text-small">{lines.map((line, k) => <Fragment key={k}>{line}</Fragment>)}</ul>}
               {step.recordId && kind && step.state === 'done' && (
-                <p className="mt-1 text-caption text-muted">
-                  <a href={`#record-${step.recordId}`} className="text-muted underline decoration-line underline-offset-2 hover:text-accent">
+                <p className="-my-1 text-caption text-muted">
+                  {/* 44 px tall to the finger (DESIGN "Touch targets"; review round 4: it was 16 px). */}
+                  <a
+                    href={`#record-${step.recordId}`}
+                    className="inline-flex min-h-11 items-center text-muted underline decoration-line underline-offset-2 hover:text-accent"
+                  >
                     {t('work.story.source', { kind: recordKindLabel(kind, lang), id: step.recordId })}
                   </a>
                 </p>

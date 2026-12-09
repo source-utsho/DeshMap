@@ -75,6 +75,7 @@ export const work = {
   'story.tender.stale': 'পরিকল্পনার পর দুই অর্থবছরের বেশি পেরিয়ে গেছে, কিন্তু এর কোনো টেন্ডার দেখা যায়নি।',
 
   'story.award.value': 'চুক্তির মূল্য {amount}',
+  'story.award.valueTotal': '{n}টি চুক্তির মোট মূল্য {amount}',
   'story.award.less': 'আনুমানিক খরচের চেয়ে {share} কম',
   'story.award.more': 'আনুমানিক খরচের চেয়ে {share} বেশি',
   'story.award.same': 'আনুমানিক খরচের প্রায় সমান',
@@ -131,6 +132,7 @@ export const work = {
   'field.planApprovedBy': 'পরিকল্পনা অনুমোদন করেছেন',
   'field.estimate': 'আনুমানিক খরচ',
   'field.contractValue': 'চুক্তির মূল্য',
+  'field.contractTotal': 'সব চুক্তি মিলিয়ে মোট',
   'field.allocation': 'বরাদ্দ',
   'field.totalCost': 'পুরো প্রকল্পের খরচ',
   'field.funding': 'টাকা আসছে কোথা থেকে',
@@ -165,6 +167,7 @@ export const work = {
   'funding.own_fund': 'সংস্থার নিজস্ব তহবিল',
   'project.code': 'কোড {code}',
   'lot.title': 'লট {no}',
+  'lot.single': 'একক লট',
   'lot.quantity': 'পরিমাণ {quantity} {unit}',
   'lot.estimate': 'আনুমানিক {amount}',
   'lot.security': 'জামানত {amount}',

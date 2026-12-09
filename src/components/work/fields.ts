@@ -126,6 +126,7 @@ export const FIELD_KEYS = [
   // money
   'estimate',
   'contractValue',
+  'contractTotal',
   'allocation',
   'totalCost',
   'funding',
@@ -290,9 +291,15 @@ export function publishedFields(work: FieldsInput): FieldGroup[] {
     }
   }
   const contracts = order.filter((r) => r.kind === 'contract');
-  if (contracts.length) {
-    const sum = toNumber(work.contractTaka) ?? contracts.reduce((acc, r) => acc + (toNumber(r.valueTaka) ?? 0), 0);
+  if (contracts.length === 1) {
+    const sum = toNumber(work.contractTaka) ?? toNumber(contracts[0].valueTaka) ?? 0;
     if (sum > 0) add('money', 'contractValue', { value: { type: 'taka', taka: sum }, recordId: contract?.recordId ?? null });
+  } else if (contracts.length > 1) {
+    // Each contract with its own value and record; the sum on a line of its own, from no one record
+    // (review round 4: the sum was shown as C-573420's "Contract value", twice its own).
+    for (const c of contracts) add('money', 'contractValue', taka((r) => r.valueTaka, [c]));
+    const sum = toNumber(work.contractTaka) ?? contracts.reduce((acc, r) => acc + (toNumber(r.valueTaka) ?? 0), 0);
+    if (sum > 0) add('money', 'contractTotal', { value: { type: 'taka', taka: sum }, recordId: null });
   }
   const own = order.find((r) => r.kind === 'local_work' || r.kind === 'project');
   if (own) {

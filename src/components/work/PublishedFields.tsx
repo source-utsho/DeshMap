@@ -2,10 +2,11 @@
 // who is buying, the money, the tender's terms, the firm, the place as written. Each value names
 // the record it was read from. Grouping and choice of record: ./fields.ts. Server component.
 
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import { formatDate, formatDateTime, formatFiscalYear, formatNumber, formatTaka, formatTakaExact, toDigits } from '@/lib/format';
 import type { Lang, Translator } from '@/lib/i18n';
+import { lotNo, lotUnit } from '@/lib/i18n/lot-words';
 import { groupSource, type Field, type FieldGroup, type FieldValue } from './fields';
 
 const LATIN_ONLY = /^[^ঀ-৿]*[A-Za-z][^ঀ-৿]*$/;
@@ -96,7 +97,9 @@ function value(v: FieldValue, lang: Lang, t: Translator): ReactNode {
         <ol className="flex flex-col gap-2">
           {v.lots.map((lot, i) => (
             <li key={`${lot.no}-${i}`} className="rounded-lg bg-surface-2 px-3 py-2">
-              <span className="font-medium">{t('work.lot.title', { no: toDigits(lot.no ?? String(i + 1), lang) })}</span>
+              <span className="font-medium">
+                <LotTitle no={lot.no} index={i} lang={lang} t={t} />
+              </span>
               {lot.description && (
                 <>
                   {': '}
@@ -105,19 +108,49 @@ function value(v: FieldValue, lang: Lang, t: Translator): ReactNode {
               )}
               <span className="block text-caption text-muted">
                 {[
-                  lot.quantity !== null ? t('work.lot.quantity', { quantity: formatNumber(lot.quantity, lang, { maxDecimals: 2 }), unit: lot.unit ?? '' }).trim() : null,
+                  lot.quantity !== null ? <LotQuantity key="q" quantity={lot.quantity} unit={lot.unit} lang={lang} t={t} /> : null,
                   lot.estimateTaka ? t('work.lot.estimate', { amount: formatTaka(lot.estimateTaka, lang) }) : null,
                   lot.securityTaka ? t('work.lot.security', { amount: formatTaka(lot.securityTaka, lang) }) : null,
                   lot.location ? t('work.lot.location', { location: lot.location }) : null,
                 ]
                   .filter(Boolean)
-                  .join(' · ')}
+                  .map((part, k) => (
+                    <Fragment key={k}>
+                      {k > 0 && ' · '}
+                      {part}
+                    </Fragment>
+                  ))}
               </span>
             </li>
           ))}
         </ol>
       );
   }
+}
+
+/** "লট ১", "একক লট", or the source's own mark ("লট WD-01", marked English). */
+function LotTitle({ no, index, lang, t }: { no: string | null; index: number; lang: Lang; t: Translator }) {
+  const n = lotNo(no, index);
+  if (n.kind === 'single') return <>{t('work.lot.single')}</>;
+  if (n.kind === 'number') return <>{t('work.lot.title', { no: toDigits(n.n, lang) })}</>;
+  return (
+    <>
+      {t('work.lot.title', { no: '' }).trim()} <AsPublished text={n.text} />
+    </>
+  );
+}
+
+/** "পরিমাণ ২ জায়গা": a known unit in the reader's words, else as published and marked so. */
+function LotQuantity({ quantity, unit, lang, t }: { quantity: number; unit: string | null; lang: Lang; t: Translator }) {
+  const u = lotUnit(unit, lang);
+  const amount = formatNumber(quantity, lang, { maxDecimals: 2 });
+  if (!u) return <>{t('work.lot.quantity', { quantity: amount, unit: '' }).trim()}</>;
+  if (!u.asPublished) return <>{t('work.lot.quantity', { quantity: amount, unit: u.text })}</>;
+  return (
+    <>
+      {t('work.lot.quantity', { quantity: amount, unit: '' }).trim()} <AsPublished text={u.text} />
+    </>
+  );
 }
 
 function SourceId({ id, t }: { id: string; t: Translator }) {

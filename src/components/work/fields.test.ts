@@ -258,3 +258,18 @@ describe('groupSource', () => {
     expect(groupSource([{ recordId: null }])).toBeNull();
   });
 });
+
+// Review round 4 (10 Dec 2026): C-573420's "Contract value" was the sum of its two contracts.
+describe('publishedFields of a work of two contracts', () => {
+  it('shows each contract with its own value, and the sum from no one record', () => {
+    const a = record('contract', { recordId: 'C-573420', valueTaka: '7909334.25' });
+    const b = record('contract', { recordId: 'C-647770', valueTaka: '7909334.25' });
+    const groups = publishedFields({ records: [a, b], office: null, firm: null, estimateTaka: null, contractTaka: '15818668.5', fiscalYear: null });
+    const money = groups.find((g) => g.key === 'money')?.fields ?? [];
+    expect(money.filter((f) => f.key === 'contractValue')).toEqual([
+      { key: 'contractValue', value: { type: 'taka', taka: 7909334.25 }, recordId: 'C-573420' },
+      { key: 'contractValue', value: { type: 'taka', taka: 7909334.25 }, recordId: 'C-647770' },
+    ]);
+    expect(money.find((f) => f.key === 'contractTotal')).toEqual({ key: 'contractTotal', value: { type: 'taka', taka: 15818668.5 }, recordId: null });
+  });
+});
