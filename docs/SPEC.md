@@ -112,11 +112,28 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   the national median (bar comparison); works by type; by stage; year-by-year chart; top firms and
   offices; children places ranked; the feed.
 - Shown honestly: how many works could not be placed below this level.
+- As built: per person is for the **last complete fiscal year** (the running one is partial), against
+  the middle place of the same tier in the parent and in the country (a division: the country only);
+  places without a population figure (city corporations, pourashavas, unions) say so and are ranked
+  by last year's value. A stage, a type or a year opens the feed below filtered by it (`?stage=`,
+  `?type=`, `?fy=`; a line above the feed says so and clears it). The places inside are a small
+  choropleth and a ranked list per tier. The honest line: the works known only as "somewhere in
+  this place" (with how many are known more exactly, by precision), and the works of the places
+  above and the unplaced works of a district's offices, which the figures leave out. A key map
+  shows the place inside its parent. The feed comes last (its lists grow as they are scrolled);
+  chips at the top jump to it and to each block.
 
 ### 5. Firm and office pages
 - Firm: all contracts (total, count, by year), where it works (map of places), offices it works for,
   completed / ongoing / overdue counts, debarment status with source, the list of works.
 - Office: works it buys, total, firms it uses most, places it works in.
+- As built: a firm's figures count its **contracts** (they add up to its contract total); its list
+  of works is the works where it holds the largest contract. Stages include "completion not
+  published". Debarment is said as "a firm of this name", with how the name was matched (name and
+  district, or name only, and how many firms share the name), every entry as listed, and the
+  register. "Where it works" is a map of the 64 districts and a ranked list, with the contracts
+  whose place is not stated counted apart. Both pages show the dominant-firm notes (SPEC §7) that
+  concern them, next to the list they are about.
 
 ### 6. Search
 - One box: places (Bangla, English, old and new spellings), works (title words, tender id, package no),
