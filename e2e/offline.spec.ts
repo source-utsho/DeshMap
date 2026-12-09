@@ -49,6 +49,28 @@ test.describe('offline', () => {
     await expect(banner).toHaveCount(0);
   });
 
+  // Review round 2 (9 Dec 2026): closing a place offline went to '/', which had never been saved,
+  // and the map on screen gave way to "this page is not saved yet".
+  test('closing a place offline keeps a map: the bare map was saved with the place', async ({ page, allowProblems }) => {
+    test.slow();
+    allowProblems.value = true;
+    await page.goto('/?place=D-20');
+    await mapReady(page);
+    await underServiceWorker(page);
+    // Loaded under the worker: the place, and with it the bare map, are saved.
+    await page.reload();
+    await mapReady(page);
+    await expect
+      .poll(() => page.evaluate(async () => (await caches.keys()).length > 0 && !!(await caches.match('/', { ignoreVary: true }))), { timeout: 30_000 })
+      .toBe(true);
+    await setOffline(page, true);
+    await page.getByTestId('place-close').click();
+    await expect(page).toHaveURL(/\/(\?.*)?$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('আপনার এলাকার কাজ দেখুন', { timeout: 30_000 });
+    await expect(page.getByText('এই পাতাটি এখনো সংরক্ষিত হয়নি')).toHaveCount(0);
+    await setOffline(page, false);
+  });
+
   test('a page seen before opens with no connection; a page never opened says it is not saved', async ({ page, allowProblems }, testInfo) => {
     test.slow();
     allowProblems.value = true; // offline, the browser logs every request it could not make

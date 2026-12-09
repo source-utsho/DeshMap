@@ -1,9 +1,14 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { cn } from '@/components/ui/cn';
 import { EmptyState } from '@/components/ui/EmptyState';
-import type { FeedSection as FeedSectionData } from '@/lib/data/types';
+import type { FeedSection as FeedSectionData, PlaceRef } from '@/lib/data/types';
+import { placePath } from '@/lib/ids';
+import { homeHref } from '@/lib/map/home-link';
 import type { FeedFilters } from '@/lib/data/filters';
 import { formatCount, formatFiscalYear } from '@/lib/format';
 import { placeName, type Translator } from '@/lib/i18n';
@@ -16,6 +21,8 @@ export interface FeedSectionProps {
   filters?: FeedFilters;
   /** The fiscal year "planned this year" means ("2026-27"), from the feed. */
   fiscalYear: string;
+  /** The place above (a union's upazila): where an empty "open tenders" sends the visitor next. */
+  parent?: PlaceRef | null;
   className?: string;
 }
 
@@ -49,8 +56,9 @@ function sectionNote(section: FeedSectionData, t: Translator, lang: 'bn' | 'en',
  * line saying what it is where that is not obvious, the first cards (server-rendered) and the rest
  * on scroll. "Also somewhere in …" sections look quieter: they are context, not this place's own.
  */
-export function FeedSection({ placeId, section, filters, fiscalYear, className }: FeedSectionProps) {
+export function FeedSection({ placeId, section, filters, fiscalYear, parent, className }: FeedSectionProps) {
   const { lang, t } = useI18n();
+  const onMap = usePathname() === '/';
   const id = `feed-${section.key}`;
   const title = sectionTitle(section, t, lang);
   const note = sectionNote(section, t, lang, fiscalYear);
@@ -72,7 +80,25 @@ export function FeedSection({ placeId, section, filters, fiscalYear, className }
       </header>
 
       {section.items.length === 0 ? (
-        <EmptyState title={t('feed.empty.noOpenTenders')} className="py-5" />
+        // An empty state says what to do next (docs/DESIGN.md "Components"; review round 2): the
+        // open tenders of the place above, on the map or on its page.
+        <EmptyState
+          title={t('feed.empty.noOpenTenders')}
+          className="py-5"
+          action={
+            parent ? (
+              <Link
+                href={onMap ? homeHref({ place: parent.placeId, filters }) : `${placePath(parent)}#feed-tender_open`}
+                scroll={!onMap}
+                className="inline-flex min-h-11 items-center gap-1 text-small font-medium text-accent underline underline-offset-2"
+                data-testid="empty-see-parent"
+              >
+                {t('feed.empty.seeParentTenders', { place: placeName(parent, lang, 'in') })}
+                <ChevronRight aria-hidden className="size-4" />
+              </Link>
+            ) : undefined
+          }
+        />
       ) : (
         <WorkList
           source={{ kind: 'place', placeId, section: section.key, filters }}

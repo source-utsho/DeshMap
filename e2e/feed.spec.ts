@@ -30,6 +30,28 @@ test.describe('place feed', () => {
     }
   });
 
+  // Review round 2 (9 Dec 2026): two repairs by one office had the same link name, the headline only.
+  test('each card’s link is named by its headline and official title, so no two stops sound alike', async ({ page }) => {
+    await page.goto('/?place=U-166');
+    const names = await page.locator('[data-testid=feed] [data-testid=work-card] h3 a').evaluateAll((els) => els.map((el) => (el.textContent ?? '').trim()));
+    expect(names.length).toBeGreaterThan(5);
+    const titled = await page.locator('[data-testid=feed] [data-testid=work-card-title]').count();
+    // Cards whose official title is shown carry it in the link's name: those names differ.
+    const withTitle = names.filter((n) => n.includes(': '));
+    expect(withTitle.length).toBe(titled);
+    expect(new Set(withTitle).size).toBe(withTitle.length);
+  });
+
+  // Review round 2: an empty "open tenders" said what is true but not what to do next.
+  test('an empty open-tenders section leads to the open tenders of the place above', async ({ page }) => {
+    await page.goto('/?place=UN-3483');
+    const link = page.locator('[data-section=tender_open]').getByTestId('empty-see-parent');
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', /[?&]place=U-166\b/);
+    await page.goto('/place/UN-3483');
+    await expect(page.locator('[data-section=tender_open]').getByTestId('empty-see-parent')).toHaveAttribute('href', /^\/place\/[^#]+#feed-tender_open$/);
+  });
+
   test('loads more cards as the list is scrolled, without repeats', async ({ page }) => {
     await page.goto(KAPASIA);
     const section = page.locator('[data-section=finished_recently]');

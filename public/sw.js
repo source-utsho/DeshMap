@@ -69,6 +69,25 @@ function route(request, origin) {
   return kindOfPath(url.pathname);
 }
 
+/**
+ * The pages a saved page needs beside it: a place or a work on the map ('/?place=…') closes to the
+ * bare map, and closing it offline must not end on "this page is not saved yet" (review round 2,
+ * 9 Dec 2026). Takes a URL, so the rule can be tested outside a browser.
+ */
+function companionPages(url) {
+  return url.pathname === '/' && url.search ? ['/'] : [];
+}
+
+/** Saves a page of this site once, if no copy is saved yet; never throws. */
+async function ensureSaved(path) {
+  try {
+    const request = new Request(new URL(path, self.location.origin).href, { credentials: 'same-origin' });
+    if (!(await saved('pages', request))) await fetchAndSave('pages', request);
+  } catch {
+    // offline or refused: the next page that is saved tries again
+  }
+}
+
 /** Only a complete, same-origin, successful answer is worth keeping (never a redirect or a 404). */
 function storable(response) {
   return !!response && response.ok && response.type === 'basic' && response.status !== 206;
@@ -216,7 +235,10 @@ async function offlinePage() {
 async function page(event) {
   try {
     const response = (await event.preloadResponse) || (await fetch(event.request));
-    if (storable(response)) event.waitUntil(save('pages', event.request, response.clone()));
+    if (storable(response)) {
+      event.waitUntil(save('pages', event.request, response.clone()));
+      for (const path of companionPages(new URL(event.request.url))) event.waitUntil(ensureSaved(path));
+    }
     return response;
   } catch (error) {
     const copy = (await saved('pages', event.request)) || (await offlinePage());
@@ -277,6 +299,7 @@ async function savePage(pageUrl) {
   const request = new Request(url.href, { credentials: 'same-origin' });
   const copy = await saved('pages', request);
   const at = copy ? Date.parse(copy.headers.get('x-dm-saved-at') || '') : NaN;
+  for (const path of companionPages(url)) await ensureSaved(path);
   if (Number.isFinite(at) && Date.now() - at < FRESH_MS) return;
   await fetchAndSave('pages', request);
 }

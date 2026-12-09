@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
-import { formatDate, formatDateTime, formatNumber, formatTaka, formatTakaExact, formatFiscalYear } from '@/lib/format';
+import { formatDate, formatDateTime, formatFiscalYear, formatNumber, formatTaka, formatTakaExact, toDigits } from '@/lib/format';
 import type { Lang, Translator } from '@/lib/i18n';
 import { groupSource, type Field, type FieldGroup, type FieldValue } from './fields';
 
@@ -88,7 +88,7 @@ function value(v: FieldValue, lang: Lang, t: Translator): ReactNode {
       return (
         <>
           {v.name && <AsPublished text={v.name} />}
-          {v.code && <span className={cn('text-muted', v.name && 'block text-caption')}>{t('work.project.code', { code: v.code })}</span>}
+          {v.code && <span className={cn('text-muted', v.name && 'block text-caption')}>{t('work.project.code', { code: toDigits(v.code, lang) })}</span>}
         </>
       );
     case 'lots':
@@ -96,7 +96,7 @@ function value(v: FieldValue, lang: Lang, t: Translator): ReactNode {
         <ol className="flex flex-col gap-2">
           {v.lots.map((lot, i) => (
             <li key={`${lot.no}-${i}`} className="rounded-lg bg-surface-2 px-3 py-2">
-              <span className="font-medium">{t('work.lot.title', { no: lot.no ?? String(i + 1) })}</span>
+              <span className="font-medium">{t('work.lot.title', { no: toDigits(lot.no ?? String(i + 1), lang) })}</span>
               {lot.description && (
                 <>
                   {': '}

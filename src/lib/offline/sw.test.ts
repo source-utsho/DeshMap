@@ -128,3 +128,15 @@ describe('pages with the viewer’s own items (public/sw.js)', () => {
     expect(isPrivatePage('<main><h1>রাস্তার কাজ</h1></main>')).toBe(false);
   });
 });
+
+// Review round 2 (9 Dec 2026): closing a place offline went to '/', never saved, and the map on
+// screen gave way to "this page is not saved yet".
+describe('pages saved together (public/sw.js)', () => {
+  const companionPages = scope.companionPages as (url: URL) => string[];
+  it('a place or a work on the map saves the bare map too', () => {
+    expect(companionPages(new URL(`${ORIGIN}/?place=D-20`))).toEqual(['/']);
+    expect(companionPages(new URL(`${ORIGIN}/?place=U-166&work=C-1`))).toEqual(['/']);
+    expect(companionPages(new URL(`${ORIGIN}/`))).toEqual([]);
+    expect(companionPages(new URL(`${ORIGIN}/w/C-1`))).toEqual([]);
+  });
+});

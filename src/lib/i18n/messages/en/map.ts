@@ -8,7 +8,7 @@ export const map: Translation<typeof source> = {
   'action.skipToMap': 'Skip the list, go to the map',
 
   'home.peek.title': 'See the work in your area',
-  'home.peek.summary': 'Tap the round button at the top right, or search',
+  'home.peek.summary': 'Tap the round button above, or search',
   'home.cta.nearMe': 'Works around me',
   'home.cta.pick': 'Choose a place',
   'home.country.heading': 'Across the country now',
@@ -50,7 +50,7 @@ export const map: Translation<typeof source> = {
   'nearMe.outside': 'You seem to be outside Bangladesh. Choose a place from the list, or search for it by name.',
   'nearMe.unsupported': 'This device cannot share its location. Choose your place from the list, or search for it by name.',
   'nearMe.failed': 'The list of places could not be loaded. Check the connection and try again.',
-  'nearMe.private': 'Your location stays on this device and is sent nowhere.',
+  'nearMe.private': 'Your location stays on this device.',
   'nearMe.approximate': 'Your location did not fall inside any place’s boundary, so the nearest place is shown.',
   'nearMe.union': 'You seem to be in {place}.',
   'nearMe.unionShow': 'Only its works',
@@ -69,7 +69,7 @@ export const map: Translation<typeof source> = {
   'picker.retry': 'Try again',
 
   'filters.title': 'What the map shows',
-  'filters.note': 'Your choices apply to the map and the list alike.',
+  'filters.note': 'Your choices apply to the map and the list alike. The numbers on the map count the same works as the list.',
   'filters.metric': 'The colour of a place shows',
   'metric.works': 'Number of works',
   'metric.taka': 'Amount of taka',

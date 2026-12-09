@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
 import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeader, type NowNumbers, type SheetPlace } from '@/components/shell/HomeSheet';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
-import { placeCrumbName, placeName } from '@/lib/i18n';
+import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
 import { basemapTileUrl } from '@/lib/map/config';
 import { geometryBBox, unionBBox } from '@/lib/map/geometry';
@@ -92,13 +92,9 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   } else if (place) {
     const parent = ancestors[ancestors.length - 1] ?? null;
     const sheetPlace: SheetPlace = { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, slug: place.slug, parent };
-    const trail = [
-      { name: t('map.place.country'), href: countryHref },
-      ...ancestors.map((a) => ({ name: placeCrumbName(a, lang), href: homeHref({ ...keep, place: a.placeId }) })),
-      { name: placeCrumbName(place, lang) },
-    ];
-    header = <PlaceHeader lang={lang} t={t} place={sheetPlace} now={numbers} chosen={chosen} closeHref={countryHref} />;
-    body = <PlaceBody lang={lang} t={t} place={sheetPlace} trail={trail} feed={withMapTotals(feed ?? emptyFeed(placeId, filters), numbers.byStage)} now={numbers} chosen={chosen} />;
+    const parentHref = parent ? homeHref({ ...keep, place: parent.placeId }) : undefined;
+    header = <PlaceHeader lang={lang} t={t} place={sheetPlace} now={numbers} chosen={chosen} closeHref={countryHref} parentHref={parentHref} />;
+    body = <PlaceBody lang={lang} t={t} place={sheetPlace} feed={withMapTotals(feed ?? emptyFeed(placeId, filters), numbers.byStage)} now={numbers} chosen={chosen} />;
   } else {
     const notice = state.place ? t('map.place.notFound') : state.work ? t('map.work.notFound') : null;
     header = <CountryHeader lang={lang} t={t} />;

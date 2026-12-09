@@ -9,7 +9,6 @@ import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { Mark } from '@/components/ui/Mark';
-import { PlaceBreadcrumb } from '@/components/ui/PlaceBreadcrumb';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
@@ -63,7 +62,8 @@ export function NowSummary({ lang, t, now, chosen, headingId, compact = false }:
   return (
     // A place's sheet has the count in its header already ("এখন ৭৩টি কাজ"): there the summary is two
     // quiet lines, so the works themselves start higher (review round 1, 9 Dec 2026).
-    <div className={compact ? '' : 'rounded-card border border-line bg-surface px-4 py-3'} data-testid="now-summary" data-n={now.n}>
+    // (compact with no money line: nothing to see, so no empty row in the sheet's spacing either)
+    <div className={compact ? (money.length ? '' : 'sr-only') : 'rounded-card border border-line bg-surface px-4 py-3'} data-testid="now-summary" data-n={now.n}>
       <p id={headingId} className={compact ? 'sr-only' : 'num text-title font-semibold text-fg'}>
         {nowLine({ lang, t }, now, chosen)}
       </p>
@@ -82,7 +82,9 @@ export function NowSummary({ lang, t, now, chosen, headingId, compact = false }:
         </ul>
       )}
       {money.length > 0 && <p className={cn('num text-small text-muted', !compact && 'mt-1')}>{money.join(' · ')}</p>}
-      <p className={cn('text-caption text-muted', compact ? 'mt-0.5' : 'mt-1.5')}>{t('map.now.explain')}</p>
+      {/* A place's sheet leaves this out (it said the same on every place and pushed the works down;
+          the layers panel says it): review round 2. */}
+      {!compact && <p className="mt-1.5 text-caption text-muted">{t('map.now.explain')}</p>}
     </div>
   );
 }
@@ -100,7 +102,8 @@ export function CountryHeader({ t }: Words) {
       {/* The round near-me button's own icon, so the line points at what is on the screen. */}
       <p className="flex items-center gap-1.5 text-small text-muted" data-testid="peek-summary">
         <LocateFixed aria-hidden className="size-4 flex-none text-accent" />
-        <span className="truncate">{t('map.home.peek.summary')}</span>
+        {/* Wraps rather than cut: the line is the first screen's one instruction (review round 2). */}
+        <span className="min-w-0">{t('map.home.peek.summary')}</span>
       </p>
     </div>
   );
@@ -186,7 +189,15 @@ export interface SheetPlace extends PlaceRef {
   parent: PlaceRef | null;
 }
 
-export function PlaceHeader({ lang, t, place, now, chosen, closeHref }: Words & { place: SheetPlace; now: NowNumbers; chosen: boolean; closeHref: string }) {
+export function PlaceHeader({
+  lang,
+  t,
+  place,
+  now,
+  chosen,
+  closeHref,
+  parentHref,
+}: Words & { place: SheetPlace; now: NowNumbers; chosen: boolean; closeHref: string; parentHref?: string }) {
   return (
     <div className="px-4 pb-3">
       <Brand t={t} />
@@ -195,10 +206,23 @@ export function PlaceHeader({ lang, t, place, now, chosen, closeHref }: Words & 
           <h1 className="text-card font-semibold text-fg" data-testid="place-title">
             {placeName(place, lang)}
           </h1>
-          <p className="num truncate text-small text-muted" data-testid="place-now">
-            {place.parent && `${placeCrumbName(place.parent, lang)} · `}
-            {nowLine({ lang, t }, now, chosen)}
-          </p>
+          {/* The place above (one tap up; the sheet had a trail of its own that said the same and
+              pushed the works down: review round 2), then what is true now. Wraps, never cut:
+              "এখন কোনো কাজ চলছে না, টেন্ডার…" lost its point at the ellipsis. */}
+          <div className="num text-small text-muted" data-testid="place-now">
+            {place.parent &&
+              (parentHref ? (
+                <nav aria-label={t('map.place.trail')} className="inline">
+                  <Link href={parentHref} scroll={false} className="relative text-muted no-underline after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:text-accent hover:underline" data-testid="place-up">
+                    {placeCrumbName(place.parent, lang)}
+                  </Link>
+                </nav>
+              ) : (
+                placeCrumbName(place.parent, lang)
+              ))}
+            {place.parent && ' · '}
+            <span>{nowLine({ lang, t }, now, chosen)}</span>
+          </div>
         </div>
         <FollowingLink />
         <Link href={closeHref} aria-label={t('map.place.close')} title={t('map.place.close')} className={closeClass} data-testid="place-close" scroll={false}>
@@ -213,15 +237,13 @@ export function PlaceBody({
   lang,
   t,
   place,
-  trail,
   feed,
   now,
   chosen,
-}: Words & { place: SheetPlace; trail: { name: string; href?: string }[]; feed: PlaceFeed; now: NowNumbers; chosen: boolean }) {
+}: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean }) {
   const name = placeName(place, lang);
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8">
-      <PlaceBreadcrumb places={trail} label={t('map.place.trail')} />
       <NearMeCard placeId={place.placeId} />
       <NowSummary lang={lang} t={t} now={now} chosen={chosen} compact />
       {/* One row of fixed height: the follow and share buttons arrive after the page (HomeSheetLazy)

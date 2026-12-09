@@ -40,6 +40,22 @@ test.describe('sheet on a phone', () => {
     await expect(page.getByRole('heading', { name: 'মানচিত্রে যা দেখবেন' })).toBeHidden();
   });
 
+  // Review round 2 (9 Dec 2026): the English line was cut with an ellipsis, and a place's status line too.
+  test('never cuts the first line or a place’s status line short', async ({ page }) => {
+    for (const path of ['/?lang=en', '/']) {
+      await page.goto(path);
+      const line = page.getByTestId('peek-summary');
+      await expect(line).toBeInViewport();
+      expect(await line.evaluate((el) => [...el.querySelectorAll('span')].every((s) => s.scrollWidth <= s.clientWidth + 1))).toBe(true);
+    }
+    await page.goto('/?place=UN-3483');
+    const now = page.getByTestId('place-now');
+    await expect(now).toBeVisible();
+    expect(await now.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis')).toBe(true);
+    // The place above is one tap up from the header (the sheet's own trail is gone).
+    await expect(page.getByRole('navigation', { name: 'এলাকার ওপরের ধাপগুলো' }).getByRole('link')).toHaveAttribute('href', /[?&]place=U-166\b/);
+  });
+
   test('reaches its three stops with the keyboard', async ({ page }) => {
     await page.goto('/');
     await toPeek(page);

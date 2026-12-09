@@ -30,7 +30,7 @@ export function PlaceBreadcrumb({ places, label, className }: PlaceBreadcrumbPro
                   // 22px of text, 44px to the finger: the pseudo-element extends the target without moving the line.
                   <Link
                     href={place.href}
-                    className="relative rounded px-0.5 text-muted no-underline after:absolute after:-inset-x-1 after:-inset-y-[11px] after:content-[''] hover:text-accent hover:underline"
+                    className="relative rounded px-0.5 text-muted no-underline after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:text-accent hover:underline"
                   >
                     {place.name}
                   </Link>

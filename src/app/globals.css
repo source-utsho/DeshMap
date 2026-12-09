@@ -410,6 +410,11 @@
   border-radius: 999px;
 }
 
+/* Bangla is never set below 13px (docs/DESIGN.md "Type"; review round 2: "সীমানার উৎস" was 11px). */
+.dm-attribution a:lang(bn) {
+  font-size: 0.8125rem;
+}
+
 .dm-attribution a {
   color: inherit;
   text-decoration: none;

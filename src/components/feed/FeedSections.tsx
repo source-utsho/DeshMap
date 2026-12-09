@@ -14,10 +14,11 @@ import { FeedSection } from './FeedSection';
 export function FeedSections({ feed, className }: { feed: PlaceFeed; className?: string }) {
   const { t } = useI18n();
   const hasWorks = feed.sections.some((s) => s.items.length > 0);
+  const parent = feed.sections.find((s) => s.key === 'also_parent')?.place ?? null;
   return (
     <div className={cn('flex flex-col gap-8', className)} data-testid="feed" data-place={feed.place.placeId}>
       {feed.sections.map((section) => (
-        <FeedSection key={section.key} placeId={feed.place.placeId} section={section} filters={feed.filters} fiscalYear={feed.fiscalYear} />
+        <FeedSection key={section.key} placeId={feed.place.placeId} section={section} filters={feed.filters} fiscalYear={feed.fiscalYear} parent={parent} />
       ))}
       {!hasWorks && <EmptyState title={hasFilters(feed.filters) ? t('feed.empty.filtered') : t('feed.empty.nothing')} />}
     </div>

@@ -16,7 +16,8 @@ export function StatBlock({ label, value, note, className }: StatBlockProps) {
     <div className={cn('flex min-w-0 flex-col gap-0.5', className)}>
       <span className="text-caption text-muted">{label}</span>
       <span className="num text-title font-bold text-fg">{value}</span>
-      {note && <span className="text-caption text-muted">{note}</span>}
+      {/* A note may break where its words say (a "\n"), so it takes the same lines in every font. */}
+      {note && <span className="text-caption whitespace-pre-line text-muted">{note}</span>}
     </div>
   );
 }

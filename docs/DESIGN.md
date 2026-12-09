@@ -84,8 +84,15 @@ where pins, roads and the basemap's names are what a person reads.
 - Basemap restyled to recede: paper-coloured land, soft river blue, roads as thin warm greys, labels in
   Bangla (`name:bn`, then `name` when it is in Bengali script, then `name:en` — never a third script
   such as Hindi or Burmese). In English: `name:en`, falling back to `name`. No POI clutter below zoom 14.
-- Our data is the only strong ink. Selected place: 2 px accent outline + soft accent fill; unselected
-  places: hairline boundaries.
+- Our data is the only strong ink. Selected place: 3 px accent outline on a 6 px casing + soft accent
+  fill (2 px was hard to find among dark upazilas on a desktop; review round 2); unselected places:
+  hairline boundaries.
+- A tap chooses (review round 2, `src/lib/map/tap.ts`): a pin or road within 10 px, the nearest;
+  else a chip exactly under the finger; else the place under the finger; only over the sea or the
+  border the nearest chip. The selected place's own chip never takes a tap (it hid the place
+  beneath it). A chosen upazila is framed inside the upazila zoom tier (below 10) on every
+  screen, so it is shaded by its own count: most of its works are known only as "somewhere in
+  this upazila" and count in none of its unions.
 - P1 pins: 28 px circle in the stage colour with the work-type glyph, white ring, small shadow. P2 road
   lines: 4 px stage colour with a white casing. P3–P5: **no marker** — a count chip sits at the place's
   label point ("৪২টি কাজ") and the place is shaded.
@@ -122,6 +129,11 @@ As built (map session):
   (value, per person; the counts are the feed's section headings right below) and one row of fixed
   height: "place page", follow, share (an icon). Measured at 360×740 after near me: the first card's
   top at 483 px at the full stop (was ~728), its value in sight.
+  Review round 2: the sheet no longer repeats the header's parent in a trail of its own: the
+  header's second line is the place above as a link (one tap up), then what is true now, and it
+  wraps rather than being cut; the "map and list count the same works" line moved to the layers
+  panel; the privacy caption is one short line. The legend writes "2.5k" in English, as the chips;
+  the attribution's Bangla is 13 px.
 - A tapped place's name is in the sheet's header at once (from the tile) while its feed loads.
 - Keyboard: a "skip the list, go to the map" link follows the layers button (the feed never ends).
 - Ways off the map (integration): the country sheet has a quiet row under its two big buttons — the
