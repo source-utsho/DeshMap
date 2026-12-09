@@ -332,3 +332,14 @@ you work: a "relation does not exist" error goes away after a minute.
 JS on `/`: 154.8 KB gzip in 9 files without the `noModule` polyfill (budget 170 KB; 153.3 KB
 before this foundation). HTML of `/`: 58 KB, 11.2 KB gzip (the client messages are in it). A place
 page loads 189 KB gzip of JS (the feed's client components), HTML 21.8 KB gzip.
+
+After the map session (the feed now renders on `/`): **JS on `/` 167.9 KB gzip in 9 files** —
+200.6 KB before zod was kept out of the browser (`filter-params.ts`, `feed-url.ts`) and the layers
+panel and place picker were loaded on demand; `e2e/map-budget.spec.ts` fails above 170 KB (production
+runs only). HTML of `/` (the country's feed): 187 KB, 26 KB gzip. Warm pages under `next start`: `/`
+33 ms, a place 20–25 ms, a work preview 13 ms. Tiles: a cut 2–35 ms (busiest: zoom-7 and zoom-8
+upazila tiles, 25–34 ms on a machine at load 30–50), then about 0 ms from memory; the very first
+tile after a start or a data change waits about 0.7–0.9 s for the counts to load. Tiles are sent
+uncompressed (Next strips a route's `content-encoding`; the front proxy should gzip
+`application/vnd.mapbox-vector-tile`): the busiest place tiles are 50–67 KB raw, 32–35 KB gzipped.
+"Near me" downloads 18 KB + about 17 KB (gzip) for a typical district, after the button is pressed.
