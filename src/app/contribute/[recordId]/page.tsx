@@ -1,36 +1,103 @@
-// ROUTE STUB — owner: the contributions session (dev port 3246). Keep the data call.
-// TODO(contrib): pin the site, up to 4 photos (before / during / after), a report (category + 500
-// characters); pending until a moderator approves (docs/SPEC.md §8). State-changing requests go
-// through src/lib/http (same origin, rate limits) and src/lib/identity (ensureIdentity).
+// /contribute/[recordId] — add a photo set, the site's pin or a report to a work (docs/SPEC.md §8).
+// Everything sent is pending until a moderator approves it. Owner: the contributions session.
 
+import { ArrowLeft, Ban, KeyRound, UserRound } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ContributeForms, type ContributeKind } from '@/components/contrib/ContributeForms';
+import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
+import { StageChip } from '@/components/ui/StageChip';
 import { workHeadline } from '@/components/work/WorkCard';
-import { getWork } from '@/lib/data';
+import { currentViewer } from '@/lib/auth/viewer';
+import { defaultPhotoTag } from '@/lib/contrib/rules';
+import { getPlace, getPlaceOutline, getWork, type GeoJsonGeometry } from '@/lib/data';
+import { placeName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { workPath } from '@/lib/ids';
+import type { BBox } from '@/lib/map/config';
+import { basemapTileUrl } from '@/lib/map/config';
+import { mapFontFamilies } from '../../fonts';
 
-type Props = { params: Promise<{ recordId: string }> };
+type Props = { params: Promise<{ recordId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return { title: t('contrib.page.title'), robots: { index: false } };
 }
 
-export default async function ContributePage({ params }: Props) {
-  const { recordId } = await params;
+const KINDS: readonly ContributeKind[] = ['photos', 'pin', 'report'];
+
+/** A small box round a known point, so the map opens on it rather than on a whole district. */
+function boxAround([lng, lat]: [number, number], d = 0.004): BBox {
+  return [lng - d, lat - d, lng + d, lat + d];
+}
+
+export default async function ContributePage({ params, searchParams }: Props) {
+  const [{ recordId }, query] = await Promise.all([params, searchParams]);
   const { lang, t } = await getT();
   const work = await getWork(recordId);
   if (!work) notFound();
+  const add = typeof query.add === 'string' && (KINDS as readonly string[]).includes(query.add) ? (query.add as ContributeKind) : null;
+
+  const viewer = await currentViewer();
+  const blocked = viewer.identityBlocked || Boolean(viewer.account?.blocked);
+
+  // The map opens on the most precise place the records give, with its outline: never a pin on its centre.
+  const best = work.trail.at(-1) ?? null;
+  const [detail, outline] = best
+    ? await Promise.all([getPlace(best.placeId), getPlaceOutline(best.placeId, best.tier === 'union' || best.tier === 'pourashava' ? 'full' : 'z9')])
+    : [null, null];
+  const known = work.places.map((p) => p.geometry).filter((g): g is GeoJsonGeometry => g !== null);
+  const point = known.find((g) => g.type === 'Point')?.coordinates as [number, number] | undefined;
+  const bbox = point ? boxAround(point) : (detail?.bbox ?? null);
+
   return (
-    <PageFrame stub>
-      <h1 className="text-page font-bold text-fg">{t('contrib.page.title')}</h1>
-      <p className="mt-2 text-body">
-        <Link href={workPath(work.recordId)}>{workHeadline(work.card, lang)}</Link>
+    <PageFrame>
+      <Link href={workPath(work.recordId)} className="tap -ml-1 inline-flex items-center gap-1.5 text-small font-medium no-underline">
+        <ArrowLeft aria-hidden className="size-4" />
+        {t('contrib.page.back')}
+      </Link>
+      <h1 className="mt-2 text-page font-bold text-fg">{t('contrib.page.title')}</h1>
+
+      <section className="mt-4 rounded-card border border-line bg-surface p-4" aria-label={t('contrib.pin.recordsSay')} data-testid="contribute-work">
+        <p className="clamp-2 text-card font-semibold text-fg">
+          <Link href={workPath(work.recordId)} className="text-fg no-underline hover:underline">
+            {workHeadline(work.card, lang)}
+          </Link>
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-small text-muted">
+          {work.card.place && <span>{placeName(work.card.place, lang)}</span>}
+          <PrecisionBadge precision={work.bestPrecision} lang={lang} />
+          <StageChip stage={work.card.stage} lang={lang} />
+        </div>
+      </section>
+
+      <div className="mt-6">
+        {blocked ? (
+          <EmptyState icon={Ban} title={t('contrib.page.blocked')} />
+        ) : (
+          <ClientMessages namespaces={['contrib']}>
+            <ContributeForms
+              recordId={work.recordId}
+              initial={add}
+              defaultTag={defaultPhotoTag(work.card.stage)}
+              map={{ tiles: basemapTileUrl(), fonts: mapFontFamilies, bbox, outline, known }}
+            />
+          </ClientMessages>
+        )}
+      </div>
+
+      <p className="mt-6 flex items-center gap-2 text-small text-muted" data-testid="sender">
+        {viewer.account ? <UserRound aria-hidden className="size-4 flex-none" /> : <KeyRound aria-hidden className="size-4 flex-none" />}
+        <span>
+          {viewer.account ? t('contrib.page.signedInAs', { name: viewer.account.displayName }) : t('contrib.page.anonymous')}{' '}
+          {!viewer.account && <Link href="/me">{t('contrib.page.signIn')}</Link>}
+        </span>
       </p>
-      <p className="mt-3 text-small text-muted">{t('contrib.entry.note')}</p>
     </PageFrame>
   );
 }

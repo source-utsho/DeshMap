@@ -1,0 +1,158 @@
+import { CircleCheck, ExternalLink, MapPin, MapPinOff, ShieldAlert, UserRound } from 'lucide-react';
+import Link from 'next/link';
+import { KIND_ICONS } from '@/components/contrib/ContributionCard';
+import { StatusChip } from '@/components/contrib/StatusChip';
+import { reasonText } from '@/components/contrib/words';
+import { ClientMessages } from '@/components/providers/ClientMessages';
+import { cn } from '@/components/ui/cn';
+import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
+import { workHeadline } from '@/components/work/WorkCard';
+import { mediaPath } from '@/lib/contrib/paths';
+import type { WorkSummary } from '@/lib/contrib/places';
+import type { ReviewFacts } from '@/lib/contrib/review';
+import type { QueueItem } from '@/lib/contrib/store';
+import { formatAgo, formatDate, formatDateTime, formatNumber } from '@/lib/format';
+import { placeName, type Precision } from '@/lib/i18n';
+import { getT } from '@/lib/i18n/server';
+import { workPath } from '@/lib/ids';
+import { ModerationActions, PhotoRemove } from './ModerationActions';
+
+function km(metres: number): number {
+  return Math.round(metres / 100) / 10;
+}
+
+/**
+ * One item as a moderator sees it: what was sent, about which work, what the place checks say,
+ * who sent it and what they sent before; then the decision. Text is shown as text, never as HTML.
+ */
+export async function QueueItemCard({ item, work, facts, mode }: { item: QueueItem; work: WorkSummary | null; facts: ReviewFacts | undefined; mode: 'queue' | 'published' }) {
+  const { lang, t } = await getT();
+  const Icon = KIND_ICONS[item.kind];
+  const place = work?.place ? placeName(work.place, lang) : null;
+  const reason = reasonText(item.reason, t);
+
+  return (
+    <article className="rounded-card border border-line bg-surface" data-testid="queue-item" data-id={item.id} data-kind={item.kind}>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <span className="inline-flex items-center gap-2 text-small font-semibold text-fg">
+          <span className="flex size-8 items-center justify-center rounded-full bg-surface-2 text-muted">
+            <Icon aria-hidden className="size-4" />
+          </span>
+          {t(`admin.item.kind.${item.kind}`)}
+          <span className="font-normal text-muted">
+            {t('admin.item.number', { id: item.id })} · <time dateTime={item.createdAt} title={formatDateTime(item.createdAt, lang)}>{t('admin.item.sent', { when: formatAgo(item.createdAt, lang) })}</time>
+          </span>
+        </span>
+        {mode === 'published' && <StatusChip status={item.status} label={t(`contrib.status.${item.status}`)} />}
+      </header>
+
+      <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0">
+          <p className="text-caption font-medium text-muted">{t('admin.item.work')}</p>
+          {work ? (
+            <div className="mt-0.5">
+              <Link href={workPath(work.anchorRecordId)} className="text-body font-semibold">
+                {workHeadline(work, lang)}
+              </Link>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-small text-muted">
+                {place}
+                <PrecisionBadge precision={work.precision as Precision} lang={lang} />
+                <span className="font-mono text-caption">{item.recordId}</span>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-0.5 text-small text-muted">{t('admin.item.workMissing', { id: item.recordId })}</p>
+          )}
+
+          {item.pin && (
+            <div className="mt-4 rounded-2xl border border-line p-3" data-testid="review-pin">
+              <p className="flex items-center gap-2 text-small font-medium text-fg num">
+                <MapPin aria-hidden className="size-4 text-accent" />
+                {t('admin.item.pinAt', { lat: formatNumber(item.pin.lat, lang, { maxDecimals: 5 }), lng: formatNumber(item.pin.lng, lang, { maxDecimals: 5 }), zoom: formatNumber(item.pin.zoom, lang, { maxDecimals: 1 }) })}
+              </p>
+              {facts?.pin?.check && place && (
+                <p className={cn('mt-1.5 flex items-start gap-2 text-small', facts.pin.check.inside ? 'text-fg' : 'font-medium text-st-overdue')} data-testid="pin-check" data-inside={facts.pin.check.inside}>
+                  {facts.pin.check.inside ? <CircleCheck aria-hidden className="mt-0.5 size-4 flex-none text-accent" /> : <MapPinOff aria-hidden className="mt-0.5 size-4 flex-none" />}
+                  {facts.pin.check.inside ? t('admin.item.inside', { place }) : t('admin.item.outside', { place, km: km(facts.pin.check.metres) })}
+                </p>
+              )}
+              {facts?.pin && facts.pin.fallsIn.length > 0 && (
+                <p className="mt-1 text-small text-muted">{t('admin.item.fallsIn', { place: facts.pin.fallsIn.map((p) => placeName(p, lang)).join(', ') })}</p>
+              )}
+              <a
+                href={`https://www.openstreetmap.org/?mlat=${item.pin.lat}&mlon=${item.pin.lng}#map=17/${item.pin.lat}/${item.pin.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex min-h-10 items-center gap-1 text-small"
+              >
+                {t('admin.item.bigMap')}
+                <ExternalLink aria-hidden className="size-3.5" />
+              </a>
+            </div>
+          )}
+
+          {item.photos.length > 0 && (
+            <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="review-photos">
+              {item.photos.map((p) => {
+                const check = facts?.photos[p.mediaId] ?? null;
+                return (
+                  <li key={p.mediaId} className="flex flex-col gap-1" data-testid="review-photo" data-removed={p.removed}>
+                    <a href={mediaPath(p.mediaId)} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl bg-surface-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- the stored WebP, served to moderators only */}
+                      <img src={mediaPath(p.mediaId, 'thumb')} alt={t(`contrib.tag.${p.tag}`)} width={p.thumbWidth} height={p.thumbHeight} loading="lazy" className={cn('aspect-square w-full object-cover', p.removed && 'opacity-40 grayscale')} />
+                    </a>
+                    <span className="text-caption font-medium text-fg">{t(`contrib.tag.${p.tag}`)}</span>
+                    <span className="text-caption text-muted">{p.capturedAt ? t('admin.item.photoTaken', { date: formatDate(p.capturedAt, lang) }) : t('admin.item.photoNoDate')}</span>
+                    <span className={cn('text-caption', check && !check.inside ? 'font-medium text-st-overdue' : 'text-muted')}>
+                      {!item.photoGps[p.mediaId] ? t('admin.item.photoNoGps') : check?.inside ? t('admin.item.photoGpsInside') : check ? t('admin.item.photoGps', { km: km(check.metres) }) : t('admin.item.photoNoGps')}
+                    </span>
+                    {p.removed ? (
+                      <span className="text-caption font-medium text-muted">{t('admin.item.photoRemoved')}</span>
+                    ) : (
+                      <ClientMessages namespaces={['admin', 'contrib']}>
+                        <PhotoRemove mediaId={p.mediaId} />
+                      </ClientMessages>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {item.report && (
+            <div className="mt-4 rounded-2xl border border-line p-3" data-testid="review-report">
+              <p className="text-small font-semibold text-fg">{t(`contrib.cat.${item.report.category}`)}</p>
+              <p className="mt-1 text-body break-words whitespace-pre-line text-fg">{item.report.text}</p>
+            </div>
+          )}
+
+          {reason && <p className="mt-3 text-small text-muted">{t('admin.item.reason', { reason })}</p>}
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:border-l lg:border-line lg:pl-5">
+          <div>
+            <p className="text-caption font-medium text-muted">{t('admin.item.from')}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg">
+              <UserRound aria-hidden className="size-4 text-muted" />
+              <span className="font-medium">{item.displayName ?? t('admin.item.anonymous')}</span>
+              <span className="font-mono text-caption text-muted">{t('admin.item.device', { id: item.identityId.slice(0, 6) })}</span>
+              {item.authorBlocked && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 text-caption font-medium text-fg" data-testid="author-blocked">
+                  <ShieldAlert aria-hidden className="size-3.5" />
+                  {t('admin.item.blocked')}
+                </span>
+              )}
+            </p>
+            <p className="mt-1 text-caption text-muted">{t('admin.item.history', item.authorCounts)}</p>
+            {mode === 'published' && item.moderatedAt && (
+              <p className="mt-1 text-caption text-muted">{t('admin.item.decided', { who: item.moderatedBy ?? '—', when: formatAgo(item.moderatedAt, lang) })}</p>
+            )}
+          </div>
+          <ClientMessages namespaces={['admin', 'contrib']}>
+            <ModerationActions contributionId={item.id} identityId={item.identityId} mode={mode} authorBlocked={item.authorBlocked} />
+          </ClientMessages>
+        </aside>
+      </div>
+    </article>
+  );
+}
