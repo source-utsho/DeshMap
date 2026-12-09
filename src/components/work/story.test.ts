@@ -1,0 +1,312 @@
+import { describe, expect, it } from 'vitest';
+import type { WorkRecord } from '@/lib/data/works';
+import { buildStory, dhakaToday, type AwardStep, type ContractStep, type PlanStep, type StatusStep, type StoryInput, type TenderStep } from './story';
+
+const NOW = new Date('2026-12-09T06:00:00Z');
+
+function record(kind: WorkRecord['kind'], over: Partial<WorkRecord> = {}): WorkRecord {
+  return {
+    recordId: `${kind[0].toUpperCase()}-1`,
+    kind,
+    sourceUrl: null,
+    titleEn: null,
+    titleBn: null,
+    description: null,
+    ministry: null,
+    organization: null,
+    officeName: null,
+    officeId: null,
+    procurementNature: null,
+    procurementMethod: null,
+    fundingSource: null,
+    developmentPartner: null,
+    projectCode: null,
+    projectName: null,
+    packageNo: null,
+    tenderId: null,
+    valueTaka: null,
+    valueKind: null,
+    fiscalYear: null,
+    publishedAt: null,
+    closesAt: null,
+    opensAt: null,
+    signedAt: null,
+    plannedStart: null,
+    plannedCompletion: null,
+    actualEnd: null,
+    status: null,
+    firmId: null,
+    nBids: null,
+    officialName: null,
+    officialDesignation: null,
+    officialPhone: null,
+    officialEmail: null,
+    officeAddress: null,
+    detail: {},
+    syncedAt: null,
+    ...over,
+  };
+}
+
+function work(over: Partial<StoryInput>): StoryInput {
+  return {
+    stage: 'planned',
+    baseStage: 'planned',
+    stageAt: null,
+    overdue: false,
+    statusPublished: false,
+    estimateTaka: null,
+    contractTaka: null,
+    plannedCompletion: null,
+    records: [],
+    firm: null,
+    indicators: [],
+    ...over,
+  };
+}
+
+const steps = (input: StoryInput) => {
+  const [plan, tender, award, contract, status] = buildStory(input, NOW) as [PlanStep, TenderStep, AwardStep, ContractStep, StatusStep];
+  return { plan, tender, award, contract, status };
+};
+
+// The real work of C-520801 (Kapasia): plan → cancelled tender → contract from a re-tender whose
+// notice was never collected → completed, late.
+const PLAN = record('plan', {
+  recordId: 'P-164451',
+  valueTaka: '7348446.0',
+  valueKind: 'estimate',
+  fiscalYear: '2019-20',
+  plannedCompletion: '2021-03-14',
+  detail: { planned_advertisement: '2020-04-05', planned_signing: '2020-06-17', planned_completion: '2021-03-14' },
+});
+const TENDER = record('tender', {
+  recordId: 'T-449328',
+  tenderId: '449328',
+  publishedAt: '2020-06-02T11:00:00.000Z',
+  closesAt: '2020-06-22T08:00:00.000Z',
+  procurementMethod: 'Open Tendering Method (OTM)',
+  status: 'Cancelled',
+});
+const CONTRACT = record('contract', {
+  recordId: 'C-520801',
+  tenderId: '504641',
+  valueTaka: '6279295.770',
+  valueKind: 'contract',
+  procurementMethod: 'OTM',
+  signedAt: '2021-06-17',
+  plannedStart: '2021-06-20',
+  plannedCompletion: '2022-02-15',
+  actualEnd: '2022-06-20',
+  status: 'Completed',
+  nBids: 5,
+  publishedAt: '2021-03-21T04:00:00.000Z',
+  detail: {
+    advertised_at: '2021-03-21T04:00:00+00:00',
+    tenders_sold: 5,
+    tenders_responsive: 5,
+    contractor: 'progotijvmst',
+    notification_of_award_on: '2021-05-23',
+    contract_no: 'e-Tender/PEDP4/GZP/KAP/2019-20/W2.00996',
+    ecms: { end: '2022-06-20', status: 'Completed' },
+  },
+});
+
+describe('buildStory', () => {
+  it('tells a finished work from plan to completion, with every difference', () => {
+    const s = steps(
+      work({
+        stage: 'completed',
+        baseStage: 'completed',
+        statusPublished: true,
+        estimateTaka: '7348446.0',
+        contractTaka: '6279295.770',
+        plannedCompletion: '2022-02-15',
+        stageAt: '2022-06-20',
+        records: [PLAN, TENDER, CONTRACT],
+        firm: { firmId: '1100295', name: 'progotijvmst', address: null, nContracts: 1, totalTaka: null, debarred: false },
+      }),
+    );
+    expect(s.plan).toMatchObject({ state: 'done', source: 'egp', amountTaka: 7348446, plannedTender: '2020-04-05', plannedSigning: '2020-06-17' });
+    // The contract came from a re-tender whose notice was not collected: the tender step is told
+    // from the award page, and the cancelled notice is counted as history, not mixed in.
+    expect(s.tender).toMatchObject({
+      state: 'done',
+      recordId: 'C-520801',
+      noticeCaptured: false,
+      publishedAt: '2021-03-21T04:00:00+00:00',
+      cancelled: false,
+      notices: 1,
+      cancelledBefore: 1,
+      bidsReceived: 5,
+      bidsResponsive: 5,
+      documentsSold: 5,
+    });
+    expect(s.award).toMatchObject({ state: 'done', firm: { firmId: '1100295' }, contractTaka: 6279295.77, notifiedAt: '2021-05-23', contracts: 1 });
+    expect(s.award.difference).toBeCloseTo(-0.1455, 3);
+    expect(s.contract).toMatchObject({ state: 'done', signedAt: '2021-06-17', plannedSigning: '2020-06-17', plannedCompletion: '2022-02-15', contractNo: 'e-Tender/PEDP4/GZP/KAP/2019-20/W2.00996' });
+    expect(s.status).toMatchObject({ state: 'done', outcome: 'completed', date: '2022-06-20', plannedCompletion: '2022-02-15', lateDays: 125, source: 'ecms' });
+  });
+
+  it('uses the notice the contract came from, and counts the cancelled ones before it', () => {
+    const s = steps(
+      work({
+        stage: 'under_way',
+        records: [
+          record('tender', { recordId: 'T-1', tenderId: '1', status: 'Cancelled', publishedAt: '2025-01-01T00:00:00Z' }),
+          record('tender', { recordId: 'T-2', tenderId: '2', publishedAt: '2025-03-01T00:00:00Z', closesAt: '2025-03-20T00:00:00Z' }),
+          record('contract', { recordId: 'C-3', tenderId: '2', nBids: 3, signedAt: '2025-05-01' }),
+        ],
+      }),
+    );
+    expect(s.tender).toMatchObject({ recordId: 'T-2', noticeCaptured: true, notices: 2, cancelledBefore: 1, bidsReceived: 3, cancelled: false });
+  });
+
+  it('marks what has not happened yet, not as "not published"', () => {
+    const s = steps(
+      work({
+        stage: 'tender_open',
+        baseStage: 'tender_open',
+        estimateTaka: '328794',
+        records: [
+          record('plan', { recordId: 'P-1988861', valueTaka: '328794', detail: { planned_advertisement: '2026-10-12' } }),
+          record('tender', { recordId: 'T-1367805', publishedAt: '2026-12-09T01:00:00.000Z', closesAt: '2026-12-21T09:00:00.000Z', procurementMethod: 'Open Tendering Method (OTM)' }),
+        ],
+      }),
+    );
+    expect(s.tender).toMatchObject({ state: 'done', open: true, stage: 'tender_open', plannedPublish: '2026-10-12' });
+    expect([s.award.state, s.contract.state, s.status.state]).toEqual(['not_yet', 'not_yet', 'not_yet']);
+    expect(s.status.outcome).toBe('pending');
+  });
+
+  it('a closed tender is no longer open, whatever the stage column said an hour ago', () => {
+    const s = steps(work({ stage: 'tender_open', records: [record('tender', { closesAt: '2026-12-01T09:00:00.000Z' })] }));
+    expect(s.tender).toMatchObject({ open: false, stage: 'tender_closed' });
+  });
+
+  it('a cancelled tender: what follows will not happen', () => {
+    const s = steps(
+      work({
+        stage: 'cancelled',
+        stageAt: null,
+        records: [record('plan'), record('tender', { recordId: 'T-1', status: 'Cancelled', closesAt: '2026-01-01T00:00:00Z' }), record('tender', { recordId: 'T-2', status: 'Cancelled', publishedAt: '2026-02-01T00:00:00Z' })],
+      }),
+    );
+    expect(s.tender).toMatchObject({ cancelled: true, stage: 'cancelled', notices: 2, cancelledBefore: 1, recordId: 'T-2' });
+    expect([s.award.state, s.contract.state]).toEqual(['skipped', 'skipped']);
+    expect(s.status).toMatchObject({ state: 'done', outcome: 'cancelled', date: null });
+  });
+
+  it('says a step is missing when a later one exists but this one was not published', () => {
+    const s = steps(
+      work({
+        stage: 'under_way',
+        baseStage: 'under_way',
+        plannedCompletion: '2027-06-30',
+        contractTaka: '1000000',
+        records: [record('contract', { recordId: 'C-9', valueTaka: '1000000', plannedCompletion: '2027-06-30' })],
+      }),
+    );
+    expect(s.plan.state).toBe('missing');
+    // No notice, no advertised date, no method, no bid count: nothing about the tender is known.
+    expect(s.tender).toMatchObject({ state: 'missing', noticeCaptured: false });
+    expect(s.award).toMatchObject({ state: 'done', estimateTaka: null, difference: null });
+    expect(s.contract.state).toBe('missing'); // signed date not published
+    expect(s.status).toMatchObject({ state: 'not_yet', outcome: 'under_way', daysPast: -203 });
+  });
+
+  it('the tender from the award page when its notice was never collected', () => {
+    const s = steps(
+      work({
+        stage: 'under_way',
+        records: [record('contract', { procurementMethod: 'LTM', nBids: 1, signedAt: '2026-05-01', detail: { advertised_at: '2026-03-01T04:00:00+00:00' } })],
+      }),
+    );
+    expect(s.tender).toMatchObject({ state: 'done', noticeCaptured: false, method: 'LTM', bidsReceived: 1, publishedAt: '2026-03-01T04:00:00+00:00' });
+  });
+
+  it('overdue: due date and days past from the indicator, freshly counted', () => {
+    const s = steps(
+      work({
+        stage: 'overdue',
+        baseStage: 'under_way',
+        overdue: true,
+        statusPublished: true,
+        plannedCompletion: '2026-03-02',
+        records: [record('contract', { signedAt: '2025-01-01', detail: { ecms: { status: 'Ongoing' } } })],
+        indicators: [{ code: 'overdue', recordId: 'C-1', detail: { due: '2026-03-02', days_past: 280, status_source: 'ecms' } }],
+      }),
+    );
+    expect(s.status).toMatchObject({ state: 'done', outcome: 'overdue', date: '2026-03-02', daysPast: 282, source: 'ecms' });
+  });
+
+  it('completion not published: past the planned finish and nothing current says', () => {
+    const s = steps(work({ stage: 'completion_unpublished', baseStage: 'under_way', plannedCompletion: '2024-06-30', records: [record('contract', { signedAt: '2023-07-01' })] }));
+    expect(s.status).toMatchObject({ state: 'missing', outcome: 'unpublished', stage: 'completion_unpublished', daysPast: 892 });
+  });
+
+  it('ongoing when a current status source says so', () => {
+    const s = steps(work({ stage: 'under_way', statusPublished: true, plannedCompletion: '2027-01-08', records: [record('contract', { signedAt: '2026-01-01', detail: { ecms: { status: 'Ongoing' } } })] }));
+    expect(s.status).toMatchObject({ outcome: 'ongoing', source: 'ecms', daysPast: -30 });
+  });
+
+  it('a terminated contract', () => {
+    const s = steps(work({ stage: 'cancelled', records: [record('tender', { status: 'Contract Terminated' }), record('contract', { signedAt: '2024-01-01' })] }));
+    expect(s.tender.cancelled).toBe(false);
+    expect(s.status.outcome).toBe('terminated');
+  });
+
+  it('several contracts: their values add up, the latest gives the dates', () => {
+    const s = steps(
+      work({
+        stage: 'under_way',
+        estimateTaka: '300',
+        records: [
+          record('plan', { valueTaka: '300' }),
+          record('contract', { recordId: 'C-1', valueTaka: '100', signedAt: '2026-01-01', publishedAt: '2025-12-01T00:00:00Z' }),
+          record('contract', { recordId: 'C-2', valueTaka: '150', signedAt: '2026-02-01', publishedAt: '2026-01-01T00:00:00Z' }),
+        ],
+      }),
+    );
+    expect(s.award).toMatchObject({ contracts: 2, contractTaka: 250, recordId: 'C-2' });
+    expect(s.award.difference).toBeCloseTo(-1 / 6);
+    expect(s.contract.signedAt).toBe('2026-02-01');
+  });
+
+  it('a council work: the allocation, then the portal’s status; e-GP steps not published', () => {
+    const s = steps(
+      work({
+        stage: 'completed',
+        baseStage: 'completed',
+        stageAt: '2019-10-30',
+        records: [record('local_work', { recordId: 'L-a671d4d8e0cd', valueTaka: '120000', valueKind: 'allocation', fiscalYear: '2019-20', status: 'বাস্তবায়িত' })],
+      }),
+    );
+    expect(s.plan).toMatchObject({ state: 'done', source: 'local', amountKind: 'allocation', amountTaka: 120000 });
+    expect([s.tender.state, s.award.state, s.contract.state]).toEqual(['missing', 'missing', 'missing']);
+    expect(s.status).toMatchObject({ outcome: 'completed', date: '2019-10-30', source: 'portal' });
+  });
+
+  it('an ADP project: allocation and the whole cost', () => {
+    const s = steps(
+      work({
+        stage: 'under_way',
+        records: [record('project', { recordId: 'G-x', valueTaka: '90600000', detail: { total_project_cost_taka: 475784000 }, plannedCompletion: '2028-12-31' })],
+      }),
+    );
+    expect(s.plan).toMatchObject({ source: 'project', amountTaka: 90600000, totalCostTaka: 475784000, plannedCompletion: '2028-12-31' });
+  });
+
+  it('a plan alone: the tender is still to come', () => {
+    const s = steps(work({ stage: 'planned', records: [record('plan')] }));
+    expect(s.tender.state).toBe('not_yet');
+    expect(s.status.outcome).toBe('pending');
+  });
+});
+
+describe('dhakaToday', () => {
+  it('is the Dhaka date, six hours ahead of UTC', () => {
+    expect(dhakaToday(new Date('2026-12-09T17:59:00Z'))).toBe('2026-12-09');
+    expect(dhakaToday(new Date('2026-12-09T18:00:00Z'))).toBe('2026-12-10');
+  });
+});

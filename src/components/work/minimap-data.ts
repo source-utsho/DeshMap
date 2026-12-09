@@ -1,0 +1,160 @@
+// What the mini-map draws for a work, read through the data layer. The frame (a place and the
+// outlines of the places inside it) is the same for every work in that place, so its drawing is
+// kept in memory until the next rebuild of `pub` (src/lib/data/memo.ts): after the first work of
+// an upazila, its map costs nothing.
+//
+// Location honesty (CLAUDE.md): a pin only for P1, a line only for P2, both from the work's own
+// geometry; P3-P5 shade the place and draw no mark; P6 draws no map at all.
+
+import 'server-only';
+import { getPlace, getPlaceChildren, getPlaceOutline, type PlaceDetail, type WorkFull } from '@/lib/data';
+import { memo } from '@/lib/data/memo';
+import type { PlaceRef } from '@/lib/data/types';
+import type { Precision } from '@/lib/i18n/glossary';
+import { boundsOf, fitProjection, MAP_BOX, parseGeometry, pathOf, pointsOf, toPercent, type Bounds, type Projection } from './minimap';
+
+export interface MiniMapDrawing {
+  precision: Precision;
+  frame: PlaceRef;
+  /** The frame's outline (land) and the outlines of the places inside it (hairlines). */
+  framePath: string;
+  childrenPath: string;
+  /** P3-P5: the places the work is somewhere in, shaded. */
+  areas: { place: PlaceRef; path: string; label: { left: string; top: string } | null }[];
+  /** P2: the road. */
+  lines: string[];
+  /** P1: the exact sites. */
+  pins: { left: string; top: string }[];
+  /** Where the frame is in Bangladesh. */
+  inset: { width: number; height: number; country: string; here: string } | null;
+  /** The places the work is in (for the caption): the shaded areas, or the places of the pins and lines. */
+  places: PlaceRef[];
+}
+
+const ref = (p: PlaceDetail): PlaceRef => ({ placeId: p.placeId, tier: p.tier, nameBn: p.nameBn, nameEn: p.nameEn, slug: p.slug });
+
+interface FrameDrawing {
+  bounds: Bounds;
+  framePath: string;
+  childrenPath: string;
+}
+
+function projectionFor(bounds: Bounds): Projection {
+  return fitProjection(bounds, MAP_BOX.width, MAP_BOX.height, 0.07);
+}
+
+/** The outline of a frame and its children, projected once and remembered. */
+async function frameDrawing(frame: PlaceDetail): Promise<FrameDrawing | null> {
+  return memo(`minimap-frame:${frame.placeId}`, async () => {
+    const coarse = frame.tier === 'national' || frame.tier === 'division';
+    const detail = coarse ? 'z6' : 'z9';
+    const own = parseGeometry(await getPlaceOutline(frame.placeId, detail));
+    const children = await getPlaceChildren(frame.placeId);
+    const childShapes = (await Promise.all(children.map((c) => getPlaceOutline(c.placeId, detail)))).map(parseGeometry);
+    const bounds = boundsOf([own]) ?? boundsOf(childShapes);
+    if (!bounds) return null;
+    const proj = projectionFor(bounds);
+    return {
+      bounds,
+      framePath: pathOf(own, proj, 0.5),
+      childrenPath: childShapes.map((g) => pathOf(g, proj, 0.6)).join(''),
+    };
+  });
+}
+
+const INSET = { width: 54, height: 72 };
+
+/** Bangladesh, small, with one place filled: where on the country this is. */
+async function insetDrawing(highlight: PlaceDetail): Promise<MiniMapDrawing['inset']> {
+  return memo(`minimap-inset:${highlight.placeId}`, async () => {
+    const country = parseGeometry(await getPlaceOutline('BD', 'z6'));
+    const here = parseGeometry(await getPlaceOutline(highlight.placeId, 'z6'));
+    const bounds = boundsOf([country]);
+    if (!country || !here || !bounds) return null;
+    const proj = fitProjection(bounds, INSET.width, INSET.height, 0.04);
+    return { ...INSET, country: pathOf(country, proj, 0.4), here: pathOf(here, proj, 0.3) };
+  });
+}
+
+/** The place a work's place is drawn inside: an upazila for pins, roads and unions; a district for upazilas; a division for districts. */
+async function frameOf(place: PlaceDetail, precision: Precision): Promise<PlaceDetail | null> {
+  const parent = place.parentId ? await getPlace(place.parentId) : null;
+  if (precision <= 2) {
+    if (place.tier === 'union' || place.tier === 'pourashava') return parent;
+    return place.tier === 'upazila' || place.tier === 'city_corporation' ? place : parent;
+  }
+  return parent;
+}
+
+/** The smallest frame holding all of them: the same frame, else their district, their division, the country. */
+async function commonFrame(frames: PlaceDetail[]): Promise<PlaceDetail | null> {
+  if (frames.length === 0) return null;
+  if (frames.every((f) => f.placeId === frames[0].placeId)) return frames[0];
+  for (const key of ['districtId', 'divisionId'] as const) {
+    const ids = new Set(frames.map((f) => (f.tier === (key === 'districtId' ? 'district' : 'division') ? f.placeId : f[key])));
+    if (ids.size === 1) {
+      const [id] = ids;
+      if (id) return getPlace(id);
+    }
+  }
+  return getPlace('BD');
+}
+
+export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'places'>): Promise<MiniMapDrawing | null> {
+  const precision = work.bestPrecision;
+  if (precision === 6) return null;
+  const rows = work.places.filter((p) => p.precision === precision && p.place);
+  if (rows.length === 0) return null;
+
+  const placeIds = [...new Set(rows.map((r) => r.place!.placeId))];
+  const places = (await Promise.all(placeIds.map((id) => getPlace(id)))).filter((p): p is PlaceDetail => p !== null);
+  if (places.length === 0) return null;
+  const frames = (await Promise.all(places.map((p) => frameOf(p, precision)))).filter((p): p is PlaceDetail => p !== null);
+  const frame = await commonFrame(frames);
+  if (!frame) return null;
+  const drawing = await frameDrawing(frame);
+  if (!drawing) return null;
+  const proj = projectionFor(drawing.bounds);
+
+  let areas: MiniMapDrawing['areas'] = [];
+  const lines: string[] = [];
+  const pins: MiniMapDrawing['pins'] = [];
+  if (precision <= 2) {
+    for (const row of rows) {
+      if (!row.geometry) continue;
+      if (precision === 2) {
+        const d = pathOf(row.geometry, proj, 0.4);
+        if (d) lines.push(d);
+      } else {
+        for (const p of pointsOf(row.geometry, proj)) pins.push(toPercent(p, proj));
+      }
+    }
+  } else {
+    const detail = precision === 5 ? 'z6' : 'z9';
+    const shapes = await Promise.all(places.map((p) => getPlaceOutline(p.placeId, detail)));
+    areas = places.map((p, i) => ({
+      place: ref(p),
+      path: pathOf(parseGeometry(shapes[i]), proj, 0.5),
+      // The label point is inside the outline (pub.place.centre): a place for words, never a pin.
+      label: p.centre && places.length <= 3 ? toPercent(proj.project(p.centre), proj) : null,
+    }));
+  }
+
+  // The inset fills the district the work is in (a division frame: the division; the country: nothing).
+  const districtId = frame.tier === 'district' ? frame.placeId : frame.districtId;
+  const highlightId = precision === 5 && places.length === 1 ? places[0].placeId : (districtId ?? (frame.tier === 'division' ? frame.placeId : null));
+  const highlight = highlightId ? await getPlace(highlightId) : null;
+  const inset = highlight ? await insetDrawing(highlight) : null;
+
+  return {
+    precision,
+    frame: ref(frame),
+    framePath: drawing.framePath,
+    childrenPath: drawing.childrenPath,
+    areas: areas.filter((a) => a.path),
+    lines,
+    pins,
+    inset,
+    places: places.map(ref),
+  };
+}
