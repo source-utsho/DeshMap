@@ -250,12 +250,17 @@ const JUDGING_BN = [
   // review round 2
   'অস্বাভাবিক', 'অযৌক্তিক', 'যৌক্তিক', 'প্রশ্নবিদ্ধ', 'সন্দেহজনক', 'নিম্নমান', 'দাম বেশি', 'বেশি দাম', 'অনেক বেশি', 'অনেক কম',
   'অভিযোগ', 'সমালোচনা', 'বিতর্ক',
+  // review round 3: comparisons and size the sheet does not make, and "long demanded"
+  'দ্বিগুণ', 'তিনগুণ', 'কয়েকগুণ', 'স্বাভাবিকের', 'বাজারদর', 'বিপুল', 'বিশাল অঙ্ক', 'মোটা অঙ্ক', 'দীর্ঘদিনের দাবি', 'দীর্ঘদিনের',
+  'দীর্ঘ প্রতীক্ষিত', 'বহুল প্রত্যাশিত', 'প্রত্যাশিত', 'জরুরি প্রয়োজন',
 ].map(nfc);
 const GUESSING_BN = [
   'সম্ভবত', 'হয়তো', 'আশা করা', 'ধারণা করা', 'মনে হয়', 'নিশ্চয়ই', 'উপকৃত', 'উপকার', 'লাভবান', 'সুবিধা পাবে',
   'সুবিধা হবে', 'ভোগান্তি', 'স্বস্তি', 'কমবে', 'বাড়বে', 'সহজ হবে', 'উন্নত হবে',
   // review round 2
   'উন্নতি', 'সুফল', 'উপকারে', 'নিরাপদ হবে', 'লাভ হবে', 'দুর্ভোগ', 'স্বাচ্ছন্দ্য', 'পাবে', 'পাবেন', 'বদলে যাবে', 'জীবনযাত্রা',
+  // review round 3: a purpose the sheet does not give ("চুরি ঠেকাতে")
+  'ঠেকাতে', 'রোধে', 'রোধ করতে', 'প্রতিরোধে', 'যাতে', 'নিশ্চিত করতে', 'সুরক্ষায়', 'সাহায্য করবে', 'কাজে লাগবে', 'উদ্দেশ্যে',
 ].map(nfc);
 const JUDGING_EN = [
   'corrupt', 'irregular', 'suspicious', 'suspect', 'wasteful', 'waste of', 'overpriced', 'inflated', 'excessive', 'excellent',
@@ -265,6 +270,9 @@ const JUDGING_EN = [
   'too high', 'too low', 'too costly', 'too much', 'costly', 'questionable', 'dubious', 'unusual', 'unusually', 'abnormal',
   'unreasonable', 'reasonable', 'fair price', 'high price', 'lavish', 'shoddy', 'poor quality', 'many say', 'critics',
   'allegedly', 'alleged', 'controversial',
+  // review round 3
+  'much-needed', 'much needed', 'long-awaited', 'long awaited', 'long-demanded', 'huge', 'enormous', 'massive', 'hefty', 'whopping',
+  'staggering', 'vast', 'double the', 'twice the', 'twice as', 'triple', 'usual price', 'normal price', 'market price',
 ];
 const GUESSING_EN = [
   'probably', 'likely', 'perhaps', 'maybe', 'might', 'may be', 'presumably', 'hopefully', 'will benefit', 'benefit',
@@ -273,6 +281,9 @@ const GUESSING_EN = [
   'gain', 'will gain', 'will get', 'will enjoy', 'will bring', 'will allow', 'will enable', 'will protect', 'will save',
   'safer', 'easier', 'better', 'quality of life', 'residents will', 'people will', 'locals will', 'villagers will',
   'students will', 'patients will', 'farmers will', 'commuters will', 'the public will', 'the community will',
+  // review round 3: a purpose the sheet does not give ("to stop thefts")
+  'to stop', 'to prevent', 'to curb', 'to protect', 'to ensure', 'to reduce', 'to improve', 'to ease', 'so that', 'in order to',
+  'aimed at', 'aims to', 'meant to', 'intended to',
 ];
 
 function containsWord(text: string, phrase: string): boolean {
@@ -357,6 +368,19 @@ export function roughNumbersAndDates(text: string, lang: 'bn' | 'en'): { rough: 
   return { rough: rough ? [rough[0]] : [], relative: relative ? [relative[0]] : [] };
 }
 
+/**
+ * How many people a work is for or employs, in words ("দুজন প্রহরীর জন্য", "a couple of guards"):
+ * a sheet gives such counts in digits if at all, so these were made up (review round 3).
+ */
+const PEOPLE_BN = bnRe(String.raw`${B}(?:[০-৯0-9]+|দু|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|দশ|কয়েক|বেশ\s+কয়েক)\s*জন${E}`);
+const PEOPLE_EN = /\b(?:a\s+couple\s+of|couple\s+of|a\s+few|\d+|two|three|four|five|six|seven|eight|nine|ten|dozens?\s+of|several)\s+(?:\w+\s+)?(?:guards|people|persons|men|women|workers|labou?rers|students|pupils|patients|families|households|residents|staff|teachers|villagers|farmers|children)\b/i;
+
+export function peopleCounts(text: string, lang: 'bn' | 'en'): string[] {
+  const m = lang === 'bn' ? nfc(text).match(PEOPLE_BN) : text.match(PEOPLE_EN);
+  // A count in digits is checked as a number, against the sheet's ("Aya-20" → "২০ জন আয়া").
+  return m && !/[0-9০-৯]/.test(m[0]) ? [m[0]] : [];
+}
+
 /* ───────────────────────── claims of stage, status, bids, precision ───────────────────────── */
 
 // A model asked for a plain explanation can say a work is finished, cancelled, signed, late or
@@ -392,8 +416,8 @@ const DENIAL_BN = bnRe(String.raw`(?:য়|ে)নি${E}|নেই${E}|${B}ন
 const FAMILIES: ClaimFamily[] = [
   {
     name: 'that the work is finished, handed over or in use',
-    bn: bnRe(String.raw`${B}শেষ(?!\s+(?:সময়|দিন|তারিখ|সীমা))|সম্পন্ন|সমাপ্ত|হস্তান্তর|ব্যবহার\s+(?:হচ্ছে|করা\s+হচ্ছে|শুরু)|ব্যবহৃত|উদ্বোধন|(?:তৈরি|বানানো|নির্মাণ|বসানো|সরবরাহ|কেনা|মেরামত)\s+(?:করা\s+)?হয়েছে|নির্মিত`),
-    en: /\b(?:complet(?:e|ed|ion)|finish(?:ed|es)?|done|handed\s+over|hand(?:ing)?\s+over|in\s+use|inaugurat\w*|opened|built|constructed|installed|delivered|supplied|repaired)\b/i,
+    bn: bnRe(String.raw`${B}শেষ(?!\s+(?:সময়|দিন|তারিখ|সীমা))|সম্পন্ন|সমাপ্ত|হস্তান্তর|ব্যবহার\s+(?:হচ্ছে|করা\s+হচ্ছে|শুরু)|ব্যবহৃত|উদ্বোধন|(?:তৈরি|বানানো|নির্মাণ|বসানো|সরবরাহ|কেনা|মেরামত|স্থাপন)\s+(?:করা\s+)?(?:হয়েছে|হয়ে\s*(?:গেছে|গিয়েছে)|হলো|হল${E})|নির্মিত|চালু\s+(?:আছে|হয়েছে|করা\s+হয়েছে|রয়েছে)|প্রস্তুত|(?:তৈরি|দাঁড়িয়ে)\s+(?:আছে|রয়েছে)`),
+    en: /\b(?:complet(?:e|ed|ion)|finish(?:ed|es)?|done|handed\s+over|hand(?:ing)?\s+over|in\s+use|inaugurat\w*|opened|built|constructed|installed|delivered|supplied|repaired|erected|ready|stands?|standing|in\s+place|up\s+and\s+running|operational|in\s+service|wrapped\s+up)\b/i,
     exempt: 'plan-or-denial',
     allowed: (s) => s.stage.key === 'completed',
   },
@@ -407,29 +431,29 @@ const FAMILIES: ClaimFamily[] = [
   {
     // Not for a finished work: "is building it now" is false there.
     name: 'that work is going on now',
-    bn: bnRe(String.raw`চলছে|চলমান|কাজ\s+করছে|করছেন|করছে${E}|হচ্ছে|নির্মাণাধীন|বাস্তবায়নাধীন`),
-    en: /\b(?:under\s*way|ongoing|in\s+progress|going\s+on|(?:is|are)\s+being|(?:is|are)\s+(?:now\s+)?(?:building|constructing|repairing|working|doing|supplying|carrying)|on\s+site|builders|workers|labou?rers)\b/i,
+    bn: bnRe(String.raw`চলছে|চলমান|কাজ\s+করছে|করছেন|করছে${E}|হচ্ছে|নির্মাণাধীন|বাস্তবায়নাধীন|ঢালাই\s+(?:দেওয়া|করা)\s+(?:হয়েছে|হয়ে\s*গেছে)|(?:খোঁড়া|খনন\s+করা|গাঁথা|বসানো)\s+(?:হয়েছে|হয়ে\s*গেছে)|শ্রমিকেরা|শ্রমিকরা`),
+    en: /\b(?:under\s*way|ongoing|in\s+progress|going\s+on|(?:is|are)\s+being|(?:is|are)\s+(?:now\s+)?(?:building|constructing|repairing|working|doing|supplying|carrying)|on\s+site|on\s+the\s+ground|builders|workers|labou?rers|crews?|poured|laid|dug|excavat\w*)\b/i,
     exempt: 'plan-or-denial',
     allowed: (s) => ['under_way', 'overdue', 'completion_unpublished'].includes(s.stage.key),
   },
   {
     name: 'that a contractor was chosen or a contract signed',
-    bn: bnRe(String.raw`ঠিকাদার|সরবরাহকারী|চুক্তি(?!ভিত্তিক)|কার্যাদেশ|নিয়োগ|পেয়েছে|পেয়েছেন`),
-    en: /\b(?:contractors?|suppliers?|firms?|compan(?:y|ies)|builder|vendors?|award\w*|signed|went\s+to|won|hired|appointed|chosen|selected)\b/i,
+    bn: bnRe(String.raw`ঠিকাদার|সরবরাহকারী|চুক্তি(?!ভিত্তিক)|কার্যাদেশ|নিয়োগ|পেয়েছে|পেয়েছেন|প্রতিষ্ঠানকে|প্রতিষ্ঠান(?:টি)?\s+(?:করছে|করবে|করেছে)|(?:দেওয়া|দেয়া)\s+হয়েছে`),
+    en: /\b(?:contractors?|suppliers?|firms?|compan(?:y|ies)|builder|vendors?|outfit|award\w*|signed|went\s+to|won|hired|appointed|chosen|selected|given\s+to)\b/i,
     exempt: 'plan-or-denial',
     allowed: (s) => UNDER_WAY_KEYS.has(s.stage.key) || s.dates.some((d) => d.kind === 'contract_signed') || !!s.firm,
   },
   {
     name: 'how many bids or offers came in',
-    bn: bnRe(String.raw`${B}দর(?:দাতা|\s*দিয়েছে|\s*দিয়েছিল)|প্রস্তাব(?!িত)|প্রতিযোগ|জমা\s+(?:পড়ে|পড়েছে|পড়েছিল|দিয়েছে|দেয়${E})`),
-    en: /\b(?:bids?|bidders?|offers?|compet\w*|tenderers?|quotations?|submissions?|applicants?)\b/i,
+    bn: bnRe(String.raw`${B}দর(?:দাতা|\s*দিয়েছে|\s*দিয়েছিল)|প্রস্তাব(?!িত)|প্রতিযোগ|জমা\s+(?:পড়ে|পড়েছে|পড়েছিল|দিয়েছে|দেয়${E})|দরপত্র(?:ই|টি)?\s+(?:এসেছে|পড়েছে|জমা\s+পড়েছে|পাওয়া\s+গেছে)|(?:একটি|একটা|মাত্র\s+\S+)\s+দরপত্র`),
+    en: /\b(?:bids?|bidders?|offers?|compet\w*|tenderers?|quotations?|submissions?|applicants?)\b|\btenders?\s+(?:was|were|has|have|had)\s+(?:been\s+)?(?:received|submitted|placed|filed|made)\b|\b(?:only|just)\s+(?:one|\d+|a\s+single)\s+tenders?\b|\bsingle\s+tender\b/i,
     exempt: 'plan',
     allowed: () => false,
   },
   {
     name: 'that the work is late or on time',
-    bn: bnRe(String.raw`দেরি|বিলম্ব|সময়মতো|সময়মত|নির্ধারিত\s+সময়ে|সময়\s*পেরিয়ে|পিছিয়ে|মেয়াদ\s+(?:শেষ|পেরিয়ে|বাড়ানো|বাড়)`),
-    en: /\b(?:late|delay\w*|overdue|behind\s+schedule|on\s+time|in\s+time|past\s+(?:its|the)\s+(?:due|deadline|planned|finish)|missed|extended|extension)\b/i,
+    bn: bnRe(String.raw`দেরি|বিলম্ব|সময়মতো|সময়মত|নির্ধারিত\s+সময়ে|সময়\s*পেরিয়ে|পিছিয়ে|মেয়াদ\s+(?:শেষ|পেরিয়ে|বাড়ানো|বাড়)|সময়সীমা\s+(?:পার|পেরিয়ে|শেষ|অতিক্রম)|পার\s+হয়ে\s*(?:গেছে|গিয়েছে)`),
+    en: /\b(?:late|delay\w*|overdue|behind\s+schedule|on\s+time|in\s+time|past\s+(?:its|the)\s+(?:due|deadline|planned|finish)|missed|extended|extension|deadline\s+(?:has\s+)?(?:already\s+)?(?:passed|gone|lapsed))\b/i,
     exempt: 'never',
     allowed: (s) => s.stage.key === 'overdue',
   },
@@ -449,8 +473,8 @@ const FAMILIES: ClaimFamily[] = [
   },
   {
     name: 'that the exact site is known',
-    bn: bnRe(String.raw`সঠিক\s+(?:জায়গা|স্থান)|নির্দিষ্ট\s+(?:জায়গা|স্থান)|(?:ম্যাপে|মানচিত্রে)\s+চিহ্নিত|ঠিক\s+(?:পাশে|সামনে|পেছনে|উল্টো)|পাশেই|ঠিক\s+এই\s+জায়গায়|গা\s+ঘেঁষে|লাগোয়া`),
-    en: /\b(?:exact\s+(?:site|place|location|spot)|marked\s+on\s+the\s+map|pinned|right\s+(?:next\s+to|beside|by|at|in\s+front\s+of|behind)|next\s+to|beside|opposite|in\s+front\s+of|across\s+from)\b/i,
+    bn: bnRe(String.raw`সঠিক\s+(?:জায়গা|স্থান)|নির্দিষ্ট\s+(?:জায়গা|স্থান)|(?:ম্যাপে|মানচিত্রে)\s+চিহ্নিত|ঠিক\s+(?:পাশে|সামনে|পেছনে|উল্টো)|পাশেই|ঠিক\s+এই\s+জায়গায়|গা\s+ঘেঁষে|লাগোয়া|(?:উত্তর|দক্ষিণ|পূর্ব|পশ্চিম)(?:\s*-?\s*(?:পূর্ব|পশ্চিম))?\s*(?:পাশে|দিকে|কোণে|অংশে|প্রান্তে|দিকের|পাশের)|কোণে|পেছনে|প্রাঙ্গণের\s+(?:ভেতরে|মধ্যে)`),
+    en: /\b(?:exact\s+(?:site|place|location|spot)|marked\s+on\s+the\s+map|pinned|right\s+(?:next\s+to|beside|by|at|in\s+front\s+of|behind)|next\s+to|beside|opposite|in\s+front\s+of|across\s+from|behind|(?:north|south|east|west)(?:ern|-?(?:east|west)(?:ern)?)?\s+(?:corner|side|end|part|edge|gate|wing|of)|corner\s+of)\b/i,
     exempt: 'denial',
     allowed: (s) => s.where.precision.level === 1,
   },
@@ -470,13 +494,37 @@ export function clausesOf(text: string, lang: 'bn' | 'en'): string[] {
   return out;
 }
 
-function exempted(clause: string, exempt: Exempt, bn: boolean): boolean {
-  const plan = bn ? PLAN_BN.test(clause) : PLAN_EN.test(clause);
-  const denial = bn ? DENIAL_BN.test(clause) : DENIAL_EN.test(clause);
+// Round 3 (9 Dec 2026): a plan or denial word anywhere in a clause cleared it ("Construction began
+// in October and is due to finish soon" passed on "due"). Now the word must govern the claim: in
+// English it comes before it ("will be built", "has not started", "No contractor has been chosen
+// yet"), or right after the subject ("Bids can be sent", "Completion is not published"); in Bangla
+// after it ("শুরু হয়নি", "শেষ হওয়ার কথা"). A Bangla claim made with a finished verb ("শুরু হয়েছে",
+// "তৈরি হয়ে গেছে") is never a plan; only a denial can clear it ("শুরু হয়েছে কি না").
+const PAST_CLAIM_BN = bnRe(String.raw`(?:হয়েছে|হয়েছিল|গেছে|গিয়েছে|করেছে|করেছেন|এসেছে|পড়েছে|পেয়েছে|পেয়েছেন|হলো|আছে|রয়েছে)$`);
+const AFTER_SUBJECT_EN = /^\s*(?:\S+\s+){0,1}?(?:can|will|may|must|should|shall|would|could|(?:is|are|was|were)\s+(?:not|never|due|to|expected|scheduled|planned)|(?:has|have|had)\s+(?:not|never)|not)\b/i;
+
+function exempted(clause: string, at: number, word: string, exempt: Exempt, bn: boolean): boolean {
+  if (exempt === 'never') return false;
+  const before = clause.slice(0, at);
+  const after = clause.slice(at + word.length);
+  // (English needs no such rule: its plan word must come before the claim, as in "will be repaired".)
+  const finished = bn && PAST_CLAIM_BN.test(word);
+  let plan: boolean;
+  let denial: boolean;
+  if (bn) {
+    plan = !finished && PLAN_BN.test(after);
+    denial = DENIAL_BN.test(after);
+  } else {
+    const governed = AFTER_SUBJECT_EN.test(after);
+    plan = !finished && (PLAN_EN.test(before) || (governed && PLAN_EN.test(after.slice(0, 40))));
+    denial = DENIAL_EN.test(before) || (governed && DENIAL_EN.test(after.slice(0, 40)));
+  }
   if (exempt === 'plan-or-denial') return plan || denial;
-  if (exempt === 'plan') return plan || (bn ? /প্রকাশিত\s+হয়নি|জানা\s+(?:নেই|যায়নি)/u.test(nfc(clause)) : /\bnot\s+(?:been\s+)?(?:published|known)\b|\bunknown\b/i.test(clause));
-  if (exempt === 'denial') return denial;
-  return false;
+  if (exempt === 'plan') {
+    const unpublished = bn ? /প্রকাশিত\s+হয়নি|জানা\s+(?:নেই|যায়নি)/u.test(nfc(after)) : /\bnot\s+(?:been\s+)?(?:published|known)\b|\bunknown\b/i.test(clause);
+    return plan || unpublished;
+  }
+  return denial;
 }
 
 /** The claims of a field the sheet does not support: "<family>: <words>". */
@@ -488,7 +536,7 @@ export function unsupportedClaims(text: string, lang: 'bn' | 'en', sheet: FactSh
     for (const family of FAMILIES) {
       if (family.allowed(sheet)) continue;
       const m = clause.match(bn ? family.bn : family.en);
-      if (!m || exempted(clause, family.exempt, bn) || published.includes(m[0].toLowerCase())) continue;
+      if (!m || exempted(clause, m.index ?? 0, m[0], family.exempt, bn) || published.includes(m[0].toLowerCase())) continue;
       out.push(`${family.name}: "${m[0]}"`);
     }
   }
@@ -510,6 +558,11 @@ const BN_NAME_MARKERS: [RegExp, RegExp][] = (
     ['বিল্ডার্স', /\bbuilders\b/i],
     ['ইঞ্জিনিয়ার্স|ইঞ্জিনিয়ারিং', /\bengineer(?:s|ing)\b/i],
     ['কর্পোরেশন', /\bcorporation\b/i],
+    // round 3: firm names without the older markers ("সালেহা বিল্ডটেক")
+    ['বিল্ডটেক|বিল্ডকন|বিল্ডওয়েল', /\bbuild\s*(?:tech|con|well)\b/i],
+    ['(?:টেক(?:নোলজি|নোলজিস)?|ইন্টারন্যাশনাল|অ্যাসোসিয়েটস|এসোসিয়েটস|ডেভেলপার্স|সলিউশনস?|ইন্ডাস্ট্রিজ)(?:ের|এর|কে)?(?![\\p{L}\\p{M}])', /\b(?:tech\w*|international|associates|developers|solutions?|industries)\b/i],
+    // common parts of people's names (round 3: "শফিকুল ইসলাম" passed)
+    ['(?:ইসলাম|আলম|হক|খান|হাসান|শেখ|আক্তার|আখতার|খাতুন|নাহার|সুলতানা|পারভীন|মাহমুদ|মজুমদার|প্রামানিক|প্রামাণিক)(?:ের|এর|কে)?(?![\\p{L}\\p{M}])|[ঀ-৿]+(?:ুল|ূল)\\s+(?:ইসলাম|হক|আলম|হাসান|করিম|রহমান|হোসেন|আমিন|কবির|কাদের)', /\b(?:islam|alam|haque|hoque|khan|hasan|hassan|sheikh|shaikh|akter|akhter|khatun|nahar|sultana|parvin|parveen|mahmud|sardar|majumder|pramanik)\b/i],
     ['(?:অ্যান্ড|এন্ড|এ্যান্ড)\\s+(?:সন্স|কোং|কোম্পানি)|সন্স', /\b(?:and|&)\s*(?:sons?|co)\b|\bsons\b/i],
     ['নামের|নামে(?![\\p{L}\\p{M}])', /(?!)/],
     ['মোহাম্মদ|মোহাম্মাদ|মুহাম্মদ|মোঃ|মো\\.|জনাব|বেগম', /\b(?:md|mohammad|mohammed|muhammad|mst|mrs|begum)\b/i],
@@ -748,6 +801,7 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     const rough = roughNumbersAndDates(fieldText(answer, field), lang);
     for (const r of rough.rough) if (!sheetText.includes(r)) add('number', field, `gives a rough count the fact sheet does not: "${r}"`);
     for (const r of rough.relative) if (!sheetText.includes(r)) add('date', field, `gives a time relative to today, which goes stale: "${r}"`);
+    for (const p of peopleCounts(fieldText(answer, field), lang)) if (!sheetText.toLowerCase().includes(p.toLowerCase())) add('number', field, `counts people the fact sheet does not: "${p}"`);
   }
 
   // Names.

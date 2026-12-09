@@ -272,4 +272,48 @@ describe('paraphrased claims, names, numbers and judgements (round 2)', () => {
     expect(clausesOf('Furniture will be made and supplied for the school.', 'en')).toEqual(['Furniture will be made and supplied for the school.']);
     expect(clausesOf('No contractor has been chosen yet and work has started.', 'en')).toEqual(['No contractor has been chosen yet', 'and work has started.']);
   });
+  // Review round 3 (9 Dec 2026): 24 of 35 paraphrases passed on an open tender.
+  it('round 3: a plan or denial word clears a claim only when it governs it', () => {
+    expect(line('summary_en', 2, 'Construction began in October and is due to finish by 31 March 2027.')).toContain('claim');
+    expect(line('summary_en', 2, 'The dyke was repaired earlier than planned.')).toContain('claim');
+    expect(line('summary_en', 2, 'The work is finished and not a single complaint was made about it.')).toContain('claim');
+    expect(line('summary_bn', 2, 'ভিত্তির কাজ শুরু হয়েছে জুন পর্যন্ত চলবে।')).toContain('claim');
+    // still allowed: the plan or denial governs
+    expect(line('summary_en', 2, 'A firm will be chosen after the tender closes on 21 December 2026.')).toEqual([]);
+    expect(line('summary_en', 2, 'Whether the work has started is not published.')).toEqual([]);
+    expect(line('summary_bn', 2, 'কাজ শুরু হয়েছে কি না, তা প্রকাশিত হয়নি।')).toEqual([]);
+  });
+  it('round 3: finished, under way, contractor, bids and late in other words', () => {
+    for (const [field, i, text] of [
+      ['summary_en', 2, 'The dyke is ready and now stands along the canal.'],
+      ['summary_en', 2, 'A new dyke was erected along the canal.'],
+      ['summary_bn', 2, 'বাঁধটি তৈরি হয়ে গেছে।'],
+      ['summary_bn', 2, 'বাঁধটি এখন চালু আছে।'],
+      ['summary_bn', 2, 'বাঁধটি এখন প্রস্তুত।'],
+      ['summary_en', 2, 'Crews are on the ground and the base is poured.'],
+      ['summary_bn', 2, 'বাঁধের ভিত্তির ঢালাই দেওয়া হয়েছে।'],
+      ['summary_bn', 2, 'কাজটি দেওয়া হয়েছে স্থানীয় একটি প্রতিষ্ঠানকে।'],
+      ['summary_en', 2, 'Only one tender was received for this work.'],
+      ['summary_bn', 2, 'এই কাজে শুধু একটি দরপত্রই এসেছে।'],
+      ['summary_bn', 2, 'কাজের সময়সীমা পার হয়ে গেছে।'],
+      ['summary_en', 2, 'The deadline has already passed for this work.'],
+      ['summary_bn', 0, 'বেড়ায় আই-৩ খালের উত্তর পাশে বাঁধ মেরামত হবে।'],
+      ['summary_en', 0, 'The dyke at the north corner of the I3 canal at Bera will be repaired.'],
+    ] as const) {
+      expect(line(field, i, text), text).toContain('claim');
+    }
+  });
+  it('round 3: names without the old markers, counts in words, size, purpose', () => {
+    expect(line('summary_bn', 2, 'কাজটি দেখছেন নির্বাহী প্রকৌশলী শফিকুল ইসলাম।')).toContain('name');
+    expect(line('summary_bn', 2, 'কাজটি করবে সালেহা বিল্ডটেক।')).toContain('name');
+    expect(line('summary_en', 0, 'A dyke for a couple of villages will be repaired at Bera, Pabna, for a couple of farmers.')).toContain('number');
+    expect(line('summary_bn', 0, 'বেড়ায় দুজন কৃষকের জন্য খালের বাঁধ মেরামত হবে।')).toContain('number');
+    expect(line('summary_en', 1, 'The board pays a huge sum of government money for it.')).toContain('judgement');
+    expect(line('summary_en', 0, 'A much-needed dyke will be repaired at Bera, Pabna.')).toContain('judgement');
+    expect(line('summary_en', 1, 'The board pays with government money, double the usual price.')).toContain('judgement');
+    expect(line('summary_bn', 1, 'সরকারি টাকায় খরচ হচ্ছে সাধারণের দ্বিগুণ।')).not.toEqual([]);
+    expect(line('summary_bn', 0, 'দীর্ঘদিনের দাবি মেনে বেড়ায় খালের বাঁধ মেরামত হবে।')).toContain('judgement');
+    expect(line('summary_bn', 0, 'বেড়ায় বন্যা ঠেকাতে খালের বাঁধ মেরামত হবে।')).toContain('guess');
+    expect(line('summary_en', 0, 'The dyke at Bera, Pabna will be repaired to prevent floods.')).toContain('guess');
+  });
 });
