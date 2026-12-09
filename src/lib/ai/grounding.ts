@@ -14,14 +14,17 @@
  * what stage and when), beyond the sheet's own words: grammar, the plain verbs of building,
  * buying and mending, and the words of each stage's line. Not here, on purpose: words of
  * condition, use, progress, size, time of day, frequency or feeling ("crack", "use", "half",
- * "dozen", "night", "every", "already", "still", "traffic", "safe", "needed").
+ * "dozen", "night", "every", "already", "still", "traffic", "safe", "needed"); and (review round 5)
+ * what stands near a work or what it is in ("mosque", "market", "pond", "village", "town"), its age
+ * ("old", "existing"), taking things away ("removed", "cleared"), reasons ("because") and loans.
+ * A work about a mosque or a pond has the word in its sheet.
  */
 const TEMPLATE = new Set(
   `a an the this that these those it its they their them there here what which who whose whom where when how
   of in on at by to for from with without within into onto over under up down out off near along across around
   through between among about above below before after until till since during per via beside inside outside
   and or but nor so as than then also both either neither each all any some no not none only just own other another
-  whether if because while although though however instead including include includes included such following
+  whether if while although though however instead including include includes included such following
   is are was were be been being am has have had having do does did done will would shall should can could may might must
   one first second third last next more most less least many much few several same such
   i we you he she his her our your my me us him
@@ -34,12 +37,12 @@ const TEMPLATE = new Set(
   raise raised raising extend extended extending extension protect protecting protection install installs installing installed
   supply supplies supplying supplied provide provides providing provided provision deliver delivered delivering delivery
   buy buys buying bought purchase purchases purchasing purchased procure procuring procured procurement
-  clear clears clearing cleared remove removes removing removed trim trims trimming trimmed cut cuts cutting
+  trim trims trimming trimmed cut cuts cutting
   dig digs digging dug hire hires hiring hired outsource outsourced outsourcing run runs running service services
   overhaul overhauled overhauling expand expanded expanding establish established establishing set
-  new existing old two three four five six seven eight nine ten
+  new two three four five six seven eight nine ten
   pay pays paying paid payer money fund funds funded funding budget cost costs costing estimate estimated estimates value valued
-  amount amounts total sum taka tk lakh crore thousand hundred government state public aid grant grants loan loans own
+  amount amounts total sum taka tk lakh crore thousand hundred government state public aid grant grants own
   office offices department ministry division authority engineer engineers organisation organization agency
   buyer buyers buying contract contracts contracted contractor contractors supplier suppliers provider providers firm firms company
   tender tenders tendered tendering bid bids offer offers notice notices
@@ -51,9 +54,9 @@ const TEMPLATE = new Set(
   cancel cancelled canceled cancellation terminated
   somewhere exact exactly located location named name names stated states state
   union unions upazila upazilas district districts division divisions city cities corporation municipality pourashava
-  village villages ward wards thana metro town towns country bangladesh national
+  ward wards thana metro country bangladesh national
   road roads bridge bridges culvert culverts drain drains building buildings school schools college colleges hospital
-  room rooms wall walls house houses office market markets mosque temple embankment embankments canal canals pond ponds
+  office embankment embankments
   water supply sanitation electricity power line lines tubewell tubewells latrine latrines
   goods items equipment vehicles medicine medicines food relief`.split(/\s+/).filter(Boolean),
 );
@@ -85,6 +88,7 @@ const PLAIN_FOR: Record<string, string[]> = {
   obstruct: ['blocking', 'block', 'blocks'],
   procurement: ['buy', 'buying', 'bought'],
   installation: ['installed', 'install', 'fitted'],
+  removal: ['clearing', 'cleared', 'clear'],
 };
 
 /** The words of the sheet, lower case, with their stems and the plain words for them. */
@@ -110,6 +114,67 @@ export function ungroundedWords(line: string, vocabulary: ReadonlySet<string>): 
     if (forms.some((f) => vocabulary.has(f))) continue;
     // "improving" → "improv", a start of the sheet's "improvement"
     if (forms.some((f) => f.length >= 5 && [...vocabulary].some((v) => v.length > f.length && v.startsWith(f)))) continue;
+    if (!out.includes(w)) out.push(w);
+  }
+  return out;
+}
+
+/* ───────────────────────── Bangla: the money line and the stage line ───────────────────────── */
+
+// Review round 5 (10 Dec 2026): Bangla lines translate the sheet's English title, so the line
+// about what is done cannot be looked up word by word. The other two lines are made of the sheet's
+// own Bangla (organisation, funding, labels, dates, stage) and a few words of their own: who pays
+// and how much, and who does it by when. Every Bangla word of those two lines must be one of them,
+// so "বিশ্বব্যাংকের ঋণে", "পুরো টাকা দিয়েছে …" or a stage the template does not say cannot be written
+// there. The words below are those of the 819 stored texts' second and third lines (all of them
+// read: ordinary words of paying and of each stage) and the prompt's lines for the other stages.
+
+const TEMPLATE_BN = new Set(
+  `টাকা টাকায় দিচ্ছে দিয়েছে দেবে দিত দিচ্ছেন দিয়েছেন দেওয়া দেয়া দিয়ে দিতে প্রায় আনুমানিক খরচ অঙ্ক মূল্য বরাদ্দ মোট
+  চুক্তি চুক্তিমূল্য প্রকাশিত হয়নি হয়েছে হয় হলো হল হবে ছিল আছে নেই থেকে এর আর ও এবং বা কিংবা তবে এই এ সেই তা যা যে
+  আসবে আসছে এসেছে আওতায় অধীনে উন্নয়ন সহযোগী কাজ কাজের কাজটি প্রকল্প কেনাকাটা কেনা কেনার
+  প্রতিষ্ঠান বিশ্ববিদ্যালয় কর্তৃপক্ষ বোর্ড অফিস দপ্তর অধিদপ্তর মন্ত্রণালয় বিভাগ কার্যালয় পরিষদ কর্পোরেশন সিটি
+  রাজস্ব বাজেট অনুদান নিজের নিজস্ব তহবিল সরকারি সরকারের ধরা
+  এখনো এখনও ঠিক জমা যাবে পর্যন্ত নাগাদ কথা সরবরাহকারী ঠিকাদার সরবরাহ তারিখ তারিখে হওয়ার শেষ শেষের পরিকল্পিত
+  পরিকল্পনা লেখা কে করবে করবেন করছে করছেন করেছে করেছেন করা হিসেবে হিসাবে পরামর্শক সেবাদাতা সেবা মেরামতকারী
+  চলার পরিবহন তথ্য তথ্যে শুরু টেন্ডার দরপত্র বন্ধ জানা যায়নি কি না সই বাতিল সবচেয়ে বড় পেয়েছে মধ্যে
+  পেরিয়ে গেছে দেখানো দেখায় বলে সময় দিন তালিকা বাস্তবায়নাধীন কোনো কোন একটি টি দুপুর সকাল বিকাল সন্ধ্যা রাত বেলা র য় তে কে এ`
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.normalize('NFC')),
+);
+
+// Endings a Bangla word takes in a sentence: কাজটির, অধিদপ্তরের, টাকায়, ঠিকাদারকে, তারিখে.
+const BN_WORD_ENDINGS = ['টির', 'টিতে', 'টিকে', 'টি', 'টা', 'গুলো', 'গুলোর', 'দের', 'ের', 'এর', 'র', 'য়', 'তে', 'কে', 'ে', 'এ', 'ও', 'ই'].map((e) => e.normalize('NFC'));
+
+function bnForms(word: string): string[] {
+  const out = [word];
+  for (let i = 0; i < out.length && out.length < 12; i++) {
+    for (const e of BN_WORD_ENDINGS) if (out[i].endsWith(e) && out[i].length > e.length + 1) out.push(out[i].slice(0, -e.length));
+  }
+  return out;
+}
+
+const bnWordsOf = (text: string) =>
+  text
+    .normalize('NFC')
+    .split(/[^ঀ-৿‌‍]+/u)
+    .map((w) => w.replace(/[‌‍]/g, ''))
+    // digits and counts ("২টি") are checked as numbers
+    .filter((w) => w && !/^[০-৯]+(?:টি|টা|জন)?$/u.test(w));
+
+/** The Bangla words of the sheet (and of any place names given), with their forms without endings. */
+export function sheetVocabularyBn(sheetText: string, placeNames: Iterable<string> = []): Set<string> {
+  const out = new Set<string>();
+  for (const w of [...bnWordsOf(sheetText), ...[...placeNames].flatMap(bnWordsOf)]) for (const f of bnForms(w)) out.add(f);
+  return out;
+}
+
+/** The Bangla words of a money or stage line that are neither the sheet's nor the template's. */
+export function ungroundedWordsBn(line: string, vocabulary: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  for (const w of bnWordsOf(line)) {
+    if (bnForms(w).some((f) => TEMPLATE_BN.has(f) || vocabulary.has(f))) continue;
     if (!out.includes(w)) out.push(w);
   }
   return out;

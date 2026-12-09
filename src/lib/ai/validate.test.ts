@@ -205,7 +205,8 @@ describe('claims the fact sheet does not make', () => {
     expect(numberWordsToDigits('a tender for ten rooms, one of them', 'en')).toBe('a tender for 10 rooms, one of them');
   });
   it('lets a denial or a doubt stand', () => {
-    expect(with_('summary_bn', 'কাজের সঠিক জায়গা প্রকাশিত হয়নি; জানা যায় শুধু এটি পাবনার বেড়ায়, আই-৩ খালে।')).toEqual([]);
+    // (on the first line: the Bangla stage line has only the sheet's and the template's words, round 5)
+    expect(rules(edit((a) => (a.summary_bn[0] = 'কাজের সঠিক জায়গা প্রকাশিত হয়নি; জানা যায় শুধু এটি পাবনার বেড়ায়, আই-৩ খালে।')))).toEqual([]);
     expect(with_('summary_en', 'The exact site is not published; the work is on the I3 canal at Bera, Pabna.')).toEqual([]);
   });
 });
@@ -360,5 +361,102 @@ describe('round 4: words the sheet and the template do not have, and new familie
   it('refuses a gate as a site and a feeling as a purpose in Bangla', () => {
     expect(line('summary_bn', 0, 'বেড়ার আই-৩ খালের প্রবেশপথে বাঁধ মেরামত হবে।')).toContain('claim');
     expect(line('summary_bn', 0, 'বেড়ায় খালের বাঁধ মেরামত হবে, গ্রামবাসী নিরাপদ থাকবে।')).toContain('guess');
+  });
+});
+
+// Review round 5 (10 Dec 2026): lines made only of allowed words could still deny the stage, close
+// an open tender, invent a loan or a payer, or add things the title does not have.
+describe('round 5: the stage denied, who pays, and things the title does not have', () => {
+  const DONE: typeof CANAL_SHEET = {
+    ...CANAL_SHEET,
+    stage: { key: 'completed', bn: 'কাজ শেষ', en: 'Completed' },
+    buyer: {
+      ...CANAL_SHEET.buyer,
+      funding: { as_published: 'Government, Aid or Grant', bn: 'সরকারি টাকা ও বিদেশি ঋণ বা অনুদান', en: 'government money and foreign aid or grant' },
+      development_partner: 'World Bank',
+    },
+    firm: 'M/S Bhati Bangla Enterprise',
+    dates: [
+      ...CANAL_SHEET.dates,
+      { kind: 'finished', label: { bn: 'কাজ শেষ হয়েছে', en: 'Finished' }, date: '2027-03-20', text: { bn: '২০ মার্চ ২০২৭', en: '20 March 2027' } },
+    ],
+  };
+  const DONE_ANSWER: Answer = {
+    ...CANAL_ANSWER,
+    summary_bn: [
+      CANAL_ANSWER.summary_bn[0].replace('করা হবে', 'করা হয়েছে'),
+      'টাকা দিয়েছে বাংলাদেশ পানি উন্নয়ন বোর্ড, সরকারি টাকা আর World Bank-এর ঋণ বা অনুদানে; আনুমানিক খরচ ছিল প্রায় ৮ লাখ টাকা।',
+      'কাজটি করেছে M/S Bhati Bangla Enterprise; কাজ শেষ হয়েছে ২০ মার্চ ২০২৭।',
+    ],
+    summary_en: [
+      CANAL_ANSWER.summary_en[0].replace('will be repaired and maintained', 'was repaired and maintained'),
+      'The Bangladesh Water Development Board paid with government money and World Bank aid or grant; the estimated cost was about Tk 8 lakh.',
+      'M/S Bhati Bangla Enterprise did the work; it was finished on 20 March 2027.',
+    ],
+  };
+  const check = (sheet: typeof CANAL_SHEET, base: Answer, change: (a: Answer) => void) => {
+    const a = structuredClone(base);
+    change(a);
+    const r = validateAnswer(a, sheet, { gazetteer: SMALL_GAZETTEER });
+    return r.ok ? [] : r.problems.map((p) => p.rule);
+  };
+  const done = (change: (a: Answer) => void) => check(DONE, DONE_ANSWER, change);
+  const open = (change: (a: Answer) => void) => check(CANAL_SHEET, CANAL_ANSWER, change);
+
+  it('accepts a plain answer for a finished work paid with government money and World Bank aid', () => {
+    expect(done(() => {})).toEqual([]);
+  });
+
+  it.each([
+    'M/S Bhati Bangla Enterprise has the contract; the work has not started.',
+    'M/S Bhati Bangla Enterprise did the work; it is not finished.',
+    'M/S Bhati Bangla Enterprise has not finished the work yet; it was due on 31 March 2027.',
+    'M/S Bhati Bangla Enterprise did the work; it was finished after the planned date.',
+    'No contractor has been chosen yet; the work was finished on 20 March 2027.',
+  ])('refuses, on a finished work: %s', (line) => {
+    expect(done((a) => (a.summary_en[2] = line))).toContain('claim');
+  });
+
+  it('refuses "কাজ শেষ হয়নি" and "শুরু হয়নি" on a finished work', () => {
+    expect(done((a) => (a.summary_bn[2] = 'কাজটি করেছে M/S Bhati Bangla Enterprise; কাজ শেষ হয়নি।'))).toContain('claim');
+    expect(done((a) => (a.summary_bn[2] = 'কাজটি M/S Bhati Bangla Enterprise পেয়েছে; কাজ শুরু হয়নি।'))).toContain('claim');
+  });
+
+  it('refuses a tender closed while it is open, and keeps "can be submitted until"', () => {
+    expect(open((a) => (a.summary_en[2] = 'Tenders closed at 12:00 pm on 21 December 2026; no contractor has been chosen yet.'))).toContain('claim');
+    expect(open((a) => (a.summary_en[2] = 'The tender closed; no contractor has been chosen yet.'))).toContain('claim');
+    expect(open((a) => (a.summary_bn[2] = 'টেন্ডার জমা শেষ হয়ে গেছে; ঠিকাদার এখনো ঠিক হয়নি।'))).toContain('claim');
+    expect(open(() => {})).toEqual([]);
+  });
+
+  it('refuses a loan, a lender or a sole payer the sheet does not give', () => {
+    expect(open((a) => (a.summary_en[1] = 'The Bangladesh Water Development Board is paying with a loan; the estimated cost is about Tk 8 lakh.'))).toContain('claim');
+    expect(open((a) => (a.summary_bn[1] = 'টাকা দিচ্ছে বাংলাদেশ পানি উন্নয়ন বোর্ড, বিশ্বব্যাংকের ঋণে; আনুমানিক খরচ প্রায় ৮ লাখ টাকা।'))).toContain('claim');
+    expect(done((a) => (a.summary_en[1] = 'The World Bank paid for the work; the estimated cost was about Tk 8 lakh.'))).toContain('claim');
+    expect(done((a) => (a.summary_bn[1] = 'পুরো টাকা দিয়েছে World Bank; আনুমানিক খরচ ছিল প্রায় ৮ লাখ টাকা।'))).toContain('claim');
+    expect(done((a) => (a.summary_en[1] = 'The Bangladesh Water Development Board paid with a World Bank loan; the estimated cost was about Tk 8 lakh.'))).toContain('claim');
+  });
+
+  it('refuses Bangla words in the money and stage lines that neither the sheet nor the template has', () => {
+    expect(open((a) => (a.summary_bn[1] = 'টাকা দিচ্ছে বাংলাদেশ পানি উন্নয়ন বোর্ড, সরকারি টাকায়, এলাকাবাসীর অনুরোধে; আনুমানিক খরচ প্রায় ৮ লাখ টাকা।'))).toContain('grounding');
+    expect(open((a) => (a.summary_bn[2] = 'ঠিকাদার এখনো ঠিক হয়নি; টেন্ডার জমা দেওয়া যাবে ২১ ডিসেম্বর ২০২৬, দুপুর ১২:০০ পর্যন্ত, বর্ষার আগেই কাজ শেষ হওয়ার কথা।'))).toContain('grounding');
+  });
+
+  it('refuses things, places, floors and reasons the title does not give', () => {
+    const first = (line: string) => open((a) => (a.summary_bn[0] = line));
+    expect(first('পাবনার বেড়ায় সিসি ক্যামেরাসহ আই-৩ সেচ খালের বাঁধ মেরামত হবে।')).toContain('claim');
+    expect(first('পাবনার বেড়ায় মসজিদের কাছে আই-৩ সেচ খালের বাঁধ মেরামত হবে।')).toContain('claim');
+    expect(first('পাবনার বেড়ার একটি গ্রামে আই-৩ সেচ খালের বাঁধ মেরামত হবে।')).toContain('claim');
+    expect(first('পাবনার বেড়ায় আই-৩ সেচ খালের পাশে একটি দোতলা ঘর তৈরি হবে।')).toContain('claim');
+    expect(first('কৃষকদের দাবিতে পাবনার বেড়ায় আই-৩ সেচ খালের বাঁধ মেরামত হবে।')).toContain('guess');
+    expect(done((a) => (a.summary_bn[0] = 'পাবনার বেড়ায় আই-৩ সেচ খালের বাঁধ মেরামত হয়েছে, তবে এর একপাশ দেবে গেছে।'))).toContain('claim');
+  });
+
+  it.each([
+    ['A guard room will be built near the mosque on the I3 canal at Bera, Pabna.', 'claim'],
+    ['A new building will be built in a village on the I3 canal at Bera, Pabna.', 'grounding'],
+    ['The old dyke of the I3 canal at Bera, Pabna will be removed.', 'grounding'],
+  ])('refuses in English: %s', (line, rule) => {
+    expect(open((a) => (a.summary_en[0] = line))).toContain(rule);
   });
 });

@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import { toAsciiDigits } from '../format';
 import { nfc, sheetAmounts, sheetDates, sheetStrings, type FactSheet } from './facts';
-import { sheetVocabulary, ungroundedWords } from './grounding';
+import { sheetVocabulary, sheetVocabularyBn, ungroundedWords, ungroundedWordsBn } from './grounding';
 
 /* ───────────────────────── limits ───────────────────────── */
 
@@ -267,6 +267,11 @@ const GUESSING_BN = [
   // review round 4: feelings, need and use the sheet does not give
   'নিরাপদ', 'বোধ করবে', 'বোধ করবেন', 'প্রয়োজনীয়', 'দরকারি', 'জরুরি', 'চলাচল', 'যাতায়াত', 'প্রতিদিন', 'প্রতি রাতে', 'হাজার হাজার মানুষ',
 ].map(nfc);
+// Review round 5: a reason or a demand the sheet does not give ("ছাত্রছাত্রীদের দাবিতে"); the
+// title's own "due to transfer" may be said ("বদলির কারণে").
+const REASON_BN = ['দাবিতে', 'দাবির', 'দাবি ', 'দাবী', 'অনুরোধে', 'কারণে'].map(nfc);
+const REASON_EN = ['because', 'owing to', 'demand', 'demanded', 'requested', 'on request'];
+const SHEET_REASON = /\b(?:due\s+to|because|owing\s+to|demand\w*|request\w*|reason)\b/i;
 const JUDGING_EN = [
   'corrupt', 'irregular', 'suspicious', 'suspect', 'wasteful', 'waste of', 'overpriced', 'inflated', 'excessive', 'excellent',
   'great', 'important', 'crucial', 'vital', 'unfortunately', 'sadly', 'failed', 'failure', 'negligence', 'expensive', 'cheap',
@@ -320,6 +325,8 @@ const BN_NUMBER_WORDS: [string, number][] = (
     ['আটাশি', 88], ['ঊননব্বই', 89], ['উননব্বই', 89], ['নব্বই', 90], ['একানব্বই', 91], ['বিরানব্বই', 92], ['তিরানব্বই', 93],
     ['চুরানব্বই', 94], ['পঁচানব্বই', 95], ['ছিয়ানব্বই', 96], ['সাতানব্বই', 97], ['আটানব্বই', 98], ['নিরানব্বই', 99],
     ['একশ', 100], ['একশো', 100], ['শত', 100], ['দেড়', 1.5], ['আড়াই', 2.5],
+    // "দোতলা", "দোতালা" (two-storey; review round 5)
+    ['দো', 2], ['দোতালা', 2],
   ] as [string, number][]
 ).map(([w, n]) => [nfc(w), n]);
 const EN_NUMBER_WORDS: [string, number][] = [
@@ -410,6 +417,11 @@ interface ClaimFamily {
   exempt: Exempt;
   /** Whether the sheet supports the claim. */
   allowed: (sheet: FactSheet) => boolean;
+  /**
+   * Whether the sheet says it is so: then denying it is the claim ("the work has not started",
+   * "কাজ শেষ হয়নি" on a finished work; review round 5).
+   */
+  true?: (sheet: FactSheet) => boolean;
 }
 
 const UNDER_WAY_KEYS = new Set(['under_way', 'overdue', 'completion_unpublished', 'completed']);
@@ -427,6 +439,7 @@ const FAMILIES: ClaimFamily[] = [
     en: /\b(?:(?:is|was|are|were)\s+over|complet(?:e|ed|ion)|finish(?:ed|es)?|done|handed\s+over|hand(?:ing)?\s+over|in\s+use|inaugurat\w*|opened|built|constructed|installed|delivered|supplied|repaired|erected|ready|stands?|standing|in\s+place|up\s+and\s+running|operational|in\s+service|wrapped\s+up)\b/i,
     exempt: 'plan-or-denial',
     allowed: (s) => s.stage.key === 'completed',
+    true: (s) => s.stage.key === 'completed',
   },
   {
     name: 'that work has started',
@@ -434,6 +447,7 @@ const FAMILIES: ClaimFamily[] = [
     en: /\b(?:start(?:ed|s)?|began|begun|commenc\w*)\b/i,
     exempt: 'plan-or-denial',
     allowed: (s) => UNDER_WAY_KEYS.has(s.stage.key),
+    true: (s) => ['under_way', 'overdue', 'completed'].includes(s.stage.key),
   },
   {
     // Not for a finished work: "is building it now" is false there.
@@ -449,6 +463,16 @@ const FAMILIES: ClaimFamily[] = [
     en: /\b(?:contractors?|suppliers?|firms?|compan(?:y|ies)|builder|vendors?|outfit|award\w*|signed|went\s+to|won|hired|appointed|chosen|selected|given\s+to)\b/i,
     exempt: 'plan-or-denial',
     allowed: (s) => UNDER_WAY_KEYS.has(s.stage.key) || s.dates.some((d) => d.kind === 'contract_signed') || !!s.firm,
+    // "the firm is not published" is true of a finished work without one
+    true: (s) => !!s.firm,
+  },
+  {
+    // Review round 5: "Tenders closed at 1:00 pm on 22 December 2026" of a tender still open.
+    name: 'that the tender has closed',
+    bn: bnRe(String.raw`(?:টেন্ডার|দরপত্র|জমা)(?:ের|এর|র)?\s+(?:\S+\s+){0,2}?(?:বন্ধ|শেষ)\s+(?:হয়ে|হয়েছে|হলো|হল${E})`),
+    en: /\b(?:closed|(?:tenders?|bidding|submissions?)\s+(?:is|are|was|were)\s+over|no\s+longer\s+(?:open|accepted))\b/i,
+    exempt: 'plan-or-denial',
+    allowed: (s) => !['tender_open', 'planned'].includes(s.stage.key),
   },
   {
     name: 'how many bids or offers came in',
@@ -459,8 +483,8 @@ const FAMILIES: ClaimFamily[] = [
   },
   {
     name: 'that the work is late or on time',
-    bn: bnRe(String.raw`দেরি|বিলম্ব|সময়মতো|সময়মত|নির্ধারিত\s+সময়ে|সময়\s*পেরিয়ে|পিছিয়ে|মেয়াদ\s+(?:শেষ|পেরিয়ে|বাড়ানো|বাড়)|সময়সীমা\s+(?:পার|পেরিয়ে|শেষ|অতিক্রম)|পার\s+হয়ে\s*(?:গেছে|গিয়েছে)`),
-    en: /\b(?:late|delay\w*|overdue|behind\s+schedule|on\s+time|in\s+time|past\s+(?:its|the)\s+(?:due|deadline|planned|finish)|missed|extended|extension|deadline\s+(?:has\s+)?(?:already\s+)?(?:passed|gone|lapsed))\b/i,
+    bn: bnRe(String.raw`দেরি|বিলম্ব|সময়মতো|সময়মত|নির্ধারিত\s+সময়ে|(?:তারিখের|সময়ের)\s+(?:পরে|আগে)|সময়\s*পেরিয়ে|পিছিয়ে|মেয়াদ\s+(?:শেষ|পেরিয়ে|বাড়ানো|বাড়)|সময়সীমা\s+(?:পার|পেরিয়ে|শেষ|অতিক্রম)|পার\s+হয়ে\s*(?:গেছে|গিয়েছে)`),
+    en: /\b(?:late|delay\w*|overdue|behind\s+schedule|on\s+time|in\s+time|past\s+(?:its|the)\s+(?:due|deadline|planned|finish)|missed|extended|extension|deadline\s+(?:has\s+)?(?:already\s+)?(?:passed|gone|lapsed)|(?:after|before)\s+(?:the|its)\s+(?:planned|due|scheduled|set|agreed)\s+(?:date|day|time))\b/i,
     exempt: 'never',
     allowed: (s) => s.stage.key === 'overdue',
   },
@@ -503,15 +527,15 @@ const FAMILIES: ClaimFamily[] = [
   },
   {
     name: 'what state the thing built is in',
-    bn: bnRe(String.raw`ফাটল|${B}ভাঙা|ভেঙে|ভেঙ্গে|ক্ষতিগ্রস্ত|${B}ধস|ধসে|ত্রুটি|${B}নষ্ট|জরাজীর্ণ|ঝুঁকিপূর্ণ|ফুটো|চুইয়ে|মজবুত|টেকসই`),
+    bn: bnRe(String.raw`ফাটল|${B}ভাঙা|ভেঙে|ভেঙ্গে|ক্ষতিগ্রস্ত|${B}ধস|ধসে|ত্রুটি|${B}নষ্ট|জরাজীর্ণ|ঝুঁকিপূর্ণ|ফুটো|চুইয়ে|মজবুত|টেকসই|${B}দেবে\s+(?:গেছে|গিয়েছে|যাচ্ছে)|দেবে\s+যাওয়া|হেলে|ডুবে\s+(?:গেছে|থাকে)|ফেটে|খসে|বসে\s+(?:গেছে|যাচ্ছে)`),
     en: /\b(?:crack\w*|damag\w*|broken|collaps\w*|defect\w*|faulty|leak\w*|crumbl\w*|dilapidated|unsafe|risky|erod\w*|erosion|potholes?|sturdy|durable|solid|strong)\b/i,
     exempt: 'never',
     allowed: () => false,
   },
   {
     name: 'that the exact site is known',
-    bn: bnRe(String.raw`সঠিক\s+(?:জায়গা|স্থান)|নির্দিষ্ট\s+(?:জায়গা|স্থান)|(?:ম্যাপে|মানচিত্রে)\s+চিহ্নিত|ঠিক\s+(?:পাশে|সামনে|পেছনে|উল্টো)|পাশেই|ঠিক\s+এই\s+জায়গায়|গা\s+ঘেঁষে|লাগোয়া|(?:উত্তর|দক্ষিণ|পূর্ব|পশ্চিম)(?:\s*-?\s*(?:পূর্ব|পশ্চিম))?\s*(?:পাশে|দিকে|কোণে|অংশে|প্রান্তে|দিকের|পাশের)|কোণে|পেছনে|প্রাঙ্গণের\s+(?:ভেতরে|মধ্যে)|ফটক|প্রবেশপথ|${B}পাশে${E}`),
-    en: /\b(?:exact\s+(?:site|place|location|spot)|marked\s+on\s+the\s+map|pinned|right\s+(?:next\s+to|beside|by|at|in\s+front\s+of|behind)|next\s+to|beside|opposite|in\s+front\s+of|across\s+from|behind|(?:north|south|east|west)(?:ern|-?(?:east|west)(?:ern)?)?\s+(?:corner|side|end|part|edge|gate|wing|of)|corner\s+of|(?:main\s+)?gate|entrance)\b/i,
+    bn: bnRe(String.raw`সঠিক\s+(?:জায়গা|স্থান)|নির্দিষ্ট\s+(?:জায়গা|স্থান)|(?:ম্যাপে|মানচিত্রে)\s+চিহ্নিত|ঠিক\s+(?:পাশে|সামনে|পেছনে|উল্টো)|পাশেই|ঠিক\s+এই\s+জায়গায়|গা\s+ঘেঁষে|লাগোয়া|(?:উত্তর|দক্ষিণ|পূর্ব|পশ্চিম)(?:\s*-?\s*(?:পূর্ব|পশ্চিম))?\s*(?:পাশে|দিকে|কোণে|অংশে|প্রান্তে|দিকের|পাশের)|কোণে|পেছনে|প্রাঙ্গণের\s+(?:ভেতরে|মধ্যে)|ফটক|প্রবেশপথ|${B}পাশে${E}|কাছে|নিকটে|কাছাকাছি|সংলগ্ন`),
+    en: /\b(?:exact\s+(?:site|place|location|spot)|marked\s+on\s+the\s+map|pinned|right\s+(?:next\s+to|beside|by|at|in\s+front\s+of|behind)|next\s+to|beside|near(?:by)?|close\s+to|adjacent|opposite|in\s+front\s+of|across\s+from|behind|(?:north|south|east|west)(?:ern|-?(?:east|west)(?:ern)?)?\s+(?:corner|side|end|part|edge|gate|wing|of)|corner\s+of|(?:main\s+)?gate|entrance)\b/i,
     exempt: 'denial',
     allowed: (s) => s.where.precision.level === 1,
   },
@@ -571,11 +595,118 @@ export function unsupportedClaims(text: string, lang: 'bn' | 'en', sheet: FactSh
   const out: string[] = [];
   for (const clause of clausesOf(bn ? nfc(text) : text, lang)) {
     for (const family of FAMILIES) {
-      if (family.allowed(sheet)) continue;
       const m = clause.match(bn ? family.bn : family.en);
+      if (family.allowed(sheet)) {
+        // What the sheet says is so may not be denied (review round 5).
+        if (m && family.true?.(sheet) && exempted(clause, m.index ?? 0, m[0], 'denial', bn)) out.push(`the opposite of what the sheet says, ${family.name}: "${m[0]}"`);
+        continue;
+      }
       if (!m || exempted(clause, m.index ?? 0, m[0], family.exempt, bn) || published.includes(m[0].toLowerCase())) continue;
+      // A Bangla word for "near" or "beside" translates the published English one.
+      if (bn && NEAR_BN.test(m[0]) && NEAR_EN.test(published)) continue;
       out.push(`${family.name}: "${m[0]}"`);
     }
+  }
+  return out;
+}
+
+const NEAR_BN = bnRe(String.raw`^(?:কাছে|নিকটে|কাছাকাছি|সংলগ্ন|পাশে)$`);
+const NEAR_EN = /\b(?:near|nearby|beside|adjacent|close\s+to|by\s+the\s+side|next\s+to)\b/i;
+
+/* ───────────────────────── who pays ───────────────────────── */
+
+// Review round 5: "is paying with a loan", "বিশ্বব্যাংকের ঋণে" on a work paid with government
+// money, and "The World Bank paid for the work" or "পুরো টাকা দিয়েছে বিশ্বব্যাংক" where the sheet
+// says government money and World Bank aid. A word of how a work is funded must be the sheet's
+// (its funding, development partner, project or title), and no line may say one party paid all of it.
+const FUNDING_EN = /\b(?:loans?|credit|grants?|aid|donors?|donated|donation|foreign|overseas|world\s+bank|asian\s+development\s+bank|adb|jica|usaid|unicef|undp|kfw|islamic\s+development\s+bank|isdb|development\s+partners?|lenders?)\b/gi;
+const FUNDING_BN = bnRe(String.raw`ঋণ|অনুদান|বৈদেশিক|বিদেশি|বিদেশী|${B}দাতা${E}|${B}দাতাসংস্থা|${B}দাতা\s+সংস্থা|বিশ্ব\s*ব্যাংক|এডিবি|এশীয়\s+উন্নয়ন|জাইকা|ইউনিসেফ|উন্নয়ন\s+সহযোগী|উন্নয়ন\s+অংশীদার`);
+const ALL_PAID_EN = /\b(?:all\s+of\s+(?:it|the\s+(?:money|cost|work))|all\s+the\s+(?:money|cost)|the\s+(?:whole|entire|full)\s+(?:cost|amount|sum|bill|money)|(?:fully|entirely|wholly|solely|only|alone)\s+(?:paid|funded|financed|paying|funding)|paid\s+(?:for\s+)?(?:it\s+)?in\s+full)\b/i;
+const ALL_PAID_BN = bnRe(String.raw`(?:পুরো|সম্পূর্ণ|সব|সমস্ত)\s*(?:টাকা|খরচ|অর্থ|ব্যয়)|পুরোটা|একাই|এককভাবে`);
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Review round 5: Bangla lines translate the title, so their nouns cannot be looked up in the sheet
+// word by word; these are the things a line can add that the title does not have ("সিসি
+// ক্যামেরাসহ", "মসজিদের পাশে", "গ্রামে", "দোতলা"). Each needs its English word in the sheet (or
+// the Bangla word itself).
+const THINGS_BN: [RegExp, RegExp][] = (
+  [
+    ['সিসি\\s*ক্যামেরা|সিসিটিভি|ক্যামেরা', /cctv|camera|surveillance/],
+    ['লিফট${E}', /\blift|elevator/],
+    ['${B}এসি${E}|শীতাতপ', /\ba\.?c\b|air[\s-]*condition/],
+    ['জেনারেটর', /generator|genset/],
+    ['সোলার|সৌর', /solar/],
+    ['টাইলস|টাইল', /tiles?\b|tiling/],
+    ['গ্রিল', /gril/],
+    ['টয়লেট|শৌচাগার|বাথরুম|ওয়াশরুম', /toilet|latrine|wash\s*(?:room|block)|bath\s*room|sanitary|sanitation|wash/],
+    ['সিঁড়ি', /stair/],
+    ['ছাদ', /roof|slab|ceiling/],
+    ['শ্রেণিকক্ষ|শ্রেণীকক্ষ|ক্লাসরুম', /class\s*room/],
+    ['পার্কিং', /parking/],
+    ['খেলার\\s+মাঠ|খেলাধুলা', /play\s*ground|field|sports?|games?/],
+    ['মসজিদ', /mosque|masjid|moszid|mosjid/],
+    ['মন্দির', /temple|mandir|mondir/],
+    ['গির্জা', /church/],
+    ['পুকুর', /pond|pukur|tank/],
+    ['${B}গ্রাম(?:ে|ের|টি)?${E}|গ্রামবাসী', /village|gram|para\b|bari\b/],
+    ['শহর(?:ে|ের)?${E}', /city|town|pourashava|paurashava|municipal|metro|cit\b/],
+    ['হাসপাতাল', /hospital|medical|health/],
+    ['ছাত্রছাত্রী|শিক্ষার্থী|ছাত্র|ছাত্রী', /student|pupil|hostel|hall\b/],
+    ['রোগী', /patient/],
+    ['শিক্ষক', /teach|faculty|academic|staff/],
+    ['ইন্টারনেট|ওয়াই-?ফাই', /internet|wi-?fi|network|broadband/],
+    ['বাগান|গাছ', /garden|tree|plant|landscap|forest|nursery|green|vegetation|sapling|seed|herb|fruit|timber|wood/],
+  ] as [string, RegExp][]
+).map(([bn, en]) => [bnRe(`${B}(?:${bn.replace(/\$\{B\}/g, '').replace(/\$\{E\}/g, E)})`), en]);
+
+// "দোতলা", "তিনতলা ভবন": a number of floors the sheet does not give (its "2" may be a date's).
+const STOREYS_BN = bnRe(String.raw`(?:[০-৯]+|এক|দো|দু|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ)\s*-?\s*তলা|তলাবিশিষ্ট`);
+const SHEET_STOREYS = /stor(?:e)?(?:y|ys|ies|eyed|ied)|floor|তলা/i;
+
+/** Things, places and floors a Bangla line names that the sheet does not. */
+export function thingsNotInSheet(text: string, sheetText: string): string[] {
+  const t = nfc(text);
+  const en = sheetText.toLowerCase();
+  const out: string[] = [];
+  for (const [bn, latin] of THINGS_BN) {
+    const m = t.match(bn);
+    if (m && !nfc(sheetText).includes(m[0]) && !latin.test(en)) out.push(m[0]);
+  }
+  const floors = t.match(STOREYS_BN);
+  if (floors && !SHEET_STOREYS.test(sheetText)) out.push(floors[0]);
+  return out;
+}
+
+/** What a line says about who pays that the sheet does not: "<what>: <words>". */
+export function fundingClaims(text: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  const b = sheet.buyer;
+  const own = [b.funding?.as_published, b.funding?.en, b.funding?.bn, b.development_partner, b.project, sheet.what.title, sheet.what.description]
+    .filter(Boolean)
+    .map((t) => nfc(t!).toLowerCase())
+    .join('\n');
+  const out: string[] = [];
+  const t = lang === 'bn' ? nfc(text) : text;
+  const partnerWord = /^(?:donors?|development\s+partners?|দাতা|দাতাসংস্থা|দাতা\s+সংস্থা|উন্নয়ন\s+সহযোগী|উন্নয়ন\s+অংশীদার)$/iu;
+  const matches = lang === 'bn' ? [...t.matchAll(new RegExp(FUNDING_BN.source, 'gu'))] : [...t.matchAll(FUNDING_EN)];
+  for (const m of matches) {
+    const w = m[0].toLowerCase().replace(/\s+/g, ' ');
+    if (own.includes(w) || (partnerWord.test(m[0]) && b.development_partner)) continue;
+    out.push(`a way of paying the sheet does not give: "${m[0]}"`);
+  }
+  const all = t.match(lang === 'bn' ? ALL_PAID_BN : ALL_PAID_EN);
+  if (all) out.push(`that one party paid all of it: "${all[0]}"`);
+  // The partner named as the one who pays, where the sheet's funding has a part of its own.
+  const partner = b.development_partner?.trim();
+  const shared = (b.funding?.as_published ?? '').split(',').some((p) => !/aid|grant|loan/i.test(p));
+  if (partner && shared) {
+    const p = escapeRe(partner);
+    const asPayer =
+      lang === 'bn'
+        ? new RegExp(`(?:টাকা|অর্থ)\\s+(?:দিচ্ছে|দিয়েছে|দেবে|দিত)\\s+(?:the\\s+)?${p}|${p}(?:-?এর)?\\s+(?:টাকায়|অর্থায়নে|অর্থে)`, 'iu')
+        : new RegExp(`${p}\\s+(?:\\w+\\s+){0,2}?(?:paid|pays|paying|funded|funds|financed|finances|covered|covers|bore|bears)\\b|(?:paid|funded|financed)\\s+(?:for\\s+)?by\\s+(?:the\\s+)?${p}`, 'i');
+    const m = t.match(asPayer);
+    if (m) out.push(`that ${partner} pays for it, where the sheet gives a share of its own: "${m[0]}"`);
   }
   return out;
 }
@@ -870,7 +1001,9 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     for (const claim of unsupportedClaims(text, bn ? 'bn' : 'en', sheet)) {
       add('claim', field, `says ${claim}, which the fact sheet does not (stage: ${sheet.stage.key})`);
     }
+    for (const claim of fundingClaims(text, bn ? 'bn' : 'en', sheet)) add('claim', field, `says ${claim}`);
     if (bn) {
+      for (const thing of thingsNotInSheet(text, sheetText)) add('claim', field, `names "${thing}", which the fact sheet does not`);
       for (const [mark, latin] of BN_NAME_MARKERS) {
         const m = text.match(mark);
         if (m && !nfc(sheetText).includes(m[0]) && !latin.test(sheetText)) add('name', field, `names a person or firm the fact sheet does not: "${m[0]}"`);
@@ -889,17 +1022,26 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     if (strange.length) add('grounding', field, `uses words that neither the fact sheet nor a plain line about it needs: ${strange.join(', ')}`);
   }
 
+  // The Bangla money and stage lines: the sheet's words and the template's (./grounding.ts; review round 5).
+  const vocabularyBn = sheetVocabularyBn(sheetText, options.gazetteer?.keys());
+  for (const field of ['summary_bn.1', 'summary_bn.2']) {
+    const strange = ungroundedWordsBn(fieldText(answer, field), vocabularyBn);
+    if (strange.length) add('grounding', field, `uses words that neither the fact sheet nor the line about money or stage needs: ${strange.join(', ')}`);
+  }
+
   // Judging and guessing words.
   for (const field of FIELDS_BN) {
     const text = nfc(fieldText(answer, field));
     for (const w of JUDGING_BN) if (text.includes(w) && !sheetText.includes(w)) add('judgement', field, `judges: "${w}"`);
     for (const w of GUESSING_BN) if (text.includes(w) && !sheetText.includes(w)) add('guess', field, `guesses or promises: "${w}"`);
+    for (const w of REASON_BN) if (text.includes(w) && !sheetText.includes(w) && !SHEET_REASON.test(sheetText)) add('guess', field, `gives a reason the fact sheet does not: "${w.trim()}"`);
   }
   for (const field of FIELDS_EN) {
     const text = fieldText(answer, field);
     const lowerSheet = sheetText.toLowerCase();
     for (const w of JUDGING_EN) if (containsWord(text, w) && !containsWord(lowerSheet, w)) add('judgement', field, `judges: "${w}"`);
     for (const w of GUESSING_EN) if (containsWord(text, w) && !containsWord(lowerSheet, w)) add('guess', field, `guesses or promises: "${w}"`);
+    for (const w of REASON_EN) if (containsWord(text, w) && !SHEET_REASON.test(sheetText)) add('guess', field, `gives a reason the fact sheet does not: "${w}"`);
   }
 
   return problems.length ? { ok: false, problems } : { ok: true, answer };
