@@ -39,13 +39,18 @@ interface FrameDrawing {
   childrenPath: string;
 }
 
-function projectionFor(bounds: Bounds): Projection {
-  return fitProjection(bounds, MAP_BOX.width, MAP_BOX.height, 0.07);
+export interface Box {
+  width: number;
+  height: number;
+}
+
+function projectionFor(bounds: Bounds, box: Box): Projection {
+  return fitProjection(bounds, box.width, box.height, 0.07);
 }
 
 /** The outline of a frame and its children, projected once and remembered. */
-async function frameDrawing(frame: PlaceDetail): Promise<FrameDrawing | null> {
-  return memo(`minimap-frame:${frame.placeId}`, async () => {
+async function frameDrawing(frame: PlaceDetail, box: Box): Promise<FrameDrawing | null> {
+  return memo(`minimap-frame:${frame.placeId}:${box.width}x${box.height}`, async () => {
     const coarse = frame.tier === 'national' || frame.tier === 'division';
     const detail = coarse ? 'z6' : 'z9';
     const own = parseGeometry(await getPlaceOutline(frame.placeId, detail));
@@ -53,7 +58,7 @@ async function frameDrawing(frame: PlaceDetail): Promise<FrameDrawing | null> {
     const childShapes = (await Promise.all(children.map((c) => getPlaceOutline(c.placeId, detail)))).map(parseGeometry);
     const bounds = boundsOf([own]) ?? boundsOf(childShapes);
     if (!bounds) return null;
-    const proj = projectionFor(bounds);
+    const proj = projectionFor(bounds, box);
     return {
       bounds,
       framePath: pathOf(own, proj, 0.5),
@@ -100,7 +105,8 @@ async function commonFrame(frames: PlaceDetail[]): Promise<PlaceDetail | null> {
   return getPlace('BD');
 }
 
-export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'places'>): Promise<MiniMapDrawing | null> {
+/** What the map of a work draws, in a box of the given size (the work page's, or a share card's). */
+export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'places'>, box: Box = MAP_BOX): Promise<MiniMapDrawing | null> {
   const precision = work.bestPrecision;
   if (precision === 6) return null;
   const rows = work.places.filter((p) => p.precision === precision && p.place);
@@ -112,9 +118,9 @@ export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'pla
   const frames = (await Promise.all(places.map((p) => frameOf(p, precision)))).filter((p): p is PlaceDetail => p !== null);
   const frame = await commonFrame(frames);
   if (!frame) return null;
-  const drawing = await frameDrawing(frame);
+  const drawing = await frameDrawing(frame, box);
   if (!drawing) return null;
-  const proj = projectionFor(drawing.bounds);
+  const proj = projectionFor(drawing.bounds, box);
 
   let areas: MiniMapDrawing['areas'] = [];
   const lines: string[] = [];
@@ -156,5 +162,40 @@ export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'pla
     pins,
     inset,
     places: places.map(ref),
+  };
+}
+
+/**
+ * A place among its neighbours, for a place's share card: the place shaded inside its parent (an
+ * upazila in its district, a district in its division); a division or the country is drawn with
+ * its own parts and nothing shaded.
+ */
+export async function placeDrawing(placeId: string, box: Box): Promise<MiniMapDrawing | null> {
+  const place = await getPlace(placeId);
+  if (!place) return null;
+  const whole = place.tier === 'national' || place.tier === 'division';
+  const frame = whole ? place : place.parentId ? await getPlace(place.parentId) : null;
+  if (!frame) return null;
+  const drawing = await frameDrawing(frame, box);
+  if (!drawing) return null;
+  const proj = projectionFor(drawing.bounds, box);
+  const areas: MiniMapDrawing['areas'] = [];
+  if (!whole) {
+    const shape = parseGeometry(await getPlaceOutline(place.placeId, place.tier === 'district' ? 'z6' : 'z9'));
+    const path = pathOf(shape, proj, 0.5);
+    if (path) areas.push({ place: ref(place), path, label: null });
+  }
+  const districtId = place.tier === 'district' ? place.placeId : place.districtId;
+  const highlight = districtId ? await getPlace(districtId) : place.tier === 'division' ? place : null;
+  return {
+    precision: 4,
+    frame: ref(frame),
+    framePath: drawing.framePath,
+    childrenPath: drawing.childrenPath,
+    areas,
+    lines: [],
+    pins: [],
+    inset: highlight ? await insetDrawing(highlight) : null,
+    places: [ref(place)],
   };
 }
