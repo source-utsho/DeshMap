@@ -33,8 +33,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!verified) return refuse(400, 'not_verified');
 
   await passkeyUsed(passkey.credentialId, verified.counter, verified.backedUp);
-  await startSession(passkey.accountId);
   const identity = await ensureIdentity();
+  await startSession(passkey.accountId, identity.identityId);
   await adoptDeviceContributions(identity.identityId, passkey.accountId);
   return json({ ok: true });
 }

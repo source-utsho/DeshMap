@@ -40,21 +40,24 @@ export async function currentAccount(db: Sql = defaultSql): Promise<Account | nu
   return token ? accountOfToken(token, db) : null;
 }
 
-/** Creates a session row and returns its token (tests; startSession sets the cookie too). */
-export async function createSessionRow(accountId: string, db: Sql = defaultSql): Promise<string> {
+/** Creates a session row on a device identity and returns its token (tests; startSession sets the cookie too). */
+export async function createSessionRow(accountId: string, identityId: string | null, db: Sql = defaultSql): Promise<string> {
   const token = newToken();
-  await db`insert into app.session (token_hash, account_id, expires_at)
-           values (${hashToken(token)}, ${accountId}, now() + make_interval(days => ${SESSION_DAYS}))`;
+  await db`insert into app.session (token_hash, account_id, identity_id, expires_at)
+           values (${hashToken(token)}, ${accountId}, ${identityId}, now() + make_interval(days => ${SESSION_DAYS}))`;
   return token;
 }
 
-/** Signs this browser in. Route handlers only, after the ceremony was verified. */
-export async function startSession(accountId: string, db: Sql = defaultSql): Promise<void> {
+/**
+ * Signs this browser in, on its device identity (from ensureIdentity(): the account builds on it).
+ * Route handlers only, after the ceremony was verified.
+ */
+export async function startSession(accountId: string, identityId: string, db: Sql = defaultSql): Promise<void> {
   const jar = await cookies();
   // A browser that was signed in as someone else stops being so.
   const previous = readSessionCookie(jar.get(SESSION_COOKIE)?.value);
   if (previous) await db`delete from app.session where token_hash = ${hashToken(previous)}`;
-  const token = await createSessionRow(accountId, db);
+  const token = await createSessionRow(accountId, identityId, db);
   jar.set(SESSION_COOKIE, sessionCookieValue(token), {
     httpOnly: true,
     sameSite: 'lax',

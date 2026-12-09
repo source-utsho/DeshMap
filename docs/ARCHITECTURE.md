@@ -242,7 +242,7 @@ the `contrib` and `admin` namespaces.
 signed in or not. An account (`app.account`: display name + passkeys, no phone, e-mail or
 password) is recorded beside it on each contribution; signing in adopts the device's earlier
 contributions. `dm_session` = signed random token, only its SHA-256 is stored (`app.session`, 180
-days); signing out deletes the row **and the device cookie**, so a passed-on phone stops showing
+days, with the device identity it was started on); signing out deletes the row **and the device cookie**, so a passed-on phone stops showing
 the last owner's items. Passkeys (`@simplewebauthn/server` 14): discoverable (`residentKey:
 required`), user verification preferred, attestation none; relying party = `DESHMAP_ORIGIN`'s host
 (else the request's host: develop on `http://localhost:<port>`, browsers refuse an IP as a
@@ -310,7 +310,7 @@ parallel branches never collide:
 | Range | Feature |
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
-| 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log` |
+| 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log` |
 | 150–199 | follow and push |
 | 200–249 | AI text |
 | 250–299 | open data |

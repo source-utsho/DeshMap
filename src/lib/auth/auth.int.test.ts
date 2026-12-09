@@ -73,10 +73,13 @@ describe('sessions', () => {
   it('signs in by token hash until the session ends', async () => {
     const accountId = await createAccount({ displayName: 'Session test', webauthnUserId: newWebauthnUserId(), passkey: passkey(4) }, db);
     accounts.push(accountId);
-    const token = await createSessionRow(accountId, db);
+    const identityId = (await createIdentity(db)).identityId;
+    identities.push(identityId);
+    const token = await createSessionRow(accountId, identityId, db);
     expect((await accountOfToken(token, db))?.displayName).toBe('Session test');
-    const [row] = await db<{ token_hash: string }[]>`select token_hash from app.session where account_id = ${accountId}`;
+    const [row] = await db<{ token_hash: string; identity_id: string }[]>`select token_hash, identity_id from app.session where account_id = ${accountId}`;
     expect(row.token_hash).not.toBe(token);
+    expect(row.identity_id).toBe(identityId);
     await db`update app.session set expires_at = now() - interval '1 second' where account_id = ${accountId}`;
     expect(await accountOfToken(token, db)).toBeNull();
     expect(await accountOfToken('x'.repeat(43), db)).toBeNull();

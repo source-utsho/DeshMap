@@ -28,7 +28,8 @@ export async function AdminSignInPage() {
         <span className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-accent">
           <ShieldCheck aria-hidden className="size-6" />
         </span>
-        <h1 className="mt-4 text-page font-bold text-fg">{t('admin.signin.title')}</h1>
+        <h1 className="mt-4 text-page font-bold text-fg">{t('admin.page.title')}</h1>
+        <h2 className="mt-1 text-title font-semibold text-fg">{t('admin.signin.title')}</h2>
         <p className="mt-1 text-small text-muted">{t('admin.signin.note')}</p>
         <ClientMessages namespaces={['admin']}>
           <AdminSignIn className="mt-6" />

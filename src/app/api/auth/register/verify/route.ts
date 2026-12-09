@@ -42,8 +42,8 @@ export async function POST(request: NextRequest): Promise<Response> {
       return json({ ok: true, added: true });
     }
     const accountId = await createAccount({ displayName: ceremony.displayName!, webauthnUserId: ceremony.webauthnUserId!, passkey });
-    await startSession(accountId);
     const identity = await ensureIdentity();
+    await startSession(accountId, identity.identityId);
     await adoptDeviceContributions(identity.identityId, accountId);
     return json({ ok: true, created: true }, { status: 201 });
   } catch (error) {
