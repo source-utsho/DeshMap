@@ -1,6 +1,8 @@
 ## Integration: all eight feature branches merged into main and wired together
 
-Main is at `__SHA__`: 8 merge commits (in the order asked), then 5 integration commits.
+Main ends with the commit that adds this file; its parent `8f8822c` is the code as tested. On top
+of `5ab72ae`: 8 merge commits (in the order asked), then 7 integration commits (fixes, wiring, tests,
+docs).
 Every feature's behaviour is kept. Checks on the final tree: `pnpm typecheck`, `pnpm lint` clean;
 `pnpm test` 675 passed; `pnpm test:int` 115 passed; `pnpm build` passes; e2e results below.
 
@@ -39,12 +41,20 @@ the read-aloud test. That branch is left as it was (not mine to delete); it can 
 4. **The map route went over its JS budget**: 175.1 KB gzip merged (each feature's few KB landed in
    first-load chunks). `src/components/shell/HomeSheetLazy.tsx` loads the place sheet's follow and
    share buttons as their own chunk (still server-rendered) and the bell client-only; `HomeShell`
-   loads the search overlay after the page starts. Now **168.8 KB** (budget 170). A dynamic import
-   in the server component did not split anything with Turbopack; one in a client module does.
+   loads the search overlay after the page starts; `HomeShell` fetches the buttons at idle
+   (`preloadPlaceActions`, the Next docs' "preloading before interaction"), so a tapped place
+   never waits for them. Now **168.8 KB** (budget 170). A dynamic import in the server component
+   did not split anything with Turbopack; one in a client module does.
 5. **e2e expectations that the merge changed on purpose**: picking a place in the search overlay
    on the map now selects it on the map (`/?place=`), as the map and search sessions both
    intended (the search tests had expected `/place/…`, because the foundation's map passed no
    `onPlaceSelect`). Updated, and the place name is matched in both encodings of য়.
+6. **Tests that broke when run together or repeatedly**: the corrections form allows 10 requests
+   an hour per address, and `work-corrections` (and my spec) sent from 127.0.0.1, so the third
+   suite run in an hour was refused — each test now sends its own `x-real-ip`, as the
+   contributions specs do. `map-journeys` "a tap on a place selects it" read Kapasia's chip in one
+   frame and failed about 1 in 10 (the same with the shell as it was before my changes); it now
+   waits for the chip (16 of 16 after).
 
 ### Wiring added (each was asked for in a handoff, or nothing led to the feature)
 
@@ -92,8 +102,11 @@ and files.
 | `pnpm test:int` | 115 passed (live `pub` + `deshmap_test`) |
 | e2e, dev on 3220, first full run (before the fixes above) | 298 passed, 7 failed, 49 skipped: 6 were the search tests above, 1 a phone navigation timeout in `feed.spec` screenshots that passed on rerun |
 | e2e, `E2E_PROD=1`, first run | 310 passed, 2 failed (the JS budget; my integration spec's cleanup racing a parallel worker — both fixed) |
-| **e2e, `E2E_PROD=1`, final** | **312 passed, 0 failed, 48 skipped** (8.1 min; offline, push with throwaway VAPID keys, budget 168.8 KB) |
-| **e2e, dev on 3220, final** | __DEVFINAL__ |
+| e2e, `E2E_PROD=1`, second run | 312 passed, 0 failed, 48 skipped (offline, push with throwaway VAPID keys, budget 168.8 KB) |
+| e2e, dev on 3220, second run | 308 passed, 1 failed (`map-journeys` chip read in one frame — fixed, see 6), 51 skipped |
+| e2e, `E2E_PROD=1`, third run (after the idle preload) | 307 passed, 6 failed: 4 the corrections rate limit (fixed, see 6), `push-worker`'s second notification and a phone click in `feed.spec` timing out at load ~30; all 6 then passed against the same build (18 passed in that rerun) |
+| **e2e, dev on 3220, final** (code as tested) | **308 passed, 1 failed, 51 skipped** (18.2 min). The failure: `push-worker` (desktop), the next-to-last test of the run; it passed in the first two dev runs and two production runs and passes 3 of 3 alone (2 s each). `public/sw.js` and `/following` were not changed at integration |
+| **e2e, `E2E_PROD=1`, final** | the third run above is on the final application code (only e2e files changed after it); its 6 failures passed against the same build. JS on `/` 168.9 KB |
 
 Skips are by design (one-device tests; production-only tests in dev; the push worker spec needs
 full Chromium on desktop). Push specs ran with throwaway VAPID keys made in the shell and never
@@ -110,13 +123,19 @@ Production build (`next start`), JS = every `<script src>` but `noModule`, gzip 
 | `/w/C-520801` | 154.8 KB in 8 files | 40.2 KB |
 | `/place/gazipur-kapasia` | 163.0 KB in 9 files | 54.5 KB |
 
-__TIMINGS__
+Warm responses under `next start` (best of 4 by curl, machine load average 20–30 from other
+projects): `/` 25 ms, `/?place=U-166` 21 ms, `/w/C-520801` 25 ms, `/place/gazipur-kapasia` 28 ms,
+`/place/BD` 31 ms, firm 17 ms, office 17 ms, `/search?q=kapasia road` 26 ms, `/api/search`
+(instant, Bangla) 14 ms, `/following` `/about` `/corrections` 7 ms, `/data` 15 ms,
+`/api/v1/works?place=U-166` 7 ms; a zoom-8 place tile over Gazipur 35 ms cut, then 4–6 ms from
+memory (52.7 KB uncompressed).
 
 ### Docs updated
 
 ARCHITECTURE (bucket list, module map, slot table, sections of every feature, the engine option,
-the search fix, follows on accounts, worker jobs, `/admin/corrections`, migration 141, route stubs
-all replaced), SPEC §7 and §9, DESIGN (frame footer, ways off the map).
+the search fix and the lazily loaded overlay, follows on accounts, worker jobs,
+`/admin/corrections`, migration 141, route stubs all replaced, the merged app's performance
+budget and page weights), SPEC §7 and §9, DESIGN (frame footer, ways off the map).
 
 ### Known issues and what is left
 
@@ -145,8 +164,10 @@ all replaced), SPEC §7 and §9, DESIGN (frame footer, ways off the map).
 - **Small things**: the admin console's five tabs scroll sideways on a phone; Next answers 500 for
   a malformed `%` escape on any path; `getFirmStats` / `getOfficeStats` and the data layer's basic
   `search()` are unused by pages; the styleguide still demos `map.nearMe.found` / `map.layers.soon`.
-- **Flaky under load** (seen once each, passed on rerun): `feed.spec` screenshots (phone, dev);
-  the feature sessions reported `sheet.spec` "less motion" and a firm-page phone test.
+- **Flaky under load** (seen once each, passed on rerun): `feed.spec` screenshots and "a firm's
+  and an office's works page" (phone), `push-worker` (desktop, production); the feature sessions
+  reported `sheet.spec` "less motion" and a firm-page phone test. A full dev run takes ~18–21 min
+  on 3 workers, a production run ~8–11 min plus the build.
 - **Leftover branch**: `integration` (`.claude/worktrees/integration`, 8b3d13c) from an earlier run
   of this step; clean, not merged, not mine; delete it when convenient.
 - e2e browsing of work pages without AI text adds rows to `app.ai_request`; I deleted the ones my
