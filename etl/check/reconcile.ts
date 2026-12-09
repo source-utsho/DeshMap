@@ -107,7 +107,8 @@ async function counts() {
   }
   // gov_projects: 40 seed rows without data_source are not copied (docs/DATA.md "Source copy as built")
   const g = await one(`select count(*) from ${S}.record where kind = 'project'`);
-  const gw = whNumber("select count(*) from public.gov_projects where data_source is not null and data_source <> ''");
+  // nor the 217 e-GP rows: copies of contracts already shown (review round 3, 10_links.sql)
+  const gw = whNumber("select count(*) from public.gov_projects where data_source is not null and data_source not in ('', 'egp')");
   add('number of ADP / other projects', g, gw, g === gw);
 }
 
@@ -602,6 +603,20 @@ async function stages() {
        and ((w.fiscal_year ~ '^\d{4}' and left(w.fiscal_year, 4)::int + 2 < left(etl.fy(b.today), 4)::int)
             or w.planned_completion < b.today or (w.fiscal_year is null and w.planned_completion is null))`);
   add('council lines years old or past their end shown as live planned', councilStale, 0, councilStale === 0);
+  // A council's "under way" line with no usable date and nothing current: "completion not
+  // published", not live "under way" (review round 3: 1,088 lines)
+  const councilUndated = await one(`
+    select count(*) from ${S}.work_place wp join ${S}.work w using (work_id)
+     where wp.stage = 'under_way' and w.anchor_record_id like 'L-%' and w.planned_completion is null and not w.status_published`);
+  add('undated council lines with no current status shown as live under way', councilUndated, 0, councilUndated === 0);
+  // ADP allocations are not added to place totals: their plan packages and contracts already count
+  const adpSum = (await sql.unsafe(`
+    select (select taka from ${S}.place_summary where place_id = 'BD')::numeric as shown,
+           (select coalesce(sum(value_taka), 0) from ${S}.work
+             where not (anchor_record_id like 'G-%' and value_kind = 'allocation'))::numeric as expected`)) as Row[];
+  const shownTaka = Number(adpSum[0]?.shown ?? NaN);
+  const expectedTaka = Number(adpSum[0]?.expected ?? NaN);
+  add('BD total value leaves out ADP project allocations', shownTaka, expectedTaka, Math.abs(shownTaka - expectedTaka) < 1);
   // A work of several contracts is "status published" only when every contract is completed or an
   // unfinished one has a current 'Ongoing' (44 before: a completed contract spoke for another)
   const multiStatus = await one(`
@@ -831,6 +846,24 @@ async function publishedText() {
   const marks = await one(`select count(*) from ${S}.record
      where concat_ws(' ', title_en, title_bn, description, office_address, project_name, detail::text) ~ '(অপসারিত|PDPO-|redacted)'`);
   add('warehouse redaction marks in published text', marks, 0, marks === 0);
+  // Review round 3 (9 Dec 2026). A column that is nothing but a mark is left out, not shown as
+  // "Project: […]" (306 project names, 412 descriptions before)
+  const onlyMarks = await one(String.raw`select count(*) from ${S}.record
+     where btrim(regexp_replace(concat_ws(' ', project_name), '\[…\]', '', 'g'), ' .,;:-—/()') = '' and project_name like '%[…]%'
+        or btrim(regexp_replace(concat_ws(' ', description), '\[…\]', '', 'g'), ' .,;:-—/()') = '' and description like '%[…]%'`);
+  add('record columns that are only a redaction mark', onlyMarks, 0, onlyMarks === 0);
+  // a council's list document (a beneficiary or programme list) is not one work (518 titles before)
+  const lists = await one(String.raw`select count(*) from ${S}.record where kind = 'local_work'
+     and (title_bn ~ 'তালিকা' or title_bn ~ '(উপকারভোগী|উপকারভোগি|ভাতাভোগী).*(নির্বাচন|বাছাই)')`);
+  add('council lines whose title names a list or a beneficiary selection', lists, 0, lists === 0);
+  // a portal host collected with trailing underscores is read without them (40 works unplaced before)
+  const underscored = await one(`select count(*) from ${S}.record where kind = 'local_work' and detail ->> 'portal' ~ '_$'`);
+  add('council lines whose portal host ends in underscores', underscored, 0, underscored === 0);
+  // e-GP rows of gov_projects are contracts DeshMap already has, not development-programme
+  // projects (217 before)
+  const egpProjects = await one(`select count(*) from ${S}.record where kind = 'project'
+     and (detail ->> 'adp_project_id' is null or detail ->> 'source' = 'e-GP')`);
+  add('project records without an ADP project id (e-GP copies of contracts)', egpProjects, 0, egpProjects === 0);
 }
 
 async function excludedNames() {
@@ -965,8 +998,9 @@ async function sampleRecords() {
   if (lw.length) {
     const hosts = [...new Set(lw.map((r) => String(r.host)))].filter((h) => /^[a-z0-9.-]+$/.test(h));
     // whitespace folded on the warehouse side: a newline inside a title would split the row
-    const rows = wh(`select host, regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka, regexp_replace(description, '\\s+', ' ', 'g')
-                       from public.portal_local_work where host in (${hosts.map((h) => `'${h}'`).join(',')})`);
+    // (a host collected with trailing underscores is published without them: 10_links.sql)
+    const rows = wh(`select regexp_replace(host, '_+$', ''), regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka, regexp_replace(description, '\\s+', ' ', 'g')
+                       from public.portal_local_work where regexp_replace(host, '_+$', '') in (${hosts.map((h) => `'${h}'`).join(',')})`);
     const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
     for (const r of lw) {
       compared++;

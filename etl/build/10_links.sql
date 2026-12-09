@@ -299,7 +299,11 @@ alter table bld.portal_heading add primary key (tnorm);
 create table bld.local_work as
 with w0 as (
   select 'L-' || substr(md5(host || '|' || source_path || '|' || row_no), 1, 12) as record_id, w.*,
-         exists (select 1 from bld.portal_heading h where h.tnorm = regexp_replace(lower(w.title), '[^a-zঀ-৿]+', '', 'g')) as heading
+         exists (select 1 from bld.portal_heading h where h.tnorm = regexp_replace(lower(w.title), '[^a-zঀ-৿]+', '', 'g'))
+           -- a title that names a list ("টি আর প্রকল্পের তালিকা", "কাবিখা প্রকল্পের তালিকা", "বন্যা
+           -- দুর্গতদের অগ্রাধিকার তালিকা") or a selection of beneficiaries ("উপকারভোগী মহিলা নির্বাচন")
+           -- is a whole document, not one work: a heading too (review round 3: 518 titles with তালিকা)
+           or w.title ~ 'তালিকা' or w.title ~ '(উপকারভোগী|উপকারভোগি|ভাতাভোগী).*(নির্বাচন|বাছাই)' as heading
     from src.portal_local_work w
    where not is_header_repeat and btrim(coalesce(title, '')) <> ''
 ), w1 as (
@@ -307,6 +311,7 @@ with w0 as (
          case when not heading then btrim(title)
               when etl.work_type(description, null) <> 'other'
                    and description !~ '^\s*(ক্রমিক|ক্রঃ|ক্র:|ক্র\.|ক্র\s|প্রকল্পের তালিকা|প্রকল্পের নাম)'
+                   and description !~ 'তালিকা'
                    and length(description) <= 400
                    and btrim(description) ~ '\S\s+\S'
               then nullif(btrim(regexp_replace(description, '^\s*[০-৯0-9]{1,3}\s*[।.)]\s*', '')), '') end as title_shown
@@ -325,9 +330,20 @@ select w.* from w1 w
    and not exists (select 1 from pub_next.place_alias a
                     where a.alias_norm = public.dm_norm(regexp_replace(btrim(w.title_shown), '[।.,;:\s]+$', '')));
 alter table bld.local_work add primary key (record_id);
+-- Some portals' host names end in underscores ("chawgangaup.kishoreganj.gov.bd______", 5 hosts and
+-- 40 works on 9 Dec 2026): the office and place joins on the host failed, so those works had no
+-- office and no place. The record id above keeps the host as collected (ids stay stable).
+update bld.local_work set host = regexp_replace(host, '_+$', '') where host ~ '_$';
 
 insert into bld.member select record_id, 'local_work', record_id, null from bld.local_work;
-insert into bld.member select 'G-' || id, 'project', 'G-' || id, null from src.gov_projects;
+-- Not the e-GP rows of gov_projects (data_source 'egp', 217 on 9 Dec 2026): they are copies of
+-- contracts DeshMap already has (each matches a contract signed that day for the same value), with
+-- the signing date in 'deadline' and the contract value in 'allocated_amount', and most titles are
+-- scraped list text ("Construction of Rigid Pa...\nmore\n15-Jan-2026"). Shown as development-
+-- programme projects they told people a signed contract "was due to finish" on its signing day and
+-- counted its money twice (review round 3).
+insert into bld.member select 'G-' || id, 'project', 'G-' || id, null from src.gov_projects
+ where coalesce(data_source, '') <> 'egp';
 
 create index on bld.member (root_id);
 analyze bld.member;

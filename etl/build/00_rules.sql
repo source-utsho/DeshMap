@@ -309,12 +309,18 @@ create or replace function etl.mask_address(t text) returns text language sql im
 -- passed while no status source says anything current about it (no eCMS line, no certificate,
 -- or only a stale 'Ongoing'): 707,423 works on 9 Dec 2026, most signed years ago. Nothing
 -- published says they are finished or not, so they are neither "under way" nor "late".
+-- A council's line printed "বাস্তবায়নাধীন" (being carried out) with no usable date (the portal
+-- printed 01-01-1901, or nothing) and nothing current published is the same: the council said so
+-- once, undated, and nothing later followed (review round 3: 1,088 lines, some from FY 2008-09,
+-- were shown as live "under way"). `council` is true for a council's work (anchor `L-…`).
+drop function if exists etl.feed_stage(text, bool, bool, date, date);
 create or replace function etl.feed_stage(stage text, overdue bool, status_published bool,
-                                          planned_completion date, today date)
+                                          planned_completion date, today date, council bool default false)
 returns text language sql immutable parallel safe as $$
   select case
     when coalesce(overdue, false) then 'overdue'
-    when stage = 'under_way' and not coalesce(status_published, false) and planned_completion < today
+    when stage = 'under_way' and not coalesce(status_published, false)
+         and (planned_completion < today or (planned_completion is null and coalesce(council, false)))
       then 'completion_unpublished'
     else stage end
 $$;

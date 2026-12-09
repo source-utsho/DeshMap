@@ -23,7 +23,9 @@ insert into pub_next.indicator
 select distinct on (r.work_id) r.work_id, 'single_bidder', r.record_id,
        jsonb_strip_nulls(jsonb_build_object('bids_received', r.n_bids,
          'documents_sold', (r.detail ->> 'tenders_sold')::int,
-         'bids_responsive', (r.detail ->> 'tenders_responsive')::int,
+         -- e-GP's 0 on signed LTM contracts (2012-2020) is a placeholder, not a count: unknown
+         -- (review round 3; src/lib/indicators bidsResponsiveKnown)
+         'bids_responsive', nullif((r.detail ->> 'tenders_responsive')::int, 0),
          'threshold', etl.threshold('single_bidder_bids')))
   from pub_next.record r
  where r.kind = 'contract' and r.n_bids = etl.threshold('single_bidder_bids')

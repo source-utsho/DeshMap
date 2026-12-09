@@ -202,7 +202,8 @@ create table pub_next.work_place as
 select wp.work_id, wp.seq, wp.precision, wp.place_id, wp.district_id, wp.upazila_id, wp.union_id, wp.geom,
        wp.road_code, wp.evidence, wp.confidence, wp.source, wp.differs_from_office, wp.office_district_id,
        wp.record_id,
-       etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, :'today'::date) as stage,
+       etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, :'today'::date,
+                      w.anchor_record_id like 'L-%') as stage,
        -- the date a feed sorts by: closing day for open tenders (soonest first), else when the work
        -- reached its stage (newest first)
        case when w.stage = 'tender_open' then (w.closes_at at time zone 'Asia/Dhaka')::date
@@ -216,7 +217,7 @@ analyze pub_next.work;
 
 \echo step 50 work
 select stage, count(*) as works, count(*) filter (where overdue) as overdue, count(*) filter (where plan_stale) as plan_stale,
-       count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date) = 'completion_unpublished') as completion_unpublished,
+       count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date, anchor_record_id like 'L-%') = 'completion_unpublished') as completion_unpublished,
        round(sum(value_taka) / 1e7) as crore_taka from pub_next.work group by stage order by stage;
 select case when n_plans > 0 then 'plan' else '' end || case when n_tenders > 0 then '+tender' else '' end
        || case when n_contracts > 0 then '+contract' else '' end as members,

@@ -1046,3 +1046,42 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   either encoding. `etl/check/run.sh pub_next` 68 passed; `pnpm test:data` 68 passed.
 - **The OCDS bulk file** is written every night after the swap (`etl/refresh.sh`, step 4); a
   failure keeps the previous file. A stale plan's `tender.statusDetails` says no tender was seen.
+
+### Review round 3 (9 Dec 2026, rebuilt and swapped 23:27 Dhaka)
+
+- **No e-GP rows of `gov_projects`.** The 217 rows with `data_source = 'egp'` (no `adp_project_id`)
+  are left out (`10_links.sql`): each is a copy of a contract DeshMap already has (signed that day,
+  same value), with the signing date in `deadline` and the contract value in `allocated_amount`, and
+  208 titles were scraped list text. Shown as development-programme projects they said a signed
+  contract "was due to finish" on its signing day and counted its money twice (Tk 177.6 crore).
+  1,350 ADP projects remain.
+- **ADP allocations are not added to place value.** `place_stat.taka` (and with it every place
+  total, the year chart, value per person and the ranks) leaves out the allocation of a `G-` work:
+  the same projects' plan packages and contracts are works of their own, and ADP rows exist for FY
+  2025-26 only (national FY 2025-26 was Tk 3.7 lakh crore against 1.0-1.3 in other years; now 2.0).
+  The project still counts as a work and its card shows its allocation; the place page says so.
+- **Council lists are not works.** A portal title naming a list (`তালিকা`) or a selection of
+  beneficiaries (`উপকারভোগী … নির্বাচন|বাছাই`) is a heading (`10_links.sql`): the line's
+  description is shown when it names a work, else the line is not a work. 27,430 council records
+  (27,892 before).
+- **Portal hosts with trailing underscores** (`chawgangaup.kishoreganj.gov.bd______`, 5 hosts) are
+  read without them, so the office and place joins find them (40 works were unplaced). Record ids
+  still hash the host as collected (unchanged).
+- **A column of nothing but redaction marks** (`project_name`, `description`, `office_address`) is
+  left out, as `detail` fields already were (306 "Project: […]", 412 "Description: […]").
+- **Undated council lines "under way".** `etl.feed_stage` takes a sixth argument, `council`: a
+  council's work (`L-…`) `under_way` with no planned completion and nothing current published is
+  `completion_unpublished`, like a dated one past its end (1,059 works; they were live "under way"
+  on chips, cards, share cards and place counts). The app's `feedStage` takes the same flag
+  (`StageFacts.council`); the status step says what the council printed and that nothing dated
+  followed.
+- **`single_bidder.detail.bids_responsive`** is left out when e-GP printed 0 (its placeholder on LTM
+  contracts of 2012-2020: 152,089 contracts); the app reads such a 0 beside a signed contract as
+  unknown everywhere (`bidsResponsiveKnown`).
+- **Checks** (each 0 on the new `pub`; on the old one): record columns that are only a redaction mark
+  (698); council lines whose title names a list or a beneficiary selection (498 lines in `src`);
+  council lines whose portal host ends in underscores (40); project records without an ADP project
+  id (217); undated council lines with no current status shown as live under way (1,088); BD total
+  value leaves out ADP allocations (compares `place_summary` with the works). The project count check
+  compares with the warehouse's rows other than `egp`. `etl/check/run.sh pub_next` 74 passed;
+  `pnpm test:data` 74 passed.

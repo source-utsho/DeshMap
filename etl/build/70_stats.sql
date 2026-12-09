@@ -37,11 +37,16 @@ select wip.place_id, coalesce(w.fiscal_year, 'unknown') as fiscal_year, w.stage,
        count(*)::int as n, count(*) filter (where w.overdue)::int as n_overdue,
        -- under way, past the planned completion, and no current status published (etl.feed_stage)
        count(*) filter (where etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion,
-                                             (now() at time zone 'Asia/Dhaka')::date) = 'completion_unpublished')::int as n_completion_unpublished,
+                                             (now() at time zone 'Asia/Dhaka')::date,
+                                             w.anchor_record_id like 'L-%') = 'completion_unpublished')::int as n_completion_unpublished,
        -- planned on paper, but years old with no tender (or no later news from the council):
        -- the place page says so beside "Planned" (work.plan_stale; review round 2)
        count(*) filter (where w.stage = 'planned' and w.plan_stale)::int as n_plan_stale,
-       coalesce(sum(w.value_taka), 0) as taka
+       -- A development-programme (ADP) project's allocation is not added: the same project's plan
+       -- packages and contracts are works of their own and already count, and ADP rows exist for one
+       -- fiscal year only (review round 3: they made FY 2025-26 Tk 3.7 lakh crore against 1.0-1.3 in
+       -- other years). The project still counts as a work; its card shows its allocation.
+       coalesce(sum(w.value_taka) filter (where not (w.anchor_record_id like 'G-%' and w.value_kind = 'allocation')), 0) as taka
   from bld.work_in_place wip join pub_next.work w using (work_id)
  group by 1, 2, 3, 4;
 alter table pub_next.place_stat add primary key (place_id, fiscal_year, stage, work_type);

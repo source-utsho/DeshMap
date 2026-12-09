@@ -239,9 +239,13 @@ update pub_next.record set
 
 -- The warehouse's redaction marks (etl.unredact, 00_rules.sql): "[…]" in the text, and a field that
 -- was nothing but marks is left out (and so is not read as a status, a programme or a title).
+-- A column that was nothing but marks is left out too (review round 3: 306 records showed
+-- "Project: […]" and 412 "Description: […]" as if published).
 update pub_next.record set
-       title_en = etl.unredact(title_en), title_bn = etl.unredact(title_bn), description = etl.unredact(description),
-       office_address = etl.unredact(office_address), project_name = etl.unredact(project_name),
+       title_en = etl.unredact(title_en), title_bn = etl.unredact(title_bn),
+       description = case when etl.redaction_only(description) then null else etl.unredact(description) end,
+       office_address = case when etl.redaction_only(office_address) then null else etl.unredact(office_address) end,
+       project_name = case when etl.redaction_only(project_name) then null else etl.unredact(project_name) end,
        detail = etl.unredact_jsonb(detail)
  where concat_ws(' ', title_en, title_bn, description, office_address, project_name, detail::text) ~ '(অপসারিত|PDPO-|redacted)';
 
