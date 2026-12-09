@@ -15,10 +15,14 @@
     "test:e2e": "playwright test",
     "audit:deps": "pnpm audit --prod --audit-level=moderate",
     "db:migrate": "tsx scripts/migrate.ts",
-    "worker": "tsx worker/index.ts"
+    "worker": "tsx worker/index.ts",
+    "ai:export": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-export-queue.ts",
+    "ai:import": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-import.ts",
+    "ai:worker": "tsx --import ./worker/ai/node-hooks.mjs worker/ai/run.ts"
   },
   "packageManager": "pnpm@10.28.0",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.13.0",
     "@protomaps/basemaps": "^5.7.2",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
