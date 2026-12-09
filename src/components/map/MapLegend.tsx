@@ -70,6 +70,21 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
           {scale.noData ? noDataLabel : t('map.legend.empty')}
         </span>
       )}
+      {/* From the union tier the map draws roads being worked on as coloured lines and works at a
+          known spot as dots: said here, or a blue line reads as a river (review round 3). */}
+      {tier === 'union' && (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption leading-4 text-muted" data-testid="legend-marks">
+          <span className="flex items-center gap-1">
+            <span aria-hidden className="h-1 w-4 rounded-full bg-st-underway ring-1 ring-surface" />
+            {t('map.legend.lines')}
+          </span>
+          <span className="flex items-center gap-1">
+            <span aria-hidden className="size-2.5 rounded-full border-2 border-surface bg-st-open" />
+            {t('map.legend.pins')}
+          </span>
+          <span>({t('map.legend.marksColour')})</span>
+        </span>
+      )}
       {/* The name is the visible words, then the classes in full for a screen reader: an aria-label
           that differs from what is seen breaks voice control (WCAG 2.5.3; review round 1). */}
       {scale.classes.length > 0 && (

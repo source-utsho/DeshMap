@@ -113,6 +113,8 @@ test.describe('map: the country, shaded', () => {
     // A phone sees the country at about 5.6 (divisions), a desktop at about 6.4 (districts).
     await expect(legend).toHaveAttribute('data-tier', testInfo.project.name === 'phone' ? 'division' : 'district');
     await expect(legend).toContainText('এখনকার কাজ');
+    // Lines and dots are drawn from the union tier only, so their key is there only (review round 3).
+    await expect(page.getByTestId('legend-marks')).toHaveCount(0);
 
     const drawn = await page.evaluate(() => {
       const map = window.__deshmap!.getMap();
@@ -333,5 +335,17 @@ test.describe('map: back from a work, where the visitor was', () => {
     await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'full');
     await expect.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 15_000 }).toBeGreaterThan(before / 2);
     await expect(card).toBeInViewport({ timeout: 15_000 });
+  });
+});
+
+// Review round 3: blue road lines on a union view read as rivers; the key says what lines and dots are.
+test.describe('the key at the union tier', () => {
+  test('names road lines and works at a known spot', async ({ page }) => {
+    await page.goto('/?place=UN-3485');
+    await mapReady(page);
+    await mapIdle(page);
+    await expect(page.getByTestId('map-legend')).toHaveAttribute('data-tier', 'union');
+    await expect(page.getByTestId('legend-marks')).toContainText('রেখা: রাস্তার কাজ');
+    await expect(page.getByTestId('legend-marks')).toContainText('বিন্দু: ঠিক জায়গা জানা কাজ');
   });
 });

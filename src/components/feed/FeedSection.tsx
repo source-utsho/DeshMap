@@ -76,7 +76,12 @@ export function FeedSection({ placeId, section, filters, fiscalYear, parent, cla
             </span>
           )}
         </h2>
-        {note && <p className="text-small text-muted">{note}</p>}
+        {/* The open tenders' sort rule waits for the sheet's full stop on a phone (globals.css). */}
+        {note && (
+          <p className="text-small text-muted" data-sort-note={section.key === 'tender_open' || undefined}>
+            {note}
+          </p>
+        )}
       </header>
 
       {section.items.length === 0 ? (

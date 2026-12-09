@@ -98,6 +98,30 @@
   --sheet-shadow: 0 -1px 0 rgb(255 255 255 / 0.06), 0 -8px 28px rgb(0 0 0 / 0.5);
 }
 
+/* Inter's stand-ins while it loads, sized to its width and line (src/app/fonts.ts): the first one
+   the device has is used, so the text does not move when Inter arrives. Metrics from Next's capsize
+   table (Inter 2048 upm, ascent 1984, descent 494; Arial/Liberation width 913, Roboto 911): size =
+   107.89 % for Arial as Next computes it from the file, Roboto the same scaled by 913/911.
+   Latin only, so Bangla never stops at them. */
+@font-face {
+  font-family: "Inter fb Roboto";
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 108.13%;
+  ascent-override: 89.59%;
+  descent-override: 22.31%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Inter fb Arial";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Arimo"), local("Helvetica");
+  size-adjust: 107.89%;
+  ascent-override: 89.79%;
+  descent-override: 22.36%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -268,6 +292,17 @@
 .dm-shell[data-sheet-stop="half"],
 .dm-shell[data-sheet-stop="full"] {
   --sheet-cover: var(--sheet-half);
+}
+
+/* At the half stop after "near me", the first work starts above the fold on a 740 px phone: the
+   open tenders' sort rule and the value line wait for the full stop (they show there, and on the
+   place's page). Review round 3: the first card's top was at 735 px. Phones only: on a wide screen
+   the panel is full height. */
+@media (max-width: 1023.98px) {
+  .dm-shell[data-sheet-stop="half"] [data-sort-note],
+  .dm-shell[data-sheet-stop="half"]:has([data-testid="near-me-card"]) [data-testid="now-summary"] {
+    display: none;
+  }
 }
 
 .dm-sheet {

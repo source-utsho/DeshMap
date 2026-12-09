@@ -84,6 +84,10 @@ where pins, roads and the basemap's names are what a person reads.
 - Basemap restyled to recede: paper-coloured land, soft river blue, roads as thin warm greys, labels in
   Bangla (`name:bn`, then `name` when it is in Bengali script, then `name:en` — never a third script
   such as Hindi or Burmese). In English: `name:en`, falling back to `name`. No POI clutter below zoom 14.
+  Minor roads and paths appear from zoom 11, and the main roads below the highways fade in from 9.5
+  to 11.5, so at the district and upazila zooms the place outlines (a darker ink on a paper casing
+  from zoom 8.5) are what reads (review round 3). From the union tier, where road lines and pins are
+  drawn, the legend adds a key: "Line: road work · Dot: work at a known spot (colour = stage)".
 - Our data is the only strong ink. Selected place: 3 px accent outline on a 6 px casing + soft accent
   fill (2 px was hard to find among dark upazilas on a desktop; review round 2); unselected places:
   hairline boundaries.
@@ -217,7 +221,13 @@ Glossary (stage, precision, work-type, indicator names in both languages) lives 
 
 First load on the map route ≤ 170 KB JS (gzip) before the map library, which loads after first paint;
 LCP ≤ 2.5 s on a throttled 4G mid-range phone; no layout shift when the sheet content arrives; fonts
-subset and self-hosted; images lazy, sized, WebP/AVIF.
+subset and self-hosted; images lazy, sized, WebP/AVIF. Inter's stand-in while it loads is sized to it
+for the fonts phones and computers have (Roboto, Arial/Liberation Sans: `globals.css`), so English
+pages do not jump when it arrives. Every part that loads on demand goes through `partOr`
+(`src/components/ui/lazy-part.tsx`): code that cannot be fetched gives a toast, never the error page;
+the map route fetches its panels' code once idle, so the service worker has it for an offline visit.
+`src/app/error.tsx` is the styled error page; there is no `global-error.tsx` (it would cost every page
+0.8 KB of the budget, and the root layout reads only cookies and fixed words).
 
 Charts follow one system (same tokens, direct labels, no legends where a label will do).
 

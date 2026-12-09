@@ -339,6 +339,26 @@ function localityLayers(restyled: SymbolLayer, options: BasemapStyleOptions, pal
   return [abroad, home, capitals];
 }
 
+/**
+ * Minor roads, paths and their paper-coloured casings wait until zoom 11 (DESIGN "The map": roads
+ * recede). At 9-10, where a district or an upazila is framed, they made a dense white mesh over the
+ * place shading, in the same ink and weight as the place outlines, so where one upazila ends and the
+ * next begins could not be seen (review round 3: Kapasia and Sreepur on a 1440 px screen).
+ */
+export const QUIET_ROADS_MINZOOM = 11;
+const QUIET_ROAD = /^roads_(?:tunnels_|bridges_)?(?:minor|other|minor_service)(?:_casing)?$/;
+// The main roads below the highways (Protomaps' major_road holds Bangladesh's many tertiary roads,
+// a mesh of its own at zoom 9-10) fade in over the place shading instead of covering it.
+const FADED_ROAD = /^roads_(?:tunnels_|bridges_)?(?:major|link)(?:_casing(?:_early|_late)?)?$/;
+export const ROAD_FADE: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 9.5, 0.3, 11.5, 1];
+
+export function quietRoad(layer: LayerSpecification): LayerSpecification {
+  if (layer.type !== 'line') return layer;
+  if (QUIET_ROAD.test(layer.id) && (layer.minzoom ?? 0) < QUIET_ROADS_MINZOOM) return { ...layer, minzoom: QUIET_ROADS_MINZOOM } as LayerSpecification;
+  if (FADED_ROAD.test(layer.id)) return { ...layer, paint: { ...layer.paint, 'line-opacity': ROAD_FADE } } as LayerSpecification;
+  return layer;
+}
+
 function restyleLine(layer: LayerSpecification, palette: MapPalette): LayerSpecification {
   if (layer.id === 'boundaries_country') {
     return { ...layer, paint: { 'line-color': palette.boundaryCountry, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1, 10, 1.6] } } as LayerSpecification;
@@ -483,7 +503,7 @@ export function buildBasemapStyle(options: BasemapStyleOptions): StyleSpecificat
       layers.push(...localityLayers(restyleLabel(original, options, palette) as SymbolLayer, options, palette));
       continue;
     }
-    layers.push(original.type === 'symbol' ? restyleLabel(original, options, palette) : restyleLine(original, palette));
+    layers.push(original.type === 'symbol' ? restyleLabel(original, options, palette) : quietRoad(restyleLine(original, palette)));
   }
 
   return {

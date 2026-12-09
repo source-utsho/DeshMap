@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { basemapTileUrl, BANGLADESH_BBOX, BASEMAP_BBOX, BASEMAP_Z6_BBOX, CAMERA_BBOX, insideBBox } from './config';
 import { contrast, TOKENS } from '../design/tokens';
 import { MAP_PALETTES } from './palette';
-import { ABROAD_LAYER, ANCHOR_AREAS, ANCHOR_MARKS, buildBasemapStyle, CAPITALS_LAYER, DIVISION_CAPITALS, fontStack, labelExpression, LOCALITY_LAYER } from './style';
+import { ABROAD_LAYER, ANCHOR_AREAS, ANCHOR_MARKS, buildBasemapStyle, CAPITALS_LAYER, DIVISION_CAPITALS, fontStack, labelExpression, LOCALITY_LAYER, QUIET_ROADS_MINZOOM, ROAD_FADE } from './style';
 
 /**
  * Just enough of MapLibre's expression language to evaluate the label filters and colours here:
@@ -60,6 +60,18 @@ describe('buildBasemapStyle', () => {
     expect(style.sprite).toBeUndefined();
     expect(JSON.stringify(style)).not.toMatch(/https?:\/\//);
     expect(style.sources.basemap).toMatchObject({ type: 'vector', tiles: [tiles], maxzoom: 14 });
+  });
+
+  // Review round 3: at zoom 9-10 minor roads hid the place outlines under a white mesh.
+  it('draws minor roads, paths and their casings only from zoom 11; main roads from the start', () => {
+    const byId = new Map(style.layers.map((l) => [l.id, l]));
+    for (const id of ['roads_minor', 'roads_minor_casing', 'roads_other', 'roads_minor_service', 'roads_tunnels_minor', 'roads_bridges_minor_casing']) {
+      expect(byId.get(id)?.minzoom, id).toBeGreaterThanOrEqual(QUIET_ROADS_MINZOOM);
+    }
+    for (const id of ['roads_major', 'roads_highway', 'roads_major_casing_early']) expect(byId.get(id)?.minzoom ?? 0, id).toBeLessThan(QUIET_ROADS_MINZOOM);
+    // the main roads below the highways fade in instead of covering the shading at zoom 9-10
+    for (const id of ['roads_major', 'roads_major_casing_early', 'roads_link']) expect(byId.get(id)?.paint, id).toMatchObject({ 'line-opacity': ROAD_FADE });
+    expect((byId.get('roads_highway')?.paint as Record<string, unknown>)['line-opacity']).toBeUndefined();
   });
 
   it('never asks for an icon (there is no sprite to take it from)', () => {

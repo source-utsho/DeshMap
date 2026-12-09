@@ -24,12 +24,18 @@ export const fontBn = localFont({
   ],
 });
 
+// The fallback faces next/font makes from `local(Arial)` never apply on Android (Roboto) or Linux,
+// where there is no Arial: English pages jumped 64 px when Inter arrived (review round 3, CLS 0.13).
+// Our own faces, sized to Inter, name the fonts phones and computers have (globals.css
+// "Inter fb Roboto" / "Inter fb Arial").
 export const fontLatin = localFont({
   src: './fonts/Inter-latin-wght.woff2',
   weight: '400 700',
   style: 'normal',
   display: 'swap',
   variable: '--font-latin',
+  adjustFontFallback: false,
+  fallback: ['Inter fb Roboto', 'Inter fb Arial'],
   declarations: [
     {
       prop: 'unicode-range',

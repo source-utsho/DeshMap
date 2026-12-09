@@ -61,6 +61,7 @@ export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-s
 export const LAYERS = {
   fill: 'dm-place-fill',
   noData: 'dm-place-nodata',
+  lineCasing: 'dm-place-line-casing',
   line: 'dm-place-line',
   selectedFill: 'dm-selected-fill',
   selectedCasing: 'dm-selected-casing',
@@ -101,6 +102,10 @@ export function dataPalette(theme: Theme) {
     // The ramp is laid over the paper; a little of it shows through so rivers still read.
     fillOpacity: theme === 'light' ? 0.78 : 0.7,
     hairline: theme === 'light' ? '#b9b09c' : '#45554d',
+    // From the district zoom the outline is a darker ink on a paper-coloured casing, so it reads
+    // on the darkest shading and on the palest, and over the roads (review round 3).
+    hairlineNear: theme === 'light' ? '#857d6b' : '#8da096',
+    hairlineCasing: theme === 'light' ? '#f6f3ea' : '#0e1512',
     accent: t.accent,
     casing: theme === 'light' ? '#ffffff' : t.bg,
     selectedCasing: theme === 'light' ? 'rgba(255,255,255,0.85)' : 'rgba(14,21,18,0.85)',
@@ -366,11 +371,23 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       paint: { 'fill-pattern': imageId({ kind: 'hatch', theme: state.theme }), 'fill-opacity': fadeWithZoom(palette.fillOpacity) },
     },
     {
+      id: LAYERS.lineCasing,
+      type: 'line',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.places,
+      minzoom: 8.5,
+      paint: { 'line-color': palette.hairlineCasing, 'line-width': 2.6, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0, 9.2, 0.8] },
+    },
+    {
       id: LAYERS.line,
       type: 'line',
       source: SOURCES.places,
       'source-layer': SOURCE_LAYER.places,
-      paint: { 'line-color': palette.hairline, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 0.75, 12, 1], 'line-opacity': 0.9 },
+      paint: {
+        'line-color': ['step', ['zoom'], palette.hairline, 8.5, palette.hairlineNear],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 0.8, 10, 1.25, 12, 1.25],
+        'line-opacity': 0.9,
+      },
     },
     {
       id: LAYERS.selectedFill,
