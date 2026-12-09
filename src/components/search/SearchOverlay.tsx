@@ -64,12 +64,16 @@ function OpenOverlay({ onClose, initialQuery = '', onPlaceSelect }: SearchOverla
   const panel = useRef<PanelHandle>(null);
   const ownEntry = useRef(false);
   const closeRef = useRef(onClose);
+  const placeSelectRef = useRef(onPlaceSelect);
+  /** A place chosen while our history entry was still there: handed to the map once it is gone. */
+  const pendingPlace = useRef<{ placeId: string; slug: string } | null>(null);
   const titleId = useId();
   const listboxId = `search-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   useEffect(() => {
     closeRef.current = onClose;
-  }, [onClose]);
+    placeSelectRef.current = onPlaceSelect;
+  }, [onClose, onPlaceSelect]);
 
   // One history entry while open (not two under React's double-run in development).
   useEffect(() => {
@@ -77,7 +81,10 @@ function OpenOverlay({ onClose, initialQuery = '', onPlaceSelect }: SearchOverla
     ownEntry.current = true;
     const onPop = () => {
       ownEntry.current = false;
+      const place = pendingPlace.current;
+      pendingPlace.current = null;
       closeRef.current();
+      if (place) placeSelectRef.current?.(place);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -100,8 +107,15 @@ function OpenOverlay({ onClose, initialQuery = '', onPlaceSelect }: SearchOverla
   const navigate = useCallback(
     (href: string, _pick?: Pick, place?: { placeId: string; slug: string }) => {
       if (place && onPlaceSelect) {
-        onPlaceSelect(place);
-        close();
+        if (ownEntry.current) {
+          // Our entry goes first, and the map is told once it has gone (onPop): stepping back after
+          // the map's own navigation had started would undo it, and leave Back nowhere to go.
+          pendingPlace.current = place;
+          window.history.back();
+        } else {
+          onPlaceSelect(place);
+          onClose();
+        }
         return;
       }
       // Our entry gives way to the page: back from it returns to the map, not to a closed overlay.
@@ -113,7 +127,7 @@ function OpenOverlay({ onClose, initialQuery = '', onPlaceSelect }: SearchOverla
       }
       onClose();
     },
-    [close, onClose, onPlaceSelect, router],
+    [onClose, onPlaceSelect, router],
   );
 
   const submit = useCallback(() => {

@@ -2,7 +2,7 @@
 // one-line summary; half = the feed). Three views: the country (nothing chosen yet), a place, a
 // work's preview. The interactive parts are small client components (HomeSheetActions.tsx).
 
-import { ArrowLeft, ArrowRight, Info, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import Link from 'next/link';
 import { FeedSections } from '@/components/feed/FeedSections';
 import { FollowButton } from '@/components/follow/FollowButton';
@@ -50,7 +50,6 @@ function Brand({ t }: Pick<Words, 't'>) {
 }
 
 const closeClass = 'pressable tap -mr-2 inline-flex flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg';
-const infoClass = 'pressable tap inline-flex flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg';
 
 /** "এখন ৪২টি কাজ" — the number on the place's chip — or what is true when there are none. */
 export function nowLine({ t }: Words, now: NowNumbers, chosen: boolean): string {
@@ -93,10 +92,6 @@ export function CountryHeader({ t }: Words) {
       <Brand t={t} />
       <div className="flex items-center gap-3">
         <h1 className="min-w-0 flex-1 text-card font-semibold text-fg">{t('map.home.peek.title')}</h1>
-        <FollowingLink />
-        <Link href="/about" aria-label={t('common.nav.about')} title={t('common.nav.about')} className={infoClass} data-testid="about-link">
-          <Info aria-hidden className="size-5" />
-        </Link>
         <LanguageSwitch variant="other" />
       </div>
       <p className="truncate text-small text-muted">{t('map.home.peek.summary')}</p>
@@ -108,6 +103,25 @@ export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }:
   return (
     <div className="flex flex-col gap-6 px-4 pt-1 pb-8">
       <HomeCtas />
+      {/* What DeshMap is and its open data: the country view's only links off the map (the feed below never ends). */}
+      <nav aria-label={t('common.nav.more')} className="-mt-4">
+        <ul className="flex flex-wrap items-center gap-x-5 text-small">
+          {/* The way to /following, once anything is followed (the header has no room for it here). */}
+          <li className="empty:hidden">
+            <FollowingLink className="-ml-2.5" />
+          </li>
+          <li>
+            <Link href="/about" className="inline-flex min-h-11 items-center text-muted hover:text-fg" data-testid="home-about">
+              {t('common.nav.about')}
+            </Link>
+          </li>
+          <li>
+            <Link href="/data" className="inline-flex min-h-11 items-center text-muted hover:text-fg" data-testid="home-data">
+              {t('common.nav.data')}
+            </Link>
+          </li>
+        </ul>
+      </nav>
       {notice && (
         <p role="status" className="rounded-card border border-dashed border-line px-4 py-3 text-small text-muted">
           {notice}

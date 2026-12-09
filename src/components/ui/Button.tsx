@@ -11,8 +11,9 @@ const VARIANTS: Record<ButtonVariant, string> = {
   ghost: 'text-fg hover:bg-surface-2',
 };
 
+// An icon never gives up its width to a long label ([&>svg]:shrink-0): squeezed, it vanished.
 const BASE =
-  'pressable tap inline-flex items-center justify-center gap-2 rounded-full px-5 text-body font-medium select-none disabled:opacity-50 disabled:pointer-events-none';
+  'pressable tap inline-flex items-center justify-center gap-2 rounded-full px-5 text-body font-medium select-none disabled:opacity-50 disabled:pointer-events-none [&>svg]:shrink-0';
 
 /** Class names of a button, for links that should look like one. */
 export function buttonClass(variant: ButtonVariant = 'primary', className?: string): string {
