@@ -193,7 +193,8 @@ nothing else matched) and `words` (what to mark, `highlight.ts`).
   names, else `/search?q=`); Enter and arrows are left to the keyboard while a phonetic keyboard is
   composing (`isComposing`, key 229); Escape, the back arrow and **the phone's back button** close
   it (it pushes one history entry; choosing a result replaces it, so back returns to the map).
-  A keystroke after a pause asks at once, one inside a burst waits 60 ms; answers are cached for
+  A keystroke asks at once (only input events less than 80 ms apart — a phonetic keyboard
+  replacing a word, a paste — wait 30 ms to be merged); answers are cached for
   the visit; the last answer stays on screen while the next loads. Recent searches (queries and
   chosen results, at most 8) live in `localStorage` (`deshmap.search.recent.v1`) only — never sent.
 - **`/search?q=`** renders on the server and works without JavaScript: places, a few works, firms,

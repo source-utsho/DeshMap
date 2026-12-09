@@ -10,11 +10,13 @@ import { exactTarget } from '@/lib/search/query';
 import type { SearchResponse } from '@/lib/search/types';
 
 /**
- * A keystroke after a pause asks at once; one that follows another within BURST_MS waits this
- * long, so a burst of fast typing (or a phonetic keyboard replacing a word) makes one request.
+ * A keystroke asks at once. Only input events that come in a burst — a phonetic keyboard replacing
+ * a whole word, autocorrect, a paste — are merged: one that follows another within BURST_MS waits
+ * this long. Ordinary typing (a key every 120–300 ms) never waits; a reply that is no longer wanted
+ * is cancelled when the next request goes.
  */
-export const TYPING_PAUSE_MS = 60;
-const BURST_MS = 200;
+export const TYPING_PAUSE_MS = 30;
+const BURST_MS = 80;
 const CACHE_MAX = 80;
 
 export type InstantState =

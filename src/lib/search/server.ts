@@ -19,6 +19,7 @@ import { isPlaceTier, type AnyPlaceTier, type PlaceTier, type StageKey, type Wor
 import { placePath } from '../ids';
 import { searchSql as sql } from './db';
 import { wordMeaning } from './intent';
+import { fold } from './normalize';
 import { parseQuery, type ParsedQuery, type QueryWord } from './query';
 import { searchStats } from './stats';
 import { displaySpelling, firmNameKey, resolveSpans, wordAlts, workTerms, type PlaceSpan } from './terms';
@@ -81,8 +82,8 @@ interface PlaceRow {
 }
 
 function toPlace(r: PlaceRow): PlaceResult {
-  const same = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
-  const shown = r.alias && !UNSHOWN_SOURCES.has(r.alias_source ?? '') && ![r.name_bn, r.name_en].some((n) => same(n, r.alias!));
+  // "Also written Comilla" says something; "also written সাভার" under "সাভার পৌরসভা" does not.
+  const shown = r.alias && !UNSHOWN_SOURCES.has(r.alias_source ?? '') && ![r.name_bn, r.name_en].some((n) => fold(n).includes(fold(r.alias!)));
   const matched = shown ? displaySpelling(r.alias!) : null;
   return {
     placeId: r.place_id,
