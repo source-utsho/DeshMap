@@ -60,7 +60,9 @@ enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cook
   *Overdue*, *Planned this year*, *Finished recently*. Each card: plain headline, place + precision
   badge, value (lakh/crore), stage chip, key date, firm or office.
 - Works placed only at a coarser level are shown under "Also somewhere in this district" — never mixed
-  in as if they were local.
+  in as if they were local. A union also gets "also somewhere in this upazila"; a district lists last
+  the works its offices buy whose place was not stated. Filtered by stage, the feed has one section per
+  chosen stage (docs/ARCHITECTURE.md "Data layer").
 - Infinite scroll; server-rendered first page.
 
 ### 3. Work page

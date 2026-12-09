@@ -1,0 +1,144 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '@/components/providers/I18nProvider';
+import { Button } from '@/components/ui/Button';
+import { cn } from '@/components/ui/cn';
+import { WorkCardSkeleton } from '@/components/ui/Skeleton';
+import { WorkCard } from '@/components/work/WorkCard';
+import { feedUrl, FEED_PAGE_DEFAULT, type FeedSource } from '@/lib/data/feed-source';
+import type { Page, WorkCardData } from '@/lib/data/types';
+
+export interface WorkListProps {
+  /** What the list is: a place's feed section, a firm's works, an office's works. */
+  source: FeedSource;
+  /** The first page, rendered on the server. */
+  initial: WorkCardData[];
+  /** Where the second page starts; null when the first page is all there is. */
+  nextCursor: string | null;
+  pageSize?: number;
+  /** h3 under a section heading (default), h2 when the list is the page's main list. */
+  headingLevel?: 'h2' | 'h3';
+  /** Load the next page when the end comes into view (default), or only on "Show more". */
+  auto?: boolean;
+  className?: string;
+}
+
+type Status = 'idle' | 'loading' | 'error';
+
+/**
+ * Pages filtered with a rare filter can come back empty with a cursor to go on (the server reads a
+ * bounded number of rows per request). The list goes on by itself this many times, then asks.
+ */
+const AUTO_EMPTY_PAGES = 4;
+
+/**
+ * A list of work cards that grows as it is scrolled (docs/SPEC.md §2 "Infinite scroll;
+ * server-rendered first page"). The next page comes from /api/feed when the end of the list comes
+ * within a screen of view; "Show more" does the same for keyboards, screen readers and when the
+ * automatic loading has paused. Skeletons stand where the next cards will be.
+ */
+export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEFAULT, headingLevel = 'h3', auto = true, className }: WorkListProps) {
+  const { lang, t } = useI18n();
+  const [items, setItems] = useState(initial);
+  const [cursor, setCursor] = useState(nextCursor);
+  const [status, setStatus] = useState<Status>('idle');
+  const [emptyRun, setEmptyRun] = useState(0);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const inFlight = useRef<AbortController | null>(null);
+  const sourceKey = JSON.stringify(source);
+
+  // A new source (another place, other filters) or a new first page from the server starts the list
+  // again. Adjusted while rendering, the way React recommends for state that follows a prop.
+  const [shown, setShown] = useState({ sourceKey, initial, nextCursor });
+  if (shown.sourceKey !== sourceKey || shown.initial !== initial || shown.nextCursor !== nextCursor) {
+    setShown({ sourceKey, initial, nextCursor });
+    setItems(initial);
+    setCursor(nextCursor);
+    setStatus('idle');
+    setEmptyRun(0);
+  }
+  // A page that arrives for the old source after the change is dropped.
+  const currentKey = useRef(sourceKey);
+  useEffect(() => {
+    currentKey.current = sourceKey;
+    return () => inFlight.current?.abort();
+  }, [sourceKey]);
+
+  const loadMore = useCallback(async () => {
+    if (!cursor || inFlight.current) return;
+    const controller = new AbortController();
+    inFlight.current = controller;
+    setStatus('loading');
+    try {
+      const response = await fetch(feedUrl(JSON.parse(sourceKey) as FeedSource, cursor, pageSize), {
+        signal: controller.signal,
+        credentials: 'same-origin',
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error(`feed ${response.status}`);
+      const page = (await response.json()) as Page<WorkCardData>;
+      if (currentKey.current !== sourceKey) return;
+      setItems((prev) => {
+        const seen = new Set(prev.map((w) => w.workId));
+        return [...prev, ...page.items.filter((w) => !seen.has(w.workId))];
+      });
+      setCursor(page.nextCursor);
+      setEmptyRun((n) => (page.items.length === 0 ? n + 1 : 0));
+      setStatus('idle');
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      console.warn('feed: could not load the next page', error);
+      setStatus('error');
+    } finally {
+      if (inFlight.current === controller) inFlight.current = null;
+    }
+  }, [cursor, pageSize, sourceKey]);
+
+  const paused = emptyRun >= AUTO_EMPTY_PAGES;
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!auto || !el || !cursor || status !== 'idle' || paused) return;
+    // A screen ahead, so the next cards are there before the thumb gets to them.
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && void loadMore(), { rootMargin: '0px 0px 600px 0px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [auto, cursor, status, paused, loadMore, items.length]);
+
+  return (
+    <div className={cn('flex flex-col gap-3', className)} data-testid="work-list" aria-busy={status === 'loading' || undefined}>
+      <ul className="flex flex-col gap-3">
+        {items.map((work) => (
+          <li key={work.workId}>
+            <WorkCard work={work} lang={lang} headingLevel={headingLevel} />
+          </li>
+        ))}
+      </ul>
+
+      {status === 'loading' && (
+        <div className="flex flex-col gap-3" role="status">
+          <span className="sr-only">{t('feed.loading')}</span>
+          <WorkCardSkeleton />
+          <WorkCardSkeleton />
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div role="alert" className="flex flex-col items-start gap-2 rounded-card border border-dashed border-line px-4 py-3">
+          <p className="text-small text-muted">{t('feed.error')}</p>
+          <Button variant="outline" onClick={() => void loadMore()}>
+            {t('common.action.retry')}
+          </Button>
+        </div>
+      )}
+
+      {cursor && status === 'idle' && (
+        <div ref={sentinel} className="flex justify-center">
+          <Button variant="soft" onClick={() => void loadMore()} data-testid="work-list-more">
+            {t('feed.more')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

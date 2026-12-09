@@ -7,9 +7,9 @@ import { setThemeChoice, useThemeChoice } from '@/lib/theme/client';
 import { cn } from './cn';
 
 const OPTIONS = [
-  { choice: 'auto', icon: Smartphone, label: 'theme.auto' },
-  { choice: 'light', icon: Sun, label: 'theme.light' },
-  { choice: 'dark', icon: Moon, label: 'theme.dark' },
+  { choice: 'auto', icon: Smartphone, label: 'common.theme.auto' },
+  { choice: 'light', icon: Sun, label: 'common.theme.light' },
+  { choice: 'dark', icon: Moon, label: 'common.theme.dark' },
 ] as const;
 
 export interface ThemeSwitchProps {
@@ -24,7 +24,7 @@ export function ThemeSwitch({ serverChoice = 'auto', className }: ThemeSwitchPro
   const current = useThemeChoice(serverChoice);
 
   return (
-    <div role="radiogroup" aria-label={t('theme.switch')} className={cn('inline-flex rounded-full bg-surface-2 p-1', className)}>
+    <div role="radiogroup" aria-label={t('common.theme.switch')} className={cn('inline-flex rounded-full bg-surface-2 p-1', className)}>
       {OPTIONS.map(({ choice, icon: Icon, label }) => {
         const selected = current === choice;
         return (

@@ -11,8 +11,21 @@ type Labels = Record<Lang, string>;
 export const STAGES = ['planned', 'tender_open', 'tender_closed', 'under_way', 'completed', 'cancelled'] as const;
 export type Stage = (typeof STAGES)[number];
 
-/** What a chip can show: a stage, or the overdue mark that replaces it where true. */
-export const STAGE_KEYS = ['planned', 'tender_open', 'tender_closed', 'under_way', 'completed', 'overdue', 'cancelled'] as const;
+/**
+ * What a chip can show: a stage, or the mark that replaces it where true — overdue, or "completion
+ * not published" for a work under way past its planned finish that no status source speaks for
+ * (docs/DATA.md "Stage and overdue"). These are also the stages of a feed (`work_place.stage`).
+ */
+export const STAGE_KEYS = [
+  'planned',
+  'tender_open',
+  'tender_closed',
+  'under_way',
+  'completed',
+  'overdue',
+  'completion_unpublished',
+  'cancelled',
+] as const;
 export type StageKey = (typeof STAGE_KEYS)[number];
 
 const STAGE_LABELS: Record<StageKey, Labels> = {
@@ -22,6 +35,7 @@ const STAGE_LABELS: Record<StageKey, Labels> = {
   under_way: { bn: 'কাজ চলছে', en: 'Under way' },
   completed: { bn: 'কাজ শেষ', en: 'Completed' },
   overdue: { bn: 'সময় পেরিয়েছে', en: 'Overdue' },
+  completion_unpublished: { bn: 'শেষের খবর প্রকাশিত নয়', en: 'Completion not published' },
   cancelled: { bn: 'বাতিল', en: 'Cancelled' },
 };
 
@@ -37,6 +51,56 @@ export function stageLabel(stage: StageKey, lang: Lang): string {
 export function displayStage(stage: Stage, overdue: boolean): StageKey {
   if (overdue && stage !== 'completed' && stage !== 'cancelled') return 'overdue';
   return stage;
+}
+
+export interface StageFacts {
+  stage: Stage;
+  overdue: boolean | null;
+  /** A status source says something current about the work (`work.status_published`). */
+  statusPublished: boolean | null;
+  /** "2026-06-30" */
+  plannedCompletion: string | null;
+}
+
+/**
+ * The chip for a work from its own columns — the same rule as `etl.feed_stage`, which fills
+ * `work_place.stage` at build time: overdue first; then a work under way whose planned finish has
+ * passed while no status source says anything current about it is "completion not published",
+ * because nothing published says it is still under way. `today` is the Dhaka date, "YYYY-MM-DD".
+ */
+export function feedStage(work: StageFacts, today: string): StageKey {
+  if (work.overdue) return displayStage(work.stage, true);
+  if (work.stage === 'under_way' && !work.statusPublished && work.plannedCompletion !== null && work.plannedCompletion < today) {
+    return 'completion_unpublished';
+  }
+  return work.stage;
+}
+
+/** True for the keys that are themselves stages of a work (not overdue or completion_unpublished). */
+export function isStage(value: unknown): value is Stage {
+  return typeof value === 'string' && (STAGES as readonly string[]).includes(value);
+}
+
+/**
+ * What the key date on a card means, by the chip it carries (docs/SPEC.md §2 "key date").
+ * `past` picks the wording for a date already gone ("was due to finish").
+ */
+const STAGE_DATE_LABELS: Record<StageKey, { future: Labels; past: Labels }> = {
+  planned: { future: { bn: 'টেন্ডার আসার কথা', en: 'Tender expected' }, past: { bn: 'টেন্ডার আসার কথা ছিল', en: 'Tender was expected' } },
+  tender_open: { future: { bn: 'বন্ধ হবে', en: 'Closes' }, past: { bn: 'বন্ধ হয়েছে', en: 'Closed' } },
+  tender_closed: { future: { bn: 'বন্ধ হবে', en: 'Closes' }, past: { bn: 'টেন্ডার বন্ধ হয়েছে', en: 'Tender closed' } },
+  under_way: { future: { bn: 'শেষ হওয়ার কথা', en: 'Due to finish' }, past: { bn: 'শেষ হওয়ার কথা ছিল', en: 'Was due to finish' } },
+  overdue: { future: { bn: 'শেষ হওয়ার কথা', en: 'Due to finish' }, past: { bn: 'শেষ হওয়ার কথা ছিল', en: 'Was due to finish' } },
+  completion_unpublished: {
+    future: { bn: 'শেষ হওয়ার কথা', en: 'Due to finish' },
+    past: { bn: 'শেষ হওয়ার কথা ছিল', en: 'Was due to finish' },
+  },
+  completed: { future: { bn: 'শেষ হয়েছে', en: 'Finished' }, past: { bn: 'শেষ হয়েছে', en: 'Finished' } },
+  cancelled: { future: { bn: 'বাতিল', en: 'Cancelled' }, past: { bn: 'বাতিল হয়েছে', en: 'Cancelled' } },
+};
+
+export function stageDateLabel(stage: StageKey, lang: Lang, past: boolean): string {
+  return STAGE_DATE_LABELS[stage][past ? 'past' : 'future'][lang];
 }
 
 /* ───────────── location precision (docs/DATA.md §5 — badge texts are exact) ───────────── */
@@ -173,7 +237,16 @@ export function indicatorRule(code: IndicatorCode, lang: Lang): string {
 export const PLACE_TIERS = ['division', 'district', 'upazila', 'city_corporation', 'pourashava', 'union'] as const;
 export type PlaceTier = (typeof PLACE_TIERS)[number];
 
-const PLACE_TIER_LABELS: Record<PlaceTier, Labels> = {
+/** Every tier of `pub.place`, the country included. */
+export const ALL_PLACE_TIERS = ['national', ...PLACE_TIERS] as const;
+export type AnyPlaceTier = (typeof ALL_PLACE_TIERS)[number];
+
+export function isPlaceTier(value: unknown): value is AnyPlaceTier {
+  return typeof value === 'string' && (ALL_PLACE_TIERS as readonly string[]).includes(value);
+}
+
+const PLACE_TIER_LABELS: Record<AnyPlaceTier, Labels> = {
+  national: { bn: 'দেশ', en: 'Country' },
   division: { bn: 'বিভাগ', en: 'Division' },
   district: { bn: 'জেলা', en: 'District' },
   upazila: { bn: 'উপজেলা', en: 'Upazila' },
@@ -182,7 +255,7 @@ const PLACE_TIER_LABELS: Record<PlaceTier, Labels> = {
   union: { bn: 'ইউনিয়ন', en: 'Union' },
 };
 
-export function placeTierLabel(tier: PlaceTier, lang: Lang): string {
+export function placeTierLabel(tier: AnyPlaceTier, lang: Lang): string {
   return PLACE_TIER_LABELS[tier][lang];
 }
 
@@ -190,3 +263,80 @@ export function placeTierLabel(tier: PlaceTier, lang: Lang): string {
 
 export const VALUE_KINDS = ['estimate', 'contract', 'allocation'] as const;
 export type ValueKind = (typeof VALUE_KINDS)[number];
+
+const VALUE_KIND_LABELS: Record<ValueKind, Labels> = {
+  estimate: { bn: 'আনুমানিক খরচ', en: 'Estimated cost' },
+  contract: { bn: 'চুক্তির মূল্য', en: 'Contract value' },
+  allocation: { bn: 'বরাদ্দ', en: 'Allocation' },
+};
+
+export function isValueKind(value: unknown): value is ValueKind {
+  return typeof value === 'string' && (VALUE_KINDS as readonly string[]).includes(value);
+}
+
+/** Says what an amount is: an estimate is not a contract. */
+export function valueKindLabel(kind: ValueKind, lang: Lang): string {
+  return VALUE_KIND_LABELS[kind][lang];
+}
+
+/* ───────────── record kinds (docs/DATA.md §3 pub.record.kind) ───────────── */
+
+export const RECORD_KINDS = ['plan', 'tender', 'contract', 'local_work', 'project'] as const;
+export type RecordKind = (typeof RECORD_KINDS)[number];
+
+const RECORD_KIND_LABELS: Record<RecordKind, Labels> = {
+  plan: { bn: 'পরিকল্পনা', en: 'Plan' },
+  tender: { bn: 'টেন্ডার', en: 'Tender' },
+  contract: { bn: 'চুক্তি', en: 'Contract' },
+  local_work: { bn: 'স্থানীয় পরিষদের কাজ', en: 'Local council work' },
+  project: { bn: 'উন্নয়ন প্রকল্প', en: 'Development project' },
+};
+
+export function isRecordKind(value: unknown): value is RecordKind {
+  return typeof value === 'string' && (RECORD_KINDS as readonly string[]).includes(value);
+}
+
+export function recordKindLabel(kind: RecordKind, lang: Lang): string {
+  return RECORD_KIND_LABELS[kind][lang];
+}
+
+/* ───────────── languages: each named in itself, so it can be found by someone who cannot read the other ───────────── */
+
+const LANG_NAMES: Labels = { bn: 'বাংলা', en: 'English' };
+const LANG_SWITCH: Labels = { bn: 'ভাষা বদলান', en: 'Change language' };
+
+/** "বাংলা" / "English", always in the language itself. */
+export function languageName(lang: Lang): string {
+  return LANG_NAMES[lang];
+}
+
+/** "Change language", in the given language. */
+export function changeLanguageLabel(lang: Lang): string {
+  return LANG_SWITCH[lang];
+}
+
+/* ───────────── words for components that render on both sides of the server/client line ─────────────
+ * The message catalog is not sent to the browser whole (src/lib/i18n/messages), so a component that a
+ * server page and a client list both render — Money, DateText, IndicatorNote, WorkCard — takes its
+ * few fixed words from here. */
+
+const UI_WORDS = {
+  notPublished: { bn: 'প্রকাশিত নয়', en: 'Not published' },
+  moneyNotPublished: { bn: 'টাকার অঙ্ক প্রকাশিত নয়', en: 'Amount not published' },
+  dateNotPublished: { bn: 'তারিখ প্রকাশিত নয়', en: 'Date not published' },
+  howWorkedOut: { bn: 'এটি কীভাবে হিসাব করা হয়', en: 'How this is worked out' },
+  indicatorDisclaimer: {
+    bn: 'এটি প্রকাশিত তথ্য থেকে পাওয়া একটি তথ্য, কোনো অনিয়মের প্রমাণ নয়।',
+    en: 'This is a fact from published data, not a finding of wrongdoing.',
+  },
+  noTitle: { bn: 'শিরোনাম প্রকাশিত নয়', en: 'Title not published' },
+  firm: { bn: 'প্রতিষ্ঠান', en: 'Firm' },
+  office: { bn: 'অফিস', en: 'Office' },
+  workType: { bn: 'কাজের ধরন', en: 'Type of work' },
+} satisfies Record<string, Labels>;
+
+export type UiWord = keyof typeof UI_WORDS;
+
+export function uiWord(word: UiWord, lang: Lang): string {
+  return UI_WORDS[word][lang];
+}

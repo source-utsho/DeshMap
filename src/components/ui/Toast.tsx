@@ -70,7 +70,7 @@ export function ToastView({ message, onDismiss }: { message: string; onDismiss?:
       <button
         type="button"
         onClick={onDismiss}
-        aria-label={t('toast.dismiss')}
+        aria-label={t('common.toast.dismiss')}
         className="pressable -my-1.5 flex size-11 flex-none items-center justify-center rounded-full hover:bg-bg/15"
       >
         <X aria-hidden className="size-4" />

@@ -3,7 +3,8 @@
 DeshMap shows people in Bangladesh the government work planned, tendered, under way and finished near
 them, with the full details of each. Read `docs/SPEC.md` (what it does), `docs/DATA.md` (where the data
 comes from and the tables you build on) and `docs/DESIGN.md` (how it looks and behaves) before changing
-anything in their area.
+anything in their area. `docs/ARCHITECTURE.md` maps the code: the data layer, the slots, i18n namespaces,
+migration ranges and dev ports.
 
 ## Hard rules
 
@@ -58,9 +59,10 @@ the source), never by a `pub` surrogate key.
 set -a; . ~/services/deshmap/deshmap.env; set +a     # settings for local work
 pnpm dev            # http://127.0.0.1:3220
 pnpm typecheck && pnpm lint && pnpm test
+pnpm test:int       # integration tests: live pub (read) and deshmap_test (write)
 pnpm db:migrate
 pnpm test:data      # DeshMap's numbers against the warehouse
-pnpm test:e2e
+pnpm test:e2e       # E2E_PORT=<your dev port> to run beside other sessions; E2E_PROD=1 against next start
 ```
 
 Database shell: `docker exec -it deshmap-pg psql -U deshmap -d deshmap`. Tests that write use the
@@ -68,7 +70,8 @@ database `deshmap_test` in the same container.
 
 ## Conventions
 
-- Bangla is the default language; every user-facing string exists in `bn` and `en` in `src/lib/i18n`.
+- Bangla is the default language; every user-facing string exists in `bn` and `en` in `src/lib/i18n`
+  (one file pair per namespace in `src/lib/i18n/messages`; docs/ARCHITECTURE.md "i18n").
   No string literals for people in components. Numbers, taka and dates go through `src/lib/format`.
 - Plain words. A farmer and a journalist both use this. No procurement jargon without an explanation.
 - Server components by default; client components only where there is interaction. The map is one

@@ -2,10 +2,10 @@
 
 import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
-import { translator, type Translator } from './index';
-import { parseThemeChoice, THEME_COOKIE, type ThemeChoice } from '../theme';
+import type { Translator } from './core';
 import { DEFAULT_LANG, LANG_COOKIE, LANG_HEADER, parseLang, type Lang } from './lang';
-
+import { translator } from './messages';
+import { parseThemeChoice, THEME_COOKIE, type ThemeChoice } from '../theme';
 
 /** ?lang= on this very request (passed on by the gate) wins over the cookie; Bangla when nothing is chosen. */
 export const getLang = cache(async (): Promise<Lang> => {
@@ -14,6 +14,7 @@ export const getLang = cache(async (): Promise<Lang> => {
   return parseLang((await cookies()).get(LANG_COOKIE)?.value) ?? DEFAULT_LANG;
 });
 
+/** The request's language and a translator over the whole catalog. */
 export async function getT(): Promise<{ lang: Lang; t: Translator }> {
   const lang = await getLang();
   return { lang, t: translator(lang) };

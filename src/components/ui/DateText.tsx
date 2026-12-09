@@ -1,5 +1,5 @@
 import { dhakaParts, formatDate, formatRelativeDate, type DateInput } from '@/lib/format';
-import { t, type Lang } from '@/lib/i18n';
+import { uiWord, type Lang } from '@/lib/i18n';
 import { cn } from './cn';
 
 export interface DateTextProps {
@@ -16,7 +16,7 @@ export interface DateTextProps {
 /** A date as docs/DESIGN.md writes it: "১২ জানুয়ারি ২০২৭ · আর ৩৪ দিন", in the Dhaka calendar. */
 export function DateText({ date, lang, relative = true, short = false, now, className }: DateTextProps) {
   const parts = dhakaParts(date);
-  if (!parts) return <span className={cn('text-muted', className)}>{t(lang, 'date.notPublished')}</span>;
+  if (!parts) return <span className={cn('text-muted', className)}>{uiWord('dateNotPublished', lang)}</span>;
   const iso = `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
   const rel = relative ? formatRelativeDate(date, lang, now) : '';
   return (

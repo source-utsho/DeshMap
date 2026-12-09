@@ -4,6 +4,7 @@ import { Layers, LocateFixed, Search } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MapAttribution } from '@/components/map/MapAttribution';
 import { MapView } from '@/components/map/MapView';
+import { SearchOverlay } from '@/components/search/SearchOverlay';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
 import { Mark } from '@/components/ui/Mark';
@@ -35,12 +36,19 @@ const OFFLINE_NOTICE = 32;
  * From 1024px the sheet is a left panel and the map takes the rest.
  */
 export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProps) {
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const toast = useToast();
   const controller = useRef<MapController | null>(null);
   const [stop, setStop] = useState<SheetStop>('peek');
   const [cover, setCover] = useState<SheetCover>({ bottom: 96, left: 0 });
   const [locating, setLocating] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchPill = useRef<HTMLButtonElement>(null);
+  // Focus goes back to the pill the overlay was opened from.
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    searchPill.current?.focus();
+  }, []);
   const offline = useOffline();
 
   // On wide screens the map starts where the panel ends, so only the top needs keeping clear.
@@ -53,7 +61,7 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
 
   const nearMe = useCallback(() => {
     if (!('geolocation' in navigator)) {
-      toast(t('nearMe.unsupported'));
+      toast(t('map.nearMe.unsupported'));
       return;
     }
     setLocating(true);
@@ -63,15 +71,15 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
         // The position is used here, in the browser, to move the map. It is not sent anywhere.
         const here: LngLat = [position.coords.longitude, position.coords.latitude];
         if (!insideBBox(here, BANGLADESH_BBOX)) {
-          toast(t('nearMe.outside'));
+          toast(t('map.nearMe.outside'));
           return;
         }
         controller.current?.flyTo(here, 12);
-        toast(t('nearMe.found'));
+        toast(t('map.nearMe.found'));
       },
       () => {
         setLocating(false);
-        toast(t('nearMe.denied'));
+        toast(t('map.nearMe.denied'));
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 5 * 60_000 },
     );
@@ -86,8 +94,11 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
 
       <div className="dm-float-top">
         <button
+          ref={searchPill}
           type="button"
-          onClick={() => toast(t('search.soon'))}
+          onClick={() => setSearchOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={searchOpen}
           data-testid="search-pill"
           className="pressable flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface pr-4 pl-2 text-left text-body text-muted shadow-float hover:bg-surface-2"
         >
@@ -96,7 +107,7 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
           <Search aria-hidden className="size-5 flex-none text-muted" />
         </button>
         <IconButton
-          label={t('action.nearMe')}
+          label={t('map.action.nearMe')}
           floating
           tone="accent"
           busy={locating}
@@ -108,17 +119,19 @@ export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProp
       </div>
 
       <div className="dm-float-bottom">
-        <IconButton label={t('action.layers')} floating onClick={() => toast(t('layers.soon'))} data-testid="layers">
+        <IconButton label={t('map.action.layers')} floating onClick={() => toast(t('map.layers.soon'))} data-testid="layers">
           <Layers aria-hidden className="size-5" />
         </IconButton>
       </div>
 
-      <Sheet stop={stop} onStopChange={setStop} onCoverChange={setCover} header={sheetHeader} label={t('sheet.region')}>
+      <Sheet stop={stop} onStopChange={setStop} onCoverChange={setCover} header={sheetHeader} label={t('common.sheet.region')}>
         {children}
       </Sheet>
 
       <MapView tiles={tiles} fonts={fonts} padding={padding} onReady={onReady} />
-      <MapAttribution lang={lang} />
+      <MapAttribution />
+
+      <SearchOverlay open={searchOpen} onClose={closeSearch} />
     </div>
   );
 }

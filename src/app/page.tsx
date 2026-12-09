@@ -22,28 +22,28 @@ export default async function Home() {
       <div className="mb-4 hidden items-center gap-2.5 lg:flex">
         <Mark className="size-9" />
         <div className="min-w-0">
-          <p className="text-card leading-6 font-bold text-fg">{t('app.name')}</p>
-          <p className="text-caption text-muted">{t('app.tagline')}</p>
+          <p className="text-card leading-6 font-bold text-fg">{t('common.app.name')}</p>
+          <p className="text-caption text-muted">{t('common.app.tagline')}</p>
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <h1 className="min-w-0 flex-1 text-card font-semibold text-fg">{t('home.peek.title')}</h1>
+        <h1 className="min-w-0 flex-1 text-card font-semibold text-fg">{t('map.home.peek.title')}</h1>
         <LanguageSwitch variant="other" />
       </div>
-      <p className="truncate text-small text-muted">{t('home.peek.summary')}</p>
+      <p className="truncate text-small text-muted">{t('map.home.peek.summary')}</p>
     </div>
   );
 
   return (
     <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} sheetHeader={header}>
       <div className="flex flex-col gap-6 px-4 pt-1 pb-8">
-        <p className="rounded-card border border-dashed border-line px-4 py-3 text-small text-muted">{t('home.data.pending')}</p>
+        <p className="rounded-card border border-dashed border-line px-4 py-3 text-small text-muted">{t('map.home.data.pending')}</p>
 
         <section aria-labelledby="home-stages">
           <h2 id="home-stages" className="text-body font-semibold text-fg">
-            {t('home.intro.heading')}
+            {t('map.home.intro.heading')}
           </h2>
-          <p className="mt-0.5 text-small text-muted">{t('home.intro.body')}</p>
+          <p className="mt-0.5 text-small text-muted">{t('map.home.intro.body')}</p>
           <ul className="mt-3 flex flex-wrap gap-2">
             {STAGE_KEYS.map((stage) => (
               <li key={stage}>
@@ -55,9 +55,9 @@ export default async function Home() {
 
         <section aria-labelledby="home-precision">
           <h2 id="home-precision" className="text-body font-semibold text-fg">
-            {t('home.precision.heading')}
+            {t('map.home.precision.heading')}
           </h2>
-          <p className="mt-0.5 text-small text-muted">{t('home.precision.body')}</p>
+          <p className="mt-0.5 text-small text-muted">{t('map.home.precision.body')}</p>
           <ul className="mt-3 flex flex-wrap gap-2">
             {PRECISIONS.map((precision) => (
               <li key={precision}>
@@ -69,7 +69,7 @@ export default async function Home() {
 
         <section aria-labelledby="home-settings">
           <h2 id="home-settings" className="text-body font-semibold text-fg">
-            {t('home.settings.heading')}
+            {t('map.home.settings.heading')}
           </h2>
           <div className="mt-3 flex flex-wrap gap-3">
             <LanguageSwitch />

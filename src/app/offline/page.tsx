@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { Mark } from '@/components/ui/Mark';
-import { LANGS, t } from '@/lib/i18n';
+import { LANGS } from '@/lib/i18n';
+import { t } from '@/lib/i18n/messages';
 import { getT } from '@/lib/i18n/server';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,7 +35,7 @@ export default function OfflinePage() {
           <div className="mt-2 flex flex-wrap justify-center gap-3">
             {/* An empty href is the address that was asked for: the worker tries the network again. */}
             <a href="" className={buttonClass(lang === 'bn' ? 'primary' : 'outline', 'no-underline')} data-testid={`offline-retry-${lang}`}>
-              {t(lang, 'action.retry')}
+              {t(lang, 'common.action.retry')}
             </a>
             {/* A full page load on purpose: offline, the router's soft navigation has nothing to fetch. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}

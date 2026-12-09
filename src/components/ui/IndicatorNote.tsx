@@ -1,6 +1,6 @@
 import { ChevronDown, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { indicatorName, indicatorRule, t, type IndicatorCode, type Lang } from '@/lib/i18n';
+import { indicatorName, indicatorRule, uiWord, type IndicatorCode, type Lang } from '@/lib/i18n';
 import { cn } from './cn';
 
 export interface IndicatorNoteProps {
@@ -27,12 +27,12 @@ export function IndicatorNote({ code, lang, children, source, className }: Indic
           <p className="mt-0.5 text-small text-fg">{children}</p>
           <details className="group mt-2">
             <summary className="tap -my-2 inline-flex list-none items-center gap-1 text-small font-medium text-accent [&::-webkit-details-marker]:hidden">
-              {t(lang, 'action.howWorkedOut')}
+              {uiWord('howWorkedOut', lang)}
               <ChevronDown aria-hidden className="size-4 transition-transform duration-150 group-open:rotate-180" />
             </summary>
             <div className="mt-1 flex flex-col gap-2 text-small text-muted">
               <p>{indicatorRule(code, lang)}</p>
-              <p>{t(lang, 'indicator.disclaimer')}</p>
+              <p>{uiWord('indicatorDisclaimer', lang)}</p>
               {source && <p>{source}</p>}
             </div>
           </details>

@@ -49,7 +49,8 @@ Tokens in `src/app/globals.css` as CSS variables with light and dark values, exp
 | `--river` | `#1f6f8b` | `#6cc4e0` | water on the map, informational |
 
 Stage colours (the only saturated colours in the product; each also has a shape/icon so colour is never
-the only signal):
+the only signal). "Completion not published" is a work under way past its planned finish that no
+status source speaks for (docs/DATA.md "Stage and overdue"): a quiet slate, not a warning colour:
 
 | Stage | Token | Light | Dark | Icon idea |
 |---|---|---|---|---|
@@ -59,6 +60,7 @@ the only signal):
 | under way | `--st-underway` | `#1a73c9` | `#6fb1f5` | crane / progress |
 | completed | `--st-done` | `#1f8a4c` | `#62cf8d` | check |
 | overdue | `--st-overdue` | `#c2410c` | `#f08a5d` | clock-alert |
+| completion not published | `--st-unpublished` | `#5d6f86` | `#94a7bf` | circle-question |
 | cancelled | `--st-cancelled` | `#7b8580` | `#8e9993` | slash |
 
 Choropleth: a single-hue 5-step ramp from `--surface-2` to `--accent` (quantile breaks, legend always
@@ -85,7 +87,12 @@ block, comparison bar, mini-map, timeline (the story), indicator note, photo str
 toast, sheet, search overlay, filter panel, follow button, share button, language switch, offline banner.
 
 - Cards: `--surface`, 16 px radius, hairline border, no drop shadow at rest; 12–16 px padding; a 3 px
-  stage-coloured bar on the leading edge.
+  stage-coloured bar on the leading edge. The work card (`src/components/work/WorkCard.tsx`): headline
+  (2 lines) · work-type icon, place and precision badge · value (with what it is: estimate, contract,
+  allocation) and stage chip · the key date of the stage ("বন্ধ হবে …", "শেষ হওয়ার কথা ছিল …") · the firm
+  (hard hat) or else the buying office (building). The whole card is one link.
+- Pages other than the map share one frame (`src/components/shell/PageFrame.tsx`): a quiet bar with the
+  mark and "back to the map", the language link, then the page at 42 rem.
 - Timeline: vertical, one node per step, node in the stage colour, missing steps hollow and labelled
   "not published".
 - Indicator note: calm, bordered, never red-filled; icon + one factual sentence + "how this is worked

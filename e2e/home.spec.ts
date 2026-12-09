@@ -43,9 +43,9 @@ test.describe('home', () => {
     await expect(attribution.getByRole('link', { name: '© OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
     await expect(attribution.getByRole('link', { name: 'Protomaps' })).toBeVisible();
 
-    // Not wired to data yet: they say so instead of doing nothing.
-    await page.getByTestId('search-pill').click();
-    await expect(page.getByRole('status').filter({ hasText: 'খোঁজার সুবিধা শিগগিরই চালু হবে।' })).toBeVisible();
+    // Layers are not wired to data yet: the button says so instead of doing nothing.
+    await page.getByTestId('layers').click();
+    await expect(page.getByRole('status').filter({ hasText: 'স্তর ও বাছাইয়ের সুবিধা শিগগিরই চালু হবে।' })).toBeVisible();
   });
 
   test('near me moves the map to the visitor and says the position stays on the device', async ({ page, context }) => {
@@ -133,12 +133,30 @@ test.describe('home', () => {
     for (const link of await page.getByTestId('map-attribution').getByRole('link').all()) {
       expect((await link.boundingBox())!.height, (await link.textContent()) ?? '').toBeGreaterThanOrEqual(44);
     }
-    await page.getByTestId('search-pill').click();
+    await page.getByTestId('layers').click();
     const dismiss = page.getByRole('button', { name: 'বার্তা সরান' });
     // Sub-pixel layout can make 44px read as 43.99999.
     const box = (await dismiss.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(43.5);
     expect(box.height).toBeGreaterThanOrEqual(43.5);
+  });
+
+  test('the search pill opens the search overlay; Escape closes it and focus returns to the pill', async ({ page }) => {
+    await page.goto('/');
+    const pill = page.getByTestId('search-pill');
+    await pill.click();
+    const overlay = page.getByRole('dialog', { name: 'খুঁজুন' });
+    await expect(overlay).toBeVisible();
+    await expect(page.getByTestId('search-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(overlay).toBeHidden();
+    await expect(pill).toBeFocused();
+    // Enter goes to the results page.
+    await pill.click();
+    await page.getByTestId('search-input').fill('kapasia');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/search\?q=kapasia/);
+    await expect(page.locator('a[href="/place/gazipur-kapasia"]')).toBeVisible();
   });
 
   test('a change of address on the same page keeps the map and its camera', async ({ page }) => {

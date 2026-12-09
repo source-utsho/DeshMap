@@ -1,8 +1,11 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { bn } from './bn';
-import { en } from './en';
+import { makeTranslator, splitKey } from './core';
 import {
+  ALL_PLACE_TIERS,
+  changeLanguageLabel,
   displayStage,
+  feedStage,
   indicatorName,
   indicatorRule,
   INDICATOR_CODES,
@@ -12,79 +15,136 @@ import {
   isStageKey,
   isWorkType,
   langTag,
-  MESSAGE_KEYS,
+  languageName,
+  NAMESPACES,
   parseLang,
   PLACE_TIERS,
   placeTierLabel,
   precisionBadge,
   PRECISIONS,
   precisionShape,
+  RECORD_KINDS,
+  recordKindLabel,
   STAGE_KEYS,
+  stageDateLabel,
   stageLabel,
-  t,
-  translator,
+  uiWord,
+  valueKindLabel,
+  VALUE_KINDS,
   WORK_TYPES,
   workTypeLabel,
   type Message,
 } from './index';
+import { BN, CATALOG, CLIENT_NAMESPACES, MESSAGE_KEYS, messagesFor, t, translator } from './messages';
 
 const BENGALI = /[ঀ-৿]/;
 const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
 /** Every form of a message: itself, or its one and other forms. */
 const forms = (m: Message): string[] => (typeof m === 'string' ? [m] : [m.one, m.other]);
+const bnOf = (key: string): string => {
+  const [ns, rest] = splitKey(key);
+  return (BN as unknown as Record<string, Record<string, string>>)[ns][rest];
+};
+const enOf = (key: string): Message => {
+  const [ns, rest] = splitKey(key);
+  return CATALOG.en[ns as keyof typeof CATALOG.en][rest];
+};
 
-describe('dictionaries', () => {
+describe('message files', () => {
+  const dir = new URL('./messages/', import.meta.url);
+  it('exist for every namespace in both languages, and nothing else', () => {
+    for (const lang of ['bn', 'en']) {
+      const files = readdirSync(new URL(`${lang}/`, dir)).filter((f) => f.endsWith('.ts')).map((f) => f.replace(/\.ts$/, ''));
+      expect(files.sort(), lang).toEqual([...NAMESPACES].sort());
+    }
+  });
+  it('each export the namespace under its own name', () => {
+    for (const ns of NAMESPACES) {
+      for (const lang of ['bn', 'en']) {
+        const text = readFileSync(new URL(`${lang}/${ns}.ts`, dir), 'utf8');
+        expect(text, `${lang}/${ns}.ts`).toMatch(new RegExp(`export const ${ns}\\b`));
+      }
+    }
+  });
   it('have the same keys in bn and en, none empty', () => {
-    expect(Object.keys(en).sort()).toEqual(Object.keys(bn).sort());
+    for (const ns of NAMESPACES) expect(Object.keys(CATALOG.en[ns]).sort(), ns).toEqual(Object.keys(BN[ns]).sort());
     for (const key of MESSAGE_KEYS) {
-      expect(bn[key].trim(), key).not.toBe('');
-      for (const form of forms(en[key])) expect(form.trim(), key).not.toBe('');
+      expect(bnOf(key).trim(), key).not.toBe('');
+      for (const form of forms(enOf(key))) expect(form.trim(), key).not.toBe('');
     }
   });
   it('use the same placeholders in both languages, in every form', () => {
-    for (const key of MESSAGE_KEYS) for (const form of forms(en[key])) expect(placeholders(form), key).toBe(placeholders(bn[key]));
+    for (const key of MESSAGE_KEYS) for (const form of forms(enOf(key))) expect(placeholders(form), key).toBe(placeholders(bnOf(key)));
   });
   it('give a two-form English message a count to choose by', () => {
-    for (const key of MESSAGE_KEYS) if (typeof en[key] !== 'string') expect(placeholders(bn[key]), key).toContain('{n}');
+    for (const key of MESSAGE_KEYS) if (typeof enOf(key) !== 'string') expect(placeholders(bnOf(key)), key).toContain('{n}');
   });
-  it('keep English free of Bangla (except the language names)', () => {
+  it('keep Bangla in Bangla and English free of Bangla', () => {
+    const brandNames = new Set(['map.attribution.osm', 'map.attribution.protomaps']);
     for (const key of MESSAGE_KEYS) {
-      if (key === 'lang.bn') continue;
-      for (const form of forms(en[key])) expect(BENGALI.test(form), key).toBe(false);
+      if (!brandNames.has(key)) expect(BENGALI.test(bnOf(key)), key).toBe(true);
+      for (const form of forms(enOf(key))) expect(BENGALI.test(form), key).toBe(false);
+    }
+  });
+  it('name keys namespace.key, the key itself free of the namespace', () => {
+    expect(new Set(MESSAGE_KEYS).size).toBe(MESSAGE_KEYS.length);
+    for (const key of MESSAGE_KEYS) {
+      const [ns, rest] = splitKey(key);
+      expect(NAMESPACES as readonly string[]).toContain(ns);
+      expect(rest, key).toMatch(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/);
     }
   });
 });
 
 describe('t', () => {
   it('returns the string for the language', () => {
-    expect(t('bn', 'action.nearMe')).toBe('আমার কাছে');
-    expect(t('en', 'action.nearMe')).toBe('Near me');
+    expect(t('bn', 'map.action.nearMe')).toBe('আমার কাছে');
+    expect(t('en', 'map.action.nearMe')).toBe('Near me');
   });
   it('fills placeholders, numbers grouped and in the language’s digits', () => {
-    expect(t('bn', 'count.works', { n: 42 })).toBe('৪২টি কাজ');
-    expect(t('en', 'count.works', { n: 42 })).toBe('42 works');
-    expect(t('bn', 'count.works', { n: 12345 })).toBe('১২,৩৪৫টি কাজ');
-    expect(t('en', 'count.works', { n: 1234567 })).toBe('12,34,567 works');
-    expect(t('bn', 'count.works', { n: '১,২০০' })).toBe('১,২০০টি কাজ');
+    expect(t('bn', 'common.count.works', { n: 42 })).toBe('৪২টি কাজ');
+    expect(t('en', 'common.count.works', { n: 42 })).toBe('42 works');
+    expect(t('bn', 'common.count.works', { n: 12345 })).toBe('১২,৩৪৫টি কাজ');
+    expect(t('en', 'common.count.works', { n: 1234567 })).toBe('12,34,567 works');
+    expect(t('bn', 'common.count.works', { n: '১,২০০' })).toBe('১,২০০টি কাজ');
   });
   it('writes a negative with a real minus sign, and keeps up to two decimals', () => {
-    expect(t('bn', 'count.works', { n: -3 })).toBe('−৩টি কাজ');
-    expect(t('en', 'count.works', { n: 2.5 })).toBe('2.5 works');
+    expect(t('bn', 'common.count.works', { n: -3 })).toBe('−৩টি কাজ');
+    expect(t('en', 'common.count.works', { n: 2.5 })).toBe('2.5 works');
   });
   it('uses the English singular for exactly one', () => {
-    expect(t('en', 'count.works', { n: 1 })).toBe('1 work');
-    expect(t('en', 'count.works', { n: 0 })).toBe('0 works');
-    expect(t('bn', 'count.works', { n: 1 })).toBe('১টি কাজ');
+    expect(t('en', 'common.count.works', { n: 1 })).toBe('1 work');
+    expect(t('en', 'common.count.works', { n: 0 })).toBe('0 works');
+    expect(t('bn', 'common.count.works', { n: 1 })).toBe('১টি কাজ');
   });
   it('leaves an unfilled placeholder visible rather than printing "undefined"', () => {
     // @ts-expect-error — the type asks for every placeholder; this checks what happens without the type.
-    expect(t('en', 'synced.at', {})).toBe('Last checked: {when}');
+    expect(t('en', 'common.synced.at', {})).toBe('Last checked: {when}');
   });
   it('fills a message that has no placeholders as it is', () => {
-    expect(t('en', 'action.search')).toBe('Search');
+    expect(t('en', 'common.action.search')).toBe('Search');
   });
   it('translator binds the language', () => {
-    expect(translator('en')('action.search')).toBe('Search');
+    expect(translator('en')('common.action.search')).toBe('Search');
+    expect(translator('bn')('feed.section.tender_open')).toBe('এখন টেন্ডার খোলা');
+  });
+});
+
+describe('messages sent to the browser', () => {
+  it('are only the asked namespaces of one language', () => {
+    const bundle = messagesFor('en', ['common', 'feed']);
+    expect(Object.keys(bundle).sort()).toEqual(['common', 'feed']);
+    expect(bundle.common?.['action.close']).toBe('Close');
+  });
+  it('cover what the map shell needs on every page', () => {
+    expect(CLIENT_NAMESPACES).toEqual(expect.arrayContaining(['common', 'map', 'feed', 'search', 'offline']));
+  });
+  it('translate like the server does, and give the key back (reported) when a namespace was not sent', () => {
+    const missing: string[] = [];
+    const tr = makeTranslator('bn', messagesFor('bn', ['common']), (key) => missing.push(key));
+    expect(tr('common.count.works', { n: 7 })).toBe('৭টি কাজ');
+    expect(tr('about.page.title')).toBe('about.page.title');
+    expect(missing).toEqual(['about.page.title']);
   });
 });
 
@@ -98,6 +158,12 @@ describe('language parsing', () => {
     expect(isLang('bn')).toBe(true);
     expect(isLang(1)).toBe(false);
     expect(langTag('bn')).toBe('bn-BD');
+  });
+  it('names each language in itself', () => {
+    expect(languageName('bn')).toBe('বাংলা');
+    expect(languageName('en')).toBe('English');
+    expect(changeLanguageLabel('bn')).toBe('ভাষা বদলান');
+    expect(changeLanguageLabel('en')).toBe('Change language');
   });
 });
 
@@ -126,9 +192,15 @@ describe('glossary', () => {
     for (const s of STAGE_KEYS) {
       expect(BENGALI.test(stageLabel(s, 'bn')), s).toBe(true);
       expect(stageLabel(s, 'en')).toMatch(/^[A-Z]/);
+      for (const past of [true, false]) {
+        expect(BENGALI.test(stageDateLabel(s, 'bn', past)), s).toBe(true);
+        expect(stageDateLabel(s, 'en', past)).toMatch(/^[A-Z]/);
+      }
     }
     expect(stageLabel('tender_open', 'bn')).toBe('টেন্ডার খোলা');
+    expect(stageLabel('completion_unpublished', 'en')).toBe('Completion not published');
     expect(isStageKey('overdue')).toBe(true);
+    expect(isStageKey('completion_unpublished')).toBe(true);
     expect(isStageKey('late')).toBe(false);
   });
   it('shows overdue instead of a stage that is still running, never instead of a final one', () => {
@@ -137,6 +209,18 @@ describe('glossary', () => {
     expect(displayStage('under_way', false)).toBe('under_way');
     expect(displayStage('completed', true)).toBe('completed');
     expect(displayStage('cancelled', true)).toBe('cancelled');
+  });
+  it('says "completion not published" exactly where etl.feed_stage does', () => {
+    const today = '2026-12-09';
+    const base = { stage: 'under_way' as const, overdue: false, statusPublished: false, plannedCompletion: '2026-06-30' };
+    expect(feedStage(base, today)).toBe('completion_unpublished');
+    expect(feedStage({ ...base, statusPublished: true }, today)).toBe('under_way');
+    expect(feedStage({ ...base, plannedCompletion: '2027-06-30' }, today)).toBe('under_way');
+    expect(feedStage({ ...base, plannedCompletion: today }, today)).toBe('under_way');
+    expect(feedStage({ ...base, plannedCompletion: null }, today)).toBe('under_way');
+    expect(feedStage({ ...base, overdue: true, statusPublished: true }, today)).toBe('overdue');
+    expect(feedStage({ ...base, stage: 'completed' }, today)).toBe('completed');
+    expect(feedStage({ ...base, stage: 'planned', plannedCompletion: '2020-01-01' }, today)).toBe('planned');
   });
   it('labels all 17 work types of docs/DATA.md §4', () => {
     expect(WORK_TYPES).toHaveLength(17);
@@ -156,11 +240,23 @@ describe('glossary', () => {
       // Indicators are facts, not accusations: no loaded words in the labels.
       expect(`${indicatorName(code, 'en')} ${indicatorRule(code, 'en')}`).not.toMatch(/corrupt|fraud|suspicious|red flag|irregular/i);
     }
+    expect(uiWord('indicatorDisclaimer', 'en')).toBe('This is a fact from published data, not a finding of wrongdoing.');
     expect(isIndicatorCode('single_bidder')).toBe(true);
     expect(isIndicatorCode('bribery')).toBe(false);
   });
-  it('labels place tiers', () => {
+  it('labels place tiers, the country included', () => {
     expect(PLACE_TIERS.map((tier) => placeTierLabel(tier, 'bn'))).toEqual(['বিভাগ', 'জেলা', 'উপজেলা', 'সিটি কর্পোরেশন', 'পৌরসভা', 'ইউনিয়ন']);
     expect(placeTierLabel('upazila', 'en')).toBe('Upazila');
+    expect(ALL_PLACE_TIERS[0]).toBe('national');
+    expect(placeTierLabel('national', 'bn')).toBe('দেশ');
+  });
+  it('labels value kinds and record kinds in both languages', () => {
+    expect(valueKindLabel('estimate', 'bn')).toBe('আনুমানিক খরচ');
+    expect(valueKindLabel('contract', 'en')).toBe('Contract value');
+    for (const kind of VALUE_KINDS) expect(BENGALI.test(valueKindLabel(kind, 'bn'))).toBe(true);
+    for (const kind of RECORD_KINDS) {
+      expect(BENGALI.test(recordKindLabel(kind, 'bn'))).toBe(true);
+      expect(BENGALI.test(recordKindLabel(kind, 'en'))).toBe(false);
+    }
   });
 });

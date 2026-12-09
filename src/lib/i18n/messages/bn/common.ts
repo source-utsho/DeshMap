@@ -1,0 +1,51 @@
+// Words used all over the product. Bangla is the source: its keys define what English must provide.
+// Plain, everyday words (docs/DESIGN.md "Words"). Placeholders: {name}.
+
+export const common = {
+  'app.name': 'দেশম্যাপ',
+  'app.tagline': 'আপনার এলাকার সরকারি কাজ, এক মানচিত্রে',
+  'app.description':
+    'আপনার এলাকায় সরকার কী কাজের পরিকল্পনা করছে, কোনটির টেন্ডার চলছে, কোনটি চলছে আর কোনটি শেষ হয়েছে — সহজ বাংলায় দেখুন।',
+
+  'action.close': 'বন্ধ করুন',
+  'action.retry': 'আবার চেষ্টা করুন',
+  'action.follow': 'অনুসরণ করুন',
+  'action.share': 'শেয়ার করুন',
+  'action.seeAll': 'সব দেখুন',
+  'action.search': 'খুঁজুন',
+  'action.viewSource': 'সরকারি পাতায় দেখুন',
+  'action.back': 'ফিরে যান',
+
+  'nav.backToMap': 'মানচিত্রে ফিরুন',
+  'nav.home': 'দেশম্যাপের মানচিত্রে যান',
+
+  'sheet.handle': 'প্যানেল ওঠান বা নামান',
+  'sheet.stop.peek': 'ছোট',
+  'sheet.stop.half': 'অর্ধেক',
+  'sheet.stop.full': 'পুরো পর্দা',
+  'sheet.region': 'তথ্যের প্যানেল',
+
+  'theme.switch': 'চেহারা বদলান',
+  'theme.auto': 'ফোনের মতো',
+  'theme.light': 'আলো',
+  'theme.dark': 'অন্ধকার',
+
+  'toast.dismiss': 'বার্তা সরান',
+
+  'count.works': '{n}টি কাজ',
+  'synced.at': 'সর্বশেষ মিলিয়ে দেখা: {when}',
+  'place.trail': 'এলাকা',
+  'recordId': 'রেকর্ড নম্বর',
+
+  'stub.title': 'এই পাতাটি তৈরি হচ্ছে',
+  'stub.body': 'পুরো পাতাটি শিগগিরই আসছে। এখন যতটুকু তৈরি, তা নিচে দেখানো হলো।',
+
+  'notFound.title': 'পাতাটি পাওয়া যায়নি',
+  'notFound.body': 'ঠিকানাটি ভুল হতে পারে, অথবা পাতাটি সরিয়ে নেওয়া হয়েছে।',
+  'notFound.home': 'মানচিত্রে ফিরে যান',
+
+  'styleguide.title': 'নকশার নমুনা',
+  'styleguide.intro':
+    'দেশম্যাপের সব উপাদান, সব অবস্থায়। এখানকার কাজ, টাকা ও তারিখ শুধু নমুনা — আসল তথ্য নয়।',
+  'styleguide.sample': 'নমুনা',
+} as const satisfies Record<string, string>;

@@ -31,6 +31,7 @@
   --st-underway: #1a73c9;
   --st-done: #1f8a4c;
   --st-overdue: #c2410c;
+  --st-unpublished: #5d6f86;
   --st-cancelled: #7b8580;
 
   /* Floating controls sit on the map, so they need a shadow; cards do not get one (DESIGN "Components"). */
@@ -60,6 +61,7 @@
     --st-underway: #6fb1f5;
     --st-done: #62cf8d;
     --st-overdue: #f08a5d;
+    --st-unpublished: #94a7bf;
     --st-cancelled: #8e9993;
 
     --float-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 4px 16px rgb(0 0 0 / 0.5);
@@ -89,6 +91,7 @@
   --st-underway: #6fb1f5;
   --st-done: #62cf8d;
   --st-overdue: #f08a5d;
+  --st-unpublished: #94a7bf;
   --st-cancelled: #8e9993;
 
   --float-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 4px 16px rgb(0 0 0 / 0.5);
@@ -113,6 +116,7 @@
   --color-st-underway: var(--st-underway);
   --color-st-done: var(--st-done);
   --color-st-overdue: var(--st-overdue);
+  --color-st-unpublished: var(--st-unpublished);
   --color-st-cancelled: var(--st-cancelled);
 
   /* Inter covers Latin, Noto Sans Bengali covers Bangla; each @font-face carries a unicode-range. */

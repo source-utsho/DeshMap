@@ -319,12 +319,12 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
         <div
           role="slider"
           tabIndex={0}
-          aria-label={t('sheet.handle')}
+          aria-label={t('common.sheet.handle')}
           aria-orientation="vertical"
           aria-valuemin={0}
           aria-valuemax={SHEET_STOPS.length - 1}
           aria-valuenow={index}
-          aria-valuetext={t(`sheet.stop.${stop}`)}
+          aria-valuetext={t(`common.sheet.stop.${stop}`)}
           data-testid="sheet-handle"
           className="dm-sheet-handle"
           onKeyDown={onHandleKeyDown}

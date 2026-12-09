@@ -3,7 +3,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
-import { Card, WorkCard } from '@/components/ui/Card';
+import { FeedSection } from '@/components/feed/FeedSection';
+import { FeedSkeleton } from '@/components/feed/FeedSkeleton';
+import { FollowButton } from '@/components/follow/FollowButton';
+import { ShareButton } from '@/components/share/ShareButton';
+import { Card } from '@/components/ui/Card';
+import { IndicatorList } from '@/components/work/IndicatorList';
+import { WorkCard } from '@/components/work/WorkCard';
 import { ComparisonBar } from '@/components/ui/ComparisonBar';
 import { DateText } from '@/components/ui/DateText';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -22,13 +28,14 @@ import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { Timeline } from '@/components/ui/Timeline';
 import { TOKENS, type TokenName } from '@/lib/design/tokens';
 import { formatCount, formatDateTime, formatFiscalYear, formatPercent, formatTaka, formatTakaExact } from '@/lib/format';
-import { INDICATOR_CODES, PRECISIONS, STAGE_KEYS, stageLabel, WORK_TYPES, workTypeLabel, type Lang } from '@/lib/i18n';
+import type { FeedSection as FeedSectionData, WorkCardData } from '@/lib/data/types';
+import { INDICATOR_CODES, PRECISIONS, STAGE_KEYS, stageLabel, uiWord, WORK_TYPES, workTypeLabel, type Lang } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
-import { SheetDemo, ToastDemo } from './Demos';
+import { SearchDemo, SheetDemo, ToastDemo } from './Demos';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t('styleguide.title'), robots: { index: false } };
+  return { title: t('common.styleguide.title'), robots: { index: false } };
 }
 
 // Everything on this page is a sample. The fixed "today" keeps the relative dates (and the
@@ -52,7 +59,9 @@ const SAMPLE = {
       stats: 'সংখ্যার ব্লক',
       compare: 'তুলনার বার',
       cards: 'কাজের কার্ড',
+      feed: 'এলাকার কাজের তালিকা',
       skeleton: 'লোড হওয়ার সময়',
+      slots: 'বোতাম ও খোঁজা (অন্য দলের জায়গা)',
       timeline: 'কাজের গল্প',
       indicator: 'লক্ষ করার মতো তথ্য',
       empty: 'ফাঁকা অবস্থা',
@@ -126,7 +135,9 @@ const SAMPLE = {
       stats: 'Stat block',
       compare: 'Comparison bar',
       cards: 'Work card',
+      feed: 'Feed section',
       skeleton: 'Skeleton',
+      slots: 'Follow, share, search (slots)',
       timeline: 'Timeline',
       indicator: 'Indicator note',
       empty: 'Empty state',
@@ -188,7 +199,7 @@ const SAMPLE = {
 } as const;
 
 const COLOUR_TOKENS: TokenName[] = ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'accent', 'accent-soft', 'river', 'map-paper'];
-const STAGE_TOKENS: TokenName[] = ['st-planned', 'st-open', 'st-closed', 'st-underway', 'st-done', 'st-overdue', 'st-cancelled'];
+const STAGE_TOKENS: TokenName[] = ['st-planned', 'st-open', 'st-closed', 'st-underway', 'st-done', 'st-overdue', 'st-unpublished', 'st-cancelled'];
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -230,24 +241,27 @@ export default async function Styleguide() {
   const s = SAMPLE[lang];
   const sec = s.sections;
 
-  const sampleCards = (l: Lang) =>
-    [
-      { stage: 'tender_open', workType: 'road', precision: 2, taka: 23_000_000, kind: 'estimate', date: '2027-01-12' },
-      { stage: 'under_way', workType: 'building_education', precision: 4, taka: 78_450_000, kind: 'contract', date: '2027-06-30' },
-      { stage: 'overdue', workType: 'bridge_culvert', precision: 5, taka: 412_000_000, kind: 'contract', date: '2026-06-30' },
-      { stage: 'completed', workType: 'medical_supplies', precision: 6, taka: null, kind: undefined, date: '2026-10-03' },
-    ].map((c, i) => ({ ...c, ...SAMPLE[l].cards[i] })) as Array<{
-      stage: 'tender_open' | 'under_way' | 'overdue' | 'completed';
-      workType: 'road' | 'building_education' | 'bridge_culvert' | 'medical_supplies';
-      precision: 2 | 4 | 5 | 6;
-      taka: number | null;
-      kind: 'estimate' | 'contract' | undefined;
-      date: string;
-      headline: string;
-      place: string;
-      dateLabel: string;
-      party: string;
-    }>;
+  // Sample work cards in the data layer's shape (src/lib/data/types.ts): what a real card is given.
+  const place = (placeId: string, tier: 'union' | 'upazila' | 'district', nameBn: string, nameEn: string) => ({ placeId, tier, nameBn, nameEn, slug: placeId.toLowerCase() });
+  const sampleCards = (l: Lang): WorkCardData[] => {
+    const words = SAMPLE[l].cards;
+    const base = { title: null, valueKind: 'contract' as const, firm: null, office: null };
+    return [
+      { ...base, workId: '1', recordId: 'T-1048576', headlineBn: SAMPLE.bn.cards[0].headline, headlineEn: SAMPLE.en.cards[0].headline, workType: 'road', stage: 'tender_open', valueTaka: '23000000', valueKind: 'estimate', keyDate: '2027-01-12T05:00:00Z', place: place('UN-3483', 'union', 'টোক', 'Toke'), precision: 2, office: { officeId: '11', name: words[0].party } },
+      { ...base, workId: '2', recordId: 'C-907694', headlineBn: SAMPLE.bn.cards[1].headline, headlineEn: SAMPLE.en.cards[1].headline, workType: 'building_education', stage: 'under_way', valueTaka: '78450000', keyDate: '2027-06-30', place: place('U-166', 'upazila', 'কাপাসিয়া', 'Kapasia'), precision: 4, firm: { firmId: '12', name: words[1].party } },
+      { ...base, workId: '3', recordId: 'C-907695', headlineBn: SAMPLE.bn.cards[2].headline, headlineEn: SAMPLE.en.cards[2].headline, workType: 'bridge_culvert', stage: 'overdue', valueTaka: '412000000', keyDate: '2026-06-30', place: place('D-20', 'district', 'গাজীপুর', 'Gazipur'), precision: 5, firm: { firmId: '13', name: words[2].party } },
+      { ...base, workId: '4', recordId: 'P-2026', headlineBn: SAMPLE.bn.cards[3].headline, headlineEn: SAMPLE.en.cards[3].headline, workType: 'medical_supplies', stage: 'completion_unpublished', valueTaka: null, valueKind: null, keyDate: '2026-10-03', place: null, precision: 6, office: { officeId: '14', name: words[3].party } },
+    ];
+  };
+  const sampleSection = (l: Lang): FeedSectionData => ({ key: 'under_way', place: null, items: sampleCards(l).slice(1, 3), nextCursor: null, total: 2, totalCapped: false });
+  const sampleCoarser = (l: Lang): FeedSectionData => ({
+    key: 'also_district',
+    place: place('D-20', 'district', 'গাজীপুর', 'Gazipur'),
+    items: sampleCards(l).slice(2, 3),
+    nextCursor: null,
+    total: null,
+    totalCapped: false,
+  });
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 pt-6 pb-24" data-testid="styleguide">
@@ -255,11 +269,11 @@ export default async function Styleguide() {
         <div className="flex items-center gap-3">
           <Mark className="size-11" />
           <div className="min-w-0">
-            <h1 className="text-page font-bold text-fg">{t('styleguide.title')}</h1>
-            <p className="text-small text-muted">{t('app.name')}</p>
+            <h1 className="text-page font-bold text-fg">{t('common.styleguide.title')}</h1>
+            <p className="text-small text-muted">{t('common.app.name')}</p>
           </div>
         </div>
-        <p className="text-body text-muted">{t('styleguide.intro')}</p>
+        <p className="text-body text-muted">{t('common.styleguide.intro')}</p>
         <div className="flex flex-wrap gap-3">
           <LanguageSwitch />
           <ThemeSwitch serverChoice={themeChoice} />
@@ -315,21 +329,21 @@ export default async function Styleguide() {
           <Button busy>{s.busy}</Button>
           <Button disabled>{s.disabled}</Button>
           <Link href="/" className={buttonClass('soft', 'no-underline')}>
-            {t('notFound.home')}
+            {t('common.notFound.home')}
             <ChevronRight aria-hidden className="size-5" />
           </Link>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-card p-4" style={{ background: 'var(--map-paper)' }}>
-          <IconButton label={t('action.nearMe')} floating tone="accent">
+          <IconButton label={t('map.action.nearMe')} floating tone="accent">
             <WORK_TYPE_ICONS.road aria-hidden className="size-5" />
           </IconButton>
-          <IconButton label={t('action.layers')} floating>
+          <IconButton label={t('map.action.layers')} floating>
             <WORK_TYPE_ICONS.other aria-hidden className="size-5" />
           </IconButton>
-          <IconButton label={t('action.nearMe')} floating tone="accent" busy>
+          <IconButton label={t('map.action.nearMe')} floating tone="accent" busy>
             <WORK_TYPE_ICONS.road aria-hidden className="size-5" />
           </IconButton>
-          <IconButton label={t('action.share')}>
+          <IconButton label={t('common.action.share')}>
             <Share2 aria-hidden className="size-5" />
           </IconButton>
         </div>
@@ -424,7 +438,7 @@ export default async function Styleguide() {
       <Section id="numbers" title={sec.numbers}>
         <Row label="formatCount(205953)">{formatCount(205_953, lang)}</Row>
         <Row label="formatCount(…, {compact})">{formatCount(205_953, lang, { compact: true })}</Row>
-        <Row label="count.works">{t('count.works', { n: 42 })}</Row>
+        <Row label="count.works">{t('common.count.works', { n: 42 })}</Row>
         <Row label="formatPercent(0.234)">{formatPercent(0.234, lang)}</Row>
         <Row label="formatPercent(0.26, {signed})">{formatPercent(0.26, lang, { signed: true })}</Row>
         <Row label="formatPercent(0.004)">{formatPercent(0.004, lang)}</Row>
@@ -462,23 +476,8 @@ export default async function Styleguide() {
 
       <Section id="cards" title={sec.cards}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {sampleCards(lang).map((c) => (
-            <WorkCard
-              key={c.headline}
-              lang={lang}
-              href="/styleguide#cards"
-              headline={c.headline}
-              workType={c.workType}
-              stage={c.stage}
-              placeName={c.place}
-              precision={c.precision}
-              valueTaka={c.taka}
-              valueKind={c.kind}
-              dateLabel={c.dateLabel}
-              date={c.date}
-              party={c.party}
-              now={NOW}
-            />
+          {sampleCards(lang).map((work) => (
+            <WorkCard key={work.workId} work={work} lang={lang} now={NOW} />
           ))}
           <Card>
             <p className="text-body text-fg">{s.plainCard}</p>
@@ -486,9 +485,18 @@ export default async function Styleguide() {
         </div>
       </Section>
 
+      <Section id="feed" title={sec.feed}>
+        <div className="flex max-w-md flex-col gap-8">
+          <FeedSection placeId="U-166" section={{ key: 'tender_open', place: null, items: [], nextCursor: null, total: 0, totalCapped: false }} fiscalYear="2026-27" />
+          <FeedSection placeId="U-166" section={sampleSection(lang)} fiscalYear="2026-27" />
+          <FeedSection placeId="U-166" section={sampleCoarser(lang)} fiscalYear="2026-27" />
+        </div>
+      </Section>
+
       <Section id="skeleton" title={sec.skeleton}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <WorkCardSkeleton />
+          <FeedSkeleton />
           <div className="flex flex-col gap-2">
             <Skeleton className="h-7 w-2/3" />
             <Skeleton className="h-4 w-full" />
@@ -501,7 +509,7 @@ export default async function Styleguide() {
       <Section id="timeline" title={sec.timeline}>
         <Timeline
           className="max-w-md"
-          missingText={t('timeline.notPublished')}
+          missingText={uiWord('notPublished', lang)}
           steps={[
             {
               key: 'plan',
@@ -551,12 +559,27 @@ export default async function Styleguide() {
         </div>
       </Section>
 
+      <Section id="slots" title={sec.slots}>
+        <div className="flex flex-wrap items-center gap-3">
+          <FollowButton kind="place" id="U-166" />
+          <ShareButton kind="place" id="U-166" title={s.sheetTitle} />
+          <SearchDemo />
+        </div>
+        <IndicatorList
+          className="mt-6"
+          indicators={[
+            { code: 'single_bidder', recordId: 'C-907694', detail: { bids_received: 1 } },
+            { code: 'far_from_estimate', recordId: 'C-907694', detail: { contract_taka: 29_000_000, estimate_taka: 23_000_000, difference_share: 0.26 } },
+          ]}
+        />
+      </Section>
+
       <Section id="empty" title={sec.empty}>
         <EmptyState
-          title={t('empty.noOpenTenders')}
+          title={t('feed.empty.noOpenTenders')}
           action={
             <Link href="/styleguide#empty" className={buttonClass('soft', 'no-underline')}>
-              {t('empty.seeUpazila')}
+              {t('feed.empty.seeParent', { place: lang === 'bn' ? 'কাপাসিয়া উপজেলার' : 'Kapasia Upazila' })}
               <ChevronRight aria-hidden className="size-5" />
             </Link>
           }
@@ -591,23 +614,8 @@ export default async function Styleguide() {
             </h4>
             {sampleCards(lang)
               .slice(0, 3)
-              .map((c) => (
-                <WorkCard
-                  key={c.headline}
-                  lang={lang}
-                  href="/styleguide#sheet"
-                  headline={c.headline}
-                  workType={c.workType}
-                  stage={c.stage}
-                  placeName={c.place}
-                  precision={c.precision}
-                  valueTaka={c.taka}
-                  valueKind={c.kind}
-                  dateLabel={c.dateLabel}
-                  date={c.date}
-                  party={c.party}
-                  now={NOW}
-                />
+              .map((work) => (
+                <WorkCard key={work.workId} work={work} lang={lang} now={NOW} />
               ))}
           </div>
         </SheetDemo>

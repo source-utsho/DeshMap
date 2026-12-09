@@ -1,7 +1,7 @@
 'use client';
 
 import { useI18n } from '@/components/providers/I18nProvider';
-import { LANGS, t as translate, type Lang } from '@/lib/i18n';
+import { changeLanguageLabel, languageName, LANGS, type Lang } from '@/lib/i18n';
 import { cn } from './cn';
 
 function go(event: React.MouseEvent<HTMLAnchorElement>, lang: Lang) {
@@ -25,7 +25,7 @@ export interface LanguageSwitchProps {
  * cannot read the other. The choice is the `lang` cookie, set by the request gate from ?lang=.
  */
 export function LanguageSwitch({ variant = 'both', className }: LanguageSwitchProps) {
-  const { lang, t } = useI18n();
+  const { lang } = useI18n();
 
   if (variant === 'other') {
     const other: Lang = lang === 'bn' ? 'en' : 'bn';
@@ -35,7 +35,7 @@ export function LanguageSwitch({ variant = 'both', className }: LanguageSwitchPr
         hrefLang={other}
         lang={other}
         onClick={(e) => go(e, other)}
-        aria-label={`${translate(other, 'lang.switch')}: ${translate(other, `lang.${other}`)}`}
+        aria-label={`${changeLanguageLabel(other)}: ${languageName(other)}`}
         data-testid="lang-switch"
         className={cn(
           // 36px to the eye, 44px to the finger: the pseudo-element extends the target.
@@ -43,13 +43,13 @@ export function LanguageSwitch({ variant = 'both', className }: LanguageSwitchPr
           className,
         )}
       >
-        {translate(other, `lang.${other}`)}
+        {languageName(other)}
       </a>
     );
   }
 
   return (
-    <nav aria-label={t('lang.switch')} className={cn('inline-flex rounded-full bg-surface-2 p-1', className)}>
+    <nav aria-label={changeLanguageLabel(lang)} className={cn('inline-flex rounded-full bg-surface-2 p-1', className)}>
       {LANGS.map((code) => (
         <a
           key={code}
@@ -64,7 +64,7 @@ export function LanguageSwitch({ variant = 'both', className }: LanguageSwitchPr
             code === lang ? 'bg-surface text-fg shadow-[0_0_0_1px_var(--line)]' : 'text-muted hover:text-fg',
           )}
         >
-          {translate(code, `lang.${code}`)}
+          {languageName(code)}
         </a>
       ))}
     </nav>

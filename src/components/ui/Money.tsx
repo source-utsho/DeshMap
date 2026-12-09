@@ -1,5 +1,5 @@
 import { takaParts } from '@/lib/format';
-import { t, type Lang, type ValueKind } from '@/lib/i18n';
+import { uiWord, valueKindLabel, type Lang, type ValueKind } from '@/lib/i18n';
 import { cn } from './cn';
 
 export interface MoneyProps {
@@ -23,7 +23,7 @@ const SIZES = {
  */
 export function Money({ taka, lang, kind, size = 'card', className }: MoneyProps) {
   const parts = takaParts(taka, lang);
-  const label = kind ? t(lang, `money.kind.${kind}`) : null;
+  const label = kind ? valueKindLabel(kind, lang) : null;
   return (
     <span className={cn('inline-flex flex-col', className)}>
       {label && <span className="text-caption text-muted">{label}</span>}
@@ -34,7 +34,7 @@ export function Money({ taka, lang, kind, size = 'card', className }: MoneyProps
           {parts.unit && <span className="font-normal text-muted"> {parts.unit}</span>}
         </span>
       ) : (
-        <span className="text-small text-muted">{t(lang, 'money.notPublished')}</span>
+        <span className="text-small text-muted">{uiWord('moneyNotPublished', lang)}</span>
       )}
     </span>
   );

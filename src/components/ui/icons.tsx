@@ -8,6 +8,7 @@ import {
   Building2,
   CircleCheck,
   CircleDashed,
+  CircleQuestionMark,
   ClockAlert,
   Construction,
   Droplets,
@@ -40,6 +41,7 @@ export const STAGE_ICONS: Record<StageKey, LucideIcon> = {
   under_way: Construction,
   completed: CircleCheck,
   overdue: ClockAlert,
+  completion_unpublished: CircleQuestionMark,
   cancelled: Ban,
 };
 

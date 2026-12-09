@@ -1,0 +1,38 @@
+import type { Translation } from '../../core';
+import type { feed as source } from '../bn/feed';
+
+export const feed: Translation<typeof source> = {
+  'heading': 'Works here',
+
+  'section.tender_open': 'Tender open now',
+  'section.under_way': 'Under way',
+  'section.overdue': 'Past the finish date',
+  'section.planned_this_year': 'Planned this year',
+  'section.finished_recently': 'Finished recently',
+  'section.planned': 'Planned',
+  'section.tender_closed': 'Tender closed, not yet awarded',
+  'section.completion_unpublished': 'Completion not published',
+  'section.completed': 'Completed',
+  'section.cancelled': 'Cancelled',
+  'section.unplaced': 'Place not stated',
+  'section.coarser': 'Also somewhere in {place}',
+  'section.works': 'All works',
+
+  'note.tender_open': 'The tender that closes first comes first.',
+  'note.planned_this_year': 'Tenders expected in fiscal year {year}.',
+  'note.completion_unpublished':
+    'The finish date has passed, but no official page says yet whether the work is finished.',
+  'note.coarser': 'These are only known to be somewhere in {place}. They may be here, or elsewhere.',
+  'note.unplaced':
+    'Offices in this district are buying these, but where the work is was not stated. It may be outside the district.',
+
+  'more': 'Show more',
+  'loading': 'Loading more works…',
+  'error': 'The list could not be loaded. Check the connection and try again.',
+  'end': 'No more works here',
+
+  'empty.noOpenTenders': 'No tenders are open here right now.',
+  'empty.seeParent': 'See the works of {place}',
+  'empty.nothing': 'No works were found here.',
+  'empty.filtered': 'No works match the chosen filters.',
+};

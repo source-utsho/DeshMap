@@ -10,6 +10,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:int": "vitest run --config vitest.int.config.ts",
     "test:data": "tsx etl/check/reconcile.ts",
     "test:e2e": "playwright test",
     "audit:deps": "pnpm audit --prod --audit-level=moderate",

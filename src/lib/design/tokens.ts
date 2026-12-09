@@ -24,6 +24,7 @@ export const TOKENS = {
     'st-underway': '#1a73c9',
     'st-done': '#1f8a4c',
     'st-overdue': '#c2410c',
+    'st-unpublished': '#5d6f86',
     'st-cancelled': '#7b8580',
   },
   dark: {
@@ -44,6 +45,7 @@ export const TOKENS = {
     'st-underway': '#6fb1f5',
     'st-done': '#62cf8d',
     'st-overdue': '#f08a5d',
+    'st-unpublished': '#94a7bf',
     'st-cancelled': '#8e9993',
   },
 } as const satisfies Record<Theme, Record<string, string>>;
@@ -57,6 +59,7 @@ const STAGE_TOKEN: Record<StageKey, TokenName> = {
   under_way: 'st-underway',
   completed: 'st-done',
   overdue: 'st-overdue',
+  completion_unpublished: 'st-unpublished',
   cancelled: 'st-cancelled',
 };
 
