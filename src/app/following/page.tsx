@@ -1,10 +1,11 @@
-// ROUTE STUB — owner: the follow/offline session (dev port 3247).
-// TODO(follow): followed places, works and firms (device storage for visitors, the account when
-// signed in) with what is new since the last visit; Web Push settings.
+// /following (docs/SPEC.md §9): what this device follows and what is new in it. Owner: the
+// follow/offline session. The list lives on the device, so the page is the same for everyone and
+// the content is drawn in the browser (src/components/follow/FollowingView.tsx); the service
+// worker saves it like any page, and offline it shows the last answer it had.
 
 import type { Metadata } from 'next';
+import { FollowingView } from '@/components/follow/FollowingView';
 import { PageFrame } from '@/components/shell/PageFrame';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { getT } from '@/lib/i18n/server';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,9 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function FollowingPage() {
   const { t } = await getT();
   return (
-    <PageFrame stub>
+    <PageFrame>
       <h1 className="text-page font-bold text-fg">{t('follow.page.title')}</h1>
-      <EmptyState title={t('follow.page.empty')} className="mt-5" />
+      <p className="mt-1 text-body text-muted">{t('follow.page.intro')}</p>
+      <FollowingView />
     </PageFrame>
   );
 }
