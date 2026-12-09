@@ -186,8 +186,9 @@ export async function renderCard(model: CardModel, host: string | null): Promise
     layers.push({ input: eyebrow.input, left: LEFT, top: y });
     y += eyebrow.height + 18;
   }
-  const titleSizes = hasMap ? [56, 50, 44] : [60, 54, 48];
-  const title = await fitted(model.title, titleSizes, model.eyebrow ? 2 : 3, { weight: 'Bold', width: colW, lang }, font);
+  // Smaller steps under an eyebrow, so a long office or firm name still gets three lines.
+  const titleSizes = model.eyebrow ? (hasMap ? [52, 46, 40] : [56, 50, 44]) : hasMap ? [56, 50, 44] : [60, 54, 48];
+  const title = await fitted(model.title, titleSizes, 3, { weight: 'Bold', width: colW, lang }, font);
   layers.push({ input: title.input, left: LEFT, top: y });
   y += title.height + 26;
   if (model.place) {
@@ -198,9 +199,14 @@ export async function renderCard(model: CardModel, host: string | null): Promise
   }
 
   /* the figure, on a line of its own above the footer, and its facts */
-  const value = model.figure ? await text(model.figure.value, { size: 76, weight: 'Bold', width: colW, lang }, font) : null;
   const label = model.figure?.label ? await text(model.figure.label, { size: 26, colour: C.muted, width: colW, lang }, font) : null;
-  const figureH = value ? value.height + (label ? label.height + 14 : 0) : 0;
+  const labelH = label ? label.height + 14 : 0;
+  let value = model.figure ? await text(model.figure.value, { size: 76, weight: 'Bold', width: colW, lang }, font) : null;
+  // A tall title and place leave less room: the number gets smaller rather than touch the footer.
+  if (model.figure && value && y + 4 + labelH + value.height > FOOTER_RULE - 20) {
+    value = await text(model.figure.value, { size: 60, weight: 'Bold', width: colW, lang }, font);
+  }
+  const figureH = value ? value.height + labelH : 0;
   const factsX = LEFT + Math.max(value?.width ?? 0, label?.width ?? 0) + 48;
   const beside = !!value && LEFT + colW - factsX >= 260;
   if (!beside) {

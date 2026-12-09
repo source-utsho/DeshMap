@@ -15,7 +15,7 @@ import { parseLang } from '@/lib/i18n/lang';
 export const runtime = 'nodejs';
 
 /** Bumped when the drawing changes, so every cached card is drawn again. */
-const DESIGN = 1;
+const DESIGN = 2;
 
 function host(): string | null {
   try {
