@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { WorkCardSkeleton } from '@/components/ui/Skeleton';
 import { WorkCard } from '@/components/work/WorkCard';
-import { feedUrl, FEED_PAGE_DEFAULT, type FeedSource } from '@/lib/data/feed-source';
+import { feedUrl, FEED_PAGE_DEFAULT, type FeedSource } from '@/lib/data/feed-url';
 import type { Page, WorkCardData } from '@/lib/data/types';
 
 export interface WorkListProps {

@@ -7,18 +7,12 @@
 //   &stage=…&type=…&fy=…&min=…&max=  the feed's filters (src/lib/data/filters.ts)
 //   &metric=taka                     what the shading measures (map only)
 
-import { feedFiltersToParams, parseFeedFilters, type FeedFilters } from '../data/filters';
+import { parseFeedFilters } from '../data/filters';
 import { parsePlaceRef, parseRecordId } from '../ids';
-import { DEFAULT_METRIC, parseMetric, type Metric } from './metric';
+import type { HomeState } from './home-link';
+import { parseMetric } from './metric';
 
-export interface HomeState {
-  /** A place id ("U-166"); null = the whole country. */
-  place: string | null;
-  /** A work's record id, for its preview in the sheet. */
-  work: string | null;
-  filters: FeedFilters;
-  metric: Metric;
-}
+export { filterQuery, homeHref, type HomeState } from './home-link';
 
 type Params = URLSearchParams | Record<string, string | string[] | undefined>;
 
@@ -39,20 +33,4 @@ export function parseHomeParams(params: Params): HomeState {
     filters: parseFeedFilters(params),
     metric: parseMetric(get(params, 'metric')),
   };
-}
-
-/** The address of a map view. Equal states give equal addresses (fixed order, defaults left out). */
-export function homeHref(state: Partial<HomeState>): string {
-  const params = new URLSearchParams();
-  if (state.place && state.place !== 'BD') params.set('place', state.place);
-  if (state.work) params.set('work', state.work);
-  feedFiltersToParams(state.filters ?? {}, params);
-  if (state.metric && state.metric !== DEFAULT_METRIC) params.set('metric', state.metric);
-  const query = params.toString();
-  return query ? `/?${query}` : '/';
-}
-
-/** The filter and metric part only, for tile addresses and links that keep the visitor's choices. */
-export function filterQuery(filters: FeedFilters): string {
-  return feedFiltersToParams(filters).toString();
 }

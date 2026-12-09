@@ -54,7 +54,10 @@ amounts as strings, dates `YYYY-MM-DD`, timestamps ISO), so they pass from serve
 components and out of `/api/feed` unchanged. Import from `@/lib/data`.
 
 Isomorphic parts, importable from client code by file: `types.ts`, `filters.ts`, `cursor.ts`,
-`sections.ts`, `key-date.ts`, `feed-source.ts`.
+`sections.ts`, `key-date.ts`, `feed-source.ts`. **In browser code import `filter-params.ts` and
+`feed-url.ts` instead of `filters.ts` and `feed-source.ts`:** they hold the same types and writers
+without the zod parsers (zod is about 30 KB gzipped, which put the map route over its budget);
+`filters.ts` and `feed-source.ts` re-export them, so server code is unchanged (map session, 9 Dec).
 
 ### Works (`works.ts`)
 

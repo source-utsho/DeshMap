@@ -7,32 +7,11 @@
 
 import { z } from 'zod';
 import { isPlaceId } from '../ids';
-import { feedFiltersToParams, parseFeedFilters, type FeedFilters } from './filters';
+import { FEED_PAGE_DEFAULT, FEED_PAGE_MAX, type FeedSource } from './feed-url';
+import { parseFeedFilters } from './filters';
 import { FEED_SECTION_KEYS, type FeedSectionKey } from './sections';
 
-export type FeedSource =
-  | { kind: 'place'; placeId: string; section: FeedSectionKey; filters?: FeedFilters }
-  | { kind: 'firm'; firmId: string }
-  | { kind: 'office'; officeId: string };
-
-export const FEED_PAGE_DEFAULT = 20;
-export const FEED_PAGE_MAX = 50;
-
-export function feedUrl(source: FeedSource, cursor: string | null, limit = FEED_PAGE_DEFAULT): string {
-  const params = new URLSearchParams();
-  if (source.kind === 'place') {
-    params.set('place', source.placeId);
-    params.set('section', source.section);
-    if (source.filters) feedFiltersToParams(source.filters, params);
-  } else if (source.kind === 'firm') {
-    params.set('firm', source.firmId);
-  } else {
-    params.set('office', source.officeId);
-  }
-  if (cursor) params.set('cursor', cursor);
-  if (limit !== FEED_PAGE_DEFAULT) params.set('limit', String(limit));
-  return `/api/feed?${params}`;
-}
+export { FEED_PAGE_DEFAULT, FEED_PAGE_MAX, feedUrl, type FeedSource } from './feed-url';
 
 const numericId = z.string().regex(/^[1-9]\d{0,15}$/);
 

@@ -7,28 +7,10 @@
 // Anything unreadable is dropped, not an error: a hand-edited URL still shows a page.
 
 import { z } from 'zod';
-import { STAGE_KEYS, WORK_TYPES, type StageKey, type WorkType } from '../i18n/glossary';
+import { STAGE_KEYS, WORK_TYPES } from '../i18n/glossary';
+import { normaliseFiscalYear, type FeedFilters } from './filter-params';
 
-export interface FeedFilters {
-  stages?: StageKey[];
-  workTypes?: WorkType[];
-  /** Inclusive, in the data's form "2026-27". */
-  fyFrom?: string;
-  fyTo?: string;
-  minTaka?: number;
-  maxTaka?: number;
-}
-
-const FY = /^(\d{4})-(\d{2})$/;
-
-/** "2026-27" when the two years follow each other, else null. */
-export function normaliseFiscalYear(text: string): string | null {
-  const m = FY.exec(text.trim());
-  if (!m) return null;
-  const start = Number(m[1]);
-  if (start < 1990 || start > 2100 || (start + 1) % 100 !== Number(m[2])) return null;
-  return `${m[1]}-${m[2]}`;
-}
+export { feedFiltersToParams, hasFilters, hasWorkFilters, normaliseFiscalYear, type FeedFilters } from './filter-params';
 
 const list = <T extends string>(allowed: readonly T[]) =>
   z
@@ -77,23 +59,4 @@ export function parseFeedFilters(params: Params): FeedFilters {
   if (q.max !== undefined) out.maxTaka = q.max;
   if (out.minTaka !== undefined && out.maxTaka !== undefined && out.minTaka > out.maxTaka) [out.minTaka, out.maxTaka] = [out.maxTaka, out.minTaka];
   return out;
-}
-
-/** The same filters as URL parameters, in a fixed order (so equal filters give equal URLs). */
-export function feedFiltersToParams(filters: FeedFilters, into = new URLSearchParams()): URLSearchParams {
-  if (filters.stages?.length) into.set('stage', STAGE_KEYS.filter((s) => filters.stages!.includes(s)).join(','));
-  if (filters.workTypes?.length) into.set('type', WORK_TYPES.filter((w) => filters.workTypes!.includes(w)).join(','));
-  if (filters.fyFrom && filters.fyTo) into.set('fy', filters.fyFrom === filters.fyTo ? filters.fyFrom : `${filters.fyFrom}..${filters.fyTo}`);
-  if (filters.minTaka !== undefined) into.set('min', String(filters.minTaka));
-  if (filters.maxTaka !== undefined) into.set('max', String(filters.maxTaka));
-  return into;
-}
-
-/** True when a filter needs the work's own columns (type, year, value), not only the feed index. */
-export function hasWorkFilters(filters: FeedFilters): boolean {
-  return Boolean(filters.workTypes?.length || filters.fyFrom || filters.minTaka !== undefined || filters.maxTaka !== undefined);
-}
-
-export function hasFilters(filters: FeedFilters): boolean {
-  return Boolean(filters.stages?.length) || hasWorkFilters(filters);
 }

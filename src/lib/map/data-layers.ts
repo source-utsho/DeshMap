@@ -29,7 +29,7 @@ import { BASEMAP_BBOX, type LngLat } from './config';
 import type { Here, MapEvents } from './controller';
 import type { GeoData, GeoFeature, GeoFeatureCollection } from './geojson';
 import type { SelectedChip } from './home-view';
-import { filterQuery } from './home-url';
+import { filterQuery } from './home-link';
 import { imageId, paintImage, parseImageId, PIN_SIZE } from './images';
 import { DEFAULT_METRIC, type MapFilters } from './metric';
 import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';

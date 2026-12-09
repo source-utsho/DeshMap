@@ -1,14 +1,14 @@
 'use client';
 
 import { Layers, LocateFixed, Search } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { FeedSkeleton } from '@/components/feed/FeedSkeleton';
-import { FilterPanel } from '@/components/map/FilterPanel';
 import { MapAttribution } from '@/components/map/MapAttribution';
 import { MapLegend } from '@/components/map/MapLegend';
 import { MapView } from '@/components/map/MapView';
-import { PlacePicker, type PickedPlace } from '@/components/map/PlacePicker';
+import type { PickedPlace } from '@/components/map/PlacePicker';
 import { useNearMe, type NearMeOutcome } from '@/components/map/useNearMe';
 import { SearchOverlay } from '@/components/search/SearchOverlay';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -18,10 +18,10 @@ import { OfflineBanner, useOffline } from '@/components/ui/OfflineBanner';
 import { Sheet, type SheetCover, type SheetStop } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
-import type { FeedFilters } from '@/lib/data/filters';
+import type { FeedFilters } from '@/lib/data/filter-params';
 import { isPlaceTier, placeName } from '@/lib/i18n';
 import type { MapController, MapPadding } from '@/lib/map/controller';
-import { homeHref } from '@/lib/map/home-url';
+import { homeHref } from '@/lib/map/home-link';
 import { activeFilterCount, type HomeView } from '@/lib/map/home-view';
 import { markRestored, readLastPlace, saveLastPlace, shouldRestore } from '@/lib/map/last-place';
 import type { Metric } from '@/lib/map/metric';
@@ -40,6 +40,11 @@ export interface HomeShellProps {
   /** The sheet's content (the feed). */
   children: ReactNode;
 }
+
+// The panels load when first opened: they are not needed to read the map, and the first load of
+// the map route has a budget (docs/DESIGN.md "Performance budget").
+const FilterPanel = dynamic(() => import('@/components/map/FilterPanel').then((m) => m.FilterPanel), { ssr: false });
+const PlacePicker = dynamic(() => import('@/components/map/PlacePicker').then((m) => m.PlacePicker), { ssr: false });
 
 /** Room the search pill takes at the top of the map, so a place the camera moves to is not under it. */
 const TOP_CHROME = 76;
@@ -364,17 +369,21 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
             selectPlace({ placeId: place.placeId }, { stop: 'half' });
           }}
         />
-        <PlacePicker
-          open={picker.open}
-          notice={picker.notice}
-          onClose={() => setPicker({ open: false, notice: null })}
-          onPick={pick}
-          onSearch={() => {
-            setPicker({ open: false, notice: null });
-            setSearchOpen(true);
-          }}
-        />
-        <FilterPanel open={filtersOpen} onClose={() => setFiltersOpen(false)} filters={view.filters} metric={metric} onMetric={changeMetric} onApply={applyFilters} pending={pending} />
+        {picker.open && (
+          <PlacePicker
+            open
+            notice={picker.notice}
+            onClose={() => setPicker({ open: false, notice: null })}
+            onPick={pick}
+            onSearch={() => {
+              setPicker({ open: false, notice: null });
+              setSearchOpen(true);
+            }}
+          />
+        )}
+        {filtersOpen && (
+          <FilterPanel open onClose={() => setFiltersOpen(false)} filters={view.filters} metric={metric} onMetric={changeMetric} onApply={applyFilters} pending={pending} />
+        )}
       </div>
     </HomeContext.Provider>
   );
