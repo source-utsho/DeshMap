@@ -1,4 +1,5 @@
 import postgres from 'postgres';
+import { testIp } from '../src/lib/contrib/testing/e2e';
 import { expect, PREVIEW_KEY, PRODUCTION, SCREENSHOTS, test } from './fixtures';
 
 // /corrections: how to ask for a correction or reply to an indicator, and the form that stores the
@@ -19,6 +20,12 @@ test.afterAll(async () => {
 });
 
 test.describe('corrections', () => {
+  // A made-up address per test: the form allows 10 requests an hour per address
+  // (corrections:ip), and repeated runs from 127.0.0.1 would reach it.
+  test.beforeEach(async ({ context }) => {
+    await context.setExtraHTTPHeaders({ 'x-real-ip': testIp() });
+  });
+
   test('explains both kinds of mistake and how to reply to an indicator', async ({ page }) => {
     const response = await page.goto('/corrections');
     expect(response?.status()).toBe(200);
@@ -78,7 +85,7 @@ test.describe('corrections', () => {
 
   test('works without JavaScript', async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'one browser is enough');
-    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL, extraHTTPHeaders: { 'x-real-ip': testIp() } });
     try {
       await context.request.get(`/?key=${encodeURIComponent(PREVIEW_KEY)}`);
       const page = await context.newPage();

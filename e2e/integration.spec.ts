@@ -82,6 +82,8 @@ test.describe('on a passkey account', () => {
 
 test('a correction request reaches the moderators, and its sender sees the decision', async ({ page, browser, baseURL }, info) => {
   test.skip(info.project.name !== 'desktop', 'one browser is enough');
+  // Its own address: the form allows 10 requests an hour per address (corrections:ip).
+  await page.context().setExtraHTTPHeaders({ 'x-real-ip': testIp() });
   await page.goto('/corrections?record=C-520801');
   await page.getByRole('radio', { name: 'কাজের জায়গা' }).check();
   await page.getByRole('radio', { name: 'এলাকার বাসিন্দা' }).check();
