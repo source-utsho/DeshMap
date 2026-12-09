@@ -12,9 +12,10 @@ import {
   type BBox,
   type LngLat,
 } from '@/lib/map/config';
-import type { MapController, MapEvents, MapFilters, MapPadding, PlaceTarget } from '@/lib/map/controller';
+import type { Here, MapController, MapEvents, MapFilters, MapPadding, PlaceTarget } from '@/lib/map/controller';
 import { addDataLayers, applyDataState, type DataLayerState } from '@/lib/map/data-layers';
 import { Emitter } from '@/lib/map/emitter';
+import type { GeoFeature } from '@/lib/map/geojson';
 import { buildBasemapStyle, type MapFonts } from '@/lib/map/style';
 import { StyleSetups } from '@/lib/map/style-setups';
 import type { Theme } from '@/lib/theme';
@@ -33,6 +34,12 @@ export interface EngineOptions {
   padding: MapPadding;
   /** Accessible name of the map canvas. */
   label: string;
+  /** The data version of `pub` the page was rendered from (part of the tile addresses). */
+  dataVersion: string;
+  /** What the page shows when the map starts, so the first tiles are already the right ones. */
+  filters?: MapFilters;
+  selectedPlaceId?: string | null;
+  selectedWork?: string | null;
 }
 
 const toBounds = ([w, s, e, n]: BBox): LngLatBoundsLike => [
@@ -73,7 +80,12 @@ class Controller implements MapController {
   private readonly setups: StyleSetups<MapLibreMap>;
   private padding: MapPadding;
   private selectedPlaceId: string | null = null;
+  private selectedOutline: GeoFeature | null = null;
+  private selectedWork: string | null = null;
   private filters: MapFilters = {};
+  private version: string;
+  private here: Here | null = null;
+  private readonly outlines = new Map<string, Promise<GeoFeature | null>>();
   private destroyed = false;
 
   constructor(
@@ -81,7 +93,11 @@ class Controller implements MapController {
     private readonly options: EngineOptions,
   ) {
     this.padding = { ...options.padding };
+    this.version = options.dataVersion;
+    this.filters = { ...options.filters };
+    this.selectedWork = options.selectedWork ?? null;
     this.setups = new StyleSetups(map, () => applyDataState(map, this.dataState()));
+    if (options.selectedPlaceId) this.setSelectedPlace(options.selectedPlaceId);
     map.on('moveend', () => {
       const c = map.getCenter();
       const b = map.getBounds();
@@ -100,7 +116,32 @@ class Controller implements MapController {
   }
 
   private dataState(): DataLayerState {
-    return { theme: this.options.theme, selectedPlaceId: this.selectedPlaceId, filters: this.filters };
+    return {
+      theme: this.options.theme,
+      lang: this.options.lang,
+      fonts: this.options.fonts,
+      selectedPlaceId: this.selectedPlaceId,
+      selectedOutline: this.selectedOutline,
+      selectedWork: this.selectedWork,
+      filters: this.filters,
+      version: this.version,
+      here: this.here,
+    };
+  }
+
+  /** The outline of a place for the selection line, fetched once per place. */
+  private outline(placeId: string): Promise<GeoFeature | null> {
+    let found = this.outlines.get(placeId);
+    if (!found) {
+      found = fetch(`/api/tiles/outline/${encodeURIComponent(placeId)}`, { credentials: 'same-origin' })
+        .then((r) => (r.ok ? (r.json() as Promise<GeoFeature>) : null))
+        .then((f) => (f && f.geometry ? f : null))
+        .catch(() => null);
+      this.outlines.set(placeId, found);
+      // A failed fetch (offline) is tried again next time.
+      void found.then((f) => f === null && this.outlines.delete(placeId));
+    }
+    return found;
   }
 
   /** Applies selection and filters now if the data layers exist; otherwise they get them when added. */
@@ -122,10 +163,12 @@ class Controller implements MapController {
   }
 
   flyToPlace(target: PlaceTarget): void {
+    const options = target.instant ? { ...moveOptions(), duration: 0 } : moveOptions();
     if (target.bbox) {
-      this.map.fitBounds(toBounds(target.bbox), { ...moveOptions(), padding: 24, maxZoom: 14 });
+      // A union fills the screen at about zoom 12; closer than that the place would be cropped away.
+      this.map.fitBounds(toBounds(target.bbox), { ...options, padding: 24, maxZoom: 12.5 });
     } else if (target.centre) {
-      this.flyTo(target.centre, target.zoom ?? 11);
+      this.map.easeTo({ ...options, center: target.centre, zoom: target.zoom ?? 11 });
     }
   }
 
@@ -138,12 +181,39 @@ class Controller implements MapController {
   }
 
   setSelectedPlace(placeId: string | null): void {
-    this.selectedPlaceId = placeId;
+    const id = placeId === 'BD' ? null : placeId;
+    if (id === this.selectedPlaceId) return;
+    this.selectedPlaceId = id;
+    // Until the outline arrives, no line at all is better than the previous place's.
+    this.selectedOutline = null;
+    this.applyState();
+    if (!id) return;
+    void this.outline(id).then((feature) => {
+      if (this.destroyed || this.selectedPlaceId !== id) return;
+      this.selectedOutline = feature;
+      this.applyState();
+    });
+  }
+
+  setSelectedWork(recordId: string | null): void {
+    if (recordId === this.selectedWork) return;
+    this.selectedWork = recordId;
     this.applyState();
   }
 
   setFilters(filters: MapFilters): void {
     this.filters = { ...filters };
+    this.applyState();
+  }
+
+  setDataVersion(version: string): void {
+    if (version === this.version) return;
+    this.version = version;
+    this.applyState();
+  }
+
+  setHere(here: Here | null): void {
+    this.here = here;
     this.applyState();
   }
 

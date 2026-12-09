@@ -1,0 +1,242 @@
+// The map route's sheet, rendered on the server (docs/DESIGN.md "Layout": peek = place name and a
+// one-line summary; half = the feed). Three views: the country (nothing chosen yet), a place, a
+// work's preview. The interactive parts are small client components (HomeSheetActions.tsx).
+
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import Link from 'next/link';
+import { FeedSections } from '@/components/feed/FeedSections';
+import { FollowButton } from '@/components/follow/FollowButton';
+import { ShareButton } from '@/components/share/ShareButton';
+import { buttonClass } from '@/components/ui/Button';
+import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
+import { Mark } from '@/components/ui/Mark';
+import { PlaceBreadcrumb } from '@/components/ui/PlaceBreadcrumb';
+import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
+import { StageChip } from '@/components/ui/StageChip';
+import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
+import { WorkCard } from '@/components/work/WorkCard';
+import type { PlaceFeed, PlaceRef, WorkCardData } from '@/lib/data/types';
+import { stageVar } from '@/lib/design/tokens';
+import { formatTaka } from '@/lib/format';
+import { PRECISIONS, STAGE_KEYS, placeCrumbName, placeName, stageLabel, type Lang, type Translator } from '@/lib/i18n';
+import { placePath, workPath } from '@/lib/ids';
+import type { ThemeChoice } from '@/lib/theme';
+import { HomeCtas, NearUnionHint } from './HomeSheetActions';
+
+interface Words {
+  lang: Lang;
+  t: Translator;
+}
+
+export interface NowNumbers {
+  n: number;
+  taka: number | null;
+  perPerson: number | null;
+  byStage: { stage: (typeof STAGE_KEYS)[number]; n: number }[];
+}
+
+/** On wide screens the panel starts with the product's name; on phones the search pill carries the mark. */
+function Brand({ t }: Pick<Words, 't'>) {
+  return (
+    <div className="mb-4 hidden items-center gap-2.5 lg:flex">
+      <Mark className="size-9" />
+      <div className="min-w-0">
+        <p className="text-card leading-6 font-bold text-fg">{t('common.app.name')}</p>
+        <p className="text-caption text-muted">{t('common.app.tagline')}</p>
+      </div>
+    </div>
+  );
+}
+
+const closeClass = 'pressable tap -mr-2 inline-flex flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg';
+
+/** "এখন ৪২টি কাজ" — the number on the place's chip — or what is true when there are none. */
+export function nowLine({ t }: Words, now: NowNumbers, chosen: boolean): string {
+  if (now.n === 0) return t(chosen ? 'map.now.noneChosen' : 'map.now.none');
+  return t(chosen ? 'map.now.worksChosen' : 'map.now.works', { n: now.n });
+}
+
+/** The place's works now, stage by stage, and their value: the same count as its chip on the map. */
+export function NowSummary({ lang, t, now, chosen, headingId }: Words & { now: NowNumbers; chosen: boolean; headingId?: string }) {
+  const stages = now.byStage.filter((s) => s.n > 0);
+  const money = now.taka !== null && now.taka > 0 ? [t('map.now.taka', { taka: formatTaka(now.taka, lang) }), ...(now.perPerson ? [t('map.now.perPerson', { taka: formatTaka(now.perPerson, lang) })] : [])] : [];
+  return (
+    <div className="rounded-card border border-line bg-surface px-4 py-3" data-testid="now-summary" data-n={now.n}>
+      <p id={headingId} className="num text-title font-semibold text-fg">
+        {nowLine({ lang, t }, now, chosen)}
+      </p>
+      {stages.length > 0 && (
+        <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-small text-fg">
+          {stages.map((s) => (
+            <li key={s.stage} className="num inline-flex items-center gap-1.5" data-stage={s.stage} data-n={s.n}>
+              <span aria-hidden className="size-2.5 flex-none rounded-full" style={{ background: stageVar(s.stage) }} />
+              {s.stage === 'tender_open' || s.stage === 'under_way' || s.stage === 'overdue'
+                ? t(`map.now.stage.${s.stage}`, { n: s.n })
+                : t('map.now.stage.other', { stage: stageLabel(s.stage, lang), n: s.n })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {money.length > 0 && <p className="num mt-1.5 text-small text-muted">{money.join(' · ')}</p>}
+      <p className="mt-1.5 text-caption text-muted">{t('map.now.explain')}</p>
+    </div>
+  );
+}
+
+/* ───────────────────────── the country ───────────────────────── */
+
+export function CountryHeader({ t }: Words) {
+  return (
+    <div className="px-4 pb-3">
+      <Brand t={t} />
+      <div className="flex items-center gap-3">
+        <h1 className="min-w-0 flex-1 text-card font-semibold text-fg">{t('map.home.peek.title')}</h1>
+        <LanguageSwitch variant="other" />
+      </div>
+      <p className="truncate text-small text-muted">{t('map.home.peek.summary')}</p>
+    </div>
+  );
+}
+
+export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }: Words & { feed: PlaceFeed; now: NowNumbers; chosen: boolean; notice: string | null; themeChoice: ThemeChoice }) {
+  return (
+    <div className="flex flex-col gap-6 px-4 pt-1 pb-8">
+      <HomeCtas />
+      {notice && (
+        <p role="status" className="rounded-card border border-dashed border-line px-4 py-3 text-small text-muted">
+          {notice}
+        </p>
+      )}
+
+      <section aria-labelledby="home-country" className="flex flex-col gap-3">
+        <h2 id="home-country" className="text-title font-semibold text-fg">
+          {t('map.home.country.heading')}
+        </h2>
+        <NowSummary lang={lang} t={t} now={now} chosen={chosen} />
+      </section>
+
+      <FeedSections feed={feed} />
+
+      <section aria-labelledby="home-stages" className="border-t border-line pt-5">
+        <h2 id="home-stages" className="text-body font-semibold text-fg">
+          {t('map.home.intro.heading')}
+        </h2>
+        <p className="mt-0.5 text-small text-muted">{t('map.home.intro.body')}</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {STAGE_KEYS.map((stage) => (
+            <li key={stage}>
+              <StageChip stage={stage} lang={lang} />
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-5 text-body font-semibold text-fg">{t('map.home.precision.heading')}</h3>
+        <p className="mt-0.5 text-small text-muted">{t('map.home.precision.body')}</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {PRECISIONS.map((precision) => (
+            <li key={precision}>
+              <PrecisionBadge precision={precision} lang={lang} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="home-settings">
+        <h2 id="home-settings" className="text-body font-semibold text-fg">
+          {t('map.home.settings.heading')}
+        </h2>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <LanguageSwitch />
+          <ThemeSwitch serverChoice={themeChoice} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ───────────────────────── a place ───────────────────────── */
+
+export interface SheetPlace extends PlaceRef {
+  parent: PlaceRef | null;
+}
+
+export function PlaceHeader({ lang, t, place, now, chosen, closeHref }: Words & { place: SheetPlace; now: NowNumbers; chosen: boolean; closeHref: string }) {
+  return (
+    <div className="px-4 pb-3">
+      <Brand t={t} />
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-card font-semibold text-fg" data-testid="place-title">
+            {placeName(place, lang)}
+          </h1>
+          <p className="num truncate text-small text-muted" data-testid="place-now">
+            {place.parent && `${placeCrumbName(place.parent, lang)} · `}
+            {nowLine({ lang, t }, now, chosen)}
+          </p>
+        </div>
+        <Link href={closeHref} aria-label={t('map.place.close')} title={t('map.place.close')} className={closeClass} data-testid="place-close" scroll={false}>
+          <X aria-hidden className="size-5" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export function PlaceBody({
+  lang,
+  t,
+  place,
+  trail,
+  feed,
+  now,
+  chosen,
+}: Words & { place: SheetPlace; trail: { name: string; href?: string }[]; feed: PlaceFeed; now: NowNumbers; chosen: boolean }) {
+  const name = placeName(place, lang);
+  return (
+    <div className="flex flex-col gap-5 px-4 pt-1 pb-8">
+      <PlaceBreadcrumb places={trail} label={t('map.place.trail')} />
+      <NearUnionHint placeId={place.placeId} />
+      <NowSummary lang={lang} t={t} now={now} chosen={chosen} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={placePath(place)} className={buttonClass('soft', 'min-h-11 px-4 text-small')} data-testid="place-page-link">
+          {t('map.place.page')}
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
+        <FollowButton kind="place" id={place.placeId} />
+        <ShareButton kind="place" id={place.placeId} title={name} />
+      </div>
+      <FeedSections feed={feed} />
+    </div>
+  );
+}
+
+/* ───────────────────────── a work, chosen on the map ───────────────────────── */
+
+export function WorkHeader({ t, backHref, backLabel }: Words & { backHref: string; backLabel: string }) {
+  return (
+    <div className="px-4 pb-3">
+      <Brand t={t} />
+      <div className="flex items-center gap-2">
+        <Link href={backHref} className="pressable -ml-1 inline-flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-full px-1 text-small font-medium text-accent no-underline" data-testid="work-back" scroll={false}>
+          <ArrowLeft aria-hidden className="size-4 flex-none" />
+          <span className="truncate">{backLabel}</span>
+        </Link>
+        <Link href={backHref} aria-label={t('map.place.close')} title={backLabel} className={closeClass} scroll={false}>
+          <X aria-hidden className="size-5" />
+        </Link>
+      </div>
+      <h1 className="text-small font-medium text-muted">{t('map.work.label')}</h1>
+    </div>
+  );
+}
+
+export function WorkBody({ lang, t, card }: Words & { card: WorkCardData }) {
+  return (
+    <div className="flex flex-col gap-4 px-4 pt-1 pb-8" data-testid="work-preview">
+      <WorkCard work={card} lang={lang} headingLevel="h2" />
+      <Link href={workPath(card.recordId)} className={buttonClass('primary', 'w-full')} data-testid="work-open">
+        {t('map.work.open')}
+        <ArrowRight aria-hidden className="size-5" />
+      </Link>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
-import type { MapController, MapPadding } from '@/lib/map/controller';
+import type { MapController, MapFilters, MapPadding } from '@/lib/map/controller';
 import type { MapFonts } from '@/lib/map/style';
 import { useTheme } from '@/lib/theme/client';
 
@@ -15,6 +15,10 @@ export interface MapViewProps {
   padding: MapPadding;
   /** Called once the map is on screen. */
   onReady?: (controller: MapController) => void;
+  /** The data version of the page (tile addresses carry it). */
+  dataVersion: string;
+  /** What the page shows when the map starts: its first tiles are then already the right ones. */
+  initial?: { filters?: MapFilters; selectedPlaceId?: string | null; selectedWork?: string | null };
 }
 
 type State = 'waiting' | 'ready' | 'error';
@@ -24,7 +28,7 @@ type State = 'waiting' | 'ready' | 'error';
  * loads MapLibre and draws over it. If the map cannot start (no WebGL, tiles unreachable) it says
  * so and the rest of the page keeps working: the feed is a complete alternative to the map.
  */
-export function MapView({ tiles, fonts: { bn: fontBn, latin: fontLatin }, padding, onReady }: MapViewProps) {
+export function MapView({ tiles, fonts: { bn: fontBn, latin: fontLatin }, padding, onReady, dataVersion, initial }: MapViewProps) {
   const { lang, t } = useI18n();
   const theme = useTheme();
   const container = useRef<HTMLDivElement>(null);
@@ -32,9 +36,9 @@ export function MapView({ tiles, fonts: { bn: fontBn, latin: fontLatin }, paddin
   const [state, setState] = useState<State>('waiting');
 
   // The newest props, for the one-off start below: the map starts once, with whatever is current then.
-  const latest = useRef({ lang, theme, padding, onReady, label: t('map.label') });
+  const latest = useRef({ lang, theme, padding, onReady, label: t('map.label'), dataVersion, initial });
   useEffect(() => {
-    latest.current = { lang, theme, padding, onReady, label: t('map.label') };
+    latest.current = { lang, theme, padding, onReady, label: t('map.label'), dataVersion, initial };
   });
 
   useEffect(() => {
@@ -55,6 +59,10 @@ export function MapView({ tiles, fonts: { bn: fontBn, latin: fontLatin }, paddin
           fonts: { bn: fontBn, latin: fontLatin },
           padding: now.padding,
           label: now.label,
+          dataVersion: now.dataVersion,
+          filters: now.initial?.filters,
+          selectedPlaceId: now.initial?.selectedPlaceId,
+          selectedWork: now.initial?.selectedWork,
         });
         if (cancelled) {
           created.destroy();

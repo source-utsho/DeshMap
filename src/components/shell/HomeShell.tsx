@@ -1,24 +1,40 @@
 'use client';
 
 import { Layers, LocateFixed, Search } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
+import { FeedSkeleton } from '@/components/feed/FeedSkeleton';
+import { FilterPanel } from '@/components/map/FilterPanel';
 import { MapAttribution } from '@/components/map/MapAttribution';
+import { MapLegend } from '@/components/map/MapLegend';
 import { MapView } from '@/components/map/MapView';
+import { PlacePicker, type PickedPlace } from '@/components/map/PlacePicker';
+import { useNearMe, type NearMeOutcome } from '@/components/map/useNearMe';
 import { SearchOverlay } from '@/components/search/SearchOverlay';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
 import { Mark } from '@/components/ui/Mark';
 import { OfflineBanner, useOffline } from '@/components/ui/OfflineBanner';
 import { Sheet, type SheetCover, type SheetStop } from '@/components/ui/Sheet';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
-import { BANGLADESH_BBOX, insideBBox, type LngLat } from '@/lib/map/config';
+import type { FeedFilters } from '@/lib/data/filters';
+import { isPlaceTier, placeName } from '@/lib/i18n';
 import type { MapController, MapPadding } from '@/lib/map/controller';
+import { homeHref } from '@/lib/map/home-url';
+import { activeFilterCount, type HomeView } from '@/lib/map/home-view';
+import { markRestored, readLastPlace, saveLastPlace, shouldRestore } from '@/lib/map/last-place';
+import type { Metric } from '@/lib/map/metric';
 import type { MapFonts } from '@/lib/map/style';
+import { zoomTier, type ZoomTier } from '@/lib/map/tiers';
+import { HomeContext, type HomeActions, type NearUnion, type PlaceChoice } from './home-context';
 
 export interface HomeShellProps {
   /** Tile URL template of the basemap. */
   tiles: string;
   fonts: MapFonts;
+  /** What is selected and how the map is filtered, as the server rendered it. */
+  view: HomeView;
   /** Always visible at the top of the sheet: the place name and a one-line summary. */
   sheetHeader: ReactNode;
   /** The sheet's content (the feed). */
@@ -30,108 +46,326 @@ const TOP_CHROME = 76;
 /** The offline notice, one line (src/components/ui/OfflineBanner.tsx): the pill moves down by this much. */
 const OFFLINE_NOTICE = 32;
 
+/** A place on its way: shown in the header the moment it is tapped, before its feed arrives. */
+interface Opening {
+  placeId: string;
+  name: string | null;
+}
+
 /**
  * The frame of the map route (docs/DESIGN.md "Layout"): full-bleed map, the sheet over it, a search
- * pill and the near-me button on top, the layers button above the sheet. Nothing else floats.
- * From 1024px the sheet is a left panel and the map takes the rest.
+ * pill and the near-me button on top, the layers button and the legend above the sheet. Nothing
+ * else floats. From 1024px the sheet is a left panel and the map takes the rest.
+ *
+ * What is selected lives in the URL (src/lib/map/home-url.ts): a tap on the map, a place picked,
+ * "near me" — each is a navigation the server renders the sheet for, while the map stays (it is
+ * never rebuilt by a navigation) and moves at once.
  */
-export function HomeShell({ tiles, fonts, sheetHeader, children }: HomeShellProps) {
-  const { t } = useI18n();
+export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShellProps) {
+  const { lang, t } = useI18n();
   const toast = useToast();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const controller = useRef<MapController | null>(null);
-  const [stop, setStop] = useState<SheetStop>('peek');
+  const [ready, setReady] = useState(false);
+  const [stop, setStop] = useState<SheetStop>(view.kind === 'country' ? 'peek' : 'half');
   const [cover, setCover] = useState<SheetCover>({ bottom: 96, left: 0 });
-  const [locating, setLocating] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [picker, setPicker] = useState<{ open: boolean; notice: string | null }>({ open: false, notice: null });
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const [nearUnion, setNearUnion] = useState<NearUnion | null>(null);
+  const [tier, setTier] = useState<ZoomTier | null>(null);
   const searchPill = useRef<HTMLButtonElement>(null);
+  const offline = useOffline();
+
+  // The metric switches at once: the tiles carry every metric's shading, so only the URL is told.
+  const [metric, setMetric] = useState<Metric>(view.metric);
+  const [metricSeen, setMetricSeen] = useState(view.metric);
+  if (metricSeen !== view.metric) {
+    setMetricSeen(view.metric);
+    setMetric(view.metric);
+  }
+
   // Focus goes back to the pill the overlay was opened from.
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
     searchPill.current?.focus();
   }, []);
-  const offline = useOffline();
 
   // On wide screens the map starts where the panel ends, so only the top needs keeping clear.
   const top = TOP_CHROME + (offline ? OFFLINE_NOTICE : 0);
   const padding = useMemo<MapPadding>(() => ({ top, right: 0, bottom: cover.bottom, left: 0 }), [top, cover.bottom]);
 
-  const onReady = useCallback((created: MapController) => {
-    controller.current = created;
+  const viewRef = useRef(view);
+  const metricRef = useRef(metric);
+  useEffect(() => {
+    viewRef.current = view;
+    metricRef.current = metric;
+  });
+
+  const navigate = useCallback(
+    (href: string, how: 'push' | 'replace' = 'push') => {
+      startTransition(() => (how === 'push' ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })));
+    },
+    [router],
+  );
+
+  /* ───────────── choosing ───────────── */
+
+  /** The place the camera was last sent to, so a navigation that confirms a tap does not move it again. */
+  const flown = useRef<string | null | undefined>(undefined);
+
+  const selectPlace = useCallback(
+    (choice: PlaceChoice, options: { stop?: SheetStop } = {}) => {
+      const current = viewRef.current;
+      if (choice.bbox && controller.current) {
+        controller.current.flyToPlace({ placeId: choice.placeId, bbox: choice.bbox });
+        flown.current = choice.placeId;
+      }
+      if (options.stop) setStop(options.stop);
+      if (current.kind === 'place' && current.place?.placeId === choice.placeId) return;
+      const name = choice.tier && (choice.nameBn || choice.nameEn) ? placeName({ tier: choice.tier, nameBn: choice.nameBn ?? '', nameEn: choice.nameEn ?? '' }, lang) : null;
+      setOpening({ placeId: choice.placeId, name });
+      navigate(homeHref({ place: choice.placeId, filters: current.filters, metric: metricRef.current }));
+    },
+    [lang, navigate],
+  );
+
+  const pick = useCallback(
+    (place: PickedPlace) => {
+      setPicker({ open: false, notice: null });
+      selectPlace(place, { stop: 'half' });
+    },
+    [selectPlace],
+  );
+
+  const openPicker = useCallback((notice: string | null = null) => setPicker({ open: true, notice }), []);
+
+  const onNearMe = useCallback(
+    (outcome: NearMeOutcome) => {
+      if (outcome.kind === 'found') {
+        const { result, position } = outcome;
+        controller.current?.setHere(position);
+        setNearUnion(result.union ? { upazilaId: result.place.placeId, placeId: result.union.placeId, tier: isPlaceTier(result.union.tier) ? result.union.tier : 'union', nameBn: result.union.nameBn, nameEn: result.union.nameEn } : null);
+        const tierOf = isPlaceTier(result.place.tier) ? result.place.tier : 'upazila';
+        selectPlace({ placeId: result.place.placeId, tier: tierOf, nameBn: result.place.nameBn, nameEn: result.place.nameEn, bbox: result.place.bbox }, { stop: 'half' });
+        const found = t('map.nearMe.foundPlace', { place: placeName({ tier: tierOf, nameBn: result.place.nameBn, nameEn: result.place.nameEn }, lang) });
+        toast(result.approximate ? `${found} ${t('map.nearMe.approximate')}` : found, { duration: 8000 });
+        return;
+      }
+      if (outcome.kind === 'failed') {
+        toast(t('map.nearMe.failed'));
+        return;
+      }
+      const message = outcome.kind === 'outside' ? t('map.nearMe.outside') : outcome.kind === 'unsupported' ? t('map.nearMe.unsupported') : t('map.nearMe.denied');
+      openPicker(message);
+    },
+    [lang, openPicker, selectPlace, t, toast],
+  );
+  const { locate, locating } = useNearMe(onNearMe);
+
+  const applyFilters = useCallback(
+    (filters: FeedFilters) => {
+      const current = viewRef.current;
+      navigate(homeHref({ place: current.place?.placeId ?? null, work: current.work?.recordId ?? null, filters, metric: metricRef.current }), 'replace');
+    },
+    [navigate],
+  );
+
+  const changeMetric = useCallback((next: Metric) => {
+    setMetric(next);
+    const current = viewRef.current;
+    // Only the address changes: no server round trip for a change the tiles already hold.
+    window.history.replaceState(null, '', homeHref({ place: current.place?.placeId ?? null, work: current.work?.recordId ?? null, filters: current.filters, metric: next }));
   }, []);
 
-  const nearMe = useCallback(() => {
-    if (!('geolocation' in navigator)) {
-      toast(t('map.nearMe.unsupported'));
+  /* ───────────── the map ───────────── */
+
+  const onReady = useCallback(
+    (created: MapController) => {
+      controller.current = created;
+      created.on('placeClick', (click) => {
+        selectPlace({ placeId: click.placeId, tier: click.tier, nameBn: lang === 'bn' ? click.name : undefined, nameEn: lang === 'en' ? click.name : undefined, bbox: click.bbox });
+      });
+      created.on('workClick', (click) => {
+        const current = viewRef.current;
+        if (current.work?.recordId === click.recordId) return;
+        flown.current = current.place?.placeId ?? null;
+        setStop('half');
+        navigate(homeHref({ place: current.place?.placeId ?? null, work: click.recordId, filters: current.filters, metric: metricRef.current }));
+      });
+      created.on('zoom', (zoom) => setTier(zoomTier(zoom)));
+      setTier(zoomTier(created.getMap().getZoom()));
+      setReady(true);
+    },
+    [lang, navigate, selectPlace],
+  );
+
+  // The map follows the page: selection, filters, data version, metric — and the camera, once per place.
+  useEffect(() => {
+    const map = controller.current;
+    if (!ready || !map) return;
+    map.setDataVersion(view.version);
+    map.setFilters({ ...view.filters, metric });
+    map.setSelectedPlace(view.place?.placeId ?? null);
+    map.setSelectedWork(view.work?.recordId ?? null);
+  }, [ready, view, metric]);
+
+  useEffect(() => {
+    const map = controller.current;
+    if (!ready || !map) return;
+    const first = flown.current === undefined;
+    const target = view.place?.placeId ?? null;
+    if (view.kind === 'work' && view.work?.bbox && first) {
+      map.flyToPlace({ bbox: view.work.bbox, instant: true });
+      flown.current = target;
       return;
     }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLocating(false);
-        // The position is used here, in the browser, to move the map. It is not sent anywhere.
-        const here: LngLat = [position.coords.longitude, position.coords.latitude];
-        if (!insideBBox(here, BANGLADESH_BBOX)) {
-          toast(t('map.nearMe.outside'));
-          return;
-        }
-        controller.current?.flyTo(here, 12);
-        toast(t('map.nearMe.found'));
-      },
-      () => {
-        setLocating(false);
-        toast(t('map.nearMe.denied'));
-      },
-      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 5 * 60_000 },
-    );
-  }, [t, toast]);
+    if (target === flown.current) return;
+    if (view.place && (view.place.bbox || view.place.centre)) map.flyToPlace({ placeId: target ?? undefined, bbox: view.place.bbox, centre: view.place.centre, instant: first });
+    else if (!view.place && !first) map.resetView();
+    flown.current = target;
+  }, [ready, view]);
+
+  // The header of a place on its way is dropped once its own page is there.
+  const [openingFor, setOpeningFor] = useState(view);
+  if (openingFor !== view) {
+    setOpeningFor(view);
+    if (opening && (view.place?.placeId === opening.placeId || !pending)) setOpening(null);
+  }
+
+  /* ───────────── remembering the place, on the device ───────────── */
+
+  useEffect(() => {
+    const place = view.place;
+    if (place) saveLastPlace({ placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, bbox: place.bbox });
+  }, [view.place]);
+
+  useEffect(() => {
+    // Once, on arrival at a bare map address: open the place the visitor looked at last time.
+    const search = new URLSearchParams(window.location.search);
+    if (!shouldRestore(search)) return;
+    markRestored();
+    const last = readLastPlace();
+    if (!last || viewRef.current.place) return;
+    setStop('half');
+    setOpening({ placeId: last.placeId, name: placeName(last, lang) });
+    navigate(homeHref({ place: last.placeId, filters: viewRef.current.filters, metric: metricRef.current }), 'replace');
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const actions = useMemo<HomeActions>(
+    () => ({ view, metric, selectPlace, nearMe: locate, locating, openPicker: () => openPicker(null), openFilters: () => setFiltersOpen(true), nearUnion }),
+    [view, metric, selectPlace, locate, locating, openPicker, nearUnion],
+  );
+
+  const filtersOn = activeFilterCount(view.filters);
+  const showOpening = opening !== null && pending;
 
   // The order here is the keyboard and screen-reader order (the CSS places everything): search and
   // near-me first, then filters, then the sheet with the feed — a complete alternative to the map —
   // and only then the map itself and its credits.
   return (
-    <div className="dm-shell" data-sheet-stop={stop} data-testid="shell">
-      <OfflineBanner />
+    <HomeContext.Provider value={actions}>
+      <div className="dm-shell" data-sheet-stop={stop} data-testid="shell" data-view={view.kind} data-place={view.place?.placeId ?? 'BD'} data-pending={pending || undefined}>
+        <OfflineBanner />
 
-      <div className="dm-float-top">
-        <button
-          ref={searchPill}
-          type="button"
-          onClick={() => setSearchOpen(true)}
-          aria-haspopup="dialog"
-          aria-expanded={searchOpen}
-          data-testid="search-pill"
-          className="pressable flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface pr-4 pl-2 text-left text-body text-muted shadow-float hover:bg-surface-2"
+        <div className="dm-float-top">
+          <button
+            ref={searchPill}
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={searchOpen}
+            data-testid="search-pill"
+            className="pressable flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface pr-4 pl-2 text-left text-body text-muted shadow-float hover:bg-surface-2"
+          >
+            <Mark className="size-8" />
+            <span className="min-w-0 flex-1 truncate">{t('search.placeholder')}</span>
+            <Search aria-hidden className="size-5 flex-none text-muted" />
+          </button>
+          <IconButton label={t('map.action.nearMe')} floating tone="accent" busy={locating} onClick={locate} data-testid="near-me">
+            <LocateFixed aria-hidden className="size-6" />
+          </IconButton>
+        </div>
+
+        <div className="dm-float-bottom">
+          <IconButton
+            label={filtersOn ? t('map.action.layersOn', { n: filtersOn }) : t('map.action.layers')}
+            floating
+            onClick={() => setFiltersOpen(true)}
+            aria-haspopup="dialog"
+            data-testid="layers"
+            className="relative"
+          >
+            <Layers aria-hidden className="size-5" />
+            {filtersOn > 0 && <span aria-hidden className="absolute top-2 right-2 size-2.5 rounded-full bg-accent ring-2 ring-surface" data-testid="filters-badge" />}
+          </IconButton>
+        </div>
+
+        <Sheet
+          stop={stop}
+          onStopChange={setStop}
+          onCoverChange={setCover}
+          header={showOpening ? <OpeningHeader name={opening.name} /> : sheetHeader}
+          label={t('common.sheet.region')}
         >
-          <Mark className="size-8" />
-          <span className="min-w-0 flex-1 truncate">{t('search.placeholder')}</span>
-          <Search aria-hidden className="size-5 flex-none text-muted" />
-        </button>
-        <IconButton
-          label={t('map.action.nearMe')}
-          floating
-          tone="accent"
-          busy={locating}
-          onClick={nearMe}
-          data-testid="near-me"
-        >
-          <LocateFixed aria-hidden className="size-6" />
-        </IconButton>
+          {showOpening ? <FeedSkeleton className="px-4 pt-2" /> : children}
+        </Sheet>
+
+        <MapLegend
+          legend={view.legend}
+          metric={metric}
+          tier={tier}
+          chosen={Boolean(view.filters.stages?.length)}
+          onOpen={() => setFiltersOpen(true)}
+          className="absolute bottom-[calc(var(--sheet-cover)+1.75rem)] left-[calc(0.75rem+env(safe-area-inset-left,0px))] z-20 transition-[bottom] duration-300 ease-(--ease-settle) lg:bottom-6 lg:left-[calc(var(--panel-width)+1rem)]"
+        />
+
+        <MapView
+          tiles={tiles}
+          fonts={fonts}
+          padding={padding}
+          onReady={onReady}
+          dataVersion={view.version}
+          initial={{ filters: { ...view.filters, metric }, selectedPlaceId: view.place?.placeId ?? null, selectedWork: view.work?.recordId ?? null }}
+        />
+        <MapAttribution />
+
+        <SearchOverlay
+          open={searchOpen}
+          onClose={closeSearch}
+          onPlaceSelect={(place) => {
+            setSearchOpen(false);
+            selectPlace({ placeId: place.placeId }, { stop: 'half' });
+          }}
+        />
+        <PlacePicker
+          open={picker.open}
+          notice={picker.notice}
+          onClose={() => setPicker({ open: false, notice: null })}
+          onPick={pick}
+          onSearch={() => {
+            setPicker({ open: false, notice: null });
+            setSearchOpen(true);
+          }}
+        />
+        <FilterPanel open={filtersOpen} onClose={() => setFiltersOpen(false)} filters={view.filters} metric={metric} onMetric={changeMetric} onApply={applyFilters} pending={pending} />
       </div>
+    </HomeContext.Provider>
+  );
+}
 
-      <div className="dm-float-bottom">
-        <IconButton label={t('map.action.layers')} floating onClick={() => toast(t('map.layers.soon'))} data-testid="layers">
-          <Layers aria-hidden className="size-5" />
-        </IconButton>
-      </div>
-
-      <Sheet stop={stop} onStopChange={setStop} onCoverChange={setCover} header={sheetHeader} label={t('common.sheet.region')}>
-        {children}
-      </Sheet>
-
-      <MapView tiles={tiles} fonts={fonts} padding={padding} onReady={onReady} />
-      <MapAttribution />
-
-      <SearchOverlay open={searchOpen} onClose={closeSearch} />
+/** The header while a tapped place's page is on its way: its name at once, the rest as a skeleton. */
+function OpeningHeader({ name }: { name: string | null }) {
+  const { t } = useI18n();
+  return (
+    <div className="px-4 pb-3" aria-busy="true" data-testid="sheet-opening">
+      <div className="mb-4 hidden h-9 lg:block" />
+      {name ? <h1 className="text-card font-semibold text-fg">{name}</h1> : <Skeleton className="my-1 h-6 w-48" />}
+      <p className="text-small text-muted">{t('map.place.opening')}</p>
     </div>
   );
 }
