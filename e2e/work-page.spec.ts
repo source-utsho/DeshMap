@@ -66,6 +66,22 @@ test.describe('work page', () => {
     await expect(page).toHaveURL(new RegExp(`/w/${WORK}$`));
   });
 
+  // Review round 5: C-2699433's title names Mokamtala union, its coordinates fall in Deuli. The
+  // pin stays, the headline names the upazila, and the page says both.
+  test('a pin in another union than its title names is headlined by its upazila, and says so', async ({ page }) => {
+    await page.goto('/w/C-2699433?lang=en');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Shibganj upazila/i);
+    await expect(page.getByRole('heading', { level: 1 })).not.toContainText('Deuli');
+    await expect(page.getByTestId('minimap')).toHaveAttribute('data-precision', '1');
+    await expect(page.getByTestId('minimap-named')).toContainText(/Mokamtala/i);
+    await expect(page.getByTestId('minimap-named')).toContainText(/Deuli/i);
+    // A road named after a sub-station is a road (T-1385724, open until 29 December 2026; C-850769 after it)
+    for (const id of ['C-850769', 'C-438782']) {
+      await page.goto(`/w/${id}?lang=en`);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Road work');
+    }
+  });
+
   test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {
     test.slow();
     // Works of every precision near Kapasia and its district, from the feed.

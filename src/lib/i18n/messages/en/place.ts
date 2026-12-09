@@ -36,6 +36,7 @@ export const place: Translation<typeof source> = {
   'perPerson.nationalMedian': 'Middle {tier} in Bangladesh',
   'perPerson.median': '“Middle” means half of the {tiers} got more than this, and half got less.',
   'perPerson.rank': '{rank} of {count} {tiers} in {parent}, {by}.',
+  'perPerson.rankLeftOut': '({n} more without a 2022 population figure are not ranked.)',
   'perPerson.rankBy.perPerson': 'by value per person',
   'perPerson.rankBy.taka': 'by value in fiscal year {year}',
   'perPerson.national': 'Per person, whole country',

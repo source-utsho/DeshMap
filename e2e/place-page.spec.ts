@@ -181,6 +181,15 @@ test.describe('place page', () => {
     expect(text).not.toMatch(/[ঀ-৿]/);
   });
 
+  // Review round 5: "4th of 12 upazilas … by value per person" counted Madhyanagar, which has no
+  // population figure. The 11 with one are ranked, and the other is mentioned.
+  test('a rank per person counts only the places with a population, and says which are left out', async ({ page }) => {
+    await page.goto('/place/sunamganj-bishwambharpur?lang=en');
+    const section = page.locator('#per-person');
+    await expect(section).toContainText(/of 11 upazilas in Sunamganj District, by value per person/);
+    await expect(section).toContainText('1 more without a 2022 population figure');
+  });
+
   test('a phone page does not scroll sideways', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'phone only');
     // English too (review round 4: "Tk 12.3 lakh crore" ran out of the stats card on /place/BD).

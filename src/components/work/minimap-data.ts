@@ -29,6 +29,8 @@ export interface MiniMapDrawing {
   inset: { width: number; height: number; country: string; here: string } | null;
   /** The places the work is in (for the caption): the shaded areas, or the places of the pins and lines. */
   places: PlaceRef[];
+  /** P1: the union the record's title names when the pin lies in another (review round 5). */
+  named?: PlaceRef | null;
 }
 
 const ref = (p: PlaceDetail): PlaceRef => ({ placeId: p.placeId, tier: p.tier, nameBn: p.nameBn, nameEn: p.nameEn, slug: p.slug });
@@ -162,6 +164,7 @@ export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'pla
     pins,
     inset,
     places: places.map(ref),
+    named: precision === 1 ? (rows.find((r) => r.namedPlace)?.namedPlace ?? null) : null,
   };
 }
 

@@ -488,6 +488,8 @@ language sql immutable parallel safe as $$ select '{
   "mosque":"religious_community","masjid":"religious_community","temple":"religious_community",
   "mandir":"religious_community","church":"religious_community","pagoda":"religious_community",
   "eidgah":"religious_community","graveyard":"religious_community","cremation":"religious_community",
+  "eid gah":"religious_community","eid ghah":"religious_community","eidghah":"religious_community","eidgh":"religious_community",
+  "idgah":"religious_community","id gah":"religious_community","eidga":"religious_community",
   "community centre":"religious_community","community center":"religious_community",
   "auditorium":"religious_community","park":"religious_community","playground":"religious_community",
   "stadium":"religious_community","shaheed minar":"religious_community","memorial":"religious_community",
@@ -607,6 +609,16 @@ begin
     return 'road';
   end if;
   head := null;
+  -- a road named after a power sub-station or office ("Improvement of Panchbibi GC (REB sub-station)-
+  -- Habibpurhat-Madhainagar GC Road from Ch.6782m-12705m", "Polly Biddut Sub-station (Ghior-Jabra
+  -- Road) to … Road by BC"): the electricity words are the road's name, the road is the work
+  -- (review round 5: 16 such works, about Tk 29 crore, were "electricity work")
+  m := regexp_match(t, '^\W*(?:\(?\d+\s*[.)]\s*)?(?:estimate\s+(?:for|of)\s+)?(?:improvement|rehabilitation|periodic\s+maintenance|maintenance|re-?construction|construction|widening|upgradation|repair\w*|development)\s+(?:works?\s+)?(?:of|on)\s+(.{0,160}?)\m(?:road|raod|rasta|sarak)\M');
+  if m is not null and m[1] ~ '\m(reb|pbs|sub-?\s?station|power|biddut|bidyut|bidyuth|bidut|\d+\s*kv|grid)\M'
+     and m[1] !~ '(\s(and|with|including|incl|for)\s|&|;|\m(electric\w*|transformer|street\s*light|lamp|solar|pole|wiring|generator|feeder|line|cable|rooms?|buildings?|bridges?|culverts?|drains?|box|walls?|guard|palisad\w*|slope|protection|sheds?|gates?|towers?|quarters?|walk\s*way|footpath)\M)' then
+    return 'road';
+  end if;
+  m := null;
   t := regexp_replace(t, '\mestimate\s+(for|of)\s+', '', 'g');
   -- the object of the FIRST verb: after "<verb> [and <verb> …] [works] of", else right after it,
   -- else after an early "of"; a leading quantity ("3 nos of") is skipped
@@ -718,7 +730,9 @@ begin
   end if;
   -- (but repair of a building's doors at a sub-station is building repair)
   if t ~ '\d+\s*kv\M|\m(transmission|distribution) line|sub-?station\M' and coalesce(cat, '') not in ('road', 'bridge_culvert')
-     and not (repair and from_head and cat = 'building_other') then
+     and not (repair and from_head and cat = 'building_other')
+     -- nor drains from a sub-station to a road (review round 5)
+     and not (from_head and cat = 'water_sanitation' and head ~ '\mdrains?\M' and t ~ '\mfrom\s+(the\s+)?sub-?\s?station\s+to\M') then
     return 'electricity';
   end if;
 

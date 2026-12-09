@@ -153,6 +153,65 @@ select distinct on (contract_id) contract_id, plan_id, 'organisation_title', n_v
   from t where one_office
  order by contract_id, sim desc, (pkg_type = 'RevisePackage') desc, pkg_id desc;
 
+-- One package number reused for different objects (review round 5, 10 Dec 2026): an office that
+-- numbers its packages "WD-05/TMED/7016" year after year, or one programme's packages for many
+-- schools, gives contracts for different objects the same number, and their first 80 characters
+-- are the programme's boilerplate ("Construction of Single Storey Academic Building With 4-Storied
+-- Foundation Including …"), so both agreed with the plan: C-320391 (Alhaz Atik Ambia Dakhil
+-- Madrasa, Kendua) and C-346815 (Patli Mohidul Ulum Dakhil Madrasa, Netrokona Sadar) were one
+-- work of Tk 2.2 crore under one plan's estimate. When a plan gets contracts of more than one
+-- tender, a contract linked by these rules stays only when its whole title agrees with the plan's
+-- (similarity >= 0.9) or names the same places: the upazilas, districts and towns its words name,
+-- and its road number (N-/R-/Z-). Otherwise it is a work of its own. Sub-heads of one project
+-- ("… Trade Fair 2020 … Sub-Head Installation & Operation of …") name the same places and stay.
+-- Measured on 10 Dec 2026: 57 of the 374 contracts of 176 such plans left; each of 30 read was a
+-- different school, madrasa, clinic or road.
+create table bld.place_word as
+select distinct alias_norm as pw from pub_next.place_alias
+ where tier in ('upazila', 'district', 'city_corporation', 'pourashava') and alias_norm ~ '^[a-z]{4,}$'
+   and alias_norm not in ('sadar', 'city', 'model', 'town', 'char', 'bazar', 'nagar', 'para', 'road', 'north', 'south',
+                          'east', 'west', 'school', 'college', 'high', 'mohila');
+alter table bld.place_word add primary key (pw);
+
+-- (in schema bld, which each build drops: not one of the rules etl.rules_md5 fingerprints)
+create or replace function bld.title_places(t text) returns text[]
+language sql stable parallel safe as $$
+  select coalesce(array_agg(distinct x.w order by x.w), '{}')
+    from regexp_split_to_table(public.dm_norm(coalesce(t, '')), '\s+') as x(w)
+   where exists (select 1 from bld.place_word p where p.pw = x.w)
+$$;
+create or replace function bld.title_roads(t text) returns text[]
+language sql immutable parallel safe as $$
+  select coalesce(array_agg(distinct m[1] || m[2] order by m[1] || m[2]), '{}') from regexp_matches(upper(coalesce(t, '')), '\m([NRZ])[\s-]?(\d{3,4})\M', 'g') m
+$$;
+
+create table bld.contract_plan_split as
+with links as (
+  select cp.plan_id, cp.contract_id, c.tender_id, true as by_rule from bld.contract_plan cp join src.egp_contracts c on c.id = cp.contract_id
+  union all
+  select tp.plan_id, c.id, c.tender_id, false from bld.tender_plan tp join src.egp_contracts c using (tender_id)
+), multi as (
+  select plan_id from links group by plan_id having count(distinct tender_id) > 1
+), t as (
+  select l.plan_id, l.contract_id, etl.clean_title(p.package_description) as ptitle,
+         etl.clean_title(etl.strip_package(a.package_name, a.package_no)) as atitle, etl.clean_title(c.title) as ltitle
+    from links l join multi using (plan_id)
+    join src.egp_app_plan_line p on p.id = l.plan_id
+    join src.egp_contracts c on c.id = l.contract_id
+    left join src.egp_award_detail a on a.tender_id = c.tender_id
+   where l.by_rule
+), d as (
+  select t.*, greatest(coalesce(similarity(atitle, ptitle), 0), coalesce(similarity(ltitle, ptitle), 0)) as sim_full,
+         bld.title_places(ptitle) as pplaces, bld.title_places(coalesce(atitle, ltitle)) as cplaces,
+         bld.title_roads(ptitle) as proads, bld.title_roads(coalesce(atitle, ltitle)) as croads
+    from t
+)
+select contract_id, plan_id, sim_full, pplaces, cplaces, proads, croads from d
+ where sim_full < 0.9
+   and ((pplaces <> cplaces and cardinality(pplaces) > 0 and cardinality(cplaces) > 0)
+     or (proads <> croads and cardinality(proads) > 0 and cardinality(croads) > 0));
+delete from bld.contract_plan cp using bld.contract_plan_split s where s.contract_id = cp.contract_id;
+
 -- third rule, a re-tendered package: the package's tender was cancelled and the contract was
 -- later signed under a new tender whose notice was never captured, so the contract has no tender
 -- to follow, and the package was often planned twice (two APP revisions), so neither plan rule
@@ -350,7 +409,8 @@ analyze bld.member;
 
 \echo step 10 links
 select rule, count(*) as contracts, count(*) filter (where n_versions > 1) as among_versions from bld.contract_plan group by rule
-union all select 'retender', count(*), null from bld.contract_retender order by 1;
+union all select 'retender', count(*), null from bld.contract_retender
+union all select 'split off (one number, different objects)', count(*), null from bld.contract_plan_split order by 1;
 select count(*) filter (where c.fy_start = k.fy_start - 1) as contracts_on_next_year_plan
   from bld.contract_plan cp join bld.contract_key c using (contract_id) join bld.plan_key k on k.plan_id = cp.plan_id;
 select case when n_linked = 1 then 'beside a tender or contract' else 'plan-only versions' end as plan_versions,

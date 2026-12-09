@@ -140,7 +140,10 @@ export interface PlaceSummary {
   takaPerPersonFy: string | null;
   takaPerPersonPrevFy: string | null;
   rankInParent: number | null;
+  /** The places of the same ranking: with a per-person figure when this place has one, else all. */
   nSiblings: number | null;
+  /** Siblings left out of a ranking by value per person: they have no 2022 population. */
+  nSiblingsLeftOut: number;
   parentMedianPerPersonPrevFy: string | null;
   nationalMedianPerPersonPrevFy: string | null;
 }
@@ -152,9 +155,11 @@ export async function getPlaceSummary(placeId: string): Promise<PlaceSummary | n
            n_works_prev_fy, taka_prev_fy::text as taka_prev_fy, n_tender_open, n_under_way, n_completion_unpublished, n_overdue,
            n_completed, n_placed_here_only, n_unplaced_office, taka_per_person_fy::text as taka_per_person_fy,
            taka_per_person_prev_fy::text as taka_per_person_prev_fy, rank_in_parent, n_siblings,
+           -- (through jsonb: a pub built before review round 5 has no such column)
+           (to_jsonb(s) ->> 'n_siblings_left_out')::int as n_siblings_left_out,
            parent_median_per_person_prev_fy::text as parent_median_per_person_prev_fy,
            national_median_per_person_prev_fy::text as national_median_per_person_prev_fy
-      from pub.place_summary where place_id = ${placeId}`;
+      from pub.place_summary s where place_id = ${placeId}`;
   if (!r) return null;
   const n = (v: string | number | null) => (v === null ? 0 : Number(v));
   const s = (v: string | number | null) => (v === null ? null : String(v));
@@ -183,6 +188,7 @@ export async function getPlaceSummary(placeId: string): Promise<PlaceSummary | n
     takaPerPersonPrevFy: s(r.taka_per_person_prev_fy),
     rankInParent: r.rank_in_parent === null ? null : Number(r.rank_in_parent),
     nSiblings: r.n_siblings === null ? null : Number(r.n_siblings),
+    nSiblingsLeftOut: n(r.n_siblings_left_out),
     parentMedianPerPersonPrevFy: s(r.parent_median_per_person_prev_fy),
     nationalMedianPerPersonPrevFy: s(r.national_median_per_person_prev_fy),
   };

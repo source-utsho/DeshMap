@@ -1141,3 +1141,58 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   allow the new evidence.
 - Not done here: 30 unions whose English name ends in "Union" are left as the source has them
   (slugs and links are built from the name); the app no longer adds the tier word twice.
+
+### Review round 5 (10 Dec 2026, rebuilt and swapped 05:38 Dhaka)
+
+- **One package number for different objects is not one work** (`10_links.sql`,
+  `bld.contract_plan_split`). Offices that number packages "WD-05/TMED/7016" year after year, or a
+  programme's packages for many schools, gave contracts for different objects one number, and the
+  first 80 characters of their titles were the programme's boilerplate, so both agreed with one
+  plan: C-320391 (Alhaz Atik Ambia Dakhil Madrasa, Kendua) and C-346815 (Patli Mohidul Ulum Dakhil
+  Madrasa, Netrokona Sadar) were one work of Tk 2.2 crore under the Kendua plan's estimate, and its
+  OCDS release mixed the two. When a plan gets contracts of more than one tender, a contract
+  linked by the package-number rules stays only when its whole cleaned title agrees with the plan's
+  (trigram similarity ≥ 0.9) or it names the same places (the upazila, district, town and
+  pourashava names among its words, `bld.title_places`, and its N-/R-/Z- road number). Otherwise
+  it is a work of its own. **57 contracts** under 54 plans left this way (each of 30 read was a
+  different school, madrasa, clinic or road); sub-heads of one project ("… Trade Fair 2020 …
+  Sub-Head …") name the same places and stay. Check: works whose contracts name different "…
+  Upazila"s = 0 (of 122 works with several contracts). C-320391 and C-346815 are now works of one
+  contract each ("… in Kendua upazila", "… in Netrakona Sadar upazila").
+- **A road named after a power sub-station is a road** (`etl.work_type_en1`): "Improvement of
+  Panchbibi GC (REB sub-station)-Habibpurhat-Madhainagar GC Road", "Polly Biddut Sub-station
+  (Ghior-Jabra Road) to … Road", "(REB Office Pacca road)", "PBS-Bila Nalai … Road" — the verb's
+  object up to the first road word holds an electricity word (REB, PBS, sub-station, power,
+  biddut, kV, grid) and no other object or separator. Drains "from (the) substation to" a road are
+  drains. **Eid-gah** in its spellings ("eid gah", "eid ghah", "eidghah", "idgah", "eidga") is a
+  religious or community place. 409 works changed type: about 380 to a religious or community place
+  (239 from "other"; a boundary wall or a field of an Eid-gah, as for a mosque's), about 20 to road
+  (12 from electricity). Titles naming an Eid-gah typed "other": 164 → 40; the reviewer's query for
+  roads typed electricity: 16 → 5 (walls, a drain and a gas line at sub-stations, and one "R&H"
+  name the separator rule keeps). T-1385724 is "Road work in Panchbibi upazila". Cases in
+  `test_rules.sql`.
+- **A pin in another union than its title names is headlined by its upazila**
+  (`50_work.sql`, `bld.work_pin_sibling`): C-2699433 "… Koripara Eid-Ghah under Mokamtola Union
+  … [Latitude:25.056593 Longitude:89.350461]" lies inside Deuli's outline. A title word before
+  "union"/"UP" with the first five letters of the last word of a sibling union's name (Mokamtola /
+  Mokamtala), and no name of the pin's own union in the title, marks it. The pin and its union stay;
+  the headline names the upazila (as for town pins, round 4), and `work_place.named_place_id`
+  (seq 1) holds the named union, which the work page states beside the pin's ("The record's title
+  names Mokamtala Union; the coordinates fall in Deuli Union. The published record does not say
+  which is right."). **279 works.** Check: such works headlined by the pin's union = 0.
+- **Per-person rank counts only places with a population** (`70_stats.sql`): `n_siblings` is
+  the places of the same ranking (with a per-person figure when the place has one, else all, ranked
+  by value), and `n_siblings_left_out` those without a population; the place page adds "(1 more
+  without a 2022 population figure are not ranked.)". Was: Bishwambharpur "4th of 12 upazilas in
+  Sunamganj District" with Madhyanagar (no population) ranked 12th; 125 upazilas under 14 districts.
+  Now "4th of 11 …". Check = 0.
+- Built with `BUILD_PLACES=copy` (places unchanged), `--from 10` after a first run whose place-word
+  function compared a column with itself (it split 99, every contract whose title differed);
+  `etl/check/run.sh pub_next`: 76 passed, 2 failed — the new pin check counted 8 unions that share
+  their upazila's name (the check now looks for the word "union" in the headline: 0) and the random
+  sample found 5 warehouse differences against 4 allowed (portal lines the warehouse changed after
+  the copy; the same records differ on the old pub; a second draw: 4). Swapped; `pnpm test:data`
+  **78 passed**.
+- **Not changed in the build:** a work's headline of several places ("চট্টগ্রাম ও আরও ১১টি জেলায়
+  …"). Inside one of those places' own feed the app names that place ("গাজীপুরসহ ১২টি জেলায় …";
+  `src/lib/data/headline-here.ts`).

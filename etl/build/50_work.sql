@@ -107,6 +107,50 @@ select wp.work_id
                       and ' ' || public.dm_norm(concat_ws(' ', f.title_en, f.title_bn)) || ' ' like '% ' || a.alias_norm || ' %');
 alter table bld.work_pin_town add primary key (work_id);
 
+-- A pin that lies in another union of its upazila than the one its title names (review round 5:
+-- C-2699433, "Koripara Eid-Ghah under Mokamtola Union … [Latitude:25.056593 Longitude:89.350461]",
+-- lies inside Deuli's outline, and was headlined "in Deuli union"): either the typed coordinate
+-- or the union outline is off, and DeshMap cannot know which. The pin and its union stay; the
+-- headline names the upazila, and the work page says which union the record names
+-- (work_place.named_place_id). A union is named when a title word before "union"/"UP" has the
+-- first five letters of the last word of one of the sibling's names (spellings vary: Mokamtola /
+-- Mokamtala), and no name of the pin's own union is in the title that way or in full.
+drop table if exists bld.work_pin_named;
+create table bld.work_pin_named as
+with t as (
+  select wp.work_id, wp.place_id as pin_union, wp.upazila_id,
+         public.dm_norm(concat_ws(' ', f.title_en, f.title_bn)) as nt
+    from bld.work_place wp
+    join pub_next.place u on u.place_id = wp.place_id and u.tier = 'union'
+    join bld.work_fact f using (work_id)
+   where wp.seq = 1 and wp.precision = 1 and wp.upazila_id is not null
+     and not exists (select 1 from bld.work_pin_town x where x.work_id = wp.work_id)
+)
+select t.*, m[1] as w
+  from t, regexp_matches(t.nt, '(\S{4,})\s+(?:union|up|ইউনিয়ন|ইউপি)(?:\s|$)', 'g') m
+ where m[1] !~ '^(south|north|east|west|uttar|dakshin|dakhin|purba|paschim|poschim|char|sadar|under|middle|madhya)$';
+create index on bld.work_pin_named (work_id);
+analyze bld.work_pin_named;
+-- the unions' names by the first five letters of their last word
+drop table if exists bld.union_key;
+create table bld.union_key as
+select distinct a.place_id, p.parent_id as upazila_id, left(regexp_replace(a.alias_norm, '^.*\s', ''), 5) as k
+  from pub_next.place_alias a join pub_next.place p on p.place_id = a.place_id and p.tier = 'union' and p.status = 'current'
+ where coalesce(a.source, '') <> 'acronym';
+create index on bld.union_key (upazila_id, k);
+drop table if exists bld.work_pin_sibling;
+create table bld.work_pin_sibling as
+select distinct on (n.work_id) n.work_id, s.place_id as named_id
+  from bld.work_pin_named n
+  join bld.union_key s on s.upazila_id = n.upazila_id and s.k = left(n.w, 5) and s.place_id <> n.pin_union
+ where not exists (select 1 from bld.work_pin_named n2 join bld.union_key o on o.place_id = n2.pin_union and o.k = left(n2.w, 5)
+                    where n2.work_id = n.work_id)
+   and not exists (select 1 from pub_next.place_alias ua
+                    where ua.place_id = n.pin_union and coalesce(ua.source, '') <> 'acronym' and length(ua.alias_norm) >= 4
+                      and ' ' || n.nt || ' ' like '% ' || ua.alias_norm || ' %')
+ order by n.work_id, s.place_id;
+alter table bld.work_pin_sibling add primary key (work_id);
+
 create table bld.work_best as
 select wp.work_id, wp.precision, coalesce(hp.place_id, wp.place_id) as place_id, wp.district_id, wp.upazila_id, wp.union_id,
        p.tier, p.name_bn, p.name_en,
@@ -121,7 +165,8 @@ select wp.work_id, wp.precision, coalesce(hp.place_id, wp.place_id) as place_id,
                      and o.upazila_id is distinct from wp.upazila_id) end as n_more,
        bn.tier as bn_tier, bn.name_bn as bn_name, bn.same as bn_same
   from bld.work_place wp
-  left join (select t.work_id, w1.upazila_id as place_id from bld.work_pin_town t
+  left join (select t.work_id, w1.upazila_id as place_id
+               from (select work_id from bld.work_pin_town union select work_id from bld.work_pin_sibling) t
                join bld.work_place w1 on w1.work_id = t.work_id and w1.seq = 1) hp on hp.work_id = wp.work_id
   left join pub_next.place p on p.place_id = coalesce(hp.place_id, wp.place_id)
   left join lateral (
@@ -225,6 +270,8 @@ create table pub_next.work_place as
 select wp.work_id, wp.seq, wp.precision, wp.place_id, wp.district_id, wp.upazila_id, wp.union_id, wp.geom,
        wp.road_code, wp.evidence, wp.confidence, wp.source, wp.differs_from_office, wp.office_district_id,
        wp.record_id,
+       -- the union the title names when the pin lies in another (bld.work_pin_sibling)
+       case when wp.seq = 1 then ps.named_id end as named_place_id,
        etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, :'today'::date,
                       w.anchor_record_id like 'L-%') as stage,
        -- the date a feed sorts by: closing day for open tenders (soonest first), else when the work
@@ -232,7 +279,8 @@ select wp.work_id, wp.seq, wp.precision, wp.place_id, wp.district_id, wp.upazila
        case when w.stage = 'tender_open' then (w.closes_at at time zone 'Asia/Dhaka')::date
             else coalesce(w.stage_at, w.signed_at, (w.closes_at at time zone 'Asia/Dhaka')::date,
                           (w.published_at at time zone 'Asia/Dhaka')::date) end as sort_date
-  from bld.work_place wp join pub_next.work w using (work_id);
+  from bld.work_place wp join pub_next.work w using (work_id)
+  left join bld.work_pin_sibling ps using (work_id);
 alter table pub_next.work_place add primary key (work_id, seq);
 analyze pub_next.work_place;
 

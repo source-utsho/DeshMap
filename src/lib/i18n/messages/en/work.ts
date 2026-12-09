@@ -18,6 +18,7 @@ export const work: Translation<typeof source> = {
   'map.label': '{place}: where the work is, on a map',
   'map.inset': '{place} on the map of Bangladesh',
   'map.caption.pin': 'The exact site, from the coordinates on the record: {place}.',
+  'map.caption.pinNamed': 'The record\u2019s title names {named}; the coordinates fall in {place}. The published record does not say which is right.',
   'map.caption.pinCitizen': 'A citizen marked this site and it was added after review ({place}).',
   'map.caption.line': 'The road named in the record, found on the road map ({place}).',
   'map.caption.area': 'The exact site is not published. The work is somewhere in {place}.',

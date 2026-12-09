@@ -215,7 +215,13 @@ insert into check_case values
   ('type: Bangla, a solar panel after a road', etl.work_type('উত্তর পাড়া হইতে বাজার পর্যন্ত রাস্তা মাটি দ্বারা পুনঃ নির্মান ও মসজিদে সোলার প্যানেল স্থাপন ।', null), 'road'),
   ('type: Bangla, a landmark in the first clause is not the work', etl.work_type('সরকারি প্রাথমিক বিদ্যালয় হতে বাজার পর্যন্ত মাটি ভরাট ও ইট সলিং', null), 'road'),
   ('type: Bangla, a solar panel alone is electricity', etl.work_type('মসজিদে সোলার প্যানেল স্থাপন', null), 'electricity'),
-  ('type: Bangla, one work with a soling verb', etl.work_type('প্রাথমিক বিদ্যালয় হইতে মসজিদ পর্যন্ত রাস্তা সোলিং করন', null), 'road');
+  ('type: Bangla, one work with a soling verb', etl.work_type('প্রাথমিক বিদ্যালয় হইতে মসজিদ পর্যন্ত রাস্তা সোলিং করন', null), 'road'),
+  -- review round 5
+  ('type: a road named after a sub-station', etl.work_type('Improvement of Panchbibi GC (REB sub-station)-Habibpurhat -Madhainagar GC Road from Ch.6782m -12705m, [Road ID 138742010]', 'Works'), 'road'),
+  ('type: a sub-station is still electricity', etl.work_type('Construction of 33/11 kV Sub-station at Kaliakair', 'Works'), 'electricity'),
+  ('type: drains from a sub-station', etl.work_type('Construction of Drains from Substation to Back Side of Mosque at Motel Road', 'Works'), 'water_sanitation'),
+  ('type: an Eid-gah', etl.work_type('Improvement of Koripara Eid-Ghah under Mokamtola Union Shibganj Upazila', 'Works'), 'religious_community'),
+  ('type: an Eid gah field', etl.work_type('Improvement of Pipulbaria Eid Gah Field Union Bagbati', 'Works'), 'religious_community');
 
 do $$
 declare r record; bad int := 0;

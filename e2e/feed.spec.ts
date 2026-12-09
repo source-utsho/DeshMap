@@ -84,34 +84,47 @@ test.describe('place feed', () => {
 
   // Review round 5: when the page that arrived was the last (or failed), the button went away and
   // focus fell to <body> again. It now moves to the first new card, or to "try again".
-  for (const ending of ['last page', 'failed page'] as const) {
-    test(`"show more" hands the keyboard on when it goes: ${ending}`, async ({ page, allowProblems }) => {
-      allowProblems.value = ending === 'failed page';
-      await page.route('**/api/feed?*', async (route) => {
-        if (ending === 'failed page') return route.fulfill({ status: 503, body: 'busy' });
-        const response = await route.fetch();
-        await route.fulfill({ response, json: { ...(await response.json()), nextCursor: null } });
+  test.describe(() => {
+    // (the service worker would fetch the page itself, past page.route)
+    test.use({ serviceWorkers: 'block' });
+    for (const ending of ['last page', 'failed page'] as const) {
+      test(`"show more" hands the keyboard on when it goes: ${ending}`, async ({ page, allowProblems }) => {
+        allowProblems.value = ending === 'failed page';
+        await page.route('**/api/feed?*', async (route) => {
+          if (ending === 'failed page') return route.fulfill({ status: 503, body: 'busy' });
+          const response = await route.fetch();
+          await route.fulfill({ response, json: { ...(await response.json()), nextCursor: null } });
+        });
+        await page.goto(KAPASIA);
+        const section = page.locator('[data-section=finished_recently]');
+        const cards = section.getByTestId('work-card');
+        const before = await cards.count();
+        const more = section.getByTestId('work-list-more');
+        await more.focus();
+        await page.waitForTimeout(300);
+        if ((await more.count()) > 0 && (await more.evaluate((el) => el === document.activeElement)) && (await cards.count()) === before) {
+          await page.keyboard.press('Enter');
+        }
+        await expect(more).toHaveCount(0, { timeout: 30_000 });
+        if (ending === 'last page') {
+          await expect.poll(() => cards.count()).toBeGreaterThan(before);
+          expect(await cards.nth(before).evaluate((card) => card.contains(document.activeElement) && document.activeElement?.tagName === 'A')).toBe(true);
+        } else {
+          await expect(section.getByRole('alert').getByRole('button')).toBeFocused();
+          await expect(section.getByRole('alert')).not.toContainText('ইন্টারনেট');
+        }
       });
-      await page.goto(KAPASIA);
-      const section = page.locator('[data-section=finished_recently]');
-      const cards = section.getByTestId('work-card');
-      const before = await cards.count();
-      const more = section.getByTestId('work-list-more');
-      await more.focus();
-      await page.waitForTimeout(300);
-      if ((await more.count()) > 0 && (await more.evaluate((el) => el === document.activeElement)) && (await cards.count()) === before) {
-        await page.keyboard.press('Enter');
-      }
-      await expect(more).toHaveCount(0, { timeout: 30_000 });
-      if (ending === 'last page') {
-        await expect.poll(() => cards.count()).toBeGreaterThan(before);
-        expect(await cards.nth(before).evaluate((card) => card.contains(document.activeElement) && document.activeElement?.tagName === 'A')).toBe(true);
-      } else {
-        await expect(section.getByRole('alert').getByRole('button')).toBeFocused();
-        await expect(section.getByRole('alert')).not.toContainText('ইন্টারনেট');
-      }
-    });
-  }
+    }
+  });
+
+  // Review round 5: in Gazipur's own feed the first open tender read "চট্টগ্রাম ও আরও ১১টি জেলায় …".
+  test('a work of several districts names this district in its own feed', async ({ page }) => {
+    await page.goto('/?place=D-20');
+    const headings = page.locator('[data-testid=work-card] :is(h2, h3)');
+    await expect(headings.first()).toBeVisible();
+    const many = (await headings.allTextContents()).filter((t) => /টি জেলায়/.test(t));
+    for (const t of many) expect(t).toMatch(/^গাজীপুরসহ /);
+  });
 
   test('a card opens the work; a member record id opens the same work', async ({ page }) => {
     await page.goto(KAPASIA);

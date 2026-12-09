@@ -105,10 +105,20 @@ with fy as (
 )
 select b.*,
        -- rank among the current places of the same tier under the same parent: by taka per person
-       -- in the previous (complete) fiscal year where population is known, else by that year's taka
-       rank() over (partition by b.parent_id, b.tier
-                    order by coalesce(b.taka_per_person_prev_fy, -1) desc, b.taka_prev_fy desc)::int as rank_in_parent,
-       count(*) over (partition by b.parent_id, b.tier)::int as n_siblings,
+       -- in the previous (complete) fiscal year among those whose population is known; a place
+       -- without one, by that year's taka among all. "4th of 12 upazilas … by value per person"
+       -- counted a sibling with no population (review round 5: 125 upazilas in 14 districts), so
+       -- n_siblings is the places of the same ranking and n_siblings_left_out the others.
+       (case when b.taka_per_person_prev_fy is not null
+             then rank() over (partition by b.parent_id, b.tier, b.taka_per_person_prev_fy is not null
+                               order by b.taka_per_person_prev_fy desc, b.taka_prev_fy desc)
+             else rank() over (partition by b.parent_id, b.tier order by b.taka_prev_fy desc nulls last) end)::int as rank_in_parent,
+       (case when b.taka_per_person_prev_fy is not null
+             then count(*) filter (where b.taka_per_person_prev_fy is not null) over (partition by b.parent_id, b.tier)
+             else count(*) over (partition by b.parent_id, b.tier) end)::int as n_siblings,
+       (case when b.taka_per_person_prev_fy is not null
+             then count(*) filter (where b.taka_per_person_prev_fy is null) over (partition by b.parent_id, b.tier)
+             else 0 end)::int as n_siblings_left_out,
        round(pm.med::numeric, 2) as parent_median_per_person_prev_fy,
        round(nm.med::numeric, 2) as national_median_per_person_prev_fy
   from base b

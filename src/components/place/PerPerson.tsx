@@ -19,13 +19,16 @@ function num(v: string | null): number | null {
 function rankSentence(place: PlaceDetail, summary: PlaceSummary, parent: PlaceRef | null, lang: Lang, t: Translator, perPerson: boolean): string | null {
   if (!parent || summary.rankInParent === null || !summary.nSiblings || summary.nSiblings < 2 || place.tier === 'national') return null;
   const tier = place.tier as ChildTier;
-  return t('place.perPerson.rank', {
+  const sentence = t('place.perPerson.rank', {
     by: perPerson ? t('place.perPerson.rankBy.perPerson') : t('place.perPerson.rankBy.taka', { year: formatFiscalYear(summary.prevFiscalYear, lang) }),
     parent: placeName(parent, lang, 'of'),
     count: summary.nSiblings,
     tiers: t(`place.tiers.${tier}`),
     rank: ordinal(summary.rankInParent, lang),
   });
+  // The places with no population are not in a ranking per person, and the reader is told so
+  // (review round 5: "4th of 12" counted one without a figure).
+  return perPerson && summary.nSiblingsLeftOut > 0 ? `${sentence} ${t('place.perPerson.rankLeftOut', { n: summary.nSiblingsLeftOut })}` : sentence;
 }
 
 /**

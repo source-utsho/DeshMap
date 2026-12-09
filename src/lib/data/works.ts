@@ -14,6 +14,7 @@ import { parseNumericId, parseRecordId } from '../ids';
 import { loadCards, loadCardsAligned, type ScanRow } from './card';
 import { decodeCursor, encodeCursor, type Cursor } from './cursor';
 import { hasWorkFilters, type FeedFilters } from './filters';
+import { headlineHere } from './headline-here';
 import { getPlace, getPlaceAncestors } from './places';
 import {
   combinedParts,
@@ -422,7 +423,10 @@ export async function getPlaceFeed(placeId: string, options: FeedOptions = {}): 
   const sections: FeedSection[] = [];
   let i = 0;
   for (const { plan, page, total } of read) {
-    const items = page.rows.map(() => cards[i++]).filter((c): c is WorkCardData => c !== null);
+    const items = page.rows
+      .map(() => cards[i++])
+      .filter((c): c is WorkCardData => c !== null)
+      .map((c) => inPlace(c, plan, place));
     if (items.length === 0 && plan.key !== 'tender_open') continue;
     sections.push({
       key: plan.key,
@@ -451,8 +455,15 @@ export async function getFeedPage(
   const plan = (await planFeed(place, filters, clock)).find((p) => p.key === section);
   if (!plan) return null;
   const page = await readSection(plan, filters, clock, decodeCursor(options.cursor), options.limit ?? 20);
-  const items = await loadCards(toScanRows(page.rows, plan.scope.kind === 'one' && !plan.unplacedDistrict), clock.today);
+  const items = (await loadCards(toScanRows(page.rows, plan.scope.kind === 'one' && !plan.unplacedDistrict), clock.today)).map((c) => inPlace(c, plan, place));
   return { items, nextCursor: page.next ? encodeCursor(page.next) : null };
+}
+
+/** A card in its place's own feed names that place in its headline (./headline-here.ts). */
+function inPlace(card: WorkCardData, plan: SectionPlan, place: PlaceRow): WorkCardData {
+  if (plan.unplacedDistrict || (plan.place && plan.place.placeId !== place.placeId)) return card;
+  const h = headlineHere(card, place);
+  return h.headlineBn === card.headlineBn && h.headlineEn === card.headlineEn ? card : { ...card, ...h };
 }
 
 /* ───────────────────────── works of a firm, of an office ───────────────────────── */
@@ -546,6 +557,11 @@ export interface WorkPlace {
   /** The record whose text or coordinates gave this place. */
   recordId: string | null;
   differsFromOffice: boolean | null;
+  /**
+   * For a pin: the union the record's title names when the coordinates fall in another union of
+   * the same upazila (review round 5; work_place.named_place_id). The page says both.
+   */
+  namedPlace?: PlaceRef | null;
 }
 
 export interface WorkIndicator {
@@ -714,12 +730,20 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
         source: string | null;
         record_id: string | null;
         differs_from_office: boolean | null;
+        named_place_id: string | null;
+        named_tier: string | null;
+        named_bn: string | null;
+        named_en: string | null;
+        named_slug: string | null;
       }[]
     >`
       select wp.seq, wp.precision, wp.place_id, p.tier, p.name_bn, p.name_en, p.slug,
              case when wp.precision <= 2 then st_asgeojson(wp.geom, 6) end as geometry,
-             wp.road_code, wp.evidence, wp.confidence, wp.source, wp.record_id, wp.differs_from_office
+             wp.road_code, wp.evidence, wp.confidence, wp.source, wp.record_id, wp.differs_from_office,
+             n.place_id as named_place_id, n.tier as named_tier, n.name_bn as named_bn, n.name_en as named_en, n.slug as named_slug
         from pub.work_place wp left join pub.place p on p.place_id = wp.place_id
+        -- (read through jsonb: a pub built before review round 5 has no such column)
+        left join pub.place n on n.place_id = to_jsonb(wp) ->> 'named_place_id'
        where wp.work_id = ${workId}
        order by wp.precision, wp.seq`,
     sql<{ code: string; record_id: string | null; detail: Record<string, unknown> }[]>`
@@ -847,6 +871,10 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
         source: p.source,
         recordId: p.record_id,
         differsFromOffice: p.differs_from_office,
+        namedPlace:
+          p.named_place_id && p.named_tier
+            ? { placeId: p.named_place_id, tier: p.named_tier as PlaceRef['tier'], nameBn: p.named_bn ?? '', nameEn: p.named_en ?? '', slug: p.named_slug ?? '' }
+            : null,
       })),
     ],
     indicators: indicators.filter((i) => isIndicatorCode(i.code)).map((i) => ({ code: i.code as IndicatorCode, recordId: i.record_id, detail: i.detail })),

@@ -41,7 +41,14 @@ layer, the message index) changes only through its owner; ask in your handoff wh
 `CLIENT_NAMESPACES` messages to `Providers`) → a page (server component) → `src/lib/data` →
 Postgres `pub` (read only). Client islands get words from `useI18n()`, data as props, more pages
 from `/api/feed`. State-changing requests (features to come) go through `src/lib/http`
-(same-origin, rate limit) and `src/lib/identity`.
+(same-origin, rate limit) and `src/lib/identity`. A page POST (a server action) from another site
+is answered 403 by the gate (review round 5): Next refused to run it but answered a bare 500 and
+logged a stack trace each time.
+
+A card in a place's own feed names that place in a headline of several places ("গাজীপুরসহ ১২টি
+জেলায় …", "… in Gazipur and 11 other districts"; `headlineHere`, `src/lib/data/headline-here.ts`,
+applied in `getPlaceFeed` and `getFeedPage`; review round 5): the card leaves its place line out
+there, and the built headline named whichever place came first.
 
 A page that calls `notFound()` must not have a `loading.tsx` above it: a streamed response starts
 with status 200 and cannot become a 404 (`node_modules/next/dist/docs/…/loading.md`, "Status
@@ -398,6 +405,16 @@ from `DESHMAP_TILES_UPSTREAM` (the deshmap-tiles service) and answers with the s
 `private`/`public, max-age=31536000, immutable` (a tileset's name carries its extract date), an ETag
 (304), nosniff and, during the preview, x-robots-tag. The rewrite in next.config.ts it replaces
 passed tiles through with none of them. Only a tileset name and three numbers reach the tile server.
+**Not compressed at the origin** (review round 5, not fixed): tiles leave unpacked, about 35% larger
+than the tile server's gzip (four z6 tiles: 249 KB against 185 KB), and `next start` does not
+compress `application/x-protobuf`. A route handler cannot pass the gzip on: Next drops its
+`content-encoding` (`FORBIDDEN_HEADERS`, `next/dist/server/send-response.js`; the bytes then
+arrive as a broken tile). Passing tiles on in the gate (`NextResponse.rewrite` to the tile server)
+keeps the gzip, but the gate cannot see the status, so Next's own 500 while the tile server
+restarts got the year-long Cache-Control, and Chromium served that cached 500 after the tile
+server was back (tried in a browser in review round 5). So compression is the front's job: before
+go-live, check on the Cloudflare zone that `application/x-protobuf` responses leave compressed
+(not checked: nothing is deployed yet); any other front must be set to compress it.
 
 **Near me** (`src/lib/map/nearme.ts`, `geo-codec.ts`): `scripts/build-nearme.ts` writes
 `public/geo/<hash>/districts.json` (64 districts, coarse), `d/<districtId>.json` (its upazilas and

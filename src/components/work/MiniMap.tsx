@@ -155,6 +155,11 @@ export function MiniMap({ drawing, stage, workType, officeDistrict, citizenPin =
           <PrecisionBadge precision={drawing.precision} lang={lang} />
         </div>
         <p className="text-small text-fg">{caption(drawing, lang, t, citizenPin)}</p>
+        {drawing.named && drawing.places[0] && (
+          <p className="text-small text-muted" data-testid="minimap-named">
+            {t('work.map.caption.pinNamed', { named: placeName(drawing.named, lang), place: placeName(drawing.places[0], lang, 'in') })}
+          </p>
+        )}
         <Link href={placePath(linkPlace)} className="tap -my-2 inline-flex w-fit items-center text-small font-medium">
           {t('work.map.placeLink', { place: placeName(linkPlace, lang, 'of') })} →
         </Link>

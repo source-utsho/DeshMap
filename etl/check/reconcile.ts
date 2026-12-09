@@ -557,6 +557,20 @@ async function placeHonesty() {
                       and a.alias_norm = public.dm_norm(substring(r.detail ->> 'portal' from '\\.([a-z]+)\\.gov\\.bd$')))`,
   );
   add('portal works not placed although the host names a district', portal, 0, portal === 0);
+  // Review round 5: a pin in another union of its upazila than the one its title names is
+  // headlined by the upazila (50_work.sql, work_pin_sibling), never by the pin's union.
+  const pinNamed = await one(`
+    select count(*) from ${S}.work_place wp join ${S}.work w using (work_id) join ${S}.place u on u.place_id = wp.place_id
+     where wp.named_place_id is not null and u.tier = 'union' and w.headline_en ~* '\\munion\\M'`);
+  const pinNamedAll = await one(`select count(*) from ${S}.work_place where named_place_id is not null`);
+  add('pins in another union than the title names, headlined by the pin\'s union', pinNamed, 0, pinNamed === 0,
+    `${fmt(pinNamedAll)} such pins, headlined by their upazila`);
+  // "4th of 12 upazilas … by value per person" counted siblings with no population (review round 5)
+  const perPersonRank = await one(`
+    with s as (select s.*, count(*) filter (where taka_per_person_prev_fy is not null) over (partition by parent_id, tier) as n_pp
+                 from ${S}.place_summary s)
+    select count(*) from s where taka_per_person_prev_fy is not null and (n_siblings <> n_pp or rank_in_parent > n_pp)`);
+  add('per-person ranks whose "of N" counts places without a population', perPersonRank, 0, perPersonRank === 0);
 }
 
 async function stages() {
@@ -782,6 +796,19 @@ async function linking() {
   const cancelled = await one(`select count(*) from ${S}.work where stage = 'cancelled' and n_contracts = 0`);
   add('contract-only works with one cancelled-tender twin', `${fmt(retender)} of ${fmt(cancelled)} cancelled`, '≤ 0.5%',
     retender <= cancelled * 0.005);
+  // One package number reused for different objects (review round 5: C-320391, two madrasas in
+  // two upazilas, one work of Tk 2.2 crore): the contracts of one work do not name different
+  // upazilas ("<name> Upazila" in their titles).
+  const twoUpazilas = await one(String.raw`
+    with c as (
+      select r.work_id, r.record_id, array_agg(distinct m[1] order by m[1]) as u
+        from ${S}.record r join ${S}.work w using (work_id),
+             regexp_matches(public.dm_norm(coalesce(r.title_en, '')), '(\S{4,})\s+upazila', 'g') m
+       where r.kind = 'contract' and w.n_contracts > 1 and m[1] not in ('under', 'name', 'various', 'different', 'same', 'each', 'other', 'this')
+       group by r.work_id, r.record_id)
+    select count(*) from (select work_id from c group by work_id having count(distinct u) > 1) x`);
+  const multi = await one(`select count(*) from ${S}.work where n_contracts > 1`);
+  add('works whose contracts name different upazilas', `${fmt(twoUpazilas)} of ${fmt(multi)}`, 0, twoUpazilas === 0);
   const noOffice = await one(`select count(*) from ${S}.work where office_id is null and n_tenders > 0`);
   add('tender works with no office', noOffice, '≤ 1,000', noOffice <= 1000,
     'a tender with no plan, no award and no other tender of its address naming an office');
