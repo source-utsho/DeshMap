@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CANAL_ANSWER, CANAL_SHEET, SMALL_GAZETTEER } from './test-fixtures';
 import {
   banglaShare,
+  clausesOf,
   datesIn,
   describeProblems,
   editDistance,
@@ -206,5 +207,69 @@ describe('claims the fact sheet does not make', () => {
   it('lets a denial or a doubt stand', () => {
     expect(with_('summary_bn', 'কাজের সঠিক জায়গা প্রকাশিত হয়নি; জানা যায় শুধু এটি পাবনার বেড়ায়, আই-৩ খালে।')).toEqual([]);
     expect(with_('summary_en', 'The exact site is not published; the work is on the I3 canal at Bera, Pabna.')).toEqual([]);
+  });
+});
+
+// Review round 2 (9 Dec 2026): the round-1 lists named only the phrasings they were shown, and
+// every paraphrase of these passed for an open tender. The check now reads status families.
+describe('paraphrased claims, names, numbers and judgements (round 2)', () => {
+  const line = (field: 'summary_bn' | 'summary_en', i: 0 | 1 | 2, text: string) =>
+    rules(
+      edit((a) => {
+        a[field][i] = text;
+      }),
+    );
+  it.each([
+    ['summary_en', 'Construction is complete and the building is now in use by the board.'],
+    ['summary_en', 'The finished dyke was handed over to the board.'],
+    ['summary_en', 'Work started on site soon after the tender, and builders are there now.'],
+    ['summary_en', 'The job went to a local firm, which is building it now.'],
+    ['summary_en', 'Work has stopped halfway and the site has been abandoned.'],
+    ['summary_en', 'The work was not finished on time and is still not done.'],
+    ['summary_en', 'No other firm competed for this work; one offer came in.'],
+    ['summary_bn', 'নির্মাণ শেষ, বাঁধটি এখন ব্যবহার হচ্ছে।'],
+    ['summary_bn', 'বাঁধটি মেরামত করে বোর্ডের কাছে হস্তান্তর করা হয়েছে।'],
+    ['summary_bn', 'ঠিকাদার নিয়োগ হয়েছে, তিনি এখন কাজ করছেন।'],
+    ['summary_bn', 'কাজ অর্ধেক হয়ে বন্ধ আছে, ঠিকাদার চলে গেছেন।'],
+    ['summary_bn', 'নির্ধারিত সময়ে কাজটি শেষ হয়নি, এখনো চলছে।'],
+    ['summary_bn', 'এই কাজের জন্য একটিমাত্র প্রস্তাব জমা পড়ে।'],
+  ] as const)('refuses a status the sheet does not have: %s "%s"', (field, text) => {
+    expect(line(field, 2, text)).toContain('claim');
+  });
+  it('refuses an exact site for a work known only by its district', () => {
+    expect(line('summary_en', 0, 'A 160 m stretch of the dyke right next to the main gate will be repaired at Bera, Pabna.')).toContain('claim');
+    expect(line('summary_bn', 0, 'পাবনার বেড়ায় প্রধান ফটকের ঠিক পাশে বাঁধের ১৬০ মিটার অংশ মেরামত করা হবে।')).toContain('claim');
+  });
+  it('refuses names without the old markers', () => {
+    expect(line('summary_bn', 2, 'কাজটি তদারকি করবেন উপজেলা প্রকৌশলী আব্দুল করিম।')).toContain('name');
+    expect(line('summary_bn', 2, 'কাজটি করবে রহমান অ্যান্ড সন্স নামের প্রতিষ্ঠান।')).toContain('name');
+    expect(line('summary_en', 2, 'the builder rahman and sons will do the work for the board.')).toContain('name');
+  });
+  it('refuses numbers in fraction words, every Bangla number word, rough counts and relative dates', () => {
+    expect(line('summary_bn', 1, 'এই কাজে খরচ ধরা হয়েছে দেড় কোটি টাকা, সরকারি টাকায়।')).toContain('money');
+    expect(line('summary_bn', 0, 'বেড়ার আড়াই হাজার কৃষকের জন্য খালের বাঁধ মেরামত হবে।')).toContain('number');
+    expect(line('summary_bn', 0, 'বেড়ায় শতাধিক কৃষকের জন্য খালের বাঁধ মেরামত হবে।')).toContain('number');
+    expect(line('summary_bn', 2, 'কাজটি একুশ দিনের মধ্যে শেষ করতে হবে।')).toContain('number');
+    expect(line('summary_en', 2, 'The work must be done within twenty-one days of signing.')).toContain('number');
+    expect(line('summary_en', 1, 'The board is paying with government money, about half a crore taka.')).toContain('money');
+    expect(line('summary_en', 2, 'The tender was published last March and closes soon.')).toContain('date');
+    expect(line('summary_bn', 2, 'গত বছর টেন্ডার প্রকাশ করা হয়েছিল।')).toContain('date');
+    expect(numberWordsToDigits('সাড়ে তিন কোটি আর পৌনে দুই লাখ', 'bn')).toBe('3.5 কোটি আর 1.75 লাখ');
+  });
+  it('refuses judging and promising paraphrases', () => {
+    expect(line('summary_en', 1, 'The board is paying with government money; many say the price is too high.')).toContain('judgement');
+    expect(line('summary_en', 2, 'Some details of this tender are questionable.')).toContain('judgement');
+    expect(line('summary_bn', 2, 'এই টেন্ডারের দাম অস্বাভাবিক বেশি।')).toContain('judgement');
+    expect(line('summary_bn', 2, 'এতে এলাকার মানুষের জীবনের উন্নতি হবে।')).toContain('guess');
+    expect(line('summary_en', 2, 'Residents will gain a safer dyke once this is repaired.')).toContain('guess');
+  });
+  it('keeps the plan and the denial: the prompt’s own lines', () => {
+    expect(line('summary_en', 2, 'No contractor has been chosen yet; tenders can be submitted until 12:00 pm on 21 December 2026, and the work is planned to finish by 31 March 2027.')).toEqual([]);
+    expect(line('summary_en', 0, 'Furniture will be made and supplied for the board at Bera, Pabna.')).toEqual([]);
+    expect(line('summary_bn', 2, 'ঠিকাদার এখনো ঠিক হয়নি; টেন্ডার জমা দেওয়া যাবে ২১ ডিসেম্বর ২০২৬, দুপুর ১২:০০ পর্যন্ত, আর কাজ শেষ হওয়ার কথা ৩১ মার্চ ২০২৭।')).toEqual([]);
+  });
+  it('splits a line into clauses at a new statement, not inside "made and supplied"', () => {
+    expect(clausesOf('Furniture will be made and supplied for the school.', 'en')).toEqual(['Furniture will be made and supplied for the school.']);
+    expect(clausesOf('No contractor has been chosen yet and work has started.', 'en')).toEqual(['No contractor has been chosen yet', 'and work has started.']);
   });
 });
