@@ -1,0 +1,25 @@
+// Rate limits of this feature (src/lib/http/rate-limit.ts; bucket names in docs/ARCHITECTURE.md).
+// Per IP first (before any other work, so a flood costs one upsert per request), then per device
+// identity. Generous for a person on a site visit, tight for a script.
+
+import type { RateLimitRule } from '../http/rate-limit';
+
+type Rule = Omit<RateLimitRule, 'key'>;
+
+export const LIMITS = {
+  /** Sending a pin, a photo set or a report. */
+  contribIp: { bucket: 'contrib:ip', limit: 30, windowSec: 3600 },
+  contribIdentity: { bucket: 'contrib:identity', limit: 12, windowSec: 3600 },
+  contribIdentityDay: { bucket: 'contrib:identity:day', limit: 40, windowSec: 86_400 },
+  /** Uploading one photo (four per set, and a retry or two). */
+  uploadIp: { bucket: 'media:upload:ip', limit: 60, windowSec: 3600 },
+  uploadIdentity: { bucket: 'media:upload:identity', limit: 30, windowSec: 3600 },
+  /** Reading photos: a page shows a handful; the browser keeps approved ones for a year. */
+  mediaIp: { bucket: 'media:ip', limit: 1200, windowSec: 600 },
+  /** Passkey ceremonies, sign-out, passkey changes. */
+  authIp: { bucket: 'auth:ip', limit: 40, windowSec: 600 },
+  /** Guessing the moderation key: a handful of tries per quarter hour. */
+  adminSignInIp: { bucket: 'admin:signin:ip', limit: 8, windowSec: 900 },
+  /** A signed-in moderator's actions. */
+  adminIp: { bucket: 'admin:ip', limit: 600, windowSec: 600 },
+} as const satisfies Record<string, Rule>;
