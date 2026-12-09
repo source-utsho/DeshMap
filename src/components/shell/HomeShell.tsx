@@ -396,13 +396,14 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
             aria-haspopup="dialog"
             aria-expanded={searchOpen}
             data-testid="search-pill"
+            data-map-overlay
             className="pressable flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface pr-4 pl-2 text-left text-body text-muted shadow-float hover:bg-surface-2"
           >
             <Mark className="size-8" />
             <span className="min-w-0 flex-1 truncate">{t('search.placeholder')}</span>
             <Search aria-hidden className="size-5 flex-none text-muted" />
           </button>
-          <IconButton label={t('map.action.nearMe')} floating tone="accent" busy={locating} onClick={locate} data-testid="near-me">
+          <IconButton label={t('map.action.nearMe')} floating tone="accent" busy={locating} onClick={locate} data-testid="near-me" data-map-overlay>
             <LocateFixed aria-hidden className="size-6" />
           </IconButton>
         </div>
@@ -414,6 +415,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
             onClick={() => setFiltersOpen(true)}
             aria-haspopup="dialog"
             data-testid="layers"
+            data-map-overlay
             className="relative"
           >
             <Layers aria-hidden className="size-5" />

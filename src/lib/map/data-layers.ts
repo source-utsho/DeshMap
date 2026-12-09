@@ -35,6 +35,7 @@ import { DEFAULT_METRIC, type MapFilters, type Metric } from './metric';
 import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';
 import { decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
 import { chooseTap, type TapHit } from './tap';
+import { cutChips, type ChipBox, type Rect } from './chip-edge';
 import { PLACES_MAX_ZOOM, PLACES_MIN_ZOOM, WORKS_MAX_ZOOM, WORKS_MIN_ZOOM } from './tiers';
 
 export interface DataLayerState {
@@ -56,6 +57,9 @@ export interface DataLayerState {
 
 export type EmitMapEvent = <K extends keyof MapEvents>(event: K, payload: MapEvents[K]) => void;
 
+
+/** Road works' line: dashes of two line widths, one width apart (the legend draws the same). */
+export const ROAD_DASH: [number, number] = [2, 1];
 export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-selected', selectedChip: 'dm-selected-chip', here: 'dm-here' } as const;
 
 export const LAYERS = {
@@ -240,6 +244,59 @@ function hereData(here: Here | null): GeoFeatureCollection {
   return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { accuracy: here.accuracy }, geometry: { type: 'Point', coordinates: here.lngLat } }] };
 }
 
+/** A chip's paint: hidden while the edge of the map or a control over it cuts it (hideCutChips). */
+const CHIP_PAINT = (color: string) => {
+  const shown: ExpressionSpecification = ['case', ['boolean', ['feature-state', CUT_STATE], false], 0, 1];
+  return { 'text-color': color, 'text-opacity': shown, 'icon-opacity': shown };
+};
+const CUT_STATE = 'cut';
+
+/** The controls drawn over the map (search pill, buttons, legend, sheet, attribution) carry this attribute. */
+export const MAP_OVERLAY_SELECTOR = '[data-map-overlay]';
+
+const cutNow = new WeakMap<MapLibreMap, Set<string | number>>();
+let measure: CanvasRenderingContext2D | null | undefined;
+
+/** A chip's words in px, measured in the page's own semibold 13 px (the map's glyphs are the same faces). */
+function chipTextWidth(text: string): number {
+  if (measure === undefined) measure = document.createElement('canvas').getContext('2d');
+  if (!measure) return text.length * 8;
+  measure.font = `600 13px ${getComputedStyle(document.body).fontFamily}`;
+  return measure.measureText(text).width;
+}
+
+/**
+ * Hides the count chips that the edge of the map or a control over it cuts (review round 4: "৬১টি
+ * কাজ" cut at the left edge read "১টি কাজ"). Run when the map comes to rest; a hidden chip keeps its
+ * room, so the others do not move, and it takes no tap.
+ */
+function hideCutChips(map: MapLibreMap) {
+  const layers = [LAYERS.chips, LAYERS.chipsLocal].filter((id) => map.getLayer(id));
+  if (!layers.length || !map.getSource(SOURCES.places)) return;
+  const metric = applied.get(map)?.metric ?? DEFAULT_METRIC;
+  const frame = map.getCanvas().getBoundingClientRect();
+  const overlays: Rect[] = [...map.getContainer().ownerDocument.querySelectorAll<HTMLElement>(MAP_OVERLAY_SELECTOR)]
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => ({ left: r.left - frame.left, right: r.right - frame.left, top: r.top - frame.top, bottom: r.bottom - frame.top }));
+  const lineHeight = 13 * 1.2;
+  const chips: ChipBox[] = [];
+  for (const f of map.queryRenderedFeatures({ layers })) {
+    if (f.id === undefined || f.geometry.type !== 'Point') continue;
+    const p = map.project(f.geometry.coordinates as [number, number]);
+    const height = lineHeight + 2 + 2; // icon-text-fit-padding 1 + 1, and the pill's border
+    // dm-chips-local steps a chip up or down by its radial offset (chipLayout) when the centre has no room
+    const shift = f.layer.id === LAYERS.chipsLocal ? (f.properties[PLACE_PROPS.tier] === 'division' ? 1.6 : 0.5) * 13 + height / 2 : 0;
+    chips.push({ id: f.id, x: p.x, y: p.y, width: chipTextWidth(String(f.properties[labelProp(metric)] ?? '')) + 14 + 2, height, shift });
+  }
+  const hidden = cutChips(chips, { width: frame.width, height: frame.height }, overlays);
+  const before = cutNow.get(map) ?? new Set<string | number>();
+  const target = (id: string | number) => ({ source: SOURCES.places, sourceLayer: SOURCE_LAYER.labels, id });
+  for (const id of hidden) if (!before.has(id)) map.setFeatureState(target(id), { [CUT_STATE]: true });
+  for (const id of before) if (!hidden.has(id)) map.setFeatureState(target(id), { [CUT_STATE]: false });
+  cutNow.set(map, hidden);
+}
+
 /** Metres to pixels at the equator for zoom 0 with 512px tiles; MapLibre scales it by 2^zoom (exponential base 2). */
 const METRES_PER_PIXEL_Z0 = 40_075_016.686 / 512;
 
@@ -262,15 +319,19 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
     // A finger is not a cursor: a work within 10 px of the tap counts; a place is the one under the
     // finger (chooseTap, review round 2).
     const chipLayers = present([...CHIP_LAYERS]);
-    const near = map.queryRenderedFeatures(
-      [
-        [x - 10, y - 10],
-        [x + 10, y + 10],
-      ],
-      { layers: present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS]) },
-    );
+    // A chip hidden because the edge cut it (hideCutChips) is not there to the finger either.
+    const shown = (f: MapGeoJSONFeature) => !f.state?.[CUT_STATE];
+    const near = map
+      .queryRenderedFeatures(
+        [
+          [x - 10, y - 10],
+          [x + 10, y + 10],
+        ],
+        { layers: present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS]) },
+      )
+      .filter(shown);
     const key = (f: MapGeoJSONFeature) => `${f.layer.id}|${String(f.properties[PLACE_PROPS.id] ?? f.properties[WORK_PROPS.recordId])}`;
-    const under = new Set(chipLayers.length ? map.queryRenderedFeatures(event.point, { layers: chipLayers }).map(key) : []);
+    const under = new Set(chipLayers.length ? map.queryRenderedFeatures(event.point, { layers: chipLayers }).filter(shown).map(key) : []);
     const hits = new Map<TapHit, MapGeoJSONFeature>();
     const hit = (f: MapGeoJSONFeature, distance: number): TapHit => {
       const h = { layer: f.layer.id, id: String(f.properties[PLACE_PROPS.id] ?? f.properties[WORK_PROPS.recordId] ?? ''), distance };
@@ -324,6 +385,8 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
   });
 
   map.on('zoom', () => emit('zoom', map.getZoom()));
+  // At rest: hide the chips the edge or a control cuts (a resize or the sheet moving ends in idle too).
+  map.on('idle', () => hideCutChips(map));
 
   // Pictures are painted when a layer first asks for them (MapLibre 6: a resolver, not an event).
   map.setMissingStyleImageResolver((id) => {
@@ -346,7 +409,15 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
   const palette = dataPalette(state.theme);
   const urls = tileUrls(state);
   const bounds = BASEMAP_BBOX;
-  map.addSource(SOURCES.places, { type: 'vector', tiles: [urls.places], minzoom: PLACES_MIN_ZOOM, maxzoom: PLACES_MAX_ZOOM, bounds });
+  // A chip's id is its place's, so a chip cut by the edge can be hidden by feature-state (hideCutChips).
+  map.addSource(SOURCES.places, {
+    type: 'vector',
+    tiles: [urls.places],
+    minzoom: PLACES_MIN_ZOOM,
+    maxzoom: PLACES_MAX_ZOOM,
+    bounds,
+    promoteId: { [SOURCE_LAYER.labels]: PLACE_PROPS.id },
+  });
   map.addSource(SOURCES.works, { type: 'vector', tiles: [urls.works], minzoom: WORKS_MIN_ZOOM, maxzoom: WORKS_MAX_ZOOM, bounds });
   map.addSource(SOURCES.selected, { type: 'geojson', data: (state.selectedOutline ?? EMPTY) as never });
   map.addSource(SOURCES.selectedChip, { type: 'geojson', data: selectedChipData(state.selectedChip) as never });
@@ -407,7 +478,7 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       'source-layer': SOURCE_LAYER.labels,
       filter: chipFilter(state, 'tiers'),
       layout: chipLayout(state, 'tiers') as never,
-      paint: { 'text-color': palette.chipText },
+      paint: CHIP_PAINT(palette.chipText),
     },
     {
       id: LAYERS.chipsLocal,
@@ -416,7 +487,7 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       'source-layer': SOURCE_LAYER.labels,
       filter: chipFilter(state, 'local'),
       layout: chipLayout(state, 'local') as never,
-      paint: { 'text-color': palette.chipText },
+      paint: CHIP_PAINT(palette.chipText),
     },
     {
       id: LAYERS.selectedCasing,
@@ -458,7 +529,13 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       source: SOURCES.works,
       'source-layer': SOURCE_LAYER.roads,
       layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['-', 10, STAGE_ORDER] },
-      paint: { 'line-color': stageColorExpression(state.theme), 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4, 16, 6] },
+      // Dashed over the continuous casing: a blue "under way" line with a white casing winding
+      // through a union read as a river beside the basemap's water (review round 4).
+      paint: {
+        'line-color': stageColorExpression(state.theme),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4, 16, 6],
+        'line-dasharray': ROAD_DASH,
+      },
     },
     {
       id: LAYERS.pinsSelected,
@@ -526,7 +603,7 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
 interface Applied {
   places: string;
   works: string;
-  metric: string;
+  metric: Metric;
   selectedPlaceId: string | null;
   outline: GeoFeature | null;
   selectedWork: string | null;

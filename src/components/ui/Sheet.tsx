@@ -311,7 +311,7 @@ export function Sheet({ stop: controlled, defaultStop = 'peek', onStopChange, on
   const dragHandlers = { onPointerDown };
 
   return (
-    <section ref={sheet} aria-label={label} data-stop={stop} data-layout={layout} data-testid="sheet" className={cn('dm-sheet', className)} onClickCapture={onClickCapture}>
+    <section ref={sheet} aria-label={label} data-stop={stop} data-layout={layout} data-testid="sheet" data-map-overlay className={cn('dm-sheet', className)} onClickCapture={onClickCapture}>
       <span ref={peekProbe} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 w-0" style={{ height: 'var(--sheet-peek)' }} />
       <span ref={halfProbe} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 w-0" style={{ height: 'var(--sheet-half)' }} />
       {/* The handle is the keyboard's way to move the sheet; a pointer has the whole header (onHeaderClick). */}

@@ -102,6 +102,57 @@ test.describe('map: every number stands on its own place', () => {
   });
 });
 
+// Review round 4 (10 Dec 2026): a chip the edge of the screen cut lost its leading digits ("৬১টি কাজ"
+// read "১টি কাজ"); a chip under the legend, the search pill or the layers button was cut the same way.
+test.describe('map: no number is cut', () => {
+  test('a chip the edge or a control would cut is not shown', async ({ page }) => {
+    for (const path of ['/?place=D-20', '/?place=U-166', '/?place=DIV-3']) {
+      await page.goto(path);
+      await mapReady(page);
+      await mapIdle(page);
+      await page.waitForTimeout(1500);
+      const found = await page.evaluate(() => {
+        const map = window.__deshmap!.getMap();
+        const canvas = map.getCanvas();
+        const frame = canvas.getBoundingClientRect();
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const overlays = [...document.querySelectorAll('[data-map-overlay]')]
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0)
+          .map((r) => ({ x0: r.left - frame.left, y0: r.top - frame.top, x1: r.right - frame.left, y1: r.bottom - frame.top }));
+        // the chips' own rendered boxes, as the finger finds them
+        const boxes = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
+        // (from beyond the edges: a box that runs past one has its far end there; the pill's own
+        // padding beside the words, 7 px, may be cut, the words may not)
+        for (let x = -12; x < w + 12; x += 3) {
+          for (let y = -12; y < h + 12; y += 3) {
+            for (const f of map.queryRenderedFeatures([x, y], { layers: ['dm-chips', 'dm-chips-local'] })) {
+              if (f.state?.cut) continue;
+              const id = String(f.properties.id);
+              const b = boxes.get(id) ?? { x0: x, y0: y, x1: x, y1: y };
+              boxes.set(id, { x0: Math.min(b.x0, x), y0: Math.min(b.y0, y), x1: Math.max(b.x1, x), y1: Math.max(b.y1, y) });
+            }
+          }
+        }
+        // A point query finds a chip within its collision box, which is the pill plus text-padding
+        // (chipLayout: 10 px from zoom 6, 2 below); the pill is that box less the padding. (A chip
+        // wholly beyond the edge is not seen at all.)
+        const pad = map.getZoom() >= 6 ? 10 : 2;
+        const shown = [...boxes]
+          .map(([id, b]) => [id, { x0: b.x0 + pad, x1: b.x1 - pad, y0: b.y0 + pad, y1: b.y1 - pad }] as const)
+          .filter(([, b]) => b.x1 > 0 && b.x0 < w && b.y1 > 0 && b.y0 < h);
+        const cut = shown
+          .filter(([, b]) => b.x0 < -6 || b.x1 > w + 6 || b.y0 < -3 || b.y1 > h + 3 || overlays.some((o) => b.x0 + 6 < o.x1 && o.x0 < b.x1 - 6 && b.y0 + 3 < o.y1 && o.y0 < b.y1 - 3))
+          .map(([id, b]) => `${id} ${b.x0}-${b.x1},${b.y0}-${b.y1}`);
+        return { shown: shown.length, cut };
+      });
+      expect(found.cut, path).toEqual([]);
+      expect(found.shown, `${path}: some chips are still shown`).toBeGreaterThan(0);
+    }
+  });
+});
+
 test.describe('map: the country, shaded', () => {
   test('shades the tier of its zoom, keeps a legend, and the sheet’s numbers are the feed’s', async ({ page }, testInfo) => {
     await page.goto('/');

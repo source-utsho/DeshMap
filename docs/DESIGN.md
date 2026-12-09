@@ -98,7 +98,8 @@ where pins, roads and the basemap's names are what a person reads.
   screen, so it is shaded by its own count: most of its works are known only as "somewhere in
   this upazila" and count in none of its unions.
 - P1 pins: 28 px circle in the stage colour with the work-type glyph, white ring, small shadow. P2 road
-  lines: 4 px stage colour with a white casing. P3–P5: **no marker** — a count chip sits at the place's
+  lines: 4 px stage colour, dashed (two widths on, one off), over a continuous white casing: a solid
+  blue "under way" line read as a river (review round 4); the legend's swatch is dashed the same. P3–P5: **no marker** — a count chip sits at the place's
   label point ("৪২টি কাজ") and the place is shaded.
 - Precision is drawn, not only written: exact = solid pin; road = line; area = shaded with a dashed
   outline and the words "somewhere in this …".
@@ -118,6 +119,14 @@ As built (map session):
   carries the sheet's own number. Pins draw on top of everything at overlap ("hiding one would hide a
   work"), ordered open tender > overdue > under way > the rest; from zoom 10 at half size, full 28 px
   from 13. On the dark map the pin's ring and glyph are `--bg` (the stage colours are light there).
+- **No number is shown cut** (review round 4): MapLibre places a chip while its anchor is inside the
+  tiles, and the edge of the screen then cut it; reading left to right, "৬১টি কাজ" cut at the left
+  read "১টি কাজ". When the map comes to rest, a chip whose words the edge, the sheet, the search pill,
+  the near-me or layers button, the legend or the attribution would cut is hidden (opacity 0 by
+  feature-state; it keeps its room, so the others do not move, and takes no tap):
+  `src/lib/map/chip-edge.ts`, `hideCutChips` in `data-layers.ts`; the controls carry
+  `data-map-overlay`. The pill's padding beside the words may be cut. Still open: the darkest place
+  (Dhaka division on a phone's country view) gives way to the capitals' names and has no chip.
 - Legend: one small card at the bottom left above the sheet (bottom left of the map on wide screens):
   what is counted and by which tier ("এখনকার কাজ · উপজেলা অনুযায়ী"), the colour bar between its two
   ends, and the hatched "no data" / "population not known". A tap opens the layers panel. A place the

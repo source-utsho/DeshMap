@@ -41,6 +41,7 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
       type="button"
       onClick={onOpen}
       data-testid="map-legend"
+      data-map-overlay
       data-tier={tier}
       data-metric={metric}
       className={cn('pressable flex max-w-[calc(100vw-6rem)] flex-col gap-1 rounded-2xl bg-surface/95 px-3 py-1.5 text-left shadow-float lg:max-w-sm', className)}
@@ -75,7 +76,8 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
       {tier === 'union' && (
         <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption leading-4 text-muted" data-testid="legend-marks">
           <span className="flex items-center gap-1">
-            <span aria-hidden className="h-1 w-4 rounded-full bg-st-underway ring-1 ring-surface" />
+            {/* dashed as on the map (data-layers ROAD_DASH) */}
+            <span aria-hidden className="h-1 w-4 rounded-full bg-[repeating-linear-gradient(90deg,var(--st-underway)_0_6px,var(--surface)_6px_9px)] ring-1 ring-surface" />
             {t('map.legend.lines')}
           </span>
           <span className="flex items-center gap-1">

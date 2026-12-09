@@ -13,7 +13,7 @@ export function MapAttribution() {
   const { lang, t } = useI18n();
   return (
     // A footer (a landmark): every part of the page is inside one (review round 1, axe "region").
-    <footer className="dm-attribution" lang="en" data-testid="map-attribution">
+    <footer className="dm-attribution" lang="en" data-testid="map-attribution" data-map-overlay>
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
         {t('map.attribution.osm')}
       </a>
