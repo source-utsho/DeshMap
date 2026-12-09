@@ -57,7 +57,8 @@ export function WorkCard({ work, lang, headingLevel = 'h3', feedPlaceId, now, cl
             {headline}
             {/* The title is part of the link's name: two repairs by one office have the same
                 headline, and a keyboard or screen-reader stop must tell them apart (review round 2). */}
-            {title && <span className="sr-only">. {uiWord('officialTitle', lang)}: {title}</span>}
+            {/* (the browser puts a space before an out-of-flow span: a dash reads well after it, a full stop did not) */}
+            {title && <span className="sr-only">— {uiWord('officialTitle', lang)}: {title}</span>}
           </Link>
         </Heading>
         {/* What exactly: the headline is a type and a place, the official title names the object.

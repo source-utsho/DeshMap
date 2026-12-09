@@ -48,7 +48,7 @@ test.describe('sheet on a phone', () => {
       await expect(line).toBeInViewport();
       expect(await line.evaluate((el) => [...el.querySelectorAll('span')].every((s) => s.scrollWidth <= s.clientWidth + 1))).toBe(true);
     }
-    await page.goto('/?place=UN-3483');
+    await page.goto('/?place=UN-3483&lang=bn');
     const now = page.getByTestId('place-now');
     await expect(now).toBeVisible();
     expect(await now.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis')).toBe(true);
