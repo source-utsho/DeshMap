@@ -2,12 +2,10 @@
 // who is buying, the money, the tender's terms, the firm, the place as written. Each value names
 // the record it was read from. Grouping and choice of record: ./fields.ts. Server component.
 
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import { formatDate, formatDateTime, formatNumber, formatTaka, formatTakaExact, formatFiscalYear } from '@/lib/format';
 import type { Lang, Translator } from '@/lib/i18n';
-import { firmPath, officePath } from '@/lib/ids';
 import type { Field, FieldGroup, FieldValue } from './fields';
 
 const LATIN_ONLY = /^[^ঀ-৿]*[A-Za-z][^ঀ-৿]*$/;
@@ -54,18 +52,11 @@ function value(v: FieldValue, lang: Lang, t: Translator): ReactNode {
           {v.text}
         </a>
       );
+    // The firm and the office are linked once, at the top of the page (one tab stop per destination).
     case 'office':
-      return (
-        <Link href={officePath(v.officeId)} className="break-words">
-          {v.name}
-        </Link>
-      );
+      return <AsPublished text={v.name} />;
     case 'firm':
-      return (
-        <Link href={firmPath(v.firmId)} className="font-medium break-words">
-          {v.name}
-        </Link>
-      );
+      return <AsPublished text={v.name} className="font-medium" />;
     case 'method':
       return v.method ? (
         <>

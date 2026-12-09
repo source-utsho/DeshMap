@@ -77,6 +77,13 @@ enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cook
 - Indicators that apply, each with the numbers behind it and a link to `/corrections`.
 - Citizens' pins, photos (before / during / after) and approved reports.
 - Source link to the official page, "last synced" time, share button, follow button, read-aloud button.
+- As built: a member's id redirects to the work's own address (`?from=` marks the record it came
+  by). The mini-map is a server-drawn SVG of the place among its neighbours (no map library on
+  the page). The timeline tells apart "not published" (a later step exists, this one was never
+  published), "not yet" and "did not happen" (after a cancellation); a contract whose tender
+  notice was never collected tells the tender from its award page. Read-aloud shows only when
+  the device has a voice for the page's language. Every work page ends with "Spotted a mistake?"
+  → `/corrections?record=`.
 
 ### 4. Place page
 - Totals for the current fiscal year and all time; **taka per person** against the parent place's and
@@ -99,7 +106,14 @@ enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cook
   `far_from_estimate` — contract value more than 20% from the plan estimate. `dominant_firm` — one firm
   holds more than half of an office's contract value in a fiscal year (minimum 5 contracts).
 - Each shows the rule, the numbers, and "This is a fact from published data, not a finding of
-  wrongdoing." Thresholds live in one file with tests.
+  wrongdoing." Thresholds live in one file with tests (`src/lib/indicators`; an integration test
+  checks them against `etl.threshold`, which builds `pub.indicator`). Each links to its source
+  record and to `/corrections?record=&indicator=` to reply or ask for a correction.
+- `/corrections` (as built): mistakes in an official record are corrected by its office (the work
+  page shows the office's contact as published) and followed at the next sync; DeshMap's own
+  readings (place, type, headline, linking, indicator numbers) and replies to an indicator go
+  through a form into `app.correction_request` for the moderators — no name, phone or e-mail
+  asked; the sender sees the status of what their device sent.
 
 ### 8. Citizens' contributions
 - **Pin the site:** drag a pin on the map for a work → pending → on approval the work gains a P1 place
@@ -126,6 +140,10 @@ enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cook
 ### 10. Sharing
 - Every work, place and firm has a share card (Bangla by default): headline, place, value, stage,
   DeshMap mark. Open Graph tags on the page. Share sheet (native share → WhatsApp / Facebook / copy link).
+- As built: offices have a card too; `?lang=en` gives the English card; a work's card shows its
+  place drawn as on the mini-map, a place's card the place in its parent. The fallback menu also
+  links the share picture. The shared address is the work's own (whatever member id the page was
+  opened with), with `?lang=en` only when shared from English.
 
 ### 11. App behaviour
 - Installable (manifest, icons, service worker). Offline: the shell, the last viewed place's feed and

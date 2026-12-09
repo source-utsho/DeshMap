@@ -10,7 +10,6 @@ export const work = {
   'places.heading': 'কোথায়',
 
   /* the top of the page */
-  'meta.description': '{place} · {value} · {stage}',
   'meta.unplaced': 'জায়গা জানা নেই',
   'value.contracts': '{n}টি চুক্তির মোট মূল্য',
   'value.estimate.less': 'আনুমানিক খরচ ছিল {estimate} — তার চেয়ে {share} কম',
@@ -65,7 +64,6 @@ export const work = {
   'story.tender.closed': 'দর জমা বন্ধ হয়েছে {date}',
   'story.tender.wasToClose': 'দর জমার শেষ সময় ছিল {date}',
   'story.tender.openNow': 'এখন খোলা',
-  'story.tender.method': '{method} — {hint}',
   'story.tender.bids': 'দর জমা পড়েছে {n}টি',
   'story.tender.bidsResponsive': 'দর জমা পড়েছে {n}টি, শর্ত পূরণ করেছে {ok}টি',
   'story.tender.documentsSold': 'দরপত্র দলিল বিক্রি হয়েছে {n}টি',

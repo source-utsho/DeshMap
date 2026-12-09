@@ -47,10 +47,18 @@ type Props = {
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 /** "কাপাসিয়া উপজেলা · ৳ ৬২.৮ লাখ · কাজ শেষ": the line under a shared link and in search results. */
 function summaryLine(work: WorkFull, lang: Lang, t: Translator): string {
   const place = work.card.place ? placeName(work.card.place, lang) : t('work.meta.unplaced');
-  return t('work.meta.description', { place, value: formatTaka(work.card.valueTaka, lang), stage: stageLabel(work.card.stage, lang) });
+  return [place, formatTaka(work.card.valueTaka, lang), stageLabel(work.card.stage, lang)].join(' · ');
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -76,7 +84,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
   if (!work) notFound();
 
   // One address per work: a member's id (or the anchor typed differently) goes to the anchor's.
-  if (decodeURIComponent(recordId) !== work.recordId) {
+  if (safeDecode(recordId) !== work.recordId) {
     const next = new URLSearchParams();
     if (work.requestedRecordId !== work.recordId) next.set('from', work.requestedRecordId);
     const lang = one(query.lang);
@@ -114,7 +122,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
     card.keyDate ? `${stageDateLabel(card.stage, lang, (keyDays ?? 0) < 0)} ${formatDate(card.keyDate, lang)}` : '',
   ]
     .filter(Boolean)
-    .join('। ');
+    .join(lang === 'bn' ? '। ' : '. ');
 
   return (
     <PageFrame>

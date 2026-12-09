@@ -29,7 +29,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
   const { kind, id } = await params;
   if (!isCardKind(kind) || id.length > 80) return notFound('No such card.');
   const lang = parseLang(new URL(request.url).searchParams.get('lang')) ?? 'bn';
-  const model = await cardModel(kind, decodeURIComponent(id), lang);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(id);
+  } catch {
+    return notFound('No such card.');
+  }
+  const model = await cardModel(kind, decoded, lang);
   if (!model) return notFound(`No ${kind} with this id.`);
 
   const site = host();

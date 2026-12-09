@@ -4,7 +4,6 @@
 // Server component.
 
 import { HardHat } from 'lucide-react';
-import Link from 'next/link';
 import { Fragment, type ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import { DateText } from '@/components/ui/DateText';
@@ -12,7 +11,6 @@ import { STAGE_ICONS } from '@/components/ui/icons';
 import { stageVar } from '@/lib/design/tokens';
 import { formatDate, formatFiscalYear, formatPercent, formatTaka } from '@/lib/format';
 import { recordKindLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
-import { firmPath } from '@/lib/ids';
 import { methodKey } from './fields';
 import type { StoryStep } from './story';
 
@@ -99,7 +97,7 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
         );
       }
       const method = step.method ? methodKey(step.method) : null;
-      if (method) out.push(<Line>{t('work.story.tender.method', { method: t(`work.method.${method}`), hint: t(`work.method.${method}.hint`) })}</Line>);
+      if (method) out.push(<Line>{`${t(`work.method.${method}`)} — ${t(`work.method.${method}.hint`)}`}</Line>);
       else if (step.method) out.push(<Line>{step.method}</Line>);
       if (step.bidsReceived !== null) {
         out.push(
@@ -125,9 +123,8 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
           <Line>
             <span className="inline-flex items-start gap-1.5">
               <HardHat aria-hidden className="mt-[0.1875rem] size-4 flex-none text-muted" />
-              <Link href={firmPath(step.firm.firmId)} className="font-medium break-words">
-                {step.firm.name}
-              </Link>
+              {/* Linked once, at the top of the page: one tab stop per destination. */}
+              <span className="font-medium break-words">{step.firm.name}</span>
             </span>
           </Line>,
         );

@@ -43,7 +43,7 @@ test.describe('share card', () => {
   });
 
   test('answers 404 for what does not exist', async ({ page }) => {
-    for (const path of ['/api/card/work/T-1', '/api/card/work/nonsense', '/api/card/admin/1', '/api/card/place/no-such-place', '/api/card/firm/1']) {
+    for (const path of ['/api/card/work/T-1', '/api/card/work/nonsense', '/api/card/work/%E0%A', '/api/card/admin/1', '/api/card/place/no-such-place', '/api/card/firm/1']) {
       expect((await page.request.get(path)).status(), path).toBe(404);
     }
   });
