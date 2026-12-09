@@ -112,7 +112,7 @@ export function firmNameKey(text: string): string {
     .trim();
 }
 
-/** A spelling as it is shown: some aliases are stored in lower case ("comilla" → "Comilla"). */
+/** A spelling as it is shown: some aliases are stored in lower case ("comilla", "comilla South" → "Comilla South"). */
 export function displaySpelling(alias: string): string {
-  return /^[a-z][a-z\s'-]*$/.test(alias) ? alias.replace(/(^|[\s-])([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase()) : alias;
+  return /^[A-Za-z][A-Za-z\s'-]*$/.test(alias) ? alias.replace(/(^|\s)([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase()) : alias;
 }

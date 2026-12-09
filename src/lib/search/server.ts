@@ -239,14 +239,14 @@ async function findWorks(plan: WorkPlan, opts: { limit: number; offset: number; 
                                       c.stage_at desc nulls last, c.work_id desc) as ord
               from c) p on p.ord > ${opts.offset} and p.ord <= ${opts.offset + opts.limit}
          order by p.ord`,
-      firstPage && likelyCapped ? openTenders(plan.full, opts.limit) : Promise.resolve(null),
+      firstPage && likelyCapped ? openTenders(plan.full, opts.limit, opts.type) : Promise.resolve(null),
     ]);
     const n = rows[0]?.n ?? 0;
     let ids = rows.map((r) => r.work_id).filter((id): id is string => id !== null);
     // More than the cap matched, or the scan may have stopped before the end.
     const more = n > opts.cap || plan.lead > scan;
     if (more && firstPage) {
-      const open = early ?? (await openTenders(plan.full, opts.limit));
+      const open = early ?? (await openTenders(plan.full, opts.limit, opts.type));
       ids = [...new Set([...open, ...ids])].slice(0, opts.limit);
     }
     return { ids, total: { n: Math.min(n, opts.cap), more } };
@@ -286,11 +286,12 @@ const WALK_STAGES = ['under_way', 'planned', 'tender_closed', 'completed', 'canc
 /** Rows read per stage when walking. */
 const WALK_BUDGET = 2500;
 
-async function openTenders(full: string, limit: number): Promise<string[]> {
+/** Open tenders matching, closing soonest first; only of the named type, when the query names one. */
+async function openTenders(full: string, limit: number, type: WorkType | null): Promise<string[]> {
   const rows = await sql<{ work_id: string }[]>`
     select x.work_id::text as work_id
-      from (select w.work_id, w.search, w.closes_at from pub.work w where w.stage = 'tender_open') x
-     where ts_match_vq(x.search, to_tsquery('simple', ${full}))
+      from (select w.work_id, w.search, w.closes_at, w.work_type from pub.work w where w.stage = 'tender_open') x
+     where ts_match_vq(x.search, to_tsquery('simple', ${full})) and (${type}::text is null or x.work_type = ${type})
      order by x.closes_at asc limit ${limit}`;
   return rows.map((r) => r.work_id);
 }

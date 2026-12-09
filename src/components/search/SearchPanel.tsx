@@ -6,7 +6,6 @@
 // (WAI-ARIA combobox: the input keeps focus, the active option is aria-activedescendant).
 
 import { ArrowRight, History, Search, Building2, HardHat, MapPin, FileText, WifiOff, X, type LucideIcon } from 'lucide-react';
-import Link from 'next/link';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
@@ -18,7 +17,8 @@ import type { Translator } from '@/lib/i18n/core';
 import { firmPath, officePath, placePath, workPath } from '@/lib/ids';
 import type { RecentEntry, RecentKind } from '@/lib/search/recent';
 import type { SearchResponse } from '@/lib/search/types';
-import { ExactRow, FirmRow, IntentRow, intentText, OfficeRow, placeLine, PlaceRow, Row, WorkRow } from './rows';
+import { intentText, placeLine } from '@/lib/search/words';
+import { ExactRow, FirmRow, IntentRow, OfficeRow, PlaceRow, Row, WorkRow } from './rows';
 import { searchable, useInstantSearch } from './useInstantSearch';
 import { recentStore, useRecent } from './useRecent';
 
@@ -248,14 +248,15 @@ export default function SearchPanel({ query, listboxId, handle, onActiveChange, 
               {group.options.map((option) => {
                 const index = options.indexOf(option);
                 return (
-                  <Link
+                  // A plain link: the click is handled here (the overlay may replace its history
+                  // entry), and a middle-click or a long press still opens it like any link.
+                  <a
                     key={option.id}
                     id={option.id}
                     href={option.href}
                     role="option"
                     aria-selected={index === active}
                     tabIndex={-1}
-                    prefetch={false}
                     data-active={index === active || undefined}
                     data-kind={option.group}
                     onMouseMove={() => index !== active && setActive(() => index)}
@@ -267,7 +268,7 @@ export default function SearchPanel({ query, listboxId, handle, onActiveChange, 
                     className="block px-4 py-2.5 text-fg no-underline outline-none hover:bg-surface-2 data-[active]:bg-surface-2"
                   >
                     {option.body}
-                  </Link>
+                  </a>
                 );
               })}
             </div>
@@ -355,9 +356,9 @@ function RecentSearches({ recent, listRef, t, onUseQuery, onOpen, onRemove, onCl
                   {body}
                 </button>
               ) : (
-                <Link href={entry.href} data-recent-item prefetch={false} onClick={(e) => onOpen(entry, e)} className="block min-w-0 flex-1 py-2.5 pl-4 text-fg no-underline outline-offset-[-2px]">
+                <a href={entry.href} data-recent-item onClick={(e) => onOpen(entry, e)} className="block min-w-0 flex-1 py-2.5 pl-4 text-fg no-underline outline-offset-[-2px]">
                   {body}
-                </Link>
+                </a>
               )}
               <button type="button" aria-label={t('search.recent.remove', { label })} title={t('search.recent.remove', { label })} onClick={() => onRemove(entry)} className="tap mr-1 inline-flex flex-none items-center justify-center rounded-full text-muted hover:bg-surface hover:text-fg">
                 <X aria-hidden className="size-4" />

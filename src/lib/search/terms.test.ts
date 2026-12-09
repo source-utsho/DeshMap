@@ -70,7 +70,8 @@ describe('firmNameKey and displaySpelling', () => {
 
   it('shows lower-case spellings with capitals', () => {
     expect(displaySpelling('comilla')).toBe('Comilla');
-    expect(displaySpelling('cox-s bazar')).toBe('Cox-S Bazar');
+    expect(displaySpelling('comilla South')).toBe('Comilla South');
+    expect(displaySpelling("cox's bazar")).toBe("Cox's Bazar");
     expect(displaySpelling('কুমিল্লা')).toBe('কুমিল্লা');
     expect(displaySpelling('DNCC')).toBe('DNCC');
   });

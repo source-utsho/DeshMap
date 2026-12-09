@@ -10,51 +10,12 @@ import { STAGE_ICONS, WORK_TYPE_ICONS } from '@/components/ui/icons';
 import { workHeadline } from '@/components/work/WorkCard';
 import type { WorkCardData } from '@/lib/data/types';
 import { stageVar } from '@/lib/design/tokens';
-import { formatTaka, toDigits } from '@/lib/format';
-import { bnInflect, placeName, stageLabel, workTypeLabel, type Lang } from '@/lib/i18n';
+import { toDigits } from '@/lib/format';
+import { placeName, type Lang } from '@/lib/i18n';
 import type { Translator } from '@/lib/i18n/core';
 import type { ExactResult, IntentResult, NamedResult, PlaceResult } from '@/lib/search/types';
+import { intentText, placeLine, workMeta } from '@/lib/search/words';
 import { Highlight } from './Highlight';
-
-/* ───────────── words ───────────── */
-
-/** Where a place is and how busy: "কাপাসিয়া উপজেলা, গাজীপুর · ৩,০১২টি কাজ · ১২টি খোলা টেন্ডার". */
-export function placeLine(place: PlaceResult, lang: Lang, t: Translator): string {
-  const parts: string[] = [];
-  if (place.parent && place.tier !== 'division') {
-    const parent = placeName(place.parent, lang);
-    parts.push(place.district ? `${parent}, ${lang === 'bn' ? place.district.nameBn : place.district.nameEn}` : parent);
-  }
-  if (place.nWorks) parts.push(t('common.count.works', { n: place.nWorks }));
-  if (place.nTenderOpen) parts.push(t('search.place.openTenders', { n: place.nTenderOpen }));
-  return parts.join(' · ');
-}
-
-/** "রাস্তার", "বিদ্যুতের": a Bangla type label in the "of" form (ৎ becomes ত before an ending). */
-function bnTypeOf(label: string): string {
-  return bnInflect(label.endsWith('ৎ') ? `${label.slice(0, -1)}ত` : label, 'of');
-}
-
-/** "কাপাসিয়া উপজেলায় রাস্তার কাজ" / "Road works in Kapasia Upazila"; "Open tenders across Bangladesh". */
-export function intentText(intent: IntentResult, lang: Lang, t: Translator): string {
-  const where =
-    intent.place.placeId === 'BD'
-      ? t('search.intent.where.country')
-      : t('search.intent.where.place', { place: lang === 'bn' ? placeName(intent.place, 'bn', 'in') : placeName(intent.place, 'en') });
-  const label = intent.type ? workTypeLabel(intent.type, lang) : null;
-  // In English the type word starts some sentences and sits inside others.
-  const type = (first: boolean) => (label === null ? '' : lang === 'bn' ? bnTypeOf(label) : first ? label : label.charAt(0).toLowerCase() + label.slice(1));
-  switch (intent.stage) {
-    case 'tender_open':
-      return label ? t('search.intent.openType', { where, type: type(false) }) : t('search.intent.open', { where });
-    case 'under_way':
-      return label ? t('search.intent.underWayType', { where, type: type(true) }) : t('search.intent.underWay', { where });
-    case 'completed':
-      return label ? t('search.intent.completedType', { where, type: type(false) }) : t('search.intent.completed', { where });
-    default:
-      return t('search.intent.works', { where, type: type(true) });
-  }
-}
 
 /* ───────────── the row ───────────── */
 
@@ -115,14 +76,6 @@ export function PlaceRow({ place, words, lang, t }: { place: PlaceResult; words:
       ]}
     />
   );
-}
-
-/** The one line of a work under its headline: stage · value · where. */
-export function workMeta(work: WorkCardData, lang: Lang): string {
-  const parts = [stageLabel(work.stage, lang)];
-  if (work.valueTaka) parts.push(formatTaka(work.valueTaka, lang));
-  if (work.place) parts.push(placeName(work.place, lang));
-  return parts.join(' · ');
 }
 
 /** A work, compact (the overlay): the headline, the official title when the words matched it, and stage · value · place. */
