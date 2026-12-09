@@ -33,3 +33,30 @@ describe('chip sort key', () => {
     expect(chipLayout(state, 'selected')['symbol-sort-key']).toEqual(chipSortKey('works'));
   });
 });
+
+// Review round 5 (10 Dec 2026): the selected place's outline and the road lines were drawn over
+// the neighbours' chips, striking through "কাজ". Chips go above them, pins above the chips.
+describe('layer order', () => {
+  it('draws the chips above the selected outline and the road lines, and below the pins', async () => {
+    const { addDataLayers } = await import('./data-layers');
+    const order: string[] = [];
+    const sources = new Set<string>();
+    const map = new Proxy(
+      {
+        addSource: (id: string) => void sources.add(id),
+        getSource: (id: string) => (sources.has(id) ? {} : undefined),
+        addLayer: (layer: { id: string }) => void order.push(layer.id),
+        getLayer: (id: string) => (order.includes(id) ? {} : undefined),
+      } as Record<string, unknown>,
+      { get: (target, key: string) => (key in target ? target[key] : () => undefined) },
+    );
+    addDataLayers(map as never, state as never, () => {});
+    const at = (id: string) => order.indexOf(id);
+    for (const chip of [LAYERS.chips, LAYERS.chipsLocal]) {
+      expect(at(chip)).toBeGreaterThan(at(LAYERS.selectedLine));
+      expect(at(chip)).toBeGreaterThan(at(LAYERS.selectedCasing));
+      expect(at(chip)).toBeGreaterThan(at(LAYERS.roads));
+      expect(at(chip)).toBeLessThan(at(LAYERS.pins));
+    }
+  });
+});

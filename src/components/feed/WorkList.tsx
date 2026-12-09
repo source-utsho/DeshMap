@@ -45,6 +45,9 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
   const [status, setStatus] = useState<Status>('idle');
   const [emptyRun, setEmptyRun] = useState(0);
   const sentinel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // The last card when "show more" had focus as its page was asked for (handFocus, below).
+  const focusFrom = useRef<Element | false | null | undefined>(null);
   const inFlight = useRef<AbortController | null>(null);
   const sourceKey = JSON.stringify(source);
 
@@ -89,6 +92,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
     if (!cursor || inFlight.current) return;
     const controller = new AbortController();
     inFlight.current = controller;
+    focusFrom.current = sentinel.current?.contains(document.activeElement) && list.current!.lastElementChild;
     setStatus('loading');
     try {
       const response = await fetch(feedUrl(JSON.parse(sourceKey) as FeedSource, cursor, pageSize), {
@@ -115,6 +119,16 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
     }
   }, [cursor, pageSize, sourceKey]);
 
+  // "Show more" goes when the list ends or a page fails, and focus with it went to <body> (review
+  // round 5): it moves to the first new card, or to "try again" (handFocus; loaded on demand, the
+  // map route has no room for it).
+  useEffect(() => {
+    const last = focusFrom.current;
+    if (!last || status === 'loading') return;
+    focusFrom.current = null;
+    if (!cursor || status === 'error') void import('./kept-pages').then((m) => m.handFocus(last));
+  }, [cursor, status]);
+
   const paused = emptyRun >= AUTO_EMPTY_PAGES;
   useEffect(() => {
     const el = sentinel.current;
@@ -127,7 +141,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
 
   return (
     <div className={cn('flex flex-col gap-3', className)} data-testid="work-list" aria-busy={status === 'loading' || undefined}>
-      <ul className="flex flex-col gap-3">
+      <ul ref={list} className="flex flex-col gap-3">
         {items.map((work) => (
           <li key={work.workId}>
             <WorkCard work={work} lang={lang} headingLevel={headingLevel} feedPlaceId={source.kind === 'place' ? source.placeId : undefined} />

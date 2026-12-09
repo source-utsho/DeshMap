@@ -28,7 +28,8 @@ export const feed = {
 
   'more': 'আরও দেখুন',
   'loading': 'আরও কাজ আসছে…',
-  'error': 'তালিকাটি আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+  // (also for a busy or failing server: it does not blame the reader's connection; review round 5)
+  'error': 'তালিকাটি এখন আনা যায়নি। একটু পরে আবার চেষ্টা করুন।',
   'end': 'এখানে আর কোনো কাজ নেই',
 
   'empty.noOpenTenders': 'এখানে এখন কোনো খোলা টেন্ডার নেই।',

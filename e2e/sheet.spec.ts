@@ -45,7 +45,9 @@ test.describe('sheet on a phone', () => {
     for (const path of ['/?lang=en', '/']) {
       await page.goto(path);
       const line = page.getByTestId('peek-summary');
-      await expect(line).toBeInViewport();
+      // the whole line, not a part of it: the English line once wrapped and its second line was
+      // below the screen at the peek stop (review round 5)
+      await expect(line).toBeInViewport({ ratio: 1 });
       expect(await line.evaluate((el) => [...el.querySelectorAll('span')].every((s) => s.scrollWidth <= s.clientWidth + 1))).toBe(true);
     }
     await page.goto('/?place=UN-3483&lang=bn');

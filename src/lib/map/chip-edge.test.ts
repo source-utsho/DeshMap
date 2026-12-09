@@ -21,3 +21,29 @@ describe('cutChips', () => {
     expect([...cutChips([chip('under', 100, 630), chip('near', 100, 580, { shift: 13 }), chip('clear', 100, 560)], VIEW, [legend])].sort()).toEqual(['near', 'under']);
   });
 });
+
+describe('atMostEvery', () => {
+  it('runs at once, then at most once a period, and once after the last call', async () => {
+    const { vi } = await import('vitest');
+    vi.useFakeTimers();
+    try {
+      const { atMostEvery } = await import('./chip-edge');
+      let n = 0;
+      const tick = atMostEvery(150, () => n++);
+      tick();
+      expect(n).toBe(1);
+      for (let i = 0; i < 10; i++) {
+        vi.advanceTimersByTime(16);
+        tick();
+      }
+      // 160 ms of frames: one more run at 150 ms
+      expect(n).toBe(2);
+      vi.advanceTimersByTime(1000);
+      expect(n).toBe(3);
+      vi.advanceTimersByTime(1000);
+      expect(n).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

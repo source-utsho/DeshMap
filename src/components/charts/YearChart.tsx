@@ -136,7 +136,8 @@ export function YearChart({ bars, extraRows = [], labels, defaultKey, className 
               onClick={() => setMeasure(m)}
               data-measure-button={m}
               className={cn(
-                'pressable min-h-9 rounded-full px-3 text-caption font-medium',
+                // 36 px drawn, 44 px to the finger (review round 5)
+                "pressable relative min-h-9 rounded-full px-3 text-caption font-medium after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
                 measure === m ? 'bg-surface text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-muted hover:text-fg',
               )}
             >
@@ -255,7 +256,15 @@ function YearTable({ bars, extraRows, labels }: { bars: YearChartBar[]; extraRow
           {[...bars].reverse().map((b) => (
             <tr key={b.key} className="border-b border-line">
               <th scope="row" className="py-1.5 text-left font-normal">
-                {b.label}
+                {/* A column is narrower than a finger on a phone (15 years in 330 px); the year's
+                    row here is the way to its works with a 44 px target (review round 5). */}
+                {b.href ? (
+                  <Link href={b.href} className="tap -my-1.5 inline-flex items-center">
+                    {b.label}
+                  </Link>
+                ) : (
+                  b.label
+                )}
                 {b.partial && <span className="text-muted"> · {labels.partial}</span>}
               </th>
               <td className="py-1.5 text-right">{b.nNumber}</td>

@@ -46,3 +46,13 @@ export function readKeptPages(sourceKey: string, initial: WorkCardData[], storag
   const same = initial.every((w, i) => kept.items[i]?.workId === w.workId);
   return same ? kept : null;
 }
+
+/**
+ * Where the keyboard goes when "show more" is taken away (review round 5; WorkList): to "try
+ * again" when the page failed, else to the first card the last page added (the same card when it
+ * added none). `last` is the list's last card when the page was asked for.
+ */
+export function handFocus(last: Element): void {
+  const target = last.parentElement?.parentElement?.querySelector<HTMLElement>('[role=alert] button') ?? (last.nextElementSibling ?? last).querySelector('a');
+  target?.focus();
+}

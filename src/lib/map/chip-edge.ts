@@ -56,3 +56,25 @@ export function cutChips(
   }
   return out;
 }
+
+/**
+ * Runs `fn` at most once every `ms`, and once more after the last call (review round 5: hiding
+ * cut chips only at rest left them cut for the ~3 s a slow phone takes to load every tile, and
+ * after each pan). Called on every frame the map draws, it checks a few times a second while
+ * tiles arrive and chips fade in, and stops when the map stops drawing.
+ */
+export function atMostEvery(ms: number, fn: () => void): () => void {
+  let last = -Infinity;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const run = () => {
+    timer = null;
+    last = Date.now();
+    fn();
+  };
+  return () => {
+    if (timer) return;
+    const wait = last + ms - Date.now();
+    if (wait <= 0) run();
+    else timer = setTimeout(run, wait);
+  };
+}

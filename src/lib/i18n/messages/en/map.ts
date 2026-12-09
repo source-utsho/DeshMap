@@ -8,7 +8,8 @@ export const map: Translation<typeof source> = {
   'action.skipToMap': 'Skip the list, go to the map',
 
   'home.peek.title': 'See the work in your area',
-  'home.peek.summary': 'Tap the round button at the top right, or search',
+  // One line at 360 px: the round-4 wording wrapped and the peek stop cut its second line (review round 5).
+  'home.peek.summary': 'Tap the round button (top right) or search',
   // Wide screens: the round button sits beside the search pill and the sheet shows its own buttons right below (review round 4).
   'home.peek.summaryWide': 'Use the buttons below, or search',
   'home.cta.nearMe': 'Works around me',

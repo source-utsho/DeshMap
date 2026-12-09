@@ -155,7 +155,12 @@ function LotQuantity({ quantity, unit, lang, t }: { quantity: number; unit: stri
 
 function SourceId({ id, t }: { id: string; t: Translator }) {
   return (
-    <a href={`#record-${id}`} className="ml-1.5 inline-block font-mono text-[0.75rem] leading-5 text-muted no-underline hover:text-accent hover:underline" title={t('work.fields.from', { id })}>
+    // 20 px drawn, 44 px to the finger (review round 5); a field row is taller than that
+    <a
+      href={`#record-${id}`}
+      className="relative ml-1.5 inline-block font-mono text-[0.75rem] leading-5 text-muted no-underline after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:text-accent hover:underline"
+      title={t('work.fields.from', { id })}
+    >
       {id}
     </a>
   );

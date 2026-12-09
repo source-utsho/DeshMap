@@ -29,7 +29,8 @@ export const feed: Translation<typeof source> = {
 
   'more': 'Show more',
   'loading': 'Loading more works…',
-  'error': 'The list could not be loaded. Check the connection and try again.',
+  // (also for a busy or failing server: it does not blame the reader's connection; review round 5)
+  'error': 'The list could not be loaded just now. Try again in a moment.',
   'end': 'No more works here',
 
   'empty.noOpenTenders': 'No tenders are open here right now.',

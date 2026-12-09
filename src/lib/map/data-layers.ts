@@ -35,7 +35,7 @@ import { DEFAULT_METRIC, type MapFilters, type Metric } from './metric';
 import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';
 import { decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
 import { chooseTap, type TapHit } from './tap';
-import { cutChips, type ChipBox, type Rect } from './chip-edge';
+import { atMostEvery, cutChips, type ChipBox, type Rect } from './chip-edge';
 import { PLACES_MAX_ZOOM, PLACES_MIN_ZOOM, WORKS_MAX_ZOOM, WORKS_MIN_ZOOM } from './tiers';
 
 export interface DataLayerState {
@@ -389,8 +389,11 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
   });
 
   map.on('zoom', () => emit('zoom', map.getZoom()));
-  // At rest: hide the chips the edge or a control cuts (a resize or the sheet moving ends in idle too).
+  // Hide the chips the edge or a control cuts: at rest (a resize or the sheet moving ends in idle
+  // too), and a few times a second while the map draws, so a chip cut at the edge is not read
+  // while a slow phone loads its tiles or after a pan (review round 5: ~3 s on slow 4G).
   map.on('idle', () => hideCutChips(map));
+  map.on('render', atMostEvery(150, () => hideCutChips(map)));
 
   // Pictures are painted when a layer first asks for them (MapLibre 6: a resolver, not an event).
   map.setMissingStyleImageResolver((id) => {
@@ -475,25 +478,6 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
 
   const marks: LayerSpecification[] = [
     {
-      // Under the basemap's names: a town's name keeps its room, and the chips take the rest.
-      id: LAYERS.chips,
-      type: 'symbol',
-      source: SOURCES.places,
-      'source-layer': SOURCE_LAYER.labels,
-      filter: chipFilter(state, 'tiers'),
-      layout: chipLayout(state, 'tiers') as never,
-      paint: CHIP_PAINT(palette.chipText),
-    },
-    {
-      id: LAYERS.chipsLocal,
-      type: 'symbol',
-      source: SOURCES.places,
-      'source-layer': SOURCE_LAYER.labels,
-      filter: chipFilter(state, 'local'),
-      layout: chipLayout(state, 'local') as never,
-      paint: CHIP_PAINT(palette.chipText),
-    },
-    {
       id: LAYERS.selectedCasing,
       type: 'line',
       source: SOURCES.selected,
@@ -540,6 +524,27 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4, 16, 6],
         'line-dasharray': ROAD_DASH,
       },
+    },
+    {
+      // Under the basemap's names: a town's name keeps its room, and the chips take the rest.
+      // Above the selected outline and the road lines, which struck through their words (review
+      // round 5); under the pins ("hiding one would hide a work").
+      id: LAYERS.chips,
+      type: 'symbol',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.labels,
+      filter: chipFilter(state, 'tiers'),
+      layout: chipLayout(state, 'tiers') as never,
+      paint: CHIP_PAINT(palette.chipText),
+    },
+    {
+      id: LAYERS.chipsLocal,
+      type: 'symbol',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.labels,
+      filter: chipFilter(state, 'local'),
+      layout: chipLayout(state, 'local') as never,
+      paint: CHIP_PAINT(palette.chipText),
     },
     {
       id: LAYERS.pinsSelected,

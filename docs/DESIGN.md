@@ -90,7 +90,9 @@ where pins, roads and the basemap's names are what a person reads.
   drawn, the legend adds a key: "Line: road work · Dot: work at a known spot (colour = stage)".
 - Our data is the only strong ink. Selected place: 3 px accent outline on a 6 px casing + soft accent
   fill (2 px was hard to find among dark upazilas on a desktop; review round 2); unselected places:
-  hairline boundaries.
+  hairline boundaries. Layer order, bottom up: shading, outlines, the selected outline, road
+  lines, chips, pins (review round 5: the outline and the roads struck through the neighbours'
+  "কাজ"); the basemap's names above the chips; the selected place's chip on top.
 - A tap chooses (review round 2, `src/lib/map/tap.ts`): a pin or road within 10 px, the nearest;
   else a chip exactly under the finger; else the place under the finger; only over the sea or the
   border the nearest chip. The selected place's own chip never takes a tap (it hid the place
@@ -125,7 +127,9 @@ As built (map session):
   the near-me or layers button, the legend or the attribution would cut is hidden (opacity 0 by
   feature-state; it keeps its room, so the others do not move, and takes no tap):
   `src/lib/map/chip-edge.ts`, `hideCutChips` in `data-layers.ts`; the controls are found by
-  `MAP_OVERLAY_SELECTOR` (their class names, and `data-map-overlay` on the legend). The pill's padding beside the words may be cut. Still open: the darkest place
+  `MAP_OVERLAY_SELECTOR` (their class names, and `data-map-overlay` on the legend). Review round 5:
+  not only at rest but a few times a second while the map draws (`atMostEvery(150 ms)` on
+  `render`), so a slow phone loading its tiles, or a pan, does not show a cut number for seconds. The pill's padding beside the words may be cut. Still open: the darkest place
   (Dhaka division on a phone's country view) gives way to the capitals' names and has no chip.
 - Legend: one small card at the bottom left above the sheet (bottom left of the map on wide screens):
   what is counted and by which tier ("এখনকার কাজ · উপজেলা অনুযায়ী"), the colour bar between its two

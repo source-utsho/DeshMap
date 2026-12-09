@@ -58,6 +58,26 @@ test.describe('touch targets', () => {
     const heights = await page.locator('a[href^="#record-"]').evaluateAll((links) => links.slice(0, 3).map((a) => a.getBoundingClientRect().height));
     for (const h of heights) expect(h).toBeGreaterThanOrEqual(44);
   });
+
+  // Review round 5: the record ids beside the published fields were 20 px tall, the year chart's
+  // "টাকা | সংখ্যা" 36 px. Each answers 44 px high to the finger now (measured as a tap lands).
+  test('record ids beside the fields and the year chart\'s measure switch reach 44 px', async ({ page }) => {
+    const reach = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      const x = b.left + b.width / 2;
+      const mid = b.top + b.height / 2;
+      return [mid - 21, mid + 21].every((y) => el.contains(document.elementFromPoint(x, y)));
+    };
+    await page.goto('/w/C-852809');
+    const ids = page.locator('[data-testid=published-fields] a.font-mono');
+    expect(await ids.count()).toBeGreaterThan(0);
+    await ids.first().scrollIntoViewIfNeeded();
+    expect(await ids.first().evaluate(reach)).toBe(true);
+    await page.goto('/place/gazipur-kapasia');
+    const toggle = page.locator('[data-measure-button]').first();
+    await toggle.scrollIntoViewIfNeeded();
+    expect(await toggle.evaluate(reach)).toBe(true);
+  });
 });
 
 test.describe('theme', () => {
