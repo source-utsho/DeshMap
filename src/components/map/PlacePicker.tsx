@@ -105,7 +105,7 @@ export function PlacePicker({ open, onClose, onPick, onSearch, notice }: PlacePi
     >
       <div className="flex flex-col gap-3 px-4 pt-3 pb-5">
         {notice && !parent && (
-          <p role="status" className="rounded-card border border-line bg-surface-2 px-3.5 py-2.5 text-small text-fg">
+          <p role="status" className="rounded-card border border-line bg-surface-2 px-3.5 py-2.5 text-small text-fg" data-testid="picker-notice">
             {notice}
           </p>
         )}

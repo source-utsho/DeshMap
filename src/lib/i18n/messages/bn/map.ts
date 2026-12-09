@@ -5,11 +5,12 @@ export const map = {
   'action.nearMe': 'আমার কাছে',
   'action.layers': 'স্তর ও বাছাই',
   'action.layersOn': 'স্তর ও বাছাই — {n}টি বাছাই চালু',
+  'action.skipToMap': 'তালিকা পেরিয়ে মানচিত্রে যান',
 
   // The first look, before a place is chosen.
   'home.peek.title': 'আপনার এলাকার কাজ দেখুন',
   'home.peek.summary': '“আমার কাছে” চাপুন, বা এলাকার নাম লিখে খুঁজুন',
-  'home.cta.nearMe': 'আমার কাছের কাজ',
+  'home.cta.nearMe': 'কাছের কাজ দেখুন',
   'home.cta.pick': 'এলাকা বেছে নিন',
   'home.country.heading': 'সারা দেশে এখন',
   'home.intro.heading': 'মানচিত্রে যা দেখবেন',
@@ -53,7 +54,7 @@ export const map = {
   'nearMe.outside': 'আপনি বাংলাদেশের বাইরে আছেন বলে মনে হচ্ছে। তালিকা থেকে এলাকা বেছে নিন, বা নাম লিখে খুঁজুন।',
   'nearMe.unsupported': 'এই ফোনে অবস্থান জানার সুবিধা নেই। তালিকা থেকে এলাকা বেছে নিন, বা নাম লিখে খুঁজুন।',
   'nearMe.failed': 'এলাকার তালিকা আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
-  'nearMe.foundPlace': '{place} খোলা হলো। আপনার অবস্থান এই ফোনেই থাকে, কোথাও পাঠানো হয় না।',
+  'nearMe.private': 'আপনার অবস্থান এই ফোনেই থাকে, কোথাও পাঠানো হয় না।',
   'nearMe.approximate': 'আপনার অবস্থান কোনো এলাকার সীমানার ঠিক ভেতরে পড়েনি, তাই সবচেয়ে কাছের এলাকা দেখানো হচ্ছে।',
   'nearMe.union': 'আপনি সম্ভবত {place} আছেন।',
   'nearMe.unionShow': 'শুধু সেখানকার কাজ',

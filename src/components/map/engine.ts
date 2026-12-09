@@ -16,6 +16,7 @@ import type { Here, MapController, MapEvents, MapFilters, MapPadding, PlaceTarge
 import { addDataLayers, applyDataState, type DataLayerState } from '@/lib/map/data-layers';
 import { Emitter } from '@/lib/map/emitter';
 import type { GeoFeature } from '@/lib/map/geojson';
+import type { SelectedChip } from '@/lib/map/home-view';
 import { buildBasemapStyle, type MapFonts } from '@/lib/map/style';
 import { StyleSetups } from '@/lib/map/style-setups';
 import type { Theme } from '@/lib/theme';
@@ -40,6 +41,7 @@ export interface EngineOptions {
   filters?: MapFilters;
   selectedPlaceId?: string | null;
   selectedWork?: string | null;
+  selectedChip?: SelectedChip | null;
 }
 
 const toBounds = ([w, s, e, n]: BBox): LngLatBoundsLike => [
@@ -48,6 +50,9 @@ const toBounds = ([w, s, e, n]: BBox): LngLatBoundsLike => [
 ];
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+
+/** The legend and the layers button along the bottom of the map (src/components/shell/HomeShell.tsx). */
+const LEGEND_ROOM = 56;
 
 function reducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -82,10 +87,13 @@ class Controller implements MapController {
   private selectedPlaceId: string | null = null;
   private selectedOutline: GeoFeature | null = null;
   private selectedWork: string | null = null;
+  private selectedChip: SelectedChip | null = null;
   private filters: MapFilters = {};
   private version: string;
   private here: Here | null = null;
   private readonly outlines = new Map<string, Promise<GeoFeature | null>>();
+  /** A place the camera is on its way to, until when: a change of padding meanwhile re-aims at it. */
+  private fitting: { bbox: BBox; until: number } | null = null;
   private destroyed = false;
 
   constructor(
@@ -96,6 +104,7 @@ class Controller implements MapController {
     this.version = options.dataVersion;
     this.filters = { ...options.filters };
     this.selectedWork = options.selectedWork ?? null;
+    this.selectedChip = options.selectedChip ?? null;
     this.setups = new StyleSetups(map, () => applyDataState(map, this.dataState()));
     if (options.selectedPlaceId) this.setSelectedPlace(options.selectedPlaceId);
     map.on('moveend', () => {
@@ -123,6 +132,7 @@ class Controller implements MapController {
       selectedPlaceId: this.selectedPlaceId,
       selectedOutline: this.selectedOutline,
       selectedWork: this.selectedWork,
+      selectedChip: this.selectedChip,
       filters: this.filters,
       version: this.version,
       here: this.here,
@@ -162,11 +172,17 @@ class Controller implements MapController {
     if (!this.setups.isReady && this.map.style === before) this.setups.resume();
   }
 
+  /** Frames a box: a union fills the screen at about zoom 12, closer than that it would be cropped. */
+  private fit(bbox: BBox, options: ReturnType<typeof moveOptions> | { duration: number }) {
+    // The legend and the layers button sit along the bottom of the map: keep the place above them.
+    this.map.fitBounds(toBounds(bbox), { ...options, padding: { top: 16, right: 24, bottom: 24 + LEGEND_ROOM, left: 24 }, maxZoom: 12.5 });
+  }
+
   flyToPlace(target: PlaceTarget): void {
     const options = target.instant ? { ...moveOptions(), duration: 0 } : moveOptions();
     if (target.bbox) {
-      // A union fills the screen at about zoom 12; closer than that the place would be cropped away.
-      this.map.fitBounds(toBounds(target.bbox), { ...options, padding: 24, maxZoom: 12.5 });
+      this.fitting = { bbox: target.bbox, until: performance.now() + options.duration + 150 };
+      this.fit(target.bbox, options);
     } else if (target.centre) {
       this.map.easeTo({ ...options, center: target.centre, zoom: target.zoom ?? 11 });
     }
@@ -201,6 +217,12 @@ class Controller implements MapController {
     this.applyState();
   }
 
+  setSelectedChip(chip: SelectedChip | null): void {
+    if (JSON.stringify(chip) === JSON.stringify(this.selectedChip)) return;
+    this.selectedChip = chip;
+    this.applyState();
+  }
+
   setFilters(filters: MapFilters): void {
     this.filters = { ...filters };
     this.applyState();
@@ -230,6 +252,14 @@ class Controller implements MapController {
     const same = (Object.keys(next) as (keyof MapPadding)[]).every((k) => next[k] === this.padding[k]);
     if (same) return;
     this.padding = next;
+    // The sheet rose while the camera was on its way to a place: a padding ease would stop that
+    // flight half-way, so the flight is aimed again with the new padding instead.
+    if (this.fitting && performance.now() < this.fitting.until) {
+      this.map.setPadding(next as PaddingOptions);
+      this.fit(this.fitting.bbox, moveOptions());
+      this.fitting.until = performance.now() + CAMERA_MS + 150;
+      return;
+    }
     this.map.easeTo({ padding: next as PaddingOptions, duration: reducedMotion() ? 0 : 300, easing: easeOutCubic });
   }
 

@@ -5,6 +5,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { AnyPlaceTier, Lang } from '../i18n';
 import type { Theme } from '../theme';
 import type { BBox, LngLat } from './config';
+import type { SelectedChip } from './home-view';
 import type { MapFilters } from './metric';
 
 export type { MapFilters };
@@ -76,6 +77,8 @@ export interface MapController {
   setSelectedPlace(placeId: string | null): void;
   /** Rings a work's pin or road (its anchor record id); null clears. */
   setSelectedWork(recordId: string | null): void;
+  /** The selected place's chip, drawn at every zoom with the sheet's numbers; null clears. */
+  setSelectedChip(chip: SelectedChip | null): void;
   /** Applies the visitor's filters and metric to the data layers, without rebuilding the map. */
   setFilters(filters: MapFilters): void;
   /** The data version of the page (`pub` rebuilt or updated): tile addresses change with it. */

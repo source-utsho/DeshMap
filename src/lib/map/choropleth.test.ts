@@ -3,18 +3,17 @@ import { contrast, TOKENS } from '../design/tokens';
 import { buildScale, fromOklab, NO_DATA, rampColors, rampOf, toOklab } from './choropleth';
 
 describe('buildScale', () => {
-  it('splits positive values into five equal-count classes', () => {
+  it('splits positive values into four equal-count classes, never on the lightest step', () => {
     const values = Array.from({ length: 100 }, (_, i) => i + 1);
     const { classes, noData } = buildScale(values);
     expect(noData).toBe(false);
     expect(classes.map((c) => [c.lo, c.hi])).toEqual([
-      [1, 20],
-      [21, 40],
-      [41, 60],
-      [61, 80],
-      [81, 100],
+      [1, 25],
+      [26, 50],
+      [51, 75],
+      [76, 100],
     ]);
-    expect(classes.map((c) => c.ramp)).toEqual([0, 1, 2, 3, 4]);
+    expect(classes.map((c) => c.ramp)).toEqual([1, 2, 3, 4]);
   });
 
   it('gives zero a class of its own, in the lightest step', () => {
@@ -38,10 +37,10 @@ describe('buildScale', () => {
     expect(rampOf({ classes, noData: false }, 50)).toBe(classes[classes.length - 1].ramp);
   });
 
-  it('spreads fewer classes over the whole ramp', () => {
+  it('spreads fewer classes over the steps above the lightest', () => {
     expect(buildScale([0, 5]).classes.map((c) => c.ramp)).toEqual([0, 4]);
-    expect(buildScale([3, 3, 3]).classes).toEqual([{ lo: 3, hi: 3, ramp: 2 }]);
-    expect(buildScale([1, 2, 3]).classes.map((c) => c.ramp)).toEqual([0, 2, 4]);
+    expect(buildScale([3, 3, 3]).classes).toEqual([{ lo: 3, hi: 3, ramp: 4 }]);
+    expect(buildScale([1, 2, 3]).classes.map((c) => c.ramp)).toEqual([1, 3, 4]);
   });
 
   it('says when some places have no value, and has no classes when none has one', () => {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import type { MapController, MapFilters, MapPadding } from '@/lib/map/controller';
+import type { SelectedChip } from '@/lib/map/home-view';
 import type { MapFonts } from '@/lib/map/style';
 import { useTheme } from '@/lib/theme/client';
 
@@ -18,7 +19,7 @@ export interface MapViewProps {
   /** The data version of the page (tile addresses carry it). */
   dataVersion: string;
   /** What the page shows when the map starts: its first tiles are then already the right ones. */
-  initial?: { filters?: MapFilters; selectedPlaceId?: string | null; selectedWork?: string | null };
+  initial?: { filters?: MapFilters; selectedPlaceId?: string | null; selectedWork?: string | null; selectedChip?: SelectedChip | null };
 }
 
 type State = 'waiting' | 'ready' | 'error';
@@ -63,6 +64,7 @@ export function MapView({ tiles, fonts: { bn: fontBn, latin: fontLatin }, paddin
           filters: now.initial?.filters,
           selectedPlaceId: now.initial?.selectedPlaceId,
           selectedWork: now.initial?.selectedWork,
+          selectedChip: now.initial?.selectedChip,
         });
         if (cancelled) {
           created.destroy();

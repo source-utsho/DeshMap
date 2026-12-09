@@ -16,6 +16,19 @@ export interface HomePlace {
   centre: LngLat | null;
 }
 
+/**
+ * The chip of the selected place, drawn at its label point at every zoom (also when the map shows
+ * its unions): the words are the sheet's own numbers, so the two cannot differ.
+ */
+export interface SelectedChip {
+  placeId: string;
+  lngLat: LngLat;
+  /** The chip's words for each metric ('' = no chip for that metric). */
+  works: string;
+  taka: string;
+  per_person: string;
+}
+
 export interface HomeView {
   /** The country (nothing chosen), a place, or a work's preview over a place. */
   kind: 'country' | 'place' | 'work';
@@ -28,6 +41,8 @@ export interface HomeView {
   legend: Legend;
   /** The data version of `pub` (tile addresses carry it). */
   version: string;
+  /** The selected place's chip; null for the country or a place without a label point. */
+  chip: SelectedChip | null;
 }
 
 /** How many filters are on, for the badge on the layers button. */

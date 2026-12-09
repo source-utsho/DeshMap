@@ -26,10 +26,12 @@ export interface Scale {
 export const NO_DATA = -1;
 
 /**
- * Quantile classes over the values of the places on the map. Zero is a class of its own when
- * there are zeros ("no works now" is a fact, and differs from "a few"); the positive values are
- * split into equal-count classes. Classes hold real values (lo and hi are values that occur), so
- * the legend never shows a bound no place has, and ties never straddle two classes.
+ * Quantile classes over the values of the places on the map. The lightest step means none: zero is
+ * a class of its own ("no works now" is a fact, and differs from "a few"), and it is the only thing
+ * drawn that light — the step is almost the paper's colour, so a place with works never looks
+ * empty. The positive values are split into up to four equal-count classes on the other four
+ * steps. Classes hold real values (lo and hi are values that occur), so the legend never shows a
+ * bound no place has, and ties never straddle two classes.
  */
 export function buildScale(values: readonly (number | null)[], steps = RAMP_STEPS): Scale {
   const data = values.filter((v): v is number => v !== null && Number.isFinite(v) && v >= 0);
@@ -41,7 +43,7 @@ export function buildScale(values: readonly (number | null)[], steps = RAMP_STEP
   const groups: { lo: number; hi: number }[] = [];
   if (hasZero) groups.push({ lo: 0, hi: 0 });
 
-  const wanted = Math.max(1, steps - (hasZero ? 1 : 0));
+  const wanted = Math.max(1, steps - 1);
   const p = positives.length;
   let start = 0;
   for (let i = 0; i < wanted && start < p; i++) {
@@ -57,8 +59,8 @@ export function buildScale(values: readonly (number | null)[], steps = RAMP_STEP
   const classes = groups.map((g, i) => {
     if (hasZero && i === 0) return { ...g, ramp: 0 };
     const j = i - firstPositive;
-    const from = hasZero ? 1 : 0;
-    const ramp = nPositive === 1 ? (hasZero ? RAMP_STEPS - 1 : Math.floor((RAMP_STEPS - 1) / 2)) : from + Math.round((j * (RAMP_STEPS - 1 - from)) / (nPositive - 1));
+    // Spread over steps 1 … 4; a single class of works takes the darkest.
+    const ramp = nPositive === 1 ? RAMP_STEPS - 1 : 1 + Math.round((j * (RAMP_STEPS - 2)) / (nPositive - 1));
     return { ...g, ramp };
   });
   return { classes, noData };

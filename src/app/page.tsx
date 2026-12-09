@@ -14,6 +14,7 @@ import { emptyFeed, withMapTotals } from '@/lib/map/home-feed';
 import { homeHref, parseHomeParams, type HomeState } from '@/lib/map/home-url';
 import type { HomePlace, HomeView } from '@/lib/map/home-view';
 import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
+import { chipText } from '@/lib/map/server/tiles';
 import { mapFontFamilies } from './fonts';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -57,6 +58,16 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     ? { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, bbox: place.bbox, centre: place.centre }
     : null;
   const workBox = work ? unionBBox(work.places.filter((p) => p.precision <= 2).map((p) => geometryBBox(p.geometry))) : null;
+  const chip =
+    place?.centre && now
+      ? {
+          placeId: place.placeId,
+          lngLat: place.centre,
+          works: chipText('works', now.n, lang),
+          taka: chipText('taka', now.taka, lang),
+          per_person: chipText('per_person', now.perPerson, lang),
+        }
+      : null;
   const view: HomeView = {
     kind: work ? 'work' : place ? 'place' : 'country',
     place: homePlace,
@@ -65,6 +76,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     metric: state.metric,
     legend,
     version,
+    chip,
   };
 
   const keep = { filters, metric: state.metric };

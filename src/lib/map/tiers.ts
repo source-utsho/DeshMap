@@ -24,13 +24,15 @@ export const ZOOM_TIER_PLACES: Record<ZoomTier, readonly PlaceTier[]> = {
 /**
  * The tier for a zoom. Tiles are 512 px, so MapLibre draws zoom 6.7 with zoom-6 tiles: the tier is
  * decided on the whole zoom, the same way, so a tile never holds another tier than the legend says.
- * A phone sees the whole country at about 5.3 (divisions), a desktop at about 6.6 (districts).
+ * A phone sees the whole country at about 5.6 (divisions), a desktop at about 6.4 (districts); a
+ * district chosen fills the map at about 8–9 (its upazilas), an upazila at about 9–10 (its unions on
+ * a desktop). Unions start at 10, where one is about 70 px across and its chip has room.
  */
 export function zoomTier(zoom: number): ZoomTier {
   const z = Math.floor(zoom);
   if (z <= 5) return 'division';
   if (z === 6) return 'district';
-  if (z <= 8) return 'upazila';
+  if (z <= 9) return 'upazila';
   return 'union';
 }
 

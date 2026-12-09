@@ -21,7 +21,7 @@ import { formatTaka } from '@/lib/format';
 import { PRECISIONS, STAGE_KEYS, placeCrumbName, placeName, stageLabel, type Lang, type Translator } from '@/lib/i18n';
 import { placePath, workPath } from '@/lib/ids';
 import type { ThemeChoice } from '@/lib/theme';
-import { HomeCtas, NearUnionHint } from './HomeSheetActions';
+import { HomeCtas, NearMeCard } from './HomeSheetActions';
 
 interface Words {
   lang: Lang;
@@ -194,7 +194,7 @@ export function PlaceBody({
   return (
     <div className="flex flex-col gap-5 px-4 pt-1 pb-8">
       <PlaceBreadcrumb places={trail} label={t('map.place.trail')} />
-      <NearUnionHint placeId={place.placeId} />
+      <NearMeCard placeId={place.placeId} />
       <NowSummary lang={lang} t={t} now={now} chosen={chosen} />
       <div className="flex flex-wrap items-center gap-2">
         <Link href={placePath(place)} className={buttonClass('soft', 'min-h-11 px-4 text-small')} data-testid="place-page-link">

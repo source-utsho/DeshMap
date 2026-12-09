@@ -19,13 +19,14 @@ export interface PlaceChoice {
   bbox?: BBox | null;
 }
 
-export interface NearUnion {
-  /** The upazila "near me" chose; the hint shows only on its sheet. */
-  upazilaId: string;
+/** What "near me" found, for the card on the sheet of the place it chose. */
+export interface NearMeFound {
+  /** The place it chose (an upazila, or a district when no upazila outline held the point). */
   placeId: string;
-  tier: AnyPlaceTier;
-  nameBn: string;
-  nameEn: string;
+  /** The union or pourashava the visitor seems to be in, when one was found. */
+  union: { placeId: string; tier: AnyPlaceTier; nameBn: string; nameEn: string } | null;
+  /** No outline held the point: the nearest place was taken. */
+  approximate: boolean;
 }
 
 export interface HomeActions {
@@ -37,7 +38,7 @@ export interface HomeActions {
   locating: boolean;
   openPicker(): void;
   openFilters(): void;
-  nearUnion: NearUnion | null;
+  nearMeFound: NearMeFound | null;
 }
 
 export const HomeContext = createContext<HomeActions | null>(null);

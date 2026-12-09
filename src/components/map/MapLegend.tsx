@@ -44,36 +44,30 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
       data-testid="map-legend"
       data-tier={tier}
       data-metric={metric}
-      className={cn('pressable flex max-w-[14.5rem] flex-col gap-1 rounded-2xl bg-surface/95 px-3 py-2 text-left shadow-float', className)}
+      className={cn('pressable flex max-w-[calc(100vw-6rem)] flex-col gap-1 rounded-2xl bg-surface/95 px-3 py-1.5 text-left shadow-float lg:max-w-sm', className)}
     >
       <span className="text-caption leading-4 text-fg">
         <span className="font-semibold">{title}</span> <span className="text-muted">· {t(`map.legend.by.${tier}`)}</span>
       </span>
       {scale.classes.length > 0 ? (
-        <span className="flex items-center gap-2">
-          <span className="flex flex-col gap-0.5">
-            <span className="flex h-2.5 overflow-hidden rounded-full" aria-hidden>
-              {scale.classes.map((c) => (
-                <span key={c.ramp} className="h-full w-7 border-r border-surface/80 last:border-r-0" style={{ background: ramp[c.ramp] }} />
-              ))}
-            </span>
-            {ends && (
-              <span className="num flex justify-between gap-3 text-caption leading-4 text-muted" aria-hidden>
-                <span>{ends.low}</span>
-                <span>{ends.high}</span>
-              </span>
-            )}
+        <span className="num flex items-center gap-1.5 text-caption leading-4 text-muted">
+          {ends && <span aria-hidden>{ends.low}</span>}
+          <span className="flex h-2.5 overflow-hidden rounded-full" aria-hidden>
+            {scale.classes.map((c) => (
+              <span key={c.ramp} className="h-full w-6 border-r border-surface/80 last:border-r-0" style={{ background: ramp[c.ramp] }} />
+            ))}
           </span>
+          {ends && <span aria-hidden>{ends.high}</span>}
           {scale.noData && (
-            <span className="flex flex-col items-center gap-0.5" aria-hidden>
-              <span className="dm-hatch h-2.5 w-5 rounded-full border border-line" />
-              <span className="text-caption leading-4 whitespace-nowrap text-muted">{noDataLabel}</span>
+            <span className="ml-1 flex items-center gap-1" aria-hidden>
+              <span className="dm-hatch h-2.5 w-4 flex-none rounded-full border border-line" />
+              <span className="whitespace-nowrap">{noDataLabel}</span>
             </span>
           )}
         </span>
       ) : (
-        <span className="flex items-center gap-2 text-caption leading-4 text-muted">
-          {scale.noData && <span className="dm-hatch h-2.5 w-5 flex-none rounded-full border border-line" aria-hidden />}
+        <span className="flex items-center gap-1.5 text-caption leading-4 text-muted">
+          {scale.noData && <span className="dm-hatch h-2.5 w-4 flex-none rounded-full border border-line" aria-hidden />}
           {scale.noData ? noDataLabel : t('map.legend.empty')}
         </span>
       )}

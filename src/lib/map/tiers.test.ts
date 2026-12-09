@@ -9,8 +9,8 @@ describe('zoomTier', () => {
     expect(zoomTier(6)).toBe('district');
     expect(zoomTier(6.6)).toBe('district'); // a desktop's whole-country view
     expect(zoomTier(7)).toBe('upazila');
-    expect(zoomTier(8.9)).toBe('upazila');
-    expect(zoomTier(9)).toBe('union');
+    expect(zoomTier(9.9)).toBe('upazila');
+    expect(zoomTier(10)).toBe('union');
     expect(zoomTier(16)).toBe('union');
   });
 

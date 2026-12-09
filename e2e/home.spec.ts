@@ -43,21 +43,22 @@ test.describe('home', () => {
     await expect(attribution.getByRole('link', { name: '© OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
     await expect(attribution.getByRole('link', { name: 'Protomaps' })).toBeVisible();
 
-    // Layers are not wired to data yet: the button says so instead of doing nothing.
+    // Layers open the layers and filters panel (e2e/map-journeys.spec.ts has the rest).
     await page.getByTestId('layers').click();
-    await expect(page.getByRole('status').filter({ hasText: 'স্তর ও বাছাইয়ের সুবিধা শিগগিরই চালু হবে।' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'মানচিত্রে কী দেখবেন' })).toBeVisible();
   });
 
   test('near me moves the map to the visitor and says the position stays on the device', async ({ page, context }) => {
     await context.grantPermissions(['geolocation']);
-    await context.setGeolocation({ latitude: 24.02, longitude: 90.62 }); // Kapasia
+    await context.setGeolocation({ latitude: 24.02, longitude: 90.62 }); // Kaliganj, Gazipur
     await page.goto('/');
     await mapReady(page);
     await page.getByTestId('near-me').click();
     await expect(page.getByText('আপনার অবস্থান এই ফোনেই থাকে')).toBeVisible();
+    // The map frames the upazila the visitor is in (e2e/nearme-journey.spec.ts has the rest).
     await expect
       .poll(async () => page.evaluate(() => window.__deshmap!.getMap().getZoom()), { timeout: 15_000 })
-      .toBeGreaterThan(11.5);
+      .toBeGreaterThan(8.5);
     const centre = await page.evaluate(() => window.__deshmap!.getMap().getCenter().toArray());
     expect(centre[0]).toBeGreaterThan(90.3);
     expect(centre[0]).toBeLessThan(90.9);
@@ -108,10 +109,15 @@ test.describe('home', () => {
       );
     }
     const at = (id: string) => order.indexOf(id);
-    expect(order.slice(0, 3)).toEqual(['search-pill', 'near-me', 'layers']);
+    expect(order.slice(0, 4)).toEqual(['search-pill', 'near-me', 'layers', 'skip-map']);
     expect(at('lang-switch'), order.join(' ')).toBeGreaterThan(at('layers'));
-    expect(at('map'), order.join(' ')).toBeGreaterThan(at('lang-switch'));
-    expect(at('osm'), order.join(' ')).toBeGreaterThan(at('map'));
+    // The sheet's feed never ends (it loads more as focus moves down), so the way to the map past it
+    // is the skip link; after the map come its credits.
+    await page.getByTestId('skip-map').focus();
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('href') ?? '')).toContain('openstreetmap');
   });
 
   test('every control on the map page is at least 44px to the finger', async ({ page }, testInfo) => {
@@ -134,7 +140,7 @@ test.describe('home', () => {
       expect((await link.boundingBox())!.height, (await link.textContent()) ?? '').toBeGreaterThanOrEqual(44);
     }
     await page.getByTestId('layers').click();
-    const dismiss = page.getByRole('button', { name: 'বার্তা সরান' });
+    const dismiss = page.getByRole('dialog').getByTestId('dialog-close');
     // Sub-pixel layout can make 44px read as 43.99999.
     const box = (await dismiss.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(43.5);

@@ -27,7 +27,7 @@ import { markRestored, readLastPlace, saveLastPlace, shouldRestore } from '@/lib
 import type { Metric } from '@/lib/map/metric';
 import type { MapFonts } from '@/lib/map/style';
 import { zoomTier, type ZoomTier } from '@/lib/map/tiers';
-import { HomeContext, type HomeActions, type NearUnion, type PlaceChoice } from './home-context';
+import { HomeContext, type HomeActions, type NearMeFound, type PlaceChoice } from './home-context';
 
 export interface HomeShellProps {
   /** Tile URL template of the basemap. */
@@ -74,7 +74,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [picker, setPicker] = useState<{ open: boolean; notice: string | null }>({ open: false, notice: null });
   const [opening, setOpening] = useState<Opening | null>(null);
-  const [nearUnion, setNearUnion] = useState<NearUnion | null>(null);
+  const [nearMeFound, setNearMeFound] = useState<NearMeFound | null>(null);
   const [tier, setTier] = useState<ZoomTier | null>(null);
   const searchPill = useRef<HTMLButtonElement>(null);
   const offline = useOffline();
@@ -147,11 +147,14 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
       if (outcome.kind === 'found') {
         const { result, position } = outcome;
         controller.current?.setHere(position);
-        setNearUnion(result.union ? { upazilaId: result.place.placeId, placeId: result.union.placeId, tier: isPlaceTier(result.union.tier) ? result.union.tier : 'union', nameBn: result.union.nameBn, nameEn: result.union.nameEn } : null);
+        // The card on the place's sheet says what was found and that the position stayed here.
+        setNearMeFound({
+          placeId: result.place.placeId,
+          union: result.union ? { placeId: result.union.placeId, tier: isPlaceTier(result.union.tier) ? result.union.tier : 'union', nameBn: result.union.nameBn, nameEn: result.union.nameEn } : null,
+          approximate: result.approximate,
+        });
         const tierOf = isPlaceTier(result.place.tier) ? result.place.tier : 'upazila';
         selectPlace({ placeId: result.place.placeId, tier: tierOf, nameBn: result.place.nameBn, nameEn: result.place.nameEn, bbox: result.place.bbox }, { stop: 'half' });
-        const found = t('map.nearMe.foundPlace', { place: placeName({ tier: tierOf, nameBn: result.place.nameBn, nameEn: result.place.nameEn }, lang) });
-        toast(result.approximate ? `${found} ${t('map.nearMe.approximate')}` : found, { duration: 8000 });
         return;
       }
       if (outcome.kind === 'failed') {
@@ -161,7 +164,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
       const message = outcome.kind === 'outside' ? t('map.nearMe.outside') : outcome.kind === 'unsupported' ? t('map.nearMe.unsupported') : t('map.nearMe.denied');
       openPicker(message);
     },
-    [lang, openPicker, selectPlace, t, toast],
+    [openPicker, selectPlace, t, toast],
   );
   const { locate, locating } = useNearMe(onNearMe);
 
@@ -210,6 +213,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
     map.setFilters({ ...view.filters, metric });
     map.setSelectedPlace(view.place?.placeId ?? null);
     map.setSelectedWork(view.work?.recordId ?? null);
+    map.setSelectedChip(view.chip);
   }, [ready, view, metric]);
 
   useEffect(() => {
@@ -257,8 +261,8 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   }, []);
 
   const actions = useMemo<HomeActions>(
-    () => ({ view, metric, selectPlace, nearMe: locate, locating, openPicker: () => openPicker(null), openFilters: () => setFiltersOpen(true), nearUnion }),
-    [view, metric, selectPlace, locate, locating, openPicker, nearUnion],
+    () => ({ view, metric, selectPlace, nearMe: locate, locating, openPicker: () => openPicker(null), openFilters: () => setFiltersOpen(true), nearMeFound }),
+    [view, metric, selectPlace, locate, locating, openPicker, nearMeFound],
   );
 
   const filtersOn = activeFilterCount(view.filters);
@@ -305,6 +309,19 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
           </IconButton>
         </div>
 
+        {/* The sheet's feed never ends; a keyboard reaches the map past it with this, shown when focused. */}
+        <a
+          href="#map"
+          onClick={(event) => {
+            event.preventDefault();
+            controller.current?.getMap().getCanvas().focus();
+          }}
+          className="sr-only z-40 rounded-full bg-fg px-4 py-2.5 text-small font-medium text-bg no-underline focus:not-sr-only focus:absolute focus:top-20 focus:left-3 lg:focus:left-[calc(var(--panel-width)+1rem)]"
+          data-testid="skip-map"
+        >
+          {t('map.action.skipToMap')}
+        </a>
+
         <Sheet
           stop={stop}
           onStopChange={setStop}
@@ -330,7 +347,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
           padding={padding}
           onReady={onReady}
           dataVersion={view.version}
-          initial={{ filters: { ...view.filters, metric }, selectedPlaceId: view.place?.placeId ?? null, selectedWork: view.work?.recordId ?? null }}
+          initial={{ filters: { ...view.filters, metric }, selectedPlaceId: view.place?.placeId ?? null, selectedWork: view.work?.recordId ?? null, selectedChip: view.chip }}
         />
         <MapAttribution />
 
