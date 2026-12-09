@@ -56,6 +56,7 @@ test.describe('office page', () => {
     await expect(page.getByTestId('dominant-notes')).toContainText('of this office’s contract value');
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Gazipur Road Division');
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/office\/3280778205441099$/);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/api\/card\/office\/3280778205441099\?lang=en$/);
     allowProblems.value = true;
     expect((await page.goto('/office/12'))?.status()).toBe(404);
   });

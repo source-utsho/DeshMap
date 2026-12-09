@@ -78,6 +78,7 @@ test.describe('firm page', () => {
     await expect(page.getByTestId('debarment')).toContainText('This name was not found on the e-GP debarment list.');
     await expect(page.locator('#stages')).toContainText('Where its contracts stand');
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'profile');
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/api\/card\/firm\/\d+\?lang=en$/);
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /government contracts worth Tk/);
     allowProblems.value = true;
     expect((await page.goto('/firm/999999999999'))?.status()).toBe(404);

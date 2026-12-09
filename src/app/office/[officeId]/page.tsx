@@ -15,6 +15,7 @@ import { yearChartProps } from '@/components/charts/year-props';
 import { WorkList } from '@/components/feed/WorkList';
 import { DominantNotes } from '@/components/firm/DominantNotes';
 import { JumpNav, type JumpLink } from '@/components/place/PlaceKeyNumbers';
+import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { Money } from '@/components/ui/Money';
@@ -33,14 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const office = await getOffice((await params).officeId);
   if (!office) return {};
   const description = t('office.meta.description', { name: office.name, works: t('common.count.works', { n: office.nWorks }), taka: formatTaka(office.totalTaka, lang) });
-  const url = officePath(office.officeId);
-  return {
-    title: office.name,
-    description,
-    alternates: { canonical: url },
-    openGraph: { type: 'website', title: office.name, description, url, siteName: t('common.app.name'), locale: lang === 'bn' ? 'bn_BD' : 'en_GB' },
-    twitter: { card: 'summary', title: office.name, description },
-  };
+  return shareMetadata({ kind: 'office', id: office.officeId, title: office.name, description, path: officePath(office.officeId), lang, siteName: t('common.app.name') });
 }
 
 export default async function OfficePage({ params }: Props) {

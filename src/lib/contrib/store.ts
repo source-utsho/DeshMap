@@ -373,7 +373,7 @@ export async function listDecided(options: { status?: 'approved' | 'decided'; li
   return decorate(rows as unknown as Parameters<typeof decorate>[0], db);
 }
 
-export type LogAction = 'sign_in' | 'sign_in_failed' | 'sign_out' | 'approve' | 'reject' | 'remove' | 'remove_photo' | 'block' | 'unblock';
+export type LogAction = 'sign_in' | 'sign_in_failed' | 'sign_out' | 'approve' | 'reject' | 'remove' | 'remove_photo' | 'block' | 'unblock' | 'correction';
 
 export interface LogEntry {
   actor: string;

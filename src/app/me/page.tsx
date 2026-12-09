@@ -2,13 +2,15 @@
 // this person has sent with where it stands (docs/SPEC.md §8: authors see their own pending items).
 // Language and colours too. Owner: the contributions session.
 
-import { Inbox, ShieldAlert } from 'lucide-react';
+import { BellRing, Inbox, ShieldAlert } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { AccountPanel } from '@/components/contrib/AccountPanel';
 import { ContributionCard } from '@/components/contrib/ContributionCard';
 import { WithdrawButton } from '@/components/contrib/WithdrawButton';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
+import { buttonClass } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
@@ -80,6 +82,11 @@ export default async function MePage() {
           <LanguageSwitch />
           <ThemeSwitch serverChoice={await getThemeChoice()} />
         </div>
+        {/* Follows and alerts live on /following (the follow feature); this is the way there from the account. */}
+        <Link href="/following" className={buttonClass('soft', 'mt-4 min-h-11 px-4 text-small no-underline')} data-testid="me-following">
+          <BellRing aria-hidden className="size-4" />
+          {t('follow.page.title')} · {t('follow.alerts.title')}
+        </Link>
       </section>
     </PageFrame>
   );

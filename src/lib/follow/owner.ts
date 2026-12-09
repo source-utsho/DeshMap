@@ -1,19 +1,20 @@
-// Who owns the server-side follows of a request: the device identity (src/lib/identity) and, once
-// the contributions feature has accounts, the account it is signed in to.
+// Who owns the server-side follows of a request: the device identity (src/lib/identity) and the
+// account it is signed in to (src/lib/auth, the contributions feature).
 
 import 'server-only';
+import { currentAccount } from '../auth/session';
 import type { Identity } from '../identity';
 import type { FollowOwner } from './store';
 
 /**
- * The account a device is signed in to. Accounts are built by the contributions feature (in
- * parallel with this one); until it replaces this function with its own lookup, nobody is signed
- * in and every list belongs to its device. When it does, it also calls linkIdentityFollows() at
- * sign-in (src/lib/follow/store.ts), and the lists follow the account to every device.
+ * The account this request is signed in to (the `dm_session` cookie), or null. Sign-in also calls
+ * linkIdentityFollows() (src/app/api/auth/{login,register}/verify), so the device's list becomes
+ * the account's and follows it to every device. Following is not a contribution, so a blocked
+ * account keeps its list.
  */
 export async function accountIdOf(identity: Identity): Promise<string | null> {
   void identity;
-  return null;
+  return (await currentAccount())?.accountId ?? null;
 }
 
 export async function followOwner(identity: Identity): Promise<FollowOwner> {

@@ -1,4 +1,4 @@
-import { Ban, Inbox, ScrollText, ShieldCheck } from 'lucide-react';
+import { Ban, Inbox, MessageSquareText, ScrollText, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ClientMessages } from '@/components/providers/ClientMessages';
@@ -10,11 +10,12 @@ import { getT } from '@/lib/i18n/server';
 import { AdminSignIn } from './AdminSignIn';
 import { AdminSignOut } from './AdminSignOut';
 
-export type AdminSection = 'queue' | 'published' | 'log' | 'blocked';
+export type AdminSection = 'queue' | 'published' | 'corrections' | 'log' | 'blocked';
 
 const SECTIONS = [
   { key: 'queue', href: '/admin', icon: Inbox },
   { key: 'published', href: '/admin/published', icon: ShieldCheck },
+  { key: 'corrections', href: '/admin/corrections', icon: MessageSquareText },
   { key: 'log', href: '/admin/log', icon: ScrollText },
   { key: 'blocked', href: '/admin/blocked', icon: Ban },
 ] as const;
@@ -40,7 +41,7 @@ export async function AdminSignInPage() {
 }
 
 /** The console's frame: who is signed in, the four sections, sign out. */
-export async function AdminFrame({ admin, active, queueCount, children }: { admin: Admin; active: AdminSection; queueCount?: number; children: ReactNode }) {
+export async function AdminFrame({ admin, active, queueCount, correctionsCount, children }: { admin: Admin; active: AdminSection; queueCount?: number; correctionsCount?: number; children: ReactNode }) {
   const { lang, t } = await getT();
   return (
     <PageFrame width="wide">
@@ -72,6 +73,11 @@ export async function AdminFrame({ admin, active, queueCount, children }: { admi
                 {key === 'queue' && queueCount !== undefined && queueCount > 0 && (
                   <span className="rounded-full bg-accent px-2 text-caption font-semibold text-on-accent num" data-testid="queue-count">
                     {formatNumber(queueCount, lang)}
+                  </span>
+                )}
+                {key === 'corrections' && correctionsCount !== undefined && correctionsCount > 0 && (
+                  <span className="rounded-full bg-accent px-2 text-caption font-semibold text-on-accent num" data-testid="corrections-count">
+                    {formatNumber(correctionsCount, lang)}
                   </span>
                 )}
               </Link>

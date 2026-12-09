@@ -2,6 +2,8 @@
 // another feature adds its job here (the AI text queue, image processing, …).
 
 import type { Sql } from 'postgres';
+import { pruneSessions } from '../../src/lib/auth/session';
+import { purgeMedia } from '../../src/lib/contrib/media';
 import { vapidConfig } from '../../src/lib/push/config';
 import { runAlerts } from './alerts';
 import { runHousekeeping } from './housekeeping';
@@ -64,4 +66,22 @@ const housekeeping: Job = {
   },
 };
 
-export const JOBS: Job[] = [alerts, housekeeping];
+/**
+ * The contributions feature's housekeeping (docs/ARCHITECTURE.md "Contributions"): photo files of
+ * uploads never sent and of items decided against, and ended sign-in sessions and challenges.
+ */
+const contributions: Job = {
+  name: 'contributions',
+  async due(ctx) {
+    const last = await ctx.getState('contributions:last');
+    return !last || ctx.now.getTime() - Date.parse(last) >= HOUR_MS;
+  },
+  async run(ctx) {
+    const files = await purgeMedia(ctx.now, ctx.sql);
+    const sessions = await pruneSessions(ctx.sql);
+    await ctx.setState('contributions:last', ctx.now.toISOString());
+    return `purged photo files ${files}, ended sessions and challenges ${sessions}`;
+  },
+};
+
+export const JOBS: Job[] = [alerts, housekeeping, contributions];

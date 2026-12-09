@@ -11,6 +11,8 @@ import { startSession } from '@/lib/auth/session';
 import { verifyAuthentication } from '@/lib/auth/webauthn';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
+import { sql } from '@/lib/db';
+import { linkIdentityFollows } from '@/lib/follow/store';
 import { json, readJson } from '@/lib/http';
 import { ensureIdentity } from '@/lib/identity';
 
@@ -36,5 +38,6 @@ export async function POST(request: NextRequest): Promise<Response> {
   const identity = await ensureIdentity();
   await startSession(passkey.accountId, identity.identityId);
   await adoptDeviceContributions(identity.identityId, passkey.accountId);
+  await linkIdentityFollows(sql, identity.identityId, passkey.accountId);
   return json({ ok: true });
 }

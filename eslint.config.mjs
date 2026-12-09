@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Server-only helpers that import from the installed app folder.
     "deploy/**",
+    // Playwright's output: a running e2e suite writes traces here while lint runs.
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

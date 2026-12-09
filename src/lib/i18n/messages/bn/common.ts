@@ -18,6 +18,10 @@ export const common = {
 
   'nav.backToMap': 'মানচিত্রে ফিরুন',
   'nav.home': 'দেশম্যাপের মানচিত্রে যান',
+  'nav.about': 'দেশম্যাপ সম্পর্কে',
+  'nav.data': 'খোলা তথ্য',
+  'nav.corrections': 'ভুল জানান',
+  'nav.more': 'দেশম্যাপ সম্পর্কে আরও',
 
   'sheet.handle': 'প্যানেল ওঠান বা নামান',
   'sheet.stop.peek': 'ছোট',

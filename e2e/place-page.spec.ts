@@ -159,6 +159,9 @@ test.describe('place page', () => {
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /^Kapasia Upazila: [\d,]+ works, worth Tk/);
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', /\/place\/gazipur-kapasia$/);
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/place\/gazipur-kapasia$/);
+    // The share card is the link preview's picture, in the page's language.
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/api\/card\/place\/U-\d+\?lang=en$/);
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
     // No Bangla words left in the figures.
     const text = await page.locator('main').evaluate((el) => {
       const clone = el.cloneNode(true) as HTMLElement;

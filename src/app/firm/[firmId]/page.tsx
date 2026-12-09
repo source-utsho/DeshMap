@@ -15,6 +15,7 @@ import { DebarmentStatus } from '@/components/firm/DebarmentStatus';
 import { DominantNotes } from '@/components/firm/DominantNotes';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { JumpNav, type JumpLink } from '@/components/place/PlaceKeyNumbers';
+import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { Money } from '@/components/ui/Money';
@@ -32,14 +33,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const firm = await getFirm((await params).firmId);
   if (!firm) return {};
   const description = t('firm.meta.description', { name: firm.name, contracts: formatCount(firm.nContracts, lang), taka: formatTaka(firm.totalTaka, lang) });
-  const url = firmPath(firm.firmId);
-  return {
-    title: firm.name,
-    description,
-    alternates: { canonical: url },
-    openGraph: { type: 'profile', title: firm.name, description, url, siteName: t('common.app.name'), locale: lang === 'bn' ? 'bn_BD' : 'en_GB' },
-    twitter: { card: 'summary', title: firm.name, description },
-  };
+  const meta = shareMetadata({ kind: 'firm', id: firm.firmId, title: firm.name, description, path: firmPath(firm.firmId), lang, siteName: t('common.app.name') });
+  return { ...meta, openGraph: { ...meta.openGraph, type: 'profile' } };
 }
 
 export default async function FirmPage({ params }: Props) {

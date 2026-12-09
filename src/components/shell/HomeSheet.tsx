@@ -2,10 +2,11 @@
 // one-line summary; half = the feed). Three views: the country (nothing chosen yet), a place, a
 // work's preview. The interactive parts are small client components (HomeSheetActions.tsx).
 
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Info, X } from 'lucide-react';
 import Link from 'next/link';
 import { FeedSections } from '@/components/feed/FeedSections';
 import { FollowButton } from '@/components/follow/FollowButton';
+import { FollowingLink } from '@/components/follow/FollowingLink';
 import { ShareButton } from '@/components/share/ShareButton';
 import { buttonClass } from '@/components/ui/Button';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
@@ -49,6 +50,7 @@ function Brand({ t }: Pick<Words, 't'>) {
 }
 
 const closeClass = 'pressable tap -mr-2 inline-flex flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg';
+const infoClass = 'pressable tap inline-flex flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg';
 
 /** "এখন ৪২টি কাজ" — the number on the place's chip — or what is true when there are none. */
 export function nowLine({ t }: Words, now: NowNumbers, chosen: boolean): string {
@@ -91,6 +93,10 @@ export function CountryHeader({ t }: Words) {
       <Brand t={t} />
       <div className="flex items-center gap-3">
         <h1 className="min-w-0 flex-1 text-card font-semibold text-fg">{t('map.home.peek.title')}</h1>
+        <FollowingLink />
+        <Link href="/about" aria-label={t('common.nav.about')} title={t('common.nav.about')} className={infoClass} data-testid="about-link">
+          <Info aria-hidden className="size-5" />
+        </Link>
         <LanguageSwitch variant="other" />
       </div>
       <p className="truncate text-small text-muted">{t('map.home.peek.summary')}</p>
@@ -173,6 +179,7 @@ export function PlaceHeader({ lang, t, place, now, chosen, closeHref }: Words & 
             {nowLine({ lang, t }, now, chosen)}
           </p>
         </div>
+        <FollowingLink />
         <Link href={closeHref} aria-label={t('map.place.close')} title={t('map.place.close')} className={closeClass} data-testid="place-close" scroll={false}>
           <X aria-hidden className="size-5" />
         </Link>

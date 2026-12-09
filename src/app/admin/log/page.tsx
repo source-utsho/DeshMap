@@ -3,6 +3,7 @@
 import { ScrollText } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { REVIEW_STATUSES, type ReviewStatus } from '@/app/corrections/review';
 import { AdminFrame, AdminSignInPage } from '@/components/admin/AdminFrame';
 import { reasonText } from '@/components/contrib/words';
 import { buttonClass } from '@/components/ui/Button';
@@ -15,6 +16,8 @@ import { getT } from '@/lib/i18n/server';
 import { workPath } from '@/lib/ids';
 
 export const dynamic = 'force-dynamic';
+
+const isReviewStatus = (value: unknown): value is ReviewStatus => (REVIEW_STATUSES as readonly unknown[]).includes(value);
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -53,6 +56,12 @@ export default async function LogPage({ searchParams }: Props) {
                   <p className="text-fg">
                     <span className="font-semibold">{row.actor}</span> ·{' '}
                     <span className={cn(row.action === 'sign_in_failed' && 'font-medium text-st-overdue')}>{t(`admin.log.action.${row.action}`)}</span>
+                    {row.action === 'correction' && isReviewStatus(row.detail.status) && (
+                      <>
+                        {' '}
+                        · {t('admin.log.item', { id: toDigits(String(row.detail.request_id), lang) })}: {t(`admin.corrections.status.${row.detail.status}`)}
+                      </>
+                    )}
                     {row.contributionId && (
                       <>
                         {' '}

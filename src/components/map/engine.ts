@@ -25,7 +25,7 @@ import type { Theme } from '@/lib/theme';
 // so the worker is same-origin (CSP worker-src 'self') and always the version of the library in use.
 const WORKER_URL = new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href;
 
-export interface EngineOptions {
+interface BaseEngineOptions {
   container: HTMLElement;
   lang: Lang;
   theme: Theme;
@@ -35,6 +35,17 @@ export interface EngineOptions {
   padding: MapPadding;
   /** Accessible name of the map canvas. */
   label: string;
+}
+
+/**
+ * A map either carries DeshMap's data layers (the map route) or shows only the basemap and the
+ * layers its page adds itself (`dataLayers: false`: the contribution pin picker, where other works'
+ * pins and the place shading would be mistaken for the work being pinned).
+ */
+export type EngineOptions = BaseEngineOptions & (DataLayerOptions | { dataLayers: false });
+
+interface DataLayerOptions {
+  dataLayers?: true;
   /** The data version of `pub` the page was rendered from (part of the tile addresses). */
   dataVersion: string;
   /** What the page shows when the map starts, so the first tiles are already the right ones. */
@@ -101,12 +112,13 @@ class Controller implements MapController {
     private readonly options: EngineOptions,
   ) {
     this.padding = { ...options.padding };
-    this.version = options.dataVersion;
-    this.filters = { ...options.filters };
-    this.selectedWork = options.selectedWork ?? null;
-    this.selectedChip = options.selectedChip ?? null;
+    const data = options.dataLayers === false ? null : options;
+    this.version = data?.dataVersion ?? '';
+    this.filters = { ...data?.filters };
+    this.selectedWork = data?.selectedWork ?? null;
+    this.selectedChip = data?.selectedChip ?? null;
     this.setups = new StyleSetups(map, () => applyDataState(map, this.dataState()));
-    if (options.selectedPlaceId) this.setSelectedPlace(options.selectedPlaceId);
+    if (data?.selectedPlaceId) this.setSelectedPlace(data.selectedPlaceId);
     map.on('moveend', () => {
       const c = map.getCenter();
       const b = map.getBounds();
@@ -121,7 +133,7 @@ class Controller implements MapController {
     map.on('style.load', () => {
       if (!this.destroyed) this.setups.styleLoaded();
     });
-    this.setups.add((m) => addDataLayers(m, this.dataState(), (event, payload) => this.emitter.emit(event, payload)));
+    if (data) this.setups.add((m) => addDataLayers(m, this.dataState(), (event, payload) => this.emitter.emit(event, payload)));
   }
 
   private dataState(): DataLayerState {

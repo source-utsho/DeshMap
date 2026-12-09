@@ -12,6 +12,8 @@ import { currentAccount, startSession } from '@/lib/auth/session';
 import { verifyRegistration } from '@/lib/auth/webauthn';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
+import { sql } from '@/lib/db';
+import { linkIdentityFollows } from '@/lib/follow/store';
 import { json, readJson } from '@/lib/http';
 import { ensureIdentity } from '@/lib/identity';
 
@@ -45,6 +47,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const identity = await ensureIdentity();
     await startSession(accountId, identity.identityId);
     await adoptDeviceContributions(identity.identityId, accountId);
+    await linkIdentityFollows(sql, identity.identityId, accountId);
     return json({ ok: true, created: true }, { status: 201 });
   } catch (error) {
     if (isUniqueViolation(error)) return refuse(409, 'already_registered');

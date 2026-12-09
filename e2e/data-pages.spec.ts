@@ -123,7 +123,7 @@ test.describe('/about', () => {
     await page.getByTestId('about-page').getByRole('link', { name: /খোলা তথ্য/ }).first().click();
     await expect(page).toHaveURL(/\/data$/);
     await expect(page.getByTestId('data-page')).toBeVisible();
-    await page.getByRole('link', { name: /দেশম্যাপ সম্পর্কে/ }).click();
+    await page.getByTestId('data-page').getByRole('link', { name: /দেশম্যাপ সম্পর্কে/ }).click();
     await expect(page).toHaveURL(/\/about$/);
     await page.getByRole('link', { name: /ভুল চোখে পড়েছে/ }).click();
     await expect(page).toHaveURL(/\/corrections$/);

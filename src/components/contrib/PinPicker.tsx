@@ -98,6 +98,9 @@ export function PinPicker({ tiles, fonts: { bn: fontBn, latin: fontLatin }, bbox
           fonts: { bn: fontBn, latin: fontLatin },
           padding: { top: 0, right: 0, bottom: 0, left: 0 },
           label: now.label,
+          // Only the basemap, this work's place and its known pins: other works' pins would be
+          // mistaken for this one.
+          dataLayers: false,
         });
         if (cancelled) {
           created.destroy();

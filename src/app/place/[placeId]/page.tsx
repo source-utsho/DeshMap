@@ -15,6 +15,7 @@ import { PlaceParties, PlacePartiesSkeleton } from '@/components/place/PlacePart
 import { PerPersonSection } from '@/components/place/PerPerson';
 import { PlacePrecision, PlacePrecisionSkeleton } from '@/components/place/PlacePrecision';
 import { PlaceWorks } from '@/components/place/PlaceWorks';
+import { shareMetadata } from '@/components/share/metadata';
 import { PageFrame } from '@/components/shell/PageFrame';
 import {
   feedClock,
@@ -48,14 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     summary && summary.nWorks > 0
       ? t('place.meta.description', { place: title, works: t('common.count.works', { n: summary.nWorks }), taka: formatTaka(summary.taka, lang) })
       : t('place.meta.descriptionNoWorks', { place: title });
-  const url = placePath(place);
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: { type: 'website', title, description, url, siteName: t('common.app.name'), locale: lang === 'bn' ? 'bn_BD' : 'en_GB' },
-    twitter: { card: 'summary', title, description },
-  };
+  return shareMetadata({ kind: 'place', id: place.placeId, title, description, path: placePath(place), lang, siteName: t('common.app.name') });
 }
 
 /** The places above whose "somewhere in …" works this place's figures leave out, nearest first. */
