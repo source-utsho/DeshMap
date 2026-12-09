@@ -209,6 +209,7 @@ async function placement() {
   const firstLevel: Record<string, number> = {
     road_code_scattered_outside_upazila: 2, road_far_from_named_upazila: 2, road_network: 2, union_converted_to_pourashava: 3,
     shared_point: 1, coarse_point: 1, point_on_place_centre: 1, point_far_from_named_place: 1, place_name_not_in_text: 4,
+    place_name_only_in_road_name: 4,
   };
   const demRows = (await sql.unsafe(`
     select left(record_id, 1) as k, evidence, precision, count(distinct record_id)::bigint as n from ${S}.record_place
@@ -520,6 +521,34 @@ async function placeHonesty() {
      where txt ~* 'sylhet[\s''’-]*(coarse|type|quality|origin|grade)?[\s-]*sand'
        and regexp_replace(txt, 'sylhet[\s''’-]*(coarse|type|quality|origin|grade)?[\s-]*sand', '', 'gi') !~* 'sylhet'`);
   add('records placed in Sylhet only by "Sylhet sand"', sand, 0, sand === 0);
+  // A place named only as an end of a road's name, or in a project's name, is not where
+  // the work is (review round 4, 10 Dec 2026: 268 N-1 works of road divisions elsewhere in Teknaf).
+  // Works let by an office outside the place's district and placed there by such a name only.
+  const roadName = await one(String.raw`
+    with r as (
+      select distinct wp.work_id, wp.place_id, x.project_name,
+             concat_ws(' ', x.title_en, x.title_bn, x.description, x.detail ->> 'package_name',
+                       x.detail ->> 'work_location', x.detail ->> 'contract_description', x.detail ->> 'ref_title',
+                       x.detail ->> 'package', x.detail ->> 'lot', x.detail ->> 'lots',
+                       (select string_agg(concat_ws(' ', l.location, l.identification), ' ') from src.egp_tender_lot l
+                         where l.tender_id = x.tender_id)) as raw
+        from ${S}.work_place wp join ${S}.work w using (work_id) join ${S}.record x on x.record_id = wp.record_id
+       where wp.evidence in ('upazila_in_text', 'named_upazila', 'lot_location', 'district_in_text', 'named_district', 'lot_district')
+         and wp.district_id is distinct from wp.office_district_id)
+    select count(*) from r
+     where exists (select 1 from ${S}.place_alias a where a.place_id = r.place_id and coalesce(a.source, '') <> 'acronym'
+                     and length(a.alias_norm) >= 4 and ' ' || public.dm_norm(concat_ws(' ', r.raw, r.project_name)) || ' ' like '% ' || a.alias_norm || ' %')
+       and not exists (select 1 from ${S}.place_alias a where a.place_id = r.place_id and coalesce(a.source, '') <> 'acronym'
+                     and length(a.alias_norm) >= 3
+                     and (' ' || public.dm_norm(etl.strip_road_names(r.raw)) || ' ' like '% ' || a.alias_norm || ' %'
+                          -- the build also takes a name inside a joined word or a little misspelt
+                          or replace(public.dm_norm(etl.strip_road_names(r.raw)), ' ', '') like '%' || replace(a.alias_norm, ' ', '') || '%'
+                          or exists (select 1 from unnest(string_to_array(public.dm_norm(etl.strip_road_names(r.raw)), ' ')) t(w)
+                                      where length(w) >= 4 and abs(length(w) - length(a.alias_norm)) <= 2 and levenshtein(w, a.alias_norm) <= 2)))`);
+  // 3,859 on the pub before the rule; 17 after it (10 Dec 2026), each named again in a spelling or a
+  // joined word the build's looser reading accepts, or a road number before the road word ("(R-140)
+  // Road"): listed in DATA.md "Review round 4". More than 20 means the rule stopped working.
+  add('works placed outside their office\'s district only by a road or project name', roadName, '≤ 20', roadName <= 20);
   // portal works whose host names a district are placed at least in that district
   const portal = await one(
     `select count(*) from ${S}.record r join ${S}.record_place rp using (record_id)
@@ -544,7 +573,7 @@ async function stages() {
   const overdueNotDue = await one(
     `select count(*) from ${S}.work w where w.overdue and (w.stage <> 'under_way' or not w.status_published
         or not exists (select 1 from ${S}.indicator i where i.work_id = w.work_id and i.code = 'overdue'
-                          and (i.detail ->> 'due')::date < current_date))`,
+                          and (i.detail ->> 'due')::date < (now() at time zone 'Asia/Dhaka')::date))`,
   );
   add('overdue works not under way, without status or not past due', overdueNotDue, 0, overdueNotDue === 0);
   // A cancellation first seen on the warehouse's back-fill day has no known date.
@@ -1050,7 +1079,7 @@ async function sampleRecords() {
     .map((r) => [String(r.place_id), String(r.successor_id)]));
   const allowedEv = new Set(['road_code_scattered_outside_upazila', 'road_far_from_named_upazila', 'road_network',
     'union_converted_to_pourashava', 'shared_point', 'coarse_point', 'point_on_place_centre', 'point_far_from_named_place',
-    'place_name_not_in_text']);
+    'place_name_not_in_text', 'place_name_only_in_road_name']);
   let placeCompared = 0;
   for (const [kind, prefix, ids] of sampled) {
     if (!ids.length) continue;

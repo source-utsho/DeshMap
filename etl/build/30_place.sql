@@ -387,6 +387,9 @@ alter table bld.wl_road_flag add primary key (kind, record_id, place_seq);
 -- A place name used as a material grade does not name the place (fourth independent check, 9 Dec
 -- 2026): "Sylhet sand" (coarse sand of a stated fineness, used all over the country) put 170
 -- works from offices in other districts into Sylhet district; it is taken out of the text first.
+-- So is a road's name made of the places it joins, and a quoted project name (review round 4, 10
+-- Dec 2026; etl.strip_road_names): "…-Chattogram-Cox's Bazar-Teknaf National Highway (N-1)" put
+-- 268 works of road divisions in Cumilla, Chattogram, Dhaka and Feni into Teknaf (Tk 1,307 crore).
 
 create table bld.wl_text_cand as
 select w.kind, w.record_id, w.place_seq,
@@ -399,14 +402,18 @@ select w.kind, w.record_id, w.place_seq,
 create index on bld.wl_text_cand (rid);
 
 create table bld.wl_text as
-select r.record_id as rid,
-       ' ' || public.dm_norm(regexp_replace(concat_ws(' ', r.title_en, r.title_bn, r.description, r.project_name,
-         r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots', r.detail ->> 'package_name',
-         r.detail ->> 'contract_description', r.detail ->> 'ref_title', r.detail ->> 'work_location',
-         (select string_agg(concat_ws(' ', l.location, l.identification), ' ') from src.egp_tender_lot l
-           where l.tender_id = r.tender_id)), etl.material_grade_re(), ' ', 'gi')) || ' ' as txt
-  from pub_next.record r
- where r.record_id in (select rid from bld.wl_text_cand);
+select rid, ' ' || public.dm_norm(etl.strip_road_names(raw)) || ' ' as txt,
+       ' ' || public.dm_norm(concat_ws(' ', raw, project_name)) || ' ' as txt_full
+  from (select r.record_id as rid, r.project_name,
+               -- not the project's name: it lists all of a project's sites ("Establishment of Jetties
+               -- … at Mirsarai & Sandwip …, Subrang-Jaliar Dwip at Teknaf …"), not this package's
+               regexp_replace(concat_ws(' ', r.title_en, r.title_bn, r.description,
+                 r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots', r.detail ->> 'package_name',
+                 r.detail ->> 'contract_description', r.detail ->> 'ref_title', r.detail ->> 'work_location',
+                 (select string_agg(concat_ws(' ', l.location, l.identification), ' ') from src.egp_tender_lot l
+                   where l.tender_id = r.tender_id)), etl.material_grade_re(), ' ', 'gi') as raw
+          from pub_next.record r
+         where r.record_id in (select rid from bld.wl_text_cand)) x;
 alter table bld.wl_text add primary key (rid);
 
 create table bld.wl_text_unconfirmed as
@@ -446,6 +453,16 @@ select u.kind, u.record_id, u.place_seq
                                          where o.alias_norm = t.tok and o.place_id <> t.place_id and o.district_id <> t.cand_district))))));
 alter table bld.wl_unnamed add primary key (kind, record_id, place_seq);
 
+-- which of them the full text does name, but only as an end of a road's name or inside a quoted
+-- project name (evidence place_name_only_in_road_name; step 40 falls back to the office's district)
+alter table bld.wl_unnamed add column in_road_name bool not null default false;
+update bld.wl_unnamed u set in_road_name = true
+  from bld.wl_text_unconfirmed c join bld.wl_text t using (rid)
+ where c.kind = u.kind and c.record_id = u.record_id and c.place_seq = u.place_seq
+   and exists (select 1 from pub_next.place_alias a
+                where a.place_id = c.place_id and coalesce(a.source, '') <> 'acronym' and length(a.alias_norm) >= 3
+                  and t.txt_full like '% ' || a.alias_norm || ' %');
+
 insert into bld.record_place
 select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no,
        case
@@ -476,7 +493,8 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
          when 'point' then st_setsrid(st_point(w.lon, w.lat), 4326)
          when 'road' then case when rf.record_id is not null then null when r.scattered then rg.geom else r.geom end end end,
        case when w.precision = 'road' and un.record_id is null then w.road_code end,
-       case when un.record_id is not null then 'place_name_not_in_text'
+       case when un.in_road_name then 'place_name_only_in_road_name'
+            when un.record_id is not null then 'place_name_not_in_text'
             when w.precision = 'point' and fl.flag is not null then fl.flag
             when w.precision = 'point' and pn.place_id is not null then 'pin_union_from_text'
             when w.precision = 'road' and r.scattered and rg.geom is null then 'road_code_scattered_outside_upazila'

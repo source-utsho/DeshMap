@@ -206,6 +206,33 @@ $$;
 create or replace function etl.material_grade_re() returns text language sql immutable parallel safe as $$
   select '(sylhet[\s''’-]*(coarse|type|quality|origin|grade)?[\s-]*sand|সিলেট[ীের]?\s*(বালু|বালি))' $$;
 
+-- A place named only as one end of a road's name is not where the work is (review round 4,
+-- 10 Dec 2026): "Dhaka (Jatrabari)-Cumilla-Chattogram-Cox's Bazar-Teknaf National Highway (N-1)"
+-- put 268 works let by road divisions in Cumilla, Chattogram, Dhaka and Feni into Teknaf, and
+-- "Comilla-Lalmai-Chandpur-Lakshmipur-Begumganj Road (R-140)" works of Chandpur and Lakshmipur
+-- into Lalmai. Taken out of a text before it is searched for the place it names (30_place.sql):
+--   * three or more hyphen-joined names ending in a road word ("A-B-C Road", "A-B-C Zila Highway");
+--   * two such names when a road number follows ("Ramu-Naikhongchhari Road (Z-1001)");
+--   * names run together before "Road" ("ComillaLalmaiChandpur Road", case-sensitive, below);
+--   * a quoted project name ("under the project of "Establishment of Jetties … at Teknaf …""), also
+--     inside a record's JSON lot text, where the quote is escaped (\").
+-- A two-name road without a number ("Kushtia-Meherpur road") stays: most are local roads.
+-- (30_place.sql also leaves the record's project_name out: a project's name lists all its sites.)
+-- Each name is at most three words and has no digits; Postgres caps a bound at 255.
+create or replace function etl.road_name_re() returns text language sql immutable parallel safe as $re$
+  select '(?:' || e || '(?:' || s || e || '){2,}' || t || '(?:' || n || ')?)'
+      || '|(?:' || e || s || e || t || n || ')'
+      || '|(?:project\s+(?:of\s+|named\s+|titled\s+)?\\?["“][^"“”]{15,250}["”])'
+    from (select '[^\s,;:"“”()\[\]0-9\-–—]+(?:\s+[^\s,;:"“”()\[\]0-9\-–—]+){0,2}(?:\s*\([^()]*\))?' as e,
+                 '\s*[-–—]\s*' as s,
+                 '\s*(?:(?:national|regional|zila|zilla|district|feeder)\s+)?(?:(?:highways?|expressways?|roads?|rd|sarak|sharak)(?:\M|(?=n\s*-?\s*[0-9]))|মহাসড়ক|সড়ক)' as t,
+                 '\s*\(?\s*[NRZ]\s*-?\s*[0-9]+\s*\)?' as n) x
+$re$;
+
+create or replace function etl.strip_road_names(t text) returns text language sql immutable parallel safe as $$
+  select regexp_replace(regexp_replace(t, '(?:[A-Z][a-z]{2,}){3,}\s*(?:Road|Highway)', ' ', 'g'),
+                        etl.road_name_re(), ' ', 'gi') $$;
+
 -- ------------------------------------------------------------------------------------------
 -- Bangla text arrives with য় ড় ঢ় either as one code point (U+09DF, U+09DC, U+09DD) or as the base
 -- letter + nukta (U+09BC); the portals mostly use the single code point, this file's literals are
@@ -557,18 +584,30 @@ language sql immutable parallel safe as $$
   select t ~ '\m(repair|repairs|repairing|reapir|maintenance|renovation|renovations|renovating|overhaul|overhauling|servicing|painting|white ?wash|re-?roofing|retrofitting|tiles|plaster|renewal|renewing|replacement|replacing)\M'
 $$;
 
-create or replace function etl.work_type_en(p_title text, p_nature text) returns text
+create or replace function etl.work_type_en1(p_title text, p_nature text) returns text
 language plpgsql immutable parallel safe as $$
 declare
   kw jsonb := etl.wt_keywords();
   verbs text := '(construction|re-?construction|constructing|const\.?|improvement|improvernent|rehabilitation|repair|repairs|repairing|maintenance|renovation|widening|extension|development|installation|install|supply|supplying|procurement|procure|purchase|purchasing|re-?excavation|excavation|establishment|replacement|upgradation|upgrading|strengthening|protection|dredging|overhauling|overhaul|beautification|raising|providing|provision|hiring|printing|modernization|modernisation|fitting|fixing|setting|carrying|conservation|survey|servicing|painting|preparation|cleaning|delivery|shifting|manufacturing|investigation|fabrication|installing|estimate)';
   stop text := '(\s(at|on|in|under|for|from|near|inside|within|beside|along|including|incl|in/c|c/w|with|having|during|of|over|across|beneath|adjacent|by|to)\s|[,;(\[:]).*$';
   t text; head text; rest text; verb text := ''; m text[]; w text[]; n int; i int; j int;
-  cat text; c2 text; repair bool; from_head bool := true; parts text[]; tok text;
+  cat text; c2 text; repair bool; from_head bool := true; from_rest bool := false; parts text[]; tok text;
 begin
   t := lower(coalesce(p_title, ''));
   t := regexp_replace(t, '[“”"`’]', '', 'g');
   if t ~ '\m(arboriculture|tree plantation|mosquito)' then return 'other'; end if;
+  -- a road surface named first is road work, whatever landmark the road runs to (review round 4:
+  -- "(1) BFS road from … towards Eidgah …", "Estimate for Brick Flat Soling of … Bazar Pucca Road
+  -- To Mosque Road", "Improvement By BFS … Jame Mosque Road")
+  -- (not "CC road side drain", "RCC road culvert": the drain or culvert is the object)
+  head := regexp_replace(t, '^\W*(\(?\d+\s*[.)]\s*)?(estimate\s+(for|of)\s+)?', '');
+  if (head ~ '^(\S+\s+){0,4}?(bfs|hbb|h\.b\.b\.?|brick\s+flat\s+soling|brick\s+soling|herring\s*-?\s*bone|soling)\M'
+      or head ~ '^(\S+\s+){0,4}?(cc|rcc|r\.c\.c\.?|pucca|earthen|kacha|bituminous|carpeting)\s+(road|raod|rasta|sarak)\M')
+     and head !~ '^(\S+\s+){0,7}?(road|raod|rasta|sarak|soling)(\s+side)?\s+(drain|culvert|bridge|box|guard|retaining|palisading|protection|slope|tree)' then
+    return 'road';
+  end if;
+  head := null;
+  t := regexp_replace(t, '\mestimate\s+(for|of)\s+', '', 'g');
   -- the object of the FIRST verb: after "<verb> [and <verb> …] [works] of", else right after it,
   -- else after an early "of"; a leading quantity ("3 nos of") is skipped
   m := regexp_match(t, '^.*?\m' || verbs || '\M(.*)$');
@@ -629,7 +668,14 @@ begin
       if tok in ('building_education', 'building_health', 'religious_community') then c2 := tok; exit; end if;
       if tok = 'market_ghat' and c2 is null then c2 := tok; end if;
     end loop;
-    if c2 is not null then cat := c2; end if;
+    if c2 is not null then from_rest := cat is null; cat := c2; end if;
+  end if;
+
+
+  -- "Char Hazipur Bazar to … House Road": a road from a landmark to another is the road
+  if cat in ('market_ghat', 'religious_community', 'building_education', 'building_health')
+     and coalesce(substring(t from '\mof\s+(.*)$'), t) ~ '^[^,;]{0,100}?\s(to|towards)\s[^,;]{0,150}?\m(road|raod|rasta|sarak|sorok)\M' then
+    cat := 'road';
   end if;
 
   -- nothing in the head: the first keyword anywhere
@@ -652,6 +698,16 @@ begin
       end if;
       i := i + 1;
     end loop;
+  end if;
+
+  -- a national highway's number ("… Teknaf National Highway (N-1)") says road unless the work
+  -- names its own object ("passenger shed at 5th km of … (N-1)", "Footover Bridge … (N-1)"): an
+  -- institution found only further on is the end of a stretch ("Road Marking … to BGC Trust
+  -- University … (N-1)"; review round 4)
+  if t ~ '\(n\s*-?\s*\d{1,3}\)'
+     and (cat is null or from_rest
+          or (not from_head and cat in ('building_education', 'building_health', 'building_other', 'religious_community', 'market_ghat'))) then
+    return 'road';
   end if;
 
   -- a road id, chainage or road number says road, whatever the road is named after; a voltage
@@ -713,6 +769,39 @@ begin
   if cat is null and repair then return 'repair_maintenance'; end if;
   if cat is null and lower(coalesce(p_nature, '')) ~ 'service' then return 'consultancy_services'; end if;
   return coalesce(cat, 'other');
+end $$;
+
+-- A numbered list of works ("01.Estimate for BFS Road … 02.RCC Road … 03.Construction of gate at
+-- … School … 05.Boundary wall of … mosque") is typed by its most common item, the first item on a
+-- tie or when no type has two items, not by a landmark word in one of them (review round 4: Kapasia packages of four roads and
+-- a school gate were "school building work"; titles of numbered items with three or more roads,
+-- typed other than road: 598 religious, 456 school building). Items "1." "01." "(1)" "1)"; a
+-- number with decimals or of three digits is not an item mark. Items typed "other" do not vote.
+create or replace function etl.work_type_en(p_title text, p_nature text) returns text
+language plpgsql immutable parallel safe as $$
+declare
+  items text[]; it text; ty text; first_ty text; best text; bestn int := 0; n int; counts jsonb := '{}'::jsonb;
+begin
+  if coalesce(p_title, '') !~ '^\W*\(?0?1\s*[.)](?![0-9])' then
+    return etl.work_type_en1(p_title, p_nature);
+  end if;
+  items := array(select btrim(x) from regexp_split_to_table(p_title, '(?<![0-9A-Za-z])\(?0?[1-9][0-9]?\s*[.)](?![0-9])') x
+                  where length(btrim(x)) >= 8);
+  if coalesce(array_length(items, 1), 0) < 2 then
+    return etl.work_type_en1(p_title, p_nature);
+  end if;
+  foreach it in array items loop
+    ty := etl.work_type_en1(it, p_nature);
+    first_ty := coalesce(first_ty, ty);
+    continue when ty = 'other';
+    counts := jsonb_set(counts, array[ty], to_jsonb(coalesce((counts ->> ty)::int, 0) + 1));
+  end loop;
+  -- the most common type when it has two or more items and more than any other; else the first
+  for ty, n in select key, value::int from jsonb_each_text(counts) loop
+    if n > bestn then best := ty; bestn := n; elsif n = bestn then best := null; end if;
+  end loop;
+  if best is not null and bestn >= 2 then return best; end if;
+  return first_ty;
 end $$;
 
 -- Bangla letters with a nukta come both precomposed and as letter + nukta; fold to one form.
@@ -808,7 +897,7 @@ $$;
 create or replace function etl.work_type_phrase(wt text, lang text, nature text default null) returns text
 language sql immutable parallel safe as $$
   select case lang when 'bn' then case wt
-      when 'road' then 'সড়কের কাজ'
+      when 'road' then 'রাস্তার কাজ'  -- the glossary's word (review round 4: chip 'রাস্তা', headline 'সড়কের কাজ')
       when 'bridge_culvert' then 'সেতু বা কালভার্টের কাজ'
       when 'building_education' then 'শিক্ষা প্রতিষ্ঠানের ভবনের কাজ'
       when 'building_health' then 'স্বাস্থ্য ভবনের কাজ'

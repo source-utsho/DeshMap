@@ -34,6 +34,19 @@ select distinct on (work_id, precision, same_key) *
 create index on bld.work_rows1 (work_id);
 drop table bld.work_rows;
 
+-- A work whose only place was read from a road's name (review round 4; 30_place.sql,
+-- place_name_only_in_road_name) stands in its office's district: a road division lets work on
+-- the stretch of the highway in its own district ("… Teknaf National Highway (N-1) Ch. 39+267 to
+-- 61+267 under Road Division, Cumilla" is somewhere in Cumilla district, not in Teknaf).
+insert into bld.work_rows1
+select distinct on (c.work_id) c.work_id, c.record_id, 5, c.office_district_id, c.office_district_id, null, null,
+       null, null, 'office_district_road_name', 'low', 'warehouse', false, c.office_district_id, c.office_district_id
+  from bld.work_rows1 c
+  join pub_next.place d on d.place_id = c.office_district_id and d.tier = 'district'
+ where c.evidence = 'place_name_only_in_road_name'
+   and not exists (select 1 from bld.work_rows1 f where f.work_id = c.work_id and f.precision < 6)
+ order by c.work_id, c.record_id;
+
 -- drop rows that only repeat a finer row's ancestor, and P6 rows of placed works
 delete from bld.work_rows1 c
  where (c.precision = 6 and exists (select 1 from bld.work_rows1 f where f.work_id = c.work_id and f.precision < 6))

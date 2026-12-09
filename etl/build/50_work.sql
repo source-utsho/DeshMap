@@ -90,22 +90,45 @@ alter table bld.work_fact add primary key (work_id);
 -- the best place of each work, and how many other places it has at that precision
 -- 67 unions and some pourashavas have no Bangla name in any source (place.name_bn is Latin):
 -- the Bangla headline then names the nearest larger place that has one.
+-- A pin in a town that has no outline of its own lies in a rural union's outline (geoBoundaries
+-- ADM4): a mosque "under Bogura Pourashava" was headlined "in Shabgram union" (review round 4:
+-- 568 P1 works whose title names a pourashava or municipality and not the union). Such a
+-- headline names the upazila; the pin and its union stay.
+drop table if exists bld.work_pin_town;
+create table bld.work_pin_town as
+select wp.work_id
+  from bld.work_place wp
+  join pub_next.place u on u.place_id = wp.place_id and u.tier = 'union'
+  join bld.work_fact f using (work_id)
+ where wp.seq = 1 and wp.precision = 1 and wp.upazila_id is not null
+   and concat_ws(' ', f.title_en, f.title_bn) ~* '(pourashava|pourasava|paurashava|paurasava|pourosova|pourashova|pouroshava|municipality|পৌরসভা)'
+   and not exists (select 1 from pub_next.place_alias a
+                    where a.place_id = u.place_id and coalesce(a.source, '') <> 'acronym' and length(a.alias_norm) >= 4
+                      and ' ' || public.dm_norm(concat_ws(' ', f.title_en, f.title_bn)) || ' ' like '% ' || a.alias_norm || ' %');
+alter table bld.work_pin_town add primary key (work_id);
+
 create table bld.work_best as
-select wp.work_id, wp.precision, wp.place_id, wp.district_id, wp.upazila_id, wp.union_id,
+select wp.work_id, wp.precision, coalesce(hp.place_id, wp.place_id) as place_id, wp.district_id, wp.upazila_id, wp.union_id,
        p.tier, p.name_bn, p.name_en,
        -- the other places at the same precision (the subquery already leaves this place out:
        -- the "- 1" it once had made "X and 1 other upazila" read "in X" on 29,281 works; third
        -- independent check, 9 Dec 2026). Distinct places: two pins in one union are one union.
-       (select count(distinct o.place_id) from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
-           and o.place_id is distinct from wp.place_id) as n_more,
+       -- (for a town pin headlined by its upazila, the other upazilas)
+       case when hp.work_id is null
+            then (select count(distinct o.place_id) from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
+                     and o.place_id is distinct from wp.place_id)
+            else (select count(distinct o.upazila_id) from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
+                     and o.upazila_id is distinct from wp.upazila_id) end as n_more,
        bn.tier as bn_tier, bn.name_bn as bn_name, bn.same as bn_same
   from bld.work_place wp
-  left join pub_next.place p using (place_id)
+  left join (select t.work_id, w1.upazila_id as place_id from bld.work_pin_town t
+               join bld.work_place w1 on w1.work_id = t.work_id and w1.seq = 1) hp on hp.work_id = wp.work_id
+  left join pub_next.place p on p.place_id = coalesce(hp.place_id, wp.place_id)
   left join lateral (
-    select c.tier, c.name_bn, c.place_id = wp.place_id as same
+    select c.tier, c.name_bn, c.place_id = coalesce(hp.place_id, wp.place_id) as same
       from pub_next.place c
-     where c.place_id in (wp.place_id, wp.upazila_id, wp.district_id) and c.name_bn ~ '[ঀ-৿]' and c.name_bn !~ '[A-Za-z]'
-     order by case c.place_id when wp.place_id then 1 when wp.upazila_id then 2 else 3 end
+     where c.place_id in (coalesce(hp.place_id, wp.place_id), wp.upazila_id, wp.district_id) and c.name_bn ~ '[ঀ-৿]' and c.name_bn !~ '[A-Za-z]'
+     order by case c.place_id when coalesce(hp.place_id, wp.place_id) then 1 when wp.upazila_id then 2 else 3 end
      limit 1) bn on true
  where wp.seq = 1;
 alter table bld.work_best add primary key (work_id);

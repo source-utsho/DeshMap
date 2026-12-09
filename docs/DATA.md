@@ -727,7 +727,7 @@ takes its type from the institution it is at; a road id or chainage means road; 
 electricity; repair of buildings, vehicles and equipment is `repair_maintenance`, repair of roads,
 bridges, embankments, water and power lines stays with the object). Bangla titles: the last keyword
 before the verb. Labels and headline phrases: `etl.work_type_phrase` (same words as
-`src/lib/i18n/glossary.ts`). Headline = type + most precise place ("কাপাসিয়া উপজেলায় সড়কের কাজ" /
+`src/lib/i18n/glossary.ts`). Headline = type + most precise place ("কাপাসিয়া উপজেলায় রাস্তার কাজ" /
 "Road work in Kapasia upazila"; "… ও আরও ২টি উপজেলায় …" when the work has other places at that
 precision; type alone when unplaced; "সরকারি কেনাকাটা" / "Government purchase" for unclassified goods).
 Rules added after the second independent check (each a case in `test_rules.sql`): office
@@ -1085,3 +1085,59 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   value leaves out ADP allocations (compares `place_summary` with the works). The project count check
   compares with the warehouse's rows other than `egp`. `etl/check/run.sh pub_next` 74 passed;
   `pnpm test:data` 74 passed.
+
+### Review round 4 (10 Dec 2026, rebuilt and swapped 02:56 Dhaka)
+
+- **A place named only as an end of a road's name, or in a project's name, is not where the work
+  is** (`etl.strip_road_names`, `00_rules.sql`; used by the name test in `30_place.sql`). Road
+  divisions in Cumilla, Chattogram, Dhaka and Feni let 268 works on "Dhaka (Jatrabari)-Cumilla-
+  Chattogram-Cox's Bazar-Teknaf National Highway (N-1)" (Tk 1,307 crore) that the warehouse placed
+  "somewhere in Teknaf" (`upazila_in_text`); "Comilla-Lalmai-Chandpur-Lakshmipur-Begumganj Road
+  (R-140)" put Chandpur's and Lakshmipur's works in Lalmai. Before a text is searched for the place
+  a row outside the office's district names (the same rule as Meherpur and "Sylhet sand"), these
+  are taken out: three or more hyphen-joined names ending in a road word ("road", "highway(s)",
+  "zila highway", "সড়ক", "মহাসড়ক"), two such names when a road number follows ("Ramu-Naikhongchhari
+  Road (Z-1001)", "HighwayN-1"), names run together before "Road" ("ComillaLalmaiChandpur… Road"), a
+  quoted project name after "project" (also inside a record's JSON lot text), and the record's
+  `project_name` (a project's name lists all its sites: "Establishment of Jetties … at Mirsarai &
+  Sandwip …, Subrang-Jaliar Dwip at Teknaf"). A two-name road without a number ("Kushtia-Meherpur
+  road") stays. Such a row is not used (P6, evidence `place_name_only_in_road_name` when the whole
+  text names the place as a word, else `place_name_not_in_text`); a work left with no place stands
+  in its office's district (P5, evidence `office_district_road_name`, `40_work_place.sql`): a road
+  division lets work on its own stretch. 6,657 record rows dropped this way; 1,296 works now stand in their
+  office's district. Teknaf's N-1 works let by offices outside Cox's Bazar: 268 (Tk 1,307 crore) →
+  16 (Tk 270 crore; they name Teknaf otherwise, e.g. "Coxs Bazar - Teknaf portion"); Teknaf's
+  FY 2026-27 value Tk 847 → 315 crore. C-331707 is now in Cumilla district (its own text names it),
+  C-2721791 Chandpur, C-865675 Lakshmipur, T-1384920 Chattogram; T-1358881 keeps Mirsarai only.
+  Left (the check allows ≤ 20, 17 now): a road number before the road word ("… (R-140) Road"),
+  a two-name stretch ("Makinchari-Mohalchari Portion"), and names the build's looser reading finds
+  again in a joined or misspelt word.
+- **A numbered list of works is typed by its most common item** (`etl.work_type_en` now splits
+  "01." "(1)" "1)" items and types each with `etl.work_type_en1`, the rule as it was; a type with two
+  or more items and more than any other wins, else the first item's; items typed `other` do not
+  vote). Kapasia's T-1373197 (four BFS/RCC roads, a school gate, a design fee) was "school
+  building", T-1373212 (four roads, a mosque wall) "religious place". Also: a road surface named in
+  an item's first words ("BFS road", "Brick Flat Soling of …", "Improvement By BFS …", "CC road",
+  "HBB road", "soling") is road work whatever landmark it runs to (not "CC road side drain"); "A
+  Bazar to B House Road" is a road, not a market; "Estimate for" is not the verb; a national highway
+  number ("(N-1)") says road unless the head names its own object ("passenger shed", "footover
+  bridge"). 17,126 works changed type; titles with numbered items and three or more " road" typed
+  other than road: religious 598 → 149, school building 456 → 98, bridge 973 → 879, water 874 → 645.
+  The labelled sets are unchanged: 91.7% and 83% (held-out precision when not `other` 86.5% → 87.5%).
+  Each rule is a case in `test_rules.sql`.
+- **Bangla road headline**: "রাস্তার কাজ" (the glossary's word; was "সড়কের কাজ" beside the chip
+  "রাস্তা").
+- **A pin in a town without an outline of its own** lies in a rural union's outline; when the title
+  names a pourashava or municipality and not that union, the headline names the upazila
+  ("বগুড়া সদর উপজেলায় …", not "in Shabgram union"; `bld.work_pin_town`, `50_work.sql`): 642 works.
+  The pin and its union stay.
+- **Check** (`reconcile.ts`): works placed outside their office's district only by a road or project
+  name = 0 (3,859 on the old `pub`). `etl/check/run.sh pub_next` 74 passed, 1 failed: "tenders closing in the future"
+  4,558 against the warehouse's 4,676 — the copy in `src` was from 9 Dec 16:49 (the same on the old
+  `pub`; no refresh timer runs on this machine). After the swap `etl/refresh.sh tenders` (306 tenders
+  changed, 75 new works); then; `pnpm test:data`
+  75 passed. Two checks were fixed on the way: "overdue … not past due" compared with the UTC date
+  (it failed between midnight and 06:00 Dhaka), and the sample comparison and the placement shares now
+  allow the new evidence.
+- Not done here: 30 unions whose English name ends in "Union" are left as the source has them
+  (slugs and links are built from the name); the app no longer adds the tier word twice.
