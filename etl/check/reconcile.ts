@@ -319,11 +319,27 @@ async function integrity() {
 // "DeshMap >= warehouse" check, so these look at the places themselves.
 async function placeHonesty() {
   // a pin lies inside the place it is listed under (where that place has an outline)
+  // - or, within about 2 km, under the one union its own text names (30_place.sql:
+  // pin_union_from_text; union outlines are an older survey)
   const pinOut = await one(
     `select count(*) from ${S}.work_place wp join ${S}.place p using (place_id)
-      where wp.precision = 1 and p.geom is not null and not st_intersects(wp.geom, p.geom)`,
+      where wp.precision = 1 and p.geom is not null and not st_intersects(wp.geom, p.geom)
+        and not (wp.evidence = 'pin_union_from_text' and p.tier = 'union' and st_dwithin(wp.geom, p.geom, 0.0201))`,
   );
   add('pins outside the place they are listed under', pinOut, 0, pinOut === 0);
+  // A Sadar upazila read from a district tag beside the work's place in another upazila of that
+  // district (40_work_place.sql; review round 1, 9 Dec 2026: 586 works in Bagerhat and
+  // Brahmanbaria Sadar that were elsewhere)
+  const sadarTag = await one(String.raw`
+    select count(*) from ${S}.work_place c join ${S}.place p on p.place_id = c.place_id
+      join ${S}.record r on r.record_id = c.record_id
+     where c.precision = 4 and p.tier = 'upazila' and p.name_en ~* '\msadar$'
+       and c.evidence in ('named_upazila', 'upazila_in_text', 'text_upazila', 'lot_location')
+       and concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location', r.detail ->> 'package_name',
+                     r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots') !~* '(sadar|sador|sodor|shadar|সদর)'
+       and exists (select 1 from ${S}.work_place f where f.work_id = c.work_id and f.precision <= 4
+                     and f.district_id = c.district_id and f.upazila_id is not null and f.upazila_id <> c.place_id)`);
+  add('Sadar upazilas read from a district tag beside a place in another upazila', sadarTag, 0, sadarTag === 0);
   // no pin typed to 2 decimals (about 1 km), no coordinate the warehouse's text reading puts in
   // two or more unions (an office default, 30_place.sql)
   const coarse = await one(
@@ -385,27 +401,28 @@ async function placeHonesty() {
   add('pin coordinates shared by works whose texts name different unions', shared, 0, shared === 0);
   // A pin more than ~2 km outside the one union its text names ("X union" / "union: X"), where that
   // name is one union of the pin's district (30_place.sql: point_far_from_named_place).
-  const farPins = await one(String.raw`
+  // (the same reading serves two checks)
+  const namedUnionCte = String.raw`
     with p as (
-      select wp.work_id, wp.geom, wp.district_id, r.record_id,
+      select wp.work_id, wp.geom, wp.district_id, wp.union_id as listed_union, r.record_id,
              concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location') as txt
         from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
        where wp.precision = 1
     ), w as (
       -- the word before "union" and the one before that ("Char Bhurungamari Union", "Ishan Gopalpur Union")
-      select p.record_id, p.work_id, p.geom, p.district_id, lower(m[1]) as w1, lower(m[2]) as w2
+      select p.record_id, p.work_id, p.geom, p.district_id, p.listed_union, lower(m[1]) as w1, lower(m[2]) as w2
         from p, regexp_matches(p.txt, '(?:([A-Za-z]+)[\s-]+)?([A-Za-z]{4,})\s+union\M', 'gi') m
        where lower(m[2]) not in ('under', 'this', 'each', 'same', 'that', 'from', 'with', 'different', 'various', 'other', 'parishad', 'sadar', 'pourashava', 'paurashava', 'municipality')
     ), n as (
       -- the two-word name when it is a union's name, else the last word
-      select w.record_id, w.work_id, w.geom, w.district_id,
+      select w.record_id, w.work_id, w.geom, w.district_id, w.listed_union,
              case when w.w1 is not null and exists (select 1 from ${S}.place_alias a
                          where a.alias_norm = public.dm_norm(w.w1 || ' ' || w.w2) and a.tier = 'union')
                   then w.w1 || ' ' || w.w2 else w.w2 end as nm
         from w
     ), one_name as (
-      select record_id, work_id, geom, district_id, min(nm) as nm from n
-       group by record_id, work_id, geom, district_id having count(distinct public.dm_skel(nm)) = 1
+      select record_id, work_id, geom, district_id, listed_union, min(nm) as nm from n
+       group by record_id, work_id, geom, district_id, listed_union having count(distinct public.dm_skel(nm)) = 1
     ), upz as (
       -- upazilas the text names ("X Upazila", "Upazila: X"): a union read outside them is a
       -- misreading (another union of that name), not a misplaced pin
@@ -418,13 +435,15 @@ async function placeHonesty() {
         join ${S}.place_alias a on a.alias_norm = public.dm_norm(q.nm) and a.tier = 'upazila'
        group by q.record_id
     ), u as (
-      select o.work_id, o.geom, min(a.place_id) as union_id, public.dm_norm(min(o.nm)) as nm
+      select o.work_id, o.geom, o.listed_union, min(a.place_id) as union_id, public.dm_norm(min(o.nm)) as nm
         from one_name o join ${S}.place_alias a on a.alias_norm = public.dm_norm(o.nm) and a.tier = 'union'
         join ${S}.place pl on pl.place_id = a.place_id and pl.district_id = o.district_id and pl.status = 'current'
         left join upz on upz.record_id = o.record_id
        where upz.upazilas is null or pl.parent_id = any (upz.upazilas)
-       group by o.record_id, o.work_id, o.geom having count(distinct a.place_id) = 1
+       group by o.record_id, o.work_id, o.geom, o.listed_union having count(distinct a.place_id) = 1
     )
+`;
+  const farPins = await one(namedUnionCte + String.raw`
     -- (a pin inside a union of another upazila spelled within one letter of the name - or with its
     -- consonant skeleton - is in the namesake the text means: "Sonaray Union … Nilphamari" pinned
     -- in Sonaroy of Nilphamari Sadar, not Sonaray of Domar)
@@ -436,6 +455,19 @@ async function placeHonesty() {
                           and (levenshtein(a.alias_norm, u.nm) <= 1
                                or (length(public.dm_skel(u.nm)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(u.nm))))`);
   add('pins more than 2 km outside the union their text names', farPins, 0, farPins === 0);
+  // Within that 2 km a pin is listed under the union its text names, not the one whose (older)
+  // outline it falls in (30_place.sql: pin_union_from_text; review round 1, 9 Dec 2026: 2,186 works),
+  // unless the pin lies in a namesake of the name, a union or a pourashava ("Boda Union" pinned in
+  // Boda Pourashava): the pin settles which is meant, as in 30_place.sql
+  const otherUnion = await one(namedUnionCte + String.raw`
+    select count(*) from u join ${S}.place pl on pl.place_id = u.union_id
+     where pl.geom is not null and st_dwithin(u.geom, pl.geom, 0.0199) and u.listed_union is distinct from u.union_id
+       and not exists (select 1 from ${S}.place s join ${S}.place_alias a on a.place_id = s.place_id
+                        where s.tier in ('union', 'pourashava') and s.status = 'current' and s.place_id <> pl.place_id
+                          and st_intersects(s.geom, u.geom)
+                          and (levenshtein(a.alias_norm, u.nm) <= 1
+                               or (length(public.dm_skel(u.nm)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(u.nm))))`);
+  add('pins within 2 km of the union their text names listed under another union', otherUnion, 0, otherUnion === 0);
   // A pin on the centre of a place is a centroid typed as a site (CLAUDE.md: never a pin on a centroid).
   // (driven by the ~16,000 centres, each probing the pin index work_place_geom)
   const onCentre = await one(`
@@ -561,6 +593,14 @@ async function stages() {
         or exists (select 1 from ${S}.record r where r.work_id = w.work_id
                      and concat_ws(' ', r.title_en, r.description) ~* '\m(framework|rate contract|unit rate|linen washing|on hire|hiring|per month|monthly|outsourcing)\M'))`);
   add('far_from_estimate on unit-rate, framework or hire contracts', rateFar, 0, rateFar === 0);
+  // nor on contracts of two or more tenders added up: the same package awarded twice, a yearly
+  // repeat (review round 1, 9 Dec 2026: 167 such works)
+  const sumFar = await one(`
+    select count(*) from ${S}.indicator i
+     where i.code = 'far_from_estimate'
+       and (select count(distinct coalesce(r.tender_id::text, r.record_id)) from ${S}.record r
+             where r.work_id = i.work_id and r.kind = 'contract') > 1`);
+  add('far_from_estimate on contracts of two or more tenders added up', sumFar, 0, sumFar === 0);
 }
 
 // Duplicates: a contract-only work and a plan-only work that are the same package (same

@@ -3,7 +3,8 @@
 --   single_bidder      the award page says one bid was received (a missing count is not 1)
 --   overdue            work.overdue (etl.work_overdue): due date passed, current status unfinished
 --   far_from_estimate  contract value differs from the plan estimate by more than 20% of the estimate
---                      (not on unit-rate, framework, hire or labour contracts: etl.is_rate_or_hire)
+--                      (not on unit-rate, framework, hire or labour contracts: etl.is_rate_or_hire;
+--                      not on contracts of two or more tenders added up)
 --   dominant_firm      one firm holds more than half of an office's contract value in a fiscal year,
 --                      the office having signed at least 5 contracts that year; set on that firm's
 --                      works for that office and year
@@ -60,6 +61,14 @@ select w.work_id, 'far_from_estimate', w.anchor_record_id,
    -- not the package total; nor for a contract below 2% of its estimate, which is such a rate
    -- whatever the title says (Tk 234 against Tk 16 lakh). Third independent check, 9 Dec 2026.
    and w.contract_taka >= etl.threshold('unit_rate_max_share') * w.estimate_taka
+   -- never on a sum across tenders (review round 1, 9 Dec 2026): work.contract_taka adds up every
+   -- contract of the work, and two contracts from two tenders against one plan line are the same
+   -- package awarded twice, a yearly repeat or another site under a reused number - not one
+   -- package that cost twice its estimate (C-451713: two furniture contracts of Tk 31 lakh each
+   -- against a Tk 31.5 lakh plan read "98% more"). The contracts of one tender (its lots) may be
+   -- added up.
+   and (select count(distinct coalesce(r.tender_id::text, r.record_id)) from pub_next.record r
+         where r.work_id = w.work_id and r.kind = 'contract') = 1
    and not exists (select 1 from pub_next.record r
                     where r.work_id = w.work_id and r.kind in ('plan', 'tender', 'contract')
                       and etl.is_rate_or_hire(concat_ws(' ', r.title_en, r.description, r.detail ->> 'package_name')));

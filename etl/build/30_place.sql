@@ -12,7 +12,8 @@
 
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
   bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur,
-  bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag;
+  bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag,
+  bld.wl_point_named;
 \timing on
 
 -- Places that are no longer current (docs/DATA.md "Places as built": Dhaka thanas reclassified
@@ -249,6 +250,32 @@ select t.rid,
  group by t.rid;
 alter table bld.pin_read add primary key (rid);
 
+-- A drawn pin within about 2 km of the one union its text names, but outside that union's
+-- outline, is listed under the named union (P1 still, evidence pin_union_from_text). Union
+-- outlines are an older survey; inside that 2 km band the outline is noise and the text is the
+-- better witness (review round 1, 9 Dec 2026: "Improvement of Fazu miar hat Zame-E-Mosjid under
+-- Char Kadira Union" headlined "in Torabganj union", the pin 366 m outside Char Kadira; 2,186
+-- such pins). Not when the pin lies in a namesake (a union spelled like the name, give or take
+-- a letter or with the same consonant skeleton): there the pin settles which namesake is meant.
+-- Pins farther than 2 km are point_far_from_named_place below (not drawn).
+create table bld.wl_point_named as
+select w.kind, w.record_id, w.place_seq, nu.place_id
+  from src.work_location w
+  join bld.pin_read rd on rd.rid = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
+  join pub_next.place nu on nu.place_id = rd.unions_here[1]
+  left join bld.wl_point_sub s on s.kind = w.kind and s.record_id = w.record_id and s.place_seq = w.place_seq
+ where w.precision = 'point' and w.lat is not null and w.lon is not null
+   and cardinality(rd.unions) = 1 and cardinality(rd.unions_here) = 1
+   and s.place_id is distinct from nu.place_id
+   and nu.geom is not null and st_dwithin(st_setsrid(st_point(w.lon, w.lat), 4326), nu.geom, 0.02)
+   and not exists (
+     select 1 from pub_next.place_alias a cross join unnest(rd.union_runs) r(run)
+      where a.place_id = s.place_id and coalesce(a.source, '') <> 'acronym'
+        and (a.alias_norm = r.run
+             or (abs(length(a.alias_norm) - length(r.run)) <= 1 and levenshtein(a.alias_norm, r.run) <= 1)
+             or (length(public.dm_skel(r.run)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(r.run))));
+alter table bld.wl_point_named add primary key (kind, record_id, place_seq);
+
 -- centres a pin must not sit on
 create table bld.place_centre as
 select p.place_id, p.tier, st_centroid(p.geom) as c from pub_next.place p
@@ -438,7 +465,7 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
          when w.precision = 'point' and fl.flag = 'coarse_point' then coalesce(pp.place_id, w.union_area_id, w.upazila_area_id, w.area_id)
          when w.precision = 'point' and fl.flag is not null then coalesce(fl.place_id, w.upazila_area_id, pu.place_id, w.area_id)
          else case w.precision
-         when 'point' then coalesce(pp.place_id, w.area_id)
+         when 'point' then coalesce(pn.place_id, pp.place_id, w.area_id)
          when 'road' then w.upazila_area_id
          when 'union' then w.union_area_id
          when 'upazila' then w.upazila_area_id
@@ -451,12 +478,14 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
        case when w.precision = 'road' and un.record_id is null then w.road_code end,
        case when un.record_id is not null then 'place_name_not_in_text'
             when w.precision = 'point' and fl.flag is not null then fl.flag
+            when w.precision = 'point' and pn.place_id is not null then 'pin_union_from_text'
             when w.precision = 'road' and r.scattered and rg.geom is null then 'road_code_scattered_outside_upazila'
             when w.precision = 'road' and rf.record_id is not null then 'road_network'
             else w.evidence end,
        w.confidence, 'warehouse', w.differs_from_office, w.office_district_area_id, w.conflict
   from src.work_location w
   left join bld.wl_point_place pp on pp.kind = w.kind and pp.record_id = w.record_id and pp.place_seq = w.place_seq
+  left join bld.wl_point_named pn on w.precision = 'point' and pn.kind = w.kind and pn.record_id = w.record_id and pn.place_seq = w.place_seq
   left join pub_next.road r on w.precision = 'road' and w.road_in_map and r.road_code = w.road_code
   -- A road code the source reused far apart: keep only the pieces in the upazila the record names.
   left join bld.scattered_road_part rg on rg.road_code = w.road_code and rg.upazila_id = w.upazila_area_id

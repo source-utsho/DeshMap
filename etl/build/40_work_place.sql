@@ -5,7 +5,8 @@
 --     the best confidence;
 --   * a coarser row is dropped when it only repeats a finer row's ancestor (the upazila of a
 --     pinned union, the district of a named upazila, the upazila of a named pourashava);
---   * "not placed" (P6) is kept only for a work with no place at all.
+--   * "not placed" (P6) is kept only for a work with no place at all;
+--   * a Sadar upazila read from a district tag is dropped beside a place in another upazila.
 -- union_id holds the union or the pourashava (the tier below the upazila).
 
 drop table if exists bld.work_rows;
@@ -41,6 +42,23 @@ delete from bld.work_rows1 c
            where f.work_id = c.work_id and f.same_key <> c.same_key
              and (f.precision < c.precision or (f.precision = c.precision and f.place_id <> c.place_id))
              and c.place_id in (f.place_id, f.district_id, f.upazila_id, f.union_id)));
+
+-- A district's name read as its Sadar upazila (review round 1, 9 Dec 2026): the warehouse reads a
+-- trailing district tag ("[Sharankhola] [Bagerhat]", "Sarail Brahmanbaria") as the Sadar
+-- upazila, so the work also stood "somewhere in Bagerhat Sadar" beside its real place in another
+-- upazila of that district (Brahmanbaria Sadar: 296 of its 2,727 works). A Sadar upazila read
+-- from the text is dropped when the text never says Sadar and the work has a place at upazila
+-- precision or finer in another upazila of the same district.
+delete from bld.work_rows1 c
+ using pub_next.place p, pub_next.record r
+ where p.place_id = c.place_id and r.record_id = c.record_id
+   and c.precision = 4 and p.tier = 'upazila' and p.name_en ~* '\msadar$'
+   and c.evidence in ('named_upazila', 'upazila_in_text', 'text_upazila', 'lot_location')
+   and concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location', r.detail ->> 'package_name',
+                 r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots') !~* '(sadar|sador|sodor|shadar|সদর)'
+   and exists (select 1 from bld.work_rows1 f
+                where f.work_id = c.work_id and f.precision <= 4 and f.district_id = c.district_id
+                  and f.upazila_id is not null and f.upazila_id <> c.place_id);
 
 drop table if exists bld.work_place;
 create table bld.work_place as

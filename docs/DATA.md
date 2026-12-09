@@ -154,7 +154,7 @@ real titles; report precision per type.
 | 3 | union or ward | shaded place | এই ইউনিয়নের কোথাও / Somewhere in this union |
 | 4 | upazila, city corporation or pourashava | shaded place | এই উপজেলার কোথাও / Somewhere in this upazila |
 | 5 | district | shaded place | এই জেলার কোথাও / Somewhere in this district |
-| 6 | not placed — only the buying office's district is known | listed under the office | স্থান জানা নেই / Place not stated |
+| 6 | not placed — only the buying office's district is known | listed under the office | স্থান জানা নেই / Place not known |
 
 **Sharpening (rules only, in DeshMap's database).** The warehouse builder does not read
 `egp_award_page_extra.work_location` (filled on 99.8% of award pages) and under-uses lot location text.
@@ -468,7 +468,13 @@ schema `etl` (functions only; not swapped).
 - Many-to-one: all tenders of a plan package (re-tenders after a cancellation, 1,586 packages) and
   all their contracts (194 packages have 2-22 contracts) are one work. `contract_taka` is the sum
   of the contracts, `firm_id` the firm of the largest; the stage is `completed` only when every
-  contract is.
+  contract is. **That sum is never set against the plan's estimate** when the contracts come from
+  two or more tenders (review round 1, 9 Dec 2026: on 9 Dec all 176 multi-contract works were so;
+  they are the same package awarded twice, a yearly repeat or another site under a reused number):
+  no `far_from_estimate` (167 such indicators before; check "far_from_estimate on contracts of two
+  or more tenders added up" = 0) and no "X% more than the estimate" on the page
+  (`src/lib/indicators` `comparableToEstimate`, which also leaves out rate, hire and framework
+  contracts and those under 2% of the estimate, as the build does).
 - Anchor (`/w/<anchor_record_id>`): the latest contract, else the latest tender, else the plan.
 
 | members (9 Dec 2026: before → after the third check's fixes → after the fourth's) | works |
@@ -578,7 +584,13 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 | `national`, `not_stated`, no row yet | 6 |
 
 - A pin's union / upazila is recomputed by point-in-outline on DeshMap's own outlines, so a pin
-  always lies in the place it is listed under.
+  always lies in the place it is listed under — **except** within the 2 km band of outline noise
+  around the one union its own text names (review round 1, 9 Dec 2026): there the pin is listed
+  under the named union (still P1, evidence `pin_union_from_text`; not when the pin lies in a
+  namesake of the name, which then settles which one is meant). Before, 2,186 drawn pins were
+  headlined "in Torabganj union" over a title that says "under Char Kadira Union", the pin 366 m
+  outside Char Kadira (T-793614). Check: "pins within 2 km of the union their text names listed
+  under another union" = 0.
 - **Pins that are not a site are not drawn** (independent checks, 9 Dec 2026; rule rewritten
   after the third, `30_place.sql`). DeshMap reads the record's own text (title, description,
   award-page location, lot text): a union or upazila named explicitly ("X Union", "Union: X",
@@ -643,6 +655,14 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   145 of them headlined "… in Sylhet district". `etl.material_grade_re()` takes "Sylhet sand",
   "Sylhet coarse sand", "সিলেট বালু" … out of the text before the test, so such a row stands only
   when the text names Sylhet elsewhere.
+- **A district tag is not its Sadar upazila** (review round 1, 9 Dec 2026; `40_work_place.sql`). The
+  warehouse reads a trailing district tag ("[Sharankhola] [Bagerhat]", "Sarail Brahmanbaria") as the
+  Sadar upazila (`named_upazila`, `upazila_in_text`, `text_upazila`, `lot_location`), so the work
+  also stood "somewhere in Bagerhat Sadar" beside its real place in another upazila (Brahmanbaria
+  Sadar: 296 of its 2,727 works). A Sadar upazila read from text is dropped from a work when the
+  text never says Sadar and the work has a place at upazila precision or finer in another upazila
+  of the same district (1,419 work rows on the pub before the fix, 56 Sadar upazilas). Check:
+  "Sadar upazilas read from a district tag beside a place in another upazila" = 0.
 - **Only current places.** A place that is not current stands for its `successor_id`
   (`bld.place_cur`): the Dhaka thanas reclassified into the city corporations (9,577 works were on
   Banani, Demra … on 9 Dec 2026; now Dhaka North 8,949 / South 5,797 `work_place` rows), unions
