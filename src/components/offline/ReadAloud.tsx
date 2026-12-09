@@ -29,11 +29,17 @@ function subscribeVoices(onChange: () => void): () => void {
 }
 
 let lastList: SpeechSynthesisVoice[] = [];
+let lastKey = '';
 function voicesSnapshot(): SpeechSynthesisVoice[] {
   if (typeof speechSynthesis === 'undefined') return lastList;
   const now = speechSynthesis.getVoices();
-  // The same array while nothing changed, as useSyncExternalStore asks.
-  if (now.length !== lastList.length || now.some((v, i) => v !== lastList[i])) lastList = now;
+  // The same array while the voices are the same, as useSyncExternalStore asks (browsers may hand
+  // out new objects for the same voices on every call).
+  const key = now.map((v) => `${v.voiceURI}|${v.lang}|${v.name}`).join('\n');
+  if (key !== lastKey) {
+    lastKey = key;
+    lastList = now;
+  }
   return lastList;
 }
 const NO_VOICES: SpeechSynthesisVoice[] = [];

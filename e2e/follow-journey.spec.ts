@@ -43,7 +43,7 @@ test.describe('following', () => {
     await expect(page.getByTestId('following-link')).toHaveCount(0);
     const button = await follow(page);
     await expect(button).toHaveText('অনুসরণ করছেন');
-    await expect(page.getByRole('status').filter({ hasText: 'এই ফোনে রাখা হলো' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'এই ডিভাইসে রাখা হলো' })).toBeVisible();
     // The way to /following appears with the first follow, with the count.
     await expect(page.getByTestId('following-link')).toHaveAttribute('aria-label', 'যা অনুসরণ করছেন: ১টি');
 
@@ -70,7 +70,7 @@ test.describe('following', () => {
     await expect(page.getByTestId('followed-work').getByTestId('work-card')).toBeVisible();
     await expect(page.getByTestId('followed-firm')).toContainText(/মোট চুক্তি: [০-৯,]+টি/);
     await expect(page.getByTestId('following-status')).toContainText('শেষবার দেখার পর নতুন কিছু হয়নি।');
-    await expect(page.getByTestId('following-status')).toContainText('এই তালিকা শুধু এই ফোনে রাখা আছে।');
+    await expect(page.getByTestId('following-status')).toContainText('এই তালিকা শুধু এই ডিভাইসে রাখা আছে।');
     await expect(page.getByTestId('alerts-card')).toBeVisible();
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SCREENSHOTS}/following-bn-light-${suffix(info.project.name)}.png`, fullPage: true });

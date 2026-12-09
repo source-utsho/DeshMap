@@ -126,9 +126,18 @@ function Following() {
     load();
   }, [load]);
 
-  // Back online after a failure: ask again.
+  // Online after a failure (the connection came back, or the server hiccuped): ask again, a few
+  // times, waiting a little longer each time — the first try often races the network waking up.
+  const retries = useRef(0);
   useEffect(() => {
-    if (!offline && status === 'error') load();
+    if (status === 'ok') retries.current = 0;
+    if (offline || status !== 'error' || retries.current >= 5) return;
+    const timer = setTimeout(() => {
+      retries.current++;
+      setStatus('loading');
+      load();
+    }, 1000 * 2 ** retries.current);
+    return () => clearTimeout(timer);
   }, [offline, status, load]);
 
   // A signed-in device, or one with alerts on, shares its list with the server: take the server's

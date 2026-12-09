@@ -29,8 +29,9 @@ test.describe('offline', () => {
 
     await setOffline(page, true);
     const banner = page.getByTestId('offline-banner');
-    // In the worker's hands, so what is on screen has been saved.
-    await expect(banner).toHaveText('ইন্টারনেট নেই — সংরক্ষিত তথ্য দেখানো হচ্ছে');
+    // What it says depends on whether this first visit was saved yet (production hands it to the
+    // worker, development does not): how old the saved copy is, or only that there is no internet.
+    await expect(banner).toHaveText(/^ইন্টারনেট নেই( — (এইমাত্র|[০-৯]+ মিনিট আগে) সংরক্ষিত তথ্য দেখানো হচ্ছে)?$/);
     const strip = (await banner.boundingBox())!;
     expect(strip.y).toBe(0);
     for (const id of ['search-pill', 'near-me']) {
@@ -68,7 +69,7 @@ test.describe('offline', () => {
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(251, 250, 247)');
     if (PRODUCTION) {
       await expect(page.locator('html[data-hydrated]')).toBeAttached({ timeout: 30_000 });
-      await expect(page.getByTestId('offline-banner')).toHaveText('ইন্টারনেট নেই — সংরক্ষিত তথ্য দেখানো হচ্ছে');
+      await expect(page.getByTestId('offline-banner')).toHaveText(/^ইন্টারনেট নেই — (এইমাত্র|[০-৯]+ মিনিট আগে) সংরক্ষিত তথ্য দেখানো হচ্ছে$/);
       // The map comes back from saved tiles.
       await mapReady(page);
       await mapIdle(page);
@@ -115,6 +116,7 @@ test.describe('offline', () => {
     });
     expect(saved.names).toContain('dm-pages-v1');
     expect(saved.paths).toContain('/offline');
-    expect(saved.paths.some((p) => p.startsWith('/api/'))).toBe(false);
+    // The one exception: more cards of a feed (/api/feed), so a list scrolled before scrolls again offline.
+    expect(saved.paths.some((p) => p.startsWith('/api/') && p !== '/api/feed')).toBe(false);
   });
 });

@@ -9,12 +9,13 @@ import { t } from '@/lib/i18n/messages';
 export function SavedPages() {
   return (
     <section data-testid="saved-pages" className="hidden w-full flex-col gap-2 rounded-card border border-line bg-surface p-4 text-left has-[li]:flex">
-      <h2 className="flex items-center gap-2 text-card font-semibold text-fg">
-        <BookOpen aria-hidden className="size-5 flex-none text-accent" />
-        <span lang="bn-BD">{t('bn', 'offline.page.saved')}</span>
-        <span aria-hidden className="text-muted">·</span>
-        <span lang="en-BD" className="font-normal text-muted">
-          {t('en', 'offline.page.saved')}
+      <h2 className="flex items-start gap-3 text-card font-semibold text-fg">
+        <BookOpen aria-hidden className="mt-1 size-5 flex-none text-accent" />
+        <span className="flex flex-col">
+          <span lang="bn-BD">{t('bn', 'offline.page.saved')}</span>
+          <span lang="en-BD" className="text-small font-normal text-muted">
+            {t('en', 'offline.page.saved')}
+          </span>
         </span>
       </h2>
       {/* Filled by the service worker: <li><a href="/w/…">title</a></li>, newest first. */}

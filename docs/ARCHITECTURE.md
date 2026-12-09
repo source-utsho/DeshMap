@@ -16,7 +16,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/search`, `src/components/search` | search page and overlay | search (3244) |
 | `src/app/data`, `src/app/api/v1` | open data, public API | open data (3245) |
 | `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
-| `src/app/following`, `src/components/follow`, `public/sw.js`, `src/lib/offline` | follow, push, offline | follow/offline (3247) |
+| `src/app/following`, `src/app/api/{follow,push}`, `src/components/{follow,offline}`, `src/lib/{follow,push,offline}`, `public/sw.js`, `worker/` (job loop, alerts) | follow, alerts, offline, install, read aloud ("Follow, alerts and offline" below) | follow/offline (3247) |
 | `src/components/ai`, `worker/` (AI text) | "what this means" | AI text (3248) |
 | `src/components/share` | share button and card | share |
 | `src/app/{about,corrections}` | about, corrections | to be assigned |
@@ -164,7 +164,8 @@ saying so in your handoff (other pages already render them).
 | Slot | Kind | Props | Owner | Stub does |
 |---|---|---|---|---|
 | `search/SearchOverlay` | client | `{ open, onClose, initialQuery?, onPlaceSelect?(place: { placeId, slug }) }` | search | input; Enter → `/search?q=`; Escape closes; opened by the map's search pill (wired in `HomeShell`, focus returns to the pill) |
-| `follow/FollowButton` | client | `{ kind: 'place'\|'work'\|'firm', id, className? }` (id: place id, the work's record id, firm id) | follow | toast "coming soon" |
+| `follow/FollowButton` | client | `{ kind: 'place'\|'work'\|'firm', id, className? }` (id: place id, the work's record id, firm id) | follow | **working**: a toggle (`aria-pressed`), the list on the device |
+| `offline/ReadAloud` | client | `{ text, className? }`; `workSpeechText(card, lang, headline)` in `src/lib/offline/speech.ts` | follow/offline | **working**: browser speech, bn-BD voice first; hidden with no voice; on the work page |
 | `share/ShareButton` | client | `{ kind: 'place'\|'work'\|'firm'\|'office', id, title, className? }` | share | native share sheet, else copies the link |
 | `contrib/ContributeEntry` | server | `{ recordId, className? }` | contributions | link to `/contribute/[recordId]` |
 | `contrib/CitizenMedia` | server | `{ workId, className? }` | contributions | renders nothing |
@@ -192,8 +193,10 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   (`@/components/providers/I18nProvider`). Fixed language (worker, offline page):
   `t(lang, key)` from `@/lib/i18n/messages`.
 - **The catalog is never bundled.** The browser gets only the request's language and only
-  `CLIENT_NAMESPACES` (`common, map, feed, search, follow, share, offline`), as props from the root
-  layout (about 2.6 KB gzip of HTML today). A client component that needs another namespace is
+  `CLIENT_NAMESPACES` (`common, map, feed, search, follow, share, offline`; `follow` is the
+  largest, 1.7 KB gzip in Bangla, because /following and the alerts card are drawn in the browser;
+  all seven 3.7 KB), as props from the root
+  layout. A client component that needs another namespace is
   wrapped in `<ClientMessages namespaces={['contrib']}>` by its server page. A key whose namespace
   was not sent renders as the key and logs a console error (the e2e tests fail on it).
 - `@/lib/i18n` (light, anywhere): languages, the **glossary** (stages incl. `completion_unpublished`,
@@ -214,8 +217,10 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
-  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s). Name new
-  ones `<feature>:<what>` (`contrib:ip`, `contrib:identity`, `api:ip`).
+  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s),
+  `follow:ip` (300 / 600 s), `follow:updates:ip` (120 / 600 s), `push:ip` (30 / h),
+  `push:test:ip` (20 / h), `push:test:identity` (5 / h). Name new ones `<feature>:<what>`
+  (`contrib:ip`, `contrib:identity`, `api:ip`).
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
   (id vs slug), `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
@@ -227,6 +232,67 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   refuse the action. `token.ts` (`sign`, `verifySigned`, purpose-bound) is for the auth session's
   own tokens too.
 
+## Follow, alerts and offline
+
+**Follows live on the device.** `src/lib/follow/device.ts` keeps them in `localStorage`
+(`dm-follow-v1`: items newest first, what was seen of each at the last visit, a queue of changes
+for the server); every tab sees a change at once. Rules are pure functions with tests
+(`state.ts`, `news.ts`, `view.ts`, `types.ts`). Ids are canonical (`normaliseFollowId`): a place
+id (never a slug), a record id, a firm id. At most 200 per device.
+
+**The server keeps a list only when it must**: a device that turned on alerts (the worker needs to
+know what to watch), or — once the contributions feature has accounts — a signed-in person.
+`app.follow` is keyed by `identity_id` with a nullable `account_id`. For the accounts session:
+replace `accountIdOf()` in `src/lib/follow/owner.ts` with your lookup and call
+`linkIdentityFollows(db, identityId, accountId)` at sign-in; `listFollows`/`applyFollowOps`
+already treat an account's rows as one list across its devices (tested in `store.int.test.ts`).
+
+| Route | Does |
+|---|---|
+| `GET /api/follow` | the device's server-side list, `{ items, alerts, account }`; never creates an identity |
+| `POST /api/follow` `{ ops }` | the device's queued changes, in order (same-origin, `follow:ip`) |
+| `POST /api/follow/updates` `{ items: [{ kind, id, since, seen? }] }` | what is new for each item; the list is read and not stored (`follow:updates:ip`) |
+| `GET /api/push` | `{ enabled, publicKey, subscribed }` |
+| `POST /api/push` `{ subscription, lang?, ops?, replaces? }` | stores the browser's subscription and the whole list (503 without VAPID keys) |
+| `DELETE /api/push` `{ endpoint? }` | forgets the subscription; with none left and no account, the list on the server too |
+| `POST /api/push/test` | a test notification to this device now |
+
+"What is new": a place's open tenders and a firm's contracts of the last 180 days are tracked by
+record id (`src/lib/follow/watch.ts`, also used by the worker); the device sends the ids it saw
+last time and the server answers which are new, with up to 5 cards each. A tender DeshMap learns of
+late is still news. A work's change of stage is compared on the device. Something found new stays
+marked for an hour, so a reload does not lose it. The last answer is kept (`dm-follow-view-v1`) and
+shown offline with its time.
+
+**Push.** VAPID keys come from `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (optional `VAPID_SUBJECT`,
+else `DESHMAP_ORIGIN`); without them push is off everywhere and says so. Endpoints are accepted
+only on the browsers' push services, over https (`src/lib/push/endpoint.ts`); tests name their own
+with `DESHMAP_PUSH_TEST_HOSTS`. Messages are built by `src/lib/push/digest.ts` in the language
+the device subscribed in and sent with web-push's encryption over `fetch` (no redirects).
+
+**The worker** (`pnpm worker`, `worker/index.ts`): a loop that every minute asks each job in
+`worker/jobs/index.ts` whether it is due (`--once`, `--force <job>`). `alerts` runs once after
+each refresh of `pub` (`pub.build_info.built_at` or a new `pub.load_log` row): it looks at every
+target a device with alerts follows (`app.watch_target`, `app.watch_seen`; a first look or a look
+after 7 days only remembers), writes what is new to `app.follow_event`, and sends each follower one
+digest per item, at most one in 24 hours (`app.push_log`, whose unique index also allows only one
+per Dhaka day). `housekeeping` prunes rate limits, events (30 days), the push log (180 days) and
+seen items (30 days after they leave the current set). Other features add their job to `JOBS`.
+
+**Offline** (`public/sw.js`, `src/lib/offline`, `src/components/offline`):
+- Pages are saved as they load, stamped `x-dm-saved-at` and `x-dm-title`. A page reached by a link
+  inside the app never loads as a page, so `OfflineSaver` (in `Providers`) asks the worker to save
+  it (`dm-save-page`). `/api/feed` answers are kept too (network first).
+- A page never saved gets `/offline`, served **without scripts** and with the list of saved pages
+  put into `SavedPages`' empty `<ul id="dm-saved-list">`.
+- The notice (`OfflineBanner`) reads the saved copy of the page on screen from the Cache API: "No
+  internet — showing information saved 3 hours ago", or only "No internet" when this device has no
+  copy of it.
+- Push: `push` shows `digest.ts`'s message (badge `public/icons/badge-96.png`); a tap opens its
+  page, never another site's; `pushsubscriptionchange` renews with the server.
+- Install: `src/lib/offline/install.ts` keeps the browser's install offer; `/following` shows it
+  (or the Home Screen steps on an iPhone, where push needs the app installed).
+
 ## `app` schema and migrations
 
 `db/migrations/NNN_name.sql`, applied in order by `pnpm db:migrate` (recorded in
@@ -237,7 +303,7 @@ parallel branches never collide:
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
 | 100–149 | contributions and accounts |
-| 150–199 | follow and push |
+| 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state` |
 | 200–249 | AI text |
 | 250–299 | open data |
 
@@ -269,5 +335,8 @@ you work: a "relation does not exist" error goes away after a minute.
 ## Performance budget (measured 9 Dec 2026, `next start`)
 
 JS on `/`: 154.8 KB gzip in 9 files without the `noModule` polyfill (budget 170 KB; 153.3 KB
-before this foundation). HTML of `/`: 58 KB, 11.2 KB gzip (the client messages are in it). A place
+before this foundation). Follow/offline, measured against the foundation's build with one script
+(zlib level 9, every `<script src>` but `noModule`): `/` 151.6 → 152.5 KB JS, HTML 11.0 → 12.6 KB
+gzip (the follow and offline words, the offline saver); `/following` 161.6 KB JS, 7.9 KB HTML; a
+place page 185.5 → 189.1 KB JS (the follow button and the bell link). HTML of `/`: 58 KB, 11.2 KB gzip (the client messages are in it). A place
 page loads 189 KB gzip of JS (the feed's client components), HTML 21.8 KB gzip.

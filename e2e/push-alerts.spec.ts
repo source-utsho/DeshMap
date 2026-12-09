@@ -109,7 +109,7 @@ test.describe('alerts', () => {
     await page.getByTestId('alerts-on').click();
     await expect(card).toHaveAttribute('data-phase', 'on');
     await expect(page.getByRole('status').filter({ hasText: 'নোটিফিকেশন চালু হলো।' })).toBeVisible();
-    await expect(page.getByTestId('following-status')).not.toContainText('শুধু এই ফোনে');
+    await expect(page.getByTestId('following-status')).not.toContainText('শুধু এই ডিভাইসে');
 
     // The server now keeps this device's list, and nothing else about it.
     const list = await (await page.request.get('/api/follow')).json();
