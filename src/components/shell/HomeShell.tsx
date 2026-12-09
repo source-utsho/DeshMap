@@ -141,7 +141,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
     (choice: PlaceChoice, options: { stop?: SheetStop } = {}) => {
       const current = viewRef.current;
       if (choice.bbox && controller.current) {
-        controller.current.flyToPlace({ placeId: choice.placeId, bbox: choice.bbox });
+        controller.current.flyToPlace({ placeId: choice.placeId, tier: choice.tier, bbox: choice.bbox });
         flown.current = choice.placeId;
       }
       if (options.stop) setStop(options.stop);
@@ -250,7 +250,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
       return;
     }
     if (target === flown.current) return;
-    if (view.place && (view.place.bbox || view.place.centre)) map.flyToPlace({ placeId: target ?? undefined, bbox: view.place.bbox, centre: view.place.centre, instant: first });
+    if (view.place && (view.place.bbox || view.place.centre)) map.flyToPlace({ placeId: target ?? undefined, tier: view.place.tier, bbox: view.place.bbox, centre: view.place.centre, instant: first });
     else if (!view.place && !first) map.resetView();
     flown.current = target;
   }, [ready, view]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHIP_LAYERS, chipLayout, LAYERS } from './data-layers';
+import { CHIP_LAYERS, chipLayout, chipSortKey, LAYERS } from './data-layers';
 
 const state = { filters: {}, theme: 'light' as const, fonts: { regular: ['Noto Sans Regular'], semibold: ['Noto Sans Semibold'] } as never };
 
@@ -21,7 +21,15 @@ describe('chip placement', () => {
     expect(tiers['text-overlap']).toBeUndefined();
   });
 
-  it('lets a tap on any chip choose its place', () => {
+  it('lists every chip layer (the tap chooser leaves the selected one out: tap.ts)', () => {
     expect(CHIP_LAYERS).toEqual([LAYERS.chipSelected, LAYERS.chips, LAYERS.chipsLocal]);
+  });
+});
+
+// Review round 2: the selected chip's point has no ramp class; a null sort key made MapLibre warn.
+describe('chip sort key', () => {
+  it('never yields null', () => {
+    expect(JSON.stringify(chipSortKey('works'))).toContain('"coalesce"');
+    expect(chipLayout(state, 'selected')['symbol-sort-key']).toEqual(chipSortKey('works'));
   });
 });

@@ -13,6 +13,8 @@ export type { MapFilters };
 /** Where to move the camera for a place: its bounding box if it has an outline, else its centre. */
 export interface PlaceTarget {
   placeId?: string;
+  /** The place's tier: an upazila is framed inside its own zoom tier (frameMaxZoom). */
+  tier?: AnyPlaceTier | null;
   bbox?: BBox | null;
   centre?: LngLat | null;
   /** Used with `centre` when there is no bbox. Default 11. */

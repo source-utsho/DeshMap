@@ -34,6 +34,7 @@ import { imageId, paintImage, parseImageId, PIN_SIZE } from './images';
 import { DEFAULT_METRIC, type MapFilters, type Metric } from './metric';
 import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';
 import { decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
+import { chooseTap, type TapHit } from './tap';
 import { PLACES_MAX_ZOOM, PLACES_MIN_ZOOM, WORKS_MAX_ZOOM, WORKS_MIN_ZOOM } from './tiers';
 
 export interface DataLayerState {
@@ -184,7 +185,7 @@ export function chipLayout(state: Pick<DataLayerState, 'filters' | 'theme' | 'fo
     'text-field': chipText(metric),
     'icon-image': imageId({ kind: 'chip', theme: state.theme, selected: layer === 'selected' }),
     // The darker places first: those are what the shading is about.
-    'symbol-sort-key': ['-', 0, ['get', rampProp(metric)]],
+    'symbol-sort-key': chipSortKey(metric),
     'text-font': fontStack(state.fonts, 'Semibold'),
     // Bangla is never set below 13px (docs/DESIGN.md "Type").
     'text-size': 13,
@@ -206,6 +207,14 @@ export function chipLayout(state: Pick<DataLayerState, 'filters' | 'theme' | 'fo
     // Room between chips; at the country view (below zoom 6) the eight divisions need all of it.
     'text-padding': ['step', ['zoom'], 2, 6, 10],
   };
+}
+
+/**
+ * The darker places first. The selected chip's point carries no ramp class (selectedChipData): 0,
+ * not null, which MapLibre warns about and replaces with its own default.
+ */
+export function chipSortKey(metric: Metric): ExpressionSpecification {
+  return ['-', 0, ['coalesce', ['get', rampProp(metric)], 0]];
 }
 
 /** A chip's words: the place's number in the chosen metric. */
@@ -245,7 +254,9 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
   map.on('click', (event: MapMouseEvent) => {
     const { x, y } = event.point;
     const lngLat: LngLat = [event.lngLat.lng, event.lngLat.lat];
-    // A finger is not a cursor: a work within 10 px of the tap counts.
+    // A finger is not a cursor: a work within 10 px of the tap counts; a place is the one under the
+    // finger (chooseTap, review round 2).
+    const chipLayers = present([...CHIP_LAYERS]);
     const near = map.queryRenderedFeatures(
       [
         [x - 10, y - 10],
@@ -253,14 +264,33 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
       ],
       { layers: present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS]) },
     );
-    const work = near.find((f) => f.layer.id === LAYERS.pins) ?? near.find((f) => f.layer.id === LAYERS.roads);
-    if (work && typeof work.properties[WORK_PROPS.recordId] === 'string') {
-      emit('workClick', { recordId: work.properties[WORK_PROPS.recordId] as string, lngLat });
+    const key = (f: MapGeoJSONFeature) => `${f.layer.id}|${String(f.properties[PLACE_PROPS.id] ?? f.properties[WORK_PROPS.recordId])}`;
+    const under = new Set(chipLayers.length ? map.queryRenderedFeatures(event.point, { layers: chipLayers }).map(key) : []);
+    const hits = new Map<TapHit, MapGeoJSONFeature>();
+    const hit = (f: MapGeoJSONFeature, distance: number): TapHit => {
+      const h = { layer: f.layer.id, id: String(f.properties[PLACE_PROPS.id] ?? f.properties[WORK_PROPS.recordId] ?? ''), distance };
+      hits.set(h, f);
+      return h;
+    };
+    const away = (f: MapGeoJSONFeature) => {
+      if (under.has(key(f))) return 0;
+      if (f.geometry.type !== 'Point') return 10;
+      const p = map.project(f.geometry.coordinates as [number, number]);
+      return Math.max(1, Math.hypot(p.x - x, p.y - y));
+    };
+    const fills = map.queryRenderedFeatures(event.point, { layers: present([LAYERS.fill, LAYERS.noData]) });
+    const choice = chooseTap(
+      near.map((f) => hit(f, away(f))),
+      fills.map((f) => hit(f, 0)),
+      { pins: LAYERS.pins, roads: LAYERS.roads, chips: CHIP_LAYERS, chipSelected: LAYERS.chipSelected },
+    );
+    if (!choice) return;
+    const chosen = hits.get(choice.hit)!;
+    if (choice.kind === 'work') {
+      if (typeof chosen.properties[WORK_PROPS.recordId] === 'string') emit('workClick', { recordId: chosen.properties[WORK_PROPS.recordId] as string, lngLat });
       return;
     }
-    const place: MapGeoJSONFeature | undefined =
-      near.find((f) => isChipLayer(f.layer.id)) ?? map.queryRenderedFeatures(event.point, { layers: present([LAYERS.fill, LAYERS.noData]) })[0];
-    if (!place) return;
+    const place: MapGeoJSONFeature = chosen;
     const id = place.properties[PLACE_PROPS.id];
     if (typeof id !== 'string') return;
     // A chip has no outline of its own; the outline feature with the same id has the box and name.
@@ -376,14 +406,16 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       type: 'line',
       source: SOURCES.selected,
       layout: { 'line-join': 'round' },
-      paint: { 'line-color': palette.selectedCasing, 'line-width': 5 },
+      // 3 px on a 6 px casing: at 2 px a chosen district was hard to find among dark upazilas on a
+      // desktop (review round 2)
+      paint: { 'line-color': palette.selectedCasing, 'line-width': 6 },
     },
     {
       id: LAYERS.selectedLine,
       type: 'line',
       source: SOURCES.selected,
       layout: { 'line-join': 'round' },
-      paint: { 'line-color': palette.accent, 'line-width': 2 },
+      paint: { 'line-color': palette.accent, 'line-width': 3 },
     },
     {
       id: LAYERS.roadsSelected,
@@ -521,7 +553,7 @@ export function applyDataState(map: MapLibreMap, state: DataLayerState): void {
     map.setPaintProperty(LAYERS.fill, 'fill-color', fillColor(state));
     for (const id of CHIP_LAYERS) {
       map.setLayoutProperty(id, 'text-field', chipText(metric));
-      map.setLayoutProperty(id, 'symbol-sort-key', ['-', 0, ['get', rampProp(metric)]]);
+      map.setLayoutProperty(id, 'symbol-sort-key', chipSortKey(metric));
     }
   }
   if (metric !== before.metric || state.selectedPlaceId !== before.selectedPlaceId) {

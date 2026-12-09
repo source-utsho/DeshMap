@@ -16,7 +16,8 @@ export interface Legend {
 
 /** A value as the legend writes it: counts compact past a thousand, taka in lakh/crore. */
 export function legendValue(metric: Metric, value: number, lang: Lang): string {
-  if (metric === 'works') return formatCount(value, lang, { compact: true });
+  // "2.5k" as on the chips: "2.5 thousand" broke the English legend onto three lines (review round 2)
+  if (metric === 'works') return formatCount(value, lang, { compact: true, shortUnit: true });
   return formatTaka(value, lang);
 }
 

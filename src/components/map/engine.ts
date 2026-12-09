@@ -19,6 +19,7 @@ import type { GeoFeature } from '@/lib/map/geojson';
 import type { SelectedChip } from '@/lib/map/home-view';
 import { buildBasemapStyle, type MapFonts } from '@/lib/map/style';
 import { StyleSetups } from '@/lib/map/style-setups';
+import { frameMaxZoom } from '@/lib/map/tiers';
 import type { Theme } from '@/lib/theme';
 
 // The bundler copies MapLibre's worker next to the app's other static files and gives its address,
@@ -104,7 +105,7 @@ class Controller implements MapController {
   private here: Here | null = null;
   private readonly outlines = new Map<string, Promise<GeoFeature | null>>();
   /** A place the camera is on its way to, until when: a change of padding meanwhile re-aims at it. */
-  private fitting: { bbox: BBox; until: number } | null = null;
+  private fitting: { bbox: BBox; maxZoom: number; until: number } | null = null;
   private destroyed = false;
 
   constructor(
@@ -185,16 +186,17 @@ class Controller implements MapController {
   }
 
   /** Frames a box: a union fills the screen at about zoom 12, closer than that it would be cropped. */
-  private fit(bbox: BBox, options: ReturnType<typeof moveOptions> | { duration: number }) {
+  private fit(bbox: BBox, options: ReturnType<typeof moveOptions> | { duration: number }, maxZoom = frameMaxZoom(null)) {
     // The legend and the layers button sit along the bottom of the map: keep the place above them.
-    this.map.fitBounds(toBounds(bbox), { ...options, padding: { top: 16, right: 24, bottom: 24 + LEGEND_ROOM, left: 24 }, maxZoom: 12.5 });
+    this.map.fitBounds(toBounds(bbox), { ...options, padding: { top: 16, right: 24, bottom: 24 + LEGEND_ROOM, left: 24 }, maxZoom });
   }
 
   flyToPlace(target: PlaceTarget): void {
     const options = target.instant ? { ...moveOptions(), duration: 0 } : moveOptions();
     if (target.bbox) {
-      this.fitting = { bbox: target.bbox, until: performance.now() + options.duration + 150 };
-      this.fit(target.bbox, options);
+      const maxZoom = frameMaxZoom(target.tier);
+      this.fitting = { bbox: target.bbox, maxZoom, until: performance.now() + options.duration + 150 };
+      this.fit(target.bbox, options, maxZoom);
     } else if (target.centre) {
       this.map.easeTo({ ...options, center: target.centre, zoom: target.zoom ?? 11 });
     }
@@ -268,7 +270,7 @@ class Controller implements MapController {
     // flight half-way, so the flight is aimed again with the new padding instead.
     if (this.fitting && performance.now() < this.fitting.until) {
       this.map.setPadding(next as PaddingOptions);
-      this.fit(this.fitting.bbox, moveOptions());
+      this.fit(this.fitting.bbox, moveOptions(), this.fitting.maxZoom);
       this.fitting.until = performance.now() + CAMERA_MS + 150;
       return;
     }

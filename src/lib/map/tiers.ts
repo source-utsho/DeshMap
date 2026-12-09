@@ -36,6 +36,18 @@ export function zoomTier(zoom: number): ZoomTier {
   return 'union';
 }
 
+/**
+ * How close the camera may frame a chosen place. An upazila is framed inside its own tier (below
+ * zoom 10): most of its works are known only as "somewhere in this upazila" and count in none of
+ * its unions, so at union zoom its own area was shaded "none" while the sheet said 74 works
+ * (review round 2, 9 Dec 2026: a desktop framed Kapasia at 10.9, a phone at 8.9). Smaller places
+ * fill the screen at about 12; closer than that they would be cropped.
+ */
+export function frameMaxZoom(tier: string | null | undefined): number {
+  if (tier === 'upazila') return 9.99;
+  return 12.5;
+}
+
 export function isZoomTier(value: unknown): value is ZoomTier {
   return typeof value === 'string' && (ZOOM_TIERS as readonly string[]).includes(value);
 }

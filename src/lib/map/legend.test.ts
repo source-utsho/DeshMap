@@ -7,6 +7,8 @@ describe('legend labels', () => {
     expect(legendValue('works', 42, 'bn')).toBe('৪২');
     expect(legendValue('works', 42, 'en')).toBe('42');
     expect(legendValue('works', 12_345, 'bn')).toBe('১২.৩ হাজার');
+    // English as on the chips: "2.5 thousand … 10.1 thousand" wrapped onto three lines (review round 2)
+    expect(legendValue('works', 10_100, 'en')).toBe('10.1k');
   });
 
   it('writes taka in lakh and crore, per person too', () => {

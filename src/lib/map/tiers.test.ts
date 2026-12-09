@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bboxesIntersect, growBBox, outlineColumn, simplifyTolerance, tileBBox, validTile, zoomTier, ZOOM_TIER_PLACES } from './tiers';
+import { bboxesIntersect, frameMaxZoom, growBBox, outlineColumn, simplifyTolerance, tileBBox, validTile, zoomTier, ZOOM_TIER_PLACES } from './tiers';
 
 describe('zoomTier', () => {
   it('goes country → divisions → districts → upazilas → unions as the map zooms in', () => {
@@ -73,5 +73,15 @@ describe('tile geometry', () => {
     expect(growBBox([0, 0, 10, 10], 0.1)).toEqual([-1, -1, 11, 11]);
     expect(bboxesIntersect([0, 0, 1, 1], [1, 1, 2, 2])).toBe(true);
     expect(bboxesIntersect([0, 0, 1, 1], [1.1, 0, 2, 1])).toBe(false);
+  });
+});
+
+// Review round 2 (9 Dec 2026): a desktop framed a chosen upazila at zoom 10.9 (its unions), where
+// its own works - most known only as "somewhere in this upazila" - count in no union.
+describe('frameMaxZoom', () => {
+  it('keeps an upazila inside its own tier, others up to 12.5', () => {
+    expect(zoomTier(frameMaxZoom('upazila'))).toBe('upazila');
+    expect(frameMaxZoom('union')).toBe(12.5);
+    expect(frameMaxZoom(undefined)).toBe(12.5);
   });
 });
