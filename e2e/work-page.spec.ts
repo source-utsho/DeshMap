@@ -50,7 +50,10 @@ test.describe('work page', () => {
       await expect(row.locator('a[target=_blank]')).toHaveAttribute('href', /^https:\/\/www\.eprocure\.gov\.bd\//);
     }
     await page.locator(`#records li[data-record="${WORK}"] summary`).click();
-    await expect(page.locator(`#records li[data-record="${WORK}"] dl`)).toContainText('Contractor address');
+    await expect(page.locator(`#records li[data-record="${WORK}"] dl`)).toContainText('ঠিকাদারের ঠিকানা');
+    // Review round 3: the field names were DeshMap's column names in English ("Procurement nature").
+    const labels = await page.locator(`#records li[data-record="${WORK}"] dl dt`).allTextContents();
+    expect(labels.filter((l) => /^[A-Za-z]/.test(l.trim()))).toEqual([]);
     await expect(page.getByTestId('correction-entry').getByRole('link')).toHaveAttribute('href', `/corrections?record=${WORK}`);
   });
 

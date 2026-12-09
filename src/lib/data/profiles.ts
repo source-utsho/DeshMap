@@ -312,7 +312,7 @@ export async function getFirmProfile(firmId: string, options: { offices?: number
           from (${contracts}) c group by 1 order by 1`,
       sql<StageRow[]>`
         select w.stage, coalesce(w.overdue, false) as overdue, coalesce(w.status_published, false) as status_published,
-               coalesce(w.planned_completion < ${today}::date, false) as past, count(*)::int as n
+               coalesce(w.planned_completion < ${today}::date, w.anchor_record_id like 'L-%') as past, count(*)::int as n
           from (${contracts}) c join pub.work w on w.work_id = c.work_id group by 1, 2, 3, 4`,
       sql<AreaRow[]>`
         select w.district_id, p.tier, p.name_bn, p.name_en, p.slug, count(*)::int as n, sum(c.value_taka)::text as taka
@@ -360,7 +360,7 @@ export async function getOfficeProfile(officeId: string, options: { firms?: numb
           from pub.work where office_id = ${id} group by 1 order by 1`,
       sql<StageRow[]>`
         select stage, coalesce(overdue, false) as overdue, coalesce(status_published, false) as status_published,
-               coalesce(planned_completion < ${today}::date, false) as past, count(*)::int as n
+               coalesce(planned_completion < ${today}::date, anchor_record_id like 'L-%') as past, count(*)::int as n
           from pub.work where office_id = ${id} group by 1, 2, 3, 4`,
       sql<AreaRow[]>`
         select w.district_id, p.tier, p.name_bn, p.name_en, p.slug, count(*)::int as n, sum(w.value_taka)::text as taka

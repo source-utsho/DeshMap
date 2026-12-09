@@ -307,10 +307,17 @@ describe('relative dates', () => {
   it('switches to months and years for long spans', () => {
     expect(formatRelativeDays(60, 'en')).toBe('in 60 days');
     expect(formatRelativeDays(61, 'en')).toBe('in 2 months');
-    expect(formatRelativeDays(-200, 'bn')).toBe('৭ মাস আগে');
-    expect(formatRelativeDays(729, 'en')).toBe('in 24 months');
+    expect(formatRelativeDays(-200, 'bn')).toBe('৬ মাস আগে');
+    expect(formatRelativeDays(729, 'en')).toBe('in 23 months');
     expect(formatRelativeDays(730, 'en')).toBe('in 2 years');
     expect(formatRelativeDays(-1500, 'bn')).toBe('৪ বছর আগে');
+  });
+  // Review round 3: "Finished 17 May 2018 · 9 years ago" on 9 Dec 2026 (8 years 7 months).
+  it('never rounds a span up', () => {
+    expect(formatRelativeDate('2018-05-17', 'en', now)).toBe('8 years ago');
+    expect(formatRelativeDate('2015-05-31', 'en', now)).toBe('11 years ago');
+    expect(formatRelativeDate('2021-02-28', 'bn', now)).toBe('৫ বছর আগে');
+    expect(formatRelativeDays(-89, 'en')).toBe('2 months ago');
   });
   it('says how long ago something was checked', () => {
     expect(formatAgo('2026-12-09T04:59:40Z', 'bn', now)).toBe('এইমাত্র');

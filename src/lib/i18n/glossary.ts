@@ -79,6 +79,8 @@ export interface StageFacts {
   statusPublished: boolean | null;
   /** "2026-06-30" */
   plannedCompletion: string | null;
+  /** A council's work (anchor `L-…`): its "under way" with no date at all is "completion not published". */
+  council?: boolean;
 }
 
 /**
@@ -89,10 +91,11 @@ export interface StageFacts {
  */
 export function feedStage(work: StageFacts, today: string): StageKey {
   if (work.overdue) return displayStage(work.stage, true);
-  if (work.stage === 'under_way' && !work.statusPublished && work.plannedCompletion !== null && work.plannedCompletion < today) {
-    return 'completion_unpublished';
-  }
-  return work.stage;
+  if (work.stage !== 'under_way' || work.statusPublished) return work.stage;
+  // A council's "বাস্তবায়নাধীন" printed with no usable date, and nothing current since: the council
+  // said so once, undated (review round 3: 1,088 lines, some from FY 2008-09, read live "under way").
+  if (work.plannedCompletion === null) return work.council ? 'completion_unpublished' : work.stage;
+  return work.plannedCompletion < today ? 'completion_unpublished' : work.stage;
 }
 
 /** True for the keys that are themselves stages of a work (not overdue or completion_unpublished). */

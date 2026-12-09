@@ -113,7 +113,7 @@ export const place: Translation<typeof source> = {
   'filter.clear': 'Show all works',
   'filter.year': 'fiscal year {year}',
 
-  'footer.counting': 'A work in several places counts in full in each, so the places inside need not add up to this one. Value means the contract value where there is a contract, else the estimate or allocation.',
+  'footer.counting': 'A work in several places counts in full in each, so the places inside need not add up to this one. Value means the contract value where there is a contract, else the estimate or allocation. Development programme (ADP) project allocations are not added: the same projects’ tenders and contracts count as works of their own.',
   'footer.asOf': 'Figures as of {when}',
 
   'chart.measure': 'Show',

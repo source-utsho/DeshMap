@@ -7,6 +7,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { WorkRecord } from '@/lib/data/works';
 import { formatDateTime } from '@/lib/format';
 import { recordKindLabel, type Lang, type Translator } from '@/lib/i18n';
+import { recordFieldLabel } from '@/lib/i18n/record-fields';
 import { humanizeKey } from './fields';
 import { AsPublished } from './PublishedFields';
 
@@ -52,8 +53,17 @@ function scalar(v: unknown): string | null {
   return null;
 }
 
+/**
+ * A field's name in the reader's language; a key DeshMap has no name for keeps its words in
+ * English, marked as such (review round 3: column names in English on Bangla pages).
+ */
+function FieldName({ k, lang }: { k: string; lang: Lang }) {
+  const label = recordFieldLabel(k, lang);
+  return label ? <>{label}</> : <span lang="en">{humanizeKey(k)}</span>;
+}
+
 /** A nested value (a lot, the eCMS line, a list of lots) as indented key: value lines. */
-function Nested({ value, depth = 0 }: { value: unknown; depth?: number }): ReactNode {
+function Nested({ value, lang, depth = 0 }: { value: unknown; lang: Lang; depth?: number }): ReactNode {
   const s = scalar(value);
   if (s !== null) return <AsPublished text={s} />;
   if (Array.isArray(value)) {
@@ -61,7 +71,7 @@ function Nested({ value, depth = 0 }: { value: unknown; depth?: number }): React
       <span className="flex flex-col gap-1">
         {value.map((item, i) => (
           <span key={i} className="block border-l-2 border-line pl-2">
-            <Nested value={item} depth={depth + 1} />
+            <Nested value={item} lang={lang} depth={depth + 1} />
           </span>
         ))}
       </span>
@@ -73,8 +83,10 @@ function Nested({ value, depth = 0 }: { value: unknown; depth?: number }): React
       <span className="flex flex-col">
         {entries.map(([k, v]) => (
           <span key={k} className="block">
-            <span className="text-muted">{humanizeKey(k)}: </span>
-            <Nested value={v} depth={depth + 1} />
+            <span className="text-muted">
+              <FieldName k={k} lang={lang} />:{' '}
+            </span>
+            <Nested value={v} lang={lang} depth={depth + 1} />
           </span>
         ))}
       </span>
@@ -85,7 +97,7 @@ function Nested({ value, depth = 0 }: { value: unknown; depth?: number }): React
 
 const present = (v: unknown) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0);
 
-function AllFields({ record }: { record: WorkRecord }) {
+function AllFields({ record, lang }: { record: WorkRecord; lang: Lang }) {
   const columns = COLUMNS.map(([key, name]) => [name, record[key]] as [string, unknown]).filter(([, v]) => present(v));
   const shown = new Map(columns.map(([k, v]) => [k, String(v)]));
   // The detail repeats a few columns (planned_start …); a repeat with the same value is left out.
@@ -94,12 +106,14 @@ function AllFields({ record }: { record: WorkRecord }) {
     .sort(([a], [b]) => a.localeCompare(b));
   const rows = [...columns, ...detail];
   return (
-    <dl className="mt-2 grid grid-cols-1 gap-x-4 text-caption sm:grid-cols-[12rem_1fr]" lang="en">
+    <dl className="mt-2 grid grid-cols-1 gap-x-4 text-caption sm:grid-cols-[12rem_1fr]" data-testid="record-fields">
       {rows.map(([k, v], i) => (
         <Fragment key={`${i}:${k}`}>
-          <dt className="pt-1.5 text-muted sm:pt-1">{humanizeKey(k)}</dt>
+          <dt className="pt-1.5 text-muted sm:pt-1">
+            <FieldName k={k} lang={lang} />
+          </dt>
           <dd className="min-w-0 border-b border-line pb-1.5 break-words text-fg sm:pt-1">
-            <Nested value={v} />
+            <Nested value={v} lang={lang} />
           </dd>
         </Fragment>
       ))}
@@ -144,7 +158,7 @@ export function RecordList({ records, requested, lang, t }: RecordListProps) {
             <summary className="tap -mb-2 inline-flex list-none items-center text-caption font-medium text-accent [&::-webkit-details-marker]:hidden">
               {t('work.records.allFields')}
             </summary>
-            <AllFields record={r} />
+            <AllFields record={r} lang={lang} />
           </details>
         </li>
       ))}

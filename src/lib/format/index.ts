@@ -332,11 +332,12 @@ export function formatRelativeDays(days: number, lang: Lang): string {
   let bnUnit = 'দিন';
   let enUnit = 'days';
   if (n >= 730) {
-    amount = Math.round(n / 365.25);
+    // whole years and months gone by, never rounded up: 8 years 7 months is "8 years ago" (review round 3)
+    amount = Math.floor(n / 365);
     bnUnit = 'বছর';
     enUnit = plural(amount, 'year', 'years');
   } else if (n > 60) {
-    amount = Math.round(n / 30.44);
+    amount = Math.floor(n / 30.44);
     bnUnit = 'মাস';
     enUnit = plural(amount, 'month', 'months');
   }

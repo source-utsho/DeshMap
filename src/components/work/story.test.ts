@@ -148,6 +148,13 @@ describe('buildStory', () => {
     expect(s.status).toMatchObject({ state: 'done', outcome: 'completed', date: '2022-06-20', plannedCompletion: '2022-02-15', lateDays: 125, source: 'ecms' });
   });
 
+  // Review round 3: C-573420 read "214 bids received, 0 met the conditions" (an LTM placeholder).
+  it('does not say no bid met the conditions when a contract was signed (LTM 0)', () => {
+    const ltm = { ...CONTRACT, procurementMethod: 'LTM', nBids: 214, detail: { ...CONTRACT.detail, tenders_responsive: 0 } };
+    const s = steps(work({ stage: 'completed', baseStage: 'completed', statusPublished: true, records: [PLAN, TENDER, ltm] }));
+    expect(s.tender).toMatchObject({ bidsReceived: 214, bidsResponsive: null });
+  });
+
   it('uses the notice the contract came from, and counts the cancelled ones before it', () => {
     const s = steps(
       work({
@@ -243,6 +250,25 @@ describe('buildStory', () => {
   it('completion not published: past the planned finish and nothing current says', () => {
     const s = steps(work({ stage: 'completion_unpublished', baseStage: 'under_way', plannedCompletion: '2024-06-30', records: [record('contract', { signedAt: '2023-07-01' })] }));
     expect(s.status).toMatchObject({ state: 'missing', outcome: 'unpublished', stage: 'completion_unpublished', daysPast: 892 });
+  });
+
+  // Review round 3: C-573420's own contract says Completed, its pair says nothing.
+  it('completion not published on two contracts, one of which says finished: says how many', () => {
+    const records = [
+      record('contract', { recordId: 'C-647770', signedAt: '2019-06-01', status: null }),
+      record('contract', { recordId: 'C-573420', signedAt: '2020-11-19', status: 'Completed', detail: { ecms: { status: 'Completed' } } }),
+    ];
+    const s = steps(work({ stage: 'completion_unpublished', baseStage: 'under_way', plannedCompletion: '2021-06-30', records }));
+    expect(s.status).toMatchObject({ outcome: 'unpublished', contractsDone: { done: 1, of: 2 } });
+    const one = steps(work({ stage: 'completion_unpublished', baseStage: 'under_way', plannedCompletion: '2021-06-30', records: [records[0]] }));
+    expect(one.status).not.toHaveProperty('contractsDone');
+  });
+
+  // Review round 3: L-026ad80bb314, "বাস্তবায়নাধীন" in FY 2017-18 with no usable date.
+  it("an undated council line 'under way' with nothing later: says what the council printed", () => {
+    const local = record('local_work', { recordId: 'L-026ad80bb314', status: 'বাস্তবায়নাধীন' });
+    const s = steps(work({ stage: 'completion_unpublished', baseStage: 'under_way', plannedCompletion: null, records: [local] }));
+    expect(s.status).toMatchObject({ state: 'missing', outcome: 'unpublished', councilUndated: true, source: 'portal' });
   });
 
   it('ongoing when a current status source says so', () => {

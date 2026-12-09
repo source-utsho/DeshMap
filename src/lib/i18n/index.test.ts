@@ -218,6 +218,9 @@ describe('glossary', () => {
     expect(feedStage({ ...base, plannedCompletion: '2027-06-30' }, today)).toBe('under_way');
     expect(feedStage({ ...base, plannedCompletion: today }, today)).toBe('under_way');
     expect(feedStage({ ...base, plannedCompletion: null }, today)).toBe('under_way');
+    expect(feedStage({ ...base, plannedCompletion: null, council: true }, today)).toBe('completion_unpublished');
+    expect(feedStage({ ...base, plannedCompletion: null, council: true, statusPublished: true }, today)).toBe('under_way');
+    expect(feedStage({ ...base, stage: 'planned', plannedCompletion: null, council: true }, today)).toBe('planned');
     expect(feedStage({ ...base, overdue: true, statusPublished: true }, today)).toBe('overdue');
     expect(feedStage({ ...base, stage: 'completed' }, today)).toBe('completed');
     expect(feedStage({ ...base, stage: 'planned', plannedCompletion: '2020-01-01' }, today)).toBe('planned');

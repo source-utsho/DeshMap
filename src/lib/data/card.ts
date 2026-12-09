@@ -4,7 +4,7 @@
 
 import 'server-only';
 import { sql } from '../db';
-import { feedStage, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
+import { feedStage, isCouncilWorkId, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
 import { keyDate } from './key-date';
 import type { PlaceRef, WorkCardData } from './types';
 
@@ -57,7 +57,13 @@ export function toCard(row: CardRow, today: string): WorkCardData {
   const stage: StageKey = isStageKey(row.feed_stage)
     ? row.feed_stage
     : feedStage(
-        { stage: isStage(row.stage) ? row.stage : 'planned', overdue: row.overdue, statusPublished: row.status_published, plannedCompletion: row.planned_completion },
+        {
+          stage: isStage(row.stage) ? row.stage : 'planned',
+          overdue: row.overdue,
+          statusPublished: row.status_published,
+          plannedCompletion: row.planned_completion,
+          council: isCouncilWorkId(row.anchor_record_id),
+        },
         today,
       );
   const precisionRaw = row.row_precision ?? row.best_precision ?? 6;

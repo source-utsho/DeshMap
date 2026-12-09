@@ -10,7 +10,7 @@
 
 import type { WorkFull, WorkRecord } from '@/lib/data/works';
 import type { StageKey } from '@/lib/i18n/glossary';
-import { comparableToEstimate, daysBetween, estimateDifference, toNumber } from '@/lib/indicators';
+import { bidsResponsiveKnown, comparableToEstimate, daysBetween, estimateDifference, toNumber } from '@/lib/indicators';
 
 export type StepKey = 'plan' | 'tender' | 'award' | 'contract' | 'status';
 export type StepState = 'done' | 'missing' | 'not_yet' | 'skipped';
@@ -119,6 +119,14 @@ export interface StatusStep extends StepBase {
   /** overdue / unpublished: days since the due date; under_way / ongoing: days left (negative = ahead). */
   daysPast: number | null;
   source: 'ecms' | 'certificate' | 'portal' | 'adp' | null;
+  /**
+   * unpublished, a work of several contracts: how many of them publish their own completion (the
+   * rest publish nothing current). Not "no source says anything" when one says finished (review
+   * round 3: 44 works).
+   */
+  contractsDone?: { done: number; of: number };
+  /** unpublished, a council's line: the council printed "being carried out" once, with no date. */
+  councilUndated?: boolean;
 }
 
 export type StoryStep = PlanStep | TenderStep | AwardStep | ContractStep | StatusStep;
@@ -243,7 +251,8 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
   const bidsReceived = contract?.nBids ?? toNumber(fromAward.tenders_received) ?? null;
   const bids = {
     bidsReceived,
-    bidsResponsive: toNumber(fromAward.tenders_responsive),
+    // a 0 beside a signed contract is e-GP's placeholder, not "none met the conditions"
+    bidsResponsive: bidsResponsiveKnown(bidsReceived, toNumber(fromAward.tenders_responsive), hasContract),
     documentsSold: toNumber(fromAward.tenders_sold),
   };
   let tender: TenderStep;
@@ -433,7 +442,9 @@ function statusStep(
         source: (str(indicator?.detail.status_source) as StatusStep['source']) ?? source,
       };
     }
-    case 'completion_unpublished':
+    case 'completion_unpublished': {
+      const done = contracts.filter(publishesCompletion).length;
+      const councilUndated = !contract && !!local && local.status === 'বাস্তবায়নাধীন' && !planned;
       return {
         ...base,
         state: 'missing',
@@ -442,8 +453,11 @@ function statusStep(
         date: null,
         lateDays: null,
         daysPast: planned ? daysBetween(planned, today) : null,
-        source: null,
+        source: councilUndated ? 'portal' : null,
+        ...(contracts.length > 1 && done > 0 ? { contractsDone: { done, of: contracts.length } } : {}),
+        ...(councilUndated ? { councilUndated } : {}),
       };
+    }
     case 'under_way': {
       // With a current status, the end that status prints counts when it is later (an extension):
       // the same due date as the overdue rule (etl.work_overdue; review round 1, 9 Dec 2026).
@@ -482,6 +496,11 @@ function statusStep(
       }
       return { ...base, state: 'not_yet', stage: work.stage, outcome: 'pending', date: null, lateDays: null, daysPast: null, source: null };
   }
+}
+
+/** A contract record that publishes its own completion (record status, eCMS line or certificate). */
+function publishesCompletion(c: WorkRecord): boolean {
+  return c.status === 'Completed' || str(obj(c.detail.ecms)?.status) === 'Completed' || str(obj(c.detail.experience_certificate)?.status) === 'Completed';
 }
 
 /** Today in Dhaka, "YYYY-MM-DD" (UTC+6, no daylight saving). */

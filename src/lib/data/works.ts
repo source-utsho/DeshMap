@@ -299,7 +299,8 @@ async function planFeed(place: FeedPlace, filters: FeedFilters, clock: FeedClock
    stage is not in that index, so the scan reads a bounded number of works and filters them. */
 
 const FEED_STAGE_SQL = (today: string) => sql`case when coalesce(w.overdue, false) then 'overdue'
-  when w.stage = 'under_way' and not coalesce(w.status_published, false) and w.planned_completion < ${today}::date then 'completion_unpublished'
+  when w.stage = 'under_way' and not coalesce(w.status_published, false)
+       and (w.planned_completion < ${today}::date or (w.planned_completion is null and w.anchor_record_id like 'L-%')) then 'completion_unpublished'
   else w.stage end`;
 
 function workFilterCondition(filters: FeedFilters): Fragment {

@@ -115,6 +115,19 @@ export function daysBetween(from: string, to: string): number | null {
   return Math.round((b - a) / 86_400_000);
 }
 
+/**
+ * How many bids met the tender's conditions, as far as it is known. e-GP printed 0 for every
+ * contract signed by the limited tendering method (LTM) from 2012 to 2019 and most of 2020: a
+ * placeholder, not a count (review round 3: 152,089 contracts read "214 bids received, 0 met the
+ * conditions" beside the signed contract). Zero beside bids received and a signed contract is
+ * therefore unknown (null): a contract cannot be signed when no bid met the conditions.
+ */
+export function bidsResponsiveKnown(received: number | null, responsive: number | null, signed: boolean): number | null {
+  if (responsive === null) return null;
+  if (responsive === 0 && signed && (received ?? 0) > 0) return null;
+  return responsive;
+}
+
 /* ───────────── the numbers behind each indicator, read from `pub.indicator.detail` ───────────── */
 
 export type IndicatorFacts =
@@ -147,7 +160,8 @@ export function indicatorFacts(code: IndicatorCode, detail: Record<string, unkno
     case 'single_bidder': {
       const bids = toNumber(detail.bids_received);
       if (bids === null) return null;
-      return { code, bidsReceived: bids, bidsResponsive: toNumber(detail.bids_responsive), documentsSold: toNumber(detail.documents_sold) };
+      // single_bidder is set on signed contracts only (80_indicator.sql)
+      return { code, bidsReceived: bids, bidsResponsive: bidsResponsiveKnown(bids, toNumber(detail.bids_responsive), true), documentsSold: toNumber(detail.documents_sold) };
     }
     case 'overdue': {
       const due = str(detail.due);

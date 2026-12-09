@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { indicatorRule } from '../i18n/glossary';
 import { formatNumber } from '../format';
 import {
+  bidsResponsiveKnown,
   daysBetween,
   estimateDifference,
   indicatorFacts,
@@ -93,7 +94,7 @@ describe('indicatorFacts', () => {
     expect(indicatorFacts('single_bidder', { threshold: 1, bids_received: 1, documents_sold: 1, bids_responsive: 0 }, today)).toEqual({
       code: 'single_bidder',
       bidsReceived: 1,
-      bidsResponsive: 0,
+      bidsResponsive: null,
       documentsSold: 1,
     });
     expect(
@@ -140,5 +141,19 @@ describe('indicatorFacts', () => {
   it('lists the work’s own facts before the office’s pattern', () => {
     const list = sortIndicators([{ code: 'dominant_firm' as const }, { code: 'single_bidder' as const }, { code: 'overdue' as const }]);
     expect(list.map((i) => i.code)).toEqual(['overdue', 'single_bidder', 'dominant_firm']);
+  });
+});
+
+// Review round 3: e-GP printed 0 "responsive" on every LTM contract of 2012-2020.
+describe('bidsResponsiveKnown', () => {
+  it('reads a 0 beside bids received and a signed contract as unknown', () => {
+    expect(bidsResponsiveKnown(214, 0, true)).toBeNull();
+    expect(bidsResponsiveKnown(1, 0, true)).toBeNull();
+  });
+  it('keeps a real count, and a 0 where no contract was signed', () => {
+    expect(bidsResponsiveKnown(214, 12, true)).toBe(12);
+    expect(bidsResponsiveKnown(5, 0, false)).toBe(0);
+    expect(bidsResponsiveKnown(0, 0, true)).toBe(0);
+    expect(bidsResponsiveKnown(5, null, true)).toBeNull();
   });
 });

@@ -186,13 +186,21 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
           if (step.date && step.daysPast !== null) out.push(<Line>{t('work.story.status.overdue', { date: d(step.date), n: step.daysPast })}</Line>);
           break;
         case 'unpublished':
-          out.push(
-            <Line>
-              {step.plannedCompletion && step.daysPast !== null
-                ? t('work.story.status.unpublished', { date: d(step.plannedCompletion), n: step.daysPast })
-                : t('work.story.status.unpublishedUndated')}
-            </Line>,
-          );
+          if (step.councilUndated) {
+            out.push(<Line>{t('work.story.status.councilUndated')}</Line>);
+          } else if (step.contractsDone) {
+            // One contract says finished, another says nothing: not "no source says anything".
+            if (step.plannedCompletion && step.daysPast !== null) out.push(<Line>{t('work.story.status.duePast', { date: d(step.plannedCompletion), n: step.daysPast })}</Line>);
+            out.push(<Line>{t('work.story.status.contractsDone', { n: step.contractsDone.of, done: step.contractsDone.done })}</Line>);
+          } else {
+            out.push(
+              <Line>
+                {step.plannedCompletion && step.daysPast !== null
+                  ? t('work.story.status.unpublished', { date: d(step.plannedCompletion), n: step.daysPast })
+                  : t('work.story.status.unpublishedUndated')}
+              </Line>,
+            );
+          }
           break;
         case 'ongoing':
         case 'under_way':
