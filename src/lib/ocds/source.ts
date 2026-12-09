@@ -62,6 +62,7 @@ interface WorkRow {
   stage: string | null;
   overdue: boolean | null;
   status_published: boolean | null;
+  plan_stale: boolean | null;
   estimate_taka: string | null;
   planned_completion: string | null;
   office_id: string | null;
@@ -119,7 +120,7 @@ export async function readOcdsWorks(workIds: readonly string[], db: Sql = defaul
   const ids = [...workIds];
   const [works, records, places] = await Promise.all([
     db<WorkRow[]>`
-      select work_id::text as work_id, title_en, title_bn, work_type, stage, overdue, status_published,
+      select work_id::text as work_id, title_en, title_bn, work_type, stage, overdue, status_published, plan_stale,
              estimate_taka::text as estimate_taka, planned_completion::text as planned_completion, office_id::text as office_id
         from pub.work where work_id = any(${ids}::bigint[])`,
     db<RecordRow[]>`
@@ -242,6 +243,7 @@ export async function readOcdsWorks(workIds: readonly string[], db: Sql = defaul
       stage: w.stage ?? 'planned',
       overdue: Boolean(w.overdue),
       statusPublished: Boolean(w.status_published),
+      planStale: Boolean(w.plan_stale),
       estimateTaka: w.estimate_taka,
       plannedCompletion: w.planned_completion,
       officeId: w.office_id,

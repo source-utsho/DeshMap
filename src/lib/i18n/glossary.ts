@@ -53,10 +53,17 @@ export function stageLabel(stage: StageKey, lang: Lang): string {
  * read as live (review round 1, 9 Dec 2026: 173,000 works).
  */
 const STALE_PLAN_LABEL: Labels = { bn: 'পরিকল্পনায়, টেন্ডার দেখা যায়নি', en: 'Planned, no tender seen' };
+/**
+ * A council's line years old, or past its own end, whose status the council never published: no
+ * tender is expected for it, and nothing says it is still to come (review round 2: 13,734 lines
+ * from 1996-97 to 2023-24 read as live "Planned").
+ */
+const STALE_COUNCIL_LABEL: Labels = { bn: 'পরিকল্পনায় ছিল, পরে খবর নেই', en: 'Planned, no later news' };
 
 /** The chip's words: the stage, or for a stale plan what is true of it. */
-export function stageChipLabel(stage: StageKey, lang: Lang, planStale = false): string {
-  return stage === 'planned' && planStale ? STALE_PLAN_LABEL[lang] : stageLabel(stage, lang);
+export function stageChipLabel(stage: StageKey, lang: Lang, planStale: boolean | 'council' = false): string {
+  if (stage !== 'planned' || !planStale) return stageLabel(stage, lang);
+  return (planStale === 'council' ? STALE_COUNCIL_LABEL : STALE_PLAN_LABEL)[lang];
 }
 
 /** The chip to show for a work: overdue wins over the stage it is stuck in, but never over a final stage. */

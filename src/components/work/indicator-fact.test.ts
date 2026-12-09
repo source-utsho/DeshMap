@@ -9,7 +9,7 @@ const TODAY = '2026-12-09';
 describe('indicator sentences', () => {
   it('state the numbers neutrally, in both languages', () => {
     const single = { code: 'single_bidder' as const, recordId: 'C-1', detail: { bids_received: 1, documents_sold: 4 } };
-    expect(indicatorFact(single, bn, 'bn', TODAY)).toBe('এই টেন্ডারে ১টি দর জমা পড়েছে। দরপত্র দলিল বিক্রি হয়েছিল ৪টি।');
+    expect(indicatorFact(single, bn, 'bn', TODAY)).toBe('এই টেন্ডারে ১টি দর জমা পড়েছে। টেন্ডারের কাগজ বিক্রি হয়েছিল ৪টি।');
     expect(indicatorFact(single, en, 'en', TODAY)).toBe('This tender received 1 bid. 4 tender documents had been sold.');
     expect(indicatorFact({ ...single, detail: { bids_received: 1, documents_sold: 1 } }, en, 'en', TODAY)).toBe('This tender received 1 bid.');
 

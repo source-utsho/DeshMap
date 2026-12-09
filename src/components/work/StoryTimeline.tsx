@@ -220,6 +220,9 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
         case 'pending':
           out.push(<Line tone="muted">{t('work.story.status.pending')}</Line>);
           break;
+        case 'no_news':
+          out.push(<Line>{t('work.story.status.noNews')}</Line>);
+          break;
       }
       if (step.source) out.push(<Line tone="muted">{t(`work.story.status.source.${step.source}`)}</Line>);
       break;

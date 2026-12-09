@@ -104,6 +104,7 @@ export const work: Translation<typeof source> = {
   'story.status.cancelledOn': 'Cancelled {date}',
   'story.status.terminated': 'The contract was terminated',
   'story.status.pending': 'The status will show here once work starts',
+  'story.status.noNews': 'The council’s list gives no status for this work, and nothing later has been published about it.',
   'story.status.source.ecms': 'Source: e-GP contract management (eCMS)',
   'story.status.source.certificate': 'Source: the work experience certificate',
   'story.status.source.portal': 'Source: the council’s website',

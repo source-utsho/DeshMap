@@ -25,7 +25,7 @@ import {
   type MainSectionKey,
   type SectionPart,
 } from './sections';
-import type { FeedPlace, FeedSection, GeoJsonGeometry, Page, PlaceFeed, PlaceRef, WorkCardData } from './types';
+import type { FeedPlace, FeedSection, GeoJsonGeometry, Page, PlaceFeed, PlaceRef, PlanStale, WorkCardData } from './types';
 
 export type { FeedPlace, FeedSection, PlaceFeed };
 
@@ -570,7 +570,7 @@ export interface WorkFull {
   overdue: boolean;
   statusPublished: boolean;
   /** Planned more than two fiscal years ago, no tender seen (`work.plan_stale`). */
-  planStale?: boolean;
+  planStale?: PlanStale | false;
   estimateTaka: string | null;
   contractTaka: string | null;
   ministry: string | null;
@@ -819,7 +819,7 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
     stageAt: w.stage_at,
     overdue: Boolean(w.overdue),
     statusPublished: Boolean(w.status_published),
-    planStale: Boolean(card.planStale),
+    planStale: card.planStale ?? false,
     estimateTaka: w.estimate_taka,
     contractTaka: w.contract_taka,
     ministry: w.ministry,

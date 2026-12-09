@@ -20,9 +20,17 @@ export async function PlaceStages({ rows, base }: { rows: StatRow[]; base: strin
   const { lang, t } = await getT();
   const counts = stageCountsFromStats(rows.map((r) => ({ key: r.key, n: r.n, nOverdue: r.nOverdue, nCompletionUnpublished: r.nCompletionUnpublished })));
   if (counts.length === 0) return null;
+  const planned = rows.find((r) => r.key === 'planned');
   return (
     <ChartSection id="stages" title={t('place.stages.heading')} note={t('place.stages.note')}>
       <StageBreakdown rows={counts} lang={lang} hrefFor={(stage) => feedHref(base, 'stage', stage)} />
+      {/* A plan years old with no tender (or a council line with no later news) is not coming work:
+          said beside "Planned" (review rounds 1-2: Tentulia's "Planned 106" had no split). */}
+      {planned && planned.nPlanStale > 0 && (
+        <p className="num mt-2 text-small text-muted" data-testid="stages-stale">
+          {t('place.stages.stale', { n: formatCount(planned.n, lang), stale: formatCount(planned.nPlanStale, lang) })}
+        </p>
+      )}
     </ChartSection>
   );
 }

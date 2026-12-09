@@ -2,7 +2,7 @@
 // checked against the official OCDS 1.1.5 schema with the Location extension.
 
 import { describe, expect, it } from 'vitest';
-import { buildPackage, buildRelease, type BuildContext } from './release';
+import { buildPackage, buildRelease, STALE_PLAN_DETAILS, type BuildContext } from './release';
 import { stableId } from './rules';
 import type { OcdsRecord, OcdsWork, OcdsWorkPlace } from './types';
 import { formatErrors, validateRelease, validateReleasePackage } from './validate';
@@ -217,6 +217,14 @@ describe('buildRelease', () => {
     });
     // Nothing dated happened yet: the release is dated by when the plan page was read.
     expect(r.date).toBe('2026-12-08T20:00:00Z');
+  });
+
+  // Review round 2 (9 Dec 2026): stale plans were plain "planned" in OCDS.
+  it('a stale plan stays planned and says so in statusDetails', () => {
+    const r = buildRelease(work('P-346833', [plan], { stage: 'planned', planStale: true }), ctx)!;
+    valid(r);
+    expect(r.tender).toMatchObject({ status: 'planned', statusDetails: STALE_PLAN_DETAILS });
+    expect(buildRelease(work('P-346833', [plan], { stage: 'planned' }), ctx)!.tender.statusDetails).toBeUndefined();
   });
 
   it('an open tender is active; a cancelled one without a contract is cancelled', () => {

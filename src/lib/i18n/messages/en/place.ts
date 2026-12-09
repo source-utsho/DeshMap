@@ -14,7 +14,7 @@ export const place: Translation<typeof source> = {
   'stats.takaFy': 'Value this fiscal year',
   'stats.works': 'Works in all',
   'stats.taka': 'Value in all',
-  'stats.fySoFar': 'Fiscal year {year}, so far',
+  'stats.fySoFar': 'Fiscal year {year},\nso far',
   'stats.allYears': 'All years on record',
   'stats.openNow': { one: '{n} tender open now', other: '{n} tenders open now' },
   'stats.openNone': 'No tender is open now',
@@ -44,6 +44,7 @@ export const place: Translation<typeof source> = {
   'perPerson.missing': 'No figure',
 
   'stages.heading': 'Where the works stand',
+  'stages.stale': 'Of the {n} planned works, {stale} have had no tender or later news since.',
   'stages.note': 'All years together. Choose one to list those works below.',
 
   'years.heading': 'Works year by year',

@@ -14,7 +14,9 @@ export const place = {
   'stats.takaFy': 'এই অর্থবছরের মূল্য',
   'stats.works': 'সব মিলিয়ে কাজ',
   'stats.taka': 'সব মিলিয়ে মূল্য',
-  'stats.fySoFar': '{year} অর্থবছর, এ\u00a0পর্যন্ত',
+  // Two lines in every font: on one line in the fallback font and two in Noto Sans Bengali, the
+  // caption moved the page 20 px when the font arrived (CLS 0.133; review round 2).
+  'stats.fySoFar': '{year} অর্থবছর,\nএ\u00a0পর্যন্ত',
   'stats.allYears': 'যত বছরের তথ্য আছে',
   'stats.openNow': 'এখন {n}টি টেন্ডার খোলা',
   'stats.openNone': 'এখন কোনো টেন্ডার খোলা নেই',
@@ -44,6 +46,7 @@ export const place = {
   'perPerson.missing': 'হিসাব নেই',
 
   'stages.heading': 'কাজগুলো এখন কোন অবস্থায়',
+  'stages.stale': 'পরিকল্পনায় থাকা {n}টি কাজের {stale}টির পরে আর কোনো টেন্ডার বা খবর দেখা যায়নি।',
   'stages.note': 'সব বছর মিলিয়ে। একটি বেছে নিলে নিচে সেই কাজগুলোর তালিকা আসবে।',
 
   'years.heading': 'বছর ধরে কাজ',
@@ -99,7 +102,7 @@ export const place = {
   'precision.level.5': 'শুধু জেলা জানা',
   'precision.level.6': 'স্থান জানা নেই',
   'precision.levelHere': 'শুধু “{place} কোথাও”',
-  'precision.vague': '{n}টি কাজের ({share}) জায়গা শুধু “{place} কোথাও” — রেকর্ড থেকে দেশম্যাপ এর চেয়ে নিখুঁত জায়গা বের করতে পারেনি।',
+  'precision.vague': '{n}টি কাজের ({share}) জায়গা শুধু “{place} কোথাও” — এর চেয়ে নিখুঁত জায়গা দেশম্যাপ রেকর্ড থেকে বের করতে পারেনি।',
   'precision.vagueDivision': '{n}টি কাজের ({share}) শুধু জেলা জানা — কোন উপজেলায়, তা রেকর্ড থেকে দেশম্যাপ বুঝতে পারেনি।',
   'precision.vagueNational': '{n}টি কাজের ({share}) জায়গা রেকর্ড থেকে বোঝা যায়নি; সেগুলো শুধু সারা দেশের হিসাবে আছে।',
   'precision.allPrecise': 'সব কাজের জায়গা এর চেয়ে নিখুঁতভাবে জানা।',

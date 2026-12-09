@@ -27,6 +27,12 @@ describe('keyDate', () => {
     expect(keyDate('overdue', { ...d, overdueDue: '2026-06-28' })).toBe('2026-06-28');
     expect(keyDate('under_way', { ...d, overdueDue: '2026-06-28' })).toBe(d.plannedCompletion);
   });
+  // Review round 2 (9 Dec 2026): C-911857's card said "was due 28 June 2026" where its page said "due 31 May 2027".
+  it('gives a work under way the later end of a current status, as the page does', () => {
+    expect(keyDate('under_way', { ...d, plannedCompletion: '2026-06-28', statusEnd: '2027-05-31' })).toBe('2027-05-31');
+    expect(keyDate('under_way', { ...d, statusEnd: '2027-01-31' })).toBe(d.plannedCompletion);
+    expect(keyDate('completion_unpublished', { ...d, statusEnd: '2027-12-31' })).toBe(d.plannedCompletion);
+  });
 });
 
 describe('cursor', () => {

@@ -8,7 +8,8 @@ export const feed: Translation<typeof source> = {
   'section.under_way': 'Under way',
   'section.overdue': 'Past the finish date',
   'section.planned_this_year': 'Planned this year',
-  'section.finished_recently': 'Finished recently',
+  // Every finished work, newest first: its count is all of them since 2012, not "recently" (review round 2).
+  'section.finished_recently': 'Finished, newest first',
   'section.planned': 'Planned',
   'section.tender_closed': 'Tender closed, not yet awarded',
   'section.completion_unpublished': 'Completion not published',
@@ -32,6 +33,7 @@ export const feed: Translation<typeof source> = {
   'end': 'No more works here',
 
   'empty.noOpenTenders': 'No tenders are open here right now.',
+  'empty.seeParentTenders': 'See the open tenders in {place}',
   'empty.seeParent': 'See the works of {place}',
   'empty.nothing': 'No works were found here.',
   'empty.filtered': 'No works match the chosen filters.',

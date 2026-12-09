@@ -39,6 +39,7 @@ interface CardRow {
   plan_stale?: boolean | null;
   /** The overdue indicator's due date: the later of the planned completion and the status's end. */
   overdue_due?: string | null;
+  status_end?: string | null;
   best_precision: number | null;
   row_precision: number | null;
   firm_id: string | null;
@@ -81,8 +82,10 @@ export function toCard(row: CardRow, today: string): WorkCardData {
       signedAt: row.signed_at,
       plannedCompletion: row.planned_completion,
       overdueDue: row.overdue_due ?? null,
+      statusEnd: row.status_end ?? null,
     }),
-    ...(row.plan_stale && stage === 'planned' ? { planStale: true } : {}),
+    // A council's line has no tender to wait for: "no later news" (review round 2)
+    ...(row.plan_stale && stage === 'planned' ? { planStale: row.anchor_record_id?.startsWith('L-') ? ('council' as const) : true } : {}),
     place,
     precision: place ? precision : 6,
     firm: row.firm_id && row.firm_name ? { firmId: row.firm_id, name: row.firm_name } : null,
@@ -107,7 +110,7 @@ export async function loadCardsAligned(rows: ScanRow[], today: string): Promise<
            w.work_type, w.stage, w.overdue, w.status_published, r.feed_stage,
            w.value_taka::text as value_taka, w.value_kind, w.closes_at, w.stage_at::text as stage_at,
            w.signed_at::text as signed_at, w.planned_completion::text as planned_completion,
-           w.plan_stale, io.detail ->> 'due' as overdue_due,
+           w.plan_stale, io.detail ->> 'due' as overdue_due, w.status_end::text as status_end,
            w.best_precision, r.row_precision,
            w.firm_id::text as firm_id, f.name as firm_name, w.office_id::text as office_id, o.name as office_name,
            p.place_id, p.tier as place_tier, p.name_bn as place_name_bn, p.name_en as place_name_en, p.slug as place_slug,

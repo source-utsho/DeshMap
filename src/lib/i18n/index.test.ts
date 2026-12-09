@@ -260,3 +260,15 @@ describe('glossary', () => {
     }
   });
 });
+
+// Review rounds 1-2 (9 Dec 2026): a stale plan is not live "Planned"; a council's has no tender to wait for.
+describe('stageChipLabel', () => {
+  it('says what is true of a stale plan', async () => {
+    const { stageChipLabel } = await import('./glossary');
+    expect(stageChipLabel('planned', 'en')).toBe('Planned');
+    expect(stageChipLabel('planned', 'en', true)).toBe('Planned, no tender seen');
+    expect(stageChipLabel('planned', 'en', 'council')).toBe('Planned, no later news');
+    expect(stageChipLabel('planned', 'bn', 'council')).toBe('পরিকল্পনায় ছিল, পরে খবর নেই');
+    expect(stageChipLabel('under_way', 'en', 'council')).toBe('Under way');
+  });
+});

@@ -79,6 +79,16 @@ test.describe('place page', () => {
     await expect(page.getByTestId('feed-filter')).toContainText('অর্থবছর');
   });
 
+  // Review rounds 1-2 (9 Dec 2026): Tentulia's "Planned 106" did not say most were years old with no tender.
+  test('the stages say how many planned works have had no tender or news since', async ({ page }) => {
+    await page.goto('/place/U-437');
+    const stale = page.getByTestId('stages-stale');
+    await expect(stale).toBeVisible();
+    const [planned, old] = ((await stale.textContent()) ?? '').match(/[০-৯,]+/g)!.map((n) => readNumber(n));
+    expect(old).toBeGreaterThan(0);
+    expect(old).toBeLessThanOrEqual(planned);
+  });
+
   test('the year chart is chosen by tap, pointer or keys, and its table has every number', async ({ page }) => {
     await page.goto(KAPASIA);
     const chart = page.getByTestId('year-chart');

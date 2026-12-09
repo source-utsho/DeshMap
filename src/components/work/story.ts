@@ -101,7 +101,12 @@ export type StatusOutcome =
   /** a signed contract whose tender notice says "Contract Terminated" */
   | 'terminated'
   /** nothing to report yet: still planned or in tender */
-  | 'pending';
+  | 'pending'
+  /**
+   * a council's line years old or past its own end, whose status the council never published:
+   * not "once work starts" (review round 2)
+   */
+  | 'no_news';
 
 export interface StatusStep extends StepBase {
   key: 'status';
@@ -444,11 +449,16 @@ function statusStep(
       // the same due date as the overdue rule (etl.work_overdue; review round 1, 9 Dec 2026).
       const statusEnd = work.statusPublished ? latest(contracts.filter((c) => c.status === 'Ongoing').map((c) => day(str(obj(c.detail.ecms)?.end)))) : null;
       const due = latest([planned, statusEnd]);
+      // "The official status says ongoing" only when an Ongoing line (or the council's "under way")
+      // says so: a completed contract beside one with no status says nothing about the other
+      // (review round 2: 44 works).
+      const saysOngoing = (c: WorkRecord) => c.status === 'Ongoing' || str(obj(c.detail.ecms)?.status) === 'Ongoing' || str(obj(c.detail.experience_certificate)?.status) === 'Ongoing';
+      const ongoing = work.statusPublished && (contracts.length ? contracts.some(saysOngoing) : !!local || !!project);
       return {
         ...base,
         state: 'not_yet',
         stage: 'under_way',
-        outcome: work.statusPublished ? 'ongoing' : 'under_way',
+        outcome: ongoing ? 'ongoing' : 'under_way',
         date: due,
         lateDays: null,
         daysPast: due ? daysBetween(due, today) : null,
@@ -467,6 +477,9 @@ function statusStep(
         source: null,
       };
     default:
+      if (work.stage === 'planned' && work.planStale === 'council') {
+        return { ...base, state: 'missing', stage: work.stage, outcome: 'no_news', date: null, lateDays: null, daysPast: null, source: 'portal' };
+      }
       return { ...base, state: 'not_yet', stage: work.stage, outcome: 'pending', date: null, lateDays: null, daysPast: null, source: null };
   }
 }

@@ -71,6 +71,9 @@ function contactOf(r: OcdsRecord | undefined): OcdsParty['contactPoint'] {
 }
 
 /** The release of one work, or null when the work has no e-GP record (a council work, an ADP project). */
+/** tender.statusDetails of a stale plan (`work.plan_stale`). */
+export const STALE_PLAN_DETAILS = 'Planned more than two fiscal years ago; no tender for it has been seen since.';
+
 export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | null {
   const egp = work.records.filter((r) => r.kind === 'plan' || r.kind === 'tender' || r.kind === 'contract');
   if (egp.length === 0) return null;
@@ -194,6 +197,8 @@ export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | n
     title: title ?? undefined,
     description: str(tender?.description) ?? str(plan?.description) ?? undefined,
     status: tenderStatus(work.stage, contracts.length > 0),
+    // OCDS has no status for a plan nobody followed up: "planned" stays, and says so (review rounds 1-2)
+    ...(work.planStale && work.stage === 'planned' && contracts.length === 0 ? { statusDetails: STALE_PLAN_DETAILS } : {}),
     procuringEntity: buyer,
     items,
     value: money(work.estimateTaka) ?? undefined,

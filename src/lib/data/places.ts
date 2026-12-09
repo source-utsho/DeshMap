@@ -244,6 +244,8 @@ export interface StatRow {
   /** Of `n`: overdue, and under way with completion not published. */
   nOverdue: number;
   nCompletionUnpublished: number;
+  /** Planned, but stale: no tender, or no later news from the council (`work.plan_stale`). */
+  nPlanStale: number;
   taka: string | null;
 }
 
@@ -254,14 +256,14 @@ export interface StatRow {
  */
 export async function getPlaceStats(placeId: string, by: 'year' | 'type' | 'stage', options: { fiscalYear?: string } = {}): Promise<StatRow[]> {
   const key = by === 'year' ? sql`fiscal_year` : by === 'type' ? sql`work_type` : sql`stage`;
-  const rows = await sql<{ key: string; n: number; n_overdue: number; n_completion_unpublished: number; taka: string | null }[]>`
+  const rows = await sql<{ key: string; n: number; n_overdue: number; n_completion_unpublished: number; n_plan_stale: number; taka: string | null }[]>`
     select ${key} as key, sum(n)::int as n, sum(n_overdue)::int as n_overdue,
-           sum(n_completion_unpublished)::int as n_completion_unpublished, sum(taka)::text as taka
+           sum(n_completion_unpublished)::int as n_completion_unpublished, sum(n_plan_stale)::int as n_plan_stale, sum(taka)::text as taka
       from pub.place_stat
      where place_id = ${placeId} ${options.fiscalYear ? sql`and fiscal_year = ${options.fiscalYear}` : sql``}
      group by 1
      order by ${by === 'year' ? sql`1` : sql`2 desc, 1`}`;
-  return rows.map((r) => ({ key: r.key, n: r.n, nOverdue: r.n_overdue, nCompletionUnpublished: r.n_completion_unpublished, taka: r.taka }));
+  return rows.map((r) => ({ key: r.key, n: r.n, nOverdue: r.n_overdue, nCompletionUnpublished: r.n_completion_unpublished, nPlanStale: r.n_plan_stale ?? 0, taka: r.taka }));
 }
 
 export interface TopParty {

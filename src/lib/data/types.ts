@@ -8,6 +8,9 @@ import type { FeedFilters } from './filters';
 import type { FeedSectionKey } from './sections';
 
 /** A place as a card or a link needs it. */
+/** A plan that is not coming work any more (`work.plan_stale`): an e-GP plan with no tender seen, or a council's line. */
+export type PlanStale = true | 'council';
+
 export interface PlaceRef {
   placeId: string;
   tier: AnyPlaceTier;
@@ -32,8 +35,12 @@ export interface WorkCardData {
   valueKind: ValueKind | null;
   /** The one date that matters at this stage (src/lib/data/key-date.ts). ISO date or timestamp. */
   keyDate: string | null;
-  /** Planned, but its plan is more than two fiscal years old and no tender was ever seen (`work.plan_stale`). */
-  planStale?: boolean;
+  /**
+   * Planned, but its plan is more than two fiscal years old and no tender was ever seen
+   * (`work.plan_stale`); 'council' for a council's line that is years old or past its own end with
+   * no status (no tender is expected there: "no later news").
+   */
+  planStale?: PlanStale;
   /** The place shown on the card and how precisely the work is known to be there; null = not placed. */
   place: PlaceRef | null;
   precision: Precision;

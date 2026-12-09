@@ -82,6 +82,8 @@ export interface OcdsWork {
   stage: string;
   overdue: boolean;
   statusPublished: boolean;
+  /** `work.plan_stale`: planned more than two fiscal years ago and no tender seen. */
+  planStale?: boolean;
   estimateTaka: string | null;
   plannedCompletion: string | null;
   officeId: string | null;
@@ -177,6 +179,8 @@ export interface OcdsTender {
   title?: string;
   description?: string;
   status: 'planned' | 'active' | 'cancelled' | 'complete';
+  /** OCDS's free-text detail of the status: says so when a "planned" package is years old with no tender. */
+  statusDetails?: string;
   procuringEntity?: OcdsOrganizationRef;
   items: OcdsItem[];
   value?: OcdsValue;

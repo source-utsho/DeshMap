@@ -7,8 +7,8 @@ export interface StageChipProps {
   stage: StageKey;
   lang: Lang;
   size?: 'sm' | 'md';
-  /** A planned work with no tender seen for two fiscal years and more (`work.plan_stale`). */
-  planStale?: boolean;
+  /** A planned work with no tender seen for two fiscal years and more, or a council's line with no later news (`work.plan_stale`). */
+  planStale?: boolean | 'council';
   className?: string;
 }
 

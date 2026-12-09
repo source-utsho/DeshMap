@@ -8,7 +8,8 @@ export const feed = {
   'section.under_way': 'কাজ চলছে',
   'section.overdue': 'সময় পেরিয়েছে',
   'section.planned_this_year': 'এ বছরের পরিকল্পনায়',
-  'section.finished_recently': 'সম্প্রতি শেষ হয়েছে',
+  // Every finished work, newest first: its count is all of them since 2012, not "recently" (review round 2).
+  'section.finished_recently': 'শেষ হওয়া কাজ, নতুনগুলো আগে',
   'section.planned': 'পরিকল্পনায়',
   'section.tender_closed': 'টেন্ডার বন্ধ, কাজ দেওয়া বাকি',
   'section.completion_unpublished': 'শেষের খবর প্রকাশিত নয়',
@@ -31,6 +32,7 @@ export const feed = {
   'end': 'এখানে আর কোনো কাজ নেই',
 
   'empty.noOpenTenders': 'এখানে এখন কোনো খোলা টেন্ডার নেই।',
+  'empty.seeParentTenders': '{place} খোলা টেন্ডার দেখুন',
   'empty.seeParent': '{place} কাজ দেখুন',
   'empty.nothing': 'এখানে দেখানোর মতো কোনো কাজ পাওয়া যায়নি।',
   'empty.filtered': 'বেছে নেওয়া শর্তে কোনো কাজ মেলেনি।',

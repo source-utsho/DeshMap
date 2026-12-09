@@ -333,6 +333,22 @@ describe('buildStory', () => {
     expect(s.status).toMatchObject({ outcome: 'ongoing', date: '2026-12-31', plannedCompletion: '2026-12-03' });
   });
 
+  // Review round 2 (9 Dec 2026): C-488316's first contract is Completed, its second has no status;
+  // the page said "The official status says the work is ongoing".
+  it('"the official status says ongoing" only when a contract says Ongoing', () => {
+    const records = [record('contract', { recordId: 'C-555669', status: 'Completed' }), record('contract', { recordId: 'C-488316', status: null })];
+    expect(steps(work({ stage: 'under_way', statusPublished: true, plannedCompletion: '2027-12-29', records })).status.outcome).toBe('under_way');
+    const ongoing = [record('contract', { recordId: 'C-1', status: 'Completed' }), record('contract', { recordId: 'C-2', status: 'Ongoing' })];
+    expect(steps(work({ stage: 'under_way', statusPublished: true, plannedCompletion: '2027-12-29', records: ongoing })).status.outcome).toBe('ongoing');
+  });
+
+  // Review round 2: L-00646c91438b (FY 2021-22, no status) read "the status will show once work starts".
+  it('a council line with no later news is not "once work starts"', () => {
+    const s = steps(work({ stage: 'planned', planStale: 'council', records: [record('local_work', { recordId: 'L-00646c91438b', fiscalYear: '2021-22' })] }));
+    expect(s.status).toMatchObject({ outcome: 'no_news', state: 'missing', source: 'portal' });
+    expect(steps(work({ stage: 'planned', records: [record('local_work', { recordId: 'L-1' })] })).status.outcome).toBe('pending');
+  });
+
   it('a council work: the allocation, then the portal’s status; e-GP steps not published', () => {
     const s = steps(
       work({
