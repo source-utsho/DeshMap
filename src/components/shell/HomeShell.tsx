@@ -10,7 +10,6 @@ import { MapLegend } from '@/components/map/MapLegend';
 import { MapView } from '@/components/map/MapView';
 import type { PickedPlace } from '@/components/map/PlacePicker';
 import { useNearMe, type NearMeOutcome } from '@/components/map/useNearMe';
-import { SearchOverlay } from '@/components/search/SearchOverlay';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
 import { Mark } from '@/components/ui/Mark';
@@ -45,6 +44,9 @@ export interface HomeShellProps {
 // the map route has a budget (docs/DESIGN.md "Performance budget").
 const FilterPanel = dynamic(() => import('@/components/map/FilterPanel').then((m) => m.FilterPanel), { ssr: false });
 const PlacePicker = dynamic(() => import('@/components/map/PlacePicker').then((m) => m.PlacePicker), { ssr: false });
+// The search overlay shows nothing until the pill is pressed: its code loads once the page has
+// started, not with the first load (docs/DESIGN.md "Performance budget"; integration, 9 Dec 2026).
+const SearchOverlay = dynamic(() => import('@/components/search/SearchOverlay').then((m) => m.SearchOverlay), { ssr: false });
 
 /** Room the search pill takes at the top of the map, so a place the camera moves to is not under it. */
 const TOP_CHROME = 76;

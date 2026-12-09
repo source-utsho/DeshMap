@@ -5,9 +5,6 @@
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import Link from 'next/link';
 import { FeedSections } from '@/components/feed/FeedSections';
-import { FollowButton } from '@/components/follow/FollowButton';
-import { FollowingLink } from '@/components/follow/FollowingLink';
-import { ShareButton } from '@/components/share/ShareButton';
 import { buttonClass } from '@/components/ui/Button';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { Mark } from '@/components/ui/Mark';
@@ -23,6 +20,7 @@ import { PRECISIONS, STAGE_KEYS, placeCrumbName, placeName, stageLabel, type Lan
 import { placePath, workPath } from '@/lib/ids';
 import type { ThemeChoice } from '@/lib/theme';
 import { HomeCtas, NearMeCard } from './HomeSheetActions';
+import { FollowButton, FollowingLink, ShareButton } from './HomeSheetLazy';
 
 interface Words {
   lang: Lang;

@@ -8,13 +8,15 @@ import { expect, PREVIEW_KEY, test } from './fixtures';
 
 const PORT = Number(process.env.E2E_PORT || 3220);
 const MARK = '[e2e integration — delete]';
+// What this worker made. Tests of a file run in parallel workers, so each removes only its own.
 const identities: (string | null)[] = [];
 const names: string[] = [];
 const moderators: string[] = [];
+const requests: string[] = [];
 
 test.afterAll(async () => {
   const db = e2eDb();
-  await db`delete from app.correction_request where message like ${`%${MARK}%`}`;
+  if (requests.length) await db`delete from app.correction_request where request_id = any(${requests}::bigint[])`;
   const accounts = names.length ? (await db<{ account_id: string }[]>`select account_id from app.account where display_name = any(${names})`).map((r) => r.account_id) : [];
   if (accounts.length) await db`delete from app.follow where account_id = any(${accounts})`;
   await cleanUp({ identities, accounts, moderators });
@@ -89,6 +91,7 @@ test('a correction request reaches the moderators, and its sender sees the decis
   await expect(page.getByTestId('correction-sent')).toBeVisible();
   identities.push(await identityOf(page.context()));
   const [{ id }] = await e2eDb()<{ id: string }[]>`select request_id::text as id from app.correction_request where message = ${message}`;
+  requests.push(id);
 
   // A moderator reads it in the console and accepts it, with a note only moderators see.
   const moderator = `e2e-mod-corrections-${Date.now()}`;
