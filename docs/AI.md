@@ -236,6 +236,11 @@ model `claude-opus-5-5`. Example (T-1389464, `/w/T-1389464`):
 > টাকা দিচ্ছে সড়ক ও জনপথ অধিদপ্তর, সরকারি টাকায়; আনুমানিক খরচ প্রায় ৫ কোটি টাকা।
 > ঠিকাদার এখনো ঠিক হয়নি; টেন্ডার জমা দেওয়া যাবে ৬ জানুয়ারি ২০২৭, বিকাল ৩:০০ পর্যন্ত, আর কাজ শেষ হওয়ার কথা ৭ মার্চ ২০২৮।
 
+One more, for a finished work (C-485289, a bridge in Kapasia completed in 2023, exported with
+`pnpm ai:export --id C-485289`), shows the wording of the other stages; `e2e/ai-explanation.spec.ts`
+uses it. Its first English answer was refused (a line of 206 characters) and loaded once shortened.
+`scripts/ai-show.ts` prints the stored texts and whether each still matches its work's facts.
+
 A data problem found on the way: T-1387615 (a community clinic "at Magura Union … under Kishoreganj
 Upazila in Nilphamari District") is placed in Kishoreganj Sadar upazila of Kishoreganj district;
 the text follows the title.

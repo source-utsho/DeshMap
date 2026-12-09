@@ -66,7 +66,7 @@ export async function AiExplanation({ recordId, className }: AiExplanationProps)
       <div className="mt-3 overflow-hidden rounded-card border border-line bg-surface">
         <div className="grid sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="px-4 pt-4 pb-3 sm:pb-4" lang={textLang}>
-            <p className="text-card font-semibold text-fg" data-testid="ai-title">
+            <p className="text-card font-semibold text-balance text-fg" data-testid="ai-title">
               {title}
             </p>
             <ul className="mt-3 flex flex-col gap-3" data-testid="ai-lines">
@@ -75,7 +75,7 @@ export async function AiExplanation({ recordId, className }: AiExplanationProps)
                 return (
                   <li key={i} className="flex gap-3 text-body text-fg">
                     <Icon aria-hidden className="mt-1 size-[1.125rem] flex-none text-accent" />
-                    <span className="min-w-0">
+                    <span className="min-w-0 text-pretty">
                       <span className="sr-only">{t(LINE_KEYS[i] ?? 'ai.line.what')}: </span>
                       {line}
                     </span>

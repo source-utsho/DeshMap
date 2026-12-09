@@ -3,6 +3,7 @@
 // file following docs/AI.md; scripts/ai-import.ts checks and loads the answers. No API cost.
 //
 //   pnpm ai:export [--limit 200] [--per-file 20] [--only tender_open|request] [--include-pending]
+//   pnpm ai:export --id C-485289 [--id T-…]      # these works only (any stage), when they have no text
 //
 // Works already waiting in a queue file younger than 7 days are left out, so two sessions never
 // write the same work twice; --include-pending exports them again.
@@ -13,7 +14,8 @@ import { parseArgs } from 'node:util';
 import { sql } from '../src/lib/db/index.ts';
 import { canonicalJson } from '../src/lib/ai/facts.ts';
 import { parseJsonl, queueDir, queueFileName, type QueueLine } from '../src/lib/ai/files.ts';
-import { buildQueue } from '../src/lib/ai/queue.ts';
+import { buildQueue, sheetFor, type QueueResult } from '../src/lib/ai/queue.ts';
+import { findAiText } from '../src/lib/ai/store.ts';
 
 const PENDING_DAYS = 7;
 
@@ -36,6 +38,25 @@ async function pendingPairs(dir: string): Promise<Set<string>> {
   return out;
 }
 
+/** The works asked for by id, as a queue (reason "request"), leaving out those that have a text. */
+async function chosen(ids: string[]): Promise<QueueResult> {
+  const result: QueueResult = { items: [], scanned: { tender_open: 0, request: 0 }, done: 0, skipped: 0, givenUp: 0 };
+  for (const id of ids) {
+    const s = await sheetFor(id);
+    if (!s) {
+      console.log(`${id}: not in pub`);
+      continue;
+    }
+    result.scanned.request++;
+    if (await findAiText(s.work.records.map((r) => r.recordId), s.sourceHash)) {
+      result.done++;
+      continue;
+    }
+    result.items.push({ recordId: s.work.recordId, sourceHash: s.sourceHash, sheet: s.sheet, reason: 'request' });
+  }
+  return result;
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -43,6 +64,7 @@ async function main(): Promise<void> {
       'per-file': { type: 'string', default: '20' },
       only: { type: 'string' },
       'include-pending': { type: 'boolean', default: false },
+      id: { type: 'string', multiple: true },
     },
   });
   const limit = Number(values.limit);
@@ -56,7 +78,7 @@ async function main(): Promise<void> {
   const skip = values['include-pending'] ? new Set<string>() : await pendingPairs(dir);
 
   const started = Date.now();
-  const queue = await buildQueue({ limit, only, skip });
+  const queue = values.id?.length ? await chosen(values.id) : await buildQueue({ limit, only, skip });
   const stamp = new Date();
   const written: string[] = [];
   for (let i = 0; i < queue.items.length; i += perFile) {

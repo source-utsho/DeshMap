@@ -102,7 +102,8 @@ export async function buildQueue(options: QueueOptions, db: Sql = defaultSql): P
 
   if (only !== 'request') {
     // Open tenders, newest first: `work (stage, stage_at desc nulls last)`; stage_at is the publication date.
-    const open = await db<{ anchor_record_id: string }[]>`
+    // `pub` is read where the data layer reads it; `db` holds the app tables (a test database in tests).
+    const open = await defaultSql<{ anchor_record_id: string }[]>`
       select anchor_record_id from pub.work where stage = 'tender_open' order by stage_at desc nulls last, work_id desc`;
     const ids = open.map((r) => r.anchor_record_id);
     for (let i = 0; i < ids.length && result.items.length < limit; i += chunk) await take(ids.slice(i, i + chunk), 'tender_open');

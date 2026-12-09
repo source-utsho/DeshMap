@@ -192,12 +192,13 @@ export interface RequestRow {
 
 /** Requests in the order works were first opened; pass the last row back to read on. */
 export async function listRequests(limit: number, after: RequestRow | null = null, db: Sql = defaultSql): Promise<RequestRow[]> {
-  const rows = await db<{ record_id: string; first_at: Date; views: number }[]>`
-    select record_id, first_at, views from app.ai_request
+  // first_at travels as text: a JS Date would cut its microseconds and the keyset would repeat rows.
+  const rows = await db<{ record_id: string; first_at: string; views: number }[]>`
+    select record_id, first_at::text as first_at, views from app.ai_request
      ${after ? db`where (first_at, record_id) > (${after.firstAt}::timestamptz, ${after.recordId})` : db``}
      order by first_at, record_id
      limit ${limit}`;
-  return rows.map((r) => ({ recordId: r.record_id, firstAt: r.first_at.toISOString(), views: r.views }));
+  return rows.map((r) => ({ recordId: r.record_id, firstAt: r.first_at, views: r.views }));
 }
 
 /* ───────────────────────── batches ───────────────────────── */

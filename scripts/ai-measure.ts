@@ -22,8 +22,9 @@ const users = sheets.map((s) => userMessage(s));
 console.log(`fact sheets: ${sheets.length}, ${avg(users.map((u) => u.length))} characters, about ${avg(users.map(roughTokens))} tokens each`);
 if (answersFile) {
   const answers = parseJsonl(readFileSync(answersFile, 'utf8')).map((l) => {
-    const { record_id: _r, source_hash: _h, model: _m, ...a } = l.value as Record<string, unknown>;
-    return JSON.stringify(a);
+    const v = l.value as Record<string, unknown>;
+    // What the model would write: the answer without the line's bookkeeping.
+    return JSON.stringify({ title_bn: v.title_bn, title_en: v.title_en, summary_bn: v.summary_bn, summary_en: v.summary_en });
   });
   console.log(`answers: ${answers.length}, ${avg(answers.map((a) => a.length))} characters, about ${avg(answers.map(roughTokens))} tokens each`);
 }

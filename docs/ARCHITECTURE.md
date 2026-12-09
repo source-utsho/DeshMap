@@ -17,7 +17,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/data`, `src/app/api/v1` | open data, public API | open data (3245) |
 | `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
 | `src/app/following`, `src/components/follow`, `public/sw.js`, `src/lib/offline` | follow, push, offline | follow/offline (3247) |
-| `src/components/ai`, `worker/` (AI text) | "what this means" | AI text (3248) |
+| `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
 | `src/components/share` | share button and card | share |
 | `src/app/{about,corrections}` | about, corrections | to be assigned |
 | `src/lib/data` | **the data layer**: every read of `pub` | foundation |
@@ -168,7 +168,7 @@ saying so in your handoff (other pages already render them).
 | `share/ShareButton` | client | `{ kind: 'place'\|'work'\|'firm'\|'office', id, title, className? }` | share | native share sheet, else copies the link |
 | `contrib/ContributeEntry` | server | `{ recordId, className? }` | contributions | link to `/contribute/[recordId]` |
 | `contrib/CitizenMedia` | server | `{ workId, className? }` | contributions | renders nothing |
-| `ai/AiExplanation` | server | `{ recordId, className? }` | AI text | renders nothing |
+| `ai/AiExplanation` | server | `{ recordId, className? }` | AI text | working: the machine-written title and three lines for the work's current facts, labelled, with the official title beside it; nothing (and a queue request from the browser) when there is none (docs/AI.md) |
 | `work/IndicatorList` | server | `{ indicators: WorkIndicator[], sourceUrls?: Record<recordId, url>, className? }` | work | working: fact + numbers, rule, disclaimer, source link |
 
 Route stubs (each marked `ROUTE STUB — owner …` at the top, using `PageFrame stub` and real data
@@ -214,7 +214,7 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
-  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s). Name new
+  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s), `ai:ip` (120 / 600 s, the AI-text request of a work page view). Name new
   ones `<feature>:<what>` (`contrib:ip`, `contrib:identity`, `api:ip`).
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
@@ -238,7 +238,7 @@ parallel branches never collide:
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
 | 100–149 | contributions and accounts |
 | 150–199 | follow and push |
-| 200–249 | AI text |
+| 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a
@@ -261,6 +261,11 @@ E2E_PORT=3243 pnpm test:e2e                     # starts (or reuses) next dev on
 E2E_PROD=1 E2E_PORT=3243 pnpm test:e2e          # against next build && next start
 pnpm db:migrate                                 # deshmap; the int tests migrate deshmap_test themselves
 ```
+
+AI text (docs/AI.md): `pnpm ai:export` / `pnpm ai:import` (session path: queue files answered by
+agent sessions), `pnpm ai:worker [--dry-run]` (API path; needs `ANTHROPIC_API_KEY` and
+`DESHMAP_AI_CAP_USD`). A script run with `tsx` that imports `src/lib/data` (whose `server-only`
+marker only Next.js and vitest resolve) loads `--import ./worker/ai/node-hooks.mjs`, as these do.
 
 Integration tests write only to `deshmap_test` (`src/test/db.ts` `testSql()`), which
 `src/test/int-setup.ts` migrates before they run. `pub` may be swapped by a nightly build while
