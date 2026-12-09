@@ -2,12 +2,13 @@
 //   1. the preview key — while DESHMAP_PREVIEW_KEY is set, 404 for everyone without the key cookie;
 //   2. ?lang= — remembers the language and renders this very response in it;
 //   3. the Content-Security-Policy with its per-request nonce, for pages;
-//   4. an address whose escapes are not UTF-8: the not-found page (404), or a 400 problem for the API.
+//   4. an address whose escapes are not UTF-8: the not-found page (404), or a 400 problem for the API;
+//   5. a page POST (a server action) from another site: 403.
 
 import { NextResponse, type NextRequest } from 'next/server';
 import { LANG_COOKIE, LANG_HEADER, parseLang } from '@/lib/i18n/lang';
 import { buildCsp } from '@/lib/security/csp';
-import { problem } from '@/lib/http';
+import { isSameOrigin, problem } from '@/lib/http';
 import {
   BAD_ADDRESS_PATH,
   decideGate,
@@ -75,6 +76,15 @@ export function proxy(request: NextRequest): NextResponse {
       ? problem(400, 'bad_request', 'Bad request', 'The address holds an escape that is not UTF-8.')
       : new Response('Bad request', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     const response = new NextResponse(bad.body, { status: bad.status, headers: bad.headers });
+    if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+    return response;
+  }
+
+  // A server action posted from another site (any page path takes one): Next refuses to run it,
+  // but answers a bare 500 and logs a stack trace each time, so anyone could fill the log and trip
+  // error alerts (review round 5). Refused here, before Next reads it.
+  if (request.method === 'POST' && isDocumentRequest(pathname) && !isSameOrigin(request)) {
+    const response = new NextResponse('Forbidden', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
     return response;
   }

@@ -58,3 +58,13 @@ release_pages_ok() {
     [ "$code" = 200 ] || { echo "release check: $p answered $code"; return 1; }
   done
 }
+
+# release_units RELEASE UNIT_DIR: the release's systemd unit templates, written for this user.
+# A rollback writes the previous release's back too (review round 5): its code must not run
+# under the new release's ExecStart, Environment or timer schedule.
+release_units() {
+  local rel=$1 dir=$2 u
+  [ -d "$rel/deploy/units" ] || return 0
+  mkdir -p "$dir"
+  for u in "$rel"/deploy/units/*; do sed "s#@HOME@#$HOME#g" "$u" > "$dir/$(basename "$u")"; done
+}

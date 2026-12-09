@@ -22,6 +22,16 @@ release_switch "$S" "$S/releases/20261209-130000-bbbb"
 [ "$(cat "$S/app/REVISION")" = b ] || fail "second switch"
 [ "$(cat "$old/REVISION")" = a ] || fail "the previous release was touched"
 
+# A release's units are written for this user; a rollback writes the previous release's back.
+mkdir -p "$S/releases/20261209-120000-aaaa/deploy/units" "$S/releases/20261209-130000-bbbb/deploy/units"
+echo 'ExecStart=@HOME@/old' > "$S/releases/20261209-120000-aaaa/deploy/units/x.service"
+echo 'ExecStart=@HOME@/new' > "$S/releases/20261209-130000-bbbb/deploy/units/x.service"
+release_units "$S/releases/20261209-130000-bbbb" "$S/units"
+[ "$(cat "$S/units/x.service")" = "ExecStart=$HOME/new" ] || fail "units of the new release"
+release_units "$S/releases/20261209-120000-aaaa" "$S/units"
+[ "$(cat "$S/units/x.service")" = "ExecStart=$HOME/old" ] || fail "units written back on a rollback"
+release_units "$S/releases/none" "$S/units" || fail "a release without units"
+
 # Pruning keeps the newest three, the current one and the one spared for a rollback.
 for t in 140000-cccc 150000-dddd 160000-eeee; do mkdir -p "$S/releases/20261209-$t"; sleep 0.01; touch "$S/releases/20261209-$t"; done
 release_prune "$S" "$old" 3

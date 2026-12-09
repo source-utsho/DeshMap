@@ -19,6 +19,7 @@
 #                             (default '6 hours'; upserts make the overlap harmless)
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+REFRESH_ARGS=("$@")
 
 LOAD_JOBS="${DESHMAP_LOAD_JOBS:-4}"
 TENDER_OVERLAP="${DESHMAP_TENDER_OVERLAP:-6 hours}"
@@ -30,12 +31,25 @@ TENDER_MAX_IDS=10000
 # shared pieces
 
 take_lock() {  # take_lock wait|nowait
+  # (re-run by the release that went live while this run waited, below: fd 9 still holds the lock)
+  if [[ -n "${DESHMAP_REEXEC:-}" ]]; then export DESHMAP_LOCK_HELD=1; return; fi
   mkdir -p "$DESHMAP_EXPORT_DIR"
   exec 9>"$DESHMAP_EXPORT_DIR/.refresh.lock"
   if [[ "$1" == wait ]]; then
     flock -w 7200 9 || die "another refresh held the lock for two hours"
   else
     flock -n 9 || { log "another refresh is running; nothing done"; exit 0; }
+  fi
+  # A deploy holds this lock through migrate, switch, restart and its checks. A nightly run that
+  # started meanwhile resolved ETL_DIR to the outgoing release and would run that release's build,
+  # checks and swap against the new one's database (review round 5). Once the lock is ours, the
+  # release that is live now runs the rest, with the lock (fd 9 is inherited).
+  local live
+  live="$(readlink -f "${DESHMAP_APP_LINK:-$HOME/services/deshmap/app}" 2>/dev/null || true)"
+  if [[ -n "$live" && "$ETL_DIR" == */releases/* && "$ETL_DIR" != "$live/etl" && -f "$live/etl/refresh.sh" ]]; then
+    log "the release changed while this run waited for the lock: running $live/etl/refresh.sh"
+    export DESHMAP_LOCK_HELD=1 DESHMAP_REEXEC=1
+    exec /bin/bash "$live/etl/refresh.sh" "${REFRESH_ARGS[@]}"
   fi
   # build.sh, swap.sh and tenders.sh take the same lock when run by hand; under this script they
   # inherit it
@@ -364,6 +378,11 @@ case "${1:-}" in
     ;;
   status)
     show_status "${2:-2}"
+    ;;
+  lock-check)
+    # for etl/refresh.test.sh: which release's scripts a run uses once it has the lock
+    take_lock nowait
+    echo "$ETL_DIR"
     ;;
   *)
     sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2

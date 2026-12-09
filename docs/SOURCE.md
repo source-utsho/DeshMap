@@ -40,7 +40,10 @@ with `pub` untouched:
 2. `etl/check/run.sh pub_next` (DATA.md §7 and "Build as built"),
 3. `etl/build/swap.sh` — `pub_next` becomes `pub` in one transaction.
 They get `DESHMAP_RUN_ID`, the settings and `DESHMAP_LOCK_HELD=1` in their environment (run by
-hand, `build.sh`, `swap.sh` and `etl/places/run.sh` take the refresh lock themselves). The hourly run calls
+hand, `build.sh`, `swap.sh` and `etl/places/run.sh` take the refresh lock themselves). A run started
+from a release folder that is no longer live once it has the lock (a deploy held the lock and switched
+`~/services/deshmap/app` meanwhile) re-runs itself from the live release, keeping the lock (fd 9;
+`take_lock` in `etl/refresh.sh`, tested by `bash etl/refresh.test.sh`; review round 5). The hourly run calls
 `etl/build/tenders.sh` with `DESHMAP_TENDERS_SINCE` (see below); it updates `pub` only while the
 rules in schema `etl` are the ones `pub` was built with (`pub.build_info.rules_md5`). Details:
 `docs/DATA.md`, "Build as built".

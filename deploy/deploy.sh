@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the committed code of this checkout as a new release in ~/services/deshmap/releases, points
 # ~/services/deshmap/app at it and restarts the services; when the new release is not healthy it
-# goes back to the previous one (deploy/release.sh). Run from the repository:
+# goes back to the previous one, its systemd units included (deploy/release.sh). Run from the repository:
 #   deploy/deploy.sh [git-ref]   (default: HEAD)
 # The log is ~/services/deshmap/deploy.log and ends with "DEPLOY OK".
 set -uo pipefail
@@ -47,7 +47,7 @@ LOG=$S/deploy.log
   flock -w 3600 9 || { echo "A DATA REFRESH held its lock for an hour: the site still runs ${PREV:-nothing}"; exit 1; }
   # Migrations add to the schema; the running release keeps working on it until the restart.
   pnpm db:migrate || { echo "MIGRATION FAILED: the site still runs ${PREV:-nothing}"; exit 1; }
-  for u in "$REL"/deploy/units/*; do sed "s#@HOME@#$HOME#g" "$u" > "$U/$(basename "$u")"; done
+  release_units "$REL" "$U"
   systemctl --user daemon-reload
   release_switch "$S" "$REL"
   systemctl --user enable --now deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer
@@ -64,6 +64,9 @@ LOG=$S/deploy.log
      || ! healthy || ! release_pages_ok http://127.0.0.1:3220; then
     if [ -n "$PREV" ]; then
       release_switch "$S" "$PREV"
+      # and its own units, or its code would run under the new release's (review round 5)
+      release_units "$PREV" "$U"
+      systemctl --user daemon-reload
       systemctl --user restart deshmap-web deshmap-worker
       echo "NOT HEALTHY: rolled back to $PREV"
     else
