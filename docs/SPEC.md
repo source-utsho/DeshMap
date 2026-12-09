@@ -254,6 +254,11 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   then first-opened works); every call logged to `app.ai_spend` with tokens and cost; the worker stops
   at `DESHMAP_AI_CAP_USD`. Output validated: valid structure, Bangla script, every number in the text
   present in the source record.
+- As built (docs/AI.md): the table also has `title_en` (the English version needs a plain title too)
+  and `prompt_version`; a text is keyed by the hash of the work's fact sheet and shown only while the
+  facts are unchanged. Besides the API path, a session path writes queue files of fact sheets that
+  agent sessions answer at no API cost (`pnpm ai:export`, `pnpm ai:import`). The checks also cover
+  dates, amounts, names, places, lengths and judging or guessing words.
 
 ## Not in this build
 Play Store wrapper, phone-OTP sign-in, satellite before/after, natural-language questions, comments

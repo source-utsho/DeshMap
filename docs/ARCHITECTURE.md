@@ -16,8 +16,8 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/search`, `src/app/api/search`, `src/components/search`, `src/lib/search` | search: the overlay, `/search`, `/api/search` ("Search" below) | search (3244) |
 | `src/app/data`, `src/app/api/v1`, `src/lib/ocds`, `scripts/export-ocds.ts` | open data, public API, OCDS, the nightly bulk file | open data (3245) |
 | `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
-| `src/app/following`, `src/app/api/{follow,push}`, `src/components/{follow,offline}`, `src/lib/{follow,push,offline}`, `public/sw.js`, `worker/` (job loop, alerts) | follow, alerts, offline, install, read aloud ("Follow, alerts and offline" below) | follow/offline (3247) |
-| `src/components/ai`, `worker/` (AI text) | "what this means" | AI text (3248) |
+| `src/app/following`, `src/app/api/{follow,push}`, `src/components/{follow,offline}`, `src/lib/{follow,push,offline}`, `public/sw.js`, `worker/index.ts`, `worker/jobs` (job loop, alerts) | follow, alerts, offline, install, read aloud ("Follow, alerts and offline" below) | follow/offline (3247) |
+| `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
 | `src/lib/indicators` | indicator thresholds and rules (the one place; tests against `etl.threshold`) | work (3242) |
 | `src/app/corrections` | corrections page and its request form (`app.correction_request`) | work (3242) |
@@ -388,7 +388,7 @@ saying so in your handoff (other pages already render them).
 | `share/ShareButton` | client | `{ kind: 'place'\|'work'\|'firm'\|'office', id, title, className? }` | share | **done**: native share sheet; else (or when it fails) a menu — WhatsApp, Facebook, copy link, the share picture |
 | `contrib/ContributeEntry` | server | `{ recordId, className? }` | contributions | **filled**: three links (photos, pin, report) to `/contribute/[recordId]?add=` |
 | `contrib/CitizenMedia` | server | `{ workId, className? }` | contributions | **filled**: approved photos (gallery), the approved pin, approved reports; the viewer's own waiting items; nothing when empty |
-| `ai/AiExplanation` | server | `{ recordId, className? }` | AI text | renders nothing |
+| `ai/AiExplanation` | server | `{ recordId, className? }` | AI text | working: the machine-written title and three lines for the work's current facts, labelled, with the official title beside it; nothing (and a queue request from the browser) when there is none (docs/AI.md) |
 | `work/IndicatorList` | server | `{ indicators: WorkIndicator[], sourceUrls?: Record<recordId, url>, className? }` | work | **done**: fact + numbers (`src/lib/indicators`), rule, disclaimer, source link, "reply or ask for a correction" → `/corrections?record=&indicator=` |
 
 Route stubs (each marked `ROUTE STUB — owner …` at the top, using `PageFrame stub` and real data
@@ -490,6 +490,7 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
     600/10 min
   - follow and push: `follow:ip` (300 / 600 s), `follow:updates:ip` (120 / 600 s), `push:ip` (30 / h),
     `push:test:ip` (20 / h), `push:test:identity` (5 / h)
+  - `ai:ip` (120 / 600 s, the AI-text request of a work page view)
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
   (id vs slug), `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
@@ -649,7 +650,7 @@ parallel branches never collide:
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
 | 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log`; `140_correction_request.sql` = `correction_request` (the corrections form, by agreement with the work session) |
 | 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state` |
-| 200–249 | AI text |
+| 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a
@@ -672,6 +673,11 @@ E2E_PORT=3243 pnpm test:e2e                     # starts (or reuses) next dev on
 E2E_PROD=1 E2E_PORT=3243 pnpm test:e2e          # against next build && next start
 pnpm db:migrate                                 # deshmap; the int tests migrate deshmap_test themselves
 ```
+
+AI text (docs/AI.md): `pnpm ai:export` / `pnpm ai:import` (session path: queue files answered by
+agent sessions), `pnpm ai:worker [--dry-run]` (API path; needs `ANTHROPIC_API_KEY` and
+`DESHMAP_AI_CAP_USD`). A script run with `tsx` that imports `src/lib/data` (whose `server-only`
+marker only Next.js and vitest resolve) loads `--import ./worker/ai/node-hooks.mjs`, as these do.
 
 Integration tests write only to `deshmap_test` (`src/test/db.ts` `testSql()`), which
 `src/test/int-setup.ts` migrates before they run. `pub` may be swapped by a nightly build while

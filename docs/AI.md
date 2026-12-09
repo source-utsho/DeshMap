@@ -1,0 +1,246 @@
+# DeshMap — AI text (plain titles and explanations)
+
+docs/SPEC.md §13. For each work, a plain Bangla title and three short lines — **what is being done
+and where · who is paying and how much · who is doing it and by when** — in Bangla and English,
+written by a model from the published facts only, checked by code, and shown on the work page
+labelled as machine-written with the official wording beside it.
+
+This file is also the **instruction sheet for agent sessions** that fill the queue by hand on the
+Claude subscription, at no API cost ("Session path" below). Follow it exactly.
+
+## How it works
+
+```
+getWork(recordId) ──► buildFactSheet() ──► fact sheet (JSON, both languages) ──► source_hash
+                                                    │
+                     ┌──────────────────────────────┴──────────────────────────┐
+          session path (agent session, no API cost)                 API path (worker/ai, paid)
+          pnpm ai:export → queue/*.jsonl                             pnpm ai:worker
+          agent writes answers/*.jsonl                               Claude API, one call or a batch
+          pnpm ai:import                                             every call logged in app.ai_spend
+                     └──────────────────────────────┬──────────────────────────┘
+                                validateAnswer() — every rule below
+                                                    │
+                               app.ai_text (record_id, source_hash) ──► AiExplanation on /w/…
+```
+
+- **Fact sheet** (`src/lib/ai/facts.ts`): what (the published title, description when it says
+  more, the record's own location words, work type, nature), where (the most precise places with
+  their precision, the larger places, or only the buying office's district when not placed), the
+  buyer (organisation with its official Bangla name where `src/lib/ai/organizations.ts` knows it,
+  office, funding in plain words, development partner, project), money (estimate, contract value,
+  allocation — each "about" and "exact", in both languages), dates in Dhaka (tender expected,
+  published, closes with time, contract signed, planned start and completion, finished,
+  cancelled), the firm, the number of contracts, the fiscal year. Only facts: nothing that changes
+  by itself (no sync time, no "days left"), no person's name.
+- **source_hash** = the first 32 hex digits of SHA-256 of the sheet as canonical JSON. A text is
+  stored under (record id, hash) and **shown only while the work's current sheet has the same
+  hash**: when a tender closes, a contract is signed or a date moves, the old text disappears until
+  a new one is written. `FACT_SHEET_VERSION` is part of the sheet: changing what the sheet holds
+  hides every stored text — bump it only on purpose.
+- **Display** (`src/components/ai/AiExplanation.tsx`, the work page's slot): title, the three
+  lines (with a map pin, banknote and calendar icon; screen readers hear "what and where:", …), a
+  "machine-written" chip, the official title beside it (below it on phones), and "How this was
+  written" (the model, the date, a link to the records). No text → nothing is shown, and the page
+  view puts the work in the queue (`AiRequestBeacon` → server action → `app.ai_request`, rate
+  limit `ai:ip` 120 per 10 minutes, only from a browser that runs the page's script).
+- **Queue** (`src/lib/ai/queue.ts`): open tenders without a text for their current facts, newest
+  first (a text for a tender published today is shown for weeks; one closing tomorrow, for a day);
+  then works visitors opened, in the order first opened. Facts whose paid answers were refused twice
+  are skipped.
+
+## Tables (`db/migrations/200_ai_text.sql`)
+
+| Table | What |
+|---|---|
+| `app.ai_text` | `record_id`, `source_hash` (primary key together), `title_bn`, `title_en`, `summary_bn`, `summary_en` (three lines joined by a newline), `model`, `origin` (`session` / `api`), `prompt_version`, `created_at` |
+| `app.ai_spend` | every API request: `at`, `model`, `record_id`, `source_hash`, `batch_id`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `outcome` (`accepted` / `rejected` / `refusal` / `error` / `max_tokens` / `stale`), `detail` |
+| `app.ai_request` | a work opened while it had no text: `record_id`, `first_at`, `last_at`, `views` |
+| `app.ai_batch` | Message Batches sent and not yet collected, with each request's record, hash and fact sheet and the batch's worst-case cost (`est_max_usd`), which counts against the cap until collected |
+
+## Session path — instructions for an agent session
+
+You are an agent session asked to "fill the AI queue" or "answer the AI queue files". You write the
+answers yourself, following the prompt below. No API key is used.
+
+1. **Settings and a queue.** `set -a; . ~/services/deshmap/deshmap.env; set +a`. Look in
+   `$DESHMAP_EXPORT_DIR/ai/queue/` for `ai-queue-*.jsonl` files that have no answer file of the
+   same name in `$DESHMAP_EXPORT_DIR/ai/answers/`. If there are none, make some:
+   `pnpm ai:export --limit 100 --per-file 20` (open tenders first, then works visitors opened; a
+   work already waiting in a queue file younger than 7 days is not exported twice).
+2. **Read one queue file.** Each line is `{"facts": {…}, "reason": "tender_open" | "request",
+   "record_id": "T-…", "source_hash": "…"}`. The `facts` object is the fact sheet.
+3. **Write the answers**, one line per queue line, to `$DESHMAP_EXPORT_DIR/ai/answers/` under the
+   **same file name** as the queue file. Each line is one JSON object:
+
+   ```json
+   {"record_id": "T-1389645", "source_hash": "5db96df4329c7129d94432ddbcd094be", "title_bn": "…", "title_en": "…", "summary_bn": ["…", "…", "…"], "summary_en": ["…", "…", "…"], "model": "claude-opus-5-5"}
+   ```
+
+   Copy `record_id` and `source_hash` exactly from the queue line. `model` is your own model id.
+   Write each answer by following **the prompt** below exactly, with the line's `facts` as the fact
+   sheet. Read the whole sheet before writing: the title often names the union, the road or the
+   institution more exactly than `where`.
+4. **Load them:** `pnpm ai:import --file <name>.jsonl`. It rebuilds each work's fact sheet as it is
+   now, checks every answer, loads the good ones (origin `session`), and writes the rejected lines
+   with their reasons to `answers/<name>.rejected.jsonl` (also printed). Fix each rejected line in
+   the answer file and import the same file again (loaded lines are skipped as "already there").
+   A line rejected as **stale** cannot be fixed: the facts changed since the export; drop it.
+5. When a file is fully loaded, delete its queue file and its answer file. Report how many you
+   loaded and the reasons of any rejects you could not fix.
+
+What gets an answer rejected (`src/lib/ai/validate.ts`, tested in `validate.test.ts`):
+
+| Rule | Rejected when |
+|---|---|
+| shape | not exactly `title_bn`, `title_en`, three `summary_bn`, three `summary_en` strings (plus `record_id`, `source_hash`, `model` in a file) |
+| length | Bangla title 60 or more letters (grapheme clusters) or under 8; English title 80 or more characters; a Bangla line outside 12–140 letters, an English line outside 12–200 characters |
+| format | a line break inside a line, markdown, a list mark, an emoji; a Bangla line not ending with "।", an English line not ending with "." |
+| script | the Bangla title under 90% Bengali letters, the Bangla lines under 60% (names copied in English letters count against it); any Bengali letter or digit in the English text |
+| digits | an English digit in Bangla text outside a name or code written in English letters |
+| number | any number (in either digit set; grouping commas, leading and trailing zeros ignored) that does not appear in the sheet; any length of time ("৬ মাসে", "3 months") the sheet does not state |
+| date | a date (day, month, year) or month that is not one of the sheet's dates or written in its text |
+| money | an amount that is not one of the sheet's amounts to the precision written ("৬.২ কোটি" covers 6.15–6.25 crore); "million"/"billion" |
+| name | an English word in the Bangla text that is not in the sheet; a capitalised word in the middle of an English sentence (a name) that is not in the sheet |
+| place | a Bangla place name (from `pub.place`, `pub.place_alias`) that the sheet does not name in Bangla, or in English within one letter in five |
+| judgement, guess | evaluative or speculative words in either language ("গুরুত্বপূর্ণ", "উপকৃত হবে", "probably", "excessive", …) unless the sheet itself uses them |
+
+Writing well (what the checks cannot see — you are responsible for it):
+
+- Write for someone in the place who has never seen a tender: everyday words, one idea a line.
+- Keep names exactly as published; translate the *description* of the work, not names.
+- Say plainly what is not published ("খরচের অঙ্ক প্রকাশিত হয়নি"), never fill a gap.
+- Never explain what an abbreviation means unless the sheet says it (NHW, GC, BC stay as they are or
+  are left out).
+- The sheet's places can be wrong (the build sometimes places a work in a same-named place
+  elsewhere); when the title names the place, write what the title says, and mention the mismatch
+  in your report so the data session can look.
+- Read your three lines aloud: they should sound like one person telling another.
+
+## API path — `worker/ai`
+
+Runs only when **`ANTHROPIC_API_KEY`** is set and **`DESHMAP_AI_CAP_USD`** is set to an amount
+(all-time cap in USD, summed from `app.ai_spend` plus the worst case of open batches). Without a
+cap it refuses to spend.
+
+```
+pnpm ai:worker --dry-run --limit 500   # queue size, token and cost estimate; no call is made (no key needed)
+pnpm ai:worker                         # collect finished batches, then explain up to --limit (20) works
+pnpm ai:worker --collect-only          # only collect finished batches
+```
+
+Options: `--limit N`, `--batch-min N` (default 20: with at least N works the run sends one Message
+Batch at half price and the next run collects it; `0` never batches), `--model ID` (default
+`$DESHMAP_AI_MODEL`, else `claude-haiku-5-5`). Exit codes: 0 done, 1 error, 3 cap reached,
+4 not configured.
+
+- **Model.** `claude-haiku-5-5`, the cheapest current model ($0.10 / $0.50 per million input /
+  output tokens; batches half). It runs with adaptive thinking at `effort: "low"`, structured
+  output (`output_config.format`, the JSON schema in `src/lib/ai/prompt.ts`), `max_tokens` 4000,
+  and the shared instructions cached (`cache_control` on the system prompt). The validators, not the
+  model, decide what is stored; switch to `claude-sonnet-5-5` with `--model` if Haiku's rejection
+  rate turns out high (both prices are in `src/lib/ai/cost.ts`; a model without a price is refused).
+- **Every call** is logged in `app.ai_spend` with its tokens, cost and outcome before the answer is
+  stored. A refused answer is retried once with the reasons; facts refused twice are skipped.
+  Refusals (`stop_reason: "refusal"`) and truncated answers are logged, not stored. Haiku 5.5 has
+  no server-side fallback model, so none is configured.
+- **The cap** is checked before every call and every batch against the worst case (prompt as if
+  uncached, a full `max_tokens` of output); a batch's worst case stays reserved until it is
+  collected.
+
+Cost (estimated; token counts are rough because no API key was available to count them — a dry run
+with a key counts a sample exactly with the free token-counting endpoint): the instructions are
+about 2,300 tokens, a fact sheet about 800, an answer about 400 (measured on the demonstration
+answers), with thinking about 900 output tokens. That is about $0.0005 a work one by one with the
+instructions cached, $0.0003 in a batch: the 4,600 open tenders of 9 Dec 2026 for about $1.50–2.50.
+`--dry-run` prints the estimate for any N.
+
+## Files of the session path
+
+`$DESHMAP_EXPORT_DIR/ai/queue/ai-queue-YYYYMMDD-HHMM-NNN.jsonl` (written by `pnpm ai:export`),
+`$DESHMAP_EXPORT_DIR/ai/answers/<same name>.jsonl` (written by the session), and
+`answers/<name>.rejected.jsonl` (written by `pnpm ai:import`). They stay outside the repository.
+`scripts/ai-measure.ts <queue> [answers]` prints their sizes in rough tokens.
+
+## The prompt (`src/lib/ai/prompt.ts`, version `dm-ai-1`)
+
+The model gets this as its system prompt and `Fact sheet:\n<the sheet as canonical JSON>` as the
+user message. An agent session follows the same text. A unit test (`src/lib/ai/prompt.test.ts`)
+keeps this copy identical to the code, and checks that the example answer in it passes every rule.
+
+<!-- PROMPT START -->
+```text
+You write the "what this means" text for DeshMap, a map that shows people in Bangladesh the government work planned, tendered, under way and finished near them. Your readers are ordinary people: a farmer, a shopkeeper, a schoolteacher, a local journalist. Many read only Bangla.
+
+You get one fact sheet (JSON) about one piece of government work. Write from the fact sheet only.
+
+Write four things:
+1. title_bn: a plain Bangla title, under 60 letters. Say what is being done and where (the place). No money, no dates, no office names, no abbreviations.
+2. title_en: the same title in plain English, under 80 characters.
+3. summary_bn: exactly three short lines of everyday Bangla, each one sentence (two at most), each ending with "।":
+   - Line 1: what is being done, and where. Name the most exact place the sheet gives: when the title or "location_text" names a union, ward, village, road or institution, use those names, with the upazila or district from "where".
+   - Line 2: who is paying, and how much.
+   - Line 3: who is doing it, and by when.
+4. summary_en: the same three lines in plain English.
+
+How to write the Bangla:
+- Everyday words, short sentences, active voice. Say "টেন্ডার", "ঠিকাদার", "রাস্তা", "মেরামত", "কেনা" — not "দরপত্র আহ্বান প্রক্রিয়াধীন". A technical word or abbreviation in the title is written the way people say it ("RCC" → "আরসিসি", "CC road" → "সিসি ঢালাই রাস্তা"); explain it only with words the sheet itself gives.
+- Write numbers with Bangla digits (০-৯), exactly as the fact sheet writes them in its "bn" fields.
+- Place names: use the Bangla names in the sheet ("bn", "in_bn"); you may add the usual endings (-র, -য়, -এ).
+- The buying organisation: its Bangla name ("organization.bn") when the sheet gives one, else its English name exactly as written. Names of offices, firms and projects: copy them exactly as written in the sheet, in English letters. Never translate, shorten or spell out a name, and never write a name that is not in the sheet.
+
+Rules for both languages:
+- Use only facts in the sheet. Do not add reasons, benefits, consequences, history, or anything you know about the place, the office or the firm.
+- Never guess. No "probably", "maybe", "likely", "it is expected to help". If a fact the line needs is not in the sheet, say plainly that it is not published ("প্রকাশিত হয়নি" / "not published").
+- Never judge. No "good", "bad", "important", "expensive", "cheap", "late", "fast", "corruption", "irregular". Do not compare amounts or dates.
+- Numbers, amounts and dates: copy them from the sheet's display fields ("about", "exact", "text", "time"). Never calculate, add up, convert or round anything yourself: no durations ("৬ মাসে"), no days left, no percentages, no totals. Amounts in lakh and crore as the sheet writes them; never "million" or "billion".
+- Money: say what kind of amount it is (estimate, contract value or allocation — "label" in the sheet). An estimate is not a contract value. For a rounded amount ("about") say "প্রায়" / "about".
+- Do not name any person.
+- Plain text only: no markdown, no bullet marks, no emoji, no quotation marks around the whole line.
+
+Line 3 by stage ("stage.key"):
+- planned: no tender yet; say when the tender is expected if the sheet gives "tender_expected", and the planned completion.
+- tender_open: the contractor is not chosen yet; say until when tenders can be submitted ("tender_closes", with the time if given), and the planned completion.
+- tender_closed: tenders closed on the date given; the contractor is not published yet.
+- under_way: the firm doing the work, and the planned completion.
+- overdue: the firm, and that the planned completion date has passed while the official status does not show it finished (state the date; no blame).
+- completion_unpublished: the firm and the planned completion date; whether the work is finished has not been published.
+- completed: the firm and the date it finished.
+- cancelled: the tender or contract was cancelled (with the date if the sheet gives one).
+When "contracts" is more than 1, say the work has that many contracts and name the firm given as the firm with the largest contract.
+When "where.places" is empty, DeshMap could not place the work: name only the places the title or "location_text" gives; if they give none, say the place of the work is not stated and that the buying office is in "where.office_district" (never say the work is there).
+For goods and services, say "সরবরাহকারী" / "supplier" (or the provider of the service) instead of "ঠিকাদার" / "contractor".
+
+Answer with JSON only:
+{"title_bn": "…", "title_en": "…", "summary_bn": ["…", "…", "…"], "summary_en": ["…", "…", "…"]}
+
+Example. Fact sheet (shortened):
+{"stage":{"key":"tender_open","bn":"টেন্ডার খোলা","en":"Tender open"},"what":{"title":"Construction of Boundary Wall at Rampur Government Primary School","type":{"key":"building_education","bn":"স্কুল-কলেজের ভবন","en":"School or college building"}},"where":{"precision":{"level":3,"bn":"এই ইউনিয়নের কোথাও","en":"Somewhere in this union"},"places":[{"bn":"রামপুর ইউনিয়ন","en":"Rampur Union","in_bn":"রামপুর ইউনিয়নে"}],"upazila":{"bn":"সদর উপজেলা","en":"Sadar Upazila"},"district":{"bn":"নরসিংদী জেলা","en":"Narsingdi District"}},"buyer":{"organization":{"en":"Local Government Engineering Department (LGED)","bn":"স্থানীয় সরকার প্রকৌশল অধিদপ্তর (এলজিইডি)"},"office":"Office of the Upazila Engineer, Sadar","funding":{"as_published":"Government","bn":"সরকারি টাকা","en":"government money"}},"money":[{"kind":"estimate","label":{"bn":"আনুমানিক খরচ","en":"Estimated cost"},"taka":"1850000","about":{"bn":"১৮.৫ লাখ টাকা","en":"Tk 18.5 lakh"},"exact":{"bn":"১৮,৫০,০০০ টাকা","en":"Tk 18,50,000"}}],"dates":[{"kind":"tender_closes","label":{"bn":"টেন্ডার জমার শেষ সময়","en":"Tender closes"},"date":"2027-01-12","text":{"bn":"১২ জানুয়ারি ২০২৭","en":"12 January 2027"},"time":{"bn":"দুপুর ১:০০","en":"1:00 pm"}},{"kind":"planned_completion","label":{"bn":"কাজ শেষ হওয়ার পরিকল্পিত তারিখ","en":"Planned completion"},"date":"2027-06-30","text":{"bn":"৩০ জুন ২০২৭","en":"30 June 2027"}}]}
+Answer:
+{"title_bn":"রামপুর সরকারি প্রাথমিক বিদ্যালয়ের সীমানা প্রাচীর নির্মাণ","title_en":"Boundary wall for Rampur Government Primary School","summary_bn":["নরসিংদীর সদর উপজেলার রামপুর ইউনিয়নে রামপুর সরকারি প্রাথমিক বিদ্যালয়ের চারপাশে সীমানা প্রাচীর তৈরি হবে।","টাকা দিচ্ছে স্থানীয় সরকার প্রকৌশল অধিদপ্তর (এলজিইডি), সরকারি টাকায়; আনুমানিক খরচ প্রায় ১৮.৫ লাখ টাকা।","ঠিকাদার এখনো ঠিক হয়নি; টেন্ডার জমা দেওয়া যাবে ১২ জানুয়ারি ২০২৭, দুপুর ১:০০ পর্যন্ত, আর কাজ শেষ হওয়ার কথা ৩০ জুন ২০২৭।"],"summary_en":["A boundary wall will be built around Rampur Government Primary School in Rampur Union, Sadar Upazila, Narsingdi.","The Local Government Engineering Department (LGED) is paying with government money; the estimated cost is about Tk 18.5 lakh.","No contractor has been chosen yet; tenders can be submitted until 1:00 pm on 12 January 2027, and the work is planned to finish by 30 June 2027."]}
+```
+<!-- PROMPT END -->
+
+## Demonstration (9 Dec 2026)
+
+This session exported 300 open tenders, chose 20 of different kinds and places (roads, a culvert,
+clinics, a union council building, river bank protection, canal repair, power lines, ferry
+repair, pumps, a tube well, police rations, hospital staff, medicines, furniture), wrote their
+answers by following this file, and loaded them with `pnpm ai:import`: 20 of 20 loaded after two
+changes to the place check (English spellings of place names vary: "Kobakhali" / "Kabakhali",
+"Dollai Nowabpur" / "Dollai Nowabab Pur"). They are in `app.ai_text` with origin `session`,
+model `claude-opus-5-5`. Example (T-1389464, `/w/T-1389464`):
+
+> **শিবপুর-বান্নারবাজার-তালতলা সড়কে বক্স কালভার্ট নির্মাণ**
+> নরসিংদীর শিবপুর উপজেলায় শিবপুর-বান্নারবাজার-তালতলা সড়কের ১, ২ ও ৭ নম্বর কিলোমিটারে আরসিসি বক্স কালভার্ট বানানো হবে।
+> টাকা দিচ্ছে সড়ক ও জনপথ অধিদপ্তর, সরকারি টাকায়; আনুমানিক খরচ প্রায় ৫ কোটি টাকা।
+> ঠিকাদার এখনো ঠিক হয়নি; টেন্ডার জমা দেওয়া যাবে ৬ জানুয়ারি ২০২৭, বিকাল ৩:০০ পর্যন্ত, আর কাজ শেষ হওয়ার কথা ৭ মার্চ ২০২৮।
+
+One more, for a finished work (C-485289, a bridge in Kapasia completed in 2023, exported with
+`pnpm ai:export --id C-485289`), shows the wording of the other stages; `e2e/ai-explanation.spec.ts`
+uses it. Its first English answer was refused (a line of 206 characters) and loaded once shortened.
+`scripts/ai-show.ts` prints the stored texts and whether each still matches its work's facts.
+
+A data problem found on the way: T-1387615 (a community clinic "at Magura Union … under Kishoreganj
+Upazila in Nilphamari District") is placed in Kishoreganj Sadar upazila of Kishoreganj district;
+the text follows the title.
