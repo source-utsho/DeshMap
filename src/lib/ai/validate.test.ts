@@ -265,7 +265,8 @@ describe('paraphrased claims, names, numbers and judgements (round 2)', () => {
   });
   it('keeps the plan and the denial: the prompt’s own lines', () => {
     expect(line('summary_en', 2, 'No contractor has been chosen yet; tenders can be submitted until 12:00 pm on 21 December 2026, and the work is planned to finish by 31 March 2027.')).toEqual([]);
-    expect(line('summary_en', 0, 'Furniture will be made and supplied for the board at Bera, Pabna.')).toEqual([]);
+    // (another work's line: its words are not this sheet's, so only the claim is looked at)
+    expect(line('summary_en', 0, 'Furniture will be made and supplied for the board at Bera, Pabna.')).not.toContain('claim');
     expect(line('summary_bn', 2, 'ঠিকাদার এখনো ঠিক হয়নি; টেন্ডার জমা দেওয়া যাবে ২১ ডিসেম্বর ২০২৬, দুপুর ১২:০০ পর্যন্ত, আর কাজ শেষ হওয়ার কথা ৩১ মার্চ ২০২৭।')).toEqual([]);
   });
   it('splits a line into clauses at a new statement, not inside "made and supplied"', () => {
@@ -315,5 +316,49 @@ describe('paraphrased claims, names, numbers and judgements (round 2)', () => {
     expect(line('summary_bn', 0, 'দীর্ঘদিনের দাবি মেনে বেড়ায় খালের বাঁধ মেরামত হবে।')).toContain('judgement');
     expect(line('summary_bn', 0, 'বেড়ায় বন্যা ঠেকাতে খালের বাঁধ মেরামত হবে।')).toContain('guess');
     expect(line('summary_en', 0, 'The dyke at Bera, Pabna will be repaired to prevent floods.')).toContain('guess');
+  });
+});
+
+// Review round 4 (10 Dec 2026): 9 of 38 new paraphrases passed on an open tender and 7 of 12 on a
+// finished work. English lines are now made only of the sheet's words and the template's
+// (./grounding.ts); progress, "still"/"not yet" on a finished work, finishing early and the state
+// of the thing built are families of their own. Each case below is new wording, not the review's.
+describe('round 4: words the sheet and the template do not have, and new families', () => {
+  const line = (field: 'summary_bn' | 'summary_en', i: 0 | 1 | 2, text: string) =>
+    rules(
+      edit((a) => {
+        a[field][i] = text;
+      }),
+    );
+  const completed = { ...CANAL_SHEET, stage: { key: 'completed', bn: 'শেষ', en: 'Completed' } } as typeof CANAL_SHEET;
+  const onCompleted = (field: 'summary_bn' | 'summary_en', text: string) =>
+    validateAnswer(edit((a) => (a[field][2] = text)), completed).ok ? [] : (validateAnswer(edit((a) => (a[field][2] = text)), completed) as { problems: { rule: string }[] }).problems.map((p) => p.rule);
+
+  it.each([
+    'Farmers already walk along the repaired dyke every evening.',
+    'The canal dyke is said to be the oldest in Pabna.',
+    'Only the paint is left to do on the dyke.',
+    'A dozen labourers live in a camp beside the canal.',
+  ])('refuses an English line with words of its own: %s', (text) => {
+    expect(line('summary_en', 2, text)).toContain('grounding');
+  });
+
+  it('refuses progress, state and finishing early', () => {
+    expect(line('summary_en', 2, 'The dyke is partly repaired.')).toContain('claim');
+    expect(line('summary_bn', 2, 'বাঁধের বেশিরভাগ মেরামত হয়ে গেছে।')).toContain('claim');
+    expect(line('summary_bn', 2, 'বাঁধের অনেক জায়গায় ফাটল দেখা দিয়েছে।')).toContain('claim');
+    expect(line('summary_en', 2, 'The dyke leaks in two places.')).not.toEqual([]);
+    expect(onCompleted('summary_en', 'The dyke was repaired earlier than planned.')).toContain('claim');
+  });
+
+  it('refuses "still" and "not yet" on a finished work, and keeps them on an open tender', () => {
+    expect(onCompleted('summary_bn', 'বাঁধের কাজ এখনও কিছুটা বাকি আছে।')).toContain('claim');
+    expect(onCompleted('summary_en', 'The firm remains on the dyke, still at work.')).toContain('claim');
+    expect(line('summary_en', 2, 'No contractor has been chosen yet; tenders can be submitted until 12:00 pm on 21 December 2026.')).toEqual([]);
+  });
+
+  it('refuses a gate as a site and a feeling as a purpose in Bangla', () => {
+    expect(line('summary_bn', 0, 'বেড়ার আই-৩ খালের প্রবেশপথে বাঁধ মেরামত হবে।')).toContain('claim');
+    expect(line('summary_bn', 0, 'বেড়ায় খালের বাঁধ মেরামত হবে, গ্রামবাসী নিরাপদ থাকবে।')).toContain('guess');
   });
 });

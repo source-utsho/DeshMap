@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { toAsciiDigits } from '../format';
 import { nfc, sheetAmounts, sheetDates, sheetStrings, type FactSheet } from './facts';
+import { sheetVocabulary, ungroundedWords } from './grounding';
 
 /* ───────────────────────── limits ───────────────────────── */
 
@@ -44,7 +45,9 @@ export type ProblemRule =
   | 'judgement'
   | 'guess'
   /** A statement of stage, status, bids or precision that the fact sheet does not support. */
-  | 'claim';
+  | 'claim'
+  /** An English word neither the fact sheet's nor one of the plain words the lines are made of (./grounding.ts). */
+  | 'grounding';
 
 export interface Problem {
   rule: ProblemRule;
@@ -261,6 +264,8 @@ const GUESSING_BN = [
   'উন্নতি', 'সুফল', 'উপকারে', 'নিরাপদ হবে', 'লাভ হবে', 'দুর্ভোগ', 'স্বাচ্ছন্দ্য', 'পাবে', 'পাবেন', 'বদলে যাবে', 'জীবনযাত্রা',
   // review round 3: a purpose the sheet does not give ("চুরি ঠেকাতে")
   'ঠেকাতে', 'রোধে', 'রোধ করতে', 'প্রতিরোধে', 'যাতে', 'নিশ্চিত করতে', 'সুরক্ষায়', 'সাহায্য করবে', 'কাজে লাগবে', 'উদ্দেশ্যে',
+  // review round 4: feelings, need and use the sheet does not give
+  'নিরাপদ', 'বোধ করবে', 'বোধ করবেন', 'প্রয়োজনীয়', 'দরকারি', 'জরুরি', 'চলাচল', 'যাতায়াত', 'প্রতিদিন', 'প্রতি রাতে', 'হাজার হাজার মানুষ',
 ].map(nfc);
 const JUDGING_EN = [
   'corrupt', 'irregular', 'suspicious', 'suspect', 'wasteful', 'waste of', 'overpriced', 'inflated', 'excessive', 'excellent',
@@ -273,6 +278,8 @@ const JUDGING_EN = [
   // review round 3
   'much-needed', 'much needed', 'long-awaited', 'long awaited', 'long-demanded', 'huge', 'enormous', 'massive', 'hefty', 'whopping',
   'staggering', 'vast', 'double the', 'twice the', 'twice as', 'triple', 'usual price', 'normal price', 'market price',
+  // review round 4
+  'needed', 'badly', 'urgently', 'desperately',
 ];
 const GUESSING_EN = [
   'probably', 'likely', 'perhaps', 'maybe', 'might', 'may be', 'presumably', 'hopefully', 'will benefit', 'benefit',
@@ -355,7 +362,7 @@ export function numberWordsToDigits(text: string, lang: 'bn' | 'en'): string {
  * Counts and times given only roughly ("শতাধিক", "hundreds of", "last March", "গত বছর"): the sheet
  * gives exact numbers and dates, so a rough one was made up (review round 2).
  */
-const VAGUE_BN = bnRe(String.raw`শতাধিক|হাজারো|শত\s+শত|হাজার\s+হাজার|কয়েক\s*(?:শ|শো|হাজার|লাখ|ডজন)|অসংখ্য|${B}বহু${E}`);
+const VAGUE_BN = bnRe(String.raw`${B}ডজন|শতাধিক|হাজারো|শত\s+শত|হাজার\s+হাজার|কয়েক\s*(?:শ|শো|হাজার|লাখ|ডজন)|অসংখ্য|${B}বহু${E}`);
 const VAGUE_EN = /\b(?:hundreds|thousands|dozens|lakhs|scores)\s+of\b|\b(?:a\s+few|several|many)\s+(?:hundred|thousand|dozen|lakh|crore)\b/i;
 const RELATIVE_BN = bnRe(String.raw`${B}গত\s+(?:বছর|মাস|সপ্তাহ|অর্থবছর|সপ্তাহে|মাসে|বছরে)|আগামী\s+(?:বছর|মাস|সপ্তাহ|অর্থবছর)|সম্প্রতি|গতকাল|আগামীকাল|${B}আজ${E}|আগের\s+বছর|এ\s+বছর|এই\s+বছর`);
 const RELATIVE_EN = /\b(?:last|next|previous|coming|this)\s+(?:year|month|week|summer|winter|spring|january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:ago|recently|yesterday|tomorrow|today)\b/i;
@@ -416,8 +423,8 @@ const DENIAL_BN = bnRe(String.raw`(?:য়|ে)নি${E}|নেই${E}|${B}ন
 const FAMILIES: ClaimFamily[] = [
   {
     name: 'that the work is finished, handed over or in use',
-    bn: bnRe(String.raw`${B}শেষ(?!\s+(?:সময়|দিন|তারিখ|সীমা))|সম্পন্ন|সমাপ্ত|হস্তান্তর|ব্যবহার\s+(?:হচ্ছে|করা\s+হচ্ছে|শুরু)|ব্যবহৃত|উদ্বোধন|(?:তৈরি|বানানো|নির্মাণ|বসানো|সরবরাহ|কেনা|মেরামত|স্থাপন)\s+(?:করা\s+)?(?:হয়েছে|হয়ে\s*(?:গেছে|গিয়েছে)|হলো|হল${E})|নির্মিত|চালু\s+(?:আছে|হয়েছে|করা\s+হয়েছে|রয়েছে)|প্রস্তুত|(?:তৈরি|দাঁড়িয়ে)\s+(?:আছে|রয়েছে)`),
-    en: /\b(?:complet(?:e|ed|ion)|finish(?:ed|es)?|done|handed\s+over|hand(?:ing)?\s+over|in\s+use|inaugurat\w*|opened|built|constructed|installed|delivered|supplied|repaired|erected|ready|stands?|standing|in\s+place|up\s+and\s+running|operational|in\s+service|wrapped\s+up)\b/i,
+    bn: bnRe(String.raw`${B}শেষ(?!\s+(?:সময়|দিন|তারিখ|সীমা))|সম্পন্ন|সমাপ্ত|হস্তান্তর|ব্যবহার\s+(?:হচ্ছে|করা\s+হচ্ছে|শুরু)|ব্যবহৃত|উদ্বোধন|(?:তৈরি|বানানো|নির্মাণ|বসানো|সরবরাহ|কেনা|মেরামত|স্থাপন)\s+(?:করা\s+)?(?:হয়েছে|হয়ে\s*(?:গেছে|গিয়েছে)|হলো|হল${E})|নির্মিত|চালু\s+(?:আছে|হয়েছে|করা\s+হয়েছে|রয়েছে)|প্রস্তুত|(?:তৈরি|দাঁড়িয়ে)\s+(?:আছে|রয়েছে)|ব্যবহার\s+কর`),
+    en: /\b(?:(?:is|was|are|were)\s+over|complet(?:e|ed|ion)|finish(?:ed|es)?|done|handed\s+over|hand(?:ing)?\s+over|in\s+use|inaugurat\w*|opened|built|constructed|installed|delivered|supplied|repaired|erected|ready|stands?|standing|in\s+place|up\s+and\s+running|operational|in\s+service|wrapped\s+up)\b/i,
     exempt: 'plan-or-denial',
     allowed: (s) => s.stage.key === 'completed',
   },
@@ -445,7 +452,7 @@ const FAMILIES: ClaimFamily[] = [
   },
   {
     name: 'how many bids or offers came in',
-    bn: bnRe(String.raw`${B}দর(?:দাতা|\s*দিয়েছে|\s*দিয়েছিল)|প্রস্তাব(?!িত)|প্রতিযোগ|জমা\s+(?:পড়ে|পড়েছে|পড়েছিল|দিয়েছে|দেয়${E})|দরপত্র(?:ই|টি)?\s+(?:এসেছে|পড়েছে|জমা\s+পড়েছে|পাওয়া\s+গেছে)|(?:একটি|একটা|মাত্র\s+\S+)\s+দরপত্র`),
+    bn: bnRe(String.raw`${B}দর(?:দাতা|\s*দিয়েছে|\s*দিয়েছিল)|প্রস্তাব(?!িত)|প্রতিযোগ|জমা\s+(?:পড়ে|পড়েছে|পড়েছিল|দিয়েছে|দেয়${E})|দরপত্র(?:ই|টি)?\s+(?:এসেছে|পড়েছে|জমা\s+পড়েছে|পাওয়া\s+গেছে)|(?:একটি|একটা|মাত্র\s+\S+)\s+দরপত্র|দরপত্র\s+(?:দে|দি)|${B}কেউ\s+(?:দরপত্র|টেন্ডার|অংশ)|অংশ\s*নি(?:য়েছে|য়েছিল|য়েছেন)`),
     en: /\b(?:bids?|bidders?|offers?|compet\w*|tenderers?|quotations?|submissions?|applicants?)\b|\btenders?\s+(?:was|were|has|have|had)\s+(?:been\s+)?(?:received|submitted|placed|filed|made)\b|\b(?:only|just)\s+(?:one|\d+|a\s+single)\s+tenders?\b|\bsingle\s+tender\b/i,
     exempt: 'plan',
     allowed: () => false,
@@ -471,10 +478,40 @@ const FAMILIES: ClaimFamily[] = [
     exempt: 'denial',
     allowed: (s) => s.stage.key === 'cancelled' || s.dates.some((d) => d.kind === 'cancelled'),
   },
+  // Review round 4 (10 Dec 2026): progress, a finished work still going on, finishing early and
+  // the state of the thing built are claims no fact sheet makes.
+  {
+    name: 'how far the work has got',
+    bn: bnRe(String.raw`অর্ধেক|বেশিরভাগ|অধিকাংশ|প্রায়\s+শেষ|কিছু\s+অংশ|অনেকটা|আংশিক|অসম্পূর্ণ|অসমাপ্ত|(?:দেয়াল|ছাদ|ভিত|পিলার|খুঁটি|ঢালাই)\s*(?:উঠছে|উঠেছে|হয়েছে|হচ্ছে|দেওয়া|ঢালা)|উঠছে|গড়ে\s+উঠছে|হয়ে\s+আছে`),
+    en: /\b(?:half(?:way|[-\s]done|[-\s]built|[-\s]finished)?|partly|partially|unfinished|incomplete|percent|per\s+cent)\b/i,
+    exempt: 'never',
+    allowed: () => false,
+  },
+  {
+    name: 'that the finished work is still going on or not done',
+    bn: bnRe(String.raw`এখনো|এখনও|বাকি|${B}চলছে|শুরু\s+হয়নি`),
+    en: /\b(?:still|not\s+yet|yet\s+to|remain(?:s|ed|ing)?\s+(?:to|unfinished|open|closed)|unfinished|incomplete)\b/i,
+    exempt: 'never',
+    allowed: (s) => s.stage.key !== 'completed',
+  },
+  {
+    name: 'that the work finished early',
+    bn: bnRe(String.raw`সময়ের\s+আগে|আগেভাগে|আগেই\s+(?:শেষ|সম্পন্ন)`),
+    en: /\b(?:ahead\s+of\s+(?:time|schedule)|earlier\s+than\s+(?:planned|scheduled|due)|early)\b/i,
+    exempt: 'never',
+    allowed: () => false,
+  },
+  {
+    name: 'what state the thing built is in',
+    bn: bnRe(String.raw`ফাটল|${B}ভাঙা|ভেঙে|ভেঙ্গে|ক্ষতিগ্রস্ত|${B}ধস|ধসে|ত্রুটি|${B}নষ্ট|জরাজীর্ণ|ঝুঁকিপূর্ণ|ফুটো|চুইয়ে|মজবুত|টেকসই`),
+    en: /\b(?:crack\w*|damag\w*|broken|collaps\w*|defect\w*|faulty|leak\w*|crumbl\w*|dilapidated|unsafe|risky|erod\w*|erosion|potholes?|sturdy|durable|solid|strong)\b/i,
+    exempt: 'never',
+    allowed: () => false,
+  },
   {
     name: 'that the exact site is known',
-    bn: bnRe(String.raw`সঠিক\s+(?:জায়গা|স্থান)|নির্দিষ্ট\s+(?:জায়গা|স্থান)|(?:ম্যাপে|মানচিত্রে)\s+চিহ্নিত|ঠিক\s+(?:পাশে|সামনে|পেছনে|উল্টো)|পাশেই|ঠিক\s+এই\s+জায়গায়|গা\s+ঘেঁষে|লাগোয়া|(?:উত্তর|দক্ষিণ|পূর্ব|পশ্চিম)(?:\s*-?\s*(?:পূর্ব|পশ্চিম))?\s*(?:পাশে|দিকে|কোণে|অংশে|প্রান্তে|দিকের|পাশের)|কোণে|পেছনে|প্রাঙ্গণের\s+(?:ভেতরে|মধ্যে)`),
-    en: /\b(?:exact\s+(?:site|place|location|spot)|marked\s+on\s+the\s+map|pinned|right\s+(?:next\s+to|beside|by|at|in\s+front\s+of|behind)|next\s+to|beside|opposite|in\s+front\s+of|across\s+from|behind|(?:north|south|east|west)(?:ern|-?(?:east|west)(?:ern)?)?\s+(?:corner|side|end|part|edge|gate|wing|of)|corner\s+of)\b/i,
+    bn: bnRe(String.raw`সঠিক\s+(?:জায়গা|স্থান)|নির্দিষ্ট\s+(?:জায়গা|স্থান)|(?:ম্যাপে|মানচিত্রে)\s+চিহ্নিত|ঠিক\s+(?:পাশে|সামনে|পেছনে|উল্টো)|পাশেই|ঠিক\s+এই\s+জায়গায়|গা\s+ঘেঁষে|লাগোয়া|(?:উত্তর|দক্ষিণ|পূর্ব|পশ্চিম)(?:\s*-?\s*(?:পূর্ব|পশ্চিম))?\s*(?:পাশে|দিকে|কোণে|অংশে|প্রান্তে|দিকের|পাশের)|কোণে|পেছনে|প্রাঙ্গণের\s+(?:ভেতরে|মধ্যে)|ফটক|প্রবেশপথ|${B}পাশে${E}`),
+    en: /\b(?:exact\s+(?:site|place|location|spot)|marked\s+on\s+the\s+map|pinned|right\s+(?:next\s+to|beside|by|at|in\s+front\s+of|behind)|next\s+to|beside|opposite|in\s+front\s+of|across\s+from|behind|(?:north|south|east|west)(?:ern|-?(?:east|west)(?:ern)?)?\s+(?:corner|side|end|part|edge|gate|wing|of)|corner\s+of|(?:main\s+)?gate|entrance)\b/i,
     exempt: 'denial',
     allowed: (s) => s.where.precision.level === 1,
   },
@@ -843,6 +880,13 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
         if (!sheetText.toLowerCase().includes(m[0].toLowerCase())) add('name', field, `names a person or firm the fact sheet does not: "${m[0]}"`);
       }
     }
+  }
+
+  // English words must be the sheet's or the template's (./grounding.ts; review round 4).
+  const vocabulary = sheetVocabulary(sheetText);
+  for (const field of FIELDS_EN) {
+    const strange = ungroundedWords(fieldText(answer, field), vocabulary);
+    if (strange.length) add('grounding', field, `uses words that neither the fact sheet nor a plain line about it needs: ${strange.join(', ')}`);
   }
 
   // Judging and guessing words.
