@@ -1,7 +1,8 @@
 ## Integration: all eight feature branches merged into main and wired together
 
-Main is at `__SHA__`: 8 merge commits (in the order asked), then 3 integration commits and the docs.
-Every feature's behaviour is kept. Checks on the final tree: __CHECKS__
+Main is at `__SHA__`: 8 merge commits (in the order asked), then 5 integration commits.
+Every feature's behaviour is kept. Checks on the final tree: `pnpm typecheck`, `pnpm lint` clean;
+`pnpm test` 675 passed; `pnpm test:int` 115 passed; `pnpm build` passes; e2e results below.
 
 ### What was merged (first-parent history of main)
 
@@ -35,6 +36,15 @@ the read-aloud test. That branch is left as it was (not mine to delete); it can 
    handler. Checked in the browser (bn and en queries) and by `e2e/integration.spec.ts`.
 3. **Icons vanished from buttons with long labels** (home "কাছের কাজ দেখুন" / "এলাকা বেছে নিন" at
    360 px; seen in screenshots): `Button` now has `[&>svg]:shrink-0`.
+4. **The map route went over its JS budget**: 175.1 KB gzip merged (each feature's few KB landed in
+   first-load chunks). `src/components/shell/HomeSheetLazy.tsx` loads the place sheet's follow and
+   share buttons as their own chunk (still server-rendered) and the bell client-only; `HomeShell`
+   loads the search overlay after the page starts. Now **168.8 KB** (budget 170). A dynamic import
+   in the server component did not split anything with Turbopack; one in a client module does.
+5. **e2e expectations that the merge changed on purpose**: picking a place in the search overlay
+   on the map now selects it on the map (`/?place=`), as the map and search sessions both
+   intended (the search tests had expected `/place/…`, because the foundation's map passed no
+   `onPlaceSelect`). Updated, and the place name is matched in both encodings of য়.
 
 ### Wiring added (each was asked for in a handoff, or nothing led to the feature)
 
@@ -76,11 +86,31 @@ and files.
 
 ### Test results
 
-__RESULTS__
+| Run | Result |
+|---|---|
+| `pnpm test` | 675 passed (72 files) |
+| `pnpm test:int` | 115 passed (live `pub` + `deshmap_test`) |
+| e2e, dev on 3220, first full run (before the fixes above) | 298 passed, 7 failed, 49 skipped: 6 were the search tests above, 1 a phone navigation timeout in `feed.spec` screenshots that passed on rerun |
+| e2e, `E2E_PROD=1`, first run | 310 passed, 2 failed (the JS budget; my integration spec's cleanup racing a parallel worker — both fixed) |
+| **e2e, `E2E_PROD=1`, final** | **312 passed, 0 failed, 48 skipped** (8.1 min; offline, push with throwaway VAPID keys, budget 168.8 KB) |
+| **e2e, dev on 3220, final** | __DEVFINAL__ |
+
+Skips are by design (one-device tests; production-only tests in dev; the push worker spec needs
+full Chromium on desktop). Push specs ran with throwaway VAPID keys made in the shell and never
+written anywhere, and `DESHMAP_PUSH_TEST_HOSTS` / `E2E_PUSH_HOSTS` = 127.0.0.1:3258,3259.
 
 ### Measured
 
-__MEASURED__
+Production build (`next start`), JS = every `<script src>` but `noModule`, gzip -9:
+
+| Page | JS | HTML |
+|---|---|---|
+| `/` (country) | 168.8 KB in 9 files (budget 170; 1.2 KB to spare) | 28.4 KB |
+| `/?place=U-166` | 168.8 KB in 9 files (+ the buttons' chunk as it renders) | 26.6 KB |
+| `/w/C-520801` | 154.8 KB in 8 files | 40.2 KB |
+| `/place/gazipur-kapasia` | 163.0 KB in 9 files | 54.5 KB |
+
+__TIMINGS__
 
 ### Docs updated
 
@@ -90,4 +120,34 @@ all replaced), SPEC §7 and §9, DESIGN (frame footer, ways off the map).
 
 ### Known issues and what is left
 
-__LEFT__
+- **Budget margin is 1.2 KB** on the map route. Anything new there must load on demand.
+- **Owner decisions still open** (from the open-data handoff): the OCDS ocid prefix
+  `ocds-deshmap-` (unregistered), the provisional CC BY 4.0 data licence, `/about`'s "not a
+  government website", the Election Commission ADP project in the JSON API; and (map) whether the
+  3.2 MB of simplified boundaries in `public/geo` may be committed.
+- **Production settings not set**: `DESHMAP_ORIGIN` (passkeys, the same-origin check, absolute
+  `og:image`), VAPID keys (push is off and says so), `ANTHROPIC_API_KEY` + `DESHMAP_AI_CAP_USD`.
+- **Nothing scheduled yet**: no deploy units for the web app or the worker (`pnpm worker`), the
+  nightly `pnpm export:ocds` after `etl/build/swap.sh`, the AI worker (`pnpm ai:worker`, a cost
+  decision). Tiles go out uncompressed: the front proxy should gzip
+  `application/vnd.mapbox-vector-tile`.
+- **Citizen pins** reach the work page only; tiles and feeds do not read `app.citizen_place`.
+- **Follows on an account** reach the server when `/following` is opened (the follow client syncs
+  there); a device that never opens it keeps its list on the device.
+- **Requests for the data session** (unchanged from the feature handoffs): `work_type`,
+  `fiscal_year`, `value_taka` on `work_place`; place×firm / place×office rollups; precision counts
+  in `place_summary`; `work.search` from NFC text without joiners plus Bangla stems; an index on
+  `lower(record.package_no)`; T-1387615 placed in the wrong Kishoreganj. "Citizen places as built"
+  can move from ARCHITECTURE back into docs/DATA.md.
+- **Map sheet**: on the country view, what comes after the national feed (stage key, settings,
+  theme switch) is never reached because the feed loads forever; language is in the header and
+  `/me` has the theme. Worth a design decision.
+- **Small things**: the admin console's five tabs scroll sideways on a phone; Next answers 500 for
+  a malformed `%` escape on any path; `getFirmStats` / `getOfficeStats` and the data layer's basic
+  `search()` are unused by pages; the styleguide still demos `map.nearMe.found` / `map.layers.soon`.
+- **Flaky under load** (seen once each, passed on rerun): `feed.spec` screenshots (phone, dev);
+  the feature sessions reported `sheet.spec` "less motion" and a firm-page phone test.
+- **Leftover branch**: `integration` (`.claude/worktrees/integration`, 8b3d13c) from an earlier run
+  of this step; clean, not merged, not mine; delete it when convenient.
+- e2e browsing of work pages without AI text adds rows to `app.ai_request`; I deleted the ones my
+  runs made, and the identities my runs left. The two identities from 07:11 UTC predate me.

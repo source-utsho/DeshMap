@@ -218,6 +218,9 @@ nothing else matched) and `words` (what to mark, `highlight.ts`).
   names, else `/search?q=`); Enter and arrows are left to the keyboard while a phonetic keyboard is
   composing (`isComposing`, key 229); Escape, the back arrow and **the phone's back button** close
   it (it pushes one history entry; choosing a result replaces it, so back returns to the map).
+  `HomeShell` itself loads `SearchOverlay` client-side once the page has started (`next/dynamic`,
+  `ssr: false`; integration, for the map route's budget), so a pill pressed in the first moment
+  opens the overlay as soon as its code arrives.
   On the map, a place chosen is handed to `onPlaceSelect` only after that entry has been popped
   (in the `popstate` handler): calling it first let the map's navigation start and the
   `history.back()` cancel it (found and fixed at integration).
@@ -726,3 +729,21 @@ code); HTML of a place page 32 KB gzip (a union) to 55 KB (Dhaka district: the f
 maps and the first feed cards, each in markup and in the RSC payload), firm 44–56 KB, office 41 KB.
 Warm pages answer in 30–130 ms; a cold process sends the first byte in 0.1–0.6 s and the
 streamed firm/office lists after the times given under "Place, firm and office page figures".
+
+**After integration (all eight features merged, 9 Dec 2026, same method, `next start`).** Merged as
+they were, the map route loaded **175.1 KB** of JS: each feature's few KB (search overlay, the
+offline saver, the real follow and share buttons on the place sheet, the follow store behind the
+bell) landed in first-load chunks, because Turbopack groups a route's client components into
+shared chunks whether or not the first view renders them, and `next/dynamic` in a server component
+did not split them. Now `src/components/shell/HomeSheetLazy.tsx` (a client module) imports the place
+sheet's follow and share buttons dynamically (still server-rendered when shown) and the bell
+client-only, and `HomeShell` loads the search overlay client-side after the page starts. Measured:
+
+| Page | JS (gzip, files) | HTML (gzip) |
+|---|---|---|
+| `/` (country) | **168.8 KB**, 9 — budget 170, only 1.2 KB to spare | 28.4 KB |
+| `/?place=U-166` (Kapasia's sheet) | 168.8 KB, 9 (+ the buttons' chunk, loaded as it renders) | 26.6 KB |
+| `/w/C-520801` | 154.8 KB, 8 | 40.2 KB |
+| `/place/gazipur-kapasia` | 163.0 KB, 9 | 54.5 KB |
+
+The next thing added to the map route must pay for itself: load it on demand, or find the bytes.

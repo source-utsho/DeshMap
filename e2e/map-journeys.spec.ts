@@ -113,8 +113,10 @@ test.describe('map: a place chosen', () => {
     // The outline is drawn, and the chip — now the selected one — says what the sheet says.
     await mapIdle(page);
     await expect.poll(() => page.evaluate(() => window.__deshmap!.getMap().queryRenderedFeatures({ layers: ['dm-selected-line'] }).length)).toBeGreaterThan(0);
+    // Symbols are placed again after every camera move (the sheet's height can re-aim the camera
+    // once its content arrives): wait for the chip rather than reading it in one frame.
+    await expect.poll(() => chipOf(page, 'U-166'), { timeout: 15_000 }).toBe(before);
     const chip = await chipOf(page, 'U-166');
-    expect(chip).toBe(before);
     const sheetCount = numberIn((await page.getByTestId('place-now').textContent()) ?? '');
     expect(numberIn(chip!)).toBe(sheetCount);
     expect(Number(await page.getByTestId('now-summary').getAttribute('data-n'))).toBe(sheetCount);

@@ -27,6 +27,7 @@ import type { Metric } from '@/lib/map/metric';
 import type { MapFonts } from '@/lib/map/style';
 import { zoomTier, type ZoomTier } from '@/lib/map/tiers';
 import { HomeContext, type HomeActions, type NearMeFound, type PlaceChoice } from './home-context';
+import { preloadPlaceActions } from './HomeSheetLazy';
 
 export interface HomeShellProps {
   /** Tile URL template of the basemap. */
@@ -113,6 +114,14 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
     metricRef.current = metric;
     langRef.current = lang;
   });
+
+  // A place's follow and share buttons are not in the first load (HomeSheetLazy): fetch them once
+  // the page is idle, so a place's sheet never waits for them.
+  useEffect(() => {
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (idle) idle(preloadPlaceActions, { timeout: 4000 });
+    else window.setTimeout(preloadPlaceActions, 2000);
+  }, []);
 
   const navigate = useCallback(
     (href: string, how: 'push' | 'replace' = 'push') => {
