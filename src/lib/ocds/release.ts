@@ -55,10 +55,13 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !=
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const byDate = (a: string | null, b: string | null) => (a ?? '').localeCompare(b ?? '');
 
+/** The source page of a record as an OCDS document. Only a tender notice is dated: a contract record's
+ *  `published_at` is its tender's advertisement, not the award page's own date. */
 function documentOf(r: OcdsRecord, documentType: string, title: string): OcdsDocument | null {
   const url = cleanUrl(r.sourceUrl);
   if (!url) return null;
-  return { id: r.recordId, documentType, title, url, datePublished: ocdsDateTime(r.publishedAt) ?? undefined, format: 'text/html', language: 'en' };
+  const datePublished = r.kind === 'tender' ? (ocdsDateTime(r.publishedAt) ?? undefined) : undefined;
+  return { id: r.recordId, documentType, title, url, datePublished, format: 'text/html', language: 'en' };
 }
 
 function contactOf(r: OcdsRecord | undefined): OcdsParty['contactPoint'] {
@@ -262,7 +265,10 @@ export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | n
     awards,
     contracts: contractsOut,
   });
-  return { ocid: body.ocid, id: releaseId(root, body), ...body } as OcdsRelease;
+  // The id first after the ocid, as OCDS examples print them; its hash covers everything else.
+  const { ocid: _ocid, ...rest } = body;
+  void _ocid;
+  return { ocid, id: releaseId(root, body), ...rest } as OcdsRelease;
 }
 
 export interface PackageMeta {
