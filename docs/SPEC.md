@@ -138,7 +138,16 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
 ### 6. Search
 - One box: places (Bangla, English, old and new spellings), works (title words, tender id, package no),
   firms, offices. Results grouped by kind; places first. Instant results under 150 ms for prefixes.
-- Typing a tender ID goes straight to the work.
+- Typing a tender ID goes straight to the work (a record id too; a number of fewer than 5 digits —
+  it may be a year — is offered first instead of followed).
+- A type or stage word with a place ("কাপাসিয়া রাস্তা", "savar tender") offers that place's feed
+  filtered by it ("কাপাসিয়া উপজেলায় রাস্তার কাজ · ১,০৪২টি"); works of the named type come first.
+- Bangla from any keyboard: either encoding of য় ড় ঢ়, joiners from phonetic keyboards, Bangla
+  digits; Bangla words match with their endings (রাস্তা finds রাস্তার). Matched words are marked.
+- The overlay: full screen on a phone, keyboard-operable (arrows, Enter, Escape), the phone's back
+  button closes it; recent searches are kept on the device only. `/search?q=` is the same search
+  rendered on the server, one kind at a time with `&kind=`, works paged.
+  How it is built: docs/ARCHITECTURE.md "Search".
 
 ### 7. Indicators (neutral, data-derived)
 - `single_bidder` — one bid received. `overdue` — planned completion passed, status not completed.
