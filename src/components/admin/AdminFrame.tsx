@@ -5,6 +5,7 @@ import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { cn } from '@/components/ui/cn';
 import type { Admin } from '@/lib/auth/admin';
+import { formatNumber } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import { AdminSignIn } from './AdminSignIn';
 import { AdminSignOut } from './AdminSignOut';
@@ -39,7 +40,7 @@ export async function AdminSignInPage() {
 
 /** The console's frame: who is signed in, the four sections, sign out. */
 export async function AdminFrame({ admin, active, queueCount, children }: { admin: Admin; active: AdminSection; queueCount?: number; children: ReactNode }) {
-  const { t } = await getT();
+  const { lang, t } = await getT();
   return (
     <PageFrame width="wide">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -69,7 +70,7 @@ export async function AdminFrame({ admin, active, queueCount, children }: { admi
                 {t(`admin.nav.${key}`)}
                 {key === 'queue' && queueCount !== undefined && queueCount > 0 && (
                   <span className="rounded-full bg-accent px-2 text-caption font-semibold text-on-accent num" data-testid="queue-count">
-                    {queueCount}
+                    {formatNumber(queueCount, lang)}
                   </span>
                 )}
               </Link>

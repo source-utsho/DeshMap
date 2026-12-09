@@ -40,7 +40,7 @@ export const admin: Translation<typeof source> = {
   'item.from': 'From',
   'item.anonymous': 'No account',
   'item.device': 'Device {id}',
-  'item.history': 'Before: {approved} published, {rejected} rejected, {pending} waiting',
+  'item.history': 'From this device in all: {approved} published, {rejected} rejected, {pending} waiting',
   'item.blocked': 'Blocked',
   'item.pinAt': '{lat}, {lng} · zoom {zoom}',
   'item.inside': 'Inside {place}, where the official records put it',

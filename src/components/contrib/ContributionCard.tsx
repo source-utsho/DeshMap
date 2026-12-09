@@ -86,7 +86,7 @@ export async function ContributionCard({ item, work, actions, className }: Contr
                 decoding="async"
                 className={cn('aspect-square w-full rounded-lg bg-surface-2 object-cover', p.removed && 'opacity-40 grayscale')}
               />
-              <span className="mt-1 block truncate text-caption text-muted">{t(`contrib.tag.${p.tag}`)}</span>
+              <span className="mt-1 block truncate text-caption text-muted">{t(`contrib.tag.short.${p.tag}`)}</span>
             </li>
           ))}
         </ul>

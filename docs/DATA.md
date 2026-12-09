@@ -758,3 +758,15 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 - the field-by-field sample also covers portal works (same portal, title and allocation) and ADP
   projects (title, allocation, ministry); an empty plan title passes only when the plan's
   description has no words.
+
+## Citizen places as built (`app.citizen_place`)
+
+§5's P1 includes a "citizen pin approved by a moderator". Such pins are not in `pub` (which is
+rebuilt every night) but in `app.citizen_place` (db/migrations/110_contributions.sql): the record id
+the pin was sent for, lng/lat (6 decimals), `precision = 1`, `source = 'citizen'`, and the union /
+upazila / district the point falls in on `pub.place` outlines at approval time. A row exists only
+while its pin is approved; taking the pin down deletes it. `getWork()` lists these first among the
+work's places (evidence `citizen_pin`) and then reports `bestPrecision` 1. The nightly build, the
+tiles and the feeds do not read them yet (see docs/ARCHITECTURE.md "Contributions, accounts and
+moderation"); a pin is never placed on a centroid — it is where a person put it, zoomed to 15 or
+closer.

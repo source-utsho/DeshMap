@@ -255,7 +255,7 @@ export function PinPicker({ tiles, fonts: { bn: fontBn, latin: fontLatin }, bbox
 
       <div aria-live="polite" className="min-h-[3.25rem]" data-testid="pin-status" data-exact={exact ? 'true' : 'false'}>
         {locationError && <p className="text-small text-muted">{t('contrib.pin.locationDenied')}</p>}
-        {!value && !locationError && <p className="text-small text-fg">{t('contrib.pin.howTo')}</p>}
+        {!value && !locationError && <p className="text-small text-muted">{t('contrib.pin.none')}</p>}
         {value && !exact && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-muted px-3 py-2">
             <p className="min-w-0 flex-1 text-small text-fg">{t('contrib.pin.zoomIn')}</p>

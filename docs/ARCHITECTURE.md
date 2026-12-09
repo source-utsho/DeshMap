@@ -166,8 +166,8 @@ saying so in your handoff (other pages already render them).
 | `search/SearchOverlay` | client | `{ open, onClose, initialQuery?, onPlaceSelect?(place: { placeId, slug }) }` | search | input; Enter → `/search?q=`; Escape closes; opened by the map's search pill (wired in `HomeShell`, focus returns to the pill) |
 | `follow/FollowButton` | client | `{ kind: 'place'\|'work'\|'firm', id, className? }` (id: place id, the work's record id, firm id) | follow | toast "coming soon" |
 | `share/ShareButton` | client | `{ kind: 'place'\|'work'\|'firm'\|'office', id, title, className? }` | share | native share sheet, else copies the link |
-| `contrib/ContributeEntry` | server | `{ recordId, className? }` | contributions | link to `/contribute/[recordId]` |
-| `contrib/CitizenMedia` | server | `{ workId, className? }` | contributions | renders nothing |
+| `contrib/ContributeEntry` | server | `{ recordId, className? }` | contributions | **filled**: three links (photos, pin, report) to `/contribute/[recordId]?add=` |
+| `contrib/CitizenMedia` | server | `{ workId, className? }` | contributions | **filled**: approved photos (gallery), the approved pin, approved reports; the viewer's own waiting items; nothing when empty |
 | `ai/AiExplanation` | server | `{ recordId, className? }` | AI text | renders nothing |
 | `work/IndicatorList` | server | `{ indicators: WorkIndicator[], sourceUrls?: Record<recordId, url>, className? }` | work | working: fact + numbers, rule, disclaimer, source link |
 
@@ -214,8 +214,12 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
-  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s). Name new
-  ones `<feature>:<what>` (`contrib:ip`, `contrib:identity`, `api:ip`).
+  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s); the
+  contributions feature's, all in `src/lib/contrib/limits.ts`: `contrib:ip` 30/h,
+  `contrib:identity` 12/h, `contrib:identity:day` 40/day, `media:upload:ip` 60/h,
+  `media:upload:identity` 30/h, `media:ip` 1,200/10 min (reading photos), `auth:ip` 40/10 min,
+  `admin:signin:ip` 8/15 min, `admin:ip` 600/10 min. Name new ones `<feature>:<what>`
+  (`api:ip`).
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
   (id vs slug), `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
@@ -227,6 +231,76 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   refuse the action. `token.ts` (`sign`, `verifySigned`, purpose-bound) is for the auth session's
   own tokens too.
 
+## Contributions, accounts and moderation (as built)
+
+docs/SPEC.md §8. Code: `src/lib/auth` (passkeys, sessions, the console's key), `src/lib/contrib`
+(rules, photos, the store), routes under `src/app/{contribute,me,admin}` and
+`src/app/api/{auth,contrib,admin,media}`, components in `src/components/{contrib,admin}`, words in
+the `contrib` and `admin` namespaces.
+
+**Who someone is.** The device identity (`dm_id`, foundation) is the author of everything sent,
+signed in or not. An account (`app.account`: display name + passkeys, no phone, e-mail or
+password) is recorded beside it on each contribution; signing in adopts the device's earlier
+contributions. `dm_session` = signed random token, only its SHA-256 is stored (`app.session`, 180
+days); signing out deletes the row **and the device cookie**, so a passed-on phone stops showing
+the last owner's items. Passkeys (`@simplewebauthn/server` 14): discoverable (`residentKey:
+required`), user verification preferred, attestation none; relying party = `DESHMAP_ORIGIN`'s host
+(else the request's host: develop on `http://localhost:<port>`, browsers refuse an IP as a
+passkey domain). A challenge lives five minutes in `app.auth_challenge`, its id in a signed
+`dm_webauthn` cookie (path `/api/auth`, SameSite Strict) and is deleted on first use. The last
+passkey of an account cannot be removed.
+
+**What can be sent** (`src/lib/contrib/rules.ts`, unit-tested): one kind per submission —
+`pin` (lng/lat inside Bangladesh, put down or looked at from zoom ≥ 15), `photos` (1–4 uploads of
+this device, each tagged before/during/after; the tag is preset from the work's stage), `report`
+(one of six categories + 1–500 letters counted as grapheme clusters, NFC, control and bidi
+characters removed). At most 20 items waiting per author, 8 uploads not yet sent per device.
+`POST /api/contrib` → 201 `{ id, status: 'pending' }`; `DELETE /api/contrib/<id>` withdraws one
+of the author's own waiting items. Refusals are RFC 9457 problems whose `type` the pages map to
+words (`no_such_work`, `zoom_in`, `outside_bangladesh`, `report_too_long`, `empty_report`,
+`photos_not_found`, `too_many_pending`, `blocked`, `rate_limited`, …).
+
+**Photos.** `POST /api/media` takes one photo as the raw body (≤ 9.5 MB: the request gate buffers
+only 10 MB of a body; the page shrinks a bigger photo to 2,560 px JPEG first, losing its EXIF).
+The type is decided by magic bytes (JPEG, PNG, WebP; sharp must agree), at most 60 megapixels,
+at least 240 px on the short side. `readExif` (`exif.ts`, a bounds-checked reader of three tags)
+takes `DateTimeOriginal` (+ offset; Bangladesh time when none) and GPS into `app.media`, then
+sharp re-encodes upright (`autoOrient`) to WebP ≤ 1,600 px and a 480 px copy, writing no
+metadata at all. Files: `$DESHMAP_DATA_DIR/uploads/<2>/<32 random>.webp` (+ `.t.webp`), names
+unrelated to the public 22-character media id; the original is never written. The page uploads
+one photo at a time (a new visitor's first request creates the identity; two at once would make
+two). `GET /api/media/<id>[?size=thumb]` (`mediaAccess` in rules.ts): approved and not taken
+down → everyone, `public, max-age=31536000, immutable` (`private, …` while the preview key is
+set); anything else → only its author and moderators, `private, no-store`; otherwise 404. Always
+`image/webp`, `nosniff`, a sandboxing CSP. The photo's GPS is shown to moderators only (as
+"inside the work's place" or "N km from it"); its capture day is public.
+
+**Moderation.** `/admin` (queue, oldest first, 15 a page, `?after=<id>`), `/admin/published`
+(take down), `/admin/log`, `/admin/blocked`. Signed out, only the sign-in form renders and nothing
+is loaded. `POST /api/admin/login {key, label}` compares SHA-256 digests with `timingSafeEqual`
+(an unset or < 16-character key never matches), 8 tries per IP per 15 min, every attempt logged;
+`dm_admin` is a separate signed cookie (SameSite Strict, 12 h, `app.admin_session`). Actions:
+`/api/admin/moderate {contributionId, action: approve|reject|remove, reason}` (a reason for
+anything but approval: one of `REJECT_REASONS`, stored as its key and shown to the author in
+their language, or typed), `/api/admin/photo` (take one photo of a set down), `/api/admin/block
+{identityId, action: block|unblock, reason}` (blocks the identity and the accounts it contributed
+under, and rejects everything it has waiting). Each change and its `app.moderation_log` row are
+one transaction; the app never updates or deletes log rows. For a pin the queue shows whether it
+lies in the place the records name (`pointVersusPlace`) and which union/upazila it falls in.
+
+**Approved pins are P1 places** (`app.citizen_place`: record id, lng/lat, the union / upazila /
+district it falls in on `pub.place` when approved; removed again when the pin is taken down).
+`getWork()` (data layer) adds them to `places` with `source: 'citizen'`, `evidence:
+'citizen_pin'`, and `bestPrecision` 1. The map tiles and place feeds do not read them yet
+(`citizenPlacesForRecords`, `citizenPlacesForWork` in `src/lib/contrib` are the way in).
+
+**Reads of `pub` outside the data layer** (`src/lib/contrib/places.ts`, candidates to move):
+`placeAtPoint`, `pointVersusPlace`, `memberRecordIds(workId)`, `workSummaries(recordIds)`.
+
+**Housekeeping for the worker** (not scheduled yet): `purgeMedia()` (uploads never sent after a
+day; files of withdrawn/rejected/removed items and taken-down photos after 30 days; rows of sent
+items stay), `pruneSessions()` (expired sessions, console sessions, challenges).
+
 ## `app` schema and migrations
 
 `db/migrations/NNN_name.sql`, applied in order by `pnpm db:migrate` (recorded in
@@ -236,7 +310,7 @@ parallel branches never collide:
 | Range | Feature |
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
-| 100–149 | contributions and accounts |
+| 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log` |
 | 150–199 | follow and push |
 | 200–249 | AI text |
 | 250–299 | open data |

@@ -10,7 +10,7 @@ import { cn } from '@/components/ui/cn';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { currentAdmin } from '@/lib/auth/admin';
 import { countQueue, listLog } from '@/lib/contrib/store';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, toDigits } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import { workPath } from '@/lib/ids';
 
@@ -58,9 +58,9 @@ export default async function LogPage({ searchParams }: Props) {
                         {' '}
                         ·{' '}
                         {row.recordId ? (
-                          <Link href={workPath(row.recordId)}>{t('admin.log.item', { id: row.contributionId })}</Link>
+                          <Link href={workPath(row.recordId)}>{t('admin.log.item', { id: toDigits(row.contributionId, lang) })}</Link>
                         ) : (
-                          t('admin.log.item', { id: row.contributionId })
+                          t('admin.log.item', { id: toDigits(row.contributionId, lang) })
                         )}
                       </>
                     )}

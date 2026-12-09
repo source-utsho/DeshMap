@@ -11,7 +11,7 @@ import { mediaPath } from '@/lib/contrib/paths';
 import type { WorkSummary } from '@/lib/contrib/places';
 import type { ReviewFacts } from '@/lib/contrib/review';
 import type { QueueItem } from '@/lib/contrib/store';
-import { formatAgo, formatDate, formatDateTime, formatNumber } from '@/lib/format';
+import { formatAgo, formatDate, formatDateTime, formatNumber, toDigits } from '@/lib/format';
 import { placeName, type Precision } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { workPath } from '@/lib/ids';
@@ -29,6 +29,7 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
   const { lang, t } = await getT();
   const Icon = KIND_ICONS[item.kind];
   const place = work?.place ? placeName(work.place, lang) : null;
+  const placeOf = work?.place ? placeName(work.place, lang, 'of') : null;
   const reason = reasonText(item.reason, t);
 
   return (
@@ -40,7 +41,7 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
           </span>
           {t(`admin.item.kind.${item.kind}`)}
           <span className="font-normal text-muted">
-            {t('admin.item.number', { id: item.id })} · <time dateTime={item.createdAt} title={formatDateTime(item.createdAt, lang)}>{t('admin.item.sent', { when: formatAgo(item.createdAt, lang) })}</time>
+            {t('admin.item.number', { id: toDigits(item.id, lang) })} · <time dateTime={item.createdAt} title={formatDateTime(item.createdAt, lang)}>{t('admin.item.sent', { when: formatAgo(item.createdAt, lang) })}</time>
           </span>
         </span>
         {mode === 'published' && <StatusChip status={item.status} label={t(`contrib.status.${item.status}`)} />}
@@ -73,7 +74,7 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
               {facts?.pin?.check && place && (
                 <p className={cn('mt-1.5 flex items-start gap-2 text-small', facts.pin.check.inside ? 'text-fg' : 'font-medium text-st-overdue')} data-testid="pin-check" data-inside={facts.pin.check.inside}>
                   {facts.pin.check.inside ? <CircleCheck aria-hidden className="mt-0.5 size-4 flex-none text-accent" /> : <MapPinOff aria-hidden className="mt-0.5 size-4 flex-none" />}
-                  {facts.pin.check.inside ? t('admin.item.inside', { place }) : t('admin.item.outside', { place, km: km(facts.pin.check.metres) })}
+                  {facts.pin.check.inside ? t('admin.item.inside', { place: placeOf! }) : t('admin.item.outside', { place: placeOf!, km: km(facts.pin.check.metres) })}
                 </p>
               )}
               {facts?.pin && facts.pin.fallsIn.length > 0 && (

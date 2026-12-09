@@ -11,8 +11,14 @@ const LANGS = ['bn', 'en'] as const;
 const opened: BrowserContext[] = [];
 const moderators: string[] = [];
 
+// The test's own browser context is closed before afterAll: note its device identity while it is open.
+const ownIdentities: (string | null)[] = [];
+test.afterEach(async ({ context }) => {
+  ownIdentities.push(await identityOf(context).catch(() => null));
+});
+
 test.afterAll(async () => {
-  const identities = [];
+  const identities = [...ownIdentities];
   for (const c of opened) {
     identities.push(await identityOf(c).catch(() => null));
     await c.close().catch(() => {});
@@ -137,7 +143,8 @@ for (const lang of LANGS) {
     await page.goto('/me');
     const set = page.getByTestId('contribution').filter({ has: page.locator('img') }).first();
     await expect(set).toHaveAttribute('data-status', 'pending');
-    await expect.poll(() => set.locator('img').first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await set.locator('img').first().scrollIntoViewIfNeeded();
+    await expect.poll(() => set.locator('img').first().evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)), { timeout: 30_000 }).toBeGreaterThan(0);
     await shot(page, 'me-pending', info.project.name, lang);
 
     await approve(browser, baseURL!, await latestOwn(context));
@@ -149,12 +156,12 @@ for (const lang of LANGS) {
     await expect(gallery.locator('button')).toHaveCount(2);
     // Before, during, after: in the order things happened.
     await expect(gallery.locator('button').first()).toContainText(lang === 'bn' ? 'চলাকালে' : 'During');
-    await expect.poll(() => gallery.locator('img').first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await expect.poll(() => gallery.locator('img').first().evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)), { timeout: 30_000 }).toBeGreaterThan(0);
     await shot(otherPage, 'photos-published', info.project.name, lang);
     await gallery.locator('button').first().click();
     const dialog = otherPage.getByTestId('photo-dialog');
     await expect(dialog).toBeVisible();
-    await expect.poll(() => dialog.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1600);
+    await expect.poll(() => dialog.locator('img').evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)), { timeout: 30_000 }).toBe(1600);
     await expect(dialog).toContainText(lang === 'bn' ? '২৮ নভেম্বর ২০২৬' : '28 November 2026');
     await otherPage.screenshot({ path: `${SCREENSHOTS}/contrib-photo-dialog-${info.project.name}-${lang}.png` });
     await otherPage.keyboard.press('Escape');

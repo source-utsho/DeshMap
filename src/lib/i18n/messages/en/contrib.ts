@@ -138,7 +138,7 @@ export const contrib: Translation<typeof source> = {
   'me.nameLabel': 'Your name',
   'me.nameHint': 'Only you and the moderators see it, nobody else.',
   'me.namePlaceholder': 'e.g. Rahim',
-  'me.create': 'Create an account with a passkey',
+  'me.create': 'Create a passkey account',
   'me.signedInNote': 'Signed in',
   'me.signOut': 'Sign out',
   'me.rename': 'Change name',

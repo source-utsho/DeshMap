@@ -204,7 +204,7 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
 
       <div ref={panel} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${kind}`} className="mt-5" data-testid={`panel-${kind}`}>
         <p className="mb-4 text-small text-muted">
-          {kind === 'photos' ? t('contrib.photos.howTo') : kind === 'pin' ? t('contrib.kind.pin.hint') : t('contrib.page.rules')}
+          {kind === 'photos' ? t('contrib.photos.howTo') : kind === 'pin' ? t('contrib.pin.howTo') : t('contrib.page.rules')}
         </p>
         {kind === 'photos' && (
           <>
@@ -231,7 +231,13 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
       </div>
 
       {/* The one primary action, kept in reach of the thumb while the form scrolls (on a phone). */}
-      <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-bg/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur supports-[backdrop-filter]:bg-bg/85 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:backdrop-blur-none">
+      <div
+        className={cn(
+          'z-10 -mx-4 mt-6 border-t border-line bg-bg/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur supports-[backdrop-filter]:bg-bg/85 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:backdrop-blur-none',
+          // Sticky only where the form is long; over the small map it would hide the very thing to tap.
+          kind === 'pin' ? 'static' : 'sticky bottom-0 lg:static',
+        )}
+      >
         {error && (
           <p role="alert" className="mb-2 text-small font-medium text-st-overdue" data-testid="contrib-error">
             {error}

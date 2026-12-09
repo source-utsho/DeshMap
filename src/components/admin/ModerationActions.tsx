@@ -122,7 +122,7 @@ export function PhotoRemove({ mediaId }: { mediaId: string }) {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="pressable inline-flex min-h-10 items-center gap-1 rounded-full px-2 text-caption font-medium text-muted hover:bg-surface-2 hover:text-fg" data-testid="photo-remove">
+      <button type="button" onClick={() => setOpen(true)} className="pressable -ml-2 inline-flex min-h-10 items-center gap-1 rounded-full px-2 text-left text-caption font-medium text-muted hover:bg-surface-2 hover:text-fg" data-testid="photo-remove">
         <EyeOff aria-hidden className="size-3.5" />
         {t('admin.action.removePhoto')}
       </button>
