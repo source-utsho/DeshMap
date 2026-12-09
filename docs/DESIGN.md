@@ -121,7 +121,22 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
 - Pages other than the map share one frame (`src/components/shell/PageFrame.tsx`): a quiet bar with the
   mark and "back to the map", the language link, then the page at 42 rem.
 - Timeline: vertical, one node per step, node in the stage colour, missing steps hollow and labelled
-  "not published".
+  "not published". As built on the work page (`src/components/work/StoryTimeline.tsx`): "not
+  published" is a dashed ring in the step's colour with the label in the text colour; "not yet"
+  and "did not happen" are a plain hairline ring with a muted label; the connector is solid only
+  between two published steps. Each step names its source record ("Source: Contract C-520801").
+- Mini-map (work page): the place among its neighbours as a printed map — paper ground, the frame
+  slightly lighter with a muted outline, neighbours as hairlines, the place in `--accent-soft`
+  with a 2 px dashed `--accent` outline and its name; a pin is the 28 px stage-coloured circle of
+  the big map with the work-type glyph and a white ring; a road is a 4 px stage-colour line with a
+  white casing. Bangladesh in small at the top right with the district filled. Fixed 8:5, so
+  nothing moves when it arrives. "Place not stated" has no map at all: a dashed panel that says
+  so and names the office's district.
+- Share card (1200×630, light theme always): a 14 px stage-colour bar on the leading edge, the
+  mark and name, the stage chip top right, the headline up to 3 lines (shrinks, then shortens by
+  whole words, never inside a conjunct), place and precision, the value as the loudest number,
+  the key date, a hairline, then the firm or office; the mini-map in a rounded paper panel on the
+  right.
 - Indicator note: calm, bordered, never red-filled; icon + one factual sentence + "how this is worked
   out" disclosure.
 - Skeletons mirror final layout; no spinners except inside buttons.

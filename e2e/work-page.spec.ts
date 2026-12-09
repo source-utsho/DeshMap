@@ -1,0 +1,207 @@
+import { expect, fullPageScreenshot, PRODUCTION, SCREENSHOTS, test } from './fixtures';
+
+// The work page (docs/SPEC.md §3) on real data from `pub`. Record ids are e-GP's own and stable:
+// C-520801 is a classroom built in Kapasia (plan P-164451, a tender T-449328 cancelled, the
+// contract from a re-tender, finished late); other works are found through the feed so the tests
+// survive a rebuild.
+
+const WORK = 'C-520801';
+const PLAN = 'P-164451';
+const TENDER = 'T-449328';
+const BANGLA = /[ঀ-৿]/;
+// The data writes য় as one code point or as two (docs/handoff foundation report); match either.
+const KAPASIA = /কাপাসি(?:য়|য়)া/;
+
+test.describe('work page', () => {
+  test('tells the whole story: headline, value, where, the steps, everything published, the records', async ({ page }) => {
+    const response = await page.goto(`/w/${WORK}`);
+    expect(response?.status()).toBe(200);
+    const work = page.getByTestId('work-page');
+    await expect(work).toHaveAttribute('data-record-id', WORK);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(KAPASIA);
+    await expect(work.locator('[lang=en]').first()).toContainText('Construction of Additional Classroom');
+    await expect(page.getByTestId('estimate-compare')).toContainText('কম');
+
+    // The story, in order; the contract came from a re-tender whose notice was not collected.
+    const steps = page.getByTestId('story').locator('[data-step]');
+    await expect(steps).toHaveCount(5);
+    expect(await steps.evaluateAll((els) => els.map((el) => el.getAttribute('data-step')))).toEqual(['plan', 'tender', 'award', 'contract', 'status']);
+    expect(await steps.evaluateAll((els) => els.map((el) => el.getAttribute('data-state')))).toEqual(['done', 'done', 'done', 'done', 'done']);
+    await expect(page.locator('[data-step=status]')).toHaveAttribute('data-stage', 'completed');
+    await expect(page.locator('[data-step=tender]')).toContainText('বাতিল');
+
+    // Where: somewhere in Kapasia upazila, drawn as a shaded place, never a pin.
+    const map = page.getByTestId('minimap');
+    await expect(map).toHaveAttribute('data-precision', '4');
+    await expect(map.locator('[data-area]')).toHaveCount(1);
+    await expect(map.locator('[data-pin], [data-line]')).toHaveCount(0);
+    await expect(map).toContainText('উপজেলার কোথাও');
+
+    // Everything published, each fact with its record.
+    const fields = page.getByTestId('published-fields');
+    for (const group of ['buyer', 'money', 'tender', 'firm', 'place']) await expect(fields.locator(`[data-group=${group}]`)).toBeVisible();
+    await expect(fields.locator('[data-field=method]')).toContainText('উন্মুক্ত টেন্ডার');
+    await expect(fields.locator('[data-field=security]')).toContainText('৳');
+
+    // The official records, each opening its official page in a new tab.
+    for (const id of [WORK, PLAN, TENDER]) {
+      const row = page.locator(`#records li[data-record="${id}"]`);
+      await expect(row).toBeVisible();
+      await expect(row.locator('a[target=_blank]')).toHaveAttribute('href', /^https:\/\/www\.eprocure\.gov\.bd\//);
+    }
+    await page.locator(`#records li[data-record="${WORK}"] summary`).click();
+    await expect(page.locator(`#records li[data-record="${WORK}"] dl`)).toContainText('Contractor address');
+    await expect(page.getByTestId('correction-entry').getByRole('link')).toHaveAttribute('href', `/corrections?record=${WORK}`);
+  });
+
+  test('a member’s id goes to the work’s own address and marks the record it came by', async ({ page }) => {
+    await page.goto(`/w/${PLAN}`);
+    await expect(page).toHaveURL(new RegExp(`/w/${WORK}\\?from=${PLAN}$`));
+    await expect(page.locator(`#records li[data-record="${PLAN}"]`)).toContainText('এসেছেন');
+    // Any spelling of the anchor's own id settles on one address.
+    await page.goto(`/w/${WORK.toLowerCase()}`);
+    await expect(page).toHaveURL(new RegExp(`/w/${WORK}$`));
+  });
+
+  test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {
+    test.slow();
+    // Works of every precision near Kapasia and its district, from the feed.
+    const ids = new Set<string>();
+    for (const section of ['finished_recently', 'under_way', 'also_district']) {
+      const res = await page.request.get(`/api/feed?place=U-166&section=${section}&limit=6`);
+      if (res.ok()) for (const item of (await res.json()).items as { recordId: string }[]) ids.add(item.recordId);
+    }
+    expect(ids.size).toBeGreaterThan(3);
+    const seen = new Set<string>();
+    for (const id of [...ids].slice(0, 10)) {
+      await page.goto(`/w/${id}`);
+      const map = page.getByTestId('minimap');
+      const precision = Number(await map.getAttribute('data-precision'));
+      seen.add(String(precision));
+      const pins = await map.locator('[data-pin]').count();
+      const lines = await map.locator('[data-line]').count();
+      const areas = await map.locator('[data-area]').count();
+      if (precision === 1) expect(pins, id).toBeGreaterThan(0);
+      else expect(pins, id).toBe(0);
+      if (precision === 2) expect(lines, id).toBeGreaterThan(0);
+      else expect(lines, id).toBe(0);
+      if (precision >= 3 && precision <= 5) expect(areas, id).toBeGreaterThan(0);
+      if (precision === 6) await expect(map.locator('svg')).toHaveCount(0);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  test('indicators state the fact, the rule, the disclaimer and the source, and invite a reply', async ({ page }) => {
+    // A work with indicators, found by its tender being a single-bid one is not searchable, so it
+    // is looked for among recent works of a busy place.
+    let found: string | null = null;
+    for (const place of ['U-166', 'D-26', 'D-10']) {
+      for (const section of ['under_way', 'overdue', 'finished_recently']) {
+        const res = await page.request.get(`/api/feed?place=${place}&section=${section}&limit=20`);
+        if (!res.ok()) continue;
+        for (const item of (await res.json()).items as { recordId: string }[]) {
+          await page.goto(`/w/${item.recordId}`);
+          if (await page.getByTestId('indicator-list').count()) {
+            found = item.recordId;
+            break;
+          }
+        }
+        if (found) break;
+      }
+      if (found) break;
+    }
+    test.skip(!found, 'no work with an indicator in these feeds');
+    const note = page.getByTestId('indicator-list').locator('[data-indicator]').first();
+    await expect(note.locator('h3')).not.toBeEmpty();
+    await expect(note.locator('p').first()).not.toBeEmpty();
+    await note.locator('summary').click();
+    await expect(note).toContainText('কোনো অনিয়মের প্রমাণ নয়');
+    const reply = note.getByTestId('indicator-reply');
+    await expect(reply).toHaveAttribute('href', /^\/corrections\?record=[TCPLG]-[^&]+&indicator=(single_bidder|overdue|far_from_estimate|dominant_firm)$/);
+  });
+
+  test('has Open Graph tags with its share card', async ({ page }) => {
+    await page.goto(`/w/${WORK}`);
+    const title = await page.getByRole('heading', { level: 1 }).textContent();
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', title!);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp(`/api/card/work/${WORK}$`));
+    await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
+    await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', new RegExp(`${KAPASIA.source} উপজেলা · ৳ .+ · কাজ শেষ`));
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', new RegExp(`/w/${WORK}$`));
+  });
+
+  test('is fully in English when English is chosen, and in Bangla by default', async ({ page }) => {
+    await page.goto(`/w/${WORK}?lang=en`);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Kapasia');
+    // Every word on the page — headings, the story, the fields, the records — is English for this work.
+    const text = (await page.getByTestId('work-page').innerText()).replace(/\s+/g, ' ');
+    expect(text.match(BANGLA), `Bangla left in: ${text.slice(Math.max(0, text.search(BANGLA) - 60), text.search(BANGLA) + 60)}`).toBeNull();
+    await expect(page.getByRole('heading', { name: 'From plan to finish' })).toBeVisible();
+    await page.goto(`/w/${WORK}?lang=bn`);
+    await expect(page.getByRole('heading', { name: 'পরিকল্পনা থেকে শেষ পর্যন্ত' })).toBeVisible();
+  });
+
+  test('fits a 360 px phone without sideways scrolling', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'phone only');
+    for (const id of [WORK, 'C-904320', 'G-12cd1229-59b8-4821-9d27-75d3daab0a94']) {
+      await page.goto(`/w/${id}`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, id).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('read aloud appears only with a voice for the language, and reads the summary', async ({ page }) => {
+    await page.goto(`/w/${WORK}`);
+    // Headless Chromium has no voices: the button stays away rather than reading Bangla badly.
+    await expect(page.getByTestId('read-aloud')).toHaveCount(0);
+    await page.addInitScript(() => {
+      const spoken: string[] = [];
+      (window as unknown as { __spoken: string[] }).__spoken = spoken;
+      const voice = { lang: 'bn-BD', name: 'Bangla', default: true, localService: true, voiceURI: 'bn' };
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: {
+          getVoices: () => [voice],
+          speak: (u: { text: string }) => spoken.push(u.text),
+          cancel: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+      });
+      (window as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance = class {
+        voice: unknown = null;
+        lang = '';
+        rate = 1;
+        onend: unknown = null;
+        onerror: unknown = null;
+        constructor(public text: string) {}
+      };
+    });
+    await page.reload();
+    const button = page.getByTestId('read-aloud');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    const spoken = await page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
+    expect(spoken[0]).toMatch(KAPASIA);
+  });
+});
+
+test.describe('screenshots', () => {
+  test('work pages, both languages and themes', async ({ page }, testInfo) => {
+    test.slow();
+    const device = testInfo.project.name;
+    for (const lang of ['bn', 'en'] as const) {
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(`/w/${WORK}?lang=${lang}`);
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `${SCREENSHOTS}/work-page-${lang}-${scheme}-${device}${PRODUCTION ? '-prod' : ''}.png` });
+        if (scheme === 'light') await fullPageScreenshot(page, `${SCREENSHOTS}/work-page-full-${lang}-${device}.png`);
+        await page.getByTestId('minimap').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${SCREENSHOTS}/work-map-${lang}-${scheme}-${device}.png` });
+        await page.getByTestId('story').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${SCREENSHOTS}/work-story-${lang}-${scheme}-${device}.png` });
+      }
+    }
+  });
+});

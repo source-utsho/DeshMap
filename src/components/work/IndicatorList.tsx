@@ -1,15 +1,18 @@
-// SLOT — owner: the work-page session (dev port 3242). The props are final; the body works and may
-// be refined (wording, order, the numbers shown). Server component.
+// SLOT — owner: the work-page session. The props are final. Server component.
 //
 // The indicators of one work (docs/SPEC.md §7): each with the fact and its numbers, the rule under
-// "how this is worked out", the reminder that it is not a finding of wrongdoing, and the source.
+// "how this is worked out", the reminder that it is not a finding of wrongdoing, the source record
+// and a way to reply or ask for a correction (/corrections). Thresholds and the reading of each
+// indicator's numbers: src/lib/indicators.
 
 import { IndicatorNote } from '@/components/ui/IndicatorNote';
 import type { WorkIndicator } from '@/lib/data/works';
 import { formatDate, formatFiscalYear, formatPercent, formatTaka } from '@/lib/format';
 import type { Lang, Translator } from '@/lib/i18n';
+import { indicatorFacts, sortIndicators, type IndicatorFacts } from '@/lib/indicators';
 import { workPath } from '@/lib/ids';
 import { getT } from '@/lib/i18n/server';
+import { dhakaToday } from './story';
 
 export interface IndicatorListProps {
   indicators: WorkIndicator[];
@@ -18,56 +21,65 @@ export interface IndicatorListProps {
   className?: string;
 }
 
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-
-/** The one factual sentence with the numbers behind an indicator (from `pub.indicator.detail`). */
-export function indicatorFact(indicator: WorkIndicator, t: Translator, lang: Lang): string | null {
-  const d = indicator.detail;
-  switch (indicator.code) {
-    case 'single_bidder': {
-      const n = num(d.bids_received);
-      return n === null ? null : t('work.indicator.single_bidder', { n });
-    }
-    case 'overdue': {
-      const due = str(d.due);
-      const n = num(d.days_past);
-      return due && n !== null ? t('work.indicator.overdue', { due: formatDate(due, lang), n }) : null;
-    }
+/** The one factual sentence with the numbers behind an indicator. */
+export function factSentence(facts: IndicatorFacts, t: Translator, lang: Lang): string {
+  switch (facts.code) {
+    case 'single_bidder':
+      return facts.documentsSold !== null && facts.documentsSold > facts.bidsReceived
+        ? t('work.indicator.single_bidder.sold', { n: facts.bidsReceived, sold: facts.documentsSold })
+        : t('work.indicator.single_bidder', { n: facts.bidsReceived });
+    case 'overdue':
+      return t('work.indicator.overdue', { due: formatDate(facts.due, lang), n: facts.daysPast });
     case 'far_from_estimate': {
-      const contract = num(d.contract_taka);
-      const estimate = num(d.estimate_taka);
-      const share = num(d.difference_share);
-      if (contract === null || estimate === null || share === null) return null;
-      const values = { contract: formatTaka(contract, lang), estimate: formatTaka(estimate, lang), share: formatPercent(Math.abs(share), lang) };
-      return share >= 0 ? t('work.indicator.far_from_estimate.more', values) : t('work.indicator.far_from_estimate.less', values);
+      const values = { contract: formatTaka(facts.contractTaka, lang), estimate: formatTaka(facts.estimateTaka, lang), share: formatPercent(Math.abs(facts.difference), lang) };
+      return facts.difference >= 0 ? t('work.indicator.far_from_estimate.more', values) : t('work.indicator.far_from_estimate.less', values);
     }
-    case 'dominant_firm': {
-      const share = num(d.firm_share);
-      const n = num(d.office_contracts);
-      const year = str(d.fiscal_year);
-      return share !== null && n !== null && year ? t('work.indicator.dominant_firm', { year: formatFiscalYear(year, lang), n, share: formatPercent(share, lang) }) : null;
-    }
+    case 'dominant_firm':
+      return t('work.indicator.dominant_firm', { year: formatFiscalYear(facts.fiscalYear, lang), n: facts.officeContracts, share: formatPercent(facts.firmShare, lang) });
   }
+}
+
+/** The one factual sentence for an indicator as `pub.indicator` stores it, or null when its numbers are incomplete. */
+export function indicatorFact(indicator: WorkIndicator, t: Translator, lang: Lang, today: string = dhakaToday()): string | null {
+  const facts = indicatorFacts(indicator.code, indicator.detail, today);
+  return facts ? factSentence(facts, t, lang) : null;
+}
+
+/** Where a reply or a correction about this indicator goes. */
+export function correctionPath(recordId: string | null, code?: string): string {
+  const params = new URLSearchParams();
+  if (recordId) params.set('record', recordId);
+  if (code) params.set('indicator', code);
+  const q = params.toString();
+  return `/corrections${q ? `?${q}` : ''}`;
 }
 
 export async function IndicatorList({ indicators, sourceUrls = {}, className }: IndicatorListProps) {
   if (indicators.length === 0) return null;
   const { lang, t } = await getT();
+  const today = dhakaToday();
   return (
     <section aria-labelledby="indicators-h" className={className} data-testid="indicator-list">
       <h2 id="indicators-h" className="text-title font-semibold text-fg">
         {t('work.indicators.heading')}
       </h2>
+      <p className="mt-1 text-small text-muted">{t('work.indicators.intro')}</p>
       <div className="mt-3 flex flex-col gap-3">
-        {indicators.map((indicator) => {
-          const fact = indicatorFact(indicator, t, lang);
+        {sortIndicators(indicators).map((indicator) => {
+          const fact = indicatorFact(indicator, t, lang, today);
           const url = indicator.recordId ? (sourceUrls[indicator.recordId] ?? null) : null;
-          const source = indicator.recordId ? (
-            <a href={url ?? `${workPath(indicator.recordId)}#records`} className="font-medium" {...(url ? { rel: 'noopener noreferrer', target: '_blank' } : {})}>
-              {url ? t('common.action.viewSource') : t('work.indicator.source', { id: indicator.recordId })}
-            </a>
-          ) : undefined;
+          const source = (
+            <span className="flex flex-col items-start gap-1">
+              {indicator.recordId && (
+                <a href={url ?? `${workPath(indicator.recordId)}#records`} className="font-medium" {...(url ? { rel: 'noopener noreferrer', target: '_blank' } : {})}>
+                  {url ? `${t('common.action.viewSource')} (${indicator.recordId})` : t('work.indicator.source', { id: indicator.recordId })}
+                </a>
+              )}
+              <a href={correctionPath(indicator.recordId, indicator.code)} className="font-medium" data-testid="indicator-reply">
+                {t('work.indicators.reply')} →
+              </a>
+            </span>
+          );
           return (
             <IndicatorNote key={indicator.code} code={indicator.code} lang={lang} source={source}>
               {fact ?? ''}

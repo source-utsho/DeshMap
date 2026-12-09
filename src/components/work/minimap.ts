@@ -1,0 +1,193 @@
+// Geometry for the work page's mini-map: GeoJSON from `pub` → SVG path data in a fixed box.
+// Pure and isomorphic. The map is drawn as an inline SVG on the server (no map library, no tiles):
+// a place's outline among its neighbours, like a printed survey map, in a few kilobytes of HTML.
+//
+// Projection: equirectangular with x scaled by cos(latitude) at the box's middle — at Bangladesh's
+// latitudes (20.5°–26.7°N) the distortion against Web Mercator is under 1% across a district.
+
+import type { GeoJsonGeometry } from '@/lib/data/types';
+
+export type Position = [number, number];
+
+export interface Bounds {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
+
+export interface Projection {
+  width: number;
+  height: number;
+  /** [lon, lat] → [x, y] in the box (y down). */
+  project(p: Position): Position;
+}
+
+/** The size of the drawing box. The page shows it at this aspect ratio, so percentages of it are positions on screen. */
+export const MAP_BOX = { width: 640, height: 400 } as const;
+
+/** Every position in a geometry, flattened. */
+function positionsOf(g: GeoJsonGeometry): Position[] {
+  const out: Position[] = [];
+  const walk = (c: unknown): void => {
+    if (!Array.isArray(c)) return;
+    if (c.length >= 2 && typeof c[0] === 'number' && typeof c[1] === 'number') {
+      out.push([c[0], c[1]]);
+      return;
+    }
+    for (const x of c) walk(x);
+  };
+  if (g.type === 'GeometryCollection') for (const part of g.geometries ?? []) out.push(...positionsOf(part));
+  else walk(g.coordinates);
+  return out;
+}
+
+export function boundsOf(geometries: (GeoJsonGeometry | null | undefined)[]): Bounds | null {
+  let b: Bounds | null = null;
+  for (const g of geometries) {
+    if (!g) continue;
+    for (const [x, y] of positionsOf(g)) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (!b) b = { west: x, south: y, east: x, north: y };
+      else {
+        b.west = Math.min(b.west, x);
+        b.east = Math.max(b.east, x);
+        b.south = Math.min(b.south, y);
+        b.north = Math.max(b.north, y);
+      }
+    }
+  }
+  return b;
+}
+
+/**
+ * Fits `bounds` into a width×height box with `pad` (a share of the box) on every side, keeping the
+ * shape's proportions. A degenerate box (one point) gets a minimum span so it is not infinitely zoomed.
+ */
+export function fitProjection(bounds: Bounds, width: number = MAP_BOX.width, height: number = MAP_BOX.height, pad = 0.08, minSpanDeg = 0.02): Projection {
+  const midLat = (bounds.south + bounds.north) / 2;
+  const kx = Math.cos((midLat * Math.PI) / 180);
+  const spanX = Math.max((bounds.east - bounds.west) * kx, minSpanDeg * kx);
+  const spanY = Math.max(bounds.north - bounds.south, minSpanDeg);
+  const innerW = width * (1 - 2 * pad);
+  const innerH = height * (1 - 2 * pad);
+  const scale = Math.min(innerW / spanX, innerH / spanY);
+  const cx = ((bounds.west + bounds.east) / 2) * kx;
+  const cy = (bounds.south + bounds.north) / 2;
+  return {
+    width,
+    height,
+    project: ([lon, lat]) => [width / 2 + (lon * kx - cx) * scale, height / 2 - (lat - cy) * scale],
+  };
+}
+
+function perpendicular(p: Position, a: Position, b: Position): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** Douglas–Peucker in screen units: points closer than `tolerance` to the simplified line go. Iterative (rings of thousands of points). */
+export function simplify(points: Position[], tolerance: number): Position[] {
+  if (points.length <= 2) return points;
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+  const stack: [number, number][] = [[0, points.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop()!;
+    let worst = -1;
+    let at = -1;
+    for (let k = i + 1; k < j; k++) {
+      const d = perpendicular(points[k], points[i], points[j]);
+      if (d > worst) {
+        worst = d;
+        at = k;
+      }
+    }
+    if (at >= 0 && worst > tolerance) {
+      keep[at] = 1;
+      stack.push([i, at], [at, j]);
+    }
+  }
+  return points.filter((_, k) => keep[k] === 1);
+}
+
+/** Numbers of a path, written as SVG allows: no space before a minus sign. */
+function joinNumbers(nums: number[]): string {
+  let out = '';
+  for (const n of nums) out += out === '' || n < 0 ? String(n) : ` ${n}`;
+  return out;
+}
+
+/**
+ * One ring or line as path data in whole units of the box (at most half a unit off, under a
+ * pixel at the sizes it is drawn) and relative steps ("M12 30l3-2 4 5"): the outlines are the
+ * bulk of a work page's HTML, and short integers are half the bytes of decimals.
+ */
+function ringPath(ring: Position[], proj: Projection, tolerance: number, closed: boolean): string {
+  const projected = simplify(
+    ring.map((p) => proj.project(p)),
+    tolerance,
+  );
+  const pts: Position[] = [];
+  for (const [x, y] of projected) {
+    const p: Position = [Math.round(x), Math.round(y)];
+    const last = pts[pts.length - 1];
+    if (!last || last[0] !== p[0] || last[1] !== p[1]) pts.push(p);
+  }
+  // A ring that shrinks below a pixel says nothing at this scale.
+  if (closed && pts.length < 3) return '';
+  if (!closed && pts.length < 2) return '';
+  const steps: number[] = [];
+  for (let i = 1; i < pts.length; i++) steps.push(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return `M${joinNumbers(pts[0])}l${joinNumbers(steps)}${closed ? 'z' : ''}`;
+}
+
+/** SVG path data for a (Multi)Polygon or (Multi)LineString; '' for points and empty shapes. */
+export function pathOf(g: GeoJsonGeometry | null | undefined, proj: Projection, tolerance = 0.6): string {
+  if (!g) return '';
+  const c = g.coordinates as unknown;
+  switch (g.type) {
+    case 'Polygon':
+      return (c as Position[][]).map((ring) => ringPath(ring, proj, tolerance, true)).join('');
+    case 'MultiPolygon':
+      return (c as Position[][][]).flatMap((poly) => poly.map((ring) => ringPath(ring, proj, tolerance, true))).join('');
+    case 'LineString':
+      return ringPath(c as Position[], proj, tolerance, false);
+    case 'MultiLineString':
+      return (c as Position[][]).map((line) => ringPath(line, proj, tolerance, false)).join('');
+    case 'GeometryCollection':
+      return (g.geometries ?? []).map((part) => pathOf(part, proj, tolerance)).join('');
+    default:
+      return '';
+  }
+}
+
+/** The points of a Point / MultiPoint, projected. */
+export function pointsOf(g: GeoJsonGeometry | null | undefined, proj: Projection): Position[] {
+  if (!g) return [];
+  if (g.type === 'Point') return [proj.project(g.coordinates as Position)];
+  if (g.type === 'MultiPoint') return (g.coordinates as Position[]).map((p) => proj.project(p));
+  if (g.type === 'GeometryCollection') return (g.geometries ?? []).flatMap((part) => pointsOf(part, proj));
+  return [];
+}
+
+/** A position in the box as CSS percentages, for HTML laid over the SVG (pins and labels keep their size at any width). */
+export function toPercent([x, y]: Position, proj: Pick<Projection, 'width' | 'height'>): { left: string; top: string } {
+  const pct = (v: number, of: number) => `${Math.round((v / of) * 10_000) / 100}%`;
+  return { left: pct(x, proj.width), top: pct(y, proj.height) };
+}
+
+export function parseGeometry(json: string | null | undefined): GeoJsonGeometry | null {
+  if (!json) return null;
+  try {
+    const g = JSON.parse(json) as GeoJsonGeometry;
+    return g && typeof g.type === 'string' ? g : null;
+  } catch {
+    return null;
+  }
+}

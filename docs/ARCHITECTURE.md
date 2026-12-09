@@ -18,8 +18,10 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
 | `src/app/following`, `src/components/follow`, `public/sw.js`, `src/lib/offline` | follow, push, offline | follow/offline (3247) |
 | `src/components/ai`, `worker/` (AI text) | "what this means" | AI text (3248) |
-| `src/components/share` | share button and card | share |
-| `src/app/{about,corrections}` | about, corrections | to be assigned |
+| `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
+| `src/lib/indicators` | indicator thresholds and rules (the one place; tests against `etl.threshold`) | work (3242) |
+| `src/app/corrections` | corrections page and its request form (`app.correction_request`) | work (3242) |
+| `src/app/about` | about | to be assigned |
 | `src/lib/data` | **the data layer**: every read of `pub` | foundation |
 | `src/lib/http`, `src/lib/ids`, `src/lib/identity` | route helpers, ids, device identity | foundation |
 | `src/lib/i18n` | languages, glossary, message catalog | foundation (each namespace: its feature) |
@@ -225,16 +227,57 @@ saying so in your handoff (other pages already render them).
 |---|---|---|---|---|
 | `search/SearchOverlay` | client | `{ open, onClose, initialQuery?, onPlaceSelect?(place: { placeId, slug }) }` | search | input; Enter → `/search?q=`; Escape closes; opened by the map's search pill (wired in `HomeShell`, focus returns to the pill) |
 | `follow/FollowButton` | client | `{ kind: 'place'\|'work'\|'firm', id, className? }` (id: place id, the work's record id, firm id) | follow | toast "coming soon" |
-| `share/ShareButton` | client | `{ kind: 'place'\|'work'\|'firm'\|'office', id, title, className? }` | share | native share sheet, else copies the link |
+| `share/ShareButton` | client | `{ kind: 'place'\|'work'\|'firm'\|'office', id, title, className? }` | share | **done**: native share sheet; else (or when it fails) a menu — WhatsApp, Facebook, copy link, the share picture |
 | `contrib/ContributeEntry` | server | `{ recordId, className? }` | contributions | link to `/contribute/[recordId]` |
 | `contrib/CitizenMedia` | server | `{ workId, className? }` | contributions | renders nothing |
 | `ai/AiExplanation` | server | `{ recordId, className? }` | AI text | renders nothing |
-| `work/IndicatorList` | server | `{ indicators: WorkIndicator[], sourceUrls?: Record<recordId, url>, className? }` | work | working: fact + numbers, rule, disclaimer, source link |
+| `work/IndicatorList` | server | `{ indicators: WorkIndicator[], sourceUrls?: Record<recordId, url>, className? }` | work | **done**: fact + numbers (`src/lib/indicators`), rule, disclaimer, source link, "reply or ask for a correction" → `/corrections?record=&indicator=` |
 
 Route stubs (each marked `ROUTE STUB — owner …` at the top, using `PageFrame stub` and real data
 where trivial): `/w/[recordId]`, `/place/[placeId]` (id or slug; a place that is not current
 redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, `/following`,
 `/me`, `/contribute/[recordId]`, `/admin`, `/data`, `/about`, `/corrections`.
+
+## Work page, share cards, corrections (built by the work session)
+
+- **`/w/[recordId]`**: any member id (any spelling) redirects (307) to `/w/<anchor_record_id>`,
+  adding `?from=<member>` so the record list marks the one the visitor came by. Rules live in pure,
+  tested modules beside the components: `work/story.ts` (the timeline: each step `done`,
+  `missing` = not published, `not_yet`, `skipped`; the tender a contract came from is matched by
+  tender id, so a cancelled earlier notice is history, not the contract's tender),
+  `work/fields.ts` (every published field grouped as who / money / terms / firm / place, read from
+  the record that knows it best, procurement methods and funding in plain words),
+  `work/minimap.ts` (GeoJSON → SVG path, projection, simplification).
+- **Mini-map** (`work/MiniMap.tsx`, data in `work/minimap-data.ts`): an inline SVG drawn on the
+  server — no map library on the work page. The frame (a union's or road's upazila, an upazila's
+  district, a district's division) with its children as hairlines; P1 = a 28 px HTML pin, P2 = the
+  road line, P3-P5 = the place shaded with a dashed outline and labelled at `place.centre`, P6 =
+  no map, the office's district named instead. A frame's drawing is memoised until the next
+  rebuild (`memo`, keyed by frame and box size). `placeDrawing(placeId, box)` draws a place in its
+  parent, for place cards.
+- **Open Graph**: `shareMetadata({ kind, id, title, description, path, lang, siteName })`
+  (`src/components/share/metadata.ts`) gives title, description, canonical, `og:*` and
+  `twitter:*` with the card. The work page uses it; **the place, firm and office pages can spread
+  it into their `generateMetadata`** (not done here: those pages belong to their session). Image
+  URLs are relative: production must set `DESHMAP_ORIGIN` (the layout's `metadataBase`).
+- **`GET /api/card/[kind]/[id]`** (`kind` = work | place | firm | office; `?lang=en`, default
+  Bangla): 1200×630 PNG, always the light theme. `card/model.ts` says what a card shows,
+  `card/render.ts` draws it with sharp (shapes as SVG, words set by Pango in the site's own fonts,
+  shaped by HarfBuzz). sharp's FreeType cannot read WOFF2, so `card/woff2.ts` decodes
+  `src/app/fonts/*.woff2` to TrueType once per process into the OS temp dir (`card/fonts.ts`).
+  Cached in memory by a hash of the card's content (also the ETag; `If-None-Match` → 304), at most
+  two drawn at once; `Cache-Control: private` while the preview key is set, else public, 1 h.
+- **`/corrections`**: explains source mistakes vs DeshMap's own, and a form (server action,
+  works without JavaScript) that stores into `app.correction_request` (see migrations). A request
+  is visible to its device ("sent from this device") and to moderators only. No name, phone or
+  e-mail is collected. **The moderation queue (`/admin`, contributions session) should list
+  `status = 'new'` oldest first** (index `correction_request_queue`) and set `status`,
+  `reviewed_at`, `review_note`.
+- Measured under `next start` (9 Dec 2026): work pages 25-60 ms warm (first hit after start
+  50-290 ms); C-520801's HTML 35.4 KB gzip (the outlines are written as integer relative paths:
+  44.7 KB before), 191.7 KB gzip of JS (the place page's order); a card 140-450 ms to draw the
+  first time, 11-20 ms from the cache, 19-30 KB PNG. JS on `/`: 155.3 KB gzip (unchanged within
+  noise; nothing of this lands on the map route).
 
 ## i18n (`src/lib/i18n`)
 
@@ -274,9 +317,11 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
-  hashes; `pruneRateLimits()` for the worker. Buckets in use: `feed:ip` (600 / 600 s), `tiles:ip`
-  (6,000 / 600 s: `/api/tiles/*`). Name new
-  ones `<feature>:<what>` (`contrib:ip`, `contrib:identity`, `api:ip`).
+  hashes; `pruneRateLimits()` for the worker. Name new buckets `<feature>:<what>`. Buckets in use:
+  - `feed:ip` (600 / 600 s)
+  - `tiles:ip` (6,000 / 600 s: `/api/tiles/*`)
+  - `card:ip` (60 / 600 s, counted only when a card has to be drawn)
+  - `corrections:ip` (10 / 3600 s), `corrections:identity` (20 / 86400 s)
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
   (id vs slug), `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
@@ -297,7 +342,7 @@ parallel branches never collide:
 | Range | Feature |
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
-| 100–149 | contributions and accounts |
+| 100–149 | contributions and accounts (140 is taken: `140_correction_request.sql`, the corrections form, by agreement with the work session) |
 | 150–199 | follow and push |
 | 200–249 | AI text |
 | 250–299 | open data |
