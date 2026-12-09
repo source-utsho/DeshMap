@@ -3,5 +3,5 @@ import type { data as source } from '../bn/data';
 
 export const data: Translation<typeof source> = {
   'page.title': 'Open data',
-  'page.intro': 'All of DeshMap’s data is free to use. The guide, the downloads and the licences will be here.',
+  'page.intro': 'Everything DeshMap shows is free for anyone to download and reuse: one file, an API and OCDS.',
 };

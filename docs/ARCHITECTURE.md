@@ -14,14 +14,14 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/w/[recordId]`, `src/components/work/*` (not `WorkCard`) | work page | work (3242) |
 | `src/app/{place,firm,office}/…`, `src/components/{place,firm,office,charts}`, `src/lib/data/profiles.ts` | place, firm and office pages; the chart system | place/firm/office (3243) |
 | `src/app/search`, `src/app/api/search`, `src/components/search`, `src/lib/search` | search: the overlay, `/search`, `/api/search` ("Search" below) | search (3244) |
-| `src/app/data`, `src/app/api/v1` | open data, public API | open data (3245) |
+| `src/app/data`, `src/app/api/v1`, `src/lib/ocds`, `scripts/export-ocds.ts` | open data, public API, OCDS, the nightly bulk file | open data (3245) |
 | `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
 | `src/app/following`, `src/components/follow`, `public/sw.js`, `src/lib/offline` | follow, push, offline | follow/offline (3247) |
 | `src/components/ai`, `worker/` (AI text) | "what this means" | AI text (3248) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
 | `src/lib/indicators` | indicator thresholds and rules (the one place; tests against `etl.threshold`) | work (3242) |
 | `src/app/corrections` | corrections page and its request form (`app.correction_request`) | work (3242) |
-| `src/app/about` | about | to be assigned |
+| `src/app/about` | about | open data (3245) |
 | `src/lib/data` | **the data layer**: every read of `pub` | foundation |
 | `src/lib/http`, `src/lib/ids`, `src/lib/identity` | route helpers, ids, device identity | foundation |
 | `src/lib/i18n` | languages, glossary, message catalog | foundation (each namespace: its feature) |
@@ -253,6 +253,43 @@ Measured (9 Dec 2026, live `pub`, machine load average 40–160 on 16 cores from
   7.1 KB chunk fetched when the page is idle. `/search` loads 148.5 KB of JS (no client code of
   its own); its HTML 21.3 KB gzip. HTML of `/` grew by 1 KB (the search words in the messages).
 
+## Open data (`/api/v1`, OCDS, `/data`)
+
+The public API and the OCDS output (docs/SPEC.md §12; the guide people read is `/data`).
+
+- **Routes** `src/app/api/v1/**`: `works` (`?place=` id or slug, default `BD`, with `stage`,
+  `type`, `fy`, `min`, `max`; or `?firm=` / `?office=`), `works/{recordId}`, `places`
+  (`?tier=&parent=`, id order, ≤ 1,000 a page), `places/{id}` (`?outline=z6|z9|full`),
+  `places/{id}/works`, `firms/{id}`, `offices/{id}`, `search?q=`, `ocds/releases`,
+  `ocds/releases/{ocid or record id}`, `ocds/bulk` (the file). `src/app/data/download` → 307 to
+  `/api/v1/ocds/bulk`: a download is opened like a page, and `public/sw.js` stores every page it
+  sees except under `/api`.
+- **Shared code** `src/app/api/v1/_lib`: `http.ts` `api()` wraps every handler (rate limit
+  `api:ip` 600 / 600 s, CORS `*` for GET/HEAD/OPTIONS, `RateLimit-*` and `X-Data-Built-At`
+  headers, 503 + `Retry-After` while `pub` is swapped, 500 without a stack); `cors.ts` (the pure
+  rules); `query.ts` (strict filters: an unknown value is a 400 naming the valid ones; cursors bound
+  to their list); `lists.ts` (a place's works = its stage sections read in turn through
+  `getFeedPage`, one list; firm and office lists; the places list — the one `pub` read of the API
+  outside `src/lib/data`, a few thousand rows of `pub.place`); `shapes.ts` (the public JSON:
+  amounts as numbers of taka, ids as strings, links to self, page and OCDS). Lists answer
+  `{ items, nextCursor, next }` plus a `Link` header; a filtered page may be short or empty while
+  `next` is set (the data layer's bounded scan). `Cache-Control`: public 5 min, private while the
+  preview key is set.
+- **OCDS** `src/lib/ocds`: `source.ts` reads works in batches (`readOcdsWorks(ids)`: 6 set-based
+  queries per batch on primary keys and `record (work_id)`) — a second reader of `pub` outside the
+  data layer, because the export needs every work and the data layer reads one at a time; it does
+  not import `server-only` so the export script runs it under plain Node. `release.ts` builds one
+  release per work (pure), `rules.ts` the mapping rules (tested), `validate.ts` checks against the
+  vendored OCDS 1.1.5 schema + Location extension v1.1.5 (`schema/`, Apache 2.0; a small draft-4
+  checker whose test fails if the schema ever uses a keyword it does not implement), `bulk.ts`
+  the bulk file's manifest and paths. The API and the bulk file use the same reader and builder.
+- **Bulk file**: `pnpm export:ocds` writes `$DESHMAP_EXPORT_DIR/public/deshmap-ocds-releases.jsonl.gz`
+  (one release per line) and `manifest.json`; temp file + rename, so a failed run keeps the old
+  file; restarts if `pub.build_info.built_at` changes under it; holds no long transaction (the
+  nightly swap is never kept waiting). Measured 9 Dec 2026: 1,249,259 releases, 571 MB, 271 s
+  (6 batches of 500 read in parallel, about 4,600 releases/s), 3,497 checked against the schema,
+  all valid. **Not scheduled yet**: run it after `etl/build/swap.sh` (data session / deploy).
+
 ## Shared UI
 
 | Component | Kind | Props |
@@ -443,6 +480,7 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   - `card:ip` (60 / 600 s, counted only when a card has to be drawn)
   - `corrections:ip` (10 / 3600 s), `corrections:identity` (20 / 86400 s)
   - `search:ip` (1,800 / 600 s)
+  - `api:ip` (600 / 600 s, the public API `/api/v1`)
 - `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
   digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
   (id vs slug), `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
