@@ -9,20 +9,21 @@ import { MapAttribution } from '@/components/map/MapAttribution';
 import { MapLegend } from '@/components/map/MapLegend';
 import { MapView } from '@/components/map/MapView';
 import type { PickedPlace } from '@/components/map/PlacePicker';
-import { useNearMe, type NearMeOutcome } from '@/components/map/useNearMe';
+import { loadNearMe, useNearMe, type NearMeOutcome } from '@/components/map/useNearMe';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
 import { Mark } from '@/components/ui/Mark';
 import { OfflineBanner, useOffline } from '@/components/ui/OfflineBanner';
 import { Sheet, type SheetCover, type SheetStop } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { partOr } from '@/components/ui/lazy-part';
 import { useToast } from '@/components/ui/Toast';
 import type { FeedFilters } from '@/lib/data/filter-params';
 import { isPlaceTier, placeName } from '@/lib/i18n';
 import type { MapController, MapPadding } from '@/lib/map/controller';
 import { homeHref } from '@/lib/map/home-link';
 import { activeFilterCount, type HomeView } from '@/lib/map/home-view';
-import { markRestored, readLastPlace, saveLastPlace, shouldRestore } from '@/lib/map/last-place';
+import { readLastPlace, saveLastPlace, takeRestore } from '@/lib/map/last-place';
 import type { Metric } from '@/lib/map/metric';
 import type { MapFonts } from '@/lib/map/style';
 import { zoomTier, type ZoomTier } from '@/lib/map/tiers';
@@ -43,11 +44,24 @@ export interface HomeShellProps {
 
 // The panels load when first opened: they are not needed to read the map, and the first load of
 // the map route has a budget (docs/DESIGN.md "Performance budget").
-const FilterPanel = dynamic(() => import('@/components/map/FilterPanel').then((m) => m.FilterPanel), { ssr: false });
-const PlacePicker = dynamic(() => import('@/components/map/PlacePicker').then((m) => m.PlacePicker), { ssr: false });
+// Fetched once the page is idle too, so they open at once and the service worker has them for a
+// visit without internet; a part whose code cannot be fetched says so and the map stays (partOr).
+const loadFilterPanel = () => import('@/components/map/FilterPanel').then((m) => m.FilterPanel);
+const loadPlacePicker = () => import('@/components/map/PlacePicker').then((m) => m.PlacePicker);
+const FilterPanel = dynamic(partOr(loadFilterPanel), { ssr: false });
+const PlacePicker = dynamic(partOr(loadPlacePicker), { ssr: false });
 // The search overlay shows nothing until the pill is pressed: its code loads once the page has
 // started, not with the first load (docs/DESIGN.md "Performance budget"; integration, 9 Dec 2026).
-const SearchOverlay = dynamic(() => import('@/components/search/SearchOverlay').then((m) => m.SearchOverlay), { ssr: false });
+const SearchOverlay = dynamic(partOr(() => import('@/components/search/SearchOverlay').then((m) => m.SearchOverlay)), { ssr: false });
+
+function preloadParts(): void {
+  preloadPlaceActions();
+  // Not on a connection the visitor asked to spare.
+  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  loadFilterPanel().catch(() => {});
+  loadPlacePicker().catch(() => {});
+  loadNearMe().catch(() => {});
+}
 
 /** Room the search pill takes at the top of the map, so a place the camera moves to is not under it. */
 const TOP_CHROME = 76;
@@ -121,15 +135,26 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   // the page is idle, so a place's sheet never waits for them.
   useEffect(() => {
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    if (idle) idle(preloadPlaceActions, { timeout: 4000 });
-    else window.setTimeout(preloadPlaceActions, 2000);
+    if (idle) idle(preloadParts, { timeout: 4000 });
+    else window.setTimeout(preloadParts, 2000);
   }, []);
 
   const navigate = useCallback(
-    (href: string, how: 'push' | 'replace' = 'push') => {
-      startTransition(() => (how === 'push' ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })));
+    (href: string, how: 'push' | 'replace' = 'push', quiet = false) => {
+      const go = () => startTransition(() => (how === 'push' ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })));
+      if (navigator.onLine || !('caches' in window)) return go();
+      // Offline, a map address never saved on this device would replace the map with "this page is
+      // not saved yet": the map stays and a toast says so instead (review round 3).
+      void caches.match(href, { ignoreVary: true }).then(
+        (saved) => {
+          if (saved) return go();
+          setOpening(null);
+          if (!quiet) toast(t('map.offline.notSaved'));
+        },
+        go,
+      );
     },
-    [router],
+    [router, t, toast],
   );
 
   /* ───────────── choosing ───────────── */
@@ -271,14 +296,14 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
 
   useEffect(() => {
     // Once, on arrival at a bare map address: open the place the visitor looked at last time.
-    const search = new URLSearchParams(window.location.search);
-    if (!shouldRestore(search)) return;
-    markRestored();
+    // An address that names a place counts as this visit's place too: closing it later (offline that
+    // is a full page load of the bare map) must not bring it back (review round 3).
+    if (!takeRestore(new URLSearchParams(window.location.search))) return;
     const last = readLastPlace();
     if (!last || viewRef.current.place) return;
     setStop('half');
     setOpening({ placeId: last.placeId, name: placeName(last, lang) });
-    navigate(homeHref({ place: last.placeId, filters: viewRef.current.filters, metric: metricRef.current }), 'replace');
+    navigate(homeHref({ place: last.placeId, filters: viewRef.current.filters, metric: metricRef.current }), 'replace', true);
     // Only on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

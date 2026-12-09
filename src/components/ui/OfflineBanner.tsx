@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { formatAgo } from '@/lib/format';
-import { hasServiceWorker, subscribeServiceWorker } from '@/lib/offline/register';
+import { hasServiceWorker, subscribeServiceWorker } from '@/lib/offline/sw-state';
 import { useMinuteClock, useSavedAt } from '@/lib/offline/saved';
 import { cn } from './cn';
 

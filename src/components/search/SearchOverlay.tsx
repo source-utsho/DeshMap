@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation';
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
+import { partOr } from '@/components/ui/lazy-part';
 import type { PanelHandle, Pick } from './SearchPanel';
 
 export interface SearchOverlayProps {
@@ -33,7 +34,9 @@ export interface SearchOverlayProps {
 // The results panel is loaded on its own, after the map has drawn: the map route's first load
 // carries only this box.
 const loadPanel = () => import('./SearchPanel');
-const SearchPanel = lazy(loadPanel);
+// Code that cannot be fetched (offline, never saved) leaves the results out with a toast, and the
+// overlay closes, instead of taking the map down (src/components/ui/lazy-part.tsx).
+const SearchPanel = lazy(() => partOr(() => loadPanel().then((m) => m.default))().then((C) => ({ default: C })));
 
 /** Our history entry: the phone's back button closes the overlay instead of leaving the map. */
 const HISTORY_MARK = 'deshmapSearch';
@@ -42,8 +45,9 @@ export function SearchOverlay(props: SearchOverlayProps) {
   // Fetch the panel's code once the page is idle, so opening the overlay never waits for it.
   useEffect(() => {
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    if (idle) idle(() => void loadPanel(), { timeout: 4000 });
-    else window.setTimeout(() => void loadPanel(), 2000);
+    const preload = () => void loadPanel().catch(() => {});
+    if (idle) idle(preload, { timeout: 4000 });
+    else window.setTimeout(preload, 2000);
   }, []);
   // Mounted only while open, so every opening starts fresh.
   return props.open ? <OpenOverlay {...props} /> : null;

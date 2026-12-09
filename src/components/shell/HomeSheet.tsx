@@ -11,7 +11,6 @@ import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { Mark } from '@/components/ui/Mark';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
-import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { WorkCard } from '@/components/work/WorkCard';
 import type { PlaceFeed, PlaceRef, WorkCardData } from '@/lib/data/types';
 import { stageVar } from '@/lib/design/tokens';
@@ -20,7 +19,7 @@ import { PRECISIONS, STAGE_KEYS, placeCrumbName, placeName, stageLabel, type Lan
 import { placePath, workPath } from '@/lib/ids';
 import type { ThemeChoice } from '@/lib/theme';
 import { HomeCtas } from './HomeSheetActions';
-import { FollowButton, FollowingLink, NearMeCard, ShareButton } from './HomeSheetLazy';
+import { FollowButton, FollowingLink, NearMeCard, ShareButton, ThemeSwitch } from './HomeSheetLazy';
 
 interface Words {
   lang: Lang;

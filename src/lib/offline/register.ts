@@ -40,14 +40,5 @@ export function registerServiceWorker(): void {
   else window.addEventListener('load', start, { once: true });
 }
 
-/** True while this page is in the hands of the service worker, i.e. what it shows can be saved. */
-export function hasServiceWorker(): boolean {
-  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null;
-}
-
-/** For useSyncExternalStore: tells React when the worker takes over (or lets go of) this page. */
-export function subscribeServiceWorker(onChange: () => void): () => void {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return () => {};
-  navigator.serviceWorker.addEventListener('controllerchange', onChange);
-  return () => navigator.serviceWorker.removeEventListener('controllerchange', onChange);
-}
+// Whether the worker is in charge: src/lib/offline/sw-state.ts (in the first load; this file is not).
+export { hasServiceWorker, subscribeServiceWorker } from './sw-state';

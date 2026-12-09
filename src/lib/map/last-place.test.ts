@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeFilterCount } from './home-view';
-import { markRestored, readLastPlace, saveLastPlace, shouldRestore, type LastPlace } from './last-place';
+import { markRestored, readLastPlace, saveLastPlace, shouldRestore, takeRestore, type LastPlace } from './last-place';
 
 function memory() {
   const data = new Map<string, string>();
@@ -59,6 +59,16 @@ describe('the last place, on the device', () => {
     expect(shouldRestore(new URLSearchParams('stage=completed'), visit)).toBe(true);
     markRestored(visit);
     expect(shouldRestore(new URLSearchParams(), visit)).toBe(false);
+  });
+
+  // Review round 3: offline, closing /?place=D-20 loads the bare map, which then reopened D-20.
+  it('is not opened after a visit that arrived on a place, even when that place is closed', () => {
+    const visit = memory();
+    expect(takeRestore(new URLSearchParams('place=D-20'), visit)).toBe(false);
+    expect(takeRestore(new URLSearchParams(), visit)).toBe(false);
+    const fresh = memory();
+    expect(takeRestore(new URLSearchParams(), fresh)).toBe(true);
+    expect(takeRestore(new URLSearchParams(), fresh)).toBe(false);
   });
 });
 

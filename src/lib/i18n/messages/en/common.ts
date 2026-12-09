@@ -47,6 +47,12 @@ export const common: Translation<typeof source> = {
   'stub.title': 'This page is being built',
   'stub.body': 'The full page is coming soon. What is ready now is shown below.',
 
+  'error.title': 'This page could not be shown',
+  'error.body': 'Something did not work. Try again, or go back to the map.',
+  'error.offline': 'There is no internet connection, and this part has not been saved on this device yet. Try again once you are back online.',
+  'error.retry': 'Try again',
+  'error.home': 'Back to the map',
+  'error.part': 'This could not be opened. Check the internet connection and tap again.',
   'notFound.title': 'Page not found',
   'notFound.body': 'The address may be wrong, or the page may have been removed.',
   'notFound.home': 'Back to the map',

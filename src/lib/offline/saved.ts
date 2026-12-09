@@ -1,7 +1,7 @@
 // What this device has saved for offline reading (public/sw.js), seen from the page. Browser only.
 
 import { useEffect, useState } from 'react';
-import { hasServiceWorker } from './register';
+import { hasServiceWorker } from './sw-state';
 
 /** The service worker's cache of pages (public/sw.js CACHES.pages). */
 export const PAGES_CACHE = 'dm-pages-v1';

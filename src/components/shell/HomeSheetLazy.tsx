@@ -15,18 +15,30 @@
 //   for it anyway; it loads after the page has started.
 
 import dynamic from 'next/dynamic';
+import { partOr } from '@/components/ui/lazy-part';
 
 const loadFollowButton = () => import('@/components/follow/FollowButton');
 const loadShareButton = () => import('@/components/share/ShareButton');
 
-export const FollowButton = dynamic(() => loadFollowButton().then((m) => m.FollowButton));
-export const ShareButton = dynamic(() => loadShareButton().then((m) => m.ShareButton));
+// Each loader is wrapped by partOr: code that cannot be fetched (offline, never saved) leaves the
+// part out with a toast instead of taking the whole map down (review round 3).
+export const FollowButton = dynamic(partOr(() => loadFollowButton().then((m) => m.FollowButton)));
+export const ShareButton = dynamic(partOr(() => loadShareButton().then((m) => m.ShareButton)));
 const loadNearMeCard = () => import('./NearMeCard');
-export const NearMeCard = dynamic(() => loadNearMeCard().then((m) => m.NearMeCard), { ssr: false });
-export const FollowingLink = dynamic(() => import('@/components/follow/FollowingLink').then((m) => m.FollowingLink), { ssr: false });
+export const NearMeCard = dynamic(partOr(() => loadNearMeCard().then((m) => m.NearMeCard)), { ssr: false });
+export const FollowingLink = dynamic(partOr(() => import('@/components/follow/FollowingLink').then((m) => m.FollowingLink)), { ssr: false });
+
+// - The theme switch: at the foot of the country's sheet, out of sight when the page opens; its
+//   code (three icons, the theme store) waits for the page to start (review round 3: the error
+//   pages' boundary took the map route over its budget). A box of its size stands in meanwhile.
+export const ThemeSwitch = dynamic(partOr(() => import('@/components/ui/ThemeSwitch').then((m) => m.ThemeSwitch)), {
+  ssr: false,
+  loading: () => <span aria-hidden className="inline-block h-[3.25rem] w-64 rounded-full bg-surface-2" />,
+});
 
 export function preloadPlaceActions(): void {
-  void loadFollowButton();
-  void loadShareButton();
-  void loadNearMeCard();
+  const quiet = () => {};
+  loadFollowButton().catch(quiet);
+  loadShareButton().catch(quiet);
+  loadNearMeCard().catch(quiet);
 }

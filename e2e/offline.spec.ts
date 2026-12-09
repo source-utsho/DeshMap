@@ -68,6 +68,10 @@ test.describe('offline', () => {
     await expect(page).toHaveURL(/\/(\?.*)?$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('আপনার এলাকার কাজ দেখুন', { timeout: 30_000 });
     await expect(page.getByText('এই পাতাটি এখনো সংরক্ষিত হয়নি')).toHaveCount(0);
+    // Review round 3: two seconds later the remembered place came back over the closed one.
+    await page.waitForTimeout(4000);
+    await expect(page).toHaveURL(/\/(\?(?!.*place=).*)?$/);
+    await expect(page.getByTestId('shell')).toHaveAttribute('data-place', 'BD');
     await setOffline(page, false);
   });
 
@@ -140,5 +144,29 @@ test.describe('offline', () => {
     expect(saved.paths).toContain('/offline');
     // The one exception: more cards of a feed (/api/feed), so a list scrolled before scrolls again offline.
     expect(saved.paths.some((p) => p.startsWith('/api/') && p !== '/api/feed')).toBe(false);
+  });
+});
+
+// Review round 3 (9 Dec 2026): code that loads on demand (the layers panel, the place picker, the
+// search results) could not be fetched offline, and Next's English error page replaced the map.
+// The service worker is kept out here so the refused requests really fail.
+test.describe('a part whose code cannot be fetched', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('says so in a toast, keeps the map, and opens once the code can be fetched', async ({ page, allowProblems }) => {
+    test.slow();
+    allowProblems.value = true; // the refused requests are logged
+    let refuse = false;
+    await page.route('**/_next/static/**', (route) => (refuse && /\.js(\?|$)/.test(route.request().url()) ? route.abort() : route.continue()));
+    await page.goto('/');
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+    refuse = true;
+    await page.getByTestId('layers').click();
+    await expect(page.getByRole('status').filter({ hasText: 'এটি খোলা যায়নি' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('filter-panel')).toHaveCount(0);
+    await expect(page.getByTestId('shell')).toBeVisible();
+    await expect(page.getByTestId('error-page')).toHaveCount(0);
+    refuse = false;
+    await page.getByTestId('layers').click();
+    await expect(page.getByTestId('filter-panel')).toBeVisible({ timeout: 15_000 });
   });
 });

@@ -79,3 +79,14 @@ export function markRestored(storage: KeyValue | null = session()): void {
     // Nothing to do: at worst the place is opened again on the next bare address.
   }
 }
+
+/**
+ * On arrival at the map: whether to open the remembered place now, and this visit is marked as
+ * restored either way. An address that names a place counts as this visit's place: closing it
+ * later (offline a full page load of the bare map) must not bring it back (review round 3).
+ */
+export function takeRestore(search: URLSearchParams, storage: KeyValue | null = session()): boolean {
+  const restore = shouldRestore(search, storage);
+  markRestored(storage);
+  return restore;
+}
