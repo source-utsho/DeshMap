@@ -9,7 +9,8 @@ import { defineConfig } from '@playwright/test';
 // what only a production build does — offline loading through the service worker, for one — is
 // then tested fully. Stop a running `pnpm dev` first, or it is the one that gets tested.
 const PRODUCTION = process.env.E2E_PROD === '1';
-const PORT = 3220;
+// E2E_PORT lets several working copies test side by side (each runs its own server).
+const PORT = Number(process.env.E2E_PORT || 3220);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 // The gate is always on in these tests, so that it is tested. Without settings, a throwaway key is used.
