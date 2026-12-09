@@ -6,14 +6,13 @@ import { ArrowRight, Braces, Download, ExternalLink, FileCheck2, Info, MapPinned
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
-import { Skeleton } from '@/components/ui/Skeleton';
 import { StageChip } from '@/components/ui/StageChip';
 import { StatBlock } from '@/components/ui/StatBlock';
-import { getPlaceSummary, pubBuiltAt } from '@/lib/data';
+import { pubBuiltAt } from '@/lib/data';
 import { formatCount, formatDate, formatNumber, formatTime } from '@/lib/format';
 import { STAGE_KEYS, WORK_TYPES, workTypeLabel, type Lang } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
@@ -24,7 +23,7 @@ import { isoFromPg } from '../api/v1/_lib/query';
 import { CodeBlock } from './_components/CodeBlock';
 import { PrecisionChart } from './_components/PrecisionChart';
 import { Rich } from './_components/Rich';
-import { precisionShares } from './_lib/stats';
+import { precisionShares, type PrecisionShares } from './_lib/stats';
 import { DATA_CONTENT, type DataContent } from './content';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -119,8 +118,7 @@ function Nav({ c, variant }: { c: DataContent; variant: 'chips' | 'aside' }) {
   );
 }
 
-async function PrecisionSection({ c, lang }: { c: DataContent; lang: Lang }) {
-  const shares = await precisionShares();
+function PrecisionSection({ c, lang, shares }: { c: DataContent; lang: Lang; shares: PrecisionShares }) {
   return (
     <PrecisionChart
       lang={lang}
@@ -133,24 +131,12 @@ async function PrecisionSection({ c, lang }: { c: DataContent; lang: Lang }) {
   );
 }
 
-function PrecisionSkeleton() {
-  return (
-    <div className="rounded-card border border-line bg-surface p-5" aria-hidden>
-      <Skeleton className="h-5 w-2/3" />
-      <div className="mt-5 flex flex-col gap-5">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <Skeleton key={i} className="h-10 w-full" />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export default async function DataPage() {
   const { lang, t } = await getT();
   const c = DATA_CONTENT[lang];
   const origin = await siteOrigin();
-  const [bulk, builtAtText, national, listResponse] = await Promise.all([latestBulkFile(), pubBuiltAt(), getPlaceSummary('BD'), liveSample(origin)]);
+  // The works counted once (src/app/data/_lib/stats.ts, kept until the next rebuild): the total and the chart agree.
+  const [bulk, builtAtText, shares, listResponse] = await Promise.all([latestBulkFile(), pubBuiltAt(), precisionShares(), liveSample(origin)]);
   const builtAt = isoFromPg(builtAtText);
   const base = `${origin}/api/v1`;
   const copy = { label: c.api.copy, doneLabel: c.api.copied };
@@ -172,7 +158,7 @@ while (url) {
           <p className="mt-3 text-body text-muted">{c.lead}</p>
           <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
             <div>
-              <StatBlock label={c.facts.works} value={formatCount(national?.nWorks ?? null, lang)} />
+              <StatBlock label={c.facts.works} value={formatCount(shares.total, lang)} />
             </div>
             <div>
               <StatBlock label={c.facts.built} value={<span className="text-body">{builtAt ? formatDate(builtAt, lang) : '—'}</span>} note={builtAt ? formatTime(builtAt, lang) : undefined} />
@@ -351,9 +337,7 @@ while (url) {
                 ))}
               </ul>
               <p className="text-small text-muted">{c.locations.badgesIntro}</p>
-              <Suspense fallback={<PrecisionSkeleton />}>
-                <PrecisionSection c={c} lang={lang} />
-              </Suspense>
+              <PrecisionSection c={c} lang={lang} shares={shares} />
               <SubHeading>{c.locations.notDrawnTitle}</SubHeading>
               <ul className="flex list-disc flex-col gap-1.5 pl-5 text-small text-fg marker:text-muted">
                 {c.locations.notDrawn.map((f) => (

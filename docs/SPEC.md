@@ -29,7 +29,7 @@ upazila / city corporation → union / pourashava.
 | `/me` | Sign in / passkey, my reports and photos, language, alerts. |
 | `/contribute/[recordId]` | Add a pin, a photo or a report to a work. |
 | `/admin` | Moderation queue and audit log (admin key). |
-| `/data` | Open data: API guide, bulk downloads, licence, how the data is made, known limits. |
+| `/data` | Open data: API guide, bulk downloads, licence, how the data is made, known limits. `/data/download` → the nightly OCDS file. |
 | `/about`, `/corrections` | What DeshMap is; how to ask for a correction or reply to an indicator. |
 | `/api/v1/*` | Public JSON API (see Open data). |
 | `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data. |
@@ -144,6 +144,18 @@ enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cook
   file. Validated against the OCDS schema in tests.
 - Attribution and licences of the sources, and a plain page on how locations are derived and how
   precise they are.
+- As built (docs/ARCHITECTURE.md "Open data"): also `/api/v1` (an index), `/api/v1/ocds/bulk` (the
+  file; `/data/download` sends people there) and `/api/v1/ocds/releases/{ocid or record id}`.
+  `/places/{id}/works` lists the works placed in the place and inside it, stage by stage — not
+  the coarser "also somewhere in …" works. Rate limit 600 requests / 10 min per visitor.
+  **OCDS: one release per work** (DeshMap keeps no history; the release id changes with the
+  content), ocid `ocds-deshmap-<root record id>` — **the prefix is provisional, not registered
+  with the Open Contracting Partnership**. Locations on `tender.items[].deliveryLocation`: P1
+  point(s), P2 line(s), P3–P5 gazetteer scheme `DESHMAP` with place ids, P6 none; work type as
+  item classification `DESHMAP-WORK-TYPE`. **Local council works and ADP projects are not in
+  OCDS** (budget lines, not contracting processes); they are in the JSON API. The bulk file is one
+  release per line (gzipped JSON Lines); the package fields are at `/api/v1`. Data licence
+  CC BY 4.0, **provisional** until the owner confirms it.
 
 ### 13. AI text (worker)
 - Table `app.ai_text` (`record_id`, `source_hash`, `title_bn`, `summary_bn`, `summary_en`, `model`,

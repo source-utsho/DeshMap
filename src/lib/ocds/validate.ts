@@ -6,9 +6,9 @@
 // validate.test.ts walks both schemas and fails if they ever use a keyword that is not implemented
 // here — so a newer schema cannot be "validated" by silently skipping what it asks.
 
-import extensionPatch from './schema/location-extension/release-schema.json';
-import packageSchemaFile from './schema/release-package-schema.json';
-import releaseSchemaFile from './schema/release-schema.json';
+import extensionPatch from './schema/location-extension/release-schema.json' with { type: 'json' };
+import packageSchemaFile from './schema/release-package-schema.json' with { type: 'json' };
+import releaseSchemaFile from './schema/release-schema.json' with { type: 'json' };
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Schema = { [key: string]: Json };
