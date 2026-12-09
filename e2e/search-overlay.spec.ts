@@ -25,7 +25,7 @@ async function typeAndWait(page: Page, text: string) {
 }
 
 test.describe('search overlay', () => {
-  test('finds a place as it is typed, in Bangla, and opens it', async ({ page }) => {
+  test('finds a place as it is typed, in Bangla, and selects it on the map', async ({ page }) => {
     await openSearch(page);
     await typeAndWait(page, 'কাপা');
     const first = page.locator('[data-kind=place]').first();
@@ -33,10 +33,14 @@ test.describe('search overlay', () => {
     expect(nfc(await first.textContent())).toContain(nfc('কাপাসিয়া উপজেলা'));
     // The typed letters are marked.
     expect(nfc(await first.locator('mark').first().textContent())).toBe(nfc('কাপা'));
+    // On the map a place is selected there (HomeShell passes onPlaceSelect); the link stays the
+    // place page for a new tab or no script.
     await first.click();
-    await expect(page).toHaveURL(/\/place\/gazipur-kapasia$/);
-    await expect(page.getByTestId('place-page')).toBeVisible();
-    // Back from the place returns to the map, not to a dead overlay entry.
+    await expect(page).toHaveURL(/\/\?place=U-166$/);
+    // য় is written both ways in the data (one code point or two).
+    await expect(page.getByTestId('place-title')).toHaveText(/^কাপাসি(?:\u09DF|\u09AF\u09BC)া উপজেলা$/);
+    await expect(page.getByTestId('search-overlay')).toBeHidden();
+    // Back returns to the map as it was, not to a dead overlay entry.
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId('search-overlay')).toBeHidden();
@@ -71,9 +75,10 @@ test.describe('search overlay', () => {
     await expect(input).not.toHaveAttribute('aria-activedescendant', id!);
     await page.keyboard.press('ArrowUp');
     await expect(input).toHaveAttribute('aria-activedescendant', id!);
-    const href = await first.getAttribute('href');
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    // A place: selected on the map (its link, /place/cumilla, is for a new tab).
+    await expect(page).toHaveURL(/\/\?place=D-\d+$/);
+    await expect(page.getByTestId('place-title')).toContainText('Cumilla');
   });
 
   test('a type word with a place offers that place’s list, filtered', async ({ page }) => {
@@ -217,7 +222,7 @@ test.describe('search overlay screenshots', () => {
         // A pick and a query make the recent list.
         await typeAndWait(page, lang === 'bn' ? 'গাজীপুর' : 'Gazipur');
         await page.locator('[data-kind=place]').first().click();
-        await expect(page.getByTestId('place-page')).toBeVisible();
+        await expect(page.getByTestId('place-title')).toBeVisible();
         await page.goto(`/?lang=${lang}`);
         await page.getByTestId('search-pill').click();
         await expect(page.getByTestId('search-recent')).toBeVisible();

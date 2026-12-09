@@ -95,7 +95,7 @@ export const admin = {
 
   /* /admin/corrections: requests from the /corrections form */
   'corrections.heading': 'ভুল জানানো ও জবাব',
-  'corrections.note': '/corrections ফর্ম থেকে আসা অনুরোধ, পুরনোগুলো আগে। যিনি পাঠিয়েছেন তিনি নিজের ফোনে অবস্থা (গৃহীত, ঠিক নয়, সংশোধিত) দেখেন; নোট শুধু পর্যালোচকরা দেখেন।',
+  'corrections.note': '/corrections ফর্ম থেকে আসা অনুরোধ, পুরনোগুলো আগে। যিনি পাঠিয়েছেন তিনি নিজের ফোনে অবস্থা (গৃহীত, গৃহীত হয়নি, ঠিক করা হয়েছে) দেখেন; নোট শুধু পর্যালোচকরা দেখেন।',
   'corrections.count': 'নতুন {n}টি',
   'corrections.empty': 'নতুন কোনো অনুরোধ নেই।',
   'corrections.noWork': 'কোনো কাজের নম্বর দেওয়া হয়নি',
@@ -104,10 +104,10 @@ export const admin = {
   'corrections.noteLabel': 'নোট (ঐচ্ছিক, শুধু পর্যালোচকরা দেখবেন)',
   'corrections.mark.accepted': 'ঠিক, বদলাতে হবে',
   'corrections.mark.rejected': 'ঠিক নয়',
-  'corrections.mark.done': 'সংশোধন হয়ে গেছে',
+  'corrections.mark.done': 'ঠিক করা হয়েছে',
   'corrections.status.accepted': 'গৃহীত',
-  'corrections.status.rejected': 'ঠিক নয়',
-  'corrections.status.done': 'সংশোধিত',
+  'corrections.status.rejected': 'গৃহীত হয়নি',
+  'corrections.status.done': 'ঠিক করা হয়েছে',
   'corrections.saved': 'চিহ্নিত করা হয়েছে: {status}।',
   'log.item': 'নং {id}',
   'log.device': 'ফোন {id}',

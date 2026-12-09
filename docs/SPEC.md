@@ -161,7 +161,8 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   page shows the office's contact as published) and followed at the next sync; DeshMap's own
   readings (place, type, headline, linking, indicator numbers) and replies to an indicator go
   through a form into `app.correction_request` for the moderators — no name, phone or e-mail
-  asked; the sender sees the status of what their device sent.
+  asked; the sender sees the status of what their device sent. Moderators read them, oldest
+  first, at `/admin/corrections` and mark each accepted, not right or corrected (logged).
 
 ### 8. Citizens' contributions
 - **Pin the site:** drag a pin on the map for a work → pending → on approval the work gains a P1 place
@@ -201,7 +202,9 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   days not seen before, for a work a change of its stage chip (overdue and "completion not
   published" count). A device that has never looked since following gets only what is dated after
   the follow. "Per day" is enforced both ways: 24 hours between two digests of one item, and one
-  per Dhaka calendar day.
+  per Dhaka calendar day. Signed in with a passkey, the list is the account's: sign-in moves the
+  device's server-side follows to the account, and `/following` then sends the device's list, so
+  it reaches every device of the account. `/me` links to `/following`, where alerts are turned on.
 
 ### 10. Sharing
 - Every work, place and firm has a share card (Bangla by default): headline, place, value, stage,

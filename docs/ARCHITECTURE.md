@@ -15,12 +15,12 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/{place,firm,office}/…`, `src/components/{place,firm,office,charts}`, `src/lib/data/profiles.ts` | place, firm and office pages; the chart system | place/firm/office (3243) |
 | `src/app/search`, `src/app/api/search`, `src/components/search`, `src/lib/search` | search: the overlay, `/search`, `/api/search` ("Search" below) | search (3244) |
 | `src/app/data`, `src/app/api/v1`, `src/lib/ocds`, `scripts/export-ocds.ts` | open data, public API, OCDS, the nightly bulk file | open data (3245) |
-| `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
+| `src/app/{contribute,me,admin}`, `src/components/{contrib,admin}` | contributions, sign-in, moderation (`/admin/corrections` reads the corrections form's requests) | contributions (3246) |
 | `src/app/following`, `src/app/api/{follow,push}`, `src/components/{follow,offline}`, `src/lib/{follow,push,offline}`, `public/sw.js`, `worker/index.ts`, `worker/jobs` (job loop, alerts) | follow, alerts, offline, install, read aloud ("Follow, alerts and offline" below) | follow/offline (3247) |
 | `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
 | `src/lib/indicators` | indicator thresholds and rules (the one place; tests against `etl.threshold`) | work (3242) |
-| `src/app/corrections` | corrections page and its request form (`app.correction_request`) | work (3242) |
+| `src/app/corrections` | corrections page and its request form (`app.correction_request`); `review.ts` = the moderators' queue and decisions | work (3242) |
 | `src/app/about` | about | open data (3245) |
 | `src/lib/data` | **the data layer**: every read of `pub` | foundation |
 | `src/lib/http`, `src/lib/ids`, `src/lib/identity` | route helpers, ids, device identity | foundation |
@@ -218,6 +218,9 @@ nothing else matched) and `words` (what to mark, `highlight.ts`).
   names, else `/search?q=`); Enter and arrows are left to the keyboard while a phonetic keyboard is
   composing (`isComposing`, key 229); Escape, the back arrow and **the phone's back button** close
   it (it pushes one history entry; choosing a result replaces it, so back returns to the map).
+  On the map, a place chosen is handed to `onPlaceSelect` only after that entry has been popped
+  (in the `popstate` handler): calling it first let the map's navigation start and the
+  `history.back()` cancel it (found and fixed at integration).
   A keystroke asks at once (only input events less than 80 ms apart — a phonetic keyboard
   replacing a word, a paste — wait 30 ms to be merged); answers are cached for
   the visit; the last answer stays on screen while the next loads. Recent searches (queries and
@@ -299,7 +302,7 @@ The public API and the OCDS output (docs/SPEC.md §12; the guide people read is 
 | `feed/FeedSection` | client | `{ placeId, section: FeedSection, filters?, fiscalYear }` |
 | `feed/FeedSections` | client | `{ feed: PlaceFeed }` — the whole feed, with the empty state |
 | `feed/FeedSkeleton`, `FeedSectionSkeleton` | either | for Suspense fallbacks |
-| `shell/PageFrame` | server | `{ stub?, width?: 'page'\|'wide' }` — bar with the way back to the map, language link, offline notice |
+| `shell/PageFrame` | server | `{ stub?, width?: 'page'\|'wide' }` — bar with the way back to the map, the following bell, language link, offline notice; a footer to `/about`, `/data`, `/corrections` |
 
 The UI kit (`src/components/ui`) and all of the above are on `/styleguide`.
 
@@ -361,7 +364,8 @@ outline (GeoJSON, `geom_z9`; `geom_z6` for a division). Rate limit bucket `tiles
 **Browser side.** `src/components/map/engine.ts` (the controller; MapLibre chunk) +
 `src/lib/map/data-layers.ts` (sources, layers, click and hover, images painted on a canvas through
 `setMissingStyleImageResolver`: pins with the work-type glyphs of `glyphs.ts`, the chip background,
-the hatch). The controller gained `setSelectedWork`, `setSelectedChip`, `setDataVersion`, `setHere`
+the hatch). `EngineOptions` with `dataLayers: false` (and no `dataVersion`) gives a map without
+DeshMap's layers: the contribution pin picker uses it (added at integration). The controller gained `setSelectedWork`, `setSelectedChip`, `setDataVersion`, `setHere`
 and `PlaceTarget.instant`; `MapFilters` is now the feed's filters plus `metric`
 (`src/lib/map/metric.ts`). Components: `MapLegend`, `FilterPanel` (+ `RangeSlider`), `PlacePicker`,
 `MapDialog`, `useNearMe`; sheet parts `HomeSheet.tsx` (server) and `HomeSheetActions.tsx` (client,
@@ -391,10 +395,10 @@ saying so in your handoff (other pages already render them).
 | `ai/AiExplanation` | server | `{ recordId, className? }` | AI text | working: the machine-written title and three lines for the work's current facts, labelled, with the official title beside it; nothing (and a queue request from the browser) when there is none (docs/AI.md) |
 | `work/IndicatorList` | server | `{ indicators: WorkIndicator[], sourceUrls?: Record<recordId, url>, className? }` | work | **done**: fact + numbers (`src/lib/indicators`), rule, disclaimer, source link, "reply or ask for a correction" → `/corrections?record=&indicator=` |
 
-Route stubs (each marked `ROUTE STUB — owner …` at the top, using `PageFrame stub` and real data
-where trivial): `/w/[recordId]`, `/place/[placeId]` (id or slug; a place that is not current
-redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, `/following`,
-`/me`, `/contribute/[recordId]`, `/admin`, `/data`, `/about`, `/corrections`.
+Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm/[firmId]`,
+`/office/[officeId]`, `/search`, `/following`, `/me`, `/contribute/[recordId]`, `/admin`, `/data`,
+`/about`, `/corrections`) have all been replaced by their features; none is left (integration,
+9 Dec 2026). `PageFrame stub` still exists for a new route.
 
 ## Work page, share cards, corrections (built by the work session)
 
@@ -415,9 +419,9 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
   parent, for place cards.
 - **Open Graph**: `shareMetadata({ kind, id, title, description, path, lang, siteName })`
   (`src/components/share/metadata.ts`) gives title, description, canonical, `og:*` and
-  `twitter:*` with the card. The work page uses it; **the place, firm and office pages can spread
-  it into their `generateMetadata`** (not done here: those pages belong to their session). Image
-  URLs are relative: production must set `DESHMAP_ORIGIN` (the layout's `metadataBase`).
+  `twitter:*` with the card. The work, place, firm and office pages use it (the firm page keeps
+  `og:type` `profile`; wired at integration). Image URLs are relative: production must set
+  `DESHMAP_ORIGIN` (the layout's `metadataBase`).
 - **`GET /api/card/[kind]/[id]`** (`kind` = work | place | firm | office; `?lang=en`, default
   Bangla): 1200×630 PNG, always the light theme. `card/model.ts` says what a card shows,
   `card/render.ts` draws it with sharp (shapes as SVG, words set by Pango in the site's own fonts,
@@ -428,9 +432,12 @@ redirects to its successor), `/firm/[firmId]`, `/office/[officeId]`, `/search`, 
 - **`/corrections`**: explains source mistakes vs DeshMap's own, and a form (server action,
   works without JavaScript) that stores into `app.correction_request` (see migrations). A request
   is visible to its device ("sent from this device") and to moderators only. No name, phone or
-  e-mail is collected. **The moderation queue (`/admin`, contributions session) should list
-  `status = 'new'` oldest first** (index `correction_request_queue`) and set `status`,
-  `reviewed_at`, `review_note`.
+  e-mail is collected. Moderators read the requests at **`/admin/corrections`** (added at
+  integration): `status = 'new'` oldest first (index `correction_request_queue`), each marked
+  `accepted` / `rejected` / `done` with an optional note (`review_note`, moderators only) through
+  `POST /api/admin/corrections` (`requireAdmin`); `src/app/corrections/review.ts` writes the
+  decision and its `app.moderation_log` row (action `correction`, migration 141) in one transaction.
+  The sender sees the status on `/corrections`.
 - Measured under `next start` (9 Dec 2026): work pages 25-60 ms warm (first hit after start
   50-290 ms); C-520801's HTML 35.4 KB gzip (the outlines are written as integer relative paths:
   44.7 KB before), 191.7 KB gzip of JS (the place page's order); a card 140-450 ms to draw the
@@ -574,9 +581,10 @@ integration because docs/DATA.md was being edited by the data session. It can mo
 **Reads of `pub` outside the data layer** (`src/lib/contrib/places.ts`, candidates to move):
 `placeAtPoint`, `pointVersusPlace`, `memberRecordIds(workId)`, `workSummaries(recordIds)`.
 
-**Housekeeping for the worker** (not scheduled yet): `purgeMedia()` (uploads never sent after a
-day; files of withdrawn/rejected/removed items and taken-down photos after 30 days; rows of sent
-items stay), `pruneSessions()` (expired sessions, console sessions, challenges).
+**Housekeeping** — the worker's `contributions` job (hourly, `worker/jobs/index.ts`, wired at
+integration): `purgeMedia()` (uploads never sent after a day; files of withdrawn/rejected/removed
+items and taken-down photos after 30 days; rows of sent items stay), `pruneSessions()` (expired
+sessions, console sessions, challenges).
 
 ## Follow, alerts and offline
 
@@ -587,11 +595,13 @@ for the server); every tab sees a change at once. Rules are pure functions with 
 id (never a slug), a record id, a firm id. At most 200 per device.
 
 **The server keeps a list only when it must**: a device that turned on alerts (the worker needs to
-know what to watch), or — once the contributions feature has accounts — a signed-in person.
-`app.follow` is keyed by `identity_id` with a nullable `account_id`. For the accounts session:
-replace `accountIdOf()` in `src/lib/follow/owner.ts` with your lookup and call
-`linkIdentityFollows(db, identityId, accountId)` at sign-in; `listFollows`/`applyFollowOps`
-already treat an account's rows as one list across its devices (tested in `store.int.test.ts`).
+know what to watch), or a signed-in person. `app.follow` is keyed by `identity_id` with a nullable
+`account_id`. `accountIdOf()` (`src/lib/follow/owner.ts`) is the passkey session's account
+(`currentAccount()`), and passkey sign-in and sign-up call `linkIdentityFollows(db, identityId,
+accountId)` beside `adoptDeviceContributions` (wired at integration); `listFollows` /
+`applyFollowOps` treat an account's rows as one list across its devices (tested in
+`store.int.test.ts`), and `/following` sends the device's list once `GET /api/follow` says
+`account: true`.
 
 | Route | Does |
 |---|---|
@@ -616,14 +626,19 @@ only on the browsers' push services, over https (`src/lib/push/endpoint.ts`); te
 with `DESHMAP_PUSH_TEST_HOSTS`. Messages are built by `src/lib/push/digest.ts` in the language
 the device subscribed in and sent with web-push's encryption over `fetch` (no redirects).
 
-**The worker** (`pnpm worker`, `worker/index.ts`): a loop that every minute asks each job in
+**The worker** (`pnpm worker` = `tsx --import ./worker/ai/node-hooks.mjs worker/index.ts`: the hooks
+answer `server-only` with an empty module, so jobs can import server modules; `worker/index.ts`): a
+loop that every minute asks each job in
 `worker/jobs/index.ts` whether it is due (`--once`, `--force <job>`). `alerts` runs once after
 each refresh of `pub` (`pub.build_info.built_at` or a new `pub.load_log` row): it looks at every
 target a device with alerts follows (`app.watch_target`, `app.watch_seen`; a first look or a look
 after 7 days only remembers), writes what is new to `app.follow_event`, and sends each follower one
 digest per item, at most one in 24 hours (`app.push_log`, whose unique index also allows only one
 per Dhaka day). `housekeeping` prunes rate limits, events (30 days), the push log (180 days) and
-seen items (30 days after they leave the current set). Other features add their job to `JOBS`.
+seen items (30 days after they leave the current set). `contributions` (hourly) purges photo files
+and ends old sessions (see "Contributions"). Other features add their job to `JOBS`. The AI text
+API worker is **not** a job: it is `pnpm ai:worker` (docs/AI.md), to be put on a timer by the
+owner once a key and a spending cap are set.
 
 **Offline** (`public/sw.js`, `src/lib/offline`, `src/components/offline`):
 - Pages are saved as they load, stamped `x-dm-saved-at` and `x-dm-title`. A page reached by a link
@@ -648,7 +663,7 @@ parallel branches never collide:
 | Range | Feature |
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
-| 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log`; `140_correction_request.sql` = `correction_request` (the corrections form, by agreement with the work session) |
+| 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log`; `140_correction_request.sql` = `correction_request` (the corrections form, by agreement with the work session); `141_correction_review.sql` = the log action `correction` (integration) |
 | 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state` |
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |

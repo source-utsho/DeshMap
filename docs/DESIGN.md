@@ -106,6 +106,10 @@ As built (map session):
   stayed on this device, the union the visitor seems to be in (one tap), and "not the right place?".
 - A tapped place's name is in the sheet's header at once (from the tile) while its feed loads.
 - Keyboard: a "skip the list, go to the map" link follows the layers button (the feed never ends).
+- Ways off the map (integration): the country sheet has a quiet row under its two big buttons — the
+  following bell (once anything is followed), "দেশম্যাপ সম্পর্কে", "খোলা তথ্য" — because what comes
+  after the national feed is never reached; the header keeps its one-line title. A place's header
+  shows the bell beside the close button.
 
 ## Components
 
@@ -119,7 +123,8 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   allocation) and stage chip · the key date of the stage ("বন্ধ হবে …", "শেষ হওয়ার কথা ছিল …") · the firm
   (hard hat) or else the buying office (building). The whole card is one link.
 - Pages other than the map share one frame (`src/components/shell/PageFrame.tsx`): a quiet bar with the
-  mark and "back to the map", the language link, then the page at 42 rem.
+  mark and "back to the map", the following bell, the language link, then the page at 42 rem, and a
+  hairline footer with muted links to about, open data and corrections.
 - Timeline: vertical, one node per step, node in the stage colour, missing steps hollow and labelled
   "not published". As built on the work page (`src/components/work/StoryTimeline.tsx`): "not
   published" is a dashed ring in the step's colour with the label in the text colour; "not yet"

@@ -18,7 +18,7 @@ import { currentAdmin } from '@/lib/auth/admin';
 import { workSummaries } from '@/lib/contrib/places';
 import { countQueue } from '@/lib/contrib/store';
 import { sql } from '@/lib/db';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, toDigits } from '@/lib/format';
 import { indicatorName, languageName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { workPath } from '@/lib/ids';
@@ -62,7 +62,7 @@ export default async function CorrectionsQueuePage({ searchParams }: Props) {
             return (
               <li key={row.id} className="rounded-card border border-line bg-surface p-4" data-testid="correction-item" data-request-id={row.id}>
                 <p className="text-caption text-muted num">
-                  {t('admin.item.number', { id: row.id })} · <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, lang)}</time> ·{' '}
+                  {t('admin.item.number', { id: toDigits(row.id, lang) })} · <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, lang)}</time> ·{' '}
                   <span className="font-mono">{t('admin.log.device', { id: row.identityId.slice(0, 6) })}</span>
                 </p>
                 <p className="mt-2 text-small text-fg">
