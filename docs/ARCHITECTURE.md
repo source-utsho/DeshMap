@@ -213,12 +213,20 @@ Asked of the data session (`etl/` is theirs; nothing in `pub` was changed for se
   on `lower(record.package_no)` would allow it.
 - The plan relies on `pg_stats` of `work/firm/office.search`; step 90's `analyze` provides them.
 
-Measured (9 Dec 2026, live `pub`, machine load average 40–160 on 16 cores from other sessions;
-`pnpm test:int src/lib/search/search.int.test.ts` prints the table): the whole server call while
-typing 8 queries letter by letter plus 6 page queries (94 calls) — **median 10–12 ms, slowest
-25–38 ms** (a 2-letter Latin prefix searches places only). Through `/api/search` on `next start`
-the request took a median of 38–93 ms in the browser under that load; keystroke to results painted
-was 150–360 ms median because the browser itself was starved (see the handoff for the numbers).
+Measured (9 Dec 2026, live `pub`, machine load average 40–160 on 16 cores from other sessions):
+- the whole server call (`pnpm test:int src/lib/search/search.int.test.ts` prints the table),
+  typing 8 queries letter by letter plus 6 page queries, 94 calls: **median 10–12 ms, slowest
+  25–38 ms** (it fails above 150 ms; a 2-letter Latin prefix searches places only);
+- `/api/search` on `next start` by curl (rate limit, gate and JSON included): 18–40 ms, of which
+  the search 13–31 ms (`Server-Timing`);
+- in the browser on `next start` (desktop, `e2e/search-overlay.spec.ts` prints it), keystroke to
+  results painted: median 84 ms at load average 86 (request 38 ms); 140–227 ms when the load was
+  120–160 and the browser itself was starved (request 37–98 ms). Against `next dev` 220–770 ms.
+  The phone project's slow-4G throttling adds 150 ms to every request by itself, so the phone
+  is not measured against the budget.
+- JS on `/`: 156.4 KB gzip (154.8 KB with the stub, +1.6 KB); the results panel is a separate
+  7.1 KB chunk fetched when the page is idle. `/search` loads 148.5 KB of JS (no client code of
+  its own); its HTML 21.3 KB gzip. HTML of `/` grew by 1 KB (the search words in the messages).
 
 ## Shared UI
 
@@ -346,5 +354,5 @@ you work: a "relation does not exist" error goes away after a minute.
 ## Performance budget (measured 9 Dec 2026, `next start`)
 
 JS on `/`: 154.8 KB gzip in 9 files without the `noModule` polyfill (budget 170 KB; 153.3 KB
-before this foundation). HTML of `/`: 58 KB, 11.2 KB gzip (the client messages are in it). A place
+before this foundation); 156.4 KB with the search overlay (the search session, same method). HTML of `/`: 58 KB, 11.2 KB gzip (the client messages are in it). A place
 page loads 189 KB gzip of JS (the feed's client components), HTML 21.8 KB gzip.

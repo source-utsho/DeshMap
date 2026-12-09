@@ -29,6 +29,8 @@ export interface PanelHandle {
   enter(): boolean;
   /** Where Enter goes with no option active, when the results say: the work a tender number names. */
   direct(): string | null;
+  /** Keeps a searched query in the recent searches. */
+  remember(q: string): void;
 }
 
 export type Pick = { kind: RecentKind; href: string; label: string; detail?: string };
@@ -177,6 +179,9 @@ export default function SearchPanel({ query, listboxId, handle, onActiveChange, 
       direct() {
         if (data?.exact?.go && state.status === 'done') return workPath(data.exact.work.recordId);
         return null;
+      },
+      remember(q) {
+        recentStore.add({ type: 'query', q, at: Date.now() });
       },
     }),
     [showResults, options, active, setActive, go, data, state.status, focusRecent],

@@ -16,7 +16,6 @@ import { useRouter } from 'next/navigation';
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
-import { addRecent, deviceStorage } from '@/lib/search/recent';
 import type { PanelHandle, Pick } from './SearchPanel';
 
 export interface SearchOverlayProps {
@@ -120,7 +119,8 @@ function OpenOverlay({ onClose, initialQuery = '', onPlaceSelect }: SearchOverla
   const submit = useCallback(() => {
     const text = q.trim();
     if (!text) return;
-    addRecent(deviceStorage(), { type: 'query', q: text, at: Date.now() });
+    // The panel keeps the recent searches (its code, not this box's, carries that part).
+    panel.current?.remember(text);
     navigate(panel.current?.direct() ?? `/search?q=${encodeURIComponent(text)}`);
   }, [navigate, q]);
 
