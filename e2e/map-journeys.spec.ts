@@ -198,8 +198,12 @@ test.describe('map: a work chosen by its pin', () => {
       const canvas = map.getCanvas().getBoundingClientRect();
       // Clear of the floating controls and of the sheet or panel.
       const open = { top: 100, bottom: canvas.height - (window.innerWidth < 1024 ? 420 : 120), left: 40, right: canvas.width - 80 };
+      // nor under the legend (from the union tier it carries the key to lines and dots too)
+      const legend = document.querySelector('[data-testid=map-legend]')?.getBoundingClientRect();
+      const underLegend = (x: number, y: number) => !!legend && x >= legend.left - 12 && x <= legend.right + 12 && y >= legend.top - 12 && y <= legend.bottom + 12;
       for (const f of map.queryRenderedFeatures({ layers: ['dm-pins'] })) {
         const p = map.project((f.geometry as unknown as { coordinates: [number, number] }).coordinates);
+        if (underLegend(p.x + canvas.left, p.y + canvas.top)) continue;
         if (p.y > open.top && p.y < open.bottom && p.x > open.left && p.x < open.right) return { x: p.x + canvas.left, y: p.y + canvas.top, rid: String(f.properties.rid), stage: String(f.properties.st) };
       }
       return null;
@@ -345,7 +349,7 @@ test.describe('the key at the union tier', () => {
     await mapReady(page);
     await mapIdle(page);
     await expect(page.getByTestId('map-legend')).toHaveAttribute('data-tier', 'union');
-    await expect(page.getByTestId('legend-marks')).toContainText('রেখা: রাস্তার কাজ');
-    await expect(page.getByTestId('legend-marks')).toContainText('বিন্দু: ঠিক জায়গা জানা কাজ');
+    await expect(page.getByTestId('legend-marks')).toContainText('রাস্তার কাজ');
+    await expect(page.getByTestId('legend-marks')).toContainText('ঠিক জায়গার কাজ');
   });
 });

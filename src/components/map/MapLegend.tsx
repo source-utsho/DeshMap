@@ -73,7 +73,7 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
       {/* From the union tier the map draws roads being worked on as coloured lines and works at a
           known spot as dots: said here, or a blue line reads as a river (review round 3). */}
       {tier === 'union' && (
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption leading-4 text-muted" data-testid="legend-marks">
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption leading-4 text-muted" data-testid="legend-marks">
           <span className="flex items-center gap-1">
             <span aria-hidden className="h-1 w-4 rounded-full bg-st-underway ring-1 ring-surface" />
             {t('map.legend.lines')}

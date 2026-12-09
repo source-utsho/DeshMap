@@ -155,8 +155,16 @@ test.describe('a part whose code cannot be fetched', () => {
   test('says so in a toast, keeps the map, and opens once the code can be fetched', async ({ page, allowProblems }) => {
     test.slow();
     allowProblems.value = true; // the refused requests are logged
+    // Everything fetched once the page has started (the panels' code) is refused, as offline with
+    // nothing saved. The page fetches that code when idle: idle is put off here (the page then
+    // waits two seconds), so the tap below is what asks for the panel first.
+    await page.addInitScript(() => {
+      (window as { requestIdleCallback?: unknown }).requestIdleCallback = undefined;
+    });
     let refuse = false;
-    await page.route('**/_next/static/**', (route) => (refuse && /\.js(\?|$)/.test(route.request().url()) ? route.abort() : route.continue()));
+    await page.route('**/_next/static/**', (route) =>
+      refuse && new URL(route.request().url()).pathname.endsWith('.js') ? route.abort() : route.continue(),
+    );
     await page.goto('/');
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
     refuse = true;

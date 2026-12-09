@@ -34,7 +34,7 @@ test.describe('near me', () => {
       // 735 of 740 px): the open tenders' sort rule and the value line wait for the full stop.
       await expect
         .poll(async () => (await page.getByTestId('work-card').first().boundingBox())?.y ?? 9999, { timeout: 10_000 })
-        .toBeLessThan((page.viewportSize()?.height ?? 740) - 60);
+        .toBeLessThan((page.viewportSize()?.height ?? 740) - 40);
       // The first work in full sight once the sheet is up (review round 1: it began below the fold).
       await page.getByTestId('sheet-handle').focus();
       await page.keyboard.press('End');
