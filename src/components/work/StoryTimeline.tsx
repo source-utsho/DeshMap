@@ -265,22 +265,25 @@ export function StoryTimeline({ steps, lang, t, kinds, className }: StoryTimelin
               )}
               style={filled ? { backgroundColor: colour, color: 'var(--surface)' } : step.state === 'missing' ? { borderColor: `color-mix(in srgb, ${colour} 60%, var(--line))`, color: colour } : undefined}
             >
-              {(filled || step.key === 'status') && <Icon className="size-4" strokeWidth={2.25} />}
+              {/* A status still to come shows what it is waiting on (under way …), never a borrowed icon. */}
+              {(filled || step.state === 'missing' || (step.key === 'status' && step.outcome !== 'pending')) && <Icon className="size-4" strokeWidth={2.25} />}
             </span>
             <div className="min-w-0 flex-1 pt-1">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                <h3 className={cn('text-body font-semibold', filled ? 'text-fg' : 'text-muted')}>{stepTitle(step, t)}</h3>
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <h3 className={cn('text-body font-semibold', filled ? 'text-fg' : 'text-muted')}>{stepTitle(step, t)}</h3>
+                  {step.key === 'tender' && step.open && (
+                    <span className="rounded-full px-2 text-caption font-medium text-fg" style={{ backgroundColor: `color-mix(in srgb, ${colour} 16%, var(--surface))` }}>
+                      {t('work.story.tender.openNow')}
+                    </span>
+                  )}
+                </div>
                 {stateLabel ? (
                   <span className={cn('text-small', step.state === 'missing' ? 'font-medium text-fg' : 'text-muted')} data-testid="step-state">
                     {stateLabel}
                   </span>
                 ) : (
                   date && <DateText date={date} lang={lang} relative={false} className="text-small text-muted" />
-                )}
-                {step.key === 'tender' && step.open && (
-                  <span className="rounded-full px-2 text-caption font-medium text-fg" style={{ backgroundColor: `color-mix(in srgb, ${colour} 16%, var(--surface))` }}>
-                    {t('work.story.tender.openNow')}
-                  </span>
                 )}
               </div>
               {lines.length > 0 && <ul className="mt-1 flex flex-col gap-0.5 text-small">{lines.map((line, k) => <Fragment key={k}>{line}</Fragment>)}</ul>}
