@@ -1007,3 +1007,42 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 - the field-by-field sample also covers portal works (same portal, title and allocation) and ADP
   projects (title, allocation, ministry); an empty plan title passes only when the plan's
   description has no words.
+
+### Review round 2 (9 Dec 2026, rebuilt and swapped 21:30 Dhaka)
+
+- **Either encoding of য় ড় ঢ়.** The build's Bangla literals are typed with the nukta (U+09AF
+  U+09BC); most portal text uses U+09DF. `etl.bn_fold` (one spelling) and `etl.bn_either` (a pattern
+  matching both) are in `00_rules.sql`; the council status is read by `etl.council_status` /
+  `etl.council_done`. Council lines now: 12,552 `বাস্তবায়িত` (3,238 before), 2,291 `বাস্তবায়নাধীন`
+  (558), 1,746 `প্রস্তাবিত`, 11,303 without a status. Also folded: the portal-heading verb list
+  (`10_links.sql`), the NID label (`etl.nid_label`, latent: no Bangla-labelled NID today), the NID
+  prefilter (`20_record.sql`) and the union words of the pin reader (`30_place.sql`; no effect today).
+- **Stale council lines.** `work.plan_stale` is also set by `etl.council_plan_stale`: a council-only
+  work still `planned` whose fiscal year is more than `plan_stale_years` behind, whose own end has
+  passed, or that has no date at all. 12,976 council works (5,429 dated, 7,547 undated) beside the
+  173,212 e-GP plans. The app says "পরিকল্পনায় ছিল, পরে খবর নেই / Planned, no later news" (no tender
+  is expected for a council line) and its status step "not published".
+- **`place_stat.n_plan_stale`**: the planned works counted in a row that are stale; the place page
+  says it beside "Planned".
+- **`status_published` of a work of several contracts** comes from its unfinished contracts: every
+  contract `Completed`, or one with a current `Ongoing` (44 works read "ongoing" because a completed
+  contract spoke for one with no status). 168 multi-contract works under way are now not published.
+- **`work.status_end`** (new column): the latest end of a current `Ongoing` contract (was only in
+  `bld.work_fact`). Cards, search, the API and the share card take the later of it and the planned
+  completion for a work under way, as the work page does (3,230 works have a later status end).
+- **Council office names** drop a trailing "Union" / "Upazila" from the portal's English title before
+  " Union Parishad" / " Upazila Parishad" is added (3,184 offices were "X Union Union Parishad"; their
+  `office_id`s changed; nothing in `app` refers to offices).
+- **Redaction marks.** The warehouse's "[ব্যক্তিগত তথ্য অপসারিত — PDPO-2025/RTI-7]", "[redacted…]"
+  and the nested roster mark are written "[…]" in every published text (`etl.unredact`), and a
+  `detail` field that was nothing but marks is left out (`etl.unredact_jsonb`): 2,179 records.
+- **Impossible council dates** are not read (the printed text stays in `detail`): a start more than
+  two years ahead (one in 2079), or a start after the end (146 lines; both dates dropped, as either
+  could be the slip).
+- **Checks** (each 0 on the new `pub`; on the old one): council lines whose printed status was not
+  read (11,047); council lines years old or past their end shown as live planned (23,959); works of
+  several contracts whose status comes from a completed one (44); office names with "Union Union"
+  (3,184); warehouse redaction marks in published text (2,179). The heading check now compares
+  either encoding. `etl/check/run.sh pub_next` 68 passed; `pnpm test:data` 68 passed.
+- **The OCDS bulk file** is written every night after the swap (`etl/refresh.sh`, step 4); a
+  failure keeps the previous file. A stale plan's `tender.statusDetails` says no tender was seen.

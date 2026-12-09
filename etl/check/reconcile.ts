@@ -581,10 +581,36 @@ async function stages() {
   add('work.status_published and work.plan_stale present', cols, 2, cols === 2);
   const staleWrong = await one(String.raw`
     select count(*) from ${S}.work w, (select left(etl.fy((select (built_at at time zone 'Asia/Dhaka')::date from ${S}.build_info)), 4)::int as fy_now) f
-     where (w.plan_stale and (w.stage <> 'planned' or w.n_tenders > 0 or w.n_contracts > 0 or w.n_plans = 0))
+     where (w.plan_stale and (w.stage <> 'planned' or w.n_tenders > 0 or w.n_contracts > 0
+                              or (w.n_plans = 0 and w.anchor_record_id not like 'L-%')))
         or (not w.plan_stale and w.stage = 'planned' and w.n_plans > 0 and w.n_tenders = 0 and w.n_contracts = 0
             and w.fiscal_year ~ '^\d{4}' and left(w.fiscal_year, 4)::int + 2 < f.fy_now)`);
   add('plan lines more than two fiscal years old with no tender not marked plan_stale (or marked wrongly)', staleWrong, 0, staleWrong === 0);
+  // Review round 2 (9 Dec 2026). A council's status printed with য় as one code point was not read
+  // (11,047 lines shown as planned): no line whose printed status says implemented or under way may
+  // be without a status.
+  const councilUnread = await one(`
+    select count(*) from ${S}.record where kind = 'local_work' and status is null
+       and etl.bn_fold(detail ->> 'status_as_printed') ~ etl.bn_fold('(বাস্তবায়িত|বাস্তবায়নাধীন)')`);
+  add('council lines whose printed status was not read', councilUnread, 0, councilUnread === 0);
+  // A council's line years old or past its own end, with no status: "no later news", not live
+  // "Planned" (13,734 before)
+  const councilStale = await one(String.raw`
+    select count(*) from ${S}.work w, (select (built_at at time zone 'Asia/Dhaka')::date as today from ${S}.build_info) b
+     where w.stage = 'planned' and not w.plan_stale and w.anchor_record_id like 'L-%'
+       and w.n_plans = 0 and w.n_tenders = 0 and w.n_contracts = 0
+       and ((w.fiscal_year ~ '^\d{4}' and left(w.fiscal_year, 4)::int + 2 < left(etl.fy(b.today), 4)::int)
+            or w.planned_completion < b.today or (w.fiscal_year is null and w.planned_completion is null))`);
+  add('council lines years old or past their end shown as live planned', councilStale, 0, councilStale === 0);
+  // A work of several contracts is "status published" only when every contract is completed or an
+  // unfinished one has a current 'Ongoing' (44 before: a completed contract spoke for another)
+  const multiStatus = await one(`
+    select count(*) from ${S}.work w
+     where w.stage = 'under_way' and w.status_published and w.n_contracts > 1
+       and not exists (select 1 from ${S}.record r where r.work_id = w.work_id and r.kind = 'contract' and r.status = 'Ongoing'
+                         and etl.status_unfinished_current((r.detail #>> '{ecms,end}')::date,
+                               (select (built_at at time zone 'Asia/Dhaka')::date from ${S}.build_info)))`);
+  add('works of several contracts whose status comes from a completed one', multiStatus, 0, multiStatus === 0);
   // far_from_estimate compares a package total with its estimate; a unit rate, a month's hire or a
   // framework call-off is not a total (80_indicator.sql)
   const rateFar = await one(String.raw`
@@ -788,16 +814,23 @@ async function publishedText() {
   // (10_links.sql); a fixed list, independent of the build's rule
   const headings = await one(String.raw`
     select count(*) from ${S}.record where kind = 'local_work'
-       and regexp_replace(title_bn, '[^ঀ-৿a-zA-Z]+', '', 'g') in
-           ('কাবিখা', 'কাবিটা', 'টিআর', 'জিআর', 'এলজিএসপি', 'এলজিইডি', 'এডিপি', 'এডিবি', 'থোকবরাদ্দ',
+       and etl.bn_fold(regexp_replace(title_bn, '[^ঀ-৿a-zA-Z]+', '', 'g')) in (select etl.bn_fold(x) from unnest(array[
+            'কাবিখা', 'কাবিটা', 'টিআর', 'জিআর', 'এলজিএসপি', 'এলজিইডি', 'এডিপি', 'এডিবি', 'থোকবরাদ্দ',
             'উন্নয়নসহায়তাতহবিল', 'প্রকল্পেরনাম', 'স্কিমেরনাম', 'নাম', 'মোট', 'সর্বমোট', 'সকলপ্রকল্পসমূহ', 'প্রকল্পসমূহ',
-            'স্বাস্থ্য', 'ভিজিডি', 'ভিজিএফ', 'RICE')
+            'স্বাস্থ্য', 'ভিজিডি', 'ভিজিএফ', 'RICE']) x)
         or title_bn ~* '(https?://|www\.|click\s*(and|&)\s*download)'`);
   add('portal lines whose title is a programme name, header, total or a link', headings, 0, headings === 0);
   // the e-GP system's demonstration tender is not shown
   const testNotice = await one(String.raw`
     select count(*) from ${S}.record where kind = 'tender' and concat_ws(' ', title_en, description) ~* 'invalid tender|used to explain'`);
   add('e-GP demonstration ("invalid") tenders shown', testNotice, 0, testNotice === 0);
+  // Review round 2 (9 Dec 2026): "Pankhali Union Union Parishad" (3,184 offices)
+  const doubled = await one(String.raw`select count(*) from ${S}.office where name ~* '\m(union|upazila)\s+\1\M'`);
+  add('office names with "Union Union" or "Upazila Upazila"', doubled, 0, doubled === 0);
+  // the warehouse's redaction marks are shown as "[…]", never with their reference
+  const marks = await one(`select count(*) from ${S}.record
+     where concat_ws(' ', title_en, title_bn, description, office_address, project_name, detail::text) ~ '(অপসারিত|PDPO-|redacted)'`);
+  add('warehouse redaction marks in published text', marks, 0, marks === 0);
 }
 
 async function excludedNames() {

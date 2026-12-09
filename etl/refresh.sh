@@ -187,6 +187,17 @@ later_stages() {
   run_hook "checks" "$ETL_DIR/check/run.sh" pub_next
   # 3. Swap pub_next -> pub in one transaction.
   run_hook "swap" "$ETL_DIR/build/swap.sh"
+  # 4. The OCDS bulk file from the new pub (/data/download; scripts/export-ocds.ts). Nothing ran it
+  #    before review round 2 (9 Dec 2026), so the file stayed at its first day. pub is already
+  #    swapped: a failure keeps yesterday's file and is logged, but does not fail the night.
+  local t0
+  t0="$(now_s)"
+  log "export: OCDS bulk file"
+  if (cd "$ETL_DIR/.." && node_modules/.bin/tsx scripts/export-ocds.ts); then
+    log "export: done in $(elapsed "$t0")s"
+  else
+    log "export: FAILED; the previous bulk file is kept"
+  fi
 }
 
 # ---------------------------------------------------------------------------------------------

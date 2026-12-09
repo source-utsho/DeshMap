@@ -71,6 +71,7 @@ select r.work_id,
        bool_or(r.kind = 'local_work' and r.status = 'বাস্তবায়নাধীন'
                and etl.status_unfinished_current(r.planned_completion, :'today'::date)) as local_ongoing_current,
        bool_or(r.kind = 'project') as is_project,
+       bool_or(r.kind = 'local_work') as is_council,
        (array_agg(r.firm_id order by r.value_taka desc nulls last) filter (where r.kind = 'contract'))[1] as firm_id,
        (array_agg(r.office_id order by case r.kind when 'plan' then 1 when 'contract' then 2 else 3 end)
           filter (where r.office_id is not null))[1] as office_id,
@@ -132,7 +133,14 @@ with f as (
                         f.local_ongoing or f.is_project,
                         f.tender_status = 'Contract Terminated') as stage,
          coalesce(f.contract_completion, f.tender_completion, f.plan_completion, f.other_completion) as planned_completion,
-         coalesce(f.contract_status_published, false) or coalesce(f.local_ongoing_current, false) as status_published,
+         -- A work of several contracts takes its status from its unfinished contracts: a completed
+         -- contract beside one with no status (or a stale one) says nothing about the other, so it is
+         -- not "status published" (review round 2: 44 works read "the official status says the work
+         -- is ongoing"). Published = every contract completed, or an unfinished one with a current
+         -- 'Ongoing'.
+         (coalesce(f.contract_status_published, false)
+            and (f.n_contracts <= 1 or f.n_completed_contracts = f.n_contracts or coalesce(f.contract_unfinished_current, false)))
+           or coalesce(f.local_ongoing_current, false) as status_published,
          coalesce(f.contract_unfinished_current, false) or coalesce(f.local_ongoing_current, false) as unfinished_current,
          etl.work_type(coalesce(f.title_en, f.title_bn), f.nature) as work_type
     from bld.work_fact f
@@ -153,9 +161,17 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
        end as stage_at,
        etl.work_overdue(f.stage, greatest(f.planned_completion, f.status_end), f.unfinished_current, :'today'::date) as overdue,
        f.status_published,
+       -- the latest end a current 'Ongoing' gives (an extension when later than planned_completion):
+       -- cards, search and the API say the same due date as the work page (review round 2: 491 works)
+       f.status_end,
        -- a plan line years old with no tender or contract seen: the app says "planned (no tender
        -- seen)" (etl.plan_stale; third independent check, 9 Dec 2026)
-       etl.plan_stale(f.stage, f.n_plans::int, f.n_tenders::int, f.n_contracts::int, f.fiscal_year, :'today'::date) as plan_stale,
+       -- a council's line years old, or past its own end, with no status: "no later news"
+       -- (etl.council_plan_stale; review round 2)
+       etl.plan_stale(f.stage, f.n_plans::int, f.n_tenders::int, f.n_contracts::int, f.fiscal_year, :'today'::date)
+         or etl.council_plan_stale(f.stage, f.is_council and f.n_plans = 0 and f.n_tenders = 0 and f.n_contracts = 0,
+                                   f.fiscal_year, coalesce(f.contract_completion, f.tender_completion, f.plan_completion, f.other_completion),
+                                   :'today'::date) as plan_stale,
        coalesce(f.contract_taka, f.estimate_taka, f.allocation_taka) as value_taka,
        case when f.contract_taka is not null then 'contract' when f.estimate_taka is not null then 'estimate'
             when f.allocation_taka is not null then 'allocation' end as value_kind,

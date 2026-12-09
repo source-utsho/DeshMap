@@ -38,6 +38,9 @@ select wip.place_id, coalesce(w.fiscal_year, 'unknown') as fiscal_year, w.stage,
        -- under way, past the planned completion, and no current status published (etl.feed_stage)
        count(*) filter (where etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion,
                                              (now() at time zone 'Asia/Dhaka')::date) = 'completion_unpublished')::int as n_completion_unpublished,
+       -- planned on paper, but years old with no tender (or no later news from the council):
+       -- the place page says so beside "Planned" (work.plan_stale; review round 2)
+       count(*) filter (where w.stage = 'planned' and w.plan_stale)::int as n_plan_stale,
        coalesce(sum(w.value_taka), 0) as taka
   from bld.work_in_place wip join pub_next.work w using (work_id)
  group by 1, 2, 3, 4;

@@ -207,6 +207,66 @@ create or replace function etl.material_grade_re() returns text language sql imm
   select '(sylhet[\s''’-]*(coarse|type|quality|origin|grade)?[\s-]*sand|সিলেট[ীের]?\s*(বালু|বালি))' $$;
 
 -- ------------------------------------------------------------------------------------------
+-- Bangla text arrives with য় ড় ঢ় either as one code point (U+09DF, U+09DC, U+09DD) or as the base
+-- letter + nukta (U+09BC); the portals mostly use the single code point, this file's literals are
+-- typed with the nukta. A literal compared with source text must match both (review round 2,
+-- 9 Dec 2026: 'বাস্তবায়িত' typed with the nukta read the status of 3,238 council lines and
+-- missed 9,314 printed with U+09DF). bn_fold gives one spelling; bn_either turns a pattern into
+-- one that matches both spellings (not inside a bracket expression).
+create or replace function etl.bn_fold(t text) returns text
+language sql immutable parallel safe as $$
+  select replace(replace(replace(t, U&'\09AF\09BC', U&'\09DF'), U&'\09A1\09BC', U&'\09DC'), U&'\09A2\09BC', U&'\09DD')
+$$;
+create or replace function etl.bn_either(re text) returns text
+language sql immutable parallel safe as $$
+  select replace(replace(replace(etl.bn_fold(re),
+           U&'\09DF', '(?:' || U&'\09DF' || '|' || U&'\09AF\09BC' || ')'),
+           U&'\09DC', '(?:' || U&'\09DC' || '|' || U&'\09A1\09BC' || ')'),
+           U&'\09DD', '(?:' || U&'\09DD' || '|' || U&'\09A2\09BC' || ')')
+$$;
+
+-- A council portal's status column, read in either encoding: 'বাস্তবায়নাধীন' (under way),
+-- 'বাস্তবায়িত' (implemented), 'প্রস্তাবিত' (proposed), else null. The values returned are the
+-- spellings 50_work.sql and the checks compare with.
+create or replace function etl.council_status(status_text text) returns text
+language sql immutable parallel safe as $$
+  select case when etl.bn_fold(status_text) ~ etl.bn_fold('বাস্তবায়নাধীন') then 'বাস্তবায়নাধীন'
+              when etl.bn_fold(status_text) ~ etl.bn_fold('বাস্তবায়িত') then 'বাস্তবায়িত'
+              when etl.bn_fold(status_text) ~ etl.bn_fold('প্রস্তাবিত') then 'প্রস্তাবিত' end
+$$;
+-- Done: the status says implemented, or the progress column says 100% / "শতভাগ" / "সম্পন্ন".
+create or replace function etl.council_done(status_text text, progress_text text) returns bool
+language sql immutable parallel safe as $$
+  select etl.council_status(status_text) is not distinct from 'বাস্তবায়িত'
+      or coalesce(etl.bn_fold(progress_text), '') ~ '^\s*(100|১০০)\s*%?\s*$|শতভাগ|সম্পন্ন'
+$$;
+
+-- The warehouse's redaction marks ("[ব্যক্তিগত তথ্য অপসারিত — PDPO-2025/RTI-7]", "[redacted-mobile]",
+-- a roster mark with one nested inside) are not what the portal printed: shown as "[…]" (review
+-- round 2: they read as a programme's or a status's name). A field that was nothing but marks is
+-- left out (etl.redaction_only).
+create or replace function etl.redaction_re() returns text language sql immutable parallel safe as $$
+  select '\[[^][]*(অপসারিত|PDPO-|redacted)[^][]*\]' $$;
+create or replace function etl.unredact(t text) returns text language sql immutable parallel safe as $$
+  -- twice: the inner mark first, then the roster mark around it
+  select case when t ~ etl.redaction_re()
+    then regexp_replace(regexp_replace(regexp_replace(t, etl.redaction_re(), '[…]', 'g'),
+                                       '\[[^][]*(অপসারিত|PDPO-|redacted)([^][]|\[…\])*\]', '[…]', 'g'),
+                        '\[…\](\s*\[…\])+', '[…]', 'g')
+    else t end $$;
+create or replace function etl.redaction_only(t text) returns bool language sql immutable parallel safe as $$
+  select coalesce(btrim(regexp_replace(etl.unredact(t), '\[…\]', '', 'g'), ' .,;:-—/()') = '' and t ~ '(অপসারিত|PDPO-|redacted)', false) $$;
+create or replace function etl.unredact_jsonb(j jsonb) returns jsonb language plpgsql immutable parallel safe as $$
+begin
+  return case jsonb_typeof(j)
+    when 'string' then to_jsonb(etl.unredact(j #>> '{}'))
+    when 'object' then (select coalesce(jsonb_object_agg(k, etl.unredact_jsonb(v)), '{}'::jsonb) from jsonb_each(j) e(k, v)
+                         where not (jsonb_typeof(v) = 'string' and etl.redaction_only(v #>> '{}')))
+    when 'array' then (select coalesce(jsonb_agg(etl.unredact_jsonb(v) order by i), '[]'::jsonb) from jsonb_array_elements(j) with ordinality a(v, i))
+    else j end;
+end $$;
+
+-- ------------------------------------------------------------------------------------------
 -- National ID numbers (CLAUDE.md: never shown). Some firms print an NID in their address
 -- ("…Dhamrai, Dhaka, NID: <10 digits>"; every number in this file and its tests is made up - a
 -- real one from the source must never be copied into the repository). Masked wherever text is published: a number of 10-17
@@ -214,7 +274,7 @@ create or replace function etl.material_grade_re() returns text language sql imm
 -- label, English or Bangla. Bare long numbers are left alone: on 9 Dec 2026 every bare 13- and
 -- 17-digit number in the records was a budget code, a contract number or a chainage.
 create or replace function etl.nid_label() returns text language sql immutable parallel safe as $$
-  select '(\m(n\.?\s?i\.?\s?d|national\s*id\w*|smart\s*card|voter\s*id)|জাতীয়\s*পরিচয়\S*|এনআইডি|ভোটার\s*আইডি)' $$;
+  select '(\m(n\.?\s?i\.?\s?d|national\s*id\w*|smart\s*card|voter\s*id)|' || etl.bn_either('জাতীয়\s*পরিচয়') || '\S*|এনআইডি|ভোটার\s*আইডি)' $$;
 -- Between the label and the number: up to 25 characters that are not digits, letters included
 -- ("National Identity Card No. 1234567890", "NID Number: …"; independent check 3, 9 Dec 2026:
 -- the earlier gap allowed no letters except a bare "no", so "Card No." hid the number), and no
@@ -307,6 +367,23 @@ $$;
 create or replace function etl.is_test_notice(t text) returns bool
 language sql immutable parallel safe as $$
   select coalesce(t ~* '\mthis is an? (invalid|test|dummy|demo) tender|\mused to explain\M.*\m(process|system)\M|\mfor (e-?gp )?(testing|test|training|demo) purposes? only\M', false)
+$$;
+
+-- A council's line (union or upazila portal) whose status the council never published, or
+-- published as "প্রস্তাবিত" (proposed), from a fiscal year more than etl.threshold('plan_stale_years')
+-- years behind the current one, whose own end date has passed, or with no date at all: still "planned" by the rules, but
+-- nothing says the work is still to come (review round 2, 9 Dec 2026: 13,734 council allocations
+-- from 1996-97 to 2023-24 read as live "Planned"). The app says "planned, no later news".
+create or replace function etl.council_plan_stale(stage text, is_council bool, fiscal_year text,
+                                                  planned_completion date, today date)
+returns bool language sql immutable parallel safe as $$
+  select coalesce(stage = 'planned' and is_council
+                  and ((fiscal_year ~ '^\d{4}'
+                        and left(fiscal_year, 4)::int + etl.threshold('plan_stale_years')::int < left(etl.fy(today), 4)::int)
+                       or planned_completion < today
+                       -- a line with no date at all: nothing says it is still to come either
+                       -- (7,547 lines on 9 Dec 2026)
+                       or (fiscal_year is null and planned_completion is null)), false)
 $$;
 
 -- A plan line whose fiscal year is more than etl.threshold('plan_stale_years') years behind the
@@ -633,10 +710,6 @@ begin
 end $$;
 
 -- Bangla letters with a nukta come both precomposed and as letter + nukta; fold to one form.
-create or replace function etl.bn_fold(t text) returns text
-language sql immutable parallel safe as $$
-  select replace(replace(replace(t, U&'\09AF\09BC', U&'\09DF'), U&'\09A1\09BC', U&'\09DC'), U&'\09A2\09BC', U&'\09DD')
-$$;
 
 -- Bangla titles (portal works, ADP projects) are verb-final: the object is the last keyword.
 create or replace function etl.work_type_bn(p_title text) returns text

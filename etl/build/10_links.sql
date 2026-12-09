@@ -292,7 +292,8 @@ select regexp_replace(lower(title), '[^a-zঀ-৿]+', '', 'g') as tnorm, count(*
  group by 1
 having count(distinct host) >= 3
    and (bool_and(etl.work_type(title, null) = 'other') or mode() within group (order by btrim(title)) !~ '\s')
-   and bool_and(title !~ '(নির্মাণ|নির্মান|মেরামত|সংস্কার|ভরাট|খনন|স্থাপন|সরবরাহ|ক্রয়|বিতরণ|বিতরন|পাকাকরণ|ঢালাই|উন্নয়ন কাজ)');
+   -- (either encoding of য়: etl.bn_fold)
+   and bool_and(etl.bn_fold(title) !~ etl.bn_fold('(নির্মাণ|নির্মান|মেরামত|সংস্কার|ভরাট|খনন|স্থাপন|সরবরাহ|ক্রয়|বিতরণ|বিতরন|পাকাকরণ|ঢালাই|উন্নয়ন কাজ)'));
 alter table bld.portal_heading add primary key (tnorm);
 
 create table bld.local_work as

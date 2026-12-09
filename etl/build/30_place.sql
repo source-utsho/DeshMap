@@ -193,8 +193,8 @@ with x as (
 )
 select r.rid, r.i, r.len, r.run, a.place_id, a.tier, a.upazila_id, a.district_id, t.pin_district, a.district_name,
        -- (a name that itself ends in "union", "Fulbari Union", says so)
-       coalesce(r.next_word, '') ~ '^(union|unoin|uinon|up|u|ইউনিয়ন|ইউনিয়নের|ইউপি|পরিষদ)$' or r.run ~ ' (union|unian|up)$' as next_union,
-       coalesce(r.prev_word, '') ~ '^(union|unoin|uinon|no|nong|নং|ইউনিয়ন|ইউপি)$' as prev_union,
+       etl.bn_fold(coalesce(r.next_word, '')) ~ etl.bn_fold('^(union|unoin|uinon|up|u|ইউনিয়ন|ইউনিয়নের|ইউপি|পরিষদ)$') or r.run ~ ' (union|unian|up)$' as next_union,
+       etl.bn_fold(coalesce(r.prev_word, '')) ~ etl.bn_fold('^(union|unoin|uinon|no|nong|নং|ইউনিয়ন|ইউপি)$') as prev_union,
        coalesce(r.next_word, '') ~ '^(up[a-z]*z[a-z]*l+a|upz|thana|sadar|উপজেলা|উপজেলার)$' as next_upazila,
        coalesce(r.prev_word, '') ~ '^(up[a-z]*z[a-z]*l+a|upz|thana|উপজেলা)$' as prev_upazila,
        -- "X District", "X Pourashava": neither a union nor an upazila of that name

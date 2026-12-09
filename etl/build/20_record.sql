@@ -153,15 +153,17 @@ select w.record_id, 'local_work', null, null, null, w.page_url,
        -- a heading in the title column (a programme name) gives way to the description (step 10)
        null, w.title_shown, etl.blank(w.description),
        null, case w.level when 'union' then 'Union Parishad' else 'Upazila Parishad' end,
-       coalesce(etl.blank(po.title_en), w.portal_name) || case w.level when 'union' then ' Union Parishad' else ' Upazila Parishad' end,
+       -- the portal's English title often ends in "Union" / "Upazila" already ("Pankhali Union"):
+       -- not "Pankhali Union Union Parishad" (review round 2: 3,184 offices)
+       regexp_replace(coalesce(etl.blank(po.title_en), w.portal_name), '\s+(union|upazila)(\s+parishad)?\s*$', '', 'i')
+         || case w.level when 'union' then ' Union Parishad' else ' Upazila Parishad' end,
        'works', null, null, null, null, etl.blank(w.project_name), null,
        w.allocation_taka, case when w.allocation_taka is not null then 'allocation' end,
-       etl.fy(coalesce(w.start_on, w.end_on)),
-       null, null, null, null, w.start_on, w.end_on,
-       case when coalesce(w.status_text, '') ~ 'বাস্তবায়িত' or coalesce(w.progress_text, '') ~ '^\s*(100|১০০)\s*%?\s*$|শতভাগ|সম্পন্ন' then w.end_on end,
-       case when w.status_text ~ 'বাস্তবায়নাধীন' then 'বাস্তবায়নাধীন'
-            when w.status_text ~ 'বাস্তবায়িত' then 'বাস্তবায়িত'
-            when w.status_text ~ 'প্রস্তাবিত' then 'প্রস্তাবিত' end,
+       etl.fy(coalesce(d.start_on, d.end_on)),
+       null, null, null, null, d.start_on, d.end_on,
+       -- either encoding of য় (etl.council_status; review round 2: 11,047 lines were missed)
+       case when etl.council_done(w.status_text, w.progress_text) then d.end_on end,
+       etl.council_status(w.status_text),
        null, null, null, null, null, null, null,
        jsonb_strip_nulls(jsonb_build_object(
          'level', w.level, 'portal', w.host, 'portal_name', w.portal_name, 'serial', etl.blank(w.serial_text),
@@ -174,6 +176,14 @@ select w.record_id, 'local_work', null, null, null, w.page_url,
        )),
        w.loaded_at
   from bld.local_work w
+  -- Dates no line can have are not read (the printed text stays in detail): a start more than two
+  -- years ahead ("15 June 2079"), or a start after the end, where either could be the slip
+  -- (review round 2: 146 lines).
+  cross join lateral (
+    select case when w.start_on > w.end_on then null
+                when w.start_on > current_date + 730 then null else w.start_on end as start_on,
+           case when w.start_on > w.end_on and w.start_on <= current_date + 730 then null
+                when w.end_on > current_date + 1825 then null else w.end_on end as end_on) d
   left join src.national_portal_office po on po.subdomain = w.host
 union all
 -- ADP and other government projects ---------------------------------------------------------------
@@ -223,9 +233,17 @@ update pub_next.record set
        project_name = etl.mask_nid(project_name), detail = etl.mask_nid_jsonb(detail)
  where lower(concat_ws(' ', title_en, title_bn, description, office_address, official_name, official_designation,
                        official_phone, official_email, project_name, detail::text))
-         ~ '(nid|n\.i\.d|national|smart|voter|জাতীয়|এনআইডি|ভোটার)'
+         ~ ('(nid|n\.i\.d|national|smart|voter|' || etl.bn_either('জাতীয়') || '|এনআইডি|ভোটার)')
    and etl.has_nid(concat_ws(' ', title_en, title_bn, description, office_address, official_name, official_designation,
                              official_phone, official_email, project_name, detail::text));
+
+-- The warehouse's redaction marks (etl.unredact, 00_rules.sql): "[…]" in the text, and a field that
+-- was nothing but marks is left out (and so is not read as a status, a programme or a title).
+update pub_next.record set
+       title_en = etl.unredact(title_en), title_bn = etl.unredact(title_bn), description = etl.unredact(description),
+       office_address = etl.unredact(office_address), project_name = etl.unredact(project_name),
+       detail = etl.unredact_jsonb(detail)
+ where concat_ws(' ', title_en, title_bn, description, office_address, project_name, detail::text) ~ '(অপসারিত|PDPO-|redacted)';
 
 -- A tender with neither a plan nor an award names no office. Other tenders of the same
 -- organisation printed with the same official address (or the same procuring-entity code),
