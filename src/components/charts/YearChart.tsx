@@ -100,6 +100,8 @@ export function YearChart({ bars, extraRows = [], labels, defaultKey, className 
 
   const choose = (index: number) => {
     const i = Math.min(Math.max(index, 0), bars.length - 1);
+    // The keys win over a pointer resting on the chart.
+    setHover(null);
     setPinned(bars[i].key);
     radios.current[i]?.focus();
   };

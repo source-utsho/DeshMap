@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { barShare, classOf, classRanges, fyShort, fyStartYear, labelTier, quantileBreaks, rampShare, yearSeries } from './scales';
+import { contrast, mix, TOKENS } from '@/lib/design/tokens';
+import { barShare, classOf, classRanges, fyShort, fyStartYear, labelTier, PRECISION_SHARES, quantileBreaks, RAMP_SHARES, rampShare, yearSeries } from './scales';
 
 describe('fiscal years', () => {
   it('reads the data’s keys and nothing else', () => {
@@ -105,8 +106,8 @@ describe('choropleth classes', () => {
   });
 
   it('spreads few classes over the whole ramp, darkest last', () => {
-    expect([0, 1].map((c) => rampShare(c, 2))).toEqual([18, 100]);
-    expect([0, 1, 2, 3, 4].map((c) => rampShare(c, 5))).toEqual([18, 34, 52, 72, 100]);
+    expect([0, 1].map((c) => rampShare(c, 2))).toEqual([RAMP_SHARES[0], 100]);
+    expect([0, 1, 2, 3, 4].map((c) => rampShare(c, 5))).toEqual([...RAMP_SHARES]);
     expect(rampShare(0, 1)).toBe(100);
   });
 });
@@ -118,5 +119,23 @@ describe('barShare', () => {
     expect(barShare(null, 1000)).toBe(0);
     expect(barShare(500, 1000)).toBe(0.5);
     expect(barShare(5, 0)).toBe(0);
+  });
+});
+
+describe('ramp inks', () => {
+  // The dataviz ordinal check: the lightest step still stands 2:1 off the page, in both themes.
+  for (const theme of ['light', 'dark'] as const) {
+    const t = TOKENS[theme];
+    it(`the lightest choropleth and precision steps clear 2:1 on the ${theme} page`, () => {
+      expect(contrast(mix(t.accent, t['surface-2'], RAMP_SHARES[0] / 100), t.bg)).toBeGreaterThanOrEqual(2);
+      const lightest = Math.min(...Object.values(PRECISION_SHARES));
+      expect(contrast(mix(t.river, t['surface-2'], lightest / 100), t.bg)).toBeGreaterThanOrEqual(2);
+    });
+  }
+
+  it('steps darken in order', () => {
+    expect([...RAMP_SHARES]).toEqual([...RAMP_SHARES].sort((a, b) => a - b));
+    const p = [1, 2, 3, 4, 5].map((k) => PRECISION_SHARES[k as keyof typeof PRECISION_SHARES]);
+    expect(p).toEqual([...p].sort((a, b) => b - a));
   });
 });

@@ -133,10 +133,17 @@ export function classRanges(values: readonly number[], breaks: readonly number[]
 }
 
 /**
- * Ink of each class of the 5-step single-hue ramp, as a share of the accent mixed into the
- * surface. The first step is light but never the surface itself: "a little" is not "none".
+ * Ink of each class of the 5-step single-hue ramp, as a share of the accent mixed into the quiet
+ * surface. The first step is light but never the surface itself — "a little" is not "none" — and
+ * clears 2:1 against the page in both themes (dataviz ordinal check; scales.test.ts).
  */
-export const RAMP_SHARES = [18, 34, 52, 72, 100] as const;
+export const RAMP_SHARES = [40, 55, 70, 85, 100] as const;
+
+/**
+ * How exactly a work is placed, as an ordinal ramp of the river hue: exact places in full ink,
+ * vaguer ones lighter (P6, not placed, is grey). Same checks as RAMP_SHARES.
+ */
+export const PRECISION_SHARES = { 1: 100, 2: 86, 3: 72, 4: 58, 5: 44 } as const;
 
 /** The ramp step of a class when there are `count` classes, spread over the whole ramp. */
 export function rampShare(cls: number, count: number): number {

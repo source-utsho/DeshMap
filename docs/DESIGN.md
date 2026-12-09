@@ -118,3 +118,24 @@ LCP ≤ 2.5 s on a throttled 4G mid-range phone; no layout shift when the sheet 
 subset and self-hosted; images lazy, sized, WebP/AVIF.
 
 Charts follow one system (same tokens, direct labels, no legends where a label will do).
+
+## Charts (`src/components/charts`)
+
+- No chart library: HTML bars and small SVG, on the colour tokens, so both themes come for free.
+  Every figure is printed as text next to its mark; every chart has the full numbers one tap away
+  (a table or the list beside a map).
+- **One hue for amounts:** the accent. Ranked lists and columns are accent bars on a `--surface-2`
+  track. Emphasis, not rainbow: in the year chart the chosen year is full accent, the others
+  quieter, the running fiscal year lighter still and labelled "so far".
+- **Stages** keep their own colours (thin segmented bar + one row per stage with its icon); the
+  only other categorical colour in charts.
+- **Choropleths:** up to 5 quantile steps of the accent mixed into `--surface-2` at 40/55/70/85/100%
+  (the lightest clears 2:1 against the page in both themes, tested); none = `--surface-2`, no
+  figure = hatched; legend = the ramp between the smallest and largest figure. Shapes are
+  separated by a 1 px line of the page colour.
+- **How exactly works are placed:** an ordinal ramp of `--river`, exact in full ink, vaguer lighter
+  (100/86/72/58/44%), not placed in grey.
+- Columns ≤ 24 px with a 4 px rounded top; bars 8 px; hairline baseline; no axes or gridlines — the
+  highest column carries its value, the readout the chosen one. Labels under columns thin out
+  evenly on a phone (the current year always labelled).
+- Text never takes a series colour; the hue sits on an icon or swatch beside it.

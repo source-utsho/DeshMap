@@ -21,19 +21,19 @@ export const office: Translation<typeof source> = {
   'years.note': 'Fiscal years run July to June: the year the work was planned, else the year of its contract or tender.',
 
   'firms.heading': 'Firms it uses most',
-  'firms.note': { one: 'By contract value, all years together. 1 firm in all.', other: 'By contract value, all years together. {n} firms in all.' },
+  'firms.note': { one: 'By contract value, all years together. {n} firm in all.', other: 'By contract value, all years together. {n} firms in all.' },
   'firms.none': 'No contracts of this office are recorded.',
 
   'where.heading': 'Where its works are',
   'where.note': 'By the district where each work is. An office in one district can buy work in another.',
   'where.mapLabel': 'Districts where this office has works',
-  'where.unplaced': { one: 'For 1 work no place is stated.', other: 'For {n} works no place is stated.' },
-  'where.more': { one: '1 more district', other: '{n} more districts' },
+  'where.unplaced': { one: 'For {n} work no place is stated.', other: 'For {n} works no place is stated.' },
+  'where.more': { one: '{n} more district', other: '{n} more districts' },
 
   'dominant.heading': 'Facts worth noticing',
   'dominant.fact': 'In fiscal year {year}, {firm} held {share} of this office’s contract value ({firmContracts} of {officeContracts} contracts).',
   'dominant.source': 'The contract the numbers come from',
-  'dominant.more': { one: '1 more year or firm', other: '{n} more years or firms' },
+  'dominant.more': { one: '{n} more year or firm', other: '{n} more years or firms' },
 
   'works.heading': 'Works bought by this office',
   'works.note': 'Latest change first.',

@@ -12,7 +12,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/layout.tsx` | language, theme, the messages sent to the browser | foundation |
 | `src/app/page.tsx`, `src/components/shell/HomeShell.tsx`, `src/components/map`, `src/lib/map` | the map route: map, sheet, search pill, near-me, layers | map (3241) |
 | `src/app/w/[recordId]`, `src/components/work/*` (not `WorkCard`) | work page | work (3242) |
-| `src/app/{place,firm,office}/…` | place, firm and office pages | place/firm/office (3243) |
+| `src/app/{place,firm,office}/…`, `src/components/{place,firm,office,charts}`, `src/lib/data/profiles.ts` | place, firm and office pages; the chart system | place/firm/office (3243) |
 | `src/app/search`, `src/components/search` | search page and overlay | search (3244) |
 | `src/app/data`, `src/app/api/v1` | open data, public API | open data (3245) |
 | `src/app/{contribute,me,admin}`, `src/components/contrib` | contributions, sign-in, moderation | contributions (3246) |
@@ -104,6 +104,26 @@ to go on; `WorkList` continues by itself up to 4 empty pages, then shows "Show m
 
 `memo.ts` keeps slow aggregates in process memory keyed by `pub.build_info.built_at`.
 
+### Place, firm and office page figures (`profiles.ts`, owner place/firm/office)
+
+Imported by file (`@/lib/data/profiles`), not through the index. Everything is memoised until the
+next rebuild except `getRankedChildren`.
+
+| Function | Returns |
+|---|---|
+| `getPlacePrecision(id)` | the place's works by the most exact place each has inside it (P1…P5; the country also P6). Adds up to `place_summary.n_works`; its last row is `n_placed_here_only` |
+| `getRankedChildren(id)` | current children with last year's taka, per person, rank among the same tier, open tenders, `n_placed_here_only`, `n_unplaced_office` |
+| `getPlaceParties(id, n)` | top firms and offices: district and below via `getTopFirms`/`getTopOffices`; a division adds up its districts' works; the country reads `firm`/`office` totals |
+| `getFirmProfile(id)` | a firm's **contracts** (`record.firm_id`) by fiscal year, by their work's feed stage, by district (`work.district_id`), its offices, and the dominant-firm notes on its works. Years add up to `firm.n_contracts` and `firm.total_taka` |
+| `getOfficeProfile(id)` | an office's works by fiscal year, feed stage, district; the firms holding most of its contract value (by contract); its dominant-firm notes |
+| `getShapes(frameId, { size?, districts? })` | children outlines (or all 64 districts) projected into a box `size` units wide, simplified and snapped to whole units, as relative SVG paths (`ST_AsSVG`); the frame's own outline under them. A district's 64 districts at 480 units: 11 KB of path |
+
+Measured on a cold process (9 Dec 2026): everything above ≤ 0.4 s except `getPlaceParties` for a
+big district (3.0 s, Dhaka D-10) or a division (0.6–5.8 s, Dhaka division; it varies with what else
+the database is doing) — the pages stream those lists in behind a skeleton. Warm: ≤ 1 ms (memo).
+The place×firm / place×office rollup asked of the data session below would make them one index
+read.
+
 ### Measured (EXPLAIN ANALYZE on the live `pub`, warm, 9 Dec 2026)
 
 `src/lib/data/explain.int.test.ts` captures every query each call sends and explains it (best of
@@ -155,6 +175,21 @@ gate is on. Not the public API (`/api/v1`, open-data session).
 | `shell/PageFrame` | server | `{ stub?, width?: 'page'\|'wide' }` — bar with the way back to the map, language link, offline notice |
 
 The UI kit (`src/components/ui`) and all of the above are on `/styleguide`.
+
+**Charts** (`src/components/charts`, owner place/firm/office; one system, docs/DESIGN.md "Charts").
+No charting library: HTML and small SVG on the tokens. Server components unless marked.
+
+| Component | Kind | What |
+|---|---|---|
+| `ChartSection` | either | a block of figures: hairline above, heading, how it is counted, the figure, its caveats; `id` is the jump-link anchor |
+| `YearChart` | client | value / number by fiscal year: columns, the chosen year in the accent, the running year lighter, a readout, a toggle, keys (radiogroup), a table of every number. Build its props on the server with `yearChartProps()` (`year-props.ts`) |
+| `RankedBars` | either | ranked rows: name (link), figure, bar on a track, a second line; `numbered`, explicit `rank` for ties |
+| `StageBreakdown` | either | a thin bar in the stage colours and one row per stage (icon, name, count, share); `hrefFor` makes rows links |
+| `SegmentBar` | either | the thin bar alone |
+| `ChoroplethMap` | either | SVG of a `ShapeSet` shaded in up to 5 quantile steps of the accent (`RAMP_SHARES`), none = surface, no figure = hatched, legend as a ramp min → max; shapes link to place pages but stay out of the tab order (the list beside it is the full version) |
+| `LocatorMap` | either | the parent's children with this place in the accent: a key map |
+| `DistrictMapList` | either | the 64 districts shaded by count + the ranked district list (firm and office pages) |
+| `scales.ts` | isomorphic | `yearSeries` (window of 15 fiscal years ending with the current one; earlier, later and unknown years counted apart), `labelTier`, `quantileBreaks`, `classOf`, `classRanges`, `rampShare`, `RAMP_SHARES`, `PRECISION_SHARES`, `barShare` — all tested |
 
 ## Slots
 
@@ -271,3 +306,10 @@ you work: a "relation does not exist" error goes away after a minute.
 JS on `/`: 154.8 KB gzip in 9 files without the `noModule` polyfill (budget 170 KB; 153.3 KB
 before this foundation). HTML of `/`: 58 KB, 11.2 KB gzip (the client messages are in it). A place
 page loads 189 KB gzip of JS (the feed's client components), HTML 21.8 KB gzip.
+
+With the full place, firm and office pages (same method, place/firm/office session): JS 187 KB
+gzip on a place page, 186 KB on a firm or office page (the year chart is the only new client
+code); HTML of a place page 32 KB gzip (a union) to 55 KB (Dhaka district: the figures, the small
+maps and the first feed cards, each in markup and in the RSC payload), firm 44–56 KB, office 41 KB.
+Warm pages answer in 30–130 ms; a cold process sends the first byte in 0.1–0.6 s and the
+streamed firm/office lists after the times given under "Place, firm and office page figures".

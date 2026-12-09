@@ -1,23 +1,21 @@
 import { ChartSection } from '@/components/charts/ChartSection';
 import { SegmentBar } from '@/components/charts/SegmentBar';
+import { PRECISION_SHARES } from '@/components/charts/scales';
 import { PRECISION_ICONS } from '@/components/ui/icons';
 import { Skeleton } from '@/components/ui/Skeleton';
 import type { PlaceDetail, PlaceRef } from '@/lib/data';
 import { getPlacePrecision } from '@/lib/data/profiles';
 import { formatCount, formatPercent } from '@/lib/format';
-import { placeName, precisionBadge, precisionShape, type Precision } from '@/lib/i18n';
+import { placeName, precisionShape, type Precision } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { placementFacts } from './rules';
 
 /** Exact places in the strongest ink, vaguer ones lighter (one hue, an ordinal ramp); unplaced in grey. */
-const PRECISION_INK: Record<Precision, string> = {
-  1: 'var(--river)',
-  2: 'color-mix(in srgb, var(--river) 78%, var(--surface-2))',
-  3: 'color-mix(in srgb, var(--river) 58%, var(--surface-2))',
-  4: 'color-mix(in srgb, var(--river) 40%, var(--surface-2))',
-  5: 'color-mix(in srgb, var(--river) 26%, var(--surface-2))',
-  6: 'color-mix(in srgb, var(--muted) 30%, var(--surface-2))',
-};
+function precisionInk(precision: Precision): string {
+  if (precision === 6) return 'color-mix(in srgb, var(--muted) 30%, var(--surface-2))';
+  const share = PRECISION_SHARES[precision];
+  return share >= 100 ? 'var(--river)' : `color-mix(in srgb, var(--river) ${share}%, var(--surface-2))`;
+}
 
 export interface PlacePrecisionProps {
   place: PlaceDetail;
@@ -46,19 +44,24 @@ export async function PlacePrecision({ place, coarser, unplacedOffice }: PlacePr
         ? t('place.precision.vagueNational', { n: formatCount(facts.vague, lang), share })
         : place.tier === 'division'
           ? t('place.precision.vagueDivision', { n: formatCount(facts.vague, lang), share })
-          : t('place.precision.vague', { n: formatCount(facts.vague, lang), share, badge: precisionBadge(facts.precision, lang) });
+          : t('place.precision.vague', { n: formatCount(facts.vague, lang), share, place: placeName(place, lang, 'of') });
+  // The row of works known no better than this place is named after it: a city corporation's or a
+  // pourashava's is not "an upazila" (the P4 badge's own words). A division's coarsest row is its districts'.
+  const here = place.tier === 'national' || place.tier === 'division' ? null : facts.precision;
 
   return (
     <ChartSection id="precision" title={t('place.precision.heading')} footnote={<p>{t('place.precision.how')}</p>}>
       <div className="flex flex-col gap-3" data-testid="precision-breakdown">
-        <SegmentBar segments={rows.map((r) => ({ key: String(r.precision), value: r.n, color: PRECISION_INK[r.precision] }))} />
+        <SegmentBar segments={rows.map((r) => ({ key: String(r.precision), value: r.n, color: precisionInk(r.precision) }))} />
         <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
           {rows.map((r) => {
             const Icon = PRECISION_ICONS[precisionShape(r.precision)];
             return (
               <li key={r.precision} data-precision={r.precision} className="flex min-h-11 items-center gap-2.5 border-b border-line">
                 <Icon aria-hidden className="size-4 flex-none text-river" />
-                <span className="min-w-0 flex-1 text-small text-fg">{t(`place.precision.level.${r.precision}`)}</span>
+                <span className="min-w-0 flex-1 text-small text-fg">
+                  {r.precision === here ? t('place.precision.levelHere', { place: placeName(place, lang, 'of') }) : t(`place.precision.level.${r.precision}`)}
+                </span>
                 <span className="num text-small font-semibold text-fg">{formatCount(r.n, lang)}</span>
                 <span className="num w-11 flex-none text-right text-caption text-muted">{formatPercent(r.n / facts.total, lang)}</span>
               </li>

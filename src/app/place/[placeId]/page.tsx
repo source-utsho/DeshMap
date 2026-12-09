@@ -15,7 +15,6 @@ import { PlaceParties, PlacePartiesSkeleton } from '@/components/place/PlacePart
 import { PerPersonSection } from '@/components/place/PerPerson';
 import { PlacePrecision, PlacePrecisionSkeleton } from '@/components/place/PlacePrecision';
 import { PlaceWorks } from '@/components/place/PlaceWorks';
-import { ownPrecision } from '@/components/place/rules';
 import { PageFrame } from '@/components/shell/PageFrame';
 import {
   feedClock,
@@ -32,7 +31,7 @@ import {
 } from '@/lib/data';
 import { getRankedChildren, getShapes } from '@/lib/data/profiles';
 import { formatCount, formatDate, formatPercent, formatTaka } from '@/lib/format';
-import { placeName, precisionBadge } from '@/lib/i18n';
+import { placeName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { placePath } from '@/lib/ids';
 
@@ -145,7 +144,7 @@ async function VagueLine({ place, summary }: { place: PlaceDetail; summary: Plac
   const text = t('place.precision.vague', {
     n: formatCount(summary.nPlacedHereOnly, lang),
     share: formatPercent(summary.nPlacedHereOnly / summary.nWorks, lang),
-    badge: precisionBadge(ownPrecision(place.tier), lang),
+    place: placeName(place, lang, 'of'),
   });
   return (
     <p className="text-small text-muted" data-testid="vague-line">
