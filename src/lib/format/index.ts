@@ -158,6 +158,8 @@ export function formatTakaExact(taka: number | string | null | undefined, lang: 
 export interface CountOptions {
   /** "১২.৩ হাজার" instead of "১২,৩৪৫" — for chips on the map where space is short. */
   compact?: boolean;
+  /** With compact: "9.6k" instead of "9.6 thousand" in English (a map chip at a phone's edge). Bangla keeps হাজার. */
+  shortUnit?: boolean;
 }
 
 export function formatCount(count: number | string | null | undefined, lang: Lang, options: CountOptions = {}): string {
@@ -165,8 +167,9 @@ export function formatCount(count: number | string | null | undefined, lang: Lan
   if (n === null) return '—';
   if (!options.compact || Math.abs(n) < 1000) return formatNumber(Math.round(n), lang);
   const { shown, unit } = magnitude(Math.abs(n));
+  const short = options.shortUnit && lang === 'en' && unit === 'thousand';
   const word = UNIT_WORDS[lang][unit];
-  return `${n < 0 ? MINUS : ''}${formatNumber(shown, lang, { maxDecimals: 1 })}${word ? ` ${word}` : ''}`;
+  return `${n < 0 ? MINUS : ''}${formatNumber(shown, lang, { maxDecimals: 1 })}${short ? 'k' : word ? ` ${word}` : ''}`;
 }
 
 export interface PercentOptions {

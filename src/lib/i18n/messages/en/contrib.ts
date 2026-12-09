@@ -3,7 +3,6 @@ import type { contrib as source } from '../bn/contrib';
 
 export const contrib: Translation<typeof source> = {
   'entry.heading': 'Have you seen this work yourself?',
-  'entry.action': 'Add a photo, a pin or a report',
   'entry.note': 'Tell us what you saw. Everyone sees it only after a moderator has approved it.',
   'entry.yourPending': { one: '{n} item you sent is waiting for review', other: '{n} items you sent are waiting for review' },
 
@@ -164,10 +163,10 @@ export const contrib: Translation<typeof source> = {
   'me.error.generic': 'That did not work. Please try again.',
   'me.mine': 'What I have sent',
   'me.mineDevice': 'Sent from this phone',
-  'me.mineEmpty': 'Nothing sent yet. Start from “Add a photo, a pin or a report” on any work’s page.',
+  'me.mineEmpty': 'Nothing sent yet. On any work’s page, start from “Have you seen this work yourself?”: a photo, the place or a report.',
   'me.withdraw': 'Take back',
   'me.withdrawConfirm': 'Take this back? The moderators will no longer see it.',
   'me.withdrawn': 'Taken back.',
-  'me.settings': 'Language and colours',
+  'me.settings': 'Language and appearance',
   'me.blocked': 'Sending new items from this phone or account is blocked.',
 };

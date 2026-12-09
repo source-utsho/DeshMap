@@ -31,7 +31,7 @@ import type { GeoData, GeoFeature, GeoFeatureCollection } from './geojson';
 import type { SelectedChip } from './home-view';
 import { filterQuery } from './home-link';
 import { imageId, paintImage, parseImageId, PIN_SIZE } from './images';
-import { DEFAULT_METRIC, type MapFilters } from './metric';
+import { DEFAULT_METRIC, type MapFilters, type Metric } from './metric';
 import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';
 import { decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
 import { PLACES_MAX_ZOOM, PLACES_MIN_ZOOM, WORKS_MAX_ZOOM, WORKS_MIN_ZOOM } from './tiers';
@@ -72,8 +72,13 @@ export const LAYERS = {
   hereHalo: 'dm-here-halo',
   here: 'dm-here',
   chips: 'dm-chips',
+  /** Divisions, upazilas, city corporations, unions, pourashavas: each many chips tall where it is drawn. */
+  chipsLocal: 'dm-chips-local',
   chipSelected: 'dm-chip-selected',
 } as const;
+
+/** Every layer that draws a place's chip (a tap on one chooses that place). */
+export const CHIP_LAYERS = [LAYERS.chipSelected, LAYERS.chips, LAYERS.chipsLocal] as const;
 
 const EMPTY: GeoFeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -149,21 +154,35 @@ function rampFilter(state: DataLayerState, noData: boolean): FilterSpecification
   return noData ? ['==', ['get', key], -1] : ['>=', ['get', key], 0];
 }
 
-/** Every place's chip but the selected one's (that one comes from the page: selectedChipData). */
-function chipFilter(state: DataLayerState, selected: boolean): FilterSpecification {
+type ChipLayer = 'tiers' | 'local' | 'selected';
+
+/**
+ * Every place's chip but the selected one's (that one comes from the page: selectedChipData):
+ * districts in one layer, the other tiers in another (chipLayout).
+ */
+function chipFilter(state: DataLayerState, layer: ChipLayer): FilterSpecification {
   const has: FilterSpecification = ['has', labelProp(state.filters.metric ?? DEFAULT_METRIC)];
-  return selected ? has : ['all', has, ['!', isSelectedPlace(state)]];
+  if (layer === 'selected') return has;
+  const district: FilterSpecification = ['==', ['get', PLACE_PROPS.tier], 'district'];
+  return ['all', has, ['!', isSelectedPlace(state)], layer === 'local' ? ['!', district] : district];
 }
 
 function isSelectedPlace(state: DataLayerState): ExpressionSpecification {
   return ['==', ['get', PLACE_PROPS.id], state.selectedPlaceId ?? ''];
 }
 
-function chipLayout(state: DataLayerState, selected: boolean): Record<string, unknown> {
+/**
+ * A chip stands on its own place: exactly at the label point (inside the outline). Never beside it:
+ * a chip moved a whole chip-width sideways stood on the neighbour (Dhaka's number over Khulna,
+ * districts' numbers over India; review round 1, 9 Dec 2026), and a tap there chose the wrong place;
+ * even half a line up or down put a small district's chip on its neighbour at zoom 6. Where there is
+ * no room the chip gives way (the shading and the legend still tell; the towns keep their names).
+ */
+export function chipLayout(state: Pick<DataLayerState, 'filters' | 'theme' | 'fonts'>, layer: ChipLayer): Record<string, unknown> {
   const metric = state.filters.metric ?? DEFAULT_METRIC;
   return {
-    'text-field': ['get', labelProp(metric)],
-    'icon-image': imageId({ kind: 'chip', theme: state.theme, selected }),
+    'text-field': chipText(metric),
+    'icon-image': imageId({ kind: 'chip', theme: state.theme, selected: layer === 'selected' }),
     // The darker places first: those are what the shading is about.
     'symbol-sort-key': ['-', 0, ['get', rampProp(metric)]],
     'text-font': fontStack(state.fonts, 'Semibold'),
@@ -172,12 +191,26 @@ function chipLayout(state: DataLayerState, selected: boolean): Record<string, un
     'text-line-height': 1.2,
     'icon-text-fit': 'both',
     'icon-text-fit-padding': [1, 7, 1, 7],
-    // Where the label point is taken, the chip may stand just above or below it.
-    'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
-    'text-radial-offset': 0.9,
-    // Room between chips: where they would crowd, the smaller ones give way (the shading still tells).
-    'text-padding': 10,
+    // Districts, small at zoom 6: exactly on the label point, inside the outline (even half a line
+    // up or down put a small district's chip on its neighbour; measured, review round 1). The
+    // other tiers are each many chips tall where they are drawn (divisions below zoom 6, upazilas
+    // and smaller from 7): half a line up or down, so a chip and its town's name can both be read.
+    // Never sideways: a whole chip-width put Dhaka's number on Khulna.
+    ...(layer === 'local'
+      ? // A division (a fifth of the country on a phone) has room for a step above or below its capital's name.
+        { 'text-variable-anchor': ['center', 'top', 'bottom'], 'text-radial-offset': ['match', ['get', PLACE_PROPS.tier], 'division', 1.6, 0.5] }
+      : { 'text-anchor': 'center' }),
+
+    ...(layer === 'selected' ? { 'text-overlap': 'always', 'icon-overlap': 'always' } : {}),
+    // Room between chips: where they would crowd, the smaller ones give way.
+    // Room between chips; at the country view (below zoom 6) the eight divisions need all of it.
+    'text-padding': ['step', ['zoom'], 2, 6, 10],
   };
+}
+
+/** A chip's words: the place's number in the chosen metric. */
+function chipText(metric: Metric): ExpressionSpecification {
+  return ['get', labelProp(metric)];
 }
 
 /** The selected place's chip as a point with the same properties a tile's label point has. */
@@ -198,6 +231,10 @@ const METRES_PER_PIXEL_Z0 = 40_075_016.686 / 512;
 
 const registered = new WeakSet<MapLibreMap>();
 
+function isChipLayer(id: string): boolean {
+  return (CHIP_LAYERS as readonly string[]).includes(id);
+}
+
 /** Click and hover, once per map (MapLibre keeps listeners across restyles). */
 function listen(map: MapLibreMap, emit: EmitMapEvent) {
   if (registered.has(map)) return;
@@ -214,7 +251,7 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
         [x - 10, y - 10],
         [x + 10, y + 10],
       ],
-      { layers: present([LAYERS.pins, LAYERS.roads, LAYERS.chipSelected, LAYERS.chips]) },
+      { layers: present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS]) },
     );
     const work = near.find((f) => f.layer.id === LAYERS.pins) ?? near.find((f) => f.layer.id === LAYERS.roads);
     if (work && typeof work.properties[WORK_PROPS.recordId] === 'string') {
@@ -222,13 +259,13 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
       return;
     }
     const place: MapGeoJSONFeature | undefined =
-      near.find((f) => f.layer.id === LAYERS.chipSelected || f.layer.id === LAYERS.chips) ?? map.queryRenderedFeatures(event.point, { layers: present([LAYERS.fill, LAYERS.noData]) })[0];
+      near.find((f) => isChipLayer(f.layer.id)) ?? map.queryRenderedFeatures(event.point, { layers: present([LAYERS.fill, LAYERS.noData]) })[0];
     if (!place) return;
     const id = place.properties[PLACE_PROPS.id];
     if (typeof id !== 'string') return;
     // A chip has no outline of its own; the outline feature with the same id has the box and name.
     const outline =
-      place.layer.id === LAYERS.chips || place.layer.id === LAYERS.chipSelected ? map.querySourceFeatures(SOURCES.places, { sourceLayer: SOURCE_LAYER.places, filter: ['==', ['get', PLACE_PROPS.id], id] })[0] : place;
+      isChipLayer(place.layer.id) ? map.querySourceFeatures(SOURCES.places, { sourceLayer: SOURCE_LAYER.places, filter: ['==', ['get', PLACE_PROPS.id], id] })[0] : place;
     const tier = place.properties[PLACE_PROPS.tier];
     emit('placeClick', {
       placeId: id,
@@ -245,7 +282,7 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const layers = present([LAYERS.pins, LAYERS.roads, LAYERS.chipSelected, LAYERS.chips, LAYERS.fill, LAYERS.noData]);
+      const layers = present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS, LAYERS.fill, LAYERS.noData]);
       const hit = layers.length > 0 && map.queryRenderedFeatures(event.point, { layers }).length > 0;
       map.getCanvas().style.cursor = hit ? 'pointer' : '';
     });
@@ -321,8 +358,17 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       type: 'symbol',
       source: SOURCES.places,
       'source-layer': SOURCE_LAYER.labels,
-      filter: chipFilter(state, false),
-      layout: chipLayout(state, false) as never,
+      filter: chipFilter(state, 'tiers'),
+      layout: chipLayout(state, 'tiers') as never,
+      paint: { 'text-color': palette.chipText },
+    },
+    {
+      id: LAYERS.chipsLocal,
+      type: 'symbol',
+      source: SOURCES.places,
+      'source-layer': SOURCE_LAYER.labels,
+      filter: chipFilter(state, 'local'),
+      layout: chipLayout(state, 'local') as never,
       paint: { 'text-color': palette.chipText },
     },
     {
@@ -420,8 +466,8 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
     id: LAYERS.chipSelected,
     type: 'symbol',
     source: SOURCES.selectedChip,
-    filter: chipFilter(state, true),
-    layout: { ...chipLayout(state, true), 'icon-overlap': 'always', 'text-overlap': 'always' } as never,
+    filter: chipFilter(state, 'selected'),
+    layout: chipLayout(state, 'selected') as never,
     paint: { 'text-color': palette.chipTextSelected },
   });
 }
@@ -473,14 +519,15 @@ export function applyDataState(map: MapLibreMap, state: DataLayerState): void {
     map.setFilter(LAYERS.fill, rampFilter(state, false));
     map.setFilter(LAYERS.noData, rampFilter(state, true));
     map.setPaintProperty(LAYERS.fill, 'fill-color', fillColor(state));
-    for (const id of [LAYERS.chips, LAYERS.chipSelected]) {
-      map.setLayoutProperty(id, 'text-field', ['get', labelProp(metric)]);
+    for (const id of CHIP_LAYERS) {
+      map.setLayoutProperty(id, 'text-field', chipText(metric));
       map.setLayoutProperty(id, 'symbol-sort-key', ['-', 0, ['get', rampProp(metric)]]);
     }
   }
   if (metric !== before.metric || state.selectedPlaceId !== before.selectedPlaceId) {
-    map.setFilter(LAYERS.chips, chipFilter(state, false));
-    map.setFilter(LAYERS.chipSelected, chipFilter(state, true));
+    map.setFilter(LAYERS.chips, chipFilter(state, 'tiers'));
+    map.setFilter(LAYERS.chipsLocal, chipFilter(state, 'local'));
+    map.setFilter(LAYERS.chipSelected, chipFilter(state, 'selected'));
   }
   if (state.selectedOutline !== before.outline) setGeo(map, SOURCES.selected, state.selectedOutline ?? EMPTY);
   if (state.selectedWork !== before.selectedWork) {

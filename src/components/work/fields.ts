@@ -378,3 +378,12 @@ export function humanizeKey(key: string): string {
   const words = key.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
   return words ? words[0].toUpperCase() + words.slice(1) : key;
 }
+
+/** The record most of a group's facts come from (the first such, on a tie); null when none names one. */
+export function groupSource(fields: readonly Pick<Field, 'recordId'>[]): string | null {
+  const counts = new Map<string, number>();
+  for (const f of fields) if (f.recordId) counts.set(f.recordId, (counts.get(f.recordId) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [id, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = id;
+  return best;
+}

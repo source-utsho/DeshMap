@@ -1,12 +1,11 @@
-import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FollowingLink } from '@/components/follow/FollowingLink';
 import { cn } from '@/components/ui/cn';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
-import { Mark } from '@/components/ui/Mark';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { getT } from '@/lib/i18n/server';
+import { BackToMapLink } from './BackToMapLink';
 
 export interface PageFrameProps {
   children: ReactNode;
@@ -14,6 +13,8 @@ export interface PageFrameProps {
   stub?: boolean;
   /** Wider content for pages that need it (the open-data guide, the admin queue). Default 'page' (42rem). */
   width?: 'page' | 'wide';
+  /** The place "back to the map" opens (a place page's own); else the map as the visitor left it. */
+  mapPlaceId?: string;
   className?: string;
 }
 
@@ -23,7 +24,7 @@ export interface PageFrameProps {
  * page. Server component. When a page is shown inside the map's sheet instead, its owner renders
  * the content without this frame.
  */
-export async function PageFrame({ children, stub = false, width = 'page', className }: PageFrameProps) {
+export async function PageFrame({ children, stub = false, width = 'page', mapPlaceId, className }: PageFrameProps) {
   const { t } = await getT();
   return (
     <div className="min-h-dvh bg-bg">
@@ -31,11 +32,7 @@ export async function PageFrame({ children, stub = false, width = 'page', classN
       <OfflineBanner className="static!" />
       <header className="sticky top-0 z-20 border-b border-line bg-bg/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur supports-[backdrop-filter]:bg-bg/80">
         <div className={cn('mx-auto flex h-14 items-center gap-2 px-4', width === 'wide' ? 'max-w-5xl' : 'max-w-2xl')}>
-          <Link href="/" className="pressable tap -ml-2 inline-flex items-center gap-2 rounded-full pr-3 pl-2 text-small font-medium text-fg no-underline hover:bg-surface-2" data-testid="back-to-map">
-            <ArrowLeft aria-hidden className="size-5 flex-none" />
-            <Mark className="size-7" />
-            <span>{t('common.nav.backToMap')}</span>
-          </Link>
+          <BackToMapLink placeId={mapPlaceId ?? null} label={t('common.nav.backToMap')} />
           <div className="flex-1" />
           <FollowingLink />
           <LanguageSwitch variant="other" />

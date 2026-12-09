@@ -65,7 +65,12 @@ test.describe('place feed', () => {
     for (const path of ['/place/no-such-place', '/place/U-999999', '/w/T-1', '/w/nonsense', '/firm/1', '/office/1']) {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(404);
+      // Its own title, and a way on (review round 1, 9 Dec 2026): a search box for a mistyped number.
+      await expect(page, path).toHaveTitle('পাতাটি পাওয়া যায়নি · দেশম্যাপ');
     }
+    await page.getByTestId('not-found-search').getByRole('searchbox').fill('কাপাসিয়া');
+    await page.getByTestId('not-found-search').getByRole('searchbox').press('Enter');
+    await expect(page).toHaveURL(/\/search\?q=/);
   });
 });
 

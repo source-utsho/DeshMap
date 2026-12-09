@@ -47,6 +47,8 @@ export const common = {
   'notFound.title': 'পাতাটি পাওয়া যায়নি',
   'notFound.body': 'ঠিকানাটি ভুল হতে পারে, অথবা পাতাটি সরিয়ে নেওয়া হয়েছে।',
   'notFound.home': 'মানচিত্রে ফিরে যান',
+  'notFound.search': 'নাম বা নম্বর দিয়ে খুঁজুন: এলাকা, কাজ, টেন্ডার নম্বর',
+  'notFound.searchButton': 'খুঁজুন',
 
   'styleguide.title': 'নকশার নমুনা',
   'styleguide.intro':

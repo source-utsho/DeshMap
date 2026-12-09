@@ -154,6 +154,10 @@ describe('formatCount', () => {
     expect(formatCount(12_345, 'bn', { compact: true })).toBe('১২.৩ হাজার');
     expect(formatCount(205_953, 'en', { compact: true })).toBe('2.1 lakh');
     expect(formatCount(99_960, 'en', { compact: true })).toBe('1 lakh');
+    // A map chip at the edge of a phone: "9.6k" in English; Bangla keeps its word.
+    expect(formatCount(9_612, 'en', { compact: true, shortUnit: true })).toBe('9.6k');
+    expect(formatCount(9_612, 'bn', { compact: true, shortUnit: true })).toBe('৯.৬ হাজার');
+    expect(formatCount(205_953, 'en', { compact: true, shortUnit: true })).toBe('2.1 lakh');
   });
 });
 

@@ -31,7 +31,7 @@ async function jump(page: Page, centre: [number, number], zoom: number) {
 async function chipOf(page: Page, placeId: string): Promise<string | null> {
   return page.evaluate((id) => {
     const map = window.__deshmap!.getMap();
-    const found = map.queryRenderedFeatures({ layers: ['dm-chip-selected', 'dm-chips'] }).find((f) => f.properties.id === id);
+    const found = map.queryRenderedFeatures({ layers: ['dm-chip-selected', 'dm-chips', 'dm-chips-local'] }).find((f) => f.properties.id === id);
     return found ? String(found.properties.lw) : null;
   }, placeId);
 }
@@ -47,12 +47,60 @@ async function chipPoint(page: Page, placeId: string) {
   return page.evaluate((id) => {
     const map = window.__deshmap!.getMap();
     const canvas = map.getCanvas().getBoundingClientRect();
-    const f = map.queryRenderedFeatures({ layers: ['dm-chips', 'dm-chip-selected'] }).find((x) => x.properties.id === id);
+    const f = map.queryRenderedFeatures({ layers: ['dm-chips', 'dm-chips-local', 'dm-chip-selected'] }).find((x) => x.properties.id === id);
     if (!f) return null;
     const p = map.project((f.geometry as unknown as { coordinates: [number, number] }).coordinates);
     return { x: p.x + canvas.left, y: p.y + canvas.top };
   }, placeId);
 }
+
+/**
+ * Each chip drawn on screen, where its box is centred, and the place whose shading lies under that
+ * centre (a grid of probes, as a finger would find them).
+ */
+async function chipsOnScreen(page: Page) {
+  return page.evaluate(() => {
+    const map = window.__deshmap!.getMap();
+    const canvas = map.getCanvas();
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const boxes = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
+    for (let x = 2; x < w; x += 4) {
+      for (let y = 2; y < h; y += 4) {
+        for (const f of map.queryRenderedFeatures([x, y], { layers: ['dm-chips', 'dm-chips-local'] })) {
+          const id = String(f.properties.id);
+          const b = boxes.get(id) ?? { x0: x, y0: y, x1: x, y1: y };
+          boxes.set(id, { x0: Math.min(b.x0, x), y0: Math.min(b.y0, y), x1: Math.max(b.x1, x), y1: Math.max(b.y1, y) });
+        }
+      }
+    }
+    // (a chip cut by the edge of the screen has no whole box to measure)
+    return [...boxes].filter(([, b]) => b.x0 > 2 && b.y0 > 2 && b.x1 < w - 4 && b.y1 < h - 4).map(([id, b]) => {
+      const centre: [number, number] = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+      const under = map.queryRenderedFeatures(centre, { layers: ['dm-place-fill', 'dm-place-nodata'] }).map((f) => String(f.properties.id));
+      return { id, centre, under };
+    });
+  });
+}
+
+// Review round 1 (9 Dec 2026): a crowded chip moved a whole chip-width sideways and stood on the
+// neighbouring place (Dhaka's number over Khulna, district numbers over India); a tap there chose
+// the wrong place.
+test.describe('map: every number stands on its own place', () => {
+  test('at the country view and at the districts', async ({ page }) => {
+    await page.goto('/');
+    await mapReady(page);
+    await mapIdle(page);
+    const views: [number, number, number][] = [[90.35, 23.7, 0], [90.35, 23.7, 6.2]];
+    for (const [lng, lat, zoom] of views) {
+      if (zoom) await jump(page, [lng, lat], zoom);
+      const chips = await chipsOnScreen(page);
+      expect(chips.length, `chips at zoom ${zoom || 'start'}`).toBeGreaterThan(3);
+      const astray = chips.filter((c) => !c.under.includes(c.id));
+      expect(astray, `chips off their place at zoom ${zoom || 'start'}`).toEqual([]);
+    }
+  });
+});
 
 test.describe('map: the country, shaded', () => {
   test('shades the tier of its zoom, keeps a legend, and the sheet’s numbers are the feed’s', async ({ page }, testInfo) => {
@@ -70,7 +118,7 @@ test.describe('map: the country, shaded', () => {
       const map = window.__deshmap!.getMap();
       return {
         fills: map.queryRenderedFeatures({ layers: ['dm-place-fill'] }).length,
-        chips: map.queryRenderedFeatures({ layers: ['dm-chips'] }).map((f) => String(f.properties.lw)),
+        chips: map.queryRenderedFeatures({ layers: ['dm-chips', 'dm-chips-local'] }).map((f) => String(f.properties.lw)),
       };
     });
     expect(drawn.fills).toBeGreaterThan(5);
@@ -236,5 +284,54 @@ test.describe('map in English', () => {
     await expect(page.getByTestId('map-legend')).toContainText('Works now');
     await expect.poll(() => chipOf(page, 'U-166')).toMatch(/^\d[\d,.]* works?$/);
     expect(numberIn((await chipOf(page, 'U-166'))!)).toBe(numberIn((await page.getByTestId('place-now').textContent())!));
+  });
+});
+
+// Review round 1 (9 Dec 2026): Back from a work page put the sheet at half with the feed at its top,
+// and "back to the map" on every page went to the country view.
+test.describe('map: back from a work, where the visitor was', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) >= 1024, 'the sheet is a panel on wide screens');
+
+  test('Back and "back to the map" both return to the place, its sheet and the card', async ({ page }) => {
+    test.slow();
+    await page.goto('/?place=U-166');
+    await mapReady(page);
+    await page.getByTestId('sheet-handle').focus();
+    await page.keyboard.press('End');
+    await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'full');
+    const body = page.locator('.dm-sheet-body');
+    await body.evaluate((el) => (el.scrollTop = 1500));
+    const before = await body.evaluate((el) => el.scrollTop);
+    expect(before).toBeGreaterThan(1000);
+    // A card in sight.
+    const cards = page.getByTestId('work-card');
+    let index = -1;
+    for (let i = 0; i < (await cards.count()); i++) {
+      const box = await cards.nth(i).boundingBox();
+      if (box && box.y > 120 && box.y < 600) {
+        index = i;
+        break;
+      }
+    }
+    expect(index).toBeGreaterThanOrEqual(0);
+    // The card the visitor opens is the one they should find again.
+    const workId = await cards.nth(index).getAttribute('data-work-id');
+    const card = page.locator(`[data-testid=work-card][data-work-id="${workId}"]`).first();
+    await card.locator('a').first().click();
+    await page.waitForURL(/\/w\//, { timeout: 60_000 });
+
+    await page.goBack();
+    await expect(page).toHaveURL(/[?&]place=U-166\b/);
+    await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'full');
+    await expect.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 15_000 }).toBeGreaterThan(before / 2);
+    await expect(card).toBeInViewport({ timeout: 15_000 });
+
+    await card.locator('a').first().click();
+    await page.waitForURL(/\/w\//, { timeout: 60_000 });
+    await page.getByTestId('back-to-map').click();
+    await expect(page).toHaveURL(/\/\?place=U-166\b/, { timeout: 60_000 });
+    await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'full');
+    await expect.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 15_000 }).toBeGreaterThan(before / 2);
+    await expect(card).toBeInViewport({ timeout: 15_000 });
   });
 });

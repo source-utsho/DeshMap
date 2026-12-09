@@ -8,7 +8,7 @@ export const map: Translation<typeof source> = {
   'action.skipToMap': 'Skip the list, go to the map',
 
   'home.peek.title': 'See the work in your area',
-  'home.peek.summary': 'Tap “Near me”, or search for a place',
+  'home.peek.summary': 'Tap the round button at the top right, or search',
   'home.cta.nearMe': 'Works around me',
   'home.cta.pick': 'Choose a place',
   'home.country.heading': 'Across the country now',
@@ -33,6 +33,7 @@ export const map: Translation<typeof source> = {
 
   'place.close': 'Close this place and show the whole country',
   'place.page': 'Full page of this place',
+  'place.pageShort': 'Place page',
   'place.trail': 'The places above this one',
   'place.country': 'Bangladesh',
   'place.notFound': 'This place was not found. Showing the whole country.',

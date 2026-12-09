@@ -26,7 +26,7 @@ export const admin = {
   'queue.empty': 'এখন কিছুই অপেক্ষায় নেই।',
   'queue.more': 'আরও দেখুন',
   'published.heading': 'প্রকাশিত তথ্য',
-  'published.empty': 'এখনও কিছু প্রকাশিত হয়নি।',
+  'published.empty': 'এখনো কিছু প্রকাশিত হয়নি।',
   'published.note': 'সবচেয়ে নতুন সিদ্ধান্ত আগে। ভুল কিছু প্রকাশ হলে এখান থেকে সরান।',
 
   'item.kind.pin': 'পিন',
@@ -46,7 +46,7 @@ export const admin = {
   'item.inside': '{place} ভেতরে, সরকারি তথ্যের সাথে মেলে',
   'item.outside': '{place} সীমানা থেকে {km} কিমি বাইরে',
   'item.fallsIn': 'যে জায়গায় পড়েছে: {place}',
-  'item.bigMap': 'বড় ম্যাপে দেখুন',
+  'item.bigMap': 'বড় মানচিত্রে দেখুন',
   'item.photoTaken': '{date} তোলা',
   'item.photoNoDate': 'তোলার তারিখ নেই',
   'item.photoGps': 'ছবির স্থান কাজের জায়গা থেকে {km} কিমি',
@@ -80,7 +80,7 @@ export const admin = {
 
   'log.heading': 'লগ',
   'log.note': 'প্রতিটি সাইন ইন ও সিদ্ধান্ত, সবচেয়ে নতুন আগে। লগ থেকে কিছু মোছা যায় না।',
-  'log.empty': 'লগে এখনও কিছু নেই।',
+  'log.empty': 'লগে এখনো কিছু নেই।',
   'log.more': 'আরও পুরনো',
   'log.action.sign_in': 'সাইন ইন',
   'log.action.sign_in_failed': 'ভুল কী দিয়ে সাইন ইনের চেষ্টা',

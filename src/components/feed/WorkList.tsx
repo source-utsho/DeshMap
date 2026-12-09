@@ -65,6 +65,26 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
     return () => inFlight.current?.abort();
   }, [sourceKey]);
 
+  // The pages loaded beyond the first are kept for this visit, so Back to the list finds the card
+  // it left from (review round 1, 9 Dec 2026). Only while the first page is still the same.
+  // (read after hydration, so the server's first page matches; its code loads after the page)
+  useEffect(() => {
+    let live = true;
+    void import('./kept-pages').then(({ readKeptPages }) => {
+      const kept = live ? readKeptPages(sourceKey, initial) : null;
+      if (kept) {
+        setItems(kept.items);
+        setCursor(kept.cursor);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [sourceKey, initial]);
+  useEffect(() => {
+    if (items.length > initial.length) void import('./kept-pages').then(({ keepPages }) => keepPages(sourceKey, { items, cursor }));
+  }, [sourceKey, items, cursor, initial.length]);
+
   const loadMore = useCallback(async () => {
     if (!cursor || inFlight.current) return;
     const controller = new AbortController();
@@ -110,7 +130,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
       <ul className="flex flex-col gap-3">
         {items.map((work) => (
           <li key={work.workId}>
-            <WorkCard work={work} lang={lang} headingLevel={headingLevel} />
+            <WorkCard work={work} lang={lang} headingLevel={headingLevel} feedPlaceId={source.kind === 'place' ? source.placeId : undefined} />
           </li>
         ))}
       </ul>

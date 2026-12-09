@@ -29,6 +29,14 @@ test.describe('near me', () => {
     // The works are there: the sheet is up and the feed is the upazila's.
     if (testInfo.project.name === 'phone') await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'half');
     await expect(page.locator('[data-testid=feed][data-place="U-165"] section').first()).toBeVisible();
+    if (testInfo.project.name === 'phone') {
+      // The first work in full sight once the sheet is up (review round 1: it began below the fold).
+      await page.getByTestId('sheet-handle').focus();
+      await page.keyboard.press('End');
+      await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'full');
+      await expect.poll(async () => (await page.getByTestId('work-card').first().boundingBox())?.y ?? 9999, { timeout: 10_000 }).toBeLessThan(560);
+      await page.keyboard.press('ArrowDown');
+    }
     // The union it found, one tap away.
     await expect.poll(async () => nfc(await page.getByTestId('near-union').textContent())).toContain(nfc('মোক্তারপুর ইউনিয়নে'));
     // The dot is on this screen only.

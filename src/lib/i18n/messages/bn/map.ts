@@ -9,7 +9,7 @@ export const map = {
 
   // The first look, before a place is chosen.
   'home.peek.title': 'আপনার এলাকার কাজ দেখুন',
-  'home.peek.summary': '“আমার কাছে” চাপুন, বা এলাকার নাম লিখে খুঁজুন',
+  'home.peek.summary': 'ওপরে ডানের গোল বোতাম চাপুন, বা খুঁজুন',
   'home.cta.nearMe': 'কাছের কাজ দেখুন',
   'home.cta.pick': 'এলাকা বেছে নিন',
   'home.country.heading': 'সারা দেশে এখন',
@@ -36,6 +36,7 @@ export const map = {
   // A place chosen.
   'place.close': 'এলাকা বন্ধ করে সারা দেশ দেখুন',
   'place.page': 'এলাকার পুরো পাতা',
+  'place.pageShort': 'এলাকার পাতা',
   'place.trail': 'এলাকার ওপরের ধাপগুলো',
   'place.country': 'বাংলাদেশ',
   'place.notFound': 'এই এলাকাটি পাওয়া যায়নি। সারা দেশের কাজ দেখানো হচ্ছে।',

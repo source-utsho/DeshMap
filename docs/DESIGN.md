@@ -20,6 +20,14 @@ important?*
 - **Wide (≥ 1024 px):** the sheet becomes a 420 px left panel; the map takes the rest.
 - Pages (`/w/…`, `/place/…`) opened from the map render inside the sheet/panel with a shared-element
   transition from the card; opened directly they are full pages with a small map at the top.
+  **As built (review round 1, 9 Dec 2026): not yet.** A card opens the full page (in the page frame,
+  with the server-drawn mini-map, not the live map). To make the way back cheap instead: "back to the
+  map" opens the map as the visitor left it in this visit (else the page's own place, else the last
+  place), and both it and the browser's Back put the sheet back at its stop and the feed at its scroll
+  position, with the pages already loaded (`src/lib/map/map-return.ts`,
+  `src/components/feed/kept-pages.ts`; sessionStorage, this visit only). The country view opens at
+  peek (the whole country on the map); its line points at the round near-me button by its icon and
+  place ("ওপরে ডানের গোল বোতাম চাপুন, বা খুঁজুন").
 - Touch targets ≥ 44 px. One primary action per view.
 
 ## Type
@@ -87,8 +95,14 @@ where pins, roads and the basemap's names are what a person reads.
 
 As built (map session):
 - Chips: a pill (`--surface`, hairline border) with 13 px semibold words, drawn **under** the basemap's
-  names, so a town keeps its name and chips take the remaining room (larger classes first; a chip may
-  stand just above or below its label point). The **selected place's** chip is accent with
+  names, so a town keeps its name and chips take the remaining room (larger classes first). A chip
+  never moves sideways off its place: a district's chip stands exactly on its label point; a
+  division's may step 1.6 lines up or down (a division is a fifth of the country on a phone) and an
+  upazila's or union's half a line, so a chip and its town's name can both be read. Where there is no
+  room a chip gives way and the shading and the legend still tell (review round 1: chips moved
+  sideways stood on the neighbour, some over India, and a tap there chose the wrong place; checked
+  by `e2e/map-journeys.spec.ts` "every number stands on its own place"). On a phone's country view
+  five of the eight division chips fit beside the capitals' names. In English a count past a thousand is "9.6k works". The **selected place's** chip is accent with
   `--on-accent` words, on top of everything, at every zoom (also when the map shows its unions): it
   carries the sheet's own number. Pins draw on top of everything at overlap ("hiding one would hide a
   work"), ordered open tender > overdue > under way > the rest; from zoom 10 at half size, full 28 px
@@ -102,8 +116,12 @@ As built (map session):
   the fiscal year and the value. Choices apply after a short pause; a dot on the layers button says
   filters are on. The metric switches at once (the tiles hold every metric's shading).
 - The place picker is a list in the same panel: division › district › upazila, each with "all of …",
-  and a search button first. After "near me", the chosen place's sheet starts with a card: the position
-  stayed on this device, the union the visitor seems to be in (one tap), and "not the right place?".
+  and a search button first. After "near me", the chosen place's sheet starts with a compact card: the
+  union the visitor seems to be in, "only its works" and "not the right place?" in one row, and a
+  caption that the position stayed on this device. Below it the place's summary is two quiet lines
+  (value, per person; the counts are the feed's section headings right below) and one row of fixed
+  height: "place page", follow, share (an icon). Measured at 360×740 after near me: the first card's
+  top at 483 px at the full stop (was ~728), its value in sight.
 - A tapped place's name is in the sheet's header at once (from the tile) while its feed loads.
 - Keyboard: a "skip the list, go to the map" link follows the layers button (the feed never ends).
 - Ways off the map (integration): the country sheet has a quiet row under its two big buttons — the
@@ -119,7 +137,9 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
 
 - Cards: `--surface`, 16 px radius, hairline border, no drop shadow at rest; 12–16 px padding; a 3 px
   stage-coloured bar on the leading edge. The work card (`src/components/work/WorkCard.tsx`): headline
-  (2 lines) · work-type icon, place and precision badge · value (with what it is: estimate, contract,
+  (2 lines) · the official title, muted, 2 lines (the headline is a type and a place; two repairs by
+  one office read alike without it) · work-type icon, place (left out inside that place's own feed)
+  and precision badge · value (with what it is: estimate, contract,
   allocation) and stage chip · the key date of the stage ("বন্ধ হবে …", "শেষ হওয়ার কথা ছিল …") · the firm
   (hard hat) or else the buying office (building). The whole card is one link.
 - Pages other than the map share one frame (`src/components/shell/PageFrame.tsx`): a quiet bar with the
@@ -169,13 +189,16 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
 
 ## Motion
 
-View Transitions for card → page and place → place; sheet and filter panel spring (critically damped,
-~300 ms); chips and buttons 120 ms. Nothing loops. All motion is off under `prefers-reduced-motion`.
+View Transitions for card → page and place → place (**not built yet**: see "Layout"); sheet and filter
+panel spring (critically damped, ~300 ms); chips and buttons 120 ms. Nothing loops. All motion is off
+under `prefers-reduced-motion`.
 
 ## Words
 
 Short sentences, everyday Bangla, active voice. "টেন্ডার খোলা" not "দরপত্র আহ্বান প্রক্রিয়াধীন". Money always with
-unit. Dates as "১২ জানুয়ারি ২০২৭ · আর ৩৪ দিন". English is a full translation, not an afterthought.
+unit. Dates as "১২ জানুয়ারি ২০২৭ · আর ৩৪ দিন" — on cards too, full month names. "মানচিত্র", not "ম্যাপ";
+"এখনো", not "এখনও". A place DeshMap could not read is "স্থান জানা নেই / Place not known": it says
+DeshMap could not tell, never that the records are silent (they often name an office or a city). English is a full translation, not an afterthought.
 Glossary (stage, precision, work-type, indicator names in both languages) lives in `src/lib/i18n`.
 
 ## Performance budget

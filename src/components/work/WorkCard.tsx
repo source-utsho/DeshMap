@@ -9,14 +9,17 @@ import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
 import type { WorkCardData } from '@/lib/data/types';
 import { daysUntil, type DateInput } from '@/lib/format';
-import { placeName, stageDateLabel, uiWord, workTypeLabel, type Lang } from '@/lib/i18n';
+import { isCouncilWorkId, placeName, stageDateLabel, uiWord, workTypeLabel, type Lang } from '@/lib/i18n';
 import { workPath } from '@/lib/ids';
+import { cardShowsPlace, cardTitleLine } from './card-lines';
 
 export interface WorkCardProps {
   work: WorkCardData;
   lang: Lang;
   /** The heading level in the page's outline: h3 under a feed section's h2 (default), h2 in a flat list. */
   headingLevel?: 'h2' | 'h3';
+  /** Inside a place's feed: that place, which a card placed exactly there does not repeat. */
+  feedPlaceId?: string;
   /** For tests and the styleguide; defaults to the present moment. */
   now?: DateInput;
   className?: string;
@@ -35,11 +38,14 @@ export function workHeadline(work: Pick<WorkCardData, 'headlineBn' | 'headlineEn
  * one date that matters now, and who does or buys it. The whole card is one link to the work.
  * Renders on the server and in the browser (no hooks): words come from the glossary.
  */
-export function WorkCard({ work, lang, headingLevel = 'h3', now, className }: WorkCardProps) {
+export function WorkCard({ work, lang, headingLevel = 'h3', feedPlaceId, now, className }: WorkCardProps) {
   const TypeIcon = WORK_TYPE_ICONS[work.workType];
   const Heading = headingLevel;
   const days = work.keyDate ? daysUntil(work.keyDate, now) : null;
   const past = days !== null && days < 0;
+  const headline = workHeadline(work, lang);
+  const title = cardTitleLine(work, headline);
+  const showPlace = cardShowsPlace(work, feedPlaceId);
   const party = work.firm ? { icon: HardHat, label: uiWord('firm', lang), name: work.firm.name } : work.office ? { icon: Building, label: uiWord('office', lang), name: work.office.name } : null;
 
   return (
@@ -48,12 +54,19 @@ export function WorkCard({ work, lang, headingLevel = 'h3', now, className }: Wo
         <Heading className="clamp-2 text-card font-semibold text-fg">
           {/* The link's box covers the whole card: one tap target, one stop for the keyboard. */}
           <Link href={workPath(work.recordId)} className="text-fg no-underline after:absolute after:inset-0 after:content-['']">
-            {workHeadline(work, lang)}
+            {headline}
           </Link>
         </Heading>
+        {/* What exactly: the headline is a type and a place, the official title names the object. */}
+        {title && (
+          <p className="clamp-2 mt-1 text-small break-words text-muted">
+            <span className="sr-only">{uiWord('officialTitle', lang)}: </span>
+            {title}
+          </p>
+        )}
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          {work.place && (
+          {work.place && showPlace && (
             <span className="inline-flex min-w-0 items-center gap-1 text-small text-muted">
               <TypeIcon aria-hidden className="size-4 flex-none" />
               <span className="sr-only">
@@ -62,7 +75,7 @@ export function WorkCard({ work, lang, headingLevel = 'h3', now, className }: Wo
               <span className="min-w-0 break-words">{placeName(work.place, lang)}</span>
             </span>
           )}
-          {!work.place && (
+          {!showPlace && (
             <span className="inline-flex items-center text-muted">
               <TypeIcon aria-hidden className="size-4" />
               <span className="sr-only">
@@ -75,14 +88,14 @@ export function WorkCard({ work, lang, headingLevel = 'h3', now, className }: Wo
 
         <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
           <Money taka={work.valueTaka} kind={work.valueKind ?? undefined} lang={lang} />
-          <StageChip stage={work.stage} lang={lang} />
+          <StageChip stage={work.stage} lang={lang} planStale={work.planStale} />
         </div>
 
         {(work.keyDate || party) && (
           <div className="mt-2.5 flex flex-col gap-0.5 text-small text-muted">
             {work.keyDate && (
               <p>
-                {stageDateLabel(work.stage, lang, past)} <DateText date={work.keyDate} lang={lang} short now={now} className="text-fg" />
+                {stageDateLabel(work.stage, lang, past, { council: isCouncilWorkId(work.recordId) })} <DateText date={work.keyDate} lang={lang} now={now} className="text-fg" />
               </p>
             )}
             {party && (

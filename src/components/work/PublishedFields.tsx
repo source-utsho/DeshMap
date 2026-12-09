@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import { formatDate, formatDateTime, formatNumber, formatTaka, formatTakaExact, formatFiscalYear } from '@/lib/format';
 import type { Lang, Translator } from '@/lib/i18n';
-import type { Field, FieldGroup, FieldValue } from './fields';
+import { groupSource, type Field, type FieldGroup, type FieldValue } from './fields';
 
 const LATIN_ONLY = /^[^ঀ-৿]*[A-Za-z][^ঀ-৿]*$/;
 
@@ -153,20 +153,20 @@ export function PublishedFields({ groups, lang, t, className }: PublishedFieldsP
   return (
     <div className={cn('flex flex-col gap-4', className)} data-testid="published-fields">
       {groups.map((group) => {
-        // When every fact of a group comes from one record, it is named once, beside the heading.
-        const sources = new Set(group.fields.map((f) => f.recordId));
-        const single = sources.size === 1 ? [...sources][0] : null;
+        // The record most of a group's facts come from is named once, beside the heading; only a fact
+        // from another record names its own (review round 1, 9 Dec 2026: the same id after every value).
+        const main = groupSource(group.fields);
         return (
           <section key={group.key} aria-labelledby={`fields-${group.key}`} className="rounded-card border border-line bg-surface px-4 pt-3 pb-1.5" data-group={group.key}>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <h3 id={`fields-${group.key}`} className="text-body font-semibold text-fg">
                 {t(`work.group.${group.key}`)}
               </h3>
-              {single && <SourceId id={single} t={t} />}
+              {main && <SourceId id={main} t={t} />}
             </div>
             <dl className="mt-1 divide-y divide-line">
               {group.fields.map((field) => (
-                <FieldRow key={field.key} field={field} lang={lang} t={t} showSource={sources.size > 1} />
+                <FieldRow key={field.key} field={field} lang={lang} t={t} showSource={field.recordId !== main} />
               ))}
             </dl>
           </section>

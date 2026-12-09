@@ -103,8 +103,9 @@ export default async function SearchPage({ searchParams }: Props) {
         {!q && <Hint lang={lang} t={t} />}
 
         {results && !nothing && (
-          <nav aria-label={t('search.title')} className="mt-4">
-            <ul className="flex flex-wrap gap-1.5">
+          <nav aria-label={t('search.title')} className="-mx-4 mt-4 overflow-x-auto px-4 [scrollbar-width:none]">
+            {/* One row that scrolls sideways at 360 px, never "অফিস" alone on a second (review round 1). */}
+            <ul className="flex w-max gap-1.5">
               {(['all', ...KINDS] as View[]).map((v) => (
                 <li key={v}>
                   <Link

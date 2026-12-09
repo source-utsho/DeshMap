@@ -12,7 +12,8 @@ import { useI18n } from '@/components/providers/I18nProvider';
 export function MapAttribution() {
   const { lang, t } = useI18n();
   return (
-    <p className="dm-attribution" lang="en" data-testid="map-attribution">
+    // A footer (a landmark): every part of the page is inside one (review round 1, axe "region").
+    <footer className="dm-attribution" lang="en" data-testid="map-attribution">
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
         {t('map.attribution.osm')}
       </a>
@@ -24,6 +25,6 @@ export function MapAttribution() {
       <Link href="/data" lang={lang} title={t('map.attribution.boundariesTitle')}>
         {t('map.attribution.boundaries')}
       </Link>
-    </p>
+    </footer>
   );
 }

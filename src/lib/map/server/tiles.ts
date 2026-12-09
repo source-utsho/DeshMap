@@ -31,7 +31,7 @@ export function chipText(metric: Metric, value: number | null, lang: Lang): stri
   if (value === null || !(value > 0)) return '';
   if (metric === 'works') {
     if (value < 1000) return t(lang, 'map.chip.works', { n: value });
-    return t(lang, 'map.chip.worksMany', { n: formatCount(value, lang, { compact: true }) });
+    return t(lang, 'map.chip.worksMany', { n: formatCount(value, lang, { compact: true, shortUnit: true }) });
   }
   if (metric === 'taka') return formatTaka(value, lang);
   return t(lang, 'map.chip.perPerson', { taka: formatTaka(value, lang) });

@@ -184,6 +184,14 @@
     text-underline-offset: 3px;
   }
 
+  /* A link inside running text is underlined: its colour alone does not set it apart from the
+     words around it (WCAG 1.4.1; review round 1, axe "link-in-text-block"). `no-underline` opts out. */
+  p a,
+  dd a {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+  }
+
   button,
   [role="button"],
   summary {

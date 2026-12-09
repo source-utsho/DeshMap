@@ -10,7 +10,7 @@ import { StageChip } from '@/components/ui/StageChip';
 import { workHeadline } from '@/components/work/WorkCard';
 import type { WorkCardData } from '@/lib/data/types';
 import { daysUntil } from '@/lib/format';
-import { placeName, stageDateLabel, uiWord, workTypeLabel, type Lang } from '@/lib/i18n';
+import { isCouncilWorkId, placeName, stageDateLabel, uiWord, workTypeLabel, type Lang } from '@/lib/i18n';
 import { workPath } from '@/lib/ids';
 import { Highlight } from './Highlight';
 
@@ -53,13 +53,13 @@ export function SearchWorkCard({ work, words, lang, titleLabel }: { work: WorkCa
         </div>
         <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
           <Money taka={work.valueTaka} kind={work.valueKind ?? undefined} lang={lang} />
-          <StageChip stage={work.stage} lang={lang} />
+          <StageChip stage={work.stage} lang={lang} planStale={work.planStale} />
         </div>
         {(work.keyDate || party) && (
           <div className="mt-2.5 flex flex-col gap-0.5 text-small text-muted">
             {work.keyDate && (
               <p>
-                {stageDateLabel(work.stage, lang, days !== null && days < 0)} <DateText date={work.keyDate} lang={lang} short className="text-fg" />
+                {stageDateLabel(work.stage, lang, days !== null && days < 0, { council: isCouncilWorkId(work.recordId) })} <DateText date={work.keyDate} lang={lang} className="text-fg" />
               </p>
             )}
             {party && (

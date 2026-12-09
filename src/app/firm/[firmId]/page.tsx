@@ -31,7 +31,8 @@ type Props = { params: Promise<{ firmId: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, t } = await getT();
   const firm = await getFirm((await params).firmId);
-  if (!firm) return {};
+  // The not-found page's title, not the home's (review round 1).
+  if (!firm) return { title: t('common.notFound.title'), robots: { index: false } };
   const description = t('firm.meta.description', { name: firm.name, contracts: formatCount(firm.nContracts, lang), taka: formatTaka(firm.totalTaka, lang) });
   const meta = shareMetadata({ kind: 'firm', id: firm.firmId, title: firm.name, description, path: firmPath(firm.firmId), lang, siteName: t('common.app.name') });
   return { ...meta, openGraph: { ...meta.openGraph, type: 'profile' } };

@@ -156,7 +156,7 @@ while (url) {
         <header className="max-w-3xl">
           <h1 className="text-page font-bold text-fg">{t('data.page.title')}</h1>
           <p className="mt-3 text-body text-muted">{c.lead}</p>
-          <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
             <div>
               <StatBlock label={c.facts.works} value={formatCount(shares.total, lang)} />
             </div>
@@ -166,7 +166,7 @@ while (url) {
             <div>
               <StatBlock label={c.facts.licence} value={<span lang="en">{c.facts.licenceValue}</span>} />
             </div>
-          </dl>
+          </div>
         </header>
 
         <div className="mt-6">

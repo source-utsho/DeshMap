@@ -15,17 +15,34 @@ test.describe('sheet on a phone', () => {
       .toBeCloseTo(expected, 0);
   }
 
-  test('starts at the peek stop with the place line showing and the feed hidden', async ({ page }) => {
+  /** The country view opens at half (review round 1); most of these tests start from peek. */
+  async function toPeek(page: import('@playwright/test').Page) {
+    await page.getByRole('slider', { name: 'প্যানেল ওঠান বা নামান' }).focus();
+    await page.keyboard.press('Home');
+    await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'peek');
+    await restingTop(page, VIEWPORT.height - PEEK);
+    await page.getByRole('slider').blur();
+  }
+
+  test('starts at the peek stop: the whole country, a line that names a button on the screen, the feed hidden', async ({ page }) => {
     await page.goto('/');
     const sheet = page.getByTestId('sheet');
     await expect(sheet).toHaveAttribute('data-stop', 'peek');
     await restingTop(page, VIEWPORT.height - PEEK);
     await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+    // The line points at the round near-me button, which is on the screen (review round 1: it named
+    // "আমার কাছে", a label no control showed).
+    await expect(page.getByTestId('peek-summary')).toBeInViewport();
+    await expect(page.getByTestId('peek-summary')).toContainText('ওপরে ডানের গোল বোতাম');
+    const button = (await page.getByTestId('near-me').boundingBox())!;
+    expect(button.x).toBeGreaterThan(VIEWPORT.width / 2);
+    expect(button.y).toBeLessThan(120);
     await expect(page.getByRole('heading', { name: 'মানচিত্রে যা দেখবেন' })).toBeHidden();
   });
 
   test('reaches its three stops with the keyboard', async ({ page }) => {
     await page.goto('/');
+    await toPeek(page);
     const sheet = page.getByTestId('sheet');
     const handle = page.getByRole('slider', { name: 'প্যানেল ওঠান বা নামান' });
     await handle.focus();
@@ -60,6 +77,7 @@ test.describe('sheet on a phone', () => {
 
   test('reaches its three stops by dragging, and a flick carries it', async ({ page }) => {
     await page.goto('/');
+    await toPeek(page);
     const sheet = page.getByTestId('sheet');
     const x = VIEWPORT.width / 2;
 
@@ -97,6 +115,7 @@ test.describe('sheet on a phone', () => {
 
   test('a tap anywhere on the header moves it on a stop; the header’s own button keeps its tap', async ({ page }) => {
     await page.goto('/');
+    await toPeek(page);
     const sheet = page.getByTestId('sheet');
     const handle = page.getByTestId('sheet-handle');
     // 44px to the finger, though the pill is a 24px band to the eye.
@@ -107,7 +126,7 @@ test.describe('sheet on a phone', () => {
     await restingTop(page, VIEWPORT.height - HALF);
     await handle.tap({ position: { x: VIEWPORT.width / 2, y: 6 } });
     await expect(sheet).toHaveAttribute('data-stop', 'full');
-    await page.getByText('“আমার কাছে” চাপুন').tap();
+    await page.getByText('ওপরে ডানের গোল বোতাম চাপুন').tap();
     await expect(sheet).toHaveAttribute('data-stop', 'peek');
     await restingTop(page, VIEWPORT.height - PEEK);
     // The language link lies partly under the handle's target; it still gets its own tap.

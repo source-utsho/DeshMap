@@ -42,7 +42,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { placeId } = await params;
   const { lang, t } = await getT();
   const place = await resolvePlace(placeId);
-  if (!place) return {};
+  // The not-found page's title, not the home's (review round 1).
+  if (!place) return { title: t('common.notFound.title'), robots: { index: false } };
   const summary = await getPlaceSummary(place.placeId);
   const title = placeName(place, lang);
   const description =
@@ -98,7 +99,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
   links.push({ id: 'parties', label: t('place.nav.parties') }, { id: 'precision', label: t('place.nav.precision') });
 
   return (
-    <PageFrame>
+    <PageFrame mapPlaceId={id === 'BD' ? undefined : id}>
       <article data-testid="place-page" data-place={id} data-tier={place.tier} className="flex flex-col gap-8">
         <div className="flex flex-col gap-5">
           <PlaceHeader place={place} trail={ancestors} parent={parent} siblings={siblings} />

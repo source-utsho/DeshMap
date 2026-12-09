@@ -40,7 +40,6 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${title}, ${t(`map.legend.by.${tier}`)}. ${ranges.map((r) => r.text).join(', ')}${scale.noData ? `, ${noDataLabel}` : ''}. ${t('map.legend.open')}`}
       data-testid="map-legend"
       data-tier={tier}
       data-metric={metric}
@@ -71,6 +70,15 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
           {scale.noData ? noDataLabel : t('map.legend.empty')}
         </span>
       )}
+      {/* The name is the visible words, then the classes in full for a screen reader: an aria-label
+          that differs from what is seen breaks voice control (WCAG 2.5.3; review round 1). */}
+      {scale.classes.length > 0 && (
+        <span className="sr-only">
+          . {ranges.map((r) => r.text).join(', ')}
+          {scale.noData ? `, ${noDataLabel}` : ''}
+        </span>
+      )}
+      <span className="sr-only">. {t('map.legend.open')}</span>
     </button>
   );
 }

@@ -24,6 +24,8 @@ export interface ShareButtonProps {
   id: string;
   /** The headline shared with the link, in the page's language. */
   title: string;
+  /** Only the icon (its name is the label): for a row with no room, the map's sheet. */
+  iconOnly?: boolean;
   className?: string;
 }
 
@@ -53,7 +55,7 @@ async function copy(text: string): Promise<boolean> {
 
 const ITEM = 'pressable flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-body text-fg no-underline hover:bg-surface-2 focus-visible:bg-surface-2';
 
-export function ShareButton({ kind, id, title, className }: ShareButtonProps) {
+export function ShareButton({ kind, id, title, iconOnly = false, className }: ShareButtonProps) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -120,7 +122,9 @@ export function ShareButton({ kind, id, title, className }: ShareButtonProps) {
       <button
         ref={button}
         type="button"
-        className={buttonClass('outline')}
+        className={buttonClass('outline', iconOnly ? 'w-11 px-0' : undefined)}
+        aria-label={iconOnly ? t('share.button') : undefined}
+        title={iconOnly ? t('share.button') : undefined}
         onClick={() => void share()}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -129,7 +133,7 @@ export function ShareButton({ kind, id, title, className }: ShareButtonProps) {
         data-share-id={id}
       >
         <Share2 aria-hidden className="size-5" />
-        {t('share.button')}
+        {!iconOnly && t('share.button')}
       </button>
       {open && (
         <>

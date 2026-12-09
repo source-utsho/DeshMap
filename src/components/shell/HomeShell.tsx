@@ -76,6 +76,8 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   const [pending, startTransition] = useTransition();
   const controller = useRef<MapController | null>(null);
   const [ready, setReady] = useState(false);
+  // The country starts at peek: the whole country on the map. Its first line names the round
+  // near-me button at the top (review round 1: it named a button no one could see).
   const [stop, setStop] = useState<SheetStop>(view.kind === 'country' ? 'peek' : 'half');
   const [cover, setCover] = useState<SheetCover>({ bottom: 96, left: 0 });
   const [searchOpen, setSearchOpen] = useState(false);
@@ -281,6 +283,70 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /* ───────────── where the sheet stood, for Back and "back to the map" (this visit only) ───────────── */
+
+  const stopRef = useRef(stop);
+  useEffect(() => {
+    stopRef.current = stop;
+  });
+  const sheetBody = () => document.querySelector<HTMLElement>('[data-testid="sheet"] .dm-sheet-body');
+  const here = () => window.location.pathname + window.location.search;
+  // While a saved position is being put back, the half-built sheet is not saved over it. The
+  // memory's code loads after the page has started (the map route's JS budget).
+  const restoring = useRef(false);
+  const memory = useRef<typeof import('@/lib/map/map-return') | null>(null);
+  const keepPosition = useCallback(() => {
+    if (!restoring.current) memory.current?.saveSheetPosition(here(), { stop: stopRef.current, scrollTop: sheetBody()?.scrollTop ?? 0 });
+  }, []);
+
+  useEffect(() => {
+    // Once, on arrival by the browser's Back or by "back to the map": the sheet as it was left.
+    let live = true;
+    void import('@/lib/map/map-return').then((m) => {
+      if (!live) return;
+      memory.current = m;
+      m.rememberMapUrl(here());
+      // After the event that brought the visitor here has reached every listener: the router
+      // renders the map inside its own `popstate` handler, before the memory hears that event.
+      window.setTimeout(() => {
+        if (!live) return;
+        restoring.current = m.putSheetBack({
+          url: here(),
+          body: sheetBody,
+          setStop,
+          done: () => {
+            restoring.current = false;
+          },
+        });
+      }, 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    memory.current?.rememberMapUrl(here());
+  }, [view]);
+  useEffect(keepPosition, [stop, keepPosition]);
+  useEffect(() => {
+    const body = sheetBody();
+    if (!body) return;
+    let timer = 0;
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(keepPosition, 150);
+    };
+    body.addEventListener('scroll', onScroll, { passive: true });
+    // A card is a link: the position is kept the moment it is pressed, before the page changes.
+    body.addEventListener('click', keepPosition, { capture: true });
+    return () => {
+      window.clearTimeout(timer);
+      body.removeEventListener('scroll', onScroll);
+      body.removeEventListener('click', keepPosition, { capture: true });
+    };
+  }, [keepPosition]);
+
   const actions = useMemo<HomeActions>(
     () => ({ view, metric, selectPlace, nearMe: locate, locating, openPicker: () => openPicker(null), openFilters: () => setFiltersOpen(true), nearMeFound }),
     [view, metric, selectPlace, locate, locating, openPicker, nearMeFound],
@@ -331,17 +397,20 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
         </div>
 
         {/* The sheet's feed never ends; a keyboard reaches the map past it with this, shown when focused. */}
-        <a
-          href="#map"
-          onClick={(event) => {
-            event.preventDefault();
-            controller.current?.getMap().getCanvas().focus();
-          }}
-          className="sr-only z-40 rounded-full bg-fg px-4 py-2.5 text-small font-medium text-bg no-underline focus:not-sr-only focus:absolute focus:top-20 focus:left-3 lg:focus:left-[calc(var(--panel-width)+1rem)]"
-          data-testid="skip-map"
-        >
-          {t('map.action.skipToMap')}
-        </a>
+        {/* In a landmark of its own, as everything on the page is (review round 1, axe "region"). */}
+        <nav aria-label={t('map.action.skipToMap')} className="contents">
+          <a
+            href="#map"
+            onClick={(event) => {
+              event.preventDefault();
+              controller.current?.getMap().getCanvas().focus();
+            }}
+            className="sr-only z-40 rounded-full bg-fg px-4 py-2.5 text-small font-medium text-bg no-underline focus:not-sr-only focus:absolute focus:top-20 focus:left-3 lg:focus:left-[calc(var(--panel-width)+1rem)]"
+            data-testid="skip-map"
+          >
+            {t('map.action.skipToMap')}
+          </a>
+        </nav>
 
         <Sheet
           stop={stop}

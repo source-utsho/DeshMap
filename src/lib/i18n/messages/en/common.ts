@@ -50,6 +50,8 @@ export const common: Translation<typeof source> = {
   'notFound.title': 'Page not found',
   'notFound.body': 'The address may be wrong, or the page may have been removed.',
   'notFound.home': 'Back to the map',
+  'notFound.search': 'Search by name or number: a place, a work, a tender number',
+  'notFound.searchButton': 'Search',
 
   'styleguide.title': 'Design reference',
   'styleguide.intro':

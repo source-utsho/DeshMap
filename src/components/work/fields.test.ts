@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkRecord } from '@/lib/data/works';
-import { humanizeKey, methodKey, parseFunding, publishedFields, type FieldsInput } from './fields';
+import { groupSource, humanizeKey, methodKey, parseFunding, publishedFields, type FieldsInput } from './fields';
 
 function record(kind: WorkRecord['kind'], over: Partial<WorkRecord> = {}): WorkRecord {
   return {
@@ -248,5 +248,13 @@ describe('humanizeKey', () => {
   it('turns a field name into words', () => {
     expect(humanizeKey('planned_notification_of_award')).toBe('Planned notification of award');
     expect(humanizeKey('n_lots')).toBe('N lots');
+  });
+});
+
+describe('groupSource', () => {
+  it('names the record most facts of a group come from, once (review round 1)', () => {
+    expect(groupSource([{ recordId: 'T-1' }, { recordId: 'T-1' }, { recordId: null }])).toBe('T-1');
+    expect(groupSource([{ recordId: 'T-1' }, { recordId: 'C-2' }, { recordId: 'C-2' }])).toBe('C-2');
+    expect(groupSource([{ recordId: null }])).toBeNull();
   });
 });
