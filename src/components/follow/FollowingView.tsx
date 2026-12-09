@@ -5,7 +5,7 @@
 // now" (POST /api/follow/updates) and keeps nothing of it. The last answer is kept on the device,
 // so offline the page still shows it, saying from when.
 
-import { Building2, HardHat, MapPin } from 'lucide-react';
+import { Bell, Building2, HardHat, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -171,6 +171,7 @@ function Following() {
     return (
       <div className="mt-6 flex flex-col gap-6" data-testid="following" data-status="empty">
         <EmptyState
+          icon={Bell}
           title={t('follow.page.empty')}
           action={
             <Link href="/" className={buttonClass('primary', 'no-underline')}>
@@ -200,16 +201,9 @@ function Following() {
           </div>
         )}
         {status === 'ok' && shown && (
-          <p>
-            {totalNew > 0 ? <strong className="font-semibold text-fg">{t('follow.page.news', { n: totalNew })}</strong> : t('follow.page.nothingNew')}
-            {previousVisit && (
-              <>
-                {' · '}
-                {t('follow.page.lastVisit', { when: formatAgo(previousVisit, lang) })}
-              </>
-            )}
-          </p>
+          <p>{totalNew > 0 ? <strong className="font-semibold text-fg">{t('follow.page.news', { n: totalNew })}</strong> : t('follow.page.nothingNew')}</p>
         )}
+        {status === 'ok' && shown && previousVisit && <p>{t('follow.page.lastVisit', { when: formatAgo(previousVisit, lang) })}</p>}
         {!state.sync && <p>{t('follow.page.onDevice')}</p>}
       </div>
 

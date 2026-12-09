@@ -36,11 +36,12 @@ export const follow: Translation<typeof source> = {
   'firm.see': 'See all the firm’s work',
   'item.unfollow': 'Unfollow {name}',
   'item.gone': 'This is no longer in DeshMap’s data.',
+  'item.since': 'Following since {when}',
 
   'alerts.title': 'Alerts',
-  'alerts.body':
-    'We will tell this phone when a place you follow has a new tender, a work you follow changes stage, or a firm you follow wins a contract — at most once a day for each.',
+  'alerts.body': 'We will tell this phone about new tenders, works changing stage and new contracts — at most once a day for each.',
   'alerts.on': 'On',
+  'alerts.off': 'Off',
   'alerts.turnOn': 'Turn on alerts',
   'alerts.turnOff': 'Turn off',
   'alerts.test': 'Send a test',

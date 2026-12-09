@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { OfflineSaver } from '@/components/offline/OfflineSaver';
 import { ToastProvider } from '@/components/ui/Toast';
 import type { Lang, MessageBundle } from '@/lib/i18n';
 import { registerServiceWorker } from '@/lib/offline/register';
@@ -18,6 +19,7 @@ export function Providers({ lang, messages, children }: { lang: Lang; messages: 
   return (
     <I18nProvider lang={lang} messages={messages}>
       <ToastProvider>{children}</ToastProvider>
+      <OfflineSaver />
     </I18nProvider>
   );
 }

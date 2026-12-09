@@ -154,6 +154,7 @@ export function AlertsCard() {
     denied: t('follow.alerts.denied'),
   };
   const on = phase === 'on';
+  const blocked = phase in note;
 
   return (
     <section
@@ -164,24 +165,31 @@ export function AlertsCard() {
     >
       <div className="flex items-start gap-3">
         <span className={cn('flex size-10 flex-none items-center justify-center rounded-full', on ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted')}>
-          {on ? <BellRing aria-hidden className="size-5" /> : phase in note ? <BellOff aria-hidden className="size-5" /> : <Bell aria-hidden className="size-5" />}
+          {on ? <BellRing aria-hidden className="size-5" /> : blocked ? <BellOff aria-hidden className="size-5" /> : <Bell aria-hidden className="size-5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="alerts-h" className="flex flex-wrap items-center gap-x-2 text-card font-semibold text-fg">
+          <h2 id="alerts-h" className="flex flex-wrap items-baseline gap-x-2 text-card font-semibold text-fg">
             {t('follow.alerts.title')}
             {on && (
-              <span className="inline-flex items-center gap-1 text-small font-medium text-accent">
+              <span className="inline-flex items-center gap-1 self-center text-small font-medium text-accent">
                 <Check aria-hidden className="size-4" />
                 {t('follow.alerts.on')}
               </span>
             )}
+            {(phase === 'off' || blocked) && <span className="text-small font-normal text-muted">{t('follow.alerts.off')}</span>}
           </h2>
-          <p className="mt-1 text-small text-muted">{t('follow.alerts.body')}</p>
+          {/* Where alerts cannot be had, why — instead of what they would do. */}
+          {blocked ? (
+            <p className="mt-1 text-small text-fg" data-testid="alerts-note">
+              {note[phase]}
+            </p>
+          ) : (
+            <p className="mt-1 text-small text-muted">{t('follow.alerts.body')}</p>
+          )}
         </div>
       </div>
 
       {phase === 'checking' && <div aria-hidden className="dm-skeleton mt-4 h-12 w-56 rounded-full" />}
-      {phase in note && <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-small text-fg" data-testid="alerts-note">{note[phase]}</p>}
 
       {(phase === 'off' || on) && (
         <div className="mt-4 flex flex-wrap items-center gap-3">

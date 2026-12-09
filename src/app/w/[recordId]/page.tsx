@@ -11,6 +11,7 @@ import { AiExplanation } from '@/components/ai/AiExplanation';
 import { CitizenMedia } from '@/components/contrib/CitizenMedia';
 import { ContributeEntry } from '@/components/contrib/ContributeEntry';
 import { FollowButton } from '@/components/follow/FollowButton';
+import { ReadAloud } from '@/components/offline/ReadAloud';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { DateText } from '@/components/ui/DateText';
@@ -25,6 +26,7 @@ import { daysUntil, formatDateTime } from '@/lib/format';
 import { placeCrumbName, placeShortName, recordKindLabel, stageDateLabel } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, placePath, workPath } from '@/lib/ids';
+import { workSpeechText } from '@/lib/offline/speech';
 
 type Props = { params: Promise<{ recordId: string }> };
 
@@ -100,6 +102,7 @@ export default async function WorkPage({ params }: Props) {
         <div className="mt-5 flex flex-wrap gap-3">
           <FollowButton kind="work" id={work.recordId} />
           <ShareButton kind="work" id={work.recordId} title={headline} />
+          <ReadAloud text={workSpeechText(card, lang, headline)} />
         </div>
 
         <AiExplanation recordId={work.recordId} className="mt-6" />

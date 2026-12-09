@@ -13,7 +13,7 @@ import { WorkCardSkeleton } from '@/components/ui/Skeleton';
 import { WorkCard, workHeadline } from '@/components/work/WorkCard';
 import type { NewsCard } from '@/lib/follow/api';
 import type { DisplayItem } from '@/lib/follow/view';
-import { formatNumber } from '@/lib/format';
+import { formatDate, formatNumber } from '@/lib/format';
 import { isStageKey, placeName, stageLabel } from '@/lib/i18n';
 import { firmPath, placePath } from '@/lib/ids';
 
@@ -22,13 +22,13 @@ interface ItemProps {
   onUnfollow: (item: DisplayItem, name: string) => void;
 }
 
-/** The accent "New" mark and what is new, in one line. */
+/** The accent "New" mark and what is new; the words run on after the mark as one sentence. */
 function NewsLine({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small font-medium text-fg" data-testid="news-line">
-      <span className="rounded-full bg-accent px-2 text-caption leading-6 font-semibold text-on-accent">{t('follow.news.new')}</span>
-      <span>{children}</span>
+    <p className="text-small leading-7 font-medium text-fg" data-testid="news-line">
+      <span className="mr-2 inline-block rounded-full bg-accent px-2 align-[0.0625rem] text-caption leading-6 font-semibold text-on-accent">{t('follow.news.new')}</span>
+      {children}
     </p>
   );
 }
@@ -160,13 +160,17 @@ export function FollowedWork({ item, onUnfollow }: ItemProps) {
   const to = change && isStageKey(change.to) ? stageLabel(change.to, lang) : null;
   return (
     <Well testId="followed-work" kind="work" id={item.id} isNew={!!to}>
-      <WorkCard work={item.card} lang={lang} />
-      <div className="mt-1 flex items-center gap-2 pl-1">
-        <div className="min-w-0 flex-1 py-1.5">
-          {to && <NewsLine>{from ? t('follow.news.stage', { from, to }) : t('follow.news.stageNow', { to })}</NewsLine>}
+      <div className="mb-2 flex items-center gap-2 pl-1">
+        <div className="min-w-0 flex-1">
+          {to ? (
+            <NewsLine>{from ? t('follow.news.stage', { from, to }) : t('follow.news.stageNow', { to })}</NewsLine>
+          ) : (
+            <p className="text-small text-muted">{t('follow.item.since', { when: formatDate(item.since, lang) })}</p>
+          )}
         </div>
         <Unfollow name={name} onClick={() => onUnfollow(item, name)} />
       </div>
+      <WorkCard work={item.card} lang={lang} />
     </Well>
   );
 }
@@ -194,8 +198,10 @@ export function FollowedSkeleton({ kind }: { kind: DisplayItem['kind'] }) {
   if (kind === 'work') {
     return (
       <div aria-hidden className="rounded-card border border-line bg-surface-2/60 p-3">
+        <div className="mb-2 flex h-9 items-center pl-1">
+          <span className="dm-skeleton block h-4 w-6/12" />
+        </div>
         <WorkCardSkeleton />
-        <div className="h-12" />
       </div>
     );
   }

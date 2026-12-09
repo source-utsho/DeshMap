@@ -1,7 +1,7 @@
 // Web Push for followed items (docs/SPEC.md §9).
 //
 //   GET     → { enabled, publicKey, subscribed }   the VAPID public key the browser subscribes with
-//   POST    { subscription, lang, ops? }           stores this browser's subscription (and its list)
+//   POST    { subscription, lang?, ops?, replaces? } stores this browser's subscription (and its list)
 //   DELETE  { endpoint? }                           forgets it; with no alerts left and no account,
 //                                                   the device's list on the server is deleted too
 //
@@ -26,7 +26,10 @@ const LIMIT = { bucket: 'push:ip', limit: 30, windowSec: 3600 };
 
 const subscribeSchema = z.object({
   subscription: subscriptionSchema,
-  lang: z.enum(['bn', 'en']),
+  // Absent when the service worker renews a subscription the browser replaced (public/sw.js
+  // "pushsubscriptionchange"): the language of the one it `replaces` is kept.
+  lang: z.enum(['bn', 'en']).optional(),
+  replaces: z.string().max(1024).optional(),
   // The whole list as adds, and the removes still waiting.
   ops: z.array(followOpSchema).max(MAX_FOLLOWS * 2).optional(),
 });
@@ -61,7 +64,13 @@ export async function POST(request: Request): Promise<Response> {
 
   const identity = await ensureIdentity();
   if (identity.blocked) return forbidden('This device may not change anything.');
-  await saveSubscription(sql, identity.identityId, body.data.subscription, body.data.lang);
+  let lang = body.data.lang;
+  if (body.data.replaces && body.data.replaces !== body.data.subscription.endpoint) {
+    const [old] = await sql<{ lang: 'bn' | 'en' }[]>`
+      delete from app.push_subscription where identity_id = ${identity.identityId} and endpoint = ${body.data.replaces} returning lang`;
+    lang ??= old?.lang;
+  }
+  await saveSubscription(sql, identity.identityId, body.data.subscription, lang ?? 'bn');
   const result = body.data.ops?.length ? await applyFollowOps(sql, await followOwner(identity), body.data.ops) : null;
   return json({ ok: true, items: result?.items ?? null, refused: result?.refused ?? 0 });
 }

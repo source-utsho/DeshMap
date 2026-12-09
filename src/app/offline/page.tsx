@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SavedPages } from '@/components/offline/SavedPages';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { Mark } from '@/components/ui/Mark';
@@ -45,6 +46,7 @@ export default function OfflinePage() {
           </div>
         </section>
       ))}
+      <SavedPages />
     </main>
   );
 }
