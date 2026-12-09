@@ -22,7 +22,7 @@ import { wordMeaning } from './intent';
 import { parseQuery, type ParsedQuery, type QueryWord } from './query';
 import { searchStats } from './stats';
 import { displaySpelling, firmNameKey, resolveSpans, wordAlts, workTerms, type PlaceSpan } from './terms';
-import { planWorks, type LexemeStats, type Term, type WorkPlan } from './tsquery';
+import { NO_STATS, planWorks, type LexemeStats, type Term, type WorkPlan } from './tsquery';
 import type { ExactResult, IntentResult, NamedResult, PlaceResult, SearchResponse, WorksTotal } from './types';
 
 export interface SearchLimits {
@@ -57,6 +57,9 @@ const EMPTY = (q: string): SearchResponse => ({ q, words: [], exact: null, inten
 
 /* ───────────── round 1: places, spellings, exact ids ───────────── */
 
+/** Spellings made by joining or cutting words ("comillaadarsha"), council web hosts, compass forms: matched, not shown. */
+const UNSHOWN_SOURCES = new Set(['joined', 'website', 'direction']);
+
 const TIER_RANK_SQL = `case p.tier when 'district' then 1 when 'city_corporation' then 2 when 'division' then 2 when 'upazila' then 3 when 'pourashava' then 4 when 'union' then 5 else 6 end`;
 
 interface PlaceRow {
@@ -66,6 +69,8 @@ interface PlaceRow {
   name_en: string;
   slug: string;
   alias: string | null;
+  /** Where the spelling came from (place_alias.source): machine-joined forms are matched, never shown. */
+  alias_source: string | null;
   parent_tier: string | null;
   parent_bn: string | null;
   parent_en: string | null;
@@ -77,7 +82,8 @@ interface PlaceRow {
 
 function toPlace(r: PlaceRow): PlaceResult {
   const same = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
-  const matched = r.alias && ![r.name_bn, r.name_en].some((n) => same(n, r.alias!)) ? displaySpelling(r.alias) : null;
+  const shown = r.alias && !UNSHOWN_SOURCES.has(r.alias_source ?? '') && ![r.name_bn, r.name_en].some((n) => same(n, r.alias!));
+  const matched = shown ? displaySpelling(r.alias!) : null;
   return {
     placeId: r.place_id,
     tier: (isPlaceTier(r.tier) ? r.tier : 'union') as AnyPlaceTier,
@@ -97,12 +103,12 @@ async function placesByPrefix(text: string, limit: number, preferTier: PlaceTier
   return sql<PlaceRow[]>`
     with n as (select public.dm_norm(${text}) as v),
     hits as (
-      select distinct on (a.place_id) a.place_id, a.alias, a.alias_norm = n.v as exact
+      select distinct on (a.place_id) a.place_id, a.alias, a.source as alias_source, a.alias_norm = n.v as exact
         from pub.place_alias a, n
        where n.v <> '' and a.alias_norm ~>=~ n.v and a.alias_norm ~<~ (n.v || chr(1114111))
-       order by a.place_id, (a.alias_norm = n.v) desc, (a.lang = 'en') desc, length(a.alias_norm)
+       order by a.place_id, (a.alias_norm = n.v) desc, (a.source in ('joined', 'website', 'direction')), (a.lang = 'en') desc, length(a.alias_norm)
        limit 3000)
-    select p.place_id, p.tier, p.name_bn, p.name_en, p.slug, h.alias,
+    select p.place_id, p.tier, p.name_bn, p.name_en, p.slug, h.alias, h.alias_source,
            pp.tier as parent_tier, pp.name_bn as parent_bn, pp.name_en as parent_en,
            d.name_bn as district_bn, d.name_en as district_en,
            s.n_works, s.n_tender_open
@@ -136,9 +142,10 @@ async function placesBySpan(words: QueryWord[]): Promise<SpanRow[]> {
   return sql<SpanRow[]>`
     with s as (select * from unnest(${spans.map((s) => s.text)}::text[], ${spans.map((s) => s.start)}::int[], ${spans.map((s) => s.len)}::int[]) as s(t, start, len)),
     m as (
-      select distinct s.start, s.len, a.place_id, a.alias
-        from s join pub.place_alias a on a.alias_norm = public.dm_norm(s.t) and a.source <> 'acronym')
-    select m.start, m.len, p.place_id, p.tier, p.name_bn, p.name_en, p.slug, m.alias,
+      select distinct on (s.start, s.len, a.place_id) s.start, s.len, a.place_id, a.alias, a.source as alias_source
+        from s join pub.place_alias a on a.alias_norm = public.dm_norm(s.t) and a.source <> 'acronym'
+       order by s.start, s.len, a.place_id, (a.source in ('joined', 'website', 'direction')), (a.lang = 'en') desc)
+    select m.start, m.len, p.place_id, p.tier, p.name_bn, p.name_en, p.slug, m.alias, m.alias_source,
            pp.tier as parent_tier, pp.name_bn as parent_bn, pp.name_en as parent_en,
            d.name_bn as district_bn, d.name_en as district_en,
            s.n_works, s.n_tender_open,
@@ -156,12 +163,12 @@ async function placesLike(text: string, limit: number): Promise<PlaceRow[]> {
   return sql<PlaceRow[]>`
     with n as (select public.dm_norm(${text}) as v),
     hits as (
-      select distinct on (a.place_id) a.place_id, a.alias, similarity(a.alias_norm, n.v) as sim
+      select distinct on (a.place_id) a.place_id, a.alias, a.source as alias_source, similarity(a.alias_norm, n.v) as sim
         from pub.place_alias a, n
        where length(n.v) >= 3 and a.alias_norm % n.v and a.source <> 'acronym'
        order by a.place_id, similarity(a.alias_norm, n.v) desc
        limit 200)
-    select p.place_id, p.tier, p.name_bn, p.name_en, p.slug, h.alias,
+    select p.place_id, p.tier, p.name_bn, p.name_en, p.slug, h.alias, h.alias_source,
            pp.tier as parent_tier, pp.name_bn as parent_bn, pp.name_en as parent_en,
            d.name_bn as district_bn, d.name_en as district_en,
            s.n_works, s.n_tender_open
@@ -195,8 +202,12 @@ interface WorkRow {
   n: number;
 }
 
-/** Works for a plan, sorted: open tenders (closing soonest), under way, planned, closed, completed, cancelled; newest first. */
-async function findWorks(plan: WorkPlan, opts: { limit: number; offset: number; cap: number; boost: StageKey | null }): Promise<{ ids: string[]; total: WorksTotal | null }> {
+/**
+ * Works for a plan, sorted: works of the type the query names first ("কাপাসিয়া রাস্তা": road works before
+ * a drain whose title mentions a road), then open tenders (closing soonest), under way, planned,
+ * closed, completed, cancelled; newest first.
+ */
+async function findWorks(plan: WorkPlan, opts: { limit: number; offset: number; cap: number; boost: StageKey | null; type: WorkType | null }): Promise<{ ids: string[]; total: WorksTotal | null }> {
   if (plan.mode === 'none') return { ids: [], total: { n: 0, more: false } };
   const boost = opts.boost === 'tender_open' || opts.boost === 'under_way' || opts.boost === 'completed' ? opts.boost : null;
   if (plan.mode === 'index') {
@@ -212,8 +223,8 @@ async function findWorks(plan: WorkPlan, opts: { limit: number; offset: number; 
     const [rows, early] = await Promise.all([
       sql<WorkRow[]>`
         with c as materialized (
-          select s.work_id, s.stage, s.stage_at, s.closes_at
-            from (select w.work_id, w.stage, w.stage_at, w.closes_at, w.search
+          select s.work_id, s.stage, s.stage_at, s.closes_at, s.work_type
+            from (select w.work_id, w.stage, w.stage_at, w.closes_at, w.work_type, w.search
                     from pub.work w
                    where w.search @@ to_tsquery('simple', ${plan.index})
                    limit ${scan}) s
@@ -223,7 +234,7 @@ async function findWorks(plan: WorkPlan, opts: { limit: number; offset: number; 
           from (select count(*)::int as n from c) t
           left join lateral (
             select c.work_id::text as work_id,
-                   row_number() over (order by (c.stage = ${boost}) desc nulls last, ${sql.unsafe(STAGE_ORDER_SQL)},
+                   row_number() over (order by (c.work_type = ${opts.type}) desc nulls last, (c.stage = ${boost}) desc nulls last, ${sql.unsafe(STAGE_ORDER_SQL)},
                                       case when c.stage = 'tender_open' then c.closes_at end asc nulls last,
                                       c.stage_at desc nulls last, c.work_id desc) as ord
               from c) p on p.ord > ${opts.offset} and p.ord <= ${opts.offset + opts.limit}
@@ -358,12 +369,12 @@ export async function search(input: string, options: SearchOptions = {}): Promis
 
   // Round 1.
   const [prefixPlaces, spanRows, exact, workStats, firmStats, officeStats] = await Promise.all([
-    page === 1 ? soft(placesByPrefix(parsed.text, limits.places, tierWord), []) : Promise.resolve([]),
+    page === 1 && limits.places > 0 ? soft(placesByPrefix(parsed.text, limits.places, tierWord), []) : Promise.resolve([]),
     soft(placesBySpan(words), []),
     soft(exactWork(parsed), null),
-    searchStats('work'),
-    searchStats('firm'),
-    searchStats('office'),
+    soft(searchStats('work'), NO_STATS),
+    soft(searchStats('firm'), NO_STATS),
+    soft(searchStats('office'), NO_STATS),
   ]);
 
   const spans: (PlaceSpan & { places: SpanRow[] })[] = resolveSpans(spanRows).map((s) => ({ ...s, places: spanRows.filter((r) => r.start === s.start && r.len === s.len) }));
@@ -386,7 +397,7 @@ export async function search(input: string, options: SearchOptions = {}): Promis
   const placesOnly = words.length === 1 && words[0].prefix && words[0].script !== 'bn' && words[0].text.length < 3;
   const named = page === 1 && !placesOnly;
   const [found, firms, offices, intentN] = await Promise.all([
-    placesOnly ? Promise.resolve({ ids: [], total: null }) : soft(findWorks(plan, { limit: limits.works, offset: (page - 1) * limits.works, cap: limits.candidates, boost: stage }), { ids: [], total: null }),
+    placesOnly || limits.works <= 0 ? Promise.resolve({ ids: [], total: null }) : soft(findWorks(plan, { limit: limits.works, offset: (page - 1) * limits.works, cap: limits.candidates, boost: stage, type }), { ids: [], total: null }),
     named ? soft(findNamed('firm', words, parsed.text, firmStats, limits.firms), []) : Promise.resolve([]),
     named ? soft(findNamed('office', words, parsed.text, officeStats, limits.offices), []) : Promise.resolve([]),
     wantsIntent && type && !stage ? soft(intentCount(intentPlace.placeId, type), null) : Promise.resolve(null),
@@ -412,7 +423,7 @@ export async function search(input: string, options: SearchOptions = {}): Promis
   }
   // "kapasia union": the tier word chooses among places of one name (a stable sort keeps the rest in order).
   if (tierWord) placeRows.sort((a, b) => Number(b.tier === tierWord) - Number(a.tier === tierWord));
-  const places = placeRows.slice(0, limits.places).map(toPlace);
+  const places = limits.places > 0 ? placeRows.slice(0, limits.places).map(toPlace) : [];
 
   let intent: IntentResult | null = null;
   if (wantsIntent) {
