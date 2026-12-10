@@ -2,8 +2,9 @@
 // how places inside are grouped and measured, how precisely a place's works are known, ordinals.
 // Isomorphic and pure; tested in rules.test.ts.
 
-import { toDigits } from '@/lib/format';
-import type { AnyPlaceTier, Lang, Precision, StageKey } from '@/lib/i18n';
+import { formatFiscalYear, toDigits } from '@/lib/format';
+import { placeName, type AnyPlaceTier, type Lang, type Precision, type StageKey, type Translator } from '@/lib/i18n';
+import type { PlaceRef, PlaceSummary } from '@/lib/data';
 import type { StageCount } from '@/lib/data/profiles';
 
 /**
@@ -69,6 +70,39 @@ export function ordinal(n: number, lang: Lang): string {
   const tens = whole % 100;
   const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[whole % 10] ?? 'th';
   return `${whole}${suffix}`;
+}
+
+/* ───────────── rank among the places of the parent ───────────── */
+
+/**
+ * "জনপ্রতি মূল্যে গাজীপুর জেলার ৫টি উপজেলার মধ্যে ২য়।" — null when there is nothing to rank against.
+ * A place with no value that year is not ranked, and a tie is said (review round 7: every union at
+ * Tk 0 read "2nd of 10", the rank after the one union with money).
+ */
+export function rankSentence(place: { tier: AnyPlaceTier }, summary: PlaceSummary, parent: PlaceRef | null, lang: Lang, t: Translator, perPerson: boolean): string | null {
+  if (!parent || !summary.nSiblings || summary.nSiblings < 2 || place.tier === 'national') return null;
+  const tier = place.tier as Exclude<AnyPlaceTier, 'national'>;
+  if (summary.rankInParent === null) {
+    const value = summary.takaPrevFy === null ? null : Number(summary.takaPrevFy);
+    if (value !== null && value > 0) return null;
+    return t('place.perPerson.rankNone', {
+      year: formatFiscalYear(summary.prevFiscalYear, lang),
+      parent: placeName(parent, lang, 'of'),
+      count: summary.nSiblings,
+      tiers: t(`place.tiers.${tier}`),
+    });
+  }
+  const ranked = t('place.perPerson.rank', {
+    by: perPerson ? t('place.perPerson.rankBy.perPerson') : t('place.perPerson.rankBy.taka', { year: formatFiscalYear(summary.prevFiscalYear, lang) }),
+    parent: placeName(parent, lang, 'of'),
+    count: summary.nSiblings,
+    tiers: t(`place.tiers.${tier}`),
+    rank: ordinal(summary.rankInParent, lang),
+  });
+  const sentence = summary.nTiedInParent > 0 ? `${ranked} ${t('place.perPerson.rankTied', { n: summary.nTiedInParent })}` : ranked;
+  // The places with no population are not in a ranking per person, and the reader is told so
+  // (review round 5: "4th of 12" counted one without a figure).
+  return perPerson && summary.nSiblingsLeftOut > 0 ? `${sentence} ${t('place.perPerson.rankLeftOut', { n: summary.nSiblingsLeftOut })}` : sentence;
 }
 
 /* ───────────── places inside a place ───────────── */

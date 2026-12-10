@@ -144,6 +144,8 @@ export interface PlaceSummary {
   nSiblings: number | null;
   /** Siblings left out of a ranking by value per person: they have no 2022 population. */
   nSiblingsLeftOut: number;
+  /** The other places ranked the same (same value). */
+  nTiedInParent: number;
   parentMedianPerPersonPrevFy: string | null;
   nationalMedianPerPersonPrevFy: string | null;
 }
@@ -157,6 +159,7 @@ export async function getPlaceSummary(placeId: string): Promise<PlaceSummary | n
            taka_per_person_prev_fy::text as taka_per_person_prev_fy, rank_in_parent, n_siblings,
            -- (through jsonb: a pub built before review round 5 has no such column)
            (to_jsonb(s) ->> 'n_siblings_left_out')::int as n_siblings_left_out,
+           (to_jsonb(s) ->> 'n_tied_in_parent')::int as n_tied_in_parent,
            parent_median_per_person_prev_fy::text as parent_median_per_person_prev_fy,
            national_median_per_person_prev_fy::text as national_median_per_person_prev_fy
       from pub.place_summary s where place_id = ${placeId}`;
@@ -189,6 +192,7 @@ export async function getPlaceSummary(placeId: string): Promise<PlaceSummary | n
     rankInParent: r.rank_in_parent === null ? null : Number(r.rank_in_parent),
     nSiblings: r.n_siblings === null ? null : Number(r.n_siblings),
     nSiblingsLeftOut: n(r.n_siblings_left_out),
+    nTiedInParent: n(r.n_tied_in_parent),
     parentMedianPerPersonPrevFy: s(r.parent_median_per_person_prev_fy),
     nationalMedianPerPersonPrevFy: s(r.national_median_per_person_prev_fy),
   };

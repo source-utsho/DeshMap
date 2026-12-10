@@ -16,7 +16,7 @@ export interface RankedItem {
   /** A second line: the other figure, a caveat. */
   sub?: ReactNode;
   icon?: ReactNode;
-  /** Its rank, when ties share one (numbered lists); default its position. */
+  /** Its rank, when ties share one (numbered lists); null for a row that is not ranked; default its position. */
   rank?: number | null;
 }
 
@@ -44,7 +44,7 @@ export function RankedBars({ items, lang, numbered = false, max, className, test
         <li key={item.key} className="flex flex-col gap-1.5 py-2.5" data-key={item.key}>
           <div className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-baseline gap-2">
-              {numbered && <span className="num w-5 flex-none text-caption text-muted">{toDigits(item.rank ?? index + 1, lang)}</span>}
+              {numbered && <span className="num w-5 flex-none text-caption text-muted">{item.rank === null ? '' : toDigits(item.rank ?? index + 1, lang)}</span>}
               {item.icon && <span className="flex-none self-center text-muted">{item.icon}</span>}
               {item.href ? (
                 // 22 px of text, 44 px to the finger: the pseudo-element extends the target without moving the line.

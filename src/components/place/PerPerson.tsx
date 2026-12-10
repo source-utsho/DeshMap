@@ -3,9 +3,9 @@ import { ComparisonBar, type ComparisonRow } from '@/components/ui/ComparisonBar
 import { StatBlock } from '@/components/ui/StatBlock';
 import type { PlaceDetail, PlaceRef, PlaceSummary } from '@/lib/data';
 import { formatFiscalYear, formatTakaExact } from '@/lib/format';
-import { placeName, placeTierLabel, type AnyPlaceTier, type Lang, type Translator } from '@/lib/i18n';
+import { placeName, placeTierLabel, type AnyPlaceTier } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
-import { ordinal } from './rules';
+import { rankSentence } from './rules';
 
 type ChildTier = Exclude<AnyPlaceTier, 'national'>;
 
@@ -13,22 +13,6 @@ function num(v: string | null): number | null {
   if (v === null || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
-}
-
-/** "জনপ্রতি মূল্যে গাজীপুর জেলার ৫টি উপজেলার মধ্যে ২য়।" — null when there is nothing to rank against. */
-function rankSentence(place: PlaceDetail, summary: PlaceSummary, parent: PlaceRef | null, lang: Lang, t: Translator, perPerson: boolean): string | null {
-  if (!parent || summary.rankInParent === null || !summary.nSiblings || summary.nSiblings < 2 || place.tier === 'national') return null;
-  const tier = place.tier as ChildTier;
-  const sentence = t('place.perPerson.rank', {
-    by: perPerson ? t('place.perPerson.rankBy.perPerson') : t('place.perPerson.rankBy.taka', { year: formatFiscalYear(summary.prevFiscalYear, lang) }),
-    parent: placeName(parent, lang, 'of'),
-    count: summary.nSiblings,
-    tiers: t(`place.tiers.${tier}`),
-    rank: ordinal(summary.rankInParent, lang),
-  });
-  // The places with no population are not in a ranking per person, and the reader is told so
-  // (review round 5: "4th of 12" counted one without a figure).
-  return perPerson && summary.nSiblingsLeftOut > 0 ? `${sentence} ${t('place.perPerson.rankLeftOut', { n: summary.nSiblingsLeftOut })}` : sentence;
 }
 
 /**
@@ -58,7 +42,11 @@ export async function PerPersonSection({ place, summary, parent }: { place: Plac
     return (
       <ChartSection id="per-person" title={t('place.perPerson.heading')}>
         <p className="text-small text-muted">{t('place.perPerson.none')}</p>
-        {rank && <p className="text-body text-fg">{rank}</p>}
+        {rank && (
+          <p className="text-body text-fg" data-testid="rank-sentence">
+            {rank}
+          </p>
+        )}
       </ChartSection>
     );
   }

@@ -33,6 +33,10 @@ export async function PlaceInside({ place, inside, shapes, prevFiscalYear }: { p
     data[c.placeId] = { value: v, title: `${placeShortName(c, lang)}: ${valueText(v)}`, href: placePath(c) };
   }
   const drawn = new Set(shapes?.shapes.map((s) => s.placeId));
+  // The shapes' names are read in drawing order: highest first, across kinds of place (review
+  // round 7: a pourashava at Tk 0 came before the union with money).
+  const value = (id: string) => data[id]?.value ?? -1;
+  const ordered = shapes ? { ...shapes, shapes: [...shapes.shapes].sort((a, b) => value(b.placeId) - value(a.placeId)) } : null;
   const notDrawn = inside.filter((c) => !drawn.has(c.placeId)).length;
   const legendMoney = (v: number) => (measure === 'perPerson' ? formatTakaExact(Math.round(v), lang) : formatTaka(v, lang));
 
@@ -43,9 +47,9 @@ export async function PlaceInside({ place, inside, shapes, prevFiscalYear }: { p
       note={measure === 'perPerson' ? t('place.inside.note.perPerson', { year }) : t('place.inside.note.takaPrevFy', { year })}
     >
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] sm:items-start">
-        {shapes && shapes.shapes.length > 0 ? (
+        {ordered && ordered.shapes.length > 0 ? (
           <ChoroplethMap
-            shapes={shapes}
+            shapes={ordered}
             data={data}
             label={t('place.inside.mapLabel', { place: placeName(place, lang, 'of') })}
             format={legendMoney}

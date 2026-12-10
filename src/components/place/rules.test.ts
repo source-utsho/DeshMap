@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { childMeasure, childValue, groupByTier, orderStages, ordinal, ownPrecision, placementFacts, stageCountsFromStats } from './rules';
+import type { PlaceSummary } from '@/lib/data';
+import { translator } from '@/lib/i18n/messages';
+import { childMeasure, childValue, groupByTier, orderStages, ordinal, ownPrecision, placementFacts, rankSentence, stageCountsFromStats } from './rules';
 
 describe('stage counts', () => {
   it('splits under way into under way, overdue and completion not published, adding up to the same total', () => {
@@ -91,5 +93,35 @@ describe('placement', () => {
     expect(facts.share).toBeCloseTo(0.793, 3);
     expect(placementFacts('national', [{ precision: 4, n: 3 }, { precision: 6, n: 1 }])).toMatchObject({ vague: 1, share: 0.25 });
     expect(placementFacts('union', [])).toMatchObject({ total: 0, vague: 0, share: 0 });
+  });
+});
+
+// Review round 7: rank() gave every union at Tk 0 the rank after the one with money ("2nd of 10").
+describe('the rank sentence', () => {
+  const parent = { placeId: 'U-118', tier: 'upazila' as const, nameBn: 'রায়পুর', nameEn: 'Raipur', slug: 'lakshmipur-raipur' };
+  const summary = (over: Partial<PlaceSummary>): PlaceSummary =>
+    ({ prevFiscalYear: '2025-26', takaPrevFy: '995687', rankInParent: 1, nSiblings: 10, nSiblingsLeftOut: 0, nTiedInParent: 0, ...over }) as PlaceSummary;
+  const en = translator('en');
+  const bn = translator('bn');
+
+  it('ranks a place with money that year', () => {
+    expect(rankSentence({ tier: 'union' }, summary({}), parent, 'en', en, false)).toBe('1st of 10 unions in Raipur Upazila, by value in fiscal year 2025-26.');
+  });
+  it('does not rank a place with nothing that year, and says why', () => {
+    const keroa = summary({ takaPrevFy: '0', rankInParent: null });
+    expect(rankSentence({ tier: 'union' }, keroa, parent, 'en', en, false)).toBe(
+      'No works with a value in fiscal year 2025-26, so it is not ranked among the 10 unions in Raipur Upazila.',
+    );
+    expect(rankSentence({ tier: 'union' }, keroa, parent, 'bn', bn, false)).not.toMatch(/২য়/);
+    expect(rankSentence({ tier: 'union' }, summary({ takaPrevFy: null, rankInParent: null }), parent, 'en', en, false)).toMatch(/^No works with a value/);
+  });
+  it('says a tie', () => {
+    expect(rankSentence({ tier: 'union' }, summary({ rankInParent: 2, nTiedInParent: 1 }), parent, 'en', en, false)).toBe(
+      '2nd of 10 unions in Raipur Upazila, by value in fiscal year 2025-26. (Tied with 1 other.)',
+    );
+    expect(rankSentence({ tier: 'union' }, summary({ rankInParent: 2, nTiedInParent: 3 }), parent, 'en', en, false)).toMatch(/Tied with 3 others/);
+  });
+  it('says nothing without siblings', () => {
+    expect(rankSentence({ tier: 'union' }, summary({ nSiblings: 1 }), parent, 'en', en, false)).toBeNull();
   });
 });

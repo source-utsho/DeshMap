@@ -190,6 +190,14 @@ test.describe('place page', () => {
     await expect(section).toContainText('1 more without a 2022 population figure');
   });
 
+  // Review round 7: rank() put every union at Tk 0 in Raipur second, after the one with money.
+  test('a place with no value in the year is not ranked, and says so', async ({ page }) => {
+    await page.goto('/place/lakshmipur-raipur-keroa?lang=en');
+    const sentence = page.getByTestId('rank-sentence');
+    await expect(sentence).toContainText(/^No works with a value in fiscal year \d{4}-\d{2}, so it is not ranked among the \d+ unions in Raipur Upazila\./);
+    await expect(sentence).not.toContainText('2nd');
+  });
+
   test('a phone page does not scroll sideways', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'phone only');
     // English too (review round 4: "Tk 12.3 lakh crore" ran out of the stats card on /place/BD).

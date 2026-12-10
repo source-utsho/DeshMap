@@ -39,6 +39,8 @@ export const place = {
   'perPerson.median': '“মাঝামাঝি” মানে: অর্ধেক {tiers} এর চেয়ে বেশি পেয়েছে, অর্ধেক কম।',
   'perPerson.rank': '{by} {parent} {count}টি {tiers} মধ্যে {rank}।',
   'perPerson.rankLeftOut': '(২০২২ সালের জনসংখ্যা জানা নেই বলে আরও {n}টি এই হিসাবে নেই।)',
+  'perPerson.rankTied': '(আরও {n}টির সঙ্গে সমান।)',
+  'perPerson.rankNone': '{year} অর্থবছরে মূল্যসহ কোনো কাজ নেই, তাই {parent} {count}টি {tiers} মধ্যে এর ক্রম নেই।',
   'perPerson.rankBy.perPerson': 'জনপ্রতি মূল্যে',
   'perPerson.rankBy.taka': '{year} অর্থবছরের মূল্যে',
   'perPerson.national': 'সারা দেশে জনপ্রতি',
