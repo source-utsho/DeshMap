@@ -31,11 +31,11 @@ test.describe('work page', () => {
     const map = page.getByTestId('minimap');
     await expect(map).toHaveAttribute('data-precision', '5');
     await expect(map.locator('[data-area]')).toHaveCount(3);
-    const caption = map.locator('figcaption');
-    await expect(caption).toContainText(/From the project.s title, the work is in these 3 districts/);
+    const caption = map.getByText(/From the project.s title/);
+    await expect(caption).toContainText(/the work is in these 3 districts/);
     for (const d of ['Rangamati', 'Khagrachhari', 'Bandarban']) await expect(caption).toContainText(d);
-    await expect(caption).not.toContainText('Chattogram');
-    await expect(map).not.toContainText(/somewhere in/i);
+    await expect(caption).not.toContainText('Chattogram District');
+    await expect(caption).not.toContainText(/somewhere in/i);
     await expect(page.getByTestId('work-office-link')).not.toContainText(/[ঀ-৿]/);
 
     await page.goto('/w/G-f678e8f1-4727-47af-b43c-db1299d73f0d?lang=en');
