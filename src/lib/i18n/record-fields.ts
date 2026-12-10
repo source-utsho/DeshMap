@@ -73,7 +73,6 @@ export const RECORD_FIELD_LABELS: Record<string, L> = {
 
   /* e-GP tender notice */
   advertised_at: { bn: 'বিজ্ঞপ্তি প্রকাশ', en: 'Advertised' },
-  cancelled_at: { bn: 'বাতিল', en: 'Cancelled' },
   document_available: { bn: 'দরপত্রের কাগজ পাওয়া যায়', en: 'Tender document available' },
   document_fees: { bn: 'দরপত্রের কাগজের দাম', en: 'Tender document fee' },
   document_last_selling_at: { bn: 'কাগজ বিক্রির শেষ সময়', en: 'Last day to buy the document' },

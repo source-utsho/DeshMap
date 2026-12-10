@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { IconButton } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
+import { OVERLAYS_CHANGED } from '@/lib/map/overlay-event';
 
 export interface MapDialogProps {
   open: boolean;
@@ -61,8 +62,13 @@ export function MapDialog({ open, onClose, title, closeLabel, leading, footer, c
       }
     };
     window.addEventListener('keydown', onKey);
+    // The map hides the count chips the panel cuts, and shows them again when it closes (review
+    // round 6: "550 work" at the layers panel's edge on a wide screen).
+    const overlays = () => document.dispatchEvent(new Event(OVERLAYS_CHANGED));
+    overlays();
     return () => {
       window.removeEventListener('keydown', onKey);
+      overlays();
       const back = opener.current;
       if (back instanceof HTMLElement && document.contains(back)) back.focus();
     };
@@ -78,6 +84,7 @@ export function MapDialog({ open, onClose, title, closeLabel, leading, footer, c
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
+        data-map-overlay
         className={cn(
           'relative flex max-h-[88dvh] w-full flex-col rounded-t-[1.25rem] bg-bg shadow-sheet outline-none',
           'pb-[env(safe-area-inset-bottom,0px)] lg:max-h-[min(44rem,calc(100dvh-4rem))] lg:w-[26rem] lg:rounded-[1.25rem] lg:shadow-float',

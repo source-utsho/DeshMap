@@ -36,6 +36,7 @@ import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';
 import { decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
 import { chooseTap, type TapHit } from './tap';
 import { atMostEvery, cutChips, type ChipBox, type Rect } from './chip-edge';
+import { OVERLAYS_CHANGED } from './overlay-event';
 import { PLACES_MAX_ZOOM, PLACES_MIN_ZOOM, WORKS_MAX_ZOOM, WORKS_MIN_ZOOM } from './tiers';
 
 export interface DataLayerState {
@@ -253,7 +254,8 @@ const CUT_STATE = 'cut';
 
 /**
  * The controls drawn over the map: the search pill and near-me (.dm-float-top), layers
- * (.dm-float-bottom), the sheet, the attribution and anything marked data-map-overlay (the legend).
+ * (.dm-float-bottom), the sheet, the attribution and anything marked data-map-overlay (the legend,
+ * the layers panel on a wide screen).
  * Class names, not new attributes: the map route's first load has no bytes to spare.
  */
 export const MAP_OVERLAY_SELECTOR = '.dm-float-top > *, .dm-float-bottom > *, .dm-sheet, .dm-attribution, [data-map-overlay]';
@@ -394,6 +396,10 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
   // while a slow phone loads its tiles or after a pan (review round 5: ~3 s on slow 4G).
   map.on('idle', () => hideCutChips(map));
   map.on('render', atMostEvery(150, () => hideCutChips(map)));
+  // and when a panel opens or closes over a map at rest (MapDialog)
+  const overlaysChanged = () => hideCutChips(map);
+  globalThis.document?.addEventListener(OVERLAYS_CHANGED, overlaysChanged);
+  map.on('remove', () => globalThis.document?.removeEventListener(OVERLAYS_CHANGED, overlaysChanged));
 
   // Pictures are painted when a layer first asks for them (MapLibre 6: a resolver, not an event).
   map.setMissingStyleImageResolver((id) => {

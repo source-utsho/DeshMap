@@ -139,7 +139,8 @@ export function RecordList({ records, requested, lang, t }: RecordListProps) {
               <span className="font-medium">{recordKindLabel(r.kind, lang)}</span> <span className="font-mono text-caption text-muted">{r.recordId}</span>
             </span>
             {r.sourceUrl ? (
-              <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="tap -my-2 inline-flex items-center gap-1">
+              // (above the title that follows: it covered the link's last 6 px; review round 6)
+              <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="tap relative z-10 -my-2 inline-flex items-center gap-1">
                 {t('common.action.viewSource')}
                 <ExternalLink aria-hidden className="size-3.5" />
               </a>

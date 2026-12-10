@@ -166,21 +166,23 @@ export default async function WorkPage({ params, searchParams }: Props) {
             </p>
           )}
           {(work.firm || work.office) && (
-            <div className="mt-3 flex flex-col gap-1 border-t border-line pt-3 text-small">
+            // The two main ways on from a work: each 44 px to the finger (DESIGN "Layout"; review
+            // round 6 measured 22 px, 4 px apart).
+            <div className="mt-2 flex flex-col border-t border-line pt-1 text-small">
               {work.firm && (
-                <p className="flex min-w-0 items-start gap-1.5">
-                  <HardHat aria-hidden className="mt-[0.1875rem] size-4 flex-none text-muted" />
+                <p className="flex min-w-0 items-center gap-1.5">
+                  <HardHat aria-hidden className="size-4 flex-none text-muted" />
                   <span className="sr-only">{t('work.party.firm')}: </span>
-                  <Link href={firmPath(work.firm.firmId)} className="min-w-0 font-medium break-words">
+                  <Link href={firmPath(work.firm.firmId)} className="inline-flex min-h-11 min-w-0 items-center font-medium break-words" data-testid="work-firm-link">
                     {work.firm.name}
                   </Link>
                 </p>
               )}
               {work.office && (
-                <p className="flex min-w-0 items-start gap-1.5">
-                  <Building aria-hidden className="mt-[0.1875rem] size-4 flex-none text-muted" />
+                <p className="flex min-w-0 items-center gap-1.5">
+                  <Building aria-hidden className="size-4 flex-none text-muted" />
                   <span className="sr-only">{t('work.party.office')}: </span>
-                  <Link href={officePath(work.office.officeId)} className="min-w-0 break-words">
+                  <Link href={officePath(work.office.officeId)} className="inline-flex min-h-11 min-w-0 items-center break-words" data-testid="work-office-link">
                     {work.office.name}
                   </Link>
                 </p>

@@ -222,7 +222,7 @@ export function YearChart({ bars, extraRows = [], labels, defaultKey, className 
         {labels.outside && <p className="text-caption text-muted">{labels.outside}</p>}
         {labels.seeYear && shown.href && (
           <p>
-            <Link href={shown.href} className="text-small font-medium" data-testid="year-link">
+            <Link href={shown.href} className="inline-flex min-h-11 items-center text-small font-medium" data-testid="year-link">
               {labels.seeYear} · {shown.label} →
             </Link>
           </p>

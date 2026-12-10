@@ -112,7 +112,7 @@ export default async function SearchPage({ searchParams }: Props) {
                     href={href(q, v)}
                     aria-current={v === view ? 'page' : undefined}
                     className={cn(
-                      'pressable inline-flex h-10 items-center rounded-full border px-3.5 text-small whitespace-nowrap no-underline',
+                      'pressable inline-flex h-11 items-center rounded-full border px-3.5 text-small whitespace-nowrap no-underline',
                       v === view ? 'border-fg bg-fg font-medium text-bg' : 'border-line bg-surface text-fg hover:bg-surface-2',
                     )}
                     data-testid={`search-kind-${v}`}

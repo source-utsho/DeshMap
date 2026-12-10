@@ -43,13 +43,14 @@ function value(v: FieldValue, lang: Lang, t: Translator): ReactNode {
       return <span className="num">{formatDateTime(v.date, lang)}</span>;
     case 'phone':
       return (
-        <a href={`tel:${v.text.replace(/[^\d+]/g, '')}`} className="num">
+        // (44 px to the finger, like every standalone link: DESIGN "Layout"; review round 6)
+        <a href={`tel:${v.text.replace(/[^\d+]/g, '')}`} className="num inline-flex min-h-11 items-center">
           {v.text}
         </a>
       );
     case 'email':
       return (
-        <a href={`mailto:${v.text}`} className="break-all">
+        <a href={`mailto:${v.text}`} className="inline-flex min-h-11 items-center break-all">
           {v.text}
         </a>
       );

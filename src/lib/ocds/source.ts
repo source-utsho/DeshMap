@@ -8,6 +8,7 @@
 
 import { sql as defaultSql, type Sql } from '../db';
 import { isPlaceTier, isPrecision, isRecordKind, type AnyPlaceTier, type RecordKind } from '../i18n/glossary';
+import { publishedDetail } from '../data/record-detail';
 import type { GeoJsonGeometry } from '../data/types';
 import { parseRecordId } from '../ids';
 import { parseOcid } from './rules';
@@ -200,7 +201,7 @@ export async function readOcdsWorks(workIds: readonly string[], db: Sql = defaul
       officialPhone: r.official_phone,
       officialEmail: r.official_email,
       officeAddress: r.office_address,
-      detail: r.detail ?? {},
+      detail: publishedDetail(r.detail),
       syncedAt: iso(r.synced_at),
     });
     recordsByWork.set(r.work_id, list);

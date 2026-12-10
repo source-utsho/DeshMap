@@ -78,6 +78,39 @@ test.describe('touch targets', () => {
     await toggle.scrollIntoViewIfNeeded();
     expect(await toggle.evaluate(reach)).toBe(true);
   });
+
+  // Review round 6: the firm and office links of a work (22 px, 4 px apart), the indicator's two
+  // links, the record list's source link (its title covered the last 6 px), the year chart's
+  // "see this year's works", the search page's tabs and the contribute page's work were under 44.
+  test('the ways on from a work, the year link, the search tabs and the contribute card reach 44 px', async ({ page }) => {
+    const reach = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      const x = b.left + Math.min(b.width / 2, 20);
+      const mid = b.top + b.height / 2;
+      return [mid - 21, mid + 21].every((y) => el.contains(document.elementFromPoint(x, y)));
+    };
+    const check = async (locator: import('@playwright/test').Locator, what: string) => {
+      expect(await locator.count(), what).toBeGreaterThan(0);
+      for (const el of await locator.all()) {
+        // (in the middle of the screen: a phone's bottom bar covers its last row)
+        await el.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        expect(await el.evaluate(reach), what).toBe(true);
+      }
+    };
+    await page.goto('/w/C-852809');
+    // (an indicator's links are in its "more" disclosure)
+    await page.locator('details').evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)));
+    await check(page.getByTestId('work-firm-link'), 'firm');
+    await check(page.getByTestId('work-office-link'), 'office');
+    await check(page.getByTestId('indicator-reply'), 'indicator reply');
+    await check(page.locator('#records a[target=_blank]'), 'record source');
+    await page.goto('/place/gazipur-kapasia');
+    await check(page.getByTestId('year-link'), 'year link');
+    await page.goto('/search?q=kapasia');
+    await check(page.locator('[data-testid^=search-kind-]'), 'search tabs');
+    await page.goto('/contribute/C-852809');
+    await check(page.getByTestId('contribute-work-link'), 'contribute work');
+  });
 });
 
 test.describe('theme', () => {

@@ -69,13 +69,14 @@ export async function IndicatorList({ indicators, sourceUrls = {}, className }: 
           const fact = indicatorFact(indicator, t, lang, today);
           const url = indicator.recordId ? (sourceUrls[indicator.recordId] ?? null) : null;
           const source = (
-            <span className="flex flex-col items-start gap-1">
+            // (each 44 px to the finger, stacked without a gap: DESIGN "Layout", review round 6)
+            <span className="flex flex-col items-start">
               {indicator.recordId && (
-                <a href={url ?? `${workPath(indicator.recordId)}#records`} className="font-medium" {...(url ? { rel: 'noopener noreferrer', target: '_blank' } : {})}>
+                <a href={url ?? `${workPath(indicator.recordId)}#records`} className="inline-flex min-h-11 items-center font-medium" {...(url ? { rel: 'noopener noreferrer', target: '_blank' } : {})}>
                   {url ? `${t('common.action.viewSource')} (${indicator.recordId})` : t('work.indicator.source', { id: indicator.recordId })}
                 </a>
               )}
-              <a href={correctionPath(indicator.recordId, indicator.code)} className="font-medium" data-testid="indicator-reply">
+              <a href={correctionPath(indicator.recordId, indicator.code)} className="inline-flex min-h-11 items-center font-medium" data-testid="indicator-reply">
                 {t('work.indicators.reply')} →
               </a>
             </span>

@@ -15,6 +15,7 @@ import { loadCards, loadCardsAligned, type ScanRow } from './card';
 import { decodeCursor, encodeCursor, type Cursor } from './cursor';
 import { hasWorkFilters, type FeedFilters } from './filters';
 import { headlineHere } from './headline-here';
+import { publishedDetail } from './record-detail';
 import { getPlace, getPlaceAncestors } from './places';
 import {
   combinedParts,
@@ -459,10 +460,14 @@ export async function getFeedPage(
   return { items, nextCursor: page.next ? encodeCursor(page.next) : null };
 }
 
-/** A card in its place's own feed names that place in its headline (./headline-here.ts). */
+/**
+ * A card in its place's own feed names that place in its headline (./headline-here.ts); in a
+ * section of a larger place ("এ ছাড়া গাজীপুর জেলার কোথাও" in Kapasia's feed), that larger place
+ * (review round 6: Kapasia's district works read "চট্টগ্রাম ও আরও ১১টি জেলায় …").
+ */
 function inPlace(card: WorkCardData, plan: SectionPlan, place: PlaceRow): WorkCardData {
-  if (plan.unplacedDistrict || (plan.place && plan.place.placeId !== place.placeId)) return card;
-  const h = headlineHere(card, place);
+  if (plan.unplacedDistrict) return card;
+  const h = headlineHere(card, plan.place ?? place);
   return h.headlineBn === card.headlineBn && h.headlineEn === card.headlineEn ? card : { ...card, ...h };
 }
 
@@ -824,7 +829,7 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
       officialPhone: r.official_phone,
       officialEmail: r.official_email,
       officeAddress: r.office_address,
-      detail: r.detail ?? {},
+      detail: publishedDetail(r.detail),
       syncedAt: iso(r.synced_at),
     }));
 

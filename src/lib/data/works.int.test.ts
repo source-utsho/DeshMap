@@ -68,6 +68,26 @@ describe('place feed', () => {
     for (const card of also!.items) expect(card.precision).toBe(5);
   });
 
+  // Review round 6: a district-level work of several districts in an upazila's "also in this
+  // district" section names that district first ("গাজীপুরসহ ১২টি জেলায়"), never another.
+  it('names the section\'s district in a headline of several districts', async () => {
+    const [row] = await sql<{ upazila: string; name_bn: string; name_en: string }[]>`
+      select u.place_id as upazila, d.name_bn, d.name_en
+        from pub.work w join pub.work_place wp on wp.work_id = w.work_id and wp.precision = 5
+        join pub.place d on d.place_id = wp.district_id
+        join pub.place u on u.parent_id = d.place_id and u.tier = 'upazila' and u.status = 'current'
+       where w.stage = 'tender_open' and w.headline_en ~ ' and [0-9]+ other districts$'
+       limit 1`;
+    if (!row) return;
+    const feed = await getPlaceFeed(row.upazila, { limit: 20 });
+    const also = feed!.sections.find((s) => s.key === 'also_district');
+    const several = (also?.items ?? []).filter((c) => / other districts?$/.test(c.headlineEn ?? ''));
+    for (const card of several) {
+      expect(card.headlineEn, card.recordId).toContain(` in ${row.name_en} and `);
+      expect(card.headlineBn?.normalize('NFC'), card.recordId).toMatch(new RegExp(`^${row.name_bn.normalize('NFC')}সহ `));
+    }
+  });
+
   it('gives a union its upazila-level and district-level works apart', async () => {
     const feed = await getPlaceFeed(union);
     const keys = feed!.sections.map((s) => s.key);

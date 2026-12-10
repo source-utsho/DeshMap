@@ -4,7 +4,8 @@
 // named Chattogram (review round 5). There the headline names the reader's place: "গাজীপুরসহ
 // ১২টি জেলায় …" / "… in Gazipur and 11 other districts". Only when the feed's place is of the
 // headline's tier: a place's feed holds a work only when one of its places at the work's best
-// precision is in it, so the place is then one of the N + 1.
+// precision is in it, so the place is then one of the N + 1. In a section of a larger place
+// ("এ ছাড়া গাজীপুর জেলার কোথাও" in Kapasia's feed) the caller passes that place (review round 6).
 
 import { toAsciiDigits, toDigits } from '../format';
 import type { PlaceRef } from './types';

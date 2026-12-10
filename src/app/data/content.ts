@@ -387,7 +387,7 @@ const en: DataContent = {
     stagesLabel: 'Stages',
     typesLabel: 'Types',
     examplesTitle: 'Examples',
-    exampleList: 'Tenders open now in Kapasia upazila:',
+    exampleList: 'Tenders open now in Kapasia Upazila:',
     exampleWork: 'One work, by any of its record ids:',
     exampleLoop: 'A whole list in JavaScript, page after page:',
     exampleResponse: 'See the real answer, as it is now',
@@ -462,7 +462,7 @@ const en: DataContent = {
       },
       {
         title: 'Types of work and plain headlines are machine-made',
-        body: 'The type of work is set by rules that read the title. On 100 works the rules had never seen, 83 were right — about one in six may be wrong. The plain headline (“Road work in Kapasia upazila”) is built from the type and the place; the original title is shown right under it.',
+        body: 'The type of work is set by rules that read the title. On 100 works the rules had never seen, 83 were right — about one in six may be wrong. The plain headline (“Road work in Kapasia Upazila”) is built from the type and the place; the original title is shown right under it.',
       },
       {
         title: 'Joining records into one work',

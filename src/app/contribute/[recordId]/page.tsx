@@ -63,9 +63,10 @@ export default async function ContributePage({ params, searchParams }: Props) {
       </Link>
       <h1 className="mt-2 text-page font-bold text-fg">{t('contrib.page.title')}</h1>
 
-      <section className="mt-4 rounded-card border border-line bg-surface p-4" aria-label={t('contrib.pin.recordsSay')} data-testid="contribute-work">
+      {/* The title's link covers the whole card (the clamped title alone was 20 px tall; review round 6). */}
+      <section className="relative mt-4 rounded-card border border-line bg-surface p-4" aria-label={t('contrib.pin.recordsSay')} data-testid="contribute-work">
         <p className="clamp-2 text-card font-semibold text-fg">
-          <Link href={workPath(work.recordId)} className="text-fg no-underline hover:underline">
+          <Link href={workPath(work.recordId)} className="text-fg no-underline after:absolute after:inset-0 after:rounded-card after:content-[''] hover:underline" data-testid="contribute-work-link">
             {workHeadline(work.card, lang)}
           </Link>
         </p>
