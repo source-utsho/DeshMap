@@ -113,6 +113,28 @@ test.describe('work page', () => {
     }
   });
 
+  // Round 2, the location engine (docs/LOCATE.md): coordinates typed in a title the warehouse did
+  // not read ("Latitude:24.869478" with the union named before it) are a pin, and the page says how
+  // DeshMap knows; a purchase says it has no building site and who bought it, in both languages.
+  test('says how DeshMap knows where, and that a purchase has no building site', async ({ page }) => {
+    await page.goto('/w/C-288545?lang=en');
+    await expect(page.getByTestId('minimap')).toHaveAttribute('data-precision', '1');
+    const how = page.getByTestId('how-lines');
+    await expect(how).toContainText('How we know where');
+    await expect(how).toContainText('The work’s title gives the coordinates (latitude and longitude); DeshMap read them and put the pin there.');
+    await expect(how).not.toContainText(/\d{2}\.\d{4}/);
+    await expect(page.getByTestId('how-purchase')).toHaveCount(0);
+
+    await page.goto('/w/C-2697261?lang=en');
+    const bought = page.getByTestId('how-purchase');
+    await expect(bought).toContainText('This is a purchase; it has no building site.');
+    await expect(bought).toContainText(/Bought by .+/);
+    await expect(page.getByTestId('minimap').locator('[data-pin], [data-line]')).toHaveCount(0);
+    await page.goto('/w/C-2697261?lang=bn');
+    await expect(page.getByTestId('how-purchase')).toContainText('এটি একটি কেনাকাটা; এর কোনো নির্মাণস্থল নেই।');
+    await expect(page.getByTestId('how-purchase')).toContainText(/কিনেছে /);
+  });
+
   test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {
     test.slow();
     // Works of every precision near Kapasia and its district, from the feed.

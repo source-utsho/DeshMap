@@ -11,6 +11,7 @@ import { citizenPlacesForRecords } from '../contrib/store';
 import { sql } from '../db';
 import { isIndicatorCode, isPrecision, isRecordKind, isValueKind, type IndicatorCode, type Precision, type RecordKind, type StageKey, type ValueKind } from '../i18n/glossary';
 import { parseNumericId, parseRecordId } from '../ids';
+import { basisOf, parseHow, parseStretch, type Basis, type LocHow } from '../loc/how';
 import { loadCards, loadCardsAligned, type ScanRow } from './card';
 import { decodeCursor, encodeCursor, type Cursor } from './cursor';
 import { hasWorkFilters, type FeedFilters } from './filters';
@@ -567,6 +568,21 @@ export interface WorkPlace {
    * the same upazila (review round 5; work_place.named_place_id). The page says both.
    */
   namedPlace?: PlaceRef | null;
+  /**
+   * Round 2, the location engine (docs/LOCATE.md "What is stored and shown"): the method that gave
+   * the row (null: the warehouse's own reading or sharpening), the gazetteer feature, the licence of
+   * its geometry, its role (site | delivery | office), a road stretch's stated chainage in metres,
+   * the facts behind "how we know where" (src/lib/loc/how.ts), the feature that agrees with a typed
+   * pin, and the basis of a pin or line. Absent on a pub built before round 2.
+   */
+  method?: string | null;
+  featureId?: string | null;
+  licence?: string | null;
+  role?: string | null;
+  stretch?: [number, number] | null;
+  how?: LocHow | null;
+  corroboratedBy?: string | null;
+  basis?: Basis | null;
 }
 
 export interface WorkIndicator {
@@ -610,7 +626,24 @@ export interface WorkFull {
   places: WorkPlace[];
   indicators: WorkIndicator[];
   firm: { firmId: string; name: string; address: string | null; nContracts: number | null; totalTaka: string | null; debarred: boolean } | null;
-  office: { officeId: string; name: string; ministry: string | null; organization: string | null; districtId: string | null; address: string | null; nWorks: number | null; totalTaka: string | null } | null;
+  office: {
+    officeId: string;
+    name: string;
+    ministry: string | null;
+    organization: string | null;
+    districtId: string | null;
+    address: string | null;
+    nWorks: number | null;
+    totalTaka: string | null;
+    /** Where the office is, read from its address or name (docs/LOCATE.md method 2); never a site. */
+    place?: PlaceRef | null;
+    placeEvidence?: string | null;
+  } | null;
+  /**
+   * 'purchase': goods or services with no building site of their own (docs/LOCATE.md method 2);
+   * 'site'; null when not read (gate off, a tender newer than the nightly build, a pub before round 2).
+   */
+  siteKind?: 'site' | 'purchase' | null;
   /** When the warehouse last read the source pages (the latest of the members). */
   syncedAt: string | null;
   updatedAt: string | null;
@@ -662,14 +695,17 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
         firm_id: string | null;
         office_id: string | null;
         updated_at: Date | null;
+        site_kind: string | null;
       }[]
     >`
       select anchor_record_id, title_en, title_bn, nature, stage, stage_at::text as stage_at, overdue, status_published,
              estimate_taka::text as estimate_taka, contract_taka::text as contract_taka, ministry, fiscal_year,
              published_at, closes_at, signed_at::text as signed_at, planned_completion::text as planned_completion,
              n_records, n_plans, n_tenders, n_contracts, best_precision, district_id, upazila_id, union_id, office_district_id,
-             firm_id::text as firm_id, office_id::text as office_id, updated_at
-        from pub.work where work_id = ${workId}`,
+             firm_id::text as firm_id, office_id::text as office_id, updated_at,
+             -- (read through jsonb: a pub built before round 2 has no such column)
+             to_jsonb(w) ->> 'site_kind' as site_kind
+        from pub.work w where work_id = ${workId}`,
     sql<
       {
         record_id: string;
@@ -740,12 +776,18 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
         named_bn: string | null;
         named_en: string | null;
         named_slug: string | null;
+        extra: Record<string, unknown> | null;
       }[]
     >`
       select wp.seq, wp.precision, wp.place_id, p.tier, p.name_bn, p.name_en, p.slug,
              case when wp.precision <= 2 then st_asgeojson(wp.geom, 6) end as geometry,
              wp.road_code, wp.evidence, wp.confidence, wp.source, wp.record_id, wp.differs_from_office,
-             n.place_id as named_place_id, n.tier as named_tier, n.name_bn as named_bn, n.name_en as named_en, n.slug as named_slug
+             n.place_id as named_place_id, n.tier as named_tier, n.name_bn as named_bn, n.name_en as named_en, n.slug as named_slug,
+             -- round 2's columns, through jsonb so a pub built before them still reads (docs/LOCATE.md)
+             jsonb_build_object('method', to_jsonb(wp) -> 'method', 'feature_id', to_jsonb(wp) -> 'feature_id',
+                                'licence', to_jsonb(wp) -> 'licence', 'role', to_jsonb(wp) -> 'role',
+                                'stretch_m', to_jsonb(wp) -> 'stretch_m', 'how', to_jsonb(wp) -> 'how',
+                                'corroborated_by', to_jsonb(wp) -> 'corroborated_by') as extra
         from pub.work_place wp left join pub.place p on p.place_id = wp.place_id
         -- (read through jsonb: a pub built before review round 5 has no such column)
         left join pub.place n on n.place_id = to_jsonb(wp) ->> 'named_place_id'
@@ -771,6 +813,7 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
       source: 'citizen',
       recordId: c.recordId,
       differsFromOffice: null,
+      basis: 'citizen' as const,
     })),
   );
 
@@ -783,9 +826,21 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
           select firm_id::text as firm_id, name, address, n_contracts, total_taka::text as total_taka, debarred from pub.firm where firm_id = ${w.firm_id}`
       : Promise.resolve([]),
     w.office_id
-      ? sql<{ office_id: string; name: string; ministry: string | null; organization: string | null; district_id: string | null; address: string | null; n_works: number | null; total_taka: string | null }[]>`
-          select office_id::text as office_id, name, ministry, organization, district_id, address, n_works, total_taka::text as total_taka
-            from pub.office where office_id = ${w.office_id}`
+      ? sql<{
+          office_id: string;
+          name: string;
+          ministry: string | null;
+          organization: string | null;
+          district_id: string | null;
+          address: string | null;
+          n_works: number | null;
+          total_taka: string | null;
+          place_id: string | null;
+          place_evidence: string | null;
+        }[]>`
+          select office_id::text as office_id, name, ministry, organization, district_id, address, n_works, total_taka::text as total_taka,
+                 to_jsonb(o) ->> 'place_id' as place_id, to_jsonb(o) ->> 'place_evidence' as place_evidence
+            from pub.office o where office_id = ${w.office_id}`
       : Promise.resolve([]),
   ]);
 
@@ -836,6 +891,7 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
   const synced = records.map((r) => r.synced_at).filter((d): d is Date => d !== null);
   const f = firmRows[0];
   const o = officeRows[0];
+  const officePlace = o?.place_id ? await placeRef(o.place_id) : null;
   return {
     card,
     workId,
@@ -880,15 +936,48 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
           p.named_place_id && p.named_tier
             ? { placeId: p.named_place_id, tier: p.named_tier as PlaceRef['tier'], nameBn: p.named_bn ?? '', nameEn: p.named_en ?? '', slug: p.named_slug ?? '' }
             : null,
+        ...locColumns(p.extra, p.precision, p.evidence),
       })),
     ],
     indicators: indicators.filter((i) => isIndicatorCode(i.code)).map((i) => ({ code: i.code as IndicatorCode, recordId: i.record_id, detail: i.detail })),
     firm: f ? { firmId: f.firm_id, name: f.name, address: f.address, nContracts: f.n_contracts, totalTaka: f.total_taka, debarred: Boolean(f.debarred) } : null,
     office: o
-      ? { officeId: o.office_id, name: o.name, ministry: o.ministry, organization: o.organization, districtId: o.district_id, address: o.address, nWorks: o.n_works, totalTaka: o.total_taka }
+      ? {
+          officeId: o.office_id,
+          name: o.name,
+          ministry: o.ministry,
+          organization: o.organization,
+          districtId: o.district_id,
+          address: o.address,
+          nWorks: o.n_works,
+          totalTaka: o.total_taka,
+          place: officePlace,
+          placeEvidence: o.place_evidence,
+        }
       : null,
+    siteKind: w.site_kind === 'purchase' || w.site_kind === 'site' ? w.site_kind : null,
     syncedAt: synced.length ? new Date(Math.max(...synced.map((d) => d.getTime()))).toISOString() : null,
     updatedAt: iso(w.updated_at),
+  };
+}
+
+const textOrNull = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+/** The location engine's columns of a work_place row (round 2), read from the jsonb the query built. */
+function locColumns(extra: Record<string, unknown> | null, precision: number, evidence: string | null): Pick<
+  WorkPlace,
+  'method' | 'featureId' | 'licence' | 'role' | 'stretch' | 'how' | 'corroboratedBy' | 'basis'
+> {
+  const e = extra ?? {};
+  return {
+    method: textOrNull(e.method),
+    featureId: textOrNull(e.feature_id),
+    licence: textOrNull(e.licence),
+    role: textOrNull(e.role),
+    stretch: parseStretch(e.stretch_m),
+    how: parseHow(e.how),
+    corroboratedBy: textOrNull(e.corroborated_by),
+    basis: basisOf(precision, evidence),
   };
 }
 

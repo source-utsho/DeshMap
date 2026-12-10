@@ -1,6 +1,45 @@
 // Round 2, the location engine's words: "how we know where", methods and bases (docs/LOCATE.md). Owners: L1-L4 (3251-3254).
 // Stage 0 created this file with one word so the message index never needs editing; add yours here.
+// Rendered by src/lib/loc/how.ts (tests beside it); shown by src/components/work/HowWeKnow.tsx.
 
 export const loc = {
   'title': 'জায়গা কীভাবে জানা গেল',
+
+  // the basis of a pin or a line (docs/LOCATE.md "Badges and words"; tiles carry it as `bs`)
+  'basis.typed': 'সঠিক স্থান — রেকর্ডে দেওয়া স্থানাঙ্ক',
+  'basis.matched': 'প্রতিষ্ঠানের জায়গা — খোলা মানচিত্রে মেলানো',
+  'basis.agent': 'প্রতিষ্ঠানের জায়গা — যন্ত্রে দুবার পড়ে বাছাই করা',
+  'basis.citizen': 'সঠিক স্থান — একজন দর্শকের দেখানো, মডারেটরের অনুমোদিত',
+  'basis.confirmed': 'সঠিক স্থান — দর্শকেরা নিশ্চিত করেছেন',
+  'basis.stretch': 'এই রাস্তার এই অংশে',
+
+  // method 0 and the warehouse's own pins
+  'how.typed.title': 'কাজের শিরোনামে স্থানাঙ্ক (অক্ষাংশ ও দ্রাঘিমাংশ) লেখা আছে; দেশম্যাপ তা পড়ে পিন বসিয়েছে।',
+  'how.typed.description': 'কাজের বিবরণে স্থানাঙ্ক (অক্ষাংশ ও দ্রাঘিমাংশ) লেখা আছে; দেশম্যাপ তা পড়ে পিন বসিয়েছে।',
+  'how.typed.many': 'রেকর্ডে {n}টি জায়গার স্থানাঙ্ক লেখা আছে; প্রতিটিতে একটি পিন।',
+  'how.typed.record': 'রেকর্ডে স্থানাঙ্ক (অক্ষাংশ ও দ্রাঘিমাংশ) লেখা আছে; পিন সেখানে।',
+  'how.typed.notDrawn': 'রেকর্ডে স্থানাঙ্ক লেখা আছে, কিন্তু পিন বসানো হয়নি: {why}।',
+  'how.typed.why.shared_point': 'একই স্থানাঙ্ক অন্য জায়গার কাজেও দেওয়া, তাই এটি সম্ভবত অফিসের দেওয়া একটি সাধারণ স্থানাঙ্ক',
+  'how.typed.why.point_on_place_centre': 'স্থানাঙ্কটি একটি এলাকার ঠিক মাঝখানে, কাজের জায়গা নয়',
+  'how.typed.why.point_far_from_named_place': 'স্থানাঙ্কটি রেকর্ডে লেখা ইউনিয়ন থেকে ২ কিলোমিটারের বেশি দূরে',
+  'how.typed.why.coarse_point': 'স্থানাঙ্ক মাত্র দুই দশমিক ঘর পর্যন্ত লেখা (প্রায় ১ কিলোমিটারের মধ্যে)',
+
+  // method 1 and the warehouse's own road lines
+  'how.road.cited': 'শিরোনামে এলজিইডির রাস্তার আইডি {code} দেওয়া আছে; রেখাটি এলজিইডির রাস্তার মানচিত্রে সেই রাস্তা: {road}।',
+  'how.road.citedNoName': 'শিরোনামে এলজিইডির রাস্তার আইডি {code} দেওয়া আছে; রেখাটি এলজিইডির রাস্তার মানচিত্রে সেই রাস্তা।',
+  'how.road.prefixNamed': 'আইডির প্রথম পাঁচ অঙ্ক {place} কোড; রেকর্ডেও সেই জায়গার নাম আছে।',
+  'how.road.prefix': 'আইডির প্রথম পাঁচ অঙ্ক {place} কোড।',
+  'how.road.upazila': 'শিরোনামে এলজিইডির রাস্তার আইডি {code} দেওয়া আছে, কিন্তু রাস্তাটি আঁকা হয়নি ({why})। আইডির প্রথম পাঁচ অঙ্ক {place} কোড, তাই কাজটি সেখানে দেখানো হয়েছে।',
+  'how.road.why.not_in_map': 'এলজিইডির রাস্তার মানচিত্রে এই আইডি নেই',
+  'how.road.why.road_network': 'আইডিটি একটি রাস্তার নয়, অনেক রাস্তার একটি জালের',
+  'how.road.why.road_far_from_named_upazila': 'মানচিত্রের রাস্তাটি সেই উপজেলা থেকে দূরে',
+  'how.road.why.road_code_scattered_outside_upazila': 'মানচিত্রে এই আইডির অংশগুলো দূরে দূরে ছড়ানো',
+  'how.road.record': 'রেকর্ডে এলজিইডির রাস্তার আইডি {code} আছে; রেখাটি এলজিইডির রাস্তার মানচিত্রে সেই রাস্তা।',
+
+  'how.citizen': 'একজন দর্শক জায়গাটি দেখিয়েছেন; একজন মডারেটর তা অনুমোদন করেছেন।',
+
+  // method 2: purchases
+  'purchase.none': 'এটি একটি কেনাকাটা; এর কোনো নির্মাণস্থল নেই।',
+  'purchase.boughtIn': 'কিনেছে {office}; অফিসটি {place}।',
+  'purchase.bought': 'কিনেছে {office}।',
 } as const satisfies Record<string, string>;

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Scores the location rules of docs/LOCATE.md on their hand-labelled fixtures. Run by build.sh after
+# test_rules.sql; fails the build when a rule falls below its gate's bar, so a change that breaks a
+# parser is caught before anything is built:
+#   etl.typed_coords on fixtures/typed_gps_labels.tsv   (method 0, gate typed_coords): every pair read
+#     exactly, none invented, the box test right on every title; pair precision >= 0.99
+#   etl.is_purchase  on fixtures/purchase_labels.tsv    (method 2, gate purchase): purchase or site,
+#     rows labelled "unsure" left out; accuracy >= 0.97
+# The figures it prints are the measurements recorded in app.loc_gate_eval (docs/LOCATE.md "Gates").
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+dm() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning" deshmap-pg psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U deshmap -d deshmap "$@"; }
+
+dm -c "drop table if exists etl.typed_gps_fixture, etl.purchase_fixture" \
+   -c "create table etl.typed_gps_fixture (n int primary key, record_id text, work_type text, n_pairs int, lat text, lon text,
+                                           in_bd text, form text, note text, title text)" \
+   -c "create table etl.purchase_fixture (n int primary key, record_id text, nature text, work_type text, label text, note text, title text)"
+grep -v '^#' "$HERE/fixtures/typed_gps_labels.tsv" \
+  | dm -c "\\copy etl.typed_gps_fixture from stdin with (format csv, delimiter E'\\t', header true, quote E'\\x01')"
+grep -v '^#' "$HERE/fixtures/purchase_labels.tsv" \
+  | dm -c "\\copy etl.purchase_fixture from stdin with (format csv, delimiter E'\\t', header true, quote E'\\x01')"
+
+dm <<'SQL'
+-- method 0 -----------------------------------------------------------------------------------------
+create temp table gps_lab as
+select f.n, x.i, round(x.la::numeric, 6) as lat, round(y.lo::numeric, 6) as lon
+  from etl.typed_gps_fixture f,
+       unnest(string_to_array(f.lat, ';')) with ordinality x(la, i)
+  join lateral unnest(string_to_array(f.lon, ';')) with ordinality y(lo, j) on y.j = x.i
+ where f.n_pairs > 0;
+create temp table gps_got as
+select f.n, c.seq, round(c.lat, 6) as lat, round(c.lon, 6) as lon, c.form, c.in_bd
+  from etl.typed_gps_fixture f, etl.typed_coords(f.title) c;
+create temp table gps_score as
+select (select count(*) from gps_lab) as labelled,
+       (select count(*) from gps_got) as read,
+       (select count(*) from gps_got g where exists (select 1 from gps_lab l where (l.n, l.lat, l.lon) = (g.n, g.lat, g.lon))) as read_right,
+       (select count(*) from etl.typed_gps_fixture f
+         where (select bool_and(g.in_bd) from gps_got g where g.n = f.n) is distinct from (f.in_bd = 'yes' and f.n_pairs > 0)
+           and not (f.n_pairs = 0 and not exists (select 1 from gps_got g where g.n = f.n))) as box_wrong;
+\echo method 0, etl.typed_coords on fixtures/typed_gps_labels.tsv
+select labelled as pairs_labelled, read as pairs_read, read_right,
+       round(read_right::numeric / nullif(read, 0), 4) as precision,
+       round(read_right::numeric / nullif(labelled, 0), 4) as recall, box_wrong as titles_box_wrong
+  from gps_score;
+select 'invented' as what, g.n, g.lat, g.lon, g.form from gps_got g
+ where not exists (select 1 from gps_lab l where (l.n, l.lat, l.lon) = (g.n, g.lat, g.lon))
+union all
+select 'missed', l.n, l.lat, l.lon, null from gps_lab l
+ where not exists (select 1 from gps_got g where (l.n, l.lat, l.lon) = (g.n, g.lat, g.lon))
+order by 2;
+
+-- method 2 -----------------------------------------------------------------------------------------
+create temp table pur_scored as
+select f.*, case when etl.is_purchase(f.nature, f.work_type, f.title) then 'purchase' else 'site' end as predicted
+  from etl.purchase_fixture f where f.label in ('purchase', 'site');
+\echo method 2, etl.is_purchase on fixtures/purchase_labels.tsv
+select count(*) as read, count(*) filter (where predicted = label) as right,
+       round(avg((predicted = label)::int), 4) as accuracy,
+       count(*) filter (where n > 200) as untuned, count(*) filter (where n > 200 and predicted = label) as untuned_right,
+       count(*) filter (where label = 'purchase') as labelled_purchase,
+       count(*) filter (where predicted = 'purchase' and label = 'purchase') as purchase_right,
+       count(*) filter (where predicted = 'purchase') as predicted_purchase
+  from pur_scored;
+select n, label, predicted, left(title, 100) as title from pur_scored where predicted <> label order by n;
+
+do $$
+declare g record; acc numeric;
+begin
+  select * into g from gps_score;
+  if g.read = 0 or g.read_right::numeric / g.read < 0.99 or g.box_wrong > 0 then
+    raise exception 'typed_coords: % of % pairs read right (bar 0.99), % titles with the box test wrong', g.read_right, g.read, g.box_wrong;
+  end if;
+  select avg((predicted = label)::int) into acc from pur_scored;
+  if acc < 0.97 then raise exception 'is_purchase accuracy % is below 0.97', round(acc, 4); end if;
+end $$;
+SQL

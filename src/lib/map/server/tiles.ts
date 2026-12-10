@@ -14,6 +14,7 @@ import type { FeedClock } from '@/lib/data/sections';
 import { formatCount, formatTaka } from '@/lib/format';
 import type { Lang } from '@/lib/i18n/lang';
 import { t } from '@/lib/i18n/messages';
+import { BASIS_SQL } from '@/lib/loc/how';
 import { rampOf } from '../choropleth';
 import { mapStages, METRICS, type Metric } from '../metric';
 import { encodeBBox, labelProp, rampProp, SOURCE_LAYER } from '../tile-schema';
@@ -124,7 +125,7 @@ export async function worksTile(z: number, x: number, y: number, filters: FeedFi
   const layer = (name: string, precision: number) => sql`
     coalesce((
       select st_asmvt(a, ${name}, ${EXTENT}, 'geom', 'fid') from (
-        select wp.work_id as fid, w.anchor_record_id as rid, wp.stage as st, w.work_type as wt,
+        select wp.work_id as fid, w.anchor_record_id as rid, wp.stage as st, w.work_type as wt, ${sql.unsafe(BASIS_SQL)} as bs,
                st_asmvtgeom(st_transform(wp.geom, 3857), env.e, ${EXTENT}, ${BUFFER}, true) as geom
           from env, pub.work_place wp join pub.work w on w.work_id = wp.work_id
          where wp.geom && env.e4326 and wp.precision = ${precision} and ${cond}

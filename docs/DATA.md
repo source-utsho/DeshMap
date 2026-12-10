@@ -109,12 +109,18 @@ work), `title_en`, `headline_bn`, `headline_en` (rule-built plain headline: work
 `contract_taka`, `office_id`, `firm_id`, `ministry`, `fiscal_year`, `published_at`, `closes_at`,
 `signed_at`, `planned_completion`, `n_records`, `best_precision smallint` (1–6), `district_id`,
 `upazila_id`, `union_id` (the most precise place, null when not placed), `office_district_id`,
-`search tsvector`, `updated_at`.
+`search tsvector`, `updated_at`, `site_kind` (round 2, docs/LOCATE.md method 2: `purchase` | `site`;
+null while the gate `purchase` is off and for a tender the hourly update added since the build).
 
 **`pub.work_place`** — `work_id`, `seq`, `precision smallint` (§5), `place_id`, `district_id`,
 `upazila_id`, `union_id`, `geom geometry(Geometry,4326)` (Point for P1, LineString/MultiLineString for
 P2, else null), `evidence text`, `confidence` (`high`/`medium`/`low`), `source`
-(`warehouse`/`award_text`/`lot_text`/`portal`/`citizen`), `differs_from_office bool`.
+(`warehouse`/`award_text`/`lot_text`/`title_text`/`title_gps`/`portal`/`citizen`), `differs_from_office bool`.
+Round 2 (docs/LOCATE.md "What is stored and shown"; also on `record_place`): `method` (the location
+method that gave the row: `typed_coords`, `road_cited`, …; null for the warehouse's own reading and
+sharpening), `feature_id`, `licence` (`public_record`: coordinates typed in the record; `lged`: an
+LGED road line), `role` (`site` | `delivery` | `office`), `stretch_m int4range`, `how jsonb` (the
+facts behind "how we know where", never coordinates), `corroborated_by`.
 
 **`pub.firm`** — `firm_id bigint pk` (stable across rebuilds: derived from the warehouse firm identity
 where one exists, else a hash of the normalised name), `name`, `name_norm`, `address`, `n_contracts`,
@@ -122,7 +128,10 @@ where one exists, else a hash of the normalised name), `name`, `name_norm`, `add
 `debarment jsonb`, `search tsvector`.
 
 **`pub.office`** — `office_id bigint pk` (stable hash of ministry + organisation + office name),
-`name`, `ministry`, `organization`, `district_id`, `address`, `n_works`, `total_taka`, `search tsvector`.
+`name`, `ministry`, `organization`, `district_id`, `address`, `n_works`, `total_taka`, `search tsvector`;
+round 2 (docs/LOCATE.md method 2): `place_id`, `place_precision`, `place_evidence`
+(`office_address_text` | `office_name_text` | `office_district`): where the office is, read from its
+address (else its name) with the sharpening matcher; said on a purchase's page, never drawn.
 
 **`pub.place_stat`** — `place_id`, `fiscal_year`, `stage`, `work_type`, `n`, `taka` — rolled up to every
 ancestor place. **`pub.place_summary`** — one row per place: totals, per-person taka for the current
@@ -220,9 +229,11 @@ key another table holds on them is dropped with them and must be re-created by i
   `source = 'acronym'` (DNCC, DSCC) when reading free text.
 - **`road`** (new): `road_code` pk, `name`, `road_type`, `geom MultiLineString`, `length_m`,
   `upazila_id`, `district_id` (the upazila holding most of the line), `upazila_ids[]`, `n_segments`,
-  `n_parts`, `n_names`, `scattered`. Only the 25,622 road codes with `road_in_map` in
-  `work_location`; all 383,280 segments stay in `src.lged_road_segments`. `scattered = true`
-  (1,780 roads) means the pieces under one code lie much further apart than the road is long —
+  `n_parts`, `n_names`, `scattered`. Every 9-digit code in `src.lged_road_segments` (70,377 on 10 Dec
+  2026; until round 2 only the 25,622 with `road_in_map` in `work_location`): a title citing a road
+  the warehouse did not match can be drawn on it (docs/LOCATE.md method 1, `36_locate.sql`). The
+  road map's own codes say which upazila a code's first five digits stand for (`bld.road_prefix`). `scattered = true`
+  (1,780 roads of the 25,622 matched ones; 4,881 of all 70,377 since round 2) means the pieces under one code lie much further apart than the road is long —
   the code was reused in the source; do not draw those as one line without looking.
 
 ### Outlines
@@ -345,14 +356,16 @@ Steps (`etl/build/`, each prints its row counts; build.sh prints seconds):
 |---|---|---|
 | `00_rules.sql` + `test_rules.sql` | schema `etl`: stage, overdue, feed stage, fiscal year, stable ids, title cleaning, NID and address masking, thresholds, work-type classifier, headline, title agreement, material grades; 142 test cases (16 stage, 126 other) | 1 |
 | `test_work_type.sh` | classifier on `fixtures/work_type_labels.tsv`; fails under 85% | 1 |
+| `test_locate_fixtures.sh` | location rules on their fixtures (docs/LOCATE.md): `etl.typed_coords` on `typed_gps_labels.tsv` (fails under 99% pair precision or any box test wrong), `etl.is_purchase` on `purchase_labels.tsv` (fails under 97%) | 2 |
 | `views.sql` | `etl.v_tender_plan`, `etl.v_tender_record` (shared with the hourly run; dropped after the build so they never block the copy into `src`) | 0 |
 | `etl/places/run.sh pub_next` | `place`, `place_alias`, `road` (exports the place sources itself) | 99 |
 | `10_links.sql` | `bld.member`: which records form one work (incl. re-tendered packages and plan versions); which portal lines are works (headings, demonstration notice) | 79-425 |
 | `20_record.sql` | `record` (with NID and address masking and the tender office lookup) | 255 |
-| `30_place.sql` | `bld.record_place` from `work_location`, portal hosts, project districts; successors of places that are not current; far road lines and road networks, default, centre, far-from-text and coarse pins not drawn (DeshMap's own reading of the pin records' text, `bld.pin_read`); text readings whose place is not named dropped | 200-310 |
-| `35_sharpen.sql` | sharpened rows from award-page and lot location text | 97-190 |
+| `30_place.sql` | `bld.record_place` from `work_location`, portal hosts, project districts; successors of places that are not current; far road lines and road networks, default, centre, far-from-text and coarse pins not drawn (DeshMap's own reading of the pin records' text, `bld.pin_read`); text readings whose place is not named dropped; round 2: typed coordinates DeshMap reads (method 0, `bld.title_gps`, about 90 s of it) | 200-310 (605 on 10 Dec 2026, machine load about 45) |
+| `35_sharpen.sql` | sharpened rows from award-page and lot location text (the matcher is `etl.read_place()`, defined here, also used by step 60) | 97-246 |
+| `36_locate.sql` | the location engine's methods after sharpening (docs/LOCATE.md): method 1, cited LGED road IDs (`bld.road_prefix`, `bld.road_cite_judged`; rows only while its gate is on - off since 10 Dec 2026) | 72 |
 | `40_work_place.sql` | the places of each work; `record_place` | 18 |
-| `50_work.sql` | `work` (incl. `plan_stale`), then `work_place` with the feed columns (the classifier is most of it) | 325-713 |
+| `50_work.sql` | `work` (incl. `plan_stale`, `site_kind`), then `work_place` with the feed columns (the classifier is most of it; since 10 Dec 2026 it runs once a row, not once per use: `offset 0` in the work CTE) | 325-713 |
 | `60_firm_office.sql` | `firm`, `office` | 14 |
 | `70_stats.sql` | `place_stat`, `place_summary` | 18 |
 | `80_indicator.sql` | `indicator` | 8 |
@@ -695,6 +708,24 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   open tenders, else `stage_at`) — copies of the work's values so a place feed is one index scan.
   `union_id` holds the union **or the pourashava** (the tier below the upazila).
 
+**Round 2, the location engine** (docs/LOCATE.md; each method adds rows only while its gate in
+`app.loc_gate` is on):
+- **Method 0, typed coordinates the warehouse did not read** (`30_place.sql`, gate on): pairs read
+  by `etl.typed_coords` from the title and description that the warehouse has no point for, inside
+  Bangladesh, in an upazila outline, not swapped, and within about 2 km of an upazila the record's
+  text names (else in a named district, else the office's) become `work_location`-like rows (view
+  `bld.wl`, `place_seq` 100+, evidence `gps_text`, source `title_gps`, method `typed_coords`) and go
+  through every pin check above. 10 Dec 2026: 6,052 of 71,528 pairs read were new and kept (7,407
+  refused for lying far from the named place: wrong coordinates), giving 5,571 P1 rows on 5,285
+  records (2,460 works, 80 of them current); 481 more became areas by the pin checks. `bld.title_gps` keeps every pair and why.
+- **Method 1, cited LGED road IDs** (`36_locate.sql`, gate **off**): built and measured, not used -
+  the LGED segments' road codes do not reliably match the roads titles cite (docs/LOCATE.md). **Open
+  question for today's P2 lines too:** of 20 random warehouse-matched lines whose LGED road has a
+  name, about 5 name the road the title names (10 Dec 2026, read by hand); not changed here.
+- **Method 2, purchases** (`50_work.sql`, `60_firm_office.sql`, gate on): `work.site_kind`
+  (`etl.is_purchase`), `office.place_id` / `place_precision` / `place_evidence` (the office's
+  address, else its name, read by `etl.read_place()`). No geometry; feeds and statistics unchanged.
+
 **Sharpening** (`35_sharpen.sql`, rules in its header): award-page `work_location` text → contracts,
 lot `location` text → tenders; runs of 1-3 words normalised with `dm_norm` and looked up in
 `place_alias` (no acronyms, no alias under 4 letters, a stop list of generic words); a district name
@@ -1010,6 +1041,12 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 - the field-by-field sample also covers portal works (same portal, title and allocation) and ADP
   projects (title, allocation, ministry); an empty plan title passes only when the plan's
   description has no words.
+- the location engine (round 2, step `locationEngine`): the columns exist; every row a method gave has
+  `licence` and `how`; every `gps_text` / `road_cited` / `road_id_upazila` row has a method; no row of
+  a method whose gate in `app.loc_gate` is closed; no `how` holding a number shaped like a coordinate
+  (with a self-test of the pattern); every `gps_text` row a P1 point; a cited road's first five digits
+  an upazila its roads lie in and the one it is listed under; no cited line more than 2 km from its
+  upazila; no office place drawn; `work.site_kind` present, with the count per kind.
 
 ### Review round 2 (9 Dec 2026, rebuilt and swapped 21:30 Dhaka)
 

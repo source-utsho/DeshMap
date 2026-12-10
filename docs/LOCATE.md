@@ -14,7 +14,9 @@ Numbers quoted here are from those measurements unless a line says it was measur
 **Status words**, kept current by the session that changes a method: **planned** (designed, no
 code) · **built** (code and tests merged, produces nothing while its gate is off) · **gate off** /
 **gate on** (the row in `app.loc_gate`; on only on a passing measurement). Stage 0 (10 Dec 2026)
-built the fixtures, migration 300 and this document; every method is **planned · gate off**.
+built the fixtures, migration 300 and this document. L1 (10 Dec 2026) built methods 0-2: 0 and 2
+passed their measurements (**built · gate on**); 1 failed its hand reading (**built · gate off**,
+see its section). `etl/build/loc_gate_eval.sh` records a measurement and opens or closes a gate.
 
 ## Rules the engine keeps
 
@@ -37,9 +39,9 @@ built the fixtures, migration 300 and this document; every method is **planned �
 
 | No. | Method | Gate key(s) | Result | Evidence code | Session | Status |
 |---|---|---|---|---|---|---|
-| 0 | Coordinates typed in titles the warehouse missed | `typed_coords` | P1 | `gps_text` | L1 | planned · gate off |
-| 1 | LGED road IDs cited in titles | `road_cited` | P2 whole road; P4 from the ID's prefix | `road_cited`, `road_id_upazila` | L1 | planned · gate off |
-| 2 | Purchases: no site; the buying office's place | `purchase` | `site_kind = 'purchase'`, office place; no geometry | `office_address_text` | L1 | planned · gate off |
+| 0 | Coordinates typed in titles the warehouse missed | `typed_coords` | P1 | `gps_text` | L1 | built · gate on |
+| 1 | LGED road IDs cited in titles | `road_cited` | P2 whole road; P4 from the ID's prefix | `road_cited`, `road_id_upazila` | L1 | built · gate off (failed) |
+| 2 | Purchases: no site; the buying office's place | `purchase` | `site_kind = 'purchase'`, office place; no geometry | `office_address_text` | L1 | built · gate on |
 | 3 | Named institution → gazetteer point (tiers A, B) | `gazetteer_a`, `gazetteer_b` | P1 | `site_gazetteer` | L2 | planned · gate off |
 | 4 | LGED chainage → stretch of a road line | `chainage_stretch`, `chainage_direction` | P2 stretch | `road_stretch` | L3 | planned · gate off |
 | 5 | Bridge or culvert at a chainage | `bridge_on_map` | P2 window; P1 when one mapped bridge is in it | `road_point_window`, `bridge_on_map` | L3 | planned · gate off |
@@ -154,56 +156,127 @@ from the last load; a `feature_id` that a stored agent answer or a confirmation 
 
 ## Method 0 — typed coordinates the warehouse missed (`30_place.sql`)
 
-Status: **planned · gate off** (`typed_coords`). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
+Status: **built · gate on** (`typed_coords`, opened 10 Dec 2026 on 119 of 119 fixture pairs read
+exactly). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
 
-- `etl.typed_coords(t) returns setof (lat, lon, form)` reads "Latitude:", "Latitude :" (a space),
-  misspelt labels ("Lattitude", "Logitude", "Latitute", "Longtitude", "Lantitude"), "Lat"/"Long"/
-  "Lon"/"Log", no separator or `;` `=` `-`, a degree sign, degrees-minutes-seconds, "N"/"E" suffixes,
-  bare pairs "(22.30688,89.98986)" and "GPS x, y", Bangla digits, and several pairs in one title.
-- A pair outside Bangladesh's box (lat 20.5-26.7, lon 88.0-92.7) is not a pin. A swapped pair is
-  unambiguous in Bangladesh and would be accepted with `form = 'swapped'`, confidence medium —
-  **owner to confirm**. DMS with minutes or seconds of 60 or more ("22°68'85.792"") is refused.
-- Rows go into `bld.wl_point` beside the warehouse's points (`place_seq` 100+, `source =
-  'title_gps'`, evidence `gps_text`), so every existing pin check applies unchanged: `shared_point`,
-  `point_on_place_centre`, `point_far_from_named_place`, `coarse_point`, pin union from text. Two pairs
-  give two P1 rows (how multi-site works are already shown).
-- Gate: parser precision on the fixture ≥ 99% (pairs read exactly, none invented, out-of-box pairs
-  refused), then the existing pin checks decide which pins are drawn.
+- `etl.typed_coords(t) returns table (seq, lat, lon, form, in_bd)` (`00_rules.sql`) reads "Latitude:",
+  "Latitude :" (a space), misspelt labels ("Lattitude", "Latiude", "Logitude", "Latitute",
+  "Longtitude", "Lantitude", "Late"), "Lat"/"Long"/"Lon"/"Log"/"Lng", no separator or `;` `=` `-`,
+  labels run together with the number or the word before ("SunapurLatitude 23.0116"), a space after
+  the decimal point ("90. 988044"), a degree sign (°, º), degrees-minutes-seconds, "N"/"E" before or
+  after, one label for both ("Lat/Long: x, y"), bare pairs "(22.30688,89.98986)" and "GPS x, y",
+  Bangla digits and অক্ষাংশ / দ্রাঘিমাংশ, and several pairs in one title (each once). `form` is
+  `label` | `hemisphere` | `dms` | `bare_pair` | `swapped`; `in_bd` is the box test (lat 20.5-26.7,
+  lon 88.0-92.7). DMS with minutes or seconds of 60 or more is refused; a lone latitude is nothing.
+  Cases in `test_rules.sql` (Bangla digits, N/E, invalid DMS, swapped, out of box, chainage, "land
+  23.50 decimal"); `etl/build/test_locate_fixtures.sh` scores the fixture at every build and stops it
+  under 99% pair precision or with any box test wrong.
+- `bld.title_gps` keeps every pair read from a record's title and description (a pair in both is
+  one) with its status: `new`, `warehouse_read` (a warehouse point of the record within about 20 m),
+  `outside_bd`, `swapped` (**not used until the owner decides**, open decision 3), `outside_outline`
+  (in the box but in no upazila outline: the sea, across the border) and `far_from_named_place`.
+- **One test more than the design** (measured, not designed): a typed pair DeshMap reads must agree
+  with the place the record's text names: within about 2 km (0.02°) of an upazila named by the
+  warehouse's reading or DeshMap's (`bld.pin_read`); when no upazila is named, in a named district;
+  when neither, in the office's district. On the first build 7,407 of 13,459 new pairs failed it:
+  "Under Taltali Upazila, Dist: Barguna" typed with a point in Sherpur (313 km), "Upazila: Patiya"
+  with one in Monpura (88 km). Read by hand, the dropped ones were nearly all wrong coordinates; a few
+  were right where the warehouse's upazila is stale (Omarpur union filed under Balaganj, now
+  Osmaninagar): those stay areas, the safe side.
+- `new` pairs enter the pins as rows of their own in the view `bld.wl` (the warehouse's
+  `work_location` plus these, `place_seq` 100+, evidence `gps_text`, `origin` / `source = 'title_gps'`,
+  confidence high when the pin's upazila is one the warehouse read, medium in a named or the office's
+  district, else low), only while the gate is on. Every existing pin check then applies unchanged
+  (`shared_point`, `point_on_place_centre`, `point_far_from_named_place`, `coarse_point`, pin union
+  from text). Rows carry `method = 'typed_coords'`, `licence = 'public_record'`, `role = 'site'`,
+  `how = {method, form, field, pair, pairs, not_drawn}`.
+- **Measured** (build of 10 Dec 2026, all works): pairs read 71,528 - 56,219 already the
+  warehouse's, 6,052 new and kept, 7,407 far from the named place, 1,381 outside every outline, 335
+  outside Bangladesh, 134 swapped. In `record_place`: 5,571 P1 rows on 5,285 records (4,861
+  `gps_text`, 710 `pin_union_from_text`) and 481 rows the pin checks turned into areas (353
+  `point_far_from_named_place`, 70 `shared_point`, 53 `coarse_point`, 5 on a place centre). By work
+  (a plan and its contract often carry the same title): **2,460 works have a pin DeshMap read (80
+  current)**; 2,396 works got their first pin (53 current: tender open or closed, or under way, not
+  overdue, before its planned completion); works with a pin went from 29,184 to 31,575. Four
+  warehouse pins became areas because a new pair showed their coordinate is shared by works naming
+  other unions (`shared_point`). The design expected ~150 current and ~6,500 all works: the pairs
+  are there (6,052 kept), but they sit on fewer works than records, and most current works with
+  coordinates already had the warehouse's pin.
 
 ## Method 1 — LGED road IDs cited in titles (`36_locate.sql`)
 
-Status: **planned · gate off** (`road_cited`).
+Status: **built · gate off** (`road_cited`): the hand reading failed (below), so it produces no
+rows.
 
 - `etl/places/build_road.sql` builds a line for **every** 9-digit code in `src.lged_road_segments`
-  (~70k), not only the codes the warehouse matched.
-- `etl.road_ids(t)` reads "Road ID / ID No / Road Id No / Road Code" 9-digit codes; records below P2
-  get P2 rows (`road_cited`, source `title_text`). The existing rules apply: `scattered`,
-  `road_network` (10+ pieces, or over 20 km with no stated stretch), more than 2 km from the named
-  upazila.
-- **Prefix check:** digits 1-5 of an LGED code are its division, district and upazila (only 5
-  prefixes span two upazilas); a code whose prefix is not the upazila the record names is dropped
-  (`road_id_other_upazila`). A cited code missing from the map still gives P4 by its prefix
-  (`road_id_upazila`) when the record has nothing finer. 71,323 works (3,889 current) cite IDs that
-  are not in the road map at all.
-- Gate: 100 cited roads read by hand ≥ 97% right.
+  (70,377 roads, 69 s), not only the 25,627 codes the warehouse matched; `etl/places/check.sql`
+  checks the count against the segments and that every matched code is built.
+- `etl.road_ids(t) returns table (seq, road_code)` reads "Road ID", "Road Id No", "ID No", "ID",
+  "IDs", "Road Code", "Rode Code", "Rod ID", "রোড আইডি" (with ":", "-", "#", ".", "=", a bracket or
+  nothing between), lists after the label ("Road IDs: a, b & c"), Bangla digits, and a lone 9-digit
+  number starting 1-6 in a road title that states a chainage (not a school code, EIIN, memo or phone).
+  On `pub` it reads 284,621 citations in 255,031 records' titles.
+- The prefix: `bld.road_prefix` gives each 5-digit prefix the upazilas its roads lie in (by the road
+  map itself; a prefix's upazila holds 90% or more of its roads, else it spans several). A code is
+  checked against the record's upazilas (P3/P4 rows), else its districts, else the office's
+  district; it fails as `road_id_other_upazila`. Lines follow the rules lines already follow
+  (`road_network`, scattered pieces only in the checked upazila, 2 km from the upazila and from a
+  named union). `bld.road_cite_judged` keeps every citation and its status; rows go to
+  `record_place` only while the gate is on (P2 `road_cited`, `licence = 'lged'`; P4
+  `road_id_upazila` for a record no finer than its district whose code cannot be drawn).
+- **Measured** (build of 10 Dec 2026): of 284,761 citations, 127,378 on records that already have a
+  pin or line, 88,161 codes not in the map, 60,913 with a prefix the map does not know, 2,243
+  `road_id_other_upazila`, 937 networks, 891 far, 34 far from the named union, 10 scattered, and
+  **4,194 that would be drawn** (3,880 records, 1,161 roads). A prefix agrees with the upazila the
+  record names on 93,793 of 96,013 citations (97.7%; the warehouse may have read some of those
+  upazilas from the code itself). P4 from the prefix would place 204 records.
+- **The gate failed.** Hand reading of the first 50 drawable citations (rank
+  `md5('dm-r2-20261210:road_cited:' || record_id || road_code)`): only 16 roads have a name in the
+  LGED map; 4 of them are the road the title names, 10 another road of the same upazila ("Sonarampur-
+  Talshahar Bazar Road … Road ID 412982003" against the map's "Ashugonj R&H-Khariala Road"), 2
+  unclear (`app.loc_gate_eval`, `hand_read_50_named`, 4/14). The code-to-line link of the warehouse's
+  segment table is not reliable. **The same holds for the lines drawn today**: of 20 random warehouse
+  P2 rows whose road has a name, only about 5 name the road the title names. That is a question for
+  the warehouse programme and the owner (LGED's road inventory may have renumbered roads), not
+  something DeshMap can fix by rules; until it is answered, method 1 stays off and methods 4-5
+  (chainage on LGED lines) should be measured against it.
 
 ## Method 2 — purchases (`50_work.sql`, `60_firm_office.sql`)
 
-Status: **planned · gate off** (`purchase`).
+Status: **built · gate on** (`purchase`, opened 10 Dec 2026 on 194 of 200 works read by hand before
+any tuning on them). Fixture: `etl/build/fixtures/purchase_labels.tsv` (300 current works, seeded,
+labelled by hand: 125 purchase, 174 site, 1 unsure).
 
-- `etl.is_purchase(nature, work_type)`: goods or services typed as supplies, vehicles, medical, food,
-  IT, consultancy or other, with no install/fit verb at a named site. `pub.work.site_kind` =
-  `'purchase'` | `'site'`. The site methods never run on a purchase, except goods installed at a named
-  institution ("Supply, installation … of passenger lift at Jashore Govt. Technical School").
-- `pub.office` gains `place_id`, `place_precision`, `place_evidence = 'office_address_text'`, read
-  from the office's address with the sharpening matcher moved into `etl.read_place(text,
-  district_id)` (used by `35_sharpen.sql` too).
-- Purchases keep their current text places (feeds and statistics unchanged), get no geometry, and the
-  work page says "This is a purchase; it has no building site. Bought by X, whose office is in Y."
-  Whether office-only purchases are listed apart in place feeds is an **owner decision**.
+- `etl.is_purchase(nature, work_type, title)` (`00_rules.sql`): types vehicles_equipment,
+  medical_supplies, it_office_supplies, food_relief, consultancy_services; goods or services typed
+  other or electricity; services that are staff, guards, cleaning, hire, rental, insurance, audit or
+  training whatever they are for; consumable goods (cleaners, tissue, soap); the repair of vehicles,
+  vessels and machines (not of a building). Not a purchase: anything fitted into a named building
+  (`etl.installed_at_site`: an install/fit verb, a fixture - lift, solar, CCTV, AC, pump, street
+  lights … - and a building word), materials for named roads, works of every site type.
+  `pub.work.site_kind` = `'purchase'` | `'site'` (null while the gate is off, and for a tender the
+  hourly update adds: `tenders.sql` is unchanged).
+- Rule accuracy: rows 101-200 read before they were tuned on, 96/100; rows 201-300 read after the
+  last change, 98/100; the final rule on all 299 labelled, 297. Wrong on the untouched rows: trees
+  felled in a named garden and a pump fitted at a named quarter (called purchases).
+- The office's place: `etl.read_place()` is the sharpening matcher moved out of `35_sharpen.sql`
+  (rules 1-7 of its header) as a set function over a table of texts (`bld.rp_in` → `bld.rp_out`;
+  **deviation**: not `read_place(text, district_id)` per text, because sharpening reads about a
+  million texts). 35 uses it unchanged (checked: the same picks for every record still read);
+  `60_firm_office.sql` reads each office's address, else its name, as an address (not skipped for
+  naming an office, a street is not a road's name, the office's own name not taken out) inside the
+  office's district and the districts named, and keeps the finest place or the upazila holding them
+  all. `pub.office.place_id`, `place_precision`, `place_evidence` (`office_address_text`,
+  `office_name_text`, else `office_district`, the printed district). Built 10 Dec 2026 over 15,403 offices: from the address 125 union / 2,765
+  upazila or pourashava / 3,646 district, from the name 2,475 / 1,567 / 1,567, the printed district
+  3,028, none 230. 40 read by hand (rank `md5('dm-r2-20261210:office:' || office_id)`): 40 right,
+  several only to the district.
+- Purchases keep their text places (feeds and statistics unchanged) and get no geometry; the work
+  page says "This is a purchase; it has no building site. Bought by X, whose office is in Y."
+  (`src/lib/loc/how.ts` `purchaseLines`, `src/components/work/HowWeKnow.tsx`). Whether office-only
+  purchases are listed apart in place feeds is an **owner decision**.
 - Goods for a named institution may later resolve with `role = 'delivery'` ("delivered to"), never
   drawn as a site on the big map (phase 8).
-- Gate: 200 works read by hand ≥ 97% rightly called purchase or site.
 
 ## Method 3 — named institution → gazetteer point (`36_locate.sql`)
 
@@ -475,7 +548,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | Gate | Bar (starting values, in `app.loc_gate.threshold`) |
 |---|---|
 | `typed_coords` | parser precision ≥ 99% on `typed_gps_labels.tsv`; then the existing pin checks |
-| `road_cited` | 100 read by hand ≥ 97%; prefix is the named upazila |
+| `road_cited` | 100 read by hand ≥ 97%; prefix is the named upazila (failed 10 Dec 2026: 4 of 14) |
 | `purchase` | 200 read by hand ≥ 97% |
 | `gazetteer_a` | within 150 m ≥ 97%, Wilson lower bound ≥ 95%, ≥ 300 test matches (the bar sharpening met, 97.0%) |
 | `gazetteer_b` | ≥ 95%, lower bound ≥ 92%; audit of 200 ≥ 95% |
@@ -553,6 +626,19 @@ Examples of "how we know": "শিরোনামে খড়খড়ী হ�
 152334057. The road starts where it meets the highway. Map distances can differ from measured
 chainage, so the stretch is widened by 55 m each way." · "This is a purchase; it has no building site."
 
+**Built by L1 (10 Dec 2026):** the columns above on `work_place` / `record_place` (steps 30, 36, 40,
+50), `work.site_kind` (50), the office's place (60); `licence` codes so far `public_record`
+(coordinates typed in the record) and `lged` (an LGED road line). `src/lib/loc/how.ts` (with
+`how.test.ts`): `parseHow`, `parseStretch`, `basisOf`, `BASIS_SQL`, `howLine` / `howLines` (typed
+pins - DeshMap's and the warehouse's -, a pin check that kept typed coordinates off the map, a cited
+road and its prefix, a cited road shown by its upazila, a road the record names, a citizen's pin) and
+`purchaseLines`; words in the `loc` namespace (`basis.*`, `how.*`, `purchase.*`). `getWork` reads the
+new columns through `to_jsonb`, so a `pub` built before them still reads (`WorkPlace.method`,
+`featureId`, `licence`, `role`, `stretch`, `how`, `corroboratedBy`, `basis`; `WorkFull.siteKind`;
+`office.place`, `office.placeEvidence`). `HowWeKnow.tsx` sits under the mini-map on `/w/…`. The tiles'
+works layers carry **`bs`** (`WORK_PROPS.basis`). Not built yet: the dotted ring (`style.ts`), captions
+by method, `facts.ts`, `release.ts`.
+
 **Map:** `src/lib/map/server/tiles.ts` adds `basis` (typed | matched | agent | citizen | confirmed) to
 P1 and P2 features; `src/lib/map/style.ts` gives a matched pin a dotted ring (docs/DESIGN.md "Live
 map"); stretches use the P2 dashed line. `WorkPlace` (`src/lib/data/works.ts`) gains `method`, `how`,
@@ -607,7 +693,13 @@ DMS: `etl/build/test_rules.sql` cases cover those forms. Two typed pairs lie out
 `loc-import.ts`, `loc-eval.ts`, `loc-disagreements.ts` · `src/components/work/HowWeKnow.tsx`,
 `src/components/contrib/SiteConfirm.tsx` · `db/migrations/142_site_confirm.sql`.
 **Built in stage 0:** this file · `db/migrations/300_location_gates.sql` · the four fixtures and their
-test.
+test. **Built by L1:** `etl/build/36_locate.sql` (method 1) · `etl/build/test_locate_fixtures.sh` (run
+by `build.sh`) · `etl/build/loc_gate_eval.sh` · `etl/build/fixtures/purchase_labels.tsv` ·
+`src/lib/loc/how.ts` + test · `src/components/work/HowWeKnow.tsx`; changed `00_rules.sql`
+(`typed_coords`, `road_ids`, `installed_at_site`, `is_purchase`), `test_rules.sql`, `30_place.sql`,
+`35_sharpen.sql` (`etl.read_place` defined there), `40`, `50`, `60`, `etl/places/build_road.sql`,
+`check.sql`, `swap.sql`, `etl/check/reconcile.ts`, `src/lib/data/works.ts`, `tiles.ts`,
+`tile-schema.ts`, the work page, i18n `loc`.
 
 **Change:** `etl/build/00_rules.sql` (`typed_coords`, `chainage_ranges`, `site_phrase`, `inst_core`,
 `road_ids`, `road_end_names`, `rhd_ref`, `is_purchase`, `read_place`) · `etl/build/test_rules.sql` ·

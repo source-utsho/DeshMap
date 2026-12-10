@@ -46,6 +46,6 @@ comment on column :"schema".place.status is 'From the warehouse: current, or why
 comment on table :"schema".place_alias is
   'Names and spelling variants of places, normalised with public.dm_norm. alias_norm is not unique across places. Built by etl/places/run.sh.';
 comment on table :"schema".road is
-  'LGED roads that some work_location record is placed on (road_in_map), one merged line per road_code. Built by etl/places/run.sh.';
+  'Every LGED road code in src.lged_road_segments, one merged line per road_code (docs/DATA.md "Places as built"; docs/LOCATE.md method 1). Built by etl/places/run.sh.';
 
 commit;

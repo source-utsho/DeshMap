@@ -1,19 +1,19 @@
--- Builds <schema>.road__build: one line per LGED road code that some record in work_location is
--- placed on (road_in_map). The other ~45,000 road codes stay in src.lged_road_segments only.
--- run.sh swaps it in as <schema>.road. Needs <schema>.place__build.
+-- Builds <schema>.road__build: one line per LGED road code in src.lged_road_segments (about 70,000),
+-- not only the ~25,600 codes some work_location record is placed on (road_in_map): a title that
+-- cites a road the warehouse did not match can then be drawn on it (docs/LOCATE.md, method 1,
+-- 36_locate.sql). run.sh swaps it in as <schema>.road. Needs <schema>.place__build.
 
 \set ON_ERROR_STOP on
 set client_min_messages = warning;
 set work_mem = '256MB';
 
--- Segments of the wanted roads. 18 segments in the source are a single point or otherwise broken;
--- they are left out, and a road made only of such segments gets no row.
+-- Segments of every road. 18 segments in the source are a single point or otherwise broken; they
+-- are left out, and a road made only of such segments gets no row.
 create temp table t_seg as
 select s.road_code, s.road_name, s.road_type, s.len_km, d.geom
 from src.lged_road_segments s
-join src.work_location_road w using (road_code)
 cross join lateral (select (ST_Dump(s.geom)).geom) d
-where GeometryType(d.geom) = 'LINESTRING' and ST_NPoints(d.geom) >= 2 and ST_IsValid(d.geom) and ST_Length(d.geom) > 0;
+where s.road_code ~ '^[0-9]{9}$' and GeometryType(d.geom) = 'LINESTRING' and ST_NPoints(d.geom) >= 2 and ST_IsValid(d.geom) and ST_Length(d.geom) > 0;
 
 create temp table t_road as
 select road_code,

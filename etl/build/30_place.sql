@@ -1,6 +1,8 @@
 -- Step 30: where each record's work is, before sharpening: bld.record_place, one row per record
 -- and place, with honest precision (docs/DATA.md §5):
---   P1  typed GPS point (work_location precision 'point': gps_confirmed / gps_only)
+--   P1  typed GPS point (work_location precision 'point': gps_confirmed / gps_only; and coordinates
+--       typed in the record's text that the warehouse did not read, evidence gps_text, source
+--       title_gps: docs/LOCATE.md method 0, only while its gate is on)
 --   P2  LGED road code found in the road map (precision 'road', road_in_map)
 --   P3  union (precision 'union'); a pin's union by point-in-outline
 --   P4  upazila, city corporation (precision 'upazila' / 'city_corporation'), pourashava
@@ -11,6 +13,8 @@
 -- 8). Every row carries its place and every ancestor
 -- id up to the district (union_id holds a union or a pourashava, the tier below the upazila).
 
+drop view if exists bld.wl;
+drop table if exists bld.title_gps;
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
   bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur,
   bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag,
@@ -45,6 +49,90 @@ select p.place_id, p.tier,
   left join bld.place_cur pc on pc.place_id = p.parent_id;
 alter table bld.place_up add primary key (place_id);
 
+-- Method 0 (docs/LOCATE.md): coordinates typed in a record's title or description that the
+-- warehouse did not read ("Latitude :" with a space, "Logitude", labels run together, degree
+-- signs, DMS, the second and later pairs of a multi-site title: etl.typed_coords). Every pair read
+-- is kept here with what became of it (the yield is measured from this table):
+--   new              added to the pins below as a work_location row of its own (place_seq 100+,
+--                    evidence gps_text, source title_gps), so every pin check applies unchanged
+--   warehouse_read   the warehouse has a point of this record within about 20 m: nothing new
+--   outside_bd       outside Bangladesh's box as typed: never a pin
+--   swapped          latitude and longitude typed the other way round: not used until the owner
+--                    decides (docs/LOCATE.md "Open owner decisions" 3)
+--   outside_outline  in the box but in no upazila outline (sea, across the border): not a pin
+--   far_from_named_place  more than about 2 km from every place the record's text names (set
+--                    after pin_read below): not a pin
+-- Rows go into the pins only while the gate typed_coords is on (app.loc_gate; it opens only on a
+-- passing measurement on fixtures/typed_gps_labels.tsv, test_locate_fixtures.sh).
+create table bld.title_gps as
+with rec as (
+  select r.record_id, case r.kind when 'plan' then 'plan_package' else r.kind end as kind, substr(r.record_id, 3) as src_id,
+         r.title_en, r.description
+    from pub_next.record r
+   where r.kind in ('contract', 'tender', 'plan')
+     and (r.title_en ~* '(lat|lon|lng|log|gps|°|º|অক্ষাংশ|দ্রাঘিমা|\d\.\d{4,}\s*[,;/]\s*\d|\m[ne]\s*[:.-]?\s*[0-9০-৯]{2}[.]|[0-9০-৯][.][0-9০-৯]+\s*[ne]\M)'
+          or r.description ~* '(lat|lon|lng|log|gps|°|º|অক্ষাংশ|দ্রাঘিমা|\d\.\d{4,}\s*[,;/]\s*\d|\m[ne]\s*[:.-]?\s*[0-9০-৯]{2}[.]|[0-9০-৯][.][0-9০-৯]+\s*[ne]\M)')
+), pairs as (
+  -- (the description often repeats the title: a pair read in both is one)
+  select distinct on (rec.record_id, round(c.lat, 5), round(c.lon, 5))
+         rec.record_id, rec.kind, rec.src_id, c.field, c.seq, c.lat, c.lon, c.form, c.in_bd
+    from rec, lateral (select t.*, 'title'::text as field from etl.typed_coords(rec.title_en) t
+                       union all select d.*, 'description' from etl.typed_coords(rec.description) d) c
+   order by rec.record_id, round(c.lat, 5), round(c.lon, 5), c.field desc, c.seq
+), read as (
+  select p.*, st_setsrid(st_point(p.lon, p.lat), 4326) as pt,
+         exists (select 1 from src.work_location w
+                  where w.kind = p.kind and w.record_no = p.src_id::bigint and w.precision = 'point'
+                    and abs(w.lat - p.lat) < 0.0002 and abs(w.lon - p.lon) < 0.0002) as in_warehouse
+    from pairs p where p.src_id ~ '^\d{1,18}$'
+), placed as (
+  select r.*,
+         case when r.in_bd and r.form <> 'swapped' and not r.in_warehouse then
+           (select u.place_id from pub_next.place u
+             where u.tier in ('upazila', 'city_corporation') and u.status = 'current' and u.geom is not null
+               and st_intersects(u.geom, r.pt) order by u.place_id limit 1) end as upazila_id
+    from read r
+)
+select p.record_id, p.kind, p.src_id, p.field, p.lat, p.lon, p.pt, p.form, p.upazila_id, up.district_id,
+       (100 + row_number() over (partition by p.record_id order by p.field desc, p.seq))::smallint as place_seq,
+       count(*) over (partition by p.record_id) as n_pairs,
+       o.office_district,
+       case when not p.in_bd then 'outside_bd'
+            when p.form = 'swapped' then 'swapped'
+            when p.in_warehouse then 'warehouse_read'
+            when p.upazila_id is null then 'outside_outline'
+            else 'new' end as status,
+       -- high: in an upazila the warehouse read from the record's text; medium: in the office's district
+       -- or a district the warehouse read; low: elsewhere (as gps_only + low)
+       case when exists (select 1 from src.work_location w where w.kind = p.kind and w.record_no = p.src_id::bigint
+                                                        and w.upazila_area_id = p.upazila_id) then 'high'
+            when up.district_id = o.office_district
+              or exists (select 1 from src.work_location w where w.kind = p.kind and w.record_no = p.src_id::bigint
+                                                            and w.district_area_id = up.district_id) then 'medium'
+            else 'low' end as confidence
+  from placed p
+  left join bld.place_up up on up.place_id = p.upazila_id
+  left join lateral (select w.office_district_area_id as office_district from src.work_location w
+                      where w.kind = p.kind and w.record_no = p.src_id::bigint order by w.place_seq limit 1) o on true;
+create index on bld.title_gps (kind, src_id);
+
+-- Every point the pins below are built from: the warehouse's work_location and, while the gate is
+-- on, the new typed pairs above (origin title_gps).
+create view bld.wl as
+select w.kind, w.record_id, w.place_seq, w.n_places, w.precision, w.evidence, w.confidence, w.area_id,
+       w.district_area_id, w.district_en, w.upazila_area_id, w.upazila_en, w.union_area_id, w.road_code,
+       w.road_in_map, w.lat, w.lon, w.matched_words, w.conflict, w.office_district_area_id,
+       w.office_district_en, w.differs_from_office, w.office_name, w.read_at, w.record_no,
+       'warehouse'::text as origin, null::text as form, null::text as field, null::bigint as n_pairs
+  from src.work_location w
+union all
+select g.kind, g.src_id, g.place_seq, null::smallint, 'point', 'gps_text', g.confidence, g.upazila_id,
+       g.district_id, null, null, null, null, null, null, g.lat, g.lon, null, null, g.office_district,
+       null, g.district_id is distinct from g.office_district, null, null, g.src_id::bigint,
+       'title_gps', g.form, g.field, g.n_pairs
+  from bld.title_gps g
+ where g.status = 'new' and coalesce((select enabled from app.loc_gate where method = 'typed_coords'), false);
+
 create table bld.record_place (
   record_id text not null,
   precision smallint not null,
@@ -56,7 +144,19 @@ create table bld.record_place (
   source text not null,
   differs_from_office bool,
   office_district_id text,
-  conflict text
+  conflict text,
+  -- round 2, the location engine (docs/LOCATE.md "What is stored and shown"): which method gave
+  -- the row (null: the warehouse's own reading or DeshMap's sharpening), the gazetteer feature,
+  -- the licence of the geometry, the row's role (site | delivery | office), the stated chainage of
+  -- a stretch, the facts behind "how we know where" (never coordinates), and the feature that
+  -- agrees with a typed pin
+  method text,
+  feature_id text,
+  licence text,
+  role text,
+  stretch_m int4range,
+  how jsonb,
+  corroborated_by text
 );
 
 -- warehouse work_location ---------------------------------------------------------------------
@@ -64,7 +164,7 @@ create table bld.record_place (
 -- inside the place it is listed under; where no outline holds it, the warehouse's area.
 create table bld.wl_point as
 select w.kind, w.record_id, w.place_seq, st_setsrid(st_point(w.lon, w.lat), 4326) as pt
-  from src.work_location w where w.precision = 'point' and w.lat is not null and w.lon is not null;
+  from bld.wl w where w.precision = 'point' and w.lat is not null and w.lon is not null;
 create index on bld.wl_point using gist (pt);
 
 -- Driven by the outline (one polygon against many points) so PostGIS reuses the prepared polygon.
@@ -151,11 +251,13 @@ select distinct on (w.rid) w.rid, w.kind, w.record_id, pu.place_id as pin_upazil
          (select string_agg(concat_ws(' ', l.location, l.identification), ' . ') from src.egp_tender_lot l
            where l.tender_id = r.tender_id)), '[''’`]', '', 'g') as txt
   from (select w.*, case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no as rid
-          from src.work_location w where w.precision = 'point' and w.lat is not null and w.lon is not null) w
+          from bld.wl w where w.precision = 'point' and w.lat is not null and w.lon is not null) w
   join pub_next.record r on r.record_id = w.rid
   left join bld.wl_point_up pu on pu.kind = w.kind and pu.record_id = w.record_id and pu.place_seq = w.place_seq
   left join bld.place_up up on up.place_id = pu.place_id
- order by w.rid, w.place_seq;
+ -- (the first point gives the district a name is read in; of a title's own pairs, one in the
+ -- office's district before one typed far away: "(22.291976,89.013617)" beside four pairs in Pirojpur)
+ order by w.rid, (w.origin = 'title_gps' and up.district_id is distinct from w.office_district_area_id), w.place_seq;
 alter table bld.pin_text add primary key (rid);
 
 -- words, each normalised once (dm_norm of a phrase = its words normalised, joined by a space)
@@ -251,6 +353,41 @@ select t.rid,
  group by t.rid;
 alter table bld.pin_read add primary key (rid);
 
+-- Method 0, one more test before a typed pair DeshMap read becomes a pin: it must agree with the
+-- place the record's text names (the warehouse refuses its own typed pins the same way,
+-- conflict gps_outside_named_place). Measured on the first build of round 2 (10 Dec 2026): of
+-- 13,459 new pairs, 7,504 lay more than 2 km outside every upazila the text names, read by the
+-- warehouse or by pin_read above - "Under Taltali Upazila, Dist: Barguna" typed with a point in
+-- Sherpur, 313 km away; "Upazila: Patiya" with a point in Monpura, 88 km. Kept: a pair within
+-- about 2 km (0.02 degrees) of an upazila the text names; when the text names no upazila, one in
+-- a district it names; when it names neither, one in the office's district. Every other pair is
+-- 'far_from_named_place' and is not a pin; the record keeps the places its text gives. (bld.wl
+-- reads the status each time it is used, so the pin steps below see only the pairs kept; the
+-- point tables built above hold the others too, which are never looked up again.)
+update bld.title_gps g set status = 'far_from_named_place'
+  from (
+    select g.record_id, g.place_seq,
+           array_remove(array_agg(distinct coalesce(pc.cur_id, w.upazila_area_id))
+                          filter (where w.precision in ('union', 'upazila', 'city_corporation', 'road')
+                                    and coalesce(w.evidence, '') !~ '^office'), null)
+             || coalesce(max(rd.upazilas), '{}') as upazilas,
+           array_remove(array_agg(distinct w.district_area_id)
+                          filter (where w.precision is distinct from 'not_stated' and coalesce(w.evidence, '') !~ '^office'), null) as districts
+      from bld.title_gps g
+      left join src.work_location w on w.kind = g.kind and w.record_no = g.src_id::bigint and w.place_seq < 100
+      left join bld.place_cur pc on pc.place_id = w.upazila_area_id
+      left join bld.pin_read rd on rd.rid = g.record_id
+     where g.status = 'new'
+     group by g.record_id, g.place_seq
+  ) n
+ where g.record_id = n.record_id and g.place_seq = n.place_seq
+   and case when cardinality(n.upazilas) > 0 then
+              not exists (select 1 from pub_next.place p where p.place_id = any (n.upazilas) and p.geom is not null
+                            and st_dwithin(p.geom, g.pt, 0.02))
+              and not (g.upazila_id = any (n.upazilas))
+            when cardinality(n.districts) > 0 then not (g.district_id = any (n.districts))
+            else g.district_id is distinct from g.office_district end;
+
 -- A drawn pin within about 2 km of the one union its text names, but outside that union's
 -- outline, is listed under the named union (P1 still, evidence pin_union_from_text). Union
 -- outlines are an older survey; inside that 2 km band the outline is noise and the text is the
@@ -260,21 +397,30 @@ alter table bld.pin_read add primary key (rid);
 -- a letter or with the same consonant skeleton): there the pin settles which namesake is meant.
 -- Pins farther than 2 km are point_far_from_named_place below (not drawn).
 create table bld.wl_point_named as
-select w.kind, w.record_id, w.place_seq, nu.place_id
-  from src.work_location w
+select distinct on (w.kind, w.record_id, w.place_seq) w.kind, w.record_id, w.place_seq, nu.place_id
+  from bld.wl w
   join bld.pin_read rd on rd.rid = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
-  join pub_next.place nu on nu.place_id = rd.unions_here[1]
+  join pub_next.place nu on nu.place_id = any (rd.unions_here)
   left join bld.wl_point_sub s on s.kind = w.kind and s.record_id = w.record_id and s.place_seq = w.place_seq
+  left join bld.wl_point_place pp on pp.kind = w.kind and pp.record_id = w.record_id and pp.place_seq = w.place_seq
  where w.precision = 'point' and w.lat is not null and w.lon is not null
-   and cardinality(rd.unions) = 1 and cardinality(rd.unions_here) = 1
-   and s.place_id is distinct from nu.place_id
+   -- the one union the text names; for a pair DeshMap read from a multi-site title (method 0),
+   -- the one named union within 2 km of the pin
+   and ((cardinality(rd.unions) = 1 and cardinality(rd.unions_here) = 1)
+        or (w.origin = 'title_gps'
+            and (select count(*) from pub_next.place n2 where n2.place_id = any (rd.unions_here) and n2.geom is not null
+                   and st_dwithin(st_setsrid(st_point(w.lon, w.lat), 4326), n2.geom, 0.02)) = 1))
+   -- listed elsewhere: in another union, or (union and upazila outlines being two surveys) under
+   -- another upazila although inside the named union's own outline
+   and pp.place_id is distinct from nu.place_id
    and nu.geom is not null and st_dwithin(st_setsrid(st_point(w.lon, w.lat), 4326), nu.geom, 0.02)
-   and not exists (
+   and (s.place_id is not distinct from nu.place_id or not exists (
      select 1 from pub_next.place_alias a cross join unnest(rd.union_runs) r(run)
       where a.place_id = s.place_id and coalesce(a.source, '') <> 'acronym'
         and (a.alias_norm = r.run
              or (abs(length(a.alias_norm) - length(r.run)) <= 1 and levenshtein(a.alias_norm, r.run) <= 1)
-             or (length(public.dm_skel(r.run)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(r.run))));
+             or (length(public.dm_skel(r.run)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(r.run)))))
+ order by w.kind, w.record_id, w.place_seq, nu.place_id;
 alter table bld.wl_point_named add primary key (kind, record_id, place_seq);
 
 -- centres a pin must not sit on
@@ -300,7 +446,7 @@ with p as (
          rd.unions, rd.union_runs, rd.upazilas, rd.unions_here, rd.upazilas_here, pt0.pin_district,
          coalesce(case when cardinality(rd.unions) = 1 then rd.unions[1] end, w.union_area_id) as text_union,
          case when cardinality(rd.upazilas) = 1 then rd.upazilas[1] end as text_upazila
-    from src.work_location w
+    from bld.wl w
     left join bld.member m
       on m.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
     left join bld.pin_read rd on rd.rid = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
@@ -501,8 +647,16 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
             when w.precision = 'road' and r.scattered and rg.geom is null then 'road_code_scattered_outside_upazila'
             when w.precision = 'road' and rf.record_id is not null then 'road_network'
             else w.evidence end,
-       w.confidence, 'warehouse', w.differs_from_office, w.office_district_area_id, w.conflict
-  from src.work_location w
+       w.confidence, case when w.origin = 'title_gps' then 'title_gps' else 'warehouse' end,
+       w.differs_from_office, w.office_district_area_id, w.conflict,
+       case when w.origin = 'title_gps' then 'typed_coords' end,
+       null, case when w.origin = 'title_gps' then 'public_record' end,
+       case when w.origin = 'title_gps' then 'site' end, null,
+       case when w.origin = 'title_gps' then jsonb_build_object(
+         'method', 'typed_coords', 'form', w.form, 'field', w.field, 'pair', w.place_seq - 100, 'pairs', w.n_pairs,
+         'not_drawn', case when un.record_id is not null then null else fl.flag end) end,
+       null
+  from bld.wl w
   left join bld.wl_point_place pp on pp.kind = w.kind and pp.record_id = w.record_id and pp.place_seq = w.place_seq
   left join bld.wl_point_named pn on w.precision = 'point' and pn.kind = w.kind and pn.record_id = w.record_id and pn.place_seq = w.place_seq
   left join pub_next.road r on w.precision = 'road' and w.road_in_map and r.road_code = w.road_code

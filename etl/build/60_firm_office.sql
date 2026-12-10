@@ -150,6 +150,70 @@ update pub_next.work_place wp set office_district_id = w.office_district_id
   from pub_next.work w
  where w.work_id = wp.work_id and wp.office_district_id is null and w.office_district_id is not null and wp.precision = 6;
 
+-- Where the buying office is (docs/LOCATE.md, method 2): read from the office's address with the
+-- sharpening matcher (etl.read_place, 35_sharpen.sql) inside the office's district and the districts
+-- the address names, else from the office's name ("Upazila Fisheries office, Guimara"); the finest
+-- place read, or the upazila (else the district) holding all of them. Nothing read: the district
+-- printed for the office. A purchase's page says "Bought by X, whose office is in Y"; the office's
+-- place is never drawn as the work's site. Only while the gate purchase is on.
+alter table pub_next.office add column place_id text, add column place_precision smallint, add column place_evidence text;
+drop table if exists bld.rp_in, bld.office_place;
+create table bld.rp_in as
+select o.office_id::text || ':a' as id, btrim(o.address) as txt, o.district_id as office_district, null::text[] as districts,
+       null::text as office_name, null::text[] as p4_places, true as as_address
+  from pub_next.office o
+ where btrim(coalesce(o.address, '')) <> '' and (select enabled from app.loc_gate where method = 'purchase')
+union all
+select o.office_id::text || ':n', btrim(o.name), o.district_id, null, null, null, true
+  from pub_next.office o
+ where btrim(coalesce(o.name, '')) <> '' and (select enabled from app.loc_gate where method = 'purchase');
+select etl.read_place();
+
+create table bld.office_place as
+with picked as (
+  select split_part(r.id, ':', 1)::bigint as office_id, split_part(r.id, ':', 2) as part, r.place_id,
+         up.district_id, up.upazila_id, up.union_id, p.parent_id
+    from bld.rp_out r join pub_next.place p using (place_id) join bld.place_up up using (place_id)
+), finest as (
+  select pk.* from picked pk
+   where not exists (select 1 from picked q
+                      where q.office_id = pk.office_id and q.part = pk.part and q.place_id <> pk.place_id
+                        and pk.place_id in (q.district_id, q.upazila_id, q.union_id, q.parent_id))
+), per_part as (
+  select office_id, part, count(distinct place_id) as n, min(place_id) as place_id,
+         count(distinct upazila_id) + count(*) filter (where upazila_id is null) as n_upazila, min(upazila_id) as upazila_id,
+         count(distinct district_id) as n_district,
+         min(district_id) as district_id
+    from finest group by office_id, part
+), held as (
+  select x.office_id, x.part, x.held, up.district_id, up.upazila_id,
+         case p.tier when 'union' then 3 when 'district' then 5 when 'division' then 6 else 4 end as prec
+    from (select office_id, part,
+                 case when n = 1 then place_id when n_upazila = 1 then upazila_id when n_district = 1 then district_id end as held
+            from per_part) x
+    join pub_next.place p on p.place_id = x.held
+    join bld.place_up up on up.place_id = x.held
+)
+-- the address's place; the name's instead when it is finer and inside it ("Upazila Fisheries
+-- office, Guimara" beside an address that names only the district)
+select distinct on (a.office_id) a.office_id,
+       case when n.held is not null and n.prec < a.prec and a.held in (n.district_id, n.upazila_id) then 'n' else 'a' end as part,
+       case when n.held is not null and n.prec < a.prec and a.held in (n.district_id, n.upazila_id) then n.held else a.held end as place_id
+  from held a left join held n on n.office_id = a.office_id and n.part = 'n'
+ where a.part = 'a'
+union all
+select n.office_id, 'n', n.held from held n
+ where n.part = 'n' and not exists (select 1 from held a where a.office_id = n.office_id and a.part = 'a');
+
+update pub_next.office o
+   set place_id = x.place_id,
+       place_precision = case p.tier when 'union' then 3 when 'district' then 5 when 'division' then 6 else 4 end,
+       place_evidence = case x.part when 'a' then 'office_address_text' else 'office_name_text' end
+  from bld.office_place x join pub_next.place p using (place_id)
+ where x.office_id = o.office_id;
+update pub_next.office o set place_id = o.district_id, place_precision = 5, place_evidence = 'office_district'
+ where o.place_id is null and o.district_id is not null and (select enabled from app.loc_gate where method = 'purchase');
+
 analyze pub_next.firm; analyze pub_next.office;
 
 \echo step 60 firm and office
@@ -159,3 +223,4 @@ select count(*) as firms, count(tenderer_id) as with_account, sum(n_contracts) a
 select match, in_force, count(*) as matches, count(distinct firm_id) as firms, count(distinct debarment_id) as register_rows
   from bld.firm_debar group by 1, 2 order by 1, 2;
 select count(*) as offices, count(district_id) as with_district, sum(n_works) as works from pub_next.office;
+select place_evidence, place_precision, count(*) as offices, sum(n_works) as works from pub_next.office group by 1, 2 order by 1, 2;

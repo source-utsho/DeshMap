@@ -27,6 +27,7 @@ import { StageChip } from '@/components/ui/StageChip';
 import { publishedFields } from '@/components/work/fields';
 import { correctionPath, IndicatorList } from '@/components/work/IndicatorList';
 import { officeNameFor } from '@/lib/ai/organizations';
+import { HowWeKnow } from '@/components/work/HowWeKnow';
 import { MiniMap } from '@/components/work/MiniMap';
 import { miniMapDrawing } from '@/components/work/minimap-data';
 import { PublishedFields } from '@/components/work/PublishedFields';
@@ -216,6 +217,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
             t={t}
             className="mt-3"
           />
+          <HowWeKnow work={work} lang={lang} t={t} className="mt-3" />
         </section>
 
         <section aria-labelledby="story-h" className="mt-8">

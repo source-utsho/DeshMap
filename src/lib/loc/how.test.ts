@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import type { PlaceRef } from '@/lib/data/types';
+import { translator } from '@/lib/i18n/messages';
+import { basisOf, BASIS_BY_EVIDENCE, BASIS_SQL, howLine, howLines, parseHow, parseStretch, purchaseLines, type HowPlace } from './how';
+
+const bn = translator('bn');
+const en = translator('en');
+
+const kapasia: PlaceRef = { placeId: 'U-1', tier: 'upazila', nameBn: 'কাপাসিয়া', nameEn: 'Kapasia', slug: 'kapasia' };
+const place = (over: Partial<HowPlace>): HowPlace => ({
+  precision: 1,
+  evidence: null,
+  source: 'warehouse',
+  method: null,
+  how: null,
+  roadCode: null,
+  place: kapasia,
+  ...over,
+});
+
+describe('basis of a pin or a line', () => {
+  it('is typed for the record’s own coordinates and roads, null for an area', () => {
+    expect(basisOf(1, 'gps_confirmed')).toBe('typed');
+    expect(basisOf(1, 'gps_text')).toBe('typed');
+    expect(basisOf(2, 'road_cited')).toBe('typed');
+    expect(basisOf(1, 'site_gazetteer')).toBe('matched');
+    expect(basisOf(1, 'site_agent')).toBe('agent');
+    expect(basisOf(1, 'site_confirmed')).toBe('confirmed');
+    expect(basisOf(1, 'citizen_pin')).toBe('citizen');
+    expect(basisOf(3, 'site_gazetteer')).toBeNull();
+    expect(basisOf(4, 'road_id_upazila')).toBeNull();
+  });
+  it('says the same in SQL for the tiles', () => {
+    for (const [evidence, basis] of Object.entries(BASIS_BY_EVIDENCE)) expect(BASIS_SQL).toContain(`when '${evidence}' then '${basis}'`);
+    expect(BASIS_SQL).toMatch(/^case wp\.evidence .* else 'typed' end$/);
+    expect(BASIS_SQL).not.toMatch(/;|--/);
+  });
+});
+
+describe('parseHow', () => {
+  it('reads the two built methods and refuses what is not a fact sheet', () => {
+    expect(parseHow({ method: 'typed_coords', form: 'label', field: 'title', pair: 1, pairs: 2 })).toEqual({
+      method: 'typed_coords', form: 'label', field: 'title', pair: 1, pairs: 2, not_drawn: null,
+    });
+    expect(parseHow('{"method":"road_cited","code":"413453012","road_name":"Kolatia GC Road","checked_by":"named_upazila"}')).toMatchObject({
+      method: 'road_cited', code: '413453012', road_name: 'Kolatia GC Road', checked_by: 'named_upazila',
+    });
+    expect(parseHow({ method: 'road_cited', code: '4134' })).toBeNull();
+    expect(parseHow({ code: '413453012' })).toBeNull();
+    expect(parseHow('not json')).toBeNull();
+    expect(parseHow(null)).toBeNull();
+    expect(parseHow([1, 2])).toBeNull();
+    expect(parseHow({ method: 'gazetteer', tier: 'A' })).toEqual({ method: 'gazetteer', tier: 'A' });
+  });
+});
+
+describe('parseStretch', () => {
+  it('reads an int4range as Postgres writes it', () => {
+    expect(parseStretch('[100,2201)')).toEqual([100, 2200]);
+    expect(parseStretch('[0,751)')).toEqual([0, 750]);
+    expect(parseStretch('(5,10]')).toEqual([6, 10]);
+    expect(parseStretch('empty')).toBeNull();
+    expect(parseStretch(null)).toBeNull();
+    expect(parseStretch('[10,10)')).toBeNull();
+  });
+});
+
+describe('how we know where', () => {
+  it('a pin DeshMap read from the title', () => {
+    const p = place({ evidence: 'gps_text', source: 'title_gps', method: 'typed_coords', how: { method: 'typed_coords', field: 'title' } });
+    expect(howLine(p, 'en', en)).toBe('The work’s title gives the coordinates (latitude and longitude); DeshMap read them and put the pin there.');
+    expect(howLine(p, 'bn', bn)).toBe('কাজের শিরোনামে স্থানাঙ্ক (অক্ষাংশ ও দ্রাঘিমাংশ) লেখা আছে; দেশম্যাপ তা পড়ে পিন বসিয়েছে।');
+    expect(howLine({ ...p, how: { method: 'typed_coords', field: 'description' } }, 'en', en)).toMatch(/^The work’s description gives/);
+  });
+  it('a typed pin that a pin check kept off the map says why', () => {
+    const p = place({ precision: 3, evidence: 'coarse_point', source: 'title_gps', method: 'typed_coords', how: { method: 'typed_coords', not_drawn: 'coarse_point' } });
+    expect(howLine(p, 'en', en)).toBe('The record gives coordinates, but they are not shown as a pin: they are written to two decimal places only (within about 1 km).');
+    expect(howLine({ ...p, how: null, source: 'warehouse', method: null, evidence: 'shared_point' }, 'bn', bn)).toMatch(/^রেকর্ডে স্থানাঙ্ক লেখা আছে, কিন্তু পিন বসানো হয়নি: একই স্থানাঙ্ক/);
+  });
+  it('several pins from one title are one line, counted', () => {
+    const pins = [1, 2, 3].map((i) => place({ evidence: 'gps_text', method: 'typed_coords', how: { method: 'typed_coords', field: 'title', pair: i, pairs: 3 } }));
+    expect(howLines(pins, 'en', en)).toEqual(['The record gives the coordinates of 3 places; there is a pin at each.']);
+    expect(howLines(pins, 'bn', bn)).toEqual(['রেকর্ডে ৩টি জায়গার স্থানাঙ্ক লেখা আছে; প্রতিটিতে একটি পিন।']);
+    // with the warehouse's own pin of the same title: four pins, one line
+    expect(howLines([place({ evidence: 'gps_confirmed' }), ...pins], 'en', en)).toEqual(['The record gives the coordinates of 4 places; there is a pin at each.']);
+  });
+  it('the warehouse’s own pins and roads', () => {
+    expect(howLine(place({ evidence: 'gps_confirmed' }), 'en', en)).toBe('The record gives the coordinates (latitude and longitude); the pin is there.');
+    expect(howLine(place({ precision: 2, evidence: 'road_code', roadCode: '333325073' }), 'en', en)).toBe(
+      'The record names LGED road 333325073; the line is that road in LGED’s road map.',
+    );
+    expect(howLine(place({ precision: 4, evidence: 'named_upazila' }), 'en', en)).toBeNull();
+  });
+  it('a cited road, its name and what its ID was checked against', () => {
+    const p = place({
+      precision: 2, evidence: 'road_cited', source: 'title_text', method: 'road_cited', roadCode: '326384090',
+      how: { method: 'road_cited', code: '326384090', road_name: 'Fothya Nagar RHD-Kolatia GC Road', checked_by: 'named_upazila' },
+    });
+    expect(howLine(p, 'en', en)).toBe(
+      'The title gives LGED road ID 326384090; the line is that road in LGED’s road map: Fothya Nagar RHD-Kolatia GC Road. The ID’s first five digits are the code of Kapasia Upazila, which the record names too.',
+    );
+    expect(howLine(p, 'bn', bn)).toBe(
+      'শিরোনামে এলজিইডির রাস্তার আইডি 326384090 দেওয়া আছে; রেখাটি এলজিইডির রাস্তার মানচিত্রে সেই রাস্তা: Fothya Nagar RHD-Kolatia GC Road। আইডির প্রথম পাঁচ অঙ্ক কাপাসিয়া উপজেলার কোড; রেকর্ডেও সেই জায়গার নাম আছে।',
+    );
+    const office = { ...p, how: { method: 'road_cited', code: '326384090', checked_by: 'office_district' } as const };
+    expect(howLine(office, 'en', en)).toBe('The title gives LGED road ID 326384090; the line is that road in LGED’s road map. The ID’s first five digits are the code of Kapasia Upazila.');
+  });
+  it('a cited road that is not drawn gives its upazila and says why', () => {
+    const p = place({
+      precision: 4, evidence: 'road_id_upazila', source: 'title_text', method: 'road_cited',
+      how: { method: 'road_cited', code: '257474040', drawn: false, why_not_drawn: 'not_in_map', checked_by: 'named_district' },
+    });
+    expect(howLine(p, 'en', en)).toBe(
+      'The title gives LGED road ID 257474040, but the road is not drawn (the ID is not in LGED’s road map). The ID’s first five digits are the code of Kapasia Upazila, so the work is shown there.',
+    );
+    expect(howLine({ ...p, how: { method: 'road_cited', code: '257474040', why_not_drawn: 'something_else' } }, 'en', en)).toBeNull();
+  });
+  it('a citizen’s pin', () => {
+    expect(howLine(place({ evidence: 'citizen_pin', source: 'citizen' }), 'en', en)).toBe('A visitor marked the place; a moderator approved it.');
+  });
+  it('a method the page does not know yet adds nothing', () => {
+    expect(howLine(place({ method: 'gazetteer', how: { method: 'gazetteer', tier: 'A' }, evidence: 'site_gazetteer' }), 'en', en)).toBeNull();
+  });
+  it('the same sentence once', () => {
+    expect(howLines([place({ evidence: 'gps_confirmed' }), place({ precision: 2, evidence: 'road_code', roadCode: '333325073' })], 'en', en)).toHaveLength(2);
+    expect(howLines([place({ precision: 3, evidence: 'coarse_point' }), place({ precision: 3, evidence: 'coarse_point' })], 'en', en)).toHaveLength(1);
+  });
+});
+
+describe('a purchase', () => {
+  it('has no building site, and says who bought it and where the office is', () => {
+    expect(purchaseLines({ name: 'Upazila Health Complex, Kapasia' }, kapasia, 'en', en)).toEqual([
+      'This is a purchase; it has no building site.',
+      'Bought by Upazila Health Complex, Kapasia, whose office is in Kapasia Upazila.',
+    ]);
+    expect(purchaseLines({ name: 'উপজেলা স্বাস্থ্য কমপ্লেক্স' }, kapasia, 'bn', bn)).toEqual([
+      'এটি একটি কেনাকাটা; এর কোনো নির্মাণস্থল নেই।',
+      'কিনেছে উপজেলা স্বাস্থ্য কমপ্লেক্স; অফিসটি কাপাসিয়া উপজেলায়।',
+    ]);
+    expect(purchaseLines({ name: 'DGHS' }, null, 'en', en)).toEqual(['This is a purchase; it has no building site.', 'Bought by DGHS.']);
+    expect(purchaseLines(null, null, 'en', en)).toEqual(['This is a purchase; it has no building site.']);
+  });
+});

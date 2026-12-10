@@ -1072,6 +1072,168 @@ language sql immutable parallel safe as $$
 $$;
 
 -- ------------------------------------------------------------------------------------------
+-- Location engine, methods 0-2 (docs/LOCATE.md: typed coordinates, cited LGED road IDs,
+-- purchases). Pure rules; the build reads app.loc_gate and produces rows only for a method whose
+-- gate is on.
+
+-- Method 0. Coordinates typed in a record's text, read by DeshMap (the warehouse misses "Latitude :"
+-- with a space, misspelt labels, run-together labels, degree signs, DMS and titles with several
+-- pairs). One row per pair, in text order, duplicates once:
+--   lat, lon  decimal degrees (DMS converted; a swapped pair is given the right way round)
+--   form      label | hemisphere ("23.57N", "N 24.6") | dms | bare_pair ("(22.30688,89.98986)",
+--             "GPS x, y", "Lat/Long: x, y") | swapped (latitude and longitude typed the other way)
+--   in_bd     the pair lies in Bangladesh's box (lat 20.5-26.7, lon 88.0-92.7); a pair outside it
+--             is returned so callers can count it, and is never a pin
+-- Never returned: DMS with minutes or seconds of 60 or more ("22°68'85.792""), a lone number, a
+-- latitude with no longitude next to it. Read: Bangla digits, অক্ষাংশ / দ্রাঘিমাংশ, "Latitude :",
+-- "Lattitude", "Latiude", "Logitude", "Longtitude", "Lantitude", "Late", "Lat", "Long", "Lon", "Log",
+-- "Lng", separators ":" ";" "=" "-" or none, a space after the decimal point ("90. 988044").
+-- Tested by etl/build/test_rules.sql and scored on fixtures/typed_gps_labels.tsv
+-- (etl/build/test_locate_fixtures.sh).
+create or replace function etl.typed_coords(t text)
+returns table (seq int, lat numeric, lon numeric, form text, in_bd bool)
+language plpgsql immutable parallel safe as $$
+declare
+  num_re constant text := '(?<![0-9.])\d{2,3}(?:\s*°\s*\d{1,2}(?:\.\d+)?\s*''\s*(?:\d{1,2}(?:\.\d+)?\s*"?)?|\.\d+)(?![0-9])(?:\s*°)?(?:\s*[ne](?![a-z]))?';
+  s text; pos int; tok text; pre text; m text[]; i int := 0; n int := 0;
+  kinds text[] := '{}'; vals numeric[] := '{}'; ok bool[] := '{}'; dms bool[] := '{}'; hemi bool[] := '{}';
+  decs int[] := '{}'; starts int[] := '{}'; ends int[] := '{}';
+  k text; v numeric; d text[]; a int; b int; j int; gap text; la numeric; lo numeric; f text;
+  seen text[] := '{}'; key text;
+begin
+  if t is null or t !~* '(lat|lon|lng|log|gps|°|º|অক্ষাংশ|দ্রাঘিমা|\d\.\d{4,}\s*[,;/]\s*\d|\m[ne]\s*[:.-]?\s*[0-9০-৯]{2}[.]|[0-9০-৯][.][0-9০-৯]+\s*[ne]\M)' then return; end if;
+  s := lower(translate(t, '০১২৩৪৫৬৭৮৯', '0123456789'));
+  s := replace(replace(s, 'অক্ষাংশ', ' lat '), 'দ্রাঘিমাংশ', ' lon ');
+  s := replace(s, 'দ্রাঘিমা', ' lon ');
+  s := translate(s, 'º˚′’‘`″“”', '°°''''''''"""');
+  s := replace(s, '''''', '"');
+  -- "90. 988044": a space typed after the decimal point
+  s := regexp_replace(s, '(?<![0-9.])(\d{2,3})\.\s(\d{3,})', '\1.\2', 'g');
+  -- one label for both numbers: "Lat/Long: x, y", "Latitude & Longitude - x, y"
+  s := regexp_replace(s, 'lat[a-z]*\s*(?:/|,|&|and|or|-)\s*(?:lon[a-z]*|lng|log[a-z]*)', ' latlon ', 'g');
+  loop
+    i := i + 1;
+    exit when i > 80;
+    pos := regexp_instr(s, num_re, 1, i);
+    exit when pos = 0;
+    tok := regexp_substr(s, num_re, 1, i);
+    pre := substr(s, greatest(1, pos - 24), pos - greatest(1, pos - 24));
+    m := regexp_match(pre, '(latlon|lat[a-z]*|lant[a-z]*|lon[a-z]*|lng|log[a-z]*|gps|coordinates?)[^a-z0-9]{0,4}$');
+    if m is not null then
+      k := case when m[1] = 'latlon' or m[1] ~ '^(gps|coord)' then 'pair' when m[1] ~ '^la' then 'lat' else 'lon' end;
+    elsif tok ~ 'n$' or pre ~ '(^|[^a-z])n[\s:.-]{0,2}$' then k := 'lat';
+    elsif tok ~ 'e$' or pre ~ '(^|[^a-z])e[\s:.-]{0,2}$' then k := 'lon';
+    else k := 'none';
+    end if;
+    d := regexp_match(tok, '^(\d{2,3})\s*°\s*(\d{1,2}(?:\.\d+)?)\s*''\s*(?:(\d{1,2}(?:\.\d+)?))?');
+    n := n + 1;
+    if d is not null then
+      v := d[1]::numeric + d[2]::numeric / 60 + coalesce(d[3]::numeric, 0) / 3600;
+      ok := ok || (d[2]::numeric < 60 and coalesce(d[3]::numeric, 0) < 60);
+      dms := dms || true; decs := decs || 9;
+    else
+      v := (regexp_match(tok, '^(\d{2,3}\.\d+)'))[1]::numeric;
+      ok := ok || true; dms := dms || false;
+      decs := decs || length((regexp_match(tok, '^\d{2,3}\.(\d+)'))[1]);
+    end if;
+    kinds := kinds || k; vals := vals || v;
+    hemi := hemi || (tok ~ '[ne]$' or (m is null and k <> 'none'));
+    starts := starts || pos; ends := ends || (pos + length(tok));
+  end loop;
+
+  j := 1; seq := 0;
+  while j < n loop
+    a := j; b := j + 1; f := null;
+    gap := substr(s, ends[a], starts[b] - ends[a]);
+    if kinds[a] = 'lat' and kinds[b] = 'lon' and length(gap) <= 40 then f := 'label';
+    elsif kinds[a] = 'lon' and kinds[b] = 'lat' and length(gap) <= 40 then f := 'label'; a := j + 1; b := j;
+    elsif kinds[a] in ('lat', 'pair') and kinds[b] = 'none' and gap ~ '^\s*[,;/&]?\s*$' then
+      f := case when kinds[a] = 'pair' then 'bare_pair' else 'label' end;
+    elsif kinds[a] = 'none' and kinds[b] = 'none' and gap ~ '^\s*[,;/]\s*$' and not dms[a] and not dms[b]
+          and decs[a] >= 4 and decs[b] >= 4
+          and ((vals[a] between 20.5 and 26.7 and vals[b] between 88.0 and 92.7)
+               or (vals[b] between 20.5 and 26.7 and vals[a] between 88.0 and 92.7)) then f := 'bare_pair';
+    end if;
+    if f is null then j := j + 1; continue; end if;
+    j := j + 2;
+    continue when not (ok[a] and ok[b]);
+    la := vals[a]; lo := vals[b];
+    if dms[a] or dms[b] then f := 'dms'; elsif f = 'label' and (hemi[a] or hemi[b]) then f := 'hemisphere'; end if;
+    if la between 20.5 and 26.7 and lo between 88.0 and 92.7 then in_bd := true;
+    elsif lo between 20.5 and 26.7 and la between 88.0 and 92.7 then
+      in_bd := true; f := 'swapped'; la := vals[b]; lo := vals[a];
+    else in_bd := false;
+    end if;
+    key := round(la, 6)::text || ',' || round(lo, 6)::text;
+    continue when key = any (seen);
+    seen := seen || key;
+    seq := seq + 1; lat := la; lon := lo; form := f;
+    return next;
+  end loop;
+end $$;
+
+-- Method 1. The LGED road codes a text cites: a 9-digit number after "Road ID", "Road Id No", "ID
+-- No", "ID", "Road Code", "Rod ID", "রোড আইডি" (with ":", "-", "#", ".", "=" or a bracket between),
+-- and the 9-digit numbers listed right after it ("Road ID: 413453012, 413453015 & 413453020").
+-- In text order, each once. A 9-digit number with no such word is not read (an e-GP id has 6-7
+-- digits, a phone number 11, a package code 16). The first five digits are the road's division,
+-- district and upazila (docs/LOCATE.md, method 1); 36_locate.sql checks them against the record.
+create or replace function etl.road_ids(t text) returns table (seq int, road_code text)
+language sql immutable parallel safe as $$
+  with s as (select translate(coalesce(t, ''), '০১২৩৪৫৬৭৮৯', '0123456789') as s),
+  hit as (
+    select l.o, c.p, c.cm[1] as c
+      from s, regexp_matches(s.s,
+             '(?:(?:road|rod|rode|rd)\.?\s*(?:ids?|codes?|no)|\mids?|(?<=[a-z])id(?=\s*(?:no|[:#.-]))|রোড\s*আইডি|আইডি)\.?\s*(?:no\.?|number|nong|#)?\s*[:#.=\-–]*\s*[\[(]?\s*'
+             || '((?<![0-9])\d{9}(?![0-9])(?:\s*(?:,|&|/|;|and|ও)\s*\d{9}(?![0-9]))*)', 'gi') with ordinality l(m, o),
+           regexp_matches(l.m[1], '\d{9}', 'g') with ordinality c(cm, p)
+    union all
+    -- a road's title with its chainage and a lone 9-digit number starting 1-6 (LGED's division
+    -- digit): "… Road at Ch 470m Fatikchari 415334108", "[188502013]", "247122005- Improvement of …
+    -- road"; not a school code, an EIIN or a memo number
+    select 1000 + l.o, 1, l.m[1]
+      from s, regexp_matches(s.s, '(?<![0-9])([1-6]\d{8})(?![0-9])', 'g') with ordinality l(m, o)
+     where s.s ~* '\m(road|rd)\M' and s.s ~* '\mch(ainage)?\M'
+       and s.s !~* ('(school|code|eiin|memo|sl|serial|tk|taka|phone|mobile|cell)\W{0,6}' || l.m[1])
+  )
+  select (row_number() over (order by min(o * 1000 + p)))::int, c from hit group by c
+$$;
+
+-- Method 2. A purchase: goods or services bought for an office, with no building site of their own
+-- (medicine, vehicles, computers and office supplies, food, consultancy, other goods and
+-- services, electrical goods, the repair of vehicles, vessels and machines). About 44% of current
+-- works. Not a purchase: goods built or installed into a named institution ("Supply, installation
+-- … of passenger lift at Jashore Govt. Technical School"), materials bought for a road or an
+-- embankment (they name the site they are for), and works of every site type. The work page then
+-- says "This is a purchase; it has no building site. Bought by X, whose office is in Y."
+create or replace function etl.installed_at_site(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(t, '') ~* '\m(install\w*|fitting|fixing|erection|erecting|commissioning)\M'
+     and coalesce(t, '') ~* '\m(lifts?|elevators?|escalators?|solar|transformers?|sub-?stations?|generators?|pumps?|tube-?wells?|cctv|cc ?cameras?|close[d]? circuit|pv|fire (alarm|fighting|detection|hydrant)\w*|lightning|air[- ]?condition\w*|ac|a/c|chillers?|boilers?|incinerators?|water treatment|street ?lights?)\M'
+     and coalesce(t, '') ~* '\m(school|college|madras+ah?|madrasha|hospital|health complex|clinic|mosque|masjid|bhaban|bhavan|building|university|institute|parishad|complex|market|bazar|offices?|campus|walkway|premises|compound)\M'
+$$;
+create or replace function etl.is_purchase(nature text, work_type text, title text) returns bool
+language sql immutable parallel safe as $$
+  select case
+    when work_type is null then false
+    when work_type in ('vehicles_equipment', 'medical_supplies', 'it_office_supplies', 'food_relief', 'consultancy_services')
+      or (work_type in ('other', 'electricity') and lower(coalesce(nature, '')) in ('goods', 'services'))
+      -- a service with no site of its own whatever it is for (staff for a road project, guards,
+      -- cleaners, hired cars), and goods that are consumables whatever building they are for
+      or (lower(coalesce(nature, '')) = 'services'
+          and coalesce(title, '') ~* '\m(out ?-?sourc\w*|recruit\w*|man ?power|staffs?|security (services?|guards?)|guards?|cleaning|cleaners?|janitor\w*|catering|hire|hiring|rental|insurance|audit\w*|training)\M')
+      or (lower(coalesce(nature, '')) = 'goods'
+          and coalesce(title, '') ~* '\m(cleaners?|fresheners?|tissues?|soaps?|detergents?|phenyl|bleach\w*|toiletr\w*|hand ?wash|sanitizers?)\M'
+          and coalesce(title, '') !~* '\m(construct\w*|install\w*|repair\w*|renovat\w*)\M')
+      -- the repair of vehicles, vessels and machines, not of a building or its fittings
+      or (work_type = 'repair_maintenance'
+          and coalesce(title, '') ~* '\m(vehicles?|jeeps?|cars?|pick-?ups?|micro-?bus(es)?|ambulances?|trucks?|lorr(y|ies)|motor ?cycles?|buses|engines?|machines?|machinery|equipments?|computers?|printers?|photocopiers?|vessels?|boats?|dredgers?|launch(es)?|ships?|pontoons?|tyres?|tires?|batter(y|ies)|spare ?parts?|tractors?|excavators?|rollers?|bulldozers?|ferr(y|ies)|tug|barges?)\M'
+          and coalesce(title, '') !~* '\m(building|bhaban|bhavan|room|roof|toilet|floor|walls?|quarters?|residence|school|college|hospital|mosque|office (building|premises)|garage|shed|jetty|ghat|road)\M')
+    then not etl.installed_at_site(title)
+    else false end
+$$;
+
+-- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
 -- the live pub was built with, so a nightly build that installed new rules and then failed never

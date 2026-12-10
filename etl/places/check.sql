@@ -244,12 +244,15 @@ where not exists (
 
 -- 10. roads ------------------------------------------------------------------------------------
 insert into t_fail
-select 'road count', format('%s roads for %s road codes placed in work_location', (select count(*) from v_road), (select count(*) from src.work_location_road))
-where (select count(*) from v_road) < 0.99 * (select count(*) from src.work_location_road);
+select 'road count', format('%s roads for %s road codes in the LGED segments', (select count(*) from v_road),
+                            (select count(distinct road_code) from src.lged_road_segments where road_code ~ '^[0-9]{9}$'))
+where (select count(*) from v_road) < 0.99 * (select count(distinct road_code) from src.lged_road_segments where road_code ~ '^[0-9]{9}$');
 
+-- every road a work_location record is placed on (road_in_map) is among them
 insert into t_fail
-select 'road not asked for', count(*)::text
-from v_road r where not exists (select 1 from src.work_location_road w where w.road_code = r.road_code) having count(*) > 0;
+select 'road placed on but not built', count(*)::text
+from src.work_location_road w where not exists (select 1 from v_road r where r.road_code = w.road_code)
+having count(*) > 0.01 * (select count(*) from src.work_location_road);
 
 insert into t_fail
 select 'bad road geometry', count(*)::text

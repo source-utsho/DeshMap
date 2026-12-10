@@ -48,8 +48,11 @@ export function tileLang(value: string | null | undefined): Lang {
   return parseLang(value) ?? 'bn';
 }
 
-/** Properties of a work feature (pin or road): its address, chip stage and work type. Feature id = work id. */
-export const WORK_PROPS = { recordId: 'rid', stage: 'st', workType: 'wt' } as const;
+/**
+ * Properties of a work feature (pin or road): its address, chip stage and work type, and how DeshMap
+ * knows where it is (typed | matched | agent | citizen | confirmed; src/lib/loc/how.ts). Feature id = work id.
+ */
+export const WORK_PROPS = { recordId: 'rid', stage: 'st', workType: 'wt', basis: 'bs' } as const;
 
 /** "w,s,e,n" with 4 decimals (about 10 m): enough to frame a place. */
 export function encodeBBox(bbox: readonly [number, number, number, number] | null): string {

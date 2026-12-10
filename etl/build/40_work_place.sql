@@ -18,7 +18,10 @@ select r.work_id, rp.record_id, rp.precision, rp.place_id, up.district_id, up.up
        rp.office_district_id,
        case when rp.precision = 1 then st_astext(rp.geom)
             when rp.precision = 2 then 'road:' || rp.road_code || ':' || coalesce(rp.place_id, '')
-            else coalesce(rp.place_id, '') end as same_key
+            else coalesce(rp.place_id, '') end as same_key,
+       -- round 2 (docs/LOCATE.md "What is stored and shown"); after same_key, so the rows the
+       -- steps below insert by position leave them empty
+       rp.method, rp.feature_id, rp.licence, rp.role, rp.stretch_m, rp.how, rp.corroborated_by
   from bld.record_place rp
   join pub_next.record r using (record_id)
   left join bld.place_up up on up.place_id = rp.place_id;
@@ -29,7 +32,11 @@ select distinct on (work_id, precision, same_key) *
   from bld.work_rows
  order by work_id, precision, same_key,
           case confidence when 'high' then 1 when 'medium' then 2 when 'low' then 3 else 4 end,
-          case source when 'warehouse' then 1 when 'portal' then 2 when 'award_text' then 3 when 'lot_text' then 4 else 5 end,
+          case source when 'warehouse' then 1 when 'portal' then 2 when 'award_text' then 3 when 'lot_text' then 4
+                      when 'title_gps' then 5 when 'title_text' then 6 else 7 end,
+          -- (two P6 rows of one record: the place read only from a road's name first, so the
+          -- fallback below to the office's district is not left to chance - it was, until 10 Dec 2026)
+          (evidence = 'place_name_only_in_road_name') desc,
           record_id;
 create index on bld.work_rows1 (work_id);
 drop table bld.work_rows;
@@ -272,7 +279,7 @@ select work_id,
                                    source, same_key)::smallint as seq,
        precision::smallint as precision, place_id, district_id, upazila_id, union_id,
        geom, road_code, evidence, confidence, source, differs_from_office, office_district_id,
-       record_id
+       record_id, method, feature_id, licence, role, stretch_m, how, corroborated_by
   from bld.work_rows1;
 drop table bld.work_rows1;
 
@@ -284,7 +291,8 @@ analyze bld.work_place;
 -- warehouse's (a work's best place would hide a record that lost its own).
 drop table if exists pub_next.record_place;
 create table pub_next.record_place as
-select record_id, precision, place_id, source, evidence from bld.record_place;
+select record_id, precision, place_id, source, evidence, method, feature_id, licence, role, stretch_m, how, corroborated_by
+  from bld.record_place;
 create index record_place_record on pub_next.record_place (record_id);
 analyze pub_next.record_place;
 
@@ -292,5 +300,6 @@ analyze pub_next.record_place;
 select precision, count(*) as rows, count(distinct work_id) as works, count(geom) as with_geom,
        count(*) filter (where source = 'award_text') as from_award_text,
        count(*) filter (where source = 'lot_text') as from_lot_text,
-       count(*) filter (where source = 'portal') as from_portal
+       count(*) filter (where source = 'portal') as from_portal,
+       count(*) filter (where method is not null) as from_location_engine
   from bld.work_place group by precision order by precision;

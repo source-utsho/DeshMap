@@ -51,6 +51,7 @@ run_sql() {  # run_sql FILE
 run_sql "$HERE/00_rules.sql"
 run_sql "$HERE/test_rules.sql"
 "$HERE/test_work_type.sh"
+"$HERE/test_locate_fixtures.sh"
 run_sql "$HERE/views.sql"
 # the views over src must not outlive the build (they would block the next copy into src)
 trap 'dm -c "drop view if exists etl.v_tender_record, etl.v_tender_plan" >/dev/null 2>&1 || true' EXIT

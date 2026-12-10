@@ -227,6 +227,10 @@ with f as (
          coalesce(f.contract_unfinished_current, false) or coalesce(f.local_ongoing_current, false) as unfinished_current,
          etl.work_type(coalesce(f.title_en, f.title_bn), f.nature) as work_type
     from bld.work_fact f
+  -- (offset 0 keeps the planner from copying the classifier into every place below that reads
+  -- work_type: without it etl.work_type ran six times a row, measured with EXPLAIN VERBOSE on
+  -- 10 Dec 2026; with it, once, still in the parallel workers)
+  offset 0
 )
 select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
        etl.headline(f.work_type, f.nature, case when b.bn_same then b.more_tier else b.bn_tier end, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn') as headline_bn,
@@ -269,7 +273,13 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
          coalesce(etl.headline(f.work_type, f.nature, b.more_tier, b.name_bn, b.name_en, b.n_more::int, 'en'), '') || ' ' ||
          coalesce(etl.headline(f.work_type, f.nature, case when b.bn_same then b.more_tier else b.bn_tier end, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn'), '') || ' ' ||
          coalesce(f.search_keys, '')) as search,
-       f.updated_at
+       f.updated_at,
+       -- docs/LOCATE.md method 2: 'purchase' (goods or services with no building site of their own:
+       -- the page says who bought it and where the office is; no pin is ever drawn from the office)
+       -- or 'site'; null while the gate is off, and for a tender the hourly update adds
+       case when (select enabled from app.loc_gate where method = 'purchase') then
+         case when etl.is_purchase(f.nature, f.work_type, coalesce(f.title_en, f.title_bn)) then 'purchase' else 'site' end
+       end as site_kind
   from f left join bld.work_best b using (work_id)
   left join bld.work_office_district od using (work_id);
 alter table pub_next.work add primary key (work_id);
@@ -285,6 +295,8 @@ create table pub_next.work_place as
 select wp.work_id, wp.seq, wp.precision, wp.place_id, wp.district_id, wp.upazila_id, wp.union_id, wp.geom,
        wp.road_code, wp.evidence, wp.confidence, wp.source, wp.differs_from_office, wp.office_district_id,
        wp.record_id,
+       -- round 2, the location engine (docs/LOCATE.md "What is stored and shown")
+       wp.method, wp.feature_id, wp.licence, wp.role, wp.stretch_m, wp.how, wp.corroborated_by,
        -- the union the title names when the pin lies in another (bld.work_pin_sibling)
        case when wp.seq = 1 then ps.named_id end as named_place_id,
        etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, :'today'::date,
@@ -305,6 +317,9 @@ analyze pub_next.work;
 select stage, count(*) as works, count(*) filter (where overdue) as overdue, count(*) filter (where plan_stale) as plan_stale,
        count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date, anchor_record_id like 'L-%') = 'completion_unpublished') as completion_unpublished,
        round(sum(value_taka) / 1e7) as crore_taka from pub_next.work group by stage order by stage;
+select site_kind, count(*) as works,
+       count(*) filter (where stage in ('tender_open', 'tender_closed', 'under_way')) as open_or_under_way
+  from pub_next.work group by 1 order by 1;
 select case when n_plans > 0 then 'plan' else '' end || case when n_tenders > 0 then '+tender' else '' end
        || case when n_contracts > 0 then '+contract' else '' end as members,
        count(*) as works, count(*) filter (where n_tenders > 1) as several_tenders,

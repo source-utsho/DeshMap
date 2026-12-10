@@ -1244,12 +1244,59 @@ async function sampleRecords() {
     mismatches.length <= allowed, mismatches.slice(0, 5).join('; ') || undefined);
 }
 
+// The location engine (docs/LOCATE.md, round 2): every row a method gave carries its method,
+// licence and "how"; a method gives rows only while its gate is on; "how" never holds
+// coordinates; a cited road's first five digits are an upazila its roads lie in and it is the
+// row's upazila; no purchase has a place from its office drawn as a site.
+async function locationEngine() {
+  const cols = await one(`select count(*) from information_schema.columns
+     where table_schema = '${S}' and table_name = 'work_place' and column_name in ('method', 'licence', 'how', 'role')`);
+  add('work_place has the location engine columns (method, licence, how, role)', cols, 4, cols === 4);
+  if (cols !== 4) return;
+  const bare = await one(`select count(*) from ${S}.work_place where method is not null and (licence is null or how is null)`);
+  add('location-engine rows without licence or how', bare, 0, bare === 0);
+  const noMethod = await one(`select count(*) from ${S}.work_place
+     where evidence in ('gps_text', 'road_cited', 'road_id_upazila') and method is null`);
+  add('gps_text / road_cited / road_id_upazila rows without a method', noMethod, 0, noMethod === 0);
+  const closed = (await sql.unsafe(`
+    select wp.method, count(*)::bigint as n from ${S}.work_place wp
+      left join app.loc_gate g on g.method = wp.method
+     where wp.method is not null and not coalesce(g.enabled, false) group by 1`)) as Row[];
+  add('location-engine rows of a method whose gate is closed', closed.reduce((a, r) => a + Number(r.n), 0), 0, closed.length === 0,
+    closed.map((r) => `${r.method} ${r.n}`).join(', ') || undefined);
+  // (a number pair with four or more decimals looks like a coordinate)
+  const coordInHow = await one(String.raw`select count(*) from ${S}.work_place where how::text ~ '\d{2}\.\d{4,}'`);
+  const selfTest = await one(String.raw`select ('{"x":"23.837936"}' ~ '\d{2}\.\d{4,}')::int + ('{"length_m":2450}' ~ '\d{2}\.\d{4,}')::int`);
+  if (selfTest !== 1) add('self-test: coordinate pattern in how', selfTest, 1, false, 'the check cannot work: fix its pattern');
+  add('"how we know where" texts holding coordinates', coordInHow, 0, coordInHow === 0);
+  const typedNoGeom = await one(`select count(*) from ${S}.work_place where evidence = 'gps_text' and (precision <> 1 or geom is null)`);
+  add('typed-coordinate pins (gps_text) that are not a P1 point', typedNoGeom, 0, typedNoGeom === 0);
+  const prefix = await one(`select count(*) from ${S}.work_place wp
+     where wp.evidence in ('road_cited', 'road_id_upazila')
+       and not exists (select 1 from ${S}.road r where left(r.road_code, 5) = left(wp.road_code, 5) and r.upazila_id = wp.place_id)
+       and not exists (select 1 from ${S}.road r join ${S}.place p on p.place_id = r.upazila_id
+                        where left(r.road_code, 5) = left(wp.road_code, 5) and p.successor_id = wp.place_id)`);
+  add('cited roads whose ID prefix is not the upazila they are listed under', prefix, 0, prefix === 0);
+  const citedFar = await one(`select count(*) from ${S}.work_place wp join ${S}.place p on p.place_id = wp.place_id
+     where wp.evidence = 'road_cited' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.02)`);
+  add('cited road lines drawn more than 2 km from their upazila', citedFar, 0, citedFar === 0);
+  const siteKind = await one(`select count(*) from information_schema.columns
+     where table_schema = '${S}' and table_name = 'work' and column_name = 'site_kind'`);
+  add('work.site_kind present', siteKind, 1, siteKind === 1);
+  if (siteKind === 1) {
+    const officeDrawn = await one(`select count(*) from ${S}.work_place where role = 'office' and geom is not null`);
+    add('office places drawn as a pin or line', officeDrawn, 0, officeDrawn === 0);
+    const kinds = (await sql.unsafe(`select coalesce(site_kind, 'not read') as k, count(*)::bigint as n from ${S}.work group by 1 order by 1`)) as Row[];
+    add('works by site kind (purchase / site)', kinds.map((r) => `${r.k} ${fmt(Number(r.n))}`).join(', '), '-', true);
+  }
+}
+
 async function main() {
   const t0 = Date.now();
   const exists = await one(`select count(*) from information_schema.schemata where schema_name = '${S}'`);
   if (!exists) throw new Error(`schema ${S} does not exist`);
-  for (const step of [counts, contractValue, openTenders, placement, integrity, placeHonesty, stages, linking, excludedNames,
-    publishedText, sampleRecords]) {
+  for (const step of [counts, contractValue, openTenders, placement, integrity, placeHonesty, locationEngine, stages, linking,
+    excludedNames, publishedText, sampleRecords]) {
     if (ONLY && !ONLY.includes(step.name)) continue;
     try {
       await step();

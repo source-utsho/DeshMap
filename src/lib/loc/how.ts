@@ -1,0 +1,221 @@
+// "How we know where" (docs/LOCATE.md "What is stored and shown"): the words under a work's map that
+// say how DeshMap knows the place it shows, rendered in Bangla and English from the facts the build
+// stored with each place (`work_place.how`, `method`, `evidence`, `source`), never from coordinates.
+// Also the basis of a pin or line (typed | matched | agent | citizen | confirmed), which the tiles
+// carry as `bs`, and the purchase sentence ("This is a purchase; it has no building site. Bought by
+// X, whose office is in Y."). Pure functions; the page passes its translator.
+
+import type { PlaceRef } from '@/lib/data/types';
+import { placeName, type Lang, type Translator } from '@/lib/i18n';
+
+/** How DeshMap knows a pin or a line. */
+export type Basis = 'typed' | 'matched' | 'agent' | 'citizen' | 'confirmed';
+
+/**
+ * The evidence codes whose basis is not "typed" (the record itself gives the coordinates or the
+ * road). Everything else drawn (P1/P2) is typed: warehouse pins, coordinates DeshMap read
+ * (`gps_text`), roads the record names or cites.
+ */
+export const BASIS_BY_EVIDENCE: Readonly<Record<string, Basis>> = {
+  site_gazetteer: 'matched',
+  bridge_on_map: 'matched',
+  site_agent: 'agent',
+  site_confirmed: 'confirmed',
+  citizen_pin: 'citizen',
+};
+
+/** The basis of a place: only pins and lines have one. */
+export function basisOf(precision: number, evidence: string | null): Basis | null {
+  if (precision !== 1 && precision !== 2) return null;
+  return (evidence && BASIS_BY_EVIDENCE[evidence]) || 'typed';
+}
+
+/** The same rule as SQL over `work_place wp`, for the tiles (src/lib/map/server/tiles.ts). */
+export const BASIS_SQL: string =
+  `case wp.evidence ${Object.entries(BASIS_BY_EVIDENCE)
+    .map(([evidence, basis]) => `when '${evidence}' then '${basis}'`)
+    .join(' ')} else 'typed' end`;
+
+/* ───────────────────────── the stored facts ───────────────────────── */
+
+/** `work_place.how` of a row method 0 gave (30_place.sql). */
+export interface TypedCoordsHow {
+  method: 'typed_coords';
+  form?: string | null;
+  field?: 'title' | 'description' | null;
+  pair?: number | null;
+  pairs?: number | null;
+  /** The pin check that kept the coordinates off the map (the row is then an area). */
+  not_drawn?: string | null;
+}
+
+/** `work_place.how` of a row method 1 gave (36_locate.sql). */
+export interface RoadCitedHow {
+  method: 'road_cited';
+  code: string;
+  road_name?: string | null;
+  road_type?: string | null;
+  length_m?: number | null;
+  /** What the ID's first five digits were checked against. */
+  checked_by?: 'named_upazila' | 'named_district' | 'office_district' | null;
+  prefix?: string | null;
+  /** false: the road is not drawn, the row is the upazila the ID names. */
+  drawn?: boolean | null;
+  why_not_drawn?: string | null;
+}
+
+/** Any other method's facts (3-8 add theirs); kept so the page can ignore what it cannot say yet. */
+export interface OtherHow {
+  method: string;
+  [key: string]: unknown;
+}
+
+export type LocHow = TypedCoordsHow | RoadCitedHow | OtherHow;
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Reads `work_place.how` (jsonb, or its text) into a known shape; null when it is not one. */
+export function parseHow(value: unknown): LocHow | null {
+  let v = value;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const method = str(o.method);
+  if (!method) return null;
+  if (method === 'typed_coords') {
+    const field = o.field === 'title' || o.field === 'description' ? o.field : null;
+    return { method, form: str(o.form), field, pair: num(o.pair), pairs: num(o.pairs), not_drawn: str(o.not_drawn) };
+  }
+  if (method === 'road_cited') {
+    const code = str(o.code);
+    if (!code || !/^\d{9}$/.test(code)) return null;
+    const checked = o.checked_by === 'named_upazila' || o.checked_by === 'named_district' || o.checked_by === 'office_district' ? o.checked_by : null;
+    return {
+      method,
+      code,
+      road_name: str(o.road_name),
+      road_type: str(o.road_type),
+      length_m: num(o.length_m),
+      checked_by: checked,
+      prefix: str(o.prefix),
+      drawn: typeof o.drawn === 'boolean' ? o.drawn : null,
+      why_not_drawn: str(o.why_not_drawn),
+    };
+  }
+  return { ...o, method };
+}
+
+/** `work_place.stretch_m` (int4range, as its JSON text "[100,2200)") → [100, 2199] metres; null otherwise. */
+export function parseStretch(v: unknown): [number, number] | null {
+  const m = typeof v === 'string' ? /^([[(])(\d+),(\d+)([\])])$/.exec(v) : null;
+  if (!m) return null;
+  const from = Number(m[2]) + (m[1] === '(' ? 1 : 0);
+  const to = Number(m[3]) - (m[4] === ')' ? 1 : 0);
+  return from <= to ? [from, to] : null;
+}
+
+/* ───────────────────────── the words ───────────────────────── */
+
+/** What the page knows about one place of a work, for its "how we know" line. */
+export interface HowPlace {
+  precision: number;
+  evidence: string | null;
+  source: string | null;
+  method: string | null;
+  how: LocHow | null;
+  roadCode: string | null;
+  place: PlaceRef | null;
+}
+
+const PIN_CHECKS = ['shared_point', 'point_on_place_centre', 'point_far_from_named_place', 'coarse_point'] as const;
+type PinCheck = (typeof PIN_CHECKS)[number];
+const isPinCheck = (v: string | null | undefined): v is PinCheck => !!v && (PIN_CHECKS as readonly string[]).includes(v);
+
+const ROAD_WHY = ['not_in_map', 'road_network', 'road_far_from_named_upazila', 'road_code_scattered_outside_upazila'] as const;
+type RoadWhy = (typeof ROAD_WHY)[number];
+const isRoadWhy = (v: string | null | undefined): v is RoadWhy => !!v && (ROAD_WHY as readonly string[]).includes(v);
+
+/**
+ * The sentence for one place, or null when DeshMap has nothing to add to the map's own caption
+ * (an area read from the record's text, a place of the office).
+ */
+export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
+  const how = p.how;
+  if (p.source === 'citizen' || p.evidence === 'citizen_pin') return t('loc.how.citizen');
+
+  if (how?.method === 'typed_coords') {
+    const h = how as TypedCoordsHow;
+    if (p.precision === 1) return t(h.field === 'description' ? 'loc.how.typed.description' : 'loc.how.typed.title');
+    const why = isPinCheck(h.not_drawn) ? h.not_drawn : isPinCheck(p.evidence) ? p.evidence : null;
+    return why ? t('loc.how.typed.notDrawn', { why: t(`loc.how.typed.why.${why}`) }) : null;
+  }
+
+  if (how?.method === 'road_cited') {
+    const h = how as RoadCitedHow;
+    const place = p.place ? placeName(p.place, lang, lang === 'bn' ? 'of' : 'plain') : null;
+    if (p.precision === 2) {
+      const first = h.road_name ? t('loc.how.road.cited', { code: h.code, road: h.road_name }) : t('loc.how.road.citedNoName', { code: h.code });
+      if (!place) return first;
+      return `${first} ${t(h.checked_by === 'named_upazila' ? 'loc.how.road.prefixNamed' : 'loc.how.road.prefix', { place })}`;
+    }
+    if (place && isRoadWhy(h.why_not_drawn)) {
+      return t('loc.how.road.upazila', { code: h.code, why: t(`loc.how.road.why.${h.why_not_drawn}`), place });
+    }
+    return null;
+  }
+
+  // the warehouse's own readings
+  if (p.precision === 1 && (p.evidence === 'gps_confirmed' || p.evidence === 'gps_only' || p.evidence === 'pin_union_from_text')) {
+    return t('loc.how.typed.record');
+  }
+  if (p.precision === 2 && p.roadCode && /^\d{9}$/.test(p.roadCode)) return t('loc.how.road.record', { code: p.roadCode });
+  if (isPinCheck(p.evidence)) return t('loc.how.typed.notDrawn', { why: t(`loc.how.typed.why.${p.evidence}`) });
+  return null;
+}
+
+/**
+ * The lines for all of a work's places, each sentence once, in the order of the places. Several
+ * pins from coordinates typed in the record (DeshMap's and the warehouse's) are one line ("the
+ * record gives the coordinates of 4 places").
+ */
+export function howLines(places: readonly HowPlace[], lang: Lang, t: Translator): string[] {
+  const typedPins = places.filter(isTypedPin);
+  const out: string[] = [];
+  const add = (line: string | null) => {
+    if (line && !out.includes(line)) out.push(line);
+  };
+  for (const p of places) {
+    if (typedPins.length > 1 && isTypedPin(p)) {
+      add(t('loc.how.typed.many', { n: typedPins.length }));
+      continue;
+    }
+    add(howLine(p, lang, t));
+  }
+  return out;
+}
+
+const WAREHOUSE_TYPED = new Set(['gps_confirmed', 'gps_only', 'pin_union_from_text']);
+/** A pin from coordinates typed in the record, read by DeshMap (method 0) or by the warehouse. */
+function isTypedPin(p: HowPlace): boolean {
+  return p.precision === 1 && (p.how?.method === 'typed_coords' || (!!p.evidence && WAREHOUSE_TYPED.has(p.evidence) && p.source !== 'citizen'));
+}
+
+/** The purchase sentences: no building site; who bought it and where that office is. */
+export function purchaseLines(office: { name: string } | null, officePlace: PlaceRef | null, lang: Lang, t: Translator): string[] {
+  const lines = [t('loc.purchase.none')];
+  if (office?.name) {
+    lines.push(
+      officePlace
+        ? t('loc.purchase.boughtIn', { office: office.name, place: placeName(officePlace, lang, 'in') })
+        : t('loc.purchase.bought', { office: office.name }),
+    );
+  }
+  return lines;
+}

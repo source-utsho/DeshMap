@@ -24,26 +24,155 @@
 --     naming two or three places is used only when all of them are kept (a multi-site work is
 --     not shown as one of its unions).
 
-drop table if exists bld.sharp_text, bld.sharp_dtext, bld.sharp_run, bld.sharp_stop, bld.sharp_alias,
-  bld.sharp_hit, bld.sharp_pick, bld.sharp_new, bld.title_upazila;
+drop table if exists bld.sharp_text, bld.sharp_pick, bld.sharp_new, bld.title_upazila;
 delete from bld.record_place where source in ('award_text', 'lot_text', 'title_text');
 \timing on
 
--- (sundarban: the forest, almost never Sundarban union in Mongla)
-create table bld.sharp_stop (word text primary key);
-insert into bld.sharp_stop
-select public.dm_norm(w) from unnest(string_to_array(
-  'sadar,upazila,upazilla,upozila,district,dist,zilla,zila,union,pourashava,paurashava,pourasava,municipality,'
-  'city,corporation,bazar,bazaar,road,para,nagar,ghat,uttar,dakshin,purba,paschim,north,south,east,west,middle,'
-  'madhya,new,old,project,area,areas,office,ward,village,mouza,station,college,school,hospital,market,river,'
-  'char,hat,haat,bandar,port,beel,bil,khal,canal,dam,sluice,bridge,camp,cantonment,college,lake,park,'
-  'chowrasta,mor,more,bari,bhaban,house,field,land,site,dhaka division,central,main,sub,upper,lower,'
-  'thana,police,fire,model,sector,block,phase,zone,circle,division,region,head,quarter,green,golden,'
-  'all,any,different,various,whole,country,bangladesh,national,local,govt,government,eastern,western,'
-  'northern,southern,greater,mohila,women,shishu,tower,complex,ganj,pur,deep,shallow,tube,well,ring,'
-  'sundarban,sundarbans,sundorban', ','
-)) w
-on conflict do nothing;
+-- The matcher (rules 1-7 above) is etl.read_place, a set function over a table of texts: it reads
+-- bld.rp_in (id, txt, office_district, districts, office_name, p4_places, as_address) and writes
+-- bld.rp_out (id, pos, run, place_id, tier). The same rules read an office's address in
+-- 60_firm_office.sql (docs/LOCATE.md, method 2), with as_address = true: an address is not skipped
+-- for naming an office, a street ("Station Road") does not make it a road's name, and the office's
+-- own name is not taken out of it. It is set-based because sharpening reads about a million texts.
+create or replace function etl.read_place() returns void language plpgsql as $f$
+begin
+  drop table if exists bld.sharp_stop, bld.rp_dtext, bld.rp_run, bld.rp_alias, bld.rp_hit, bld.rp_out;
+
+  -- (sundarban: the forest, almost never Sundarban union in Mongla)
+  create table bld.sharp_stop (word text primary key);
+  insert into bld.sharp_stop
+  select public.dm_norm(w) from unnest(string_to_array(
+    'sadar,upazila,upazilla,upozila,district,dist,zilla,zila,union,pourashava,paurashava,pourasava,municipality,'
+    'city,corporation,bazar,bazaar,road,para,nagar,ghat,uttar,dakshin,purba,paschim,north,south,east,west,middle,'
+    'madhya,new,old,project,area,areas,office,ward,village,mouza,station,college,school,hospital,market,river,'
+    'char,hat,haat,bandar,port,beel,bil,khal,canal,dam,sluice,bridge,camp,cantonment,college,lake,park,'
+    'chowrasta,mor,more,bari,bhaban,house,field,land,site,dhaka division,central,main,sub,upper,lower,'
+    'thana,police,fire,model,sector,block,phase,zone,circle,division,region,head,quarter,green,golden,'
+    'all,any,different,various,whole,country,bangladesh,national,local,govt,government,eastern,western,'
+    'northern,southern,greater,mohila,women,shishu,tower,complex,ganj,pur,deep,shallow,tube,well,ring,'
+    'sundarban,sundarbans,sundorban', ','
+  )) w
+  on conflict do nothing;
+
+  -- the distinct texts (rule 1: skip; a road named after its ends gives a district at most)
+  create table bld.rp_dtext as
+  select row_number() over () as tid, txt, as_address,
+         not as_address and txt ~* '\m(office|offices|bhaban|bhabon|bhavan|directorate|headquarters?|hq|h/q|secretariat|workshop|stores?|warehouse|depot|godown|sub-?division|circle|laboratory|lab|pe|campus|dghs|cmsd|central medical|division|region|range|zone|districts|including|route|delivery schedule|as per|mentioned|project area|any place|anywhere|different|various|several|all over|whole country|throughout)\M' as skip,
+         -- (national highways are N1-N8: "Sonamosjid Baliadighi N 6")
+         not as_address and txt ~* '\m(road|rd|highway|kmp?|km|chainage|to)\M|\m[nrz]\s?-?\s?\d{1,4}\M' as road_text
+    from (select distinct txt, as_address from bld.rp_in) d;
+  create index on bld.rp_dtext (txt, as_address);
+
+  -- runs of 1-3 words (rule 2)
+  create table bld.rp_run as
+  with w as (
+    select tid, regexp_split_to_array(btrim(regexp_replace(txt, '[^a-zA-Z0-9ঀ-৿]+', ' ', 'g')), ' ') as words
+      from bld.rp_dtext where not skip
+  )
+  select tid, i as pos, n as len, public.dm_norm(array_to_string(words[i:i + n - 1], ' ')) as run,
+         lower(words[i - 1]) as prev_word, lower(words[i + n]) as next_word
+    from w, generate_subscripts(words, 1) i, generate_series(1, 3) n
+   where i + n - 1 <= array_length(words, 1);
+
+  create table bld.rp_alias as
+  select a.alias_norm, a.place_id, p.tier, up.district_id, up.upazila_id
+    from pub_next.place_alias a
+    join pub_next.place p using (place_id)
+    join bld.place_up up using (place_id)
+   where a.source <> 'acronym' and length(a.alias_norm) >= 4 and p.status = 'current'
+     and p.tier in ('division', 'district', 'upazila', 'city_corporation', 'pourashava', 'union')
+     and not exists (select 1 from bld.sharp_stop s where s.word = a.alias_norm);
+  create index on bld.rp_alias (alias_norm);
+
+  -- every run that is some place's name, the longest runs only
+  create table bld.rp_hit as
+  with h as (
+    select distinct r.tid, r.pos, r.len, r.run, r.prev_word, r.next_word
+      from bld.rp_run r where exists (select 1 from bld.rp_alias a where a.alias_norm = r.run)
+  )
+  select h.* from h
+   where not exists (select 1 from h h2 where h2.tid = h.tid and h2.len > h.len
+                       and h2.pos <= h.pos and h2.pos + h2.len >= h.pos + h.len);
+
+  -- per text: the search area and the candidate places of every run (rules 3-6)
+  create table bld.rp_out as
+  with rec as (
+    select i.id, i.txt, i.office_name, d.tid, d.road_text, i.office_district as office_district_id, i.districts as wl_districts
+      from bld.rp_in i
+      join bld.rp_dtext d on d.txt = i.txt and d.as_address = i.as_address and not d.skip
+  ), runs as (
+    select rec.*, h.pos, h.len, h.run, h.prev_word, h.next_word,
+           exists (select 1 from bld.rp_alias a where a.alias_norm = h.run and a.tier in ('district', 'division')) as is_district
+      from rec join bld.rp_hit h using (tid)
+  ), text_districts as (
+    select r.id, array_agg(distinct a.place_id) as named
+      from runs r join bld.rp_alias a on a.alias_norm = r.run and a.tier = 'district'
+     where r.is_district
+     group by r.id
+  ), scoped as (
+    select r.*, td.named as named_districts,
+           array_remove(coalesce(r.wl_districts, '{}') || r.office_district_id || coalesce(td.named, '{}'), null) as scope
+      from runs r left join text_districts td using (id)
+  ), cand as (
+    select s.id, s.pos, s.run, s.is_district, a.place_id, a.tier, a.district_id, a.upazila_id
+      from scoped s join bld.rp_alias a on a.alias_norm = s.run
+     where case when s.is_district then a.tier = 'district' and cardinality(s.named_districts) = 1
+                -- a text that names two or more districts describes a corridor or a list of
+                -- districts: it gives districts at most, never one union or upazila of them
+                else a.tier not in ('district', 'division') and a.district_id = any (s.scope) and not s.road_text
+                     and coalesce(cardinality(s.named_districts), 0) <= 1 end
+       -- a river or canal of that name ("Karnaphuli river"), or the "East" part of a split place
+       and coalesce(s.next_word, '') !~ '^(river|nodi|nadi|khal|canal|channel|beel|bil|haor|hill|tila)$'
+       and coalesce(s.prev_word, '') !~ '^(east|west|north|south|purba|paschim|uttar|dakshin|dakkhin|middle|madhya|central|upper|lower)$'
+       -- a pourashava only when the text says pourashava: its bare name is usually the upazila's
+       and (a.tier <> 'pourashava' or s.txt ~* '(pour|paur|pour|powr|pouro)[a-z]*s[a-z]*v?a\M|municipal')
+       -- the office's own address
+       and not (coalesce(public.dm_norm(regexp_replace(s.office_name, '[^a-zA-Z0-9ঀ-৿]+', ' ', 'g')), '') ~ ('(^| )' || regexp_replace(s.run, '([.*+?^${}()|\[\]\\])', '\\\1', 'g') || '( |$)'))
+  ), resolved as (
+    -- one place, or one place that holds all the others
+    select c.id, c.pos, c.run, c.place_id, c.tier
+      from cand c
+     where not exists (
+       select 1 from cand o
+        where o.id = c.id and o.pos = c.pos and o.run = c.run and o.place_id <> c.place_id
+          and not (o.district_id = c.place_id or o.upazila_id = c.place_id
+                   or (select parent_id from pub_next.place where place_id = o.place_id) = c.place_id))
+  ), sadar as (
+    -- "Sadar" in a text that names one district (or, failing that, in the office's district)
+    select s.id, -1 as pos, 'sadar'::text as run, min(p.place_id) as place_id, 'upazila'::text as tier
+      from (select distinct id, txt, named_districts, office_district_id from scoped) s
+      join pub_next.place p on p.tier = 'upazila' and p.status = 'current'
+       and p.district_id = coalesce(case when cardinality(s.named_districts) = 1 then s.named_districts[1] end, s.office_district_id)
+       and p.name_en ~* '\msadar\M'
+     where s.txt ~* '\msadar\M'
+     group by s.id having count(*) = 1
+  )
+  select r.id, r.pos, r.run, r.place_id, r.tier from resolved r
+  union
+  select s.id, s.pos, s.run, s.place_id, s.tier from sadar s
+   where not exists (select 1 from resolved r join pub_next.place p using (place_id)
+                      where r.id = s.id and p.tier in ('upazila', 'city_corporation'));
+
+  -- A union with the same name as its upazila (Lohagara in Lohagara): the text more likely means
+  -- the upazila, the larger and better-known place.
+  -- (Not when that upazila is a Dhaka thana that is no longer a live unit: the union stays.)
+  update bld.rp_out sp set place_id = u.place_id, tier = u.tier
+    from pub_next.place un join pub_next.place u on u.place_id = un.parent_id
+   where sp.place_id = un.place_id and un.tier = 'union' and u.status = 'current'
+     and public.dm_skel(un.name_en) = public.dm_skel(u.name_en);
+
+  -- City neighbourhoods often share a name with a rural union of the same district (Pahartali,
+  -- Muradpur in Chattogram; Kandirpar in Cumilla). In a district with a city corporation a union
+  -- counts only when the text also names its upazila, says "union" / "UP", or the record already
+  -- has a place in that union's upazila (p4_places: the places of its rows at P4 or finer).
+  delete from bld.rp_out sp
+   using pub_next.place un
+   where sp.place_id = un.place_id and un.tier = 'union'
+     and exists (select 1 from pub_next.place cc where cc.tier = 'city_corporation' and cc.district_id = un.district_id)
+     and not exists (select 1 from bld.rp_out o where o.id = sp.id and o.place_id = un.parent_id)
+     and not exists (select 1 from bld.rp_in t where t.id = sp.id and t.txt ~* '\m(union|up|u/p)\M')
+     and not exists (select 1 from bld.rp_in t where t.id = sp.id and un.parent_id = any (t.p4_places));
+end $f$;
 
 -- the texts --------------------------------------------------------------------------------------
 create table bld.sharp_text as
@@ -61,134 +190,21 @@ select r.record_id, 'lot_text', btrim(l.location), r.office_name
 delete from bld.sharp_text t
  where exists (select 1 from bld.record_place rp where rp.record_id = t.record_id and rp.precision <= 2);
 
-create table bld.sharp_dtext as
-select row_number() over () as tid, txt,
-       txt ~* '\m(office|offices|bhaban|bhabon|bhavan|directorate|headquarters?|hq|h/q|secretariat|workshop|stores?|warehouse|depot|godown|sub-?division|circle|laboratory|lab|pe|campus|dghs|cmsd|central medical|division|region|range|zone|districts|including|route|delivery schedule|as per|mentioned|project area|any place|anywhere|different|various|several|all over|whole country|throughout)\M' as skip
-  from (select distinct txt from bld.sharp_text) d;
-create index on bld.sharp_dtext (txt);
--- A road named after the places at its ends ("Harbang-Villagerpara-Toitong Road") says where the
--- road runs, not which of those places the work is in: such texts give a district at most.
-alter table bld.sharp_dtext add column road_text bool;
--- (national highways are N1-N8: "Sonamosjid Baliadighi N 6")
-update bld.sharp_dtext set road_text = txt ~* '\m(road|rd|highway|kmp?|km|chainage|to)\M|\m[nrz]\s?-?\s?\d{1,4}\M';
-
--- runs of 1-3 words
-create table bld.sharp_run as
-with w as (
-  select tid, regexp_split_to_array(btrim(regexp_replace(txt, '[^a-zA-Z0-9ঀ-৿]+', ' ', 'g')), ' ') as words
-    from bld.sharp_dtext where not skip
-)
-select tid, i as pos, n as len, public.dm_norm(array_to_string(words[i:i + n - 1], ' ')) as run,
-       lower(words[i - 1]) as prev_word, lower(words[i + n]) as next_word
-  from w, generate_subscripts(words, 1) i, generate_series(1, 3) n
- where i + n - 1 <= array_length(words, 1);
-
-create table bld.sharp_alias as
-select a.alias_norm, a.place_id, p.tier, up.district_id, up.upazila_id
-  from pub_next.place_alias a
-  join pub_next.place p using (place_id)
-  join bld.place_up up using (place_id)
- where a.source <> 'acronym' and length(a.alias_norm) >= 4 and p.status = 'current'
-   and p.tier in ('division', 'district', 'upazila', 'city_corporation', 'pourashava', 'union')
-   and not exists (select 1 from bld.sharp_stop s where s.word = a.alias_norm);
-create index on bld.sharp_alias (alias_norm);
-
--- every run that is some place's name, the longest runs only
-create table bld.sharp_hit as
-with h as (
-  select distinct r.tid, r.pos, r.len, r.run, r.prev_word, r.next_word
-    from bld.sharp_run r where exists (select 1 from bld.sharp_alias a where a.alias_norm = r.run)
-)
-select h.* from h
- where not exists (select 1 from h h2 where h2.tid = h.tid and h2.len > h.len
-                     and h2.pos <= h.pos and h2.pos + h2.len >= h.pos + h.len);
-
--- per record: the search area and the candidate places of every run
-create table bld.sharp_pick as
-with rec as (
-  select t.record_id, t.source, t.txt, t.office_name, d.tid, d.road_text,
-         max(rp.office_district_id) as office_district_id,
-         min(rp.precision) as best_precision,
-         array_agg(distinct up.district_id) filter (where rp.precision <= 5 and up.district_id is not null) as wl_districts,
-         array_agg(distinct up.upazila_id) filter (where rp.precision <= 4 and up.upazila_id is not null) as wl_upazilas
-    from bld.sharp_text t
-    join bld.sharp_dtext d on d.txt = t.txt and not d.skip
-    left join bld.record_place rp on rp.record_id = t.record_id
-    left join bld.place_up up on up.place_id = rp.place_id
-   group by t.record_id, t.source, t.txt, t.office_name, d.tid, d.road_text
-), runs as (
-  select rec.*, h.pos, h.len, h.run, h.prev_word, h.next_word,
-         exists (select 1 from bld.sharp_alias a where a.alias_norm = h.run and a.tier in ('district', 'division')) as is_district
-    from rec join bld.sharp_hit h using (tid)
-), text_districts as (
-  select r.record_id, array_agg(distinct a.place_id) as named
-    from runs r join bld.sharp_alias a on a.alias_norm = r.run and a.tier = 'district'
-   where r.is_district
-   group by r.record_id
-), scoped as (
-  select r.*, td.named as named_districts,
-         array_remove(coalesce(r.wl_districts, '{}') || r.office_district_id || coalesce(td.named, '{}'), null) as scope
-    from runs r left join text_districts td using (record_id)
-), cand as (
-  select s.record_id, s.pos, s.run, s.is_district, a.place_id, a.tier, a.district_id, a.upazila_id
-    from scoped s join bld.sharp_alias a on a.alias_norm = s.run
-   where case when s.is_district then a.tier = 'district' and cardinality(s.named_districts) = 1
-              -- a text that names two or more districts describes a corridor or a list of
-              -- districts: it gives districts at most, never one union or upazila of them
-              else a.tier not in ('district', 'division') and a.district_id = any (s.scope) and not s.road_text
-                   and coalesce(cardinality(s.named_districts), 0) <= 1 end
-     -- a river or canal of that name ("Karnaphuli river"), or the "East" part of a split place
-     and coalesce(s.next_word, '') !~ '^(river|nodi|nadi|khal|canal|channel|beel|bil|haor|hill|tila)$'
-     and coalesce(s.prev_word, '') !~ '^(east|west|north|south|purba|paschim|uttar|dakshin|dakkhin|middle|madhya|central|upper|lower)$'
-     -- a pourashava only when the text says pourashava: its bare name is usually the upazila's
-     and (a.tier <> 'pourashava' or s.txt ~* '(pour|paur|pour|powr|pouro)[a-z]*s[a-z]*v?a\M|municipal')
-     -- the office's own address
-     and not (coalesce(public.dm_norm(regexp_replace(s.office_name, '[^a-zA-Z0-9ঀ-৿]+', ' ', 'g')), '') ~ ('(^| )' || regexp_replace(s.run, '([.*+?^${}()|\[\]\\])', '\\\1', 'g') || '( |$)'))
-), resolved as (
-  -- one place, or one place that holds all the others
-  select c.record_id, c.pos, c.run, c.place_id, c.tier
-    from cand c
-   where not exists (
-     select 1 from cand o
-      where o.record_id = c.record_id and o.pos = c.pos and o.run = c.run and o.place_id <> c.place_id
-        and not (o.district_id = c.place_id or o.upazila_id = c.place_id
-                 or (select parent_id from pub_next.place where place_id = o.place_id) = c.place_id))
-), sadar as (
-  -- "Sadar" in a text that names one district (or, failing that, in the office's district)
-  select s.record_id, -1 as pos, 'sadar'::text as run, min(p.place_id) as place_id, 'upazila'::text as tier
-    from (select distinct record_id, txt, named_districts, office_district_id from scoped) s
-    join pub_next.place p on p.tier = 'upazila' and p.status = 'current'
-     and p.district_id = coalesce(case when cardinality(s.named_districts) = 1 then s.named_districts[1] end, s.office_district_id)
-     and p.name_en ~* '\msadar\M'
-   where s.txt ~* '\msadar\M'
-   group by s.record_id having count(*) = 1
-)
-select r.record_id, r.pos, r.run, r.place_id, r.tier from resolved r
-union
-select s.record_id, s.pos, s.run, s.place_id, s.tier from sadar s
- where not exists (select 1 from resolved r join pub_next.place p using (place_id)
-                    where r.record_id = s.record_id and p.tier in ('upazila', 'city_corporation'));
-
--- A union with the same name as its upazila (Lohagara in Lohagara): the text more likely means
--- the upazila, the larger and better-known place.
--- (Not when that upazila is a Dhaka thana that is no longer a live unit: the union stays.)
-update bld.sharp_pick sp set place_id = u.place_id, tier = u.tier
-  from pub_next.place un join pub_next.place u on u.place_id = un.parent_id
- where sp.place_id = un.place_id and un.tier = 'union' and u.status = 'current'
-   and public.dm_skel(un.name_en) = public.dm_skel(u.name_en);
-
--- City neighbourhoods often share a name with a rural union of the same district (Pahartali,
--- Muradpur in Chattogram; Kandirpar in Cumilla). In a district with a city corporation a union
--- counts only when the text also names its upazila, says "union" / "UP", or the warehouse
--- already put the record in that union's upazila.
-delete from bld.sharp_pick sp
- using pub_next.place un
- where sp.place_id = un.place_id and un.tier = 'union'
-   and exists (select 1 from pub_next.place cc where cc.tier = 'city_corporation' and cc.district_id = un.district_id)
-   and not exists (select 1 from bld.sharp_pick o where o.record_id = sp.record_id and o.place_id = un.parent_id)
-   and not exists (select 1 from bld.sharp_text t where t.record_id = sp.record_id and t.txt ~* '\m(union|up|u/p)\M')
-   and not exists (select 1 from bld.record_place rp where rp.record_id = sp.record_id and rp.precision <= 4
-                     and rp.place_id = un.parent_id);
+-- the matcher's input: each record's text with the districts the warehouse found for it and its
+-- office's district (the search area), the office's name and the places it already has at P4 or finer
+drop table if exists bld.rp_in;
+create table bld.rp_in as
+select t.record_id as id, t.txt, max(rp.office_district_id) as office_district,
+       array_agg(distinct up.district_id) filter (where rp.precision <= 5 and up.district_id is not null) as districts,
+       t.office_name,
+       array_agg(distinct rp.place_id) filter (where rp.precision <= 4 and rp.place_id is not null) as p4_places,
+       false as as_address
+  from bld.sharp_text t
+  left join bld.record_place rp on rp.record_id = t.record_id
+  left join bld.place_up up on up.place_id = rp.place_id
+ group by t.record_id, t.txt, t.office_name;
+select etl.read_place();
+create table bld.sharp_pick as select id as record_id, pos, run, place_id, tier from bld.rp_out;
 
 -- per record: the finest places, at most three, each finer than and inside what the record has
 create table bld.sharp_new as
