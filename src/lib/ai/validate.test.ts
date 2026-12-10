@@ -540,3 +540,70 @@ describe('round 6: the work itself, the payer, the stage line and Bangla context
     expect(r.ok ? [] : describeProblems(r.problems)).toEqual([]);
   });
 });
+
+// Review round 7 (10 Dec 2026): a Bangla Sadar the sheet does not have ("পাবনা সদর উপজেলায়"),
+// "contract value" of an estimate, a kind of work the record does not say (widened, renovated,
+// concrete) and an English title that says the work is done ("… opens", "Road improved").
+describe('round 7: Sadar, contract value, the kind of work, done in a title', () => {
+  const open = (change: (a: Answer) => void, sheet = CANAL_SHEET) => {
+    const a = structuredClone(CANAL_ANSWER);
+    change(a);
+    const r = validateAnswer(a, sheet, { gazetteer: SMALL_GAZETTEER });
+    return r.ok ? [] : r.problems.map((p) => p.rule);
+  };
+
+  it.each([
+    ['summary_bn', 0, 'পাবনা সদর উপজেলায় আই-৩ প্রধান সেচ খালের বাম পাড়ের বাঁধ মেরামত ও রক্ষণাবেক্ষণ করা হবে।', 'place'],
+    ['title_bn', 0, 'পাবনা সদরে সেচ খালের বাঁধ মেরামত', 'place'],
+    ['summary_en', 1, 'The Bangladesh Water Development Board is paying with government money; the contract value is about Tk 8 lakh.', 'money'],
+    ['summary_bn', 1, 'টাকা দিচ্ছে বাংলাদেশ পানি উন্নয়ন বোর্ড, সরকারি টাকায়; চুক্তির মূল্য প্রায় ৮ লাখ টাকা।', 'money'],
+    ['summary_en', 0, 'A 160 m stretch of the left dyke of the I3 main irrigation canal will be widened and repaired at Bera, Pabna.', 'claim'],
+    ['summary_en', 0, 'A 160 m stretch of the left dyke of the I3 main irrigation canal will be lined with concrete at Bera, Pabna.', 'claim'],
+    ['summary_bn', 0, 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের বাঁধের ১৬০ মিটার অংশ প্রশস্ত করে মেরামত করা হবে।', 'claim'],
+    ['summary_bn', 0, 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের বাঁধের ১৬০ মিটার অংশ কংক্রিট দিয়ে মেরামত করা হবে।', 'claim'],
+    ['title_bn', 0, 'বেড়ায় সেচ খালের বাঁধ ঢালাই', 'claim'],
+    ['title_en', 0, 'Widening of the I3 canal dyke at Bera', 'claim'],
+    ['title_en', 0, 'I3 canal dyke at Bera repaired', 'claim'],
+    ['title_en', 0, 'I3 canal dyke at Bera improved', 'claim'],
+    ['title_en', 0, 'Repaired I3 canal dyke opens at Bera', 'claim'],
+  ] as const)('refuses %s.%s: %s', (field, i, text, rule) => {
+    expect(open((a) => (field.startsWith('title') ? ((a as Record<string, unknown>)[field] = text) : ((a[field as 'summary_bn'])[i] = text)))).toContain(rule);
+  });
+
+  it('refuses "renovated" for a new building, and allows it for a repair', () => {
+    const building = structuredClone(CANAL_SHEET);
+    building.what.title = 'Construction of Nurses Dormitory Building at Bera during the FY 2026-2027';
+    delete building.what.description;
+    // (the nature's label says "repair": not the work's own words)
+    const renovated = (a: Answer) => {
+      a.title_en = 'Renovation of the nurses dormitory at Bera';
+      a.summary_bn[0] = 'পাবনার বেড়ায় নার্সদের ডরমিটরি ভবন সংস্কার করা হবে।';
+    };
+    const got = open(renovated, building);
+    expect(got).toContain('claim');
+    // the canal's "Repair and Maintenance" may be called renovation
+    expect(open((a) => (a.title_en = 'Renovation of the I3 canal dyke at Bera'))).toEqual([]);
+  });
+
+  it('keeps what the sheet gives: its Sadar, its contract value, its own words, a planned title, "সদর দপ্তর"', () => {
+    const sheet = structuredClone(CANAL_SHEET);
+    sheet.what.title = 'Widening & Strengthening of the I3 canal road by RCC at Bera Sadar during the FY 2026-2027';
+    delete sheet.what.description;
+    sheet.money = [{ ...sheet.money[0], kind: 'contract', label: { bn: 'চুক্তির মূল্য', en: 'Contract value' } }];
+    sheet.stage = { key: 'under_way', bn: 'কাজ চলছে', en: 'Under way' };
+    sheet.firm = 'Bera Builders';
+    const a = structuredClone(CANAL_ANSWER);
+    a.title_en = 'I3 canal road at Bera to be widened';
+    a.title_bn = 'বেড়া সদরে সেচ খালের রাস্তা প্রশস্ত ও ঢালাই';
+    a.summary_en[1] = 'The Bangladesh Water Development Board is paying with government money; the contract value is about Tk 8 lakh.';
+    a.summary_bn[1] = 'টাকা দিচ্ছে বাংলাদেশ পানি উন্নয়ন বোর্ড, সরকারি টাকায়; চুক্তির মূল্য প্রায় ৮ লাখ টাকা।';
+    a.summary_bn[0] = 'পাবনার বেড়া সদরে আই-৩ সেচ খালের রাস্তা প্রশস্ত করে কংক্রিট দিয়ে তৈরি হবে।';
+    a.summary_en[0] = 'The I3 canal road at Bera Sadar, Pabna, will be widened and strengthened with RCC.';
+    a.summary_en[2] = 'Bera Builders will do the work; it is planned to finish by 31 March 2027.';
+    a.summary_bn[2] = 'কাজটি করছে Bera Builders; কাজ শেষ হওয়ার কথা ৩১ মার্চ ২০২৭।';
+    const r = validateAnswer(a, sheet, { gazetteer: SMALL_GAZETTEER });
+    expect(r.ok ? [] : describeProblems(r.problems)).toEqual([]);
+    // headquarters, not a Sadar
+    expect(open((a) => (a.summary_bn[0] = 'পাবনার বেড়ায় পানি উন্নয়ন বোর্ডের সদর দপ্তরের আই-৩ প্রধান সেচ খালের বাঁধ মেরামত ও রক্ষণাবেক্ষণ করা হবে।'))).not.toContain('place');
+  });
+});

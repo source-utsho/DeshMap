@@ -1011,6 +1011,94 @@ export function newWithoutCause(text: string, lang: 'bn' | 'en', sheet: FactShee
   return m && !NEW_OK.test(nfc(own)) ? m[0] : null;
 }
 
+// Review round 7 (10 Dec 2026): what is done to the thing passed in both languages when the
+// template had the word ("will be widened", "will be renovated" for a new dormitory, "কংক্রিট দিয়ে"
+// for a road the record says BC, "প্রশস্ত করে", "সংস্কার করা হবে"). Each kind of work must be in the
+// work's own words, in either language or a plain synonym of them ("rehabilitation" is
+// সংস্কার, "RCC" is ঢালাই).
+const WORK_KINDS: { name: string; en: RegExp; bn: RegExp; own: RegExp }[] = [
+  {
+    name: 'widening',
+    en: /\b(?:widen\w*|wider|broaden\w*)\b/i,
+    // ("চওড়া" as a verb: Chowra is also a place)
+    bn: bnRe(String.raw`প্রশস্ত|চওড়া\s*(?:করা|করে|করার|হবে)`),
+    own: /widen|\bwide\b|broaden|expansion|\bexpand|প্রশস্ত|চওড়া/i,
+  },
+  {
+    name: 'renovation',
+    en: /\b(?:renovat\w*|refurbish\w*|restor\w*|revamp\w*)\b/i,
+    bn: bnRe(String.raw`সংস্কার|পুনর্বাসন|পুনঃসংস্কার`),
+    own: /renovat|renovet|re-?i?nn?ovat|refurbish|restor|rehab|repair|maint|replac|changing|plaster|paint|reconstruct|re-?model|overhaul|revamp|re-?excavat|dredg|resurfac|retrofit|sangskar|songskar|shongskar|সংস্কার|মেরামত|পুনর্বাসন/i,
+  },
+  {
+    name: 'concrete',
+    en: /\b(?:concrete|cement\w*|r\.?c\.?c)\b/i,
+    bn: bnRe(String.raw`কংক্রিট|ঢালাই|সিমেন্ট|আরসিসি`),
+    own: /concrete|cement|\bcast(?:ing)?\b|\br\.?\s?c\.?\s?c\b|\bp\.?\s?c\.?\s?c\b|\bc\.?\s?c\b|rigid\s+pavement|dhalai|কংক্রিট|ঢালাই|সিমেন্ট|আরসিসি|সিসি/i,
+  },
+];
+
+/** Kinds of work (widening, renovation, concrete) a line says that the work's own words do not. */
+export function workKindsNotInSheet(text: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  // (not the nature's label "Works (building or repair)", nor an office's "Maintenance Division")
+  const own = nfc([sheet.what.title, sheet.what.description, sheet.what.location_text, sheet.buyer.project].filter(Boolean).join('\n'));
+  const t = lang === 'bn' ? nfc(text) : text;
+  const out: string[] = [];
+  for (const k of WORK_KINDS) {
+    const m = t.match(lang === 'bn' ? k.bn : k.en);
+    if (m && !k.own.test(own)) out.push(`${k.name} ("${m[0]}")`);
+  }
+  return out;
+}
+
+// "the contract value is about Tk 1.7 crore" of an open tender's estimate: an amount is a
+// contract's only when the sheet's money is (the Bangla "চুক্তিমূল্য" was already refused there as
+// a contractor claim, but not on a work with a firm and only an estimate).
+const CONTRACT_MONEY_EN = /\bcontract(?:ed)?\s+(?:value|price|amount|sum|worth|cost|money)\b|\bcontract\s+(?:is|was|of)\s+(?:worth|for)\b|\bcontracted\s+for\b/i;
+const CONTRACT_MONEY_BN = bnRe(String.raw`চুক্তিমূল্য|চুক্তি\s*মূল্য|চুক্তির\s+(?:মূল্য|অঙ্ক|দাম|টাকা|পরিমাণ)`);
+
+export function contractMoneyWithoutContract(text: string, lang: 'bn' | 'en', sheet: FactSheet): string | null {
+  if (sheet.money.some((m) => m.kind === 'contract')) return null;
+  const m = lang === 'bn' ? nfc(text).match(CONTRACT_MONEY_BN) : text.match(CONTRACT_MONEY_EN);
+  return m ? m[0] : null;
+}
+
+// "মাগুরা সদর উপজেলায়" for a road in Mohammadpur, "পাবনা সদরে" where the sheet knows only Pabna
+// District: the gazetteer reads "মাগুরা সদর" as Magura (its short name), which the sheet has. The
+// English "Sadar" was refused as a name not in the sheet; the Bangla word is held to the same.
+// (not "সদর দপ্তর", headquarters)
+// (the word itself, not "সদরঘাট" or "সদরপাড়া"; "উপজেলা সদর" is an upazila's headquarters, "H/Q")
+const SADAR_BN = bnRe(String.raw`${B}সদর(?:ে|ের|এর|এ)?${E}(?!\s*(?:দপ্তর|দফতর|কার্যালয়|অফিস))`);
+const SHEET_SADAR = /sadar|sador|sodor|shadar|\bsadr\b|\bh\.?\s?\/?\s?q\b|head\s*-?\s*quarter|সদর/i;
+
+export function sadarNotInSheet(text: string, sheetText: string): string | null {
+  const m = nfc(text).match(SADAR_BN);
+  return m && !SHEET_SADAR.test(nfc(sheetText)) ? m[0] : null;
+}
+
+// "New nurses dormitory opens at Pabna Mental Hospital", "… Road improved, Mohammadpur": a
+// headline's bare past participle or present tense says the thing is done. Before a work is
+// finished, an English title says it as a plan ("to be improved") or as a noun ("Improvement of").
+const DONE_TITLE_EN = /\b(?:opens|opened|reopen(?:s|ed)|improved|completed|repaired|renovated|widened|rebuilt|upgraded|restored|paved|raised|extended|replaced|built|constructed|installed|delivered|supplied|finished|done|inaugurated|dredged|re-?excavated|excavated|erected|fixed|mended|maintained|handed\s+over|ready|launched|unveiled)\b/i;
+const TITLE_PLAN_EN = /\b(?:to\s+be|will|shall|planned|due|set\s+to|plans?\s+to)\b/i;
+
+const squash = (t: string) => t.toLowerCase().replace(/[\s-]+/g, '');
+
+export function doneInTitle(title: string, sheet: FactSheet): string | null {
+  if (sheet.stage.key === 'completed') return null;
+  const published = [sheet.what.title, sheet.what.description, sheet.what.location_text].filter(Boolean).join('\n').toLowerCase();
+  for (const m of title.matchAll(new RegExp(DONE_TITLE_EN.source, 'gi'))) {
+    // "to be improved and widened": a plan before it in the same clause governs it
+    if (TITLE_PLAN_EN.test(title.slice(0, m.index).split(/[.,;:!?]/).pop() ?? '')) continue;
+    // the record's own words ("Outlets for the re-excavated khal", "Extended Inspection Bungalow")
+    if (squash(published).includes(squash(m[0]))) continue;
+    // "Box culvert rebuilt at Chaderhat" for a re-construction tender: two stored titles say it so
+    if (/^rebuilt$/i.test(m[0]) && /re-?\s?constr|rebuil/i.test(published)) continue;
+    return m[0];
+  }
+  return null;
+}
+
 // Who pays (line 2) is the sheet's buyer: "The Local Government Engineering Department and the
 // union are paying", "টাকা দিচ্ছে ইউনিয়ন পরিষদ" named a payer the sheet does not have.
 const PAYER_EN = new Set(
@@ -1286,6 +1374,17 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     if (fresh) add('claim', field, `says "${fresh}", where the work's own words do not make, buy or replace anything`);
     const wrong = datesInWrongRole(text, lang, sheet);
     if (wrong.length) add('date', field, `gives a date another role than the sheet's: ${wrong.join(', ')}`);
+    // (review round 7)
+    const kinds = workKindsNotInSheet(text, lang, sheet);
+    if (kinds.length) add('claim', field, `says a kind of work the work's own words do not: ${kinds.join(', ')}`);
+    const contractMoney = contractMoneyWithoutContract(text, lang, sheet);
+    if (contractMoney) add('money', field, `calls an amount a contract's ("${contractMoney}"), where the sheet's money is not a contract value`);
+    const sadar = lang === 'bn' ? sadarNotInSheet(text, sheetText) : null;
+    if (sadar) add('place', field, `names a Sadar ("${sadar}") the fact sheet does not`);
+  }
+  {
+    const done = doneInTitle(answer.title_en, sheet);
+    if (done) add('claim', 'title_en', `says the work is done ("${done}"), which the fact sheet does not (stage: ${sheet.stage.key}); say it as a plan ("to be …") or a noun`);
   }
   for (const field of ['summary_bn.1', 'summary_en.1']) {
     const payers = payersNotInSheet(fieldText(answer, field), field.includes('_bn') ? 'bn' : 'en', sheet);
