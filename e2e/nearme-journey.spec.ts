@@ -67,6 +67,20 @@ test.describe('near me', () => {
     await expect.poll(async () => nfc(await page.getByTestId('place-title').textContent())).toBe(nfc('মোক্তারপুর ইউনিয়ন'));
   });
 
+  // Review round 6: the card (and the button) go when the union's sheet opens, and focus fell to
+  // <body>; with the keyboard it now lands on the union's heading.
+  test('with the keyboard, the union\'s heading takes the focus', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation(KALIGANJ);
+    await page.goto('/');
+    await mapReady(page);
+    await page.getByTestId('near-me').click();
+    await page.getByTestId('near-union-show').focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/[?&]place=UN-3476\b/);
+    await expect(page.getByTestId('place-title')).toBeFocused();
+  });
+
   test('refused: the place picker reaches every upazila, and search is a tap away', async ({ page }, testInfo) => {
     test.slow();
     await page.goto('/');

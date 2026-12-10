@@ -46,7 +46,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
   const [emptyRun, setEmptyRun] = useState(0);
   const sentinel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  // The last card when "show more" had focus as its page was asked for (handFocus, below).
+  // The last card when "show more" or "try again" had focus as its page was asked for (handFocus, below).
   const focusFrom = useRef<Element | false | null | undefined>(null);
   const inFlight = useRef<AbortController | null>(null);
   const sourceKey = JSON.stringify(source);
@@ -92,7 +92,9 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
     if (!cursor || inFlight.current) return;
     const controller = new AbortController();
     inFlight.current = controller;
-    focusFrom.current = sentinel.current?.contains(document.activeElement) && list.current!.lastElementChild;
+    // (focus in the list's box but not on a card: "show more" or "try again")
+    const ul = list.current!;
+    focusFrom.current = ul.parentElement!.contains(document.activeElement) && !ul.contains(document.activeElement) && ul.lastElementChild;
     setStatus('loading');
     try {
       const response = await fetch(feedUrl(JSON.parse(sourceKey) as FeedSource, cursor, pageSize), {
@@ -112,7 +114,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
       setStatus('idle');
     } catch (error) {
       if (controller.signal.aborted) return;
-      console.warn('feed: could not load the next page', error);
+      console.warn('feed', error);
       setStatus('error');
     } finally {
       if (inFlight.current === controller) inFlight.current = null;
@@ -120,13 +122,13 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
   }, [cursor, pageSize, sourceKey]);
 
   // "Show more" goes when the list ends or a page fails, and focus with it went to <body> (review
-  // round 5): it moves to the first new card, or to "try again" (handFocus; loaded on demand, the
-  // map route has no room for it).
+  // round 5); so does "try again" while its page loads (round 6). Focus moves to the first new
+  // card, or to "try again" (handFocus; loaded on demand, the map route has no room for it).
   useEffect(() => {
     const last = focusFrom.current;
     if (!last || status === 'loading') return;
     focusFrom.current = null;
-    if (!cursor || status === 'error') void import('./kept-pages').then((m) => m.handFocus(last));
+    if (document.activeElement === document.body) void import('./kept-pages').then((m) => m.handFocus(last));
   }, [cursor, status]);
 
   const paused = emptyRun >= AUTO_EMPTY_PAGES;

@@ -19,7 +19,7 @@ import { PRECISIONS, STAGE_KEYS, placeCrumbName, placeName, stageLabel, type Lan
 import { placePath, workPath } from '@/lib/ids';
 import type { ThemeChoice } from '@/lib/theme';
 import { HomeCtas } from './HomeSheetActions';
-import { FollowButton, FollowingLink, NearMeCard, ShareButton, ThemeSwitch } from './HomeSheetLazy';
+import { FollowButton, FollowingLink, NearMeCard, SheetFocus, ShareButton, ThemeSwitch } from './HomeSheetLazy';
 
 interface Words {
   lang: Lang;
@@ -95,7 +95,9 @@ export function CountryHeader({ t }: Words) {
     <div className="px-4 pb-3">
       <Brand t={t} />
       <div className="flex items-center gap-3">
-        <h1 className="min-w-0 flex-1 text-card font-semibold text-fg">{t('map.home.peek.title')}</h1>
+        {/* (tabIndex -1: SheetFocus hands the keyboard here when the view changes under it) */}
+        <h1 tabIndex={-1} className="min-w-0 flex-1 text-card font-semibold text-fg">{t('map.home.peek.title')}</h1>
+        <SheetFocus view="country" />
         <LanguageSwitch variant="other" />
       </div>
       {/* The round near-me button's own icon, so the line points at what is on the screen. */}
@@ -203,9 +205,10 @@ export function PlaceHeader({
       <Brand t={t} />
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h1 className="text-card font-semibold text-fg" data-testid="place-title">
+          <h1 tabIndex={-1} className="text-card font-semibold text-fg" data-testid="place-title">
             {placeName(place, lang)}
           </h1>
+          <SheetFocus view={place.placeId} />
           {/* The place above (one tap up; the sheet had a trail of its own that said the same and
               pushed the works down: review round 2), then what is true now. Wraps, never cut:
               "এখন কোনো কাজ চলছে না, টেন্ডার…" lost its point at the ellipsis. */}

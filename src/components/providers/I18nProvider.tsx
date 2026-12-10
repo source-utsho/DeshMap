@@ -16,8 +16,9 @@ const reported = new Set<string>();
 function reportMissing(key: string): void {
   if (reported.has(key)) return;
   reported.add(key);
-  // A key whose namespace the server did not send: wrap the component in <ClientMessages namespaces={[…]}>.
-  console.error(`i18n: "${key}" is not in the messages sent to the browser (see docs/ARCHITECTURE.md "i18n")`);
+  // A key whose namespace the server did not send: wrap the component in <ClientMessages namespaces={[…]}>
+  // (docs/ARCHITECTURE.md "i18n"). Short: the words ship with the map route, which has no bytes to spare.
+  console.error(`i18n: "${key}" not sent`);
 }
 
 const I18nContext = createContext<I18nValue>({

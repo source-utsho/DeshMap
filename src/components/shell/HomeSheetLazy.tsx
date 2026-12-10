@@ -26,6 +26,8 @@ export const FollowButton = dynamic(partOr(() => loadFollowButton().then((m) => 
 export const ShareButton = dynamic(partOr(() => loadShareButton().then((m) => m.ShareButton)));
 const loadNearMeCard = () => import('./NearMeCard');
 export const NearMeCard = dynamic(partOr(() => loadNearMeCard().then((m) => m.NearMeCard)), { ssr: false });
+// - The hand-off of focus to the sheet's heading when the view changes under the keyboard.
+export const SheetFocus = dynamic(partOr(() => import('./SheetFocus').then((m) => m.SheetFocus)), { ssr: false });
 export const FollowingLink = dynamic(partOr(() => import('@/components/follow/FollowingLink').then((m) => m.FollowingLink)), { ssr: false });
 
 // - The theme switch: at the foot of the country's sheet, out of sight when the page opens; its

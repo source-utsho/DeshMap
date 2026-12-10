@@ -115,6 +115,41 @@ test.describe('place feed', () => {
         }
       });
     }
+
+    // Review round 6: "try again" goes while its page loads, and focus stayed on <body>.
+    test('"try again" hands the keyboard to the first new card', async ({ page, allowProblems }) => {
+      allowProblems.value = true;
+      let fail = true;
+      await page.route('**/api/feed?*', async (route) => {
+        await new Promise((r) => setTimeout(r, 300));
+        if (fail) return route.fulfill({ status: 503, body: 'busy' });
+        return route.continue();
+      });
+      await page.goto(KAPASIA);
+      const section = page.locator('[data-section=finished_recently]');
+      const cards = section.getByTestId('work-card');
+      const more = section.getByTestId('work-list-more');
+      await more.focus();
+      await page.waitForTimeout(300);
+      if ((await more.count()) > 0 && (await more.evaluate((el) => el === document.activeElement))) await page.keyboard.press('Enter');
+      const retry = section.getByRole('alert').getByRole('button');
+      await expect(retry).toBeFocused({ timeout: 30_000 });
+      const before = await cards.count();
+      fail = false;
+      await page.keyboard.press('Enter');
+      await expect.poll(() => cards.count(), { timeout: 30_000 }).toBeGreaterThan(before);
+      await expect.poll(() => cards.nth(before).evaluate((card) => card.contains(document.activeElement) && document.activeElement?.tagName === 'A')).toBe(true);
+    });
+  });
+
+  // Review round 6: in Kapasia's "এ ছাড়া গাজীপুর জেলার কোথাও" the national works still read
+  // "চট্টগ্রাম ও আরও ১১টি জেলায় …": a section of a larger place names that place.
+  test('a work of several districts names the district in an upazila\'s district section', async ({ page }) => {
+    await page.goto(KAPASIA);
+    const headings = page.locator('[data-section=also_district] [data-testid=work-card] :is(h2, h3)');
+    await expect(page.locator('[data-section=also_district]').first()).toBeAttached();
+    const many = (await headings.allTextContents()).filter((t) => /টি জেলায়/.test(t));
+    for (const t of many) expect(t).toMatch(/^গাজীপুরসহ /);
   });
 
   // Review round 5: in Gazipur's own feed the first open tender read "চট্টগ্রাম ও আরও ১১টি জেলায় …".

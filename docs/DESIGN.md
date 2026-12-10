@@ -153,6 +153,11 @@ As built (map session):
   the attribution's Bangla is 13 px.
 - A tapped place's name is in the sheet's header at once (from the tile) while its feed loads.
 - Keyboard: a "skip the list, go to the map" link follows the layers button (the feed never ends).
+  A control that goes with what it changed never leaves focus on `<body>`: "আরও দেখুন" and "আবার
+  চেষ্টা করুন" hand it to the first new card or to "try again" (`handFocus`, rounds 5-6); a change
+  of the sheet's view under the keyboard ("শুধু সেখানকার কাজ", the place's close button) hands it to
+  the new sheet's heading, which also tells a screen reader where it is (`SheetFocus`, round 6;
+  not after a tap on the map, where focus is not lost).
 - Ways off the map (integration): the country sheet has a quiet row under its two big buttons — the
   following bell (once anything is followed), "দেশম্যাপ সম্পর্কে", "খোলা তথ্য" — because what comes
   after the national feed is never reached; the header keeps its one-line title. A place's header

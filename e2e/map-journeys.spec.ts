@@ -235,6 +235,19 @@ test.describe('map: a place chosen', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('আপনার এলাকার কাজ দেখুন');
     expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__firstMap === window.__deshmap)).toBe(true);
   });
+
+  // Review round 6: the close button goes with the place's sheet, and focus fell to <body>; it now
+  // moves to the new sheet's heading, which also tells a screen reader where it is.
+  test('closing a place with the keyboard hands focus to the country\'s heading', async ({ page }) => {
+    await page.goto('/?place=U-166');
+    await mapReady(page);
+    await page.getByTestId('place-close').focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/$/);
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText('আপনার এলাকার কাজ দেখুন');
+    await expect(heading).toBeFocused();
+  });
 });
 
 test.describe('map: a work chosen by its pin', () => {
