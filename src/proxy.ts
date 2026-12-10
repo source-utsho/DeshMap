@@ -39,7 +39,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const previewKey = process.env.DESHMAP_PREVIEW_KEY;
 
   // Before anything else: over http the key cookie would be dropped by the browser.
-  const secureTarget = httpsTarget(request.headers.get('x-forwarded-proto'), process.env.DESHMAP_ORIGIN, pathname, search);
+  const secureTarget = httpsTarget(request.headers.get('cf-visitor'), process.env.DESHMAP_ORIGIN, pathname, search);
   if (secureTarget) {
     const response = NextResponse.redirect(secureTarget, 308);
     response.headers.set('cache-control', 'no-store');

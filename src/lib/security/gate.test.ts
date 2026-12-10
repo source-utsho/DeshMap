@@ -125,14 +125,15 @@ describe('actionPostProblem (review round 6)', () => {
 
 describe('httpsTarget', () => {
   const O = 'https://deshmap.example.org';
-  it('sends a plain-http request to the https address, path and query kept', () => {
-    expect(httpsTarget('http', O, '/', '?key=abc')).toBe('https://deshmap.example.org/?key=abc');
-    expect(httpsTarget('HTTP, https', O + '/', '/w/T-1', '')).toBe('https://deshmap.example.org/w/T-1');
+  const HTTP = '{"scheme":"http"}';
+  it('sends a visit Cloudflare received over http to the https address, path and query kept', () => {
+    expect(httpsTarget(HTTP, O, '/', '?key=abc')).toBe('https://deshmap.example.org/?key=abc');
+    expect(httpsTarget(HTTP, O + '/', '/w/T-1', '')).toBe('https://deshmap.example.org/w/T-1');
   });
-  it('leaves https, local requests and a site without an https address alone', () => {
-    expect(httpsTarget('https', O, '/', '')).toBeNull();
+  it('leaves https visits, local requests (no cf-visitor) and a site without an https address alone', () => {
+    expect(httpsTarget('{"scheme":"https"}', O, '/', '')).toBeNull();
     expect(httpsTarget(null, O, '/', '')).toBeNull();
-    expect(httpsTarget('http', undefined, '/', '')).toBeNull();
-    expect(httpsTarget('http', 'http://127.0.0.1:3220', '/', '')).toBeNull();
+    expect(httpsTarget(HTTP, undefined, '/', '')).toBeNull();
+    expect(httpsTarget(HTTP, 'http://127.0.0.1:3220', '/', '')).toBeNull();
   });
 });
