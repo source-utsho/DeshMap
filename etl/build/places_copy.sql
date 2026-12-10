@@ -10,4 +10,8 @@ alter table pub_next.place add constraint place_parent_fk foreign key (parent_id
 alter table pub_next.place_alias add constraint place_alias_place_fk foreign key (place_id) references pub_next.place (place_id);
 alter table pub_next.road add constraint road_district_fk foreign key (district_id) references pub_next.place (place_id);
 alter table pub_next.road add constraint road_upazila_fk foreign key (upazila_id) references pub_next.place (place_id);
+-- (the same rule as etl/places/build_alias.sql, for a pub built before it: review round 7)
+delete from pub_next.place_alias a using pub_next.place p
+ where a.source = 'website' and p.place_id = a.place_id and a.alias ~ 'sadar$'
+   and p.name_en ~* '\msadar\s+(dakkhin|dakshin|south|uttar|north|purba|east|paschim|west)$';
 analyze pub_next.place; analyze pub_next.place_alias; analyze pub_next.road;

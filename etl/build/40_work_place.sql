@@ -56,6 +56,117 @@ delete from bld.work_rows1 c
              and (f.precision < c.precision or (f.precision = c.precision and f.place_id <> c.place_id))
              and c.place_id in (f.place_id, f.district_id, f.upazila_id, f.union_id)));
 
+-- A district with two Sadar upazilas (review round 7, 10 Dec 2026): Cumilla has Adarsha Sadar and
+-- Sadar Dakkhin, and the warehouse reads "Sadar Dakkhin", "Sadar South", "Sadar Daksin" as the
+-- district's Sadar (306 works, Tk 185 crore, in Adarsha Sadar; U-83's page read "16th of 16").
+-- A Sadar row whose text names the other Sadar ("Sadar" with its direction word, either order;
+-- "Sadar D…" cut short) is that upazila's; the first Sadar stays only when the text also names it
+-- by its own word ("Adarsha Sadar", "আদর্শ সদর"). The direction words are the dm_norm spellings
+-- (dakkhin, dakshin, dokkhin, daksin, dakin -> dakhin, daksin, dokhin, dakin; দক্ষিণ -> দক্ষিন).
+drop table if exists bld.other_sadar;
+create table bld.other_sadar as
+with pair as (
+  select s1.place_id as sadar_id, s2.place_id as other_id, s1.district_id,
+         -- the first Sadar's own word: "Adarsha" of "Cumilla Adarsha Sadar"
+         public.dm_norm(btrim(regexp_replace(regexp_replace(s1.name_en, '\msadar\M.*$', '', 'i'), '^\S+\s*', ''))) as own_word
+    from pub_next.place s1
+    join pub_next.place s2 on s2.district_id = s1.district_id and s2.tier = 'upazila' and s2.status = 'current'
+                          and s2.place_id <> s1.place_id
+                          and s2.name_en ~* '\msadar\s+(dakkhin|dakshin|south)$'
+   where s1.tier = 'upazila' and s1.status = 'current' and s1.name_en ~* '\msadar$'
+), hit as (
+  select c.work_id, c.record_id, c.same_key, c.precision, c.differs_from_office, c.office_district_id, pr.other_id, pr.own_word,
+         ' ' || public.dm_norm(concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location', r.detail ->> 'package_name',
+                   r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots')) || ' ' as nt
+    from bld.work_rows1 c
+    join pair pr on pr.sadar_id = c.place_id
+    join pub_next.record r on r.record_id = c.record_id
+   where c.precision = 4
+     and c.evidence in ('named_upazila', 'upazila_in_text', 'text_upazila', 'lot_location', 'office_upazila', 'office_territory')
+)
+select h.work_id, h.record_id, h.same_key, h.differs_from_office, h.office_district_id, h.other_id,
+       -- the first Sadar named too, by its own word next to "Sadar"
+       h.own_word <> '' and h.nt ~ (' (' || h.own_word || '|' || public.dm_norm('আদর্শ') || ') (sadar|' || public.dm_norm('সদর') || ') ') as keep_first
+  from hit h
+ where h.nt ~ ('(sadar|' || public.dm_norm('সদর') || ')[ -]*(d[ao]k(hin|sin|in)|south|' || public.dm_norm('দক্ষিণ') || ')( |$|upajila)')
+    or h.nt ~ (' (d[ao]k(hin|sin|in)|south|' || public.dm_norm('দক্ষিণ') || ') (sadar|' || public.dm_norm('সদর') || ') ')
+    or h.nt ~ 'sadar d( |$)';
+create index on bld.other_sadar (work_id);
+
+insert into bld.work_rows1
+select distinct on (o.work_id) o.work_id, o.record_id, 4, o.other_id, up.district_id, up.upazila_id, up.union_id,
+       null, null, 'named_other_sadar', 'medium', 'warehouse', o.differs_from_office, o.office_district_id, o.other_id
+  from bld.other_sadar o
+  join bld.place_up up on up.place_id = o.other_id
+ -- not beside a row already in that upazila (a union of it, or the upazila itself)
+ where not exists (select 1 from bld.work_rows1 x where x.work_id = o.work_id and (x.place_id = o.other_id or x.upazila_id = o.other_id))
+ order by o.work_id, o.record_id;
+delete from bld.work_rows1 c using bld.other_sadar o
+ where c.work_id = o.work_id and c.same_key = o.same_key and not o.keep_first;
+
+-- A facility named after another upazila (review round 7): "Karnaphuli Water Treatment Plant,
+-- Pomra, Rangunia", "Karnaphuli Hydro Power Station, Kaptai", "Karnaphuli river" put works in
+-- Karnaphuli Upazila (headlines "Rangunia and 1 other upazila"). An upazila read from the text
+-- whose every mention is followed by a facility's word:
+--   * beside another place at upazila precision or finer, in an upazila whose name the text gives
+--     ("… Plant, Pomra, Rangunia"), is dropped;
+--   * as the work's only place, gives way to the one other upazila the text names, when that
+--     name belongs to one upazila only ("… Power Station, Kaptai");
+--   * else stays (not "Kaptai Hydro Power Station" beside its office's Rangamati Sadar).
+-- (Not "bridge", "power" or "gas field": "Nandail Bridge", "Haluaghat power supply", Begumganj
+-- Gas Field are in their upazila.)
+drop table if exists bld.facility_only;
+create table bld.facility_only as
+with words as (
+  select '(' || string_agg(public.dm_norm(w), '|') || ')' as fac
+    from unnest(array['water treatment', 'w t p', 'wtp', 'paper mill', 'paper mills', 'river', 'nodi', 'nadi', 'tunnel',
+                      'fertilizer', 'fertiliser', 'hydro', 'epz', 'নদী']) w
+), cand as (
+  select c.work_id, c.same_key, c.place_id, c.record_id, c.differs_from_office, c.office_district_id,
+         ' ' || public.dm_norm(concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location', r.detail ->> 'package_name',
+                   r.detail ->> 'lot', r.detail ->> 'lots')) || ' ' as nt,
+         public.dm_norm(p.name_en) as nm
+    from bld.work_rows1 c
+    join pub_next.place p on p.place_id = c.place_id and p.tier = 'upazila'
+    join pub_next.record r on r.record_id = c.record_id
+   where c.precision = 4 and c.evidence in ('upazila_in_text', 'lot_location', 'text_upazila', 'named_upazila')
+)
+select cand.*, words.fac
+  from cand cross join words
+ where length(cand.nm) >= 4
+   and cand.nt ~ (' ' || cand.nm || ' ' || words.fac || ' ')
+   -- no mention of the name that is not a facility's
+   and cand.nt !~ (' ' || cand.nm || ' (?!' || words.fac || ' )');
+
+drop table if exists bld.facility_named;
+create table bld.facility_named as
+select distinct f.work_id, f.same_key, null::text as instead, f.record_id, f.differs_from_office, f.office_district_id
+  from bld.facility_only f
+ where exists (select 1 from bld.work_rows1 o join pub_next.place u on u.place_id = o.upazila_id
+                where o.work_id = f.work_id and o.precision <= 4 and o.upazila_id <> f.place_id
+                  and length(public.dm_norm(u.name_en)) >= 4
+                  and f.nt ~ (' ' || public.dm_norm(u.name_en) || ' ')
+                  and f.nt !~ (' ' || public.dm_norm(u.name_en) || ' ' || f.fac || ' '));
+insert into bld.facility_named
+select f.work_id, f.same_key, min(u.place_id), f.record_id, f.differs_from_office, f.office_district_id
+  from bld.facility_only f
+  join (select place_id, public.dm_norm(name_en) as nm from pub_next.place p
+         where tier = 'upazila' and status = 'current' and length(public.dm_norm(name_en)) >= 5
+           and (select count(*) from pub_next.place q where q.tier = 'upazila' and public.dm_norm(q.name_en) = public.dm_norm(p.name_en)) = 1) u
+    on u.place_id <> f.place_id and f.nt ~ (' ' || u.nm || ' ') and f.nt !~ (' ' || u.nm || ' ' || f.fac || ' ')
+ where not exists (select 1 from bld.facility_named x where x.work_id = f.work_id)
+   and not exists (select 1 from bld.work_rows1 o where o.work_id = f.work_id and o.precision < 6 and o.same_key <> f.same_key)
+ group by f.work_id, f.same_key, f.record_id, f.differs_from_office, f.office_district_id
+having count(distinct u.place_id) = 1;
+delete from bld.work_rows1 c using bld.facility_named f where c.work_id = f.work_id and c.same_key = f.same_key;
+insert into bld.work_rows1
+select distinct on (f.work_id) f.work_id, f.record_id, 4, f.instead, up.district_id, up.upazila_id, up.union_id,
+       null, null, 'named_upazila_not_facility', 'medium', 'warehouse', f.differs_from_office, f.office_district_id, f.instead
+  from bld.facility_named f
+  join bld.place_up up on up.place_id = f.instead
+ where f.instead is not null
+ order by f.work_id;
+
 -- A district's name read as its Sadar upazila (review round 1, 9 Dec 2026): the warehouse reads a
 -- trailing district tag ("[Sharankhola] [Bagerhat]", "Sarail Brahmanbaria") as the Sadar
 -- upazila, so the work also stood "somewhere in Bagerhat Sadar" beside its real place in another

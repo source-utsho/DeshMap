@@ -855,8 +855,8 @@ ancestor; its whole value counts in each (values are not split, so siblings do n
 parent). Unplaced works count only nationally and, in `place_summary.n_unplaced_office`, under the
 office's district. `place_summary`: `n_works`, `taka` (all time), `*_fy` (current fiscal year),
 `*_prev_fy`, `taka_per_person_fy` / `_prev_fy` (2022 population; national, divisions, districts,
-upazilas only), `rank_in_parent` (by taka per person in the previous fiscal year, else by taka),
-`n_siblings`, `parent_median_per_person_prev_fy`, `national_median_per_person_prev_fy` (median over
+upazilas only), `rank_in_parent` (by taka per person in the previous fiscal year, else by taka; null when that
+year's taka is 0), `n_tied_in_parent` (others ranked the same), `n_siblings`, `parent_median_per_person_prev_fy`, `national_median_per_person_prev_fy` (median over
 places of the same tier), `n_tender_open`, `n_under_way` (without the works whose completion is
 not published), `n_completion_unpublished`, `n_overdue`, `n_completed`,
 `n_placed_here_only` (works placed at this level, "somewhere in this …").
@@ -1258,3 +1258,50 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   **81 passed**; swapped 08:07. 37 stored AI texts stopped being current (35 not-placed tenders
   whose sheet now has the office's district, 2 hospital tenders retyped): the queue asks for them
   again.
+
+### Review round 7 (10 Dec 2026)
+
+- **A district's second Sadar** (`40_work_place.sql`, `bld.other_sadar`): Cumilla has Adarsha Sadar
+  (U-87) and Sadar Dakkhin (U-83), and the warehouse reads "Sadar Dakkhin", "Sadar South", "Sadar
+  Daksin", "Sadar D…" as the district's Sadar: about 306 works (Tk 185 crore) stood only in Adarsha
+  Sadar, and U-83's page read "Tk 166 per person, 16th of 16". A Sadar row (warehouse text evidence,
+  or the office's) whose text names the other Sadar — "Sadar" and its direction word in either
+  order, glued to "Upazila" or not, dm_norm spellings (dakhin, daksin, dokhin, dakin, south,
+  দক্ষিন) — is that upazila's (P4, evidence `named_other_sadar`); the first Sadar stays beside it
+  only when the text names it by its own word ("Adarsha Sadar", "আদর্শ সদর"). **319 works**, 4 of
+  them in both. Written for any district whose upazila is "<District> Sadar Dakkhin/Dakshin/South"
+  (Cumilla only today). Check: works only in a district's first Sadar whose text names its second
+  (the reviewer's pattern on the raw text, the warehouse's text evidence) = 0.
+- **`place_alias`: a council website "<district>sadar" on a second Sadar is dropped**
+  (`etl/places/build_alias.sql`, and `places_copy.sql` for a copied pub): "comillasadar" pointed at
+  Sadar Dakkhin. Check = 0.
+- **A facility named after another upazila** (`bld.facility_only`, `bld.facility_named`): an
+  upazila read from the text whose every mention is followed by a facility's word (water
+  treatment, WTP, paper mill, river, nodi, tunnel, fertilizer, hydro, EPZ, নদী; not bridge, power
+  or gas field, which are usually in their upazila: "Nandail Bridge", "Haluaghat power supply")
+  is dropped beside a place in an upazila the text names (29 works: "Karnaphuli Water Treatment
+  Plant, Pomra, Rangunia"), and as the work's only place gives way to the one upazila the text
+  names when no other upazila has that name (15 works: "Karnaphuli Hydro Power Station, Kaptai" →
+  Kaptai). Left: Karnaphuli works whose text names no upazila (Karnaphuli EPZ in Patenga, the
+  Karnaphuli Gas Distribution Company, "Karnaphuli river within port limit"), and the reviewer's
+  51 P1 works with a P4 row in another upazila of the district. Check (Karnaphuli facility works
+  beside Rangunia, Pomra, Chandraghona or Kaptai) ≤ 10.
+- **Portal placeholders are not works** (`10_links.sql`): "পোর্টাল আপডেটের কাজ চলছে", "বর্তমানে
+  পোর্টাল আপডেটের কাজ চলছে", "আপডেট চলছে দয়া করে অপেক্ষা করুন …", "এলজিএসপি-3 update" (21 lines).
+  Check = 0.
+- **Councils named from their web address** (`20_record.sql`): "2Notetulia Union Parishad" is "2 No.
+  Tetulia Union Parishad" (108 offices, 792 records). The office id is the one of the name as
+  collected: office links do not change. Check = 0.
+- **A place with nothing in the year it is ranked by is not ranked** (`70_stats.sql`):
+  `place_summary.rank_in_parent` is null where `taka_prev_fy` is 0 or null (rank() gave every
+  union at Tk 0 the rank after the last one with money: Keroa read "2nd of 10"), and
+  `n_tied_in_parent` (new) counts the others ranked the same. The page says "No works with a value
+  in fiscal year 2025-26, so it is not ranked among the 10 unions in Raipur Upazila" and "(Tied
+  with 1 other.)". Check: places ranked with no value = 0.
+- Built with `BUILD_PLACES=copy`, then `--from 40` twice (facility words narrowed: "bridge",
+  "power", "gas field" kept their upazilas; a facility-only place given way to the upazila named;
+  "Sadar DaksinUpazila" glued). `etl/check/run.sh pub_next`: **86 passed, 1 failed** — tenders
+  closing in the future 4,577 against the warehouse's 4,743: src's last hourly tender copy was
+  02:56, eight hours older than the warehouse. Swapped 11:17 Dhaka, then `etl/refresh.sh tenders`
+  (231 notices, 65 new works); `pnpm test:data` on pub **87 passed**. U-83 Cumilla Sadar Dakkhin
+  651 works (Tk 826 per person last year, 16th of 16; Adarsha Sadar 878 works, Tk 884, 15th).

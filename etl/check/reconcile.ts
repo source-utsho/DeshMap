@@ -625,6 +625,35 @@ async function placeHonesty() {
                  from ${S}.place_summary s)
     select count(*) from s where taka_per_person_prev_fy is not null and (n_siblings <> n_pp or rank_in_parent > n_pp)`);
   add('per-person ranks whose "of N" counts places without a population', perPersonRank, 0, perPersonRank === 0);
+  // Review round 7: a place with nothing in the year was ranked ("2nd of 10" for every union at Tk 0)
+  const zeroRanked = await one(`select count(*) from ${S}.place_summary where coalesce(taka_prev_fy, 0) <= 0 and rank_in_parent is not null`);
+  add('places ranked with no value in the year ranked by', zeroRanked, 0, zeroRanked === 0);
+  // Review round 7: Cumilla's two Sadars - a work only in Adarsha Sadar whose text names Sadar
+  // Dakkhin (South). Read with the reviewer's pattern on the raw text, not the build's dm_norm one.
+  const otherSadar = await one(String.raw`
+    select count(distinct c.work_id) from ${S}.work_place c
+      join ${S}.place p on p.place_id = c.place_id and p.tier = 'upazila' and p.name_en ~* '\msadar$'
+      join ${S}.place o on o.district_id = p.district_id and o.tier = 'upazila' and o.status = 'current'
+                         and o.name_en ~* '\msadar\s+(dakkhin|dakshin|south)$'
+      join ${S}.record r on r.work_id = c.work_id
+     -- (the warehouse's reading of the text; a road's registered upazila is another source)
+     where c.evidence in ('named_upazila', 'upazila_in_text', 'text_upazila', 'lot_location', 'office_upazila', 'office_territory')
+       and not exists (select 1 from ${S}.work_place x where x.work_id = c.work_id and x.upazila_id = o.place_id)
+       and concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location', r.detail ->> 'lot')
+             ~* 'sadar[\s-]*(dakkhin|dakshin|dakhin|dokkhin|daksin|dakkin|south)|dakshin\s*sadar|sadar\s*d\.|সদর\s*দক্ষিণ'
+       and concat_ws(' ', r.title_en, r.title_bn, r.description) !~* 'adarsh?a\s+sadar|আদর্শ\s+সদর'`);
+  add('works only in a district\'s first Sadar whose text names its second (Sadar Dakkhin)', otherSadar, 0, otherSadar === 0);
+  const sadarWebsite = await one(String.raw`
+    select count(*) from ${S}.place_alias a join ${S}.place p using (place_id)
+     where a.source = 'website' and a.alias ~ 'sadar$' and p.name_en ~* '\msadar\s+\S+$' and p.name_en !~* '\(.*\)$'`);
+  add('website aliases "<district>sadar" on a second Sadar upazila', sadarWebsite, 0, sadarWebsite === 0);
+  // Review round 7: "Karnaphuli Water Treatment Plant, Pomra, Rangunia" also in Karnaphuli Upazila
+  const facility = await one(String.raw`
+    select count(distinct wp.work_id) from ${S}.work_place wp join ${S}.work w using (work_id)
+     where wp.place_id = 'U-n-karnaphuli' and wp.evidence in ('upazila_in_text', 'lot_location', 'text_upazila')
+       and w.title_en ~* 'karnaphuli\s*(water|paper|w\.?t\.?p|river|nodi|tunnel|fert|hydro)'
+       and w.title_en ~* '(rangunia|pomra|chandraghona|kaptai)'`);
+  add('works in Karnaphuli Upazila only by a facility named after it, beside the upazila the text names', facility, '≤ 10', facility <= 10);
 }
 
 async function stages() {
@@ -952,6 +981,13 @@ async function publishedText() {
   // Review round 2 (9 Dec 2026): "Pankhali Union Union Parishad" (3,184 offices)
   const doubled = await one(String.raw`select count(*) from ${S}.office where name ~* '\m(union|upazila)\s+\1\M'`);
   add('office names with "Union Union" or "Upazila Upazila"', doubled, 0, doubled === 0);
+  // Review round 7: councils named from their web address ("2Notetulia Union Parishad", 117 offices)
+  // and the portal's "being updated" placeholder shown as a work (15)
+  const webName = await one(String.raw`select count(*) from ${S}.office where name ~ '^[0-9]+No[a-z]'`);
+  add('council offices named from the web address ("2Notetulia")', webName, 0, webName === 0);
+  const placeholder = await one(String.raw`
+    select count(*) from ${S}.record where kind = 'local_work' and title_bn ~ '(পোর্টাল\s*আপডেট|আপডেট\S*\s+(কাজ\s+)?চলছে)'`);
+  add('portal "being updated" placeholders shown as works', placeholder, 0, placeholder === 0);
   // the warehouse's redaction marks are shown as "[…]", never with their reference
   const marks = await one(`select count(*) from ${S}.record
      where concat_ws(' ', title_en, title_bn, description, office_address, project_name, detail::text) ~ '(অপসারিত|PDPO-|redacted)'`);

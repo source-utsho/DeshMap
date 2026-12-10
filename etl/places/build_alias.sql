@@ -50,6 +50,12 @@ from (
 ) q
 where label ~ '^[a-z]{4,}$';
 
+-- A council website "<district>sadar" given to a district's second Sadar ("comillasadar" on
+-- Cumilla Sadar Dakkhin; review round 7): that is the first Sadar's name, not this one's.
+delete from t_alias a using :"schema".place__build p
+ where a.source = 'website' and p.place_id = a.place_id and a.alias ~ 'sadar$'
+   and p.name_en ~* '\msadar\s+(dakkhin|dakshin|south|uttar|north|purba|east|paschim|west)$';
+
 -- A bare "Paurashava" (or the placeholder "Paurashava Paurashava") is not a name of anything.
 delete from t_alias where public.dm_norm(alias) ~ '^(paurasaba ?|পৌরসভা ?)+$' or btrim(alias) = '';
 

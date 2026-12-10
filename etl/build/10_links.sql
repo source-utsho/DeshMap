@@ -386,6 +386,10 @@ select w.* from w1 w
    -- an English title on these Bangla portals that names no object is a programme name or a
    -- test entry ("LGSP-2", "T R", "fdd", "Test project"): 122 lines on 9 Dec 2026
    and not (title_shown !~ '[ঀ-৿]' and etl.work_type(title_shown, null) = 'other')
+   -- the portal's "being updated" placeholder ("পোর্টাল আপডেটের কাজ চলছে", "আপডেট চলছে দয়া করে
+   -- অপেক্ষা করুন", "এলজিএসপি-3 update") is not a work (review round 7: 15 shown as planned works)
+   and etl.bn_fold(title_shown) !~ etl.bn_fold('(পোর্টাল\s*আপডেট|আপডেট(ের)?\s+(কাজ\s+)?চলছে|অপেক্ষা\s+করুন|তথ্য\s+(দেয়া|দেওয়া)\s+হবে)')
+   and title_shown !~* '^\s*\S+\s+update\s*$'
    and not exists (select 1 from pub_next.place_alias a
                     where a.alias_norm = public.dm_norm(regexp_replace(btrim(w.title_shown), '[।.,;:\s]+$', '')));
 alter table bld.local_work add primary key (record_id);

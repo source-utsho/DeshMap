@@ -219,6 +219,14 @@ select 'G-' || g.id, 'project', null, null, null, null,
 alter table pub_next.record add primary key (record_id);
 alter table pub_next.record alter column work_id set not null;
 
+-- A council named from its web address ("2notetuliaup…" -> "2Notetulia Union Parishad"; review
+-- round 7: 117 offices) is "2 No. Tetulia Union Parishad". The office id stays the one of the
+-- name as collected, so the office's link does not change.
+update pub_next.record
+   set office_name = (regexp_match(office_name, '^([0-9]+)No'))[1] || ' No. '
+                     || initcap(substr(office_name, length((regexp_match(office_name, '^([0-9]+)No'))[1]) + 3))
+ where kind = 'local_work' and office_name ~ '^[0-9]+No[a-z]';
+
 -- A bare 13- or 17-digit number in an office address (etl.mask_address, 00_rules.sql).
 update pub_next.record set office_address = etl.mask_address(office_address)
  where office_address ~ '[0-9]{13}' and office_address is distinct from etl.mask_address(office_address);

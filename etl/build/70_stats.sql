@@ -109,10 +109,20 @@ select b.*,
        -- without one, by that year's taka among all. "4th of 12 upazilas … by value per person"
        -- counted a sibling with no population (review round 5: 125 upazilas in 14 districts), so
        -- n_siblings is the places of the same ranking and n_siblings_left_out the others.
-       (case when b.taka_per_person_prev_fy is not null
+       -- A place with nothing that year is not ranked: rank() gave every place tied at Tk 0 the
+       -- rank after the last with money (review round 7: Keroa, Tk 0 in 2025-26, read "2nd of 10
+       -- unions"; 1,750 union and pourashava pages). n_tied_in_parent is the others ranked the same.
+       (case when coalesce(b.taka_prev_fy, 0) <= 0 then null
+             when b.taka_per_person_prev_fy is not null
              then rank() over (partition by b.parent_id, b.tier, b.taka_per_person_prev_fy is not null
                                order by b.taka_per_person_prev_fy desc, b.taka_prev_fy desc)
              else rank() over (partition by b.parent_id, b.tier order by b.taka_prev_fy desc nulls last) end)::int as rank_in_parent,
+       (case when coalesce(b.taka_prev_fy, 0) <= 0 then 0
+             when b.taka_per_person_prev_fy is not null
+             then count(*) over (partition by b.parent_id, b.tier, b.taka_per_person_prev_fy is not null,
+                                              b.taka_per_person_prev_fy, b.taka_prev_fy) - 1
+             else count(*) over (partition by b.parent_id, b.tier, b.taka_prev_fy) - 1 end)::int
+         as n_tied_in_parent,
        (case when b.taka_per_person_prev_fy is not null
              then count(*) filter (where b.taka_per_person_prev_fy is not null) over (partition by b.parent_id, b.tier)
              else count(*) over (partition by b.parent_id, b.tier) end)::int as n_siblings,
