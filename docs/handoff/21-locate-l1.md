@@ -357,7 +357,7 @@ outside this part).
    pontoon at a ghat stays a site (the ghat's landing stage). 3 cases in `test_rules.sql`. 947 works
    move to purchase (20 of 20 read: RHD ferry engine, deck and hull repairs); purchases 300,407 →
    301,354. Fixture 443/449 (only row 346 changed). Gate re-measured without row 346, which the fix
-   was made on: rows 201-400, 193/197 (recorded in `app.loc_gate_eval` right after this commit; gate stays on). Not changed: road materials sent to a stack yard
+   was made on: rows 201-400, 193/197 = 98.0% (`app.loc_gate_eval` eval 6, build_ref 355ce59; gate stays on). Not changed: road materials sent to a stack yard
    (T-1366283, T-1373613), debatable, for the owner.
 
 ### Build

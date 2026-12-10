@@ -420,7 +420,7 @@ hand).
   `test_rules.sql`. 947 works move from site to purchase (RHD ferry divisions' engine, deck and hull
   repairs; 20 of 20 read were a ferry's). Fixture: 443/449 (row 346 now right; it was the only
   change). Gate re-measured without row 346, which the change was made on: rows 201-400, 193 of 197
-  (98.0%). Not changed: goods-only road materials sent to a road division's stack yard ("Supplying
+  (98.0%; `app.loc_gate_eval` eval 6). Not changed: goods-only road materials sent to a road division's stack yard ("Supplying
   … Stone Chips … at Pabna RHD Stack Yard", T-1366283, T-1373613), typed `road` and so never a
   purchase; debatable (they are for named roads' maintenance), left for the owner.
 - First rule's accuracy (10 Dec 2026, before the check): rows 101-200 read before they were tuned on,
