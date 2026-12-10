@@ -184,6 +184,7 @@ select u.kind, u.record_id, u.place_seq,
   from bld.wl_point_up u
   left join bld.wl_point_sub s using (kind, record_id, place_seq);
 create index on bld.wl_point_place (kind, record_id, place_seq);
+create index on bld.wl_point_sub (kind, record_id, place_seq);
 
 -- A road code the source reused far apart (pub.road.scattered): only the pieces of the line that
 -- touch the upazila the record names; none -> the record stays at that upazila (P4).
@@ -220,20 +221,31 @@ create index on bld.scattered_road_part (road_code, upazila_id);
 --  * point_on_place_centre: within about 30 m of the centre of a union, pourashava, upazila or
 --    district (DeshMap's outline centroid or label point, or the COD-AB centre): a centroid typed
 --    as a site. The record keeps that place (P3 union, P4, P5 district).
---  * point_far_from_named_place: the text names exactly one union, of the pin's district, and the
---    pin lies more than about 2 km (0.02 degrees) outside its outline: the pin contradicts the
---    text and the named union stands (P3) - as the warehouse does for an upazila (conflict
---    gps_outside_named_place). Closer than 2 km is outline noise (union outlines are an older
---    survey than the upazila outlines). (Not for an upazila read here: a sample of 25 such
---    cases was mostly misreadings - "District Jashore", an office's name - and the warehouse
---    already tests the pin against the upazila its own reading names.) Not when the pin lies in
---    a union of another upazila whose name is the one the text gives, give or take a letter
+--  * point_far_from_named_place: the text names exactly one union, of the pin's district or the
+--    office's, and the pin lies more than about 2 km (0.02 degrees) outside its outline: the pin
+--    contradicts the text and the named union stands (P3) - as the warehouse does for an upazila
+--    (conflict gps_outside_named_place). Closer than 2 km is outline noise (union outlines are an
+--    older survey than the upazila outlines). Until the second check of L1 (10 Dec 2026) only a
+--    union of the pin's district counted, so a pin typed across a district line was drawn:
+--    "Pakutia Union … Nagarpur, Tangail" pinned in Khas Pukuria, Sirajganj, 18 km away; 83 typed
+--    pairs and 132 of the warehouse's pins, read by hand mostly a wrong longitude. Not when the
+--    pin lies in a union of another upazila whose name is the one the text gives, give or take a letter
 --    (one letter off or the same consonant skeleton): the reading took the wrong one of two
 --    namesakes and the pin settles which (fourth independent check, 9 Dec 2026: "Sonaray Union,
 --    Upazila: Sadar, Dist: Nilphamari" was read as Sonaray of Domar, the pin lies in Sonaroy of
 --    Nilphamari Sadar; "Dewpara Union … Godagari" as Dwippur of Bagmara, the pin in Deopara,
 --    Godagari: 13 of 2,099 demotions). Two such unions of one upazila (Padua / Parua, Rangunia)
 --    stay demoted: there the text's spelling is all there is to go by.
+--  * point_far_from_named_upazila: a pair DeshMap read itself (method 0) whose text names no
+--    union but exactly one upazila by name ("X Upazila", "Upazila: X") and lies more than about
+--    2 km outside it: the named upazila stands (P4). "under roughanathpur union … Harinakundu
+--    Upazila jhenaidah" was pinned 12 km away in Kaliganj, let through by the warehouse's reading
+--    of "jhenaidah" as Jhenaidah Sadar. Not when the pin lies within 2 km of another upazila the
+--    text names as a bare word (not a district's name): the award page of C-708896 says "Chilmari
+--    Upazila", its title "Bhitorband Union … Nageswari", and the pin is in Bhitarband, Nageswari.
+--    (Not for the warehouse's own pins: a sample of 25 such
+--    cases was mostly misreadings - "District Jashore", an office's name - and the warehouse
+--    already tests its pins against the upazila its own reading names.)
 --  * coarse_point: latitude or longitude typed with at most 2 decimals (about 1 km): the
 --    union or pourashava the point falls in (P3 / P4), else its upazila.
 -- current places by every spelling (not acronyms), with their district
@@ -307,6 +319,8 @@ select r.rid, r.i, r.len, r.run, a.place_id, a.tier, a.upazila_id, a.district_id
   join bld.pin_alias a on a.alias_norm = r.run
  where a.district_id in (t.pin_district, t.office_district);
 
+create index on bld.pin_hit (rid);
+
 create table bld.pin_read as
 with h0 as (
   -- the longest name only: "Char Bhurungamari Union" is not Bhurungamari union
@@ -348,7 +362,9 @@ select t.rid,
        array_agg(distinct p.run) filter (where p.tier = 'union') as union_runs,
        array_agg(distinct coalesce(p.upazila_id, p.place_id)) filter (where p.tier in ('union', 'upazila', 'city_corporation')) as upazilas,
        array_agg(distinct p.place_id) filter (where p.tier = 'union' and p.district_id = t.pin_district) as unions_here,
-       array_agg(distinct p.place_id) filter (where p.tier in ('upazila', 'city_corporation') and p.district_id = t.pin_district) as upazilas_here
+       array_agg(distinct p.place_id) filter (where p.tier in ('upazila', 'city_corporation') and p.district_id = t.pin_district) as upazilas_here,
+       -- the upazilas the text names itself ("X Upazila", "Upazila: X"), not those of the unions it names
+       array_agg(distinct p.place_id) filter (where p.tier in ('upazila', 'city_corporation')) as upazilas_named
   from bld.pin_text t left join pick p using (rid)
  group by t.rid;
 alter table bld.pin_read add primary key (rid);
@@ -443,7 +459,7 @@ with p as (
          w.lon, w.lat, st_setsrid(st_point(w.lon, w.lat), 4326) as pt,
          round(w.lon::numeric, 5) as x, round(w.lat::numeric, 5) as y,
          coalesce(m.root_id, w.kind || ':' || w.record_id) as root_id,
-         rd.unions, rd.union_runs, rd.upazilas, rd.unions_here, rd.upazilas_here, pt0.pin_district,
+         rd.rid, rd.unions, rd.union_runs, rd.upazilas, rd.unions_here, rd.upazilas_here, rd.upazilas_named, pt0.pin_district, w.origin,
          coalesce(case when cardinality(rd.unions) = 1 then rd.unions[1] end, w.union_area_id) as text_union,
          case when cardinality(rd.upazilas) = 1 then rd.upazilas[1] end as text_upazila
     from bld.wl w
@@ -460,28 +476,49 @@ with p as (
     from p join bld.place_centre c on st_dwithin(p.pt, c.c, 0.0003)
    order by p.kind, p.record_id, p.place_seq,
             case c.tier when 'union' then 1 when 'pourashava' then 2 when 'upazila' then 3 when 'city_corporation' then 3 else 4 end
-), far as (
-  select p.kind, p.record_id, p.place_seq, pl.place_id, pl.tier
+), far_union as materialized (
+  -- (the one union the text names, in the pin's district or the office's: a pin typed into the
+  -- next district is contradicted as much as one typed into the next union. Materialized: the
+  -- namesake test below is the costly one, and PostgreSQL would otherwise run it before the
+  -- distance on every pin with one named union - the build of 10 Dec 2026 spent 20 minutes here)
+  select p.kind, p.record_id, p.place_seq, p.union_runs, pl.place_id, pl.tier
     from p join pub_next.place pl
-      on pl.place_id = case when cardinality(p.unions) = 1 and cardinality(p.unions_here) = 1 then p.unions_here[1] end
+      on pl.place_id = case when cardinality(p.unions) = 1 then p.unions[1] end
    where pl.geom is not null and not st_dwithin(p.pt, pl.geom, 0.02)
-     -- the pin lies in a namesake union of another upazila: the pin is not contradicted
-     and not exists (
+), far_upazila as materialized (
+  -- a pair DeshMap read itself (method 0) whose text names no union but one upazila by name
+  select p.kind, p.record_id, p.place_seq, p.rid, p.pt, pl.place_id, pl.tier
+    from p join pub_next.place pl on pl.place_id = p.upazilas_named[1]
+   where p.origin = 'title_gps' and coalesce(cardinality(p.unions), 0) = 0 and cardinality(p.upazilas_named) = 1
+     and pl.geom is not null and not st_dwithin(p.pt, pl.geom, 0.02)
+), far as (
+  select p.kind, p.record_id, p.place_seq, p.place_id, p.tier, 'point_far_from_named_place' as why
+    from far_union p
+   where -- the pin lies in a namesake union of another upazila: the pin is not contradicted
+     not exists (
        select 1 from bld.wl_point_sub s
          join bld.place_up su on su.place_id = s.place_id
-         join bld.place_up nu on nu.place_id = pl.place_id
+         join bld.place_up nu on nu.place_id = p.place_id
          join pub_next.place_alias a on a.place_id = s.place_id and coalesce(a.source, '') <> 'acronym'
          cross join unnest(p.union_runs) r(run)
         where s.kind = p.kind and s.record_id = p.record_id and s.place_seq = p.place_seq
-          and s.place_id <> pl.place_id and su.upazila_id is distinct from nu.upazila_id
+          and s.place_id <> p.place_id and su.upazila_id is distinct from nu.upazila_id
           and (a.alias_norm = r.run
                or (abs(length(a.alias_norm) - length(r.run)) <= 1 and levenshtein(a.alias_norm, r.run) <= 1)
                or (length(public.dm_skel(r.run)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(r.run))))
+  union all
+  select p.kind, p.record_id, p.place_seq, p.place_id, p.tier, 'point_far_from_named_upazila'
+    from far_upazila p
+   where -- nor near another upazila the text names as a bare word: "… Bhitorband Union … [Nageswari]"
+     -- with "Chilmari Upazila" on the award page is pinned 95 m from Bhitarband, Nageswari (C-708896)
+     not exists (select 1 from bld.pin_hit h join pub_next.place u on u.place_id = h.place_id
+                      where h.rid = p.rid and h.tier in ('upazila', 'city_corporation') and not h.district_name
+                        and u.geom is not null and st_dwithin(p.pt, u.geom, 0.02))
 )
 select p.kind, p.record_id, p.place_seq,
        case when s.x is not null then 'shared_point'
             when c.place_id is not null then 'point_on_place_centre'
-            when f.place_id is not null then 'point_far_from_named_place'
+            when f.place_id is not null then f.why
             else 'coarse_point' end as flag,
        case when s.x is not null then
               case when p.text_union is not null then 3

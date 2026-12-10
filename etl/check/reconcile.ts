@@ -209,7 +209,8 @@ async function placement() {
   // from text whose name the text does not contain is dropped (levels 4-5).
   const firstLevel: Record<string, number> = {
     road_code_scattered_outside_upazila: 2, road_far_from_named_upazila: 2, road_network: 2, union_converted_to_pourashava: 3,
-    shared_point: 1, coarse_point: 1, point_on_place_centre: 1, point_far_from_named_place: 1, place_name_not_in_text: 4,
+    shared_point: 1, coarse_point: 1, point_on_place_centre: 1, point_far_from_named_place: 1, point_far_from_named_upazila: 1,
+    place_name_not_in_text: 4,
     place_name_only_in_road_name: 4, road_name_differs: 2, road_name_unchecked: 2,
   };
   const demRows = (await sql.unsafe(`
@@ -438,29 +439,32 @@ async function placeHonesty() {
     select count(*) from (select x, y from per_record group by x, y having count(distinct union_id) >= 2) z`);
   add('pin coordinates shared by works whose texts name different unions', shared, 0, shared === 0);
   // A pin more than ~2 km outside the one union its text names ("X union" / "union: X"), where that
-  // name is one union of the pin's district (30_place.sql: point_far_from_named_place).
-  // (the same reading serves two checks)
-  const namedUnionCte = String.raw`
+  // name is one union of the pin's district or of the buying office's (30_place.sql:
+  // point_far_from_named_place; the office's district since the second check of L1, 10 Dec 2026:
+  // "Pakutia Union … Nagarpur, Tangail" was drawn 18 km away across the district line).
+  // (the same reading serves three checks; the pins within 2 km are listed under the named union
+  // only for a union of the pin's district)
+  const namedUnionCte = (officeDistrict: boolean) => String.raw`
     with p as (
-      select wp.work_id, wp.geom, wp.district_id, wp.union_id as listed_union, r.record_id,
+      select wp.work_id, wp.geom, wp.district_id, wp.office_district_id, wp.method, wp.union_id as listed_union, r.record_id,
              concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location') as txt
         from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
        where wp.precision = 1
     ), w as (
       -- the word before "union" and the one before that ("Char Bhurungamari Union", "Ishan Gopalpur Union")
-      select p.record_id, p.work_id, p.geom, p.district_id, p.listed_union, lower(m[1]) as w1, lower(m[2]) as w2
+      select p.record_id, p.work_id, p.geom, p.district_id, p.office_district_id, p.listed_union, lower(m[1]) as w1, lower(m[2]) as w2
         from p, regexp_matches(p.txt, '(?:([A-Za-z]+)[\s-]+)?([A-Za-z]{4,})\s+union\M', 'gi') m
        where lower(m[2]) not in ('under', 'this', 'each', 'same', 'that', 'from', 'with', 'different', 'various', 'other', 'parishad', 'sadar', 'pourashava', 'paurashava', 'municipality')
     ), n as (
       -- the two-word name when it is a union's name, else the last word
-      select w.record_id, w.work_id, w.geom, w.district_id, w.listed_union,
+      select w.record_id, w.work_id, w.geom, w.district_id, w.office_district_id, w.listed_union,
              case when w.w1 is not null and exists (select 1 from ${S}.place_alias a
                          where a.alias_norm = public.dm_norm(w.w1 || ' ' || w.w2) and a.tier = 'union')
                   then w.w1 || ' ' || w.w2 else w.w2 end as nm
         from w
     ), one_name as (
-      select record_id, work_id, geom, district_id, listed_union, min(nm) as nm from n
-       group by record_id, work_id, geom, district_id, listed_union having count(distinct public.dm_skel(nm)) = 1
+      select record_id, work_id, geom, district_id, office_district_id, listed_union, min(nm) as nm from n
+       group by record_id, work_id, geom, district_id, office_district_id, listed_union having count(distinct public.dm_skel(nm)) = 1
     ), upz as (
       -- upazilas the text names ("X Upazila", "Upazila: X"): a union read outside them is a
       -- misreading (another union of that name), not a misplaced pin
@@ -475,13 +479,14 @@ async function placeHonesty() {
     ), u as (
       select o.work_id, o.geom, o.listed_union, min(a.place_id) as union_id, public.dm_norm(min(o.nm)) as nm
         from one_name o join ${S}.place_alias a on a.alias_norm = public.dm_norm(o.nm) and a.tier = 'union'
-        join ${S}.place pl on pl.place_id = a.place_id and pl.district_id = o.district_id and pl.status = 'current'
+        join ${S}.place pl on pl.place_id = a.place_id and pl.status = 'current'
+         and (pl.district_id = o.district_id ${officeDistrict ? 'or pl.district_id = o.office_district_id' : ''})
         left join upz on upz.record_id = o.record_id
        where upz.upazilas is null or pl.parent_id = any (upz.upazilas)
        group by o.record_id, o.work_id, o.geom, o.listed_union having count(distinct a.place_id) = 1
     )
 `;
-  const farPins = await one(namedUnionCte + String.raw`
+  const farPins = await one(namedUnionCte(true) + String.raw`
     -- (a pin inside a union of another upazila spelled within one letter of the name - or with its
     -- consonant skeleton - is in the namesake the text means: "Sonaray Union … Nilphamari" pinned
     -- in Sonaroy of Nilphamari Sadar, not Sonaray of Domar)
@@ -493,11 +498,22 @@ async function placeHonesty() {
                           and (levenshtein(a.alias_norm, u.nm) <= 1
                                or (length(public.dm_skel(u.nm)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(u.nm))))`);
   add('pins more than 2 km outside the union their text names', farPins, 0, farPins === 0);
+  // A pin DeshMap read itself (method 0) whose text names no union but one upazila ("X Upazila",
+  // "Upazila: X") of the pin's or the office's district lies within ~2 km of it (30_place.sql:
+  // point_far_from_named_upazila; second check of L1: "… Harinakundu Upazila jhenaidah" was drawn
+  // 12 km away in Kaliganj).
+  const farTypedUpz = await one(namedUnionCte(true) + String.raw`
+    select count(*) from p join upz using (record_id) join ${S}.place pl on pl.place_id = upz.upazilas[1]
+     where p.method = 'typed_coords' and cardinality(upz.upazilas) = 1
+       and pl.district_id in (p.district_id, p.office_district_id)
+       and p.txt !~* '\m(union|unoin|uinon|up)\M|ইউনিয়ন'
+       and pl.geom is not null and not st_dwithin(p.geom, pl.geom, 0.0201)`);
+  add('typed-coordinate pins more than 2 km outside the upazila their text names', farTypedUpz, 0, farTypedUpz === 0);
   // Within that 2 km a pin is listed under the union its text names, not the one whose (older)
   // outline it falls in (30_place.sql: pin_union_from_text; review round 1, 9 Dec 2026: 2,186 works),
   // unless the pin lies in a namesake of the name, a union or a pourashava ("Boda Union" pinned in
   // Boda Pourashava): the pin settles which is meant, as in 30_place.sql
-  const otherUnion = await one(namedUnionCte + String.raw`
+  const otherUnion = await one(namedUnionCte(false) + String.raw`
     select count(*) from u join ${S}.place pl on pl.place_id = u.union_id
      where pl.geom is not null and st_dwithin(u.geom, pl.geom, 0.0199) and u.listed_union is distinct from u.union_id
        and not exists (select 1 from ${S}.place s join ${S}.place_alias a on a.place_id = s.place_id
@@ -1213,6 +1229,7 @@ async function sampleRecords() {
     .map((r) => [String(r.place_id), String(r.successor_id)]));
   const allowedEv = new Set(['road_code_scattered_outside_upazila', 'road_far_from_named_upazila', 'road_network',
     'union_converted_to_pourashava', 'shared_point', 'coarse_point', 'point_on_place_centre', 'point_far_from_named_place',
+    'point_far_from_named_upazila',
     'place_name_not_in_text', 'place_name_only_in_road_name', 'road_name_differs', 'road_name_unchecked']);
   let placeCompared = 0;
   for (const [kind, prefix, ids] of sampled) {
@@ -1282,10 +1299,11 @@ async function locationEngine() {
      where wp.evidence = 'road_cited' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.02)`);
   add('cited road lines drawn more than 2 km from their upazila', citedFar, 0, citedFar === 0);
   // A road line is drawn only when LGED's road map names the road the record names (30_place.sql,
-  // independent check of L1: the code-to-line link is unreliable).
+  // independent check of L1: the code-to-line link is unreliable), the warehouse's lines and the
+  // cited codes of method 1 alike (36_locate.sql; second check of L1).
   const roadName = await one(`select count(*) from ${S}.work_place wp join ${S}.road r using (road_code)
        join ${S}.record rec on rec.record_id = wp.record_id
-     where wp.precision = 2 and wp.evidence = 'road_code_mapped'
+     where wp.precision = 2 and wp.evidence in ('road_code_mapped', 'road_cited')
        and etl.road_name_agrees(r.name, concat_ws(' . ', rec.title_en, rec.title_bn, rec.description)) is not true`);
   add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
   const siteKind = await one(`select count(*) from information_schema.columns

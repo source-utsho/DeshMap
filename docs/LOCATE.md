@@ -204,6 +204,47 @@ broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
   with one in Monpura (88 km). Read by hand, the dropped ones were nearly all wrong coordinates; a few
   were right where the warehouse's upazila is stale (Omarpur union filed under Balaganj, now
   Osmaninagar): those stay areas, the safe side.
+- **Fixed after the second independent check of L1 (10 Dec 2026): the pin checks now cross a
+  district line.** The 2 km test above accepts a pair near *any* upazila named by the warehouse's
+  reading or DeshMap's, misreadings included ("jhenaidah" read as Jhenaidah Sadar), and
+  `point_far_from_named_place` compared a pin only with a union of the pin's own district. 49 typed
+  pins (26 current works) were drawn as exact sites 2-19 km from the one union their text names,
+  most across a district line: "Pakutia Union … Nagarpur, Tangail" in Khas Pukuria, Sirajganj (18
+  km); "Digpait, Jamalpur Sadar" in Sherpur; "Urkirchar, Raozan" in Kawkhali, Rangamati. Now
+  (`30_place.sql`, `bld.wl_point_flag`):
+  - `point_far_from_named_place` takes the one union the text names in the pin's district **or the
+    office's**, for every pin (DeshMap's and the warehouse's): the named union stands (P3). New rows
+    against the build before: 85 typed pairs and 151 warehouse pins. 30 of the warehouse's read by
+    hand: the text names the union clearly, the pin lies 5-100 km off ("Union: Narayanpur … Belabo"
+    pinned 28 km away; "Union Chumurdi … Bhanga" 100 km away; mostly a wrong longitude).
+  - `point_far_from_named_upazila` (new, typed pairs only): the text names no union but one upazila
+    by name ("X Upazila", `bld.pin_read.upazilas_named`) and the pair lies more than 2 km outside it,
+    and not within 2 km of another upazila the text names as a bare word: the named upazila stands
+    (P4). 4 rows: C-645593 / P-160051 ("… Harinakundu Upazila jhenaidah", pinned 12 km away in
+    Kaliganj) and C-583713 / P-153324 ("Union Ashuganj Sadar … Ashuganj", 9 km away). The bare-word
+    exception keeps C-708896, whose award page says "Chilmari Upazila" and whose title says
+    "Bhitorband Union … Nageswari": its pin is 95 m from Bhitarband, Nageswari.
+  - Not done (measured): keeping the warehouse's own refusal (`conflict = gps_outside_named_place`)
+    for every pair DeshMap reads again. Of 1,656 drawn typed pins on records the warehouse refused,
+    232 have no union or upazila DeshMap reads; 25 of them read by hand lie 30 m-2 km from the
+    upazila the warehouse names (outline noise: the warehouse's own test is stricter than 2 km), so
+    the refusal would drop good pins. The ones the second check found are caught by the two rules
+    above.
+  - The work page says why ("they lie more than 2 km outside the union / upazila the record
+    names"). Checks in `etl/check/reconcile.ts`: "pins more than 2 km outside the union their text
+    names" now reads the office's district too; new "typed-coordinate pins more than 2 km outside
+    the upazila their text names".
+  - Build of 10-11 Dec 2026: typed P1 rows 5,465 → 5,378 (5,094 records); `point_far_from_named_place`
+    2,420 → 2,656 pin rows, `point_far_from_named_upazila` 4, `coarse_point` 869 → 847 (22 of them
+    are now far from their named union, which is checked first). By work: works with a
+    pin DeshMap read 2,403 → 2,358; works with any pin 31,281 → 31,168 (113 lost their pin, none
+    gained). Of the 45 works that lost a typed pin, 24 are under way (1 of them before its planned
+    completion, so "current" by the stricter count: 83 → 82), 18 finished, 3 planned. Records with a
+    drawn typed pin that the warehouse refused (`gps_outside_named_place`): 1,656 → 1,575.
+  - `coarse_point` compares values, so "90.5300" counts as two decimals: kept (the safe side), but
+    the page no longer says the record "writes two decimal places only"; it says "at least one of
+    them stops at the second decimal place (as 90.53 or 90.5300 do), which is good only to about 1
+    km" (C-685812).
 - `new` pairs enter the pins as rows of their own in the view `bld.wl` (the warehouse's
   `work_location` plus these, `place_seq` 100+, evidence `gps_text`, `origin` / `source = 'title_gps'`,
   confidence high when the pin's upazila is one the warehouse read, medium in a named or the office's
@@ -288,6 +329,25 @@ rows.
   than the named ones'. **This is reversible and an owner / warehouse question**: if the warehouse
   programme shows the code-to-line link is right for a class of roads, those lines can be drawn
   again; method 1 (`road_cited`), if its gate is ever opened, must pass the same name check.
+- **Method 1 now passes that name check** (second independent check of L1, 10 Dec 2026: the doc
+  said so, `36_locate.sql` did not). A citation whose line LGED's map names as another road is
+  `road_name_differs`, one whose map road has no name `road_name_unchecked`; neither adds a row (not
+  even the P4 from the prefix: the code itself may be the mistyped part). The same check counts
+  `road_cited` lines in "road lines whose LGED name is not the road the record names". **The yield
+  above (4,194) is stale**: the warehouse's lines are now mostly not drawn, so about 95,000 more
+  records' citations became candidates, and of those only the ones LGED names alike remain. Build
+  of 10-11 Dec 2026: 100,810 citations reached the name check; **290 citations on 285 records (77
+  roads) would be drawn**, 60,107 name another road, 41,011 an unnamed one. 15 of the 290 read (rank
+  `md5('dm-r2-chk2:' || record_id || road_code)`): 13 the titled road, 2 not ("Saltha GC to Bhawal
+  UPHQ" against the map's "Bhawal Bazar (Kamdia)-Ballovdi UPHQ"). The gate stays closed.
+- **The prefix test also reads the title** (second check: P-2875 says "Matlab Uttar Upazila", its
+  prefix is Matlab Uttar, yet it was refused because the warehouse placed the record in Matlab
+  Dakkhin): a prefix upazila the title names itself (an alias of 4+ letters as words, not a
+  district's name, not a compass word), in a district the record is in, passes as `named_upazila`.
+  `road_id_other_upazila` 2,574 → 1,212 citations; 25 of the recovered read: 22 titles visibly name the
+  prefix's upazila ("[Matlab Uttar]", "Matlab North", "Dakshin Surma"), 3 are two-road titles whose
+  second item was cut off in the listing (the match is there by construction). The first
+  version also took "District: Pabna" as Pabna Sadar (Ishwardi roads): district names are excluded.
 
 ## Method 2 — purchases (`50_work.sql`, `60_firm_office.sql`)
 
@@ -351,6 +411,18 @@ hand).
   new rule still calls purchases (rank md5('dm-r2-20261210:purchase-fix-lp:' || id)): 37 purchases
   (furniture, computers, phones, training, relief rice), "কাজের বিনিময় খাদ্য" written without its case
   ending (fixed), 1 not a title.
+- **Second independent check of L1 (10 Dec 2026)**: 100 random current works (seed
+  `md5('chk2-pur:' || anchor_record_id)`): no false purchase; one clear false site, a ferry's hull
+  repaired "at Dowarabazar Ferry ghat" (C-2710813; the same error as fixture row 346): "ghat" vetoed
+  the vessel-repair rule. Fixed: a jetty or ghat no longer vetoes it when the title numbers the
+  vessel ("ferry no UT-…", "vessel no", "launch no" …: the ghat is where it lies). A pontoon at a
+  ghat stays a site: it is the ghat's landing stage (231 "pontoon no … at … ghat" works). Cases in
+  `test_rules.sql`. 947 works move from site to purchase (RHD ferry divisions' engine, deck and hull
+  repairs; 20 of 20 read were a ferry's). Fixture: 443/449 (row 346 now right; it was the only
+  change). Gate re-measured without row 346, which the change was made on: rows 201-400, 193 of 197
+  (98.0%). Not changed: goods-only road materials sent to a road division's stack yard ("Supplying
+  … Stone Chips … at Pabna RHD Stack Yard", T-1366283, T-1373613), typed `road` and so never a
+  purchase; debatable (they are for named roads' maintenance), left for the owner.
 - First rule's accuracy (10 Dec 2026, before the check): rows 101-200 read before they were tuned on,
   96/100 with the rule of that moment; rows 201-300 read after the last change, 98/100; the final rule
   on all 299 labelled, 297. The gate's 194/200 mixed those two rule versions.
@@ -731,8 +803,11 @@ road and its prefix, a cited road shown by its upazila, a road the record names,
 new columns through `to_jsonb`, so a `pub` built before them still reads (`WorkPlace.method`,
 `featureId`, `licence`, `role`, `stretch`, `how`, `corroboratedBy`, `basis`; `WorkFull.siteKind`;
 `office.place`, `office.placeEvidence`). `HowWeKnow.tsx` sits under the mini-map on `/w/…`. The tiles'
-works layers carry **`bs`** (`WORK_PROPS.basis`). Not built yet: the dotted ring (`style.ts`), captions
-by method, `facts.ts`, `release.ts`.
+works layers carry **`bs`** (`WORK_PROPS.basis`). A purchase's mini-map (prop `purchase`, second
+check of L1) says "No building site / A purchase is not drawn on the map" when it has no area, and
+"This purchase is listed under X" over an area, never "Place not known" or "the exact site is not
+published" above the purchase sentence. Not built yet: the dotted ring (`style.ts`), captions by
+method, `facts.ts`, `release.ts`.
 
 **Map:** `src/lib/map/server/tiles.ts` adds `basis` (typed | matched | agent | citizen | confirmed) to
 P1 and P2 features; `src/lib/map/style.ts` gives a matched pin a dotted ring (docs/DESIGN.md "Live

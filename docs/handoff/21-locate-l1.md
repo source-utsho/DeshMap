@@ -293,3 +293,104 @@ is deployed.
 - The typed-pin 2 km text test and shared typed coordinates (finding 5).
 - Six warehouse pins whose record texts carry a broken number (the warehouse's reading).
 - Swapped coordinates (decision 3), office-only purchases in feeds (decision 4).
+
+---
+
+## Fixes after the second independent check of L1 (11 Dec 2026, rebuilt and swapped 00:56 Dhaka)
+
+One commit on `main` (paths: `etl/**`, `docs/DATA.md`, `docs/LOCATE.md`, `src/lib/loc/how.ts` + test,
+i18n `loc` and `work`, `src/components/work/MiniMap.tsx` and its one prop on `src/app/w/[recordId]/page.tsx`,
+one e2e test). `pub` rebuilt under the refresh lock (`build.sh`, then `--from 30` after a slow
+statement was fixed, then `--from 40` because the build crossed midnight: see "Build"), checked
+(`etl/check/run.sh pub_next`: **101 passed, 0 failed**; field sample 1 difference of 495) and swapped (`etl/build/swap.sh`). **Deploy before the
+07:10 nightly**: it runs the deployed code and undoes this until the commit is deployed (not done:
+outside this part).
+
+### Per finding
+
+1. **Major - typed pins 2-19 km from the one union their text names: fixed.**
+   - `point_far_from_named_place` (`30_place.sql`, `bld.wl_point_flag`) now takes the one union the
+     text names in the pin's district **or the office's**, for every pin. Before, a union of the
+     office's district was never compared, so a pin across a district line was drawn. New rows
+     against the previous build: 85 typed pairs and 151 warehouse pins. I read 30 of the
+     warehouse's: the text names the union plainly and the pin lies 5-100 km off.
+   - New `point_far_from_named_upazila` for pairs DeshMap reads itself: the text names no union but
+     one upazila by name (`bld.pin_read.upazilas_named`, new column), the pair lies more than 2 km
+     outside it and not within 2 km of another upazila the text names as a bare word. 4 rows:
+     C-645593 / P-160051 (Harinakundu; pinned in Kaliganj) and C-583713 / P-153324 (Ashuganj; 9 km).
+     The bare-word exception was added after the first try caught C-708896, whose pin is right
+     (95 m from Bhitarband, Nageswari; its award page says "Chilmari Upazila").
+   - All the finding's examples are now P3 at the named union (C-729351, C-747897 Pakutia; C-341619
+     Digpait; C-676374 Urkirchar; C-754708 Kursa; C-268408 Badarpur) or P4 at the named upazila
+     (C-645593 Harinakundu; it also keeps the warehouse's Jhenaidah Sadar row, the warehouse's
+     misreading of "jhenaidah").
+   - Not done: keeping the warehouse's `gps_outside_named_place` refusal for every pair. Of the 232
+     drawn typed pins with that refusal and no union/upazila DeshMap reads, 25 read lie 28 m-2 km
+     from the warehouse's upazila (outline noise); the refusal would drop good pins. Records with a
+     drawn typed pin the warehouse refused: 1,656 → 1,575.
+   - Work page: "they lie more than 2 km outside the upazila the record names" (bn/en).
+   - Tests: reconcile checks "pins more than 2 km outside the union their text names" (now reads the
+     office's district too) = 0 and new "typed-coordinate pins more than 2 km outside the upazila
+     their text names" = 0; unit test in `how.test.ts`; e2e (C-645593, C-729351 not pins, say why).
+   - Measured: typed P1 rows 5,465 → 5,378; works with a pin DeshMap read 2,403 → 2,358; works with
+     any pin 31,281 → 31,168 (113 lost, none gained). Of the 45 works that lost a typed pin, 24 are
+     under way (1 before its planned completion), 18 finished, 3 planned.
+2. **Minor - "written to two decimal places only" untrue for "90.5300": fixed (wording).** The rule
+   stays (safe side); the sentence is now "at least one of them stops at the second decimal place
+   (as 90.53 or 90.5300 do), which is good only to about 1 km" / "অন্তত একটি স্থানাঙ্ক দশমিকের পর
+   দ্বিতীয় ঘরেই শেষ (যেমন ৯০.৫৩ বা ৯০.৫৩০০), …". Unit test updated.
+3. **Minor - method 1 had no road-name check; its yield was stale: fixed.** `36_locate.sql` gives
+   `road_name_differs` / `road_name_unchecked` before `road_cited` (no row added, not even the
+   prefix's P4); the reconcile check on LGED names covers `road_cited` lines too. The prefix test
+   also accepts a prefix upazila the **title** names (not a district's name: the first try read
+   "District: Pabna" as Pabna Sadar), so P-2875 (Matlab Uttar) passes. Build: 290 citations on 285
+   records (77 roads) would be drawn, 60,107 name another road, 41,011 an unnamed one;
+   `road_id_other_upazila` 2,574 → 1,212. 15 of the 290 read: 13 the titled road. Gate stays off;
+   docs/LOCATE.md's stale 4,194 is corrected.
+4. **Minor - a purchase's map said "Place not known": fixed.** `MiniMap` takes `purchase`
+   (work.site_kind): with no area it says "No building site / A purchase is not drawn on the map"
+   (কোনো নির্মাণস্থল নেই / কেনাকাটা মানচিত্রে আঁকা হয় না।); over an area "This purchase is listed under
+   X" instead of "The exact site is not published. The work is somewhere in X". e2e on C-908901
+   (bn, en).
+5. **Minor - a numbered ferry repaired "at … ghat" called a site: fixed.** The jetty/ghat veto no
+   longer applies when the title numbers the vessel ("ferry no", "vessel no", "launch no" …); a
+   pontoon at a ghat stays a site (the ghat's landing stage). 3 cases in `test_rules.sql`. 947 works
+   move to purchase (20 of 20 read: RHD ferry engine, deck and hull repairs); purchases 300,407 →
+   301,354. Fixture 443/449 (only row 346 changed). Gate re-measured without row 346, which the fix
+   was made on: rows 201-400, 193/197 (recorded in `app.loc_gate_eval` right after this commit; gate stays on). Not changed: road materials sent to a stack yard
+   (T-1366283, T-1373613), debatable, for the owner.
+
+### Build
+
+- The first try spent 20 minutes in `bld.wl_point_flag` (PostgreSQL ran the costly namesake test
+  before the distance on every pin with one named union). Cancelled; the far candidates are now
+  materialized CTEs (`far_union`, `far_upazila`) and `bld.pin_hit (rid)`, `bld.wl_point_sub (kind,
+  record_id, place_seq)` are indexed: the statement takes about 4 s. Step 30: 597 s.
+- That build ended at 00:05 on 11 Dec; its feed stages were judged on 10 Dec, so the check "works
+  past completion with no status shown as under way in the feed" failed (431, all due 10 Dec).
+  Steps 40-90 were rebuilt and checked again on 11 Dec.
+
+### Tests run
+
+- `test_rules.sql`: 268 cases pass (in `deshmap_test` first, then in the build); `test_locate_fixtures.sh`:
+  typed 121/121, purchase 443/449.
+- `pnpm typecheck` clean; eslint clean on the changed files; `pnpm test` 87 files, 900 tests;
+  `pnpm test:int` 22 files, 122 tests.
+- E2E on 3251 (`DESHMAP_ORIGIN` unset, phone): work-page 15 passed (new test: C-645593 and C-729351
+  are not pins and say why; C-908901's map says no building site, bn and en); place-page, feed,
+  map-taps, map-tiles, work-corrections 35 passed, 5 skipped.
+- Phone screenshots looked at (Where section): C-645593 (en; P4 Harinakundu, the upazila sentence),
+  C-729351 (P3 Pakutia), C-685812 (the new two-decimal sentence), C-908901 (bn, en: "No building
+  site"), C-2710813 (now a purchase, "This purchase is listed under Sylhet District"), C-708896
+  (pin kept; its caption names Bhogdanga, the union the pin is in, because "Bhitorband" is not read
+  as Bhitarband - a spelling gap of the text reading, not new).
+
+### State and what is left
+
+- Dev server on 3251 stopped; 3220 and 3221 untouched. `etl` and `dm_norm` removed from
+  `deshmap_test` again.
+- Deploy (outside this part) before 07:10.
+- Open for the owner / warehouse: the LGED code-to-line link; stack-yard road materials (purchase or
+  site); shared typed coordinates; decisions 3 (swapped coordinates) and 4 (purchases in feeds).
+- C-645593 keeps the warehouse's Jhenaidah Sadar row beside Harinakundu: the warehouse reads
+  "jhenaidah" as that upazila. A warehouse question.

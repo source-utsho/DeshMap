@@ -32,6 +32,12 @@ export interface MiniMapProps {
   printedDistrict?: string | null;
   /** Where the shaded places come from, for a development project (projectPlaceSource). */
   placeSource?: ProjectPlaceSource | null;
+  /**
+   * A purchase (work.site_kind, docs/LOCATE.md method 2): it has no building site, so the caption
+   * does not speak of an unpublished site or of a place DeshMap could not read (second check of L1:
+   * "Place not known" stood above "This is a purchase; it has no building site").
+   */
+  purchase?: boolean;
   lang: Lang;
   t: Translator;
   className?: string;
@@ -39,7 +45,7 @@ export interface MiniMapProps {
 
 const HALO = '0 0 2px var(--map-paper), 0 0 2px var(--map-paper), 0 0 3px var(--map-paper), 0 0 4px var(--map-paper)';
 
-function caption(drawing: MiniMapDrawing, lang: Lang, t: Translator, citizenPin: boolean, placeSource: ProjectPlaceSource | null): string {
+function caption(drawing: MiniMapDrawing, lang: Lang, t: Translator, citizenPin: boolean, placeSource: ProjectPlaceSource | null, purchase: boolean): string {
   const first = drawing.places[0] ?? drawing.frame;
   if (drawing.precision === 1) return t(citizenPin ? 'work.map.caption.pinCitizen' : 'work.map.caption.pin', { place: placeName(first, lang) });
   if (drawing.precision === 2) return t('work.map.caption.line', { place: placeName(first, lang) });
@@ -50,6 +56,11 @@ function caption(drawing: MiniMapDrawing, lang: Lang, t: Translator, citizenPin:
     return drawing.places.length > 1
       ? t('work.map.caption.projectTitleMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(', ') })
       : t('work.map.caption.projectTitle', { place: placeName(first, lang, 'in') });
+  }
+  if (purchase) {
+    return drawing.places.length > 1
+      ? t('work.map.caption.purchaseMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(', ') })
+      : t('work.map.caption.purchase', { place: placeName(first, lang, 'of') });
   }
   if (drawing.places.length > 1) {
     return t('work.map.caption.areaMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(lang === 'bn' ? ', ' : ', ') });
@@ -67,6 +78,7 @@ export function MiniMap({
   unplacedReason = null,
   printedDistrict = null,
   placeSource = null,
+  purchase = false,
   lang,
   t,
   className,
@@ -77,9 +89,11 @@ export function MiniMap({
         <div className="flex items-start gap-3">
           <MapPinOff aria-hidden className="mt-0.5 size-5 flex-none text-muted" />
           <div className="min-w-0">
-            <p className="text-body font-semibold text-fg">{t('work.map.unplaced.title')}</p>
-            <p className="mt-0.5 text-small text-muted" data-testid="minimap-unplaced-reason" data-reason={unplacedReason ?? undefined}>
-              {unplacedReason
+            <p className="text-body font-semibold text-fg">{t(purchase ? 'work.map.purchase.title' : 'work.map.unplaced.title')}</p>
+            <p className="mt-0.5 text-small text-muted" data-testid="minimap-unplaced-reason" data-reason={purchase ? 'purchase' : (unplacedReason ?? undefined)}>
+              {purchase
+                ? t('work.map.purchase.unplaced')
+                : unplacedReason
                 ? `${t(unplacedReason === 'not_read_yet' ? 'work.map.unplaced.notReadYet' : 'work.map.unplaced.wider')}${officeDistrict ? ` ${t('work.map.unplaced.officeIn', { place: placeName(officeDistrict, lang, 'in') })}` : ''}`
                 : officeDistrict
                   ? t('work.map.unplaced.office', { place: placeName(officeDistrict, lang, 'in') })
@@ -190,7 +204,7 @@ export function MiniMap({
         <div className="flex flex-wrap items-center gap-2">
           <PrecisionBadge precision={drawing.precision} lang={lang} />
         </div>
-        <p className="text-small text-fg">{caption(drawing, lang, t, citizenPin, placeSource)}</p>
+        <p className="text-small text-fg">{caption(drawing, lang, t, citizenPin, placeSource, purchase)}</p>
         {drawing.named && drawing.places[0] && (
           <p className="text-small text-muted" data-testid="minimap-named">
             {t('work.map.caption.pinNamed', { named: placeName(drawing.named, lang), place: placeName(drawing.places[0], lang, 'in') })}

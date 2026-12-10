@@ -213,6 +213,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
             unplacedReason={drawing ? null : unplacedReason(work.places)}
             printedDistrict={drawing ? null : printedDistrict(work.records)}
             placeSource={projectPlaceSource(work.places)}
+            purchase={work.siteKind === 'purchase'}
             lang={lang}
             t={t}
             className="mt-3"

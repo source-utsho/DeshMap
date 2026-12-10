@@ -150,6 +150,28 @@ test.describe('work page', () => {
     await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
   });
 
+  // Second independent check of L1 (10 Dec 2026): typed coordinates far from the one union or
+  // upazila the text names are not a pin, across a district line too; a purchase's small map does
+  // not say "Place not known" above "it has no building site".
+  test('does not pin coordinates far from the place the text names, and a purchase has no site on its map', async ({ page }) => {
+    await page.goto('/w/C-645593?lang=en');
+    await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
+    await expect(page.getByTestId('how-lines')).toContainText('they lie more than 2 km outside the upazila the record names');
+    await page.goto('/w/C-729351?lang=en');
+    await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
+    await expect(page.getByTestId('how-lines')).toContainText('they lie more than 2 km outside the union the record names');
+
+    await page.goto('/w/C-908901?lang=en');
+    const map = page.getByTestId('minimap');
+    await expect(page.getByTestId('how-purchase')).toContainText('This is a purchase; it has no building site.');
+    await expect(map).not.toContainText('Place not known');
+    await expect(map).not.toContainText('could not tell');
+    await expect(map).not.toContainText('exact site is not published');
+    await page.goto('/w/C-908901?lang=bn');
+    await expect(page.getByTestId('minimap')).not.toContainText('স্থান জানা নেই');
+    await expect(page.getByTestId('minimap')).not.toContainText('বুঝতে পারেনি');
+  });
+
   test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {
     test.slow();
     // Works of every precision near Kapasia and its district, from the feed.

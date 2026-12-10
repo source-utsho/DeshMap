@@ -622,8 +622,11 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   - `point_on_place_centre`: within 30 m (0.0003°) of the centre of a union, pourashava, upazila or
     district (outline centroid, label point or COD-AB centre): a centroid typed as a site; the
     record keeps that place.
-  - `point_far_from_named_place`: the text names exactly one union, in the pin's district, and the
-    pin lies more than about 2 km (0.02°) outside its outline: the pin contradicts the text and the
+  - `point_far_from_named_place`: the text names exactly one union, in the pin's district **or the
+    office's** (the office's since the second independent check of L1, 10 Dec 2026: "Pakutia Union …
+    Nagarpur, Tangail" was drawn in Khas Pukuria, Sirajganj, 18 km away, because a pin across a
+    district line was never compared with the union), and the pin lies more than about 2 km (0.02°)
+    outside its outline: the pin contradicts the text and the
     named union stands (P3), as the warehouse does for an upazila (`conflict =
     gps_outside_named_place`). Closer is outline noise (union outlines are an older survey). 40
     random cases read by hand: 38 right, 2 wrong ("Upazila: Sadar" read as Sadarpur), fixed by the
@@ -638,10 +641,19 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
     Godagari; "R Ataikula Union Santhia" as Ataikola of Pabna Sadar; "Saitara Union …
     Chirirbandar" as Satair of Birganj. 15 records keep their pin. Two such unions of one upazila
     (Padua / Parua, both Rangunia) stay demoted: there the text's spelling is all there is.
+  - `point_far_from_named_upazila` (only for a pair DeshMap read itself, method 0, docs/LOCATE.md):
+    the text names no union but exactly one upazila by name ("X Upazila", "Upazila: X") and the pin
+    lies more than about 2 km outside it, and not within 2 km of another upazila the text names as a
+    bare word: the named upazila stands (P4). "under roughanathpur union … Harinakundu Upazila
+    jhenaidah" (C-645593) was drawn 12 km away in Kaliganj, let through by the warehouse's reading of
+    "jhenaidah" as Jhenaidah Sadar; the award page of C-708896 says "Chilmari Upazila", its title
+    "Bhitorband Union … Nageswari", and its pin, 95 m from Bhitarband in Nageswari, stays.
   - `coarse_point`: latitude **or** longitude typed with at most 2 decimals (about 1 km; both before
     the independent check of L1, which found "22.39, 91.81234" drawn as exact): the union or
     pourashava it falls in (P3 / P4), else its upazila. Build of 10 Dec 2026: 869 pin rows (377 both
-    coordinates, 492 one).
+    coordinates, 492 one). The value is compared, so "90.5300" counts as two decimals; the work page
+    says "at least one of them stops at the second decimal place (as 90.53 or 90.5300 do)", not that
+    the record writes two decimals (second check of L1: C-685812 types "Longitude 90.5300").
   On 9 Dec 2026 (full refresh 13:01-13:42 Dhaka): 3,144 pin rows of 56,254 not drawn - 2,099
   `point_far_from_named_place` (2,084 after the namesake rule of the fourth check), 692 `shared_point` (659 to the named union, 29 to an upazila, 4 to
   the district), 21 `point_on_place_centre`, 332 `coarse_point` (476 before: 358 coarse, 118
@@ -722,17 +734,25 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   refused, not cut short (independent check of L1). 10 Dec 2026: 6,052 of 71,528 pairs read were new and kept (7,407
   refused for lying far from the named place: wrong coordinates), giving 5,571 P1 rows on 5,285
   records (2,460 works, 80 of them current); 481 more became areas by the pin checks. `bld.title_gps` keeps every pair and why.
+  Since the second check of L1 a kept pair is also tested against the one union its text names in
+  the office's district (`point_far_from_named_place`) and, when it names no union, against the one
+  upazila it names (`point_far_from_named_upazila`): the 2 km test above accepts an upazila the
+  warehouse misread ("jhenaidah" as Jhenaidah Sadar).
 - **Method 1, cited LGED road IDs** (`36_locate.sql`, gate **off**): built and measured, not used -
   the LGED segments' road codes do not reliably match the roads titles cite (docs/LOCATE.md). **The
   warehouse's own P2 lines** had the same fault (about a quarter of named lines are the titled road):
   since the independent check of L1 a line is drawn only when LGED's name for it agrees with the
   record's text (`etl.road_name_agrees`, `bld.wl_road_name`); the rest stay at their upazila (P4,
   `road_name_differs` / `road_name_unchecked`). An owner / warehouse question remains open (is the
-  link right for some class of roads?).
+  link right for some class of roads?). Method 1 applies the same name check to a cited code's line
+  (statuses `road_name_differs` / `road_name_unchecked` in `bld.road_cite_judged`, no row added),
+  and accepts a prefix upazila the title names itself ("… under Matlab Uttar Upazila" placed by the
+  warehouse in Matlab Dakkhin; second check of L1).
 - **Method 2, purchases** (`50_work.sql`, `60_firm_office.sql`, gate on): `work.site_kind`
   (`etl.is_purchase`; a title that builds or repairs a place, Bangla or English, is never one -
   `etl.site_work_words`; a development project only when its title says it buys; a drawn work is a
-  site), `office.place_id` / `place_precision` / `place_evidence` (the office's address, else its
+  site; a numbered ferry repaired "at X ferry ghat" is the repair of a vessel, a ghat's pontoon is
+  not), `office.place_id` / `place_precision` / `place_evidence` (the office's address, else its
   name, read by `etl.read_place()`). No geometry; feeds and statistics unchanged.
 
 **Sharpening** (`35_sharpen.sql`, rules in its header): award-page `work_location` text → contracts,
@@ -1056,7 +1076,10 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   (with a self-test of the pattern); every `gps_text` row a P1 point; a cited road's first five digits
   an upazila its roads lie in and the one it is listed under; no cited line more than 2 km from its
   upazila; no purchase drawn as a pin or line (replaced "no office place drawn", which could not
-  fail); no `road_code_mapped` line whose LGED name disagrees with the record (`etl.road_name_agrees`);
+  fail); no `road_code_mapped` or `road_cited` line whose LGED name disagrees with the record
+  (`etl.road_name_agrees`); no pin more than 2 km outside the one union its text names in the pin's
+  or the office's district, and no typed pin (method 0) more than 2 km outside the one upazila its
+  text names when it names no union;
   `work.site_kind` present, with the count per kind.
 
 ### Review round 2 (9 Dec 2026, rebuilt and swapped 21:30 Dhaka)

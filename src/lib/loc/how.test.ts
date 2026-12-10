@@ -74,8 +74,21 @@ describe('how we know where', () => {
   });
   it('a typed pin that a pin check kept off the map says why', () => {
     const p = place({ precision: 3, evidence: 'coarse_point', source: 'title_gps', method: 'typed_coords', how: { method: 'typed_coords', not_drawn: 'coarse_point' } });
-    expect(howLine(p, 'en', en)).toBe('The record gives coordinates, but they are not shown as a pin: they are written to two decimal places only (within about 1 km).');
+    // (C-685812 types "Longitude 90.5300": four decimals written, two that count; the sentence must
+    // not say the record writes two only - second check of L1)
+    expect(howLine(p, 'en', en)).toBe(
+      'The record gives coordinates, but they are not shown as a pin: at least one of them stops at the second decimal place (as 90.53 or 90.5300 do), which is good only to about 1 km.',
+    );
+    expect(howLine(p, 'bn', bn)).toMatch(/অন্তত একটি স্থানাঙ্ক দশমিকের পর দ্বিতীয় ঘরেই শেষ \(যেমন ৯০\.৫৩ বা ৯০\.৫৩০০\)/);
     expect(howLine({ ...p, how: null, source: 'warehouse', method: null, evidence: 'shared_point' }, 'bn', bn)).toMatch(/^রেকর্ডে স্থানাঙ্ক লেখা আছে, কিন্তু পিন বসানো হয়নি: একই স্থানাঙ্ক/);
+  });
+  it('a typed pin far from the one upazila its text names says so (second check of L1, C-645593)', () => {
+    const p = place({ precision: 4, evidence: 'point_far_from_named_upazila', source: 'title_gps', method: 'typed_coords', how: { method: 'typed_coords', not_drawn: 'point_far_from_named_upazila' } });
+    expect(howLine(p, 'en', en)).toBe('The record gives coordinates, but they are not shown as a pin: they lie more than 2 km outside the upazila the record names.');
+    expect(howLine(p, 'bn', bn)).toBe('রেকর্ডে স্থানাঙ্ক লেখা আছে, কিন্তু পিন বসানো হয়নি: স্থানাঙ্কটি রেকর্ডে লেখা উপজেলা থেকে ২ কিলোমিটারের বেশি দূরে।');
+    expect(howLine({ ...p, how: null, source: 'warehouse', method: null, evidence: 'point_far_from_named_place' }, 'en', en)).toBe(
+      'The record gives coordinates, but they are not shown as a pin: they lie more than 2 km outside the union the record names.',
+    );
   });
   it('several pins from one title are one line, counted', () => {
     const pins = [1, 2, 3].map((i) => place({ evidence: 'gps_text', method: 'typed_coords', how: { method: 'typed_coords', field: 'title', pair: i, pairs: 3 } }));

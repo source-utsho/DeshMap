@@ -316,7 +316,10 @@ insert into check_case values
   ('purchase: an office name with "Road Division" does not make a site', etl.is_purchase('works', 'vehicles_equipment', 'Supplying & fitting fixing for Engine Repair and other work of Mitsubishi Truck No. Kushtia-U-11-0009 under Road Division Kushtia')::text, 'true'),
   ('purchase: an excavator repaired is one', etl.is_purchase('works', 'repair_maintenance', 'Repair works of hydraulic ram, hydraulic pump, bucket along with other related repair and fitting works for BIWTA Excavator')::text, 'true'),
   ('purchase: food for work written without the case ending is a scheme', etl.is_purchase('works', 'food_relief', 'কাজের বিনিময় খাদ্য')::text, 'false'),
-  ('purchase: a road is never one', etl.is_purchase('works', 'road', 'Improvement of Kolatia GC Road from Ch 0m - 500m')::text, 'false');
+  ('purchase: a road is never one', etl.is_purchase('works', 'road', 'Improvement of Kolatia GC Road from Ch 0m - 500m')::text, 'false'),
+  ('purchase: a numbered ferry repaired at a ghat is one (C-2710813)', etl.is_purchase('works', 'repair_maintenance', 'Repair works of damaged places of foundation and super structure with other related repair works with M.S. plate , M.S. angle of ferry no UT-Type-1- 055/2020 at Dowarabazar Ferry ghat under RHD, Ferry Division, Sylhet during the financial year 2026-2027')::text, 'true'),
+  ('purchase: a ferry engine overhauled at a ghat is one (fixture row 346)', etl.is_purchase('works', 'repair_maintenance', 'Overhauling works of 315 HP MAN Engine of Ferry no UT-1-033/04 (Left side) at Swrupkathi Ferry ghat under, RHD, Ferry Sub-Division, Barishal')::text, 'true'),
+  ('purchase: a ghat''s pontoon repaired is a site (the landing stage of the ghat)', etl.is_purchase('works', 'repair_maintenance', 'Repair of the pontoon no PI-178/04 at Nehalgonj Ferry Ghat under RHD, Ferry Sub- Division, Barishal')::text, 'false');
 
 do $$
 declare r record; bad int := 0;

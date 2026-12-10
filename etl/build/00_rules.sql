@@ -1311,10 +1311,16 @@ language sql immutable parallel safe as $$
           and coalesce(title, '') ~* '\m(cleaners?|fresheners?|tissues?|soaps?|detergents?|phenyl|bleach\w*|toiletr\w*|hand ?wash|sanitizers?)\M'
           and coalesce(title, '') !~* '\m(construct\w*|install\w*|repair\w*|renovat\w*)\M')
       -- the repair of vehicles, vessels and machines, not of a building or its fittings (a car
-      -- park is a building: "Repair of multilevel digital car parking in Police Headquarter")
+      -- park is a building: "Repair of multilevel digital car parking in Police Headquarter"). A
+      -- jetty or ghat is the place repaired, unless the title numbers the vessel and the ghat is
+      -- only where it lies ("… of ferry no UT-Type-1-055/2020 at Dowarabazar Ferry ghat"; second
+      -- check of L1, C-2710813: 947 ferry repairs of RHD's ferry divisions, 20 of 20 read were a
+      -- ferry's engine, deck or hull). A pontoon at a ghat is the ghat's landing stage: a site.
       or (work_type = 'repair_maintenance'
           and coalesce(title, '') ~* '\m(vehicles?|jeeps?|cars?|pick-?ups?|micro-?bus(es)?|ambulances?|trucks?|lorr(y|ies)|motor ?cycles?|buses|engines?|machines?|machinery|equipments?|computers?|printers?|photocopiers?|vessels?|boats?|dredgers?|launch(es)?|ships?|pontoons?|tyres?|tires?|batter(y|ies)|spare ?parts?|tractors?|excavators?|rollers?|bulldozers?|ferr(y|ies)|tug|barges?)\M'
-          and coalesce(title, '') !~* '\m(building|bhaban|bhavan|room|roof|toilet|floor|walls?|quarters?|residence|school|college|hospital|mosque|office (building|premises)|garage|shed|jetty|ghat|road|parking|car ?park)\M')
+          and coalesce(title, '') !~* '\m(building|bhaban|bhavan|room|roof|toilet|floor|walls?|quarters?|residence|school|college|hospital|mosque|office (building|premises)|garage|shed|road|parking|car ?park)\M'
+          and (coalesce(title, '') !~* '\m(jetty|ghat)\M'
+               or coalesce(title, '') ~* '\m(ferr(y|ies)|vessels?|launch(es)?|boats?|dredgers?|tug|barges?|ships?)\s*(no\M|number\M|#)'))
     then not etl.installed_at_site(title)
     else false end
 $$;

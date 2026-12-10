@@ -22,6 +22,11 @@
 -- a network (10+ pieces, or over 20 km when the title states no chainage or a stretch under a tenth
 -- of it), a scattered code only by its pieces in the checked upazila, not more than about 2 km
 -- (0.02 degrees) from that upazila's outline, nor from the union the record names when it names one.
+-- The line is drawn only when its name in LGED's map is the road the record names
+-- (etl.road_name_agrees, as for the warehouse's lines in 30_place.sql): otherwise road_name_differs
+-- or road_name_unchecked (the map's road has no name), and nothing is added - the code itself may be
+-- the mistyped part. (Second independent check of L1, 10 Dec 2026: of 100,810 citations that passed
+-- every other test, 205 name the road.)
 -- A checked code that cannot be drawn (not in the map, a network, scattered or far) still gives its
 -- upazila (P4, evidence road_id_upazila) to a record placed no finer than its district, when the
 -- prefix has one upazila.
@@ -42,7 +47,9 @@ select left(r.road_code, 5) as prefix, coalesce(pc.cur_id, r.upazila_id) as upaz
 create index on bld.road_prefix (prefix);
 
 create table bld.road_cite as
-select r.record_id, c.seq, c.road_code, etl.stated_length_m(r.title_en) as stated_m
+select r.record_id, c.seq, c.road_code, etl.stated_length_m(r.title_en) as stated_m,
+       ' ' || public.dm_norm(r.title_en) || ' ' as title_norm,
+       concat_ws(' . ', r.title_en, r.title_bn, r.description) as txt
   from pub_next.record r, lateral etl.road_ids(r.title_en) c
  where r.kind in ('contract', 'tender', 'plan') and r.title_en ~ '[0-9]{9}';
 create index on bld.road_cite (record_id);
@@ -70,7 +77,21 @@ with have as (
 ), checked as (
   select p.*,
          case when p.prefix_upazilas is null then null
-              when p.upazilas is not null then (select u from unnest(p.prefix_upazilas) u where u = any (p.upazilas) limit 1)
+              -- (or a prefix upazila the title itself names, inside a district the record is in:
+              -- "… under Matlab Uttar Upazila, Chandpur (Road ID: 413765130)" that the warehouse
+              -- placed in Matlab Dakkhin; second check of L1, P-2875)
+              when p.upazilas is not null then
+                coalesce((select u from unnest(p.prefix_upazilas) u where u = any (p.upazilas) limit 1),
+                         (select u from unnest(p.prefix_upazilas) u join bld.place_up up on up.place_id = u
+                           where up.district_id = any (p.districts)
+                             and exists (select 1 from pub_next.place_alias a
+                                          where a.place_id = u and coalesce(a.source, '') <> 'acronym' and length(a.alias_norm) >= 4
+                                            and p.title_norm like '% ' || a.alias_norm || ' %'
+                                            -- (not a district's name: "District: Pabna" is not Pabna Sadar)
+                                            and not exists (select 1 from bld.alias_cur d join pub_next.place dp on dp.place_id = d.place_id
+                                                             where d.alias_norm = a.alias_norm and dp.tier in ('district', 'division'))
+                                            and a.alias_norm not in ('sadar', 'sador', 'sodor', 'north', 'south', 'east', 'west', 'uttar', 'dakshin', 'purba', 'paschim'))
+                           limit 1))
               when p.districts is not null then
                 case when p.prefix_districts && p.districts then
                   coalesce(p.prefix_upazila, (select u from unnest(p.prefix_upazilas) u
@@ -103,6 +124,10 @@ select d.record_id, d.seq, d.road_code, d.stated_m, d.best, d.checked_by, d.chec
                                and st_dwithin(d.geom, u.geom, 0.02)) then 'road_far_from_named_upazila'
             when d.unions is not null and not exists (select 1 from pub_next.place u where u.place_id = any (d.unions)
                                                         and (u.geom is null or st_dwithin(d.geom, u.geom, 0.02))) then 'road_far_from_named_union'
+            -- the line's name in LGED's map must be the road the record names, as for the
+            -- warehouse's lines (30_place.sql, bld.wl_road_name)
+            when etl.road_name_agrees(d.road_name, d.txt) is false then 'road_name_differs'
+            when etl.road_name_agrees(d.road_name, d.txt) is null then 'road_name_unchecked'
             else 'road_cited' end as status
   from drawn d;
 create index on bld.road_cite_judged (record_id);
