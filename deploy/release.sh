@@ -61,10 +61,17 @@ release_pages_ok() {
 
 # release_units RELEASE UNIT_DIR: the release's systemd unit templates, written for this user.
 # A rollback writes the previous release's back too (review round 5): its code must not run
-# under the new release's ExecStart, Environment or timer schedule.
+# under the new release's ExecStart, Environment or timer schedule. A deshmap-* unit the release
+# does not have is removed, and its name printed so the caller can stop it (review round 6).
 release_units() {
   local rel=$1 dir=$2 u
   [ -d "$rel/deploy/units" ] || return 0
   mkdir -p "$dir"
   for u in "$rel"/deploy/units/*; do sed "s#@HOME@#$HOME#g" "$u" > "$dir/$(basename "$u")"; done
+  for u in "$dir"/deshmap-*; do
+    [ -e "$u" ] || continue
+    [ -e "$rel/deploy/units/$(basename "$u")" ] && continue
+    rm -f "$u"
+    basename "$u"
+  done
 }

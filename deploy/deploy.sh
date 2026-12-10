@@ -47,7 +47,8 @@ LOG=$S/deploy.log
   flock -w 3600 9 || { echo "A DATA REFRESH held its lock for an hour: the site still runs ${PREV:-nothing}"; exit 1; }
   # Migrations add to the schema; the running release keeps working on it until the restart.
   pnpm db:migrate || { echo "MIGRATION FAILED: the site still runs ${PREV:-nothing}"; exit 1; }
-  release_units "$REL" "$U"
+  # (a unit only the old release had is stopped: its file is gone)
+  for gone in $(release_units "$REL" "$U"); do systemctl --user stop "$gone" || true; done
   systemctl --user daemon-reload
   release_switch "$S" "$REL"
   systemctl --user enable --now deshmap-tiles deshmap-web deshmap-worker deshmap-refresh.timer deshmap-refresh-tenders.timer deshmap-backup.timer
@@ -64,10 +65,12 @@ LOG=$S/deploy.log
      || ! healthy || ! release_pages_ok http://127.0.0.1:3220; then
     if [ -n "$PREV" ]; then
       release_switch "$S" "$PREV"
-      # and its own units, or its code would run under the new release's (review round 5)
-      release_units "$PREV" "$U"
+      # and its own units, or its code would run under the new release's (review round 5); the
+      # tile server restarts too, or a changed tile unit kept running (review round 6), and a
+      # unit only the failed release had is stopped
+      for gone in $(release_units "$PREV" "$U"); do systemctl --user stop "$gone" || true; done
       systemctl --user daemon-reload
-      systemctl --user restart deshmap-web deshmap-worker
+      systemctl --user restart deshmap-tiles deshmap-web deshmap-worker
       echo "NOT HEALTHY: rolled back to $PREV"
     else
       echo "NOT HEALTHY (no earlier release to go back to)"

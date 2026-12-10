@@ -31,6 +31,14 @@ release_units "$S/releases/20261209-130000-bbbb" "$S/units"
 release_units "$S/releases/20261209-120000-aaaa" "$S/units"
 [ "$(cat "$S/units/x.service")" = "ExecStart=$HOME/old" ] || fail "units written back on a rollback"
 release_units "$S/releases/none" "$S/units" || fail "a release without units"
+# A deshmap unit the release does not have is removed and named (review round 6).
+echo 'ExecStart=@HOME@/only-new' > "$S/units/deshmap-only-new.service"
+gone=$(release_units "$S/releases/20261209-120000-aaaa" "$S/units")
+[ "$gone" = deshmap-only-new.service ] || fail "a unit only the failed release had was not named: $gone"
+[ ! -e "$S/units/deshmap-only-new.service" ] || fail "a unit only the failed release had was kept"
+[ -e "$S/units/x.service" ] || fail "the release's own unit was removed"
+grep -q 'restart deshmap-tiles deshmap-web deshmap-worker' <(sed -n '/release_units "\$PREV"/,/rolled back/p' "$(dirname "$0")/deploy.sh") \
+  || fail "the rollback does not restart the tile server"
 
 # Pruning keeps the newest three, the current one and the one spared for a rollback.
 for t in 140000-cccc 150000-dddd 160000-eeee; do mkdir -p "$S/releases/20261209-$t"; sleep 0.01; touch "$S/releases/20261209-$t"; done
