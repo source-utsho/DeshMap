@@ -23,6 +23,27 @@ test.describe('work page', () => {
     await expect(status).not.toContainText('C-201008');
   });
 
+  // Review round 8: development projects were placed "somewhere in" the one district printed for
+  // them (the Hill Tracts in Chattogram District, a Tk 1,563 crore Elenga-Rangpur highway only in
+  // Rangpur, typed "Market or ghat"); the office was in Bangla on the English page.
+  test('a development project stands in the places its title names, said as that', async ({ page }) => {
+    await page.goto('/w/G-be2353f8-0871-4c44-8931-69cd2418d52d?lang=en');
+    const map = page.getByTestId('minimap');
+    await expect(map).toHaveAttribute('data-precision', '5');
+    await expect(map.locator('[data-area]')).toHaveCount(3);
+    const caption = map.locator('figcaption');
+    await expect(caption).toContainText(/From the project.s title, the work is in these 3 districts/);
+    for (const d of ['Rangamati', 'Khagrachhari', 'Bandarban']) await expect(caption).toContainText(d);
+    await expect(caption).not.toContainText('Chattogram');
+    await expect(map).not.toContainText(/somewhere in/i);
+    await expect(page.getByTestId('work-office-link')).not.toContainText(/[ঀ-৿]/);
+
+    await page.goto('/w/G-f678e8f1-4727-47af-b43c-db1299d73f0d?lang=en');
+    await expect(page.locator('h1')).toContainText(/^Road work in /);
+    await expect(page.getByTestId('minimap')).toContainText('Tangail');
+    await expect(page.getByTestId('minimap')).toContainText('Rangpur');
+  });
+
   test('tells the whole story: headline, value, where, the steps, everything published, the records', async ({ page }) => {
     const response = await page.goto(`/w/${WORK}`);
     expect(response?.status()).toBe(200);

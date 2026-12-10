@@ -211,3 +211,38 @@ export function writtenLocation(records: { kind: string; detail: Record<string, 
   }
   return null;
 }
+
+/** Why a work is not placed, when DeshMap knows more than "could not tell" (review round 8). */
+export type UnplacedReason = 'not_read_yet' | 'wider_area';
+
+/**
+ * From the work's P6 rows: a new tender of the hourly update not read yet ('no_location_yet': the
+ * page said "could not tell from the record" beside a title naming the upazila), or a development
+ * project whose title names only an area wider than a district ('project_wider_area').
+ */
+export function unplacedReason(places: { precision: number; evidence: string | null }[]): UnplacedReason | null {
+  if (places.some((p) => p.precision < 6)) return null;
+  if (places.some((p) => p.evidence === 'no_location_yet')) return 'not_read_yet';
+  if (places.some((p) => p.evidence === 'project_wider_area')) return 'wider_area';
+  return null;
+}
+
+/** A development project's district as its record prints it ("district_as_printed"), else null. */
+export function printedDistrict(records: { kind: string; detail: Record<string, unknown> }[]): string | null {
+  for (const r of records) {
+    const v = r.kind === 'project' ? r.detail.district_as_printed : null;
+    if (typeof v === 'string' && v.trim() !== '' && !/^national$/i.test(v.trim())) return v.trim();
+  }
+  return null;
+}
+
+/** Where a development project's places come from: the district its record prints, or its title. */
+export type ProjectPlaceSource = 'printed' | 'title';
+
+export function projectPlaceSource(places: { precision: number; evidence: string | null }[]): ProjectPlaceSource | null {
+  const areas = places.filter((p) => p.precision >= 3 && p.precision <= 5);
+  if (areas.length === 0 || areas.length !== places.filter((p) => p.precision < 6).length) return null;
+  if (areas.every((p) => p.evidence === 'project_district')) return 'printed';
+  if (areas.every((p) => p.evidence?.startsWith('project_'))) return 'title';
+  return null;
+}

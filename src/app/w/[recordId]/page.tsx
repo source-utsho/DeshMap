@@ -26,11 +26,12 @@ import { PlaceBreadcrumb } from '@/components/ui/PlaceBreadcrumb';
 import { StageChip } from '@/components/ui/StageChip';
 import { publishedFields } from '@/components/work/fields';
 import { correctionPath, IndicatorList } from '@/components/work/IndicatorList';
+import { officeNameFor } from '@/lib/ai/organizations';
 import { MiniMap } from '@/components/work/MiniMap';
 import { miniMapDrawing } from '@/components/work/minimap-data';
 import { PublishedFields } from '@/components/work/PublishedFields';
 import { RecordList } from '@/components/work/RecordList';
-import { writtenLocation } from '@/components/work/minimap';
+import { printedDistrict, projectPlaceSource, unplacedReason, writtenLocation } from '@/components/work/minimap';
 import { buildStory, estimateComparable } from '@/components/work/story';
 import { StoryTimeline } from '@/components/work/StoryTimeline';
 import { workHeadline } from '@/components/work/WorkCard';
@@ -183,7 +184,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
                   <Building aria-hidden className="size-4 flex-none text-muted" />
                   <span className="sr-only">{t('work.party.office')}: </span>
                   <Link href={officePath(work.office.officeId)} className="inline-flex min-h-11 min-w-0 items-center break-words" data-testid="work-office-link">
-                    {work.office.name}
+                    {officeNameFor(work.office.name, lang)}
                   </Link>
                 </p>
               )}
@@ -208,6 +209,9 @@ export default async function WorkPage({ params, searchParams }: Props) {
             officeDistrict={work.officeDistrict}
             citizenPin={citizenPin}
             writtenPlace={drawing ? null : writtenLocation(work.records)}
+            unplacedReason={drawing ? null : unplacedReason(work.places)}
+            printedDistrict={drawing ? null : printedDistrict(work.records)}
+            placeSource={projectPlaceSource(work.places)}
             lang={lang}
             t={t}
             className="mt-3"

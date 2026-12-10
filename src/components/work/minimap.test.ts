@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, fitProjection, MAP_BOX, parseGeometry, pathOf, pointsOf, simplify, toPercent, writtenLocation, type Position } from './minimap';
+import { boundsOf, fitProjection, MAP_BOX, parseGeometry, pathOf, pointsOf, printedDistrict, projectPlaceSource, simplify, toPercent, unplacedReason, writtenLocation, type Position } from './minimap';
 
 const square = { type: 'Polygon' as const, coordinates: [[[90, 23], [91, 23], [91, 24], [90, 24], [90, 23]]] };
 
@@ -116,5 +116,34 @@ describe('writtenLocation', () => {
     expect(writtenLocation([{ kind: 'tender', detail: { lot: { location: 'any upazila under project area' } } }])).toBe('any upazila under project area');
     expect(writtenLocation([{ kind: 'contract', detail: { work_location: 'N/A' } }, { kind: 'plan', detail: {} }])).toBeNull();
     expect(writtenLocation([])).toBeNull();
+  });
+});
+
+// Review round 8: a new tender not read yet, a project naming only a region, and the places of a
+// development project (its printed district, or the places its title names) are said as such.
+describe('unplacedReason', () => {
+  it('names a new work not read yet and a project of a wider area; nothing for a placed work', () => {
+    expect(unplacedReason([{ precision: 6, evidence: 'no_location_yet' }])).toBe('not_read_yet');
+    expect(unplacedReason([{ precision: 6, evidence: 'project_wider_area' }])).toBe('wider_area');
+    expect(unplacedReason([{ precision: 6, evidence: 'not_stated' }])).toBeNull();
+    expect(unplacedReason([{ precision: 4, evidence: 'title_upazila' }, { precision: 6, evidence: 'no_location_yet' }])).toBeNull();
+  });
+});
+
+describe('printedDistrict', () => {
+  it('is the project record\'s district as printed, not "National"', () => {
+    expect(printedDistrict([{ kind: 'project', detail: { district_as_printed: 'Chattogram' } }])).toBe('Chattogram');
+    expect(printedDistrict([{ kind: 'project', detail: { district_as_printed: 'National' } }])).toBeNull();
+    expect(printedDistrict([{ kind: 'contract', detail: { district_as_printed: 'Dhaka' } }])).toBeNull();
+  });
+});
+
+describe('projectPlaceSource', () => {
+  it('is "printed" for the record\'s one district, "title" for the places its title names', () => {
+    expect(projectPlaceSource([{ precision: 5, evidence: 'project_district' }])).toBe('printed');
+    expect(projectPlaceSource([{ precision: 5, evidence: 'project_hill_tracts' }, { precision: 5, evidence: 'project_hill_tracts' }])).toBe('title');
+    expect(projectPlaceSource([{ precision: 5, evidence: 'project_title_district' }, { precision: 6, evidence: 'not_stated' }])).toBe('title');
+    expect(projectPlaceSource([{ precision: 4, evidence: 'text_upazila' }])).toBeNull();
+    expect(projectPlaceSource([{ precision: 1, evidence: 'gps' }, { precision: 5, evidence: 'project_district' }])).toBeNull();
   });
 });
