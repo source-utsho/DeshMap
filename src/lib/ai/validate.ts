@@ -7,8 +7,8 @@
 
 import { z } from 'zod';
 import { toAsciiDigits } from '../format';
-import { nfc, sheetAmounts, sheetDates, sheetStrings, type FactSheet } from './facts';
-import { sheetVocabulary, sheetVocabularyBn, ungroundedWords, ungroundedWordsBn } from './grounding';
+import { nfc, sheetAmounts, sheetDates, sheetStrings, type FactDateKind, type FactSheet } from './facts';
+import { TEMPLATE_LINE2, TEMPLATE_LINE3, sheetVocabulary, sheetVocabularyBn, ungroundedWords, ungroundedWordsBn } from './grounding';
 
 /* ───────────────────────── limits ───────────────────────── */
 
@@ -475,6 +475,15 @@ const FAMILIES: ClaimFamily[] = [
     allowed: (s) => !['tender_open', 'planned'].includes(s.stage.key),
   },
   {
+    // Review round 6: "টেন্ডার আর জমা দেওয়া যাবে না" of an open tender. The negative is the claim
+    // itself, so no plan or denial clears it.
+    name: 'that tenders can no longer be submitted',
+    bn: bnRe(String.raw`(?:টেন্ডার|দরপত্র|জমা)[^।;,]*?(?:যাবে|হবে|পারবে|পারবেন|নেওয়া\s+হবে|নেয়া\s+হবে)\s+না${E}|(?:টেন্ডার|দরপত্র|জমা)(?:ের|এর|র)?\s+(?:\S+\s+){0,2}?(?:সময়|মেয়াদ)\s+(?:শেষ|পেরিয়ে|ফুরিয়ে)`),
+    en: /\bno\s+longer\b|\b(?:can\s*not|cannot|can't|may\s+not|could\s+not)\s+(?:\w+\s+){0,2}?(?:submitted|sent|made|placed|bid|apply|applied|accepted)\b|\b(?:has|have)\s+(?:already\s+)?(?:closed|ended)\b|\b(?:is|are|was|were)\s+(?:now\s+|already\s+)?(?:over|closed|shut)\b/i,
+    exempt: 'never',
+    allowed: (s) => !['tender_open', 'planned'].includes(s.stage.key),
+  },
+  {
     name: 'how many bids or offers came in',
     bn: bnRe(String.raw`${B}দর(?:দাতা|\s*দিয়েছে|\s*দিয়েছিল)|প্রস্তাব(?!িত)|প্রতিযোগ|জমা\s+(?:পড়ে|পড়েছে|পড়েছিল|দিয়েছে|দেয়${E})|দরপত্র(?:ই|টি)?\s+(?:এসেছে|পড়েছে|জমা\s+পড়েছে|পাওয়া\s+গেছে)|(?:একটি|একটা|মাত্র\s+\S+)\s+দরপত্র|দরপত্র\s+(?:দে|দি)|${B}কেউ\s+(?:দরপত্র|টেন্ডার|অংশ)|অংশ\s*নি(?:য়েছে|য়েছিল|য়েছেন)`),
     en: /\b(?:bids?|bidders?|offers?|compet\w*|tenderers?|quotations?|submissions?|applicants?)\b|\btenders?\s+(?:was|were|has|have|had)\s+(?:been\s+)?(?:received|submitted|placed|filed|made)\b|\b(?:only|just)\s+(?:one|\d+|a\s+single)\s+tenders?\b|\bsingle\s+tender\b/i,
@@ -657,6 +666,21 @@ const THINGS_BN: [RegExp, RegExp][] = (
     ['শিক্ষক', /teach|faculty|academic|staff/],
     ['ইন্টারনেট|ওয়াই-?ফাই', /internet|wi-?fi|network|broadband/],
     ['বাগান|গাছ', /garden|tree|plant|landscap|forest|nursery|green|vegetation|sapling|seed|herb|fruit|timber|wood/],
+    // Review round 6: who started or gave a work (a political attribution on a public page), the
+    // weather and water it stands in, who uses it, and the river it is by - none of which a sheet
+    // gives unless its title does ("আশ্রয়ণ প্রকল্পটি প্রধানমন্ত্রীর উপহার", "স্থানীয় সংসদ সদস্যের
+    // উদ্যোগে", "বর্ষায় রাস্তাটি পানিতে ডুবে যায়", "স্কুলের ছেলেমেয়েরা এই পথে যায়", "নদীর পাড়ে").
+    ['প্রধানমন্ত্রী|মন্ত্রী|সংসদ|এমপি|মেয়র|চেয়ারম্যান|কাউন্সিলর|উপহার|উদ্যোগ|রাজনৈতিক|দলীয়', /prime\s*minister|\bminist(?:er|ers)\b|parliament|\bm\.?p\b|mayor|chairman|councill?or|\bgift|initiative/],
+    ['বর্ষা|বৃষ্টি|বন্যা|জলাবদ্ধ|জোয়ার|ডুবে|প্লাবিত|খরা|ঝড়', /flood|rain|monsoon|water\s*-?log|\btid(?:e|al)|drought|cyclone|storm|inundat|submerg/],
+    ['নদী|নদ${E}', /river|\bnadi|\bnodi|\bnod\b|\bnad\b/],
+    ['তীরে|পাড়(?:ে|ের)?${E}', /river|\bbank\b|\bghat|embankment|dyke|\bdike|shore|\bpar\b|canal|\bkhal/],
+    ['ছেলেমেয়ে|শিশু|বাচ্চা|লোকজন|এলাকাবাসী|বাসিন্দা|পথচারী|যাত্রী|জনগণ|মানুষ|রোগীরা|কৃষক', /child|\bkids?\b|pupil|student|people|resident|passenger|public|communit|villager|person|citizen|population|commuter|pedestrian|patient|farmer|beneficiar/],
+    ['এই\\s+পথে|পথ\\s+দিয়ে|আসা-?যাওয়া|ব্যবহার\\s+করে', /(?!)/],
+    // "a local firm" ("স্থানীয় একটি প্রতিষ্ঠান"), not the Local Government Engineering Department
+    ['স্থানীয়(?!\\s+সরকার)', /\blocal\b(?!\s+govern)/],
+    // a length or width the sheet does not give ("রাস্তাটি এক কিলোমিটার লম্বা")
+    ['কিলোমিটার|কিমি${E}', /\bkm\b|kilomet|কিলোমিটার|কিমি/],
+    ['লম্বা|দৈর্ঘ্য|প্রস্থ|প্রশস্ত', /\blong\b|length|width|wide|chainage|\bch\b|\d\s*m\b|met(?:er|re)|\bkm\b|লম্বা|দৈর্ঘ্য/],
   ] as [string, RegExp][]
 ).map(([bn, en]) => [bnRe(`${B}(?:${bn.replace(/\$\{B\}/g, '').replace(/\$\{E\}/g, E)})`), en]);
 
@@ -671,7 +695,8 @@ export function thingsNotInSheet(text: string, sheetText: string): string[] {
   const out: string[] = [];
   for (const [bn, latin] of THINGS_BN) {
     const m = t.match(bn);
-    if (m && !nfc(sheetText).includes(m[0]) && !latin.test(en)) out.push(m[0]);
+    // (the sheet's Bangla read with the same pattern: its "স্থানীয় সরকার" is not "স্থানীয়")
+    if (m && !bn.test(nfc(sheetText)) && !latin.test(en)) out.push(m[0]);
   }
   const floors = t.match(STOREYS_BN);
   if (floors && !SHEET_STOREYS.test(sheetText)) out.push(floors[0]);
@@ -861,6 +886,239 @@ export function placesNamed(text: string, gazetteer: Gazetteer): string[] {
   return found;
 }
 
+/* ───────────────────────── the work itself (review round 6) ───────────────────────── */
+
+// Review round 6 (10 Dec 2026): the titles were not grounded at all ("New school in Mohammadpur",
+// "Two bridges in Pabna" on a road and a hospital tender), and the lines' template has the
+// common things (road, bridge, school …), new, and two to ten. What a work is, how many of it and
+// whether it is new must come from the work's own words: its title, description, location
+// words, nature, project and office - not from the organisation's name ("Roads and Highways
+// Department" says nothing about a gearbox), nor from DeshMap's work type, a rule's reading of
+// the title that is sometimes wrong (a hospital dormitory was "School or college building").
+
+/** The sheet's words about the work itself. */
+export function workText(sheet: FactSheet): string {
+  const w = sheet.what;
+  return nfc(
+    [w.title, w.description, w.location_text, w.nature?.en, w.nature?.bn, sheet.buyer.project, sheet.buyer.office]
+      .filter(Boolean)
+      .join('\n'),
+  );
+}
+
+/** Things a line can name with the template's words, which must be the work's (English). */
+const WORK_NOUNS_EN = new Set(
+  `road roads bridge bridges culvert culverts drain drains school schools college colleges hospital hospitals
+  embankment embankments tubewell tubewells latrine latrines building buildings`.split(/\s+/).filter(Boolean),
+);
+
+/** The same in Bangla, each with the English (or transliterated) words of a work that allow it. */
+const WORK_NOUNS_BN: [RegExp, RegExp][] = (
+  [
+    ['সেতু|ব্রিজ', /bridge|setu|\bsanko|\bsako/],
+    ['রাস্তা|সড়ক|সড়ক', /road|\brd\b|rasta|sarak|sorok|street|highway|\bpath\b|link|lane|avenue|route|soling|\bhbb\b|\bbfs\b|carpet|pavement|footpath|রাস্তা|সড়ক|সড়ক/],
+    ['কালভার্ট', /culvert|কালভার্ট/],
+    ['ড্রেন|নালা|নর্দমা', /drain|\bnala|sewer|ড্রেন|নালা|নর্দমা/],
+    ['স্কুল|বিদ্যালয়', /school|vidya|bidya|\bgps\b|rngps|kinder|স্কুল|বিদ্যালয়|বিদ্যালয়/],
+    ['কলেজ', /college|কলেজ/],
+    ['মাদ্রাসা|মাদরাসা', /madr?ass?a|madrasha|মাদ্রাসা|মাদরাসা/],
+    ['বাঁধ(?:ের|টি)?${E}', /embankment|\bdam\b|bandh|\bbund|dyke|\bdike|polder|বাঁধ/],
+    ['নলকূপ', /tube\s*-?\s*well|\btw\b|\bdtw\b|\bstw\b|নলকূপ/],
+    ['সেচ', /irrigat|\bllp\b|pump|canal|সেচ/],
+  ] as [string, RegExp][]
+).map(([bn, en]) => [bnRe(`${B}(?:${bn.replace(/\$\{E\}/g, E)})`), en]);
+
+/**
+ * The line without the buyer's names: "Roads & Highways Department", "সড়ক ও জনপথের" name an
+ * organisation, not a road.
+ */
+function withoutBuyerNames(text: string, sheet: FactSheet): string {
+  const b = sheet.buyer;
+  let t = nfc(text);
+  for (const name of [b.organization?.en, b.organization?.bn, b.ministry, b.development_partner, b.project]) {
+    if (!name) continue;
+    const full = nfc(name);
+    const words = full.replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean);
+    for (const part of [full, words.join(' '), words.slice(0, 3).join(' ')]) {
+      if (part.split(' ').length < 2 && part !== full) continue;
+      t = t.replace(new RegExp(escapeRe(part), 'giu'), ' ');
+    }
+  }
+  return t;
+}
+
+/** Things a line names that the work's own words do not. */
+export function workNounsNotInSheet(line: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  const what = workText(sheet);
+  const text = withoutBuyerNames(line, sheet);
+  const out: string[] = [];
+  if (lang === 'en') {
+    const vocabulary = sheetVocabulary(what);
+    for (const w of text.toLowerCase().match(/[a-z]+/g) ?? []) {
+      if (!WORK_NOUNS_EN.has(w)) continue;
+      const forms = [w, w.replace(/ies$/, 'y'), w.replace(/s$/, '')];
+      if (!forms.some((f) => vocabulary.has(f)) && !out.includes(w)) out.push(w);
+    }
+    return out;
+  }
+  const t = nfc(text);
+  const lower = what.toLowerCase();
+  for (const [bn, en] of WORK_NOUNS_BN) {
+    const m = t.match(bn);
+    if (m && !what.includes(m[0]) && !en.test(lower)) out.push(m[0]);
+  }
+  return out;
+}
+
+// "দুটি রাস্তা", "Two roads", "২টি ভবন": a count of things is the work's own (its title's "2 nos",
+// its contracts or places), not any number the sheet has (a date's "2", a time's "2:00").
+const COUNT_EN = /\b(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-]+(?:one|two|three|four|five|six|seven|eight|nine)|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|dozen|couple|pair)\b/gi;
+const COUNT_BN = bnRe(String.raw`${B}(?:[০-৯][০-৯,.]*\s*(?:টি|টা|খানা)|(?:দুই|দু|তিন|চার|পাঁচ|ছয়|সাত|আট|দশ|এগারো|বারো|বিশ|পঞ্চাশ|একশ|একশো)\s*(?:টি|টা|খানা|জন)?)${E}`);
+
+/** The work's own numbers: in its words, its contracts and its places. */
+function workNumbers(sheet: FactSheet): Set<string> {
+  const what = workText(sheet);
+  const out = new Set([...numberTokens(numberWordsToDigits(what, 'en')), ...numberTokens(numberWordsToDigits(what, 'bn'))]);
+  for (const n of [sheet.contracts, sheet.where.places.length, sheet.where.more_places]) if (n) out.add(String(n));
+  if (sheet.where.more_places) out.add(String(sheet.where.places.length + sheet.where.more_places));
+  return out;
+}
+
+/** Counts of things in a line that the work's own words do not give. */
+export function countsNotInSheet(text: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  const allowed = workNumbers(sheet);
+  const out: string[] = [];
+  const re = lang === 'en' ? COUNT_EN : new RegExp(COUNT_BN.source, 'gu');
+  for (const m of (lang === 'en' ? text : nfc(text)).matchAll(re)) {
+    const word = m[0].toLowerCase();
+    const value = word === 'couple' || word === 'pair' ? ['2'] : numberTokens(numberWordsToDigits(m[0], lang));
+    if (value.length === 0 || !value.every((v) => allowed.has(v))) out.push(m[0]);
+  }
+  return out;
+}
+
+// "A new road … will be built", "নতুন একটি সড়ক তৈরি হবে" where the record says improvement:
+// "new" only for a work that makes, puts up, buys or replaces something.
+const NEW_EN = /\bnew(?:ly)?\b/i;
+// (not the place "নতুনবস্তি")
+const NEW_BN = bnRe(String.raw`${B}(?:নতুন|নূতন)(?:ভাবে)?${E}`);
+const NEW_OK = /\bnew\b|construct|\bconst\b|establish|install|supply|supplie|procure|purchas|\bbuy|\berect|set(?:ting)?\s+up|re-?build|replace|extension|expansion|nirman|নতুন|নির্মাণ|স্থাপন|কেনা|ক্রয়|সরবরাহ/i;
+
+export function newWithoutCause(text: string, lang: 'bn' | 'en', sheet: FactSheet): string | null {
+  const m = lang === 'en' ? text.match(NEW_EN) : nfc(text).match(NEW_BN);
+  // (the work's own words, not its nature's label "নির্মাণ বা মেরামতের কাজ")
+  const own = [sheet.what.title, sheet.what.description, sheet.what.location_text, sheet.buyer.project].filter(Boolean).join('\n');
+  return m && !NEW_OK.test(nfc(own)) ? m[0] : null;
+}
+
+// Who pays (line 2) is the sheet's buyer: "The Local Government Engineering Department and the
+// union are paying", "টাকা দিচ্ছে ইউনিয়ন পরিষদ" named a payer the sheet does not have.
+const PAYER_EN = new Set(
+  `union unions upazila district zilla parishad council ministry department directorate office authority board
+  corporation pourashava paurashava municipality city bank donor donors company agency agencies division ngo trust
+  committee society villagers people residents community communities public locals`.split(/\s+/).filter(Boolean),
+);
+const PAYER_BN: [RegExp, RegExp][] = (
+  [
+    ['ইউনিয়ন', /union|ইউনিয়ন/],
+    ['উপজেলা', /upazila|upazilla|উপজেলা/],
+    ['জেলা', /district|zilla|zila|জেলা/],
+    ['পরিষদ', /parishad|council|পরিষদ/],
+    ['পৌরসভা', /pourashava|paurashava|pourasava|municipal|পৌরসভা/],
+    ['কর্পোরেশন|করপোরেশন', /corporation|কর্পোরেশন|করপোরেশন/],
+    ['মন্ত্রণালয়', /ministry|মন্ত্রণালয়/],
+    ['অধিদপ্তর|অধিদফতর|দপ্তর|দফতর|পরিদপ্তর', /department|directorate|office|bureau|অধিদপ্তর|অধিদফতর|দপ্তর|দফতর/],
+    ['কার্যালয়|অফিস', /office|কার্যালয়|অফিস/],
+    ['বোর্ড', /board|বোর্ড/],
+    ['ব্যাংক', /bank|ব্যাংক/],
+    ['কোম্পানি|কোম্পানী', /company|limited|ltd|plc|কোম্পানি/],
+    ['সমিতি', /samity|samiti|society|cooperative|সমিতি/],
+    ['এলাকাবাসী|গ্রামবাসী|জনগণ|মানুষ|স্থানীয়রা|সংসদ|এমপি', /(?!)/],
+  ] as [string, RegExp][]
+).map(([bn, en]) => [bnRe(`${B}(?:${bn})`), en]);
+
+function buyerText(sheet: FactSheet): string {
+  const b = sheet.buyer;
+  return nfc(
+    [b.organization?.en, b.organization?.bn, b.office, b.ministry, b.development_partner, b.project, b.funding?.as_published, b.funding?.bn, b.funding?.en,
+      // ("…, with its buying office in Natore District")
+      sheet.where.office_district?.en, sheet.where.office_district?.bn]
+      .filter(Boolean)
+      .join('\n'),
+  );
+}
+
+/** Payers a money line names that the sheet's buyer, funding and partner do not. */
+export function payersNotInSheet(text: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  const buyer = buyerText(sheet);
+  const out: string[] = [];
+  if (lang === 'en') {
+    const vocabulary = sheetVocabulary(buyer);
+    for (const w of text.toLowerCase().match(/[a-z]+/g) ?? []) {
+      if (PAYER_EN.has(w) && !vocabulary.has(w) && !vocabulary.has(w.replace(/s$/, '')) && !out.includes(w)) out.push(w);
+    }
+    return out;
+  }
+  const t = nfc(text);
+  const lower = buyer.toLowerCase();
+  for (const [bn, en] of PAYER_BN) {
+    const m = t.match(bn);
+    if (m && !buyer.includes(m[0]) && !en.test(lower)) out.push(m[0]);
+  }
+  return out;
+}
+
+// "The work will start on 24 December 2026" where that is the day tenders close: a date said to be
+// a start, a finish, a closing or a signing must be the sheet's date of that kind.
+const DATE_ROLES: { en: RegExp; bn: RegExp; kinds: FactDateKind[] }[] = [
+  { en: /\b(?:start|starts|starting|begin|begins|commence\w*)\b/i, bn: bnRe('শুরু'), kinds: ['planned_start'] },
+  {
+    en: /\b(?:finish\w*|complet\w*|end|ends|done|supplied|delivered|due)\b/i,
+    bn: bnRe(String.raw`${B}শেষ|সম্পন্ন|সমাপ্ত|সরবরাহ`),
+    kinds: ['planned_completion', 'finished'],
+  },
+  { en: /\b(?:submitted|submit|closes|closing|closed|bids?)\b/i, bn: bnRe(String.raw`জমা|টেন্ডার|দরপত্র`), kinds: ['tender_closes'] },
+  { en: /\b(?:signed|signing)\b/i, bn: bnRe(String.raw`${B}সই|স্বাক্ষর`), kinds: ['contract_signed'] },
+  { en: /\b(?:cancel\w*)\b/i, bn: bnRe('বাতিল'), kinds: ['cancelled'] },
+];
+
+/** Dates a line gives a role ("start", "finish", "submitted until") that the sheet gives another. */
+export function datesInWrongRole(text: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  const out: string[] = [];
+  const kindsOf = new Map<string, Set<FactDateKind>>();
+  for (const d of sheet.dates) kindsOf.set(d.date, (kindsOf.get(d.date) ?? new Set()).add(d.kind));
+  for (const clause of clausesOf(lang === 'bn' ? nfc(text) : text, lang)) {
+    const t = nfc(toAsciiDigits(clause));
+    for (const re of [DAY_MONTH_YEAR, MONTH_DAY_YEAR]) {
+      for (const m of t.matchAll(re)) {
+        const iso = datesIn(m[0]).dates[0];
+        const kinds = iso ? kindsOf.get(iso) : undefined;
+        if (!kinds) continue;
+        // the role word nearest before the date
+        const before = t.slice(0, m.index);
+        let best: { at: number; kinds: FactDateKind[] } | null = null;
+        for (const role of DATE_ROLES) {
+          const g = new RegExp((lang === 'en' ? role.en : role.bn).source, lang === 'en' ? 'gi' : 'gu');
+          for (const r of before.matchAll(g)) if (!best || r.index! > best.at) best = { at: r.index!, kinds: role.kinds };
+        }
+        if (best && !best.kinds.some((k) => kinds.has(k))) out.push(m[0]);
+      }
+    }
+  }
+  return out;
+}
+
+/** The words of the lines' jobs: line 2 the buyer and money, line 3 the firm, dates and the work. */
+function lineVocabularies(sheet: FactSheet): { line2: Set<string>; line3: Set<string> } {
+  const money = sheet.money.flatMap((m) => [m.label.en, m.about.en, m.exact.en]);
+  // (and the work's short names: "APSCL is paying" for "… of APSCL")
+  const acronyms = workText(sheet).match(/\b[A-Z][A-Z&.]{2,}\b/g) ?? [];
+  const line2 = sheetVocabulary([buyerText(sheet), ...money, sheet.fiscal_year?.en ?? '', ...acronyms].join('\n'));
+  const dates = sheet.dates.flatMap((d) => [d.label.en, d.text.en, d.time?.en ?? '']);
+  const line3 = sheetVocabulary([workText(sheet), sheet.firm ?? '', sheet.stage.en, ...dates].join('\n'));
+  return { line2, line3 };
+}
+
 /* ───────────────────────── the check ───────────────────────── */
 
 export interface ValidateOptions {
@@ -1015,11 +1273,39 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     }
   }
 
-  // English words must be the sheet's or the template's (./grounding.ts; review round 4).
+  // The work itself: its things, how many, whether new; the payer; what each date is (review round 6).
+  for (const field of [...FIELDS_BN, ...FIELDS_EN]) {
+    const lang = field.includes('_bn') ? 'bn' : 'en';
+    const text = fieldText(answer, field);
+    // (the title and line 1 say what the work is; line 2 names the buyer, "Roads & Highways")
+    const things = /^title|\.0$/.test(field) ? workNounsNotInSheet(text, lang, sheet) : [];
+    if (things.length) add('claim', field, `names a kind of work the work's own words do not: ${things.join(', ')}`);
+    const counts = countsNotInSheet(text, lang, sheet);
+    if (counts.length) add('number', field, `counts what the work's own words do not: ${counts.join(', ')}`);
+    const fresh = newWithoutCause(text, lang, sheet);
+    if (fresh) add('claim', field, `says "${fresh}", where the work's own words do not make, buy or replace anything`);
+    const wrong = datesInWrongRole(text, lang, sheet);
+    if (wrong.length) add('date', field, `gives a date another role than the sheet's: ${wrong.join(', ')}`);
+  }
+  for (const field of ['summary_bn.1', 'summary_en.1']) {
+    const payers = payersNotInSheet(fieldText(answer, field), field.includes('_bn') ? 'bn' : 'en', sheet);
+    if (payers.length) add('claim', field, `names a payer the sheet does not: ${payers.join(', ')}`);
+  }
+
+  // English words must be the sheet's or the template's (./grounding.ts; review round 4); the title
+  // too (review round 6); lines 2 and 3 only the words of their job.
   const vocabulary = sheetVocabulary(sheetText);
   for (const field of FIELDS_EN) {
     const strange = ungroundedWords(fieldText(answer, field), vocabulary);
     if (strange.length) add('grounding', field, `uses words that neither the fact sheet nor a plain line about it needs: ${strange.join(', ')}`);
+  }
+  const lines = lineVocabularies(sheet);
+  for (const [field, vocab, template, job] of [
+    ['summary_en.1', lines.line2, TEMPLATE_LINE2, 'who pays and how much'],
+    ['summary_en.2', lines.line3, TEMPLATE_LINE3, 'who does it and by when'],
+  ] as const) {
+    const strange = ungroundedWords(fieldText(answer, field), vocab, template);
+    if (strange.length) add('grounding', field, `uses words a line about ${job} does not need: ${strange.join(', ')}`);
   }
 
   // The Bangla money and stage lines: the sheet's words and the template's (./grounding.ts; review round 5).

@@ -207,7 +207,8 @@ describe('claims the fact sheet does not make', () => {
   it('lets a denial or a doubt stand', () => {
     // (on the first line: the Bangla stage line has only the sheet's and the template's words, round 5)
     expect(rules(edit((a) => (a.summary_bn[0] = 'কাজের সঠিক জায়গা প্রকাশিত হয়নি; জানা যায় শুধু এটি পাবনার বেড়ায়, আই-৩ খালে।')))).toEqual([]);
-    expect(with_('summary_en', 'The exact site is not published; the work is on the I3 canal at Bera, Pabna.')).toEqual([]);
+    // (on the first line: since round 6 the stage line has only the words of its job)
+    expect(rules(edit((a) => (a.summary_en[0] = 'The exact site is not published; the work is on the I3 canal at Bera, Pabna.')))).toEqual([]);
   });
 });
 
@@ -458,5 +459,84 @@ describe('round 5: the stage denied, who pays, and things the title does not hav
     ['The old dyke of the I3 canal at Bera, Pabna will be removed.', 'grounding'],
   ])('refuses in English: %s', (line, rule) => {
     expect(open((a) => (a.summary_en[0] = line))).toContain(rule);
+  });
+});
+
+// Review round 6 (10 Dec 2026): titles not grounded against the work, counts and "new" from the
+// template, a payer the sheet does not have, an open tender that "can no longer" be submitted,
+// a date given the wrong role, lines 2 and 3 saying more than their job, and Bangla context
+// (weather, use, rivers, politicians) on the first line.
+describe('round 6: the work itself, the payer, the stage line and Bangla context', () => {
+  const open = (change: (a: Answer) => void) => {
+    const a = structuredClone(CANAL_ANSWER);
+    change(a);
+    const r = validateAnswer(a, CANAL_SHEET, { gazetteer: SMALL_GAZETTEER });
+    return r.ok ? [] : r.problems.map((p) => p.rule);
+  };
+
+  it.each([
+    ['title_en', 'Two bridges at Bera', ['claim', 'number']],
+    ['title_en', 'New school at Bera', ['claim']],
+    ['title_bn', 'বেড়ায় দুটি সেতু নির্মাণ', ['claim', 'number']],
+    ['title_bn', 'বেড়ায় নতুন স্কুল ভবন', ['claim']],
+  ] as const)('refuses a title naming what the work is not: %s %s', (field, title, want) => {
+    const got = open((a) => (a[field] = title));
+    for (const rule of want) expect(got).toContain(rule);
+  });
+
+  it.each([
+    ['en', 'Two dykes of the I3 main irrigation canal at Bera, Pabna will be repaired.', 'number'],
+    ['en', 'A new dyke of the I3 main irrigation canal will be built at Bera, Pabna.', 'claim'],
+    ['bn', 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের দুটি বাঁধ মেরামত হবে।', 'number'],
+    ['bn', 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালে নতুন একটি বাঁধ তৈরি হবে।', 'claim'],
+    ['bn', 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের বাঁধ মেরামত হবে; বর্ষায় বাঁধটি পানিতে ডুবে যায়।', 'claim'],
+    ['bn', 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের বাঁধ মেরামত হবে; এটি প্রধানমন্ত্রীর উপহার।', 'claim'],
+    ['bn', 'স্থানীয় সংসদ সদস্যের উদ্যোগে পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের বাঁধ মেরামত হবে।', 'claim'],
+    ['bn', 'পাবনার বেড়ায় নদীর পাড়ে আই-৩ প্রধান সেচ খালের বাঁধ মেরামত হবে।', 'claim'],
+    ['bn', 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের বাঁধ মেরামত হবে; স্কুলের ছেলেমেয়েরা এই পথে যায়।', 'claim'],
+  ] as const)('refuses on line 1 (%s): %s', (lang, line, rule) => {
+    expect(open((a) => (lang === 'en' ? (a.summary_en[0] = line) : (a.summary_bn[0] = line)))).toContain(rule);
+  });
+
+  it('refuses a length the sheet does not give ("এক কিলোমিটার লম্বা"), and keeps the title\'s own', () => {
+    const sheet = structuredClone(CANAL_SHEET);
+    sheet.what.title = 'Repair and Maintenance work of I3 main Irrigation canal of left dyke during the FY 2026-2027';
+    delete sheet.what.description;
+    const a = structuredClone(CANAL_ANSWER);
+    a.summary_bn[0] = 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালের বাম পাড়ের বাঁধ মেরামত হবে; বাঁধটি এক কিলোমিটার লম্বা।';
+    a.summary_en[0] = 'The left dyke of the I3 main irrigation canal will be repaired and maintained at Bera, Pabna.';
+    const r = validateAnswer(a, sheet, { gazetteer: SMALL_GAZETTEER });
+    expect(r.ok ? [] : [...new Set(r.problems.map((p) => `${p.field} ${p.rule}`))]).toEqual(['summary_bn.0 claim']);
+    expect(open(() => {})).toEqual([]);
+  });
+
+  it.each([
+    ['en', 1, 'The Bangladesh Water Development Board and the union are paying; the estimated cost is about Tk 8 lakh.', 'claim'],
+    ['bn', 1, 'টাকা দিচ্ছে ইউনিয়ন পরিষদ; আনুমানিক খরচ প্রায় ৮ লাখ টাকা।', 'claim'],
+    ['en', 1, 'The Bangladesh Water Development Board is paying with government money; the estimated cost is about Tk 8 lakh, more than the budget.', 'grounding'],
+    ['en', 1, 'The Bangladesh Water Development Board is paying with government money in two parts; the estimated cost is about Tk 8 lakh.', 'grounding'],
+    ['bn', 2, 'ঠিকাদার এখনো ঠিক হয়নি; টেন্ডার আর জমা দেওয়া যাবে না।', 'claim'],
+    ['en', 2, 'No contractor has been chosen yet; tenders can no longer be submitted.', 'claim'],
+    ['en', 2, 'The work will start on 21 December 2026 and is planned to finish by 31 March 2027.', 'date'],
+    ['en', 2, 'Tenders can be submitted until 12:00 pm on 21 December 2026 and will be opened at 12:00 pm the same day.', 'grounding'],
+    ['en', 2, 'The Bangladesh Water Development Board will do the work; tenders can be submitted until 12:00 pm on 21 December 2026.', 'grounding'],
+    ['en', 2, 'No contractor has been chosen yet; the contract will be signed the next day.', 'grounding'],
+    ['en', 2, 'No contractor has been chosen yet; the work is due on 31 March 2027 but is expected to finish before that.', 'grounding'],
+  ] as const)('refuses on line %#: %s', (lang, i, line, rule) => {
+    expect(open((a) => (lang === 'en' ? (a.summary_en[i] = line) : (a.summary_bn[i] = line)))).toContain(rule);
+  });
+
+  it('keeps what the sheet gives: its own count, "new" for a construction, its start date as the start', () => {
+    const sheet = structuredClone(CANAL_SHEET);
+    sheet.what.title = 'Construction of 2 nos. culverts on the I3 main Irrigation canal during the FY 2026-2027';
+    delete sheet.what.description;
+    const a = structuredClone(CANAL_ANSWER);
+    a.title_en = 'Two new culverts on the I3 canal at Bera';
+    a.title_bn = 'বেড়ায় আই-৩ সেচ খালে দুটি নতুন কালভার্ট';
+    a.summary_en[0] = 'Two new culverts will be built on the I3 main irrigation canal at Bera, Pabna.';
+    a.summary_bn[0] = 'পাবনার বেড়ায় আই-৩ প্রধান সেচ খালে দুটি নতুন কালভার্ট তৈরি হবে।';
+    a.summary_en[2] = 'No contractor has been chosen yet; tenders can be submitted until 12:00 pm on 21 December 2026; the work is planned to start on 3 January 2027 and finish by 31 March 2027.';
+    const r = validateAnswer(a, sheet, { gazetteer: SMALL_GAZETTEER });
+    expect(r.ok ? [] : describeProblems(r.problems)).toEqual([]);
   });
 });

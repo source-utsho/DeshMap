@@ -61,6 +61,40 @@ const TEMPLATE = new Set(
   goods items equipment vehicles medicine medicines food relief`.split(/\s+/).filter(Boolean),
 );
 
+// Review round 6 (10 Dec 2026): the general template still let line 2 and 3 say what the sheet
+// does not ("… more than the budget", "paying … in two parts", "the contract will be signed the
+// next day", "will be opened at 2:00 pm the same day", "is due … but is expected to finish before
+// that"): each line has a job, and these are the words of that job. Line 2 is the payer, the way
+// of paying and the amount; line 3 is who does it (or that no one is chosen yet) and the stage's
+// dates. Words of the sheet that belong to the line come on top (the buyer and money for line 2;
+// the firm, the dates' labels and the work itself for line 3: "the service is planned to start on
+// 1 April 2027" needs a planned start in the sheet).
+
+/** Line 2: who pays, how, and how much. */
+export const TEMPLATE_LINE2 = new Set(
+  `a an the this that it its their of in on at by to for from with and or as
+  is are was were be been being has have had will would
+  pay pays paying paid payer money fund funds funded funding own cost costs estimated estimate value valued amount
+  about tk taka lakh crore thousand not published known yet given stated shown
+  under through project projects programme program scheme part
+  government public aid grant grants foreign development partner partners
+  organisation organization work works job contract contracts value allocation allocated
+  supply service services goods purchase buy buys buying bought`.split(/\s+/).filter(Boolean),
+);
+
+/** Line 3: who does it, or that no one is chosen yet, and by when. */
+export const TEMPLATE_LINE3 = new Set(
+  `a an the this that it its their of in on at by to for from with and or as which
+  is are was were be been being has have had will would can could may must shall should
+  no one not yet none nobody chosen selected given published known stated shown
+  tender tenders submitted submit sent until till closes closing close after whether
+  contractor contractors supplier suppliers provider providers consultant consultants firm firms company
+  do does did doing done work works job supply supplies supplied delivery deliver delivered service services
+  goods items parts things equipment run running
+  planned plan finish finished completion complete completed date dates due by
+  am pm noon`.split(/\s+/).filter(Boolean),
+);
+
 const WORD = /[a-z]+/g;
 
 function stems(w: string): string[] {
@@ -89,6 +123,11 @@ const PLAIN_FOR: Record<string, string[]> = {
   procurement: ['buy', 'buying', 'bought'],
   installation: ['installed', 'install', 'fitted'],
   removal: ['clearing', 'cleared', 'clear'],
+  // the titles' short forms
+  rd: ['road'],
+  rasta: ['road'],
+  bhaban: ['building'],
+  bhabon: ['building'],
 };
 
 /** The words of the sheet, lower case, with their stems and the plain words for them. */
@@ -106,10 +145,10 @@ export function sheetVocabulary(sheetText: string): Set<string> {
  * "culverts" for "culvert", "improving" for "improvement") nor the template's. Words of one or two
  * letters pass (articles, "of", "is"); numbers, dates, money and names are checked elsewhere.
  */
-export function ungroundedWords(line: string, vocabulary: ReadonlySet<string>): string[] {
+export function ungroundedWords(line: string, vocabulary: ReadonlySet<string>, template: ReadonlySet<string> = TEMPLATE): string[] {
   const out: string[] = [];
   for (const w of line.toLowerCase().match(WORD) ?? []) {
-    if (w.length <= 2 || TEMPLATE.has(w)) continue;
+    if (w.length <= 2 || template.has(w)) continue;
     const forms = stems(w);
     if (forms.some((f) => vocabulary.has(f))) continue;
     // "improving" → "improv", a start of the sheet's "improvement"
