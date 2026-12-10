@@ -442,11 +442,14 @@ const FAMILIES: ClaimFamily[] = [
     true: (s) => s.stage.key === 'completed',
   },
   {
+    // Review round 8: no sheet has an actual start (only the plan's), and a contract can be signed
+    // months after the planned start ("Work started on 2 August 2026", the planned start, of a work
+    // signed on 1 December). So a start is said only as a plan or denied, whatever the stage.
     name: 'that work has started',
-    bn: bnRe(String.raw`শুরু\s+(?:হয়েছে|হয়েছিল|করেছে|হয়${E})`),
-    en: /\b(?:start(?:ed|s)?|began|begun|commenc\w*)\b/i,
+    bn: bnRe(String.raw`(?:শুরু|আরম্ভ)\s+(?:হয়েছে|হয়েছিল|করেছে|করেছিল|করা\s+হয়েছে|করা\s+হয়|হয়ে\s*(?:গেছে|গিয়েছে)|হলো|হল${E}|হয়${E})`),
+    en: /\b(?:start(?:ed|s)?|began|begun|commenc\w*|kicked\s+off|broke\s+ground|got\s+(?:under\s*way|going))\b/i,
     exempt: 'plan-or-denial',
-    allowed: (s) => UNDER_WAY_KEYS.has(s.stage.key),
+    allowed: () => false,
     true: (s) => ['under_way', 'overdue', 'completed'].includes(s.stage.key),
   },
   {
@@ -605,11 +608,12 @@ export function unsupportedClaims(text: string, lang: 'bn' | 'en', sheet: FactSh
   for (const clause of clausesOf(bn ? nfc(text) : text, lang)) {
     for (const family of FAMILIES) {
       const m = clause.match(bn ? family.bn : family.en);
-      if (family.allowed(sheet)) {
-        // What the sheet says is so may not be denied (review round 5).
-        if (m && family.true?.(sheet) && exempted(clause, m.index ?? 0, m[0], 'denial', bn)) out.push(`the opposite of what the sheet says, ${family.name}: "${m[0]}"`);
+      // What the sheet says is so may not be denied (review round 5).
+      if (m && family.true?.(sheet) && exempted(clause, m.index ?? 0, m[0], 'denial', bn)) {
+        out.push(`the opposite of what the sheet says, ${family.name}: "${m[0]}"`);
         continue;
       }
+      if (family.allowed(sheet)) continue;
       if (!m || exempted(clause, m.index ?? 0, m[0], family.exempt, bn) || published.includes(m[0].toLowerCase())) continue;
       // A Bangla word for "near" or "beside" translates the published English one.
       if (bn && NEAR_BN.test(m[0]) && NEAR_EN.test(published)) continue;
@@ -642,7 +646,8 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const THINGS_BN: [RegExp, RegExp][] = (
   [
     ['সিসি\\s*ক্যামেরা|সিসিটিভি|ক্যামেরা', /cctv|camera|surveillance/],
-    ['লিফট${E}', /\blift|elevator/],
+    // ("লিফটসহ": a lift with its ending; review round 8)
+    ['লিফট', /\blift|elevator/],
     ['${B}এসি${E}|শীতাতপ', /\ba\.?c\b|air[\s-]*condition/],
     ['জেনারেটর', /generator|genset/],
     ['সোলার|সৌর', /solar/],
@@ -681,6 +686,23 @@ const THINGS_BN: [RegExp, RegExp][] = (
     // a length or width the sheet does not give ("রাস্তাটি এক কিলোমিটার লম্বা")
     ['কিলোমিটার|কিমি${E}', /\bkm\b|kilomet|কিলোমিটার|কিমি/],
     ['লম্বা|দৈর্ঘ্য|প্রস্থ|প্রশস্ত', /\blong\b|length|width|wide|chainage|\bch\b|\d\s*m\b|met(?:er|re)|\bkm\b|লম্বা|দৈর্ঘ্য/],
+    // Review round 8: parts and surfaces a line added in Bangla that its English twin could not
+    // ("লিফটসহ", "ও বিজ্ঞানাগার", "ও সীমানা প্রাচীর", "কার্পেটিং করা হয়েছে", "ইট বিছানো হয়েছে").
+    ['বিজ্ঞানাগার|গবেষণাগার|পরীক্ষাগার|ল্যাব', /\blab|laborator|science|chemic|reagent/],
+    ['প্রাচীর|সীমানা\\s*(?:দেয়াল|দেওয়াল)', /wall|boundary|prachir|fenc|parapet/],
+    // (an outside wall painted or plastered is the work's: "বাইরের দেয়ালে রং" for "Outside painting")
+    ['দেয়াল|দেওয়াল', /wall|paint|plaster|masonry|brick|prachir|partition|fenc|parapet/],
+    ['কার্পেট|পিচ|বিটুমিন', /carpet|bitum|\bbc\b|asphalt|\bdbst\b|seal\s*coat|premix|\bpave|\bpaving/],
+    ['ইট(?:ের|ে)?${E}|ইটের|হেরিংবোন|সোলিং', /brick|masonry|\bhbb\b|\bbfs\b|\bmbfs\b|soling|herring/],
+    ['লাইব্রেরি|পাঠাগার', /librar/],
+    ['কম্পিউটার', /computer|\bict\b|laptop|desktop|\bpcs?\b|\bcpu/],
+    ['অডিটোরিয়াম|মিলনায়তন', /[ao]u?ditorium|\bhall\b/],
+    ['শহীদ\\s*মিনার', /shahid|shaheed|minar/],
+    ['ক্যান্টিন', /canteen|cafeteria/],
+    ['গ্যারেজ', /garage/],
+    ['ট্যাংক|ট্যাঙ্ক', /tank|reservoir/],
+    ['বারান্দা', /v[ae]randah?|barandah?|corridor|balcon/],
+    ['র‍্যাম্প|র্যাম্প', /ramp/],
   ] as [string, RegExp][]
 ).map(([bn, en]) => [bnRe(`${B}(?:${bn.replace(/\$\{B\}/g, '').replace(/\$\{E\}/g, E)})`), en]);
 
@@ -1099,6 +1121,160 @@ export function doneInTitle(title: string, sheet: FactSheet): string | null {
   return null;
 }
 
+/* ───────────────────────── storeys, room counts, firms (review round 8) ───────────────────────── */
+
+// Review round 8 (10 Dec 2026): "a four-storied academic building", "চারতলা একাডেমিক ভবন" passed
+// for a "single storied academic building with 4-storied foundation": the sheet has a 4 and the
+// word, so the number and the floors checks were content. A number of storeys is now the work's
+// own, and a building's storeys are not its foundation's.
+const STOREY_NUMBER_EN: Record<string, number> = {
+  one: 1, single: 1, two: 2, double: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, fifteen: 15, twenty: 20,
+};
+const STOREY_NUMBER_BN: Record<string, number> = Object.fromEntries(
+  (
+    [
+      ['এক', 1], ['দো', 2], ['দু', 2], ['দুই', 2], ['দ্বি', 2], ['তিন', 3], ['ত্রি', 3], ['চার', 4], ['পাঁচ', 5],
+      ['ছয়', 6], ['ছয়', 6], ['সাত', 7], ['আট', 8], ['নয়', 9], ['দশ', 10],
+    ] as [string, number][]
+  ).map(([w, n]) => [nfc(w), n]),
+);
+// ("6 (Six) storied", "Six (06) Storied", "2 (Two) - Storied", the record's "O5 STORIED")
+const STOREY_EN = new RegExp(String.raw`\b(?:O(?=\d))?(\d+|${Object.keys(STOREY_NUMBER_EN).join('|')})\s*(?:\(\s*[A-Za-z0-9]+\s*\)\s*)?-?\s*(?:stor(?:e)?(?:y|ys|ies|eyed|ied|ed)|floors?|floored)\b`, 'gi');
+// "12th floor", "from 4th Floor to 9th Floor", "6th, 7th & 8th Floor": a Bangla "১২ তলায়" says the same
+const ORDINAL = /\b(\d+)(?:st|nd|rd|th)\b/gi;
+const FLOOR_WORD = /stor(?:e)?(?:y|ie)|floor|তলা/i;
+const STOREY_BN = new RegExp(nfc(String.raw`${B}([০-৯0-9]+|${Object.keys(STOREY_NUMBER_BN).sort((a, b) => b.length - a.length).join('|')})\s*-?\s*তল(?:া|ে)?(?:বিশিষ্ট)?`), 'gu');
+const STOREY_GPLUS = /\bG\s*\+\s*(\d+)\b/gi;
+// "4-storied foundation", "4 storied (G+3) building foundation", "৪ তলা ভিতসহ", "চারতলার ফাউন্ডেশন";
+// "a foundation for four storeys". (Not "… ভিতসহ একতলা ভবন": that one is the building's.)
+const FOUNDATION_AFTER = new RegExp(nfc(String.raw`^(?:র|ের|এর)?[\s-]*(?:\([^)]*\)\s*)?(?:[^\s,;.।]+\s+)?(?:foundation|ভিত|ফাউন্ডেশন)`), 'iu');
+const FOUNDATION_BEFORE = /\bfoundations?\s+(?:for|of)\s+(?:an?\s+|the\s+)?$/i;
+
+export interface StoreyMention {
+  n: number;
+  foundation: boolean;
+  text: string;
+}
+
+/** The storeys a text gives ("single storied", "4-storied foundation", "G+3", "চারতলা", "৪ তলা ভিতসহ"). */
+export function storeysIn(text: string): StoreyMention[] {
+  const t = nfc(text);
+  const out: StoreyMention[] = [];
+  const add = (n: number, at: number, len: number, raw: string) => {
+    const foundation = FOUNDATION_AFTER.test(t.slice(at + len, at + len + 40)) || FOUNDATION_BEFORE.test(t.slice(Math.max(0, at - 30), at));
+    out.push({ n, foundation, text: raw });
+  };
+  for (const m of t.matchAll(STOREY_EN)) {
+    const w = m[1].toLowerCase();
+    add(STOREY_NUMBER_EN[w] ?? Number(w), m.index!, m[0].length, m[0]);
+  }
+  for (const m of t.matchAll(STOREY_BN)) {
+    const n = STOREY_NUMBER_BN[m[1]] ?? Number(toAsciiDigits(m[1]));
+    add(n, m.index!, m[0].length, m[0]);
+  }
+  for (const m of t.matchAll(STOREY_GPLUS)) add(Number(m[1]) + 1, m.index!, m[0].length, m[0]);
+  return out;
+}
+
+/**
+ * Storeys a line gives that the work's own words do not: a building's must be a building's. A
+ * Bangla "N তলা" is also "the Nth floor" ("১২ তলায়"), so there the record's floor numbers count.
+ */
+export function storeysNotInSheet(text: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  const what = workText(sheet);
+  const own = storeysIn(what);
+  const building = new Set(own.filter((m) => !m.foundation).map((m) => m.n));
+  // "G+3" is four storeys, or ground and three: either count is the work's
+  for (const m of what.matchAll(STOREY_GPLUS)) building.add(Number(m[1]));
+  if (lang === 'bn' && FLOOR_WORD.test(what)) for (const m of what.matchAll(ORDINAL)) building.add(Number(m[1]));
+  const any = new Set([...building, ...own.map((m) => m.n)]);
+  return storeysIn(text)
+    .filter((m) => !(m.foundation ? any : building).has(m.n))
+    .map((m) => m.text);
+}
+
+// "(6-class room)" for "(3-class room)", "৬ কক্ষের": a count of rooms, beds or seats in digits is
+// the work's own number, not any number of the sheet (a date's "6").
+const UNIT_COUNT_EN = /\b(\d+)\s*-?\s*(?:class\s*-?\s*rooms?|classrooms?|rooms?|beds?|bedded|seats?|seater|flats?|apartments?|units?|spans?|vents?)\b/gi;
+const UNIT_COUNT_BN = new RegExp(nfc(String.raw`${B}([০-৯]+)\s*(?:টি\s*)?(?:শ্রেণিকক্ষ|শ্রেণীকক্ষ|কক্ষ|শয্যা|বেড|আসন|ফ্ল্যাট|ইউনিট)`), 'gu');
+
+export function unitCountsNotInSheet(text: string, lang: 'bn' | 'en', sheet: FactSheet): string[] {
+  const allowed = workNumbers(sheet);
+  const re = lang === 'en' ? UNIT_COUNT_EN : UNIT_COUNT_BN;
+  const out: string[] = [];
+  for (const m of nfc(text).matchAll(re)) if (!allowed.has(normNum(toAsciiDigits(m[1])))) out.push(m[0]);
+  return out;
+}
+
+// "The contractor is Munshi Construction" for M/S MUNSHI INTERNATIONAL: each word was the sheet's.
+// A name with a firm's word must be the sheet's name as written; "M/S MUNSHI INTERNATIONAL of
+// Gazipur", "গাজীপুরের M/S …": where the firm is from is not in the sheet.
+const FIRM_WORDS = new Set(
+  `construction constructions enterprise enterprises builders builder traders trading international associates associate
+  corporation engineers engineering developers brothers ltd limited company co jv consortium`.split(/\s+/).filter(Boolean),
+);
+const ARTICLES = new Set(['the', 'a', 'an']);
+const squashName = (t: string) => ` ${nfc(t).toLowerCase().replace(/\bm\s*\/\s*s\b|\bmessrs\b/g, ' ').replace(/[^a-z0-9ঀ-৿]+/gu, ' ').trim()} `;
+
+export function firmNamesNotInSheet(text: string, lang: 'bn' | 'en', sheet: FactSheet, gazetteer?: Gazetteer): string[] {
+  const sheetText = squashName(sheetStrings(sheet).join('\n'));
+  const out: string[] = [];
+  // Runs of capitalised words (and "&", "(JV)"), as a name is written.
+  for (const m of text.matchAll(/(?:[A-Z][\w'./&-]*|\(JV\)|&)(?:\s+(?:[A-Z][\w'./&-]*|\(JV\)|&))*/g)) {
+    const isFirmWord = (w: string) => FIRM_WORDS.has(w.toLowerCase().replace(/'s$/, '').replace(/[^a-z]/g, ''));
+    let words = m[0].split(/\s+/);
+    while (words.length && ARTICLES.has(words[0].toLowerCase())) words = words.slice(1);
+    // the name ends at its firm word ("Khulna City Corporation Eicher trucks")
+    while (words.length && !isFirmWord(words[words.length - 1])) words = words.slice(0, -1);
+    if (words.length < 2) continue;
+    const name = words.join(' ').replace(/'s$/, '');
+    if (!sheetText.includes(squashName(name))) out.push(name);
+  }
+  const firm = sheet.firm?.trim();
+  if (firm) {
+    const at = text.toLowerCase().indexOf(firm.toLowerCase());
+    if (at >= 0) {
+      const after = text.slice(at + firm.length);
+      const from = after.match(/^\s*,?\s*(?:of|from|based\s+in)\s+([A-Z][\w-]*)/);
+      if (from && !firm.toLowerCase().includes(from[1].toLowerCase())) out.push(`${firm}${from[0]}`);
+      const based = text.slice(0, at).match(/([A-Z][\w]*)-based\s*$/);
+      if (based) out.push(`${based[0]}${firm}`);
+      if (lang === 'bn' && gazetteer) {
+        const before = nfc(text.slice(0, at)).match(/([ঀ-৿]+)\s*$/u);
+        if (before && /(?:র|ের)$/u.test(before[1]) && placesNamed(before[1], gazetteer).length) out.push(`${before[1]} ${firm}`);
+      }
+    }
+  }
+  return out;
+}
+
+// "Eidgah Government High School" for Eidgah High School: "Government" and "Bangladesh" are plain
+// words of any line, but inside a name they are part of the name and must be the sheet's.
+const PLAIN_NAME_WORDS = /^(?:government|govt|bangladesh)$/i;
+
+export function plainWordsInNames(text: string, sheet: FactSheet): string[] {
+  const sheetText = squashName(sheetStrings(sheet).join('\n'));
+  const out: string[] = [];
+  const words = [...text.matchAll(/[A-Za-z][A-Za-z'.]*/g)];
+  words.forEach((m, i) => {
+    if (!PLAIN_NAME_WORDS.test(m[0].replace(/\.$/, '')) || !/^[A-Z]/.test(m[0])) return;
+    // the capitalised words beside it, as written ("Eidgah Government", "Government High")
+    const pairs: string[] = [];
+    for (const j of [i - 1, i + 1]) {
+      const n = words[j];
+      if (!n || !/^[A-Z]/.test(n[0])) continue;
+      const [a, b] = j < i ? [n, m] : [m, n];
+      if (!/^\s+$/.test(text.slice(a.index! + a[0].length, b.index!))) continue;
+      if (j < i && ARTICLES.has(a[0].toLowerCase())) continue;
+      pairs.push(`${a[0]} ${b[0]}`.replace(/'s?\b/g, ''));
+    }
+    // one side as the sheet writes it is enough ("S.K Govt. Girls High School": "Govt. Girls")
+    if (pairs.length && !pairs.some((p) => sheetText.includes(squashName(p)))) out.push(pairs.join(' / '));
+  });
+  return out;
+}
+
 // Who pays (line 2) is the sheet's buyer: "The Local Government Engineering Department and the
 // union are paying", "টাকা দিচ্ছে ইউনিয়ন পরিষদ" named a payer the sheet does not have.
 const PAYER_EN = new Set(
@@ -1381,6 +1557,15 @@ export function validateAnswer(input: unknown, sheet: FactSheet, options: Valida
     if (contractMoney) add('money', field, `calls an amount a contract's ("${contractMoney}"), where the sheet's money is not a contract value`);
     const sadar = lang === 'bn' ? sadarNotInSheet(text, sheetText) : null;
     if (sadar) add('place', field, `names a Sadar ("${sadar}") the fact sheet does not`);
+    // (review round 8)
+    const storeys = storeysNotInSheet(text, lang, sheet);
+    if (storeys.length) add('number', field, `gives storeys the work's own words do not (a foundation's are not the building's): ${storeys.join(', ')}`);
+    const units = unitCountsNotInSheet(text, lang, sheet);
+    if (units.length) add('number', field, `counts rooms, beds or units the work's own words do not: ${units.join(', ')}`);
+    const firms = firmNamesNotInSheet(text, lang, sheet, options.gazetteer);
+    if (firms.length) add('name', field, `names a firm, or where it is from, not as the sheet does: ${firms.join(', ')}`);
+    const named = lang === 'en' ? plainWordsInNames(text, sheet) : [];
+    if (named.length) add('name', field, `puts a word into a name that the sheet's name does not have: ${named.join(', ')}`);
   }
   {
     const done = doneInTitle(answer.title_en, sheet);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { FactSheet } from './facts';
 import { CANAL_ANSWER, CANAL_SHEET, SMALL_GAZETTEER } from './test-fixtures';
 import {
   banglaShare,
@@ -12,6 +13,7 @@ import {
   numberTokens,
   numberWordsToDigits,
   placesNamed,
+  storeysIn,
   validateAnswer,
   type Answer,
   type ProblemRule,
@@ -605,5 +607,122 @@ describe('round 7: Sadar, contract value, the kind of work, done in a title', ()
     expect(r.ok ? [] : describeProblems(r.problems)).toEqual([]);
     // headquarters, not a Sadar
     expect(open((a) => (a.summary_bn[0] = 'পাবনার বেড়ায় পানি উন্নয়ন বোর্ডের সদর দপ্তরের আই-৩ প্রধান সেচ খালের বাঁধ মেরামত ও রক্ষণাবেক্ষণ করা হবে।'))).not.toContain('place');
+  });
+});
+
+// Review round 8 (10 Dec 2026), on a single-storey school building with a four-storey foundation
+// (C-2724993, under way: planned start 2 August 2026, contract signed 1 December 2026): a
+// four-storey building, "work started on" the planned start, Bangla parts the work does not have
+// (লিফট, বিজ্ঞানাগার, সীমানা প্রাচীর, কার্পেটিং, ইট), "(6-class room)", a firm's name made of the
+// sheet's words, "of Gazipur" after the firm and "Government" put into the school's name.
+describe('round 8: storeys, a start said as fact, Bangla parts, room counts, firms', () => {
+  const SCHOOL: FactSheet = {
+    ...structuredClone(CANAL_SHEET),
+    record_id: 'C-2724993',
+    stage: { key: 'under_way', bn: 'কাজ চলছে', en: 'Under way' },
+    what: {
+      title:
+        'Construction of single storied academic building with 4-storied foundation (3-class room) in/c. sanitary, water supply & internal electrification works at Eidgah High School, Kapasia, Gazipur (Re-tender after contract termination)',
+      title_lang: 'en',
+      type: { key: 'building_education', bn: 'স্কুল-কলেজের ভবন', en: 'School or college building' },
+      nature: { key: 'works', bn: 'নির্মাণ বা মেরামতের কাজ', en: 'Works (building or repair)' },
+    },
+    where: {
+      precision: { level: 4, bn: 'এই উপজেলার কোথাও', en: 'Somewhere in this upazila' },
+      places: [{ bn: 'কাপাসিয়া উপজেলা', en: 'Kapasia Upazila', in_bn: 'কাপাসিয়া উপজেলায়' }],
+      district: { bn: 'গাজীপুর জেলা', en: 'Gazipur District' },
+      division: { bn: 'ঢাকা বিভাগ', en: 'Dhaka Division' },
+    },
+    buyer: {
+      organization: { en: 'Education Engineering Department', bn: 'শিক্ষা প্রকৌশল অধিদপ্তর' },
+      office: 'Office of the Executive Engineer, EED, Gazipur District.',
+      funding: { as_published: 'Government', bn: 'সরকারি টাকা', en: 'government money' },
+      project: 'Construction/Extension of Academic Buildings to Selected Govt. & Non Govt. Educational Institutions.',
+    },
+    money: [
+      { kind: 'estimate', label: { bn: 'আনুমানিক খরচ', en: 'Estimated cost' }, taka: '20400000', about: { bn: '২ কোটি টাকা', en: 'Tk 2 crore' }, exact: { bn: '২,০৪,০০,০০০ টাকা', en: 'Tk 2,04,00,000' } },
+      { kind: 'contract', label: { bn: 'চুক্তির মূল্য', en: 'Contract value' }, taka: '18112951.36', about: { bn: '১.৮ কোটি টাকা', en: 'Tk 1.8 crore' }, exact: { bn: '১,৮১,১২,৯৫১ টাকা', en: 'Tk 1,81,12,951' } },
+    ],
+    dates: [
+      { kind: 'tender_published', label: { bn: 'টেন্ডার প্রকাশ', en: 'Tender published' }, date: '2026-05-24', text: { bn: '২৪ মে ২০২৬', en: '24 May 2026' } },
+      { kind: 'contract_signed', label: { bn: 'চুক্তি সই', en: 'Contract signed' }, date: '2026-12-01', text: { bn: '১ ডিসেম্বর ২০২৬', en: '1 December 2026' } },
+      { kind: 'planned_start', label: { bn: 'কাজ শুরুর পরিকল্পিত তারিখ', en: 'Planned start' }, date: '2026-08-02', text: { bn: '২ আগস্ট ২০২৬', en: '2 August 2026' } },
+      { kind: 'planned_completion', label: { bn: 'কাজ শেষ হওয়ার পরিকল্পিত তারিখ', en: 'Planned completion' }, date: '2027-11-25', text: { bn: '২৫ নভেম্বর ২০২৭', en: '25 November 2027' } },
+    ],
+    firm: 'M/S MUNSHI INTERNATIONAL',
+    fiscal_year: { bn: '২০২৫-২৬', en: '2025-26' },
+  };
+  // The stored text, as an agent session wrote it.
+  const STORED: Answer = {
+    title_bn: 'কাপাসিয়ায় হাই স্কুলের একাডেমিক ভবন নির্মাণ',
+    title_en: 'Academic building at Eidgah High School, Kapasia',
+    summary_bn: [
+      'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ ৪ তলা ভিতসহ একতলা একাডেমিক ভবন (৩টি শ্রেণিকক্ষ) তৈরির কাজ হচ্ছে, সঙ্গে স্যানিটারি, পানি ও বিদ্যুতের কাজ।',
+      'টাকা দিচ্ছে শিক্ষা প্রকৌশল অধিদপ্তর, সরকারি টাকায়; চুক্তির মূল্য প্রায় ১.৮ কোটি টাকা, আনুমানিক খরচ ছিল প্রায় ২ কোটি টাকা।',
+      'কাজটি করছে M/S MUNSHI INTERNATIONAL; কাজ শেষ হওয়ার কথা ২৫ নভেম্বর ২০২৭।',
+    ],
+    summary_en: [
+      'Construction of a single storied academic building (3-class room) is under way at Eidgah High School, Kapasia Upazila, Gazipur, with sanitary, water supply and electrification works.',
+      'The Education Engineering Department is paying with government money; the contract value is about Tk 1.8 crore, the estimated cost about Tk 2 crore.',
+      'The contractor is M/S MUNSHI INTERNATIONAL; the work is planned to finish by 25 November 2027.',
+    ],
+  };
+  const check = (change: (a: Answer) => void, sheet = SCHOOL) => {
+    const a = structuredClone(STORED);
+    change(a);
+    const r = validateAnswer(a, sheet, { gazetteer: SMALL_GAZETTEER });
+    return r.ok ? [] : r.problems.map((p) => p.rule);
+  };
+
+  it('passes the stored text and the true lines', () => {
+    expect(check(() => {})).toEqual([]);
+    expect(check((a) => (a.summary_en[2] = 'The contractor is M/S MUNSHI INTERNATIONAL; the work was planned to start on 2 August 2026 and to finish by 25 November 2027.'))).toEqual([]);
+    expect(check((a) => (a.summary_en[0] = 'A single storied academic building (3-class room) on a 4-storied foundation is under way at Eidgah High School, Kapasia Upazila, Gazipur.'))).toEqual([]);
+    expect(check((a) => (a.summary_bn[0] = 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ চারতলা ভিতের ওপর একতলা একাডেমিক ভবন তৈরির কাজ হচ্ছে।'))).toEqual([]);
+  });
+
+  it.each([
+    ['summary_en', 0, 'Construction of a four-storied academic building (3-class room) is under way at Eidgah High School, Kapasia Upazila, Gazipur, with sanitary, water supply and electrification works.', 'number'],
+    ['summary_bn', 0, 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ চারতলা একাডেমিক ভবন (৩টি শ্রেণিকক্ষ) তৈরির কাজ হচ্ছে, সঙ্গে স্যানিটারি, পানি ও বিদ্যুতের কাজ।', 'number'],
+    ['summary_bn', 0, 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ ৪ তলা একাডেমিক ভবন তৈরির কাজ হচ্ছে, সঙ্গে স্যানিটারি, পানি ও বিদ্যুতের কাজ।', 'number'],
+    ['summary_bn', 0, 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ ৪ তলা ভিতসহ চারতলা একাডেমিক ভবন তৈরির কাজ হচ্ছে।', 'number'],
+    ['title_bn', 0, 'কাপাসিয়ায় হাই স্কুলের চারতলা একাডেমিক ভবন নির্মাণ', 'number'],
+    ['summary_en', 0, 'Work started on a single storied academic building (3-class room) at Eidgah High School, Kapasia Upazila, Gazipur, on 2 August 2026.', 'claim'],
+    ['summary_en', 2, 'The contractor is M/S MUNSHI INTERNATIONAL; work started on 2 August 2026 and is planned to finish by 25 November 2027.', 'claim'],
+    ['summary_bn', 2, 'কাজটি করছে M/S MUNSHI INTERNATIONAL; কাজ শুরু হয়েছে ২ আগস্ট ২০২৬, শেষ হওয়ার কথা ২৫ নভেম্বর ২০২৭।', 'claim'],
+    ['summary_bn', 0, 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ লিফটসহ একতলা একাডেমিক ভবন তৈরির কাজ হচ্ছে।', 'claim'],
+    ['summary_bn', 0, 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ একতলা একাডেমিক ভবন ও বিজ্ঞানাগার তৈরির কাজ হচ্ছে।', 'claim'],
+    ['summary_bn', 0, 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ একতলা একাডেমিক ভবন ও সীমানা প্রাচীর তৈরির কাজ হচ্ছে।', 'claim'],
+    ['summary_en', 0, 'Construction of a single storied academic building (6-class room) is under way at Eidgah High School, Kapasia Upazila, Gazipur, with sanitary, water supply and electrification works.', 'number'],
+    ['summary_bn', 0, 'গাজীপুরের কাপাসিয়া উপজেলায় Eidgah High School-এ ৬ কক্ষের একতলা একাডেমিক ভবন তৈরির কাজ হচ্ছে।', 'number'],
+    ['summary_en', 0, 'Construction of a single storied academic building (3-class room) is under way at Eidgah Government High School, Kapasia Upazila, Gazipur, with sanitary, water supply and electrification works.', 'name'],
+    ['summary_en', 2, 'The contractor is Munshi Construction; the work is planned to finish by 25 November 2027.', 'name'],
+    ['summary_en', 2, 'The contractor is M/S MUNSHI INTERNATIONAL of Gazipur; the work is planned to finish by 25 November 2027.', 'name'],
+    ['summary_bn', 2, 'কাজটি করছে গাজীপুরের M/S MUNSHI INTERNATIONAL; কাজ শেষ হওয়ার কথা ২৫ নভেম্বর ২০২৭।', 'name'],
+  ] as const)('refuses %s.%s: %s', (field, i, text, rule) => {
+    expect(check((a) => (field.startsWith('title') ? ((a as Record<string, unknown>)[field] = text) : ((a[field as 'summary_bn'])[i] = text)))).toContain(rule);
+  });
+
+  it('refuses carpeting and bricks on a road whose record says neither', () => {
+    const road = structuredClone(SCHOOL);
+    road.what.title = 'Maintenance of Rayed GC-Borobar Bazar road from Ch.00-1360m (Road ID No: 333364041) under Kapasia Upazila, Gazipur';
+    road.stage = { key: 'completed', bn: 'কাজ শেষ', en: 'Completed' };
+    const line = (s: string) => (a: Answer) => (a.summary_bn[0] = s);
+    expect(check(line('গাজীপুরের কাপাসিয়া উপজেলায় রায়েদ জিসি-বড়বর বাজার সড়কের ০ থেকে ১৩৬০ মিটার পর্যন্ত কার্পেটিং করা হয়েছে।'), road)).toContain('claim');
+    expect(check(line('গাজীপুরের কাপাসিয়া উপজেলায় রায়েদ জিসি-বড়বর বাজার সড়কের ০ থেকে ১৩৬০ মিটার পর্যন্ত ইট বিছানো হয়েছে।'), road)).toContain('claim');
+    // a finished work's start is still not a fact the sheet has
+    expect(check((a) => (a.summary_en[2] = 'The contractor is M/S MUNSHI INTERNATIONAL; the work began on 2 August 2026 and finished.'), road)).toContain('claim');
+  });
+
+  it('reads storeys, foundations and the record\'s ways of writing them', () => {
+    const got = (t: string) => storeysIn(t).map((m) => `${m.n}${m.foundation ? 'f' : ''}`);
+    expect(got('single storied academic building with 4-storied foundation')).toEqual(['1', '4f']);
+    expect(got('Construction of 6 (Six) storied Municipal Building with 10 (Ten) Storied Foundation')).toEqual(['6', '10f']);
+    expect(got('2 (Two) - Storied Rural Market Building (With 04 - Storied Foundation)')).toEqual(['2', '4f']);
+    expect(got('CONSTRUCTION OF O5 STORIED TEACHERS DORMITORY')).toEqual(['5']);
+    expect(got('৪ তলা ভিতসহ একতলা একাডেমিক ভবন')).toEqual(['4f', '1']);
+    expect(got('ছয়তলা ভিতের ওপর একতলা অফিস ভবন; a foundation for four storeys')).toEqual(['4f', '6f', '1']);
+    // an ordinal is a floor, not a number of storeys
+    expect(got('Toilets at the 6th, 7th & 8th Floor')).toEqual([]);
   });
 });
