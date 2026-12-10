@@ -428,3 +428,82 @@ chunk and the card is remembered as an element, not an index. **JS on `/`: 174,0
   not have.
 - **Not run for real:** the refresh re-exec after a deploy (14), the unit rollback (16).
 - **No refresh timer runs on this machine:** `pub` goes stale between manual runs.
+
+
+## Round 6 (10 Dec 2026)
+
+The round-6 panel (16 findings, 2 major; three lenses) reviewed main at `19f62ad`. Numbering
+follows the order of the findings: 1-6 citizen journey and design, 7-13 truth of what is shown,
+14-16 security, privacy, performance and operations.
+
+### Data (etl/build, rebuilt and swapped)
+
+`pub` rebuilt (`BUILD_PLACES=copy etl/build/build.sh`, then `--from 50` for a Bangla tier fix and
+`--from 40` for more pourashava spellings and a sibling-union refinement), checked with
+`etl/check/run.sh pub_next` (**81 passed**; three new checks, a fourth rewritten) and swapped with
+`etl/build/swap.sh` at 08:07 Dhaka; `pnpm test:data` **81 passed**. Details: DATA.md "Review round 6".
+37 stored AI texts stopped being current with the swap (35 not-placed tenders whose sheet now has
+the office's district, 2 retyped hospital tenders): the queue asks for them again.
+
+### Findings
+
+| # | Sev | Finding | Outcome |
+|---|---|---|---|
+| 1 | minor | Focus fell to `<body>` after "আবার চেষ্টা করুন", "শুধু সেখানকার কাজ" and the place's close button | **Fixed.** The feed hand-off now starts from "try again" too (focus anywhere in the list's box but on a card) and runs whenever focus is lost when a page settles: first new card, or "try again" again (`WorkList`, `handFocus`). A change of the sheet's view while focus is lost hands it to the new sheet's `h1` (`tabIndex=-1`, `SheetFocus`, its own lazy chunk in `HomeSheetLazy`; not after a map tap, where focus is not lost). Seen with the reviewer's scripts on `next start`: `focus6.mjs retry` → "retry+600: A (first new card), focusVisible true"; `kbnav.mjs` → near-union-show "H1[place-title] কাপাসিয়া ইউনিয়ন", place-close "H1 আপনার এলাকার কাজ দেখুন". e2e: `feed.spec.ts` "try again hands the keyboard …", `map-journeys.spec.ts` "closing a place with the keyboard …", `nearme-journey.spec.ts` "with the keyboard, the union's heading takes the focus". |
+| 2 | minor | Standalone links 18-40 px tall | **Fixed**: work page firm and office links, the indicator's two links (`inline-flex min-h-11`, stacked without a gap), the record list's source link (`relative z-10` over the title), the year chart's "এই বছরের কাজ দেখুন" (`min-h-11`), search tabs (`h-11`), the contribute card (the title's link covers the card); also the published fields' phone and e-mail links. The reviewer's `hitall.mjs` on the six pages: none of these below 44 (left: year-chart columns, deferred since round 5; the place page's mini-map regions; the search input inside its 48 px field). e2e `language-theme.spec.ts` "the ways on from a work …" (elementFromPoint, both projects). |
+| 3 | minor | Kapasia's district section read "চট্টগ্রাম ও আরও ১১টি জেলায় …" | **Fixed.** A section of a larger place names that place (`inPlace` passes the section's place to `headlineHere`): "গাজীপুরসহ ১২টি জেলায় …". Unit test (mixed tiers stay), int test (`works.int.test.ts`), e2e `feed.spec.ts`. |
+| 4 | minor | "in Kapasia upazila" beside "Kapasia Upazila" | **Fixed in the build** (`etl.place_phrase`): "Road work in Kapasia Upazila", "in Rayed Union", "in Pabna District"; plurals stay ("and 2 other upazilas"). Also: "ডোমার উপজেলা উপজেলায়" (two upazilas whose Bangla name carries the word, 1,162 works) is "ডোমার উপজেলায়". `/data`'s examples follow. |
+| 5 | minor | Chips cut at the layers panel's edge | **Fixed.** The panel (`MapDialog`) is a map overlay (`data-map-overlay`) and says so when it opens or closes (`dm-overlays` event, `src/lib/map/overlay-event.ts`), so a map at rest hides the chips it cuts and shows them again. Seen (desktop, en, `/`): with the panel open no shown chip crosses its edge (x 1008); 13 chips before and after, 6 while open. No e2e. |
+| 6 | minor | Deferred: Dhaka division/district chips, roads crossing Rayed union | **Still deferred** (listed below). |
+| 7 | major | Validator accepted invented titles, counts, payers, process and Bangla context (24 of 45, 9 of 12) | **Fixed.** What a work is, how many and whether new come from the work's own words (title, description, location words, nature, project, office; not the organisation's name or DeshMap's work type): titles and line 1 may not name a road, bridge, school, hospital … (সেতু, রাস্তা, স্কুল, বাঁধ …) the work's words do not; counts in words or "২টি" must be the work's own numbers; "new"/"নতুন" only for a work that makes, buys or replaces. Line 2's payer words must be the buyer's (union, parishad, ministry …; ইউনিয়ন, পরিষদ, এলাকাবাসী …). English lines 2 and 3 have only the words of their job (`TEMPLATE_LINE2`, `TEMPLATE_LINE3`, plus the buyer and money, or the firm, dates and the work). A date said to be a start, finish, closing or signing must be the sheet's date of that kind. "টেন্ডার আর জমা দেওয়া যাবে না" / "can no longer be submitted" on an open tender. Bangla line 1 and title: politicians and who gave a work (প্রধানমন্ত্রী, সংসদ সদস্য, উপহার, উদ্যোগ …), weather (বর্ষা, ডুবে …), users (ছেলেমেয়ে, মানুষ, "এই পথে" …), rivers and banks, "স্থানীয়", lengths. The reviewer's probes on the new pub: **0 of 45** (T-1387053), **0 of 12** (T-1390759), round 5's 0 of 14/18/22/25, round 4's 0 of 38/12, round 3's 0 of 35 (on both works now: the finished one's "দেওয়া হয়েছে স্থানীয় একটি প্রতিষ্ঠানকে" passed before this round). **All 590 stored texts with current facts pass** (615 before the swap, all pass on both). Unit tests (`validate.test.ts` "round 6"). Prompt unchanged (`dm-ai-2`); facts and `FACT_SHEET_VERSION` unchanged. AI.md table. |
+| 8 | major | A district tag read as its Sadar upazila still the only place (333 works; Chowmuhani's 580) | **Fixed in the build.** A Sadar row whose text never says Sadar moves to the upazila or pourashava of the district the text names ("X Upazila/Pourashava/Municipality", through `place_alias`; 987 works) or, for a pourashava office not in the place list, to its office's published thana when that is another upazila of the district (764 works; Feni Pourashava, whose office prints Sonagazi, is left). C-18600 "Road work in Dupchachia Upazila", C-946664 "… in Borhanuddin Paurashava", C-376095 and C-574923 "… in Begumganj Upazila"; Noakhali Sadar 2,717 → 2,148 works, Begumganj 2,313 → 2,880. Check = 0 (434 before, with the office-upazila rows). |
+| 9 | minor | Works of mixed precision headlined by one place (1,213) | **Fixed in the build**: "Government purchase in Chandaikona and 3 other places" / "চান্দাইকোনা ও আরও ৩টি জায়গায় …" (C-318005). The "and N other" check counts every place for "places". |
+| 10 | minor | Titled sibling union missed by its spelling (~330) | **Fixed in the build** (`etl.same_name_word`; a name the pin's union shares with its upazila no longer blocks it): 806 works headlined by their upazila (279 before). New check with its own trigram reading: 287 → 21 (≤ 30 allowed). C-224664 "… in Sarail Upazila", C-641393 "… in Kamalnagar Upazila". |
+| 11 | minor | `cancelled_at` shown as the published cancellation day | **Fixed in the app**: left out of the work page's fields and the API's `records[].detail` (`publishedDetail`, `src/lib/data/record-detail.ts`, unit test); the build still uses it for `etl.cancelled_on`. |
+| 12 | minor | Works not placed with no office district (172 open tenders) | **Fixed in the build** (`60_firm_office.sql`: the office's district). T-1391000 → D-18. Check = 0 (559 on the old pub). |
+| 13 | minor | Hospital dormitory typed school; "Re-agent" typed "Government purchase" | **Fixed in the build**: 580 works education → health (T-1390759 "Health building work in Pabna District"; 22 left, each naming a school, college or academic building), 941 "Re-agent" works → medicine and medical supplies, and "air coolers" are equipment (T-1390973; about 300 works). `test_rules.sql` cases; the labelled sample's accuracy unchanged (0.917). |
+| 14 | minor | Cross-site server action on a path with a file ending got 500 | **Fixed.** The gate checks every POST but `/api/`, whatever the path. e2e `gate.spec.ts` (`/w/x.html`, `/place/D-20.json`, `/corrections.xyz`, `/x.js`, `/search.css` → 403). |
+| 15 | minor | Same-site malformed action bodies got 500 and a stack trace | **Fixed** (`actionPostProblem`, `src/lib/security/gate.ts`, unit tests): JSON arguments that are not JSON, a multipart body without its boundary or cut short, a type no action has → 400; over the 1 MB action limit → 413. Next buffers a body for the proxy and replays it, so reading it there leaves the action intact (the corrections form with and without JavaScript, e2e). e2e `gate.spec.ts`. A first version lowercased the content type and with it a browser's boundary: every real form post got 400 (caught by the corrections e2e; unit test with a mixed-case boundary). |
+| 16 | minor | A rollback did not restart the tile server | **Fixed**: `deploy.sh` restarts `deshmap-tiles` too; `release_units` removes (and names, so the caller stops) a deshmap unit the release does not have. `bash deploy/release.test.sh` covers both. Not run for real (nothing deployed here). |
+
+### Map route budget
+
+The focus hand-offs cost 72 bytes; two developer messages that ship with the route were shortened
+(`I18nProvider`'s missing-key error, `WorkList`'s warning). **JS on `/`: 174,076 bytes gzip**
+(169.996 KB; budget 174,080; margin 4 bytes), measured on `next start` with every first-load script.
+
+### Tests (round 6)
+
+| Run | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | clean (lint's one warning is in `.claude/worktrees/integration`, not main) |
+| `pnpm test` | 832 passed |
+| `pnpm test:int` | 122 passed (22 files; live `pub` after the swap + `deshmap_test`) |
+| `etl/check/run.sh pub_next` / `pnpm test:data` | **81 passed** / **81 passed** |
+| `etl/build/test_rules.sql`, `test_work_type.sh` | all pass; labelled sample 0.917 |
+| `bash deploy/release.test.sh` | passed |
+| AI probes (review-6 `ai-probe6.mts`, `ai-probe6b.mts`; review-5, -4, -3 on C-485289 and T-1390979) | 0 accepted in every file; 590 of 590 current stored texts pass |
+| `pnpm build` | ok; JS on `/` 170.0 KB (174,076 bytes) |
+| e2e, `E2E_PROD=1` (`next start` on 3252, Playwright's, stopped) | **365 passed, 0 failed**, 57 skipped (8.9 min) |
+| e2e, dev server on 3220 | **362 passed, 0 failed**, 60 skipped (19.7 min) |
+
+**Servers.** `next start` on 3252 (Playwright's and two by hand) and `next dev` on 3220 and 3253
+(a debug run) are stopped. DeshBid's servers (3210, 3230, 3231) were not touched.
+
+### Left for the next round / the owner
+
+- **Map route budget margin is 4 bytes.** Anything new on `/` must load on demand.
+- **Deferred (6):** the darkest-place chips (Dhaka division on the phone's country view, Dhaka
+  district on desktop: they give way to the capitals' names); road works crossing a union but
+  listed under its upazila (a per-union intersection in the build); year-chart columns under 24 px
+  on phones (the table rows are the equivalent); the ADP farm-machinery headline; the estimate of a
+  work of two plans.
+- **AI texts:** 37 stored texts went stale with this build (their sheets changed); the queue offers
+  them again. Agent sessions writing answers will see the new refusals (payer words, line 3's job,
+  counts, "new", Bangla context) with their reasons; the prompt (`dm-ai-2`) was not changed.
+- **Sibling unions:** 21 pins remain that the check's trigram reading takes for a sibling's name
+  (two-word names, directions, unions named like their upazila); ≤ 30 allowed.
+- **Office thana rule** covers pourashava offices only; an upazila office's works read as a Sadar
+  row with no upazila in their text stay in the Sadar.
+- **Not run for real:** the unit rollback and tile restart (16), the deploy page check.
+- **No refresh timer runs on this machine:** `pub` goes stale between manual runs.
