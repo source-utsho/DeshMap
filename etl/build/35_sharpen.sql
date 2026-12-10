@@ -25,8 +25,8 @@
 --     not shown as one of its unions).
 
 drop table if exists bld.sharp_text, bld.sharp_dtext, bld.sharp_run, bld.sharp_stop, bld.sharp_alias,
-  bld.sharp_hit, bld.sharp_pick, bld.sharp_new;
-delete from bld.record_place where source in ('award_text', 'lot_text');
+  bld.sharp_hit, bld.sharp_pick, bld.sharp_new, bld.title_upazila;
+delete from bld.record_place where source in ('award_text', 'lot_text', 'title_text');
 \timing on
 
 -- (sundarban: the forest, almost never Sundarban union in Mongla)
@@ -238,6 +238,47 @@ select n.record_id, n.precision, n.place_id,
   from bld.sharp_new n
   join (select distinct record_id, source from bld.sharp_text) t using (record_id)
   left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id);
+
+-- Review round 8 (10 Dec 2026): records with no place whose title names an upazila as such
+-- ("… under Dohar Upazila of Dhaka District", "Moulovibazar District Kulaura Upazila", "Under
+-- Upazila: Charghat"; 259 works, Tk 436 crore). The word says upazila, so a pourashava of the same
+-- name (Dohar) does not make the name ambiguous; a name of several upazilas (Kaliganj) is the one in
+-- the buying office's district, else not read. At most three upazilas.
+create table bld.title_upazila as
+with rec as (
+  select rp.record_id, max(rp.office_district_id) as office_district_id
+    from bld.record_place rp group by rp.record_id having min(rp.precision) = 6
+), cand as (
+  select rec.record_id, rec.office_district_id, ph.n, a.place_id, up.district_id
+    from rec join pub_next.record r using (record_id)
+    cross join lateral etl.upazila_phrases(concat_ws(' ', r.title_en, r.title_bn)) ph(n)
+    join pub_next.place_alias a on a.alias_norm = ph.n and a.tier = 'upazila' and length(ph.n) >= 4
+    join pub_next.place p on p.place_id = a.place_id and p.status = 'current'
+    join bld.place_up up on up.place_id = a.place_id
+   where not exists (select 1 from bld.sharp_stop s where s.word = ph.n)
+     -- (in the district the title names, when it names one: "Nababganj upzilla of Dhaka District")
+     and (up.district_id in (select a2.place_id from etl.district_phrases(concat_ws(' ', r.title_en, r.title_bn)) dp(n)
+                               join pub_next.place_alias a2 on a2.alias_norm = dp.n and a2.tier = 'district')
+          or not exists (select 1 from etl.district_phrases(concat_ws(' ', r.title_en, r.title_bn)) dp(n)
+                           join pub_next.place_alias a2 on a2.alias_norm = dp.n and a2.tier = 'district'))
+), named as (
+  select c.record_id, c.n, c.place_id
+    from cand c
+   where (select count(distinct o.place_id) from cand o where o.record_id = c.record_id and o.n = c.n) = 1
+      or (c.district_id = c.office_district_id
+          and (select count(distinct o.place_id) from cand o where o.record_id = c.record_id and o.n = c.n and o.district_id = c.office_district_id) = 1)
+)
+select distinct record_id, place_id from named n
+ where (select count(distinct o.place_id) from named o where o.record_id = n.record_id) <= 3;
+
+insert into bld.record_place (record_id, precision, place_id, evidence, confidence, source,
+                              differs_from_office, office_district_id)
+select t.record_id, 4, t.place_id, 'title_upazila', 'medium', 'title_text',
+       up.district_id is distinct from od.office_district_id, od.office_district_id
+  from bld.title_upazila t
+  join bld.place_up up using (place_id)
+  left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id);
+select count(distinct record_id) as records_placed_by_title_upazila from bld.title_upazila;
 
 \echo step 35 sharpening
 select t.source, count(distinct t.record_id) as texts_read,

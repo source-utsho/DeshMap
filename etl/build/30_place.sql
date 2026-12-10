@@ -5,9 +5,10 @@
 --   P3  union (precision 'union'); a pin's union by point-in-outline
 --   P4  upazila, city corporation (precision 'upazila' / 'city_corporation'), pourashava
 --   P5  district
---   P6  not placed ('not_stated', 'national')
+--   P6  not placed ('not_stated', 'national', 'project_wider_area': a project naming only a region)
 -- Portal works are placed by the portal they were listed on (a union portal lists that union's
--- works); ADP projects by their district field. Every row carries its place and every ancestor
+-- works); ADP projects by the places their title names, else their district field (review round
+-- 8). Every row carries its place and every ancestor
 -- id up to the district (union_id holds a union or a pourashava, the tier below the upazila).
 
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
@@ -591,17 +592,235 @@ select w.record_id,
   left join pub_next.place pl on pl.place_id = pp.place_id
   left join bld.place_up up on up.place_id = pp.place_id;
 
--- ADP projects: the district field ('National' = not placed)
-insert into bld.record_place
-select 'G-' || g.id,
-       case when d.place_id is null then 6 else 5 end,
-       d.place_id, null, null, case when d.place_id is null then 'not_stated' else 'project_district' end,
-       case when d.place_id is not null then 'medium' end, 'warehouse', null, null, null
+-- ADP projects (review round 8, 10 Dec 2026): the district field is the one district printed for
+-- a project, often only the first or main one of several its title names. "পার্বত্য চট্টগ্রাম পল্লী
+-- অবকাঠামো উন্নয়ন" (the Hill Tracts) was placed in Chattogram District, a Feni road in Dhaka, a
+-- Tk 1,563 crore Elenga-Hatikamrul-Rangpur highway only in Rangpur, "(খুলনা বিভাগ)" in Khulna
+-- District. A project is placed by the places its title names, read here:
+--   * the Hill Tracts ("পার্বত্য চট্টগ্রাম", "তিন পার্বত্য জেলা", "Chittagong Hill Tracts") -> Rangamati,
+--     Khagrachhari, Bandarban;
+--   * a division ("খুলনা বিভাগ", "(ঢাকা-ময়মনসিংহ বিভাগ)", "চট্টগ্রাম, খুলনা … এবং রংপুর বিভাগে", "Sylhet
+--     Division"; not "বিভাগীয় শহরে", the division's city, nor "সড়ক বিভাগ", a road office) -> its
+--     districts, less those the title leaves out ("রাজশাহী বিভাগ (সিরাজগঞ্জ ব্যতীত)");
+--   * a greater district ("বৃহত্তর পাবনা ও বগুড়া জেলার") -> the districts made from it in 1984;
+--   * districts by name ("লক্ষীপুর, নোয়াখালী ও ফেনী জেলা", "চট্টগ্রামের মিরসরাই"), an upazila or
+--     pourashava followed by its tier word ("বাউফল উপজেলার") or a place of a road named by its ends
+--     ("এলেঙ্গা-হাটিকামরুল-রংপুর মহাসড়ক") -> their districts. A road's other name in brackets
+--     ("(ঢাকা-চট্টগ্রাম পুরাতন মহাসড়ক)") is not where the work is.
+-- A region ("রংপুর অঞ্চলে", "(ঢাকা জোন)", "উত্তরাঞ্চল", "উপকূলীয়") is wider than any district and has
+-- no outline: a project that names only a region is not placed (P6), and the page quotes the
+-- printed district. A title that names no place keeps the printed district (P5, 'project_district').
+-- The printed district is kept beside the title's places only when the title names it too.
+
+drop table if exists bld.g_district_name, bld.g_text, bld.g_hit, bld.g_place;
+
+-- the names of districts and divisions as matched: dm_norm'd aliases ("nawabganj" is also two
+-- upazilas, not taken)
+create table bld.g_district_name as
+select a.place_id as district_id, p.parent_id as division_id, a.alias_norm as name
+  from pub_next.place_alias a join pub_next.place p on p.place_id = a.place_id and p.tier = 'district'
+ where a.tier = 'district' and length(a.alias_norm) >= 3 and a.alias_norm not in ('nawabganj', 'নবাবগঞ্জ');
+
+-- Bangla endings a place name takes in a title ("চট্টগ্রামের", "খুলনায়", "ঢাকাস্থ")
+create temporary table g_sfx_list as
+select public.dm_norm(s) as sfx from unnest(array['ের', 'র', 'য়', 'এর', 'এ', 'ে', 'তে', 'স্থ', 'স্থিত', 'কে']) s;
+create temporary table g_sfx as
+select '(?:' || string_agg(sfx, '|' order by length(sfx) desc) || ')?' as re from g_sfx_list;
+
+-- raw: the title without a road's other name in brackets ("(ঢাকা-চট্টগ্রাম পুরাতন মহাসড়ক)") or a
+-- highway's name before the section the project is on ("ঢাকা-চট্টগ্রাম জাতীয় মহাসড়ক (এন-১)
+-- (দাউদকান্দি-চট্টগ্রাম অংশ)"); nt: the same, dm_norm'd, between spaces
+create table bld.g_text as
+select 'G-' || g.id as record_id, d0.place_id as printed_id, null::text as nt,
+       regexp_replace(regexp_replace(normalize(concat_ws(' ', g.title_bn, g.title), NFC),
+         '\([^()]*(?:মহাস(?:\u09DC|\u09A1\u09BC)ক|highway)[^()]*\)', ' ', 'gi'),
+         '[^\s(),।]+(?:-[^\s(),।]+)+\s+(?:জাতী(?:\u09DF|\u09AF\u09BC)\s+)?মহাস(?:\u09DC|\u09A1\u09BC)ক(?:\s*\([^()]*\))?\s*(?=\([^()]*অংশ\))', ' ', 'g') as raw
   from src.gov_projects g
   left join lateral (
     select min(a.place_id) as place_id from pub_next.place_alias a
      where a.alias_norm = public.dm_norm(g.district) and a.tier = 'district'
-    having count(distinct a.place_id) = 1) d on true;
+    having count(distinct a.place_id) = 1) d0 on true;
+update bld.g_text set nt = ' ' || public.dm_norm(raw) || ' ';
+
+create table bld.g_hit (record_id text, district_id text, kind text, name text);
+
+-- the Hill Tracts
+insert into bld.g_hit
+select t.record_id, d.place_id, 'project_hill_tracts', null
+  from bld.g_text t cross join pub_next.place d
+ where d.place_id in ('D-17', 'D-14', 'D-7')
+   and t.nt ~ ('(' || public.dm_norm('পার্বত্য চট্টগ্রাম') || '|' || public.dm_norm('তিন পার্বত্য') || '|' || public.dm_norm('পার্বত্য জেলাসমূহ')
+               || '|' || public.dm_norm('পার্বত্য অঞ্চল') || '|chitagong hil tracts|chatogram hil tracts| cht )');
+update bld.g_text set nt = regexp_replace(nt, public.dm_norm('পার্বত্য চট্টগ্রাম') || '|chitagong hil tracts|chatogram hil tracts', ' ', 'g');
+
+-- The title's words, and each one or two words with and without an ending, with the word after
+-- them: names are looked up by equality (a regular expression per name and title took minutes).
+create or replace function pg_temp.g_words() returns void language plpgsql as $f$
+begin
+  drop table if exists g_word, g_cand;
+  create temporary table g_word as
+  select t.record_id, w.i, w.word,
+         lead(w.word) over (partition by t.record_id order by w.i) as next1,
+         lead(w.word, 2) over (partition by t.record_id order by w.i) as next2
+    from bld.g_text t, regexp_split_to_table(btrim(t.nt), ' ') with ordinality w(word, i);
+  create temporary table g_cand as
+  select record_id, i, c.cand, c.after
+    from g_word,
+         lateral (select word as cand, next1 as after
+                  union all select word || ' ' || next1, next2 where next1 is not null
+                  union all select left(word, -length(x.sfx)), next1 from g_sfx_list x where word like '%' || x.sfx and length(word) > length(x.sfx) + 1
+                  union all select word || ' ' || left(next1, -length(x.sfx)), next2 from g_sfx_list x
+                   where next1 like '%' || x.sfx and length(next1) > length(x.sfx) + 1) c;
+  create index on g_cand (cand);
+end $f$;
+select pg_temp.g_words();
+
+-- districts the title leaves out: "(সিরাজগঞ্জ ব্যতীত)"
+create temporary table g_except as
+select distinct c.record_id, n.district_id
+  from g_cand c join bld.g_district_name n on n.name = c.cand
+ where c.after in (public.dm_norm('ব্যতীত'), public.dm_norm('বাদে'), public.dm_norm('ছাড়া'));
+
+-- divisions: a list of division names right before বিভাগ (not বিভাগীয়, the division's city)
+with div as (
+  select a.place_id as division_id, a.alias_norm as name from pub_next.place_alias a where a.tier = 'division'
+), alt as (select string_agg(name, '|' order by length(name) desc) as re from div),
+lists as (
+  select t.record_id, m[1] as list
+    from bld.g_text t cross join alt,
+         regexp_matches(t.nt, '((?: (?:' || alt.re || ')(?: (?:' || public.dm_norm('ও') || '|' || public.dm_norm('এবং') || '|and))?)+) (?:'
+                        || public.dm_norm('বিভাগ') || '(?:' || public.dm_norm('ের') || '|' || public.dm_norm('ে') || '|' || public.dm_norm('াধীন') || ')?|division|divisions) ', 'g') m
+)
+insert into bld.g_hit
+select distinct l.record_id, d.place_id, 'project_division', null
+  from lists l join div on (' ' || l.list || ' ') like ('% ' || div.name || ' %')
+  join pub_next.place d on d.parent_id = div.division_id and d.tier = 'district' and d.status = 'current';
+
+-- greater districts (the districts made from each in 1984)
+create temporary table g_greater (core text, district_id text);
+insert into g_greater values
+  ('D-18','D-18'),('D-18','D-20'),('D-18','D-28'),('D-18','D-29'),('D-18','D-25'),('D-18','D-26'),
+  ('D-27','D-27'),('D-27','D-22'),('D-27','D-33'),('D-27','D-30'),('D-27','D-23'),
+  ('D-19','D-19'),('D-19','D-21'),('D-19','D-24'),('D-19','D-32'),('D-19','D-31'),
+  ('D-59','D-59'),('D-59','D-54'),('D-59','D-55'),('D-59','D-56'),('D-59','D-57'),
+  ('D-53','D-53'),('D-53','D-60'),('D-53','D-58'),
+  ('D-45','D-45'),('D-45','D-46'),
+  ('D-51','D-51'),('D-51','D-47'),('D-51','D-48'),('D-51','D-49'),
+  ('D-50','D-50'),('D-50','D-52'),
+  ('D-40','D-40'),('D-40','D-36'),('D-40','D-42'),
+  ('D-37','D-37'),('D-37','D-38'),('D-37','D-41'),('D-37','D-43'),
+  ('D-39','D-39'),('D-39','D-35'),('D-39','D-44'),
+  ('D-2','D-2'),('D-2','D-3'),('D-2','D-4'),('D-2','D-6'),
+  ('D-5','D-5'),('D-5','D-1'),
+  ('D-64','D-64'),('D-64','D-62'),('D-64','D-61'),('D-64','D-63'),
+  ('D-11','D-11'),('D-11','D-9'),('D-11','D-8'),
+  ('D-16','D-16'),('D-16','D-13'),('D-16','D-15'),
+  ('D-10','D-10'),('D-10','D-12'),
+  ('D-34','D-34');
+with alt as (select string_agg(name, '|' order by length(name) desc) as re from bld.g_district_name),
+lists as (
+  select t.record_id, m[1] as list
+    from bld.g_text t cross join alt cross join g_sfx s,
+         regexp_matches(t.nt, '(?:' || public.dm_norm('বৃহত্তর') || '|greater)((?: (?:' || alt.re || ')' || s.re || '(?: (?:' || public.dm_norm('ও') || '|' || public.dm_norm('এবং') || '|and))?)+)', 'g') m
+)
+insert into bld.g_hit
+select distinct l.record_id, g.district_id, 'project_greater_district', null
+  from lists l cross join g_sfx s
+  join bld.g_district_name n on (' ' || l.list || ' ') ~ (' ' || n.name || s.re || ' ')
+  join g_greater g on g.core = n.district_id;
+
+-- a region ("রংপুর অঞ্চলে", "(ঢাকা জোন)", "Comilla zone"): not placed on its own; its named district
+-- stands beside the title's other places
+create temporary table g_region as
+select distinct c.record_id, n.district_id
+  from g_cand c
+  join (select district_id, name from bld.g_district_name
+        union all select null, a.alias_norm from pub_next.place_alias a where a.tier = 'division') n on n.name = c.cand
+ where c.after ~ ('^(?:' || public.dm_norm('অঞ্চল') || '|' || public.dm_norm('জোন') || '|region|zone)');
+insert into g_region
+select t.record_id, null from bld.g_text t
+ where t.nt ~ ('(' || public.dm_norm('উত্তরাঞ্চল') || '|' || public.dm_norm('দক্ষিণাঞ্চল') || '|' || public.dm_norm('উপকূলীয়') || '|'
+               || public.dm_norm('সারাদেশ') || '|' || public.dm_norm('সারা দেশ') || '|' || public.dm_norm('দেশব্যাপী') || '|'
+               || public.dm_norm('সমগ্র দেশ') || '|coastal|nationwide|north(?:ern)? region|south(?:ern)? region)');
+update bld.g_text t set nt = regexp_replace(t.nt, ' (?:\S+) (?:' || public.dm_norm('অঞ্চল') || '|' || public.dm_norm('জোন') || '|region|zone)\S*', ' ', 'g')
+ where exists (select 1 from g_region r where r.record_id = t.record_id and r.district_id is not null);
+
+-- districts by name, outside the phrases above (a division's and a greater district's names are
+-- taken out first: "রংপুর বিভাগ" is not Rangpur District alone)
+update bld.g_text set nt = regexp_replace(nt, '(?:' || public.dm_norm('বৃহত্তর') || '|greater) \S+', ' ', 'g');
+update bld.g_text t set nt = regexp_replace(t.nt, ' \S+ (?:' || public.dm_norm('বিভাগ') || '(?:' || public.dm_norm('ের') || '|' || public.dm_norm('ে') || '|' || public.dm_norm('াধীন') || ')?|division) ', ' ', 'g')
+ where exists (select 1 from bld.g_hit h where h.record_id = t.record_id and h.kind = 'project_division');
+-- (not a river named like a district: "রাঙ্গামাটি নদীর")
+select pg_temp.g_words();
+insert into bld.g_hit
+select distinct c.record_id, n.district_id, 'project_title_district', n.name
+  from g_cand c join bld.g_district_name n on n.name = c.cand
+ where coalesce(c.after, '') !~ ('^(?:' || public.dm_norm('নদ') || '|' || public.dm_norm('খাল') || '|river|nadi|nodi)');
+
+-- an upazila or pourashava with its tier word ("বাউফল উপজেলার", "Kulaura Upazila"), or a place of
+-- a road named by its ends: a name of one district only
+create temporary table g_lower_name as
+select a.alias_norm as name, min(up.district_id) as district_id
+  from pub_next.place_alias a join bld.place_up up on up.place_id = a.place_id
+ where a.tier in ('upazila', 'pourashava', 'city_corporation') and length(a.alias_norm) >= 4
+ group by a.alias_norm having count(distinct up.district_id) = 1;
+insert into bld.g_hit
+select distinct c.record_id, n.district_id, 'project_title_upazila', n.name
+  from g_cand c join g_lower_name n on n.name = c.cand
+ where c.after ~ ('^(?:' || public.dm_norm('উপজেলা') || '|' || public.dm_norm('পৌরসভা') || '|' || public.dm_norm('থানা') || '|upazila|upazilla|pourashava|paurashava|municipality)');
+-- ("কুষ্টিয়া (ত্রিমোহনী)-মেহেরপুর-চুয়াডাঙ্গা-ঝিনাইদহ (আর-৭৪৫) আঞ্চলিক মহাসড়ক": a place's bracket
+-- and the road's number may stand between)
+with chains as (
+  select t.record_id, btrim(regexp_replace(unnest(string_to_array(m[1], '-')), '\([^()]*\)', '', 'g')) as part
+    from bld.g_text t,
+         regexp_matches(t.raw, '([^\s(),।-]+(?:\s*\([^()]*\))?(?:\s*-\s*[^\s(),।-]+(?:\s*\([^()]*\))?)+)(?:\s*\([^()]*\))*\s+(?:(?:জাতী(?:\u09DF|\u09AF\u09BC)|আঞ্চলিক|জেলা)\s+)?(?:মহাস(?:\u09DC|\u09A1\u09BC)ক|স(?:\u09DC|\u09A1\u09BC)ক|রেলপথ|রেললাইন|অংশ|highway|road|railway|section)', 'gi') m
+)
+insert into bld.g_hit
+select distinct c.record_id, coalesce(n.district_id, d.district_id), 'project_title_road_ends', public.dm_norm(c.part)
+  from chains c
+  left join g_lower_name n on n.name = public.dm_norm(c.part)
+  left join (select name, min(district_id) as district_id from bld.g_district_name group by 1) d on d.name = public.dm_norm(c.part)
+ where coalesce(n.district_id, d.district_id) is not null;
+
+delete from bld.g_hit h using g_except e where e.record_id = h.record_id and e.district_id = h.district_id;
+
+-- A district's name that is also an upazila of another district ("শেরপুর" of Bogura, "কিশোরগঞ্জ"
+-- of Nilphamari, "ফরিদপুর" of Pabna) is that upazila where the title names another place of its
+-- district: "সিরাজগঞ্জ-কাজিপুর-ধুনট-শেরপুর" runs to Sherpur upazila, Bogura.
+delete from bld.g_hit h
+ where h.kind in ('project_title_district', 'project_title_road_ends')
+   and exists (
+     select 1 from pub_next.place_alias a join bld.place_up up on up.place_id = a.place_id
+      where a.alias_norm = h.name and a.tier = 'upazila' and up.district_id <> h.district_id
+        and exists (select 1 from bld.g_hit o where o.record_id = h.record_id and o.district_id = up.district_id))
+   and not exists (select 1 from bld.g_hit o where o.record_id = h.record_id and o.district_id = h.district_id and o.name is distinct from h.name);
+
+-- one row per project and district, the most telling kind first
+create table bld.g_place as
+select distinct on (record_id, district_id) record_id, district_id, kind
+  from (
+    select record_id, district_id, kind from bld.g_hit
+    union all
+    -- a region's named district, beside other places of the title
+    select r.record_id, r.district_id, 'project_title_region' from g_region r
+     where r.district_id is not null and exists (select 1 from bld.g_hit h where h.record_id = r.record_id)
+  ) x
+ order by record_id, district_id,
+          case kind when 'project_title_district' then 1 when 'project_title_upazila' then 2 when 'project_title_road_ends' then 3
+                    when 'project_hill_tracts' then 4 when 'project_division' then 5 when 'project_greater_district' then 6 else 7 end;
+
+insert into bld.record_place
+select g.record_id, 5, g.district_id, null, null, g.kind, 'medium', 'warehouse', null, null, null
+  from bld.g_place g;
+insert into bld.record_place
+select t.record_id,
+       case when t.printed_id is null or w.wider then 6 else 5 end,
+       case when w.wider then null else t.printed_id end, null, null,
+       case when w.wider then 'project_wider_area' when t.printed_id is null then 'not_stated' else 'project_district' end,
+       case when not w.wider and t.printed_id is not null then 'medium' end, 'warehouse', null, null, null
+  from bld.g_text t
+  cross join lateral (select exists (select 1 from g_region r where r.record_id = t.record_id) as wider) w
+ where not exists (select 1 from bld.g_place g where g.record_id = t.record_id);
 
 -- tenders captured after the warehouse's nightly location build have no row yet: not placed
 insert into bld.record_place (record_id, precision, source, evidence)

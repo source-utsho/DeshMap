@@ -654,6 +654,22 @@ async function placeHonesty() {
        and w.title_en ~* 'karnaphuli\s*(water|paper|w\.?t\.?p|river|nodi|tunnel|fert|hydro)'
        and w.title_en ~* '(rangunia|pomra|chandraghona|kaptai)'`);
   add('works in Karnaphuli Upazila only by a facility named after it, beside the upazila the text names', facility, '≤ 10', facility <= 10);
+  // Review round 8: ADP projects stood in the one district printed for them while their title
+  // named the Hill Tracts, a division or other districts (526 at P5, 73 naming another district).
+  // Read on the raw title with the places' own names, not the build's dm_norm aliases.
+  const projectElsewhere = await one(String.raw`
+    with g as (
+      select wp.work_id, wp.place_id, normalize(concat_ws(' ', r.title_bn, r.title_en), NFC) as t
+        from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
+       where wp.evidence = 'project_district' and wp.precision = 5 and r.record_id like 'G-%')
+    select count(distinct g.work_id) from g
+     where g.t ~* '(পার্বত্য\s+চট্টগ্রাম|hill\s+tracts)'
+        or exists (select 1 from ${S}.place d
+                    where (d.tier = 'division' and (g.t ~ (normalize(d.name_bn, NFC) || '\s*বিভাগ(?!ী)') or g.t ~* ('\m' || d.name_en || '\s+division')))
+                       or (d.tier = 'district' and d.place_id <> g.place_id
+                           and (g.t ~ ('(^|[^ঀ-৿])' || normalize(d.name_bn, NFC) || '(ের|র|য়|এর|এ|ে|তে|স্থ|কে)?([^ঀ-৿]|$)')
+                                or g.t ~* ('\m' || d.name_en || '\M'))))`);
+  add('ADP projects in their printed district only, whose title names the Hill Tracts, a division or another district', projectElsewhere, 0, projectElsewhere === 0);
 }
 
 async function stages() {

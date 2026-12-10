@@ -103,6 +103,19 @@ insert into check_case values
   ('type: medicine',               etl.work_type('Procurement of Medicine and Surgical Requisite (MSR)', 'Goods'), 'medical_supplies'),
   ('type: unknown goods',          etl.work_type('Anti Friction Bearing - 06 items', 'Goods'), 'other'),
   ('type: bn road repair',         etl.work_type('গেদ্দ বালাপাড়া হতে হরিশ্বর পর্যন্ত রাস্তা সংস্কার', null), 'road'),
+  -- review round 8: "X Upazila" read as names to look up
+  ('upazila phrase: under Dohar Upazila', (select string_agg(n, ',' order by n) from etl.upazila_phrases('Class Room of Pan Kundu GPS under Dohar Upazila of Dhaka Dist') n), 'dohar,under,under dohar'),
+  ('upazila phrase: Upazila: Charghat', (select string_agg(n, ',' order by n) from etl.upazila_phrases('Under Upazila: Charghat, District: Rajshahi') n), 'charghat,under'),
+  ('upazila phrase: Bangla', (select string_agg(n, ',' order by n) from etl.upazila_phrases('পটুয়াখালী জেলাধীন বাউফল উপজেলার ধুলিয়া') n), 'জেলাধিন,জেলাধিন বাউফল,বাউফল'),
+  ('upazila phrase: the last of a list is not taken', (select count(*)::text from etl.upazila_phrases('Supply of Bun for Bakerganj, Banaripara, Kathalia, Nalchity Upazila') n), '0'),
+  ('upazila phrase: nor of a pair', (select count(*)::text from etl.upazila_phrases('Repair of Govt. primary schools at Lama & Alikadam upazila') n), '0'),
+  ('district phrase: of Dhaka District', (select string_agg(n, ',' order by n) from etl.district_phrases('Nababganj upzilla of Dhaka District') n), 'dhaka,of,of dhaka'),
+  -- ("at any", "at", "any": no upazila's name, so nothing is found)
+  ('upazila phrase: no name', (select count(*)::text from etl.upazila_phrases('at any upazila in Project Area') n), '3'),
+  -- review round 8: the "হাট" of Hatikamrul is not a market, a মহাসড়ক is a road
+  ('type: bn highway through Hatikamrul', etl.work_type('সাসেক সড়ক সংযোগ প্রকল্প: এলেঙ্গা-হাটিকামরুল-রংপুর মহাসড়ক চার লেনে উন্নীতকরণ (২য় সংশোধিত)', null), 'road'),
+  ('type: bn market still a market', etl.work_type('শিবগঞ্জ হাটে শেড নির্মাণ', null), 'market_ghat'),
+  ('type: bn hat as a word',       etl.work_type('চৌধুরী হাট উন্নয়ন', null), 'market_ghat'),
   ('type: bn drain',               etl.work_type('বড়বিল ইউনিয়নের রাস্তায় পানি নিষ্কাশনের জন্য আরসিসি পাইপ স্থাপন', null), 'water_sanitation'),
   ('type: bn mosque road',         etl.work_type('গ্রামের ব্লকের রাস্তা হইতে মসজিদের সম্মুখমুখী রাস্তা সিসি করণ', null), 'road'),
   ('type: bn programme name only', etl.work_type('টিআর', null), 'other'),

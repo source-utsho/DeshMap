@@ -910,7 +910,10 @@ tiles — not built here.
 
 In place on `pub`, one transaction: changed and newly cancelled tenders get their `record` row
 rebuilt by `etl.v_tender_record`; a new tender joins its plan package's work (same rule) or its
-contract's, else starts a new unplaced work (P6, under the office district); the tender fields and
+contract's, else starts a new work — placed in the upazila its title names as such ("Under
+Upazila: Charghat", "Zajira Upazila": `etl.upazila_phrases`, the nightly `title_upazila` reading,
+P4) or else not placed (P6 `no_location_yet`, under the office district; the work page says it has
+not been read yet, review round 8); the tender fields and
 stage of touched works are recomputed with `etl.work_stage`; works whose tender closed since move to
 `tender_closed`; the same NID masking, tender office lookup and cancellation date rule as at
 night. Places, statistics, indicators, firms, offices wait for the nightly build.
@@ -1305,3 +1308,57 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   02:56, eight hours older than the warehouse. Swapped 11:17 Dhaka, then `etl/refresh.sh tenders`
   (231 notices, 65 new works); `pnpm test:data` on pub **87 passed**. U-83 Cumilla Sadar Dakkhin
   651 works (Tk 826 per person last year, 16th of 16; Adarsha Sadar 878 works, Tk 884, 15th).
+
+### Review round 8 (10 Dec 2026)
+
+- **Development projects are placed by the places their title names** (`30_place.sql`,
+  `bld.g_text`, `bld.g_hit`, `bld.g_place`): the district field is one district printed per
+  project, often only the first of several ("পার্বত্য চট্টগ্রাম পল্লী অবকাঠামো উন্নয়ন" in Chattogram
+  District, a Feni road in Dhaka, the Elenga–Hatikamrul–Rangpur highway only in Rangpur,
+  "(খুলনা বিভাগ)" in Khulna District; 526 works at P5). Read from `title_bn` and `title`, dm_norm'd,
+  names looked up by equality (one word or two, with or without a Bangla ending): the Hill Tracts
+  ("পার্বত্য চট্টগ্রাম", "তিন পার্বত্য জেলা", "Chittagong Hill Tracts") → Rangamati, Khagrachhari,
+  Bandarban (`project_hill_tracts`, 9 works); a list of division names before বিভাগ / Division
+  (not "বিভাগীয়", the division's city; not "সড়ক বিভাগ") → its districts, less "(X ব্যতীত)"
+  (`project_division`, 23); "বৃহত্তর X" / "greater X" → the districts made from X in 1984
+  (`project_greater_district`, 12); district names (`project_title_district`, 535; a district's
+  name followed by নদী/খাল is a river; a name that is also an upazila of another district —
+  শেরপুর, কিশোরগঞ্জ, ফরিদপুর — is that upazila where the title names another place of its district);
+  "X উপজেলা/পৌরসভা/Upazila" of one district (`project_title_upazila`, 11); the places of a road named
+  by its ends, brackets and road numbers allowed between ("কুষ্টিয়া (ত্রিমোহনী)-মেহেরপুর-…-ঝিনাইদহ
+  (আর-৭৪৫) আঞ্চলিক মহাসড়ক"; `project_title_road_ends`, 32). A road's other name in brackets
+  ("(ঢাকা-চট্টগ্রাম পুরাতন মহাসড়ক)") and a highway's name before the section the project is on
+  ("ঢাকা-চট্টগ্রাম জাতীয় মহাসড়ক (এন-১) (দাউদকান্দি-চট্টগ্রাম অংশ)" → Cumilla, Chattogram) are not where
+  it is. A region ("রংপুর অঞ্চলে", "(ঢাকা জোন)", "উত্তরাঞ্চল", "উপকূলীয়", "দেশব্যাপী") has no outline: a
+  project naming only one is P6 `project_wider_area` (30), and its page quotes the printed district;
+  beside other places its named district is added (`project_title_region`). The printed district
+  stays only when the title names it too, or when the title names no place (`project_district`,
+  26). 108 projects printed "National" are now placed by their title. Results: G-be2353f8 →
+  Khagrachhari, Rangamati, Bandarban; G-dd5c73da → Rangamati; G-a1338be8 → Feni; G-f678e8f1 →
+  Tangail, Rangpur (road; its Sirajganj, Bogura and Gaibandha sections are not named in its title
+  and not shown). The page says where a project's places come from ("From the project's title, the
+  work is in these 3 districts: …" / "The project record prints one district: …"), not "somewhere in".
+  Check (new, read on the raw title with the places' own names): projects in their printed
+  district only whose title names the Hill Tracts, a division or another district = 0.
+- **Spellings** (`etl/places/build_alias.sql`, `places_copy.sql`): রাঙামাটি, চট্রগ্রাম (district and
+  division), যশোহর. ("রাংগামাটি" was already রাঙ্গামাটি to dm_norm.)
+- **"হাট" and "ঘাট" are a market only as words** (`etl.work_type_bn`): not inside a place's name
+  (হাটিকামরুল, হাটহাজারী, ঘাটাইল); "মহাসড়ক" is a road. G-f678e8f1 "Road work", was "Market or ghat".
+  `test_rules.sql` cases.
+- **A record with no place whose title names an upazila as such** ("… under Dohar Upazila of Dhaka
+  District", "Moulovibazar District Kulaura Upazila", "Under Upazila: Charghat"; `etl.upazila_phrases`,
+  `35_sharpen.sql` `bld.title_upazila`, evidence `title_upazila`, source `title_text`, P4): the word
+  says upazila, so a pourashava of the same name (Dohar) does not block it; a name of several
+  upazilas is the one in the district the title names ("of Dhaka District", `etl.district_phrases`)
+  or else the office's; not the last of a list ("Bakerganj, …, Nalchity Upazila", "Lama & Alikadam
+  upazila"); not "Sadar" alone; at most three. 766 records. The hourly update places a new work the
+  same way (29 of 147 new works at 14:14); a new work it cannot place is P6 `no_location_yet`, and
+  its page now says "A new work: DeshMap has not read where it is yet" instead of "could not tell
+  from the record".
+- Built with `BUILD_PLACES=copy`, then `--from 35` (the title reading narrowed by the district named
+  and lists). `etl/check/run.sh pub_next`: **87 passed, 1 failed** — tenders closing in the future
+  4,345 against the warehouse's 4,578 (src's tender copy behind the warehouse, as in round 7); the
+  random field comparison found 6 then 3 differences of 495 in two runs (warehouse edits after the
+  copy; 1% allowed). Swapped 14:14 Dhaka, then `etl/refresh.sh tenders` (395 notices, 147 new
+  works); `pnpm test:data` on pub **88 passed**.
+

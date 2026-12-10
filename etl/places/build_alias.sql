@@ -114,6 +114,13 @@ select place_id, replace(alias, 'কর্পোরেশন', 'করপোর�
 insert into t_alias
 select place_id, replace(alias, 'পৌরসভা', 'পৌর সভা'), 'respelling', 6 from t_alias where alias like '%পৌরসভা%';
 
+-- Bangla spellings of district and division names that turn up in project titles (review round 8:
+-- "রাঙামাটি" without the conjunct, "চট্রগ্রাম" with র-ফলা; "রাংগামাটি" is রাঙ্গামাটি to dm_norm).
+insert into t_alias
+select x.id, x.v, 'respelling', 6
+  from (values ('D-17', 'রাঙামাটি'), ('D-10', 'চট্রগ্রাম'), ('DIV-2', 'চট্রগ্রাম'), ('D-37', 'যশোহর')) x(id, v)
+ where exists (select 1 from :"schema".place__build p where p.place_id = x.id);
+
 -- 6. direction words, Bangla-in-Latin <-> English, on the names themselves (not on respellings of
 -- respellings: one hop is enough and keeps the table small).
 create temp table t_direction (pattern text, replacement text);

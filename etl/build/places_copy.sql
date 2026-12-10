@@ -14,4 +14,10 @@ alter table pub_next.road add constraint road_upazila_fk foreign key (upazila_id
 delete from pub_next.place_alias a using pub_next.place p
  where a.source = 'website' and p.place_id = a.place_id and a.alias ~ 'sadar$'
    and p.name_en ~* '\msadar\s+(dakkhin|dakshin|south|uttar|north|purba|east|paschim|west)$';
+-- (the Bangla spellings etl/places/build_alias.sql adds: review round 8)
+insert into pub_next.place_alias (alias_norm, place_id, alias, lang, source, tier)
+select public.dm_norm(x.v), x.id, x.v, 'bn', 'respelling', p.tier
+  from (values ('D-17', 'রাঙামাটি'), ('D-10', 'চট্রগ্রাম'), ('DIV-2', 'চট্রগ্রাম'), ('D-37', 'যশোহর')) x(id, v)
+  join pub_next.place p on p.place_id = x.id
+on conflict do nothing;
 analyze pub_next.place; analyze pub_next.place_alias; analyze pub_next.road;

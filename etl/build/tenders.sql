@@ -3,8 +3,9 @@
 --   * tenders captured after :since, and tenders whose cancellation changed, get their record row
 --     rebuilt by the same view as the nightly build (etl.v_tender_record);
 --   * a new tender joins the work of its plan package (same rule, etl.v_tender_plan) or of its
---     contract; otherwise it starts a new work, not placed until the nightly build reads the
---     warehouse's places for it;
+--     contract; otherwise it starts a new work, placed in the upazila its title names ("Under
+--     Upazila: Charghat", "Zajira Upazila"; the nightly build's title_upazila reading) or else
+--     not placed until the nightly build reads the warehouse's places for it (its page says so);
 --   * the tender fields and stage of every touched work are recomputed with etl.work_stage;
 --   * works whose tender closed since the last run move from tender_open to tender_closed.
 -- Everything else (places, firms, offices, statistics, indicators, search) waits for the nightly build.
@@ -120,6 +121,52 @@ select nw.new_work_id, 1, 6, null, null, null, null, null, null, 'no_location_ye
        nw.office_district_id, nw.record_id, 'planned', null
   from new_work nw;
 
+-- Review round 8: a new work whose title names its upazila as such is placed there now, by the
+-- reading of the nightly build (35_sharpen.sql, bld.title_upazila): 65 open tenders of the hourly
+-- copy stood as "Place not known" beside titles that say "Under Upazila: Charghat".
+create temp table new_place on commit drop as
+with cand as (
+  select nw.new_work_id, nw.record_id, nw.office_district_id, ph.n, p.place_id, p.district_id
+    from new_work nw
+    cross join lateral etl.upazila_phrases(concat_ws(' ', nw.title_en, nw.description)) ph(n)
+    join pub.place_alias a on a.alias_norm = ph.n and a.tier = 'upazila' and length(ph.n) >= 4
+    join pub.place p on p.place_id = a.place_id and p.status = 'current'
+   where ph.n not in ('sadar', 'upazila', 'upazilla', 'district', 'zilla', 'under')
+     -- (in the district the title names, when it names one)
+     and (p.district_id in (select a2.place_id from etl.district_phrases(concat_ws(' ', nw.title_en, nw.description)) dp(n)
+                              join pub.place_alias a2 on a2.alias_norm = dp.n and a2.tier = 'district')
+          or not exists (select 1 from etl.district_phrases(concat_ws(' ', nw.title_en, nw.description)) dp(n)
+                           join pub.place_alias a2 on a2.alias_norm = dp.n and a2.tier = 'district'))
+), named as (
+  select c.* from cand c
+   where (select count(distinct o.place_id) from cand o where o.new_work_id = c.new_work_id and o.n = c.n) = 1
+      or (c.district_id = c.office_district_id
+          and (select count(distinct o.place_id) from cand o where o.new_work_id = c.new_work_id and o.n = c.n and o.district_id = c.office_district_id) = 1)
+)
+select distinct n.new_work_id, n.record_id, n.office_district_id, n.place_id, n.district_id from named n
+ where (select count(distinct o.place_id) from named o where o.new_work_id = n.new_work_id) <= 3;
+
+delete from pub.work_place wp where wp.work_id in (select new_work_id from new_place);
+insert into pub.work_place (work_id, seq, precision, place_id, district_id, upazila_id, union_id, geom, road_code,
+       evidence, confidence, source, differs_from_office, office_district_id, record_id, stage, sort_date)
+select np.new_work_id, row_number() over (partition by np.new_work_id order by np.place_id), 4, np.place_id, np.district_id,
+       np.place_id, null, null, null, 'title_upazila', 'medium', 'title_text', np.district_id is distinct from np.office_district_id,
+       np.office_district_id, np.record_id, 'planned', null
+  from new_place np;
+insert into pub.record_place (record_id, precision, place_id, source, evidence)
+select np.record_id, 4, np.place_id, 'title_text', 'title_upazila' from new_place np;
+update pub.work w
+   set best_precision = 4,
+       district_id = case when x.n = 1 then x.district_id end,
+       upazila_id = case when x.n = 1 then x.place_id end,
+       headline_bn = etl.headline(w.work_type, w.nature, 'upazila', x.name_bn, x.name_en, x.n - 1, 'bn'),
+       headline_en = etl.headline(w.work_type, w.nature, 'upazila', x.name_bn, x.name_en, x.n - 1, 'en')
+  from (select np.new_work_id, count(*) over (partition by np.new_work_id)::int as n,
+               min(np.place_id) over (partition by np.new_work_id) as first_id,
+               np.place_id, np.district_id, p.name_bn, p.name_en
+          from new_place np join pub.place p using (place_id)) x
+ where x.new_work_id = w.work_id and x.place_id = x.first_id;
+
 -- tender fields and stage of every touched work (stage computed by the same rule as at night)
 create temp table touched on commit drop as
 select distinct work_id from nt_work;
@@ -172,6 +219,7 @@ update pub.work_place wp
  where w.work_id = wp.work_id and w.work_id in (select work_id from touched);
 
 select (select count(*) from chg) as tenders_changed, (select count(*) from new_work) as new_works,
+       (select count(distinct new_work_id) from new_place) as new_works_placed,
        (select count(*) from touched) as works_updated,
        (select count(*) from pub.work where stage = 'tender_open') as works_tender_open;
 commit;

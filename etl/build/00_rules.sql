@@ -838,7 +838,7 @@ declare
     ['ব্রিজ','bridge_culvert'],['ব্রীজ','bridge_culvert'],['সেতু','bridge_culvert'],['কালভার্ট','bridge_culvert'],
     ['কালর্ভাট','bridge_culvert'],['সাঁকো','bridge_culvert'],['সাকো','bridge_culvert'],['বক্স কালভার্ট','bridge_culvert'],
     ['রাস্তা','road'],['সড়ক','road'],['সড়ক','road'],['রোড','road'],['সলিং','road'],['সোলিং','road'],['এইচবিবি','road'],
-    ['হেরিং','road'],['কার্পেটিং','road'],['ফুটপাত','road'],['এইচ বিবি','road'],
+    ['হেরিং','road'],['কার্পেটিং','road'],['ফুটপাত','road'],['এইচ বিবি','road'],['মহাসড়ক','road'],['মহাসড়ক','road'],
     ['নলকূপ','water_sanitation'],['নলকুপ','water_sanitation'],['টিউবওয়েল','water_sanitation'],['টিউবয়েল','water_sanitation'],
     ['ল্যাট্রিন','water_sanitation'],['লেট্রিন','water_sanitation'],['পায়খানা','water_sanitation'],['শৌচাগার','water_sanitation'],
     ['টয়লেট','water_sanitation'],['ড্রেন','water_sanitation'],['নালা','water_sanitation'],['পয়ঃ','water_sanitation'],
@@ -885,6 +885,9 @@ begin
     c2 := null;
     while i >= 1 and c2 is null loop
       for j in 1 .. array_length(stems, 1) loop
+        -- "হাট" and "ঘাট" only as words (হাটে, হাটবাজার), not inside a place's name: "এলেঙ্গা-
+        -- হাটিকামরুল-রংপুর মহাসড়ক" (review round 8), "ঘাটাইল", "হাটহাজারী"
+        if stems[j][1] in ('হাট', 'ঘাট') and w[i] !~ ('^' || stems[j][1] || '(ের|ে|বাজার|সমূহ|সমূহের|গুলো|গুলোর)?$') then continue; end if;
         if position(etl.bn_fold(stems[j][1]) in w[i]) = 1
            or (i > 1 and position(etl.bn_fold(stems[j][1]) in (w[i-1] || ' ' || w[i])) = 1) then
           c2 := stems[j][2]; exit;
@@ -962,6 +965,49 @@ $$;
 -- already end in their tier word; unions and upazilas do not.
 -- English writes the tier word as the app's place names do ("Kapasia Upazila", review round 6:
 -- headlines said "in Kapasia upazila" beside "Kapasia Upazila" on the same screen).
+-- Review round 8: the names a text gives as an upazila's ("X Upazila", "Upazila: X", "X উপজেলা"),
+-- dm_norm'd, as written and as their first and last word, for looking up in place_alias:
+-- "… under Dohar Upazila of Dhaka District" -> "under dohar", "under", "dohar". The word says
+-- upazila, so the caller reads the name as the upazila's even where a pourashava shares it. The
+-- last name of a list ("Bakerganj, …, Nalchity Upazila", "Lama & Alikadam upazila") is not taken:
+-- the work is in all of them.
+create or replace function etl.upazila_phrases(t text) returns setof text
+language sql immutable parallel safe as $$
+  with m as (
+    select x[1] as lead, x[2] as s
+      from regexp_matches(t, '(^|[^A-Za-z.''-]*?)([A-Za-z][A-Za-z.''-]*(?:\s+[A-Za-z][A-Za-z.''-]*)?)\s+(?:upa?z[ie]ll?a|upazial|upozila|upojila)s?\M', 'gi') x
+    union all
+    select '', (regexp_matches(t, '\m(?:upa?z[ie]ll?a|upozila)\s*[:–-]\s*([A-Za-z][A-Za-z.''-]*(?:\s+[A-Za-z][A-Za-z.''-]*)?)', 'gi'))[1]
+    union all
+    select x[1], x[2] from regexp_matches(t, '(^|[^ঀ-৿]*?)([ঀ-৿]+(?:\s+[ঀ-৿]+)?)\s+উপজেলা', 'g') x
+    union all
+    select '', (regexp_matches(t, 'উপজেলা\s*[:ঃ–-]\s*([ঀ-৿]+(?:\s+[ঀ-৿]+)?)', 'g'))[1]
+  )
+  select distinct x.n
+    from m, lateral (select public.dm_norm(m.s) as n
+                     union all select split_part(public.dm_norm(m.s), ' ', 1)
+                     union all select regexp_replace(public.dm_norm(m.s), '^.* ', '')) x
+   where x.n <> ''
+     and m.lead !~ '[,&]\s*$' and m.s !~* '^(and|or)\s' and m.s !~ '^ও\s'
+$$;
+
+-- The districts a text names as such ("of Dhaka District", "Dhaka Dist", "Narail Zilla", "নড়াইল
+-- জেলার"), dm_norm'd, as written and as their last word.
+create or replace function etl.district_phrases(t text) returns setof text
+language sql immutable parallel safe as $$
+  with m as (
+    select (regexp_matches(t, '([A-Za-z][A-Za-z.''-]*(?:\s+[A-Za-z][A-Za-z.''-]*)?)\s+(?:district|dist|zilla|zila|distric)\M', 'gi'))[1] as s
+    union all
+    select (regexp_matches(t, '\m(?:district|dist|zilla|zila)\s*[:–-]\s*([A-Za-z][A-Za-z.''-]*(?:\s+[A-Za-z][A-Za-z.''-]*)?)', 'gi'))[1]
+    union all
+    select (regexp_matches(t, '([ঀ-৿]+)\s+জেলা', 'g'))[1]
+  )
+  select distinct x.n
+    from m, lateral (select public.dm_norm(m.s) as n union all select regexp_replace(public.dm_norm(m.s), '^.* ', '')
+                     union all select split_part(public.dm_norm(m.s), ' ', 1)) x
+   where x.n <> ''
+$$;
+
 create or replace function etl.place_phrase(tier text, name_bn text, name_en text, lang text) returns text
 language sql immutable parallel safe as $$
   select case lang
