@@ -307,13 +307,26 @@ async function integrity() {
   add('work_place district / upazila / union ids missing from place', badIds, 0, badIds === 0);
   // "X and N other upazilas": N = the distinct other places at the work's best precision. (Until
   // 9 Dec 2026 the build subtracted one place twice: 29,281 works with two places read as one.)
+  // Places of other precisions too make it "N other places" (review round 6: 1,213 works of mixed
+  // precision named one place only); a pin headlined by its upazila (town and sibling pins) counts
+  // upazilas.
   const nMore = await one(String.raw`
     with b as (
-      select wp.work_id, count(distinct wp.place_id) - 1 as n_more
+      select wp.work_id,
+             count(distinct wp.place_id) filter (where wp.precision = w.best_precision) - 1 as n_same,
+             count(distinct wp.place_id) filter (where wp.precision < 6) - 1 as n_all,
+             count(distinct coalesce(wp.upazila_id, wp.place_id)) filter (where wp.precision = w.best_precision) - 1 as u_same,
+             count(distinct coalesce(wp.upazila_id, wp.place_id)) filter (where wp.precision < 6) - 1 as u_all
         from ${S}.work_place wp join ${S}.work w using (work_id)
-       where wp.precision = w.best_precision and w.best_precision <= 5 group by wp.work_id)
-    select count(*) from b join ${S}.work w using (work_id)
-     where coalesce((regexp_match(w.headline_en, ' and (\d+) other '))[1]::int, 0) <> b.n_more`);
+       where w.best_precision <= 5 group by wp.work_id),
+    h as (
+      select b.*, coalesce((regexp_match(w.headline_en, ' and (\d+) other '))[1]::int, 0) as n,
+             w.headline_en ~ ' other places?$' as places,
+             w.best_precision = 1 and w.headline_en ~ '(Upazila|upazilas?)$' as by_upazila
+        from b join ${S}.work w using (work_id))
+    select count(*) from h
+     where case when by_upazila then n <> case when places then u_all else u_same end or (u_all > u_same and not places)
+                else n <> case when places then n_all else n_same end or (n_all > n_same and not places) end`);
   add('headlines whose "and N other places" is not the number of other places', nMore, 0, nMore === 0);
 }
 
@@ -342,6 +355,28 @@ async function placeHonesty() {
        and exists (select 1 from ${S}.work_place f where f.work_id = c.work_id and f.precision <= 4
                      and f.district_id = c.district_id and f.upazila_id is not null and f.upazila_id <> c.place_id)`);
   add('Sadar upazilas read from a district tag beside a place in another upazila', sadarTag, 0, sadarTag === 0);
+  // ... nor as the work's only place when its text names another upazila or pourashava of the
+  // district ("X Upazila", "X Pourashava"; 40_work_place.sql; review round 6: 333 works, C-18600
+  // "under Dupchachia Upazila, Bogura District" in Bogura Sadar). Read here with the places'
+  // English names, not the build's aliases.
+  const sadarOnly = await one(String.raw`
+    select count(distinct c.work_id) from ${S}.work_place c join ${S}.place p on p.place_id = c.place_id
+      join ${S}.record r on r.record_id = c.record_id
+      join ${S}.place s on s.parent_id = p.parent_id and s.tier = 'upazila' and s.place_id <> p.place_id and s.name_en !~* 'sadar'
+     where c.precision = 4 and p.tier = 'upazila' and p.name_en ~* '\msadar$'
+       and c.evidence in ('named_upazila', 'upazila_in_text', 'text_upazila', 'lot_location', 'office_upazila')
+       and not exists (select 1 from ${S}.work_place o where o.work_id = c.work_id and o.place_id is distinct from c.place_id)
+       and concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location', r.detail ->> 'package_name',
+                     r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots') !~* '(sadar|sador|sodor|shadar|সদর)'
+       and r.title_en ~* ('\m' || s.name_en || '\s+(pourashava|paurashava|pourashova|municipality|upazila|upazilla)\M')`);
+  add('works only in a Sadar upazila whose title names another upazila of the district', sadarOnly, 0, sadarOnly === 0);
+  // Every work whose office has a district has an office district (60_firm_office.sql; review
+  // round 6: 1,021 works, 172 open tenders, listed nowhere)
+  const noOfficeDistrict = await one(
+    `select count(*) from ${S}.work w join ${S}.office o using (office_id)
+      where w.office_district_id is null and o.district_id is not null`,
+  );
+  add('works whose office has a district but the work none', noOfficeDistrict, 0, noOfficeDistrict === 0);
   // no pin typed to 2 decimals (about 1 km), no coordinate the warehouse's text reading puts in
   // two or more unions (an office default, 30_place.sql)
   const coarse = await one(
@@ -565,6 +600,25 @@ async function placeHonesty() {
   const pinNamedAll = await one(`select count(*) from ${S}.work_place where named_place_id is not null`);
   add('pins in another union than the title names, headlined by the pin\'s union', pinNamed, 0, pinNamed === 0,
     `${fmt(pinNamedAll)} such pins, headlined by their upazila`);
+  // Review round 6: the build's first-five-letters reading missed spellings ("Shajadapur" for
+  // Shahjadapur, "Kornibari", "Lowrence"): about 330 pins headlined by their own union. Read here
+  // with trigrams (not the build's etl.same_name_word): a title word before "union"/"UP" close to
+  // the last word of a sibling union's name and not to the pin's own union's. A few readings are
+  // not names (directions, two-word names): 21 on 10 Dec 2026; more than 30 means the build's rule stopped working.
+  const pinSpelt = await one(String.raw`
+    with t as (
+      select w.work_id, wp.place_id as pin, wp.upazila_id, w.headline_en,
+             lower((regexp_match(w.title_en, '([A-Za-z]{4,})\s*(?:union|U\.?P\.?)(?![a-z])', 'i'))[1]) as named
+        from ${S}.work_place wp join ${S}.work w using (work_id) join ${S}.place u on u.place_id = wp.place_id and u.tier = 'union'
+       where wp.seq = 1 and wp.precision = 1 and w.headline_en ~* '\munion\M'
+    )
+    select count(distinct t.work_id) from t
+      join ${S}.place s on s.parent_id = t.upazila_id and s.tier = 'union' and s.status = 'current' and s.place_id <> t.pin
+      join ${S}.place p on p.place_id = t.pin
+     where t.named is not null and t.named !~ '^(south|north|east|west|uttar|dakshin|dakhin|purba|paschim|poschim|char|sadar|under|middle|madhya|this|that|each)$'
+       and similarity(t.named, lower(regexp_replace(s.name_en, '^.*\s', ''))) >= 0.5
+       and similarity(t.named, lower(regexp_replace(p.name_en, '^.*\s', ''))) < 0.3`);
+  add('pins in a sibling union by another spelling of its name, headlined by the pin\'s union', pinSpelt, '≤ 30', pinSpelt <= 30);
   // "4th of 12 upazilas … by value per person" counted siblings with no population (review round 5)
   const perPersonRank = await one(`
     with s as (select s.*, count(*) filter (where taka_per_person_prev_fy is not null) over (partition by parent_id, tier) as n_pp

@@ -112,9 +112,11 @@ alter table bld.work_pin_town add primary key (work_id);
 -- lies inside Deuli's outline, and was headlined "in Deuli union"): either the typed coordinate
 -- or the union outline is off, and DeshMap cannot know which. The pin and its union stay; the
 -- headline names the upazila, and the work page says which union the record names
--- (work_place.named_place_id). A union is named when a title word before "union"/"UP" has the
--- first five letters of the last word of one of the sibling's names (spellings vary: Mokamtola /
--- Mokamtala), and no name of the pin's own union is in the title that way or in full.
+-- (work_place.named_place_id). A union is named when a title word before "union"/"UP" is the last
+-- word of one of the sibling's names as spellings vary (etl.same_name_word: Mokamtola / Mokamtala,
+-- Shajadapur / Shahjadapur, Lowrence / Lawrence; review round 6: the first five letters alone
+-- missed about 330), and no name of the pin's own union is in the title that way or in full.
+-- The sibling whose name is closest wins.
 drop table if exists bld.work_pin_named;
 create table bld.work_pin_named as
 with t as (
@@ -131,24 +133,27 @@ select t.*, m[1] as w
  where m[1] !~ '^(south|north|east|west|uttar|dakshin|dakhin|purba|paschim|poschim|char|sadar|under|middle|madhya)$';
 create index on bld.work_pin_named (work_id);
 analyze bld.work_pin_named;
--- the unions' names by the first five letters of their last word
+-- the last word of each union's names
 drop table if exists bld.union_key;
 create table bld.union_key as
-select distinct a.place_id, p.parent_id as upazila_id, left(regexp_replace(a.alias_norm, '^.*\s', ''), 5) as k
+select distinct a.place_id, p.parent_id as upazila_id, regexp_replace(a.alias_norm, '^.*\s', '') as lw
   from pub_next.place_alias a join pub_next.place p on p.place_id = a.place_id and p.tier = 'union' and p.status = 'current'
  where coalesce(a.source, '') <> 'acronym';
-create index on bld.union_key (upazila_id, k);
+create index on bld.union_key (upazila_id);
+create index on bld.union_key (place_id);
 drop table if exists bld.work_pin_sibling;
 create table bld.work_pin_sibling as
 select distinct on (n.work_id) n.work_id, s.place_id as named_id
   from bld.work_pin_named n
-  join bld.union_key s on s.upazila_id = n.upazila_id and s.k = left(n.w, 5) and s.place_id <> n.pin_union
- where not exists (select 1 from bld.work_pin_named n2 join bld.union_key o on o.place_id = n2.pin_union and o.k = left(n2.w, 5)
+  join bld.union_key s on s.upazila_id = n.upazila_id and s.place_id <> n.pin_union and etl.same_name_word(s.lw, n.w)
+ where not exists (select 1 from bld.work_pin_named n2 join bld.union_key o on o.place_id = n2.pin_union and etl.same_name_word(o.lw, n2.w)
                     where n2.work_id = n.work_id)
+   -- (a name the pin's union shares with its upazila, "Rampal", names the upazila: review round 6)
    and not exists (select 1 from pub_next.place_alias ua
                     where ua.place_id = n.pin_union and coalesce(ua.source, '') <> 'acronym' and length(ua.alias_norm) >= 4
-                      and ' ' || n.nt || ' ' like '% ' || ua.alias_norm || ' %')
- order by n.work_id, s.place_id;
+                      and ' ' || n.nt || ' ' like '% ' || ua.alias_norm || ' %'
+                      and not exists (select 1 from pub_next.place_alias up where up.place_id = n.upazila_id and up.alias_norm = ua.alias_norm))
+ order by n.work_id, public.similarity(s.lw, n.w) desc, s.place_id;
 alter table bld.work_pin_sibling add primary key (work_id);
 
 create table bld.work_best as
@@ -158,17 +163,27 @@ select wp.work_id, wp.precision, coalesce(hp.place_id, wp.place_id) as place_id,
        -- the "- 1" it once had made "X and 1 other upazila" read "in X" on 29,281 works; third
        -- independent check, 9 Dec 2026). Distinct places: two pins in one union are one union.
        -- (for a town pin headlined by its upazila, the other upazilas)
-       case when hp.work_id is null
-            then (select count(distinct o.place_id) from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
-                     and o.place_id is distinct from wp.place_id)
-            else (select count(distinct o.upazila_id) from bld.work_place o where o.work_id = wp.work_id and o.precision = wp.precision
-                     and o.upazila_id is distinct from wp.upazila_id) end as n_more,
+       -- Places of other precisions count too, and the headline then says "places" (review
+       -- round 6: Tk 4.9 crore of gunny bags for depots in three districts read "Government
+       -- purchase in Chandaikona union"; 1,213 works of mixed precision named one place only).
+       -- A coarser place that only repeats a finer one's ancestor is already gone (40_work_place.sql).
+       n.n_all as n_more,
+       case when n.n_all > n.n_same then 'place' else p.tier end as more_tier,
        bn.tier as bn_tier, bn.name_bn as bn_name, bn.same as bn_same
   from bld.work_place wp
   left join (select t.work_id, w1.upazila_id as place_id
                from (select work_id from bld.work_pin_town union select work_id from bld.work_pin_sibling) t
                join bld.work_place w1 on w1.work_id = t.work_id and w1.seq = 1) hp on hp.work_id = wp.work_id
   left join pub_next.place p on p.place_id = coalesce(hp.place_id, wp.place_id)
+  cross join lateral (
+    select case when hp.work_id is null
+                then count(distinct o.place_id) filter (where o.precision = wp.precision and o.place_id is distinct from wp.place_id)
+                else count(distinct o.upazila_id) filter (where o.precision = wp.precision and o.upazila_id is distinct from wp.upazila_id) end as n_same,
+           case when hp.work_id is null
+                then count(distinct o.place_id) filter (where o.precision < 6 and o.place_id is distinct from wp.place_id)
+                else count(distinct coalesce(o.upazila_id, o.place_id))
+                       filter (where o.precision < 6 and coalesce(o.upazila_id, o.place_id) is distinct from wp.upazila_id) end as n_all
+      from bld.work_place o where o.work_id = wp.work_id) n
   left join lateral (
     select c.tier, c.name_bn, c.place_id = coalesce(hp.place_id, wp.place_id) as same
       from pub_next.place c
@@ -214,8 +229,8 @@ with f as (
     from bld.work_fact f
 )
 select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
-       etl.headline(f.work_type, f.nature, b.bn_tier, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn') as headline_bn,
-       etl.headline(f.work_type, f.nature, b.tier, b.name_bn, b.name_en, b.n_more::int, 'en') as headline_en,
+       etl.headline(f.work_type, f.nature, case when b.bn_same then b.more_tier else b.bn_tier end, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn') as headline_bn,
+       etl.headline(f.work_type, f.nature, b.more_tier, b.name_bn, b.name_en, b.n_more::int, 'en') as headline_en,
        f.work_type, f.nature, f.stage,
        case f.stage
          when 'planned' then coalesce(f.plan_advertisement, f.other_start)
@@ -251,8 +266,8 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
        b.district_id, b.upazila_id, b.union_id,
        od.office_district_id,
        to_tsvector('simple', coalesce(f.title_en, '') || ' ' || coalesce(f.title_bn, '') || ' ' ||
-         coalesce(etl.headline(f.work_type, f.nature, b.tier, b.name_bn, b.name_en, b.n_more::int, 'en'), '') || ' ' ||
-         coalesce(etl.headline(f.work_type, f.nature, b.bn_tier, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn'), '') || ' ' ||
+         coalesce(etl.headline(f.work_type, f.nature, b.more_tier, b.name_bn, b.name_en, b.n_more::int, 'en'), '') || ' ' ||
+         coalesce(etl.headline(f.work_type, f.nature, case when b.bn_same then b.more_tier else b.bn_tier end, b.bn_name, b.name_en, case when b.bn_same then b.n_more::int else 0 end, 'bn'), '') || ' ' ||
          coalesce(f.search_keys, '')) as search,
        f.updated_at
   from f left join bld.work_best b using (work_id)

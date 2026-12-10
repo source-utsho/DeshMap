@@ -73,6 +73,85 @@ delete from bld.work_rows1 c
                 where f.work_id = c.work_id and f.precision <= 4 and f.district_id = c.district_id
                   and f.upazila_id is not null and f.upazila_id <> c.place_id);
 
+-- The same district tag read as the Sadar upazila is also the work's ONLY place when nothing
+-- else was read (review round 6: "… under Dupchachia Upazila, Bogura District" stood in Bogura
+-- Sadar; 333 works, Tk 230 crore, whose title names another upazila or pourashava of the
+-- district; Chowmuhani Pourashava's 580 works, a fifth of Noakhali Sadar's page, lie in Begumganj).
+-- When the text never says Sadar:
+--   * a text that names "X Upazila" / "X Pourashava" (Paurashava, Municipality, উপজেলা, পৌরসভা)
+--     for another upazila or pourashava X of the district puts the work there instead (P4);
+--   * a pourashava's office not in the place list (Chowmuhani), whose own published thana is
+--     another upazila of the district, puts its works in that upazila (P4) - unless the
+--     pourashava's name is the district's or the Sadar's own (Feni Pourashava's office prints
+--     thana Sonagazi, but Feni town is in Feni Sadar).
+drop table if exists bld.sadar_only;
+create table bld.sadar_only as
+select c.work_id, c.record_id, c.place_id as sadar_id, c.district_id, c.same_key, r.office_id,
+       c.differs_from_office, c.office_district_id,
+       ' ' || public.dm_norm(concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location', r.detail ->> 'package_name',
+                 r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots')) || ' ' as nt
+  from bld.work_rows1 c
+  join pub_next.place p on p.place_id = c.place_id
+  join pub_next.record r on r.record_id = c.record_id
+ where c.precision = 4 and p.tier = 'upazila' and p.name_en ~* '\msadar$'
+   and c.evidence in ('named_upazila', 'upazila_in_text', 'text_upazila', 'lot_location', 'office_upazila')
+   and concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location', r.detail ->> 'package_name',
+                 r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots') !~* '(sadar|sador|sodor|shadar|সদর)';
+create index on bld.sadar_only (work_id);
+
+drop table if exists bld.sadar_named;
+create table bld.sadar_named as
+with hit as (
+  select s.work_id, s.record_id, s.same_key, s.differs_from_office, s.office_district_id, pl.place_id, pl.tier, pl.parent_id, m[1] as word
+    from bld.sadar_only s
+    join pub_next.place pl on pl.district_id = s.district_id and pl.tier in ('upazila', 'pourashava') and pl.status = 'current'
+    join pub_next.place_alias a on a.place_id = pl.place_id and coalesce(a.source, '') <> 'acronym' and length(a.alias_norm) >= 4
+    -- (dm_norm spellings: upajila, upojila; pourasaba, paurasaba, pourosova, pourasova …)
+    cross join lateral regexp_match(s.nt, ' ' || a.alias_norm || ' (upajila|upojila|upozila|p[ao]u?r[ao]s[ao][bv]a|municipaliti|'
+                                          || public.dm_norm('উপজেলা') || '|' || public.dm_norm('পৌরসভা') || ') ') m
+   where m is not null
+     and case when pl.tier = 'upazila' then pl.place_id else pl.parent_id end is distinct from s.sadar_id
+)
+-- "Borhanuddin Pourashava" is the pourashava, "Borhanuddin Upazila" the upazila; a pourashava
+-- word with no pourashava of that name is its upazila
+select distinct h.work_id, h.record_id, h.same_key, h.differs_from_office, h.office_district_id, h.place_id,
+       'named_upazila_not_sadar'::text as evidence
+  from hit h
+ where (h.word ~ '^(upajila|upojila|upozila)$|^উপ') = (h.tier = 'upazila')
+    or (h.tier = 'upazila' and not exists (select 1 from hit h2 where h2.work_id = h.work_id and h2.word = h.word
+                                                                  and h2.tier = 'pourashava' and h2.parent_id = h.place_id));
+
+insert into bld.sadar_named
+select distinct s.work_id, s.record_id, s.same_key, s.differs_from_office, s.office_district_id, pl.place_id, 'office_thana'
+  from bld.sadar_only s
+  join (select r.office_id, mode() within group (order by r.detail ->> 'office_thana') as thana
+          from pub_next.record r
+         where r.kind = 'tender' and r.office_id in (select office_id from bld.sadar_only)
+           and coalesce(r.detail ->> 'office_thana', '') <> ''
+         group by r.office_id) ot on ot.office_id = s.office_id
+  -- the pourashava's name in the office's ("Office of the Chawmohani Pourashava, Noakhali")
+  join (select r.office_id,
+               (regexp_match(public.dm_norm(min(r.office_name)), '(\S+) (?:pourasaba|paurasaba|pourosoba|paurosoba|municipaliti|'
+                                                                  || public.dm_norm('পৌরসভা') || ')'))[1] as town
+          from pub_next.record r where r.office_id in (select office_id from bld.sadar_only) group by r.office_id) o on o.office_id = s.office_id
+  join pub_next.place_alias a on a.alias_norm = public.dm_norm(ot.thana) and a.tier = 'upazila'
+  join pub_next.place pl on pl.place_id = a.place_id and pl.district_id = s.district_id and pl.place_id <> s.sadar_id
+ where not exists (select 1 from bld.sadar_named x where x.work_id = s.work_id)
+   and o.town is not null
+   and not exists (select 1 from pub_next.place_alias ta join pub_next.place tp on tp.place_id = ta.place_id
+                    where ta.alias_norm = o.town
+                      and (tp.place_id in (s.district_id, s.sadar_id) or tp.parent_id = s.sadar_id));
+
+delete from bld.work_rows1 c using (select distinct work_id, same_key from bld.sadar_named) n
+ where c.work_id = n.work_id and c.same_key = n.same_key;
+insert into bld.work_rows1
+select distinct on (n.work_id, n.place_id) n.work_id, n.record_id, 4, n.place_id, up.district_id, up.upazila_id, up.union_id,
+       null, null, n.evidence, 'medium', 'warehouse', n.differs_from_office, n.office_district_id, n.place_id
+  from bld.sadar_named n
+  join bld.place_up up on up.place_id = n.place_id
+ where not exists (select 1 from bld.work_rows1 x where x.work_id = n.work_id and x.same_key = n.place_id)
+ order by n.work_id, n.place_id, n.evidence;
+
 drop table if exists bld.work_place;
 create table bld.work_place as
 select work_id,

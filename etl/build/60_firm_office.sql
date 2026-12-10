@@ -139,6 +139,17 @@ update pub_next.office o set district_id = x.d
          where r.kind = 'local_work' group by r.office_id) x
  where x.office_id = o.office_id and o.district_id is null;
 
+-- A work whose records have no office district (a tender newer than the warehouse's nightly
+-- work_location) takes its office's (review round 6: 1,021 works, 172 of them open tenders, were
+-- in no place's feed, T-1391000 of an EED office in Dhaka among them). The office district lists
+-- a work that is not placed (70_stats.sql n_unplaced_office, the place feed, the work page).
+update pub_next.work w set office_district_id = o.district_id
+  from pub_next.office o
+ where o.office_id = w.office_id and w.office_district_id is null and o.district_id is not null;
+update pub_next.work_place wp set office_district_id = w.office_district_id
+  from pub_next.work w
+ where w.work_id = wp.work_id and wp.office_district_id is null and w.office_district_id is not null and wp.precision = 6;
+
 analyze pub_next.firm; analyze pub_next.office;
 
 \echo step 60 firm and office

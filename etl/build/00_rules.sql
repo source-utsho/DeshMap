@@ -516,7 +516,7 @@ language sql immutable parallel safe as $$ select '{
   "pump":"vehicles_equipment","generator":"vehicles_equipment","crane":"vehicles_equipment",
   "excavator":"vehicles_equipment","dozer":"vehicles_equipment","loader":"vehicles_equipment",
   "tractor":"vehicles_equipment","lift":"vehicles_equipment","elevator":"vehicles_equipment",
-  "air conditioner":"vehicles_equipment","ac":"vehicles_equipment","air cooler":"vehicles_equipment",
+  "air conditioner":"vehicles_equipment","ac":"vehicles_equipment","air cooler":"vehicles_equipment","air coolers":"vehicles_equipment",
   "cctv":"vehicles_equipment","cc camera":"vehicles_equipment","sound system":"vehicles_equipment",
   "refrigerator":"vehicles_equipment","fan":"vehicles_equipment","fire extinguisher":"vehicles_equipment",
   "weapon":"vehicles_equipment","ammunition":"vehicles_equipment","drone":"vehicles_equipment","roller":"vehicles_equipment",
@@ -545,7 +545,7 @@ language sql immutable parallel safe as $$ select '{
   "house connections":"water_sanitation","asthma":"building_health","rps":"building_education","mosquito":"other","plantation":"other","tree":"other","uniforms":"other","uniform":"other",
   "medicine":"medical_supplies","medicines":"medical_supplies","drug":"medical_supplies",
   "drugs":"medical_supplies","msr":"medical_supplies","surgical":"medical_supplies",
-  "reagent":"medical_supplies","reagents":"medical_supplies","vaccine":"medical_supplies",
+  "reagent":"medical_supplies","reagents":"medical_supplies","re agent":"medical_supplies","re agents":"medical_supplies","vaccine":"medical_supplies",
   "syringe":"medical_supplies","medical equipment":"medical_supplies","medical device":"medical_supplies",
   "medical devices":"medical_supplies","x-ray":"medical_supplies","ultrasound":"medical_supplies",
   "ecg":"medical_supplies","oxygen":"medical_supplies","hospital equipment":"medical_supplies",
@@ -688,6 +688,15 @@ begin
   if cat in ('market_ghat', 'religious_community', 'building_education', 'building_health')
      and coalesce(substring(t from '\mof\s+(.*)$'), t) ~ '^[^,;]{0,100}?\s(to|towards)\s[^,;]{0,150}?\m(road|raod|rasta|sarak|sorok)\M' then
     cat := 'road';
+  end if;
+
+  -- a hospital that is also an institute ("Mental Health Institute and Hospital", "National
+  -- Institute of Cardiovascular Diseases and Hospital") is a hospital, unless the title names a
+  -- place of teaching too (review round 6: 602 such works, T-1390759 a Tk 22 crore nurses'
+  -- dormitory, read "school or college building work")
+  if cat = 'building_education' and t ~ '\m(hospital|health\s+complex|clinic)\M'
+     and t !~ '\m(medical|nursing|dental)\s+(college|school|institute)|\mcollege\s+hospital|\m(schools?|colleges?|universit\w*|madras\w*|madrasha|polytechnic|kindergarten|class\s?rooms?|academic)\M' then
+    cat := 'building_health';
   end if;
 
   -- nothing in the head: the first keyword anywhere
@@ -951,33 +960,50 @@ $$;
 
 -- "in <place>" in each language for a place of a given tier. Pourashava and city-corporation names
 -- already end in their tier word; unions and upazilas do not.
+-- English writes the tier word as the app's place names do ("Kapasia Upazila", review round 6:
+-- headlines said "in Kapasia upazila" beside "Kapasia Upazila" on the same screen).
 create or replace function etl.place_phrase(tier text, name_bn text, name_en text, lang text) returns text
 language sql immutable parallel safe as $$
   select case lang
     when 'bn' then case tier
       when 'union' then name_bn || ' ইউনিয়নে'
-      when 'upazila' then name_bn || ' উপজেলায়'
+      -- (two upazilas carry the word in their Bangla name, "ডোমার উপজেলা": not "ডোমার উপজেলা উপজেলায়")
+      when 'upazila' then regexp_replace(name_bn, '\s*উপজেলা$', '') || ' উপজেলায়'
       when 'district' then name_bn || ' জেলায়'
       when 'pourashava' then case when name_bn ~ 'পৌরসভা$' then name_bn || 'য়' else name_bn || ' পৌরসভায়' end
       when 'city_corporation' then case when name_bn ~ 'কর্পোরেশন$' then name_bn || 'ে' else name_bn || ' সিটি কর্পোরেশনে' end
       when 'division' then name_bn || ' বিভাগে'
     end
     else case tier
-      when 'union' then 'in ' || case when name_en ~* '\munion$' then name_en else name_en || ' union' end
-      when 'upazila' then 'in ' || name_en || ' upazila'
-      when 'district' then 'in ' || name_en || ' district'
-      when 'pourashava' then 'in ' || case when name_en ~* '(pourashava|paurashava|pourasabha|municipality)$' then name_en else name_en || ' pourashava' end
+      when 'union' then 'in ' || case when name_en ~* '\munion$' then name_en else name_en || ' Union' end
+      when 'upazila' then 'in ' || name_en || ' Upazila'
+      when 'district' then 'in ' || name_en || ' District'
+      when 'pourashava' then 'in ' || case when name_en ~* '(pourashava|paurashava|pourasabha|municipality)$' then name_en else name_en || ' Pourashava' end
       when 'city_corporation' then 'in ' || case when name_en ~* 'city corporation$' then name_en else name_en || ' City Corporation' end
-      when 'division' then 'in ' || name_en || ' division'
+      when 'division' then 'in ' || name_en || ' Division'
     end
   end
+$$;
+
+-- Two words that are one place name spelt two ways (normalised by dm_norm): Mokamtola / Mokamtala,
+-- Shajadapur / Shahjadapur, Kornibari / Karnibari, Lowrence / Lawrence, Dawoabari / Daoabari. Used
+-- only among the few unions of one upazila (50_work.sql), where two names this close are one name.
+-- A common last word of names ("Ram Nagar", "Kazir Hat") is not a name on its own: only exactly.
+create or replace function etl.same_name_word(a text, b text) returns boolean
+language sql immutable parallel safe as $$
+  select a = b
+      or (a || ' ' || b) !~ '\m(n[ao]g[ao]r|para|gram|bazar|bazaar|hat|ganj|pur|t[ao]la|kandi|dia|char)\M'
+         and (left(a, 5) = left(b, 5)
+              or (length(a) >= 5 and length(b) >= 5
+                  and (public.levenshtein(a, b) <= 1 or public.similarity(a, b) >= 0.5)))
 $$;
 
 create or replace function etl.bn_digits(t text) returns text
 language sql immutable parallel safe as $$ select translate(t, '0123456789', '০১২৩৪৫৬৭৮৯') $$;
 
--- Plain headline: work type + most precise place. n_more = how many other places the work has at
--- the same precision ("Road work in Kapasia and other upazilas").
+-- Plain headline: work type + most precise place. n_more = how many other places the work has
+-- ("Road work in Kapasia and 2 other upazilas"); tier 'place' when they are of other tiers than
+-- the first ("Government purchase in Chandaikona and 3 other places", 50_work.sql).
 create or replace function etl.headline(wt text, nature text, tier text, name_bn text, name_en text,
                                         n_more int, lang text) returns text
 language sql immutable parallel safe as $$
@@ -985,7 +1011,7 @@ language sql immutable parallel safe as $$
     when tier is null then etl.work_type_phrase(wt, lang, nature)
     when lang = 'bn' then
       case when coalesce(n_more, 0) > 0
-        then name_bn || ' ও আরও ' || etl.bn_digits(n_more::text) || 'টি ' ||
+        then regexp_replace(name_bn, '\s*উপজেলা$', '') || ' ও আরও ' || etl.bn_digits(n_more::text) || 'টি ' ||
              case tier when 'union' then 'ইউনিয়নে' when 'upazila' then 'উপজেলায়' when 'district' then 'জেলায়'
                        else 'জায়গায়' end
         else etl.place_phrase(tier, name_bn, name_en, 'bn') end

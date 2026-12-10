@@ -1196,3 +1196,65 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 - **Not changed in the build:** a work's headline of several places ("চট্টগ্রাম ও আরও ১১টি জেলায়
   …"). Inside one of those places' own feed the app names that place ("গাজীপুরসহ ১২টি জেলায় …";
   `src/lib/data/headline-here.ts`).
+
+### Review round 6 (10 Dec 2026, rebuilt and swapped 08:07 Dhaka)
+
+- **A district tag read as its Sadar upazila is not the work's only place either**
+  (`40_work_place.sql`, `bld.sadar_only`, `bld.sadar_named`). Round 1 dropped such a Sadar row only
+  beside a place in another upazila; when it was the work's only place the work stayed in the Sadar
+  upazila: C-18600 "… under Dupchachia Upazila, Bogura District" was "Road work in Bogura Sadar
+  upazila"; Chowmuhani Pourashava's works (its office prints thana Begumganj) made up a fifth of
+  Noakhali Sadar's page. A Sadar row (evidence `named_upazila`, `upazila_in_text`, `text_upazila`,
+  `lot_location` or `office_upazila`) whose record never says Sadar is replaced, at P4:
+  - by the upazila or pourashava of the same district its text names as "X Upazila" / "X
+    Pourashava" (Paurashava, Pourashova, Municipality, উপজেলা, পৌরসভা; through `place_alias`, so
+    "Dupchachia", "Matlab North", "South Sunamganj" are found; "Borhanuddin Pourashava" is the
+    pourashava, "Borhanuddin Upazila" the upazila): evidence `named_upazila_not_sadar`, **987 works**;
+  - else, for a pourashava's office not in the place list, by the upazila its tenders print as the
+    office's thana, when that is another upazila of the district and the pourashava's own name is
+    not the district's or a place of the Sadar (Feni Pourashava's office prints thana Sonagazi, but
+    Feni town is in Feni Sadar: left): evidence `office_thana`, **764 works** (567 Chowmuhani →
+    Begumganj, Haragach → Kaunia, Chengarchar → Matlab Uttar, Goalundo, Derai …).
+  1,751 works, Tk 1,013 crore. Noakhali Sadar 2,717 → 2,148 works, Begumganj 2,313 → 2,880.
+  Check: works only in a Sadar upazila whose title names another upazila of the district ("X
+  Upazila/Pourashava/Municipality", read with the places' English names) = 0 (434 before).
+- **Places of several tiers make "N other places"** (`50_work.sql` `bld.work_best`, `etl.headline`
+  with tier `place`): C-318005, gunny bags for three districts' depots, was "Government purchase in
+  Chandaikona union"; now "… in Chandaikona and 3 other places" / "চান্দাইকোনা ও আরও ৩টি জায়গায় …".
+  All 1,213 works of mixed precision name the others now. The check "and N other" counts every
+  place for "places" headlines (and upazilas for a pin headlined by its upazila).
+- **English tier words are capitalised as the app's place names are** (`etl.place_phrase`): "Road
+  work in Kapasia Upazila", "in Rayed Union", "in Pabna District" (was "upazila", "union",
+  "district" beside "Kapasia Upazila" in the header). Plurals stay common nouns ("and 2 other
+  upazilas"). The two upazilas whose Bangla name carries the word ("ডোমার উপজেলা", "সৈয়দপুর
+  উপজেলা") no longer read "ডোমার উপজেলা উপজেলায়" (1,162 works).
+- **A titled union matched by spelling, not by its first five letters** (`etl.same_name_word`:
+  the same word, the same first five letters, one letter apart, or trigram similarity ≥ 0.5;
+  a common last word — Nagar, Para, Hat, Pur, Tala … — only exactly; the sibling closest in
+  spelling wins). Shajadapur / Shahjadapur, Kornibari / Karnibari, Lowrence / Lawrence. And a name
+  the pin's union shares with its upazila ("Rampal") no longer counts as the title naming the pin's
+  union. **806 works** headlined by their upazila (279 before), C-224664 "… in Sarail Upazila",
+  C-641393 "… in Kamalnagar Upazila". New check (its own trigram reading): pins in a sibling union
+  by another spelling, headlined by the pin's union, 287 → 21 (≤ 30 allowed: two-word names and
+  directions the check reads as names).
+- **Work type** (`etl.work_type_en1`): a hospital, health complex or clinic named beside an
+  "institute" is a hospital unless the title names a place of teaching ("Mental Health Institute
+  and Hospital", NICVD, NINS, NITOR): 580 works from school or college building to health
+  building; 22 such titles left typed education (each names a school, college or academic
+  building too). "Re-agent(s)" is medical supplies (941 works from "other"; 1,441 titles with
+  "Re-agent" now typed something other than "other"); "air coolers" is equipment (about 300
+  works). T-1390759 is "Health building work in Pabna District". Cases in `test_rules.sql`.
+- **The office's district for a work not placed** (`60_firm_office.sql`): a work whose records have
+  no office district (a tender newer than the warehouse's nightly `work_location`) takes its
+  office's; 559 works on the old pub (235 open tenders) were in no place's feed. T-1391000 is in
+  Dhaka's "unplaced works of its offices". Check: works whose office has a district but the work
+  none = 0.
+- **Not shown: `cancelled_at`** (app, `src/lib/data/record-detail.ts`): the day DeshMap's source
+  first saw a cancellation (6,338 tenders on 12 August 2026) stays in `record.detail` for the build
+  (`etl.cancelled_on`) but is left out of the work page's "every field" and the API's
+  `records[].detail`.
+- Built with `BUILD_PLACES=copy`, then `--from 50` (a Bangla tier fix) and `--from 40` (more
+  pourashava spellings: "Pirganj Pourashova"; the shared upazila name); `etl/check/run.sh pub_next`
+  **81 passed**; swapped 08:07. 37 stored AI texts stopped being current (35 not-placed tenders
+  whose sheet now has the office's district, 2 hospital tenders retyped): the queue asks for them
+  again.
