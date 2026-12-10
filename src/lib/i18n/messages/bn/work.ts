@@ -71,6 +71,8 @@ export const work = {
   'story.tender.retendered': 'আগের {n}টি টেন্ডার বাতিল হয়েছিল, তারপর আবার টেন্ডার',
   'story.tender.notices': 'এই কাজের {n}টি টেন্ডার বিজ্ঞপ্তি',
   'story.tender.cancelled': 'টেন্ডারটি বাতিল হয়েছে',
+  'story.tender.period': 'বিজ্ঞপ্তি অনুযায়ী কাজের সময় {start} থেকে {end}',
+  'story.tender.completion': 'বিজ্ঞপ্তি অনুযায়ী শেষ হওয়ার কথা {date}',
   'story.tender.noNotice': 'টেন্ডারের বিজ্ঞপ্তি সংগ্রহে নেই; এই তথ্য চুক্তির পাতা থেকে।',
   'story.tender.notYet': 'টেন্ডার এখনো প্রকাশিত হয়নি',
   'story.tender.stale': 'পরিকল্পনার পর দুই অর্থবছরের বেশি পেরিয়ে গেছে, কিন্তু এর কোনো টেন্ডার দেখা যায়নি।',

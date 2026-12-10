@@ -102,6 +102,11 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
           ),
         );
       }
+      if (step.noticeStart && step.noticeCompletion) {
+        out.push(<Line>{t('work.story.tender.period', { start: d(step.noticeStart), end: d(step.noticeCompletion) })}</Line>);
+      } else if (step.noticeCompletion) {
+        out.push(<Line>{t('work.story.tender.completion', { date: d(step.noticeCompletion) })}</Line>);
+      }
       const method = step.method ? methodKey(step.method) : null;
       if (method) out.push(<Line>{`${t(`work.method.${method}`)} — ${t(`work.method.${method}.hint`)}`}</Line>);
       else if (step.method) out.push(<Line>{step.method}</Line>);

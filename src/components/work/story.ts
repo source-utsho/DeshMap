@@ -57,6 +57,12 @@ export interface TenderStep extends StepBase {
   cancelled: boolean;
   /** False when no tender notice was collected and the facts come from the award page. */
   noticeCaptured: boolean;
+  /**
+   * The notice's own tentative start and completion (its lot), before a contract: they can differ
+   * from the plan's, and the API's planned completion is the notice's (review round 7, T-1345715).
+   */
+  noticeStart: string | null;
+  noticeCompletion: string | null;
   /** A plan more than two fiscal years old with no tender seen (`work.plan_stale`): not "not yet". */
   stale: boolean;
   bidsReceived: number | null;
@@ -273,6 +279,8 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
       cancelledBefore: tenders.filter((r) => r !== notice && isCancelledNotice(r) && recordTime(r) <= recordTime(notice)).length,
       cancelled,
       noticeCaptured: true,
+      noticeStart: hasContract ? null : day(notice.plannedStart),
+      noticeCompletion: hasContract ? null : day(notice.plannedCompletion),
       stale: false,
       ...bids,
     };
@@ -295,6 +303,8 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
       cancelledBefore: tenders.filter(isCancelledNotice).length,
       cancelled: false,
       noticeCaptured: false,
+      noticeStart: null,
+      noticeCompletion: null,
       stale: false,
       ...bids,
     };
@@ -313,6 +323,8 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
       cancelledBefore: 0,
       cancelled: false,
       noticeCaptured: false,
+      noticeStart: null,
+      noticeCompletion: null,
       stale: stage === 'planned' && !!work.planStale,
       ...bids,
     };
@@ -479,9 +491,16 @@ function statusStep(
         source: work.statusPublished ? source : null,
       };
     }
-    case 'cancelled':
+    case 'cancelled': {
+      // The record that says so: the latest notice printed "Cancelled" or "Contract Terminated"
+      // (review round 7: "The contract was terminated" cited Contract C-201008, which has no
+      // status; tender T-1045230's notice says it).
+      const notice = work.records
+        .filter((r) => r.kind === 'tender' && isCancelledNotice(r))
+        .sort((a, b) => recordTime(b).localeCompare(recordTime(a)))[0];
       return {
         ...base,
+        recordId: notice?.recordId ?? base.recordId,
         state: 'done',
         stage: 'cancelled',
         outcome: contracts.length ? 'terminated' : 'cancelled',
@@ -490,6 +509,7 @@ function statusStep(
         daysPast: null,
         source: null,
       };
+    }
     default:
       if (work.stage === 'planned' && work.planStale === 'council') {
         return { ...base, state: 'missing', stage: work.stage, outcome: 'no_news', date: null, lateDays: null, daysPast: null, source: 'portal' };

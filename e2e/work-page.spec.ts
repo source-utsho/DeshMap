@@ -13,6 +13,16 @@ const BANGLA = /[ঀ-৿]/;
 const KAPASIA = /কাপাসি(?:য়|য়)া/;
 
 test.describe('work page', () => {
+  // Review round 7: "The contract was terminated" cited the contract, which has no status; the
+  // tender's notice says it.
+  test('a terminated contract cites the notice that says so', async ({ page }) => {
+    await page.goto('/w/C-201008?lang=en');
+    const status = page.locator('[data-step=status]');
+    await expect(status).toContainText('The contract was terminated');
+    await expect(status).toContainText('T-1045230');
+    await expect(status).not.toContainText('C-201008');
+  });
+
   test('tells the whole story: headline, value, where, the steps, everything published, the records', async ({ page }) => {
     const response = await page.goto(`/w/${WORK}`);
     expect(response?.status()).toBe(200);

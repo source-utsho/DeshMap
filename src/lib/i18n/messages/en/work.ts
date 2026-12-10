@@ -67,6 +67,8 @@ export const work: Translation<typeof source> = {
   'story.tender.retendered': { one: '{n} earlier tender was cancelled, then it was tendered again', other: '{n} earlier tenders were cancelled before this one' },
   'story.tender.notices': { one: '{n} tender notice for this work', other: '{n} tender notices for this work' },
   'story.tender.cancelled': 'The tender was cancelled',
+  'story.tender.period': 'The notice gives the work from {start} to {end}',
+  'story.tender.completion': 'The notice says to finish by {date}',
   'story.tender.noNotice': 'The tender notice was not collected; these facts come from the award page.',
   'story.tender.notYet': 'No tender has been published yet',
   'story.tender.stale': 'More than two fiscal years have passed since it was planned, and no tender for it has been seen.',

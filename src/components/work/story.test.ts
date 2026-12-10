@@ -191,6 +191,22 @@ describe('buildStory', () => {
     expect(s.tender).toMatchObject({ open: false, stage: 'tender_closed' });
   });
 
+  it("a tender's own tentative dates are the notice's, apart from the plan's (review round 7, T-1345715)", () => {
+    const s = steps(
+      work({
+        stage: 'tender_closed',
+        records: [
+          record('plan', { plannedCompletion: '2027-12-10' }),
+          record('tender', { closesAt: '2026-11-02T05:00:00Z', plannedStart: '2027-01-20', plannedCompletion: '2028-01-20' }),
+        ],
+      }),
+    );
+    expect(s.tender).toMatchObject({ noticeStart: '2027-01-20', noticeCompletion: '2028-01-20' });
+    // with a contract, the contract step gives the dates
+    const signed = steps(work({ stage: 'under_way', records: [record('tender', { tenderId: '9', plannedCompletion: '2028-01-20' }), record('contract', { tenderId: '9', signedAt: '2027-01-01' })] }));
+    expect(signed.tender).toMatchObject({ noticeStart: null, noticeCompletion: null });
+  });
+
   it('a cancelled tender: what follows will not happen', () => {
     const s = steps(
       work({
@@ -277,9 +293,11 @@ describe('buildStory', () => {
   });
 
   it('a terminated contract', () => {
-    const s = steps(work({ stage: 'cancelled', records: [record('tender', { status: 'Contract Terminated' }), record('contract', { signedAt: '2024-01-01' })] }));
+    const s = steps(work({ stage: 'cancelled', records: [record('tender', { recordId: 'T-1045230', status: 'Contract Terminated' }), record('contract', { recordId: 'C-201008', signedAt: '2024-01-01' })] }));
     expect(s.tender.cancelled).toBe(false);
     expect(s.status.outcome).toBe('terminated');
+    // the notice that says so is the source, not the contract, which has no status (review round 7)
+    expect(s.status.recordId).toBe('T-1045230');
   });
 
   it('several contracts: their values add up, the latest gives the dates', () => {
