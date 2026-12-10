@@ -98,3 +98,50 @@ export function undecodablePath(pathname: string): boolean {
 
 /** Where the gate sends a page address it cannot decode: no route matches it, so Next renders not-found.tsx with 404. */
 export const BAD_ADDRESS_PATH = '/_dm-bad-address';
+
+/* ───────────── server action bodies ───────────── */
+
+/** Next's limit for a server action's body (next.config.ts sets none: the default 1 MB). */
+export const ACTION_BODY_LIMIT = 1024 * 1024;
+
+/**
+ * Why a page POST that is a server action cannot be one, before Next reads it: 413 over the body
+ * limit, 400 for a body Next cannot decode (JSON arguments that are not JSON, a multipart body
+ * without its boundary or cut short, a type an action never has). Next itself answers these with
+ * a bare 500 and a stack trace in the log (review round 6), so anyone could fill the log and trip
+ * the error-rate alert with the site's own Origin header. Null: not an action, or a well-formed one.
+ */
+export async function actionPostProblem(request: Request): Promise<400 | 413 | null> {
+  // (the boundary keeps its case: browsers write "----WebKitFormBoundaryAbC…")
+  const header = request.headers.get('content-type') ?? '';
+  const type = header.toLowerCase();
+  const multipart = type.startsWith('multipart/form-data');
+  const urlencoded = type.startsWith('application/x-www-form-urlencoded');
+  if (!request.headers.has('next-action') && !multipart && !urlencoded) return null;
+  if (Number(request.headers.get('content-length')) > ACTION_BODY_LIMIT) return 413;
+  let body: ArrayBuffer;
+  try {
+    body = await request.clone().arrayBuffer();
+  } catch {
+    return 400;
+  }
+  if (body.byteLength > ACTION_BODY_LIMIT) return 413;
+  if (urlencoded) return null;
+  if (multipart) {
+    if (!/;\s*boundary=/.test(type)) return 400;
+    try {
+      await new Request('http://action.invalid/', { method: 'POST', headers: { 'content-type': header }, body }).formData();
+      return null;
+    } catch {
+      return 400;
+    }
+  }
+  // A call made by the page's script: its arguments, as JSON text.
+  if (!type.startsWith('text/plain')) return 400;
+  try {
+    JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+    return null;
+  } catch {
+    return 400;
+  }
+}

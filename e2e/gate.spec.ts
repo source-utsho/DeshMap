@@ -114,4 +114,24 @@ test.describe('preview gate', () => {
     const form = await page.request.post('/corrections', { headers: { origin: 'https://evil.example' }, multipart: { $ACTION_ID_403c62a5950f7ebfee1d00396987bfd674d97ad2ab: '', message: 'short' } });
     expect(form.status()).toBe(403);
   });
+
+  // Review round 6: a path with a file-like ending still runs a server action, and a body Next
+  // cannot decode got its bare 500 even with the site's own Origin.
+  test('a page POST is refused on any path, and a body Next cannot decode gets 400 or 413', async ({ page, baseURL }) => {
+    const action = { 'next-action': '403c62a5950f7ebfee1d00396987bfd674d97ad2ab' };
+    for (const path of ['/w/x.html', '/place/D-20.json', '/corrections.xyz', '/x.js', '/search.css']) {
+      const r = await page.request.post(path, { headers: { origin: 'https://evil.example', ...action, 'content-type': 'text/plain;charset=UTF-8' }, data: '["x"]' });
+      expect(r.status(), path).toBe(403);
+    }
+    const own = { origin: new URL(baseURL!).origin };
+    const bad = await page.request.post('/corrections', { headers: { ...own, ...action, 'content-type': 'text/plain' }, data: '{{{{' });
+    expect(bad.status()).toBe(400);
+    const cut = await page.request.post('/corrections', {
+      headers: { ...own, 'content-type': 'multipart/form-data; boundary=zz' },
+      data: '--zz\r\nContent-Disposition: form-data; name="$ACTION_ID_403c62a5950f7ebfee1d00396987bfd674d97ad2ab"\r\n\r\n\r\n--zz',
+    });
+    expect(cut.status()).toBe(400);
+    const big = await page.request.post('/corrections', { headers: { ...own, ...action, 'content-type': 'text/plain' }, data: `["${'x'.repeat(1_100_000)}"]` });
+    expect(big.status()).toBe(413);
+  });
 });

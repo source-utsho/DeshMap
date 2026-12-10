@@ -41,14 +41,19 @@ layer, the message index) changes only through its owner; ask in your handoff wh
 `CLIENT_NAMESPACES` messages to `Providers`) → a page (server component) → `src/lib/data` →
 Postgres `pub` (read only). Client islands get words from `useI18n()`, data as props, more pages
 from `/api/feed`. State-changing requests (features to come) go through `src/lib/http`
-(same-origin, rate limit) and `src/lib/identity`. A page POST (a server action) from another site
-is answered 403 by the gate (review round 5): Next refused to run it but answered a bare 500 and
-logged a stack trace each time.
+(same-origin, rate limit) and `src/lib/identity`. A POST to anything but `/api/` (a server
+action runs on any path, "/w/x.html" and "/x.js" too) from another site is answered 403 by the gate
+(review rounds 5-6): Next refused to run it but answered a bare 500 and logged a stack trace each
+time. A same-site one whose body Next could not decode (`actionPostProblem`,
+`src/lib/security/gate.ts`: JSON arguments that are not JSON, a multipart body without its boundary
+or cut short, a type no action has) gets 400, one over the 1 MB action limit 413 (round 6): a
+script can send the site's own Origin, and Next answered those with 500 and a stack trace too.
 
 A card in a place's own feed names that place in a headline of several places ("গাজীপুরসহ ১২টি
 জেলায় …", "… in Gazipur and 11 other districts"; `headlineHere`, `src/lib/data/headline-here.ts`,
 applied in `getPlaceFeed` and `getFeedPage`; review round 5): the card leaves its place line out
-there, and the built headline named whichever place came first.
+there, and the built headline named whichever place came first. In a section of a larger place
+("এ ছাড়া গাজীপুর জেলার কোথাও" in Kapasia's feed) it names that place (round 6).
 
 A page that calls `notFound()` must not have a `loading.tsx` above it: a streamed response starts
 with status 200 and cannot become a 404 (`node_modules/next/dist/docs/…/loading.md`, "Status

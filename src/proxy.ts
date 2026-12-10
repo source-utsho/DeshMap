@@ -3,13 +3,15 @@
 //   2. ?lang= — remembers the language and renders this very response in it;
 //   3. the Content-Security-Policy with its per-request nonce, for pages;
 //   4. an address whose escapes are not UTF-8: the not-found page (404), or a 400 problem for the API;
-//   5. a page POST (a server action) from another site: 403.
+//   5. a POST to anything but /api/ (a server action, on any path) from another site: 403; one
+//      whose body Next could not decode: 400, or 413 over the action limit.
 
 import { NextResponse, type NextRequest } from 'next/server';
 import { LANG_COOKIE, LANG_HEADER, parseLang } from '@/lib/i18n/lang';
 import { buildCsp } from '@/lib/security/csp';
 import { isSameOrigin, problem } from '@/lib/http';
 import {
+  actionPostProblem,
   BAD_ADDRESS_PATH,
   decideGate,
   PREVIEW_COOKIE,
@@ -31,7 +33,7 @@ function isHttps(request: NextRequest): boolean {
   return request.nextUrl.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https';
 }
 
-export function proxy(request: NextRequest): NextResponse {
+export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
   const previewKey = process.env.DESHMAP_PREVIEW_KEY;
 
@@ -80,13 +82,19 @@ export function proxy(request: NextRequest): NextResponse {
     return response;
   }
 
-  // A server action posted from another site (any page path takes one): Next refuses to run it,
-  // but answers a bare 500 and logs a stack trace each time, so anyone could fill the log and trip
-  // error alerts (review round 5). Refused here, before Next reads it.
-  if (request.method === 'POST' && isDocumentRequest(pathname) && !isSameOrigin(request)) {
-    const response = new NextResponse('Forbidden', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
-    if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
-    return response;
+  // A server action posted from another site: Next refuses to run it, but answers a bare 500 and
+  // logs a stack trace each time, so anyone could fill the log and trip error alerts (review round
+  // 5). Any path but the API takes one, "/w/x.html" and "/x.js" too (round 6), so every such POST
+  // is checked here, before Next reads it; and a body Next would fail to decode, even with the
+  // site's own Origin (a script can send it), gets 400 or 413 instead of Next's 500 (round 6).
+  if (request.method === 'POST' && !pathname.startsWith('/api/')) {
+    const status = !isSameOrigin(request) ? 403 : await actionPostProblem(request);
+    if (status) {
+      const words = { 403: 'Forbidden', 400: 'Bad request', 413: 'Payload too large' }[status];
+      const response = new NextResponse(words, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+      if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+      return response;
+    }
   }
 
   let response: NextResponse;

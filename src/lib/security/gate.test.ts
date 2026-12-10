@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideGate, previewToken } from './gate';
+import { ACTION_BODY_LIMIT, actionPostProblem, decideGate, previewToken } from './gate';
 
 const key = 'correct horse battery staple';
 const token = previewToken(key);
@@ -91,5 +91,34 @@ describe('undecodablePath', () => {
     expect(undecodablePath('/place/%E0%A6%95')).toBe(false); // ক
     expect(undecodablePath('/w/C-520801')).toBe(false);
     expect(undecodablePath('/search')).toBe(false);
+  });
+});
+
+describe('actionPostProblem (review round 6)', () => {
+  const post = (headers: Record<string, string>, body: BodyInit | null) => new Request('http://127.0.0.1:3220/corrections', { method: 'POST', headers, body });
+  const action = { 'next-action': '403cd269fb078ed3bded29509715ebde6eff9cdfa4' };
+
+  it('lets a well-formed action through, and anything that is not an action', async () => {
+    expect(await actionPostProblem(post({ ...action, 'content-type': 'text/plain;charset=UTF-8' }, '["x"]'))).toBeNull();
+    const form = new FormData();
+    form.set('$ACTION_ID_403c', '');
+    form.set('message', 'short');
+    expect(await actionPostProblem(new Request('http://127.0.0.1:3220/corrections', { method: 'POST', body: form }))).toBeNull();
+    expect(await actionPostProblem(post({ 'content-type': 'application/json' }, '{"a":1}'))).toBeNull();
+    // a browser's boundary has capitals, and must keep them (a first version lowercased the header)
+    const b = '----WebKitFormBoundaryAbC123xYz';
+    const body = `--${b}\r\nContent-Disposition: form-data; name="$ACTION_ID_403c"\r\n\r\n\r\n--${b}\r\nContent-Disposition: form-data; name="message"\r\n\r\nshort\r\n--${b}--\r\n`;
+    expect(await actionPostProblem(post({ 'content-type': `multipart/form-data; boundary=${b}` }, body))).toBeNull();
+  });
+
+  it('refuses a body Next cannot decode with 400', async () => {
+    expect(await actionPostProblem(post({ ...action, 'content-type': 'text/plain' }, '{{{{'))).toBe(400);
+    expect(await actionPostProblem(post({ 'content-type': 'multipart/form-data; boundary=zz' }, '--zz\r\nContent-Disposition: form-data; name="$ACTION_ID_403c"\r\n\r\n\r\n--zz'))).toBe(400);
+    expect(await actionPostProblem(post({ 'content-type': 'multipart/form-data' }, 'x'))).toBe(400);
+    expect(await actionPostProblem(post({ ...action, 'content-type': 'application/json' }, '[]'))).toBe(400);
+  });
+
+  it('refuses a body over the action limit with 413', async () => {
+    expect(await actionPostProblem(post({ ...action, 'content-type': 'text/plain' }, `["${'x'.repeat(ACTION_BODY_LIMIT)}"]`))).toBe(413);
   });
 });
