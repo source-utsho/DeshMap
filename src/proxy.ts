@@ -14,6 +14,7 @@ import {
   actionPostProblem,
   BAD_ADDRESS_PATH,
   decideGate,
+  httpsTarget,
   PREVIEW_COOKIE,
   PREVIEW_COOKIE_MAX_AGE,
   privateStaticCacheControl,
@@ -36,6 +37,15 @@ function isHttps(request: NextRequest): boolean {
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
   const previewKey = process.env.DESHMAP_PREVIEW_KEY;
+
+  // Before anything else: over http the key cookie would be dropped by the browser.
+  const secureTarget = httpsTarget(request.headers.get('x-forwarded-proto'), process.env.DESHMAP_ORIGIN, pathname, search);
+  if (secureTarget) {
+    const response = NextResponse.redirect(secureTarget, 308);
+    response.headers.set('cache-control', 'no-store');
+    if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+    return response;
+  }
 
   const gate = decideGate({ key: previewKey, pathname, search, cookie: request.cookies.get(PREVIEW_COOKIE)?.value });
   if (gate.action === 'deny') {

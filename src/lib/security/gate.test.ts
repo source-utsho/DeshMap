@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_BODY_LIMIT, actionPostProblem, decideGate, previewToken } from './gate';
+import { ACTION_BODY_LIMIT, actionPostProblem, decideGate, httpsTarget, previewToken } from './gate';
 
 const key = 'correct horse battery staple';
 const token = previewToken(key);
@@ -120,5 +120,19 @@ describe('actionPostProblem (review round 6)', () => {
 
   it('refuses a body over the action limit with 413', async () => {
     expect(await actionPostProblem(post({ ...action, 'content-type': 'text/plain' }, `["${'x'.repeat(ACTION_BODY_LIMIT)}"]`))).toBe(413);
+  });
+});
+
+describe('httpsTarget', () => {
+  const O = 'https://deshmap.example.org';
+  it('sends a plain-http request to the https address, path and query kept', () => {
+    expect(httpsTarget('http', O, '/', '?key=abc')).toBe('https://deshmap.example.org/?key=abc');
+    expect(httpsTarget('HTTP, https', O + '/', '/w/T-1', '')).toBe('https://deshmap.example.org/w/T-1');
+  });
+  it('leaves https, local requests and a site without an https address alone', () => {
+    expect(httpsTarget('https', O, '/', '')).toBeNull();
+    expect(httpsTarget(null, O, '/', '')).toBeNull();
+    expect(httpsTarget('http', undefined, '/', '')).toBeNull();
+    expect(httpsTarget('http', 'http://127.0.0.1:3220', '/', '')).toBeNull();
   });
 });

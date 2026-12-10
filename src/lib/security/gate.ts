@@ -145,3 +145,16 @@ export async function actionPostProblem(request: Request): Promise<400 | 413 | n
     return 400;
   }
 }
+
+/**
+ * Where to send a request that reached the site over plain http, or null. A browser drops a
+ * Secure cookie set over http, so "http://…/?key=…" let the visitor in and then said "Not found"
+ * on the very next page (10 Dec 2026): Cloudflare passes http through to the tunnel unchanged.
+ * Only a request that says it came over http (x-forwarded-proto) moves; local requests have no
+ * such header, and nothing moves unless the site's own address is https.
+ */
+export function httpsTarget(forwardedProto: string | null, origin: string | undefined, pathname: string, search: string): string | null {
+  if (forwardedProto?.split(',')[0]?.trim().toLowerCase() !== 'http') return null;
+  if (!origin || !/^https:\/\/[^/]+$/.test(origin.replace(/\/+$/, ''))) return null;
+  return `${origin.replace(/\/+$/, '')}${pathname}${search}`;
+}
