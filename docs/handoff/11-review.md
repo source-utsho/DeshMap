@@ -507,3 +507,59 @@ The focus hand-offs cost 72 bytes; two developer messages that ship with the rou
   row with no upazila in their text stay in the Sadar.
 - **Not run for real:** the unit rollback and tile restart (16), the deploy page check.
 - **No refresh timer runs on this machine:** `pub` goes stale between manual runs.
+
+
+## Round 7 (10 Dec 2026)
+
+The round-7 truth review (7 findings, 3 major) on main at `4023fde`.
+
+### Data (etl/build, rebuilt and swapped)
+
+`pub` rebuilt (`BUILD_PLACES=copy etl/build/build.sh`, then `--from 40` twice), checked with
+`etl/check/run.sh pub_next` (**86 passed, 1 failed**: tenders closing in the future 4,577 against
+4,743 — src's last hourly tender copy was 02:56, eight hours behind the warehouse) and swapped with
+`etl/build/swap.sh` at 11:17 Dhaka; then `etl/refresh.sh tenders` (231 notices, 65 new works) and
+`pnpm test:data` **87 passed** (6 new checks). Details: DATA.md "Review round 7".
+
+### Findings
+
+| # | Sev | Finding | Outcome |
+|---|---|---|---|
+| 1 | major | "Sadar Dakkhin / South / Daksin" works placed and headlined in Cumilla Adarsha Sadar (306 works); `place_alias` 'comillasadar' → U-83 | **Fixed in the build** (`40_work_place.sql` `bld.other_sadar`): a Sadar row whose text names the district's other Sadar (direction word either side, glued to "Upazila", "Sadar D…") is that upazila's; Adarsha Sadar stays only where the text says "Adarsha Sadar" too. **319 works** moved (4 in both). T-1388330, C-824479, C-665062, C-437954, P-1010529 "… in Cumilla Sadar Dakkhin Upazila" (SQL on the live pub). U-83 651 works, Tk 826 per person last year (was Tk 166), still 16th of 16 (Adarsha Sadar Tk 884, 15th). The website alias "<district>sadar" on a second Sadar is dropped (`etl/places/build_alias.sql`, `places_copy.sql`). Checks: works only in the first Sadar whose text names the second = 0 (the reviewer's pattern, text evidence; one work placed by its LGED road code is left); such aliases = 0. |
+| 2 | major | Validator accepted a Bangla "সদর", "contract value" of an estimate, and the wrong kind of work; "opens", "improved" in English titles | **Fixed** (`validate.ts`): Bangla "সদর" (সদরে, সদরের; not সদর দপ্তর, সদরঘাট) needs Sadar, Sadr or H/Q in the sheet; "contract value/price/amount", "চুক্তিমূল্য", "চুক্তির মূল্য" only when the sheet's money is a contract value; widening (widen, প্রশস্ত, "চওড়া করা"), renovation (renovate, restore, সংস্কার, পুনর্বাসন) and concrete (concrete, cement, RCC, কংক্রিট, ঢালাই, আরসিসি) must be in the work's own words (title, description, location, project; not the nature's label "building or repair") or a plain synonym (repair, rehabilitation, replacing, painting; RCC, CC, casting); an English title before completion may not say done (opens, opened, improved, completed, repaired, renovated, widened, built …) unless a plan governs it ("to be improved") or the record's words have it. The reviewer's probes: **0 of 48** (road; the one accepted is the true control) and **0 of 21** (hospital); round 6's 0 of 45/12, round 5's 0 of 14/22/18/25, round 4's 0 of 38/12, round 3's 0 of 35. **All 4,600 stored texts with current facts pass** (after the swap; 3,430 before). Unit tests (`validate.test.ts` "round 7"). Prompt and facts unchanged (`dm-ai-2`, `FACT_SHEET_VERSION` 1). AI.md table. |
+| 3 | major | Places at Tk 0 told they rank "2nd of 10" (1,750 pages) | **Fixed** in the build and on the page: `rank_in_parent` is null where the year's value is 0 or null; new `n_tied_in_parent`. Keroa: "No works with a value in fiscal year 2025-26, so it is not ranked among the 10 unions in Raipur Upazila." / "২০২৫-২৬ অর্থবছরে মূল্যসহ কোনো কাজ নেই, তাই রায়পুর উপজেলার ১০টি ইউনিয়নের মধ্যে এর ক্রম নেই।" (seen on the dev server); a tie adds "(Tied with N others.)". The "Places inside" list leaves unranked rows unnumbered (`RankedBars`, rank null), and the map's shapes are in value order across kinds of place. `rankSentence` moved to `place/rules.ts` with unit tests; e2e `place-page.spec.ts`. Check: places ranked with no value = 0. |
+| 4 | minor | "Karnaphuli Water Treatment Plant, Pomra, Rangunia" also in Karnaphuli Upazila | **Fixed in the build** (`bld.facility_only`, `bld.facility_named`): an upazila whose every mention in the text is followed by a facility word (water treatment, WTP, paper mill, river, nodi, tunnel, fertilizer, hydro, EPZ, নদী) is dropped beside a place in an upazila the text names (29 works; T-1365441 "Government purchase in Pomara Union", C-2688214 and C-818395 "… in Rangunia Upazila") and, as the only place, gives way to the one upazila the text names (15: "Karnaphuli Hydro Power Station, Kaptai" → Kaptai). Not "bridge", "power" or "gas field" (Nandail Bridge, Haluaghat power supply, Begumganj Gas Field are in their upazila: tried, then removed). Left: Karnaphuli works whose text names no upazila (the EPZ at Patenga, KGDCL, "river within port limit"), and the 51 P1 works with a P4 row in another upazila. Check ≤ 10 (2). |
+| 5 | minor | Portal placeholders shown as works; councils named "2Notetulia Union Parishad" | **Fixed in the build**: the placeholder titles (21 lines) are not works (`10_links.sql`); "2 No. Tetulia Union Parishad" (108 offices, 792 records; `20_record.sql`), office ids unchanged (seen: "3 No. Ahsanganj" keeps 2596336559012161). Checks = 0. The shifted columns of L-f55f51c22ce1 are not fixed. |
+| 6 | minor | "The contract was terminated" cited the contract, not the notice | **Fixed** (`story.ts`): the status step of a cancelled work cites the latest notice printed "Cancelled" or "Contract Terminated": C-201008 → "Source: Tender T-1045230" (seen). Unit test; e2e `work-page.spec.ts`. |
+| 7 | minor | The tender lot's finish date (the API's) not in the timeline | **Fixed**: before a contract, the tender step gives the notice's own dates: T-1345715 "The notice gives the work from 20 January 2027 to 20 January 2028" under the plan's "To finish by 10 December 2027" (seen). Unit test. "Everything published" still prints the lot's dates as published (ISO), like every field there. |
+
+### Tests (round 7)
+
+| Run | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | clean (lint's one warning is in `.claude/worktrees/integration`, not main) |
+| `pnpm test` | 852 passed (85 files) |
+| `pnpm test:int` | 122 passed (22 files; live `pub` after the swap + `deshmap_test`) |
+| `etl/check/run.sh pub_next` / `pnpm test:data` | 86 passed, 1 failed (src's tender copy behind; above) / **87 passed** |
+| AI probes (review-7 `ai-probe7.mts`, `ai-probe7b.mts`; rounds 3-6) | 0 accepted but the control; 4,600 of 4,600 current stored texts pass |
+| `pnpm build` | ok |
+| e2e, `E2E_PROD=1` (`next start` on 3252, Playwright's, stopped) | **370 passed, 0 failed**, 56 skipped (12.5 min); map budget test passed |
+| e2e, dev server on 3220 (mine, stopped) | **366 passed, 0 failed**, 60 skipped (22.9 min) |
+
+**Servers.** `next start` on 3252 (Playwright's) and `next dev` on 3220 (mine) are stopped. The
+tile server on 3221 was reused, not started. DeshBid's ports and units were not touched.
+
+### Left for the next round / the owner
+
+- **AI texts:** two stored titles say "Box culvert rebuilt at Chaderhat …" of an open tender
+  (T-1382123, T-1382124); the title rule lets "rebuilt" through for a re-construction tender to
+  keep them passing. They read as done and should be written again.
+- **Karnaphuli** works whose text names no other upazila (EPZ, KGDCL, the river in port limits)
+  still stand in Karnaphuli Upazila; 51 P1 works keep a P4 row in another upazila of the district.
+- **One Sadar Dakkhin work** (C-812062) stays in Adarsha Sadar by its LGED road code although its
+  lot says "Sadar Daksin".
+- **src freshness:** the nightly copy did not run here; the hourly tender update was run by hand
+  after the swap. No refresh timer runs on this machine.
+- Still deferred from earlier rounds: the darkest-place chips, roads crossing a union listed under
+  its upazila, year-chart columns under 24 px on phones, the ADP farm-machinery headline, the
+  estimate of a work of two plans, a council line's shifted columns (L-f55f51c22ce1).
