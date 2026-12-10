@@ -138,6 +138,10 @@ const PIN_CHECKS = ['shared_point', 'point_on_place_centre', 'point_far_from_nam
 type PinCheck = (typeof PIN_CHECKS)[number];
 const isPinCheck = (v: string | null | undefined): v is PinCheck => !!v && (PIN_CHECKS as readonly string[]).includes(v);
 
+const ROAD_NAME_CHECK = ['road_name_differs', 'road_name_unchecked'] as const;
+type RoadNameCheck = (typeof ROAD_NAME_CHECK)[number];
+const isRoadNameCheck = (v: string | null | undefined): v is RoadNameCheck => !!v && (ROAD_NAME_CHECK as readonly string[]).includes(v);
+
 const ROAD_WHY = ['not_in_map', 'road_network', 'road_far_from_named_upazila', 'road_code_scattered_outside_upazila'] as const;
 type RoadWhy = (typeof ROAD_WHY)[number];
 const isRoadWhy = (v: string | null | undefined): v is RoadWhy => !!v && (ROAD_WHY as readonly string[]).includes(v);
@@ -176,6 +180,10 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     return t('loc.how.typed.record');
   }
   if (p.precision === 2 && p.roadCode && /^\d{9}$/.test(p.roadCode)) return t('loc.how.road.record', { code: p.roadCode });
+  // a road the record names whose line in LGED's map is another road, or has no name (30_place.sql)
+  if (p.roadCode && /^\d{9}$/.test(p.roadCode) && isRoadNameCheck(p.evidence)) {
+    return t(`loc.how.road.notDrawn.${p.evidence}`, { code: p.roadCode });
+  }
   if (isPinCheck(p.evidence)) return t('loc.how.typed.notDrawn', { why: t(`loc.how.typed.why.${p.evidence}`) });
   return null;
 }

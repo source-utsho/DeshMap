@@ -17,7 +17,7 @@ drop view if exists bld.wl;
 drop table if exists bld.title_gps;
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
   bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur,
-  bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag,
+  bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag, bld.wl_road_name,
   bld.wl_point_named;
 \timing on
 
@@ -234,7 +234,7 @@ create index on bld.scattered_road_part (road_code, upazila_id);
 --    Nilphamari Sadar; "Dewpara Union … Godagari" as Dwippur of Bagmara, the pin in Deopara,
 --    Godagari: 13 of 2,099 demotions). Two such unions of one upazila (Padua / Parua, Rangunia)
 --    stay demoted: there the text's spelling is all there is to go by.
---  * coarse_point: latitude and longitude both typed with at most 2 decimals (about 1 km): the
+--  * coarse_point: latitude or longitude typed with at most 2 decimals (about 1 km): the
 --    union or pourashava the point falls in (P3 / P4), else its upazila.
 -- current places by every spelling (not acronyms), with their district
 create table bld.alias_cur as
@@ -501,7 +501,9 @@ select p.kind, p.record_id, p.place_seq,
   left join centre c using (kind, record_id, place_seq)
   left join far f using (kind, record_id, place_seq)
  where s.x is not null or c.place_id is not null or f.place_id is not null
-    or (p.lon::numeric = round(p.lon::numeric, 2) and p.lat::numeric = round(p.lat::numeric, 2));
+    -- either coordinate typed to 2 decimals: "22.39, 91.81234" is still only good to about 1 km
+    -- north-south (independent check of L1, 10 Dec 2026: C-227204, C-944701 were drawn as exact)
+    or p.lon::numeric = round(p.lon::numeric, 2) or p.lat::numeric = round(p.lat::numeric, 2);
 alter table bld.wl_point_flag add primary key (kind, record_id, place_seq);
 
 -- Road codes that cover a road network, not a road (third independent check, 9 Dec 2026: code
@@ -518,6 +520,24 @@ select w.kind, w.record_id, w.place_seq
    and (r.n_parts >= 10
         or (r.length_m > 20000 and (etl.stated_length_m(rec.title_en) is null or r.length_m > 10 * etl.stated_length_m(rec.title_en))));
 alter table bld.wl_road_flag add primary key (kind, record_id, place_seq);
+
+-- Does LGED's road map name the road the record names? (independent check of L1, 10 Dec 2026)
+-- The warehouse links a record's road code to the lines of src.lged_road_segments, and that link
+-- is unreliable: of 40 drawn lines whose map road has a name, 8-10 named the road the title names;
+-- the rest were another road of the same upazila ("Milon Bazar R & H-Katiherhat GC" drawn as
+-- "Pirganj hat G.C (Chowrasta)-Polly Biddut More"). A line is drawn ("on this road", P2) only
+-- when the map's name agrees with the record's text (etl.road_name_agrees: two of its ends named
+-- in the text). Otherwise the record stays at its upazila (P4), road_code kept: evidence
+-- road_name_differs (the map names another road) or road_name_unchecked (the map's road has no
+-- name to check). docs/DATA.md "Location"; docs/LOCATE.md method 1.
+create table bld.wl_road_name as
+select w.kind, w.record_id, w.place_seq,
+       etl.road_name_agrees(r.name, concat_ws(' . ', rec.title_en, rec.title_bn, rec.description)) as agrees
+  from src.work_location w
+  join pub_next.road r on r.road_code = w.road_code
+  join pub_next.record rec on rec.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
+ where w.precision = 'road' and w.road_in_map;
+alter table bld.wl_road_name add primary key (kind, record_id, place_seq);
 
 -- Places read from the record's text whose name is not in the text (independent check, 9 Dec
 -- 2026): the warehouse read "Mirpur" (Dhaka, Kushtia) as Meherpur district, 11,886 rows, and
@@ -619,7 +639,8 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
          when w.precision = 'point' and fl.flag is not null then fl.precision
          else case w.precision
          when 'point' then 1
-         when 'road' then case when r.road_code is not null and (not r.scattered or rg.geom is not null) and rf.record_id is null then 2 else 4 end
+         when 'road' then case when r.road_code is not null and (not r.scattered or rg.geom is not null) and rf.record_id is null
+                                    and rn.agrees then 2 else 4 end
          when 'union' then 3
          when 'upazila' then 4 when 'city_corporation' then 4
          when 'district' then 5
@@ -638,7 +659,7 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
        case when un.record_id is not null or fl.flag is not null then null
             else case w.precision
          when 'point' then st_setsrid(st_point(w.lon, w.lat), 4326)
-         when 'road' then case when rf.record_id is not null then null when r.scattered then rg.geom else r.geom end end end,
+         when 'road' then case when rf.record_id is not null or rn.agrees is not true then null when r.scattered then rg.geom else r.geom end end end,
        case when w.precision = 'road' and un.record_id is null then w.road_code end,
        case when un.in_road_name then 'place_name_only_in_road_name'
             when un.record_id is not null then 'place_name_not_in_text'
@@ -646,6 +667,8 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
             when w.precision = 'point' and pn.place_id is not null then 'pin_union_from_text'
             when w.precision = 'road' and r.scattered and rg.geom is null then 'road_code_scattered_outside_upazila'
             when w.precision = 'road' and rf.record_id is not null then 'road_network'
+            when w.precision = 'road' and r.road_code is not null and rn.agrees is false then 'road_name_differs'
+            when w.precision = 'road' and r.road_code is not null and rn.agrees is null then 'road_name_unchecked'
             else w.evidence end,
        w.confidence, case when w.origin = 'title_gps' then 'title_gps' else 'warehouse' end,
        w.differs_from_office, w.office_district_area_id, w.conflict,
@@ -667,6 +690,7 @@ select case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' e
   left join bld.wl_point_up pu on pu.kind = w.kind and pu.record_id = w.record_id and pu.place_seq = w.place_seq
   left join bld.wl_unnamed un on un.kind = w.kind and un.record_id = w.record_id and un.place_seq = w.place_seq
   left join bld.wl_road_flag rf on w.precision = 'road' and rf.kind = w.kind and rf.record_id = w.record_id and rf.place_seq = w.place_seq
+  left join bld.wl_road_name rn on w.precision = 'road' and rn.kind = w.kind and rn.record_id = w.record_id and rn.place_seq = w.place_seq
  where w.kind in ('contract', 'tender', 'plan_package');
 
 -- portal works: the portal's union (hostname alias, else BBS code, else the union name in the
@@ -1018,7 +1042,8 @@ analyze bld.record_place;
 
 \echo step 30 record places (before sharpening)
 select flag, precision, count(*) as pin_rows from bld.wl_point_flag group by 1, 2
-union all select 'road_network', 4, count(*) from bld.wl_road_flag order by 1, 2;
+union all select 'road_network', 4, count(*) from bld.wl_road_flag
+union all select 'road_name_' || coalesce(agrees::text, 'unchecked'), case when agrees then 2 else 4 end, count(*) from bld.wl_road_name group by 1, 2 order by 1, 2;
 select left(record_id, 1) as kind, precision, count(*) as rows, count(distinct record_id) as records,
        count(geom) as with_geom
   from bld.record_place group by 1, 2 order by 1, 2;

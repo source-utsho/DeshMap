@@ -12,6 +12,13 @@
 # Rows 1-200 were read first and used to tune the rule (rows 33, 52 after row 100; 123, 129, 130,
 # 183 after row 200); rows 201-300 were read after the last change and never tuned on.
 # Columns: n, record_id, nature, work_type (etl.work_type at the build), label, note, title.
+# Rows 301-400 (added after the independent check of L1, 10 Dec 2026): 100 more current works from
+# C-, T- and P- records, seeded md5('dm-r2-20261210:purchase-fix:' || anchor_record_id), works of
+# rows 1-300 left out; labelled before the rule was run on them, never tuned on.
+# Rows 401-470: local council works (L-, rows 401-440, md5('dm-r2-20261210:purchase-fix-l:' || id))
+# and development projects (G-, rows 441-470, md5('dm-r2-20261210:purchase-fix-g:' || id)), any
+# stage (few are current); labelled the same way. A programme is "site" when it builds or runs
+# something at a place and "unsure" when its title says neither.
 n	record_id	nature	work_type	label	note	title
 1	C-2710628	works	road	site		Periodic Maintenance of Upazila HQ- Bairagipara RHD Road. from Ch 0m - Ch 890m [MANDA] Road Code-164472020
 2	C-2722560	works	building_education	site		Digital foreshore survey work including GPS mapping covering 53 kilometer stretch along both banks from the Sadar Police Station at Ajmiriganj Upazila, Habiganj District to Paharpur Bazar, under the jurisdiction of Balaganj River Port
@@ -313,3 +320,173 @@ n	record_id	nature	work_type	label	note	title
 298	C-904946	goods	food_relief	purchase		Procurement of Dietary Articles (Different types of animal protein) of Package-2 for the period of July/2026 to December/2026
 299	C-2720167	works	repair_maintenance	site		Repair & Maintenance Works (Civil, Sanitary) of Lakkhigonj ( Clinic Bldg.) UH&FWC at Sadar Upazila Under Netrokona District
 300	C-39641	works	building_education	site		Construction of Single Storied Academic Building with 4-Storied Foundation in/c Sanitary Water Supply and Electrification Works at Kurahar Islamia Alim Madrasah, Shibganj, Bogura
+301	C-2724995	works	road	site		Improvement of Road and drain works including adjacent lanes and by-lanes, covering the area from Holding No. 08, Karkun Bari Lane to 69 Nasir Uddin Sardar Lane; Holding No. 02 Kazi Abdur Rouf to 12 Nabadwip Basak Lane; 13/A to 17 Nabadwip; 21 to 77 Nabadwip; 23 to 26/1 Nabadwip; 17 to 19/1 Nandalal Dutta Lane; and 12/1 to 14 Nandalal Dutta Lane at Ward No. 42
+302	C-2711733	works	building_other	site		Construction of Gobindopur Union Land Office Bhaban at Laksam Upazila, District: Cumilla under Construction of Town and Union Land Office across the Country Project(Phase-2)
+303	C-2691329	works	other	site		Grass/Jungle for Runway(East and Wes) and different operational area of Shah Makhdum Airport,Rajshai
+304	C-2690038	works	irrigation_embankment	site		Supplying and dumping of 100% polyester Geo-bag for protection of vulnerable points in emergency situation for Gopalganj district under Gopalganj WD Division, BWDB, Gopalganj in c/w Operation & Maintenance Budget during the year 2026-2027
+305	T-1355745	works	repair_maintenance	site		Plaster renewal, painting, and other civil repair works at the residence of the Jailor of Sirajganj District Jail
+306	C-2702180	works	market_ghat	site		Ancillary work for dredging/digging/excavation in the areas adjacent to Meghai-Natuarpara, Sirajganj Launch Ghat and Bhuapur Launch Ghat on the River Jamuna in the fiscal year 2026-2027
+307	C-1893	works	road	site		Improvement of Sardankuti ghat-Bhangbari Road from Ch. 00-500m under Gabtali Upazila, District-Bagura. [Road ID # 110405014] [Total Cost of Salvage Materials Tk. 95,848.00]
+308	T-1382211	works	road	site		Construction of Rcc Underpass at 32th km (p) of Feni (Mohammad Ali Bazar)-Chagalnaiya-Kararhat Road (Z-1031), Under Feni Road Division during the year 2026-2027
+309	T-1367649	goods	it_office_supplies	purchase		Procurement of Others Stationeries for National Agriculture Training Academy (NATA), Gazipur 1701
+310	C-2702752	works	market_ghat	site		Ancillary work in connection with excavation works with longboom excavator at Beltola Kheya Ghat of Krittonkhola River for the year 2026-2027
+311	C-2689522	works	building_other	site		Supply & installation work of gate valve/air release chember MS/RCC manhole cover in different location of MOD-1 area under MOD-1, Chattogram WASA, Chattogram
+312	T-1347193	goods	it_office_supplies	purchase		Procurement of Computer & Accessories Lot-A For the F.Y. 2026-27 at NITOR
+313	T-1341465	works	irrigation_embankment	site		Construction, Istallation and Commissioning of 0.25 cusec sprinkler irrigation system with supplying all necessary accessories
+314	C-2702652	goods	food_relief	purchase		Procurement of high quality lentils (10gm= 600 grains) to distribute rations to the Bandarban Hill District police (01 Oct/26 to 31 Dec/26, FY-2026-27)
+315	C-2716833	works	repair_maintenance	site		Repair and Renovation of Various Office Rooms of DLS,HQ
+316	T-1321143	works	bridge_culvert	site		Retrofitting of Midway RCC Bridge at 311 th(P) Km (Chainage: 310+017m) of Dhaka (Jatrabari) Cumilla (Moynamoti)- Chattogram- Cox's Bazar- Teknaf National Highway (N-1) under Chattogram South Road Division during the year 2026-2027
+317	C-2689257	works	repair_maintenance	site		Repair and Renovation works of Pochasarotia Meher Ali Khan School and College, Nagarpur, Tangail
+318	C-2703904	services	consultancy_services	purchase		Selection of Meat Transport Service Provider
+319	C-2689615	goods	medical_supplies	purchase		Procurement of PPE (Gloves, Helmet, Musk, Shoes,Uniform etc.)
+320	C-2723947	goods	it_office_supplies	purchase		Supplying Photocopier at Office of the Deputy Commissioner, Chapainawabganj
+321	C-906193	works	road	site		(A) Improvement of Chaterbo - Biruzuli bazar Road at Ch: 00m - 1110m (Road ID No: 333364044) [Salvage Cost: 3,00,316.00] (B) Improvement of Khudadia - Barjana Rd at Ch: 00m - 900m (Road ID No: 333365011) [Salvage Cost: 1,16,230.00] (C) Improvement of Daktar Bari - Dharpara GPS Road at Ch: 00m - 1000m (Road ID No: 333365026) [Salvage Cost: 85,107.00] (D) Improvement of Noruttampur Late Hamid Munsi's House - Noruttampur High School Road via Late Sobhan Sarkar's House Road at Ch: 1000m - 1275m (Road ID No: 333365289) [Salvage Cost: 36,146.00] Under Upazila: Kapasia, District: Gazipur
+322	T-1319340	goods	other	purchase		Procurement of GAUZE BANDAGE COTTON ETC for the fiscal year 2026-2027
+323	C-2690335	goods	it_office_supplies	purchase		INVITATION OF TENDER FOR PROCUREMENT OF STATIONARY (25 LINE) ITEMS FOR 02(TWO)YEARS CONTRACT BASIS
+324	C-2719208	goods	other	purchase		Procurement of Demonstration (10 Climate Smart Technical Package) materials under SACP-RAINS Project
+325	C-899310	goods	food_relief	purchase		Procurement of Various types of oils, spices, food ingredients and accessories under Package -3 for the period of July/2026 to December/2026
+326	C-77782	works	bridge_culvert	site		a) Improvement of Santikhali Bazar Bridge Kawsar house (Freedomfiter) Road by BC at Ch.00-1040m [Road ID: 201145125] [Salvage Cost:189601.00 Tk.][Chitalmari] [Bagerhat] b) Improvement of Dahkin Saildah C& B Road - Dobatala Akkas Chowkidar's House Road by BC at Ch.00 - 890m [Road ID: 201145054] [Salvage Cost:128746.00 Tk.][Chitalmari] [Bagerhat] c) Improvement of Barabaria Hemaet Khan's House - Char Para Road by BC at Ch.00 - 1000m [Road ID: 201145066] [Salvage Cost:242025.00 Tk.][Chitalmari] [Bagerhat] d) Improvement of Pangashiya Azahar Master's wooden bridge - Hasabunia Katakhali GPS Road by BC at Ch.00 - 2300m [Road ID: 201144083] [Salvage Cost:729720.00 Tk.] [Chitalmari] [Bagerhat] e) Improvement of Panggashia - Bridge to Pirerabad Road by BCat Ch.00 - 810m [Road ID: 201145043] [Salvage Cost:322255.00 Tk.] [Chitalmari] [Bagerhat]
+327	C-2708528	works	religious_community	site		Improvement of Hatbaria Shib Mondir Kali Mondir & Nat Mondir Under Babukhali union [Latitude:23.459975 Longitude:89.437416]
+328	T-1380833	goods	medical_supplies	purchase		Procurement of Anti Cancer Oral medicine (non-edcl) Type-21 for NICRH during the FY 2026-2027
+329	C-18130	works	road	site		Development work of road including drain at B.C Das bylane, Chaina Building goli lane bylane in ward No. 26 under zone-3 of DSCC
+330	C-2706572	works	road	site		a) Improvement of Biddykut Bazar - Biddykut Weast Para Road by BC from Ch: 00m - 960m [Road Id: 412854064], b) Construction of 315 m Protective Work on the Same Road. [Nabinagar] [Brahmanbaria] [Salvage Materials Cost: Tk.5,14,064.00]
+331	C-6779	works	water_sanitation	site		Construction work of RCC U Drain Ch.00.00m-33.00m from Keymong House to Pond , Ward N0-04, under MoheshKhali Pourashva, Cox's Bazar
+332	T-1358957	works	electricity	site		Emergency repair and maintenance works including replacement, re-stringing and restoration of guard wire together with improvement of pole earthing system of all (8 nos) 33 kV feeders lines under the Sales and Distribution Division Khulshi, BPDB, Chattogram
+333	C-2723668	works	road	site		Development of RCC road at the Lane Adjacent to Manru Shopping Complex, Chowhatta, the Lane Opposite to Hill View, Kazitula, and the Areas Near Manikpir Bylane and Water Pump, Sylhet
+334	C-904634	goods	other	purchase		Sewing of Police uniform with ribbons for RRF ,Rajshahi for financial year 2026-2027
+335	C-2687346	goods	vehicles_equipment	purchase		Procurement of necessary spare parts for Dehydrator & Thickener of Sludge Thickening & De-watering System of Dasherkandi STP (Lot-1)
+336	C-2717563	goods	water_sanitation	purchase	goods for police with no site	Procurement of Sanitation Materials for khulna Railway district police,FY 2026-2027
+337	T-1354996	works	repair_maintenance	purchase		Docking-Undocking and docking related repair works of BIWTA Crew House Boat 37 under Aricha Dredger Base
+338	C-2707307	works	water_sanitation	site		Installation of 56nos Deep Tube Well (Average Depth: 170 m ) & 08nos. Shallow Tube well (Average Depth: 67m ) with Submersible Pump (100*38 mm dia) under Project of Safe Water Supply throughout the Country at Sreepur Upazila in DPHE Magura District. FY/ 2026-27. Package No:PSWSC-8702/2
+339	C-2722224	goods	it_office_supplies	purchase		Procurement of Books & Periodicals
+340	T-1373672	goods	vehicles_equipment	purchase		Raw materials and spare parts
+341	C-2719070	goods	food_relief	purchase		High Quality Local Mashur Dal
+342	C-895884	works	road	site		Improvement of Internal Road from ERL Junction to South Gate at Tank Farm Area, Main Installation, Padma Oil PLC., Guptakhal, North Patenga, Chattogram
+343	C-2720182	works	road	site		Periodic Maintenance of Kamarchak UP-Manu Rly. station Rd via Bhuter Bazar. from Ch 00m - 485m and Ch 2527m - 3300m under Upazila:-Rajnagar, District :-Moulvibazar (Road ID-658803006)
+344	C-946655	works	other	site		Construction of Primary School cum Flood Shelter with Solar PV Nano Grid, Street Light, Lightening Protection & Connecting Roads, Bridge/Culvert, Furniture and Tree Plantation at Habiganj District
+345	C-906156	goods	food_relief	purchase		Procurement of Various types of Oils, Spices, Food Ingredients and Related Products Under package -2 for the period of July, 2026 to December, 2026
+346	T-1361373	works	repair_maintenance	purchase	a ferry engine overhauled at a ghat (a vessel)	Overhauling works of 315 HP MAN Engine of Ferry no UT-1-033/04 (Left side) at Swrupkathi Ferry ghat under, RHD, Ferry Sub-Division, Barishal during the financial year 2026-2027
+347	T-1375485	works	repair_maintenance	site		Construction of Waste Burner and Repair of Walls and Drains at INMAS, Chittagong
+348	T-1360041	goods	it_office_supplies	purchase		Supply and installation of IFP, OPS and Projector
+349	C-2692795	goods	other	purchase		Supply of Miscellaneous Items (General Section) for Rangamati District Jail for the period from July-2026 to June/2027 (Package No. 03)
+350	C-2700118	works	road	site		Construction of CC road at East Kazirkhil Jamaddar bari road, at ward no-06, under Ramgonj Pourashava, Dist-Lakshmipur
+351	C-2722389	goods	medical_supplies	purchase		Procurement of MSR (Linen) for the FY 2026-2027
+352	C-2717243	works	road	site		Repair of Ratting, undulation by DBS-Base Course & SBST work at Ch: 57+697 to 58+647,Ch.70+147 to 70-797, Ch: 77+878 to 78+488 & Ch: 82+547 to 83+197 KM of at BoguraNaogaon-Rajshahi (N-522) Road under RIHD Road Division Naogaon during the year 2026-2027
+353	C-2701968	goods	food_relief	purchase		Purchase of Lentils (Small Grain Good Quality) of 2nd Quarter (October-December, 2026) for Bangladesh Police, NSI, ACC and War Wounded Freedom Fighters, Ration Recipients of Martyrs and Retired Police Officers under District Police Ration Store of Naogaon
+354	C-2714315	works	building_education	site		Supply, Installation & Commissioning of 07 (Seven) nos. CP Stations (Transformer Rectifier) incorporated with online monitoring system at Bancharampur TBS, B. Baria CNG, Debidwar, Chouddagram BSCIC, Cumilla BSCIC , Cumilla Survey Institute, Brahmanbaria & Lakshmipur of BGDCL's franchise area
+355	T-1351711	goods	vehicles_equipment	purchase		Supply of M.S Plate (4mm), M.S Pipe & Welding Electrode for repairing of differents ferry under RHD, Ferry Sub-Division, Barishal during the financial year 2026-2027
+356	C-909020	works	road	site		Improvement of Ramnath mouza H/O Akber Khidra Kalir mondir Road at (Ch.00 - 1500) m Under Kaunia Upazila, District : Rangpur. ID No-185425100 [Salvage Cost Tk.33,22,832.00]
+357	C-2708760	works	repair_maintenance	site		Yearly Servicing and Maintenance work of existing Air Conditioning equipment in various Building located at the Ministry of Foreign Affairs Campus in Segunbagicha, Dhaka. (Period: 01-07-2026 to 30-06-2027)
+358	C-2706672	works	other	site		Line Construction and Upgradation
+359	C-2708788	works	road	site		Periodic Maintenance of Milon baza-Singimari B.O.P camp from Ch 00m - Ch 1900m [Road ID:152334005] [HATIBANDHA]
+360	C-2697284	works	repair_maintenance	site		Repair & Renovation works of Head Teacher Room, Administrative & Academic Building (FY-2025-26) at Domar Govt. Girls High School Under Domar Upazila Nilphamari District.(E-RMS ID-1054876)
+361	C-2714537	goods	it_office_supplies	purchase		Supply of Desktop Computers and other Accessories for DMTCL
+362	T-1326252	works	repair_maintenance	site		Repair and renovation works(FY: 2020-2021) at Kaligonj Govt. Girls High School, Kaligonj, Gazipur (RMS ID NO-1032659)
+363	C-2718417	goods	vehicles_equipment	purchase		16 Items Spare Parts for Ferry Rajanigandha
+364	C-903811	goods	food_relief	purchase		Procurement of Dietary Articles vegetables schedule cate-2/-KHA of Package-03 for the Period of 01 July'2026 to 31 December'2026
+365	C-117054	works	building_education	site		Construction Of Single Storey Academic Building With 4-Storied Foundation In/C. Sanitary, Water Supply & Electrification Works At Bankra High School,Charghat,Rajshahi.FY 2019-20 & 2024-25
+366	C-2710586	goods	vehicles_equipment	purchase		Supply, Installation & Commissioning of Engineering Equipment For Sheet Metal & Welding Shop at RMPI (Common Basic Lab)
+367	T-1337339	goods	it_office_supplies	purchase		Procurement of MSR Furniture & Kitchen Product at Chest Disease Clinic, Bogura
+368	C-2701458	services	consultancy_services	purchase		Distribution support service (DSS) through Out Sourcing for 2(two) years under Resident Engineer(RE), Charfesson Electric Supply (ESU)
+369	C-2705418	works	other	site		Line Construction/Maintenance/ Upgradation
+370	T-1378996	works	repair_maintenance	site		Renovation of KDA New Market and Prantik Market along with other related works
+371	C-2689184	works	road	site		4.)Construction of RCC Road starting from Bhowakhali Primary School to H/O Siddiuqe (ch.00-90.00m) at ward no.-05, under Narail Pourashava , Dist: Narail.,5.) Construction of RCC U-Drain starting from Bhwakhali Narail-Magura Highway Road to H/O Hiru (ch 00-120.00m) at Ward No-05, Under Narail Pourashava,Narail., 6.) Improverment of BFS Road starting from Bhadulidanga Bilpara to H/O Nikhil Babu via H/O Soshan (ch.00-63.00m) at ward no.-06, under Narail Pourashava, Dist: Narail
+372	C-2702005	goods	other	purchase		Procurement of Gauge, Bandage and cotton for the FY 2026-27 at Sreemangal Upazila Health Complex
+373	T-1369388	goods	vehicles_equipment	purchase		Supply of PAM Dosing Pump motor set and others spares & accessories for PWTP
+374	C-953637	works	road	site		Improvement of Mohendronagar UP at Pathen tari to UZ Road at Ockra bari Bazar Road from Ch.: 2000-3212m and Ch.: 3727-4477m under Sadar Upazila, District: Lalmonirhat. [Road ID: 152553019]
+375	C-924580	works	building_education	site		Construction of 3-Storied Workshop cum Engineering Building with 6-Storied foundation under the project of "Bangladesh Oceanographic Research Institute (2nd Phase) (1st Revision)"
+376	C-2715374	works	bridge_culvert	site		Periodic Maintenance of Lakshimpur Bazer (Shadul More)-Lakshimpur Bridge (Chowduribari) Road from Ch 00m - Ch 512m [BHANGA] (Road Code: 329105034)
+377	T-1357328	goods	medical_supplies	purchase		Procurement of Surgical Instrument for the Financial Year 2026-2027 at National Institute of Kidney Disease and Urology (NIKDU). Code: 3252105
+378	C-2708187	works	road	site		Improvement of Deyana Dokkin Para Main Road by Lane. Ward No. 04
+379	C-905021	works	irrigation_embankment	site		(1) KK Para Canal excavation from back side of Faruk house via Ehatashamul hoque land to KK Khal near Amir Hossain house (Ch.0-245.0m) in Ward No-03 (2) Islamabad Canal excavation from CIP Faruk land via main road culvert to Kayuk Khali khal (Ch.0-265.0m) in ward no-04 (3) Construction of CC road from Islamabad Alam house to Veterinary hospital road(Ch.0-53.0m) & drain top slab from Hamid house to Veterinary hospital gate (L=41.0m) (4) Construction of CC road from Islamabad Dhumparabil road near Arman store to Samad, Moulobi Hasem & Kabir Ahmed house(Ch.0-84.0m) in ward no-04 (5) Construction of RCC Drain Top slab from South side of Teknaf Model Mosque to Nurul Islam house(L=166.0m) at Chowdhurypara in ward no-07 under Teknaf Pourashava, Dist:Cox's Bazar
+380	T-1325355	services	consultancy_services	unsure	a consultancy for a named river area	Consultancy on Community Mobilization for Ecosystem -based Management of Halda River and Morjat Baor ECA through Beneficiary selection, VCG /community biodiversity group formation, Implementaion and monitoring of AIG Activities and Providing Training on AIG for the benefisheries
+381	T-1371426	goods	medical_supplies	purchase		Procurement of Medicine for 1st Phase (Miscellaneous)
+382	T-1382701	works	irrigation_embankment	site		Re-excavation of Vallokshi Khal With Dressing & Levelling (Category 1) at Agailjhara Upazila under Barishal District
+383	C-2703948	works	repair_maintenance	unsure	pumps of named river ports repaired	Repair and maintenance of water pumps for Sinnirtek, Ashulia, Basila, Gabtoli, Shimulia river port, Tongi river port, Fatullah Launch Ghat and Pagla Staff Quarters under Dhaka River Port
+384	C-2702076	works	road	site		Improvement by Earth Work, Widening of Existing Flexible Pavement, RCC U-Drain & Protective Work by CC Block etc. work at 26th(P), 27th, 28th, 29th, 30th(P) Km of Sarail - Nasirnagar - Lakhai - Habiganj Road (R-220) under Road Division, Habiganj during the year 2025-2026 (Package # WP-12)
+385	C-91395	works	building_education	site		CONSTRUCTION OF SINGLE STORIED ACADEMIC BUILDING WITH 04 STORIED FOUNDATION INCLUDING SANITARY, WATER SUPPLY AND ELECTRIFICATION WORKS AT YARPUR HIGH SCHOOL, SENBAG, NOAKHALI
+386	C-2724507	works	religious_community	site		Improvement of Khamarkandi Professor para Baitul Mamur Jame Mosque under Rajapur Union, Bogura sadar, Bogura [Latitude: 24.864867, Longitude:89.402377]
+387	T-1392006	goods	food_relief	purchase		Procurement of Diet (Re-Tender) for the F.Y. 2026-27 at Manda Upazila Health Complex, Naogaon
+388	C-2698235	goods	it_office_supplies	purchase		Manufacturing and Supply of Furniture at Choipukuria Girls School & College, Sadar, Bogura
+389	C-2697977	goods	other	site	a system installed in a named building	Queue Management System (QMS) for New One Stop Building in CPA
+390	C-2697706	goods	food_relief	purchase		Procurement of high quality packaged Lentils (MUSUR DAL) for the Financial Year 2026-2027(2nd Quarter) at District Police Lines Ration Store
+391	C-948178	works	repair_maintenance	site		Yearly operation (Whole day), Servicing & Maintenance of 2 x 150 ton Capacity DUNHUM-BUSH Brand Central Air-conditioning system for Modular OT complex (10th floor ) of Cabin block at BMU, Shahbag, Dhaka-1000
+392	T-1379679	goods	other	purchase		NPOC Test Kit
+393	C-2692263	goods	medical_supplies	purchase		Fixtures for Viral Vaccine Laboratories
+394	C-2714673	works	building_other	site		Construction works of A) Upazila parishad multiparpass play ground, B) Hafez obaidur rahman road Under Hathazari Upazila, Chattogram
+395	T-1347197	goods	it_office_supplies	purchase		Procurement of Stationary items Lot-A For the F.Y. 2026-27 at NITOR
+396	T-1332783	works	road	site		Part-A: Improvement of Dhopadanga Patnar Bell BC road to Narikeli Cyclone Shelter road from Ch: 00-1500m (ID-287255241) under Debhata Upazila, Dist: Satkhira. (Effective Length = 1500m) Part-B: Improvement of Chenadanga-Dhopadanga road by BC from Ch: 00-2461m (ID-287255004) under Debhata Upazila, Dist: Satkhira. (Effective Length = 2461m) (Total Effective Length = 3961m) Salvaged Materials Cost BDT. 6,84,526.00
+397	T-1319955	goods	consultancy_services	purchase		Procurement of Linen Laundry service and cleaning Items
+398	C-2715187	goods	repair_maintenance	site		Supply and Replacement of sand & stone for 2 (two) Nos. Rapid sand filter (7 & 8) for CWTP, Dhaka WASA
+399	T-1372378	works	water_sanitation	site		Emergency Repair and maintenance works of damaged roads drains, cross drains, manhole covers, footpath, median, grills and other infrastructures under frame work contract of Engineering Division Zone-7, fiscal year 2026-2027 (Group-ka)
+400	C-2703662	works	road	site		Construction of 7m long RCC Arch Bridge Upazila H/Q - Dhaka Narayanganj Link Road at Ch.30m, Narayanganj Sadar Upazila, Narayanganj Salvage Cost.TK 69369.00
+401	L-f22b0a347bdc	works	road	site		মধ্যম কাটাছরা খাল পাড় সড়কে ইট বিছানো
+402	L-ab66048370ff	works	road	site		বড় কুতুবপুর পাঁকা রাস্তা হইতে মুকুল মুন্সির বাড়ী পর্যন্ত সিসি রাস্তা নির্মান ।
+403	L-806efe69edd3	works	food_relief	site	চাল here is a roof, not rice	কাউনিয়ারচর হাইস্কুল এর চাল মেরামত।
+404	L-ddcbaec5baba	works	building_education	purchase		বালুচর চর ইসলামিয়া সিনিয়র মাদ্রাসার শিক্ষার মান উন্নয়নের জন্য জোড়া ব্যাঞ্চ প্রদান
+405	L-dd4e89f96569	works	water_sanitation	site		আউকপাড়া […] এর বাড়ী হইতে হুমায়ুন কবিরের বাড়ী মূখী ড্রেন নির্মান।
+406	L-4a2ec79f1bc9	works	building_other	unsure	flats handed over	জলবায়ু উদ্বাস্তু পরিবারের জন্য কক্সবাজারের খুরুশকুলে নির্মিত বহুতল ভবনে বিনামূল্যে ফ্ল্যাট হস্তান্তর
+407	L-1f8e12cca7e5	works	other	site		তালতলী বেড়ীবাধের পশ্চিম দিকে নার্গিস মাষ্টারের বাড়ীর পাশে গণকবরস্থা উন্নয়ন।
+408	L-4699afbc7836	works	road	site		(৪০ দিন ২য় কিস্তি) উত্তর রেহাইশুড়িবেড় আমজাদের বাড়ি হতে তাহেজ উদ্দিনের বাড়ি পর্যন্ত রাস্তা র্নিমান ও ফুলজোড় ইসাহাকের বাড়ি হতে স্কুল পর্যন্ত রাস্তা নির্মান
+409	L-a5c3b2d9c8be	works	repair_maintenance	site		দেবখন্ড গ্রাম্য ক্লাব সংস্কার প্রকল্প। (২য় পর্যায়)
+410	L-de56e7de6014	works	water_sanitation	site		আকন্দ […] এর বাড়ির সামন হইতে তোফাজ্জোলের বাড়ির সামনে পানি নিষ্কাশনের জন্য ড্রেন নির্মাণ।
+411	L-29618b67eb02	works	road	site		নুরু মিঞার বাড়ির সংলগ্ন হতে চৌদ্ধগ্রামটিলা কালর্ভার্ড পর্যন্ত এইচ বিবি রাস্তার দু পাশে মাটি ভরাট করন।
+412	L-ab16ffae9d37	works	building_education	unsure	aid to students	বুড়িশ্বর উত্তর গ্রাম হাফিজিয়া মাদ্রাসা ও এতিমখানা, বুড়িশ্বর ইউ,পি, নাসিরনগর এর দরিদ্র ছাত্র ছাত্রীদের জন্য খয়রাতী সাহায্য ২. শ্রীঘর ইসলামীয়া হাফিজিয়া আশরাফুল উলুম মাদ্রাসা, বুড়িশ্বর ইউ,পি, নাসিরনগর এর দরিদ্র ছাত্র ছাত্রীদের জন্য খয়রাতী সাহায্য ৩. শ্রীঘর পূর্বপাড়া গাউছিয়া আজিজিয়া ছাইদিয়া হাফিজিয়া সুন্নিয়া মাদ্রাসা ও এতিমখানা বুড়িশ্বর ইউ,পি, নাসিরনগর এর দরিদ্র ছাত্র ছাত্রীদের জন্য খয়রাতী সাহায্য
+413	L-44bd42c70a77	works	electricity	site		রতনপুর শেকের পাড়া আল আরব নূরানী জামে মসজীদে সোলার প্যানেল স্থাপন
+414	L-53bafe5d0e75	works	road	site		জাঙ্গালিয়া বাজার হইতে ইসমাইল ভূইয়ার বাড়ী হইয়া হাশেমের বাড়ী পর্যন্ত রাস্তায় মাটি ভরাট।
+415	L-38bb7e69fc89	works	road	site		দঃ ফুকরা সাহেদ মোল্লার বাড়ী হতে আলীম মোল্লার বাড়ী পর্যন্ত ইটের রাস্তা সংস্কার। (উন্নয়ন)
+416	L-8c227a6411ae	works	water_sanitation	site		বিষ্ণুপুর রিপনের দোখানের সামনে ০১ টি নলকূপ স্থাপন।
+417	L-36f7da5d6d14	works	road	site		২ নং ওয়ার্ডের রশিদ খার বাড়ী হইতে আরম্ভ হইয়া বেল্লাল প্যাদার বাড়ী পর্যন্ত রাস্তা নির্মাণ।
+418	L-dbdf4fe05fab	works	road	site		উত্তর কালিয়াশ আলমগীর সংযোগ সড়কে ড্রেইন নির্মান ও রাস্তা সংস্কার।
+419	L-2614bcf99463	works	road	site		শহরদিঘী মধ্যপাড়া সমেজের বাড়ী হইতে ফজলুর বাড়ী পর্যন্ত রাস্তা ইট বিছানো
+420	L-a9bb97207f28	works	road	site		দর্শা সাতারখালী নদীর পাড়আবু তাহেরের বাড়ী হইতে হাজী আ: রহমানের বাড়ী পর্যন্ত রাস্তা পুন:নির্মান
+421	L-2794fbe8bc01	works	other	unsure	not a title	মোট কথায়:তিনলক্ষ উনত্রিশ হাজার চারশত টাকা মাত্র।
+422	L-7c098b86fcc6	works	other	purchase	relief rice distributed	১নং হতে ৯নং ওয়ার্ড পযর্ন্ত জন সাধারনের মধ্যে জিআর চাউল বিতারণ ৩.১০০মে.টন।
+423	L-b287a8e1fc5d	works	other	unsure	a programme name	এলজিএসপি-৩ঃ ২০১৯-২০২০
+424	L-6edbd500b9d0	works	road	site		মোচাইনগর খালেকের বাড়ি হতে নজিরের বাড়ি পর্যন্ত রাস্তা সোলিং করণ।
+425	L-c287a5cff4a4	works	road	site		ফতেহপুর মসজিদ হতে জিনদপুর পর্যন্ত রাস্তা পুন:নির্মাণ।
+426	L-b87c7f177258	works	other	site		পশ্চিম কমলাপুর হাওলাদার বাড়ির সমজিদ উন্নয়ন
+427	L-a1f115bca605	works	road	site		রাস্তা সংস্কার
+428	L-172c913f27a1	works	road	site		বলিভদ্রপুর রবিউলের বাড়ী হতে আমকুড়া পর্যন্ত রাস্তা নির্মান।
+429	L-560e48e4b1e2	works	road	site		যাত্রাপুর উত্তরপাড়া রাস্তায় ইটের সলিং করন
+430	L-dd14e76a58ab	works	road	site		আলার ডাঙ্গ ফোরকানিয়া মাদ্রাসা হতে ছুটু মুর্মুর বাড়ি অভিমুখে রাস্তা সংস্কার।
+431	L-ae02ceef0549	works	road	site		কালিশিমাটি কাফির মিল হতে কানুপুর জাবেদ আলীর বাড়ী পর্যন্ত রাস্তা মাটি দ্বারা মেরামত ।
+432	L-fad3511c2d03	works	road	site		মণিপুর আবুলের বাড়ি হতে কাশেমের বাড়ি অভিমুখে সলিং।
+433	L-0d349f9ec350	works	road	site		বান্দিগড় মৌজার আলীমের বাড়ী হয়ে সৈয়দপুর পাকা রাস্তা পর্যন্ত রাস্তা মেরামত
+434	L-7548148a7d35	works	bridge_culvert	site		ওসমানপুর ব্রীক ফিল্ডের খালের উপর ২ফিট ডায়া ৪টি পাইপ দ্বারা কালভার্ট নির্মান।
+435	L-f3d66ea65d0d	works	road	site		চাক্কাটিলা রাস্তা পুনঃনিরমান
+436	L-595f7ca6a087	works	other	unsure	a programme name	২০১৮-১৯ অর্থ বছরের এলজিএসপি-৩ প্রকল্পসমূহ (২য় পর্যায়)
+437	L-28d73b8e2c3b	works	other	unsure	a programme name	এলজিইডির প্রকল্প সমুহ
+438	L-561779e66adf	works	bridge_culvert	site		পূর্ব ফুলখালী নুতন রাস্তায় পাইপ কালভার্ট নির্মান।
+439	L-9da139c81128	works	water_sanitation	site		০১নং ওয়ার্ডের ০৪টি বাড়ীতে নলকুপ স্হাপন
+440	L-d7b4fb2db9d8	works	road	site		দিগের খন্ড পঙ্গুর […] এর বাড়ির অভিমূখে ইটসলিং রাস্তা নির্মান।
+441	G-311d84e8-81df-41fc-a753-905ebfcf74dc		building_education	site		জাহাঙ্গীরনগর বিশ্ববিদ্যালয়ের ফাইন আর্টস ফ্যাকাল্টি বিল্ডিং স্থাপন
+442	G-b1a2dbcc-fda4-48f6-87d8-29861476333e		other	site		মিরসরাইয়ে ভারতীয় অর্থনৈতিক অঞ্চল স্থাপন
+443	G-6f6b2fbe-d5ab-4247-b762-cbffa56305f1		repair_maintenance	site		দুর্যোগ আশ্রয়কেন্দ্র নির্মাণ, সংস্কার ও উন্নয়ন (২য় সংশোধিত)
+444	G-91284144-25ae-4530-a5a9-726fdfe330ca		other	site		প্রযুক্তি নির্ভর বন ব্যবস্থাপনার মাধ্যমে উপকূলীয় অঞ্চলের সহিষ্ণুতা বৃদ্ধিকরণ প্রকল্প
+445	G-bf09bd73-456f-4e2b-a207-1bbb5d22e645		other	site		রিজিলিয়েন্ট আরবান এ্যান্ড টেরিটরিয়াল ডেভেলপমেন্ট প্রজেক্ট (আরইউটিডিপি)
+446	G-6da1d68a-a50d-4344-b1d2-c43d4c9dd204		repair_maintenance	site		“সেইফপানি জেলা মডেল পাইলট প্রজেক্ট: পেশাদারী প্রতিষ্ঠানের মাধ্যমে খুলনা জেলার সকল বিদ্যালয়, মাদ্রাসা ও স্বাস্থ্যসেবা কেন্দ্রে নিরাপদ পানি সরবরাহ ব্যবস্থার পরিচালনা ও রক্ষণাবেক্ষণ নিশ্চিতকরণ”।
+447	G-ede0ceb8-cceb-4a5f-89d2-e77868cd6858		other	unsure		বাংলাদেশের প্রান্তিক পেশাজীবী জনগোষ্ঠীর জীবনমান উন্নয়ন প্রকল্প (২য় ফেইজ)
+448	G-7bd55dcb-1080-4a13-b5fc-524877250ed3		other	unsure		লোকাল গভর্মেন্ট কোভিড-১৯ রেসপন্স এন্ড রিকভারি প্রজেক্ট (এলজিসিআরআরপি) (১ম সংশোধিত)
+449	G-ef7dac64-f610-4d56-b86f-7186a901e227		building_other	site		পৌরসভায় পরিচ্ছন্নতা কর্মীদের জন্য আবাসিক ভবন নির্মাণ প্রকল্প
+450	G-00f4a4ed-efbd-401a-9e83-1bd7cd2219b8		other	unsure		দুধ এবং মাংসের উৎপাদন বৃদ্ধির লক্ষ্যে প্রুভেন বুল তৈরী প্রকল্প
+451	G-c11fa36e-6554-461b-9ebc-e28b46764fc2		other	unsure		বাংলাদেশের সোনালী ঐতিহ্য মসলিনের সুতা তৈরির প্রযুক্তি ও মসলিন কাপড় পুনরুদ্ধার (২য় পর্যায়)
+452	G-4332377a-ff33-4489-b206-1af3897db183		other	unsure		স্পারসো’র সক্ষমতা বৃদ্ধি
+453	G-dbccd1b1-0b37-491a-b36c-33c20cd1bfbe		other	site		বাংলাদেশ রেলওয়ের কুলাউড়া- শাহবাজপুর সেকশন পুনর্বাসন (২য় সংশোধিত)
+454	G-367f409d-b830-4904-a400-f596108a6995		road	site		সাপোর্ট টু জয়দেবপুর-দেবগ্রাম- ভুলতা-মদনপুর সড়ক (ঢাকা বাইপাস) পিপিপি প্রকল্প
+455	G-3c1b7d80-3ce5-497d-adf8-51f7361e923d		other	site		বরগুনা জেলার গুরুত্বপূর্ণ গ্রামীণ অবকাঠামো উন্নয়ন প্রকল্প
+456	G-d1f08152-b0c3-4cc0-815c-96f153cd59bb		other	unsure		শিশু, কিশোর-কিশোরী ও নারী উন্নয়নে সচেতনতামূলক প্রচার কার্যক্রম (১ম সংশোধিত)
+457	G-7dd94e85-de56-438c-bfe9-9adcad243815		other	unsure		প্রোগ্রাম অন এগ্রিকালচারাল এ্যান্ড রুরাল ট্রান্সফরমেশন ফর নিউট্রিশন, এন্ট্রিপ্রিনিউরশিপ  এ্যান্ড রেজিলিয়েন্স ইন বাংলাদেশ (ডিএএম অংগ)
+458	G-9de7a032-50a8-4396-89bd-74d8c6dcd6e1		water_sanitation	site		কক্সবাজার জেলার উখিয়া ও টেকনাফ উপজেলায় পানি সরবরাহ ও স্যানিটেশন কার্যক্রমে জরুরী সহায়তা প্রকল্প (২য় সংশোধিত)
+459	G-4426818e-3b44-420f-aaf8-94fc3e3aa384		other	site		বাংলাদেশ ইউনিভার্সিটি অব প্রফেশনাল এর উন্নয়ন (৩য় সংশোধিত)
+460	G-5eb5a70d-25da-4afb-9d57-db41ca653725		irrigation_embankment	site		সুগন্ধা নদীর ভাংগন হতে ঝালকাঠি জেলার সদর উপজেলা ও নলছিটি উপজেলার বিভিন্ন এলাকা রক্ষা প্রকল্প (১ম সংশোধিত)
+461	G-06a87347-5d52-4191-b4f7-9d7d186368eb		irrigation_embankment	site		ভোলা জেলার দৌলতখান উপজেলাধীন দৌলতখান পৌরসভা ও চকিঘাট এবং অন্যান্য অধিকতর ঝুঁকিপূর্ণ এলাকা মেঘনা নদীর ভাঙ্গন হতে রক্ষা প্রকল্প (১ম সংশোধিত)
+462	G-d11a8d3d-5888-4c76-a6b0-34a427f342ea		other	site		চট্টগ্রাম সিটি কর্পোরেশনের আওতাধীন পরিচ্ছন্ন কর্মী নিবাস নির্মাণ
+463	G-f0879800-ad07-4a86-a385-66a4a553488d		bridge_culvert	site		চাঁদপুর জেলার ফরিদ্গঞ্জ উপজেলাধীন ডাকাতিয়া নদীর উপর সেতু নির্মাণ
+464	G-cbdaf4b9-844b-4546-ac8e-9bc7c52604ae		other	unsure		তৃণমুল পর্যায়ে অর্থনৈতিক ক্ষমতায়নে নারী উদ্যোক্তাদের বিকাশ সাধন প্রকল্প (১ম সংশোধিত)
+465	G-83328eb4-af78-4828-8943-d42e785ae12c		other	site		লাঙ্গলবন্দ মহাষ্টমী পূণ্যস্নান উৎসবের অবকাঠামো উন্নয়ন (২য় সংশোধিত)
+466	G-dc268e7d-9d9d-43a5-9cb7-faccc7a76a90		bridge_culvert	site		সোনাগাজী ও মিরসরাই অর্থনৈতিক অঞ্চল সংযোগ সড়কে ফেনী নদীর উপর সেতু নির্মাণ  (১ম সংশোধিত)
+467	G-c5bf784d-a490-469c-a380-b47bacdcb061		other	unsure		বাংলাদেশ ট্যানারি শিল্পে শোভন কর্ম পরিবেশ নিশ্চিতকরণ
+468	G-3a2c0398-b0fb-4a22-b19d-1d4b2a884a76		other	unsure		উৎপাদনশীল ও সম্ভাবনাময় কর্মের সুযোগ গ্রহণে নারীর সামর্থ্য উন্নয়ন (স্বপ্ন)-২য় পর্যায়
+469	G-eeeb4f22-b8ae-4e62-a328-c9b490c22767		other	unsure		চা বাগান শ্রমিক/পোষ্য ও প্রকল্প এলাকার অস্বচ্ছল পরিবারের জীবনমান উন্নয়নের জন্য বিভিন্ন কার্যক্রম ও সেবা প্রদান (১ম সংশোধিত)
+470	G-8e4d63ae-c83b-44ff-9932-a6fa92ff1eff		other	unsure		পিরোজপুর জেলার তিনটি উপজেলার (পিরোজপুর সদর, নেছারাবাদ ও নাজিরপুর উপজেলা) উন্নয়ন পরিকল্পনা প্রনয়ণ (১ম সংশোধিত)

@@ -34,12 +34,15 @@ export const loc = {
   'how.road.why.road_network': 'আইডিটি একটি রাস্তার নয়, অনেক রাস্তার একটি জালের',
   'how.road.why.road_far_from_named_upazila': 'মানচিত্রের রাস্তাটি সেই উপজেলা থেকে দূরে',
   'how.road.why.road_code_scattered_outside_upazila': 'মানচিত্রে এই আইডির অংশগুলো দূরে দূরে ছড়ানো',
-  'how.road.record': 'রেকর্ডে এলজিইডির রাস্তার আইডি {code} আছে; রেখাটি এলজিইডির রাস্তার মানচিত্রে সেই রাস্তা।',
+  'how.road.record': 'এলজিইডির রাস্তা {code}: এলজিইডির রাস্তার মানচিত্রে এর নাম রেকর্ডে লেখা রাস্তারই নাম, রেখাটি সেই রাস্তা।',
+  'how.road.notDrawn.road_name_differs': 'তথ্যসূত্রে কাজটি এলজিইডির রাস্তা {code}-এর সঙ্গে যুক্ত, কিন্তু এলজিইডির রাস্তার মানচিত্রে এই নম্বর অন্য নামের একটি রাস্তার, তাই কোনো রেখা আঁকা হয়নি।',
+  'how.road.notDrawn.road_name_unchecked': 'তথ্যসূত্রে কাজটি এলজিইডির রাস্তা {code}-এর সঙ্গে যুক্ত, কিন্তু এলজিইডির রাস্তার মানচিত্রে এই রাস্তার কোনো নাম নেই যা মিলিয়ে দেখা যায়, তাই কোনো রেখা আঁকা হয়নি।',
 
   'how.citizen': 'একজন দর্শক জায়গাটি দেখিয়েছেন; একজন মডারেটর তা অনুমোদন করেছেন।',
 
   // method 2: purchases
   'purchase.none': 'এটি একটি কেনাকাটা; এর কোনো নির্মাণস্থল নেই।',
-  'purchase.boughtIn': 'কিনেছে {office}; অফিসটি {place}।',
-  'purchase.bought': 'কিনেছে {office}।',
+  // the office's name may be in English (no Bangla name known): it stands after a colon, not inside the sentence
+  'purchase.boughtIn': 'যে অফিস কিনেছে: {office}। অফিসটি {place}।',
+  'purchase.bought': 'যে অফিস কিনেছে: {office}।',
 } as const satisfies Record<string, string>;

@@ -30,7 +30,9 @@ export const loc: Translation<typeof source> = {
   'how.road.why.road_network': 'the ID covers a network of roads, not one road',
   'how.road.why.road_far_from_named_upazila': 'the mapped road lies far from that upazila',
   'how.road.why.road_code_scattered_outside_upazila': 'the ID’s pieces in the map lie far apart',
-  'how.road.record': 'The record names LGED road {code}; the line is that road in LGED’s road map.',
+  'how.road.record': 'LGED road {code}: its name in LGED’s road map is the road the record names, and the line is that road.',
+  'how.road.notDrawn.road_name_differs': 'The source links this work to LGED road {code}, but LGED’s road map gives that number to a road with another name, so no line is drawn.',
+  'how.road.notDrawn.road_name_unchecked': 'The source links this work to LGED road {code}, but that road has no name in LGED’s road map to check it against, so no line is drawn.',
 
   'how.citizen': 'A visitor marked the place; a moderator approved it.',
 

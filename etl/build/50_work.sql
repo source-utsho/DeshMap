@@ -276,9 +276,13 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
        f.updated_at,
        -- docs/LOCATE.md method 2: 'purchase' (goods or services with no building site of their own:
        -- the page says who bought it and where the office is; no pin is ever drawn from the office)
-       -- or 'site'; null while the gate is off, and for a tender the hourly update adds
+       -- or 'site'; null while the gate is off, and for a tender the hourly update adds. A work
+       -- drawn as a pin or a line is a site whatever its type says: its record gives the
+       -- coordinates or names the road (independent check of L1: P-595630, a mosque's improvement
+       -- typed as office supplies, showed a pin and "This is a purchase; it has no building site")
        case when (select enabled from app.loc_gate where method = 'purchase') then
-         case when etl.is_purchase(f.nature, f.work_type, coalesce(f.title_en, f.title_bn)) then 'purchase' else 'site' end
+         case when etl.is_purchase(f.nature, f.work_type, coalesce(f.title_en, f.title_bn)) and coalesce(b.precision, 6) > 2
+              then 'purchase' else 'site' end
        end as site_kind
   from f left join bld.work_best b using (work_id)
   left join bld.work_office_district od using (work_id);

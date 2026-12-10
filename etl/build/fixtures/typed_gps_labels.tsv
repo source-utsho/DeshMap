@@ -13,6 +13,10 @@
 #             ";", "=", "-", run together) | label_typo ("Lattitude", "Logitude", "Latitute") | label_abbrev
 #             ("Lat:", "Long", "Lon", "Log") | bare_pair ("(22.30688,89.98986)", "GPS x, y") | degree_sign
 #             ("23.22657°") | dms (22°42'30.94") | suffix_hemisphere ("23.57N", "89.45 E")
+#   (rows 101-113, added 10 Dec 2026 after the independent check of L1: numbers broken inside their
+#   decimals by a space or a second point; none was in the first draw, and the parser cut them short
+#   into pins up to 11 km off. Such a pair is refused: n_pairs 0. A trailing ".00" after a full
+#   reading is not a break: rows 112-113 read.)
 n	record_id	work_type	n_pairs	lat	lon	in_bd	form	note	title
 1	C-198986	religious_community	1	22.244797	91.861752	yes	label_colon		Improvement of Mohammad Ali Jame Mosque; Union: Patiya Pourashava, Latitude: 22.244797, Longitude: 91.861752; Upazila: Patiya, District: Chattogram
 2	P-1991355	religious_community	1	23.466679	91.13333	yes	label_colon		Improvement of Subornopur Uttor Para Jame Mosque Under Jorekanon West Union [Latitude: 23.466679, Longitude: 91.13333] Upazila Sadar Daksin , District: Cumilla
@@ -114,3 +118,16 @@ n	record_id	work_type	n_pairs	lat	lon	in_bd	form	note	title
 98	C-399891	religious_community	1	23.315661	90.245234	yes	degree_sign		Improvement of Volai Shikder Kandi Jam-E-Mosque under Paler Char Union.[Latitude:23.315661°, Longitude: 90.245234°], at Janjira Upazila, under district Shariatpur
 99	P-534212	religious_community	2	24.968515;25.013380	89.25296;89.257258	yes	label_colon	two sites	(1) Improvement of Betgari Mir Bari Jame Mosque under Atmul Union Shibganj Upazila, District: Bogura. [Latitude: 24.968515 Longitude: 89.25296] (2) Improvement of Vayerpukur Central Jam-E Mosque under Atmul Union Shibganj Upazila, District: Bogura. [Latitude: 25.013380, Longitude: 89.257258]
 100	C-2694318	religious_community	1	24.96144	89.29710906	yes	label_abbrev	"Lat: x Lon: y"	Improvement of Bihar UP Bihar hat Dokkhinpara Asraful Ulum Madrasha Mosque Jame Mosque under Bihar Union Shibganj Upazila, District: Bogura. [Lat: 24.96144 Lon: 89.29710906]
+101	C-298132	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Bogdahar Alghahati (Imambari) Jame Mosjid Under Nabinagar Purbo Union [Latitude : 23.8 9656, Longitude: 90.98469 ] [Nabinagar] [Brahmanbaria]
+102	C-127922	religious_community	0			no	broken_decimals	broken inside its decimals: refused	lmprovement of Koli Amin & Doli Amin Paka Jame Mosque.Under Barabill Union. Latitude: 25.889221, Longitude;89.1 76697[Gangachara]
+103	C-293641	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Balighona Sheikhpara Pochimpara Jame Mosque under Ramchandropur Union. [Latitude:22.7 4599, Longitude:90.21782]
+104	C-138171	other	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Charamba Laktarpara Jhamia, Latitude: 22.02.9796, Longitude: 92.13056; Upazila: Lohagara, District: Chattogram
+105	P-1999312	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Uttorgaon Bogura Para Jame Mosque, Hossaingaon union [Latitude: 25.86 90 31 Longitude: 88.233302] Under Ranisankail Upazila District: Thakurgaon
+106	C-375503	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of BK Baharboula Sharbajaneen Durga Noindir Durga Mondir Under Banagram Union [Latitude:22.610106, Longitude: 89.89.912556] [Morrelganj] [Bagerhat]
+107	P-1951374	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Pathanpara Jam-E Mosque under Karniban Union. Latitude: 24.83 4111, Longitude: 89.586746] ,Under Sariakandi Upzila,Bogura
+108	C-321616	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Dorghabari Graveyard Under Paksimul Union, [Latitude : 24.14.08 Longitude: 91.03191 [Sarail] [Brahmanbaria]
+109	C-221218	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Gopalpur Damnas Sarbojonin Choturgabotar Mondir under Kalikapur Union [Latitude: 24.672131 Longitude: 88.88.735684] under Manda Upazila, District: Naogaon
+110	C-330502	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Hatir Kheda Jame Mosque under Ramgarh Union, Upazila: Ramgarh, District: Khagrachari. [Latitude:22.961 987 Longitude:91.716629]
+111	P-723831	religious_community	0			no	broken_decimals	broken inside its decimals: refused	Improvement of Kalagachia Bazar Al-Aksa Jam-E-Mosque under Kalagachia Union (Latitude: 22.27.86N, Longitude: 90.24.15E) under Galachipa, Patuakhali
+112	P-1028537	religious_community	1	23.812179	89.879307	yes	label_colon	trailing ".00" after a full reading	Improvement of Purbo Jamsha Jame Mosque Under Shimulia Union. [Latitude: 23.812179.00 Longitude: 89.879307] Under Upazila: Shibalaya. District: Manikganj
+113	P-642933	religious_community	1	24.292993	91.539876	yes	label_colon	trailing ".00" after a full reading	Improvement of Notun Bazar Jame Mosque, Union:Vadershor [Latitude:24.292993.00, Longitude:91.539876.] under Bahubal Upazila Habiganj District

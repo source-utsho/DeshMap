@@ -87,9 +87,23 @@ describe('how we know where', () => {
   it('the warehouse’s own pins and roads', () => {
     expect(howLine(place({ evidence: 'gps_confirmed' }), 'en', en)).toBe('The record gives the coordinates (latitude and longitude); the pin is there.');
     expect(howLine(place({ precision: 2, evidence: 'road_code', roadCode: '333325073' }), 'en', en)).toBe(
-      'The record names LGED road 333325073; the line is that road in LGED’s road map.',
+      'LGED road 333325073: its name in LGED’s road map is the road the record names, and the line is that road.',
     );
     expect(howLine(place({ precision: 4, evidence: 'named_upazila' }), 'en', en)).toBeNull();
+  });
+  it('a road the record names whose line in LGED’s map is another road, or has no name, is not drawn and says so', () => {
+    const differs = place({ precision: 4, evidence: 'road_name_differs', roadCode: '359745038' });
+    expect(howLine(differs, 'en', en)).toBe(
+      'The source links this work to LGED road 359745038, but LGED’s road map gives that number to a road with another name, so no line is drawn.',
+    );
+    expect(howLine(differs, 'bn', bn)).toBe(
+      'তথ্যসূত্রে কাজটি এলজিইডির রাস্তা 359745038-এর সঙ্গে যুক্ত, কিন্তু এলজিইডির রাস্তার মানচিত্রে এই নম্বর অন্য নামের একটি রাস্তার, তাই কোনো রেখা আঁকা হয়নি।',
+    );
+    expect(howLine(place({ precision: 4, evidence: 'road_name_unchecked', roadCode: '359745038' }), 'en', en)).toBe(
+      'The source links this work to LGED road 359745038, but that road has no name in LGED’s road map to check it against, so no line is drawn.',
+    );
+    // no code, no sentence
+    expect(howLine(place({ precision: 4, evidence: 'road_name_differs', roadCode: null }), 'en', en)).toBeNull();
   });
   it('a cited road, its name and what its ID was checked against', () => {
     const p = place({
@@ -135,7 +149,12 @@ describe('a purchase', () => {
     ]);
     expect(purchaseLines({ name: 'উপজেলা স্বাস্থ্য কমপ্লেক্স' }, kapasia, 'bn', bn)).toEqual([
       'এটি একটি কেনাকাটা; এর কোনো নির্মাণস্থল নেই।',
-      'কিনেছে উপজেলা স্বাস্থ্য কমপ্লেক্স; অফিসটি কাপাসিয়া উপজেলায়।',
+      'যে অফিস কিনেছে: উপজেলা স্বাস্থ্য কমপ্লেক্স। অফিসটি কাপাসিয়া উপজেলায়।',
+    ]);
+    // an office with no Bangla name stands after the colon, not inside a Bangla sentence
+    expect(purchaseLines({ name: 'Planning and Development (PnD)' }, null, 'bn', bn)).toEqual([
+      'এটি একটি কেনাকাটা; এর কোনো নির্মাণস্থল নেই।',
+      'যে অফিস কিনেছে: Planning and Development (PnD)।',
     ]);
     expect(purchaseLines({ name: 'DGHS' }, null, 'en', en)).toEqual(['This is a purchase; it has no building site.', 'Bought by DGHS.']);
     expect(purchaseLines(null, null, 'en', en)).toEqual(['This is a purchase; it has no building site.']);

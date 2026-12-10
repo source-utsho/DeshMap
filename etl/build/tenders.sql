@@ -104,7 +104,7 @@ insert into pub.work (work_id, anchor_record_id, title_en, title_bn, headline_bn
        stage, stage_at, overdue, status_published, value_taka, value_kind, estimate_taka, contract_taka,
        office_id, firm_id, ministry, fiscal_year, published_at, closes_at, signed_at, planned_completion,
        n_records, n_plans, n_tenders, n_contracts, best_precision, district_id, upazila_id, union_id,
-       office_district_id, search, updated_at)
+       office_district_id, search, updated_at, site_kind)
 select nw.new_work_id, nw.record_id, nw.title_en, null,
        etl.headline(nw.work_type, nw.procurement_nature, null, null, null, 0, 'bn'),
        etl.headline(nw.work_type, nw.procurement_nature, null, null, null, 0, 'en'),
@@ -112,7 +112,10 @@ select nw.new_work_id, nw.record_id, nw.title_en, null,
 (select r.office_id from pub.record r where r.record_id = nw.record_id), null, nw.ministry, nw.fiscal_year, nw.published_at,
        nw.closes_at, null, nw.planned_completion, 1, 0, 1, 0, 6, null, null, null, nw.office_district_id,
        to_tsvector('simple', coalesce(nw.title_en, '') || ' ' || coalesce(nw.package_no, '') || ' ' || nw.tender_id),
-       nw.synced_at
+       nw.synced_at,
+       -- purchase or site, by the night's rule (docs/LOCATE.md method 2; a new work is never drawn)
+       case when (select enabled from app.loc_gate where method = 'purchase') then
+         case when etl.is_purchase(nw.procurement_nature, nw.work_type, nw.title_en) then 'purchase' else 'site' end end
   from new_work nw;
 
 insert into pub.work_place (work_id, seq, precision, place_id, district_id, upazila_id, union_id, geom, road_code,

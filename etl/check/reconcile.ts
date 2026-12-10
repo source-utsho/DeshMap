@@ -202,14 +202,15 @@ async function placement() {
     dmBy[k][Number(r.best)] += Number(r.n);
   }
   // Documented exceptions (etl/build/30_place.sql), each allowed only at the levels it can lower:
-  // a road line not drawn (reused code, or more than ~2 km away) stays at its upazila (levels 2-3);
+  // a road line not drawn (reused code, more than ~2 km away, or LGED's map gives the code to a road
+  // of another name or of no name) stays at its upazila (levels 2-3);
   // a union that became a pourashava is that pourashava (level 3); a pin that is a shared default
   // or typed to 2 decimals keeps its union or upazila (levels 1 up to the new one); a place read
   // from text whose name the text does not contain is dropped (levels 4-5).
   const firstLevel: Record<string, number> = {
     road_code_scattered_outside_upazila: 2, road_far_from_named_upazila: 2, road_network: 2, union_converted_to_pourashava: 3,
     shared_point: 1, coarse_point: 1, point_on_place_centre: 1, point_far_from_named_place: 1, place_name_not_in_text: 4,
-    place_name_only_in_road_name: 4,
+    place_name_only_in_road_name: 4, road_name_differs: 2, road_name_unchecked: 2,
   };
   const demRows = (await sql.unsafe(`
     select left(record_id, 1) as k, evidence, precision, count(distinct record_id)::bigint as n from ${S}.record_place
@@ -381,9 +382,9 @@ async function placeHonesty() {
   // two or more unions (an office default, 30_place.sql)
   const coarse = await one(
     `select count(*) from ${S}.work_place where precision = 1
-        and st_x(geom)::numeric = round(st_x(geom)::numeric, 2) and st_y(geom)::numeric = round(st_y(geom)::numeric, 2)`,
+        and (st_x(geom)::numeric = round(st_x(geom)::numeric, 2) or st_y(geom)::numeric = round(st_y(geom)::numeric, 2))`,
   );
-  add('pins typed to 2 decimals (about 1 km)', coarse, 0, coarse === 0);
+  add('pins with a coordinate typed to 2 decimals (about 1 km)', coarse, 0, coarse === 0);
   // No pin coordinate shared by works whose texts name different unions (an office default,
   // 30_place.sql). The names are read here on their own, not with the build's reading: the word
   // before "union" / "UP" or after "union:" in the record's text, counted when it is the name of
@@ -1212,7 +1213,7 @@ async function sampleRecords() {
     .map((r) => [String(r.place_id), String(r.successor_id)]));
   const allowedEv = new Set(['road_code_scattered_outside_upazila', 'road_far_from_named_upazila', 'road_network',
     'union_converted_to_pourashava', 'shared_point', 'coarse_point', 'point_on_place_centre', 'point_far_from_named_place',
-    'place_name_not_in_text', 'place_name_only_in_road_name']);
+    'place_name_not_in_text', 'place_name_only_in_road_name', 'road_name_differs', 'road_name_unchecked']);
   let placeCompared = 0;
   for (const [kind, prefix, ids] of sampled) {
     if (!ids.length) continue;
@@ -1280,12 +1281,24 @@ async function locationEngine() {
   const citedFar = await one(`select count(*) from ${S}.work_place wp join ${S}.place p on p.place_id = wp.place_id
      where wp.evidence = 'road_cited' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.02)`);
   add('cited road lines drawn more than 2 km from their upazila', citedFar, 0, citedFar === 0);
+  // A road line is drawn only when LGED's road map names the road the record names (30_place.sql,
+  // independent check of L1: the code-to-line link is unreliable).
+  const roadName = await one(`select count(*) from ${S}.work_place wp join ${S}.road r using (road_code)
+       join ${S}.record rec on rec.record_id = wp.record_id
+     where wp.precision = 2 and wp.evidence = 'road_code_mapped'
+       and etl.road_name_agrees(r.name, concat_ws(' . ', rec.title_en, rec.title_bn, rec.description)) is not true`);
+  add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
   const siteKind = await one(`select count(*) from information_schema.columns
      where table_schema = '${S}' and table_name = 'work' and column_name = 'site_kind'`);
   add('work.site_kind present', siteKind, 1, siteKind === 1);
   if (siteKind === 1) {
-    const officeDrawn = await one(`select count(*) from ${S}.work_place where role = 'office' and geom is not null`);
-    add('office places drawn as a pin or line', officeDrawn, 0, officeDrawn === 0);
+    // A purchase has no building site, so it is never drawn (docs/LOCATE.md method 2): a work with
+    // a pin or a line is a site (50_work.sql). (This replaced "office places drawn", which could
+    // never fail: no row has role 'office'.)
+    const purchaseDrawn = await one(`select count(*) from ${S}.work w
+       where w.site_kind = 'purchase' and exists (select 1 from ${S}.work_place wp
+                                                   where wp.work_id = w.work_id and wp.precision <= 2 and wp.geom is not null)`);
+    add('purchases drawn as a pin or line', purchaseDrawn, 0, purchaseDrawn === 0);
     const kinds = (await sql.unsafe(`select coalesce(site_kind, 'not read') as k, count(*)::bigint as n from ${S}.work group by 1 order by 1`)) as Row[];
     add('works by site kind (purchase / site)', kinds.map((r) => `${r.k} ${fmt(Number(r.n))}`).join(', '), '-', true);
   }

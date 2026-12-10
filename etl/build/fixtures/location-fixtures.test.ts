@@ -100,14 +100,17 @@ describe('chainage fixture', () => {
 describe('typed-coordinate fixture', () => {
   const { rows, comments } = read('typed_gps_labels.tsv');
 
-  it('has 100 titles whose pairs are as many as the row says, in or out of Bangladesh as labelled', () => {
-    checkCommon('typed_gps_labels.tsv', rows, comments, 100);
+  const nums = (v: string) => (v === '' ? [] : v.split(';').map(Number));
+
+  it('has 113 titles whose pairs are as many as the row says, in or out of Bangladesh as labelled', () => {
+    // 1-100 the seeded draw; 101-113 the broken-decimal forms added after the independent check
+    checkCommon('typed_gps_labels.tsv', rows, comments, 113);
     for (const r of rows) {
-      const lat = r.lat.split(';').map(Number);
-      const lon = r.lon.split(';').map(Number);
+      const lat = nums(r.lat);
+      const lon = nums(r.lon);
       expect(lat.length, r.n).toBe(Number(r.n_pairs));
       expect(lon.length, r.n).toBe(lat.length);
-      const inside = lat.every((a, i) => a >= 20.5 && a <= 26.7 && lon[i] >= 88.0 && lon[i] <= 92.7);
+      const inside = lat.length > 0 && lat.every((a, i) => a >= 20.5 && a <= 26.7 && lon[i] >= 88.0 && lon[i] <= 92.7);
       expect(r.in_bd, r.n).toBe(inside ? 'yes' : 'no');
     }
   });
@@ -117,7 +120,16 @@ describe('typed-coordinate fixture', () => {
       if (r.form === 'dms') continue;
       // One title types a space after the point ("90. 988044"); compare without spaces.
       const title = r.title.replace(/\s+/g, '');
-      for (const v of [...r.lat.split(';'), ...r.lon.split(';')]) expect(title, `${r.n} ${v}`).toContain(v);
+      for (const v of [...r.lat.split(';'), ...r.lon.split(';')].filter(Boolean)) expect(title, `${r.n} ${v}`).toContain(v);
+    }
+  });
+
+  it('refuses every title broken inside its decimals (n_pairs 0)', () => {
+    const broken = rows.filter((r) => r.form === 'broken_decimals');
+    expect(broken.length).toBe(11);
+    for (const r of broken) {
+      expect(r.n_pairs, r.n).toBe('0');
+      expect(r.title, r.n).toMatch(/\d\.\d+(\s+\d{2,}|\.\d)/);
     }
   });
 });

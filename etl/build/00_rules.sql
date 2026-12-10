@@ -1088,6 +1088,8 @@ $$;
 -- latitude with no longitude next to it. Read: Bangla digits, অক্ষাংশ / দ্রাঘিমাংশ, "Latitude :",
 -- "Lattitude", "Latiude", "Logitude", "Longtitude", "Lantitude", "Late", "Lat", "Long", "Lon", "Log",
 -- "Lng", separators ":" ";" "=" "-" or none, a space after the decimal point ("90. 988044").
+-- Refused: a number broken inside its decimals by a space or a second point ("23.8 9656",
+-- "24.14.08"); the pair it belongs to is not returned.
 -- Tested by etl/build/test_rules.sql and scored on fixtures/typed_gps_labels.tsv
 -- (etl/build/test_locate_fixtures.sh).
 create or replace function etl.typed_coords(t text)
@@ -1099,7 +1101,7 @@ declare
   kinds text[] := '{}'; vals numeric[] := '{}'; ok bool[] := '{}'; dms bool[] := '{}'; hemi bool[] := '{}';
   decs int[] := '{}'; starts int[] := '{}'; ends int[] := '{}';
   k text; v numeric; d text[]; a int; b int; j int; gap text; la numeric; lo numeric; f text;
-  seen text[] := '{}'; key text;
+  seen text[] := '{}'; key text; after text;
 begin
   if t is null or t !~* '(lat|lon|lng|log|gps|°|º|অক্ষাংশ|দ্রাঘিমা|\d\.\d{4,}\s*[,;/]\s*\d|\m[ne]\s*[:.-]?\s*[0-9০-৯]{2}[.]|[0-9০-৯][.][0-9০-৯]+\s*[ne]\M)' then return; end if;
   s := lower(translate(t, '০১২৩৪৫৬৭৮৯', '0123456789'));
@@ -1133,8 +1135,19 @@ begin
       dms := dms || true; decs := decs || 9;
     else
       v := (regexp_match(tok, '^(\d{2,3}\.\d+)'))[1]::numeric;
-      ok := ok || true; dms := dms || false;
       decs := decs || length((regexp_match(tok, '^\d{2,3}\.(\d+)'))[1]);
+      -- A number broken inside its decimals is refused, not cut short: "23.8 9656", "89.1 76697",
+      -- "24.14.08", "89.89.912556" (cut, they were pins up to 11 km from the place the record
+      -- means). Which digits belong where is a guess, so the pair is not read at all. Still read:
+      -- a trailing ".00" after four or more decimals ("24.292993.00"), a next coordinate
+      -- ("22.9721 23.0285"), a length ("90.1234 50 m").
+      after := substr(s, pos + length((regexp_match(tok, '^(\d{2,3}\.\d+)'))[1]));
+      ok := ok || not (
+           (after ~ '^\.\d' and not (decs[array_length(decs, 1)] >= 4 and after ~ '^\.0+(?![0-9])'))
+        or (after ~ '^\s+\d{2,}'
+            and after !~ '^\s+\d{2,3}\s*[.°]'
+            and after !~ '^\s+\d+\s*(m|km|mtr|meters?|metres?|rm|rmt|ft|feet|nos?|sq|decimals?|acres?|%)(?![a-z])'));
+      dms := dms || false;
     end if;
     kinds := kinds || k; vals := vals || v;
     hemi := hemi || (tok ~ '[ne]$' or (m is null and k <> 'none'));
@@ -1199,6 +1212,43 @@ language sql immutable parallel safe as $$
   select (row_number() over (order by min(o * 1000 + p)))::int, c from hit group by c
 $$;
 
+-- Does LGED's road map name the road the record names? (independent check of L1, 10 Dec 2026: the
+-- code-to-line link of the warehouse's LGED segment table is unreliable; of 40 drawn lines whose map
+-- road has a name, 8 named the road the title names: "Jamtoli - Bamihal-Ranirhat Road" against
+-- the map's "Jamtoli-Bamihal-Ranir hat", while "Milon Bazar R & H-Katiherhat GC" was drawn as
+-- "Pirganj hat G.C (Chowrasta)-Polly Biddut More"). The map's name is split at its ends ("-",
+-- " to ", " via ", brackets); each end keeps its own words (not road, GC, UP office, bazar, hat,
+-- R&H, school …); an end is in the text when its words run together are in the text run together
+-- ("Ranir hat" = "Ranirhat") or each word is a word of the text, one letter off for five letters
+-- or more. Agrees: at least two ends found, or the one end of a one-end name. null: the map's
+-- road has no name (nothing to check). Tests: test_rules.sql.
+create or replace function etl.road_name_agrees(road_name text, t text) returns bool
+language sql immutable parallel safe as $$
+  with g as (
+    select '\m(road|rd|roads|g ?c|growth|cent(er|re)|u ?p|union|office|parisad|parishad|bajar|bazar|bajr|hat|hatt?|haat|mor|more|r ?h|r ?and ?h|r ?n ?h|rhd|lged|uzr|uz|u ?j|zr|hq|h ?q|headquarters?|upazila|upojila|ujila|bilage|village|vill|pacca|paka|paka|kacha|katcha|school|pri|pry|primary|gpbs|gps|rgps|govt|gov|sarkari|high|madrasa|madrasha|madrasah|masjid|mosque|bridge|briij|ghat|feri|ferry|embt|embankment|bandh|bad|link|bia|the|of|and|from|at|near|nr|house|h ?o|bari|bus|stand|highway|nhw|n ?h ?w|national|district|sadar|chowrasta|chourasta|khal|canal|river|nodi|nadi|launch|sluice|gate|east|west|north|south|purba|paschim|uttar|dakkhin|dakhin|new|old|no|ward|point|junction|culvert|dam|bandh|end|start|from|ch|km|m)\M' as gw
+  ), n as (
+    select public.dm_norm(coalesce(t, '')) as tx,
+           regexp_split_to_array(regexp_replace(coalesce(road_name, ''), '\s+(to|via|bia)\s+|[-–()/,]', '|', 'gi'), '\|') as raw
+  ), ends as (
+    select e.i, array_remove(regexp_split_to_array(btrim(regexp_replace(regexp_replace(coalesce(public.dm_norm(e.p), ''), g.gw, ' ', 'g'), '\m\d+\M', ' ', 'g')), '\s+'), '') as w
+      from n, g, unnest(n.raw) with ordinality e(p, i)
+  ), keyed as (
+    select i, w from ends where cardinality(w) > 0 and length(array_to_string(w, '')) >= 4
+  ), hit as (
+    select k.i,
+           position(array_to_string(k.w, '') in replace(n.tx, ' ', '')) > 0
+           or not exists (select 1 from unnest(k.w) x(word)
+                           where not exists (select 1 from unnest(string_to_array(n.tx, ' ')) y(tw)
+                                              where y.tw = x.word
+                                                 or (length(x.word) >= 5 and abs(length(y.tw) - length(x.word)) <= 1
+                                                     and public.levenshtein(y.tw, x.word) <= 1))) as found
+      from keyed k, n
+  )
+  select case when coalesce(btrim(road_name), '') = '' then null
+              when (select count(*) from keyed) = 0 then null
+              else (select count(*) filter (where found) from hit) >= least(2, (select count(*) from keyed)) end
+$$;
+
 -- Method 2. A purchase: goods or services bought for an office, with no building site of their own
 -- (medicine, vehicles, computers and office supplies, food, consultancy, other goods and
 -- services, electrical goods, the repair of vehicles, vessels and machines). About 44% of current
@@ -1212,10 +1262,45 @@ language sql immutable parallel safe as $$
      and coalesce(t, '') ~* '\m(lifts?|elevators?|escalators?|solar|transformers?|sub-?stations?|generators?|pumps?|tube-?wells?|cctv|cc ?cameras?|close[d]? circuit|pv|fire (alarm|fighting|detection|hydrant)\w*|lightning|air[- ]?condition\w*|ac|a/c|chillers?|boilers?|incinerators?|water treatment|street ?lights?)\M'
      and coalesce(t, '') ~* '\m(school|college|madras+ah?|madrasha|hospital|health complex|clinic|mosque|masjid|bhaban|bhavan|building|university|institute|parishad|complex|market|bazar|offices?|campus|walkway|premises|compound)\M'
 $$;
+-- Words that say a title is building or repairing a place, not buying something (independent check
+-- of L1, 10 Dec 2026): a misclassified work type must not turn "Construction of Boat Pass over …
+-- Khal" (vehicles_equipment, for "boat"), "Construction of RCC Box Drain" or "Improvement of … Jame
+-- Mosque" into "a purchase; it has no building site". Bangla: construction, repair, renovation,
+-- food-for-work and work-for-money schemes (কাবিখা, কাবিটা), roads, earth filling, paving, tiles,
+-- paint, installation, digging, drains, culverts, bridges, embankments; matched anywhere (Bangla
+-- has no word boundary PostgreSQL's \m knows). English, for every nature: "construction of",
+-- "constructing", "reconstruction". English, for nature works only (goods and services keep their
+-- buildings: "Lift for Office Building" is bought), the civil-works words below.
+create or replace function etl.site_work_words(nature text, title text) returns bool
+language sql immutable parallel safe as $$
+  -- the title without the project it is bought under or for ("Supply of bedding for the … Model
+  -- Mosque under the project of "Construction of 560 Model Mosques"", "Purchase of Furniture Lot-1
+  -- under Renovation … & Construction of Office Buildings … of BADC Project" are bought), and without the names of
+  -- offices ("… Toyota pickup … of Road Sub-Division", "Ferry Construction Division")
+  with h as (select regexp_replace(regexp_replace(coalesce(title, ''),
+                      '\m(under|for)\s.{0,120}?\m(project|programme|program)\M.*$', '', 'i'),
+                      '\m(roads?|highways?|construction|ferry|bridges?|buildings?|water supply|works?|e/?m|civil)\s+(sub-?)?(division|circle|zone|department|directorate|wing|cell)\M', ' ', 'gi') as t)
+  select h.t ~ '(নির্মাণ|নির্মান|নিমার্ণ|সংস্কার|মেরামত|কাবিখা|কাবিটা|কাজের বিনিম(য়|য়)|রাস্তা|সড়ক|ভরাট|পাকাকরণ|পাকা করণ|মেঝ|টাইলস|রং করা|রঙ করা|রংকরণ|রঙের কাজ|স্থাপন|খনন|ড্রেন|কালভার্ট|ব্রীজ|ব্রিজ|সেতু|বাঁধ|প্যালাসাইটিং|প্যালা সাইটিং)'
+      or h.t ~* '\m(construction\s+(of|works?)|constructing|re-?construction|construct\s+(of|an?|the))\M'
+      -- works (not goods or services) that build, mend or wire a place; the name of an institution
+      -- alone is not one ("Supply of educational materials … to … School" is bought)
+      or (lower(coalesce(nature, '')) = 'works'
+          -- vehicles, vessels, furniture, staff and hire keep their own rules
+          and h.t !~* '\m(spare? ?parts?|vehicles?|trucks?|pick-?ups?|jeeps?|cars?|micro-?bus(es)?|bus|buses|ambulances?|engines?|ferr(y|ies)|vessels?|dredgers?|launch(es)?|boats?|furniture|computers?|man ?power|outsourc\w*|hiring|hire)\M'
+          and h.t ~* '\m(construct\w*|improvement|renovat\w*|rehabilit\w*|re-?excavation|excavation|earth ?works?|landscap\w*|parking|shades?|sheds?|boundary|walls?|drains?|culverts?|bridges?|boat ?pass|boat landing|pillars?|street ?lights?|re-?wiring|wiring|roads?|embankments?|canals?|khal|ponds?|toilets?|latrines?|floors?|roofs?|tube-?wells?|water supply|pump house)\M')
+  from h
+$$;
 create or replace function etl.is_purchase(nature text, work_type text, title text) returns bool
 language sql immutable parallel safe as $$
   select case
     when work_type is null then false
+    -- the title builds or repairs a place, whatever the work type says
+    when etl.site_work_words(nature, title) then false
+    -- no procurement nature (development projects, G-): a programme, bought only when its title
+    -- says so ("যন্ত্রপাতি সংগ্রহ প্রকল্প", "Procurement of …"); otherwise not said to have no site
+    when nature is null
+         and coalesce(title, '') !~* '\m(procure\w*|supply|supplies|supplying|purchas\w*|hir(e|ing)|spare parts?|software)\M'
+         and coalesce(title, '') !~ '(ক্রয়|ক্রয়|সরবরাহ|সংগ্রহ)' then false
     when work_type in ('vehicles_equipment', 'medical_supplies', 'it_office_supplies', 'food_relief', 'consultancy_services')
       or (work_type in ('other', 'electricity') and lower(coalesce(nature, '')) in ('goods', 'services'))
       -- a service with no site of its own whatever it is for (staff for a road project, guards,
@@ -1225,10 +1310,11 @@ language sql immutable parallel safe as $$
       or (lower(coalesce(nature, '')) = 'goods'
           and coalesce(title, '') ~* '\m(cleaners?|fresheners?|tissues?|soaps?|detergents?|phenyl|bleach\w*|toiletr\w*|hand ?wash|sanitizers?)\M'
           and coalesce(title, '') !~* '\m(construct\w*|install\w*|repair\w*|renovat\w*)\M')
-      -- the repair of vehicles, vessels and machines, not of a building or its fittings
+      -- the repair of vehicles, vessels and machines, not of a building or its fittings (a car
+      -- park is a building: "Repair of multilevel digital car parking in Police Headquarter")
       or (work_type = 'repair_maintenance'
           and coalesce(title, '') ~* '\m(vehicles?|jeeps?|cars?|pick-?ups?|micro-?bus(es)?|ambulances?|trucks?|lorr(y|ies)|motor ?cycles?|buses|engines?|machines?|machinery|equipments?|computers?|printers?|photocopiers?|vessels?|boats?|dredgers?|launch(es)?|ships?|pontoons?|tyres?|tires?|batter(y|ies)|spare ?parts?|tractors?|excavators?|rollers?|bulldozers?|ferr(y|ies)|tug|barges?)\M'
-          and coalesce(title, '') !~* '\m(building|bhaban|bhavan|room|roof|toilet|floor|walls?|quarters?|residence|school|college|hospital|mosque|office (building|premises)|garage|shed|jetty|ghat|road)\M')
+          and coalesce(title, '') !~* '\m(building|bhaban|bhavan|room|roof|toilet|floor|walls?|quarters?|residence|school|college|hospital|mosque|office (building|premises)|garage|shed|jetty|ghat|road|parking|car ?park)\M')
     then not etl.installed_at_site(title)
     else false end
 $$;

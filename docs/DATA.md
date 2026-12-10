@@ -110,7 +110,8 @@ work), `title_en`, `headline_bn`, `headline_en` (rule-built plain headline: work
 `signed_at`, `planned_completion`, `n_records`, `best_precision smallint` (1–6), `district_id`,
 `upazila_id`, `union_id` (the most precise place, null when not placed), `office_district_id`,
 `search tsvector`, `updated_at`, `site_kind` (round 2, docs/LOCATE.md method 2: `purchase` | `site`;
-null while the gate `purchase` is off and for a tender the hourly update added since the build).
+null while the gate `purchase` is off; the hourly update sets it for the works it adds; a work with
+a pin or a line is always `site`).
 
 **`pub.work_place`** — `work_id`, `seq`, `precision smallint` (§5), `place_id`, `district_id`,
 `upazila_id`, `union_id`, `geom geometry(Geometry,4326)` (Point for P1, LineString/MultiLineString for
@@ -589,8 +590,8 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 
 | `work_location.precision` / `evidence` | P |
 |---|---|
-| `point` (`gps_confirmed`, `gps_only`; `gps_only`+`low` = outside the office district, kept with confidence low) | 1, unless a shared default, a place centre, far from the place its text names or typed to 2 decimals (below) |
-| `road` with `road_in_map` | 2 (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows; a road network → P4, `road_network`) |
+| `point` (`gps_confirmed`, `gps_only`; `gps_only`+`low` = outside the office district, kept with confidence low) | 1, unless a shared default, a place centre, far from the place its text names or with a coordinate typed to 2 decimals (below) |
+| `road` with `road_in_map` | 2 **only when LGED's road map names the road the record names** (`etl.road_name_agrees`, since the independent check of L1, 10 Dec 2026: the code-to-line link is unreliable; else P4 at the upazila, evidence `road_name_differs` or, for a map road with no name, `road_name_unchecked`; docs/LOCATE.md method 1) (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows; a road network → P4, `road_network`) |
 | `union` | 3 |
 | `upazila`, `city_corporation` (all evidences incl. `office_upazila`, `office_territory`) | 4 |
 | `district` (all evidences incl. `office_district_in_text`, `office_territory_district`) | 5 |
@@ -637,8 +638,10 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
     Godagari; "R Ataikula Union Santhia" as Ataikola of Pabna Sadar; "Saitara Union …
     Chirirbandar" as Satair of Birganj. 15 records keep their pin. Two such unions of one upazila
     (Padua / Parua, both Rangunia) stay demoted: there the text's spelling is all there is.
-  - `coarse_point`: typed with at most 2 decimals (about 1 km): the union or pourashava it falls in
-    (P3 / P4), else its upazila.
+  - `coarse_point`: latitude **or** longitude typed with at most 2 decimals (about 1 km; both before
+    the independent check of L1, which found "22.39, 91.81234" drawn as exact): the union or
+    pourashava it falls in (P3 / P4), else its upazila. Build of 10 Dec 2026: 869 pin rows (377 both
+    coordinates, 492 one).
   On 9 Dec 2026 (full refresh 13:01-13:42 Dhaka): 3,144 pin rows of 56,254 not drawn - 2,099
   `point_far_from_named_place` (2,084 after the namesake rule of the fourth check), 692 `shared_point` (659 to the named union, 29 to an upazila, 4 to
   the district), 21 `point_on_place_centre`, 332 `coarse_point` (476 before: 358 coarse, 118
@@ -715,16 +718,22 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   Bangladesh, in an upazila outline, not swapped, and within about 2 km of an upazila the record's
   text names (else in a named district, else the office's) become `work_location`-like rows (view
   `bld.wl`, `place_seq` 100+, evidence `gps_text`, source `title_gps`, method `typed_coords`) and go
-  through every pin check above. 10 Dec 2026: 6,052 of 71,528 pairs read were new and kept (7,407
+  through every pin check above. A number broken inside its decimals ("23.8 9656", "24.14.08") is
+  refused, not cut short (independent check of L1). 10 Dec 2026: 6,052 of 71,528 pairs read were new and kept (7,407
   refused for lying far from the named place: wrong coordinates), giving 5,571 P1 rows on 5,285
   records (2,460 works, 80 of them current); 481 more became areas by the pin checks. `bld.title_gps` keeps every pair and why.
 - **Method 1, cited LGED road IDs** (`36_locate.sql`, gate **off**): built and measured, not used -
-  the LGED segments' road codes do not reliably match the roads titles cite (docs/LOCATE.md). **Open
-  question for today's P2 lines too:** of 20 random warehouse-matched lines whose LGED road has a
-  name, about 5 name the road the title names (10 Dec 2026, read by hand); not changed here.
+  the LGED segments' road codes do not reliably match the roads titles cite (docs/LOCATE.md). **The
+  warehouse's own P2 lines** had the same fault (about a quarter of named lines are the titled road):
+  since the independent check of L1 a line is drawn only when LGED's name for it agrees with the
+  record's text (`etl.road_name_agrees`, `bld.wl_road_name`); the rest stay at their upazila (P4,
+  `road_name_differs` / `road_name_unchecked`). An owner / warehouse question remains open (is the
+  link right for some class of roads?).
 - **Method 2, purchases** (`50_work.sql`, `60_firm_office.sql`, gate on): `work.site_kind`
-  (`etl.is_purchase`), `office.place_id` / `place_precision` / `place_evidence` (the office's
-  address, else its name, read by `etl.read_place()`). No geometry; feeds and statistics unchanged.
+  (`etl.is_purchase`; a title that builds or repairs a place, Bangla or English, is never one -
+  `etl.site_work_words`; a development project only when its title says it buys; a drawn work is a
+  site), `office.place_id` / `place_precision` / `place_evidence` (the office's address, else its
+  name, read by `etl.read_place()`). No geometry; feeds and statistics unchanged.
 
 **Sharpening** (`35_sharpen.sql`, rules in its header): award-page `work_location` text → contracts,
 lot `location` text → tenders; runs of 1-3 words normalised with `dm_norm` and looked up in
@@ -980,7 +989,7 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 - placement against the warehouse allows each documented demotion only at the levels it can
   lower (a dropped text reading at upazila / district, a demoted pin at point and road …);
 - place honesty, independent of the warehouse: every pin inside the place it is listed under;
-  every `work_place` district / upazila / union id a place; no pin typed to 2 decimals; no pin
+  every `work_place` district / upazila / union id a place; no pin with a coordinate typed to 2 decimals; no pin
   coordinate shared by works whose texts name different unions of the pin's district, no pin more
   than 2 km outside the one union its text names (unless it lies in a namesake union of another
   upazila: one letter off or the same skeleton), no pin within 30 m of a place centre (each read
@@ -1046,7 +1055,9 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   a method whose gate in `app.loc_gate` is closed; no `how` holding a number shaped like a coordinate
   (with a self-test of the pattern); every `gps_text` row a P1 point; a cited road's first five digits
   an upazila its roads lie in and the one it is listed under; no cited line more than 2 km from its
-  upazila; no office place drawn; `work.site_kind` present, with the count per kind.
+  upazila; no purchase drawn as a pin or line (replaced "no office place drawn", which could not
+  fail); no `road_code_mapped` line whose LGED name disagrees with the record (`etl.road_name_agrees`);
+  `work.site_kind` present, with the count per kind.
 
 ### Review round 2 (9 Dec 2026, rebuilt and swapped 21:30 Dhaka)
 

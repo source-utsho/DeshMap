@@ -132,7 +132,22 @@ test.describe('work page', () => {
     await expect(page.getByTestId('minimap').locator('[data-pin], [data-line]')).toHaveCount(0);
     await page.goto('/w/C-2697261?lang=bn');
     await expect(page.getByTestId('how-purchase')).toContainText('এটি একটি কেনাকাটা; এর কোনো নির্মাণস্থল নেই।');
-    await expect(page.getByTestId('how-purchase')).toContainText(/কিনেছে /);
+    await expect(page.getByTestId('how-purchase')).toContainText(/যে অফিস কিনেছে: .+/);
+  });
+
+  // Independent check of L1 (10 Dec 2026): a road whose line in LGED's map is another road is not
+  // drawn and the page says so; a project building a silo is not "a purchase"; coordinates broken
+  // inside their decimals are not a pin.
+  test('does not draw a road LGED maps under another name, nor call construction a purchase', async ({ page }) => {
+    await page.goto('/w/P-277703?lang=en');
+    await expect(page.getByTestId('minimap').locator('[data-line]')).toHaveCount(0);
+    await expect(page.getByTestId('how-lines')).toContainText(
+      'but LGED’s road map gives that number to a road with another name, so no line is drawn.',
+    );
+    await page.goto('/w/G-db306671-d41c-4ef9-b554-ceeb854f2396?lang=bn');
+    await expect(page.getByTestId('how-purchase')).toHaveCount(0);
+    await page.goto('/w/C-298132?lang=en');
+    await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
   });
 
   test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {

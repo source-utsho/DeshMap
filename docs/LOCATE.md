@@ -157,7 +157,8 @@ from the last load; a `feature_id` that a stored agent answer or a confirmation 
 ## Method 0 — typed coordinates the warehouse missed (`30_place.sql`)
 
 Status: **built · gate on** (`typed_coords`, opened 10 Dec 2026 on 119 of 119 fixture pairs read
-exactly). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
+exactly; after the broken-decimal fix 121 of 121 on the 113-row fixture, none invented, every
+broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
 
 - `etl.typed_coords(t) returns table (seq, lat, lon, form, in_bd)` (`00_rules.sql`) reads "Latitude:",
   "Latitude :" (a space), misspelt labels ("Lattitude", "Latiude", "Logitude", "Latitute",
@@ -168,9 +169,29 @@ exactly). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
   Bangla digits and অক্ষাংশ / দ্রাঘিমাংশ, and several pairs in one title (each once). `form` is
   `label` | `hemisphere` | `dms` | `bare_pair` | `swapped`; `in_bd` is the box test (lat 20.5-26.7,
   lon 88.0-92.7). DMS with minutes or seconds of 60 or more is refused; a lone latitude is nothing.
+  **A number broken inside its decimals is refused, not cut short** (independent check of L1, 10 Dec
+  2026): a space and two or more digits ("23.8 9656", "89.1 76697", "24.83 4111") or a second point
+  and digits ("24.14.08", "89.89.912556", "22.03.082442") after the decimals. The first version
+  stopped the number there and drew the cut value as an exact pin up to 11 km from the place the
+  record means (34 live P1 rows on 34 works: C-298132 at 23.8, 90.98469 was 10.7 km off). Which
+  digits belong where is a guess, so the pair is not read at all; the digits are never joined.
+  Still read: a trailing ".00" after four or more decimals ("24.292993.00"), a next coordinate
+  ("22.9721 23.0285"), a length ("90.1234 50 m"). Over every record's title and description this
+  refuses 311 of 139,748 pair readings (a scratch comparison of the two parsers; 70 read by eye,
+  each a broken number) and adds none. With it the pin checks' `coarse_point` now takes a pin with
+  **either** coordinate typed to 2 decimals (both before; C-227204 "22.39", C-944701 "22.03" were
+  exact pins; a coordinate typed "23.6100" cannot be told from "23.61" and goes the same way).
+  Build of 10 Dec 2026 (swapped 22:07 Dhaka): works with a pin DeshMap read 2,460 → 2,403 (current
+  84 → 83); works with any pin 31,575 → 31,281 (current 831 → 828); `coarse_point` 869 pin rows
+  (377 with both coordinates at 2 decimals, 492 with one). The warehouse's own pins keep the
+  warehouse's reading: 6 records' texts carry a broken number beside a warehouse pin (C-721742
+  "90.786.9965", C-375055 "90.864 19"); they are its question, not DeshMap's parser's.
   Cases in `test_rules.sql` (Bangla digits, N/E, invalid DMS, swapped, out of box, chainage, "land
-  23.50 decimal"); `etl/build/test_locate_fixtures.sh` scores the fixture at every build and stops it
-  under 99% pair precision or with any box test wrong.
+  23.50 decimal", broken decimals, a trailing ".00", a length after the pair);
+  `etl/build/test_locate_fixtures.sh` scores the fixture at every build and stops it under 99% pair
+  precision or with any box test wrong. The fixture has 113 rows since the independent check: rows
+  101-111 are titles broken inside their decimals (none was in the first draw, so the 99% bar could
+  not catch the cut), labelled "no pair"; rows 112-113 read through a trailing ".00".
 - `bld.title_gps` keeps every pair read from a record's title and description (a pair in both is
   one) with its status: `new`, `warehouse_read` (a warehouse point of the record within about 20 m),
   `outside_bd`, `swapped` (**not used until the owner decides**, open decision 3), `outside_outline`
@@ -240,12 +261,41 @@ rows.
   the warehouse programme and the owner (LGED's road inventory may have renumbered roads), not
   something DeshMap can fix by rules; until it is answered, method 1 stays off and methods 4-5
   (chainage on LGED lines) should be measured against it.
+- **The lines drawn today now pass a name check** (independent check of L1, 10 Dec 2026; reproduced
+  there: about three quarters of a random sample were another road of the same upazila, P-277703
+  cites 359744048 and was drawn as 359745038). `etl.road_name_agrees(road_name, text)`
+  (`00_rules.sql`, cases in `test_rules.sql`): LGED's name is split at its ends ("-", " to ",
+  " via ", brackets), each end keeps its own words (road, GC, UP office, bazar, hat, R&H, khal,
+  school … dropped), an end is in the record's text (title, Bangla title, description) when its words
+  run together are in the text run together ("Ranir hat" = "Ranirhat") or each is a word of the
+  text, one letter off from five letters; it agrees when two ends are found (the one end of a
+  one-end name); null when the map's road has no name. `30_place.sql` (`bld.wl_road_name`) draws a
+  warehouse line (P2 `road_code_mapped`) only when it agrees; otherwise the record stays at its
+  upazila (P4, `road_code` kept): evidence **`road_name_differs`** or **`road_name_unchecked`**,
+  and the work page says so ("The source links this work to LGED road X, but LGED's road map gives
+  that number to a road with another name, so no line is drawn"; "source", not "record": about 0.4%
+  of the warehouse's codes are not written in the record). **Measured**: on the `pub` before the fix,
+  of 60,212 drawn road rows 9,373 agree (8,851 works), 31,112 name another road (29,332 works) and
+  19,727 have no name in the map (18,318 works). Build of 10 Dec 2026 (all records' road rows in
+  `work_location`): 19,117 agree, 62,507 differ, 39,475 unchecked; **works drawn as a line 55,562 →
+  8,860 (current 2,975 → 476)**. Hand reading: the first 40 of the check's
+  sample (rank `md5('fix-l1-road:' || record_id || road_code)`): 10 agree, all the road the title
+  names (2 only from a later part of a multi-road title), and none of the 30 refused is the titled
+  road; 40 agreeing rows (rank `md5('dm-r2-20261210:road-name-ok:' || record_id || road_code)`):
+  39 the titled road, 1 not ("Baishari-Naikhongchari" against "Baishari Bazar GC - Eidgor GC Road
+  (Naikongchari)": an end that is the upazila the title names counts; a known limit, kept as a
+  case in `test_rules.sql`). Unnamed lines are not drawn because nothing shows their link is better
+  than the named ones'. **This is reversible and an owner / warehouse question**: if the warehouse
+  programme shows the code-to-line link is right for a class of roads, those lines can be drawn
+  again; method 1 (`road_cited`), if its gate is ever opened, must pass the same name check.
 
 ## Method 2 — purchases (`50_work.sql`, `60_firm_office.sql`)
 
 Status: **built · gate on** (`purchase`, opened 10 Dec 2026 on 194 of 200 works read by hand before
-any tuning on them). Fixture: `etl/build/fixtures/purchase_labels.tsv` (300 current works, seeded,
-labelled by hand: 125 purchase, 174 site, 1 unsure).
+any tuning on them; re-measured after the independent check on the 198 current e-GP works the final
+rule was never tuned on: 193 right, 97.5%). Fixture: `etl/build/fixtures/purchase_labels.tsv` (470
+rows: 400 current e-GP works and 70 local council and development-project works, seeded, labelled by
+hand).
 
 - `etl.is_purchase(nature, work_type, title)` (`00_rules.sql`): types vehicles_equipment,
   medical_supplies, it_office_supplies, food_relief, consultancy_services; goods or services typed
@@ -254,11 +304,56 @@ labelled by hand: 125 purchase, 174 site, 1 unsure).
   vessels and machines (not of a building). Not a purchase: anything fitted into a named building
   (`etl.installed_at_site`: an install/fit verb, a fixture - lift, solar, CCTV, AC, pump, street
   lights … - and a building word), materials for named roads, works of every site type.
-  `pub.work.site_kind` = `'purchase'` | `'site'` (null while the gate is off, and for a tender the
-  hourly update adds: `tenders.sql` is unchanged).
-- Rule accuracy: rows 101-200 read before they were tuned on, 96/100; rows 201-300 read after the
-  last change, 98/100; the final rule on all 299 labelled, 297. Wrong on the untouched rows: trees
-  felled in a named garden and a pump fitted at a named quarter (called purchases).
+  `pub.work.site_kind` = `'purchase'` | `'site'` (null while the gate is off; the hourly update
+  `tenders.sql` sets it for the works it adds, by the same rule, since the independent check).
+- **Fixed after the independent check of L1 (10 Dec 2026).** The first rule trusted `work_type` and
+  read only English words, so a misclassified type turned construction into "a purchase; it has no
+  building site": a development project building a 48,000-tonne rice silo (G-db306671, typed
+  food_relief), food-for-work schemes (কাবিখা), a road repair paid in rice, a boat pass over a khal
+  ("boat" made it vehicles_equipment), an RCC box drain, a bus depot, a mosque's improvement typed
+  as office supplies (P-595630, which also kept its pin), the repair of a multilevel car park
+  ("car"). Now:
+  - `etl.site_work_words(nature, title)`: a title that builds, repairs or wires a place is never a
+    purchase. Bangla, any nature (matched anywhere): নির্মাণ/নির্মান, সংস্কার, মেরামত, কাবিখা,
+    কাবিটা, কাজের বিনিময়, রাস্তা, সড়ক, ভরাট, পাকাকরণ, মেঝে, টাইলস, রং করা, স্থাপন, খনন, ড্রেন,
+    কালভার্ট, ব্রিজ, সেতু, বাঁধ, প্যালাসাইটিং. English, any nature: "construction of / works",
+    "constructing", "reconstruction". English, nature works only, unless the title is about
+    vehicles, vessels, furniture, computers, staff or hire: construct-, improvement, renovation,
+    rehabilitation, excavation (not excavator), earth work, landscape, parking, shade/shed,
+    boundary, wall, drain, culvert, bridge, boat pass/landing, pillar, street light, wiring, road,
+    embankment, canal, khal, pond, toilet, latrine, floor, roof, tube-well, water supply, pump house.
+    The name of an institution alone is not one ("Supply of educational materials … to … School" is
+    bought). Read without the project a title is bought under or for ("Purchase of Furniture Lot-1
+    under Renovation … & Construction of Office Buildings … Project") and without office names
+    ("Road Division", "Ferry Construction Division").
+  - **No nature (development projects, G-):** a purchase only when the title says it buys (procure,
+    supply, purchase, hire, spare parts, software; ক্রয়, সরবরাহ, সংগ্রহ). A programme is otherwise not
+    said to have no site.
+  - The repair rule no longer counts a car park as a vehicle (`parking`, `car park` excluded).
+  - A work drawn as a pin or a line is a site whatever its type says (`50_work.sql`): its record gives
+    the coordinates or names the road. Check `purchases drawn as a pin or line` = 0 (it replaced
+    "office places drawn", which could never fail: no row has `role = 'office'`).
+- Rule accuracy after the fix (`test_locate_fixtures.sh`, by group): rows 1-200 (tuned on) 199/199;
+  rows 201-300 98/100 and rows 301-400 95/98 (current e-GP works never tuned on; 301-400 drawn after
+  the check, md5('dm-r2-20261210:purchase-fix:' || id), labelled before the rule was run on them);
+  local council works (L-, rows 401-440) 32/34; development projects (G-, rows 441-470) 18/18 (12
+  unsure). The old rule scored the same 95/98 on rows 301-400 (the check's errors are rare among
+  current e-GP works) and 31/34 on L-. Wrong now: trees felled in a named garden, a pump at a quarter,
+  a queue system in a named building (called purchases); sanitation goods for the police, a ferry's
+  engine overhauled "at … Ferry ghat", benches given to a madrasa, relief rice (called sites).
+  **Measured** (build of 10 Dec 2026, swapped 22:07 Dhaka): purchases 310,542 → 300,407 works
+  (current 25,977 → 25,651); local council works 1,119 → 907 (current 34 → 28); development projects
+  55 → 2 (current 34 → 1); no work moved from site to purchase; no purchase is drawn. 50 of
+  the moved e-GP and L- works read by hand (rank md5('fix-l1-pur4:' || id)): 2 were purchases
+  (furniture bought under a construction project: fixed by reading the title without the project
+  context, P-117618, C-308717), 3-4 debatable (surveys of a named embankment, a celebration's
+  enclosures, irrigation equipment rehabilitated at an upazila), the rest sites. 40 L-/G- works the
+  new rule still calls purchases (rank md5('dm-r2-20261210:purchase-fix-lp:' || id)): 37 purchases
+  (furniture, computers, phones, training, relief rice), "কাজের বিনিময় খাদ্য" written without its case
+  ending (fixed), 1 not a title.
+- First rule's accuracy (10 Dec 2026, before the check): rows 101-200 read before they were tuned on,
+  96/100 with the rule of that moment; rows 201-300 read after the last change, 98/100; the final rule
+  on all 299 labelled, 297. The gate's 194/200 mixed those two rule versions.
 - The office's place: `etl.read_place()` is the sharpening matcher moved out of `35_sharpen.sql`
   (rules 1-7 of its header) as a set function over a table of texts (`bld.rp_in` → `bld.rp_out`;
   **deviation**: not `read_place(text, district_id)` per text, because sharpening reads about a

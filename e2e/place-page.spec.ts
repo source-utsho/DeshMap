@@ -191,8 +191,10 @@ test.describe('place page', () => {
   });
 
   // Review round 7: rank() put every union at Tk 0 in Raipur second, after the one with money.
+  // (Keroa, the first example, has had a work with a value since round 2 read the coordinates its
+  // title gives, C-120543; Sonapur has none.)
   test('a place with no value in the year is not ranked, and says so', async ({ page }) => {
-    await page.goto('/place/lakshmipur-raipur-keroa?lang=en');
+    await page.goto('/place/lakshmipur-raipur-sonapur?lang=en');
     const sentence = page.getByTestId('rank-sentence');
     await expect(sentence).toContainText(/^No works with a value in fiscal year \d{4}-\d{2}, so it is not ranked among the \d+ unions in Raipur Upazila\./);
     await expect(sentence).not.toContainText('2nd');

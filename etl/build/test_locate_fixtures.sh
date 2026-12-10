@@ -5,11 +5,14 @@
 #   etl.typed_coords on fixtures/typed_gps_labels.tsv   (method 0, gate typed_coords): every pair read
 #     exactly, none invented, the box test right on every title; pair precision >= 0.99
 #   etl.is_purchase  on fixtures/purchase_labels.tsv    (method 2, gate purchase): purchase or site,
-#     rows labelled "unsure" left out; accuracy >= 0.97
+#     rows labelled "unsure" left out; accuracy >= 0.97 (all 470 rows: e-GP, local council works,
+#     development projects), printed by group
 # The figures it prints are the measurements recorded in app.loc_gate_eval (docs/LOCATE.md "Gates").
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-dm() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning" deshmap-pg psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U deshmap -d deshmap "$@"; }
+# DM_DB: score the rules installed in another database (deshmap_test while a rule is being changed,
+# so the live etl schema and its fingerprint stay as the live pub was built)
+dm() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning" deshmap-pg psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U deshmap -d "${DM_DB:-deshmap}" "$@"; }
 
 dm -c "drop table if exists etl.typed_gps_fixture, etl.purchase_fixture" \
    -c "create table etl.typed_gps_fixture (n int primary key, record_id text, work_type text, n_pairs int, lat text, lon text,
@@ -57,11 +60,20 @@ select f.*, case when etl.is_purchase(f.nature, f.work_type, f.title) then 'purc
 \echo method 2, etl.is_purchase on fixtures/purchase_labels.tsv
 select count(*) as read, count(*) filter (where predicted = label) as right,
        round(avg((predicted = label)::int), 4) as accuracy,
-       count(*) filter (where n > 200) as untuned, count(*) filter (where n > 200 and predicted = label) as untuned_right,
+       count(*) filter (where n > 200 and n <= 400) as untuned, count(*) filter (where n > 200 and n <= 400 and predicted = label) as untuned_right,
        count(*) filter (where label = 'purchase') as labelled_purchase,
        count(*) filter (where predicted = 'purchase' and label = 'purchase') as purchase_right,
        count(*) filter (where predicted = 'purchase') as predicted_purchase
   from pur_scored;
+-- by group: rows 1-200 tuned on; 201-300 and 301-400 current e-GP works never tuned on; 401-440
+-- local council works (L-) and 441-470 development projects (G-), measured apart (independent
+-- check of L1: the first fixture had 2 G- rows and no L- rows)
+select case when n <= 200 then '1-200 tuned' when n <= 300 then '201-300 e-GP' when n <= 400 then '301-400 e-GP'
+            when n <= 440 then '401-440 L-' else '441-470 G-' end as rows_,
+       count(*) as read, count(*) filter (where predicted = label) as right,
+       count(*) filter (where predicted = 'purchase') as called_purchase,
+       count(*) filter (where predicted = 'purchase' and label <> 'purchase') as wrongly_called_purchase
+  from pur_scored group by 1 order by 1;
 select n, label, predicted, left(title, 100) as title from pur_scored where predicted <> label order by n;
 
 do $$

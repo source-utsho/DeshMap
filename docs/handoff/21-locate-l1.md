@@ -200,3 +200,96 @@ a four-site title.
 - docs/ARCHITECTURE.md's module map does not list `src/lib/loc/how.ts` / `HowWeKnow.tsx` yet (not my
   file to change).
 - Deploy (stage 5) so the nightly runs this code.
+
+---
+
+## Fixes after the independent check of L1 (10 Dec 2026, rebuilt and swapped 22:07 Dhaka)
+
+One more commit on `main` (paths: `etl/**`, `docs/DATA.md`, `docs/LOCATE.md`, `src/lib/loc/how.ts` +
+test, i18n `loc`, two e2e specs). `pub` was rebuilt with the full `etl/build/build.sh` under the
+refresh lock (2,211 s), checked (`etl/check/run.sh pub_next`: **100 passed, 0 failed**; the field
+sample 3 differences of 488) and swapped with `etl/build/swap.sh`. Gates re-measured in
+`app.loc_gate_eval`: `typed_coords` eval 4 (121/121, on), `purchase` eval 5 (193/198, on),
+`road_cited` unchanged (off). **The deploy warning above still holds and is now larger**: the 07:10
+nightly runs the deployed code and will undo all of this (pins, lines, purchases) until this commit
+is deployed.
+
+### Per finding
+
+1. **Major - broken decimals cut short into exact pins: fixed.** `etl.typed_coords` refuses a number
+   followed by whitespace + 2 or more digits or by a second "." + digits (still read: a trailing
+   ".00" after 4+ decimals, a next coordinate, a length such as "50 m"); the digits are never
+   joined. Over all titles and descriptions it refuses 311 of 139,748 readings and adds none (70 of
+   them read: each a broken number). Tests: 6 cases in `test_rules.sql`; fixture rows 101-113
+   (`typed_gps_labels.tsv`, 11 broken titles labelled "no pair", 2 trailing ".00"); the shape test
+   `location-fixtures.test.ts` knows 113 rows. All the check's examples (C-298132, C-127922,
+   C-293641, C-138171, P-1999312, C-375503, P-1951374) are no longer pins (P4 at their upazila).
+2. **Major - construction called "a purchase": fixed.** New `etl.site_work_words(nature, title)`:
+   Bangla construction/repair/scheme words (নির্মাণ, সংস্কার, মেরামত, কাবিখা, কাবিটা, কাজের বিনিময়,
+   রাস্তা, ভরাট, টাইলস, স্থাপন, ড্রেন, সেতু …) and "construction of" veto a purchase for any nature;
+   for nature works also improvement / renovation / rehabilitation / drain / wall / wiring / road …
+   unless the title is about vehicles, vessels, furniture, computers, staff or hire; read without
+   the project a thing is bought under and without office names ("Road Division"). No nature (G-):
+   a purchase only when the title says it buys (ক্রয়, সরবরাহ, সংগ্রহ, procure, supply). 18 new rule
+   cases. G-db306671 (silo), G-2a42a033, the L- examples, C-241849 boat pass, C-2713466, C-86213,
+   C-2723432, T-1371550, C-2707987 are all `site` now. Measured separately as asked: fixture rows
+   401-440 (L-) 32/34 and 441-470 (G-) 18/18, labelled blind.
+3. **Major - drawn LGED lines mostly another road: fixed on DeshMap's side (owner/warehouse question
+   stays open).** `etl.road_name_agrees(road_name, text)`; `30_place.sql` draws a warehouse line
+   only when LGED's name for it agrees with the record (two of its ends found in the text); else P4
+   at the upazila with `road_name_differs` or `road_name_unchecked` (no name in the map), road code
+   kept. The work page says "The source links this work to LGED road X, but LGED's road map gives
+   that number to a road with another name, so no line is drawn." Precision of an agreement: 39 of
+   40 agreeing rows read by hand are the titled road (the 1 is a known limit, kept as a case); of the
+   check's first 40, all 10 agreeing rows were right and none of the 30 refused was the titled road.
+   **Works drawn as a line: 55,562 → 8,860 (current 2,975 → 476).** Unnamed map roads are not drawn
+   either: nothing shows their link is better. Reversible in one place (`bld.wl_road_name`) if the
+   warehouse shows the link is right for some roads. The P2 sentence no longer says "the record
+   names LGED road X" (about 0.4% of the warehouse's codes are not in the record's text).
+4. **Minor - purchases: fixed.** C-2707987 (car parking) and T-1371550 are sites; a work with a
+   P1/P2 place is always a site (`50_work.sql`), so P-595630 says nothing about a purchase; new
+   check `purchases drawn as a pin or line` (0) replaces the vacuous `role='office'` check; new check
+   `road lines whose LGED name is not the road the record names` (0). The gate was re-measured on
+   rows untouched by the final rule only: rows 201-300 98/100 and rows 301-400 95/98 (100 current
+   e-GP works drawn after the check, md5('dm-r2-20261210:purchase-fix:' || id), labelled before the
+   rule ran on them) = 193/198 = 97.5% (Wilson low 94.2%).
+5. **Minor - pins:** fixed the cheap part: `coarse_point` takes a pin with **either** coordinate at 2
+   decimals (C-227204, C-944701 now P3; 869 pin rows: 377 both, 492 one; a typed "23.6100" goes the
+   same way, the safe side). **Not changed:** the 2 km text test (typed pins in an upazila or
+   district the text does not name) and shared exact coordinates (8.9% against the warehouse's
+   7.9%): left for the owner / L2 as the check suggests.
+6. **Minor - open items:**
+   - hourly `tenders.sql` now sets `site_kind` for the works it adds (replayed in a rolled-back
+     transaction on the live pub: T-1392524 re-added as `purchase`); this takes effect once deployed.
+   - The Bangla purchase sentence reads "যে অফিস কিনেছে: {office}। অফিসটি {place}।", so an English
+     office name stands after a colon (C-2697261 screenshot looked at).
+   - **Not fixed (not my paths):** deploy; MiniMap captions by method, the `bs` dotted ring,
+     `facts.ts`, `ocds/release.ts`; docs/ARCHITECTURE.md rows for `src/lib/loc/how.ts` /
+     `HowWeKnow.tsx`; the 4 unit tests that fail with the settings file loaded (`auth.test.ts`,
+     `http/index.test.ts` ×2, `cors.test.ts`; run `pnpm test` without it: 899 pass).
+
+### Tests run
+
+- `test_rules.sql` 265 cases pass (in `deshmap_test`, then in the build); `test_locate_fixtures.sh`
+  (now `DM_DB=deshmap_test` scores rules in the test database without touching the live `etl`
+  fingerprint): typed 121/121, purchase 442/449 overall, printed per group.
+- `pnpm typecheck` clean; `pnpm test` 87 files, 899 tests; `pnpm test:int` 22 files, 122 tests;
+  eslint clean on every changed file.
+- E2E on 3251 (`DESHMAP_ORIGIN` unset): work-page, work-corrections, ai-explanation, map-tiles,
+  map-taps, feed, place-page: 102 passed, 8 skipped, 2 failed, then fixed: place-page's "not ranked"
+  test used Keroa union, which since L1 has a typed pin with a value (C-120543); it now uses Sonapur
+  (2 passed). New e2e: P-277703 has no line and says why; G-db306671 has no purchase sentence;
+  C-298132 is no pin. work-page rerun after the wording change: 27 passed, 1 skipped.
+- Phone screenshots looked at: P-277703 (bn, en), C-402609 (kept line, en), C-2697261 (bn purchase
+  line), P-595630, G-db306671, C-298132.
+- Dev server on 3251 stopped; 3220/3221 untouched. Scratch schema `l1fix` dropped; `etl` and the
+  `dm_norm` functions removed from `deshmap_test` again (the extensions pg_trgm, fuzzystrmatch,
+  unaccent are present there and were left).
+
+### Still open for the owner / warehouse
+
+- Is the LGED code-to-line link right for any class of roads? Today only lines whose LGED name
+  agrees are drawn (8,860 works). Method 1 stays off and, if opened, must pass the same name check.
+- The typed-pin 2 km text test and shared typed coordinates (finding 5).
+- Six warehouse pins whose record texts carry a broken number (the warehouse's reading).
+- Swapped coordinates (decision 3), office-only purchases in feeds (decision 4).
