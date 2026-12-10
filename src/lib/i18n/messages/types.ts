@@ -21,6 +21,10 @@ export const NAMESPACES = [
   'share',
   'ai',
   'about',
+  'live',
+  'camera',
+  'story',
+  'loc',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 

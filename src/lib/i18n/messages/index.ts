@@ -26,6 +26,10 @@ import { place as bnPlace } from './bn/place';
 import { search as bnSearch } from './bn/search';
 import { share as bnShare } from './bn/share';
 import { work as bnWork } from './bn/work';
+import { live as bnLive } from './bn/live';
+import { camera as bnCamera } from './bn/camera';
+import { story as bnStory } from './bn/story';
+import { loc as bnLoc } from './bn/loc';
 
 import { about as enAbout } from './en/about';
 import { admin as enAdmin } from './en/admin';
@@ -43,6 +47,10 @@ import { place as enPlace } from './en/place';
 import { search as enSearch } from './en/search';
 import { share as enShare } from './en/share';
 import { work as enWork } from './en/work';
+import { live as enLive } from './en/live';
+import { camera as enCamera } from './en/camera';
+import { story as enStory } from './en/story';
+import { loc as enLoc } from './en/loc';
 
 export { NAMESPACES };
 export type { MessageKey, Namespace, ValuesFor };
@@ -65,6 +73,10 @@ export const BN = {
   share: bnShare,
   ai: bnAi,
   about: bnAbout,
+  live: bnLive,
+  camera: bnCamera,
+  story: bnStory,
+  loc: bnLoc,
 } as const satisfies Record<Namespace, Record<string, string>>;
 
 const EN = {
@@ -84,6 +96,10 @@ const EN = {
   share: enShare,
   ai: enAi,
   about: enAbout,
+  live: enLive,
+  camera: enCamera,
+  story: enStory,
+  loc: enLoc,
 } satisfies Record<Namespace, Record<string, Message>>;
 
 export const CATALOG: Record<Lang, Record<Namespace, Record<string, Message>>> = { bn: BN, en: EN };

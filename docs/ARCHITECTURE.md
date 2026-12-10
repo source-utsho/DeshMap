@@ -18,6 +18,12 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/{contribute,me,admin}`, `src/components/{contrib,admin}` | contributions, sign-in, moderation (`/admin/corrections` reads the corrections form's requests) | contributions (3246) |
 | `src/app/following`, `src/app/api/{follow,push}`, `src/components/{follow,offline}`, `src/lib/{follow,push,offline}`, `public/sw.js`, `worker/index.ts`, `worker/jobs` (job loop, alerts) | follow, alerts, offline, install, read aloud ("Follow, alerts and offline" below) | follow/offline (3247) |
 | `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
+| `etl/build/36_locate.sql`, the location rules in `etl/build/00_rules.sql`, `etl/build/fixtures/{site_phrase,chainage,typed_gps}_*.tsv`, `src/lib/loc`, `scripts/loc-*.ts`, `src/components/work/HowWeKnow.tsx` | round 2, the location engine (docs/LOCATE.md): methods 0-2 (L1), the gazetteer `etl/gz` and method 3 (L2), methods 4-6 (L3), agent sessions, method 7 (L4) | L1 (3251), L2 (3252), L3 (3253), L4 (3254) |
+| `src/components/live` | round 2, the live map: follow, heading-up, heading cone, boundary notice, "Find it" chip (DESIGN.md "Live map") | live (3255) |
+| `src/components/camera` | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view") | camera (3256) |
+| `src/components/story`, the three-pane shell in `src/app/page.tsx` / `src/components/shell` | round 2, the swipe shell (feed ← live map → camera) and stories (DESIGN.md "Stories") | shell/story (3257) |
+| `src/components/contrib/SiteConfirm.tsx`, the "Find it" list, the shutter's capture flow | round 2, capture, "Find it" and the `confirm` contribution (DESIGN.md "Capture and Find it", LOCATE.md method 8) | capture (3258) |
+| `etl/export`, `etl/load`, new build steps for new record kinds | round 2, more records (track R): ADP, ECNEC/IMED, donors, relief, council schemes, agency works | records (3259) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
 | `src/lib/indicators` | indicator thresholds and rules (the one place; tests against `etl.threshold`) | work (3242) |
 | `src/app/corrections` | corrections page and its request form (`app.correction_request`); `review.ts` = the moderators' queue and decisions | work (3242) |
@@ -506,6 +512,13 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   `place`, `firm`, `office` (place/firm/office), `search` (search), `data` (open data), `contrib`,
   `admin` (contributions), `follow`, `offline` (follow/offline), `share` (share), `ai` (AI text),
   `about` (about/corrections).
+- Round 2 adds four namespaces, created empty but for a `title` key in stage 0 (10 Dec 2026) so the
+  index never needs editing: `live` (live map, 3255), `camera` (camera view, 3256), `story` (shell
+  and stories, 3257), `loc` (location engine: "how we know where", method and basis words, the
+  confirm question's words shared with capture; L1-L4, 3251-3254). None is in `CLIENT_NAMESPACES`
+  yet: the map route's server page wraps its client parts in `<ClientMessages namespaces={['live']}>`
+  (or the owner adds `live` to `CLIENT_NAMESPACES` after measuring it against the 170 KB budget, and
+  says so). Camera and stories load on demand and bring their words with them.
 - Server: `const { lang, t } = await getT()` (`@/lib/i18n/server`). Client: `useI18n()`
   (`@/components/providers/I18nProvider`). Fixed language (worker, offline page):
   `t(lang, key)` from `@/lib/i18n/messages`.
@@ -722,6 +735,9 @@ parallel branches never collide:
 | 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state` |
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
+| 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload |
+| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (yes / no / not sure on a site; docs/LOCATE.md method 8), by the capture session (3258) |
+| 350–399 | **round 2:** new record sources (track R): tables of their own in `app` only if people create something about them; mostly their `pub` side is the build's. New record-id prefixes are documented in docs/DATA.md first |
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a
 foreign key into `pub` (the nightly swap refuses to run then).
@@ -732,8 +748,13 @@ Settings: `set -a; . ~/services/deshmap/deshmap.env; set +a` (never print or com
 
 Dev ports — one per session, so worktrees run side by side: **3241** map, **3242** work,
 **3243** place/firm/office, **3244** search, **3245** open data, **3246** contributions,
-**3247** follow/offline, **3248** AI. 3220 is the default `pnpm dev`; 3221 is the basemap tile
-service (never start another). Never use 3210, 3230–3239 or 55436 (another project).
+**3247** follow/offline, **3248** AI. Round 2: **3251** L1 (typed coordinates, road IDs,
+purchases), **3252** L2 (gazetteer, institutions), **3253** L3 (chainage, RHD), **3254** L4 (agent
+location sessions), **3255** live map (X1), **3256** camera (X2), **3257** shell and stories (X3),
+**3258** capture and Find it (X4), **3259** records (R1/R2); a review or fix session takes the port
+of the area it works in. 3220 is the production site (`~/services/deshmap/app`): never stop it and
+never run `pnpm dev` (which uses 3220) beside it — start dev servers with the port flag below. 3221 is
+the basemap tile service (never start another). Never use 3210, 3230–3239 or 55436 (another project).
 
 ```
 pnpm exec next dev --hostname 127.0.0.1 --port 3243

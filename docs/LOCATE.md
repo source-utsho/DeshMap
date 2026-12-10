@@ -1,0 +1,643 @@
+# DeshMap — the location engine
+
+How DeshMap finds a work's exact site, or a stretch of its road, when the record itself does not give
+one, without ever inventing a coordinate. This is the team's reference for round 2: the gazetteer
+(schema `gz`), the methods 0-8, their tiers and gates, the agent-session path (with the instruction
+sheet sessions follow), citizen confirmation, licences, evidence codes and files. Read it with
+`docs/DATA.md` §5 and "Location (`work_place`)" (the precision scale and the pin checks it builds on),
+`docs/AI.md` (the session path it copies) and `docs/ARCHITECTURE.md` (migration ranges, ports).
+
+The design it follows was written on 10 Dec 2026 from read-only measurements of DeshMap and the
+warehouse (the round-2 records: `locate-design.md`, `location-evidence.md`, `external-geodata.md`).
+Numbers quoted here are from those measurements unless a line says it was measured again.
+
+**Status words**, kept current by the session that changes a method: **planned** (designed, no
+code) · **built** (code and tests merged, produces nothing while its gate is off) · **gate off** /
+**gate on** (the row in `app.loc_gate`; on only on a passing measurement). Stage 0 (10 Dec 2026)
+built the fixtures, migration 300 and this document; every method is **planned · gate off**.
+
+## Rules the engine keeps
+
+1. **The P1-P6 scale and how each level is drawn do not change** (`docs/DATA.md` §5). A new row says
+   how DeshMap knows (`method`, `feature_id`, `licence`, `how`); the map adds a `basis` to its pins.
+2. **Only finer, only inside.** A new row makes a work's place finer than it was and lies inside what
+   the record already says (as sharpening does now). It never moves a work to another place.
+3. **Never a centroid.** A feature that marks the middle of a settlement or an admin area (village,
+   settlement, mouza, a place's centre) is never a pin; it can only narrow a search (`site_ok = false`).
+4. **Chainage gives a stretch, never a point.** A point at a chainage is a window until exactly one
+   mapped bridge lies in it.
+5. **Every method stays off until it passes its test** (§ "Gates"), and a method that is off produces
+   no rows: the build reads `app.loc_gate` and the database refuses to switch one on without a passing
+   measurement.
+6. **A visitor's position stays on the phone.** Citizen confirmation sends only an answer; a position
+   is sent only when the person chooses "pin it here".
+7. **Purchases have no site.** About 44% of current works buy goods or services; they get no pin.
+
+## The methods
+
+| No. | Method | Gate key(s) | Result | Evidence code | Session | Status |
+|---|---|---|---|---|---|---|
+| 0 | Coordinates typed in titles the warehouse missed | `typed_coords` | P1 | `gps_text` | L1 | planned · gate off |
+| 1 | LGED road IDs cited in titles | `road_cited` | P2 whole road; P4 from the ID's prefix | `road_cited`, `road_id_upazila` | L1 | planned · gate off |
+| 2 | Purchases: no site; the buying office's place | `purchase` | `site_kind = 'purchase'`, office place; no geometry | `office_address_text` | L1 | planned · gate off |
+| 3 | Named institution → gazetteer point (tiers A, B) | `gazetteer_a`, `gazetteer_b` | P1 | `site_gazetteer` | L2 | planned · gate off |
+| 4 | LGED chainage → stretch of a road line | `chainage_stretch`, `chainage_direction` | P2 stretch | `road_stretch` | L3 | planned · gate off |
+| 5 | Bridge or culvert at a chainage | `bridge_on_map` | P2 window; P1 when one mapped bridge is in it | `road_point_window`, `bridge_on_map` | L3 | planned · gate off |
+| 6 | RHD N/R/Z roads from OpenStreetMap `ref` + km chainage | `rhd_stretch` | P2 stretch | `road_stretch_rhd` | L3 | planned · gate off |
+| 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | planned · gate off |
+| 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `site_confirmed`, `site_disputed` | X4 | planned · gate off |
+
+Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
+round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
+
+**Expected yield for current works** (the design's estimates, to be measured before use; the base is
+35,255 current site works without a pin; today 954 current works are P1 and 3,477 P2):
+
+| No. | Pool | Expected |
+|---|---|---|
+| 0 | ~170 current (~7.5k all works) | ~150 P1 (~6.5k all) after the pin checks |
+| 1 | 1,865 works citing an ID that is in the segments but not in `pub.road` | ~1,300-1,500 whole roads (P2); the prefix gives P4 to others |
+| 2 | ~30k current works | truthful "a purchase, bought by …" text; no geometry |
+| 3 | 5,878 works naming one institution | ~2,000-2,600 P1 (high schools ~1,200-1,400, colleges ~450-550, health ~170-210, markets ~120-170, madrasas ~130, religious ~60-120, ghats ~30-40, primary ~50, councils ~10-20) |
+| 4 | ~2,900 P2 now + ~1,000 from method 1 | ~1,300-1,700 stretches (direction found for ~40-55%) |
+| 5 | 842 | ~200 windows, ~60 P1 where OpenStreetMap maps the bridge |
+| 6 | 1,786 (~1,050 with chainage) | ~500-700 stretches |
+| 7 | ~2-3k items | ~600-900 P1 and ~300 directions |
+| 8 | — | confidence up or down over time |
+
+In all about 4,500-6,500 new pins or stretches and ~1,400 whole roads: roughly 15-20% of current site
+works. The other ~80% stay as areas; only people on the ground can place them (method 8, "Find it").
+
+## The gazetteer: schema `gz`
+
+`gz` sits between `src` and `pub`: candidate sites with names and positions from open datasets. It is
+loaded by its own runner (monthly or by hand), not by the nightly copy; the nightly build only reads
+it. **Where the files come from:** the warehouse collects them (round-2 track W1: Geofabrik
+Bangladesh `.osm.pbf` filtered with osmium, HDX LGED layers, later Overture) and DeshMap copies them
+read-only, as it copies everything else. Downloads land in `$DESHMAP_EXPORT_DIR/gz/<source>/<date>/`
+with a sha256, never in the repository.
+
+**Runner `etl/gz/`** (the `etl/places/run.sh` pattern: load into `__load`, build into `__build`,
+check, swap in one transaction, holding the refresh lock):
+`run.sh [--skip-fetch]` · `fetch.sh` (file list; checksum and date into `gz.source`) ·
+`osm_extract.sh` (osmium `tags-filter` + `export` to GeoJSONSeq in a throwaway, digest-pinned
+container; keeps `name`, `name:bn`, `name:en`, `amenity`, `building`, `religion`, `shop`, `bridge`,
+`waterway`, `highway`, `ref`, `oneway`, `source`; osmium is the one tool that keeps `name:bn` — the
+Geofabrik shapefiles have only `name`) · `shp.py` (stdlib shapefile and DBF reader, like
+`etl/places/shapes.py`) · `bijoy.py` + `bijoy_test.py` (SutonnyMJ/Bijoy to Unicode: a character table
+and the reordering of ি ে ৈ and reph; sets `legacy_converted`; a name whose conversion leaves invalid
+clusters keeps only its Latin form) · `load.sql`, `build_feature.sql`, `build_roads.sql`,
+`check.sql`, `swap.sql`. BANBEIS and DGHS lists come through the existing export/load pattern
+(`etl/export/banbeis_institution.sql`, `etl/load/…`).
+
+**Tables** (outline; the gz session writes them exactly and updates this section):
+
+```sql
+gz.source (source_id text pk,          -- osm, lged_edu, lged_settlement, lged_river, overture, banbeis, dghs, council_scheme, deshmap_pin
+           title, url, licence, licence_url, attribution, snapshot_date date, sha256, n_rows,
+           geometry_publishable bool)  -- false for ODbL-derived until the owner decides ("Licences")
+
+gz.feature (feature_id text pk,        -- '<source>:<source id>', stable across reloads (osm:n123, lged_edu:<hash>)
+            source_id, kind text,      -- school_primary, school_secondary, school_college, college, madrasa, mosque,
+                                       -- eidgah, temple, church, pagoda, market, growth_centre, ghat, uhc, hospital,
+                                       -- community_clinic, fwc, up_office, upazila_complex, govt_office, bridge,
+                                       -- waterway, village, settlement
+            kind_group text,           -- education | religious | market | health | council | crossing | water | settlement
+            site_ok bool,              -- false for village / settlement / waterway: never a pin
+            name_en, name_bn, names text[],
+            core_norm, core_skel, core_bn_skel text,   -- dm_norm / dm_skel / dm_bn_skel of the core (see method 3)
+            geom geometry(Geometry,4326) null,          -- null = a name authority only (banbeis, dghs, council_scheme)
+            pt geometry(Point,4326) null,               -- ST_PointOnSurface of a compound; null if a polygon > 5 ha
+            village, ward text, ext_ids jsonb,          -- eiin, DGHS code, OSM source=*
+            claimed_admin jsonb,                        -- the source's own upazila code / thana text
+            district_id, upazila_id, union_id,          -- point-in-outline on the current pub.place
+            admin_conflict bool,                        -- the claimed upazila is not the one the point lies in
+            source_date date, flags text[],             -- on_place_centre (< 30 m), duplicate_point, outside_bd,
+                                                        -- generic_name, legacy_converted
+            cluster_id bigint)                          -- one institution across sources: same kind_group, equal core
+                                                        -- (norm or skel), within 150 m; OSM features whose source=* says
+                                                        -- LGED are NOT independent of lged_edu
+gz.road_line (road_code pk, line geometry(LineString) null,  -- merged LGED segments; null when branched or broken
+              length_m, start_end smallint,      -- +1 line start = chainage 0, -1 reversed, 0 unknown
+              direction_evidence text, ends jsonb)  -- per end: class of the road it joins, gazetteer features ≤ 500 m, union
+gz.road_ref (ref text pk, line geometry(LineString) null, length_m, start_place_id,
+             order_check jsonb, osm_ids bigint[], gaps_m numeric)   -- 'N1', 'R140', 'Z1001'
+```
+
+The gates are **not** in `gz` (the design had `gz.method_gate`): `gz` is swapped whole at every
+reload, and a gate decision with its history must survive that. They are `app.loc_gate` and
+`app.loc_gate_eval` (migration 300, § "Gates").
+
+**Sources:**
+- **OpenStreetMap** (W1): schools, places of worship, markets, health, townhalls, ferry terminals as
+  points or compounds; bridges as ways; canals and rivers as `waterway`; roads with `ref`. Taginfo on
+  9 Dec 2026: place_of_worship 14,457, school 8,855, marketplace 3,834, hospital 2,209, college 1,379,
+  clinic 933, townhall 116, bridge=yes 27,081; only 4.8% of the education features have a Bangla name.
+- **HDX "Education facilities by LGED"**: 78,129 points from a 2005 survey (SCH_NAME, SCH_TYPE,
+  VILL_NAME → `village`, UPZ_CODE → `claimed_admin` only, since upazilas have split since 2005). Some
+  Bangla is Bijoy-encoded. No EIIN.
+- **HDX LGED settlements and rivers**: `site_ok = false`; they narrow by village or canal name.
+- **`deshmap_pin`**: DeshMap's own P1 pins (typed GPS that passed every pin check, not
+  `gps_only`+low), with the institution core read from each title, built after a build: a mosque
+  improved in 2024 with GPS finds its 2026 boundary-wall work. In the back-test, pins of the same work
+  and of identical titles are left out.
+- **BANBEIS** (34,008 schools) and **DGHS** (39,425 facilities): names and admin, no coordinates;
+  used only for uniqueness ("is there a second Rampur High School in this upazila?").
+- **Council scheme tables** (W2): village → ward → union names; narrow unions, support P3; never pins.
+- **Later (phase 8):** Overture places (GeoParquet, needs duckdb), Google Open Buildings (only to flag
+  2005 school points with no building within 50 m).
+
+**`check.sql` fails the swap when** a row lies outside Bangladesh; a site kind flagged
+`on_place_centre` still has `site_ok`; a source has no licence; a kind's count moves more than ±30%
+from the last load; a `feature_id` that a stored agent answer or a confirmation uses has disappeared
+(reported; those answers become stale).
+
+## Method 0 — typed coordinates the warehouse missed (`30_place.sql`)
+
+Status: **planned · gate off** (`typed_coords`). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
+
+- `etl.typed_coords(t) returns setof (lat, lon, form)` reads "Latitude:", "Latitude :" (a space),
+  misspelt labels ("Lattitude", "Logitude", "Latitute", "Longtitude", "Lantitude"), "Lat"/"Long"/
+  "Lon"/"Log", no separator or `;` `=` `-`, a degree sign, degrees-minutes-seconds, "N"/"E" suffixes,
+  bare pairs "(22.30688,89.98986)" and "GPS x, y", Bangla digits, and several pairs in one title.
+- A pair outside Bangladesh's box (lat 20.5-26.7, lon 88.0-92.7) is not a pin. A swapped pair is
+  unambiguous in Bangladesh and would be accepted with `form = 'swapped'`, confidence medium —
+  **owner to confirm**. DMS with minutes or seconds of 60 or more ("22°68'85.792"") is refused.
+- Rows go into `bld.wl_point` beside the warehouse's points (`place_seq` 100+, `source =
+  'title_gps'`, evidence `gps_text`), so every existing pin check applies unchanged: `shared_point`,
+  `point_on_place_centre`, `point_far_from_named_place`, `coarse_point`, pin union from text. Two pairs
+  give two P1 rows (how multi-site works are already shown).
+- Gate: parser precision on the fixture ≥ 99% (pairs read exactly, none invented, out-of-box pairs
+  refused), then the existing pin checks decide which pins are drawn.
+
+## Method 1 — LGED road IDs cited in titles (`36_locate.sql`)
+
+Status: **planned · gate off** (`road_cited`).
+
+- `etl/places/build_road.sql` builds a line for **every** 9-digit code in `src.lged_road_segments`
+  (~70k), not only the codes the warehouse matched.
+- `etl.road_ids(t)` reads "Road ID / ID No / Road Id No / Road Code" 9-digit codes; records below P2
+  get P2 rows (`road_cited`, source `title_text`). The existing rules apply: `scattered`,
+  `road_network` (10+ pieces, or over 20 km with no stated stretch), more than 2 km from the named
+  upazila.
+- **Prefix check:** digits 1-5 of an LGED code are its division, district and upazila (only 5
+  prefixes span two upazilas); a code whose prefix is not the upazila the record names is dropped
+  (`road_id_other_upazila`). A cited code missing from the map still gives P4 by its prefix
+  (`road_id_upazila`) when the record has nothing finer. 71,323 works (3,889 current) cite IDs that
+  are not in the road map at all.
+- Gate: 100 cited roads read by hand ≥ 97% right.
+
+## Method 2 — purchases (`50_work.sql`, `60_firm_office.sql`)
+
+Status: **planned · gate off** (`purchase`).
+
+- `etl.is_purchase(nature, work_type)`: goods or services typed as supplies, vehicles, medical, food,
+  IT, consultancy or other, with no install/fit verb at a named site. `pub.work.site_kind` =
+  `'purchase'` | `'site'`. The site methods never run on a purchase, except goods installed at a named
+  institution ("Supply, installation … of passenger lift at Jashore Govt. Technical School").
+- `pub.office` gains `place_id`, `place_precision`, `place_evidence = 'office_address_text'`, read
+  from the office's address with the sharpening matcher moved into `etl.read_place(text,
+  district_id)` (used by `35_sharpen.sql` too).
+- Purchases keep their current text places (feeds and statistics unchanged), get no geometry, and the
+  work page says "This is a purchase; it has no building site. Bought by X, whose office is in Y."
+  Whether office-only purchases are listed apart in place feeds is an **owner decision**.
+- Goods for a named institution may later resolve with `role = 'delivery'` ("delivered to"), never
+  drawn as a site on the big map (phase 8).
+- Gate: 200 works read by hand ≥ 97% rightly called purchase or site.
+
+## Method 3 — named institution → gazetteer point (`36_locate.sql`)
+
+Status: **planned · gate off** (`gazetteer_a`, `gazetteer_b`). Fixtures:
+`site_phrase_labels.tsv` (tune on) and `site_phrase_holdout.tsv` (never tune on).
+
+**a. Which works.** `work_type` in building_education, building_health, religious_community,
+market_ghat, building_other, or a council or office building; not a purchase (method 2). Never a road,
+bridge or drain whose title only names an institution: a name inside a road's name ("Karimpur School
+road", "X Bazar to Y Mosque road") is a **road landmark** — used for road direction (method 4), never
+as the site (the head-noun rule of `etl.work_type_en1`, `etl.strip_road_names`). Numbered lists are
+split as `etl.work_type_en` does; a work is placed only if **every** institution it names resolves.
+
+**b. Reading the phrase.** `etl.site_phrase(t) returns setof (inst_name, inst_type, core_norm,
+village, union_name, ward)`: the type keyword (high school, govt primary school/GPS, dakhil/alim/fazil/
+kamil madrasa, college, jame masjid/mosque, eidgah, mandir, bazar/hat, ghat, UHC, community clinic,
+FWC, union parishad complex; বিদ্যালয়, মাদ্রাসা, মসজিদ, মন্দির, বাজার, হাট, ঘাট, কমিউনিটি ক্লিনিক with
+`etl.bn_either`), 1-6 name words before it (stopping at a verb or a preposition: of, at, in, under,
+construction, improvement …); the **core** is the name minus the type and generic words (govt, model,
+pilot, girls/boys/balika/mohila, jame, high, adarsha, central/madda, paura, secondary, degree …).
+Union, ward and village come from the `30_place.sql` reader (`bld.pin_hit` logic, moved into a
+function). An empty core ("Bazar Jame Mosque", "Adarsha High School") means no match.
+
+**c. Search area.** The record's finest place after step 35: a union outline + 2 km (the outline
+noise band already used), else an upazila or pourashava + 1 km. A record placed only at district
+level (P5) is never accepted automatically; it goes to the agent queue only if the text names a
+village or union.
+
+**d. Candidates.** `gz.feature` with `site_ok`, a kind compatible with `inst_type`, `pt` inside the
+area, and a close name: trigram on `core_norm` ≥ 0.4 (GIN), or `core_skel` equal, or `core_bn_skel`
+equal to `dm_skel` of a Latin core.
+
+**e. Scores** (stored apart; acceptance is by tier rules, not one blended number):
+- name `s_name`: 1.0 core tokens equal after `dm_norm`; 0.9 equal by `dm_skel`; 0.85 Bangla against
+  Latin by skeleton; 0.8 one core contains the other and the extra tokens are the feature's village or
+  a place name; else trigram similarity;
+- type `t`: 1 exact; 0.8 compatible (school ↔ school_college); **0, rejected**: a high school against a
+  primary school, a mosque against an eidgah, a UHC against a community clinic;
+- admin `a`: 1 inside the named union; 0.9 within 2 km of it; 0.7 in the upazila when no union is
+  named; rejected when the text names a union and the feature is over 2 km outside it (unless it lies
+  in a namesake union, the round-4 rule);
+- uniqueness `u`: candidate clusters in the **upazila** with compatible type and `s_name ≥ 0.6`, plus
+  BANBEIS/DGHS rows there with `s_name ≥ 0.6` and no matching cluster;
+- corroboration: a second independent source in the cluster, or the feature's village as a word in
+  the text; `rank = s_name × t × a` only orders candidates for the agent.
+
+## Tiers
+
+Starting values; the back-test re-sets them and this table is updated with the measured figures.
+
+| Tier | Rule | Result |
+|---|---|---|
+| A | `s_name ≥ 0.9`, type exact, inside the named union (or the upazila when that is the record's place), `u = 1`, no flags | P1, `site_gazetteer`, confidence high |
+| B | `s_name ≥ 0.75`, type compatible, `u = 1`, and inside the named union **or** corroborated | P1, `site_gazetteer`, confidence medium |
+| C | best `rank ≥ 0.5` but not unique, up to 2 km outside the named union, district-only, or type only compatible | `pub_next.loc_candidate` for the agent (current works only) |
+| — | anything else | nothing; the record keeps what it has |
+
+**After matching:** a typed P1 within 150 m wins and records `corroborated_by = feature_id`; more than
+500 m apart, the typed row stays, the match is dropped and logged in `bld.loc_conflict`. A feature
+matched by records whose cores differ or whose texts name different unions is dropped for all of them
+(`shared_point` for features). A feature matched by more than 5 works of different years is listed
+for a person to read.
+
+## Method 4 — LGED chainage → a stretch of the road
+
+Status: **planned · gate off** (`chainage_stretch`, `chainage_direction`). Fixture:
+`chainage_labels.tsv`.
+
+1. `etl.chainage_ranges(t) returns setof (from_m, to_m)` generalises `etl.stated_length_m`: several
+   ranges, "Ch. 00-1000m", "6+320km-13+300km", "Km 5.100 to Km 5.400", "271th Km", Bangla চেইনেজ with
+   Bangla digits. Railway "KM 170/8" notation gives nothing.
+2. The line (`gz.road_line.line`) must be one LineString after merging; branched or broken lines are
+   skipped and the whole road stays P2.
+3. If `to_m > length × 1.15 + 100` the record and the map disagree: no cut (`chainage_beyond_line`).
+4. A stretch covering ≥ 80% of the line keeps the whole line (direction does not matter).
+5. **Direction** (`build_roads.sql`, first rule that applies): (a) **junction** — the name's first end
+   is a road ("RHD", "R&H", "Pacca road", "Highway", "UZR", "… Rd") and exactly one end of the line
+   touches (≤ 20 m) a higher-class road: that end is 0; (b) **named ends** — the road name split at
+   `-` / `to` / `via` (`etl.road_end_names`); end A matches a gazetteer feature or union name within
+   500 m (or 10% of the length) of one end and B does not match that end ("GC" = growth centre or
+   market, "UP Office" = `up_office`, "UZ HQ" = `upazila_complex`); (c) otherwise `start_end = 0`: a
+   current work goes to the agent's stretch task (method 7), else the whole road stays.
+6. **Cut** with `ST_LineSubstring`, widened by `max(50 m, 5% of to_m)` at both ends (map lengths differ
+   from measured chainage; the band is set by the test and stated in `how`): P2, `road_stretch`,
+   `stretch_m` set. In `40_work_place.sql` the row key becomes `stretch:<code>:<from>-<to>` and the
+   whole-road row of the same code is dropped beside a stretch.
+7. Segment order and digitising direction cannot set chainage 0: of 974 neighbouring segment pairs,
+   416 run forward, 323 backward, 46 are flipped.
+
+## Method 5 — a bridge or culvert at a chainage
+
+Status: **planned · gate off** (`bridge_on_map`). Never a point from chainage alone: a P2 window
+`chainage ± band` (`road_point_window`). It becomes P1 only when exactly one OpenStreetMap bridge on
+that road (or a road crossing the waterway the title names) lies in the window, the crossing is
+`site_ok`, and the title says bridge or culvert (`bridge_on_map`, confidence medium). A computed
+crossing with no mapped bridge stays a ±100 m window ("near where the road crosses X khal").
+
+## Method 6 — RHD roads (N/R/Z) from OpenStreetMap `ref`
+
+Status: **planned · gate off** (`rhd_stretch`). There is no RHD road geometry in the warehouse; the
+LGED table has 8,769 National, 4,947 Regional and 18,979 Zila Highway segments without numbers.
+
+1. `gz.road_ref`: OSM ways with `highway` trunk/primary/secondary/tertiary and a normalised `ref`
+   (`N1`, `R140`, `Z1001`; `N1;N2` split). Oriented by the first place in the road's printed name
+   (the round-8 road-ends parser, `project_title_road_ends`), which must lie at one end. Dual
+   carriageways: two-way ways plus one-way ways running start to end, merged; gaps over 1 km and an
+   order check that fails (later named places not passed in order) make the ref unusable.
+2. Km chainage gives a sub-line with a band of `max(300 m, 1.5% of km)` (`road_stretch_rhd`); not drawn
+   when the band makes it longer than 20 km.
+3. The stretch must touch the district of the buying RHD road division or lie within 5 km of it, else
+   dropped (`rhd_stretch_outside_division`).
+4. Calibration: titles pairing a km with a landmark ("290th Km (Keranihat)") give the distance from the
+   computed point to the matched landmark; that distribution sets the band. RHD works without chainage
+   get no line.
+
+## Method 7 — agent sessions for unclear cases
+
+Status: **planned · gate off** (`agent_site`, `agent_direction`). Same shape as `docs/AI.md`.
+
+```
+36_locate.sql ──► pub_next.loc_candidate (record_id, work_id, task, input_hash, payload)
+                         │  tier C sites, roads with start_end = 0; current works only (open tenders, then under way by value)
+pnpm loc:export ──► $DESHMAP_EXPORT_DIR/loc/queue/loc-queue-<task>-YYYYMMDD-HHMM-NNN-a.jsonl and …-b.jsonl
+                         │  every item twice; candidate order shuffled per file; candidate ids short hashes
+two sessions (A, B) ──► loc/answers/<same name>.jsonl
+pnpm loc:import ──► validate ──► app.loc_answer ──► decide (two labels agree) ──► step 36 next night
+                         └─► 5% (≥ 10) of accepted decisions ──► audit file ──► third session ──► app.loc_audit
+```
+
+- `input_hash` = md5 of the text fields used, the sorted candidate `feature_id`s with their names, the
+  `gz` snapshot date and `LOC_PROMPT_VERSION`. A new candidate after a `gz` reload makes old answers
+  stale, which is right: uniqueness changed.
+- `pnpm loc:export --task site|stretch --limit 200 --per-file 20` (`scripts/loc-export.ts`);
+  `pnpm loc:import --file …` (`scripts/loc-import.ts`); rejected lines go to
+  `answers/<name>.rejected.jsonl`; `pnpm loc:disagreements` lists disagreements for a person.
+- **Decision rule** (`src/lib/loc/decide.ts` + test, the same rule in SQL in step 36): accepted when
+  two answers from **different** session labels on the current hash pick the same candidate or end and
+  no answer says `none`, `ambiguous` or `multi_site`. Result: P1 `site_agent`, confidence medium, or a
+  stretch with `direction_evidence = 'agent'`. Step 36 reads `app.loc_answer` read-only.
+- **Validators** (`src/lib/loc/validate.ts` + test): the hash is in the current `pub.loc_candidate`
+  (else **stale**, dropped); `pick` is one of the item's candidate ids or an allowed word; at import the
+  picked candidate is re-checked (type compatible, inside the search area, `site_ok`, no flags);
+  `coarser_place_id` is one of the record's known places or their ancestors (it cannot move a work);
+  each reason is checked against the facts (`only_candidate_in_union` needs exactly one candidate in
+  the union, `village_matches` the candidate's village as a word in the text, `two_sources_agree` a
+  cluster of two or more independent sources, `name_and_type_match` `s_name ≥ 0.6` and type exact);
+  the note is refused with a number pair that looks like coordinates, a URL, or over 200 characters;
+  one answer per (record, hash, task, session label) — the table's unique key.
+- **Tables** (migration 300, applied 10 Dec 2026): `app.loc_answer` (record_id, input_hash, task,
+  session_label, pick, feature_id, coarser_place_id, reason, note, model, origin, prompt_version,
+  created_at) and `app.loc_audit` (record_id, input_hash, task, method, auditor, verdict right | wrong |
+  unsure, note, model, created_at). Candidate ids are `c` + 1-12 hex digits; a candidate pick must
+  carry its `feature_id`, `coarser` its place. The design's separate `end_pick` column is `pick`
+  ('end1' | 'end2' | 'unknown') on a stretch task.
+- **Audit:** every import draws 5% of accepted decisions (at least 10) into a third-session file in the
+  same format plus `verdict`; each method's audit precision is a row in `app.loc_gate_eval`.
+
+### Files of the session path
+
+`$DESHMAP_EXPORT_DIR/loc/queue/loc-queue-<task>-YYYYMMDD-HHMM-NNN-{a,b}.jsonl` (written by
+`pnpm loc:export`), `loc/answers/<same name>.jsonl` (written by the session),
+`loc/answers/<name>.rejected.jsonl` (written by `pnpm loc:import`), `loc/audit/…` (the audit files).
+They stay outside the repository.
+
+### Instruction sheet for an agent session (prompt version `dm-loc-1`)
+
+This section is the sheet a session follows. `src/lib/loc/prompt.ts` (method 7, not built yet) will
+hold the same text between the markers, kept identical by `src/lib/loc/prompt.test.ts`, as
+`docs/AI.md` is with `src/lib/ai/prompt.ts`. Change both together and bump the version.
+
+<!-- LOC PROMPT START -->
+You decide where one government work is, from the facts in front of you only. You are one of two
+readers; another session answers the same item without seeing your answer. A wrong site is worse than
+no site: it would put a pin where the work is not, on a public map.
+
+You get one queue line per item. A `site` item has the work's text (title in English and Bangla, the
+description, the award page's and the lot's location words, the phrase the rules read, the buying
+office and its address), the places DeshMap already knows for it with their precision, and a list of
+candidate sites. Each candidate has a short id, a kind, all its names, the source it comes from and
+that source's year, its village and ward when the source gives them, the union and upazila it lies in,
+how many metres it is from the outline of the union the text names (0 = inside), its distance to the
+other candidates, the other sources that show the same place, its flags, how many features of that
+kind are in the union, and the look-alike names in the BANBEIS or DGHS lists that have no position. A
+`stretch` item has a road's name and code, its length, the stated chainage, and for each end: the
+class of road it joins, the features within 500 m (name, kind, metres) and the union it lies in.
+
+You never see coordinates, a map or the internet, and you must not look anything up. Judge only from
+what the line shows.
+
+Answer a `site` item with exactly one of:
+- a candidate id, when that candidate is the institution the work is done at: same name (allowing
+  spelling and Bangla/English differences), same kind, in the place the text names;
+- `none`, when no candidate is that institution;
+- `ambiguous`, when two or more candidates could be it and the facts do not tell them apart;
+- `multi_site`, when the work is at several institutions;
+- `coarser`, with `coarser_place_id`, when the facts show only a larger place (one of the places
+  listed for the record or their parents) and no candidate.
+
+Answer a `stretch` item with `end1` or `end2` (the end where chainage 0 is) or `unknown`.
+
+Rules:
+1. Prefer `ambiguous` or `none` to a guess. Two schools of one name in an upazila are ambiguous unless
+   the village, the union or the kind tells them apart.
+2. The kind must match. A high school is not a primary school, a mosque is not an eidgah, an upazila
+   health complex is not a community clinic, a college is not a school (a "school and college" may be
+   either).
+3. A name inside a road's name is a landmark, never the site: "Karimpur School road" is a road, and the
+   school is not where the work is.
+4. The union the text names matters. A candidate more than 2 km outside it is not the site unless a
+   namesake union explains it.
+5. A village or settlement is never a site.
+6. Give one reason from this list: `name_and_type_match`, `only_candidate_in_union`, `village_matches`,
+   `two_sources_agree`, `type_mismatch`, `road_landmark_not_site`, `names_differ`, `several_alike`
+   (site items); `meets_higher_class_road`, `end_name_matches`, `ends_unclear` (stretch items). The
+   reason is checked against the facts: claim only what the line shows.
+7. A note is optional, at most 200 characters, in English, with no numbers that look like coordinates
+   and no links.
+
+Write one JSON object per line, in the order of the queue file:
+{"record_id":"<copied>","input_hash":"<copied>","task":"site","pick":"c3f","reason":"name_and_type_match","note":"","model":"<your model id>"}
+<!-- LOC PROMPT END -->
+
+How to work a queue file (outside the sheet): `set -a; . ~/services/deshmap/deshmap.env; set +a`;
+take a `-a` or a `-b` file that has no answer file (never both halves of one name in one session);
+write `loc/answers/<same name>.jsonl`; run `pnpm loc:import --file <name>.jsonl`; fix rejected lines
+(a **stale** line cannot be fixed: drop it); delete the queue and answer files when fully loaded;
+report counts and the reasons of rejects you could not fix.
+
+## Method 8 — citizen confirmation
+
+Status: **planned · gate off** (`citizen_confirm`). Built by the capture session (X4).
+
+- New contribution kind `confirm` (`db/migrations/142_site_confirm.sql`, contributions range):
+  `record_id`, `place_key` (`feature_id`, or `stretch:<code>:<from>-<to>`, or `typed:<record_id>:<seq>`
+  for a typed pin), the build's `input_hash`, and `answer` (`yes` | `no` | `not_sure`).
+- Asked as "Is this the site?" in `ContributeForms`, the photo flow (`PhotoPicker`) and the camera
+  view's shutter. **The position stays on the phone:** the phone may compute its distance to the pin to
+  decide whether to *offer* the question; only the answer is sent. "Pin it here" (attaching the
+  position deliberately) is a normal pin contribution.
+- Moderated like all user content (a one-tap queue in `/admin`).
+- **Outcome:** two approved `yes` from different accounts and no approved `no` → `site_confirmed`,
+  confidence high; one approved `no` → the row goes to review; two approved `no` → the pin is hidden
+  (`site_disputed`) and the work falls back to its area. An approved photo whose EXIF position lies
+  within 300 m of a matched pin counts as one `yes` (the server already reads the EXIF position of a
+  photo the person chose to send into `app.media`, shown to moderators only; docs/ARCHITECTURE.md
+  "Contributions").
+- Read in `getWork` (as citizen pins are) and by step 36 (read-only) to raise or lower confidence.
+
+## Gates
+
+`app.loc_gate` (one row per gate key above, seeded **closed** by migration 300) and
+`app.loc_gate_eval` (every measurement: test set, `n_eval`, `n_hit`, precision, Wilson lower bound,
+median error, disagreement share, `passed`, the build measured). A gate row can be `enabled` only
+when its `last_eval_id` is a **passing measurement of that same method** — a trigger
+(`app.loc_gate_guard`) refuses anything else. Step 36 produces rows for a method only while its gate
+is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and swapped.
+
+**Measurement** (`LOC_EVAL=1 etl/build/build.sh --only 36`, `scripts/loc-eval.ts`):
+- **Back-test on typed pins**: typed P1 works that pass every pin check and parse to an institution
+  phrase (about 26k religious, ~600 education, markets), with the coordinates removed from the text
+  first and `deshmap_pin` features of the same work and of identical titles left out. Output
+  `bld.loc_eval`, per method × tier × kind × source: share resolved, precision within 150 m (main) and
+  500 m, median error, Wilson 95% lower bound. 50 misses over 1 km are read by hand ("resolver wrong"
+  or "typed GPS wrong": 5.6% of typed pins are already refused).
+- **Schools** (the back-test is mostly mosques): LGED-2005 against independent OSM points of the same
+  cluster; 200 random accepted school and college matches audited by an independent session; citizen
+  confirmations over time.
+
+| Gate | Bar (starting values, in `app.loc_gate.threshold`) |
+|---|---|
+| `typed_coords` | parser precision ≥ 99% on `typed_gps_labels.tsv`; then the existing pin checks |
+| `road_cited` | 100 read by hand ≥ 97%; prefix is the named upazila |
+| `purchase` | 200 read by hand ≥ 97% |
+| `gazetteer_a` | within 150 m ≥ 97%, Wilson lower bound ≥ 95%, ≥ 300 test matches (the bar sharpening met, 97.0%) |
+| `gazetteer_b` | ≥ 95%, lower bound ≥ 92%; audit of 200 ≥ 95% |
+| `chainage_stretch` | on stretch works that also have a typed pin, the pin within the stretch + 100 m in ≥ 95% |
+| `chainage_direction` | on roads whose direction a typed pin + chainage shows, ≥ 95% right |
+| `bridge_on_map` | audit of 200 ≥ 95% |
+| `rhd_stretch` | landmark calibration median < 1 km; audit of 200 ≥ 95% |
+| `agent_site`, `agent_direction` | audit ≥ 95% (lower bound ≥ 92%); the two readers disagree on ≤ 15% |
+| `citizen_confirm` | moderated; two approved yes, no approved no |
+
+**Disagreement checks** (a gate fails above 5%): typed pin and gazetteer match of one work more than
+500 m apart (`bld.loc_conflict`); one institution core in two works resolving to different features;
+the two agent readers apart on more than 15% of items (the queue is too hard: tighten candidates).
+
+**Build checks** (`etl/check/reconcile.ts`, each regular expression with `String.raw` and a self-test):
+every `site_*` / `road_*` / `gps_text` row has `method`, `licence`, `how`, and a `feature_id` where
+relevant; its gate is on; no P1 from a feature with `site_ok = false`; the existing pin checks hold for
+new pins; no feature shared by works with different cores or named unions; every stretch lies on its
+road line (1 m), is no longer than the stated length × 1.2 + two bands, has a direction, and is not on
+a `road_network` or `scattered` road; every agent row has two agreeing answers on the current hash; no
+purchase is drawn as P1/P2 from its office; no ODbL geometry in the OCDS bulk file while
+`geometry_publishable = false`; placement against the warehouse only becomes finer.
+
+## What is stored and shown
+
+**`pub`:** `work_place` and `record_place` gain `method`, `feature_id`, `licence`, `role` (`site` |
+`delivery` | `office`), `stretch_m int4range`, `how jsonb`, `corroborated_by`; `office` gains
+`place_id`, `place_precision`, `place_evidence`; `work` gains `site_kind` (`site` | `purchase`);
+`pub.loc_candidate` is new. **`how`** holds names, kinds, source titles, years and distances — never
+coordinates beyond the row's own geometry — so the page needs no join to `gz`:
+
+```json
+{"method":"gazetteer","tier":"A","phrase":"Kharkhari High School",
+ "feature":{"id":"lged_edu:9f…","name_en":"Kharkhari High School","name_bn":"খড়খড়ী উচ্চ বিদ্যালয়","kind":"school_secondary",
+            "source":"lged_edu","source_title":"LGED education facilities","survey_year":2005},
+ "area":{"place_id":"…","tier":"union"},"n_alike_in_upazila":1,"second_source":{"id":"osm:w…","distance_m":40},"s_name":1.0}
+```
+
+**Evidence codes** (`work_place.evidence`; kept rows):
+
+| Code | Method | P | Meaning |
+|---|---|---|---|
+| `gps_text` | 0 | 1 | coordinates typed in the record's text, read by DeshMap |
+| `road_cited` | 1 | 2 | the LGED road whose ID the title cites |
+| `road_id_upazila` | 1 | 4 | the upazila the cited ID's first five digits name (road not in the map) |
+| `office_address_text` | 2 | — | a purchase's office place, read from its address (on `pub.office`) |
+| `site_gazetteer` | 3 | 1 | the named institution, matched in an open dataset (tier A high, B medium) |
+| `road_stretch` | 4 | 2 | the stated chainage of an LGED road line |
+| `road_point_window` | 5 | 2 | a window of road around one stated chainage |
+| `bridge_on_map` | 5 | 1 | the one mapped bridge in that window |
+| `road_stretch_rhd` | 6 | 2 | the stated km chainage of an RHD road from OpenStreetMap |
+| `site_agent` | 7 | 1 | a candidate two separate machine readings chose |
+| `site_confirmed` | 8 | 1 | a site two visitors confirmed (moderated) |
+| `site_disputed` | 8 | — | a pin two visitors said is wrong: hidden, the work falls back to its area |
+
+**Reasons a row is dropped** (recorded in the build, not drawn): `road_id_other_upazila`,
+`chainage_beyond_line`, `rhd_stretch_outside_division`, the gazetteer conflict (`bld.loc_conflict`),
+and the existing pin checks (`shared_point`, `point_on_place_centre`, `point_far_from_named_place`,
+`coarse_point`).
+
+**Badges and words** (P-levels and how they are drawn unchanged; a second line says how DeshMap
+knows). In `src/lib/i18n/messages/{bn,en}/work.ts` and the glossary; `src/lib/loc/how.ts` renders
+`how` in both languages (with tests) for `src/components/work/HowWeKnow.tsx` under the mini-map:
+
+| Basis | Bangla | English |
+|---|---|---|
+| typed | সঠিক স্থান — রেকর্ডে দেওয়া স্থানাঙ্ক | Exact place — coordinates in the record |
+| matched | প্রতিষ্ঠানের জায়গা — খোলা মানচিত্রে মেলানো | At the named institution — matched on an open map |
+| agent | … — যন্ত্রে দুবার পড়ে বাছাই করা | … — chosen by two separate machine readings |
+| confirmed | … · ২ জন নিশ্চিত করেছেন | … · confirmed by 2 visitors |
+| stretch | এই রাস্তার এই অংশে | On this stretch of road |
+
+Examples of "how we know": "শিরোনামে খড়খড়ী হাই স্কুলের নাম আছে; এলজিইডির ২০০৫ সালের স্কুল জরিপে পবা
+উপজেলায় এই নামে একটিই স্কুল আছে। পিন সেখানে।" · "The title says chainage 1,100–2,100 m of road
+152334057. The road starts where it meets the highway. Map distances can differ from measured
+chainage, so the stretch is widened by 55 m each way." · "This is a purchase; it has no building site."
+
+**Map:** `src/lib/map/server/tiles.ts` adds `basis` (typed | matched | agent | citizen | confirmed) to
+P1 and P2 features; `src/lib/map/style.ts` gives a matched pin a dotted ring (docs/DESIGN.md "Live
+map"); stretches use the P2 dashed line. `WorkPlace` (`src/lib/data/works.ts`) gains `method`, `how`,
+`role`, `stretch`, `featureName`; `MiniMap.tsx` captions branch on `method`; `src/lib/ai/facts.ts`
+passes the matched institution's name into "where" (bump `FACT_SHEET_VERSION` on purpose);
+`src/lib/ocds/release.ts` adds `deliveryLocation.description` with the method and leaves out
+non-publishable geometry.
+
+## Licences
+
+- **OpenStreetMap** data is ODbL. Coordinates taken from an OSM match make a derived database. Default
+  (**owner may change**): shown on the site with attribution, left out of the CC BY bulk/OCDS file and
+  the API (`gz.source.geometry_publishable = false`). Options: (a) that default; (b) publish those rows
+  as a separate ODbL layer; (c) relicense.
+- **HDX layers** (LGED education, settlements, rivers) are listed as "Other" (legacy HR.info terms);
+  each layer's licence is read and recorded in `gz.source` **before** loading. Redistribution rights
+  are to be confirmed with LGED (the owner's permission letters).
+- **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:
+  CC BY 4.0. **Microsoft building footprints**: ODbL.
+- **ADB contract data** is non-commercial by ADB's terms and stays out until the owner rules.
+- Attribution for OSM, LGED/HDX and Overture goes into `MapAttribution.tsx` and the data/about page.
+- A source without a recorded licence fails `gz` `check.sql`.
+
+## Fixtures (`etl/build/fixtures/`, built 10 Dec 2026)
+
+Ground truth for the parsers, drawn by seeded random sampling from `pub.work` and labelled by hand.
+Each file's header says how it was drawn (seed `dm-r2-20261210`: rank = md5 of
+`'dm-r2-20261210:<set>:' || anchor_record_id` inside a stratum) and what every column means. They hold
+only public titles. `etl/build/fixtures/location-fixtures.test.ts` checks their shape (counts,
+columns, vocabularies, the hold-out disjoint from the labels).
+
+| File | Rows | Drawn from | Labels |
+|---|---|---|---|
+| `site_phrase_labels.tsv` | 300 | current works whose title has an institution word; strata work type × source, square-root allocation | `site` 186 · `road_landmark` 63 · `list` 26 · `none` 25; `inst_name`, `inst_type`, `core`, village/union/ward |
+| `site_phrase_holdout.tsv` | 100 | the next ranks of the same strata | `site` 60 · `road_landmark` 21 · `none` 10 · `list` 9. **Never tune on it.** |
+| `chainage_labels.tsv` | 150 | current works stating chainage with a range; strata work type × source | every stated chainage in metres, in order ("from-to" or a point), the form |
+| `typed_gps_labels.tsv` | 100 | all works with coordinate-like text; fixed quotas per written form | pairs (lat/lon as typed, DMS converted), `in_bd`, the form |
+
+Labelling notes: a purchase delivered to a named institution is labelled `site` (the method decides
+whether to use it; method 2 keeps purchases off the map); "Upazila Health Complex, Dhunat" has the
+core "Dhunat"; a name made only of generic words ("Adarsha High School") has an empty core. No title in
+`pub` writes coordinates in Bangla digits or as "N 24.6 E 91.5", and only two of the sample are true
+DMS: `etl/build/test_rules.sql` cases cover those forms. Two typed pairs lie outside Bangladesh as typed
+(`in_bd = no`) and must not become pins.
+
+## Files
+
+**Add:** `etl/gz/` (`run.sh`, `fetch.sh`, `osm_extract.sh`, `shp.py`, `bijoy.py`, `bijoy_test.py`,
+`load.sql`, `build_feature.sql`, `build_roads.sql`, `check.sql`, `swap.sql`) · `etl/build/36_locate.sql`
+· `etl/export/` and `etl/load/` for `banbeis_institution` and the DGHS lists · `src/lib/loc/` (`files.ts`,
+`prompt.ts`, `validate.ts`, `decide.ts`, `how.ts`, `store.ts`, each with a test) · `scripts/loc-export.ts`,
+`loc-import.ts`, `loc-eval.ts`, `loc-disagreements.ts` · `src/components/work/HowWeKnow.tsx`,
+`src/components/contrib/SiteConfirm.tsx` · `db/migrations/142_site_confirm.sql`.
+**Built in stage 0:** this file · `db/migrations/300_location_gates.sql` · the four fixtures and their
+test.
+
+**Change:** `etl/build/00_rules.sql` (`typed_coords`, `chainage_ranges`, `site_phrase`, `inst_core`,
+`road_ids`, `road_end_names`, `rhd_ref`, `is_purchase`, `read_place`) · `etl/build/test_rules.sql` ·
+`30_place.sql` (`title_gps` into `wl_point`; new `record_place` columns) · `35_sharpen.sql`
+(`etl.read_place`) · `40_work_place.sql` (stretch keys, whole road dropped beside a stretch, typed vs
+matched) · `50_work.sql` (`site_kind`) · `60_firm_office.sql` (office place) ·
+`etl/places/build_road.sql` (every road code) · `etl/check/reconcile.ts` · `src/lib/data/works.ts`,
+`src/components/work/MiniMap.tsx`, `src/lib/map/server/tiles.ts`, `src/lib/map/style.ts`,
+`src/lib/ocds/release.ts`, `src/lib/ai/facts.ts`, `src/lib/contrib/store.ts` · i18n `work` and `loc` ·
+`docs/DATA.md` §5 and "as built" · `package.json` scripts (`loc:export`, `loc:import`, `loc:eval`,
+`loc:disagreements`).
+
+**Migrations:** 300-349 location answers and gates (300 applied 10 Dec 2026 on `deshmap` and
+`deshmap_test`); 142-149 contributions additions (142 `confirm`). See `docs/ARCHITECTURE.md`.
+
+## Rollout
+
+Phase 0 (stage 0): fixtures, migration 300, this file. Phase 1: methods 0 and 1 (rules only, the
+existing checks). Phase 2: method 2 (purchases; text only). Phase 3: `gz` load (LGED education, OSM,
+BANBEIS, DGHS, DeshMap pins) and method 3, education and health first, then markets, ghats, religious.
+Phase 4: methods 4 and 5. Phase 5: method 6. Phase 6: method 7. Phase 7: method 8. Phase 8: Overture,
+Open Buildings flags, village lists from council tables for P3, the delivery role. New tenders from the
+hourly update are resolved at the next nightly build.
+
+## Open owner decisions
+
+1. ODbL: keep OSM-derived coordinates out of the open bulk file (default), publish a separate ODbL
+   layer, or relicense.
+2. A matched institution is P1 with its basis shown (as designed), or a level of its own.
+3. Accept swapped latitude/longitude with confidence medium?
+4. Purchases in place feeds: keep their text places (as designed) or list office-only ones apart.
+5. osmium in a pinned throwaway container (needed for `name:bn`).
+6. ADB data in or out.

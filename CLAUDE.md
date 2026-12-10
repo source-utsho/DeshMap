@@ -4,7 +4,8 @@ DeshMap shows people in Bangladesh the government work planned, tendered, under 
 them, with the full details of each. Read `docs/SPEC.md` (what it does), `docs/DATA.md` (where the data
 comes from and the tables you build on) and `docs/DESIGN.md` (how it looks and behaves) before changing
 anything in their area. `docs/ARCHITECTURE.md` maps the code: the data layer, the slots, i18n namespaces,
-migration ranges and dev ports.
+migration ranges and dev ports. `docs/LOCATE.md` is the location engine (round 2): how a work's
+exact site or road stretch is found, the gates every method must pass, and the agent-session sheet.
 
 ## Hard rules
 

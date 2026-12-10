@@ -163,6 +163,193 @@ As built (map session):
   after the national feed is never reached; the header keeps its one-line title. A place's header
   shows the bell beside the close button.
 
+## Round 2: the phone app (plan of 10 Dec 2026)
+
+The owner asked for an app in the spirit of a camera-first phone app: a live map that moves with you,
+the camera one swipe away, the feed as full-screen stories. The sections below say how it looks and
+behaves. They are the brief for the round-2 sessions (live 3255, camera 3256, shell/story 3257,
+capture 3258) and are kept current by them ("as built" notes, as in round 1). **Nothing here is built
+yet** (stage 0, 10 Dec 2026).
+
+Everything above still holds: the same tokens (no new colours: the user's position is `--river`, the
+informational colour, so it never reads as a stage), Noto Sans Bengali and Inter, Bangla first with
+English a full translation, touch targets of at least 44 px, one primary action per view, motion off
+under `prefers-reduced-motion`, nothing loops. The look is our own printed-survey-map character, not
+a copy of any app: paper surfaces, hairlines, stage colours only on data.
+
+### Saying how sure a position is (all panes)
+
+- **Works.** P1 is a pin, P2 a line, P3-P5 a shaded place with its chip and "এই ইউনিয়নের কোথাও /
+  Somewhere in this union", as now (docs/DATA.md §5). A position never becomes more exact on a
+  phone: a P3-P6 work is never a point, a card or an arrow anywhere in round 2.
+- **How DeshMap knows** (docs/LOCATE.md "Badges and words"): a pin from typed coordinates keeps the
+  solid white ring; a pin **matched** to an institution in an open map has a **dotted** ring (same
+  white, 2 px dashes, 2 px gaps); an agent's pick the same dotted ring; a site **confirmed** by
+  visitors gets a small check on the ring. The second line of the precision badge says which ("…
+  খোলা মানচিত্রে মেলানো", "… ২ জন নিশ্চিত করেছেন"). A road **stretch** is the P2 dashed line drawn only
+  over the stretch, with the whole road as a hairline in the stage colour at 35% when it is drawn.
+- **The visitor's position.** A 16 px dot in `--river` with a 3 px ring (`--surface`; `--bg` on the
+  dark map) and the accuracy as a halo of true size on the map (`--river` at 12%, at least the dot).
+  Accuracy worse than 100 m: the dot is a hollow ring and the words "আপনার অবস্থান মোটামুটি (± ১৫০
+  মিটার)" / "Your position is rough (± 150 m)" sit under the search pill. The dot is never a pin (no
+  glyph, never 28 px, never a stage colour).
+- **Distances** are always said as approximate and rounded: "প্রায় ৮০ মিটার" / "about 80 m" — to 10 m
+  under 100 m, to 50 m under 1 km, then to 0.1 km; under 20 m "খুব কাছে" / "very near". Never
+  decimals of a metre, never "you are at the site". Phone GPS is off by 5-15 m and the compass by
+  5-15°, and the words say so where a person asks ("কেন প্রায়?" / "Why 'about'?" in the camera's help).
+- **Privacy, said once where it matters:** "আপনার অবস্থান এই ফোনেই থাকে" / "Your position stays on this
+  phone" the first time the live map follows, in the camera's start card and in the capture flow
+  before anything is sent. A position leaves the phone only with "এখানেই পিন দিন" (Capture).
+
+### The three panes
+
+- `/` becomes three panes side by side: **stories** (left) ← **live map** (centre, the first screen)
+  → **camera** (right). The live map is today's map route (sheet, search pill, layers) plus the live
+  layer; the other two load on demand (the map route's 170 KB stays the budget).
+- **Moving between panes.** A rail at the bottom edge of the sheet's peek holds three 44 px icon
+  buttons (stories · map · camera; labels for screen readers, the current one `aria-current`, the
+  accent underline). A horizontal swipe that **starts on the rail or on the sheet's handle**, or
+  anywhere on the stories list or the camera, moves to the next pane, following the finger and
+  snapping (critically damped, ~280 ms); a swipe on the map always pans the map. No pane listens at
+  the screen's edges (the phone's own back gesture lives there). Keyboard: the rail is a tab list;
+  Ctrl+← / Ctrl+→ move between panes.
+- **History.** Opening the stories or the camera pushes one entry (`/?pane=stories`,
+  `/?pane=camera`), so the phone's Back returns to the map; Back on the map leaves as before. The
+  pane, like the place, is part of the address.
+- **Reduced motion:** panes change by a 120 ms crossfade, no sliding, no parallax.
+- The camera pane never starts the camera by itself the first time (Camera view); leaving the pane
+  or hiding the page stops the camera at once.
+- **Wide screens (≥ 1024 px):** no panes. The map keeps its 420 px panel as now; a story opens as a
+  dialog over the map; the camera is offered only where the device reports a rear camera and an
+  absolute compass.
+
+### Live map
+
+- **Follow me.** The round near-me button becomes three states, each with its icon and spoken label:
+  off (location arrow outline: "আমার কাছে" / "Near me") → **following** (filled arrow, accent:
+  "আপনাকে অনুসরণ করছে" / "Following you") → **turning with you** (filled arrow in a compass ring:
+  "আপনার দিকে ঘুরছে" / "Turning with you"; only where the phone gives a heading) → back to off.
+  The first tap asks for location (never on page load); once allowed on this device, later visits
+  open following. On iPhone the same tap asks for the compass.
+- **While following** the dot sits low on the screen (about two thirds down the visible map, above
+  the sheet's peek), the map eases to each fix and, when turning with you, its bearing eases the
+  short way round. Dragging the map stops following: a pill "আমার কাছে ফিরুন" / "Back to me" appears
+  above the sheet (44 px, `--surface`, hairline, accent icon); one tap resumes. Zooming by pinch keeps
+  following. Camera moves stay short and never bounce.
+- **Heading cone.** From the dot, a wedge 56 px long whose width is the compass's accuracy (30° to
+  90°; the phone's estimate, wider when it is unsure), `--river` from 35% to 0, turning with the map
+  (`rotationAlignment: 'map'`). No heading → no cone. A poor compass → the widest cone and, once per
+  visit, the calibration hint (Camera view).
+- **Boundary notice.** When the phone finds it has crossed into another union or pourashava (the
+  on-phone lookup of near-me; nothing is sent), a card slides from under the search pill: "আপনি এখন
+  রায়েদ ইউনিয়নে — এখানে ১২টি কাজ" / "You're in Rayed union — 12 works here", with "দেখুন" / "See"
+  (the place's sheet) and a close button; it leaves by itself after 6 s (stays while touched or
+  focused). The count is the map's own count for that place (the same as its chip). It shows only
+  after two fixes in a row inside the new place with accuracy better than 100 m and more than 50 m
+  past the line (no flapping on a border road), at most once per place every 10 minutes. When the
+  accuracy circle still crosses the line it says "সম্ভবত" / "probably" ("আপনি সম্ভবত রায়েদ
+  ইউনিয়নে"). One light vibration (20 ms) where the phone has it, off with reduced motion or when the
+  person turns it off in the layers panel. Announced politely to screen readers (`aria-live`).
+- **A tap** on a pin, a line or a work's card opens its story (Stories); round 1's preview in the sheet
+  stays on wide screens. A tap on a place still chooses the place.
+- **Nearby exact sites.** A P1 pin or P2 line within about 300 m gives one ring that spreads and fades
+  (1.2 s) the first time it comes near in a visit; never repeated, never looping. Reduced motion: a
+  steady accent ring instead.
+- **"Find it" chip.** Bottom left above the sheet, beside the legend's place: "খুঁজে দিন · ১৪" /
+  "Help find · 14", the works around you (the union you are in) that have no exact site and are not
+  purchases. A tap opens the Find it list (Capture and Find it). Hidden when that count is zero.
+- **Location refused or unavailable:** the map stays where it was (the last place, else the country)
+  with today's picker and search; one line in the sheet says what happened and how to allow it later.
+  It never asks again by itself.
+- **Battery:** fewer fixes when the phone is still, none while the page is hidden; nothing on screen
+  changes for it.
+
+### Camera view
+
+- **Start.** The first time, the pane shows a start card on the paper colour: what it does ("ক্যামেরা
+  ধরলে কাছের সরকারি কাজ দেখাবে"), that video never leaves the phone and nothing is recorded until the
+  shutter, and one primary button "ক্যামেরা চালু করুন" / "Turn on the camera". That tap asks for the
+  camera and (on iPhone) the compass. Refused: the card says how to allow it and offers the list of
+  works near you instead.
+- **The view.** The rear camera fills the pane. On it float **cards** for works with a pin or a road
+  line within about 1 km (a line counts by its nearest point): at most 6, nearest first, an open tender
+  before others at the same distance. A card stands at the work's direction (left-right by its bearing
+  against the phone's heading over the camera's width) and its distance (nearer lower and a little
+  larger); cards never overlap (a later one steps up). A work outside the view gathers at the left or
+  right edge as an arrow with a count ("← ৩টি").
+- **A card** (`--surface` at 94% with `--float-shadow`, 16 px radius, the 3 px stage bar on the leading
+  edge, never text straight on video): the work-type glyph in its stage circle (with the basis ring of
+  the pin), a short headline ("এই রাস্তা" / "This road" for a line you are within 30 m of, else the
+  headline), the money (`৳ ১.২ কোটি`), the stage chip, the key date ("জুন ২০২৬"), and on its own line
+  the distance with a small arrow turned to the work: "প্রায় ১২০ মিটার" / "about 120 m". A tap opens the
+  work's story. Within 25 m of a pin the card adds "এটাই কি জায়গাটি?" / "Is this the site?"
+  (Capture).
+- **P3-P6 works never float.** A bottom tray says what is true: "আশেপাশে রায়েদ ইউনিয়নে: ১২টি কাজ, সঠিক
+  জায়গা প্রকাশিত নয়" / "Around you in Rayed union: 12 works, exact sites not published", with "তালিকা"
+  / "List" (the union's works). No card, arrow or dot is ever drawn for them.
+- **When the sensors are not good enough** (no absolute heading — Firefox, most computers —, compass
+  accuracy worse than 30°, or GPS worse than 50 m): no card floats. The view shows the same works as
+  a list over the camera, nearest first, with distances only, and one line why ("কম্পাস নির্ভরযোগ্য নয়
+  — তালিকায় দেখাচ্ছি"). **Calibration hint:** a small card with a still drawing of a figure-of-eight and
+  "ফোনটি বাতাসে ৮ আঁকার মতো ঘোরান" / "Move the phone in a figure of eight", shown when the compass
+  reports poor accuracy; never animated in a loop.
+- **Controls:** the shutter, a 64 px round button bottom centre (white ring on a dark disc, the one
+  primary action); bottom left the map (44 px); bottom right list/cards (44 px); top right "কেন
+  প্রায়?" / "Why 'about'?" (help: GPS and compass error, what is shown and what is not).
+- **Motion.** Cards follow the heading through a low-pass filter so they do not shake; the camera's
+  own picture is never animated. Reduced motion: no easing or scaling of cards; they still move with
+  the phone, which is their meaning.
+- **Requests:** the works come from the tiles at zoom 12 only (about 10 km tiles): the server learns no
+  more than map browsing tells it. The camera frames never leave the phone.
+
+### Stories
+
+- **The stories pane** is the feed of the place on the map (the same sections and order as the sheet:
+  open tenders, under way, …) as a list of tall cards (headline, place and precision badge, money,
+  stage), two per row from 600 px. A tap opens that work's **story** over the panes.
+- **A story** is full-screen and shown in parts, with thin progress marks at the top (one per part,
+  `--line` with the current one `--fg`): (1) what and where — headline, the official title, the place
+  with its precision badge and the mini-map; (2) the money — value with what it is, estimate and
+  contract; (3) the timeline (the work page's `StoryTimeline`); (4) who — firm and buying office;
+  (5) photos — approved citizen photos, only when there are some; (6) how we know where (docs/LOCATE.md);
+  the AI explanation, labelled machine-written, in part 1 when there is one.
+- **No timer.** A story never moves on by itself (Bangla needs time; nothing loops). Tap the right two
+  thirds for the next part, the left third for the previous; at the last part the next tap opens the
+  next work. A horizontal swipe moves to the next or previous work; a swipe down closes the story to
+  the list; a swipe up — or the "পুরো পাতা" / "Full page" button, always visible at the bottom — opens
+  today's work page. Visible 44 px "আগের" / "পরের" buttons (also for keyboard and screen readers,
+  which read each part as a region with its heading).
+- **Bottom row** of a story: full page (primary), follow, share — the existing buttons.
+- **Motion:** parts change by a 120 ms fade; works slide. Reduced motion: every change is the fade.
+- Card to story uses a View Transition from the card's headline; reduced motion: none.
+
+### Capture and Find it
+
+- **Shutter → photo.** The shutter takes a still from the camera (no sound); where the stream cannot
+  give one, the phone's own camera opens through the file picker. The photo goes into the existing
+  photo contribution (before / during / after tag, moderation, EXIF handled as now).
+- **Which work.** The next screen asks "কোন কাজের ছবি?" / "Which work is this photo of?": the nearest
+  work with a pin or line within 300 m chosen already (its card), others near you below, and "অন্য
+  কাজ খুঁজুন" / "Find another work" (search). Nothing is sent until the person presses "পাঠান" / "Send".
+- **"Is this the site?"** For a work with a pin or a stretch: three 44 px buttons "হ্যাঁ, এটাই" / "Yes,
+  this is it" · "না" / "No" · "নিশ্চিত নই" / "Not sure" (the `confirm` contribution, LOCATE.md method 8).
+  Only the answer is sent; the phone may use its own distance to the pin to decide whether to ask.
+- **"Pin it here".** For a work with no exact site, a separate switch, **off by default**: "এখানেই পিন
+  দিন — আমার এখনকার অবস্থান (প্রায় ১২ মিটার নির্ভুল) এই ছবির সাথে পাঠান" / "Pin it here — send my
+  current position (accurate to about 12 m) with this photo". Turning it on shows the dot on a small map
+  so the person sees what is sent. This is the only way a position leaves the phone.
+- **After sending:** "পাঠানো হয়েছে। মডারেটর দেখার পর সবাই দেখবে।" / "Sent. Everyone will see it once a
+  moderator has looked." The author sees its status (the existing status chip) in `/me`.
+- **Find it** (from the live map's chip): a list of the works in the union you are in that have no
+  exact site and are not purchases, nearest-stage first (open tender, under way), each a work card
+  with "জায়গা জানা নেই — এই ইউনিয়নের কোথাও" and one action "আমি জায়গাটা চিনি" / "I know where this is",
+  which opens the capture flow for that work with "Pin it here" offered. The list comes from the
+  union's feed (the same request as choosing the union on the map); the position is not sent. Above
+  the list one quiet line of progress: "এই ইউনিয়নে ৩টি কাজের জায়গা মানুষ নিশ্চিত করেছেন" / "People
+  have confirmed the site of 3 works in this union". No points, badges or leaderboards.
+- Every capture screen has one primary action and a way back; nothing in it is shown to anyone but
+  the author and moderators until approved.
+
 ## Components
 
 Card (work), stage chip, precision badge, money, date (relative + absolute), place breadcrumb, stat
