@@ -563,3 +563,62 @@ tile server on 3221 was reused, not started. DeshBid's ports and units were not 
 - Still deferred from earlier rounds: the darkest-place chips, roads crossing a union listed under
   its upazila, year-chart columns under 24 px on phones, the ADP farm-machinery headline, the
   estimate of a work of two plans, a council line's shifted columns (L-f55f51c22ce1).
+
+
+## Round 8 (10 Dec 2026)
+
+The round-8 truth review (4 findings, 2 major) on main at `e21d973`.
+
+### Data (etl/build, rebuilt and swapped)
+
+`pub` rebuilt (`BUILD_PLACES=copy etl/build/build.sh`, then `--from 35`), checked with
+`etl/check/run.sh pub_next` (**87 passed, 1 failed**: tenders closing in the future 4,345 against
+4,578 — src's tender copy behind the warehouse, as in round 7; the random field comparison is at
+its 1% edge from warehouse edits after the copy: 6 differences in one run, 3 in the next) and
+swapped with `etl/build/swap.sh` at 14:14 Dhaka; then `etl/refresh.sh tenders` (395 notices, 147
+new works, 29 of them placed by their title) and `pnpm test:data` **88 passed** (1 new check).
+Details: DATA.md "Review round 8". 509 stored AI texts of open tenders stopped being current
+(closed since, or placed by their title now); the queue offers them again.
+
+### Findings
+
+| # | Sev | Finding | Outcome |
+|---|---|---|---|
+| 1 | major | ADP projects placed "somewhere in" the one printed district (Hill Tracts in Chattogram, a Feni road in Dhaka, Elenga–Rangpur only in Rangpur and typed "Market or ghat"; offices in Bangla on English pages) | **Fixed in the build** (`30_place.sql`): a project stands in the places its title names — the Hill Tracts → Rangamati, Khagrachhari, Bandarban (9 works); a division phrase → its districts, less "(X ব্যতীত)" (23); "বৃহত্তর X" → its 1984 districts (12); district names (535), "X উপজেলা" (11), the places of a road named by its ends (32); a road's other name in brackets and a highway's name before its section are not places. A project naming only a region ("রংপুর অঞ্চলে", "(ঢাকা জোন)", "দেশব্যাপী") is P6 `project_wider_area` (30) and its page quotes the printed district; the printed district alone remains only where the title names no place (26). Seen on the dev server: G-be2353f8 "Government work in Khagrachhari and 2 other districts", "From the project's title, the work is in these 3 districts: Khagrachhari District, Rangamati District, Bandarban District. It may cover more; the exact sites are not published." (bn "প্রকল্পের শিরোনাম অনুযায়ী কাজটি এই ৩টি জেলায়: …"); G-dd5c73da Rangamati; G-a1338be8 "Bridge or culvert work in Feni District"; G-f678e8f1 "Road work in Tangail and 1 other district" (its Sirajganj, Bogura, Gaibandha sections are not in its title and not shown). "হাট"/"ঘাট" are a market only as words (`etl.work_type_bn`), "মহাসড়ক" is a road. Spellings রাঙামাটি, চট্রগ্রাম, যশোহর added ("রাংগামাটি" already equals রাঙ্গামাটি under dm_norm). Office link through `officeNameFor`: "Office : Local Government Engineering Department", "Roads and Highways Department" (seen). Check (raw title, places' own names): projects only in their printed district whose title names the Hill Tracts, a division or another district = **0**. `test_rules.sql` cases; e2e `work-page.spec.ts` "a development project stands in the places its title names". |
+| 2 | major | Validator accepted a four-storey building on a four-storey foundation, "Work started on <planned start>", Bangla-only parts, "(6-class room)", "Government" in a school's name, "of Gazipur", "Munshi Construction" | **Fixed** (`validate.ts`): storeys (`storeysIn`, `storeysNotInSheet`: N-storey/storied/floor, "6 (Six) storied", "O5", "G+3", চারতলা, ৪ তলা) must be the work's own building count, a foundation's only where the line says foundation; a Bangla "N তলা" may be a record floor number ("১২ তলায়"). "That work has started" is never allowed (no sheet has an actual start): started, began, commenced, শুরু/আরম্ভ হয়েছে; a planned start is said as a plan; denying the start of a work under way is still refused. Rooms, beds, seats, flats, units in digits must be the work's numbers. Bangla parts need the sheet's word: লিফট(সহ), বিজ্ঞানাগার/ল্যাব, প্রাচীর, দেয়াল, কার্পেট/পিচ, ইট/সোলিং, লাইব্রেরি, কম্পিউটার, অডিটোরিয়াম, শহীদ মিনার, ক্যান্টিন, গ্যারেজ, ট্যাংক, বারান্দা, র‍্যাম্প. A capitalised name ending in a firm's word must be the sheet's as written; "<firm> of X", "X-based <firm>", "গাজীপুরের <firm>" refused. "Government"/"Bangladesh" inside a name must stand beside the same word in the sheet. Reviewer's probes re-run: **8c 1 of 52** (the true control), **8d 1 of 37** ("রায়েদ ইউনিয়নে" for the Rayed GC road, not in the finding), **8e 0 of 11**; round 7's 1 of 48 (control) and 0 of 21. **All 4,600 stored texts with current facts passed** before the swap, **4,091 of 4,091** after it. Unit tests (`validate.test.ts` "round 8"). Prompt, `facts.ts`, `FACT_SHEET_VERSION` unchanged. AI.md table. |
+| 3 | minor | 65 hourly tenders "Place not known" beside "Under Upazila: Charghat"; the page said "could not tell from the record"; 259 P6 works whose title names "X Upazila" (Dohar also a pourashava) | **Fixed**: `etl.upazila_phrases` reads "X Upazila", "Upazila: X", "X উপজেলা" (not the last of a list, not "Sadar" alone; in the district the title names, else the office's); the nightly build places records with no place there (`35_sharpen.sql`, `title_upazila`, P4; 766 records: C-778213 and C-727284 Dohar, C-662453 Kulaura, T-1389393 Charghat, T-1391167 Zajira, T-1390807 Sarishabari), and the hourly update does the same for new works (29 of 147 at 14:14; T-1392592 "Repair and maintenance in Fulbaria Upazila"). A new work still not placed says "A new work: DeshMap has not read where it is yet. It will be placed when the data is next rebuilt." (seen, T-1389914, both languages). Rule tests; unit tests (`minimap.test.ts`). |
+| 4 | minor | Place-page open-tender counts lag the live works | **Checked, no change**: the page already takes the open count from the live map data (re-read when the hourly update writes `work_place`) and says "Figures as of …". Seen after the hourly run: Lalmonirhat 23 in the header, stage block and feed, 23 by SQL; Patgram 4/4/4. Left: the "Places inside" list's per-child open counts are the build's (Rangpur Division's children sum to more than its live 262). |
+
+### Tests (round 8)
+
+| Run | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | clean (lint's one warning is in `.claude/worktrees/integration`, not main) |
+| `pnpm test` | 875 passed (85 files) |
+| `pnpm test:int` | 122 passed (22 files; live `pub` after the swap + `deshmap_test`) |
+| `etl/check/run.sh pub_next` / `pnpm test:data` | 87 passed, 1 failed (src's tender copy behind; above) / **88 passed** |
+| `etl/build/test_rules.sql` | all pass (204 cases) |
+| AI probes (review-8 `ai-probe8c/d/e`; review-7) | 0 accepted but the controls (and 8d's union line); 4,091 of 4,091 current stored texts pass |
+| e2e, dev server on 3220 (mine, stopped) | 366 passed, 2 failed (the new test's own assertion: the division link says "Chattogram"; fixed, then 2 of 2 passed), 60 skipped (21.1 min) |
+| `pnpm build` | ok (inside the production e2e run) |
+| e2e, `E2E_PROD=1` (`next start` on 3252, Playwright's, stopped) | **372 passed, 0 failed**, 56 skipped (13.5 min); map budget test passed |
+
+**Servers.** `next dev` on 3220 (mine) and `next start` on 3252 (Playwright's) are stopped. The
+tile server on 3221 was reused, not started. DeshBid's ports and units were not touched. A
+`next dev` the reviewer had left (review-8 `server.pid`) was already gone.
+
+### Left for the next round / the owner
+
+- **Corridors and multi-site projects** list only the places their title names (the Elenga–Rangpur
+  highway shows Tangail and Rangpur, not Sirajganj, Bogura, Gaibandha); a division-wide title
+  ("one engineering college in each of four divisions") puts the project in every district of
+  those divisions. The caption says "It may cover more".
+- **The precision badge** of a project in several districts still reads "Somewhere in this
+  district" (the P5 label) above the caption that names them.
+- **Bhola's land-port project** (title names Sheola, Ramgarh, Bholaganj, Benapole, none as a
+  district or "upazila") stays in the printed Bhola.
+- **"Places inside"** on a place page counts each child's open tenders as built; the header, stage
+  block and feed are live.
+- **AI texts:** 509 stored texts of open tenders are no longer current (closed, or placed since);
+  sessions writing texts will see the new refusals (storeys, started, Bangla parts, firm names).
+- **No refresh timer runs here:** src's tender copy lags the warehouse between manual runs.
