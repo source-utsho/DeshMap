@@ -9,7 +9,7 @@ export type LiveState = 'off' | 'locating' | 'following' | 'heading' | 'free';
 export type LiveHow = 'tap' | 'start' | 'auto';
 
 /** Why following could not start. `quiet`: a visit that started by itself falls back without a word. */
-export type LiveTrouble = 'denied' | 'outside' | 'unsupported' | 'failed' | 'quiet';
+export type LiveTrouble = 'denied' | 'unavailable' | 'outside' | 'unsupported' | 'failed' | 'quiet';
 
 /** A press that came before the live code had loaded: the layer acts on it when it arrives. */
 export interface LivePending {

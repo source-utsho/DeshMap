@@ -94,8 +94,36 @@ export function followCentre(dot: LngLat, bearing: number, belowPx: number, zoom
  * ends, which can be higher (the legend over the map's foot). Negative: above the centre.
  */
 export function dotDropPx(top: number, visibleBottom: number, paddedBottom: number): number {
+  return dotY(top, visibleBottom, paddedBottom) - (top + paddedBottom) / 2;
+}
+
+/** Room left under the dot's centre at the foot of the view (the dot is 22 px across). */
+const DOT_FOOT_PX = 12;
+
+/**
+ * Where the dot stands, in pixels from the top of the map: two thirds of the way down what can be
+ * seen (as dotDropPx), but never above `notAbove` — under a card over the top of the map (the
+ * boundary notice, the calibration hint) with room for the heading cone — as far as the view goes.
+ */
+export function dotY(top: number, visibleBottom: number, paddedBottom: number, notAbove = -Infinity): number {
   const bottom = Math.max(top, Math.min(visibleBottom, paddedBottom));
-  return top + ((bottom - top) * 2) / 3 - (top + paddedBottom) / 2;
+  const y = top + ((bottom - top) * 2) / 3;
+  return notAbove > y ? Math.min(notAbove, Math.max(y, bottom - DOT_FOOT_PX)) : y;
+}
+
+/**
+ * One frame of the glide onto the visitor: the camera centre, at the frame's new zoom, that leaves
+ * the dot a share `1 - k` of its distance on the screen from where following puts it, however much
+ * the zoom changed in the frame. Easing the centre in degrees and the zoom side by side lets that
+ * distance grow 2^Δzoom-fold before it shrinks: from the country view the dot swung off the screen
+ * and back (independent check of X1). `from` is the camera centre at `zoom0`; `wanted0` and
+ * `wanted1` are where following puts the centre at `zoom0` and at `zoom1`.
+ */
+export function glideCentre(from: LngLat, wanted0: LngLat, zoom0: number, wanted1: LngLat, zoom1: number, k: number): LngLat {
+  const [fx, fy] = toWorld(from, zoom0);
+  const [ax, ay] = toWorld(wanted0, zoom0);
+  const [bx, by] = toWorld(wanted1, zoom1);
+  return fromWorld([bx - (1 - k) * (ax - fx), by - (1 - k) * (ay - fy)], zoom1);
 }
 
 /**
@@ -128,6 +156,18 @@ export function coneWidth(accuracyDeg: number | null): number {
   if (accuracyDeg === null || !Number.isFinite(accuracyDeg)) return CONE_UNKNOWN;
   if (accuracyDeg < 0 || accuracyDeg > COMPASS_POOR_DEG) return CONE_MAX;
   return Math.min(CONE_MAX, Math.max(CONE_MIN, 2 * accuracyDeg));
+}
+
+/**
+ * A compass reading this close to the last one taken (and with the same cone) changes nothing on the screen: a
+ * phone lying still sends tens of readings a second that differ by tenths of a degree, and each
+ * one taken would redraw the map (independent check of X1).
+ */
+export const COMPASS_DEADBAND_DEG = 1;
+
+export function compassMoved(last: { heading: number; accuracy: number | null } | null, next: { heading: number; accuracy: number | null }): boolean {
+  if (!last || coneWidth(last.accuracy) !== coneWidth(next.accuracy) || compassPoor(last.accuracy) !== compassPoor(next.accuracy)) return true;
+  return Math.abs(shortestTurn(last.heading, next.heading)) >= COMPASS_DEADBAND_DEG;
 }
 
 export function compassPoor(accuracyDeg: number | null): boolean {

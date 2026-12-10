@@ -31,6 +31,11 @@ export const live = {
   'calibrate.close': 'বুঝেছি',
 
   'denied.later': 'পরে চালু করতে ব্রাউজারের ঠিকানার পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।',
+  // No fix came in time (indoors, no signal): not a refusal.
+  'unavailable.later': 'খোলা জায়গায় বা জানালার পাশে গিয়ে আবার চেষ্টা করুন।',
+
+  // The near-me card once the live map is sure of the union (the boundary notice's "now").
+  'card.in': 'আপনি এখন {place} আছেন।',
 
   'settings.title': 'লাইভ মানচিত্র',
   'settings.buzz': 'নতুন ইউনিয়নে ঢুকলে ফোন একবার হালকা কাঁপবে',

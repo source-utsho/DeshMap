@@ -32,6 +32,9 @@ export const live: Translation<typeof source> = {
   'calibrate.close': 'Got it',
 
   'denied.later': 'To allow it later, tap the sign beside the address in your browser, then turn on Location.',
+  'unavailable.later': 'Try again in the open or by a window.',
+
+  'card.in': 'You’re in {place}.',
 
   'settings.title': 'Live map',
   'settings.buzz': 'A light buzz when I enter a new union',

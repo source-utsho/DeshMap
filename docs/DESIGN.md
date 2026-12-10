@@ -275,23 +275,39 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   কাজ দেখুন" starts following too.
 - **The first fix does what "near me" did:** the upazila is selected and the sheet rises to half with
   the near-me card (union, "this stays on this phone"); the camera does not frame the upazila but
-  glides onto the visitor at zoom 15 (kept when the map is already at 13 or closer). Walking on, the
-  near-me card names the union the phone is in now (none once the visitor has left that upazila).
+  glides onto the visitor at zoom 15 (kept when the map is already at 13 or closer). The glide is
+  eased on the screen, not in degrees: every frame the dot's distance from its place shrinks by the
+  same share however much the zoom grows, so from the country view it comes straight in (easing the
+  centre and the zoom side by side swung it off the screen and back: X1 check, fixed 10 Dec). Walking
+  on, the near-me card names the union the phone is in now (none once the visitor has left that
+  upazila), in the notice's words: "আপনি এখন X ইউনিয়নে আছেন।" when the crossing rules took it with the
+  accuracy circle inside, "আপনি সম্ভবত …" otherwise (and before the live map has taken one).
 - **The dot two thirds down what can be seen:** from under the search pill to the sheet, or, on a
   phone, to the top of the legend less 12 px, because the legend stands over the map's foot in the
-  dot's column (at the half stop the dot is at about 178 px of 740). The glide, the easing (position
-  τ 280 ms, heading 160 ms, bearing 220 ms) and the zoom-in are done by the frame loop, not by
-  `easeTo`: the sheet's own padding moves stopped an `easeTo` half-way. While following, a pinch or
-  the wheel zooms about the middle and the camera comes back once the gesture ends; a drag lets go
-  ("free"); after a drag on a turned map it turns back to north (everywhere else the map is north-up).
+  dot's column (at the half stop the dot is at about 178 px of 740). A card under the search pill
+  (the boundary notice, the calibration hint, the rough-position line; `data-live-card`) pushes the
+  dot below it with room for the 56 px cone, as far as the view goes (12 px above its foot): at the
+  half stop with the three-line Bangla notice the dot stands at about 217 px and only the cone's
+  faded tip is under the card. The dot's place on the screen eases there and back (τ 160 ms) as cards
+  come and go. The glide, the easing (position τ 280 ms, heading 160 ms, bearing 220 ms) and the
+  zoom-in are done by the frame loop, not by `easeTo`: the sheet's own padding moves stopped an
+  `easeTo` half-way. The camera is set only when the frame changes it (centre by a tenth of a pixel,
+  zoom, bearing or padding): a fix or a compass reading that changes nothing draws nothing. While
+  following, a pinch or the wheel zooms about the middle and the camera comes back once the gesture
+  ends, with nothing (no finger, no pinch, no wheel) still at work; two fingers never let go, though
+  the point between them moves, as it always does with real fingers (MapLibre starts a drag for it);
+  one finger drags and lets go ("free"); after a drag on a turned map it turns back to north
+  (everywhere else the map is north-up).
   Choosing a place (a tap, the picker, search, the browser's Back) lets go too; "দেখুন" on the notice
   and the "Find it" chip select a place without moving the camera.
 - **The dot** is a DOM `Marker` (`rotationAlignment: 'map'`): 16 px with its 3 px ring (22 px), a
   hollow ring past 100 m with "আপনার অবস্থান মোটামুটি (± ১৫০ মিটার)" under the search pill; the halo
   is the accuracy at its true size. The cone's width: twice an iPhone's `webkitCompassAccuracy`
   (30°–90°); 60° on Android, which gives no estimate; 90° and the calibration hint (once per visit)
-  when an iPhone says its compass is off by more than 25° or cannot tell. The old `dm-here` circle
-  layer is no longer used on the map route.
+  when an iPhone says its compass is off by more than 25° or cannot tell. A compass reading within
+  1° of the last one taken, with the same cone, is not taken at all (a phone on a table sends sixty
+  a second, trembling by tenths of a degree). The old `dm-here` circle layer is no longer used on the
+  map route.
 - **The boundary notice** names the union, pourashava or city corporation (where the phone's
   outline files have no union, nothing is said). The first place after a press is not announced (the
   near-me card says it); on a visit that started following by itself it is. The first place needs
@@ -309,13 +325,17 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   has no `site_kind` until L1 lands it (one condition in `src/lib/map/server/data.ts`). A tap opens the
   union's sheet until X4's Find it list exists.
 - **Location refused:** the picker with "অবস্থান পাওয়া যায়নি…" and "পরে চালু করতে ব্রাউজারের ঠিকানার
-  পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।". **A later visit** follows by itself only on a bare
+  পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।". **No fix in time** (the precise watch times out
+  after 20 s, or the phone has no position): one coarse fix is asked for (`enableHighAccuracy: false`,
+  up to 5 minutes old, as round 1's "near me" did) while the watch goes on; it follows with that,
+  shown as rough. Only when that fails too does the picker open, with "অবস্থান পাওয়া যায়নি…" and
+  "খোলা জায়গায় বা জানালার পাশে গিয়ে আবার চেষ্টা করুন।": never the advice to allow what was allowed. **A later visit** follows by itself only on a bare
   map address, only when this device gave a fix before (`deshmap.live.v1`) and only when the browser
   says the permission is "granted"; the sheet then stays at peek. Otherwise the last place opens, as
   before.
 - **Battery:** after 30 s within a small circle (15 m, up to 50 m for a rough fix) the watch is
-  replaced by one fix every 15 s until the phone moves; while the page is hidden no watch, no compass
-  and no frame loop.
+  replaced by one fix every 15 s until the phone moves; while the page is hidden no watch, no poll,
+  no compass and no frame loop (a poll already on its way when the page hides starts nothing more).
 - **What the server learns:** nothing new. The outline files are the same for everyone; the counts
   come from the place tiles already on the phone. But a map that follows fetches the tiles of where
   the visitor is (works and basemap at zoom 14, about 2.4 km a tile; places at 12), as it does when

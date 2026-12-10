@@ -454,7 +454,12 @@ camera); what the first fix selects, the near-me card's updates and the picker o
 in `LiveLayer` through the shell's `selectPlace`, `setNearMeFound` and `openPicker`. A press asks
 for the iPhone compass through the loaded live module (`liveCode.askCompass()`, synchronous inside
 the press); a press before that module has loaded does not ask, the next one does. `selectPlace(choice, { fly: false })` selects a
-place without moving the camera. The live words (`live` namespace) reach the route through
+place without moving the camera. The cards `LiveLayer` puts under the search pill carry
+`data-live-card`: `LiveFollow` measures them (with the legend's `data-map-overlay`) to keep the dot
+and its cone clear, and `LiveLayer` calls `overlaysMoved()` when one comes or goes. The near-me
+card's union carries `sure` (`home-context.tsx`) when the live map took it by its crossing rules
+with the accuracy circle inside; `NearMeCard` then says `live.card.in` ("now") instead of
+`map.nearMe.union` ("probably"). The live words (`live` namespace) reach the route through
 `<ClientMessages namespaces={['live']}>` in `src/app/page.tsx`: HTML, not JavaScript.
 
 **Union numbers on the place tiles** (X1): at the union tier (zoom 10 and up) each place feature

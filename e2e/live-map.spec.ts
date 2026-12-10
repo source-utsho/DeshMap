@@ -59,12 +59,17 @@ async function dotHome(page: Page, phone: boolean): Promise<number> {
   return 76 + ((bottom - 76) * 2) / 3;
 }
 
-/** Waits until the camera has come to rest (the glide onto the visitor done): the same for three looks in a row. */
+/**
+ * Waits until the camera has come to rest (the glide onto the visitor done): the live layer's frame
+ * loop has stopped (`data-moving`; a long software-drawn frame alone looked like rest) and the
+ * camera is the same for three looks in a row.
+ */
 async function settled(page: Page) {
   let last = '';
   let same = 0;
   await expect
     .poll(async () => {
+      if ((await page.getByTestId('live-here').getAttribute('data-moving')) === 'true') return false;
       const now = JSON.stringify(await camera(page));
       same = now === last ? same + 1 : 0;
       last = now;
@@ -124,8 +129,8 @@ test.describe('live map', () => {
     // The count is the map's own (the chip's), from the tiles on the phone.
     await expect.poll(async () => nfc(await page.getByTestId('live-notice').textContent())).toMatch(/এখানে [০-৯,]+টি কাজ/);
     expect(await page.evaluate(() => (window as unknown as { __buzz: unknown[] }).__buzz)).toEqual([20]);
-    // The card on the upazila's sheet walked along too.
-    await expect.poll(async () => nfc(await page.getByTestId('near-me-card').textContent())).toContain(nfc('তেঁতুলঝোড়া'));
+    // The card on the upazila's sheet walked along too, in the notice's words ("now", not "probably").
+    await expect.poll(async () => nfc(await page.getByTestId('near-union').textContent())).toBe(nfc('আপনি এখন তেঁতুলঝোড়া ইউনিয়নে আছেন।'));
     await page.screenshot({ path: `${SCREENSHOTS}/live-crossing-${testInfo.project.name}.png` });
 
     const said = Number([...(/এখানে ([০-৯]+)টি কাজ/.exec(nfc(await page.getByTestId('live-notice').textContent()))![1])].map((d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).join(''));
@@ -367,6 +372,233 @@ test.describe('live map', () => {
     await expect(again.getByTestId('sheet')).toHaveAttribute('data-stop', 'peek');
     await expect.poll(async () => nfc(await again.getByTestId('live-notice').textContent()), { timeout: 15_000 }).toContain(nfc('ভাকুর্তা ইউনিয়নে'));
     await again.close();
+  });
+
+  test('standing still with a compass, the map is not drawn again (following, and turning with you)', async ({ page, context }) => {
+    test.slow();
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation(START);
+    await page.goto('/');
+    await mapReady(page);
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page)).toBe('following');
+    await compass(page, 90);
+    await settled(page);
+    await mapIdle(page);
+    // Three seconds of what a phone lying on a table sends: sixty readings a second, the same one
+    // or one that trembles by tenths of a degree. Counted: the map's renders and camera jumps.
+    const still = (tremor: number) =>
+      page.evaluate(
+        (tremor) =>
+          new Promise<{ renders: number; jumps: number }>((resolve) => {
+            const map = window.__deshmap!.getMap() as unknown as { jumpTo: (o: unknown) => unknown; on: (t: string, f: () => void) => void; off: (t: string, f: () => void) => void };
+            let renders = 0;
+            let jumps = 0;
+            const jumpTo = map.jumpTo;
+            map.jumpTo = function (this: unknown, o: unknown) {
+              jumps++;
+              return jumpTo.call(this, o);
+            };
+            const rendered = () => renders++;
+            map.on('render', rendered);
+            let i = 0;
+            const timer = window.setInterval(() => {
+              i++;
+              window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { alpha: 90 + (i % 2 ? tremor : -tremor), beta: 40, gamma: 0, absolute: true }));
+            }, 16);
+            window.setTimeout(() => {
+              window.clearInterval(timer);
+              map.off('render', rendered);
+              map.jumpTo = jumpTo;
+              resolve({ renders, jumps });
+            }, 3000);
+          }),
+        tremor,
+      );
+    for (const tremor of [0, 0.3]) expect(await still(tremor), `following, tremor ${tremor}°`).toEqual({ renders: 0, jumps: 0 });
+
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page)).toBe('heading');
+    await settled(page);
+    await mapIdle(page);
+    for (const tremor of [0, 0.3]) expect(await still(tremor), `turning with you, tremor ${tremor}°`).toEqual({ renders: 0, jumps: 0 });
+    // A real turn still turns the map.
+    await compass(page, 60);
+    await expect.poll(async () => (await camera(page)).bearing).toBeCloseTo(-60, 0);
+  });
+
+  test('the first glide from the country view brings the dot straight onto its place, never off the screen', async ({ page, context }, testInfo) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation(START);
+    await page.goto('/');
+    await mapReady(page);
+    const startZoom = await page.evaluate(() => window.__deshmap!.getMap().getZoom());
+    expect(startZoom).toBeLessThan(9);
+    // Every frame from the press until the camera rests: where the dot is on the screen.
+    await page.evaluate(() => {
+      const w = window as unknown as { __track: { y: number; x: number; zoom: number }[] };
+      w.__track = [];
+      let frames = 0;
+      const loop = () => {
+        const dot = document.querySelector('[data-testid=live-dot]')?.getBoundingClientRect();
+        if (dot) w.__track.push({ x: dot.x + dot.width / 2, y: dot.y + dot.height / 2, zoom: window.__deshmap!.getMap().getZoom() });
+        if (w.__track.length < 400 && ++frames < 3000) requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    });
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page)).toBe('following');
+    await settled(page);
+    const track = await page.evaluate(() => (window as unknown as { __track: { y: number; x: number; zoom: number }[] }).__track);
+    const home = (await camera(page)).dot;
+    const viewport = page.viewportSize()!;
+    // A software-drawn map gives few frames: enough to see a swing (the check saw the dot 485 px above the screen).
+    expect(track.length).toBeGreaterThan(5);
+    expect((await camera(page)).zoom).toBe(15);
+    const far = (p: { x: number; y: number }) => Math.hypot(p.x - home[0], p.y - home[1]);
+    let worst = 0;
+    for (let i = 0; i < track.length; i++) {
+      const p = track[i];
+      expect(p.y, `frame ${i}: the dot on the screen`).toBeGreaterThan(0);
+      expect(p.y).toBeLessThan(viewport.height);
+      expect(p.x).toBeGreaterThan(0);
+      expect(p.x).toBeLessThan(viewport.width);
+      // Never further from its place than it started (give or take the sheet rising to half meanwhile).
+      worst = Math.max(worst, far(p) - far(track[0]));
+    }
+    testInfo.annotations.push({ type: 'glide', description: `${track.length} frames, from ${far(track[0]).toFixed(0)} px away, worst outward ${worst.toFixed(0)} px` });
+    expect(worst).toBeLessThan(40);
+  });
+
+  test('no fix in time is not a refusal: one coarse try, then the picker without advice to allow location', async ({ page, context }) => {
+    // Indoors: the precise watch times out; the coarse fix fails too.
+    await context.addInitScript(() => {
+      const geo = navigator.geolocation;
+      const w = window as unknown as { __coarse: PositionOptions[] };
+      w.__coarse = [];
+      const err = (code: number) => ({ code, message: '', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }) as GeolocationPositionError;
+      geo.watchPosition = (_ok, fail) => (window.setTimeout(() => fail?.(err(3)), 300), 1);
+      geo.clearWatch = () => {};
+      geo.getCurrentPosition = (_ok, fail, options) => {
+        w.__coarse.push(options ?? {});
+        window.setTimeout(() => fail?.(err(2)), 300);
+      };
+    });
+    await page.goto('/');
+    await mapReady(page);
+    await page.getByTestId('near-me').click();
+    const picker = page.getByRole('dialog', { name: 'এলাকা বেছে নিন' });
+    await expect(picker).toBeVisible();
+    await expect(picker.getByTestId('picker-notice')).toContainText('অবস্থান পাওয়া যায়নি');
+    await expect(picker.getByTestId('picker-notice')).toContainText('খোলা জায়গায় বা জানালার পাশে গিয়ে আবার চেষ্টা করুন');
+    await expect(picker.getByTestId('picker-notice')).not.toContainText('পরে চালু করতে');
+    expect(await page.evaluate(() => (window as unknown as { __coarse: PositionOptions[] }).__coarse)).toEqual([{ enableHighAccuracy: false, maximumAge: 300_000, timeout: 20_000 }]);
+    expect(await liveState(page)).toBe('off');
+  });
+
+  test('no precise fix, but a coarse one: it follows, and says the position is rough', async ({ page, context }) => {
+    await context.addInitScript(() => {
+      const geo = navigator.geolocation;
+      const err = { code: 3, message: '', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError;
+      geo.watchPosition = (_ok, fail) => (window.setTimeout(() => fail?.(err), 300), 1);
+      geo.clearWatch = () => {};
+      geo.getCurrentPosition = (ok) =>
+        void window.setTimeout(() => ok({ coords: { longitude: 90.2759, latitude: 23.7721, accuracy: 400, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() } as unknown as GeolocationPosition), 300);
+    });
+    await page.goto('/');
+    await mapReady(page);
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page)).toBe('following');
+    await expect(page).toHaveURL(/[?&]place=U-153\b/);
+    await expect(page.getByTestId('live-rough')).toHaveText('আপনার অবস্থান মোটামুটি (± ৪০০ মিটার)');
+  });
+});
+
+// Two fingers and the cards over the map: a phone's.
+test.describe('live map on a phone', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) > 400, 'phone only');
+
+  test('a pinch keeps following, though the point between the fingers moves as real fingers do', async ({ page, context }, testInfo) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation(START);
+    await page.goto('/');
+    await mapReady(page);
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page)).toBe('following');
+    await expect.poll(async () => (await camera(page)).zoom, { timeout: 15_000 }).toBeGreaterThan(14.5);
+    await page.getByTestId('sheet-handle').focus();
+    await page.keyboard.press('Home');
+    await settled(page);
+    const home = await dotHome(page, true);
+    const before = await camera(page);
+    expect(Math.abs(before.dot[1] - home)).toBeLessThan(4);
+
+    // Two fingers 80 px apart spreading to 272 px, while the point between them drifts 20 px right.
+    const cdp = await context.newCDPSession(page);
+    const fingers = (spread: number, drift: number) => [
+      { x: 180 - spread + drift, y: 400, id: 1 },
+      { x: 180 + spread + drift, y: 400, id: 2 },
+    ];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40, 0) });
+    for (let i = 1; i <= 12; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(40 + i * 8, (20 * i) / 12) });
+      await page.waitForTimeout(30);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+    expect(await liveState(page)).toBe('following');
+    await expect(page.getByTestId('live-back')).toHaveCount(0);
+    await settled(page);
+    const after = await camera(page);
+    testInfo.annotations.push({ type: 'pinch', description: `zoom ${before.zoom.toFixed(2)} → ${after.zoom.toFixed(2)}` });
+    expect(after.zoom).toBeGreaterThan(before.zoom + 1);
+    // And the camera came back: the dot where following puts it.
+    expect(Math.abs(after.dot[1] - home)).toBeLessThan(4);
+    expect(Math.abs(after.dot[0] - 180)).toBeLessThan(4);
+
+    // One finger is still a drag, which takes the map.
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 180, y: 300, id: 1 }] });
+    for (let i = 1; i <= 8; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 180 - i * 10, y: 300 + i * 6, id: 1 }] });
+      await page.waitForTimeout(30);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => liveState(page)).toBe('free');
+  });
+
+  test('at the half stop the boundary notice does not cover the dot and its cone; gone, the dot goes back', async ({ page, context }) => {
+    test.slow();
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation(START);
+    await page.goto('/');
+    await mapReady(page);
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page)).toBe('following');
+    await compass(page, 0);
+    await expect(page.getByTestId('live-cone')).toBeVisible();
+    await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'half');
+    await settled(page);
+    const home = await dotHome(page, true);
+    expect(Math.abs((await camera(page)).dot[1] - home)).toBeLessThan(4);
+
+    await walk(page, context);
+    const notice = page.getByTestId('live-notice');
+    await expect(notice).toBeVisible({ timeout: 10_000 });
+    // Held by the focus, so it stays while it is measured.
+    await page.getByTestId('live-notice-see').focus();
+    await settled(page);
+    const foot = await notice.evaluate((el) => el.getBoundingClientRect().bottom);
+    const dot = (await camera(page)).dot;
+    const cone = (await page.getByTestId('live-cone').boundingBox())!;
+    // The dot well below the card, and its cone too but for the far tip, where it has faded out.
+    expect(dot[1] - 11).toBeGreaterThan(foot + 30);
+    expect(cone.y).toBeGreaterThan(foot - 12);
+    await page.screenshot({ path: `${SCREENSHOTS}/live-notice-half.png` });
+
+    await notice.getByRole('button', { name: 'বন্ধ করুন' }).click();
+    await expect(notice).toHaveCount(0);
+    await settled(page);
+    expect(Math.abs((await camera(page)).dot[1] - home)).toBeLessThan(4);
   });
 });
 

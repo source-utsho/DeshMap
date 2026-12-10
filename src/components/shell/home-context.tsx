@@ -23,8 +23,11 @@ export interface PlaceChoice {
 export interface NearMeFound {
   /** The place it chose (an upazila, or a district when no upazila outline held the point). */
   placeId: string;
-  /** The union or pourashava the visitor seems to be in, when one was found. */
-  union: { placeId: string; tier: AnyPlaceTier; nameBn: string; nameEn: string } | null;
+  /**
+   * The union or pourashava the visitor seems to be in, when one was found. `sure`: the live map
+   * took it by its crossing rules with the accuracy circle inside (its notice said "now").
+   */
+  union: { placeId: string; tier: AnyPlaceTier; nameBn: string; nameEn: string; sure?: boolean } | null;
   /** No outline held the point: the nearest place was taken. */
   approximate: boolean;
 }

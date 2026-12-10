@@ -121,17 +121,21 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
   const onTrouble = (kind: LiveTrouble) => {
     if (kind === 'quiet') return restoreLastRef.current();
     if (kind === 'failed') return toast(t('map.nearMe.failed'));
-    openPicker(kind === 'outside' ? t('map.nearMe.outside') : kind === 'unsupported' ? t('map.nearMe.unsupported') : `${t('map.nearMe.denied')} ${t('live.denied.later')}`);
+    if (kind === 'outside') return openPicker(t('map.nearMe.outside'));
+    if (kind === 'unsupported') return openPicker(t('map.nearMe.unsupported'));
+    // No fix in time (indoors, no signal) is not a refusal: no advice to allow what was allowed.
+    openPicker(`${t('map.nearMe.denied')} ${t(kind === 'unavailable' ? 'live.unavailable.later' : 'live.denied.later')}`);
   };
 
   // Walking on, the near-me card names the union the phone is in now (none once the visitor has left
-  // that upazila: the card then keeps its privacy line and "wrong place?").
-  const onArea = (place: NearPlace | null, upazilaId: string | null) =>
+  // that upazila: the card then keeps its privacy line and "wrong place?"), in the notice's words:
+  // "now" when the crossing rules took it with the accuracy circle inside, else "probably".
+  const onArea = (place: NearPlace | null, upazilaId: string | null, sure: boolean) =>
     setNearMeFound((found) => {
       if (!found || !place) return found;
       if (found.placeId !== upazilaId) return found.union ? { ...found, union: null } : found;
-      if (found.union?.placeId === place.placeId) return found;
-      return { ...found, union: { placeId: place.placeId, tier: tierOf(place.tier, 'union'), nameBn: place.nameBn, nameEn: place.nameEn }, approximate: false };
+      if (found.union?.placeId === place.placeId && Boolean(found.union.sure) === sure) return found;
+      return { ...found, union: { placeId: place.placeId, tier: tierOf(place.tier, 'union'), nameBn: place.nameBn, nameEn: place.nameEn, sure }, approximate: false };
     });
 
   // "See" on the notice, or the "Find it" chip: that place's sheet, the camera staying on the visitor.
@@ -176,11 +180,11 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
         setNotice({ area: place, probably, key: performance.now() });
         if (!first) buzz();
       },
-      area: (place, upazilaId) => {
+      area: (place, upazilaId, sure) => {
         latest.current.area = place;
         setArea(place);
         readCounts();
-        latest.current.onArea(place, upazilaId);
+        latest.current.onArea(place, upazilaId, sure);
       },
       tiles: readCounts,
       rough: (accuracy) => {
@@ -219,6 +223,11 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
   useEffect(() => {
     if (showHint) setSessionFlag(CALIBRATED_KEY);
   }, [showHint]);
+  // A card under the search pill came or went: the dot (and its cone) keep clear of it.
+  const cards = `${on && rough !== null}${on && notice ? notice.key : ''}${showHint}`;
+  useEffect(() => {
+    follow.current?.overlaysMoved();
+  }, [cards]);
 
   // Above the legend: it stands 1.75 rem over the sheet on a phone, 1.5 rem over the map's foot on a wide screen.
   const aboveLegend = { '--legend-h': `${legendHeight}px` } as CSSProperties;
@@ -227,7 +236,7 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
     <>
       <div className="pointer-events-none absolute inset-x-3 top-[calc(4.25rem+max(env(safe-area-inset-top,0px),var(--offline-banner-height,0px)))] z-20 flex flex-col items-stretch gap-2 lg:right-auto lg:left-[calc(var(--panel-width)+1rem)] lg:w-[28rem]">
         {on && rough !== null && (
-          <p className="self-start rounded-full bg-surface px-3 py-1 text-small text-fg shadow-float" data-testid="live-rough">
+          <p className="self-start rounded-full bg-surface px-3 py-1 text-small text-fg shadow-float" data-live-card data-testid="live-rough">
             {t('live.rough', { distance: spoken(rough, t) })}
           </p>
         )}
@@ -247,7 +256,7 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
           )}
         </div>
         {showHint && (
-          <div className="pointer-events-auto flex items-center gap-3 rounded-card border border-line bg-surface p-3 shadow-float" data-testid="live-calibrate">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-card border border-line bg-surface p-3 shadow-float" data-live-card data-testid="live-calibrate">
             <FigureEight />
             <div className="min-w-0 flex-1">
               <p className="text-small font-semibold text-fg">{t('live.calibrate.title')}</p>
@@ -315,6 +324,7 @@ function LiveNotice({ text, works, onSee, onClose }: { text: string; works: stri
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false);
       }}
+      data-live-card
       data-testid="live-notice"
     >
       <MapPin aria-hidden className="mt-1 size-5 flex-none text-river" />

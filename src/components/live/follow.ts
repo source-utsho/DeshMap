@@ -18,13 +18,15 @@ import { CrossingTracker } from './crossing';
 import {
   approach,
   circlePx,
+  compassMoved,
   compassPoor,
   coneWidth,
-  dotDropPx,
+  dotY,
   metresPerPixel,
   easeAngle,
   easePoint,
   followCentre,
+  glideCentre,
   metresBetween,
   nearestOnLine,
   shortestTurn,
@@ -67,8 +69,11 @@ export interface FollowEvents {
   trouble(kind: LiveTrouble): void;
   /** A boundary crossed, by the rules of ./crossing.ts. */
   crossing(crossing: { area: NearPlace; probably: boolean; first: boolean }): void;
-  /** The union (or pourashava, city corporation) the phone is taken to be in. */
-  area(area: NearPlace | null, upazilaId: string | null): void;
+  /**
+   * The union (or pourashava, city corporation) the phone is taken to be in. `sure`: the accuracy
+   * circle was inside it when it was taken (the notice then says "now", not "probably").
+   */
+  area(area: NearPlace | null, upazilaId: string | null, sure: boolean): void;
   /** The places' tiles changed: counts may be readable now. */
   tiles(): void;
   /** Rough position: the accuracy in metres when worse than ROUGH_M, else null. */
@@ -129,6 +134,10 @@ export class LiveFollow {
   private coverAt = -Infinity;
   private remeasureTimer: number | null = null;
   private coverTop: number | null = null;
+  /** The foot of the cards over the top of the map in the dot's column (live-notice, hints), or null. */
+  private cardsFoot: number | null = null;
+  /** Where the dot stands on the screen (px from the map's top), eased to where it should. */
+  private dotYShown: number | null = null;
   private marker: Marker | null = null;
   private parts: { root: HTMLDivElement; halo: HTMLDivElement; cone: SVGSVGElement; path: SVGPathElement; dot: HTMLDivElement; width: number } | null = null;
   private readonly offMap: (() => void)[] = [];
@@ -150,19 +159,27 @@ export class LiveFollow {
       map.on(type as never, fn as never);
       this.offMap.push(() => map.off(type as never, fn as never));
     };
-    // A drag is the visitor taking the map: following stops ("Back to me" brings it back).
+    // A drag is the visitor taking the map: following stops ("Back to me" brings it back). Two
+    // fingers are a pinch: MapLibre's touch pan starts a drag as soon as the point between them
+    // moves, which it always does a little with real fingers, so they wait like a zoom does.
     listen<{ originalEvent?: Event }>('dragstart', (e) => {
-      if (e.originalEvent && this.isFollowing()) this.release();
+      if (!e.originalEvent || !this.isFollowing()) return;
+      if (((e.originalEvent as TouchEvent).touches?.length ?? 0) > 1) this.paused = true;
+      else this.release();
     });
     // A pinch or the wheel keeps following: the camera waits for the gesture to end, then comes back.
     listen<{ originalEvent?: Event }>('zoomstart', (e) => {
       if (e.originalEvent && this.isFollowing()) this.paused = true;
     });
-    listen<{ originalEvent?: Event }>('zoomend', () => {
-      if (!this.paused) return;
+    // Over when nothing is still at work: one finger can stay down after a pinch, and a pinch's
+    // drag and zoom end one after the other.
+    const gestureOver = () => {
+      if (!this.paused || map.dragPan.isActive() || map.touchZoomRotate.isActive() || map.scrollZoom.isActive()) return;
       this.paused = false;
       if (this.isFollowing()) this.easeIn(false);
-    });
+    };
+    listen('zoomend', gestureOver);
+    listen('dragend', gestureOver);
     listen('zoom', () => this.draw());
     // After a drag on a turned map, it turns back to north: everywhere else the map is north-up.
     listen<{ originalEvent?: Event }>('dragend', () => {
@@ -332,12 +349,14 @@ export class LiveFollow {
     this.looking = false;
     this.gliding = false;
     this.zoomTarget = null;
+    this.paused = false;
+    this.dotYShown = null;
     this.cancelFrame();
     this.marker?.remove();
     this.marker = null;
     this.parts = null;
     this.setState('off');
-    this.setArea(null);
+    this.setArea(null, false);
     this.on.rough(null);
     this.setPoor(false);
     if (wasTurned) this.map.easeTo({ bearing: 0, duration: reducedMotion() ? 0 : 300 });
@@ -345,8 +364,15 @@ export class LiveFollow {
 
   setPadding(padding: MapPadding): void {
     this.padding = padding;
+    this.overlaysMoved();
+  }
+
+  /**
+   * Something over the map came, went or moved (the legend with the sheet, a card under the search
+   * pill): where the dot can stand is measured again now and once it has arrived (300 ms slides).
+   */
+  overlaysMoved(): void {
     this.remeasure();
-    // The legend slides with the sheet (300 ms): measured again once it has arrived.
     if (this.remeasureTimer !== null) window.clearTimeout(this.remeasureTimer);
     this.remeasureTimer = window.setTimeout(() => {
       this.remeasureTimer = null;
@@ -394,10 +420,13 @@ export class LiveFollow {
     this.stop();
     if (kind === 'denied') setLiveAllowed(false);
     // A visit that started following by itself falls back without a word (it never asks again).
-    this.fail(auto ? 'quiet' : kind === 'unsupported' ? 'unsupported' : 'denied');
+    // No fix in time is not a refusal: the visitor is not told to allow what they allowed.
+    this.fail(auto ? 'quiet' : kind);
   }
 
   private onHeading(reading: CompassReading): void {
+    // Tremor of a tenth of a degree, sixty times a second, would redraw the map in every frame.
+    if (!compassMoved(this.compass, reading)) return;
     this.compass = reading;
     this.headingSeen = true;
     this.setPoor(compassPoor(reading.accuracy));
@@ -485,17 +514,18 @@ export class LiveFollow {
     }
     const crossing = this.tracker.update({ areaId: area?.placeId ?? null, inside: answer.kind === 'found' ? answer.inside : 0, accuracy: fix.accuracy, at: fix.at });
     const now = this.tracker.area;
-    if (now !== (this.area?.placeId ?? null)) this.setArea(now ? (this.places.get(now) ?? null) : null);
+    // Taken on this fix: as sure as the crossing's own words ("now" unless the circle reaches over the line).
+    if (now !== (this.area?.placeId ?? null)) this.setArea(now ? (this.places.get(now) ?? null) : null, answer.kind === 'found' && fix.accuracy < answer.inside);
     if (!crossing) return;
     const place = this.places.get(crossing.areaId);
     // The first place after a tap is on the sheet already (the near-me card): said only on a visit that started by itself.
     if (place && (!crossing.first || this.how === 'auto')) this.on.crossing({ area: place, probably: crossing.probably, first: crossing.first });
   }
 
-  private setArea(area: NearPlace | null): void {
+  private setArea(area: NearPlace | null, sure: boolean): void {
     if (area?.placeId === this.area?.placeId) return;
     this.area = area;
-    this.on.area(area, area ? (this.upazilaOf.get(area.placeId) ?? null) : null);
+    this.on.area(area, area ? (this.upazilaOf.get(area.placeId) ?? null) : null, sure);
   }
 
   /** Pins and roads that have come within NEAR_M pulse once in this visit. */
@@ -636,18 +666,43 @@ export class LiveFollow {
 
   /**
    * How far below the camera's centre the dot goes. The view ends where the sheet starts, or higher
-   * where the legend stands over the map's foot in the dot's column (a phone): measured at most
-   * twice a second, not in every frame.
+   * where the legend stands over the map's foot in the dot's column (a phone); a card under the
+   * search pill (the boundary notice, the calibration hint) pushes the dot and its cone below it as
+   * far as the view allows. Measured at most twice a second, not in every frame; where the dot
+   * stands eases there (a card that comes or goes moves it, never jumps it).
    */
-  private visibleDrop(): number {
+  private visibleDrop(dt: number, reduced: boolean): { drop: number; settled: boolean } {
     const container = this.map.getContainer();
     const paddedBottom = container.clientHeight - this.padding.bottom;
     const now = performance.now();
     if (now - this.coverAt > 500) {
       this.coverAt = now;
       this.coverTop = overlayTop(container);
+      this.cardsFoot = cardsFoot(container, this.padding);
     }
-    return dotDropPx(this.padding.top, this.coverTop === null ? paddedBottom : this.coverTop - 12, paddedBottom);
+    const room = this.headingShown !== null && this.compass ? CONE_PX : DOT_PX / 2;
+    const notAbove = this.cardsFoot === null ? -Infinity : this.cardsFoot + room + 6;
+    const wanted = dotY(this.padding.top, this.coverTop === null ? paddedBottom : this.coverTop - 12, paddedBottom, notAbove);
+    const shown = this.dotYShown === null || reduced ? wanted : this.dotYShown + (wanted - this.dotYShown) * approach(dt, GLIDE_TAU);
+    const settled = Math.abs(wanted - shown) < 0.25;
+    this.dotYShown = settled ? wanted : shown;
+    return { drop: this.dotYShown - (this.padding.top + paddedBottom) / 2, settled };
+  }
+
+  /** Whether the camera is already where this frame would put it (then nothing is drawn again). */
+  private cameraAt(centre: LngLat, zoom: number, bearing: number): boolean {
+    const map = this.map;
+    const at = map.getCenter();
+    const padding = map.getPadding();
+    return (
+      Math.abs(map.getZoom() - zoom) < 1e-4 &&
+      Math.abs(shortestTurn(map.getBearing(), bearing)) < 0.01 &&
+      metresBetween([at.lng, at.lat], centre) < 0.1 * metresPerPixel(centre[1], zoom) &&
+      padding.top === this.padding.top &&
+      padding.bottom === this.padding.bottom &&
+      padding.left === this.padding.left &&
+      padding.right === this.padding.right
+    );
   }
 
   /** The bearing the camera turns to: the heading when turning with the visitor, else north. */
@@ -707,18 +762,24 @@ export class LiveFollow {
           this.zoomTarget = null;
         } else moving = true;
       }
-      let centre = followCentre(shown, bearing, this.visibleDrop(), zoom);
+      const { drop, settled } = this.visibleDrop(dt, reduced);
+      if (!settled) moving = true;
+      let centre = followCentre(shown, bearing, drop, zoom);
       if (this.gliding && !reduced) {
-        const from = map.getCenter().toArray() as LngLat;
-        const glided = easePoint(from, centre, approach(dt, GLIDE_TAU));
+        // Eased on the screen, not in degrees: the dot comes straight onto its place while the zoom grows.
+        const zoom0 = map.getZoom();
+        const glided = glideCentre(map.getCenter().toArray() as LngLat, followCentre(shown, bearing, drop, zoom0), zoom0, centre, zoom, approach(dt, GLIDE_TAU));
         // Close enough to the follow position (under a pixel): the glide is over.
         if (metresBetween(glided, centre) > metresPerPixel(centre[1], zoom) || this.zoomTarget !== null) {
           centre = glided;
           moving = true;
         } else this.gliding = false;
       } else this.gliding = false;
-      map.jumpTo({ center: centre, zoom, bearing, padding: this.padding });
+      // Standing still, a compass reading or a fix that changes nothing on the map draws nothing again.
+      if (!this.cameraAt(centre, zoom, bearing)) map.jumpTo({ center: centre, zoom, bearing, padding: this.padding });
     }
+    // Whether the loop goes on: what the tests wait for (a long software-drawn frame can look like rest).
+    if (this.parts) this.parts.root.dataset.moving = String(moving);
     if (moving) this.kick();
   };
 }
@@ -737,6 +798,23 @@ function overlayTop(container: HTMLElement): number | null {
     top = Math.min(top ?? Infinity, r.top - box.top);
   }
   return top;
+}
+
+/**
+ * The foot of the live map's cards under the search pill (LiveLayer, `data-live-card`) in the map's
+ * pixels, when one stands over the dot's column (the middle of the padded map, give or take the
+ * cone's half-width); else null.
+ */
+function cardsFoot(container: HTMLElement, padding: MapPadding): number | null {
+  const box = container.getBoundingClientRect();
+  const middle = box.left + padding.left + (box.width - padding.left - padding.right) / 2;
+  let foot: number | null = null;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-live-card]')) {
+    const r = el.getBoundingClientRect();
+    if (r.height === 0 || r.left > middle + CONE_PX || r.right < middle - CONE_PX) continue;
+    foot = Math.max(foot ?? -Infinity, r.bottom - box.top);
+  }
+  return foot;
 }
 
 /** The nearest point of a pin or road feature to `here`, in metres. */

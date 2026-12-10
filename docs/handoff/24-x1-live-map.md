@@ -162,3 +162,50 @@ E2E_PROD=1 E2E_PORT=3253 pnpm test:e2e e2e/map-budget.spec.ts
   e2e. This belongs to the stage 5 outdoor walk.
 - **`dm-here`** in `src/lib/map/data-layers.ts` and `MapController.setHere` are no longer used on
   the map route. I left them for the map session to remove or reuse.
+
+## Fixes after the independent check (10 Dec 2026)
+
+The independent check of X1 found two majors and six minors. All are fixed except the budget note,
+which needs no fix. Each fix has a test that fails on the round-1 code. DESIGN's "As built" notes
+and ARCHITECTURE's "The live map" are updated.
+
+| Finding | Fix | Test |
+|---|---|---|
+| **Major: a real pinch stopped following.** MapLibre's touch pan fires `dragstart` as soon as the point between two fingers moves. | In `follow.ts`, a `dragstart` from two or more touches pauses following, as a zoom does; it no longer lets go. Following comes back once nothing is still at work: no drag, pinch or wheel (`dragPan`, `touchZoomRotate`, `scrollZoom` `isActive()`), after `zoomend` or `dragend`. One finger still drags and lets go. | e2e "a pinch keeps following…" (phone, CDP touch). The fingers spread from 80 to 272 px while the point between them drifts 20 px: still following, zoom +2, and the dot back on its place within 4 px. A one-finger drag then gives "free". |
+| **Major: the map redrew on every compass reading.** | (1) A reading within 1° of the last one taken, with the same cone, is dropped (`compassMoved`, `geo-math.ts`). (2) The frame loop calls `jumpTo` only when the frame changes the camera (`cameraAt`: centre by 0.1 px, zoom, bearing or padding). | e2e "standing still with a compass…": 3 s of 60 Hz readings, constant and ±0.3°, in following and in turning with you. **0 renders and 0 `jumpTo`** on both projects (the check had measured 47 and 47). A real turn still turns the map. Unit tests for `compassMoved`. |
+| **Minor: a poll in flight when the page hid kept polling.** | `sensors.ts` sets the mode to `paused` on hide. An answer still on its way delivers its fix but starts no poll and no watch. Showing the page starts the watch again. | `sensors.test.ts` (new, fake timers and fake geolocation): a poll answered after hiding, with a fix that counts as moving, makes no further request and no watch in 60 s. The same for a failed poll. |
+| **Minor: the first glide swung the dot off the screen and back.** | `glideCentre` (`geo-math.ts`) eases on the screen. In every frame, the camera centre at the new zoom leaves the dot `1-k` of its previous on-screen distance from its place, however much the zoom grew. | Unit test: from zoom 6.7 to 15, the distance shrinks by the same share every frame. e2e "the first glide…": every frame the dot is on the screen and never moves further out than where it started (less than 40 px of slack for the sheet rising). Before the fix: y −158 on the phone, and 1598 on the 900 px desktop. |
+| **Minor: "no fix in time" was reported as refused.** | `sensors.ts` asks once for a coarse fix before giving up: `enableHighAccuracy: false`, up to 5 min old, as round 1 did, while the watch goes on. If that fails too, there is a new trouble, `unavailable`. The picker then says "অবস্থান পাওয়া যায়নি…" and `live.unavailable.later` ("খোলা জায়গায় বা জানালার পাশে গিয়ে আবার চেষ্টা করুন।"), never the advice to allow location. | e2e: if both fail, the picker has the new line and not "পরে চালু করতে", and exactly one coarse request was made. If the coarse fix succeeds, it follows and shows "± ৪০০ মিটার". Unit tests: one coarse request per start, a refusal is still a refusal, and a lost signal after the first fix is no trouble. |
+| **Minor: at half, the notice or calibration card covered the cone.** | The cards under the search pill carry `data-live-card`. `LiveFollow` measures them and keeps the dot at least 56 px of cone plus 6 px below them, down to 12 px above the foot of the view (`dotY`). The dot's place on the screen eases (τ 160 ms) as cards come and go. `LiveLayer` calls `overlaysMoved()` when a card changes. | e2e "at the half stop…" (phone): the dot's top is more than 30 px below the card and the cone's top no more than 12 px into it. After the card closes, the dot is back at its usual place within 4 px. Screenshot `e2e/screenshots/live-notice-half.png`: dot at about 217 px and the whole cone below the card. Unit test for `dotY`. |
+| **Minor: the card said "probably" where the notice said "now".** | The live map's `area` event carries `sure`: the accuracy circle was inside the place, the same rule as the notice's "probably". The near-me card's union carries it too, and `NearMeCard` says `live.card.in` ("আপনি এখন X আছেন।") when it is sure. Otherwise it keeps `map.nearMe.union`. | In the crossing e2e, the card reads exactly "আপনি এখন তেঁতুলঝোড়া ইউনিয়নে আছেন।". `nearme-journey` (English): the first good fix now reads "You’re in Moktarpur Union." (the test is updated: the first place follows the same rule). |
+| Minor: no budget headroom | No change needed. My fixes are in the on-demand live chunk and the lazy `NearMeCard` chunk. | Measured on the production build: **174,074 of 174,080 bytes** on `/` and `/?place=U-153` (11 files); `map-budget.spec.ts` passes. |
+
+**Also:** the frame loop now writes `data-moving` on the dot's root (`live-here`). The e2e helper
+`settled()` waits for it to be `false`. Without it, one long software-drawn frame under load looked
+like rest. That was the cause of a one-off desktop failure in the battery test during this round,
+and probably of the 52 px desktop flake in the first report.
+
+### Runs
+
+- **Before the fixes:** the six new e2e tests (pinch, redraw, glide on both projects, half stop)
+  were run against the round-1 `follow.ts`, and all six failed as the check described.
+- **Unit tests:** 89 files, 928 tests pass. Typecheck and lint are clean.
+- **Dev server (port 3255):** live-map, nearme-journey, home, sheet, map-journeys, map-taps,
+  map-tiles and search-overlay on both projects gave 130 passed and 3 failed:
+  - two were the near-me wording assertion, which is now updated and passes;
+  - one was `map-journeys` "filters live in the address" on the phone. It is unrelated: the click on
+    a filter did not reach the URL under three parallel workers. It passed on rerun with
+    nearme-journey (16/16).
+- **Production build (port 3255):** map-budget, live-map, nearme-journey, map-journeys, home and
+  sheet on both projects: 106 passed, 0 failed, 18 skipped (phone-only or desktop-only tests).
+  map-budget logged 170.0 KB. Earlier, before the `data-moving` change, the battery test failed once
+  on desktop under load; on its own it then passed 5 times out of 5.
+- **Screenshots I looked at:** `live-notice-half.png`, `live-notice-bn-dark.png`.
+
+### Still left
+
+- Everything in "Left, and owner decisions" above still stands: the owner's decision on the follow
+  zoom, X3's budget, X4, the real-phone check, and `dm-here`.
+- **Real-phone check:** the pinch fix rests on MapLibre's touch events driven through CDP. A real
+  two-finger pinch on a phone belongs to the stage 5 walk, along with the compass deadband (1°) and
+  the coarse-fix fallback indoors.

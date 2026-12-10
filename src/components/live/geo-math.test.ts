@@ -7,7 +7,10 @@ import {
   CONE_MAX,
   CONE_MIN,
   CONE_UNKNOWN,
+  compassMoved,
   dotDropPx,
+  dotY,
+  glideCentre,
   easeAngle,
   easePoint,
   followCentre,
@@ -127,9 +130,66 @@ describe('the follow camera', () => {
     // A view that ends above its top (a tiny window): the dot at the top edge, never outside.
     expect(dotDropPx(100, 50, 300)).toBe(100 - 200);
   });
+
+  it('keeps the dot (and its cone) clear of a card over the top of the map, as far as the view goes', () => {
+    // The phone at the half stop: the view from 76 to the legend (229); two thirds down is about 178.
+    expect(dotY(76, 229, 355)).toBeCloseTo(178, 0);
+    // Nothing in the way: as before.
+    expect(dotY(76, 229, 355, 120)).toBeCloseTo(178, 0);
+    // A card ends at 171 and the cone needs 56 px above the dot: as low as the view allows, 12 px from its foot.
+    expect(dotY(76, 229, 355, 171 + 56 + 6)).toBe(229 - 12);
+    // Room enough below the card: exactly under it.
+    expect(dotY(76, 600, 600, 500)).toBe(500);
+    // A view too small for anything: never higher than two thirds down.
+    expect(dotY(76, 90, 90, 400)).toBeCloseTo(76 + (14 * 2) / 3, 9);
+  });
+
+  it('glides the camera so the dot comes onto its place on the screen without swinging out first', () => {
+    // From the country view (zoom 6.7, centre 23.7N 90.4E) onto a visitor in Savar at zoom 15.
+    const dot: LngLat = [90.2759, 23.7721];
+    let centre: LngLat = [90.4, 23.7];
+    let zoom = 6.7;
+    const drop = 100;
+    // The dot's distance on the screen from where following puts it, in pixels.
+    const offset = (c: LngLat, z: number) => metresBetween(c, followCentre(dot, 0, drop, z)) / metresPerPixel(dot[1], z);
+    let last = offset(centre, zoom);
+    for (let frame = 0; frame < 120; frame++) {
+      const k = 0.1;
+      const next = zoom + (15 - zoom) * k;
+      centre = glideCentre(centre, followCentre(dot, 0, drop, zoom), zoom, followCentre(dot, 0, drop, next), next, k);
+      zoom = next;
+      const now = offset(centre, zoom);
+      // Never further than in the frame before: it shrinks by the same share every frame.
+      expect(now).toBeLessThanOrEqual(last * 0.9 * 1.001 + 1e-6);
+      last = now;
+    }
+    expect(last).toBeLessThan(0.01);
+    // Without a change of zoom it is the plain easing of before.
+    const a: LngLat = [90.27, 23.77];
+    const b: LngLat = [90.28, 23.78];
+    const half = glideCentre(a, b, 15, b, 15, 0.5);
+    expect(half[0]).toBeCloseTo(90.275, 6);
+    expect(half[1]).toBeCloseTo(23.775, 4);
+  });
 });
 
 describe('the compass', () => {
+  it('takes a reading only when it turns the cone by a degree or more, or changes its width', () => {
+    expect(compassMoved(null, { heading: 90, accuracy: null })).toBe(true);
+    // A phone lying still: tenths of a degree either way change nothing.
+    expect(compassMoved({ heading: 90, accuracy: null }, { heading: 90.3, accuracy: null })).toBe(false);
+    expect(compassMoved({ heading: 90, accuracy: null }, { heading: 89.7, accuracy: null })).toBe(false);
+    expect(compassMoved({ heading: 90, accuracy: null }, { heading: 91, accuracy: null })).toBe(true);
+    // Across north, the short way.
+    expect(compassMoved({ heading: 359.8, accuracy: null }, { heading: 0.3, accuracy: null })).toBe(false);
+    expect(compassMoved({ heading: 359.5, accuracy: null }, { heading: 0.6, accuracy: null })).toBe(true);
+    // An iPhone growing less sure: a wider cone (and the calibration hint past 25 degrees).
+    expect(compassMoved({ heading: 90, accuracy: 15 }, { heading: 90, accuracy: 15 })).toBe(false);
+    expect(compassMoved({ heading: 90, accuracy: 15 }, { heading: 90, accuracy: 20 })).toBe(true);
+    expect(compassMoved({ heading: 90, accuracy: 30 }, { heading: 90, accuracy: -1 })).toBe(false);
+    expect(compassMoved({ heading: 90, accuracy: 15 }, { heading: 90, accuracy: -1 })).toBe(true);
+  });
+
   it('turns an absolute alpha (counter-clockwise) into a heading (clockwise)', () => {
     expect(headingFromAlpha(0)).toBe(0);
     expect(headingFromAlpha(90)).toBe(270);

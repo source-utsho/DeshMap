@@ -2,8 +2,10 @@
 // `watchPosition` (MapLibre's GeolocateControl has no heading and no battery saver) and the compass:
 // `deviceorientationabsolute` on Android, `webkitCompassHeading` on iPhone once the tap has asked
 // for it (./start.ts). Battery: when the phone has been still for 30 s the watch is replaced by one
-// fix every 15 s until it moves; while the page is hidden nothing runs. Everything stays here: the
-// readings go to the live layer on this screen and nowhere else.
+// fix every 15 s until it moves; while the page is hidden nothing runs, not even a poll that was on
+// its way when the page hid. Indoors a precise first fix may not come: one coarse fix (or one the
+// phone already has, as round 1's "near me" took) is asked for before giving up. Everything stays
+// here: the readings go to the live layer on this screen and nowhere else.
 
 import { StillDetector } from './crossing';
 import { headingFromAlpha, headingFromWebkit, metresBetween, type LngLat } from './geo-math';
@@ -46,8 +48,11 @@ export class LiveSensors {
   private running = false;
   private watchId: number | null = null;
   private pollTimer: number | null = null;
-  private mode: 'watch' | 'poll' = 'watch';
+  /** `paused`: the page is hidden; an answer still on its way starts nothing new. */
+  private mode: 'watch' | 'poll' | 'paused' = 'watch';
   private gotFix = false;
+  /** The coarse fix has been asked for (once per start, before the first fix). */
+  private coarseAsked = false;
   private compassOn = false;
   private compassEvent: 'deviceorientationabsolute' | 'deviceorientation' | null = null;
   private readonly still = new StillDetector();
@@ -72,6 +77,7 @@ export class LiveSensors {
   stop(): void {
     this.running = false;
     this.gotFix = false;
+    this.coarseAsked = false;
     this.still.reset();
     this.clearPosition();
     this.compass(false);
@@ -116,6 +122,7 @@ export class LiveSensors {
     if (!this.running) return;
     if (document.hidden) {
       this.clearPosition();
+      this.mode = 'paused';
       this.unlistenCompass();
     } else {
       this.still.reset();
@@ -163,6 +170,7 @@ export class LiveSensors {
     const fix: Fix = { lngLat: [p.coords.longitude, p.coords.latitude], accuracy: p.coords.accuracy, at: performance.now() };
     this.gotFix = true;
     const motion = this.still.update(fix.lngLat, fix.accuracy, fix.at, metresBetween);
+    // Paused (hidden): the fix is shown when the page comes back; it neither polls nor watches.
     if (this.mode === 'watch' && motion === 'still') this.poll();
     else if (this.mode === 'poll' && motion === 'moving') this.watch();
     this.on.fix(fix);
@@ -175,10 +183,20 @@ export class LiveSensors {
       this.on.trouble('denied');
       return;
     }
-    // No fix in time, or no position source: fatal only before the first fix.
-    if (!this.gotFix) {
-      this.stop();
-      this.on.trouble('unavailable');
-    }
+    // No fix in time, or no position source: only before the first fix does it matter. The watch
+    // goes on; a coarse fix is asked for once, and only when that fails too is it given up.
+    if (this.gotFix || this.coarseAsked) return;
+    this.coarseAsked = true;
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        if (!this.gotFix) this.position(p);
+      },
+      (e) => {
+        if (!this.running || this.gotFix) return;
+        this.stop();
+        this.on.trouble(e.code === e.PERMISSION_DENIED ? 'denied' : 'unavailable');
+      },
+      { enableHighAccuracy: false, maximumAge: 300_000, timeout: 20_000 },
+    );
   };
 }
