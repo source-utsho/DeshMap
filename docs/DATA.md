@@ -42,6 +42,16 @@ database. Table and column descriptions: `COMMENT`s in the warehouse (`\d+`, `ob
 | `hdx_admin_unit` | 6,357 | P-codes and centre points (`edition = 'cod_ab_v03'`, `record->>'center_lat'`) |
 | `hdx_admin_population` | 617 | 2022 population by P-code |
 | `hdx_boundary_shape` | 5,776 | geoBoundaries outlines as GeoJSON (no P-code; joins by name) |
+| **Round 2, R1** (section "Other sources (round 2, R1)") | | |
+| `adp_project_allocation`, `adp_book_project` (project rows with a code), `project_master` | 1,163 / 14,446 / 1,443 | ADP projects by 9-digit code (`A-`): allocations FY2020-21 to 2026-27, cost, spending, approved period |
+| `ecnec_project_approval`, `ecnec_approval_detail`, `ecnec_project_link` | 778 / 778 / 89 | ECNEC approvals (`E-`) |
+| `wb_award_notice`, `wb_award_bidder` (awarded only), `wb_contract_award` | 5,916 / 8,494 / 10,432 | World Bank award notices (`WN-`) and contracts (`WC-`) |
+| `core.tender_match` (usable only) | 2,991 | World Bank notice / BPPA report → e-GP tender |
+| `bppa_contract_award`, `bppa_award_notice` (as `src.bppa_noa`) | 3,505 / 2,749 | BPPA award reports (`B-`) and award notices (`BN-`) |
+| `mdb_contract`, `mdb_award_notice`, `mdb_award_link` (not ADB) | 459 / 22 / 20 | AIIB contracts (`MC-`), AIIB / IsDB award notices (`MN-`) |
+| `aims_project` | 1,335 | ERD aid projects (`ER-`) with their district lists |
+| `relief_orders`, `ddm_local_orders` | 1,242 / 703 | DDM relief orders (`R-`), district relief / upazila PIO notices (`DL-`) |
+| `agency_project_pipeline` (projects and components) | 1,355 | agency project lists, BWDB with upazila (`AP-`) |
 
 Joins (done in DeshMap's database): tender ↔ lot / notice extra on `tender_id`; contract ↔ award detail /
 award page / eCMS on `tender_id` (+ lot where present); tender ↔ plan package on `app_id` and
@@ -74,6 +84,38 @@ Election Commission collection, `union_reps`, `mps`, `local_officials`, `respons
 `gov_projects.mp_name` and its citizen-report / RTI / ACC columns, `legacy_deshloop.record`,
 `acc_enforcement`, `ra_agency`. Exports name their columns one by one — never `select *`.
 
+**Round 2, R1: the other sources, column by column** (each export file in `etl/export/` lists what
+it leaves out and why; the source's own published fields, never a person's private details):
+- `adp_project_allocation`, `adp_book_project`, `project_master`, `ecnec_*`: all published budget
+  and approval figures, names of projects and agencies. `adp_book_project.project_name_raw` is
+  copied only to read the approved period from it (the Bangla books' font is broken); not shown.
+- `wb_award_notice`: everything **but `notice_text`** (bidders' names and addresses, people).
+  `wb_award_bidder`: the **awarded** bidder's name, e-GP tenderer id and evaluated price only (no
+  evaluated or rejected bidders, no addresses, no reasons). `wb_contract_award`: everything but
+  `record` (it holds `teammemfullname`, a World Bank staff member).
+- `bppa_contract_award`: the award report's fields **but** `officer_name`, `officer_designation`,
+  `responsive_names_raw` (the other bidders), `supplier_address`, the warehouse's compliance
+  readings and page copies. `bppa_award_notice`: **never `text`**, nor `officer_*`,
+  `responsive_names_raw`, `consultant_address`, `report_fields`, file bookkeeping.
+- `mdb_contract`, `mdb_award_notice` (not `contractor_address`, `raw`), `mdb_award_link`: AIIB and
+  IsDB only. **ADB (`adb_opd_contract`) is not copied**: non-commercial terms, the owner has not ruled.
+- `aims_project`: the columns and, from `record`, only `description`, `sectors`, `url`.
+- `relief_orders`: **not `text_excerpt`** (it names MPs and private persons). `relief_allocation`
+  is **not copied** (vision-read rows with private persons' and MPs' names). `ddm_local_orders`:
+  office, title, programme, date, links.
+- `agency_project_pipeline`: everything, projects and components only.
+- **Suppliers and winners** (World Bank, AIIB, IsDB, BPPA) are shown only when the name reads as a
+  firm (`etl.firm_name_shown`: an individual consultant is a private person; the World Bank's
+  "INDIVIDUAL CONSULTANT" is not a name). **Election-related items** - ERD projects about
+  elections, relief orders and notices for MPs, reserved seats or constituencies
+  (`etl.about_election`) - are not records at all.
+- Left out as unusable (reported, not a rule): `wb_plan_activity` (77,349 rows: only 110 carry a
+  Bangladesh reference; the rest are other countries' plan lines - PK-, MG-, BF-, TR- … - filed under
+  Bangladesh project ids, with run-on descriptions), `jica_bid_amount` (394 amount lines; project,
+  date and firm not parsed, half in Japanese), `wb_notice` / `mdb_procurement_notice` (notices,
+  with contact persons; not works), `imed_*` (report indexes), `project_snapshots` (keyed by the
+  retired app's ids).
+
 ## 3. DeshMap's tables (`pub` schema — rebuilt, never hand-edited)
 
 `pub` is built in a staging schema and swapped in one transaction, so the site never sees a half-built
@@ -89,8 +131,11 @@ copy. Raw copies of source tables live in `src` (schema) and are not read by the
 function the search uses.
 
 **`pub.record`** — one row per source record. `record_id text pk`: `T-<tender_id>`, `C-<contract id>`,
-`P-<plan package id>`, `L-<local work id>`, `G-<gov project id>`. Columns: `kind`
-(`tender`/`contract`/`plan`/`local_work`/`project`), `work_id`, `source_url`, `title_en`, `title_bn`
+`P-<plan package id>`, `L-<local work id>`, `G-<gov project id>`, and since round 2 (R1) the other
+sources' prefixes in "Ids" below. Columns: `kind`
+(`tender`/`contract`/`plan`/`local_work`/`project`; R1: `adp_project`, `ecnec_approval`, `wb_award`,
+`wb_contract`, `bppa_award`, `bppa_noa`, `aiib_contract`, `mdb_award`, `aid_project`,
+`relief_order`, `relief_local`, `agency_project`), `work_id`, `source_url`, `title_en`, `title_bn`
 (only where the source is Bangla), `description`, `ministry`, `organization`, `office_id`,
 `procurement_nature` (`works`/`goods`/`services`), `procurement_method`, `funding_source`,
 `development_partner`, `project_code`, `project_name`, `value_taka numeric`, `value_kind`
@@ -380,7 +425,25 @@ schema `etl` (functions only; not swapped).
 
 - `record_id`: `T-<tender_id>`, `C-<egp_contracts.id>`, `P-<egp_app_plan_line.id>`,
   `G-<gov_projects.id>`, `L-<first 12 hex of md5(host|source_path|row_no)>` (portal lines have no
-  source id).
+  source id). Round 2, R1 (`src/lib/ids` reads them; each key's shape is checked there):
+
+  | prefix | kind | key | source |
+  |---|---|---|---|
+  | `A-` | `adp_project` | 9-digit ADP project code | ADP / RADP books, ADP 2026-27 allocations |
+  | `E-` | `ecnec_approval` | 24 hex, the warehouse's record id | ECNEC approval letters |
+  | `WN-` | `wb_award` | `OP` + 8 digits, the Bank's notice id | World Bank award notices |
+  | `WC-` | `wb_contract` | the Bank's contract id (digits) | World Bank contract data |
+  | `B-` | `bppa_award` | BPPA record id | BPPA contract award reports |
+  | `BN-` | `bppa_noa` | BPPA NOA id | BPPA award notices |
+  | `MC-` | `aiib_contract` | `<24 hex>-<n>` from `aiib:<hex>:<n>` | AIIB contract list |
+  | `MN-` | `mdb_award` | `aiib-<24 hex>` / `isdb-<n>` | AIIB / IsDB award notices |
+  | `ER-` | `aid_project` | AIMS id | ERD Aid Information Management System |
+  | `R-` | `relief_order` | warehouse id | DDM relief allocation orders |
+  | `DL-` | `relief_local` | warehouse id | district relief / upazila PIO notices |
+  | `AP-` | `agency_project` | first 12 hex of md5(list, name, period, location) | agency project lists |
+
+  `D-`, `U-`, `UN-`, `CC-`, `PS-`, `DIV-` stay place ids; search finds the new ids only as
+  written with the hyphen, and never `R-…` (a regional highway is named R-545).
 - `work_id` = `etl.stable_id(root record id)`: the root is the plan package when the work has one,
   else the tender, else the contract (else the portal line / project). Stable across rebuilds as
   long as the links do not change. Below 2^52, so safe as a JavaScript number.
@@ -1433,3 +1496,109 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   copy; 1% allowed). Swapped 14:14 Dhaka, then `etl/refresh.sh tenders` (395 notices, 147 new
   works); `pnpm test:data` on pub **88 passed**.
 
+
+## Other sources (round 2, R1)
+
+Records the warehouse already held that DeshMap did not use (round-2 plan, track R1;
+`~/records/deshmap-round2/sources-and-ar-tech.md` A1). `planning_reader` can read every one of them
+(checked 11 Dec 2026, one `count(*)` each). Each is copied by `etl/refresh.sh` like the e-GP
+tables (`etl/export`, `etl/load`, `etl/lib/objects.tsv`; columns column by column in §2), made
+into records by `etl/build/12_sources.sql`, placed by `etl/build/32_place_sources.sql` (and the
+project-title reader of step 30, the sharpening of step 35) and joined into works by the usual
+steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner), and the tables
+§2 names as unusable.
+
+**One work, never two.** A record about a work DeshMap already has joins it (`bld.member.link`):
+
+| kind | joins | rule (`link`) |
+|---|---|---|
+| `adp_project` | the gov_projects project (G-) of the same ADP code (`gov_projects.fd_code`) | `adp_code` |
+| `ecnec_approval` | the ADP project of the code the warehouse linked by exact Bangla name (`ecnec_project_link`); else the first approval of the same project (name without "(Nth revised)") | `ecnec_code`, `ecnec_revision` |
+| `wb_award` | the e-GP work of the tender the warehouse's matcher found (`core.tender_match`, usable: W1/W2 without conflict); else of the one e-GP contract with the same package number (letters and digits), signed from 365 days before to 120 days after the notice, for the same taka value within 1% | `egp_tender_match`, `egp_package_value` |
+| `wb_contract` | the award notice of the same project whose reference is the contract's (only when the contract's reference names one notice) | `wb_notice` |
+| `bppa_award`, `bppa_noa` | the e-GP work of the matched tender (T1/T2/T3/T3V), else of the e-GP tender id the report prints | `egp_tender_match`, `egp_tender_printed` |
+| `aiib_contract`, `mdb_award` | the BPPA report the warehouse linked (`mdb_award_link`, tier `link`, one target) | `bppa_report` |
+| `aid_project`, `relief_order`, `relief_local`, `agency_project` | — (a work of their own) | |
+
+The package-and-value rule was measured on the notices the warehouse matched (the answer key,
+10 Dec 2026): of 1,064 notices with exactly one such contract, 1,063 point at the matched tender
+(by package number and dates alone: 1,028 of 1,071, not used). The same rule finds 4 BPPA reports
+(of 2,921 unmatched: 2,754 have no e-GP contract with their package number within 120 days at
+all), so it is not used for BPPA. A linked record adds no place to its work (the work is placed by
+its own records) and does not change its address: the anchor is chosen by `etl.kind_rank`
+(contract, tender, plan, portal line, project, then the R1 kinds).
+
+**Stage** (`50_work.sql`, from each source's own status; `etl.kind_family`):
+- an award published outside e-GP (`award`: World Bank, AIIB, IsDB, BPPA) counts as a signed
+  contract when the work has no e-GP contract: `under_way` (no source publishes progress, so
+  "completion not published" once a planned completion has passed - BPPA prints one); its
+  taka value is the work's (the largest of the records, which repeat one award), never added to an
+  e-GP contract's;
+- `adp_project`: `under_way`, as gov_projects; its value is its latest allocation (ADP 2026-27,
+  else the last book's), before the older gov_projects figure; it is not added to place totals
+  (`70_stats.sql`, as G-); its approved period from the book is the planned start and completion;
+- `aid_project`: ERD's `Completed` is `completed`, anything else `under_way`; `agency_project`:
+  `completed` / `proposed` (planned) / everything else `under_way`. Neither sets
+  `status_published`, so neither is ever called overdue;
+- `ecnec_approval`, `relief_order`, `relief_local` (`order`): `planned` - an approval or an
+  allocation order says nothing about the work being done; years old (fiscal year more than two
+  behind, or past its end) it is "planned, no later news" (`etl.council_plan_stale`, the council
+  wording; `src/lib/data/card.ts`). An approval's whole project cost is the value only of a work
+  with nothing else (`value_kind` `estimate`) and is not added to place totals.
+
+**Money.** Taka where the source prints taka (World Bank notices in BDT, BPPA `value_bdt`, IsDB /
+AIIB notices in BDT, ADP lakh × 100,000, ECNEC figures that passed the OCR reader's gates). US
+dollars are never converted: `detail.amount_usd` (World Bank contracts, AIIB), shown as "US$ …"
+(`work.money.usd`), and in OCDS as a USD value. Agency lists' amounts are as printed (no unit).
+
+**Place** (`32_place_sources.sql`; areas only - none of these sources prints a coordinate or a
+road code, and no centre is drawn): ERD's district list (P5 each, more than ten = national, P6
+`project_wider_area`); a relief order's named upazilas (P4) and districts (P5), same limit; a
+district relief office's district (P5) and an upazila PIO's upazila (P4: the programmes these offices
+run are carried out there, as a council portal's works are in its council); an agency list's
+upazila (P4, a name of one upazila only); ADP projects, approvals and agency projects also by the
+places their title names (the gov_projects reader of step 30); awards by the sharpening rules of
+step 35 over a BPPA report's delivery location, else the title (source `award_text` /
+`title_text`, the BPPA office's district as the search area). Evidence codes: `aid_project_districts`,
+`relief_order_places`, `relief_office_upazila`, `relief_office_district`, `agency_list_upazila`,
+`project_*`, `text_*`, `not_stated`.
+
+**Shown as.** The work page lists each record under a kind label that names its publisher
+(`RECORD_KINDS` in `src/lib/i18n/glossary.ts`: "World Bank contract award notice", "Contract
+award report (BPPA)", "Relief allocation order (DDM)" …), with every published field in Bangla
+and English (`src/lib/i18n/record-fields.ts`) and its source link; the money group shows an
+outside award's value (or its dollars), an ADP book's allocation, an ECNEC approval's cost; the
+story's plan step says "Approved by ECNEC", "Allocation ordered" or "In the agency's or ERD's
+project list". The API's `records[]` carry `kind`, `detail.source` and `source` (the label).
+OCDS: an outside award beside an e-GP process is one more `awardNotice` document naming its
+source; a work of outside awards only is a release of its own (awards and contracts from those
+records); ADP books, approvals, aid projects, relief orders and agency lists are not contracting
+processes and are not in OCDS (as council works and gov_projects). Feeds, search, place and
+office pages read `pub.work` as before. Search finds a new id as written with its hyphen.
+
+**Measured** (`etl/refresh.sh full`, 11 Dec 2026, 03:08-04:12 Dhaka: copy 68 s, build 2,329 s,
+checks 138 of 138 in 1,177 s, swap, OCDS export; the export again at 04:20 with the R1 releases):
+
+| kind | records | joined to an e-GP work | joined to a project | works of their own |
+|---|---|---|---|---|
+| `adp_project` | 1,323 | - | 1,318 (G-, same code) | 5 |
+| `ecnec_approval` | 778 | - | 89 (code) | 666 (47 approvals joined their project's first) |
+| `wb_award` | 5,916 | 1,831 (1,809 matched, 22 package + value) | - | 4,085 |
+| `wb_contract` | 10,432 | 1,603 (through their notice) | - | 5,806 (3,023 more joined a notice of its own) |
+| `bppa_award` | 3,505 | 584 | - | 2,921 |
+| `bppa_noa` | 2,748 | 602 (598 matched, 4 printed id) | - | 2,146 |
+| `aiib_contract` | 459 | 2 (through a BPPA report) | - | 443 |
+| `mdb_award` | 22 | - | - | 20 |
+| `aid_project` | 461 of 1,335 (government-executed, not election) | - | - | 461 |
+| `relief_order` | 1,068 of 1,242 (174 about MPs, seats, constituencies; 0 untitled) | - | - | 1,068 |
+| `relief_local` | 430 of 703 (71 MP / election, 202 neither relief nor a work) | - | - | 430 |
+| `agency_project` | 1,355 | - | - | 1,355 |
+
+28,497 records, 19,406 new works (1,285,646 works in all after the swap and the first hourly runs). Best precision of the new works:
+P3 16, P4 886, P5 4,580, P6 13,924 (none drawn). Stage: planned 2,216 (1,541 "no later news"),
+under way 15,857 (15,218 "completion not published"), completed 1,333. Site kind: 10,880
+purchases. OCDS: 15,421 more releases (WN 4,085, WC 5,806, B 2,921, BN 2,146, MC 443, MN 20), all
+valid against the schema. Money that matches the warehouse to the taka (checks): ADP 2026-27
+Tk 1,906,359,539,000 (of which Tk 74,062,682,000 for the 88 codes of 2026-27 with no readable name anywhere, not shown),
+World Bank notices in taka Tk 381,903,204,579, World Bank contracts US$ 11,240,710,555, BPPA reports
+Tk 601,924,701,655, AIIB US$ 2,025.84 million.

@@ -39,10 +39,11 @@ select r.work_id,
                and etl.status_unfinished_current((r.detail #>> '{ecms,end}')::date, :'today'::date)) as contract_unfinished_current,
        max((r.detail #>> '{ecms,end}')::date) filter (where r.kind = 'contract' and r.status = 'Ongoing'
                and etl.status_unfinished_current((r.detail #>> '{ecms,end}')::date, :'today'::date)) as status_end,
-       -- the record to show first
-       (array_agg(r.record_id order by case r.kind when 'contract' then 1 when 'tender' then 2 when 'plan' then 3 else 4 end,
+       -- the record to show first (round 2, R1: by etl.kind_rank, so a work keeps the address it had
+       -- before the other sources joined it: contract, tender, plan, portal line, project, …)
+       (array_agg(r.record_id order by etl.kind_rank(r.kind),
                   coalesce(r.signed_at::timestamptz, r.published_at) desc nulls last, r.record_id desc))[1] as anchor_record_id,
-       (array_agg(r.title_en order by case r.kind when 'plan' then 1 when 'tender' then 2 when 'contract' then 3 else 4 end,
+       (array_agg(r.title_en order by case r.kind when 'plan' then 1 when 'tender' then 2 when 'contract' then 3 else 3 + etl.kind_rank(r.kind) end,
                   r.work_id = etl.stable_id(r.record_id) desc, r.record_id)
           filter (where r.title_en is not null))[1] as title_en,
        (array_agg(r.title_bn order by r.record_id) filter (where r.title_bn is not null))[1] as title_bn,
@@ -72,6 +73,23 @@ select r.work_id,
                and etl.status_unfinished_current(r.planned_completion, :'today'::date)) as local_ongoing_current,
        bool_or(r.kind = 'project') as is_project,
        bool_or(r.kind = 'local_work') as is_council,
+       -- round 2, R1 (12_sources.sql; etl.kind_family): an award published outside e-GP counts as a
+       -- signed contract only when the work has no e-GP contract (its value is then the work's, the
+       -- largest when several records repeat one award); a project list's own status; an approval
+       -- or allocation order is the work's plan
+       count(*) filter (where etl.kind_family(r.kind) = 'award') as n_ext_awards,
+       max(r.value_taka) filter (where etl.kind_family(r.kind) = 'award') as ext_award_taka,
+       min(coalesce(r.signed_at, (r.published_at at time zone 'Asia/Dhaka')::date)) filter (where etl.kind_family(r.kind) = 'award') as ext_signed_on,
+       max(r.planned_completion) filter (where etl.kind_family(r.kind) in ('award', 'project', 'order') and r.kind <> 'project') as ext_completion,
+       min(r.planned_start) filter (where r.kind in ('adp_project', 'aid_project', 'agency_project')) as ext_start,
+       bool_or((r.kind = 'aid_project' and r.status = 'Completed') or (r.kind = 'agency_project' and r.status = 'completed')) as ext_done,
+       bool_or(r.kind = 'adp_project'
+               or (r.kind = 'aid_project' and coalesce(r.status, '') <> 'Completed')
+               or (r.kind = 'agency_project' and coalesce(r.status, '') not in ('completed', 'proposed'))) as ext_ongoing,
+       min((r.published_at at time zone 'Asia/Dhaka')::date) filter (where etl.kind_family(r.kind) = 'order') as ext_planned_on,
+       count(*) filter (where etl.kind_family(r.kind) = 'order') as n_ext_orders,
+       max(r.value_taka) filter (where r.kind = 'adp_project') as adp_allocation_taka,
+       max(r.value_taka) filter (where r.kind = 'ecnec_approval') as ext_estimate_taka,
        (array_agg(r.firm_id order by r.value_taka desc nulls last) filter (where r.kind = 'contract'))[1] as firm_id,
        (array_agg(r.office_id order by case r.kind when 'plan' then 1 when 'contract' then 2 else 3 end)
           filter (where r.office_id is not null))[1] as office_id,
@@ -208,14 +226,14 @@ drop table if exists pub_next.work;
 create table pub_next.work as
 with f as (
   select f.*,
-         etl.work_stage(f.n_contracts::int,
+         etl.work_stage((f.n_contracts + case when f.n_contracts = 0 then f.n_ext_awards else 0 end)::int,
                         case when f.n_contracts > 0 then f.n_completed_contracts::int
-                             when f.local_done then 1 else 0 end,
+                             when f.local_done or (f.ext_done and f.n_ext_awards = 0) then 1 else 0 end,
                         f.n_tenders > 0, f.tender_status = 'Cancelled',
                         f.closes_at at time zone 'Asia/Dhaka', now() at time zone 'Asia/Dhaka',
-                        f.local_ongoing or f.is_project,
+                        f.local_ongoing or f.is_project or f.ext_ongoing,
                         f.tender_status = 'Contract Terminated') as stage,
-         coalesce(f.contract_completion, f.tender_completion, f.plan_completion, f.other_completion) as planned_completion,
+         coalesce(f.contract_completion, f.tender_completion, f.plan_completion, f.other_completion, f.ext_completion) as planned_completion,
          -- A work of several contracts takes its status from its unfinished contracts: a completed
          -- contract beside one with no status (or a stale one) says nothing about the other, so it is
          -- not "status published" (review round 2: 44 works read "the official status says the work
@@ -237,10 +255,10 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
        etl.headline(f.work_type, f.nature, b.more_tier, b.name_bn, b.name_en, b.n_more::int, 'en') as headline_en,
        f.work_type, f.nature, f.stage,
        case f.stage
-         when 'planned' then coalesce(f.plan_advertisement, f.other_start)
+         when 'planned' then coalesce(f.plan_advertisement, f.other_start, f.ext_planned_on)
          when 'tender_open' then (f.published_at at time zone 'Asia/Dhaka')::date
          when 'tender_closed' then (f.closes_at at time zone 'Asia/Dhaka')::date
-         when 'under_way' then coalesce(f.signed_at, f.other_start)
+         when 'under_way' then coalesce(f.signed_at, f.other_start, f.ext_signed_on, f.ext_start)
          when 'completed' then coalesce(f.contract_end, f.certificate_on, f.local_done_on, f.signed_at)
          -- the day of the cancellation when it is known (etl.cancelled_on); a terminated
          -- contract: not published
@@ -258,11 +276,22 @@ select f.work_id, f.anchor_record_id, f.title_en, f.title_bn,
        etl.plan_stale(f.stage, f.n_plans::int, f.n_tenders::int, f.n_contracts::int, f.fiscal_year, :'today'::date)
          or etl.council_plan_stale(f.stage, f.is_council and f.n_plans = 0 and f.n_tenders = 0 and f.n_contracts = 0,
                                    f.fiscal_year, coalesce(f.contract_completion, f.tender_completion, f.plan_completion, f.other_completion),
-                                   :'today'::date) as plan_stale,
-       coalesce(f.contract_taka, f.estimate_taka, f.allocation_taka) as value_taka,
+                                   :'today'::date)
+         -- (an approval or allocation order years old with nothing after it: "no later news", as a
+         -- council's line; round 2, R1)
+         or etl.council_plan_stale(f.stage, f.n_ext_orders > 0 and f.n_plans = 0 and f.n_tenders = 0 and f.n_contracts = 0
+                                            and not f.is_council and not f.is_project,
+                                   f.fiscal_year, f.ext_completion, :'today'::date) as plan_stale,
+       -- an award outside e-GP is the value of a work with no e-GP contract; an ADP project's value
+       -- is its latest allocation (the books') before the older gov_projects figure; an approval's
+       -- cost only when nothing else gives one
+       coalesce(f.contract_taka, f.estimate_taka, case when f.n_contracts = 0 then f.ext_award_taka end,
+                f.adp_allocation_taka, f.allocation_taka, f.ext_estimate_taka) as value_taka,
        case when f.contract_taka is not null then 'contract' when f.estimate_taka is not null then 'estimate'
-            when f.allocation_taka is not null then 'allocation' end as value_kind,
-       f.estimate_taka, f.contract_taka,
+            when f.n_contracts = 0 and f.ext_award_taka is not null then 'contract'
+            when coalesce(f.adp_allocation_taka, f.allocation_taka) is not null then 'allocation'
+            when f.ext_estimate_taka is not null then 'estimate' end as value_kind,
+       f.estimate_taka, coalesce(f.contract_taka, case when f.n_contracts = 0 then f.ext_award_taka end) as contract_taka,
        f.office_id, f.firm_id, f.ministry, f.fiscal_year,
        f.published_at, f.closes_at, f.signed_at, f.planned_completion,
        f.n_records::int, f.n_plans::int, f.n_tenders::int, f.n_contracts::int,
@@ -304,7 +333,7 @@ select wp.work_id, wp.seq, wp.precision, wp.place_id, wp.district_id, wp.upazila
        -- the union the title names when the pin lies in another (bld.work_pin_sibling)
        case when wp.seq = 1 then ps.named_id end as named_place_id,
        etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, :'today'::date,
-                      w.anchor_record_id like 'L-%') as stage,
+                      etl.undated_unpublished(w.anchor_record_id)) as stage,
        -- the date a feed sorts by: closing day for open tenders (soonest first), else when the work
        -- reached its stage (newest first)
        case when w.stage = 'tender_open' then (w.closes_at at time zone 'Asia/Dhaka')::date
@@ -319,7 +348,7 @@ analyze pub_next.work;
 
 \echo step 50 work
 select stage, count(*) as works, count(*) filter (where overdue) as overdue, count(*) filter (where plan_stale) as plan_stale,
-       count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date, anchor_record_id like 'L-%') = 'completion_unpublished') as completion_unpublished,
+       count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date, etl.undated_unpublished(anchor_record_id)) = 'completion_unpublished') as completion_unpublished,
        round(sum(value_taka) / 1e7) as crore_taka from pub_next.work group by stage order by stage;
 select site_kind, count(*) as works,
        count(*) filter (where stage in ('tender_open', 'tender_closed', 'under_way')) as open_or_under_way

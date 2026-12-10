@@ -96,6 +96,8 @@ export interface Lot {
 export type FieldValue =
   | { type: 'text'; text: string }
   | { type: 'taka'; taka: number }
+  /** An amount a development bank prints in US dollars (round 2, R1); never converted. */
+  | { type: 'usd'; usd: number }
   | { type: 'date'; date: string }
   | { type: 'datetime'; date: string }
   | { type: 'phone'; text: string }
@@ -129,6 +131,8 @@ export const FIELD_KEYS = [
   'contractTotal',
   'allocation',
   'totalCost',
+  'contractValueUsd',
+  'approvedCost',
   'funding',
   'budget',
   'developmentPartner',
@@ -171,7 +175,35 @@ export interface FieldGroup {
 
 export type FieldsInput = Pick<WorkFull, 'records' | 'office' | 'firm' | 'estimateTaka' | 'contractTaka' | 'fiscalYear'>;
 
-const KIND_RANK: Record<WorkRecord['kind'], number> = { tender: 0, contract: 1, plan: 2, local_work: 3, project: 4 };
+const KIND_RANK: Record<WorkRecord['kind'], number> = {
+  tender: 0,
+  contract: 1,
+  plan: 2,
+  local_work: 3,
+  project: 4,
+  // round 2, R1: e-GP's and the older lists' fields first; an award published elsewhere next
+  wb_award: 5,
+  bppa_award: 6,
+  bppa_noa: 7,
+  wb_contract: 8,
+  aiib_contract: 9,
+  mdb_award: 10,
+  adp_project: 11,
+  ecnec_approval: 12,
+  aid_project: 13,
+  agency_project: 14,
+  relief_order: 15,
+  relief_local: 16,
+};
+
+/** The round-2 kinds that publish an award outside e-GP (etl.kind_family 'award'). */
+const AWARD_KINDS = new Set<WorkRecord['kind']>(['wb_award', 'wb_contract', 'bppa_award', 'bppa_noa', 'aiib_contract', 'mdb_award']);
+
+/** The winning firm an award published outside e-GP names (only names that read as a firm are kept: 12_sources.sql). */
+function awardFirm(r: WorkRecord): string | null {
+  const winners = Array.isArray(r.detail.winners) ? (r.detail.winners as unknown[]).map(obj) : [];
+  return s(r.detail.supplier) ?? s(r.detail.contractor) ?? s(r.detail.winner) ?? s(winners[0]?.name);
+}
 
 const s = (v: unknown): string | null => {
   if (typeof v !== 'string') return null;
@@ -301,10 +333,32 @@ export function publishedFields(work: FieldsInput): FieldGroup[] {
     const sum = toNumber(work.contractTaka) ?? contracts.reduce((acc, r) => acc + (toNumber(r.valueTaka) ?? 0), 0);
     if (sum > 0) add('money', 'contractTotal', { value: { type: 'taka', taka: sum }, recordId: null });
   }
-  const own = order.find((r) => r.kind === 'local_work' || r.kind === 'project');
+  // Awards published outside e-GP (round 2, R1): their value when e-GP has no contract for the work;
+  // a development bank's US dollars as printed, never converted
+  if (contracts.length === 0) {
+    const awards = order.filter((r) => AWARD_KINDS.has(r.kind));
+    const inTaka = taka((r) => r.valueTaka, awards);
+    if (inTaka) add('money', 'contractValue', inTaka);
+    else {
+      const usd = first(awards, (r) => {
+        const n = toNumber(r.detail.amount_usd);
+        return n !== null && n > 0 ? n : null;
+      });
+      if (usd) add('money', 'contractValueUsd', { value: { type: 'usd', usd: usd.value }, recordId: usd.recordId });
+    }
+  }
+  const own = order.find((r) => r.kind === 'local_work' || r.kind === 'project') ?? order.find((r) => r.kind === 'adp_project');
   if (own) {
-    add('money', 'allocation', taka((r) => r.valueTaka, [own]));
-    add('money', 'totalCost', taka((r) => r.detail.total_project_cost_taka, [own]));
+    // (an ADP book's current allocation before the older list's: KIND_RANK puts 'project' first)
+    const adp = order.find((r) => r.kind === 'adp_project');
+    add('money', 'allocation', taka((r) => r.valueTaka, adp ? [adp] : [own]));
+    add('money', 'totalCost', taka((r) => r.detail.total_project_cost_taka ?? r.detail.project_cost_taka, adp ? [own, adp] : [own]));
+  }
+  const approval = order.find((r) => r.kind === 'ecnec_approval');
+  if (approval) add('money', 'approvedCost', taka((r) => r.valueTaka, [approval]));
+  if (!own) {
+    const aid = first(order, (r) => (r.kind === 'aid_project' ? toNumber(r.detail.project_cost_usd) ?? toNumber(r.detail.commitment_usd) : null));
+    if (aid && aid.value > 0) add('money', 'totalCost', { value: { type: 'usd', usd: aid.value }, recordId: aid.recordId });
   }
   const fundingRaw = first(order, (r) => s(r.fundingSource) ?? s(r.detail.budget_source));
   if (fundingRaw) {
@@ -360,6 +414,9 @@ export function publishedFields(work: FieldsInput): FieldGroup[] {
     add('firm', 'firm', { value: { type: 'firm', firmId: work.firm.firmId, name: work.firm.name }, recordId: contract?.recordId ?? null });
   } else if (contract) {
     add('firm', 'firm', text((r) => r.detail.contractor ?? r.detail.supplier, [contract]));
+  } else {
+    const award = first(order, (r) => (AWARD_KINDS.has(r.kind) ? awardFirm(r) : null));
+    if (award) add('firm', 'firm', { value: { type: 'text', text: award.value }, recordId: award.recordId });
   }
   add('firm', 'firmAddress', contract ? text((r) => r.detail.contractor_address, [contract]) : null);
   if (!groups.firm.some((f) => f.key === 'firmAddress') && work.firm?.address) {
@@ -372,7 +429,7 @@ export function publishedFields(work: FieldsInput): FieldGroup[] {
   }
 
   /* the place, as the records write it */
-  add('place', 'workLocation', text((r) => r.detail.work_location));
+  add('place', 'workLocation', text((r) => r.detail.work_location ?? r.detail.delivery_location ?? r.detail.location_as_printed));
   const lotLocation = lots?.lots.find((l) => l.location)?.location;
   if (lotLocation) add('place', 'lotLocation', { value: { type: 'text', text: lotLocation }, recordId: order.find((r) => r.kind === 'tender')?.recordId ?? null });
   add('place', 'officeDistrict', text((r) => r.detail.office_district));

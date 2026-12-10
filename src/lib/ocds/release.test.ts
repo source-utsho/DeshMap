@@ -2,6 +2,7 @@
 // checked against the official OCDS 1.1.5 schema with the Location extension.
 
 import { describe, expect, it } from 'vitest';
+import { parseRecordId } from '../ids';
 import { buildPackage, buildRelease, STALE_PLAN_DETAILS, type BuildContext } from './release';
 import { stableId } from './rules';
 import type { OcdsRecord, OcdsWork, OcdsWorkPlace } from './types';
@@ -10,7 +11,7 @@ import { formatErrors, validateRelease, validateReleasePackage } from './validat
 const ctx: BuildContext = { today: '2026-12-09', fallbackDate: '2026-12-09T02:57:34Z' };
 
 function record(recordId: string, fields: Partial<OcdsRecord> = {}): OcdsRecord {
-  const kind = ({ P: 'plan', T: 'tender', C: 'contract', L: 'local_work', G: 'project' } as const)[recordId[0] as 'P' | 'T' | 'C' | 'L' | 'G'];
+  const kind = parseRecordId(recordId)!.kind;
   return {
     recordId,
     kind,
@@ -308,6 +309,30 @@ describe('buildRelease', () => {
   it('leaves out council works and ADP projects, which are not contracting processes', () => {
     expect(buildRelease(work('L-e2116e4fd19f', [record('L-e2116e4fd19f')]), ctx)).toBeNull();
     expect(buildRelease(work('G-672d9b1c-8fcd-4f42-b7f2-132074497d16', [record('G-672d9b1c-8fcd-4f42-b7f2-132074497d16')]), ctx)).toBeNull();
+  });
+
+  it('publishes awards made outside e-GP, naming their source (round 2, R1)', () => {
+    // alone: the World Bank notice and its contract are the release's awards, the dollars as printed
+    const wn = record('WN-OP00100015', { valueTaka: '4466800', sourceUrl: 'https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00100015', detail: { winners: [{ name: 'Example Builders Ltd' }] } });
+    const wc = record('WC-1878174', { signedAt: '2025-06-25', detail: { amount_usd: 3130885.61, supplier: 'Example JV' } });
+    const alone = buildRelease(work('WN-OP00100015', [wn, wc]), ctx)!;
+    valid(alone);
+    expect(alone.awards!.map((a) => a.value)).toEqual([{ amount: 4466800, currency: 'BDT' }, { amount: 3130885.61, currency: 'USD' }]);
+    expect(alone.parties!.filter((p) => p.roles.includes('supplier')).map((p) => p.name)).toEqual(['Example Builders Ltd', 'Example JV']);
+    expect(alone.contracts![0].documents?.[0].title).toBe('World Bank contract award notice');
+    expect(alone.contracts![0].milestones?.[0].description).toMatch(/source of this award publishes no status/);
+    // beside an e-GP process: one more document, the e-GP contract stays the award
+    const b = record('B-12840', { sourceUrl: 'https://bppa.gov.bd/example', valueTaka: '73016636' });
+    const withEgp = buildRelease(work('P-346833', [plan, tender, contract, b]), ctx)!;
+    valid(withEgp);
+    expect(withEgp.awards).toHaveLength(1);
+    expect(withEgp.tender.documents!.map((d) => d.title)).toContain('Contract award report on the BPPA website');
+  });
+
+  it('leaves out the other round-2 sources that are not contracting processes', () => {
+    for (const id of ['A-224402300', 'E-694031d835ce18e1c0555f60', 'ER-1666', 'R-286', 'DL-476', 'AP-0123456789ab']) {
+      expect(buildRelease(work(id, [record(id)]), ctx), id).toBeNull();
+    }
   });
 
   it('falls back to the work id when no member is the root', () => {

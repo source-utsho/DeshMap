@@ -25,6 +25,7 @@ import {
   PRECISIONS,
   precisionShape,
   RECORD_KINDS,
+  undatedIsUnpublished,
   recordKindLabel,
   STAGE_KEYS,
   stageDateLabel,
@@ -222,6 +223,11 @@ describe('glossary', () => {
     expect(feedStage({ ...base, plannedCompletion: null, council: true }, today)).toBe('completion_unpublished');
     expect(feedStage({ ...base, plannedCompletion: null, council: true, statusPublished: true }, today)).toBe('under_way');
     expect(feedStage({ ...base, stage: 'planned', plannedCompletion: null, council: true }, today)).toBe('planned');
+    // round 2, R1: an award published outside e-GP with no date is like a council's line
+    for (const id of ['L-0123456789ab', 'WN-OP00100015', 'WC-1878174', 'B-12840', 'BN-4003', 'MC-99d4607a5b992c4fc1460c76-1', 'MN-isdb-2059']) {
+      expect(undatedIsUnpublished(id), id).toBe(true);
+    }
+    for (const id of ['C-520801', 'T-1', 'P-1', 'G-x', 'A-224402300', 'ER-1', 'R-1', 'AP-0123456789ab', null]) expect(undatedIsUnpublished(id), String(id)).toBe(false);
     expect(feedStage({ ...base, overdue: true, statusPublished: true }, today)).toBe('overdue');
     expect(feedStage({ ...base, stage: 'completed' }, today)).toBe('completed');
     expect(feedStage({ ...base, stage: 'planned', plannedCompletion: '2020-01-01' }, today)).toBe('planned');

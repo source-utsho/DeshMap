@@ -39,6 +39,9 @@ function stepTitle(step: StoryStep, t: Translator): string {
   if (step.key === 'plan') {
     if (step.source === 'local') return t('work.story.step.plan.local');
     if (step.source === 'project') return t('work.story.step.plan.project');
+    if (step.source === 'approval') return t('work.story.step.plan.approval');
+    if (step.source === 'order') return t('work.story.step.plan.order');
+    if (step.source === 'listed') return t('work.story.step.plan.listed');
   }
   return t(`work.story.step.${step.key}`);
 }
@@ -124,7 +127,9 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
       }
       if (step.cancelledBefore > 0) out.push(<Line tone="muted">{t('work.story.tender.retendered', { n: step.cancelledBefore })}</Line>);
       if (step.cancelled) out.push(<Line>{t('work.story.tender.cancelled')}</Line>);
-      if (!step.noticeCaptured) out.push(<Line tone="muted">{t('work.story.tender.noNotice')}</Line>);
+      // (round 2, R1: from an award published outside e-GP there is no award page)
+      if (!step.noticeCaptured)
+        out.push(<Line tone="muted">{t(step.recordId && !step.recordId.startsWith('C-') ? 'work.story.tender.noNoticeOutside' : 'work.story.tender.noNotice')}</Line>);
       break;
     }
     case 'award': {

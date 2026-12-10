@@ -16,12 +16,17 @@ import type { OcdsFirm, OcdsOffice, OcdsPlace, OcdsRecord, OcdsWork, OcdsWorkPla
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-/** Works that have at least one e-GP record (the ones OCDS covers), after `afterWorkId`, in work id order. */
+/**
+ * Works that have at least one e-GP record, or (round 2, R1) are made of awards published outside
+ * e-GP (World Bank, AIIB, IsDB, BPPA: their address is such a record) - the ones OCDS covers -
+ * after `afterWorkId`, in work id order.
+ */
 export async function listOcdsWorkIds(afterWorkId: string | null, limit: number, db: Sql = defaultSql): Promise<string[]> {
   const rows = await db<{ work_id: string }[]>`
     select w.work_id::text as work_id from pub.work w
      where w.work_id > ${afterWorkId ?? '0'}::bigint
-       and (coalesce(w.n_plans, 0) + coalesce(w.n_tenders, 0) + coalesce(w.n_contracts, 0)) > 0
+       and ((coalesce(w.n_plans, 0) + coalesce(w.n_tenders, 0) + coalesce(w.n_contracts, 0)) > 0
+            or w.anchor_record_id ~ '^(WN|WC|B|BN|MC|MN)-')
      order by w.work_id
      limit ${limit}`;
   return rows.map((r) => r.work_id);
@@ -30,7 +35,9 @@ export async function listOcdsWorkIds(afterWorkId: string | null, limit: number,
 /** How many works OCDS covers (for the bulk file's manifest and the API index). */
 export async function countOcdsWorks(db: Sql = defaultSql): Promise<number> {
   const [row] = await db<{ n: number }[]>`
-    select count(*)::int as n from pub.work where (coalesce(n_plans, 0) + coalesce(n_tenders, 0) + coalesce(n_contracts, 0)) > 0`;
+    select count(*)::int as n from pub.work
+     where (coalesce(n_plans, 0) + coalesce(n_tenders, 0) + coalesce(n_contracts, 0)) > 0
+        or anchor_record_id ~ '^(WN|WC|B|BN|MC|MN)-'`;
   return row.n;
 }
 

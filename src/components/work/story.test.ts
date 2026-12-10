@@ -417,6 +417,27 @@ describe('buildStory', () => {
     expect(s.plan).toMatchObject({ source: 'project', amountTaka: 90600000, totalCostTaka: 475784000, plannedCompletion: '2028-12-31' });
   });
 
+  it('round 2, R1: a World Bank award with no e-GP contract is the contract step', () => {
+    const s = steps(
+      work({
+        stage: 'under_way',
+        records: [record('wb_contract', { recordId: 'WC-1878174', signedAt: '2025-06-25', detail: { amount_usd: 3130885.61, supplier: 'Example JV' } })],
+      }),
+    );
+    expect(s.contract).toMatchObject({ state: 'done', recordId: 'WC-1878174' });
+  });
+
+  it('round 2, R1: approvals, relief orders and agency lists name their source', () => {
+    const approval = steps(work({ stage: 'planned', records: [record('ecnec_approval', { recordId: 'E-x', valueTaka: '5129200000' })] }));
+    expect(approval.plan).toMatchObject({ state: 'done', source: 'approval' });
+    const relief = steps(work({ stage: 'planned', records: [record('relief_order', { recordId: 'R-286' })] }));
+    expect(relief.plan).toMatchObject({ state: 'done', source: 'order' });
+    const listed = steps(work({ stage: 'under_way', records: [record('agency_project', { recordId: 'AP-0123456789ab', status: 'ongoing' })] }));
+    expect(listed.plan).toMatchObject({ state: 'done', source: 'listed' });
+    const adp = steps(work({ stage: 'under_way', records: [record('adp_project', { recordId: 'A-224402300', valueTaka: '200000000', detail: { project_cost_taka: 900000000 } })] }));
+    expect(adp.plan).toMatchObject({ source: 'project', amountTaka: 200000000, totalCostTaka: 900000000 });
+  });
+
   it('a plan alone: the tender is still to come', () => {
     const s = steps(work({ stage: 'planned', records: [record('plan')] }));
     expect(s.tender.state).toBe('not_yet');

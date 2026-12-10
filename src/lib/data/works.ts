@@ -303,7 +303,7 @@ async function planFeed(place: FeedPlace, filters: FeedFilters, clock: FeedClock
 
 const FEED_STAGE_SQL = (today: string) => sql`case when coalesce(w.overdue, false) then 'overdue'
   when w.stage = 'under_way' and not coalesce(w.status_published, false)
-       and (w.planned_completion < ${today}::date or (w.planned_completion is null and w.anchor_record_id like 'L-%')) then 'completion_unpublished'
+       and (w.planned_completion < ${today}::date or (w.planned_completion is null and w.anchor_record_id ~ '^(L|WN|WC|B|BN|MC|MN)-')) then 'completion_unpublished'
   else w.stage end`;
 
 function workFilterCondition(filters: FeedFilters): Fragment {
@@ -649,7 +649,27 @@ export interface WorkFull {
   updatedAt: string | null;
 }
 
-const KIND_ORDER: Record<string, number> = { plan: 0, tender: 1, contract: 2, local_work: 3, project: 4 };
+const KIND_ORDER: Record<string, number> = {
+  plan: 0,
+  tender: 1,
+  contract: 2,
+  local_work: 3,
+  project: 4,
+  // round 2, R1: the approval and the ADP book beside a project; awards published elsewhere after
+  // the e-GP contract they are about
+  ecnec_approval: 5,
+  adp_project: 6,
+  aid_project: 7,
+  agency_project: 8,
+  wb_award: 9,
+  wb_contract: 10,
+  bppa_award: 11,
+  bppa_noa: 12,
+  aiib_contract: 13,
+  mdb_award: 14,
+  relief_order: 15,
+  relief_local: 16,
+};
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /**
@@ -846,7 +866,7 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
 
   const recordsOut: WorkRecord[] = records
     .filter((r) => isRecordKind(r.kind))
-    .sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || (iso(a.published_at) ?? a.signed_at ?? '').localeCompare(iso(b.published_at) ?? b.signed_at ?? ''))
+    .sort((a, b) => (KIND_ORDER[a.kind] ?? 99) - (KIND_ORDER[b.kind] ?? 99) || (iso(a.published_at) ?? a.signed_at ?? '').localeCompare(iso(b.published_at) ?? b.signed_at ?? ''))
     .map((r) => ({
       recordId: r.record_id,
       kind: r.kind as RecordKind,

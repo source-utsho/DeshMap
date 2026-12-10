@@ -47,6 +47,15 @@ describe('exactTarget', () => {
     expect(exactTarget('L-0123456789ab')).toEqual({ kind: 'record', recordId: 'L-0123456789ab', go: true });
   });
 
+  it('reads the other sources\' ids only as written, with the hyphen (round 2, R1)', () => {
+    expect(exactTarget('A-224402300')).toEqual({ kind: 'record', recordId: 'A-224402300', go: true });
+    expect(exactTarget('wn-op00100015')).toEqual({ kind: 'record', recordId: 'WN-OP00100015', go: true });
+    expect(exactTarget('BN-4003')).toEqual({ kind: 'record', recordId: 'BN-4003', go: true });
+    // a regional highway, not relief order 545
+    expect(exactTarget('R-545')).toBeNull();
+    expect(exactTarget('B 12840')).toBeNull();
+  });
+
   it('reads tender numbers, with or without a label, in either digits', () => {
     expect(exactTarget('1048576')).toEqual({ kind: 'tender', tenderId: '1048576', go: true });
     expect(exactTarget('Tender ID: 1048576')).toEqual({ kind: 'tender', tenderId: '1048576', go: true });

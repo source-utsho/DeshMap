@@ -147,8 +147,9 @@ copy_stage() {
   {
     echo "begin;"
     # The build's views over src (etl/build/views.sql) are dropped after each build; one left by a
-    # killed build would block replacing the src tables.
-    echo "drop view if exists etl.v_tender_record, etl.v_tender_plan;"
+    # killed build would block replacing the src tables; so would bld.wl (30_place.sql) over
+    # src.work_location.
+    echo "drop view if exists etl.v_tender_record, etl.v_tender_plan, bld.wl;"
     for name in $(objects); do
       local hw; hw="$(object_field "$name" 3)"
       if [[ "$hw" == "-" ]]; then hw="null::timestamptz"; else hw="(select $hw from src.$name)"; fi

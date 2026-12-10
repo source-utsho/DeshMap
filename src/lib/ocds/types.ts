@@ -97,7 +97,8 @@ export interface OcdsWork {
 
 export interface OcdsValue {
   amount: number;
-  currency: 'BDT';
+  /** Taka; US dollars only for an award a development bank prints in dollars (round 2, R1). */
+  currency: 'BDT' | 'USD';
 }
 
 export interface OcdsPeriod {

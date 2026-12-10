@@ -4,7 +4,7 @@
 
 import 'server-only';
 import { sql } from '../db';
-import { feedStage, isCouncilWorkId, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
+import { feedStage, undatedIsUnpublished, isPrecision, isStage, isStageKey, isValueKind, isWorkType, type Precision, type StageKey } from '../i18n/glossary';
 import { keyDate } from './key-date';
 import { tenderStageNow } from './tender-now';
 import type { PlaceRef, WorkCardData } from './types';
@@ -63,7 +63,7 @@ export function toCard(row: CardRow, today: string): WorkCardData {
           overdue: row.overdue,
           statusPublished: row.status_published,
           plannedCompletion: row.planned_completion,
-          council: isCouncilWorkId(row.anchor_record_id),
+          council: undatedIsUnpublished(row.anchor_record_id),
         },
         today,
       );
@@ -93,7 +93,9 @@ export function toCard(row: CardRow, today: string): WorkCardData {
       statusEnd: row.status_end ?? null,
     }),
     // A council's line has no tender to wait for: "no later news" (review round 2)
-    ...(row.plan_stale && stage === 'planned' ? { planStale: row.anchor_record_id?.startsWith('L-') ? ('council' as const) : true } : {}),
+    // (a council line, and since round 2 an approval or an allocation order: no tender is expected for
+    // them, "no later news" is what is true)
+    ...(row.plan_stale && stage === 'planned' ? { planStale: /^(L|E|R|DL)-/.test(row.anchor_record_id ?? '') ? ('council' as const) : true } : {}),
     place,
     precision: place ? precision : 6,
     firm: row.firm_id && row.firm_name ? { firmId: row.firm_id, name: row.firm_name } : null,

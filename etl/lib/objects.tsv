@@ -25,3 +25,22 @@ egp_award_page_extra	public.egp_award_page_extra	max(read_at)
 egp_app_plan_line	public.egp_app_plan_line (view over egp_app_package)	max(loaded_at)
 egp_app_package_official	public.egp_app_package	-
 egp_app_package_lot	public.egp_app_package_lot	max(loaded_at)
+adp_project_allocation	public.adp_project_allocation	max(updated_at)
+adp_book_project	public.adp_book_project	-
+project_master	public.project_master	max(updated_at)
+ecnec_project_approval	public.ecnec_project_approval	max(fetched_at)
+ecnec_approval_detail	public.ecnec_approval_detail	max(parsed_at)
+ecnec_project_link	public.ecnec_project_link	max(updated_at)
+wb_contract_award	public.wb_contract_award	max(loaded_at)
+wb_award_notice	public.wb_award_notice	max(fetched_at)
+wb_award_winner	public.wb_award_bidder (role awarded)	-
+tender_match	core.tender_match (usable)	-
+mdb_contract	public.mdb_contract	max(loaded_at)
+mdb_award_notice	public.mdb_award_notice	max(fetched_at)
+mdb_award_link	public.mdb_award_link (not ADB)	-
+aims_project	public.aims_project	max(loaded_at)
+relief_orders	public.relief_orders	max(scraped_at)
+ddm_local_orders	public.ddm_local_orders	max(scraped_at)
+agency_project_pipeline	public.agency_project_pipeline	max(fetched_at)
+bppa_contract_award	public.bppa_contract_award	max(fetched_at)
+bppa_noa	public.bppa_award_notice (not text)	max(parsed_at)

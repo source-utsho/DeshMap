@@ -845,15 +845,30 @@ select '(?:' || string_agg(sfx, '|' order by length(sfx) desc) || ')?' as re fro
 -- raw: the title without a road's other name in brackets ("(ঢাকা-চট্টগ্রাম পুরাতন মহাসড়ক)") or a
 -- highway's name before the section the project is on ("ঢাকা-চট্টগ্রাম জাতীয় মহাসড়ক (এন-১)
 -- (দাউদকান্দি-চট্টগ্রাম অংশ)"); nt: the same, dm_norm'd, between spaces
+-- Round 2, R1: the same reading places the ADP projects of the books (A-), the ECNEC approvals (E-)
+-- and the agency list projects (AP-) that have a work of their own (12_sources.sql); joined to a
+-- gov_projects project, they leave its places to it. An ADP code's printed district is the
+-- engine's registry's.
 create table bld.g_text as
-select 'G-' || g.id as record_id, d0.place_id as printed_id, null::text as nt,
-       regexp_replace(regexp_replace(normalize(concat_ws(' ', g.title_bn, g.title), NFC),
+with t as (
+  select 'G-' || g.id as record_id, g.district, concat_ws(' ', g.title_bn, g.title) as title
+    from src.gov_projects g
+  union all
+  select x.record_id, pm.district, concat_ws(' ', x.title_bn, x.title_en)
+    from bld.x_record x
+    join bld.member m using (record_id)
+    left join src.project_master pm on x.kind = 'adp_project' and pm.code = x.project_code
+   where x.kind in ('adp_project', 'ecnec_approval', 'agency_project')
+     and exists (select 1 from bld.x_record r where r.record_id = m.root_id)
+)
+select t.record_id, d0.place_id as printed_id, null::text as nt,
+       regexp_replace(regexp_replace(normalize(t.title, NFC),
          '\([^()]*(?:মহাস(?:\u09DC|\u09A1\u09BC)ক|highway)[^()]*\)', ' ', 'gi'),
          '[^\s(),।]+(?:-[^\s(),।]+)+\s+(?:জাতী(?:\u09DF|\u09AF\u09BC)\s+)?মহাস(?:\u09DC|\u09A1\u09BC)ক(?:\s*\([^()]*\))?\s*(?=\([^()]*অংশ\))', ' ', 'g') as raw
-  from src.gov_projects g
+  from t
   left join lateral (
     select min(a.place_id) as place_id from pub_next.place_alias a
-     where a.alias_norm = public.dm_norm(g.district) and a.tier = 'district'
+     where a.alias_norm = public.dm_norm(t.district) and a.tier = 'district'
     having count(distinct a.place_id) = 1) d0 on true;
 update bld.g_text set nt = ' ' || public.dm_norm(raw) || ' ';
 
@@ -1084,3 +1099,8 @@ union all select 'road_name_' || coalesce(agrees::text, 'unchecked'), case when 
 select left(record_id, 1) as kind, precision, count(*) as rows, count(distinct record_id) as records,
        count(geom) as with_geom
   from bld.record_place group by 1, 2 order by 1, 2;
+
+-- bld.wl is a view over src.work_location: left in place it would stop the next copy from
+-- replacing src.work_location (the nightly copy of 11 Dec 2026 would have failed on it; found
+-- by R1). Nothing after this step reads it.
+drop view if exists bld.wl;

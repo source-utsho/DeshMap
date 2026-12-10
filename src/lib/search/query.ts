@@ -92,6 +92,13 @@ export function exactTarget(text: string): ExactTarget | null {
     const parsed = parseRecordId(`${rec[1]}-${rec[2]}`);
     if (parsed) return { kind: 'record', recordId: parsed.id, go: true };
   }
+  // The other sources' ids (round 2, R1) only as written, with the hyphen: "A-224402300",
+  // "WN-OP00100015", "B-12840". Not "R-…": that is how a regional highway is named (R-545).
+  const other = /^(WN|WC|BN|MC|MN|ER|DL|AP|A|E|B)\s*[-\u2013]\s*([0-9A-Za-z-]{1,40})$/i.exec(compact);
+  if (other) {
+    const parsed = parseRecordId(`${other[1]}-${other[2]}`);
+    if (parsed) return { kind: 'record', recordId: parsed.id, go: true };
+  }
   const rest = compact.replace(TENDER_LEAD, '').trim();
   const tender = /^0*([1-9]\d{0,8})$/.exec(rest);
   if (tender) return { kind: 'tender', tenderId: tender[1], go: tender[1].length >= TENDER_GO_DIGITS };

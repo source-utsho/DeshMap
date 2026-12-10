@@ -127,6 +127,15 @@ const COUNCIL_START_LABELS = { future: { bn: 'কাজ শুরুর কথ�
   past: Labels;
 };
 
+/**
+ * Whether a work "under way" with no completion date at all is "completion not published": a
+ * council's line, and (round 2, R1) a contract published outside e-GP - World Bank, AIIB, IsDB,
+ * BPPA - whose source never says more. The same rule as etl.undated_unpublished.
+ */
+export function undatedIsUnpublished(recordId: string | null | undefined): boolean {
+  return typeof recordId === 'string' && /^(L|WN|WC|B|BN|MC|MN)-/.test(recordId);
+}
+
 /** Whether a work's own address is a council's work (portal record, `L-…`): no tender, no contract. */
 export function isCouncilWorkId(recordId: string | null | undefined): boolean {
   return typeof recordId === 'string' && recordId.startsWith('L-');
@@ -316,15 +325,47 @@ export function valueKindLabel(kind: ValueKind, lang: Lang): string {
 
 /* ───────────── record kinds (docs/DATA.md §3 pub.record.kind) ───────────── */
 
-export const RECORD_KINDS = ['plan', 'tender', 'contract', 'local_work', 'project'] as const;
+export const RECORD_KINDS = [
+  'plan',
+  'tender',
+  'contract',
+  'local_work',
+  'project',
+  // round 2, R1: the other warehouse sources (docs/DATA.md "Other sources (round 2, R1)")
+  'adp_project',
+  'ecnec_approval',
+  'wb_award',
+  'wb_contract',
+  'bppa_award',
+  'bppa_noa',
+  'aiib_contract',
+  'mdb_award',
+  'aid_project',
+  'relief_order',
+  'relief_local',
+  'agency_project',
+] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
+/** Each kind names its source, so a reader always knows who published the record. */
 const RECORD_KIND_LABELS: Record<RecordKind, Labels> = {
   plan: { bn: 'পরিকল্পনা', en: 'Plan' },
   tender: { bn: 'টেন্ডার', en: 'Tender' },
   contract: { bn: 'চুক্তি', en: 'Contract' },
   local_work: { bn: 'স্থানীয় পরিষদের কাজ', en: 'Local council work' },
   project: { bn: 'উন্নয়ন প্রকল্প', en: 'Development project' },
+  adp_project: { bn: 'এডিপি বইয়ের প্রকল্প (পরিকল্পনা কমিশন)', en: 'ADP book project (Planning Commission)' },
+  ecnec_approval: { bn: 'একনেকের অনুমোদন (পরিকল্পনা বিভাগ)', en: 'ECNEC approval (Planning Division)' },
+  wb_award: { bn: 'বিশ্বব্যাংকের চুক্তি দেওয়ার নোটিশ', en: 'World Bank contract award notice' },
+  wb_contract: { bn: 'বিশ্বব্যাংকের অর্থায়নে চুক্তি', en: 'World Bank-financed contract' },
+  bppa_award: { bn: 'চুক্তির প্রতিবেদন (বিপিপিএ)', en: 'Contract award report (BPPA)' },
+  bppa_noa: { bn: 'কার্যাদেশের নোটিশ (বিপিপিএ)', en: 'Award notice (BPPA)' },
+  aiib_contract: { bn: 'এআইআইবির অর্থায়নে চুক্তি', en: 'AIIB-financed contract' },
+  mdb_award: { bn: 'এআইআইবি / আইএসডিবির চুক্তি দেওয়ার নোটিশ', en: 'AIIB / IsDB contract award notice' },
+  aid_project: { bn: 'বৈদেশিক সাহায্যের প্রকল্প (ইআরডি)', en: 'Foreign-aided project (ERD)' },
+  relief_order: { bn: 'ত্রাণ বরাদ্দের আদেশ (দুর্যোগ ব্যবস্থাপনা অধিদপ্তর)', en: 'Relief allocation order (DDM)' },
+  relief_local: { bn: 'জেলা ত্রাণ / উপজেলা প্রকল্প বাস্তবায়ন অফিসের নোটিশ', en: 'District relief / upazila PIO notice' },
+  agency_project: { bn: 'সংস্থার প্রকল্প তালিকা', en: 'Agency project list' },
 };
 
 export function isRecordKind(value: unknown): value is RecordKind {

@@ -37,8 +37,8 @@ import { buildStory, estimateComparable } from '@/components/work/story';
 import { StoryTimeline } from '@/components/work/StoryTimeline';
 import { workHeadline } from '@/components/work/WorkCard';
 import { getWork, type WorkFull } from '@/lib/data';
-import { daysUntil, formatPercent, formatTaka } from '@/lib/format';
-import { isCouncilWorkId, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
+import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format';
+import { isCouncilWorkId, valueKindLabel, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, parseRecordId, placePath, workPath } from '@/lib/ids';
@@ -114,6 +114,8 @@ export default async function WorkPage({ params, searchParams }: Props) {
 
   // The value at the top: the contract when there is one (with how far it is from the estimate), else the estimate or allocation.
   const contractTaka = toNumber(work.contractTaka);
+  // an award a development bank prints only in US dollars (World Bank contracts, AIIB): its amount
+  const usd = work.records.map((r) => toNumber(r.detail.amount_usd)).find((v): v is number => v !== null && v > 0) ?? null;
   const estimateTaka = toNumber(work.estimateTaka);
   // Not across two tenders' contracts, a rate or hire contract (review round 1): the same rule as far_from_estimate.
   const difference = contractTaka !== null && estimateComparable(work) ? estimateDifference(estimateTaka, contractTaka) : null;
@@ -151,6 +153,12 @@ export default async function WorkPage({ params, searchParams }: Props) {
         <div className="mt-5 rounded-card border border-line bg-surface p-4">
           {contractTaka !== null ? (
             <Money taka={contractTaka} kind="contract" lang={lang} size="page" />
+          ) : card.valueTaka === null && usd !== null ? (
+            // round 2, R1: a development bank's contract in US dollars, as printed (never converted)
+            <span className="inline-flex flex-col" data-testid="value-usd">
+              <span className="text-caption text-muted">{valueKindLabel('contract', lang)}</span>
+              <span className="num text-[1.875rem] leading-[2.5rem] font-bold text-fg">{t('work.money.usd', { amount: formatNumber(usd, lang, { maxDecimals: 2 }) })}</span>
+            </span>
           ) : (
             <Money taka={card.valueTaka} kind={card.valueKind ?? undefined} lang={lang} size="page" />
           )}

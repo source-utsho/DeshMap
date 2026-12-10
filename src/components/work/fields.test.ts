@@ -273,3 +273,32 @@ describe('publishedFields of a work of two contracts', () => {
     expect(money.find((f) => f.key === 'contractTotal')).toEqual({ key: 'contractTotal', value: { type: 'taka', taka: 15818668.5 }, recordId: null });
   });
 });
+
+describe('publishedFields, round 2 (R1) sources', () => {
+  const field = (groups: ReturnType<typeof publishedFields>, key: string) => groups.flatMap((g) => g.fields).find((f) => f.key === key);
+  it('an award outside e-GP: its value in taka, else the dollars as printed, and its firm', () => {
+    const wn = record('wb_award', { recordId: 'WN-OP00100015', valueTaka: '4466800', detail: { winners: [{ name: 'Example Builders Ltd' }] } });
+    const withTaka = publishedFields({ records: [wn], office: null, firm: null, estimateTaka: null, contractTaka: null, fiscalYear: null });
+    expect(field(withTaka, 'contractValue')).toMatchObject({ value: { type: 'taka', taka: 4466800 }, recordId: 'WN-OP00100015' });
+    expect(field(withTaka, 'firm')).toMatchObject({ value: { type: 'text', text: 'Example Builders Ltd' } });
+    const wc = record('wb_contract', { recordId: 'WC-1878174', detail: { amount_usd: 3130885.61, supplier: 'Example JV' } });
+    const inUsd = publishedFields({ records: [wc], office: null, firm: null, estimateTaka: null, contractTaka: null, fiscalYear: null });
+    expect(field(inUsd, 'contractValue')).toBeUndefined();
+    expect(field(inUsd, 'contractValueUsd')).toMatchObject({ value: { type: 'usd', usd: 3130885.61 } });
+  });
+  it('beside an e-GP contract, the e-GP value stands', () => {
+    const c = record('contract', { recordId: 'C-1', valueTaka: '100' });
+    const b = record('bppa_award', { recordId: 'B-1', valueTaka: '999' });
+    const groups = publishedFields({ records: [c, b], office: null, firm: null, estimateTaka: null, contractTaka: '100', fiscalYear: null });
+    expect(groups.flatMap((g) => g.fields).filter((f) => f.key === 'contractValue').map((f) => f.recordId)).toEqual(['C-1']);
+  });
+  it('an ADP book project: this year\'s allocation, the whole cost; an ECNEC approval\'s cost', () => {
+    const g = record('project', { recordId: 'G-x', valueTaka: '100', detail: { total_project_cost_taka: 5000 } });
+    const a = record('adp_project', { recordId: 'A-224402300', valueTaka: '300', detail: { project_cost_taka: 6000 } });
+    const e = record('ecnec_approval', { recordId: 'E-x', valueTaka: '7000' });
+    const groups = publishedFields({ records: [g, a, e], office: null, firm: null, estimateTaka: null, contractTaka: null, fiscalYear: null });
+    expect(field(groups, 'allocation')).toMatchObject({ value: { taka: 300 }, recordId: 'A-224402300' });
+    expect(field(groups, 'totalCost')).toMatchObject({ value: { taka: 5000 }, recordId: 'G-x' });
+    expect(field(groups, 'approvedCost')).toMatchObject({ value: { taka: 7000 }, recordId: 'E-x' });
+  });
+});

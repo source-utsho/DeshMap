@@ -26,8 +26,11 @@ interface StepBase {
 
 export interface PlanStep extends StepBase {
   key: 'plan';
-  /** e-GP annual procurement plan, a council's list of works, or the Annual Development Programme. */
-  source: 'egp' | 'local' | 'project';
+  /**
+   * e-GP annual procurement plan, a council's list of works, or the Annual Development Programme;
+   * round 2, R1: an ECNEC approval, a relief allocation order, an agency's or ERD's project list.
+   */
+  source: 'egp' | 'local' | 'project' | 'approval' | 'order' | 'listed';
   /** The plan's estimate (e-GP) or the allocation (council, ADP). */
   amountTaka: number | null;
   amountKind: 'estimate' | 'allocation';
@@ -199,7 +202,8 @@ function planStep(work: StoryInput, plan: WorkRecord | undefined, local: WorkRec
       state: 'done',
       stage: 'planned',
       recordId: own.recordId,
-      source: local ? 'local' : 'project',
+      source: local ? (local.kind === 'local_work' ? 'local' : 'order') : project!.kind === 'ecnec_approval' ? 'approval'
+        : project!.kind === 'project' || project!.kind === 'adp_project' ? 'project' : 'listed',
       amountTaka: toNumber(own.valueTaka),
       amountKind: 'allocation',
       fiscalYear: own.fiscalYear,
@@ -207,7 +211,7 @@ function planStep(work: StoryInput, plan: WorkRecord | undefined, local: WorkRec
       plannedSigning: null,
       plannedStart: day(own.plannedStart),
       plannedCompletion: day(own.plannedCompletion),
-      totalCostTaka: project ? toNumber(project.detail.total_project_cost_taka) : null,
+      totalCostTaka: project ? toNumber(project.detail.total_project_cost_taka ?? project.detail.project_cost_taka) : null,
     };
   }
   return {
@@ -232,13 +236,22 @@ function beforeContract(stage: StageKey): StepState {
   return stage === 'cancelled' ? 'skipped' : 'not_yet';
 }
 
+const OUTSIDE_AWARDS = new Set<string>(['wb_award', 'wb_contract', 'bppa_award', 'bppa_noa', 'aiib_contract', 'mdb_award']);
+
 export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[] {
   const today = dhakaToday(now);
   const plans = work.records.filter((r) => r.kind === 'plan');
   const tenders = work.records.filter((r) => r.kind === 'tender').sort((a, b) => recordTime(a).localeCompare(recordTime(b)));
-  const contracts = work.records.filter((r) => r.kind === 'contract').sort((a, b) => recordTime(a).localeCompare(recordTime(b)));
-  const local = work.records.find((r) => r.kind === 'local_work');
-  const project = work.records.find((r) => r.kind === 'project');
+  const egpContracts = work.records.filter((r) => r.kind === 'contract');
+  // round 2, R1: an award published outside e-GP (World Bank, AIIB, IsDB, BPPA) is the contract step
+  // of a work e-GP has no contract for
+  const contracts = (egpContracts.length ? egpContracts : work.records.filter((r) => OUTSIDE_AWARDS.has(r.kind)))
+    .sort((a, b) => recordTime(a).localeCompare(recordTime(b)));
+  const local = work.records.find((r) => r.kind === 'local_work') ?? work.records.find((r) => r.kind === 'relief_order' || r.kind === 'relief_local');
+  const project =
+    work.records.find((r) => r.kind === 'project') ??
+    work.records.find((r) => r.kind === 'adp_project') ??
+    work.records.find((r) => r.kind === 'ecnec_approval' || r.kind === 'aid_project' || r.kind === 'agency_project');
   const nonEgp = !plans.length && !tenders.length && !contracts.length && !!(local || project);
 
   const plan = planStep(work, plans[0], local, project);

@@ -1,5 +1,6 @@
 -- Step 20: pub_next.record, one row per source record (tender, contract, plan package, portal
--- work, ADP project) with the typed columns of docs/DATA.md §3 and every other published field in
+-- work, ADP project; round 2, R1: the other sources of 12_sources.sql) with the typed columns of
+-- docs/DATA.md §3 and every other published field in
 -- detail (jsonb, English snake_case keys). Also the per-record facts later steps need:
 -- bld.cms (eCMS status per tender), bld.record_office (office identity per record).
 
@@ -213,6 +214,9 @@ select 'G-' || g.id, 'project', null, null, null, null,
        )),
        g.updated_at at time zone 'Asia/Dhaka'
   from src.gov_projects g
+union all
+-- round 2, R1: the other warehouse sources (12_sources.sql builds them in this shape)
+select * from bld.x_record
   ) u
   join bld.member m using (record_id);
 

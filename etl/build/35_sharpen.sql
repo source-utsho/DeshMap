@@ -184,7 +184,18 @@ union all
 select r.record_id, 'lot_text', btrim(l.location), r.office_name
   from pub_next.record r
   join src.egp_tender_lot l on l.tender_id = r.tender_id and l.lot_index = 1
- where r.kind = 'tender' and btrim(coalesce(l.location, '')) <> '';
+ where r.kind = 'tender' and btrim(coalesce(l.location, '')) <> ''
+union all
+-- Round 2, R1: awards published outside e-GP that make a work of their own (32_place_sources.sql):
+-- a BPPA report's delivery location (its "place of work", like the award page's), else the title.
+-- One text per record.
+select r.record_id,
+       case when r.kind = 'bppa_award' and etl.blank(r.detail ->> 'delivery_location') is not null then 'award_text' else 'title_text' end,
+       btrim(coalesce(case when r.kind = 'bppa_award' then etl.blank(r.detail ->> 'delivery_location') end, r.title_en, r.title_bn)),
+       r.office_name
+  from pub_next.record r join bld.x_own o using (record_id)
+ where etl.kind_family(r.kind) = 'award'
+   and btrim(coalesce(case when r.kind = 'bppa_award' then etl.blank(r.detail ->> 'delivery_location') end, r.title_en, r.title_bn, '')) <> '';
 
 -- records that cannot be sharpened (already a pin or a road) are left out
 delete from bld.sharp_text t

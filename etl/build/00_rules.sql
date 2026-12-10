@@ -1326,6 +1326,156 @@ language sql immutable parallel safe as $$
 $$;
 
 -- ------------------------------------------------------------------------------------------
+-- Round 2, R1: records from other warehouse sources (docs/DATA.md "Other sources (round 2, R1)").
+-- Pure rules; the build is 12_sources.sql.
+
+-- The kinds of record and what they are for the work they belong to:
+--   egp       plan, tender, contract (e-GP)
+--   council   local_work (union and upazila portals)
+--   project   project (gov_projects), adp_project (ADP books), aid_project (ERD AIMS),
+--             agency_project (agency project lists): a programme or scheme under way by its listing
+--   award     wb_award, wb_contract, aiib_contract, mdb_award, bppa_award, bppa_noa: a contract
+--             awarded or signed, published outside e-GP (or beside it)
+--   order     ecnec_approval, relief_order, relief_local: an approval or an allocation order,
+--             nothing yet about the work being done
+create or replace function etl.kind_family(kind text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when kind in ('plan', 'tender', 'contract') then 'egp'
+    when kind = 'local_work' then 'council'
+    when kind in ('project', 'adp_project', 'aid_project', 'agency_project') then 'project'
+    when kind in ('wb_award', 'wb_contract', 'aiib_contract', 'mdb_award', 'bppa_award', 'bppa_noa') then 'award'
+    when kind in ('ecnec_approval', 'relief_order', 'relief_local') then 'order'
+  end
+$$;
+
+-- A work "under way" whose record gives no completion date at all is "completion not published"
+-- (etl.feed_stage's last argument) when nothing would ever say otherwise: a council's portal line
+-- (review round 3), and since R1 a contract published outside e-GP (World Bank, AIIB, IsDB, BPPA:
+-- 4,085 World Bank notices of 2005-2026 read as live "under way"). By the work's address (anchor).
+create or replace function etl.undated_unpublished(anchor_record_id text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(anchor_record_id ~ '^(L|WN|WC|B|BN|MC|MN)-', false)
+$$;
+
+-- Which record a work is shown by when it has no e-GP record (lower first): its address
+-- (/w/<anchor>) stays the one it had before R1 when an older kind is among its members.
+create or replace function etl.kind_rank(kind text) returns int
+language sql immutable parallel safe as $$
+  select case kind
+    when 'contract' then 1 when 'tender' then 2 when 'plan' then 3 when 'local_work' then 4
+    when 'project' then 5 when 'adp_project' then 6 when 'wb_award' then 7 when 'wb_contract' then 8
+    when 'bppa_award' then 9 when 'bppa_noa' then 10 when 'aiib_contract' then 11 when 'mdb_award' then 12
+    when 'aid_project' then 13 when 'agency_project' then 14 when 'ecnec_approval' then 15
+    when 'relief_order' then 16 when 'relief_local' then 17 else 20 end
+$$;
+
+-- A supplier or winner as published, but only when the name reads as a firm. The development
+-- banks and BPPA print individual consultants by their own names (a person hired as
+-- Procurement Specialist), and DeshMap shows no private person's name (round 2 brief); the
+-- World Bank's placeholder "INDIVIDUAL CONSULTANT" is not a name either. NULL otherwise; the
+-- record's page still links the source.
+create or replace function etl.firm_name_shown(name text, method text default null) returns text
+language sql immutable parallel safe as $$
+  select case
+    when etl.blank(name) is null then null
+    when coalesce(method, '') ~* 'individual' then null
+    when btrim(name) ~* '^(individual( consultants?)?|consultants?|n/?a|none|-+)\.?$' then null
+    when name ~* ('\m(ltd|limited|pvt|plc|inc|llc|llp|gmbh|corp|corporation|co|company|companies|enterprises?|'
+                  || 'constructions?|construction|builders?|developers?|traders?|trading|engineers?|engineering|'
+                  || 'consult\w*|associates?|bureau|international|industr(y|ies)|group|firm|agency|foundation|'
+                  || 'institute|university|consortium|jv|joint venture|services?|solutions?|technolog(y|ies)|tech|'
+                  || 'systems?|society|trust|bank|stores?|house|printers?|press|suppl(y|ies|iers?)|electric\w*|'
+                  || 'works|workshop|motors?|pharma\w*|lab|labs|laborator(y|ies)|networks?|communications?|'
+                  || 'telecom|power|energy|centre|center|sons|brothers|partners|holdings?|'
+                  || 'ngo|council|authority|department|directorate|ministry|organi[sz]ation|programme|program|'
+                  || 'hospital|clinic|studio|media|multimedia|design|architects?|surveys?|research|academy|college|school|'
+                  || 'trade|plaza|mart|shop|hardware|auto|graphics|agro|chemicals?|steel|cement|paper|garments?|textiles?|'
+                  || 'computers?|electronics|machinery|equipments?|solar|mills?|bricks?|transport|logistics|shipping|'
+                  || 'travels?|tours?|hotel|caterers?|decorators?|security)\M')
+         or name ~* '^\s*m\s*/\s*s\M'
+         or name ~ '(লিমিটেড|লি\.|এন্টারপ্রাইজ|এন্টাঃ|কনস্ট্রাকশন|ট্রেডার্স|মেসার্স|জেভি|কর্পোরেশন|এসোসিয়েটস|ইঞ্জিনিয়ার্স|বিল্ডার্স|সাপ্লায়ার্স|প্রাইভেট)'
+      then btrim(name)
+  end
+$$;
+
+-- Titles that are about elections, Members of Parliament or constituencies are not shown (CLAUDE.md:
+-- nothing election-related, no union_reps / mps): an ERD project "Strengthening Election
+-- Management", a relief order "in favour of the women MPs", a blanket allocation by constituency
+-- ("(জয়পুরহাট-২)"), a KABIKHA "নির্বাচনি বরাদ্দ" (constituency allocation). Bangla নির্বাচন also means
+-- selection ("প্রকল্প নির্বাচন"); such titles are left out too (when unsure, leave it out).
+create or replace function etl.about_election(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(t ~* '\m(elections?|electoral|voters?|parliament\w*|constituenc(y|ies)|MPs?)\M'
+                  or etl.bn_fold(t) ~ etl.bn_fold('(নির্বাচন|ভোটার|এমপি|এম\.পি|সংসদ|আসন(?!্))')
+                  or t ~ '\(\s*[ঀ-৿]+\s*-\s*[০-৯0-9]{1,2}\s*\)', false)
+$$;
+
+-- The approved period printed after an ADP project's name in the ADP / RADP books
+-- ("… (01/07/2020 - 30/06/2024) অনুমোদিত", digits Latin or Bangla): start and end. NULLs when there
+-- is none or a date is not real.
+create or replace function etl.adp_period(t text, out starts date, out ends date)
+language plpgsql immutable parallel safe as $f$
+declare m text[];
+begin
+  m := regexp_match(translate(coalesce(t, ''), '০১২৩৪৫৬৭৮৯', '0123456789'),
+                    '\(\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*-\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*\)');
+  if m is null then return; end if;
+  begin
+    starts := make_date(m[3]::int, m[2]::int, m[1]::int);
+    ends := make_date(m[6]::int, m[5]::int, m[4]::int);
+  exception when others then starts := null; ends := null; return;
+  end;
+  if ends < starts or starts < date '1971-01-01' or ends > date '2100-01-01' then starts := null; ends := null; end if;
+end $f$;
+
+-- A date printed month first ("4/12/2022" = 12 April 2022: DDM's lists); NULL when not real.
+create or replace function etl.mdy_date(t text) returns date
+language plpgsql immutable parallel safe as $f$
+declare m text[];
+begin
+  m := regexp_match(btrim(coalesce(t, '')), '^(\d{1,2})/(\d{1,2})/(\d{4})$');
+  if m is null then return null; end if;
+  return make_date(m[3]::int, m[1]::int, m[2]::int);
+exception when others then return null;
+end $f$;
+
+-- A month printed as "JUL-76" / "JAN-26" in the agency lists: the first day of it. Two-digit years
+-- up to 40 are this century, the rest the last one (the lists run from 1960 to 2030).
+create or replace function etl.mon_yy(t text) returns date
+language plpgsql immutable parallel safe as $f$
+declare m text[]; y int; mo int;
+begin
+  m := regexp_match(upper(btrim(coalesce(t, ''))), '^([A-Z]{3})-(\d{2})$');
+  if m is null then return null; end if;
+  mo := (strpos('JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC', m[1]) + 2) / 3;
+  if mo = 0 or (strpos('JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC', m[1]) - 1) % 3 <> 0 then return null; end if;
+  y := m[2]::int;
+  y := case when y <= 40 then 2000 + y else 1900 + y end;
+  return make_date(y, mo, 1);
+end $f$;
+
+-- "06 Nov 2012 — 30 Sep 2018" (ERD AIMS): start and end; NULLs when either is missing.
+create or replace function etl.aims_period(t text, out starts date, out ends date)
+language plpgsql immutable parallel safe as $f$
+declare m text[];
+begin
+  m := regexp_match(coalesce(t, ''), '(\d{1,2} [A-Za-z]{3} \d{4})\s*[—–-]\s*(\d{1,2} [A-Za-z]{3} \d{4})');
+  if m is null then return; end if;
+  begin
+    starts := to_date(m[1], 'DD Mon YYYY'); ends := to_date(m[2], 'DD Mon YYYY');
+  exception when others then starts := null; ends := null;
+  end;
+end $f$;
+
+-- Procurement group as the development banks print it -> works / goods / services.
+create or replace function etl.bank_nature(t text) returns text
+language sql immutable parallel safe as $$
+  select case when t ~* '^(cw|works?|civil works)' then 'works'
+              when t ~* '^(go|goods)' then 'goods'
+              when t ~* '^(cs|nc|consult|non-consult|services?)' then 'services' end $$;
+
+-- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
 -- the live pub was built with, so a nightly build that installed new rules and then failed never

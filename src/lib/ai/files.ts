@@ -16,7 +16,7 @@ export function aiDir(): string {
 export const queueDir = () => join(aiDir(), 'queue');
 export const answersDir = () => join(aiDir(), 'answers');
 
-const RECORD_ID = /^[TCPLG]-[A-Za-z0-9-]{1,40}$/;
+const RECORD_ID = /^(?:[TCPLGAEBR]|WN|WC|BN|MC|MN|ER|DL|AP)-[A-Za-z0-9-]{1,40}$/;
 const HASH = /^[0-9a-f]{32}$/;
 
 /** One line of a queue file. */

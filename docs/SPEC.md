@@ -253,7 +253,10 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   with the Open Contracting Partnership**. Locations on `tender.items[].deliveryLocation`: P1
   point(s), P2 line(s), P3–P5 gazetteer scheme `DESHMAP` with place ids, P6 none; work type as
   item classification `DESHMAP-WORK-TYPE`. **Local council works and ADP projects are not in
-  OCDS** (budget lines, not contracting processes); they are in the JSON API. The bulk file is one
+  OCDS** (budget lines, not contracting processes); they are in the JSON API. Round 2 (R1): neither
+  are ECNEC approvals, ERD aid projects, relief orders or agency lists; awards published outside
+  e-GP (World Bank, AIIB, IsDB, BPPA) are - beside an e-GP process as documents naming their
+  source, alone as a release of their own (docs/DATA.md "Other sources (round 2, R1)"). The bulk file is one
   release per line (gzipped JSON Lines); the package fields are at `/api/v1`. Data licence
   CC BY 4.0, **provisional** until the owner confirms it.
 

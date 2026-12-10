@@ -7,7 +7,10 @@
 // the nightly bulk file is the same wherever it is served; the package around them names the site.
 //
 // Local council works and ADP projects are budget lines, not contracting processes: they are in
-// the JSON API, not in OCDS (buildRelease returns null).
+// the JSON API, not in OCDS (buildRelease returns null). So are the round-2 sources that are not
+// contracts (ADP books, ECNEC approvals, ERD aid projects, relief orders, agency lists). The awards
+// published outside e-GP (World Bank, AIIB, IsDB, BPPA) are: beside an e-GP process each is one more
+// award document naming its source; alone they are the release's awards and contracts.
 
 import { isWorkType, workTypeLabel } from '../i18n/glossary';
 import {
@@ -70,16 +73,42 @@ function contactOf(r: OcdsRecord | undefined): OcdsParty['contactPoint'] {
   return { name: name || undefined, email: str(r.officialEmail) ?? undefined, telephone: str(r.officialPhone) ?? undefined };
 }
 
+/** The round-2 kinds that publish an award or contract outside e-GP (etl.kind_family 'award'). */
+const AWARD_KINDS = new Set<string>(['wb_award', 'wb_contract', 'bppa_award', 'bppa_noa', 'aiib_contract', 'mdb_award']);
+/** Their source, as a document title. */
+const AWARD_SOURCE: Record<string, string> = {
+  contract: 'Contract award on e-GP',
+  wb_award: 'World Bank contract award notice',
+  wb_contract: 'World Bank contract data (prior-reviewed contracts)',
+  bppa_award: 'Contract award report on the BPPA website',
+  bppa_noa: 'Award notice on the BPPA website',
+  aiib_contract: 'AIIB list of contracts financed in Bangladesh',
+  mdb_award: 'AIIB / IsDB contract award notice',
+};
+
+/** A contract's value: taka where the source gives taka, else the US dollars it prints. */
+function valueOf(c: OcdsRecord): ReturnType<typeof money> {
+  const taka = money(c.valueTaka);
+  if (taka) return taka;
+  const usd = num(c.detail.amount_usd);
+  return usd !== null && usd >= 0 ? { amount: usd, currency: 'USD' } : null;
+}
+
 /** The release of one work, or null when the work has no e-GP record (a council work, an ADP project). */
 /** tender.statusDetails of a stale plan (`work.plan_stale`). */
 export const STALE_PLAN_DETAILS = 'Planned more than two fiscal years ago; no tender for it has been seen since.';
 
 export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | null {
-  const egp = work.records.filter((r) => r.kind === 'plan' || r.kind === 'tender' || r.kind === 'contract');
-  if (egp.length === 0) return null;
+  const egpOnly = work.records.filter((r) => r.kind === 'plan' || r.kind === 'tender' || r.kind === 'contract');
+  const outside = work.records.filter((r) => AWARD_KINDS.has(r.kind)).sort((a, b) => a.recordId.localeCompare(b.recordId));
+  if (egpOnly.length === 0 && outside.length === 0) return null;
+  // the records the release is made of: e-GP's, else the awards published elsewhere
+  const egp = egpOnly.length > 0 ? egpOnly : outside;
   const plans = egp.filter((r) => r.kind === 'plan');
   const tenders = egp.filter((r) => r.kind === 'tender').sort((a, b) => byDate(a.publishedAt, b.publishedAt) || a.recordId.localeCompare(b.recordId));
-  const contracts = egp.filter((r) => r.kind === 'contract').sort((a, b) => byDate(a.signedAt, b.signedAt) || a.recordId.localeCompare(b.recordId));
+  const contracts = egp
+    .filter((r) => r.kind === 'contract' || AWARD_KINDS.has(r.kind))
+    .sort((a, b) => byDate(a.signedAt, b.signedAt) || a.recordId.localeCompare(b.recordId));
   const plan = plans[0];
   const tender = tenders[tenders.length - 1];
   const first = tender ?? plan ?? contracts[0];
@@ -104,7 +133,8 @@ export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | n
   }
   const supplierOf = (c: OcdsRecord): OcdsOrganizationRef | null => {
     const firm = c.firmId ? work.firms[c.firmId] : undefined;
-    const name = str(firm?.name) ?? str(c.detail.contractor) ?? str(c.detail.supplier);
+    const winners = Array.isArray(c.detail.winners) ? (c.detail.winners as Record<string, unknown>[]) : [];
+    const name = str(firm?.name) ?? str(c.detail.contractor) ?? str(c.detail.supplier) ?? str(c.detail.winner) ?? str(winners[0]?.name);
     if (!name) return null;
     const ref = { id: firm ? `firm-${firm.firmId}` : `supplier-${c.recordId}`, name };
     const known = parties.get(ref.id);
@@ -141,7 +171,7 @@ export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | n
     const awardID = `${c.recordId}-award`;
     const supplier = supplierOf(c);
     const period = { startDate: ocdsDateTime(c.plannedStart) ?? undefined, endDate: ocdsDateTime(c.plannedCompletion) ?? undefined };
-    const value = money(c.valueTaka) ?? undefined;
+    const value = valueOf(c) ?? undefined;
     awards.push({
       id: awardID,
       title: str(c.titleEn) ?? title ?? undefined,
@@ -168,10 +198,12 @@ export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | n
       description: state.terminatedEarly
         ? 'The latest tender notice on e-GP says the contract was terminated.'
         : state.milestone === null
-          ? 'Completion not published: no current status from e-GP says whether the work is finished.'
+          ? c.kind === 'contract'
+            ? 'Completion not published: no current status from e-GP says whether the work is finished.'
+            : 'Completion not published: the source of this award publishes no status.'
           : undefined,
     };
-    const doc = documentOf(c, 'awardNotice', 'Contract award on e-GP');
+    const doc = documentOf(c, 'awardNotice', AWARD_SOURCE[c.kind] ?? 'Contract award');
     contractsOut.push({
       id: c.recordId,
       awardID,
@@ -191,7 +223,11 @@ export function buildRelease(work: OcdsWork, ctx: BuildContext): OcdsRelease | n
   const methodText = str(tender?.procurementMethod) ?? str(plan?.procurementMethod) ?? str(contracts[0]?.procurementMethod);
   const lot = tender?.detail.lot as Record<string, unknown> | undefined;
   const plannedOnly = !tender && contracts.length === 0;
-  const tenderDocs = tenders.map((t) => documentOf(t, 'tenderNotice', 'Tender notice on e-GP')).filter((d): d is OcdsDocument => d !== null);
+  const tenderDocs = [
+    ...tenders.map((t) => documentOf(t, 'tenderNotice', 'Tender notice on e-GP')),
+    // an award published elsewhere about this e-GP process: one more document, its source named
+    ...(egpOnly.length > 0 ? outside.map((r) => documentOf(r, 'awardNotice', AWARD_SOURCE[r.kind] ?? 'Contract award')) : []),
+  ].filter((d): d is OcdsDocument => d !== null);
   const tenderOut: OcdsTender = {
     id: egpTenderId ?? plan?.recordId ?? contracts[0].recordId,
     title: title ?? undefined,

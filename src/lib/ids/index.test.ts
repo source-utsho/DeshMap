@@ -27,6 +27,28 @@ describe('parseRecordId', () => {
     expect(parseRecordId('L-12C12403DC74')?.id).toBe('L-12c12403dc74');
     expect(parseRecordId('C%2D907694')?.id).toBe('C-907694');
   });
+  it('reads the other sources of round 2, R1 (docs/DATA.md "Ids")', () => {
+    expect(parseRecordId('A-224402300')).toEqual({ kind: 'adp_project', key: '224402300', id: 'A-224402300' });
+    expect(parseRecordId('E-694031D835CE18E1C0555F60')?.id).toBe('E-694031d835ce18e1c0555f60');
+    expect(parseRecordId('wn-op00100015')).toEqual({ kind: 'wb_award', key: 'OP00100015', id: 'WN-OP00100015' });
+    expect(parseRecordId('WC-1878174')?.kind).toBe('wb_contract');
+    expect(parseRecordId('B-12840')?.kind).toBe('bppa_award');
+    expect(parseRecordId('BN-4003')?.kind).toBe('bppa_noa');
+    expect(parseRecordId('MC-99d4607a5b992c4fc1460c76-1')?.kind).toBe('aiib_contract');
+    expect(parseRecordId('MN-isdb-2059')?.kind).toBe('mdb_award');
+    expect(parseRecordId('MN-aiib-7a48a9e451d06274bba60faf')?.kind).toBe('mdb_award');
+    expect(parseRecordId('ER-1666')?.kind).toBe('aid_project');
+    expect(parseRecordId('R-286')?.kind).toBe('relief_order');
+    expect(parseRecordId('DL-476')?.kind).toBe('relief_local');
+    expect(parseRecordId('AP-0123456789ab')?.kind).toBe('agency_project');
+    expect(formatRecordId('bppa_noa', 4003)).toBe('BN-4003');
+    expect(isRecordId('WN-OP00100015')).toBe(true);
+  });
+  it('rejects malformed keys of the new prefixes', () => {
+    for (const bad of ['A-22440230', 'A-2244023001', 'E-694031d835ce', 'WN-100015', 'MC-99d4607a5b992c4fc1460c76', 'MN-adb-12', 'AP-0123', 'R-0', 'BN-', 'X-1', 'D-17', 'U-166']) {
+      expect(parseRecordId(bad), bad).toBeNull();
+    }
+  });
   it('rejects anything else', () => {
     for (const bad of ['', 'T-', 'T-0', 'T-012', 'T-12a', 'X-12', 'T1048576', 'T-12345678901234567', 'L-12c1', 'G-123', 'C-907694;drop', '%E0%A4%A', null, undefined]) {
       expect(parseRecordId(bad as string), String(bad)).toBeNull();

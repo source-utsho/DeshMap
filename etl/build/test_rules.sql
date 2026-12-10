@@ -321,6 +321,41 @@ insert into check_case values
   ('purchase: a ferry engine overhauled at a ghat is one (fixture row 346)', etl.is_purchase('works', 'repair_maintenance', 'Overhauling works of 315 HP MAN Engine of Ferry no UT-1-033/04 (Left side) at Swrupkathi Ferry ghat under, RHD, Ferry Sub-Division, Barishal')::text, 'true'),
   ('purchase: a ghat''s pontoon repaired is a site (the landing stage of the ghat)', etl.is_purchase('works', 'repair_maintenance', 'Repair of the pontoon no PI-178/04 at Nehalgonj Ferry Ghat under RHD, Ferry Sub- Division, Barishal')::text, 'false');
 
+-- Round 2, R1 (12_sources.sql): other sources' rules
+insert into check_case values
+  ('r1 family: a World Bank notice is an award', etl.kind_family('wb_award'), 'award'),
+  ('r1 family: an ADP book project is a project', etl.kind_family('adp_project'), 'project'),
+  ('r1 family: an ECNEC approval is an order', etl.kind_family('ecnec_approval'), 'order'),
+  ('r1 rank: an older kind keeps the address', (etl.kind_rank('project') < etl.kind_rank('adp_project') and etl.kind_rank('adp_project') < etl.kind_rank('ecnec_approval'))::text, 'true'),
+  ('r1 firm: a firm is shown', etl.firm_name_shown('M/S LIBERTY TRADERS'), 'M/S LIBERTY TRADERS'),
+  ('r1 firm: a joint venture is shown', etl.firm_name_shown('SI-PVL-SNE JV'), 'SI-PVL-SNE JV'),
+  ('r1 firm: a Bangla firm is shown', etl.firm_name_shown('মেসার্স রহিম এন্টারপ্রাইজ'), 'মেসার্স রহিম এন্টারপ্রাইজ'),
+  ('r1 firm: a person (made-up name) is not', coalesce(etl.firm_name_shown('Karim Uddin Ahmed'), 'null'), 'null'),
+  ('r1 firm: the bank''s placeholder is not a name', coalesce(etl.firm_name_shown('INDIVIDUAL CONSULTANT'), 'null'), 'null'),
+  ('r1 firm: individual consultant selection hides any name', coalesce(etl.firm_name_shown('Rahim Consultants', 'Individual Consultant Selection'), 'null'), 'null'),
+  ('r1 firm: an audit firm "& Co." is shown', etl.firm_name_shown('S. F AHMED & CO.'), 'S. F AHMED & CO.'),
+  ('r1 election: an election project', etl.about_election('Strengthening Election Management in Bangladesh')::text, 'true'),
+  ('r1 election: a constituency in brackets', etl.about_election('শীত বস্ত্র (কম্বল) বরাদ্দ (জয়পুরহাট-২)')::text, 'true'),
+  ('r1 election: MPs'' allocations', etl.about_election('২০২২-২০২৩ অর্থবছরে মহিলা এমপির অনুকূলে ৩য় কিস্তির টিআর অভিপ্রায় প্রেরণ')::text, 'true'),
+  ('r1 election: constituency allocation of KABIKHA', etl.about_election('কাবিখা নির্বাচনি বরাদ্দ পত্র/২০২২-২০২৩/১ ম পর্যায়')::text, 'true'),
+  ('r1 election: an ordinary TR order is not', etl.about_election('২০২১-২২ অর্থ বছরে টিআর কর্মসূচির আওতায় পৌরসভাওয়ারী ৩য় কিস্তির নগদ অর্থ বরাদ্দ')::text, 'false'),
+  ('r1 election: administration is not a seat', etl.about_election('জেলা প্রশাসন কার্যালয়ের সংস্কার')::text, 'false'),
+  ('r1 election: an upcoming festival is not a seat', etl.about_election('আসন্ন প্রবারণা পূর্ণিমা উদযাপন উপলক্ষে ত্রাণ কার্য (চাল) বরাদ্দ')::text, 'false'),
+  ('r1 election: a reserved women''s seat', etl.about_election('২০২৩-২৪ অর্থবছরে টিআর ৩য় কিস্তি মহিলা আসন - ৩৪২')::text, 'true'),
+  ('r1 election: a pump is not an MP', etl.about_election('Supply of Submersible Pump')::text, 'false'),
+  ('r1 adp period: Latin digits', (select starts::text || ' ' || ends::text from etl.adp_period('গাজীপুর ডায়াবেটিক হাসপাতাল (01/07/2020 - 30/06/2024) অনুমোদিত')), '2020-07-01 2024-06-30'),
+  ('r1 adp period: Bangla digits', (select starts::text || ' ' || ends::text from etl.adp_period('প্রকল্প (০১/০১/২০১৭ - ৩১/১২/২০২১)')), '2017-01-01 2021-12-31'),
+  ('r1 adp period: none', coalesce((select ends::text from etl.adp_period('Important Rural Infrastructure Development')), 'null'), 'null'),
+  ('r1 adp period: not a real date', coalesce((select ends::text from etl.adp_period('X (31/06/2020 - 30/06/2024)')), 'null'), 'null'),
+  ('r1 mdy: DDM prints month first', etl.mdy_date('4/12/2022')::text, '2022-04-12'),
+  ('r1 mdy: not a date', coalesce(etl.mdy_date('13/40/2022')::text, 'null'), 'null'),
+  ('r1 mon-yy: last century', etl.mon_yy('JUL-76')::text, '1976-07-01'),
+  ('r1 mon-yy: this century', etl.mon_yy('JAN-26')::text, '2026-01-01'),
+  ('r1 aims period', (select starts::text || ' ' || ends::text from etl.aims_period('06 Nov 2012 — 30 Sep 2018')), '2012-11-06 2018-09-30'),
+  ('r1 bank nature: civil works', etl.bank_nature('CW'), 'works'),
+  ('r1 bank nature: consultant services', etl.bank_nature('Consultant Services'), 'services'),
+  ('r1 bank nature: goods', etl.bank_nature('Goods'), 'goods');
+
 do $$
 declare r record; bad int := 0;
 begin

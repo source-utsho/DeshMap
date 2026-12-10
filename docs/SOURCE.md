@@ -743,6 +743,40 @@ are empty on every kept row: these projects can be placed by district at best.
 | `created_at` | timestamp | 100.0% | old app bookkeeping |
 | `updated_at` | timestamp | 100.0% |  |
 
+### Other sources (round 2, R1)
+
+Copied by the same `etl/refresh.sh` (19 more objects in `etl/lib/objects.tsv`, about 3 s of export
+in all); what each becomes is docs/DATA.md "Other sources (round 2, R1)", the columns left out
+are listed at the top of each `etl/export/<name>.sql`. Traps found while building on them (11 Dec 2026):
+
+- **ADP books' Bangla names cannot be shown.** The books' font turned conjuncts into private-use
+  characters ("িমা সািকট হাউজ সসারণ"); only the approved period "(01/07/2020 - 30/06/2024)" is read
+  from `project_name_raw`. Names come from `adp_project_allocation`, `project_master`, gov_projects
+  (`fd_code` = the ADP code; `adp_project_id` is the retired app's own number) or the English book
+  of 2025-26. Of 2,997 codes, 1,674 have no readable name anywhere and are not records.
+- **`project_master.name_en` is often Bangla**; `adp_project_allocation` has no name for 238 of its
+  1,163 codes (88 of them new in 2026-27, not in any book or list).
+- **`wb_plan_activity` is not Bangladesh's.** 77,349 rows under 61 Bangladesh project ids, but the
+  references are other countries' (PK-, MG-, MR-, TR-, BF-, SO-, AR- …; 110 BD-), descriptions are
+  run-on table cells and several are French or Portuguese. Not copied; for the warehouse programme.
+- **"5,916 World Bank notices matched to e-GP"**: `wb_egp_match` has a row for each, but only 1,809
+  are usable matches (W1 965, W2 844; `core.tender_match.usable`). DeshMap links those, plus 22 by
+  package number, signing window and taka value (rule measured on the 1,809: 1,063 of 1,064 agree).
+- **BPPA reports**: 584 of 3,505 contract award reports and 598 of 2,749 notices are matched to an
+  e-GP tender (plus 4 notices by the tender id they print). Of the others, 2,754 have no e-GP
+  contract with their package number within 120 days: they are mostly procurement outside e-GP.
+- **Money units**: World Bank contracts and AIIB lists are in US dollars (`amount_usd`,
+  `value_usd_million`), never converted; World Bank notices give `signed_price` in the contract's
+  currency (taka for most); BPPA `value_bdt` is taka; agency lists' amounts are as printed (unit not
+  stated: not used as a value); ADP books are in lakh taka (× 100,000).
+- **Dates**: DDM's `order_date` and `publish_date` are month first ("4/12/2022" = 12 April);
+  agency lists print "JUL-76 JUN-79"; AIMS "06 Nov 2012 — 30 Sep 2018".
+- **Persons**: World Bank, AIIB and BPPA name individual consultants as suppliers; the World Bank
+  writes "INDIVIDUAL CONSULTANT". `relief_orders.text_excerpt` and `relief_allocation.rows` name MPs
+  and private persons (not copied).
+- **Election items**: ERD has "Strengthening Election Management" projects; DDM orders allocate by
+  MP, reserved women's seat ("মহিলা আসন - ৩৪২") or constituency ("(জয়পুরহাট-২)"). Not records.
+
 ## 3. Joins (measured in DeshMap's database)
 
 | join | on | result |

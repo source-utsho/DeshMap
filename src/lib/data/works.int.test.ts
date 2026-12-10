@@ -84,7 +84,9 @@ describe('place feed', () => {
     const several = (also?.items ?? []).filter((c) => / other districts?$/.test(c.headlineEn ?? ''));
     for (const card of several) {
       expect(card.headlineEn, card.recordId).toContain(` in ${row.name_en} and `);
-      expect(card.headlineBn?.normalize('NFC'), card.recordId).toMatch(new RegExp(`^${row.name_bn.normalize('NFC')}সহ `));
+      // (a headline that already names this district first keeps its own form, "ফরিদপুর ও আরও ৪টি
+      // জেলায়": headlineHere rewrites only another district's; found by R1 on 11 Dec 2026, T-1369660)
+      expect(card.headlineBn?.normalize('NFC'), card.recordId).toMatch(new RegExp(`^${row.name_bn.normalize('NFC')}(সহ | ও আরও )`));
     }
   });
 

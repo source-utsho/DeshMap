@@ -18,6 +18,7 @@ import type {
   WorkFull,
 } from '@/lib/data';
 import { firmPath, officePath, placePath, workPath } from '@/lib/ids';
+import { recordKindLabel } from '@/lib/i18n/glossary';
 
 /** Taka from the database's decimal string; null stays null. */
 export function amount(taka: string | number | null | undefined): number | null {
@@ -100,7 +101,8 @@ export function workDetailJson(w: WorkFull, origin: string) {
       ? { id: w.firm.firmId, name: w.firm.name, address: w.firm.address, debarred: w.firm.debarred, links: { self: origin + apiPath.firm(w.firm.firmId), html: origin + firmPath(w.firm.firmId) } }
       : null,
     indicators: w.indicators.map((i) => ({ code: i.code, recordId: i.recordId, detail: i.detail })),
-    records: w.records.map(({ valueTaka, ...r }) => ({ ...r, value: amount(valueTaka) })),
+    // each record names its publisher in words (round 2, R1: World Bank, BPPA, ERD, DDM … beside e-GP)
+    records: w.records.map(({ valueTaka, ...r }) => ({ ...r, source: recordKindLabel(r.kind, 'en'), value: amount(valueTaka) })),
     syncedAt: w.syncedAt,
     updatedAt: w.updatedAt,
   };

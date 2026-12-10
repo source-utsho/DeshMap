@@ -6,7 +6,7 @@
 // work_place (<tier column>, stage, …), work (stage, …), record (firm_id, signed_at) where contract.
 
 import type { ISql } from 'postgres';
-import { feedStage, isCouncilWorkId, isStage, isPlaceTier, type AnyPlaceTier, type StageKey } from '../i18n/glossary';
+import { feedStage, undatedIsUnpublished, isStage, isPlaceTier, type AnyPlaceTier, type StageKey } from '../i18n/glossary';
 import type { PlaceRef } from '../data/types';
 import { dhakaParts } from '../format';
 
@@ -213,7 +213,7 @@ export async function worksNow(db: ISql, recordIds: readonly string[], today: st
         overdue: r.overdue,
         statusPublished: r.status_published,
         plannedCompletion: r.planned_completion,
-        council: isCouncilWorkId(r.anchor_record_id),
+        council: undatedIsUnpublished(r.anchor_record_id),
       },
       today,
     );
