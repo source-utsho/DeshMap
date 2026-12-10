@@ -423,6 +423,18 @@
   pointer-events: auto;
 }
 
+/* The round near-me button of the live map (src/components/live, DESIGN "Live map"): an outline
+   arrow when off, filled while following, filled in a ring while turning with the visitor. Here, not
+   in a class list: the map route's first-load JavaScript has no bytes to spare. */
+[data-live="following"] > svg,
+[data-live="heading"] > svg {
+  fill: currentColor;
+}
+
+[data-live="heading"] {
+  box-shadow: inset 0 0 0 4px var(--accent), inset 0 0 0 6px var(--on-accent), var(--float-shadow);
+}
+
 /* The legend's road-work line, dashed as on the map (data-layers ROAD_DASH); here, not in a class
    list, because the map route's first-load JavaScript has no bytes to spare. */
 .dm-road-swatch {

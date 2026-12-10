@@ -45,7 +45,7 @@ test.describe('near me', () => {
     // The union it found, one tap away.
     await expect.poll(async () => nfc(await page.getByTestId('near-union').textContent())).toContain(nfc('মোক্তারপুর ইউনিয়নে'));
     // The dot is on this screen only.
-    await expect.poll(() => page.evaluate(() => window.__deshmap!.getMap().queryRenderedFeatures({ layers: ['dm-here'] }).length)).toBe(1);
+    await expect(page.getByTestId('live-dot')).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOTS}/nearme-${testInfo.project.name}.png` });
 
     // Nothing that went to the server carries the position: only place ids and the shared outline files.

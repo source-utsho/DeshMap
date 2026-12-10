@@ -25,6 +25,8 @@ export interface StageRows {
   fy: Int16Array;
   /** Taka; NaN = not published. */
   value: Float64Array;
+  /** 1 when the work has an exact site somewhere (`work.best_precision` 1 or 2: a pin or a road line). */
+  exact: Uint8Array;
 }
 
 export const NO_DAY = -2147483648;
@@ -41,6 +43,7 @@ export function emptyStageRows(length: number): StageRows {
     type: new Uint8Array(length).fill(NO_TYPE),
     fy: new Int16Array(length).fill(-1),
     value: new Float64Array(length).fill(Number.NaN),
+    exact: new Uint8Array(length),
   };
 }
 
@@ -75,10 +78,15 @@ export interface Counts {
   taka: Float64Array;
   /** Of `n`, how many have a published value (taka with none of them published is "no data", not zero). */
   valued: Int32Array;
+  /**
+   * Of `n`, how many have an exact site (a pin or a road line) somewhere. `n - exact` is what the
+   * live map's "Find it" chip counts: works whose site is not known (docs/DESIGN.md "Live map").
+   */
+  exact: Int32Array;
 }
 
 export function emptyCounts(size: number): Counts {
-  return { n: new Int32Array(size), taka: new Float64Array(size), valued: new Int32Array(size) };
+  return { n: new Int32Array(size), taka: new Float64Array(size), valued: new Int32Array(size), exact: new Int32Array(size) };
 }
 
 /**
@@ -108,10 +116,12 @@ export function rowFilter(filters: FeedFilters, options: { fromDay?: number } = 
 /** Adds the works of `rows` that pass `keep` to `into`: once per place, once per work. */
 export function countRows(rows: StageRows, tree: PlaceTree, keep: (rows: StageRows, i: number) => boolean, into: Counts): Counts {
   const seen: number[] = [];
+  let exact = 0;
   const add = (place: number, value: number) => {
     if (place < 0 || seen.includes(place)) return;
     seen.push(place);
     into.n[place] += 1;
+    into.exact[place] += exact;
     if (!Number.isNaN(value)) {
       into.taka[place] += value;
       into.valued[place] += 1;
@@ -125,6 +135,7 @@ export function countRows(rows: StageRows, tree: PlaceTree, keep: (rows: StageRo
     // The work's own columns are the same on each of its rows (they are copied onto work_place).
     if (keep(rows, i)) {
       seen.length = 0;
+      exact = rows.exact[i];
       const value = rows.value[i];
       add(tree.national, value);
       for (let r = i; r < end; r++) {
@@ -147,6 +158,7 @@ export function addCounts(a: Counts, b: Counts): Counts {
     out.n[i] = a.n[i] + b.n[i];
     out.taka[i] = a.taka[i] + b.taka[i];
     out.valued[i] = a.valued[i] + b.valued[i];
+    out.exact[i] = a.exact[i] + b.exact[i];
   }
   return out;
 }

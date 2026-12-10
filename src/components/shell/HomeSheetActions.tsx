@@ -2,7 +2,7 @@
 
 // The few interactive parts of the map route's sheet; the rest of it is rendered on the server.
 
-import { List, LocateFixed } from 'lucide-react';
+import { List, Navigation } from 'lucide-react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { useHome } from './home-context';
@@ -13,7 +13,7 @@ export function HomeCtas() {
   const home = useHome();
   return (
     <div className="flex flex-wrap gap-2" data-testid="home-ctas">
-      <Button onClick={home.nearMe} busy={home.locating} icon={<LocateFixed aria-hidden className="size-5" />} className="flex-1 basis-40 px-4 whitespace-nowrap" data-testid="cta-near-me">
+      <Button onClick={home.nearMe} busy={home.locating} icon={<Navigation aria-hidden className="size-5" />} className="flex-1 basis-40 px-4 whitespace-nowrap" data-testid="cta-near-me">
         {t('map.home.cta.nearMe')}
       </Button>
       <Button variant="outline" onClick={home.openPicker} icon={<List aria-hidden className="size-5" />} className="flex-1 basis-40 px-4 whitespace-nowrap" data-testid="cta-pick">

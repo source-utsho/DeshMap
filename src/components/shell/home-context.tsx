@@ -33,7 +33,8 @@ export interface HomeActions {
   view: HomeView;
   /** The shading's metric as the visitor last chose it (switches at once, without a server round trip). */
   metric: Metric;
-  selectPlace(choice: PlaceChoice, options?: { stop?: SheetStop }): void;
+  /** `fly: false`: select without moving the camera (the live map keeps it on the visitor). */
+  selectPlace(choice: PlaceChoice, options?: { stop?: SheetStop; fly?: boolean }): void;
   nearMe(): void;
   locating: boolean;
   openPicker(): void;

@@ -407,8 +407,9 @@ the hatch). `EngineOptions` with `dataLayers: false` (and no `dataVersion`) give
 DeshMap's layers: the contribution pin picker uses it (added at integration). The controller gained `setSelectedWork`, `setSelectedChip`, `setDataVersion`, `setHere`
 and `PlaceTarget.instant`; `MapFilters` is now the feed's filters plus `metric`
 (`src/lib/map/metric.ts`). Components: `MapLegend`, `FilterPanel` (+ `RangeSlider`), `PlacePicker`,
-`MapDialog`, `useNearMe`; sheet parts `HomeSheet.tsx` (server) and `HomeSheetActions.tsx` (client,
-through `home-context.tsx`).
+`MapDialog`; sheet parts `HomeSheet.tsx` (server) and `HomeSheetActions.tsx` (client,
+through `home-context.tsx`). Round 2 (X1): "near me" is the live map's first fix
+(`src/components/live`, "The live map" below); `useNearMe` and `near-me-locate.ts` are gone.
 
 **Basemap** (review round 4): `/basemap/<tileset>/<z>/<x>/<y>.mvt` is a route handler
 (`src/app/basemap/[...path]/route.ts`, rules in `src/lib/map/basemap-proxy.ts`) that fetches the tile
@@ -433,7 +434,39 @@ city corporations at `geom_z9`, unions and pourashavas a little coarser) and `pl
 picker's tree), quantised to 1/10,000° and delta-encoded, plus `src/lib/map/geo-files.ts` with the
 directory. Re-run it after the places change and commit the result. The browser reads the
 districts, then the one district (and any neighbour within 2 km), and finds the upazila and union
-by point-in-polygon; the position is never sent.
+by point-in-polygon; the position is never sent. `NearMeLookup.placeShape(districtId, placeId)`
+(X1) hands the outline of a place it found, from the file already read, so the live map can measure
+how far inside its union the phone is.
+
+**The live map** (round 2, X1; `src/components/live`; docs/DESIGN.md "Live map", its "As built").
+`start.ts` is all that loads with the route (the button's states and the "allowed before" flag
+`deshmap.live.v1`); `LiveLayer.tsx` loads when the round button is first pressed, or at idle with the
+other panels (`preloadParts`), or by itself on a visit that starts following. In it: `follow.ts`
+(`LiveFollow`: the frame loop, the Marker with the dot, halo and cone, the camera, the pulses, the
+counts read from the tiles), `sensors.ts` (`watchPosition`, the compass, battery saver, page
+hidden), `area.ts` (the near-me lookup per fix, one lookup per page), `crossing.ts` (pure: how far
+inside a place, the crossing rules, stillness), `geo-math.ts` (pure: easing, the short turn, the
+follow camera's centre, pixel sizes, spoken distances), `permissions.ts` (`askCompass`, the flag's
+writer), `buzz.ts`, `LiveSettings.tsx` (the vibration switch in the layers panel). The shell
+(`HomeShell`) owns the button and renders `<LiveLayer>` with a `LiveHandle` ref: `press(how,
+compass)` and `release()` (called before any flight the shell makes, so following lets go of the
+camera); what the first fix selects, the near-me card's updates and the picker on refusal are done
+in `LiveLayer` through the shell's `selectPlace`, `setNearMeFound` and `openPicker`. A press asks
+for the iPhone compass through the loaded live module (`liveCode.askCompass()`, synchronous inside
+the press); a press before that module has loaded does not ask, the next one does. `selectPlace(choice, { fly: false })` selects a
+place without moving the camera. The live words (`live` namespace) reach the route through
+`<ClientMessages namespaces={['live']}>` in `src/app/page.tsx`: HTML, not JavaScript.
+
+**Union numbers on the place tiles** (X1): at the union tier (zoom 10 and up) each place feature
+also has `nw` (the works its chip counts) and `nx` (of them, the works with no pin or road line,
+`work.best_precision` > 2), from `Counts.exact` (`src/lib/map/counting.ts`; the stage rows read
+`best_precision <= 2` as `exact`). Checked against SQL in `map.int.test.ts`. The live map's notice
+and "Find it" chip read them with `querySourceFeatures` on the phone: no request of its own.
+
+**Motion sensors** (X1): the Permissions-Policy in `next.config.ts` allows `accelerometer`,
+`gyroscope` and `magnetometer` for the site itself (they were `()`): Chrome gates
+`deviceorientationabsolute` and `DeviceOrientationEvent.requestPermission()` behind them, and the
+compass of the live map (and the camera view to come) needs them.
 
 ## Slots
 
@@ -518,7 +551,9 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   confirm question's words shared with capture; L1-L4, 3251-3254). None is in `CLIENT_NAMESPACES`
   yet: the map route's server page wraps its client parts in `<ClientMessages namespaces={['live']}>`
   (or the owner adds `live` to `CLIENT_NAMESPACES` after measuring it against the 170 KB budget, and
-  says so). Camera and stories load on demand and bring their words with them.
+  says so). Camera and stories load on demand and bring their words with them. **X1 chose
+  `ClientMessages`** (`src/app/page.tsx`): the live words ride in the map route’s HTML (0.7 KB
+  gzip in Bangla, the words alone), not in its JavaScript, whose budget is spent to the byte.
 - Server: `const { lang, t } = await getT()` (`@/lib/i18n/server`). Client: `useI18n()`
   (`@/components/providers/I18nProvider`). Fixed language (worker, offline page):
   `t(lang, key)` from `@/lib/i18n/messages`.
@@ -822,3 +857,15 @@ client-only, and `HomeShell` loads the search overlay client-side after the page
 | `/place/gazipur-kapasia` | 163.0 KB, 9 | 54.5 KB |
 
 The next thing added to the map route must pay for itself: load it on demand, or find the bytes.
+
+**Live map (X1, 10 Dec 2026, same method, `next start`, measured with every `<script src>` but
+`noModule`, gzip -9).** Before: the deployed preview (round 1 as deployed, the same first-load code
+as main at 6c65792) loads **174,075 bytes = 170.0 KB in 11 files**, five bytes under the budget (the
+168.8 KB above is older). The live map loaded naively put it at 170.6 KB. Paid for by: the live code
+in its own chunk (`LiveLayer`, loaded on the first press or at idle), its reactions to a fix in that
+chunk too, `askCompass` and the flag's writer out of `start.ts`, `useNearMe`/`near-me-locate.ts`
+gone, the button's filled and ringed states in `globals.css` (`[data-live]`) instead of class lists,
+and the one arrow icon (`Navigation`) on the button, the country sheet's button and its line (was
+`LocateFixed` there). After: **174,080 bytes = 170.0 KB in 11 files: exactly the budget,
+`e2e/map-budget.spec.ts` passes with no byte to spare.** Whatever comes next on the map route (the
+three-pane shell, X3) must load on demand or find bytes first.
