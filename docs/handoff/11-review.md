@@ -351,3 +351,80 @@ one span shorter, and "show more" keeps focus on itself instead of moving it to 
 - **No refresh timer runs on this machine:** `pub` goes stale against the warehouse between manual
   runs (this round's tender check failed on it until `etl/refresh.sh tenders`).
 
+
+## Round 5 (10 Dec 2026)
+
+The round-5 panel (16 findings, 1 major; three lenses) reviewed main at `c983104`. Numbering
+follows the order of the findings: 1-7 citizen journey and design, 8-12 truth of what is shown,
+13-16 security, privacy, performance and operations.
+
+### Data (etl/build, rebuilt and swapped)
+
+`pub` rebuilt (`BUILD_PLACES=copy etl/build/build.sh`, then `--from 10` after a first run whose
+new place-word function compared a column with itself and was stopped at step 20), checked with
+`etl/check/run.sh pub_next` (76 passed, 2 failed: the new pin check counted 8 unions that share
+their upazila's name — fixed, 0 — and the random sample drew 5 warehouse differences against 4
+allowed; the same records differ on the old pub, a second draw had 4) and swapped with
+`etl/build/swap.sh` at 05:38 Dhaka; `pnpm test:data` **78 passed** (3 new checks). Details:
+DATA.md "Review round 5".
+
+### Findings
+
+| # | Sev | Finding | Outcome |
+|---|---|---|---|
+| 1 | minor | "আরও দেখুন" lost focus to `<body>` when its page was the last (or failed); the error blamed the internet | **Fixed.** When "show more" had focus as its page was asked for and then goes (the list ended, or the page failed), focus moves to the first card the page added, or to "আবার চেষ্টা করুন" (`handFocus` in `kept-pages.ts`, loaded on demand: the map route had no room). The error now reads "তালিকাটি এখন আনা যায়নি। একটু পরে আবার চেষ্টা করুন।" / "The list could not be loaded just now. Try again in a moment." e2e `feed.spec.ts` "hands the keyboard on when it goes" (last page, failed page; the service worker is blocked so `page.route` sees the request). |
+| 2 | minor | Chips cut at the edge showed until the map was idle (~3 s on slow 4G, after every pan) | **Fixed.** `hideCutChips` also runs on `render`, at most every 150 ms with a last run after the last frame (`atMostEvery`, `chip-edge.ts`, unit test). The reviewer's `edgetime.mjs` (phone, slow 4G, CPU ×4, `/?place=D-20`) sampled every 100 ms on `next start`: one sample (7.57 s) shows 13 cut chips as they appear, the next (7.68 s, before the first idle) none. Pans not measured. |
+| 3 | minor | English peek hint wrapped at 360 px and the peek cut its second line | **Fixed.** "Tap the round button (top right) or search": one line, box 704-726 px of 740 (seen). e2e `sheet.spec.ts` now wants the whole line in view (`ratio: 1`) in both languages. |
+| 4 | minor | The selected outline (and road lines) struck through neighbours' chips | **Fixed.** Chips are added after the selected casing and line and the road lines, before the pins (`data-layers.ts`; unit test of the layer order, which fails on the old order). Gazipur on a phone: Kapasia's "৭৪টি কাজ" and Kaliakair's "১০৫টি কাজ" sit over the outline (screenshot below). |
+| 5 | minor | Gazipur's first open tender read "চট্টগ্রাম ও আরও ১১টি জেলায় …" in Gazipur's own feed | **Fixed in the app.** In a place's own feed a headline of several places of that place's tier names it: "গাজীপুরসহ ১২টি জেলায় খাদ্য ও ত্রাণ সামগ্রী" / "Food and relief supplies in Gazipur and 11 other districts" (`headlineHere`, `src/lib/data/headline-here.ts`, server side in `getPlaceFeed`/`getFeedPage`; unit test; e2e `feed.spec.ts`; seen on `/?place=D-20`). The built headline is unchanged elsewhere. |
+| 6 | minor | Record ids 20 px tall; "টাকা/সংখ্যা" 36 px; year columns 22 px wide | **Fixed (ids, switch); columns given an equivalent.** Record ids and the measure switch answer 44 px to the finger (`after:` hit extension; e2e `language-theme.spec.ts` measures with `elementFromPoint`). Year columns stay 22 px on a phone (15 years in 330 px); each year's row in the chart's table is now a link to that year's works, 44 px tall (`YearChart`), the equivalent control WCAG 2.5.8 allows. |
+| 7 | minor | Deferred: Dhaka division/district chips; roads crossing a union not in its sheet | **Still deferred** (listed below). |
+| 8 | major | Validator accepted lines contradicting the stage or inventing facts (9 of 18, 9 of 25) | **Fixed.** A fact the sheet states may not be denied ("has not started", "it is not finished", "কাজ শেষ হয়নি" on a finished work; "no contractor" where the firm is named); an open tender is not "closed"; "after the planned date" is lateness; funding words (loan, grant, aid, World Bank …; ঋণ, অনুদান, বিশ্বব্যাংক …) only as the sheet gives them, no sole payer ("all of the money", "পুরো টাকা", "The World Bank paid …"); the Bangla money and stage lines only of the sheet's Bangla words and a 156-word template (`TEMPLATE_BN`); Bangla things (camera, lift, mosque, village, students …), floors ("দোতলা") and reasons ("দাবিতে", "because") need the sheet's word; "near", "কাছে" are sites; the English template lost "old", "existing", "remove", "village", "mosque", "loan" and the like. The reviewer's probes: **0 of 18, 0 of 25, 0 of 14, 0 of 22**; round 4's 0 of 38 and 0 of 12, round 3's 0 of 35 on both tenders; **all 819 stored texts pass** (821 rows, 819 with current facts). Unit tests (`validate.test.ts` "round 5"). AI.md table. Prompt unchanged (`dm-ai-2`); facts unchanged. Not done: a whitelist for the Bangla first line and title (they translate the title). |
+| 9 | minor | Contracts for different objects under one reused package number merged (C-320391) | **Fixed** in the build: 57 contracts under 54 plans now stand alone (DATA.md). C-320391 "… in Kendua upazila", C-346815 "… in Netrakona Sadar upazila" (seen). Check "works whose contracts name different upazilas" = 0 of 122. |
+| 10 | minor | A road named after an REB sub-station typed electricity; Eid-gahs "Government work" | **Fixed** in the build: T-1385724 "Road work in Panchbibi upazila"; 12 electricity → road; Eid-gah titles typed "other" 164 → 40; the reviewer's query 16 → 5 (walls, a drain and a gas line at sub-stations, one "R&H" name). Rule cases in `test_rules.sql`. The ADP farm-machinery headline is not changed. |
+| 11 | minor | 286 pins in a sibling union of the one the title names, headlined by the pin's union | **Fixed** in the build: 279 works headlined by their upazila; the work page says "The record's title names Mokamtala Union; the coordinates fall in Deuli Union. The published record does not say which is right." (`work_place.named_place_id`; seen on C-2699433; e2e `work-page.spec.ts`). Pin and union kept. Check = 0. |
+| 12 | minor | "4th of 12" counted a sibling without population (125 upazilas) | **Fixed** in the build and on the page: "4th of 11 upazilas in Sunamganj District, by value per person. (1 more without a 2022 population figure are not ranked.)" (seen; e2e `place-page.spec.ts`). Check = 0. |
+| 13 | minor | Basemap tiles leave uncompressed (35% more than the tile server's gzip) | **Not fixed; documented** (ARCHITECTURE "Basemap", the route's header). Both fixes were built and tried: a route handler's `content-encoding: gzip` is dropped by Next (`FORBIDDEN_HEADERS` in `next/dist/server/send-response.js`; the gzip bytes arrived as a broken tile and the map showed `data-state=error`), and a rewrite in the gate kept the gzip but put the year-long Cache-Control on Next's own 500 while the tile server was down, which Chromium then served from its cache after the tile server was back (tried). Compression is the front's job; check `application/x-protobuf` on the Cloudflare zone before go-live (not checked). |
+| 14 | minor | A refresh that waited for a deploy ran the old release's scripts | **Fixed.** Once a refresh run from a release folder has the lock, it re-runs itself from the live release when the link moved, keeping the lock (fd 9, `DESHMAP_REEXEC`; `take_lock` in `etl/refresh.sh`). `bash etl/refresh.test.sh` (two scratch releases; a working copy is never swapped). Not run on a real deploy (nothing deployed here). |
+| 15 | minor | A cross-site server action answered a bare 500 with a stack trace | **Fixed.** The gate answers 403 to a page POST whose Origin (or Sec-Fetch-Site) is not the site's (`isSameOrigin`), before Next reads it. e2e `gate.spec.ts` (Next-Action and multipart `$ACTION_ID_` forms on /corrections and /w/C-520801); same-site forms keep working (corrections e2e). |
+| 16 | minor | A rollback left the new release's systemd units installed | **Fixed.** `release_units` (deploy/release.sh) writes a release's units; the rollback writes PREV's back and reloads systemd before the restart. `bash deploy/release.test.sh` passes. Not run for real. |
+
+Screenshots (scratch, not committed): `/tmp/claude-1000/-home-deshloop/cf93928d-e306-45ae-a873-a8031bae2193/scratchpad/r5/shots/` — phone-D20.png (chips over the outline; "গাজীপুরসহ ১২টি জেলায়" first), phone-en-peek.png (the hint on one line), C-2699433-minimap-en.png (pin and the named union).
+
+### Map route budget
+
+The focus hand-off first took `/` to 170.05 KB; its DOM work moved into the on-demand `kept-pages`
+chunk and the card is remembered as an element, not an index. **JS on `/`: 174,073 bytes gzip** (169.99 KB; budget 174,080; margin 7 bytes).
+
+### Tests (round 5)
+
+| Run | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | clean (lint's one warning is in `.claude/worktrees/integration`, not main) |
+| `pnpm test` | 801 passed (84 files) |
+| `pnpm test:int` | 121 passed (22 files; live `pub` after the swap + `deshmap_test`) |
+| `etl/check/run.sh pub_next` / `pnpm test:data` | 76 passed, 2 failed (above) / **78 passed** |
+| `bash deploy/release.test.sh`, `bash etl/refresh.test.sh` | passed |
+| AI probes (review-5 `ai-probe5.mts`, `truth/ai-probe5b.mts`; review-4; review-3) | 0 accepted in every file; 819 of 819 stored texts pass |
+| `pnpm build` | ok |
+| e2e, `E2E_PROD=1` (`next start` on 3252, stopped) | **355 passed, 0 failed**, 55 skipped (9.1 min) |
+| e2e, dev server on 3220 | **351 passed, 0 failed**, 59 skipped (18.3 min) |
+
+**Servers.** `next start` on 3252 (Playwright's and two by hand for the basemap tries) and
+`next dev` on 3220 are stopped. DeshBid's servers (3210, 3230, 3231, 3300) were not touched.
+
+### Left for the next round / the owner
+
+- **Map route budget margin is 7 bytes.** Anything new on `/` must load on demand.
+- **Deferred:** the darkest-place chips (Dhaka division on the phone's country view, Dhaka
+  district on desktop: they give way to the capitals' names); road works crossing a union but
+  listed under its upazila (a per-union intersection in the build); a whitelist for the Bangla
+  first line and title of AI texts; year-chart columns under 24 px on phones (the table rows are
+  the equivalent); the ADP farm-machinery headline (10); the estimate of a work of two plans.
+- **Basemap compression** depends on the front (13): check it on the Cloudflare zone.
+- **Focus after "try again"** (1, not covered): pressing "আবার চেষ্টা করুন" takes that button
+  away while the page loads, so focus falls to `<body>` and stays there (the hand-off starts only
+  from "আরও দেখুন"). Keeping that button mounted while loading costs bytes the map route does
+  not have.
+- **Not run for real:** the refresh re-exec after a deploy (14), the unit rollback (16).
+- **No refresh timer runs on this machine:** `pub` goes stale between manual runs.
