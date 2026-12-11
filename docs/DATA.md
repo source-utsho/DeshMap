@@ -52,6 +52,8 @@ database. Table and column descriptions: `COMMENT`s in the warehouse (`\d+`, `ob
 | `aims_project` | 1,335 | ERD aid projects (`ER-`) with their district lists |
 | `relief_orders`, `ddm_local_orders` | 1,242 / 703 | DDM relief orders (`R-`), district relief / upazila PIO notices (`DL-`) |
 | `agency_project_pipeline` (projects and components) | 1,355 | agency project lists, BWDB with upazila (`AP-`) |
+| **Round 2, W2** (section "Council schemes (W2)"; not copied yet, R2) | | |
+| `council_site`, `council_scheme_entry`, `council_scheme_item`, `council_scheme_load` | 5,653 / filling | council project tables of the National Portal, read hourly since 11 Dec 2026 |
 
 Joins (done in DeshMap's database): tender ↔ lot / notice extra on `tender_id`; contract ↔ award detail /
 award page / eCMS on `tender_id` (+ lot where present); tender ↔ plan package on `app_id` and
@@ -1764,3 +1766,38 @@ with no office (a person's name, or none printed): 63. The Election Commission: 
 as ministry, organisation or office (e-GP's and R1's), none about elections, voting or voters. Checks:
 157 of 157 (`etl/check/run.sh pub_next`, 1,198 s); OCDS 1,252,374 releases, the schema sample
 (3,503) all valid.
+
+## Council schemes (W2)
+
+The warehouse reads the project tables of every union, upazila, pourashava, upazila PIO and DRRO
+site on the National Portal (collector `collect/harvest/council_schemes.py`, builder
+`build/council_schemes.py`, live since 11 Dec 2026; the first pass of 5,653 sites runs hourly and
+should be complete about 13 Dec). DeshMap does not copy these tables yet (that is R2). What R2 must
+know:
+
+- **Address.** The plan's `/site/view/project` is dead (302 to a 404). The tables are
+  `/pages/field-projects` ("প্রকল্প (ফিল্ড)") and `/pages/projects`; an entry is one scheme or a
+  whole list, its lines are in `council_scheme_item`. Most content is old (2015-16 to 2022-23).
+- **Not delivered.** The PIO/DRRO food-for-work, cash-for-work, TR and 40-day employment lists
+  (they sit on menu-reached static and file pages, mostly as attachments), the detail pages and
+  the attachments themselves. A menu-driven second pass with the same screen would be needed.
+- **Personal data.** The warehouse screen withholds any text that names a private person (father,
+  mother or husband words, the honorific জনাব, a committee chair, ID or mobile labels): `title`,
+  `description`, other texts or `detail_url` are NULL with `screen.title_withheld` /
+  `description_withheld`; such scheme lines and label rows are dropped; an entry that is a list of
+  persons keeps no attachment link (`screen.files_withheld`). A NULL title is not a gap to fill
+  from elsewhere. Scheme names that locate a work by a person's house or shop ("X's house to Y's
+  shop road", "X's house: deep tubewell") are kept as published, pending the owner's word; R2
+  should not show a line whose only content is such a household benefit without that word.
+- **Place.** `council_site` carries OCHA P-codes (`hdx_admin_unit` edition `cod_ps_2020`). The
+  district comes from its own BBS code (the portal prints Sylhet division as 70; it is 60).
+  `union_pcode` is trustworthy only with `pcode_match` in `exact`, `close`, `host_name` (Bangla
+  title matched by the host name) or `paurashava_unit`; `conflict` and `none` have no union. 88% of
+  union sites have a union code (11 Dec). P3 by union needs `union_pcode`; P4 by upazila needs
+  `upazila_pcode`, missing on 398 sites (11 Dec): upazilas newer than the 2020 edition (Tarakanda,
+  Rangabali, Taltali, Osmaninagar) and upazilas whose portal code differs from OCHA's (Kurigram's
+  Fulbari is 38 on the portal, `BD554918` in OCHA; Shibganj, Pirganj).
+  Ward numbers (`ward_no`) are as printed; there is no ward geometry.
+- **Access.** `planning_reader` reads all four tables; `council_scheme_load` (append-only) says what
+  each nightly load held and its checks (`leaks` must be 0).
+
