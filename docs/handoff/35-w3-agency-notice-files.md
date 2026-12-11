@@ -107,3 +107,9 @@ Warehouse PR #59 (parser `agency-notice-parse-v3.2`, merge 2dba6d1b), deployed t
    - `agency_notice_file` has CHECK constraints on `parse_status`, `notice_kind`, and works if and
      only if status is works.
    - A bad insert was refused in scratch.
+
+**Live (PR #58 + #59, engine 2dba6d1b, deployed 19:45; load 3 at 19:45, `--accept-shrink` by design):**
+8,749 files stored so far; 415 work rows (was 491), 156 marked `name_suspect`; 17 long documents, 4
+person lists; e-GP links confirmed 328, not_in_egp 22, date_mismatch 3, unclear 18; 0 rows from the
+CAAB drafts, the RHD nominee list, or a non-works kind; 7 CHECK constraints in place. Catalog 0
+differences, schema drift none.
