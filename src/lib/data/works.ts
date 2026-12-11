@@ -7,6 +7,8 @@
 
 import 'server-only';
 import type { Fragment } from 'postgres';
+import { placeKey } from '../contrib/confirm';
+import { keyOfPlace, withSiteAnswers } from '../contrib/sites';
 import { citizenPlacesForRecords } from '../contrib/store';
 import { sql } from '../db';
 import { isIndicatorCode, isPrecision, isRecordKind, isValueKind, type IndicatorCode, type Precision, type RecordKind, type StageKey, type ValueKind } from '../i18n/glossary';
@@ -584,6 +586,12 @@ export interface WorkPlace {
   how?: LocHow | null;
   corroboratedBy?: string | null;
   basis?: Basis | null;
+  /**
+   * Citizen confirmation (docs/LOCATE.md method 8, src/lib/contrib/sites.ts): the site's key for
+   * "Is this the site?" (null: not a site), and the approved answers about it so far.
+   */
+  placeKey?: string | null;
+  confirm?: { yes: number; no: number; notSure: number; outcome: 'open' | 'confirmed' | 'review' | 'disputed' } | null;
 }
 
 export interface WorkIndicator {
@@ -645,6 +653,10 @@ export interface WorkFull {
    * 'site'; null when not read (gate off, a tender newer than the nightly build, a pub before round 2).
    */
   siteKind?: 'site' | 'purchase' | null;
+  /** Pins or lines two visitors said are wrong, left out of `places` (docs/LOCATE.md method 8; gate open only). */
+  sitesHidden?: number;
+  /** The gate of method 8 (app.loc_gate citizen_confirm) is open: answers confirm or hide sites. */
+  sitesGateOpen?: boolean;
   /** When the warehouse last read the source pages (the latest of the members). */
   syncedAt: string | null;
   updatedAt: string | null;
@@ -835,6 +847,7 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
       recordId: c.recordId,
       differsFromOffice: null,
       basis: 'citizen' as const,
+      placeKey: placeKey({ precision: 1, citizenId: c.contributionId }),
     })),
   );
 
@@ -913,6 +926,29 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
   const f = firmRows[0];
   const o = officeRows[0];
   const officePlace = o?.place_id ? await placeRef(o.place_id) : null;
+  const pubPlaces: WorkPlace[] = places.map((p) => {
+    const place: WorkPlace = {
+      seq: p.seq,
+      precision: isPrecision(p.precision) ? p.precision : 6,
+      place: p.place_id && p.tier ? { placeId: p.place_id, tier: p.tier as PlaceRef['tier'], nameBn: p.name_bn ?? '', nameEn: p.name_en ?? '', slug: p.slug ?? '' } : null,
+      geometry: p.geometry ? (JSON.parse(p.geometry) as GeoJsonGeometry) : null,
+      roadCode: p.road_code,
+      evidence: p.evidence,
+      confidence: p.confidence,
+      source: p.source,
+      recordId: p.record_id,
+      differsFromOffice: p.differs_from_office,
+      namedPlace:
+        p.named_place_id && p.named_tier
+          ? { placeId: p.named_place_id, tier: p.named_tier as PlaceRef['tier'], nameBn: p.named_bn ?? '', nameEn: p.named_en ?? '', slug: p.named_slug ?? '' }
+          : null,
+      ...locColumns(p.extra, p.precision, p.evidence),
+    };
+    return { ...place, placeKey: keyOfPlace(place) };
+  });
+  // Citizens' answers about the sites (docs/LOCATE.md method 8): keys, tallies, and while the gate
+  // is open the confirmed basis and disputed pins hidden.
+  const answered = await withSiteAnswers([...citizenPlaces, ...pubPlaces], records.map((r) => r.record_id));
   return {
     card,
     workId,
@@ -936,30 +972,19 @@ export async function getWork(recordId: string, options: { now?: Date } = {}): P
     signedAt: w.signed_at,
     plannedCompletion: w.planned_completion,
     counts: { records: w.n_records ?? records.length, plans: w.n_plans ?? 0, tenders: w.n_tenders ?? 0, contracts: w.n_contracts ?? 0 },
-    bestPrecision: citizenPlaces.length ? 1 : isPrecision(w.best_precision) ? w.best_precision : 6,
+    bestPrecision: answered.hidden
+      ? (Math.min(6, ...answered.places.map((p) => p.precision)) as Precision)
+      : citizenPlaces.length
+        ? 1
+        : isPrecision(w.best_precision)
+          ? w.best_precision
+          : 6,
     trail,
     officeDistrict,
     records: recordsOut,
-    places: [
-      ...citizenPlaces,
-      ...places.map((p) => ({
-        seq: p.seq,
-        precision: isPrecision(p.precision) ? p.precision : 6,
-        place: p.place_id && p.tier ? { placeId: p.place_id, tier: p.tier as PlaceRef['tier'], nameBn: p.name_bn ?? '', nameEn: p.name_en ?? '', slug: p.slug ?? '' } : null,
-        geometry: p.geometry ? (JSON.parse(p.geometry) as GeoJsonGeometry) : null,
-        roadCode: p.road_code,
-        evidence: p.evidence,
-        confidence: p.confidence,
-        source: p.source,
-        recordId: p.record_id,
-        differsFromOffice: p.differs_from_office,
-        namedPlace:
-          p.named_place_id && p.named_tier
-            ? { placeId: p.named_place_id, tier: p.named_tier as PlaceRef['tier'], nameBn: p.named_bn ?? '', nameEn: p.named_en ?? '', slug: p.named_slug ?? '' }
-            : null,
-        ...locColumns(p.extra, p.precision, p.evidence),
-      })),
-    ],
+    places: answered.places,
+    sitesHidden: answered.hidden,
+    sitesGateOpen: answered.gateOpen,
     indicators: indicators.filter((i) => isIndicatorCode(i.code)).map((i) => ({ code: i.code as IndicatorCode, recordId: i.record_id, detail: i.detail })),
     firm: f ? { firmId: f.firm_id, name: f.name, address: f.address, nContracts: f.n_contracts, totalTaka: f.total_taka, debarred: Boolean(f.debarred) } : null,
     office: o
@@ -998,7 +1023,7 @@ function locColumns(extra: Record<string, unknown> | null, precision: number, ev
     stretch: parseStretch(e.stretch_m),
     how: parseHow(e.how),
     corroboratedBy: textOrNull(e.corroborated_by),
-    basis: basisOf(precision, evidence),
+    basis: basisOf(precision, evidence, e.how),
   };
 }
 

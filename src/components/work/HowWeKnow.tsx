@@ -4,7 +4,9 @@
 // that office is. The words come from src/lib/loc/how.ts; nothing here shows a coordinate.
 // Server component.
 
-import { Info, ShoppingBag } from 'lucide-react';
+import { CircleCheck, Info, MapPinCheck, ShoppingBag } from 'lucide-react';
+import Link from 'next/link';
+import { contributePath } from '@/lib/contrib/paths';
 import { cn } from '@/components/ui/cn';
 import type { WorkFull } from '@/lib/data/works';
 import type { Lang, Translator } from '@/lib/i18n';
@@ -12,7 +14,7 @@ import { officeNameFor } from '@/lib/ai/organizations';
 import { howLines, purchaseLines } from '@/lib/loc/how';
 
 export interface HowWeKnowProps {
-  work: Pick<WorkFull, 'places' | 'siteKind' | 'office'>;
+  work: Pick<WorkFull, 'places' | 'siteKind' | 'office' | 'recordId' | 'sitesHidden' | 'sitesGateOpen'>;
   lang: Lang;
   t: Translator;
   className?: string;
@@ -36,7 +38,15 @@ export function HowWeKnow({ work, lang, t, className }: HowWeKnowProps) {
   const bought = purchase
     ? purchaseLines(work.office ? { name: officeNameFor(work.office.name, lang) } : null, work.office?.place ?? null, lang, t)
     : [];
-  if (!lines.length && !bought.length) return null;
+  // Citizen confirmation (docs/LOCATE.md method 8): said only while its gate is open.
+  const confirmed = work.places.filter((p) => p.basis === 'confirmed' && p.confirm);
+  const people = Math.max(0, ...confirmed.map((p) => p.confirm!.yes));
+  const answers: string[] = [];
+  if (people > 0) answers.push(t('loc.how.confirmed', { n: people }));
+  if (work.sitesGateOpen && work.places.some((p) => p.confirm?.outcome === 'review')) answers.push(t('loc.how.review'));
+  if (work.sitesHidden) answers.push(t('loc.how.hidden'));
+  const canAsk = !purchase && work.places.some((p) => p.placeKey);
+  if (!lines.length && !bought.length && !answers.length && !canAsk) return null;
   return (
     <div className={cn('flex flex-col gap-2', className)} data-testid="how-we-know">
       {bought.length > 0 && (
@@ -57,6 +67,29 @@ export function HowWeKnow({ work, lang, t, className }: HowWeKnowProps) {
             ))}
           </div>
         </div>
+      )}
+      {answers.length > 0 && (
+        <div className="flex items-start gap-2 text-small text-fg" data-testid="site-answers" data-confirmed={people > 0 || undefined}>
+          <CircleCheck aria-hidden className="mt-0.5 size-4 flex-none text-accent" />
+          <div className="min-w-0">
+            {people > 0 && (
+              <p className="font-medium" data-testid="site-confirmed">
+                {t('loc.basis.confirmedBy', { n: people })}
+              </p>
+            )}
+            {answers.map((line) => (
+              <p key={line} className="break-words text-muted">
+                {line}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+      {canAsk && (
+        <Link href={contributePath(work.recordId, 'confirm')} className="tap inline-flex min-h-11 items-center gap-1.5 self-start text-small font-medium" data-testid="ask-site">
+          <MapPinCheck aria-hidden className="size-4" />
+          {t('loc.ask.link')}
+        </Link>
       )}
     </div>
   );

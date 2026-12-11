@@ -25,6 +25,7 @@ export const NAMESPACES = [
   'camera',
   'story',
   'loc',
+  'capture',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 

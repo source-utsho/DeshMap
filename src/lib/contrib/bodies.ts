@@ -2,6 +2,7 @@
 // in practice: the rules the pages share are in ./rules.ts, without zod.
 
 import { z } from 'zod';
+import { CONFIRM_ANSWERS, isPlaceKey, PIN_HERE_MAX_ACCURACY_METRES } from './confirm';
 import { cleanLine, MAX_PHOTOS, MAX_REASON_LETTERS, MAX_REPORT_CODEPOINTS, PHOTO_TAGS, REPORT_CATEGORIES } from './rules';
 
 const recordIdField = z.string().min(3).max(60);
@@ -12,6 +13,17 @@ export const pinBody = z.object({
   lng: z.number().finite(),
   lat: z.number().finite(),
   zoom: z.number().finite().min(0).max(24),
+  // "Pin it here" (docs/DESIGN.md "Capture and Find it"): the phone's own position, sent because the
+  // person turned the switch on; how sure the phone was of it, in metres.
+  accuracy: z.number().finite().min(0).max(PIN_HERE_MAX_ACCURACY_METRES).optional(),
+});
+
+/** "Is this the site?" (docs/LOCATE.md method 8): only the answer and which site; never a position. */
+export const confirmBody = z.object({
+  kind: z.literal('confirm'),
+  recordId: recordIdField,
+  placeKey: z.string().refine(isPlaceKey, 'Not a site key.'),
+  answer: z.enum(CONFIRM_ANSWERS),
 });
 
 export const photosBody = z.object({
@@ -32,7 +44,7 @@ export const reportBody = z.object({
   text: z.string().max(MAX_REPORT_CODEPOINTS * 2),
 });
 
-export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody]);
+export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody, confirmBody]);
 export type ContributionBody = z.infer<typeof contributionBody>;
 
 /** Moderator actions on a contribution. A reason is required for anything but approval. */

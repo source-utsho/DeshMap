@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('contrib.page.title'), robots: { index: false } };
 }
 
-const KINDS: readonly ContributeKind[] = ['photos', 'pin', 'report'];
+const KINDS: readonly ContributeKind[] = ['photos', 'pin', 'report', 'confirm'];
 
 /** A small box round a known point, so the map opens on it rather than on a whole district. */
 function boxAround([lng, lat]: [number, number], d = 0.004): BBox {
@@ -87,6 +87,7 @@ export default async function ContributePage({ params, searchParams }: Props) {
               initial={add}
               defaultTag={defaultPhotoTag(work.card.stage)}
               map={{ tiles: basemapTileUrl(), fonts: mapFontFamilies, bbox, outline, known }}
+              sites={work.places.flatMap((p) => (p.placeKey ? [p.placeKey] : []))}
             />
           </ClientMessages>
         )}

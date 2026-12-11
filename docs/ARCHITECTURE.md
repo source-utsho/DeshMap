@@ -560,6 +560,11 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   says so). Camera and stories load on demand and bring their words with them. **X1 chose
   `ClientMessages`** (`src/app/page.tsx`): the live words ride in the map route’s HTML (0.7 KB
   gzip in Bangla, the words alone), not in its JavaScript, whose budget is spent to the byte.
+- **X4 added a fifth round-2 namespace, `capture`** (the capture flow and the Find it list; capture,
+  3258), and so edited `messages/index.ts` and `messages/types.ts` once. The home route sends it with
+  `live` (`<ClientMessages namespaces={['live', 'capture']}>`: 1.7 KB gzip in Bangla, in the HTML, for
+  the Find it dialog). The "Is this the site?" words are in `contrib` (`confirm.*`), the work page's in
+  `loc` (`how.confirmed`, `how.review`, `how.hidden`, `ask.link`, `basis.confirmedBy`).
 - Server: `const { lang, t } = await getT()` (`@/lib/i18n/server`). Client: `useI18n()`
   (`@/components/providers/I18nProvider`). Fixed language (worker, offline page):
   `t(lang, key)` from `@/lib/i18n/messages`.
@@ -690,6 +695,27 @@ build, the map tiles and the place feeds do not read them yet (`citizenPlacesFor
 this as a section "Citizen places as built" at the end of docs/DATA.md; it was moved here at
 integration because docs/DATA.md was being edited by the data session. It can move back.)
 
+**Site answers (round 2, X4; docs/LOCATE.md method 8).** A fourth kind, `confirm` ("Is this the
+site?": a site's key and yes / no / not sure, never a position), sent from the contribute page's
+"Site check" tab and the capture flow; refused with `no_such_site` or `already_answered`. Rules in
+`src/lib/contrib/confirm.ts` (pure: keys, the outcome, what the phone decides), the tally in
+`store.ts` (`siteVotes`, `pendingConfirm`, `sitesInQuestion`, `confirmGateOpen`), applied to a work's
+places by `src/lib/contrib/sites.ts` (`withSiteAnswers`, called by `getWork`). Approving a photo set
+asks `sitesOf(recordId)` (the moderate route passes it) for the work's pins and records a photo yes
+for each pin within 300 m (`app.site_photo_vote`) before the photo GPS is cleared. The queue card
+shows the answer, the site in words, the approved answers so far and the rule; a photo near a pin
+says it will count as a yes; a "Pin it here" pin shows its accuracy. `/admin/sites` lists the sites
+with an approved "no". The build's side: `etl/build/hooks/` (docs/LOCATE.md method 8).
+
+**Capture and Find it (round 2, X4).** `src/components/capture/` (`CaptureFlow`, `FindIt`, `HereDot`,
+`near.ts`), the page `/capture` (`?work=<record id>`, `&know=1`), and three read routes that never
+take a position: `GET /api/near/12/<x>/<y>` (works with a pin or line in one zoom-12 tile, with their
+sites' shapes and keys, `src/lib/data/capture.ts` `nearTile`; for the capture flow and, if it wants
+it, the camera view), `GET /api/findit?places=<1-4 union or pourashava ids>` (`findItWorks`: works now
+with no pin or line, not purchases, open tenders first) and `GET /api/capture/work?id=<record id>`
+(`captureWork`). Words in the `capture` namespace, sent with the home route's `ClientMessages` (the
+Find it dialog is loaded on demand from the live map's chip).
+
 **Reads of `pub` outside the data layer** (`src/lib/contrib/places.ts`, candidates to move):
 `placeAtPoint`, `pointVersusPlace`, `memberRecordIds(workId)`, `workSummaries(recordIds)`.
 
@@ -780,7 +806,7 @@ parallel branches never collide:
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
 | 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload |
-| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (yes / no / not sure on a site; docs/LOCATE.md method 8), by the capture session (3258) |
+| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258); **not yet applied to `deshmap`** (the integration applies it) |
 | 350–399 | **round 2:** new record sources (track R): tables of their own in `app` only if people create something about them; mostly their `pub` side is the build's. New record-id prefixes are documented in docs/DATA.md first |
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a

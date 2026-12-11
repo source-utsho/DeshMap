@@ -11,20 +11,21 @@ import { KIND_ICONS } from './ContributionCard';
 export interface ContributeEntryProps {
   /** The work's record id (any member's id works; app tables store record ids). */
   recordId: string;
+  /** The work has a pin or a road line a visitor may confirm (docs/LOCATE.md method 8): offer "Is this the site?" first. */
+  canConfirm?: boolean;
   className?: string;
 }
 
-const KINDS = ['photos', 'pin', 'report'] as const;
-
-export async function ContributeEntry({ recordId, className }: ContributeEntryProps) {
+export async function ContributeEntry({ recordId, canConfirm = false, className }: ContributeEntryProps) {
   const { t } = await getT();
+  const KINDS = canConfirm ? (['confirm', 'photos', 'pin', 'report'] as const) : (['photos', 'pin', 'report'] as const);
   return (
     <section aria-labelledby="contribute-h" className={cn('rounded-card border border-line bg-surface-2/60 p-4', className)} data-testid="contribute-entry">
       <h2 id="contribute-h" className="text-title font-semibold text-fg">
         {t('contrib.entry.heading')}
       </h2>
       <p className="mt-1 text-small text-muted">{t('contrib.entry.note')}</p>
-      <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <ul className={cn('mt-3 grid grid-cols-1 gap-2', canConfirm ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
         {KINDS.map((kind) => {
           const Icon = KIND_ICONS[kind];
           return (

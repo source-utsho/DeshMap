@@ -30,6 +30,7 @@ import { live as bnLive } from './bn/live';
 import { camera as bnCamera } from './bn/camera';
 import { story as bnStory } from './bn/story';
 import { loc as bnLoc } from './bn/loc';
+import { capture as bnCapture } from './bn/capture';
 
 import { about as enAbout } from './en/about';
 import { admin as enAdmin } from './en/admin';
@@ -51,6 +52,7 @@ import { live as enLive } from './en/live';
 import { camera as enCamera } from './en/camera';
 import { story as enStory } from './en/story';
 import { loc as enLoc } from './en/loc';
+import { capture as enCapture } from './en/capture';
 
 export { NAMESPACES };
 export type { MessageKey, Namespace, ValuesFor };
@@ -77,6 +79,7 @@ export const BN = {
   camera: bnCamera,
   story: bnStory,
   loc: bnLoc,
+  capture: bnCapture,
 } as const satisfies Record<Namespace, Record<string, string>>;
 
 const EN = {
@@ -100,6 +103,7 @@ const EN = {
   camera: enCamera,
   story: enStory,
   loc: enLoc,
+  capture: enCapture,
 } satisfies Record<Namespace, Record<string, Message>>;
 
 export const CATALOG: Record<Lang, Record<Namespace, Record<string, Message>>> = { bn: BN, en: EN };

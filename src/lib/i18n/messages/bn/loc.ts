@@ -46,4 +46,11 @@ export const loc = {
   // the office's name may be in English (no Bangla name known): it stands after a colon, not inside the sentence
   'purchase.boughtIn': 'যে অফিস কিনেছে: {office}। অফিসটি {place}।',
   'purchase.bought': 'যে অফিস কিনেছে: {office}।',
+
+  // citizen confirmation (method 8). Owner: capture (X4).
+  'how.confirmed': '{n} জন দর্শক নিজে দেখে জানিয়েছেন যে এটাই কাজের জায়গা; মডারেটর তাঁদের উত্তর দেখেছেন।',
+  'how.review': 'একজন দর্শক জানিয়েছেন পিনটি হয়তো ঠিক জায়গায় নেই; বিষয়টি দেখা হচ্ছে।',
+  'how.hidden': 'দুজন দর্শক জানিয়েছেন এই কাজের একটি পিন ভুল জায়গায় ছিল; সেটি আর দেখানো হচ্ছে না।',
+  'ask.link': 'এটাই কি জায়গাটি? জানান',
+  'basis.confirmedBy': 'সঠিক স্থান · {n} জন নিশ্চিত করেছেন',
 } as const satisfies Record<string, string>;

@@ -6,7 +6,7 @@
 // round button in the shell mounts it, or a visit on a device that allowed location before.
 
 import { MapPin, MapPinPlus, Navigation, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import type { NearMeFound, PlaceChoice } from '@/components/shell/home-context';
 import { Button } from '@/components/ui/Button';
@@ -22,6 +22,9 @@ import { buzz } from './buzz';
 import { LiveFollow, type AreaCounts } from './follow';
 import { spokenDistance } from './geo-math';
 import css from './live.module.css';
+
+// The Find it list (X4, docs/DESIGN.md "Capture and Find it"): loaded only when the chip is pressed.
+const FindIt = lazy(() => import('@/components/capture/FindIt').then((m) => ({ default: m.FindIt })));
 import type { LiveHandle, LiveHow, LivePending, LiveState, LiveTrouble } from './start';
 
 export { askCompass } from './permissions';
@@ -148,6 +151,7 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
   const [area, setArea] = useState<NearPlace | null>(null);
   const [counts, setCounts] = useState<{ placeId: string; counts: AreaCounts } | null>(null);
   const [rough, setRough] = useState<number | null>(null);
+  const [findIt, setFindIt] = useState<{ current: string; context: ReturnType<LiveFollow['findItContext']> } | null>(null);
   const [poor, setPoor] = useState(false);
   const [hintDone, setHintDone] = useState(() => sessionFlag(CALIBRATED_KEY));
   const legendHeight = useLegendHeight();
@@ -285,7 +289,7 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
       {on && area && areaCounts && areaCounts.unknown > 0 && (
         <button
           type="button"
-          onClick={() => onSee(area)}
+          onClick={() => setFindIt({ current: area.placeId, context: follow.current?.findItContext() ?? null })}
           aria-label={t('live.findIt.label', { n: areaCounts.unknown })}
           style={aboveLegend}
           className="pressable absolute bottom-[calc(var(--sheet-cover)+2.25rem+var(--legend-h))] left-[calc(0.75rem+env(safe-area-inset-left,0px))] z-20 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-small font-medium text-fg shadow-float transition-[bottom] duration-300 ease-(--ease-settle) lg:bottom-[calc(2rem+var(--legend-h))] lg:left-[calc(var(--panel-width)+1rem)]"
@@ -294,6 +298,11 @@ export function LiveLayer({ controllerRef, padding, pendingRef, handleRef, onSta
           <MapPinPlus aria-hidden className="size-4 text-accent" />
           {t('live.findIt', { n: areaCounts.unknown })}
         </button>
+      )}
+      {findIt && (
+        <Suspense fallback={null}>
+          <FindIt current={findIt.current} context={findIt.context} onClose={() => setFindIt(null)} />
+        </Suspense>
       )}
     </>
   );

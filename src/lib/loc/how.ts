@@ -24,17 +24,36 @@ export const BASIS_BY_EVIDENCE: Readonly<Record<string, Basis>> = {
   citizen_pin: 'citizen',
 };
 
-/** The basis of a place: only pins and lines have one. */
-export function basisOf(precision: number, evidence: string | null): Basis | null {
+/**
+ * The basis of a place: only pins and lines have one. `how` is the row's stored facts: a site that
+ * two visitors confirmed carries {"confirm": {"state": "confirmed"}} (docs/LOCATE.md method 8,
+ * etl/build/hooks/site_confirm.sql) and its basis is "confirmed" whatever gave it.
+ */
+export function basisOf(precision: number, evidence: string | null, how?: unknown): Basis | null {
   if (precision !== 1 && precision !== 2) return null;
+  if (confirmedIn(how)) return 'confirmed';
   return (evidence && BASIS_BY_EVIDENCE[evidence]) || 'typed';
+}
+
+/** `how.confirm.state` is "confirmed" (how as jsonb read into an object, or its text). */
+export function confirmedIn(how: unknown): boolean {
+  let v = how;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return false;
+    }
+  }
+  const confirm = v && typeof v === 'object' ? (v as { confirm?: unknown }).confirm : null;
+  return !!confirm && typeof confirm === 'object' && (confirm as { state?: unknown }).state === 'confirmed';
 }
 
 /** The same rule as SQL over `work_place wp`, for the tiles (src/lib/map/server/tiles.ts). */
 export const BASIS_SQL: string =
-  `case wp.evidence ${Object.entries(BASIS_BY_EVIDENCE)
+  `case when (wp.how -> 'confirm' ->> 'state') = 'confirmed' then 'confirmed' else case wp.evidence ${Object.entries(BASIS_BY_EVIDENCE)
     .map(([evidence, basis]) => `when '${evidence}' then '${basis}'`)
-    .join(' ')} else 'typed' end`;
+    .join(' ')} else 'typed' end end`;
 
 /* ───────────────────────── the stored facts ───────────────────────── */
 
@@ -153,6 +172,8 @@ const isRoadWhy = (v: string | null | undefined): v is RoadWhy => !!v && (ROAD_W
 export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
   const how = p.how;
   if (p.source === 'citizen' || p.evidence === 'citizen_pin') return t('loc.how.citizen');
+  // a pin or line two visitors said is wrong, taken off the map by the build (method 8)
+  if (p.evidence === 'site_disputed') return t('loc.how.hidden');
 
   if (how?.method === 'typed_coords') {
     const h = how as TypedCoordsHow;

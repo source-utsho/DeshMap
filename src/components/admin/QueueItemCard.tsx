@@ -2,7 +2,7 @@ import { CircleCheck, ExternalLink, MapPin, MapPinOff, ShieldAlert, UserRound } 
 import Link from 'next/link';
 import { KIND_ICONS } from '@/components/contrib/ContributionCard';
 import { StatusChip } from '@/components/contrib/StatusChip';
-import { reasonText } from '@/components/contrib/words';
+import { reasonText, siteWords } from '@/components/contrib/words';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { cn } from '@/components/ui/cn';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
@@ -77,6 +77,11 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
                   {facts.pin.check.inside ? t('admin.item.inside', { place: placeOf! }) : t('admin.item.outside', { place: placeOf!, km: km(facts.pin.check.metres) })}
                 </p>
               )}
+              {item.pin.accuracy !== null && (
+                <p className="mt-1 text-small text-muted" data-testid="pin-here">
+                  {t('admin.item.pinHere', { m: formatNumber(Math.max(1, Math.round(item.pin.accuracy)), lang) })}
+                </p>
+              )}
               {facts?.pin && facts.pin.fallsIn.length > 0 && (
                 <p className="mt-1 text-small text-muted">{t('admin.item.fallsIn', { place: facts.pin.fallsIn.map((p) => placeName(p, lang)).join(', ') })}</p>
               )}
@@ -107,6 +112,11 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
                     <span className={cn('text-caption', check && !check.inside ? 'font-medium text-st-overdue' : 'text-muted')}>
                       {!item.photoGps[p.mediaId] ? t('admin.item.photoNoGps') : check?.inside ? t('admin.item.photoGpsInside') : check ? t('admin.item.photoGps', { km: km(check.metres) }) : t('admin.item.photoNoGps')}
                     </span>
+                    {facts?.photoYes[p.mediaId] !== undefined && (
+                      <span className="text-caption font-medium text-fg" data-testid="photo-yes">
+                        {t('admin.item.photoYes', { m: formatNumber(facts.photoYes[p.mediaId], lang) })}
+                      </span>
+                    )}
                     {p.removed ? (
                       <span className="text-caption font-medium text-muted">{t('admin.item.photoRemoved')}</span>
                     ) : (
@@ -118,6 +128,24 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
                 );
               })}
             </ul>
+          )}
+
+          {item.confirm && (
+            <div className="mt-4 rounded-2xl border border-line p-3" data-testid="review-confirm" data-answer={item.confirm.answer}>
+              <p className="text-body font-semibold text-fg">{t('contrib.confirm.answer', { answer: t(`contrib.confirm.${item.confirm.answer}`) })}</p>
+              <p className="mt-1 text-small text-fg">{t('contrib.confirm.about', { site: siteWords(item.confirm.placeKey, t) })}</p>
+              {facts?.confirm && !facts.confirm.siteExists && <p className="mt-1.5 text-small font-medium text-st-overdue">{t('admin.item.confirm.siteGone')}</p>}
+              {facts?.confirm?.siteExists && (
+                <p className="mt-1.5 text-small text-muted">
+                  {t('admin.item.confirm.tally', {
+                    yes: formatNumber(facts.confirm.tally?.yes ?? 0, lang),
+                    no: formatNumber(facts.confirm.tally?.no ?? 0, lang),
+                    notSure: formatNumber(facts.confirm.tally?.notSure ?? 0, lang),
+                  })}
+                </p>
+              )}
+              <p className="mt-1.5 text-caption text-muted">{t('admin.item.confirm.rule')}</p>
+            </div>
           )}
 
           {item.report && (

@@ -1,0 +1,83 @@
+// The capture flow (a photo, which work, "Is this the site?", "Pin it here") and the "Find it" list
+// (docs/DESIGN.md "Capture and Find it", docs/LOCATE.md method 8). Owner: capture (X4).
+
+export const capture = {
+  'page.title': 'ছবি ও জায়গা',
+  'close': 'বন্ধ করুন',
+  'back': 'ফিরে যান',
+  'privacy': 'আপনার অবস্থান এই ফোনেই থাকে',
+
+  // the photo
+  'photo.title': 'কাজের ছবি তুলুন',
+  'photo.take': 'ছবি তুলুন',
+  'photo.pick': 'গ্যালারি থেকে',
+  'photo.uploading': 'ছবি উঠছে… {pct}%',
+  'photo.ready': 'ছবি তৈরি',
+  'photo.failed': 'ছবিটি পাঠানো গেল না।',
+  'photo.retry': 'আবার চেষ্টা',
+  'photo.change': 'অন্য ছবি',
+  'photo.alt': 'আপনার তোলা ছবি',
+
+  // which work
+  'which.title': 'কোন কাজের ছবি?',
+  'which.nearest': 'সবচেয়ে কাছের',
+  'which.near': 'আপনার কাছে',
+  'which.chosen': 'বাছাই করা কাজ',
+  'which.distance': 'প্রায় {distance}',
+  'which.distance.m': '{n} মিটার',
+  'which.distance.km': '{n} কিলোমিটার',
+  'which.distance.near': 'খুব কাছে',
+  'which.none': '৩০০ মিটারের মধ্যে পিন বা রেখাওয়ালা কোনো কাজ নেই। নিচে খুঁজে কাজটি বাছুন।',
+  'which.locate': 'কাছের কাজ দেখতে আমার অবস্থান নিন',
+  'which.locating': 'অবস্থান খোঁজা হচ্ছে…',
+  'which.locateFailed': 'অবস্থান পাওয়া গেল না। নিচে খুঁজে কাজটি বাছুন।',
+  'which.locateNote': 'অবস্থান ফোনেই থাকে: কাছের কাজগুলো ফোনেই বাছা হয়, মানচিত্রের মতো ১০ কিলোমিটারের খোপ ধরে আনা হয়।',
+  'which.search': 'অন্য কাজ খুঁজুন',
+  'which.searchHint': 'কাজের নাম, রাস্তা বা প্রতিষ্ঠানের নাম লিখুন',
+  'which.searching': 'খোঁজা হচ্ছে…',
+  'which.noResults': 'কিছু পাওয়া যায়নি।',
+  'which.change': 'বদলান',
+  'which.noSite': 'জায়গা জানা নেই',
+  'which.hasSite': 'মানচিত্রে আছে',
+
+  // the details
+  'tag.title': 'ছবিটি কখনকার?',
+  'pinHere.label': 'এখানেই পিন দিন',
+  'pinHere.detail': 'আমার এখনকার অবস্থান (প্রায় {m} মিটার নির্ভুল) এই ছবির সাথে পাঠান',
+  'pinHere.detailNoFix': 'আমার এখনকার অবস্থান এই ছবির সাথে পাঠান',
+  'pinHere.knows': 'আপনি জায়গাটা চেনেন: সেখানে দাঁড়িয়ে ছবি তুলুন, তারপর চাইলে “এখানেই পিন দিন” চালু করুন।',
+  'pinHere.off': 'বন্ধ থাকলে আপনার অবস্থান এই ফোনেই থাকে।',
+  'pinHere.on': 'যা পাঠানো হবে: মানচিত্রের এই বিন্দু। মডারেটর দেখার পর এটি কাজের জায়গা হবে।',
+  'pinHere.noPosition': 'এখানে পিন দিতে ফোনের অবস্থান লাগবে।',
+  'pinHere.getPosition': 'অবস্থান নিন',
+  'pinHere.tooRough': 'আপনার অবস্থান মোটামুটি (± {m} মিটার): পিনের জন্য যথেষ্ট নির্ভুল নয়। খোলা জায়গায় গিয়ে আবার চেষ্টা করুন।',
+  'pinHere.map': 'যে বিন্দু পাঠানো হবে তার মানচিত্র',
+  'pinHere.onlyNoSite': 'এই কাজের জায়গা মানচিত্রে আছে; পিন ঠিক থাকলে “হ্যাঁ, এটাই” বলুন।',
+
+  // sending
+  'send': 'পাঠান',
+  'needPhoto': 'আগে একটি ছবি দিন।',
+  'needWork': 'কোন কাজের ছবি, বেছে নিন।',
+  'wait': 'ছবি ওঠা শেষ হলে পাঠাতে পারবেন।',
+  'sent.title': 'পাঠানো হয়েছে।',
+  'sent.body': 'মডারেটর দেখার পর সবাই দেখবে।',
+  'sent.me': 'আমার পাতায় দেখুন',
+  'sent.work': 'কাজের পাতা',
+  'sent.again': 'আরেকটি ছবি',
+  'sent.partial': 'ছবি পাঠানো হয়েছে, কিন্তু বাকিটা পাঠানো গেল না: {why}',
+
+  // Find it
+  'findit.title': 'জায়গা খুঁজে দিন',
+  'findit.intro': 'এই কাজগুলোর সঠিক জায়গা এখনো জানা নেই। আপনি চিনলে জানান: একজন মডারেটর দেখে তবেই মানচিত্রে বসাবেন।',
+  'findit.progress': '{place} {n}টি কাজের জায়গা মানুষ নিশ্চিত করেছেন',
+  'findit.somewhere': 'জায়গা জানা নেই — {place} কোথাও',
+  'findit.know': 'আমি জায়গাটা চিনি',
+  'findit.photo': 'ছবি দিন',
+  'findit.empty': 'এখানে খুঁজে দেওয়ার মতো কোনো কাজ নেই।',
+  'findit.loading': 'তালিকা আসছে…',
+  'findit.error': 'তালিকা আনা গেল না। সংযোগ দেখে আবার চেষ্টা করুন।',
+  'findit.retry': 'আবার চেষ্টা',
+  'findit.privacy': 'তালিকাটি ইউনিয়ন ধরে আনা হয়েছে; আপনার অবস্থান পাঠানো হয়নি।',
+  'findit.needPlace': 'আগে মানচিত্রে “আমার কাছে” চালু করুন বা একটি ইউনিয়ন বাছুন।',
+  'findit.more': 'আরও দেখুন',
+} as const satisfies Record<string, string>;

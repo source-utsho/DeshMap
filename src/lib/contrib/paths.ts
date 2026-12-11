@@ -6,6 +6,6 @@ export function mediaPath(mediaId: string, size: 'full' | 'thumb' = 'full'): str
 }
 
 /** `/contribute/<recordId>`, optionally opened on one kind (`?add=photos`). */
-export function contributePath(recordId: string, add?: 'pin' | 'photos' | 'report'): string {
+export function contributePath(recordId: string, add?: 'pin' | 'photos' | 'report' | 'confirm'): string {
   return `/contribute/${encodeURIComponent(recordId)}${add ? `?add=${add}` : ''}`;
 }

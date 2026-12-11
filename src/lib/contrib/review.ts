@@ -2,7 +2,9 @@
 // place the records name, how far out if not, and which union and upazila it falls in.
 
 import 'server-only';
-import { getPlace } from '../data';
+import { getPlace, getWork } from '../data';
+import { PHOTO_YES_METRES } from './confirm';
+import { distanceMeters } from './rules';
 import type { PlaceRef } from '../data/types';
 import { placeAtPoint, pointVersusPlace, type PointCheck, type WorkSummary } from './places';
 import type { QueueItem } from './store';
@@ -12,6 +14,10 @@ export interface ReviewFacts {
   pin: { check: PointCheck | null; fallsIn: PlaceRef[] } | null;
   /** For each photo with GPS: against the work's place. */
   photos: Record<string, PointCheck | null>;
+  /** For each photo with GPS within 300 m of one of the work's pins: metres to the nearest (an approval counts as a yes). */
+  photoYes: Record<string, number>;
+  /** For an answer to "Is this the site?": whether the site is still on the work's page, and the approved answers so far. */
+  confirm: { siteExists: boolean; tally: { yes: number; no: number; notSure: number } | null } | null;
 }
 
 export async function reviewFacts(items: QueueItem[], works: Map<string, WorkSummary>): Promise<Map<string, ReviewFacts>> {
@@ -30,7 +36,21 @@ export async function reviewFacts(items: QueueItem[], works: Map<string, WorkSum
       for (const [mediaId, gps] of Object.entries(item.photoGps)) {
         photos[mediaId] = gps && placeId ? await pointVersusPlace(gps.lng, gps.lat, placeId) : null;
       }
-      out.set(item.id, { pin, photos });
+      const needsWork = item.kind === 'confirm' || Object.values(item.photoGps).some(Boolean);
+      const full = needsWork ? await getWork(item.recordId) : null;
+      const pins = (full?.places ?? []).flatMap((p) => (p.precision === 1 && p.placeKey && p.geometry?.type === 'Point' ? [p.geometry.coordinates as [number, number]] : []));
+      const photoYes: Record<string, number> = {};
+      for (const [mediaId, gps] of Object.entries(item.photoGps)) {
+        if (!gps || !pins.length) continue;
+        const d = Math.min(...pins.map((at) => distanceMeters([gps.lng, gps.lat], at)));
+        if (d <= PHOTO_YES_METRES) photoYes[mediaId] = Math.round(d);
+      }
+      let confirm: ReviewFacts['confirm'] = null;
+      if (item.confirm) {
+        const site = full?.places.find((p) => p.placeKey === item.confirm!.placeKey) ?? null;
+        confirm = { siteExists: site !== null, tally: site?.confirm ? { yes: site.confirm.yes, no: site.confirm.no, notSure: site.confirm.notSure } : null };
+      }
+      out.set(item.id, { pin, photos, photoYes, confirm });
     }),
   );
   return out;

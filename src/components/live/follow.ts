@@ -11,7 +11,7 @@ import { Marker, type Map as MapLibreMap } from 'maplibre-gl';
 import type { MapController, MapPadding } from '@/lib/map/controller';
 import { SOURCES } from '@/lib/map/data-layers';
 import type { NearPlace } from '@/lib/map/nearme';
-import { PLACE_PROPS, SOURCE_LAYER, WORK_PROPS } from '@/lib/map/tile-schema';
+import { decodeBBox, PLACE_PROPS, SOURCE_LAYER, WORK_PROPS } from '@/lib/map/tile-schema';
 import type { Theme } from '@/lib/theme';
 import { AreaFinder, type AreaAnswer, type Found } from './area';
 import { CrossingTracker } from './crossing';
@@ -411,6 +411,24 @@ export class LiveFollow {
       if (typeof works === 'number' && typeof unknown === 'number') return { works, unknown };
     }
     return null;
+  }
+
+  /**
+   * Where the phone is and the union-tier places the map's tiles hold, with their "Find it" counts:
+   * the Find it list (src/components/capture/FindIt.tsx) picks the places to ask for from these, on
+   * the phone. Null before the first fix or the place tiles.
+   */
+  findItContext(): { at: LngLat; places: { id: string; bbox: [number, number, number, number] | null; unknown: number }[] } | null {
+    const at = this.target?.lngLat;
+    if (!at || !this.map.getSource(SOURCES.places)) return null;
+    const places = new Map<string, { id: string; bbox: [number, number, number, number] | null; unknown: number }>();
+    for (const f of this.map.querySourceFeatures(SOURCES.places, { sourceLayer: SOURCE_LAYER.places })) {
+      const id = f.properties?.[PLACE_PROPS.id];
+      const unknown = f.properties?.[PLACE_PROPS.siteUnknown];
+      if (typeof id !== 'string' || typeof unknown !== 'number' || places.has(id)) continue;
+      places.set(id, { id, bbox: decodeBBox(f.properties?.[PLACE_PROPS.bbox]), unknown });
+    }
+    return { at: [at[0], at[1]], places: [...places.values()] };
   }
 
   /* ───────────── the sensors ───────────── */

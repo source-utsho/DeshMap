@@ -115,7 +115,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in
   // the map route's JavaScript budget.
   return (
-    <ClientMessages namespaces={['live']}>
+    <ClientMessages namespaces={['live', 'capture']}>
       <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header}>
         {body}
       </HomeShell>
