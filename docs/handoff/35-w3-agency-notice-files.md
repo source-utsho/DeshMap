@@ -66,3 +66,44 @@ still held; it reaches the tables with its deploy and the next build.
 - Names of private persons into a locked table (shared with W2).
 - Whether a work name that names a private person's house as a place may be shown (the same open
   question W2 asked the owner).
+
+## Fix round 2 (11 Dec night, after the second independent check)
+
+Warehouse PR #59 (parser `agency-notice-parse-v3.2`, merge 2dba6d1b), deployed together with PR #58
+(v3.1). Record: `~/records/warehouse-rebuild-w3-fixes-3-20261211/` (LOG, UNDO, harness, hand check).
+
+1. **Major, live rows worse than reported; regulation documents gave unmarked rows. Fixed as far as a
+   text-only reader can, and re-measured on the live rows.**
+   - Files of a works kind with more than 4 pages give no rows (`parse_status = 'long_document'`, 17 files).
+     This removes the CAAB Air Navigation Order drafts' 19 rows and the BTRC spectrum, CBRNIP bidding
+     document and EOI deliverable rows.
+   - Instruction, form, contents, firm-list and office-address lines and stub names are dropped.
+   - Other columns' cells are cut from names: cost, `Time:`, package pieces, BST.
+   - Inner "2." numbering no longer opens a new row (Debiganj 1385878 is right now).
+   - Tails of other works, shifted rows, two-column OCR forms and side-by-side lot lists are marked.
+     Side-by-side lists also lose their tender id.
+   - Hand check of a fresh random sample of 30 live-lake rows (seed 2026, drawn after the rules were
+     written): of 16 unmarked rows, 14 right, 1 partly, 1 wrong (a side-by-side list, marked since).
+     Of 14 marked rows, 11 wrong and 3 partly right.
+   - **R2 copies unmarked rows only.**
+   - The earlier "17 of 22" figure came from a scratch load and is withdrawn (DATA.md corrected).
+   - Still only marked, not repaired: description cells that wrap above their serial, which needs
+     the text's positions.
+2. **Major, scope. Still open, not done in this round.** Not built: the scan reading pass, LGED
+   ProjectList paging and the BWDB brief PDFs (see "Open").
+3. **Minor, PR #58 not live; records.**
+   - The queued #58 deploy was stopped and #58 went live together with #59 after the scratch load.
+   - UNDO now covers #58 and #59.
+   - Correction: the next Engine-Build is **12 Dec 04:00**, not 13 Dec.
+   - Main CI for 311c2a0f did pass (it was still running when the earlier report said so).
+4. **Minor, personal data. Corrected in DATA.md.** Some works are named after private persons,
+   exactly as e-GP's titles name them (c1f788dd56: 11 CHT fish-dam rows). R2 must screen
+   `work_name` or show the e-GP title through `tender_id`. The person lists' names are still not in
+   a locked table (shared follow-up with W2; raw files kept).
+5. **Minor, no database guard. Fixed.**
+   - `agency_notice_work` has CHECK constraints: works kinds only, the five `egp_link` values,
+     `tender_id` only when confirmed (or not_in_egp on a text file) and equal to the printed id,
+     and withheld means no name.
+   - `agency_notice_file` has CHECK constraints on `parse_status`, `notice_kind`, and works if and
+     only if status is works.
+   - A bad insert was refused in scratch.

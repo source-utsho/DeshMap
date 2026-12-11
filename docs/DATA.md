@@ -1778,22 +1778,36 @@ the 04:00 Engine-Build). DeshMap does not copy these tables yet (that is R2). Wh
   `bwdb_project` (BWDB ongoing 90 and completed 1,067 projects, with district, upazila, constituency,
   cost in lakh taka, months, project id and brief link). `agency_notice_file` is file bookkeeping;
   copy only `url`, `notice_kind`, `memo_date`, `office` if needed.
-- **Rows to use.** Prefer `name_suspect = false`: a suspect row was cut in the wrong place (its
-  name starts mid-sentence, holds the table's labels, or runs two works together). Checked by hand
-  against the PDFs (30 random rows, 11 Dec, fix round 1): of 22 unmarked rows 17 were right, 3 partly
-  right, 2 wrong; of 8 marked rows 4 were wrong.
+- **Rows to use.** Use only `name_suspect = false` rows by default. A suspect row was cut in the
+  wrong place: its name is another work's tail, starts mid-sentence, holds other columns' cells or
+  runs two works together. Treat a suspect name as not usable as it stands.
+  - Hand check against the PDFs, on the live table's rows (parser v3.2, 11 Dec night): a fresh
+    random sample of 30 rows. Of the 16 unmarked rows, 14 were right, 1 partly right and 1 wrong. The
+    wrong one came from a side-by-side lot list, and those lists are now marked too. Of the 14 marked
+    rows, 11 were wrong and 3 partly right.
+  - The figures quoted before ("17 of 22 right") came from a scratch load of fewer files, not the
+    live table. The second independent check found only 8 of 19 unmarked live rows right under v3,
+    so do not reuse those figures.
+  - A works-kind file of more than 4 pages (regulation, bidding document) gives no rows
+    (`parse_status = 'long_document'`).
 - **e-GP link.** Join on `tender_id` only. It is set only when `egp_link = 'confirmed'` (core.tender
   has the id and e-GP published it 540 days before to 60 days after the notice) or `not_in_egp` on a
   born-digital file. `tender_id_printed` is what the paper prints; a `date_mismatch` id belongs to
   another tender (a misread or an applicant number) and must never be joined.
-- **Personal data.** No private person's name is in these tables: lottery results and person lists
-  give no rows (owner's rule of 11 Dec 2026: such names go only to a locked table no product role
-  reads). `work_name` can still name a private person's house or shop as a place ("X's house to Y
-  road"), as the notices print it; DeshMap's own screen applies. `office` and memo lines name
+- **Personal data.** No list of private persons is in these tables. Lottery results and person
+  lists give no rows (owner's rule of 11 Dec 2026: such names go only to a locked table no product
+  role reads; W3 does not fill it yet, the raw files are kept).
+  - `work_name` can still name a private person. Some works are named after one, exactly as e-GP's
+    public tender titles name them. Example: the Chattogram Hill Tracts fisheries notice c1f788dd56
+    gives 11 rows such as "Md. Safar Ali Fish Dam and Drain Construction Project" and "Biltu Chakma
+    Fish Darn and Drain ...", all named after beneficiaries.
+  - A name can also hold a house or shop as a place ("X's house to Y road").
+  - DeshMap never shows private persons. Before showing any `work_name`, R2 must run DeshMap's own
+    person screen, or show the e-GP tender title through `tender_id` instead. `office` and memo lines name
   offices, not persons. Never copy text from the files themselves (the lake and `~/data/raw`).
 - **Not there yet.** About 85% of the files are scans (`reading_pass = 'needed'`): their works are
   not read until a reading pass by session agents is done. LGED's ProjectList beyond page 1 and the
-  ~95 BWDB brief PDFs are not fetched. `bwdb_project.second_figure_label` is `unlabelled` for the
+  ~95 BWDB brief PDFs are not fetched (each needs its own collector; not delivered in W3). `bwdb_project.second_figure_label` is `unlabelled` for the
   completed list (the page does not name the second figure); do not show it as expenditure.
 - Records: `~/records/warehouse-rebuild-w3-agency-pdfs-20261211/`,
   `~/records/warehouse-rebuild-w3-fixes-20261211/`; handoff `docs/handoff/35-w3-agency-notice-files.md`.
