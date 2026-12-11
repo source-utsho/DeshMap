@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { Sql } from '@/lib/db';
 import { INDICATOR_CODES } from '@/lib/i18n/glossary';
-import { parseRecordId } from '@/lib/ids';
+import { parseRecordId } from '@/lib/ids/record';
 
 export const TOPICS = ['place', 'type_or_headline', 'money_or_dates', 'firm_or_office', 'records_joined', 'indicator', 'other'] as const;
 export type Topic = (typeof TOPICS)[number];

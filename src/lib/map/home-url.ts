@@ -8,7 +8,8 @@
 //   &metric=taka                     what the shading measures (map only)
 
 import { parseFeedFilters } from '../data/filters';
-import { parsePlaceRef, parseRecordId } from '../ids';
+import { parsePlaceRef } from '../ids';
+import { parseRecordId } from '../ids/record';
 import type { HomeState } from './home-link';
 import { parseMetric } from './metric';
 

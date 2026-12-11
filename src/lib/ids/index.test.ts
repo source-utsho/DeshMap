@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   firmPath,
-  formatRecordId,
   isPlaceId,
-  isRecordId,
   officePath,
   parseNumericId,
   parsePlaceRef,
-  parseRecordId,
   placePath,
   slugify,
   workPath,
 } from './index';
+import { formatRecordId, isRecordId, parseRecordId } from './record';
 
 describe('parseRecordId', () => {
   it('reads every kind of docs/DATA.md "Ids"', () => {

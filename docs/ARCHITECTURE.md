@@ -23,7 +23,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/components/camera` | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view") | camera (3256) |
 | `src/components/story`, the three-pane shell in `src/app/page.tsx` / `src/components/shell` | round 2, the swipe shell (feed ← live map → camera) and stories (DESIGN.md "Stories") | shell/story (3257) |
 | `src/components/contrib/SiteConfirm.tsx`, the "Find it" list, the shutter's capture flow | round 2, capture, "Find it" and the `confirm` contribution (DESIGN.md "Capture and Find it", LOCATE.md method 8) | capture (3258) |
-| `etl/export`, `etl/load`, `etl/build/12_sources.sql` (records and links), `etl/build/32_place_sources.sql` (places), the R1 kinds in `src/lib/ids`, `src/lib/i18n/glossary.ts` (`RECORD_KINDS`, labels naming the source), `src/lib/i18n/record-fields.ts`, the R1 check step `otherSources` in `etl/check/reconcile.ts` | round 2, more records (track R): R1 = ADP books, ECNEC, World Bank, AIIB/IsDB, BPPA, ERD aid projects, DDM relief, agency lists (docs/DATA.md "Other sources (round 2, R1)"; handoff 22); R2 council schemes and agency works | records (3259; R1 ran on 3252) |
+| `etl/export`, `etl/load`, `etl/build/12_sources.sql` (records and links), `etl/build/32_place_sources.sql` (places), the R1 kinds in `src/lib/ids/record.ts`, `src/lib/i18n/glossary.ts` (`RECORD_KINDS`, labels naming the source), `src/lib/i18n/record-fields.ts`, the R1 check step `otherSources` in `etl/check/reconcile.ts` | round 2, more records (track R): R1 = ADP books, ECNEC, World Bank, AIIB/IsDB, BPPA, ERD aid projects, DDM relief, agency lists (docs/DATA.md "Other sources (round 2, R1)"; handoff 22); R2 council schemes and agency works | records (3259; R1 ran on 3252) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
 | `src/lib/indicators` | indicator thresholds and rules (the one place; tests against `etl.threshold`) | work (3242) |
 | `src/app/corrections` | corrections page and its request form (`app.correction_request`); `review.ts` = the moderators' queue and decisions | work (3242) |
@@ -607,9 +607,12 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   - `ai:ip` (120 / 600 s, the AI-text request of a work page view)
   - `identity:new:ip` (30 / h: new device identities, inside `ensureIdentity`; route handlers use
     `identityOrRefusal()` to answer 429)
-- `src/lib/ids`: `parseRecordId` (T/C/P numeric, L 12 hex, G UUID; forgives case, spaces, Bangla
-  digits), `formatRecordId`, `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef`
-  (id vs slug), `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
+- `src/lib/ids`: `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef` (id vs slug),
+  `isPlaceId`, `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
+  `src/lib/ids/record.ts`: `parseRecordId` (every source's prefix and key shape: T/C/P numeric, L 12
+  hex, G UUID, the R1 kinds; forgives case, spaces, Bangla digits), `formatRecordId`, `isRecordId`.
+  Apart since the stage 1 integration so that the map route's first load, which needs only the
+  paths and place ids, does not carry the table of seventeen sources (about 480 bytes gzip).
 - `src/lib/identity`: anonymous device identity — `currentIdentity()` (read-only, server
   components), `ensureIdentity()` (route handlers and server actions only: creates the
   `app.identity` row on first use and sets the cookie `dm_id` = `<22-char id>.<HMAC-SHA256>` with
@@ -875,3 +878,9 @@ and the one arrow icon (`Navigation`) on the button, the country sheet's button 
 `LocateFixed` there). After: **174,080 bytes = 170.0 KB in 11 files: exactly the budget,
 `e2e/map-budget.spec.ts` passes with no byte to spare.** Whatever comes next on the map route (the
 three-pane shell, X3) must load on demand or find bytes first.
+
+**Stage 1 integration (11 Dec 2026, same method).** X1 merged with L1 and R1 measured **174,357
+bytes = 170.3 KB**, over the budget: R1's record-id table (seventeen prefixes and their key shapes in
+`src/lib/ids`) reached the first load through the shared ids module, though no first-load code
+parses a record id. `parseRecordId` and its table moved to `src/lib/ids/record.ts`. After: **173,880
+bytes = 169.8 KB in 11 files** on `/` and on `/?place=U-153`, 200 bytes to spare.

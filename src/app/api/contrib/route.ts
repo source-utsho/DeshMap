@@ -12,7 +12,7 @@ import { ContribError, countPending, createContribution, type NewContribution } 
 import { workIdOfRecord } from '@/lib/data';
 import { json, readJson } from '@/lib/http';
 import { identityOrRefusal } from '@/lib/identity';
-import { parseRecordId } from '@/lib/ids';
+import { parseRecordId } from '@/lib/ids/record';
 
 export const dynamic = 'force-dynamic';
 

@@ -41,7 +41,8 @@ import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format
 import { isCouncilWorkId, valueKindLabel, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
 import { getT } from '@/lib/i18n/server';
-import { firmPath, officePath, parseRecordId, placePath, workPath } from '@/lib/ids';
+import { firmPath, officePath, placePath, workPath } from '@/lib/ids';
+import { parseRecordId } from '@/lib/ids/record';
 import { workSpeechText } from '@/lib/offline/speech';
 
 type Props = {

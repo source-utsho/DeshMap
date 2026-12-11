@@ -6,7 +6,7 @@
 //   "2024"                              → maybe a tender number, maybe a year: offered first, not followed
 //   "kapasia ro"                        → words; the last one still being typed (a prefix)
 
-import { parseRecordId } from '../ids';
+import { parseRecordId } from '../ids/record';
 import { asciiDigits, banglaLetterCount, cleanText, hasBangla, hasLatin } from './normalize';
 
 /** Longer queries are cut: no place, firm or title needs more, and it bounds the work a query costs. */

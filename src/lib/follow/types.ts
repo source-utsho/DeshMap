@@ -1,7 +1,8 @@
 // What can be followed and how a follow is written down (docs/SPEC.md §9). Pure; safe in the
 // browser, the server and the worker.
 
-import { isPlaceId, parseNumericId, parseRecordId } from '../ids';
+import { isPlaceId, parseNumericId } from '../ids';
+import { parseRecordId } from '../ids/record';
 
 export const FOLLOW_KINDS = ['place', 'work', 'firm'] as const;
 export type FollowKind = (typeof FOLLOW_KINDS)[number];

@@ -2,7 +2,7 @@
 // checked against the official OCDS 1.1.5 schema with the Location extension.
 
 import { describe, expect, it } from 'vitest';
-import { parseRecordId } from '../ids';
+import { parseRecordId } from '../ids/record';
 import { buildPackage, buildRelease, STALE_PLAN_DETAILS, type BuildContext } from './release';
 import { stableId } from './rules';
 import type { OcdsRecord, OcdsWork, OcdsWorkPlace } from './types';

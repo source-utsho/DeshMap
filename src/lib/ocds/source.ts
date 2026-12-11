@@ -10,7 +10,7 @@ import { sql as defaultSql, type Sql } from '../db';
 import { isPlaceTier, isPrecision, isRecordKind, type AnyPlaceTier, type RecordKind } from '../i18n/glossary';
 import { publishedDetail } from '../data/record-detail';
 import type { GeoJsonGeometry } from '../data/types';
-import { parseRecordId } from '../ids';
+import { parseRecordId } from '../ids/record';
 import { parseOcid } from './rules';
 import type { OcdsFirm, OcdsOffice, OcdsPlace, OcdsRecord, OcdsWork, OcdsWorkPlace } from './types';
 

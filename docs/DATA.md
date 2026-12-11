@@ -425,7 +425,7 @@ schema `etl` (functions only; not swapped).
 
 - `record_id`: `T-<tender_id>`, `C-<egp_contracts.id>`, `P-<egp_app_plan_line.id>`,
   `G-<gov_projects.id>`, `L-<first 12 hex of md5(host|source_path|row_no)>` (portal lines have no
-  source id). Round 2, R1 (`src/lib/ids` reads them; each key's shape is checked there):
+  source id). Round 2, R1 (`src/lib/ids/record.ts` reads them; each key's shape is checked there):
 
   | prefix | kind | key | source |
   |---|---|---|---|

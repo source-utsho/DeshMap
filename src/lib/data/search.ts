@@ -9,7 +9,7 @@ import 'server-only';
 import { sql } from '../db';
 import { toAsciiDigits } from '../format';
 import type { AnyPlaceTier } from '../i18n/glossary';
-import { parseRecordId } from '../ids';
+import { parseRecordId } from '../ids/record';
 import { loadCards } from './card';
 import { feedClock } from './sections';
 import type { PlaceRef, WorkCardData } from './types';

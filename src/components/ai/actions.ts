@@ -11,7 +11,7 @@ import { explanationFor } from '@/lib/ai/explain';
 import { recordRequest } from '@/lib/ai/store';
 import { clientIp, ipKey } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
-import { parseRecordId } from '@/lib/ids';
+import { parseRecordId } from '@/lib/ids/record';
 
 /** Per IP: generous for a person reading many works, small against a script. */
 const LIMIT = { limit: 120, windowSec: 600 } as const;
