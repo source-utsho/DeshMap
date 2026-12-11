@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cachePolicy, corsHeaders, isRebuildError, linkNext, preflight, rateHeaders } from './cors';
 
 describe('CORS', () => {
@@ -20,7 +20,10 @@ describe('CORS', () => {
 });
 
 describe('cachePolicy', () => {
+  afterEach(() => vi.unstubAllEnvs());
   it('lets shared caches keep public data, but not while the site is private', () => {
+    // No key in the settings, whatever the shell running the tests has loaded.
+    vi.stubEnv('DESHMAP_PREVIEW_KEY', '');
     expect(cachePolicy(undefined)).toMatch(/^public, max-age=\d+/);
     expect(cachePolicy('')).toMatch(/^public/);
     expect(cachePolicy('a-key')).toBe('private, max-age=60');

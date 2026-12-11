@@ -27,8 +27,8 @@ export const SOURCE_LAYER = { places: 'places', labels: 'labels', pins: 'pins', 
  *   id  place id · t  tier · nm  name (in the tile's language) · bb  "w,s,e,n" (for the camera)
  *   cw / ct / cp  ramp step (0–4, -1 = no data) for works / taka / taka per person
  *   nw / nx  at the union tier only (zoom 10 and up): the works the chip counts, and of them those
- *            with no exact site (no pin, no road line), for the live map's notice and "Find it"
- *            chip (src/components/live; docs/DESIGN.md "Live map"), read on the phone
+ *            with a site still to find (no pin, no road line, not a purchase), for the live map's
+ *            notice and "Find it" chip (src/components/live; docs/DESIGN.md "Live map"), read on the phone
  * and of a label point: id, t, the ramp steps (to put the larger chips first), and
  *   lw / lt / lp  the chip's words for each metric, formatted by src/lib/format on the server
  */

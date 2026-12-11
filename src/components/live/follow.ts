@@ -58,7 +58,7 @@ const DOT_PX = 22;
 export interface AreaCounts {
   /** The works the place's chip counts (the map's own number, with the map's filters). */
   works: number;
-  /** Of them, the works with no exact site (DESIGN "Find it"). */
+  /** Of them, the works with a site still to find: no exact site, not a purchase (DESIGN "Find it"). */
   unknown: number;
 }
 

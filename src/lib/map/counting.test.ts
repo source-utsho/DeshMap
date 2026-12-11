@@ -27,7 +27,7 @@ interface Row {
   type?: string;
   fy?: string | null;
   value?: number | null;
-  exact?: boolean;
+  settled?: boolean;
 }
 
 function rows(list: Row[]): StageRows {
@@ -41,7 +41,7 @@ function rows(list: Row[]): StageRows {
     r.type[i] = workTypeIndex(row.type ?? 'road');
     r.fy[i] = fiscalYearStartOf(row.fy === undefined ? '2026-27' : row.fy);
     r.value[i] = row.value === undefined ? 100 : row.value === null ? Number.NaN : row.value;
-    r.exact[i] = row.exact ? 1 : 0;
+    r.settled[i] = row.settled ? 1 : 0;
   });
   return r;
 }
@@ -49,11 +49,11 @@ function rows(list: Row[]): StageRows {
 const all = rowFilter({});
 
 describe('countRows', () => {
-  it('counts the works with an exact site apart, once per place like the works themselves', () => {
+  it('counts the works with no site left to find (exact or a purchase) apart, once per place like the works themselves', () => {
     const counts = countRows(
       rows([
-        { work: 1, district: 2, upazila: 3, union: 5, exact: true },
-        { work: 1, district: 2, upazila: 3, union: 6, exact: true },
+        { work: 1, district: 2, upazila: 3, union: 5, settled: true },
+        { work: 1, district: 2, upazila: 3, union: 6, settled: true },
         { work: 2, district: 2, upazila: 3, union: 5 },
       ]),
       tree,
@@ -61,9 +61,9 @@ describe('countRows', () => {
       emptyCounts(8),
     );
     expect(Array.from(counts.n)).toEqual([2, 2, 2, 2, 0, 2, 1, 0]);
-    expect(Array.from(counts.exact)).toEqual([1, 1, 1, 1, 0, 1, 1, 0]);
+    expect(Array.from(counts.settled)).toEqual([1, 1, 1, 1, 0, 1, 1, 0]);
     const both = addCounts(counts, counts);
-    expect(both.exact[5]).toBe(2);
+    expect(both.settled[5]).toBe(2);
   });
 
   it('counts a work once in each place it is in, and in every ancestor', () => {

@@ -463,9 +463,10 @@ with the accuracy circle inside; `NearMeCard` then says `live.card.in` ("now") i
 `<ClientMessages namespaces={['live']}>` in `src/app/page.tsx`: HTML, not JavaScript.
 
 **Union numbers on the place tiles** (X1): at the union tier (zoom 10 and up) each place feature
-also has `nw` (the works its chip counts) and `nx` (of them, the works with no pin or road line,
-`work.best_precision` > 2), from `Counts.exact` (`src/lib/map/counting.ts`; the stage rows read
-`best_precision <= 2` as `exact`). Checked against SQL in `map.int.test.ts`. The live map's notice
+also has `nw` (the works its chip counts) and `nx` (of them, the works with a site still to find:
+no pin or road line, `work.best_precision` > 2, and not a purchase, `work.site_kind`), `nw` minus
+`Counts.settled` (`src/lib/map/counting.ts`; the stage rows read `best_precision <= 2 or site_kind =
+'purchase'` as `settled`). Checked against SQL in `map.int.test.ts`. The live map's notice
 and "Find it" chip read them with `querySourceFeatures` on the phone: no request of its own.
 
 **Motion sensors** (X1): the Permissions-Policy in `next.config.ts` allows `accelerometer`,

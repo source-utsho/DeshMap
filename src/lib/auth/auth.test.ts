@@ -48,7 +48,8 @@ describe('relyingParty', () => {
 
   it('in development, uses the host the request came to', () => {
     const request = new Request('http://localhost:3246/api/auth/login/options', { method: 'POST', headers: { host: 'localhost:3246' } });
-    expect(relyingParty(request, undefined)).toEqual({ id: 'localhost', origin: 'http://localhost:3246', name: 'DeshMap' });
+    // '' is "none configured" whatever the shell's settings say (undefined would read DESHMAP_ORIGIN).
+    expect(relyingParty(request, '')).toEqual({ id: 'localhost', origin: 'http://localhost:3246', name: 'DeshMap' });
   });
 
   it('marks cookies Secure on an https origin', () => {

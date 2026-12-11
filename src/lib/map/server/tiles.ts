@@ -63,7 +63,7 @@ export async function placesTile(z: number, x: number, y: number, filters: FeedF
     const place = data.places[i];
     c.id.push(place.id);
     c.nw.push(live ? counts.n[i] : null);
-    c.nx.push(live ? counts.n[i] - counts.exact[i] : null);
+    c.nx.push(live ? counts.n[i] - counts.settled[i] : null);
     c.nm.push(lang === 'bn' ? place.nameBn : place.nameEn);
     c.bb.push(encodeBBox(place.bbox));
     for (const metric of METRICS) {

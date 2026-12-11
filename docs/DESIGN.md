@@ -321,9 +321,10 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - **"Find it"** stands **above** the legend at the bottom left (the legend stays: it explains the
   pins and lines), "Back to me" above it at the bottom right: on a 360 px phone the legend is 264 px
   wide, so neither fits beside it. The count is the union tile's `nx`: the works the chip counts that
-  have no pin or road line (`work.best_precision` > 2). **Purchases are not left out yet**: `pub.work`
-  has no `site_kind` until L1 lands it (one condition in `src/lib/map/server/data.ts`). A tap opens the
-  union's sheet until X4's Find it list exists.
+  have no pin or road line (`work.best_precision` > 2) and are not purchases (`work.site_kind`
+  'purchase' has no site to find; left out since the stage 1 integration, `src/lib/map/server/data.ts`).
+  The boundary notice's "not known" count is the same number. A tap opens the union's sheet until X4's
+  Find it list exists.
 - **Location refused:** the picker with "অবস্থান পাওয়া যায়নি…" and "পরে চালু করতে ব্রাউজারের ঠিকানার
   পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।". **No fix in time** (the precise watch times out
   after 20 s, or the phone has no position): one coarse fix is asked for (`enableHighAccuracy: false`,

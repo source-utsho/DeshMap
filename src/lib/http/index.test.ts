@@ -30,13 +30,14 @@ describe('same origin', () => {
     expect(isSameOrigin(req('GET', { origin: 'https://evil.example' }), undefined)).toBe(true);
   });
   it('accepts a write from the site itself, by Origin', () => {
-    expect(isSameOrigin(req('POST', { origin: 'http://127.0.0.1:3220', host: '127.0.0.1:3220' }), undefined)).toBe(true);
+    // '' is "none configured" whatever the shell's settings say (undefined would read DESHMAP_ORIGIN).
+    expect(isSameOrigin(req('POST', { origin: 'http://127.0.0.1:3220', host: '127.0.0.1:3220' }), '')).toBe(true);
     expect(isSameOrigin(req('POST', { origin: 'https://deshmap.example' }), 'https://deshmap.example')).toBe(true);
   });
   it('follows the proxy headers when no origin is configured', () => {
     const r = req('POST', { origin: 'https://deshmap.example', host: '127.0.0.1:3220', 'x-forwarded-host': 'deshmap.example', 'x-forwarded-proto': 'https' });
-    expect(siteOrigin(r, undefined)).toBe('https://deshmap.example');
-    expect(isSameOrigin(r, undefined)).toBe(true);
+    expect(siteOrigin(r, '')).toBe('https://deshmap.example');
+    expect(isSameOrigin(r, '')).toBe(true);
   });
   it('refuses writes from elsewhere, or from nowhere', () => {
     expect(isSameOrigin(req('POST', { origin: 'https://evil.example' }), 'https://deshmap.example')).toBe(false);
