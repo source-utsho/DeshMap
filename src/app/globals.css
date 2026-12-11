@@ -724,8 +724,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: block;
   height: calc(var(--rail-height) + env(safe-area-inset-bottom, 0px));
   padding: 0 calc(0.5rem + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(0.5rem + env(safe-area-inset-left, 0px));
   background: var(--bg);
@@ -734,6 +733,12 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.dm-rail-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: 100%;
 }
 
 .dm-rail-tab {
@@ -816,6 +821,12 @@
 
 .dm-panes[data-moving] > .dm-pane {
   visibility: visible;
+}
+
+/* A pane takes the focus when it is reached by a swipe or a key (Panes.tsx): its ring inside it. */
+.dm-pane:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .dm-pane-scroll {
@@ -1000,6 +1011,23 @@
 }
 
 /* View transitions (React's <ViewTransition>, StoryViewer.tsx): a story fades in and out; works slide. */
+
+/* While a transition runs, the page under its pictures is already the new one: let a finger reach
+   it. Otherwise Chromium hands every pointer event of those 160-240 ms to the root pseudo-element
+   (the target is <html>, which then pans: pointercancel), and a swipe made as a story appears, or
+   the second of two quick swipes, was lost without a sign (X3 check)… */
+::view-transition {
+  pointer-events: none;
+}
+
+/* …where, the story itself being only a picture then, the finger lands on <body>: it must not pan
+   the page (that ends the swipe with pointercancel). StoryViewer.tsx reads such a press on the
+   document when it is over the story. */
+:root:active-view-transition,
+:root:active-view-transition body {
+  touch-action: none;
+}
+
 ::view-transition-new(.dm-story-in) {
   animation: dm-story-fade 160ms ease-out both;
 }

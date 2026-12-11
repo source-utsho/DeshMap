@@ -142,3 +142,96 @@ story's parts and the camera pane in bn/en × light/dark at 360×740, and the de
 - **Focus on close** goes to the page, not back to the card that opened the story.
 - **A story opened from search, a place page or the work page** does not exist yet (only the stories
   pane and pins open stories); the route works from any soft navigation to `/s/<id>`.
+
+## After the independent check (11 Dec 2026)
+
+The check of X3 found 2 major and 7 minor problems. All nine are dealt with on `x-phone` in the commit
+that adds this section; the docs say the same ("After the X3 check" in DESIGN.md "Stories", "Landmarks
+and focus" in "The three panes", and a paragraph in ARCHITECTURE.md "The three panes and stories").
+Not merged, not deployed. Dev port 3257; the server I started is stopped.
+
+### Per finding
+
+1. **Major: swipes and taps lost during a view transition — fixed.** Three windows lost them, not one:
+   (a) while a story fades in or a work slides in, the story's elements are only pictures and the
+   finger lands on `<body>` or on the card under the story (whose click then opened *that* card's
+   story); (b) while the next work is fetched, its `loading.tsx` skeleton stands in and no viewer is
+   mounted; (c) React runs a new story's passive effects (its listeners, the page's `inert`) only after
+   its view transition ends. Now: `::view-transition { pointer-events: none }` and `touch-action: none`
+   on the root during a transition (globals.css); a story's taps and swipes are read by document
+   listeners that stay for the page's life (`installFinger`, `StoryViewer.tsx`), counting a press over
+   the stage in all three windows and eating its click; listeners and `inert` are set in the layout
+   phase; a swipe made before the next work arrives goes on from it (`storyGoingTo`/`setStoryGoingTo`,
+   `queue.ts`). Tests: `panes-stories` "swipes on a story" is strict again (no waits: a swipe at once
+   while the story fades in, again while the next slides in, then two in a row = two works on, four
+   back), and two new tests slow every animation tenfold (CDP `Animation.setPlaybackRate`) and make a
+   swipe and a tap while `:active-view-transition` holds: the swipe changes the work, the tap moves to
+   part 2 and does not open the card under the story. Before the fix the strict test failed 4 of 4 on
+   the production build (instrumented: `pointerup` on `BODY`/`SPAN` with the story absent); after it
+   4 of 4 and the slowed ones 3 of 3 each.
+2. **Major: "how we know where" empty for half the works — fixed.** `HowWeKnow` takes `fallback` lines
+   and `titled={false}` (the part's own heading is not repeated); `whereFallback` (`story-facts.ts`)
+   gives the small map's honest sentence ("ঠিক কোন জায়গায় কাজ, তা প্রকাশিত হয়নি। কাজটি শিবগঞ্জ
+   উপজেলার কোথাও।"), or with nothing drawn why not, the printed district and the place as written.
+   For that, `caption` moved out of `MiniMap.tsx` into `src/components/work/minimap.ts` as `mapCaption`
+   and `unplacedSentence` (pure, tested; MiniMap renders exactly what it did; the work page does not
+   pass `fallback`, its caption is just above). Measured as the check did (U-166, U-339, U-153, the
+   `/api/stories` ids, `/s/<id>` HTML): **136 stories, 0 without `how-we-know`, 67 using the fallback**
+   (the check's 67 empty). e2e: 24 stories of two places each have it.
+3. **Minor: swipe up/down never worked on part 1 or the timeline — fixed (owner may still rule).** On a
+   part that scrolls, a pull down while already at its top closes the story, a push up while already
+   at its foot opens the full page; a movement that scrolled the part is only a scroll. Read from the
+   touch events (the browser has taken the pointer by then): `edgeSwipe` (`story-nav.ts`, tested).
+   e2e at 360×560: part 1 scrolls on a push, closes on a pull at its top, opens `/w/<id>` on a push
+   at its foot.
+4. **Minor: the list lost its place after full page, Back, Back — fixed.**
+   `src/components/story/place-feed.ts` keeps the pane's feed, "more" pages and scroll in module
+   state for the page's life (30 minutes); `StoriesPane` restores them before the first paint and does
+   not refetch. e2e: scrolled to 900, opened a card, full page, Back, Back: the same `scrollTop` (±4 px)
+   and the card in view.
+5. **Minor: the last part's note wrapped onto four lines — fixed.** It is `sr-only` (still
+   `aria-live`); a spacer keeps the buttons apart. e2e: the last part's `clientHeight` equals the first's.
+6. **Minor: accessibility — fixed.** The tab list is inside `<nav aria-label>`; the side panes are
+   `role=tabpanel` (ids `pane-stories`/`pane-camera`, tabs `rail-tab-*` with `aria-controls`) inside a
+   named `role=region`; focus goes to the pane reached by a swipe / Esc / Ctrl+arrow / a button in the
+   pane left behind (to the map's tab when back on the map; a tap on the rail keeps it on the tab;
+   never on the first map of a visit); closing a story gives the focus to the card of the work last
+   shown (`data-story-card`), else to the opener; on a wide screen `?pane=stories` is `role=dialog
+   aria-modal=true`, takes the focus, and the map under it is inert. axe-core 4.14.1 (wcag2a/aa,
+   wcag21aa, best-practice) on the production build, 360×740: map, stories pane, story, camera pane:
+   **no violations** (was `region` on the rail, then on the panels). e2e checks the nav, roles, focus
+   after a swipe and after "back", focus after close, and the desktop dialog's role and focus.
+7. **Minor: the full official title pushed part 1 down — fixed.** `StoryOriginalTitle.tsx` (client):
+   clamped to three lines, "পুরো শিরোনাম" / "Full title" (and back) only when it overflows (measured),
+   `aria-expanded`; its tap does not move the story. Screenshot `x3-story-long-title.png` (Shibganj's
+   18-site road tender): title in three lines, the map in the first screen.
+8. **Minor: a pin's story had no list — fixed.** `Panes.openStory` for a pin sets `[recordId]`, then the
+   place's feed (the pane's kept copy, else `/api/stories`) as `queueAround(feedOrder(feed), id)`; the
+   open story subscribes (`subscribeQueue`) and its buttons and swipes follow. e2e (map-journeys pin
+   test): the list arrives, "পরের কাজ" opens the next work, "আগের কাজ" returns.
+9. **Minor: wording — partly.** "ক্যামেরা দেখা আসছে" is now "ক্যামেরায় দেখা শিগগিরই আসছে" (screenshot
+   checked). **For the owner:** whether "গল্প" (story) suits public records on the rail and the pane
+   (set in stage 0; unchanged). Office names in English inside Bangla are the work page's (not X3's).
+
+### Measured
+
+- `pnpm typecheck`, `pnpm lint` clean; `pnpm test` **95 files, 1004 tests** (new: `place-feed.test.ts`;
+  cases in `story-nav`, `story-facts`, `queue`, `minimap` tests).
+- **First-load JS of `/`**: `map-budget.spec` logs **169.3 KB** in 10 files, as before the fixes (all of
+  the new code is in the panes' and the story's own chunks). HTML of `/` 33.9 KB gzip.
+- **e2e, `E2E_PROD=1` on 3257 (both projects)**: `panes-stories`, `map-budget`, `map-journeys`: 48 passed,
+  26 skipped; `sheet`, `home`, `work-page`, `offline`, `offline-saved`, `live-map`, `nearme-journey`,
+  `feed`: 158 passed, 20 skipped; final build after the last change: `panes-stories`, `map-budget`,
+  `map-journeys`, `sheet`, `home`, `work-page`: 108 passed, 1 failed, 37 skipped. The one failure was
+  `map-journeys` "filters live in the address" on the phone (the address had not got `stage=completed`
+  yet under three workers); it passed 3 of 3 alone and in the earlier full run.
+- Screenshots looked at: story where part bn dark / en light (the sentence under the badge), part 1
+  with a clamped title, the camera placeholder, the desktop stories dialog.
+
+### Left
+
+- The desktop `?pane=stories` dialog shows the accent focus ring round its edge when it opens from an
+  address (programmatic focus with no pointer before it counts as keyboard focus in Chromium).
+- Real-phone check of all of the above (Chromium with CDP touch only), in particular the pull-to-close
+  at the top of a scrolling part on iPhone Safari, where the page's own rubber band may compete.
+- The owner's word on "গল্প".

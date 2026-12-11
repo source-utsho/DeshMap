@@ -32,6 +32,7 @@ export function StoryCard({ work, lang, onOpen }: { work: WorkCardData; lang: La
       <h3 className="mt-3 text-title font-semibold text-fg">
         <a
           href={storyPath(work.recordId)}
+          data-story-card={work.recordId}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.button > 0) return;
             event.preventDefault();

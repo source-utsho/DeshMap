@@ -13,7 +13,7 @@ import type { PlaceRef } from '@/lib/data/types';
 import { stageVar } from '@/lib/design/tokens';
 import { placeName, placeShortName, type Lang, type StageKey, type Translator, type WorkType } from '@/lib/i18n';
 import { placePath } from '@/lib/ids';
-import { MAP_BOX, type ProjectPlaceSource, type UnplacedReason } from './minimap';
+import { MAP_BOX, mapCaption, unplacedSentence, type ProjectPlaceSource, type UnplacedReason } from './minimap';
 import type { MiniMapDrawing } from './minimap-data';
 
 export interface MiniMapProps {
@@ -45,29 +45,6 @@ export interface MiniMapProps {
 
 const HALO = '0 0 2px var(--map-paper), 0 0 2px var(--map-paper), 0 0 3px var(--map-paper), 0 0 4px var(--map-paper)';
 
-function caption(drawing: MiniMapDrawing, lang: Lang, t: Translator, citizenPin: boolean, placeSource: ProjectPlaceSource | null, purchase: boolean): string {
-  const first = drawing.places[0] ?? drawing.frame;
-  if (drawing.precision === 1) return t(citizenPin ? 'work.map.caption.pinCitizen' : 'work.map.caption.pin', { place: placeName(first, lang) });
-  if (drawing.precision === 2) return t('work.map.caption.line', { place: placeName(first, lang) });
-  // A development project's places are the district its record prints, or the places its title
-  // names (review round 8): said as that, not as "the work is somewhere in …".
-  if (placeSource === 'printed') return t('work.map.caption.project', { place: placeName(first, lang) });
-  if (placeSource === 'title') {
-    return drawing.places.length > 1
-      ? t('work.map.caption.projectTitleMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(', ') })
-      : t('work.map.caption.projectTitle', { place: placeName(first, lang, 'in') });
-  }
-  if (purchase) {
-    return drawing.places.length > 1
-      ? t('work.map.caption.purchaseMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(', ') })
-      : t('work.map.caption.purchase', { place: placeName(first, lang, 'of') });
-  }
-  if (drawing.places.length > 1) {
-    return t('work.map.caption.areaMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(lang === 'bn' ? ', ' : ', ') });
-  }
-  return t('work.map.caption.area', { place: placeName(first, lang, 'of') });
-}
-
 export function MiniMap({
   drawing,
   stage,
@@ -91,13 +68,7 @@ export function MiniMap({
           <div className="min-w-0">
             <p className="text-body font-semibold text-fg">{t(purchase ? 'work.map.purchase.title' : 'work.map.unplaced.title')}</p>
             <p className="mt-0.5 text-small text-muted" data-testid="minimap-unplaced-reason" data-reason={purchase ? 'purchase' : (unplacedReason ?? undefined)}>
-              {purchase
-                ? t('work.map.purchase.unplaced')
-                : unplacedReason
-                ? `${t(unplacedReason === 'not_read_yet' ? 'work.map.unplaced.notReadYet' : 'work.map.unplaced.wider')}${officeDistrict ? ` ${t('work.map.unplaced.officeIn', { place: placeName(officeDistrict, lang, 'in') })}` : ''}`
-                : officeDistrict
-                  ? t('work.map.unplaced.office', { place: placeName(officeDistrict, lang, 'in') })
-                  : t('work.map.unplaced.none')}
+              {unplacedSentence({ purchase, unplacedReason, officeDistrict }, lang, t)}
             </p>
             {printedDistrict && (
               <p className="mt-1 text-small break-words text-fg" data-testid="minimap-printed-district">
@@ -204,7 +175,7 @@ export function MiniMap({
         <div className="flex flex-wrap items-center gap-2">
           <PrecisionBadge precision={drawing.precision} lang={lang} />
         </div>
-        <p className="text-small text-fg">{caption(drawing, lang, t, citizenPin, placeSource, purchase)}</p>
+        <p className="text-small text-fg">{mapCaption(drawing, lang, t, { citizenPin, placeSource, purchase })}</p>
         {drawing.named && drawing.places[0] && (
           <p className="text-small text-muted" data-testid="minimap-named">
             {t('work.map.caption.pinNamed', { named: placeName(drawing.named, lang), place: placeName(drawing.places[0], lang, 'in') })}

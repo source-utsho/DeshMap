@@ -4,8 +4,11 @@
 // an amount printed only in another currency is said as printed, never converted.
 
 import { printedAmount } from '@/components/work/fields';
+import { mapCaption, unplacedSentence, type CaptionDrawing, type ProjectPlaceSource, type UnplacedReason } from '@/components/work/minimap';
 import { estimateComparable } from '@/components/work/story';
 import type { WorkFull } from '@/lib/data/works';
+import type { PlaceRef } from '@/lib/data/types';
+import type { Lang, Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
 
 export const STORY_PARTS = ['what', 'money', 'timeline', 'who', 'photos', 'where'] as const;
@@ -50,4 +53,32 @@ export function storyMoney(work: Pick<WorkFull, 'contractTaka' | 'estimateTaka' 
     difference,
     contracts: work.counts.contracts,
   };
+}
+
+export interface WhereFacts {
+  /** The small map's drawing, or null when there is no place DeshMap can draw. */
+  drawing: CaptionDrawing | null;
+  citizenPin: boolean;
+  placeSource: ProjectPlaceSource | null;
+  purchase: boolean;
+  unplacedReason: UnplacedReason | null;
+  officeDistrict: PlaceRef | null;
+  /** The district as a project record prints it (minimap.ts printedDistrict). */
+  printedDistrict: string | null;
+  /** The place as the record writes it (minimap.ts writtenLocation). */
+  writtenPlace: string | null;
+}
+
+/**
+ * The story's "how we know where" when no particular way of knowing applies (most e-GP works at
+ * union, upazila or district precision): the small map's own honest sentence ("The exact place has
+ * not been published. It is somewhere in Shibganj upazila."), or, with nothing drawn, why not and
+ * what the record writes. Never empty, so that part never ends on a blank screen (X3 check).
+ */
+export function whereFallback(w: WhereFacts, lang: Lang, t: Translator): string[] {
+  if (w.drawing) return [mapCaption(w.drawing, lang, t, { citizenPin: w.citizenPin, placeSource: w.placeSource, purchase: w.purchase })];
+  const out = [unplacedSentence(w, lang, t)];
+  if (w.printedDistrict) out.push(t('work.map.unplaced.printedDistrict', { text: w.printedDistrict }));
+  if (w.writtenPlace) out.push(t('work.map.unplaced.written', { text: w.writtenPlace }));
+  return out;
 }

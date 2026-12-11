@@ -21,7 +21,8 @@ import type { SheetStop } from '@/components/ui/Sheet';
 import { story as storyBn } from '@/lib/i18n/messages/bn/story';
 import { story as storyEn } from '@/lib/i18n/messages/en/story';
 import type { HomeView } from '@/lib/map/home-view';
-import { setStoryQueue } from '@/components/story/queue';
+import { feedOrder, fetchStories, keptList, queueAround, storiesUrl } from '@/components/story/place-feed';
+import { rememberOpener, setStoryGoingTo, setStoryQueue, storyQueue } from '@/components/story/queue';
 import { storyPath } from '@/components/story/story-nav';
 import { besidePane, dragOffset, paneHref, paneOf, paneRest, settlePane, swipeAxis, type Pane } from './panes';
 
@@ -64,7 +65,19 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
   const [pane, setPaneState] = useState<Pane>(() => paneOf(window.location.search));
   const [seen, setSeen] = useState<Record<Pane, boolean>>(() => ({ stories: pane === 'stories', map: true, camera: pane === 'camera' }));
   const [moving, setMoving] = useState(false);
+  const [wide, setWide] = useState(() => matches(WIDE));
   const paneRef = useRef(pane);
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
+    const query = window.matchMedia(WIDE);
+    const onChange = () => setWide(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
   const root = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
 
@@ -182,17 +195,32 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
 
   /* ───────────── the rail: selection, taps, arrow keys ───────────── */
 
+  const shownPane = useRef<Pane>(pane);
   useEffect(() => {
     for (const tab of document.querySelectorAll<HTMLAnchorElement>('[data-pane-rail] a[data-pane]')) {
       const on = tab.dataset.pane === pane;
       tab.setAttribute('aria-selected', String(on));
       tab.tabIndex = on ? 0 : -1;
     }
+    // The tabs name the panels they show (the map has none of its own: it is the page).
+    for (const side of ['stories', 'camera'] as const) document.getElementById(`rail-tab-${side}`)?.setAttribute('aria-controls', `pane-${side}`);
     document.documentElement.dataset.pane = pane;
-    // While a side pane is open, the map's controls under it are out of the keyboard's reach.
+    // While a side pane is open (a dialog on a wide screen), the map's controls under it are out of
+    // the keyboard's reach.
     const shell = document.querySelector<HTMLElement>('[data-testid="shell"]');
     const under = shell ? [...shell.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.matches('.dm-panes, [data-pane-rail]')) : [];
-    for (const el of under) el.inert = pane !== 'map' && !matches(WIDE);
+    for (const el of under) el.inert = pane !== 'map';
+    // A pane reached by a swipe, Esc, Ctrl+arrow or a button inside the pane left behind: the focus
+    // was in what is now inert (or nowhere), so it goes to the pane shown, or to the map's tab
+    // (X3 check: it stayed on <body>). A tap on the rail keeps it on the tab, as a tab list does.
+    const changed = shownPane.current !== pane;
+    shownPane.current = pane;
+    const active = document.activeElement;
+    // Never on the first map of a visit: the page's own focus stays where the browser put it.
+    if ((changed || pane !== 'map') && (!active || active === document.body || active.closest('[inert]'))) {
+      const target = pane === 'map' ? document.getElementById('rail-tab-map') : document.getElementById(`pane-${pane}`);
+      target?.focus({ preventScroll: true });
+    }
     return () => {
       for (const el of under) el.inert = false;
     };
@@ -329,8 +357,25 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
 
   const openStory = useCallback(
     (recordId: string, queue?: readonly string[]) => {
+      setStoryGoingTo(null);
       setStoryQueue(queue ?? [recordId]);
       router.push(storyPath(recordId), { scroll: false });
+      if (queue) return;
+      // A pin's story: "next work" and a sideways swipe walk the place's list, as from the stories
+      // pane (X3 check: a pin's story had no list, and a swipe did nothing). The same request as the
+      // pane's first view, or the pane's own copy; the story is open meanwhile, its buttons follow.
+      const url = storiesUrl(viewRef.current);
+      const kept = keptList(url);
+      (kept ? Promise.resolve(kept.feed) : fetchStories(url)).then(
+        (feed) => {
+          // Not when another story has been opened since.
+          const now = storyQueue();
+          if (now.length === 1 && now[0] === recordId) setStoryQueue(queueAround(feedOrder(feed), recordId));
+        },
+        () => {
+          // Offline or refused: the story stays without a next work.
+        },
+      );
     },
     [router],
   );
@@ -338,6 +383,7 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
   useLayoutEffect(() => {
     storyRef.current = (recordId) => {
       if (matches(WIDE)) return false;
+      rememberOpener(document.activeElement);
       openStory(recordId);
       return true;
     };
@@ -355,11 +401,35 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
   );
 
   return (
-    <div ref={root} className="dm-panes" data-pane={pane} data-moving={moving || undefined} data-testid="panes">
-      <section className="dm-pane" data-side="stories" aria-label={t('story.rail.stories')} aria-hidden={pane !== 'stories' && !moving} inert={pane !== 'stories'} data-testid="pane-stories">
+    // A named region (a landmark: axe "region" on the panels) holding the two side panes.
+    <div ref={root} role="region" aria-label={t('story.rail.label')} className="dm-panes" data-pane={pane} data-moving={moving || undefined} data-testid="panes">
+      {/* A tab panel on a phone; on a wide screen, where there is no rail, a modal dialog over the map. */}
+      <section
+        id="pane-stories"
+        className="dm-pane"
+        data-side="stories"
+        role={wide ? 'dialog' : 'tabpanel'}
+        aria-modal={(wide && pane === 'stories') || undefined}
+        aria-label={t('story.rail.stories')}
+        aria-hidden={pane !== 'stories' && !moving}
+        inert={pane !== 'stories'}
+        tabIndex={-1}
+        data-testid="pane-stories"
+      >
         {seen.stories && <StoriesPane view={view} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} />}
       </section>
-      <section className="dm-pane" data-side="camera" aria-label={t('story.rail.camera')} aria-hidden={pane !== 'camera' && !moving} inert={pane !== 'camera'} data-testid="pane-camera">
+      <section
+        id="pane-camera"
+        className="dm-pane"
+        data-side="camera"
+        role={wide ? 'dialog' : 'tabpanel'}
+        aria-modal={(wide && pane === 'camera') || undefined}
+        aria-label={t('story.rail.camera')}
+        aria-hidden={pane !== 'camera' && !moving}
+        inert={pane !== 'camera'}
+        tabIndex={-1}
+        data-testid="pane-camera"
+      >
         {seen.camera && <CameraPane active={pane === 'camera'} onList={() => toMap('half')} />}
       </section>
     </div>

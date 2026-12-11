@@ -30,6 +30,9 @@ export function forgetCameFromMap(): void {
   openedInApp = false;
 }
 
+/** Told when the list changes (a pin's story gets its place's list once that has arrived). */
+const CHANGED = 'deshmap:story-queue';
+
 export function setStoryQueue(recordIds: readonly string[]): void {
   openedInApp = true;
   try {
@@ -37,6 +40,51 @@ export function setStoryQueue(recordIds: readonly string[]): void {
   } catch {
     // Private mode or full: the story still opens, without a next work.
   }
+  try {
+    window.dispatchEvent(new Event(CHANGED));
+  } catch {
+    // No window (tests): nobody to tell.
+  }
+}
+
+/** For useSyncExternalStore: calls `onChange` when the list is replaced. */
+export function subscribeQueue(onChange: () => void): () => void {
+  window.addEventListener(CHANGED, onChange);
+  return () => window.removeEventListener(CHANGED, onChange);
+}
+
+/**
+ * The work a story is on its way to (a swipe or "next work" asked for it; its page is loading), so
+ * a second swipe before it arrives goes one further instead of asking for the same work again.
+ */
+let goingTo: string | null = null;
+
+export function storyGoingTo(): string | null {
+  return goingTo;
+}
+
+export function setStoryGoingTo(recordId: string | null): void {
+  goingTo = recordId;
+}
+
+/**
+ * The element that opened the story (a card's link, the map), so closing it gives the focus back
+ * (a dialog's rule). Module state, like `openedInApp`.
+ */
+let opener: HTMLElement | null = null;
+
+export function rememberOpener(el: Element | null): void {
+  opener = el instanceof HTMLElement && el !== document.body ? el : null;
+}
+
+/**
+ * Where the focus goes once a story has closed: the card of the work last shown when it is on the
+ * screen (a swipe may have moved to another work of the list), else the element that opened it.
+ */
+export function focusAfterStory(lastShown: string | null): HTMLElement | null {
+  const card = lastShown ? document.querySelector<HTMLElement>(`[data-story-card="${CSS.escape(lastShown)}"]`) : null;
+  if (card?.isConnected) return card;
+  return opener?.isConnected ? opener : null;
 }
 
 /** The list as stored (a string, so React can compare it between renders); '' for none. */

@@ -39,6 +39,9 @@ export const story: Translation<typeof source> = {
   'nav.nextWork': 'Next work',
   'nav.close': 'Close the story',
   'nav.page': 'Full page',
+  'title.more': 'Full title',
+  'title.less': 'Shorter title',
+
   'nav.last': 'The last part of this work.',
 
   'money.none': 'No amount has been published.',

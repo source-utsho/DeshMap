@@ -211,6 +211,24 @@ test.describe('the three panes', () => {
     await expect.poll(() => paneOf(page)).toBe('map');
   });
 
+  test('the rail is a tab list in a landmark; a pane reached by a swipe or a button inside the pane left behind takes the focus', async ({ page }) => {
+    await openMap(page);
+    await expect(page.locator('nav[aria-label] > [role="tablist"]')).toHaveCount(1);
+    await expect(page.getByTestId('rail-stories')).toHaveAttribute('aria-controls', 'pane-stories');
+    await expect(page.getByTestId('pane-stories')).toHaveAttribute('role', 'tabpanel');
+    // The panels are inside a named region (a landmark).
+    await expect(page.getByTestId('panes')).toHaveAttribute('role', 'region');
+    const rail = (await page.getByTestId('pane-rail').boundingBox())!;
+    const y = rail.y + rail.height / 2;
+    await swipe(page, { x: 80, y }, { x: 300, y });
+    await expect.poll(() => paneOf(page)).toBe('stories');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('pane-stories');
+    await storiesReady(page);
+    await page.getByTestId('stories-back').click();
+    await expect.poll(() => paneOf(page)).toBe('map');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('rail-tab-map');
+  });
+
   test('reduced motion: the panes change by a 120 ms crossfade, nothing slides', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openMap(page);
@@ -291,18 +309,51 @@ test.describe('stories', () => {
     await expect(page.getByTestId('stories-pane')).toBeVisible();
   });
 
-  test('swipes on a story: sideways another work, down closes, up opens the full page', async ({ page }) => {
+  test('swipes on a story: sideways another work, at once and while a story still comes in; down closes, up opens the full page', async ({ page }) => {
     test.slow();
+    // Every pointerdown on the page, with whether a view transition ran then (the story is only a
+    // picture then and the finger lands on <body>; such swipes were lost: X3 check).
+    await page.addInitScript(() => {
+      const w = window as unknown as { __pd: { target: string; vt: boolean }[] };
+      w.__pd = [];
+      document.addEventListener(
+        'pointerdown',
+        (e) => w.__pd.push({ target: (e.target as Element).tagName, vt: document.documentElement.matches(':active-view-transition') }),
+        true,
+      );
+    });
     await openMap(page);
     const { rid } = await openFirstStory(page);
+    const queue = await page.evaluate(() => JSON.parse(sessionStorage.getItem('deshmap.story.queue.v1') ?? '[]') as string[]);
+    const at = queue.indexOf(rid);
+    expect(queue.length, 'the list has three works after the first').toBeGreaterThan(at + 3);
+    const story = page.getByTestId('story-view');
     const box = (await page.getByTestId('story-stage').boundingBox())!;
     const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    await swipe(page, { x: mid.x + 120, y: mid.y }, { x: mid.x - 120, y: mid.y + 6 });
-    await expect(page.getByTestId('story-view')).not.toHaveAttribute('data-record-id', rid, { timeout: 30_000 });
-    await page.waitForTimeout(500); // the work's slide has ended
-    await swipe(page, { x: mid.x - 120, y: mid.y }, { x: mid.x + 120, y: mid.y + 6 });
-    await expect(page.getByTestId('story-view')).toHaveAttribute('data-record-id', rid, { timeout: 30_000 });
-    await page.waitForTimeout(500);
+    const left = () => swipe(page, { x: mid.x + 120, y: mid.y }, { x: mid.x - 120, y: mid.y + 6 }, 6);
+    const right = () => swipe(page, { x: mid.x - 120, y: mid.y }, { x: mid.x + 120, y: mid.y + 6 }, 6);
+
+    // At once, while the story is still fading in: the next work.
+    await left();
+    await expect(story).toHaveAttribute('data-record-id', queue[at + 1], { timeout: 30_000 });
+    // At once again, while that work still slides in.
+    await left();
+    await expect(story).toHaveAttribute('data-record-id', queue[at + 2], { timeout: 30_000 });
+    // Two swipes one after the other, the second before the first work has arrived: two works on.
+    await left();
+    await left();
+    await expect(story).toHaveAttribute('data-record-id', queue[at + 4], { timeout: 30_000 });
+    // And back the same way.
+    await right();
+    await right();
+    await right();
+    await right();
+    await expect(story).toHaveAttribute('data-record-id', rid, { timeout: 30_000 });
+    const downs = await page.evaluate(() => (window as unknown as { __pd: { target: string; vt: boolean }[] }).__pd);
+    expect(downs.length).toBeGreaterThanOrEqual(8);
+    // How many began on a transition's pictures (timing: none on a fast run is possible).
+    test.info().annotations.push({ type: 'swipes during a view transition', description: String(downs.filter((d) => d.vt).length) });
+
     // Down: closed, back to the list.
     await page.getByTestId('story-next').click(); // the money: a part that does not scroll
     await swipe(page, { x: mid.x, y: box.y + 40 }, { x: mid.x + 4, y: box.y + 260 });
@@ -316,6 +367,164 @@ test.describe('stories', () => {
     await expect(page).toHaveURL(new RegExp(`/w/${rid}$`), { timeout: 30_000 });
     await expect(page.getByTestId('work-page')).toBeVisible();
     await expect(page.getByTestId('story-view')).toHaveCount(0);
+  });
+
+  for (const move of ['swipe', 'tap'] as const) {
+    test(`a ${move} made while a story is still a view transition’s picture counts (animations slowed tenfold)`, async ({ page }) => {
+      test.slow();
+      await openMap(page);
+      await page.getByTestId('rail-stories').click();
+      await storiesReady(page);
+      const ids = await page.getByTestId('story-card').evaluateAll((cards) => cards.map((c) => (c as HTMLElement).dataset.recordId!));
+      // Every animation, view transitions too, ten times slower: the story's 160 ms fade-in lasts 1.6 s.
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Animation.enable');
+      await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
+      await page.getByTestId('story-card').first().locator('a').click();
+      const story = page.getByTestId('story-view');
+      await expect(story).toBeAttached({ timeout: 30_000 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(true);
+      const box = (await page.getByTestId('story-stage').boundingBox())!;
+      if (move === 'swipe') {
+        const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        await swipe(page, { x: mid.x + 120, y: mid.y }, { x: mid.x - 120, y: mid.y + 6 }, 4);
+        await expect(story).toHaveAttribute('data-record-id', ids[1], { timeout: 30_000 });
+      } else {
+        // On its right side: the second part; never the card that lies under the story.
+        await page.touchscreen.tap(box.x + box.width * 0.8, box.y + 60);
+        await expect(story).toHaveAttribute('data-index', '1');
+        await expect(story).toHaveAttribute('data-record-id', ids[0]);
+        await expect(page).toHaveURL(new RegExp(`/s/${ids[0]}$`));
+      }
+      await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+      await cdp.detach();
+    });
+  }
+
+  test('a part longer than the screen scrolls; pulled down at its top it closes, pushed up at its foot it opens the full page', async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: W, height: 560 });
+    await openMap(page);
+    const { rid } = await openFirstStory(page);
+    const part = page.locator('[data-story-part][data-current]');
+    await expect(part).toHaveAttribute('data-story-part', 'what');
+    await expect(part).toHaveAttribute('data-scrolls', '');
+    const box = (await page.getByTestId('story-stage').boundingBox())!;
+    const x = box.x + box.width / 2;
+    // A push up in the middle of the part is a scroll: the part moves, the story stays.
+    await swipe(page, { x, y: box.y + box.height - 40 }, { x: x + 2, y: box.y + 60 });
+    await expect.poll(() => part.evaluate((el) => el.scrollTop)).toBeGreaterThan(20);
+    await expect(page.getByTestId('story-view')).toHaveAttribute('data-record-id', rid);
+    // Back at its top: a pull down closes the story.
+    await part.evaluate((el) => (el.scrollTop = 0));
+    await swipe(page, { x, y: box.y + 30 }, { x: x + 2, y: box.y + 250 });
+    await expect(page.getByTestId('story-view')).toHaveCount(0);
+    await expect.poll(() => paneOf(page)).toBe('stories');
+    // At its foot: a push up opens the work's page.
+    await page.getByTestId('story-card').first().locator('a').click();
+    await expect(page.getByTestId('story-view')).toBeVisible({ timeout: 30_000 });
+    await expect(part).toHaveAttribute('data-scrolls', '');
+    await part.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await swipe(page, { x, y: box.y + box.height - 30 }, { x: x + 2, y: box.y + 40 });
+    await expect(page).toHaveURL(new RegExp(`/w/${rid}$`), { timeout: 30_000 });
+  });
+
+  test('the last part is as tall as the others (its note is spoken, not shown between the buttons)', async ({ page }) => {
+    await openMap(page);
+    await openFirstStory(page);
+    const height = () => page.locator('[data-story-part][data-current]').evaluate((el) => el.clientHeight);
+    const first = await height();
+    const parts = await page.getByTestId('story-marks').locator('li').count();
+    for (let i = 1; i < parts; i++) await page.getByTestId('story-next').click();
+    await expect(page.getByTestId('story-view')).toHaveAttribute('data-index', String(parts - 1));
+    expect(await height()).toBe(first);
+    expect(nfc(await page.getByTestId('story-last').textContent())).toBe(nfc('এই কাজের শেষ অংশ।'));
+    await expect(page.getByTestId('story-last')).toHaveClass(/sr-only/);
+  });
+
+  test('"how we know where" is never empty: every story of two places ends on what DeshMap knows of the place', async ({ page }) => {
+    test.slow();
+    const ids: string[] = [];
+    for (const place of [PLACE, 'U-339']) {
+      const res = await page.request.get(`/api/stories?place=${place}`);
+      const feed = (await res.json()) as { sections: { items: { recordId: string }[] }[] };
+      ids.push(...feed.sections.flatMap((s) => s.items.map((w) => w.recordId)).slice(0, 12));
+    }
+    expect(ids.length).toBeGreaterThan(12);
+    let fallen = 0;
+    for (const id of ids) {
+      const html = await (await page.request.get(`/s/${id}`)).text();
+      const where = html.slice(html.indexOf('data-story-part="where"'));
+      expect(where.includes('data-testid="how-we-know"'), `${id}: the "where" part says how we know`).toBe(true);
+      if (/data-testid="how-we-know"[^>]*data-fallback/.test(where)) fallen++;
+    }
+    // Most works at union or upazila precision have no particular way of knowing to tell.
+    expect(fallen).toBeGreaterThan(0);
+    // The words: the small map's own honest sentence.
+    const sample = await page.request.get(`/s/${ids[0]}`);
+    expect(sample.ok()).toBe(true);
+  });
+
+  test('a long official title is clamped to three lines, with a button that shows it whole', async ({ page }) => {
+    const res = await page.request.get(`/api/stories?place=U-339`);
+    const feed = (await res.json()) as { sections: { items: { recordId: string; title: string | null }[] }[] };
+    const long = feed.sections.flatMap((s) => s.items).find((w) => (w.title ?? '').length > 300);
+    test.skip(!long, 'no work with a long title in Shibganj today');
+    await page.goto(`/s/${long!.recordId}`);
+    const more = page.getByTestId('story-original-more');
+    await expect(more).toBeVisible();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    const box = page.getByTestId('story-original').locator('p');
+    const clamped = await box.evaluate((el) => el.clientHeight);
+    expect(clamped).toBeLessThan(80);
+    await page.screenshot({ path: `${SCREENSHOTS}/x3-story-long-title.png` });
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    // The button keeps its own tap: the story stays on its first part.
+    await expect(page.getByTestId('story-view')).toHaveAttribute('data-index', '0');
+    expect(await box.evaluate((el) => el.clientHeight)).toBeGreaterThan(clamped);
+  });
+
+  test('the list comes back where the reader was after a work’s full page and Back, Back; the focus returns to the card', async ({ page }) => {
+    test.slow();
+    await openMap(page);
+    await page.getByTestId('rail-stories').click();
+    await storiesReady(page);
+    const pane = page.getByTestId('stories-pane');
+    await pane.evaluate((el) => (el.scrollTop = 900));
+    await page.waitForTimeout(200);
+    const top = await pane.evaluate((el) => el.scrollTop);
+    expect(top).toBeGreaterThan(400);
+    // A card in view.
+    const rid = await page.evaluate(() => {
+      for (const a of document.querySelectorAll<HTMLElement>('[data-story-card]')) {
+        const r = a.getBoundingClientRect();
+        if (r.top > 120 && r.bottom < 520) return a.dataset.storyCard!;
+      }
+      return null;
+    });
+    expect(rid).not.toBeNull();
+    await page.locator(`[data-story-card="${rid}"]`).click();
+    await expect(page.getByTestId('story-view')).toHaveAttribute('data-record-id', rid!, { timeout: 30_000 });
+    // Closed by its button: the focus is back on the card, the list where it was.
+    await page.getByTestId('story-close').click();
+    await expect(page.getByTestId('story-view')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.storyCard ?? null)).toBe(rid);
+    expect(Math.abs((await pane.evaluate((el) => el.scrollTop)) - top)).toBeLessThan(4);
+    // Now the full page, then Back twice.
+    await page.locator(`[data-story-card="${rid}"]`).click();
+    await expect(page.getByTestId('story-view')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('story-page').click();
+    await expect(page).toHaveURL(new RegExp(`/w/${rid}$`), { timeout: 30_000 });
+    await page.goBack();
+    await expect(page.getByTestId('story-view')).toBeVisible({ timeout: 30_000 });
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/\\?place=${PLACE}&pane=stories$`));
+    await expect(page.getByTestId('story-view')).toHaveCount(0);
+    await expect(pane).toHaveAttribute('data-status', 'ready');
+    await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(top - 4);
+    expect(Math.abs((await pane.evaluate((el) => el.scrollTop)) - top)).toBeLessThan(4);
+    await expect(page.locator(`[data-story-card="${rid}"]`)).toBeInViewport();
   });
 
   test('the next work comes in by a view transition of its own type (the slide)', async ({ page, context }) => {
@@ -381,6 +590,10 @@ test.describe('wide screens', () => {
     await storiesReady(page);
     const box = (await page.getByTestId('pane-stories').boundingBox())!;
     expect(box.width).toBeLessThan(1000);
+    // A modal dialog that takes the focus (X3 check: it had no role and the focus stayed behind).
+    await expect(page.getByTestId('pane-stories')).toHaveAttribute('role', 'dialog');
+    await expect(page.getByTestId('pane-stories')).toHaveAttribute('aria-modal', 'true');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('pane-stories');
     await page.screenshot({ path: `${SCREENSHOTS}/x3-desktop-stories.png` });
     await page.getByTestId('story-card').first().locator('a').click();
     await expect(page.getByTestId('story-view')).toBeVisible({ timeout: 30_000 });
@@ -422,6 +635,10 @@ test.describe('screenshots', () => {
         await page.getByTestId('story-next').click();
         await page.waitForTimeout(300);
         await shot('story-who');
+        const parts = await page.getByTestId('story-marks').locator('li').count();
+        for (let i = 4; i < parts; i++) await page.getByTestId('story-next').click();
+        await page.waitForTimeout(300);
+        await shot('story-where');
         await page.getByTestId('story-close').click();
         await expect(page.getByTestId('story-view')).toHaveCount(0);
         await page.getByTestId('rail-camera').click();

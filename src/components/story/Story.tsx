@@ -38,7 +38,8 @@ import { placeName, stageDateLabel, valueKindLabel, workTypeLabel, type Lang, ty
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, workPath } from '@/lib/ids';
 import { homeHref } from '@/lib/map/home-link';
-import { storyMoney, storyParts, type StoryPart } from './story-facts';
+import { storyMoney, storyParts, whereFallback, type StoryPart } from './story-facts';
+import { StoryOriginalTitle } from './StoryOriginalTitle';
 import { StoryViewer } from './StoryViewer';
 
 export interface StoryProps {
@@ -178,6 +179,11 @@ export async function Story({ recordId, mode }: StoryProps) {
   const citizenPin = work.places.some((p) => p.precision === 1 && p.source === 'citizen');
   const mapPlace = work.trail.at(-1)?.placeId ?? null;
   const HeadingTag = mode === 'page' ? 'h1' : 'h2';
+  const placeSource = projectPlaceSource(work.places);
+  const written = drawing ? null : writtenLocation(work.records);
+  const why = drawing ? null : unplacedReason(work.places);
+  const printed = drawing ? null : printedDistrict(work.records);
+  const purchase = work.siteKind === 'purchase';
 
   const body: Record<StoryPart, React.ReactNode> = {
     what: (
@@ -192,12 +198,9 @@ export async function Story({ recordId, mode }: StoryProps) {
         <HeadingTag className="text-page font-bold text-fg" data-testid="story-headline">
           {headline}
         </HeadingTag>
-        {original && original !== headline && (
-          <p className="text-small break-words text-muted">
-            <span className="sr-only">{t('work.title.original')}: </span>
-            <span lang={work.titleEn ? 'en' : 'bn'}>{original}</span>
-          </p>
-        )}
+        {/* Clamped to three lines with a "more" button: titles that list a dozen sites made this
+            part 1,700 px tall and pushed the map and the explanation far down (X3 check). */}
+        {original && original !== headline && <StoryOriginalTitle text={original} lang={work.titleEn ? 'en' : 'bn'} label={t('work.title.original')} />}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted">
           {card.place ? <span>{placeName(card.place, lang)}</span> : <span>{t('work.meta.unplaced')}</span>}
           <PrecisionBadge precision={card.precision} lang={lang} />
@@ -208,11 +211,11 @@ export async function Story({ recordId, mode }: StoryProps) {
           workType={card.workType}
           officeDistrict={work.officeDistrict}
           citizenPin={citizenPin}
-          writtenPlace={drawing ? null : writtenLocation(work.records)}
-          unplacedReason={drawing ? null : unplacedReason(work.places)}
-          printedDistrict={drawing ? null : printedDistrict(work.records)}
-          placeSource={projectPlaceSource(work.places)}
-          purchase={work.siteKind === 'purchase'}
+          writtenPlace={written}
+          unplacedReason={why}
+          printedDistrict={printed}
+          placeSource={placeSource}
+          purchase={purchase}
           lang={lang}
           t={t}
         />
@@ -236,7 +239,15 @@ export async function Story({ recordId, mode }: StoryProps) {
           {card.place ? <span>{placeName(card.place, lang)}</span> : <span>{t('work.meta.unplaced')}</span>}
           <PrecisionBadge precision={card.precision} lang={lang} />
         </p>
-        <HowWeKnow work={work} lang={lang} t={t} />
+        {/* Most works at union, upazila or district precision have no particular way of knowing to
+            tell: the part then says what the small map says, never nothing (PLAN item 5). */}
+        <HowWeKnow
+          work={work}
+          lang={lang}
+          t={t}
+          titled={false}
+          fallback={whereFallback({ drawing, citizenPin, placeSource, purchase, unplacedReason: why, officeDistrict: work.officeDistrict, printedDistrict: printed, writtenPlace: written }, lang, t)}
+        />
       </div>
     ),
   };

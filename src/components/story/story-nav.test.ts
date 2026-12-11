@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headlineTransition, neighbours, stepStory, storyIdOf, storyPath, storySwipe, tapZone } from './story-nav';
+import { edgeSwipe, headlineTransition, neighbours, stepStory, storyIdOf, storyPath, storySwipe, tapZone } from './story-nav';
 
 describe('tapZone', () => {
   it('left third back, the rest on', () => {
@@ -67,5 +67,28 @@ describe('headlineTransition', () => {
   it('gives one CSS-safe name per work', () => {
     expect(headlineTransition('C-520801')).toBe('story-h-C-520801');
     expect(headlineTransition('WC-1/2 x')).toBe('story-h-WC-1_2_x');
+  });
+});
+
+describe('edgeSwipe (a part that scrolls)', () => {
+  const top = { atTop: true, atBottom: false, scrolled: false };
+  const foot = { atTop: false, atBottom: true, scrolled: false };
+  it('pulled down at its top closes, pushed up at its foot opens the page', () => {
+    expect(edgeSwipe(4, 200, top)).toBe('close');
+    expect(edgeSwipe(-4, -200, foot)).toBe('page');
+  });
+  it('anywhere else the movement was a scroll', () => {
+    expect(edgeSwipe(4, -200, top)).toBeNull();
+    expect(edgeSwipe(4, 200, foot)).toBeNull();
+    expect(edgeSwipe(4, 200, { atTop: false, atBottom: false, scrolled: false })).toBeNull();
+    expect(edgeSwipe(4, 200, { ...top, scrolled: true })).toBeNull();
+    expect(edgeSwipe(-4, -200, { ...foot, scrolled: true })).toBeNull();
+  });
+  it('short, slanted or sideways movements are not', () => {
+    expect(edgeSwipe(2, 30, top)).toBeNull();
+    expect(edgeSwipe(150, 160, top)).toBeNull();
+    expect(edgeSwipe(-200, 5, top)).toBeNull();
+    // A part short enough to be at its top and its foot at once.
+    expect(edgeSwipe(0, 120, { atTop: true, atBottom: true, scrolled: false })).toBe('close');
   });
 });

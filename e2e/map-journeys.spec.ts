@@ -284,6 +284,22 @@ test.describe('map: a work chosen by its pin', () => {
       await expect(story).toBeVisible();
       await expect(story).toHaveAttribute('data-record-id', point!.rid);
       await page.screenshot({ path: `${SCREENSHOTS}/map-work-${testInfo.project.name}.png` });
+      // The story walks the place's list (the stories pane's), where the work stands in it or first.
+      await expect
+        .poll(() => page.evaluate(() => (JSON.parse(sessionStorage.getItem('deshmap.story.queue.v1') ?? '[]') as string[]).length), { timeout: 30_000 })
+        .toBeGreaterThan(1);
+      const queue = await page.evaluate(() => JSON.parse(sessionStorage.getItem('deshmap.story.queue.v1') ?? '[]') as string[]);
+      expect(queue).toContain(point!.rid);
+      const next = queue[queue.indexOf(point!.rid) + 1];
+      if (next) {
+        const parts = await page.getByTestId('story-marks').locator('li').count();
+        for (let i = 1; i < parts; i++) await page.getByTestId('story-next').click();
+        await expect(page.getByTestId('story-next')).toContainText('পরের কাজ');
+        await page.getByTestId('story-next').click();
+        await expect(story).toHaveAttribute('data-record-id', next, { timeout: 30_000 });
+        await page.getByTestId('story-prev').click();
+        await expect(story).toHaveAttribute('data-record-id', point!.rid, { timeout: 30_000 });
+      }
       await page.getByTestId('story-page').click();
       await expect(page).toHaveURL(new RegExp(`/w/${point!.rid}$`));
       return;

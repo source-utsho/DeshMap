@@ -19,27 +19,31 @@ const ICONS = { stories: GalleryVerticalEnd, map: MapIcon, camera: Camera } as c
 const ORDER: readonly Pane[] = ['stories', 'map', 'camera'];
 
 export function PaneRail({ hrefs, labels, current = 'map' }: PaneRailProps) {
+  // A landmark (axe "region": the rail was outside every landmark) holding the tab list.
   return (
-    <div role="tablist" aria-label={labels.rail} className="dm-rail" data-testid="pane-rail" data-pane-rail="">
-      {ORDER.map((pane) => {
-        const Icon = ICONS[pane];
-        const on = pane === current;
-        return (
-          <a
-            key={pane}
-            role="tab"
-            href={hrefs[pane]}
-            aria-selected={on}
-            tabIndex={on ? 0 : -1}
-            data-pane={pane}
-            data-testid={`rail-${pane}`}
-            className="dm-rail-tab"
-          >
-            <Icon aria-hidden className="size-5 flex-none" />
-            <span>{labels[pane]}</span>
-          </a>
-        );
-      })}
-    </div>
+    <nav aria-label={labels.rail} className="dm-rail" data-testid="pane-rail" data-pane-rail="">
+      <div role="tablist" aria-label={labels.rail} className="dm-rail-tabs">
+        {ORDER.map((pane) => {
+          const Icon = ICONS[pane];
+          const on = pane === current;
+          return (
+            <a
+              key={pane}
+              id={`rail-tab-${pane}`}
+              role="tab"
+              href={hrefs[pane]}
+              aria-selected={on}
+              tabIndex={on ? 0 : -1}
+              data-pane={pane}
+              data-testid={`rail-${pane}`}
+              className="dm-rail-tab"
+            >
+              <Icon aria-hidden className="size-5 flex-none" />
+              <span>{labels[pane]}</span>
+            </a>
+          );
+        })}
+      </div>
+    </nav>
   );
 }

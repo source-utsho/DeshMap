@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, fitProjection, MAP_BOX, parseGeometry, pathOf, pointsOf, printedDistrict, projectPlaceSource, simplify, toPercent, unplacedReason, writtenLocation, type Position } from './minimap';
+import type { PlaceRef } from '@/lib/data/types';
+import { translator } from '@/lib/i18n/messages';
+import { boundsOf, fitProjection, MAP_BOX, mapCaption, parseGeometry, pathOf, pointsOf, printedDistrict, projectPlaceSource, simplify, toPercent, unplacedReason, unplacedSentence, writtenLocation, type Position } from './minimap';
 
 const square = { type: 'Polygon' as const, coordinates: [[[90, 23], [91, 23], [91, 24], [90, 24], [90, 23]]] };
 
@@ -145,5 +147,26 @@ describe('projectPlaceSource', () => {
     expect(projectPlaceSource([{ precision: 5, evidence: 'project_title_district' }, { precision: 6, evidence: 'not_stated' }])).toBe('title');
     expect(projectPlaceSource([{ precision: 4, evidence: 'text_upazila' }])).toBeNull();
     expect(projectPlaceSource([{ precision: 1, evidence: 'gps' }, { precision: 5, evidence: 'project_district' }])).toBeNull();
+  });
+});
+
+describe('mapCaption and unplacedSentence (moved from MiniMap.tsx; the story uses them too)', () => {
+  const en = translator('en');
+  const a: PlaceRef = { placeId: 'U-1', tier: 'upazila', nameBn: 'কাপাসিয়া', nameEn: 'Kapasia', slug: 'kapasia' };
+  const b: PlaceRef = { placeId: 'U-2', tier: 'upazila', nameBn: 'শ্রীপুর', nameEn: 'Sreepur', slug: 'sreepur' };
+  it('says how exact the drawing is', () => {
+    expect(mapCaption({ precision: 1, frame: a, places: [a] }, 'en', en)).toBe(en('work.map.caption.pin', { place: 'Kapasia Upazila' }));
+    expect(mapCaption({ precision: 1, frame: a, places: [a] }, 'en', en, { citizenPin: true })).toBe(en('work.map.caption.pinCitizen', { place: 'Kapasia Upazila' }));
+    expect(mapCaption({ precision: 2, frame: a, places: [a] }, 'en', en)).toBe(en('work.map.caption.line', { place: 'Kapasia Upazila' }));
+    expect(mapCaption({ precision: 4, frame: a, places: [a, b] }, 'en', en)).toContain('Kapasia Upazila, Sreepur Upazila');
+    expect(mapCaption({ precision: 4, frame: a, places: [] }, 'en', en)).toContain('Kapasia');
+    expect(mapCaption({ precision: 5, frame: a, places: [a] }, 'en', en, { placeSource: 'printed' })).toBe(en('work.map.caption.project', { place: 'Kapasia Upazila' }));
+    expect(mapCaption({ precision: 4, frame: a, places: [a] }, 'en', en, { purchase: true })).toContain('Kapasia');
+  });
+  it('says why nothing is drawn', () => {
+    expect(unplacedSentence({ purchase: true }, 'en', en)).toBe(en('work.map.purchase.unplaced'));
+    expect(unplacedSentence({}, 'en', en)).toBe(en('work.map.unplaced.none'));
+    expect(unplacedSentence({ officeDistrict: a }, 'en', en)).toContain('Kapasia');
+    expect(unplacedSentence({ unplacedReason: 'wider_area', officeDistrict: a }, 'en', en)).toBe(`${en('work.map.unplaced.wider')} ${en('work.map.unplaced.officeIn', { place: 'Kapasia Upazila' })}`);
   });
 });

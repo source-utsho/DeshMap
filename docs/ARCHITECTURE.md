@@ -507,6 +507,24 @@ the story was opened in the app (close = Back) or from a link (close = the map a
 The stories pane's first view is **`GET /api/stories?place=&filters`** = `getPlaceFeed(place,
 { limit: 8 })` (rate bucket `feed:ip`, `private, max-age=60`); more of a section is `/api/feed`.
 
+After the X3 check (handoff 33, "After the independent check"): a story's taps and swipes are read by **document listeners that stay
+for the page's life** (`installFinger` in `StoryViewer.tsx`), not by the stage's own handlers: while a
+view transition runs (the story fading in, a work sliding) the story's elements are only pictures and
+the finger lands on `<body>` or on what lies under the story; while the next work is fetched its
+`loading.tsx` skeleton (`data-story-skeleton`) stands in and no viewer is mounted. A press over the
+stage counts in all three cases (its click is eaten, so nothing under the story is clicked);
+`::view-transition { pointer-events: none }` and `touch-action: none` on the root during a transition
+make it reach the page. React runs a new story's passive effects only after its view transition has
+ended, so the viewer's listeners and the page's `inert` are set in the layout phase. A swipe made
+before the next work has arrived goes on from that work (`storyGoingTo`, `queue.ts`). A part that
+scrolls closes when pulled down at its top and opens the full page when pushed up at its foot, read
+from the touch events (`edgeSwipe`, `story-nav.ts`), since the browser has taken the pointer by then.
+`src/components/story/place-feed.ts` keeps what the stories pane had (feed, "more" pages, scroll) in
+module state for the page's life, so Back from a work's full page brings the list back where it was;
+a pin's story walks the same feed (`queueAround`; `subscribeQueue` tells the open story when its list
+arrives). The where part never ends empty: `HowWeKnow` takes `fallback` lines (`whereFallback`,
+`story-facts.ts`, from `mapCaption`/`unplacedSentence`, now pure in `src/components/work/minimap.ts`).
+
 ## Slots
 
 Final props, stub bodies. Replace the body in your own file; do not change the props without

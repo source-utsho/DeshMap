@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 
 export function StorySkeleton() {
   return (
-    <div className="dm-story" aria-busy="true" data-testid="story-loading">
+    <div className="dm-story" aria-busy="true" data-testid="story-loading" data-story-skeleton="">
       <span aria-hidden className="dm-story-bar bg-line" />
       <div className="dm-story-top">
         <div className="dm-story-marks" aria-hidden>

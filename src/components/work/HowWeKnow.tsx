@@ -16,9 +16,17 @@ export interface HowWeKnowProps {
   lang: Lang;
   t: Translator;
   className?: string;
+  /**
+   * What to say when there is no particular way to tell (an area read from the record's text, the
+   * office's place): the story's last part is about this alone and must never be empty (PLAN item 5,
+   * X3 check). The work page leaves it out: its map's caption says it just above.
+   */
+  fallback?: readonly string[];
+  /** false where a heading above already says "how we know where" (the story's part). */
+  titled?: boolean;
 }
 
-export function HowWeKnow({ work, lang, t, className }: HowWeKnowProps) {
+export function HowWeKnow({ work, lang, t, className, fallback = [], titled = true }: HowWeKnowProps) {
   const purchase = work.siteKind === 'purchase';
   const lines = howLines(
     work.places.map((p) => ({
@@ -36,21 +44,23 @@ export function HowWeKnow({ work, lang, t, className }: HowWeKnowProps) {
   const bought = purchase
     ? purchaseLines(work.office ? { name: officeNameFor(work.office.name, lang) } : null, work.office?.place ?? null, lang, t)
     : [];
-  if (!lines.length && !bought.length) return null;
+  const fallen = !lines.length && !bought.length;
+  const shown = fallen ? fallback.filter(Boolean) : lines;
+  if (!shown.length && !bought.length) return null;
   return (
-    <div className={cn('flex flex-col gap-2', className)} data-testid="how-we-know">
+    <div className={cn('flex flex-col gap-2', className)} data-testid="how-we-know" data-fallback={(fallen && shown.length > 0) || undefined}>
       {bought.length > 0 && (
         <p className="flex items-start gap-2 text-small text-fg" data-testid="how-purchase">
           <ShoppingBag aria-hidden className="mt-0.5 size-4 flex-none text-muted" />
           <span className="min-w-0 break-words">{bought.join(' ')}</span>
         </p>
       )}
-      {lines.length > 0 && (
+      {shown.length > 0 && (
         <div className="flex items-start gap-2 text-small text-muted" data-testid="how-lines">
           <Info aria-hidden className="mt-0.5 size-4 flex-none" />
           <div className="min-w-0">
-            <p className="font-medium text-fg">{t('loc.title')}</p>
-            {lines.map((line) => (
+            {titled && <p className="font-medium text-fg">{t('loc.title')}</p>}
+            {shown.map((line) => (
               <p key={line} className="break-words">
                 {line}
               </p>

@@ -37,6 +37,20 @@ export function storySwipe(dx: number, dy: number, min = STORY_SWIPE): 'nextWork
   return null;
 }
 
+/**
+ * A vertical swipe on a part that scrolls (read from the touch events once the browser has taken
+ * the movement): pulled down while already at its top = close, pushed up while already at its foot
+ * = the full page. Only when the part did not scroll during the movement (a scroll that reaches the
+ * top is not a close), and only up or down (sideways is the pointer's, as on any part).
+ */
+export function edgeSwipe(dx: number, dy: number, at: { atTop: boolean; atBottom: boolean; scrolled: boolean }, min = STORY_SWIPE): 'close' | 'page' | null {
+  if (at.scrolled) return null;
+  const swipe = storySwipe(dx, dy, min);
+  if (swipe === 'close' && at.atTop) return 'close';
+  if (swipe === 'page' && at.atBottom) return 'page';
+  return null;
+}
+
 /** The works on either side of `recordId` in the list the story was opened from. */
 export function neighbours(queue: readonly string[], recordId: string): { prev: string | null; next: string | null } {
   const at = queue.indexOf(recordId);

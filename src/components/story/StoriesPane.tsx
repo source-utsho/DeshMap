@@ -4,9 +4,11 @@
 // in the same order as the sheet, as tall cards (two per row from 600 px). A tap opens that work's
 // story over the panes; the list it was opened from is what "next work" walks through. The first
 // view is one request (/api/stories, getPlaceFeed); more of a section comes from /api/feed.
+// What it had (cards, "more" pages, scroll) is kept for this page's life (place-feed.ts): Back from
+// a work's full page brings the list back where the reader was.
 
 import { ArrowLeft } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -15,8 +17,9 @@ import { feedUrl } from '@/lib/data/feed-url';
 import type { FeedSection, Page, PlaceFeed, WorkCardData } from '@/lib/data/types';
 import { formatCount, formatFiscalYear } from '@/lib/format';
 import { placeName, type Lang, type Translator } from '@/lib/i18n';
-import { filterQuery } from '@/lib/map/home-link';
 import type { HomeView } from '@/lib/map/home-view';
+import { feedOrder, fetchStories, keepList, keepScroll, keptList, storiesUrl } from './place-feed';
+import { rememberOpener } from './queue';
 import { StoryCard } from './StoryCard';
 
 export interface StoriesPaneProps {
@@ -32,12 +35,7 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; fe
 /** More of a section per tap: a phone screen holds three tall cards. */
 const MORE = 12;
 
-function storiesUrl(view: HomeView): string {
-  const params = new URLSearchParams(filterQuery(view.filters));
-  if (view.place) params.set('place', view.place.placeId);
-  const q = params.toString();
-  return q ? `/api/stories?${q}` : '/api/stories';
-}
+type Extra = Record<string, { items: WorkCardData[]; cursor: string | null; busy: boolean; failed: boolean }>;
 
 function sectionTitle(section: FeedSection, t: Translator, lang: Lang): string {
   if (section.key === 'also_parent' || section.key === 'also_district') {
@@ -51,30 +49,40 @@ export function StoriesPane({ view, active, onOpen, onClose }: StoriesPaneProps)
   const url = storiesUrl(view);
   const [attempt, setAttempt] = useState(0);
   const key = `${url}#${attempt}`;
+  // The list as the pane last had it for this place (Back from a work's full page), read once.
+  const [restored] = useState(() => keptList<Extra>(url));
   // What came back, for which request: anything older reads as loading (no state reset in an effect).
-  const [fetched, setFetched] = useState<{ key: string; state: State } | null>(null);
+  const [fetched, setFetched] = useState<{ key: string; state: State; at: number } | null>(() =>
+    restored ? { key, state: { status: 'ready', feed: restored.feed }, at: restored.at } : null,
+  );
   const state: State = fetched?.key === key ? fetched.state : { status: 'loading' };
   const scroller = useRef<HTMLDivElement>(null);
 
+  // Where the reader was in the kept list (before the first paint, so it never shows the top).
+  useLayoutEffect(() => {
+    if (restored && scroller.current) scroller.current.scrollTop = restored.scrollTop;
+  }, [restored]);
+
   useEffect(() => {
+    if (fetched?.key === key) return;
     const abort = new AbortController();
-    fetch(url, { signal: abort.signal, headers: { accept: 'application/json' } })
-      .then((res) => (res.ok ? (res.json() as Promise<PlaceFeed>) : Promise.reject(new Error(String(res.status)))))
+    fetchStories(url, abort.signal)
       .then(
         (feed) => {
-          setFetched({ key, state: { status: 'ready', feed } });
+          setFetched({ key, state: { status: 'ready', feed }, at: Date.now() });
           scroller.current?.scrollTo({ top: 0 });
         },
         () => {
-          if (!abort.signal.aborted) setFetched({ key, state: { status: 'error' } });
+          if (!abort.signal.aborted) setFetched({ key, state: { status: 'error' }, at: Date.now() });
         },
       );
     return () => abort.abort();
+    // `fetched` is read only to skip a list restored as it was.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, key]);
 
   // More cards of a section, appended in place (for this list only: another place starts afresh).
-  type Extra = Record<string, { items: WorkCardData[]; cursor: string | null; busy: boolean; failed: boolean }>;
-  const [extraFor, setExtraFor] = useState<{ url: string; extra: Extra }>({ url, extra: {} });
+  const [extraFor, setExtraFor] = useState<{ url: string; extra: Extra }>(() => ({ url, extra: restored?.extra ?? {} }));
   const extra = useMemo(() => (extraFor.url === url ? extraFor.extra : {}), [extraFor, url]);
   const setExtra = useCallback((change: (e: Extra) => Extra) => setExtraFor((x) => ({ url, extra: change(x.url === url ? x.extra : {}) })), [url]);
 
@@ -97,6 +105,14 @@ export function StoriesPane({ view, active, onOpen, onClose }: StoriesPaneProps)
   );
 
   const feed = state.status === 'ready' ? state.feed : null;
+
+  // Kept as it changes (its scroll by onScroll below), for when the pane comes back.
+  const fetchedAt = fetched?.at ?? 0;
+  useEffect(() => {
+    if (!feed) return;
+    const settled = Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, { ...v, busy: false }]));
+    keepList({ url, feed, extra: settled, scrollTop: scroller.current?.scrollTop ?? 0, at: fetchedAt });
+  }, [url, feed, extra, fetchedAt]);
   const sections = feed
     ? feed.sections.map((s) => {
         const x = extra[s.key];
@@ -104,13 +120,16 @@ export function StoriesPane({ view, active, onOpen, onClose }: StoriesPaneProps)
       })
     : [];
   // Every card in the order shown: what "next work" walks through.
-  const queue = sections.flatMap((s) => s.items.map((w) => w.recordId));
-  const open = (recordId: string) => onOpen(recordId, queue);
+  const queue = feedOrder({ sections: sections.map((s) => ({ ...s.section, items: s.items })) });
+  const open = (recordId: string) => {
+    rememberOpener(document.activeElement);
+    onOpen(recordId, queue);
+  };
 
   const heading = view.place ? t('story.pane.heading.place', { place: placeName(view.place, lang, 'in') }) : t('story.pane.heading.country');
 
   return (
-    <div ref={scroller} className="dm-pane-scroll" data-testid="stories-pane" data-active={active || undefined} data-status={state.status}>
+    <div ref={scroller} onScroll={(e) => keepScroll(url, e.currentTarget.scrollTop)} className="dm-pane-scroll" data-testid="stories-pane" data-active={active || undefined} data-status={state.status}>
       <header className="mx-auto flex max-w-[60rem] items-start gap-2 px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-2">
         <button type="button" onClick={onClose} className="pressable tap -ml-2 inline-flex flex-none items-center justify-center rounded-full text-fg hover:bg-surface-2" aria-label={t('story.pane.back')} title={t('story.pane.back')} data-testid="stories-back">
           <ArrowLeft aria-hidden className="size-5" />

@@ -5,7 +5,8 @@
 // Projection: equirectangular with x scaled by cos(latitude) at the box's middle — at Bangladesh's
 // latitudes (20.5°–26.7°N) the distortion against Web Mercator is under 1% across a district.
 
-import type { GeoJsonGeometry } from '@/lib/data/types';
+import type { GeoJsonGeometry, PlaceRef } from '@/lib/data/types';
+import { placeName, type Lang, type Translator } from '@/lib/i18n';
 
 export type Position = [number, number];
 
@@ -245,4 +246,55 @@ export function projectPlaceSource(places: { precision: number; evidence: string
   if (areas.every((p) => p.evidence === 'project_district')) return 'printed';
   if (areas.every((p) => p.evidence?.startsWith('project_'))) return 'title';
   return null;
+}
+
+/** What the caption needs of a drawing (./minimap-data.ts MiniMapDrawing). */
+export interface CaptionDrawing {
+  precision: number;
+  frame: PlaceRef;
+  places: PlaceRef[];
+}
+
+/**
+ * The sentence under the small map: how exact the place drawn is, in plain words ("The exact place
+ * of the work has not been published. It is somewhere in Shibganj upazila."). Also the story's
+ * "how we know where" when there is nothing more to say (src/components/story/Story.tsx).
+ */
+export function mapCaption(drawing: CaptionDrawing, lang: Lang, t: Translator, opts: { citizenPin?: boolean; placeSource?: ProjectPlaceSource | null; purchase?: boolean } = {}): string {
+  const { citizenPin = false, placeSource = null, purchase = false } = opts;
+  const first = drawing.places[0] ?? drawing.frame;
+  if (drawing.precision === 1) return t(citizenPin ? 'work.map.caption.pinCitizen' : 'work.map.caption.pin', { place: placeName(first, lang) });
+  if (drawing.precision === 2) return t('work.map.caption.line', { place: placeName(first, lang) });
+  // A development project's places are the district its record prints, or the places its title
+  // names (review round 8): said as that, not as "the work is somewhere in …".
+  if (placeSource === 'printed') return t('work.map.caption.project', { place: placeName(first, lang) });
+  if (placeSource === 'title') {
+    return drawing.places.length > 1
+      ? t('work.map.caption.projectTitleMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(', ') })
+      : t('work.map.caption.projectTitle', { place: placeName(first, lang, 'in') });
+  }
+  if (purchase) {
+    return drawing.places.length > 1
+      ? t('work.map.caption.purchaseMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(', ') })
+      : t('work.map.caption.purchase', { place: placeName(first, lang, 'of') });
+  }
+  if (drawing.places.length > 1) {
+    return t('work.map.caption.areaMany', { n: drawing.places.length, places: drawing.places.map((p) => placeName(p, lang)).join(', ') });
+  }
+  return t('work.map.caption.area', { place: placeName(first, lang, 'of') });
+}
+
+/** Why there is no small map at all (no place DeshMap can draw), in one or two sentences. */
+export function unplacedSentence(
+  w: { purchase?: boolean; unplacedReason?: UnplacedReason | null; officeDistrict?: PlaceRef | null },
+  lang: Lang,
+  t: Translator,
+): string {
+  if (w.purchase) return t('work.map.purchase.unplaced');
+  const office = w.officeDistrict ?? null;
+  if (w.unplacedReason) {
+    const first = t(w.unplacedReason === 'not_read_yet' ? 'work.map.unplaced.notReadYet' : 'work.map.unplaced.wider');
+    return office ? `${first} ${t('work.map.unplaced.officeIn', { place: placeName(office, lang, 'in') })}` : first;
+  }
+  return office ? t('work.map.unplaced.office', { place: placeName(office, lang, 'in') }) : t('work.map.unplaced.none');
 }

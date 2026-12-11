@@ -24,7 +24,7 @@ export const story = {
   'pane.back': 'মানচিত্রে ফিরুন',
 
   // The camera pane until the camera view (X2) is built.
-  'camera.coming.title': 'ক্যামেরা দেখা আসছে',
+  'camera.coming.title': 'ক্যামেরায় দেখা শিগগিরই আসছে',
   'camera.coming.body': 'শিগগিরই ফোনের ক্যামেরা ধরলেই কাছের সরকারি কাজগুলো পর্দায় ভেসে উঠবে। ততক্ষণ আজকের তালিকা দেখুন।',
   'camera.coming.list': 'আজকের তালিকা দেখুন',
 
@@ -46,6 +46,10 @@ export const story = {
   'nav.close': 'গল্প বন্ধ করুন',
   'nav.page': 'পুরো পাতা',
   'nav.last': 'এই কাজের শেষ অংশ।',
+
+  // The official title in part 1, clamped to three lines.
+  'title.more': 'পুরো শিরোনাম',
+  'title.less': 'শিরোনাম ছোট করুন',
 
   'money.none': 'টাকার অঙ্ক প্রকাশিত হয়নি।',
   'money.both': 'চুক্তি হয়েছে প্রাক্কলনের চেয়ে {share} {direction}।',

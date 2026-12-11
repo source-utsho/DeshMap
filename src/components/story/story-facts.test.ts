@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkFull, WorkRecord } from '@/lib/data/works';
-import { storyMoney, storyParts } from './story-facts';
+import type { PlaceRef } from '@/lib/data/types';
+import { translator } from '@/lib/i18n/messages';
+import { storyMoney, storyParts, whereFallback, type WhereFacts } from './story-facts';
 
 function record(over: Partial<WorkRecord>): WorkRecord {
   return {
@@ -100,5 +102,36 @@ describe('storyMoney', () => {
     );
     expect(m.difference).toBeNull();
     expect(m.contracts).toBe(2);
+  });
+});
+
+describe('whereFallback: the last part is never empty', () => {
+  const shibganj: PlaceRef = { placeId: 'U-1', tier: 'upazila', nameBn: 'শিবগঞ্জ', nameEn: 'Shibganj', slug: 'shibganj' };
+  const bogura: PlaceRef = { placeId: 'D-1', tier: 'district', nameBn: 'বগুড়া', nameEn: 'Bogura', slug: 'bogura' };
+  const none: WhereFacts = { drawing: null, citizenPin: false, placeSource: null, purchase: false, unplacedReason: null, officeDistrict: null, printedDistrict: null, writtenPlace: null };
+  const bn = translator('bn');
+  const en = translator('en');
+
+  it('an area: the small map’s honest sentence (somewhere in the upazila, the exact place not published)', () => {
+    const lines = whereFallback({ ...none, drawing: { precision: 4, frame: shibganj, places: [shibganj] } }, 'bn', bn);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('প্রকাশিত হয়নি');
+    expect(lines[0]).toContain('শিবগঞ্জ');
+    expect(whereFallback({ ...none, drawing: { precision: 4, frame: shibganj, places: [shibganj] } }, 'en', en)[0]).toMatch(/Shibganj/);
+  });
+  it('nothing drawn: why not, the office’s district and what the record writes', () => {
+    const lines = whereFallback({ ...none, officeDistrict: bogura, writtenPlace: 'Motijheel Thana Dhaka' }, 'en', en);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/could not tell/);
+    expect(lines[0]).toMatch(/Bogura/);
+    expect(lines[1]).toContain('Motijheel Thana Dhaka');
+    expect(whereFallback(none, 'bn', bn)).toHaveLength(1);
+    expect(whereFallback(none, 'bn', bn)[0].length).toBeGreaterThan(10);
+  });
+  it('a purchase with nothing drawn says a purchase is not drawn, never "place not known"', () => {
+    expect(whereFallback({ ...none, purchase: true }, 'en', en)).toEqual(['A purchase is not drawn on the map.']);
+  });
+  it('never invents a place: an unread new tender says so', () => {
+    expect(whereFallback({ ...none, unplacedReason: 'not_read_yet' }, 'en', en)[0]).toMatch(/has not read where it is yet/);
   });
 });

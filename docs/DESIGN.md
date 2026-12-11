@@ -258,9 +258,14 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   wide screens keep the preview in the sheet. **A work card in the sheet still opens the full page**
   on a phone, as in round 1: the way back to the sheet (its stop and scroll, `map-return.ts`,
   `kept-pages.ts`) is built around that page. The stories pane is where cards open stories.
-- **The camera pane** is a placeholder (`src/components/camera/CameraPane.tsx`): "ক্যামেরা দেখা আসছে"
+- **The camera pane** is a placeholder (`src/components/camera/CameraPane.tsx`): "ক্যামেরায় দেখা শিগগিরই আসছে"
   and one button, "আজকের তালিকা দেখুন", which goes back to the map with the sheet at half. It never
   asks for the camera. Its props (`active`, `onList`) are what X2 keeps.
+- **Landmarks and focus** (X3 check, 11 Dec 2026): the rail's tab list is inside a `<nav>`; the
+  side panes are tab panels (`aria-controls`) in a named region; a pane reached by a swipe, Esc,
+  Ctrl+arrow or a button in the pane being left takes the focus (the map's tab when back on the map);
+  a tap on the rail keeps it on the tab. On a wide screen `?pane=stories` is a modal dialog that
+  takes the focus, and the map under it is inert.
 
 ### Live map
 
@@ -475,6 +480,28 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   screen at once, and the card stays on the screen under the story (the list keeps its scroll). The
   story fades in (160 ms) and out (120 ms); another work slides from the side it comes from.
 - **On a wide screen** a story is a 32rem dialog over the dimmed page.
+
+**After the X3 check (11 Dec 2026, handoff `docs/handoff/33-x3-shell-stories.md`, "After the independent check").**
+
+- **Every swipe and tap counts**, also while a story fades in, while a work slides in, and while the
+  next work is still loading: two quick swipes go two works on. A tap made then never reaches the card
+  under the story.
+- **"জায়গাটা কীভাবে জানি" is never empty.** Where no particular way of knowing applies (about half of
+  all works: an e-GP work at union, upazila or district precision), the part says what the small map
+  says ("ঠিক কোন জায়গায় কাজ, তা প্রকাশিত হয়নি। কাজটি শিবগঞ্জ উপজেলার কোথাও।"), or, with nothing
+  drawn, why not and how the record writes the place. The part's heading is not repeated inside it.
+- **Swipes up and down on a part that scrolls** (supersedes the note above): pulled down while
+  already at its top, the story closes; pushed up while already at its foot, the full page opens. A
+  movement that scrolls the part is only a scroll.
+- **The official title is clamped to three lines** with "পুরো শিরোনাম" / "Full title" (and back)
+  when it is longer: multi-site LGED and Zilla Parishad titles made part 1 up to 1,700 px tall.
+- **"এই কাজের শেষ অংশ।" is spoken, not shown**: between the buttons it wrapped onto four lines and
+  shortened the last part; the button's own "পরের কাজ" shows it.
+- **A pin's story has a list**: the place's feed, as in the stories pane (the work where it stands,
+  else first), arriving a moment after the story opens; "পরের কাজ" and sideways swipes then work.
+- **The list keeps its place**: after a work's full page and Back, Back, the stories pane comes back
+  with its cards, its "more" pages and its scroll (for 30 minutes, in this page only), and closing a
+  story gives the focus back to the card of the work last shown.
 
 ### Capture and Find it
 
