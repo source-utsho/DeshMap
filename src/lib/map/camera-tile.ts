@@ -1,6 +1,7 @@
 // What the camera view reads (docs/DESIGN.md "Camera view"): one JSON tile of the tiles API,
 // /api/tiles/cards/12/{x}/{y}, served only at zoom 12 (about 10 km a side), so a phone asks for the
-// works of a 10 km square and the server learns no more than map browsing tells it. It holds every
+// block of nine squares around the one it is in (tileBlock) and the server learns no more than
+// which 10 km square that is. It holds every
 // work drawn as a pin (P1) or a road line (P2) that the map shows now, with what its card says,
 // and the union-tier places of the square with their counts for the tray. Never a P3-P6 work's
 // position: those have none. Isomorphic: the tile server and the camera share these names.
@@ -72,13 +73,17 @@ export function tileOf([lng, lat]: LngLat, z: number = CAMERA_ZOOM): [x: number,
   return [clamp(x), clamp(y)];
 }
 
-/** The zoom-12 tiles a circle of `radiusM` around a point reaches into (1 to 4 for a kilometre). */
-export function tilesAround(point: LngLat, radiusM: number, z: number = CAMERA_ZOOM): [number, number][] {
-  const dLat = radiusM / 111_320;
-  const dLng = radiusM / (111_320 * Math.cos((point[1] * Math.PI) / 180));
-  const [x0, y0] = tileOf([point[0] - dLng, point[1] + dLat], z);
-  const [x1, y1] = tileOf([point[0] + dLng, point[1] - dLat], z);
+/**
+ * The tiles the camera asks for: the zoom-12 tile the phone is in and the eight around it, always
+ * the same nine wherever in that tile it stands. Asking only for the tiles a kilometre around the
+ * phone reaches into would tell the server it stands within a kilometre of their shared edge or
+ * corner (X2 check); these nine tell it the 10 km square, as the help says. A tile is about 9 km a
+ * side, so the block reaches past a kilometre from any point in the middle one.
+ */
+export function tileBlock(point: LngLat, z: number = CAMERA_ZOOM): [number, number][] {
+  const [cx, cy] = tileOf(point, z);
+  const n = 2 ** z;
   const out: [number, number][] = [];
-  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([x, y]);
+  for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) if (x >= 0 && y >= 0 && x < n && y < n) out.push([x, y]);
   return out;
 }

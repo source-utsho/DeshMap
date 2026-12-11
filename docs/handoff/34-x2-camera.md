@@ -192,3 +192,38 @@ out each expected direction from the camera tile with its own flat-earth arithme
 - **Handoff number.** PLAN.md also names `docs/handoff/34-w2-council-schemes.md` (W2, on another
   branch), so two 34s may meet at the merge. Expect doc conflicts in DESIGN/ARCHITECTURE as X3
   warned.
+
+## Check fixes (11 Dec 2026)
+
+The independent check of X2 found two majors and five minors. All seven are fixed, each with a test.
+As before, everything ran in headless Chromium with a fake camera and faked sensors; nothing has been
+tried on a real phone.
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | **Major.** The camera, GPS and compass kept running while a story was open over the pane: the pane stays `camera` under the intercepted `/s/<rid>`. | `CameraPane` runs only while `active && usePathname() === '/'` (and the page is visible). It is done in the pane rather than in `Panes` so the fix stays inside `src/components/camera`. Back restarts everything without the start card. New `data-running` attribute. | e2e "a story opened from a card stops…": live tracks, position watches and compass listeners go 1/1/1 → 0/0/0 with the story open, then back to 1/1/1 after Back. The camera is asked for again (2 asks). |
+| 2 | **Major.** For a work whose sites fall in two zoom-12 tiles, the distance, direction and shutter work depended on which tile arrived first. | `mergeWorks` in `ar-math.ts` merges copies by record id and concatenates their sites and lines (each kept once) before the nearest point is worked out. The sort also gets a final tie-break by record id, so the order is fixed. The server is unchanged: lines are already whole, and every site within 1 km is in one of the fetched tiles. | Unit: copies in either order give the same nearest site (under 5 m, the C-2716807 case). Each site and line is kept once. |
+| 3 | Minor (privacy). Fetching the 1-4 tiles that 1.1 km reached into revealed a band about 1 km wide. | `tileBlock` replaces `tilesAround`. It always fetches the tile the phone is in plus its 8 neighbours: the same nine wherever in the tile it stands. The nine tiles together are at most about 9 × 2.3 KB gzip. Help text (bn/en) reworded: "the square of about 10 km you are in and the squares around it, the same request wherever in that square you stand". | Unit: the same nine for the middle, an edge and a corner of a tile. The nine reach more than 1.1 km beyond the middle tile on every side. e2e: the tiles requested are exactly the 3×3 block(s) of the positions walked, and every tile of the block is requested. |
+| 4 | Minor. A card with no room disappeared without being counted, and the faced work could vanish. | `layoutCards` places the faced work first: the nearest within `FACING_DEG` = 8° of straight ahead. Works in view with no room or past the sixth are counted in `hidden`. A new middle pill "এখানে আরও {n}টি" / "{n} more here" sits between the edge counts, and a tap opens the list. | Unit: the check's case (near works clamped at the right edge, a far one at 7.7°): the far card is kept, and placed + hidden = all in view. Six-card cap counted. e2e: a 13-heading sweep checks drawn + left + right + here = every work. Wherever this file's own sums find a work within 7°, a card within 8° is shown. The pill opens the list. |
+| 5 | Minor. iPhone and Android headings disagreed in landscape. | `readCompass` (pure, in `ar-math.ts`) takes `webkitCompassHeading` as given, without the screen angle. The back camera does not turn with the screen, and the Android path never used the angle. The live map's `headingFromWebkit` is untouched. | Unit: the same iPhone reading in landscape. An Android absolute event facing 100° gives 100°, the same as an iPhone. A relative event gives null. |
+| 6 | Minor. The heading jumped 90° near flat, at the 0.3 threshold. | `cameraHeading` blends the camera's ground direction (−z) with the top's (+y). The top's share is `max(0, 1 − |−z_h| / 0.6)`. Upright the result is exactly the camera's direction, as before. | Unit: sweeps of roll and pitch (alpha 0/77/200, beta −10…90) never move the heading more than 6° per degree of turn. The check's 16°/18° roll case now differs by under 10°. Upright cases unchanged. |
+| 7 | Minor. The shutter still offered a work on a rough GPS fix. | The shutter is dimmed when the reason is `gps`, with "আপনার অবস্থান মোটামুটি, তাই কোন কাজের ছবি তা বলা যাচ্ছে না". | e2e: the shutter is a `/contribute/` link at ±8 m, and dimmed (`aria-disabled`, no href, the new label) at ±120 m. |
+
+**Measured** (worktree, 11 Dec 2026):
+- Typecheck and lint are clean.
+- Unit: 97 files, 1046 tests passed.
+- Integration: 23 files, 125 tests passed.
+- e2e on the production build, `map-budget`, `camera`, `panes-stories`, `map-journeys` and `live-map`, both projects: 97 passed, 0 failed, 45 skipped. The two new camera tests are phone-only.
+- First-load JS of `/`: 168.9 KB, unchanged.
+- Camera chunk: 9.7 KB gzip, was 9.4.
+- I looked at the screenshots `x2-camera-crowded-phone.png` (heading 10° at the check's spot: the 800 m card straight ahead is now shown, with "এখানে আরও ১টি" between "← ৩টি" and "৭টি →"), `x2-camera-help-bn/en.png` (the new privacy wording fits) and `x2-camera-cards-en.png`.
+
+**Docs:**
+- DESIGN "Camera view / As built": the nine tiles, merging, the faced work and the "more here" pill, the heading blend, no screen angle on iPhone, the shutter on a rough position, and stopping under a story.
+- DESIGN "The three panes": stopping under a story.
+- ARCHITECTURE "The camera view": `usePathname`, `mergeWorks`, `readCompass`, `tileBlock`.
+
+**Still left:**
+- The real-phone check. It should now also cover the iPhone in landscape, and whether the cards turn smoothly as a rolled phone is lowered.
+- Everything else in "Left" above.
+- `StoriesPane` gets `active={pane === 'stories'}` too. It runs no sensors, so nothing there needed fixing.

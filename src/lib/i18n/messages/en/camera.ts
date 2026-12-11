@@ -36,6 +36,8 @@ export const camera: Translation<typeof source> = {
   'edge.right': '{n} →',
   'edge.leftLabel': { one: '{n} more work to the left', other: '{n} more works to the left' },
   'edge.rightLabel': { one: '{n} more work to the right', other: '{n} more works to the right' },
+  'edge.here': '{n} more here',
+  'edge.hereLabel': { one: '{n} more work this way has no room for a card — see the list', other: '{n} more works this way have no room for a card — see the list' },
   'none': 'No work going on now with a known exact site within a kilometre.',
 
   'tray': { one: 'Around you in {place}: {n} work, exact site not published', other: 'Around you in {place}: {n} works, exact sites not published' },
@@ -49,12 +51,13 @@ export const camera: Translation<typeof source> = {
   'control.cards': 'Show on the camera',
   'shutter': 'Add a photo of {headline}',
   'shutter.none': 'No work with a known exact site within 300 m to add a photo of',
+  'shutter.rough': 'Your position is rough, so which work this is cannot be told',
 
   'help.button': 'Why “about”?',
   'help.title': 'Why direction and distance are “about”',
   'help.gps': 'A phone’s GPS is usually off by 5-15 m and its compass by 5-15°. So a card shows the direction of a work and roughly how far it is, not which building.',
   'help.shown': 'Cards float only for works whose exact site (a pin) or road line is published. The others are known only to their union or upazila: they are counted in the tray at the bottom and never shown in any direction.',
-  'help.private': 'The camera’s picture never leaves this phone. Nor does your position: works are fetched for a square of about 10 km, as when you browse the map.',
+  'help.private': 'The camera’s picture never leaves this phone. Nor does your position: works are fetched for the square of about 10 km you are in and the squares around it, the same request wherever in that square you stand.',
   'help.close': 'Got it',
 
   'calibrate.title': 'The compass is unsure of north',

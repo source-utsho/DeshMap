@@ -39,10 +39,7 @@ function where(w: Work) {
 
 /** The works the camera should know of: from the same zoom-12 tile the phone fetches. */
 async function nearWorks(page: Page) {
-  const n = 2 ** 12;
-  const r = (HERE.latitude * Math.PI) / 180;
-  const x = Math.floor(((HERE.longitude + 180) / 360) * n);
-  const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+  const [x, y] = tileAt(HERE.longitude, HERE.latitude);
   const tile = (await (await page.request.get(`/api/tiles/cards/12/${x}/${y}`)).json()) as { works: Work[] };
   return tile.works
     .map((w) => ({ ...w, ...where(w) }))
@@ -71,9 +68,22 @@ async function iphoneCompass(page: Page, heading: number, accuracy: number) {
 /** Counts what the page asks of the camera and the GPS, and keeps the streams it got. */
 async function watchAsks(context: BrowserContext, { refuse = false } = {}) {
   await context.addInitScript((refuseCamera) => {
-    const w = window as unknown as { __asks: { camera: number; gps: number }; __streams: MediaStream[] };
+    const w = window as unknown as { __asks: { camera: number; gps: number }; __streams: MediaStream[]; __sensing: { watches: number; listeners: number } };
     w.__asks = { camera: 0, gps: 0 };
     w.__streams = [];
+    // Live position watches and compass listeners, to see that they stop.
+    w.__sensing = { watches: 0, listeners: 0 };
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    const compassType = (type: string) => type === 'deviceorientation' || type === 'deviceorientationabsolute';
+    window.addEventListener = ((type: string, ...rest: [EventListenerOrEventListenerObject, AddEventListenerOptions?]) => {
+      if (compassType(type)) w.__sensing.listeners++;
+      return add(type, ...rest);
+    }) as typeof window.addEventListener;
+    window.removeEventListener = ((type: string, ...rest: [EventListenerOrEventListenerObject, EventListenerOptions?]) => {
+      if (compassType(type)) w.__sensing.listeners--;
+      return remove(type, ...rest);
+    }) as typeof window.removeEventListener;
     const media = navigator.mediaDevices;
     if (media) {
       const original = media.getUserMedia.bind(media);
@@ -85,10 +95,25 @@ async function watchAsks(context: BrowserContext, { refuse = false } = {}) {
     }
     const geo = navigator.geolocation;
     const watch = geo.watchPosition.bind(geo);
-    geo.watchPosition = (...args) => (w.__asks.gps++, watch(...args));
+    geo.watchPosition = (...args) => (w.__asks.gps++, w.__sensing.watches++, watch(...args));
+    const clear = geo.clearWatch.bind(geo);
+    geo.clearWatch = (id) => (w.__sensing.watches--, clear(id));
     const once = geo.getCurrentPosition.bind(geo);
     geo.getCurrentPosition = (...args) => (w.__asks.gps++, once(...args));
   }, refuse);
+}
+
+const sensing = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __streams: MediaStream[]; __sensing: { watches: number; listeners: number } };
+    return { tracks: w.__streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length, ...w.__sensing };
+  });
+
+/** The zoom-12 tile of a point: this file's own sums. */
+function tileAt(lng: number, lat: number): [number, number] {
+  const n = 2 ** 12;
+  const r = (lat * Math.PI) / 180;
+  return [Math.floor(((lng + 180) / 360) * n), Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)];
 }
 
 const asks = (page: Page) => page.evaluate(() => (window as unknown as { __asks: { camera: number; gps: number } }).__asks);
@@ -184,6 +209,16 @@ test.describe('camera view', () => {
     const urls = seen.map((r) => r.url());
     const cards = urls.filter((u) => u.includes('/api/tiles/cards/'));
     expect(cards.length).toBeGreaterThan(0);
+    // Always the nine tiles around the one the phone is in, never a choice that tells where in it
+    // the phone stands (X2 check: the one to four a kilometre reached into told a 1 km band).
+    const block = (lng: number, lat: number) => {
+      const [x, y] = tileAt(lng, lat);
+      return [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => `${x + dx}/${y + dy}`));
+    };
+    const allowed = new Set([...block(HERE.longitude, HERE.latitude), ...block(HERE.longitude, HERE.latitude + 0.0027)]);
+    const asked = new Set(cards.map((u) => u.match(/\/cards\/12\/(\d+\/\d+)/)![1]));
+    expect([...asked].filter((t) => !allowed.has(t))).toEqual([]);
+    for (const t of block(HERE.longitude, HERE.latitude)) expect(asked.has(t), t).toBe(true);
     for (const u of urls) {
       // No coordinate of the visitor (to 3 decimals, ~100 m) in any address.
       expect(u).not.toMatch(/89\.32\d|25\.00[0-4]/);
@@ -209,6 +244,74 @@ test.describe('camera view', () => {
     await expect(page.getByTestId('camera-start')).toHaveCount(0);
     await expect.poll(live).toBe(1);
     expect((await asks(page)).camera).toBe(2);
+  });
+
+  test('a story opened from a card stops the camera, the GPS and the compass; Back starts them again', async ({ page, context }) => {
+    test.slow();
+    await watchAsks(context);
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation(HERE);
+    await openCamera(page);
+    await page.getByTestId('camera-start-button').click();
+    await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-phase', 'on');
+    const works = await nearWorks(page);
+    const target = works.find((w) => w.m > 100)!;
+    await face(page, target.b);
+    await expect.poll(() => cardX(page, target.rid), { timeout: 10_000 }).not.toBeNull();
+    expect(await sensing(page)).toEqual({ tracks: 1, watches: 1, listeners: 1 });
+    await page.locator(`[data-camera-card="${target.rid}"] a`).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${target.rid}$`));
+    // The pane is still the chosen one under the story, but nothing of it runs.
+    await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-active', 'true');
+    await expect(page.getByTestId('camera-pane')).not.toHaveAttribute('data-running', /./);
+    await expect.poll(() => sensing(page)).toEqual({ tracks: 0, watches: 0, listeners: 0 });
+    await page.goBack();
+    await expect(page).toHaveURL(/[?&]pane=camera/);
+    await expect(page.getByTestId('camera-start')).toHaveCount(0);
+    await expect.poll(() => sensing(page), { timeout: 10_000 }).toEqual({ tracks: 1, watches: 1, listeners: 1 });
+    expect((await asks(page)).camera).toBe(2);
+  });
+
+  test('every work in reach is a card, an edge count or a "more here" count; the work faced always has its card', async ({ page, context }, testInfo) => {
+    test.slow();
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation(HERE);
+    await openCamera(page);
+    await page.getByTestId('camera-start-button').click();
+    await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-phase', 'on');
+    const works = await nearWorks(page);
+    const counted = () =>
+      page.getByTestId('camera-pane').evaluate((el) => {
+        const n = (side: string) => Number(el.querySelector<HTMLElement>(`[data-camera-edge="${side}"]`)?.dataset.n ?? 0);
+        const cards = [...el.querySelectorAll<HTMLElement>('[data-camera-card]')];
+        const shown = cards.filter((c) => getComputedStyle(c).visibility === 'visible');
+        return {
+          all: cards.length,
+          sum: shown.length + n('left') + n('right') + n('here'),
+          centred: shown.some((c) => Math.abs(Number(c.dataset.rel)) <= 8),
+        };
+      });
+    let sawHere = false;
+    for (const heading of [10, 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]) {
+      await face(page, heading);
+      await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-floating', 'true');
+      await expect.poll(async () => { const c = await counted(); return c.all > 0 && c.sum === c.all; }, { timeout: 10_000, message: `heading ${heading}` }).toBe(true);
+      // A work within 7° of straight ahead (this file's sums): some card near the middle is shown.
+      if (works.some((w) => Math.abs(((w.b - heading + 540) % 360) - 180) <= 7))
+        await expect.poll(async () => (await counted()).centred, { timeout: 5_000, message: `heading ${heading}` }).toBe(true);
+      if (heading === 10) await page.screenshot({ path: `${SCREENSHOTS}/x2-camera-crowded-${testInfo.project.name}.png` });
+      if (await page.getByTestId('camera-edge-here').isVisible()) sawHere = true;
+    }
+    // Where some had no room: the count opens the list.
+    if (sawHere) {
+      for (const heading of [10, 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]) {
+        await face(page, heading);
+        if (await page.getByTestId('camera-edge-here').isVisible().catch(() => false)) break;
+        await page.waitForTimeout(400);
+      }
+      await page.getByTestId('camera-edge-here').click();
+      await expect(page.getByTestId('camera-list-item').first()).toBeVisible();
+    }
   });
 
   test('the tray counts the union’s works with no exact site, and its "List" opens that union on the map', async ({ page, context }, testInfo) => {
@@ -268,9 +371,15 @@ test.describe('camera view', () => {
     await iphoneCompass(page, 20, 12);
     await expect(page.getByTestId('camera-calibrate')).toHaveCount(0);
     await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-floating', 'true');
+    // A work within 300 m: the shutter offers it while the position is good...
+    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('href', /\/contribute\//, { timeout: 30_000 });
     await context.setGeolocation({ ...HERE, accuracy: 120 });
     await expect(page.getByTestId('camera-reason')).toHaveAttribute('data-reason', 'gps');
     await expect(page.getByTestId('camera-reason')).toContainText('মোটামুটি');
+    // ...and not on a rough one: which work it is cannot be told.
+    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('camera-shutter')).not.toHaveAttribute('href', /./);
+    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('aria-label', /মোটামুটি/);
   });
 
   for (const lang of ['bn', 'en'] as const) {

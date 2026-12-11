@@ -219,8 +219,8 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   `/?pane=camera`), so the phone's Back returns to the map; Back on the map leaves as before. The
   pane, like the place, is part of the address.
 - **Reduced motion:** panes change by a 120 ms crossfade, no sliding, no parallax.
-- The camera pane never starts the camera by itself the first time (Camera view); leaving the pane
-  or hiding the page stops the camera at once.
+- The camera pane never starts the camera by itself the first time (Camera view); leaving the pane,
+  opening a story over it or hiding the page stops the camera at once.
 - **Wide screens (≥ 1024 px):** no panes. The map keeps its 420 px panel as now; a story opens as a
   dialog over the map; the camera is offered only where the device reports a rear camera and an
   absolute compass.
@@ -434,8 +434,13 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   road line in that square, with what its card says (headline in both languages, the official title
   cut at a word near 140 characters, money, stage, key date, basis) and its sites (points) or
   stretches (lines simplified to about 3 m), plus each union-tier place of the square with `nw`/`nx`
-  (the chip's count and "Find it"'s). The phone asks for the one to four squares its 1.1 km reaches
-  into, once each per page. The union it stands in comes from the near-me outline files on the phone
+  (the chip's count and "Find it"'s). The phone asks for the square it is in and the eight around it,
+  once each per page: the same nine wherever in its square it stands, so the server learns the
+  10 km square and no more (X2 check: asking for the one to four squares 1.1 km reached into told
+  it the phone was within a kilometre of their shared edge). The nine are at most about 9 × 2.3 KB
+  gzip. A work with sites in several squares arrives in each with that square's sites; the phone
+  merges the copies by record id (`mergeWorks`) so its nearest site does not depend on which tile
+  came first. The union it stands in comes from the near-me outline files on the phone
   (the live map's `AreaFinder`). A P3-P6 work has no position in it at all.
 - **Start card** as specified, with a second, quiet "আজকের তালিকা দেখুন". The button asks for the camera
   (`facingMode: environment`), the GPS (the live map's `LiveSensors`, battery saver included) and, on
@@ -443,16 +448,23 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   camera again without the card; a new visit shows the card again (nothing is remembered).
 - **Cards**: at most 6, nearest first (an open tender first at the same 10 m), 236 × 112 px (narrower on
   a narrow pane), scaled to 85% at 1 km (not under reduced motion); a nearer one stands lower; a card
-  that would overlap steps up, and one that finds no room below the top band is left out (it is in
-  the list). Lines: the type glyph in its stage circle (a dashed ring when matched or an agent's
+  that would overlap steps up. The work faced (the nearest within 8° of straight ahead) is placed
+  first, so near works clamped at an edge cannot push it off the screen; a work in view that finds no
+  room below the top band, or comes past the sixth, is counted in a middle pill "এখানে আরও ২টি" /
+  "2 more here" between the edge counts, whose tap shows the list (X2 check: such works used to
+  vanish uncounted). Lines: the type glyph in its stage circle (a dashed ring when matched or an agent's
   pick, as the pin), headline ("এই রাস্তা" within 30 m of a road line) and under it the official title
   muted (one line each: several works of one office share a headline); money and the stage chip; the
   arrow, "প্রায় ১৫০ মিটার", and the key date as month and year ("জুন ২০২৭", `formatMonthYear`). A tap
   opens the story, with the nearby works as its next/previous list. "এটাই কি জায়গাটি?" is X4's.
 - **Direction.** The heading is the direction of the **back camera** (−z), worked out from the
   absolute `alpha, beta, gamma` (`cameraHeading`), not the top of the phone that the live map uses;
-  lying flat it falls back to the top. iPhone: `webkitCompassHeading` as given (to be checked on a
-  real iPhone held upright). Horizontal view: a 66° main camera across the long side of its
+  lying flat it uses the top; in between the top's share fades in as the camera's ground direction
+  shortens (below 0.6), so lowering a phone rolled sideways turns the cards smoothly (X2 check: a
+  quarter turn at a threshold before). Screen rotation is not used: it does not turn the back camera.
+  iPhone: `webkitCompassHeading` as given, also without the screen angle (the live map adds it for
+  the top of the phone), so the iPhone and Android paths agree in landscape (`readCompass`); to be
+  checked on a real iPhone held upright, in portrait and in landscape. Horizontal view: a 66° main camera across the long side of its
   picture, cut to the pane by `object-fit: cover` (`visibleFov`: about 37° on a 360 × 692 portrait
   pane). Low-pass: τ 180 ms (60 ms under reduced motion), each frame, written straight to the DOM.
 - **Out of view**: "← ৮টি" / "৪টি →" pills under "কেন প্রায়?" in the top band (in the middle of the
@@ -467,8 +479,11 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   live map's "Find it" number: purchases, which have no site, are not in it); with none, "জায়গা অজানা
   এমন কোনো কাজ নেই". "তালিকা" goes back to the map and chooses that union with its sheet at half.
 - **Controls** as specified. The **shutter** (until X4) opens today's photo form
-  (`/contribute/<id>?add=photos`) for the nearest exact work within 300 m; with none it is dimmed and
-  says why.
+  (`/contribute/<id>?add=photos`) for the nearest exact work within 300 m; with none, or while the GPS is worse than
+  50 m (the nearest of a rough fix may be another work), it is dimmed and says why.
+- **Stopping.** The camera, the GPS and the compass run only while the pane is the one chosen, no
+  story covers it (the address is the map's own, `/`), and the page is visible. A story opened from a
+  card stops them all; Back starts them again without the start card.
 
 ### Stories
 

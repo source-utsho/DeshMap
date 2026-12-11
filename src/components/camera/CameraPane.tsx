@@ -6,16 +6,17 @@
 // counted in the tray, never placed. Loaded on demand by the panes (src/components/shell/Panes.tsx).
 //
 // What leaves the phone: nothing of the camera, and no position. Works come from the tiles API at
-// zoom 12 only (/api/tiles/cards/12/x/y, about 10 km a side), the union from the outline files that
-// are the same for everyone. Nothing is asked for before the start card's button; leaving the pane
-// or hiding the page stops the camera, the GPS and the compass at once.
+// zoom 12 only (/api/tiles/cards/12/x/y, about 10 km a side; always the nine around the phone's own), the union from the outline files that
+// are the same for everyone. Nothing is asked for before the start card's button; leaving the pane,
+// opening a story over it or hiding the page stops the camera, the GPS and the compass at once.
 
 import { ArrowUp, Camera, CircleHelp, List, Map as MapIcon, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { askCompass } from '@/components/live/permissions';
 import { AreaFinder } from '@/components/live/area';
-import { approach, easeAngle, compassPoor, headingFromWebkit, spokenDistance } from '@/components/live/geo-math';
+import { approach, easeAngle, compassPoor, spokenDistance } from '@/components/live/geo-math';
 import { LiveSensors, type Fix, type SensorTrouble } from '@/components/live/sensors';
 import { storyPath } from '@/components/story/story-nav';
 import { WORK_TYPE_ICONS } from '@/components/ui/icons';
@@ -28,12 +29,12 @@ import { formatMonthYear, formatTaka } from '@/lib/format';
 import { camera as cameraBn } from '@/lib/i18n/messages/bn/camera';
 import { camera as cameraEn } from '@/lib/i18n/messages/en/camera';
 import { isPlaceTier, placeName, uiWord, type Lang, type Translator } from '@/lib/i18n';
-import { cameraTilePath, tilesAround, type CameraTile, type CameraWork } from '@/lib/map/camera-tile';
+import { cameraTilePath, tileBlock, type CameraTile, type CameraWork } from '@/lib/map/camera-tile';
 import type { NearPlace } from '@/lib/map/nearme';
-import { cameraHeading, layoutCards, listReason, NEAR_M, SHUTTER_M, THIS_ROAD_M, visibleFov, worksNear, type Near } from './ar-math';
+import { layoutCards, listReason, readCompass, SHUTTER_M, THIS_ROAD_M, visibleFov, worksNear, type Near, type OrientationLike } from './ar-math';
 
 export interface CameraPaneProps {
-  /** The pane is the one showing: the camera and sensors run only while this is true. */
+  /** The pane is the one chosen: the camera and sensors run only while this is true and no story covers it. */
   active: boolean;
   /** Back to the map with the sheet's list of works open. */
   onList: () => void;
@@ -128,7 +129,11 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const running = active && visible && phase !== 'start';
+  // A story opened from a card (/s/<rid>, drawn over the panes) leaves the pane chosen but covered:
+  // nothing of the camera runs under it, and Back to the map's address starts it again (X2 check).
+  const uncovered = usePathname() === '/';
+  const shown = active && uncovered;
+  const running = shown && visible && phase !== 'start';
   const runningRef = useRef(running);
   useEffect(() => {
     runningRef.current = running;
@@ -197,14 +202,10 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
     const type = absolute ? 'deviceorientationabsolute' : 'deviceorientation';
     let last: Compass = { seen: false, accuracy: null };
     const onOrientation = (event: Event) => {
-      const e = event as DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
-      let accuracy: number | null = null;
-      if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) {
-        heading.current = headingFromWebkit(e.webkitCompassHeading, screen.orientation?.angle ?? 0);
-        accuracy = typeof e.webkitCompassAccuracy === 'number' ? e.webkitCompassAccuracy : null;
-      } else if (e.alpha !== null && (e.type === 'deviceorientationabsolute' || e.absolute)) {
-        heading.current = cameraHeading(e.alpha, e.beta ?? 90, e.gamma ?? 0);
-      } else return;
+      const read = readCompass(event as DeviceOrientationEvent & OrientationLike);
+      if (!read) return;
+      heading.current = read.heading;
+      const accuracy = read.accuracy;
       if (!last.seen || last.accuracy !== accuracy) setCompass((last = { seen: true, accuracy }));
     };
     window.addEventListener(type, onOrientation);
@@ -222,7 +223,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   useEffect(() => {
     if (!cell || !lngLat) return;
     let gone = false;
-    for (const [x, y] of tilesAround(lngLat, NEAR_M + 100)) {
+    for (const [x, y] of tileBlock(lngLat)) {
       const key = `${x}/${y}`;
       loadTile(x, y, version).then(
         (tile) => !gone && setTiles((all) => (all[key] === tile ? all : { ...all, [key]: tile })),
@@ -251,7 +252,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   /* ───────────── the frame loop: cards follow the heading (low-pass), written straight to the DOM ───────────── */
 
   useEffect(() => {
-    if (!floating || !active) return;
+    if (!floating || !shown) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let smooth: number | null = null;
     let then = performance.now();
@@ -291,10 +292,19 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
         edge.textContent = n ? t(side === 'left' ? 'camera.edge.left' : 'camera.edge.right', { n }) : '';
         edge.setAttribute('aria-label', n ? t(side === 'left' ? 'camera.edge.leftLabel' : 'camera.edge.rightLabel', { n }) : '');
       }
+      // In view but with no card (no room, or past six): counted, and a tap shows them in the list.
+      const here = el.querySelector<HTMLElement>('[data-camera-edge="here"]');
+      if (here && here.dataset.n !== String(layout.hidden)) {
+        const n = layout.hidden;
+        here.dataset.n = String(n);
+        here.hidden = n === 0;
+        here.textContent = n ? t('camera.edge.here', { n }) : '';
+        here.setAttribute('aria-label', n ? t('camera.edge.hereLabel', { n }) : '');
+      }
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [floating, active, t, cardW]);
+  }, [floating, shown, t, cardW]);
 
   /* ───────────── what is drawn ───────────── */
 
@@ -304,7 +314,8 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
     event.preventDefault();
     openStory(rid, queue);
   };
-  const shutterWork = near[0] && near[0].metres <= SHUTTER_M ? near[0].work : null;
+  // Not on a rough position (X2 check): "the nearest within 300 m" of a fix off by hundreds of metres may be another work.
+  const shutterWork = reason !== 'gps' && near[0] && near[0].metres <= SHUTTER_M ? near[0].work : null;
   const roughBy = fix ? (metresText(fix.accuracy, t) ?? '') : '';
   const reasonText =
     reason === 'gps' ? t('camera.reason.gps', { distance: roughBy }) : reason === 'poorCompass' ? t('camera.reason.poorCompass') : reason === 'compass' ? t('camera.reason.compass') : null;
@@ -365,7 +376,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   const named = place ? placeName({ tier: placeTier, nameBn: place.nameBn, nameEn: place.nameEn }, lang, 'in') : '';
 
   return (
-    <div ref={root} className="relative h-full w-full overflow-hidden" style={{ background: showVideo ? '#000' : 'var(--bg)' }} data-testid="camera-pane" data-phase={phase} data-active={active || undefined} data-floating={floating || undefined}>
+    <div ref={root} className="relative h-full w-full overflow-hidden" style={{ background: showVideo ? '#000' : 'var(--bg)' }} data-testid="camera-pane" data-phase={phase} data-active={active || undefined} data-running={running || undefined} data-floating={floating || undefined}>
       {/* The picture is only shown, never animated, never sent. */}
       <video ref={video} hidden={!showVideo} muted playsInline autoPlay aria-hidden className="absolute inset-0 h-full w-full object-cover" data-testid="camera-video" />
 
@@ -422,6 +433,14 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
             {floating && (
               <div className="flex flex-none justify-between px-3">
                 <span data-camera-edge="left" hidden className={`rounded-full px-3 py-1.5 text-small font-semibold ${surface}`} data-testid="camera-edge-left" />
+                <button
+                  type="button"
+                  data-camera-edge="here"
+                  hidden
+                  onClick={() => setChosenList(true)}
+                  className={`pressable pointer-events-auto mx-auto min-h-9 rounded-full px-3 py-1.5 text-small font-semibold ${surface}`}
+                  data-testid="camera-edge-here"
+                />
                 <span data-camera-edge="right" hidden className={`ml-auto rounded-full px-3 py-1.5 text-small font-semibold ${surface}`} data-testid="camera-edge-right" />
               </div>
             )}
@@ -505,7 +524,11 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
                     <span className="size-11 rounded-full bg-white" />
                   </a>
                 ) : (
-                  <button type="button" aria-disabled title={t('camera.shutter.none')} aria-label={t('camera.shutter.none')} className="flex size-16 items-center justify-center rounded-full border-4 border-white/60 bg-black/50" data-testid="camera-shutter">
+                  <button
+                    type="button"
+                    aria-disabled
+                    title={t(reason === 'gps' ? 'camera.shutter.rough' : 'camera.shutter.none')}
+                    aria-label={t(reason === 'gps' ? 'camera.shutter.rough' : 'camera.shutter.none')} className="flex size-16 items-center justify-center rounded-full border-4 border-white/60 bg-black/50" data-testid="camera-shutter">
                     <span className="size-11 rounded-full bg-white/40" />
                   </button>
                 )}

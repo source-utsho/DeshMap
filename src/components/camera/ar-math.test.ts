@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CameraWork } from '@/lib/map/camera-tile';
 import type { LngLat } from '@/components/live/geo-math';
-import { bearingTo, cameraHeading, layoutCards, listReason, nearestOf, projectX, visibleFov, worksNear, type Near } from './ar-math';
+import { bearingTo, cameraHeading, FACING_DEG, layoutCards, listReason, mergeWorks, nearestOf, projectX, readCompass, visibleFov, worksNear, type Near } from './ar-math';
+import { shortestTurn } from '@/components/live/geo-math';
 
 const HERE: LngLat = [90.4, 23.8];
 /** A point `m` metres from HERE towards a bearing (flat earth: fine over a kilometre). */
@@ -38,6 +39,43 @@ describe('cameraHeading', () => {
   });
   it('lying flat: the camera looks at the ground, so the top of the phone is used', () => {
     expect(cameraHeading(45, 0, 0)).toBeCloseTo(315, 5);
+  });
+  it('held upright in landscape, the camera still looks where it looks (screen rotation does not turn it)', () => {
+    expect(cameraHeading(0, 0, -90)).toBeCloseTo(90, 5);
+    expect(cameraHeading(0, 0, 90)).toBeCloseTo(270, 5);
+  });
+  it('never jumps: lowering or rolling a phone turns the heading a little per degree (X2 check: 0 at roll 16°, 270 at 18°)', () => {
+    for (const alpha of [0, 77, 200])
+      for (const beta of [-10, 0, 5, 10, 20, 40, 60, 80, 90])
+        for (let gamma = -89; gamma < 89; gamma++) {
+          const step = Math.abs(shortestTurn(cameraHeading(alpha, beta, gamma), cameraHeading(alpha, beta, gamma + 1)));
+          expect(step, `alpha ${alpha} beta ${beta} gamma ${gamma}`).toBeLessThan(6);
+        }
+    for (const gamma of [0, 10, 30, 60])
+      for (let beta = 0; beta < 90; beta++) {
+        const step = Math.abs(shortestTurn(cameraHeading(30, beta, gamma), cameraHeading(30, beta + 1, gamma)));
+        expect(step, `beta ${beta} gamma ${gamma}`).toBeLessThan(6);
+      }
+    // The two cases of the check now sit close together.
+    expect(Math.abs(shortestTurn(cameraHeading(0, 0, 16), cameraHeading(0, 0, 18)))).toBeLessThan(10);
+  });
+  it('upright and tilted up to 30° from upright, exactly the camera’s direction', () => {
+    for (const beta of [60, 75, 90, 105, 120]) expect(cameraHeading(30, beta, 0)).toBeCloseTo(330, 5);
+  });
+});
+
+describe('readCompass', () => {
+  const event = (extra: Record<string, unknown>) => ({ type: 'deviceorientation', absolute: false, alpha: null, beta: 90, gamma: 0, ...extra });
+  it('an iPhone’s heading as given, with how unsure it is; the same reading in landscape', () => {
+    expect(readCompass(event({ webkitCompassHeading: 100, webkitCompassAccuracy: 12 }))).toEqual({ heading: 100, accuracy: 12 });
+    expect(readCompass(event({ webkitCompassHeading: 100, webkitCompassAccuracy: 12, beta: 0, gamma: -90 }))).toEqual({ heading: 100, accuracy: 12 });
+    expect(readCompass(event({ webkitCompassHeading: -1 }))).toBeNull();
+  });
+  it('Android: the back camera’s heading from an absolute event, the same as an iPhone facing that way', () => {
+    expect(readCompass(event({ type: 'deviceorientationabsolute', alpha: 260, beta: 90, gamma: 0 }))!.heading).toBeCloseTo(100, 5);
+    expect(readCompass(event({ type: 'deviceorientationabsolute', alpha: 260, beta: 90, gamma: 0 }))!.accuracy).toBeNull();
+    // A relative event carries no north.
+    expect(readCompass(event({ alpha: 260 }))).toBeNull();
   });
 });
 
@@ -82,6 +120,25 @@ describe('nearestOf / worksNear', () => {
       work('a', { pts: [towards(50, 120)] }),
     ]);
     expect(list.map((n) => n.work.rid)).toEqual(['a', 't', 'b']);
+  });
+  it('a work split across tiles counts all its sites, whichever tile came first (X2 check: C-2716807)', () => {
+    const inA = work('s', { pts: [towards(200, 790), towards(210, 900)] });
+    const inB = work('s', { pts: [towards(0, 3)] });
+    const other = work('o', { pts: [towards(90, 200)] });
+    const ab = worksNear(HERE, [inA, other, inB]);
+    const ba = worksNear(HERE, [inB, other, inA]);
+    expect(ab.map((n) => n.work.rid)).toEqual(['s', 'o']);
+    expect(ba.map((n) => n.work.rid)).toEqual(['s', 'o']);
+    expect(ab[0].metres).toBeLessThan(5);
+    expect(ba[0].metres).toBeCloseTo(ab[0].metres, 5);
+    expect(ba[0].bearing).toBeCloseTo(ab[0].bearing, 5);
+  });
+  it('merging keeps each site and road once', () => {
+    const line: LngLat[] = [towards(0, 100), towards(10, 200)];
+    const merged = mergeWorks([work('m', { pts: [towards(0, 10)], lines: [line] }), work('m', { pts: [towards(0, 10), towards(90, 10)], lines: [line.map((p) => [p[0], p[1]] as LngLat)] }), work('n')]);
+    expect(merged.map((w) => w.rid)).toEqual(['m', 'n']);
+    expect(merged[0].pts).toHaveLength(2);
+    expect(merged[0].lines).toHaveLength(1);
   });
   it('a work with several sites is as near as its nearest', () => {
     const n = nearestOf(HERE, work('m', { pts: [towards(0, 900), towards(180, 50)] }))!;
@@ -136,6 +193,26 @@ describe('layoutCards', () => {
     expect(out.right).toBe(1);
     expect(out.placed.length).toBeLessThanOrEqual(6);
     for (const p of out.placed) expect(p.y).toBeGreaterThanOrEqual(view.top);
+  });
+  it('the work faced keeps its card when near works at the edge would take its room; the rest are counted (X2 check)', () => {
+    // The check's case: two works 145 m away clamped at the right edge, a far one nearly straight ahead.
+    const tall = { ...view, top: 112, bottom: 560, cardH: 112, cardW: 236 };
+    const list = [near('n1', 24, 140), near('n2', 24.2, 145), near('n3', 23, 150), near('far', 7.7, 809)];
+    const out = layoutCards(list, 10, tall);
+    const rids = out.placed.map((p) => p.rid);
+    expect(rids).toContain('far');
+    expect(Math.abs(out.placed.find((p) => p.rid === 'far')!.rel)).toBeLessThanOrEqual(FACING_DEG);
+    // Every work in view is either drawn or counted; none is silently gone.
+    expect(out.placed.length + out.hidden).toBe(4);
+    expect(out.hidden).toBeGreaterThan(0);
+    expect(out.left + out.right).toBe(0);
+  });
+  it('past six, the works in view are counted as hidden', () => {
+    const many = Array.from({ length: 9 }, (_, i) => near(`w${i}`, -18 + i * 4.5, 100 + i * 100));
+    const wide = { ...view, width: 2000, cardW: 150 };
+    const out = layoutCards(many, 0, wide);
+    expect(out.placed.length).toBe(6);
+    expect(out.placed.length + out.hidden).toBe(9);
   });
   it('reduced motion: no scaling', () => {
     expect(layoutCards([near('a', 0, 900)], 0, view, { reduced: true }).placed[0].scale).toBe(1);

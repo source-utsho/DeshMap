@@ -485,12 +485,15 @@ the camera has landed, the shell's `selectPlace` with the sheet at half; `HomeSh
 `getUserMedia` (rear camera), `LiveSensors` from `src/components/live/sensors.ts` for the position
 (compass off there: its heading is the top of the phone), its own orientation listener for the
 **back camera's** heading (`cameraHeading`), `AreaFinder` (`live/area.ts`) for the union, and a frame
-loop that eases the heading and writes each card's `transform` straight to the DOM. Leaving the pane
+loop that eases the heading and writes each card's `transform` straight to the DOM. Leaving the pane,
+a story over it (`usePathname() !== '/'`: `active` alone stays true under an intercepted `/s/<rid>`)
 or hiding the page stops the stream's tracks, the GPS and the compass. Pure rules in `ar-math.ts`
-(+ tests): bearing, back-camera heading, the pane's field of view, projection, nearest site or
-point of a road, which works and in what order, when to fall back to the list, the cards' layout.
-Data: **`GET /api/tiles/cards/12/{x}/{y}`** (`src/lib/map/server/camera.ts`, types and `tilesAround`
-in `src/lib/map/camera-tile.ts`): the works of the works tiles' query (`workConditions({})`, P1/P2,
+(+ tests): bearing, back-camera heading (`cameraHeading`, `readCompass`), the pane's field of view,
+projection, merging a work's copies from several tiles (`mergeWorks`), nearest site or point of a
+road, which works and in what order, when to fall back to the list, the cards' layout (the work
+faced first; the rest counted when they find no room). Data: **`GET /api/tiles/cards/12/{x}/{y}`**
+(`src/lib/map/server/camera.ts`, types and `tileBlock`, the nine tiles around the phone's own, in
+`src/lib/map/camera-tile.ts`): the works of the works tiles' query (`workConditions({})`, P1/P2,
 `&&` the tile) with `loadCards` for their card fields, `ST_AsGeoJSON` 5 decimals (lines simplified
 by 0.00003°), and the tile's union-tier places with `nw`/`nx` from the map's in-memory counts.
 JSON, `application/json`; 64 works and 24 KB raw / 2.3 KB gzip for the busiest tile, cut in about
