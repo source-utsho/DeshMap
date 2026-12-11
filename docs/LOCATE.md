@@ -145,7 +145,9 @@ reload, and a gate decision with its history must survive that. They are `app.lo
   and of identical titles are left out.
 - **BANBEIS** (34,008 schools) and **DGHS** (39,425 facilities): names and admin, no coordinates;
   used only for uniqueness ("is there a second Rampur High School in this upazila?").
-- **Council scheme tables** (W2): village → ward → union names; narrow unions, support P3; never pins.
+- **Council scheme tables** (W2): union (`union_pcode`, only with `pcode_match` exact / close /
+  host_name / paurashava_unit) and ward (`ward_no`); village names only inside the scheme text (no
+  column, see DATA.md "Council schemes (W2)"); narrow unions, support P3; never pins.
 - **Later (phase 8):** Overture places (GeoParquet, needs duckdb), Google Open Buildings (only to flag
   2005 school points with no building within 50 m).
 

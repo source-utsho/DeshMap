@@ -1782,13 +1782,31 @@ know:
   (they sit on menu-reached static and file pages, mostly as attachments), the detail pages and
   the attachments themselves. A menu-driven second pass with the same screen would be needed.
 - **Personal data.** The warehouse screen withholds any text that names a private person (father,
-  mother or husband words, the honorific জনাব, a committee chair, ID or mobile labels): `title`,
-  `description`, other texts or `detail_url` are NULL with `screen.title_withheld` /
-  `description_withheld`; such scheme lines and label rows are dropped; an entry that is a list of
-  persons keeps no attachment link (`screen.files_withheld`). A NULL title is not a gap to fill
-  from elsewhere. Scheme names that locate a work by a person's house or shop ("X's house to Y's
-  shop road", "X's house: deep tubewell") are kept as published, pending the owner's word; R2
-  should not show a line whose only content is such a household benefit without that word.
+  mother or husband words, the honorific জনাব, a committee chair, ID or mobile labels, S/O and the
+  Bangla স/ও, ডি/ও, "সভা পতি" with a space; since the second check also an honorific name followed by an allotment - a
+  KABIKHA list printing each scheme's project chair -, a numbered list of people, and text typed in
+  the old Bijoy layout, read through the Bijoy converter): `title`, `description`, other texts or
+  `detail_url` are NULL with `screen.title_withheld` / `description_withheld`; such scheme lines and
+  label rows are dropped; an entry that is a list of persons keeps no attachment link
+  (`screen.files_withheld`; also 40-day employment / EGPP and allowance entries). A NULL title is
+  not a gap to fill from elsewhere.
+- **Names of houses (`names_house`, owner's question open).** Many scheme names locate a work by a
+  person's house. Both tables carry `names_house`: `benefit` = a benefit placed at a house ("X's
+  house: deep tubewell", a latrine or solar panel at a house: the household is the beneficiary),
+  `landmark` = the house only marks where a public work runs ("from X's house to Y's road"), NULL =
+  neither (an entry takes the strongest class of its title, description and lines). **R2 must not
+  show a `benefit` title, description or line** until the owner rules. `landmark` rows are the same
+  kind of text the preview already shows from `portal_local_work`; they stay as published until the
+  owner rules on them too. Live load of 11 Dec 16:5x (11,473 entries, 1,791 lines, about 13% of
+  sites read): entries 393 benefit / 3,580 landmark, lines 67 / 821; each load's counts are in
+  `council_scheme_load.checks.names_house`.
+- **Other names.** `progress_text` can print the contractor paid ("ঠিকাদারী প্রতিষ্ঠানের নাম ... মোঃ
+  ...", a sole proprietor): R2 shows it only through `etl.firm_name_shown`, or not at all. Some titles
+  name a landmark after a person without a house word (a mosque, a market, "X's land"); the UP
+  chairman can be named (a public official). `council_scheme_load.checks.review_possible_names`
+  counts texts an independent word set flags (honorifics, স/ও, জং ...), with the first keys, for a
+  person to read; the `leaks` check uses the screen's own markers, so `leaks = 0` shows the screen
+  ran, not that no name got through.
 - **Place.** `council_site` carries OCHA P-codes (`hdx_admin_unit` edition `cod_ps_2020`). The
   district comes from its own BBS code (the portal prints Sylhet division as 70; it is 60).
   `union_pcode` is trustworthy only with `pcode_match` in `exact`, `close`, `host_name` (Bangla
@@ -1797,7 +1815,16 @@ know:
   `upazila_pcode`, missing on 398 sites (11 Dec): upazilas newer than the 2020 edition (Tarakanda,
   Rangabali, Taltali, Osmaninagar) and upazilas whose portal code differs from OCHA's (Kurigram's
   Fulbari is 38 on the portal, `BD554918` in OCHA; Shibganj, Pirganj).
-  Ward numbers (`ward_no`) are as printed; there is no ward geometry.
+  Ward numbers (`ward_no`) are as printed; there is no ward geometry. **There is no village
+  column:** `location_text` is filled only when a scheme table has a location column (0 of 681 lines
+  in live load 2); village names sit inside `title` / `scheme_name` as free text, so L2/P3 read them
+  from the text, not from a column.
+- **Duplicates.** Four unions are listed twice, under their district host and under a twin
+  `.dhaka.gov.bd` host, and both are read: `4nomandaup.naogaon` / `mandaup.dhaka`,
+  `demraup.pabna` / `demraup.dhaka`, `harirampurup.dinajpur` / `harirampurup.dhaka`,
+  `bhataraup.jamalpur` / `bhataraup.dhaka` (`.gov.bd` each). They share a `union_pcode`; R2 keeps
+  the district host's rows when both have the same entry. The portal's demonstration site
+  (`demo2.sylhetdiv.gov.bd`) is no longer in the frame (5,652 sites).
 - **Access.** `planning_reader` reads all four tables; `council_scheme_load` (append-only) says what
   each nightly load held and its checks (`leaks` must be 0).
 
