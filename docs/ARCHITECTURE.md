@@ -20,7 +20,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
 | `etl/build/36_locate.sql`, the location rules in `etl/build/00_rules.sql`, `etl/build/fixtures/{site_phrase,chainage,typed_gps}_*.tsv`, `src/lib/loc`, `scripts/loc-*.ts`, `src/components/work/HowWeKnow.tsx` | round 2, the location engine (docs/LOCATE.md): methods 0-2 (L1), the gazetteer `etl/gz` and method 3 (L2), methods 4-6 (L3), agent sessions, method 7 (L4) | L1 (3251), L2 (3252), L3 (3253), L4 (3254) |
 | `src/components/live` | round 2, the live map: follow, heading-up, heading cone, boundary notice, "Find it" chip (DESIGN.md "Live map") | live (3255) |
-| `src/components/camera` | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view") | camera (3256) |
+| `src/components/camera`, `src/lib/map/camera-tile.ts`, `src/lib/map/server/camera.ts` (the `cards` layer of `/api/tiles`) | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view"; "The camera view" below) | camera (3256) |
 | `src/components/story`, `src/app/s`, `src/app/@story`, `src/app/api/stories`, the three panes in `src/components/shell/{PaneRail,Panes,panes}.ts(x)` | round 2, the swipe shell (stories ← live map → camera) and stories (DESIGN.md "The three panes", "Stories"; "The three panes and stories" below) | shell/story (3257) |
 | `src/components/contrib/SiteConfirm.tsx`, the "Find it" list, the shutter's capture flow | round 2, capture, "Find it" and the `confirm` contribution (DESIGN.md "Capture and Find it", LOCATE.md method 8) | capture (3258) |
 | `etl/export`, `etl/load`, `etl/build/12_sources.sql` (records and links), `etl/build/32_place_sources.sql` (places), the R1 kinds in `src/lib/ids/record.ts`, `src/lib/i18n/glossary.ts` (`RECORD_KINDS`, labels naming the source), `src/lib/i18n/record-fields.ts`, the R1 check step `otherSources` in `etl/check/reconcile.ts` | round 2, more records (track R): R1 = ADP books, ECNEC, World Bank, AIIB/IsDB, BPPA, ERD aid projects, DDM relief, agency lists (docs/DATA.md "Other sources (round 2, R1)"; handoff 22); R2 council schemes and agency works | records (3259; R1 ran on 3252) |
@@ -398,7 +398,8 @@ only), from zoom 10, with the anchor record id, feed stage and work type. Query:
 `tile-cache.ts`), sent `private, max-age=300` while the preview gate is on (`public, …` otherwise),
 204 when empty, with `Server-Timing`. `GET /api/tiles/outline/<placeId>` gives the selected place's
 outline (GeoJSON, `geom_z9`; `geom_z6` for a division). Rate limit bucket `tiles:ip` (6,000 per
-10 min, shared by both).
+10 min, shared by both). Round 2 adds `cards` (the camera view's JSON tile, zoom 12 only; "The camera
+view" below), cached in the same LRU under `cards/x/y|version|day`.
 
 **Browser side.** `src/components/map/engine.ts` (the controller; MapLibre chunk) +
 `src/lib/map/data-layers.ts` (sources, layers, click and hover, images painted on a canvas through
@@ -472,7 +473,29 @@ and "Find it" chip read them with `querySourceFeatures` on the phone: no request
 **Motion sensors** (X1): the Permissions-Policy in `next.config.ts` allows `accelerometer`,
 `gyroscope` and `magnetometer` for the site itself (they were `()`): Chrome gates
 `deviceorientationabsolute` and `DeviceOrientationEvent.requestPermission()` behind them, and the
-compass of the live map (and the camera view to come) needs them.
+compass of the live map (and the camera view) needs them.
+
+**The camera view** (round 2, X2; docs/DESIGN.md "Camera view", its "As built"). `Panes` loads
+`src/components/camera/CameraPane.tsx` the first time the camera pane is shown (`next/dynamic`, its
+own chunk with both languages' `camera` words, 9.4 KB gzip, plus the sensors chunk it shares with
+the live layer, 4.3 KB) and gives it `active`, `onList`, `onMap`, `version` (the data version),
+`openStory` and `onPlace` (`choosePlace` in `Panes`: back to the map, then, once the Back that left
+the camera has landed, the shell's `selectPlace` with the sheet at half; `HomeShell` passes
+`selectPlace` to `Panes` for it). The pane: the start card (nothing asked for before its button),
+`getUserMedia` (rear camera), `LiveSensors` from `src/components/live/sensors.ts` for the position
+(compass off there: its heading is the top of the phone), its own orientation listener for the
+**back camera's** heading (`cameraHeading`), `AreaFinder` (`live/area.ts`) for the union, and a frame
+loop that eases the heading and writes each card's `transform` straight to the DOM. Leaving the pane
+or hiding the page stops the stream's tracks, the GPS and the compass. Pure rules in `ar-math.ts`
+(+ tests): bearing, back-camera heading, the pane's field of view, projection, nearest site or
+point of a road, which works and in what order, when to fall back to the list, the cards' layout.
+Data: **`GET /api/tiles/cards/12/{x}/{y}`** (`src/lib/map/server/camera.ts`, types and `tilesAround`
+in `src/lib/map/camera-tile.ts`): the works of the works tiles' query (`workConditions({})`, P1/P2,
+`&&` the tile) with `loadCards` for their card fields, `ST_AsGeoJSON` 5 decimals (lines simplified
+by 0.00003°), and the tile's union-tier places with `nw`/`nx` from the map's in-memory counts.
+JSON, `application/json`; 64 works and 24 KB raw / 2.3 KB gzip for the busiest tile, cut in about
+20 ms (warm). Checked against SQL in `camera.int.test.ts`. Not saved by the service worker (offline
+the pane says it could not fetch the works).
 
 **The three panes and stories** (round 2, X3; docs/DESIGN.md "The three panes", "Stories", their
 "As built"). The rail is `src/components/shell/PaneRail.tsx`, a server component that
@@ -615,6 +638,8 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   `place`, `firm`, `office` (place/firm/office), `search` (search), `data` (open data), `contrib`,
   `admin` (contributions), `follow`, `offline` (follow/offline), `share` (share), `ai` (AI text),
   `about` (about/corrections).
+- `camera` (X2) likewise: `CameraPane.tsx` imports both languages' files into its own chunk and wraps
+  itself in an `I18nProvider` with them (the X3 placeholder's `story.camera.coming.*` words are gone).
 - `story` (X3) is not in `CLIENT_NAMESPACES` and not in the map route's HTML: `Panes.tsx` imports
   both languages' files into its own on-demand chunk; the story routes send it with
   `<ClientMessages namespaces={['story']}>`; the rail's words are rendered on the server.
@@ -965,4 +990,11 @@ With everything: **173,357 bytes = 169.3 KB in 10 files** on `/`, `/?place=U-153
 spare**; `map-budget.spec.ts` logs 169.3 KB. The HTML of `/` grew from 32.7 to 34.0 KB gzip (the
 rail's three icons and words, in the HTML and in the RSC payload). The grouping is Turbopack's
 and can move by a few hundred bytes with any change to the map route's client modules: measure.
+
+**Camera view (X2, 11 Dec 2026, same method, `next start`, the `x-phone` branch).** The camera pane
+loads on demand; the map route's first load changed only by `selectPlace` handed to `Panes` and a
+`formatMonthYear` in `src/lib/format`. Measured by `map-budget.spec.ts`: **168.9 KB in 10 files**
+(169.3 before: Turbopack's grouping moved it down). The pane, when first opened: its chunk 9.4 KB
+gzip, the sensors chunk 4.3 KB (shared with the live layer), then the near-me outline files and one
+to four `cards` tiles.
 

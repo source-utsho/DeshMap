@@ -2,8 +2,8 @@ import type { CDPSession, Page } from '@playwright/test';
 import { expect, mapReady, SCREENSHOTS, test } from './fixtures';
 
 // Round 2, X3: the three panes (stories ← map → camera) and stories (docs/DESIGN.md "The three
-// panes", "Stories"; src/components/shell/Panes.tsx, src/components/story). The camera pane is a
-// placeholder until X2.
+// panes", "Stories"; src/components/shell/Panes.tsx, src/components/story). The camera view itself
+// is tested in camera.spec.ts.
 
 const PLACE = 'U-166'; // Kapasia upazila: open tenders and works under way
 const W = 360;
@@ -89,7 +89,7 @@ test.describe('the three panes', () => {
     await expect(page.getByTestId('pane-camera')).toBeHidden();
     await expect(page.getByTestId('sheet')).toBeVisible();
 
-    // The camera placeholder offers today's list: the map with its sheet at half.
+    // The camera's start card offers today's list: the map with its sheet at half.
     await page.getByTestId('rail-camera').click();
     await expect.poll(() => paneOf(page)).toBe('camera');
     await page.getByTestId('camera-list').click();

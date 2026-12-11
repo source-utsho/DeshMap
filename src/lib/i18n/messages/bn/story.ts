@@ -23,11 +23,6 @@ export const story = {
   'pane.more': 'আরও কাজ',
   'pane.back': 'মানচিত্রে ফিরুন',
 
-  // The camera pane until the camera view (X2) is built.
-  'camera.coming.title': 'ক্যামেরায় দেখা শিগগিরই আসছে',
-  'camera.coming.body': 'ফোনের ক্যামেরা ধরলেই কাছের সরকারি কাজগুলো পর্দায় ভেসে উঠবে। ততক্ষণ আজকের তালিকা দেখুন।',
-  'camera.coming.list': 'আজকের তালিকা দেখুন',
-
   // A story: one work, in parts, tapped through.
   'label': 'কাজের গল্প: {headline}',
   'part.what': 'কী ও কোথায়',

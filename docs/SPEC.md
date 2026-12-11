@@ -33,7 +33,7 @@ upazila / city corporation → union / pourashava.
 | `/data` | Open data: API guide, bulk downloads, licence, how the data is made, known limits. `/data/download` → the nightly OCDS file. |
 | `/about`, `/corrections` | What DeshMap is; how to ask for a correction or reply to an indicator. |
 | `/api/v1/*` | Public JSON API (see Open data). |
-| `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data. |
+| `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data; round 2 adds `cards` (JSON, zoom 12 only): the camera view's works with a pin or a road line and its union counts (docs/DESIGN.md "Camera view"). |
 | `/api/stories?place=` | The stories pane's first view: a place's feed (not the public API). |
 | `/api/card/[kind]/[id]` | Share-card image (1200×630 PNG). |
 

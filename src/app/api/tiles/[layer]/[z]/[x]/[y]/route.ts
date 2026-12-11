@@ -1,6 +1,7 @@
 // DeshMap's own vector tiles (docs/SPEC.md "Routes": /api/tiles/[layer]/[z]/[x]/[y]):
 //   places  the shaded places of the zoom's tier, with their count chips
 //   works   P1 pins and P2 road lines
+//   cards   the camera view's works and union counts, JSON, at zoom 12 only (src/lib/map/camera-tile.ts)
 // The query string holds the map route's filters (src/lib/map/home-url.ts) and `v`, the data
 // version (only there to keep a browser from reusing a tile of an older build).
 
@@ -10,6 +11,8 @@ import { clientIp, ipKey, notFound, tooManyRequests } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
 import { filterQuery } from '@/lib/map/home-url';
 import { mapClock, mapDataVersion } from '@/lib/map/server/data';
+import { CAMERA_ZOOM } from '@/lib/map/camera-tile';
+import { cameraTile } from '@/lib/map/server/camera';
 import { cachedTile } from '@/lib/map/server/tile-cache';
 import { placesTile, worksTile } from '@/lib/map/server/tiles';
 import { isTileLayer, tileLang } from '@/lib/map/tile-schema';
@@ -23,7 +26,9 @@ const LIMIT = { bucket: 'tiles:ip', limit: 6000, windowSec: 600 };
 export async function GET(request: NextRequest, ctx: { params: Promise<{ layer: string; z: string; x: string; y: string }> }): Promise<Response> {
   const { layer, z: zs, x: xs, y: ys } = await ctx.params;
   const [z, x, y] = [zs, xs, ys.replace(/\.(mvt|pbf)$/, '')].map((s) => (/^\d{1,7}$/.test(s) ? Number(s) : Number.NaN));
-  if (!isTileLayer(layer) || !validTile(z, x, y)) return notFound('No such tile.');
+  const cards = layer === 'cards';
+  // The camera's tiles exist at one coarse zoom only: a phone can never ask for a finer square.
+  if (!(cards ? z === CAMERA_ZOOM : isTileLayer(layer)) || !validTile(z, x, y)) return notFound('No such tile.');
 
   const limit = await rateLimit({ ...LIMIT, key: ipKey(clientIp(request.headers)) });
   if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
@@ -35,12 +40,18 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ layer: 
   try {
     const version = await mapDataVersion();
     const key = `${layer}/${z}/${x}/${y}?${filterQuery(filters)}|${layer === 'places' ? lang : ''}|${version}|${clock.today}`;
-    const { tile, hit } = await cachedTile(key, () => (layer === 'places' ? placesTile(z, x, y, filters, clock, lang) : worksTile(z, x, y, filters, clock)));
+    const { tile, hit } = cards
+      ? await cachedTile(`cards/${x}/${y}|${version}|${clock.today}`, async () => new TextEncoder().encode(JSON.stringify(await cameraTile(x, y, clock))))
+      : await cachedTile(key, () => (layer === 'places' ? placesTile(z, x, y, filters, clock, lang) : worksTile(z, x, y, filters, clock)));
     const headers = new Headers({
       // Private while the preview gate is on: a shared cache must not hand tiles to people without the key.
       'cache-control': process.env.DESHMAP_PREVIEW_KEY ? 'private, max-age=300' : 'public, max-age=300, stale-while-revalidate=3600',
       'server-timing': `tile;dur=${(performance.now() - started).toFixed(1)};desc="${hit ? 'hit' : 'cut'}"`,
     });
+    if (cards) {
+      headers.set('content-type', 'application/json');
+      return new Response(tile as unknown as BodyInit, { status: 200, headers });
+    }
     if (tile.byteLength === 0) return new Response(null, { status: 204, headers });
     // Next drops a route's own `content-encoding` (server/send-response.js) and does not gzip
     // this type itself, so the site's front (the Cloudflare tunnel) compresses it. Cloudflare

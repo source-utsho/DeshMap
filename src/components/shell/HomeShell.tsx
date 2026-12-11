@@ -517,7 +517,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail }: H
           />
         )}
 
-        <Panes view={view} setStop={setStop} storyRef={story} />
+        <Panes view={view} setStop={setStop} storyRef={story} selectPlace={selectPlace} />
 
         <SearchOverlay
           open={searchOpen}

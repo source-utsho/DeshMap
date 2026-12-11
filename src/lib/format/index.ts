@@ -312,6 +312,13 @@ export function formatDate(input: DateInput | null | undefined, lang: Lang, opti
   return `${toDigits(p.day, lang)} ${month} ${toDigits(p.year, lang)}`;
 }
 
+/** "জুন ২০২৬" / "June 2026": a month, where the day would be false precision (the camera's cards). */
+export function formatMonthYear(input: DateInput | null | undefined, lang: Lang): string {
+  const p = dhakaParts(input);
+  if (!p) return '—';
+  return `${MONTHS[lang].long[p.month - 1]} ${toDigits(p.year, lang)}`;
+}
+
 function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }

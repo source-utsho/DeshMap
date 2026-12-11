@@ -170,8 +170,8 @@ the camera one swipe away, the feed as full-screen stories. The sections below s
 behaves. They are the brief for the round-2 sessions (live 3255, camera 3256, shell/story 3257,
 capture 3258) and are kept current by them ("as built" notes, as in round 1). Built so far: the
 **live map** (X1, 10 Dec 2026; "As built" at the end of its section), the **three panes** and the
-**stories** (X3, 11 Dec 2026; "As built" in each section; the camera pane is a placeholder until X2).
-The rest is not built yet.
+**stories** (X3, 11 Dec 2026; "As built" in each section) and the **camera view** (X2, 11 Dec 2026;
+"As built" at the end of its section). Capture and Find it (X4) are not built yet.
 
 Everything above still holds: the same tokens (no new colours: the user's position is `--river`, the
 informational colour, so it never reads as a stage), Noto Sans Bengali and Inter, Bangla first with
@@ -258,9 +258,8 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   wide screens keep the preview in the sheet. **A work card in the sheet still opens the full page**
   on a phone, as in round 1: the way back to the sheet (its stop and scroll, `map-return.ts`,
   `kept-pages.ts`) is built around that page. The stories pane is where cards open stories.
-- **The camera pane** is a placeholder (`src/components/camera/CameraPane.tsx`): "ক্যামেরায় দেখা শিগগিরই আসছে"
-  and one button, "আজকের তালিকা দেখুন", which goes back to the map with the sheet at half. It never
-  asks for the camera. Its props (`active`, `onList`) are what X2 keeps.
+- **The camera pane** is the camera view (X2; Camera view, "As built"). Its start card keeps the
+  placeholder's "আজকের তালিকা দেখুন" (the map with the sheet at half).
 - **Landmarks and focus** (X3 check, 11 Dec 2026): the rail's tab list is inside a `<nav>`; the
   side panes are tab panels (`aria-controls`) in a named region; a pane reached by a swipe, Esc,
   Ctrl+arrow or a button in the pane being left takes the focus (the map's tab when back on the map);
@@ -427,6 +426,49 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   the phone, which is their meaning.
 - **Requests:** the works come from the tiles at zoom 12 only (about 10 km tiles): the server learns no
   more than map browsing tells it. The camera frames never leave the phone.
+
+**As built (X2, 11 Dec 2026; `src/components/camera`, handoff `docs/handoff/34-x2-camera.md`).**
+
+- **What it reads.** One JSON tile per zoom-12 square, `GET /api/tiles/cards/12/{x}/{y}` (any other zoom
+  is a 404): every work the map draws now (its default "works now" stages, no filters) as a pin or a
+  road line in that square, with what its card says (headline in both languages, the official title
+  cut at a word near 140 characters, money, stage, key date, basis) and its sites (points) or
+  stretches (lines simplified to about 3 m), plus each union-tier place of the square with `nw`/`nx`
+  (the chip's count and "Find it"'s). The phone asks for the one to four squares its 1.1 km reaches
+  into, once each per page. The union it stands in comes from the near-me outline files on the phone
+  (the live map's `AreaFinder`). A P3-P6 work has no position in it at all.
+- **Start card** as specified, with a second, quiet "আজকের তালিকা দেখুন". The button asks for the camera
+  (`facingMode: environment`), the GPS (the live map's `LiveSensors`, battery saver included) and, on
+  an iPhone, the compass, all inside the tap. Coming back to the pane in the same visit starts the
+  camera again without the card; a new visit shows the card again (nothing is remembered).
+- **Cards**: at most 6, nearest first (an open tender first at the same 10 m), 236 × 112 px (narrower on
+  a narrow pane), scaled to 85% at 1 km (not under reduced motion); a nearer one stands lower; a card
+  that would overlap steps up, and one that finds no room below the top band is left out (it is in
+  the list). Lines: the type glyph in its stage circle (a dashed ring when matched or an agent's
+  pick, as the pin), headline ("এই রাস্তা" within 30 m of a road line) and under it the official title
+  muted (one line each: several works of one office share a headline); money and the stage chip; the
+  arrow, "প্রায় ১৫০ মিটার", and the key date as month and year ("জুন ২০২৭", `formatMonthYear`). A tap
+  opens the story, with the nearby works as its next/previous list. "এটাই কি জায়গাটি?" is X4's.
+- **Direction.** The heading is the direction of the **back camera** (−z), worked out from the
+  absolute `alpha, beta, gamma` (`cameraHeading`), not the top of the phone that the live map uses;
+  lying flat it falls back to the top. iPhone: `webkitCompassHeading` as given (to be checked on a
+  real iPhone held upright). Horizontal view: a 66° main camera across the long side of its
+  picture, cut to the pane by `object-fit: cover` (`visibleFov`: about 37° on a 360 × 692 portrait
+  pane). Low-pass: τ 180 ms (60 ms under reduced motion), each frame, written straight to the DOM.
+- **Out of view**: "← ৮টি" / "৪টি →" pills under "কেন প্রায়?" in the top band (in the middle of the
+  screen they covered cards).
+- **List** (no compass reading within 3 s, an iPhone saying ±30° or worse, GPS worse than 50 m, or
+  chosen with the bottom-right button): the same cards without the arrow, nearest first, in a
+  scrolling panel over the camera, with the one line why. A refused camera (or none) shows the list on
+  the paper colour with how to allow it. With no compass on an iPhone the list offers "কম্পাস চালু করুন".
+- **Calibration hint**: a small card top left with a still figure of eight, when an iPhone says its
+  compass is off by more than 25° (Android gives no estimate: no hint there); closed by its ×.
+- **Tray**: "আশেপাশে তেঁতুলঝোড়া ইউনিয়নে: ১৫টি কাজ, সঠিক জায়গা প্রকাশিত নয়" (the count is `nx`, the
+  live map's "Find it" number: purchases, which have no site, are not in it); with none, "জায়গা অজানা
+  এমন কোনো কাজ নেই". "তালিকা" goes back to the map and chooses that union with its sheet at half.
+- **Controls** as specified. The **shutter** (until X4) opens today's photo form
+  (`/contribute/<id>?add=photos`) for the nearest exact work within 300 m; with none it is dimmed and
+  says why.
 
 ### Stories
 

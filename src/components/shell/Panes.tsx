@@ -18,6 +18,7 @@ import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { partOr } from '@/components/ui/lazy-part';
 import { springPosition } from '@/components/ui/sheet-physics';
 import type { SheetStop } from '@/components/ui/Sheet';
+import type { PlaceChoice } from './home-context';
 import { story as storyBn } from '@/lib/i18n/messages/bn/story';
 import { story as storyEn } from '@/lib/i18n/messages/en/story';
 import type { HomeView } from '@/lib/map/home-view';
@@ -27,7 +28,7 @@ import { storyPath } from '@/components/story/story-nav';
 import { besidePane, dragOffset, paneHref, paneOf, paneRest, settlePane, swipeAxis, type Pane } from './panes';
 
 const StoriesPane = dynamic(partOr(() => import('@/components/story/StoriesPane').then((m) => m.StoriesPane)), { ssr: false });
-// The camera pane is the camera session's (X2): until it lands, a placeholder in its place.
+// The camera view (X2; src/components/camera): its own chunk, loaded when the pane is first shown.
 const CameraPane = dynamic(partOr(() => import('@/components/camera/CameraPane').then((m) => m.CameraPane)), { ssr: false });
 
 /** Opens a work's story from the map (a pin or a line tapped on a phone); false where there are no panes. */
@@ -38,6 +39,8 @@ export interface PanesProps {
   setStop: (stop: SheetStop) => void;
   /** Filled here: what a tap on a pin or a line calls on a phone (HomeShell's `workClick`). */
   storyRef: MutableRefObject<OpenStory | null>;
+  /** The shell's place choice (the camera tray's "List": the union's sheet). */
+  selectPlace?: (choice: PlaceChoice, options?: { stop?: SheetStop; fly?: boolean }) => void;
 }
 
 const WIDE = '(min-width: 1024px)';
@@ -70,7 +73,7 @@ export function Panes(props: PanesProps) {
   );
 }
 
-function PaneSet({ view, setStop, storyRef }: PanesProps) {
+function PaneSet({ view, setStop, storyRef, selectPlace }: PanesProps) {
   const { t } = useI18n();
   const router = useRouter();
   const [pane, setPaneState] = useState<Pane>(() => paneOf(window.location.search));
@@ -427,6 +430,22 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
     [go, setStop],
   );
 
+  /**
+   * The camera tray's "List": back to the map, then the union chosen with its sheet at half. When
+   * this module pushed the camera's entry, leaving is a Back; choosing before it lands would be undone
+   * by it, so the choice waits for it.
+   */
+  const choosePlace = useCallback(
+    (choice: PlaceChoice) => {
+      const pushed = !!(window.history.state as HistoryState)?.[PUSHED];
+      const pick = () => (selectPlace ? selectPlace(choice, { stop: 'half' }) : setStop('half'));
+      if (pushed) window.addEventListener('popstate', () => window.setTimeout(pick, 0), { once: true });
+      toMap('half');
+      if (!pushed) pick();
+    },
+    [selectPlace, setStop, toMap],
+  );
+
   return (
     // A named region (a landmark: axe "region" on the panels) holding the two side panes.
     <div ref={root} role="region" aria-label={t('story.rail.label')} className="dm-panes" data-pane={pane} data-moving={moving || undefined} data-testid="panes">
@@ -457,7 +476,9 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
         tabIndex={-1}
         data-testid="pane-camera"
       >
-        {seen.camera && <CameraPane active={pane === 'camera'} onList={() => toMap('half')} />}
+        {seen.camera && (
+          <CameraPane active={pane === 'camera'} onList={() => toMap('half')} onMap={() => toMap()} version={view.version} openStory={openStory} onPlace={choosePlace} />
+        )}
       </section>
     </div>
   );

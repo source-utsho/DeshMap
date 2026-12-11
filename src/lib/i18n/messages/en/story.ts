@@ -19,10 +19,6 @@ export const story: Translation<typeof source> = {
   'pane.more': 'More works',
   'pane.back': 'Back to the map',
 
-  'camera.coming.title': 'The camera view is coming',
-  'camera.coming.body': 'Soon you will point your phone’s camera and see the government works around you. Until then, see today’s list.',
-  'camera.coming.list': 'See today’s list',
-
   'label': 'Story of a work: {headline}',
   'part.what': 'What and where',
   'part.money': 'The money',

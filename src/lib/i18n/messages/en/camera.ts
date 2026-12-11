@@ -3,4 +3,61 @@ import type { camera as source } from '../bn/camera';
 
 export const camera: Translation<typeof source> = {
   'title': 'Camera view',
+
+  'start.title': 'Point the camera to see government works near you',
+  'start.body': 'Wherever you point the back camera, works within a kilometre whose exact site is known float on the screen.',
+  'start.private': 'The camera’s picture never leaves this phone, and nothing is taken until you press the shutter. Your position stays on this phone.',
+  'start.button': 'Turn on the camera',
+  'start.list': 'See today’s list',
+  'start.starting': 'Starting…',
+
+  'refused.title': 'The camera could not be turned on',
+  'refused.body': 'To allow it, tap the sign beside the address in your browser and turn on “Camera”. Meanwhile, see the works near you as a list.',
+  'nocamera.title': 'No camera was found on this device',
+  'nocamera.body': 'See the works near you as a list.',
+
+  'reason.compass': 'This phone gives no compass — showing a list',
+  'reason.poorCompass': 'The compass is not reliable — showing a list',
+  'reason.gps': 'Your position is rough (± {distance}) — showing a list',
+  'compass.ask': 'Turn on the compass',
+
+  'locating': 'Finding your position…',
+  'position.denied': 'No position, so works near you cannot be found. To allow it later, tap the sign beside the address in your browser and turn on “Location”.',
+  'position.unavailable': 'No position was found. Try again in the open or by a window.',
+  'loadFailed': 'The works near you could not be fetched. Check the connection and try again.',
+
+  'card.thisRoad': 'This road',
+  'distance.about': 'about {distance}',
+  'distance.m': '{n} m',
+  'distance.km': '{n} km',
+  'distance.near': 'very near',
+  'card.open': '{headline}, {distance} — see the work',
+  'edge.left': '← {n}',
+  'edge.right': '{n} →',
+  'edge.leftLabel': { one: '{n} more work to the left', other: '{n} more works to the left' },
+  'edge.rightLabel': { one: '{n} more work to the right', other: '{n} more works to the right' },
+  'none': 'No work going on now with a known exact site within a kilometre.',
+
+  'tray': { one: 'Around you in {place}: {n} work, exact site not published', other: 'Around you in {place}: {n} works, exact sites not published' },
+  'tray.none': 'Around you in {place}: no works without a known site',
+  'tray.list': 'List',
+
+  'list.title': 'Works near you, nearest first',
+
+  'control.map': 'Back to the map',
+  'control.list': 'Show as a list',
+  'control.cards': 'Show on the camera',
+  'shutter': 'Add a photo of {headline}',
+  'shutter.none': 'No work with a known exact site within 300 m to add a photo of',
+
+  'help.button': 'Why “about”?',
+  'help.title': 'Why direction and distance are “about”',
+  'help.gps': 'A phone’s GPS is usually off by 5-15 m and its compass by 5-15°. So a card shows the direction of a work and roughly how far it is, not which building.',
+  'help.shown': 'Cards float only for works whose exact site (a pin) or road line is published. The others are known only to their union or upazila: they are counted in the tray at the bottom and never shown in any direction.',
+  'help.private': 'The camera’s picture never leaves this phone. Nor does your position: works are fetched for a square of about 10 km, as when you browse the map.',
+  'help.close': 'Got it',
+
+  'calibrate.title': 'The compass is unsure of north',
+  'calibrate.body': 'Move the phone in a figure of eight',
+  'calibrate.close': 'Got it',
 };

@@ -1,6 +1,67 @@
 // Round 2, the camera view (src/components/camera, docs/DESIGN.md "Camera view"). Owner: camera (3256).
-// Stage 0 created this file with one word so the message index never needs editing; add yours here.
+// Not in the map route's HTML or JS: the camera pane's own chunk imports both languages.
 
 export const camera = {
   'title': 'ক্যামেরায় দেখুন',
+
+  // The start card: nothing is asked for before its button.
+  'start.title': 'ক্যামেরা ধরলে কাছের সরকারি কাজ দেখাবে',
+  'start.body': 'ফোনের পেছনের ক্যামেরা যেদিকে ধরবেন, সেদিকে এক কিলোমিটারের মধ্যে যেসব কাজের সঠিক জায়গা জানা, সেগুলো পর্দায় ভাসবে।',
+  'start.private': 'ক্যামেরার ছবি এই ফোন থেকে কোথাও যায় না, শাটার না চাপলে কিছু তোলাও হয় না। আপনার অবস্থান এই ফোনেই থাকে।',
+  'start.button': 'ক্যামেরা চালু করুন',
+  'start.list': 'আজকের তালিকা দেখুন',
+  'start.starting': 'চালু হচ্ছে…',
+
+  'refused.title': 'ক্যামেরা চালু করা যায়নি',
+  'refused.body': 'চালু করতে ব্রাউজারের ঠিকানার পাশের চিহ্নে চাপুন, তারপর “ক্যামেরা” চালু করুন। ততক্ষণ কাছের কাজগুলো তালিকায় দেখুন।',
+  'nocamera.title': 'এই ডিভাইসে ক্যামেরা পাওয়া যায়নি',
+  'nocamera.body': 'কাছের কাজগুলো তালিকায় দেখুন।',
+
+  // Why no card floats (docs/DESIGN.md: "when the sensors are not good enough").
+  'reason.compass': 'এই ফোনে কম্পাস পাওয়া যায়নি — তালিকায় দেখাচ্ছি',
+  'reason.poorCompass': 'কম্পাস নির্ভরযোগ্য নয় — তালিকায় দেখাচ্ছি',
+  'reason.gps': 'আপনার অবস্থান মোটামুটি (± {distance}) — তালিকায় দেখাচ্ছি',
+  'compass.ask': 'কম্পাস চালু করুন',
+
+  'locating': 'আপনার অবস্থান খোঁজা হচ্ছে…',
+  'position.denied': 'অবস্থান পাওয়া যায়নি, তাই কাছের কাজ বলা যাচ্ছে না। পরে চালু করতে ব্রাউজারের ঠিকানার পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।',
+  'position.unavailable': 'অবস্থান পাওয়া যায়নি। খোলা জায়গায় বা জানালার পাশে গিয়ে আবার চেষ্টা করুন।',
+  'loadFailed': 'কাছের কাজের তথ্য আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+
+  // A card: "এই রাস্তা · ৳ ১.২ কোটি · চলছে · জুন ২০২৬", then "প্রায় ১২০ মিটার".
+  'card.thisRoad': 'এই রাস্তা',
+  'distance.about': 'প্রায় {distance}',
+  'distance.m': '{n} মিটার',
+  'distance.km': '{n} কিলোমিটার',
+  'distance.near': 'খুব কাছে',
+  'card.open': '{headline}, {distance} — কাজটির বিস্তারিত দেখুন',
+  'edge.left': '← {n}টি',
+  'edge.right': '{n}টি →',
+  'edge.leftLabel': 'বাঁ দিকে আরও {n}টি কাজ',
+  'edge.rightLabel': 'ডান দিকে আরও {n}টি কাজ',
+  'none': 'এক কিলোমিটারের মধ্যে সঠিক জায়গা জানা এখনকার কোনো কাজ নেই।',
+
+  // The tray: P3-P6 works are counted, never placed.
+  'tray': 'আশেপাশে {place}: {n}টি কাজ, সঠিক জায়গা প্রকাশিত নয়',
+  'tray.none': 'আশেপাশে {place}: জায়গা অজানা এমন কোনো কাজ নেই',
+  'tray.list': 'তালিকা',
+
+  'list.title': 'কাছের কাজ, কাছেরটা আগে',
+
+  'control.map': 'মানচিত্রে ফিরুন',
+  'control.list': 'তালিকায় দেখুন',
+  'control.cards': 'ক্যামেরায় দেখুন',
+  'shutter': '{headline}-এর ছবি দিন',
+  'shutter.none': 'ছবি দেওয়ার মতো সঠিক জায়গা জানা কোনো কাজ ৩০০ মিটারের মধ্যে নেই',
+
+  'help.button': 'কেন প্রায়?',
+  'help.title': 'দিক আর দূরত্ব কেন “প্রায়”',
+  'help.gps': 'ফোনের জিপিএস সাধারণত ৫-১৫ মিটার, আর কম্পাস ৫-১৫ ডিগ্রি এদিক-ওদিক হয়। তাই কার্ড কাজটির দিক আর মোটামুটি দূরত্ব দেখায়, ঠিক কোন দালান তা নয়।',
+  'help.shown': 'কার্ড ভাসে শুধু সেই কাজগুলোর, যেগুলোর সঠিক জায়গা (পিন) বা রাস্তার রেখা প্রকাশিত। বাকি কাজের জায়গা শুধু ইউনিয়ন বা উপজেলা পর্যন্ত জানা: সেগুলো নিচের সারিতে গোনা হয়, কোনো দিকে দেখানো হয় না।',
+  'help.private': 'ক্যামেরার ছবি এই ফোন থেকে কোথাও যায় না। আপনার অবস্থানও না: কাজগুলো আনা হয় প্রায় ১০ কিলোমিটারের একটি বর্গের জন্য, মানচিত্র দেখলে যেমন আনা হয়।',
+  'help.close': 'বুঝেছি',
+
+  'calibrate.title': 'কম্পাস ঠিকমতো দিক পাচ্ছে না',
+  'calibrate.body': 'ফোনটি বাতাসে ৮ আঁকার মতো ঘোরান',
+  'calibrate.close': 'বুঝেছি',
 } as const satisfies Record<string, string>;

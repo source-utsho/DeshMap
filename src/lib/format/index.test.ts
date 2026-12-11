@@ -11,6 +11,7 @@ import {
   formatDate,
   formatDateTime,
   formatDateWithRelative,
+  formatMonthYear,
   formatFiscalYear,
   formatNumber,
   formatPercent,
@@ -204,6 +205,9 @@ describe('dates in Asia/Dhaka', () => {
   it('formats absolute dates', () => {
     expect(formatDate('2027-01-12', 'bn')).toBe('১২ জানুয়ারি ২০২৭');
     expect(formatDate('2027-01-12', 'en')).toBe('12 January 2027');
+    expect(formatMonthYear('2026-06-30', 'bn')).toBe('জুন ২০২৬');
+    expect(formatMonthYear('2026-06-30', 'en')).toBe('June 2026');
+    expect(formatMonthYear(null, 'en')).toBe('—');
     expect(formatDate('2027-01-12', 'bn', { short: true })).toBe('১২ জানু ২০২৭');
     expect(formatDate('2027-09-05', 'en', { short: true })).toBe('5 Sep 2027');
     expect(formatDate('2027-01-11T19:30:00Z', 'en')).toBe('12 January 2027');
