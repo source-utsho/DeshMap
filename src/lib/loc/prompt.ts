@@ -6,8 +6,11 @@
 // dm-loc-1 (stage 0) was never used for an answer. dm-loc-2 (L4, 11 Dec 2026) adds the parts of a
 // work that names several institutions, says that ids and order differ between the readers' files,
 // gives multi_site its own reason (several_sites) and says which reasons go with which pick.
+// dm-loc-3 (L4 fix round, 11 Dec 2026; dm-loc-2 was never used for a real answer) says that every
+// candidate pick needs the institution's name whatever the reason, that end_name_matches must tell
+// the two ends apart, and that the model id is an id only.
 
-export const LOC_PROMPT_VERSION = 'dm-loc-2';
+export const LOC_PROMPT_VERSION = 'dm-loc-3';
 
 export const LOC_PROMPT = `You decide where one government work is, from the facts in front of you only. You are one of two
 readers; another session answers the same item without seeing your answer. A wrong site is worse than
@@ -58,8 +61,10 @@ Rules:
    \`road_landmark_not_site\`, \`names_differ\`. For \`ambiguous\`: \`several_alike\`. For \`multi_site\`:
    \`several_sites\`. For \`end1\` or \`end2\`: \`meets_higher_class_road\`, \`end_name_matches\`. For
    \`unknown\`: \`ends_unclear\`. The reason is checked against the facts: claim only what the line shows.
-7. A note is optional, at most 200 characters, in English, with no numbers that look like coordinates
-   and no links.
+   Whatever the reason, a candidate you pick must have the institution's name. \`end_name_matches\`
+   holds only when the name of the road's first end is at that end and not at the other.
+7. A note is optional, at most 200 characters, in English, with no numbers that look like coordinates,
+   no position of any kind and no links. "model" is your model id only.
 
 Write one JSON object per line, in the order of the queue file:
 {"record_id":"<copied>","input_hash":"<copied>","task":"site","pick":"c3f","reason":"name_and_type_match","note":"","model":"<your model id>"}
@@ -71,7 +76,7 @@ other sessions chose the same answer for this item, each without seeing the othe
 in it. A wrong site is worse than no site: it would put a pin where the work is not, on a public map.
 
 Each line is an item in the form a reader sees (a \`site\` item with its candidates, or a \`stretch\` item
-with its two ends; the reader's sheet, prompt version dm-loc-2, says what every field means), plus
+with its two ends; the reader's sheet, prompt version dm-loc-3, says what every field means), plus
 \`decision\`: the candidate id or the end the two readers chose, in this file's ids. You never see
 coordinates, a map or the internet, and you must not look anything up.
 

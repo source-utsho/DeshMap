@@ -4,7 +4,7 @@
 // deshmap_test; the candidates' table is a parameter for the same reason (default pub.loc_candidate).
 
 import type { Sql } from '../db';
-import type { StoredAnswer } from './decide';
+import type { BacktestTruth, StoredAnswer } from './decide';
 import { inputHash, PayloadSchema, type CandidateRow, type QueueKind, type Task } from './item';
 import { LOC_PROMPT_VERSION } from './prompt';
 import type { CheckedAnswer } from './validate';
@@ -161,4 +161,20 @@ export async function gateThreshold(db: Sql, method: string): Promise<Record<str
   const [g] = await db<{ threshold: Record<string, unknown> }[]>`select threshold from app.loc_gate where method = ${method}`;
   if (!g) throw new Error(`no gate ${method} in app.loc_gate`);
   return g.threshold;
+}
+
+/**
+ * The known answers of a back-test table (a candidates table with one more column, `truth` jsonb:
+ * `src/lib/loc/decide.ts` BacktestTruth), by "record_id hash task". The truth never goes into a
+ * payload, so it never reaches a queue file.
+ */
+export async function backtestTruth(db: Sql, table: string, task: Task): Promise<Map<string, BacktestTruth>> {
+  const t = checkTableName(table);
+  const [col] = await db<{ ok: boolean }[]>`
+    select exists (select 1 from information_schema.columns
+                    where table_schema = ${t.split('.')[0]} and table_name = ${t.split('.')[1]} and column_name = 'truth') as ok`;
+  if (!col.ok) throw new Error(`${t} has no truth column: it is not a back-test table`);
+  const rows = await db<{ record_id: string; input_hash: string; truth: BacktestTruth | null }[]>`
+    select record_id, input_hash, truth from ${db(t)} where task = ${task} and input_hash is not null`;
+  return new Map(rows.filter((r) => r.truth).map((r) => [`${r.record_id} ${r.input_hash} ${task}`, r.truth!]));
 }

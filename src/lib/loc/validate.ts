@@ -4,7 +4,7 @@
 // one the line's facts support. A refused line goes back to the session with the rule it broke.
 
 import { z } from 'zod';
-import { candidateIds, HASH, looksLikeCoordinates, RECORD_ID, startIsEnd1, type CandidateRow, type SitePayload, type StretchPayload } from './item';
+import { candidateIds, HASH, looksLikeCoordinates, RECORD_ID, startIsEnd1, type CandidateRow, type End, type SitePayload, type StretchPayload } from './item';
 
 export const SITE_WORDS = ['none', 'ambiguous', 'multi_site', 'coarser'] as const;
 export const STRETCH_PICKS = ['end1', 'end2', 'unknown'] as const;
@@ -54,8 +54,23 @@ export interface CheckedAnswer {
 
 export type Checked = { ok: true; answer: CheckedAnswer } | { ok: false; problems: Problem[] };
 
+/**
+ * The least name likeness (method 3's s_name) any candidate pick needs, whatever reason it gives:
+ * the sheet's "same name" holds for every pick, so a reason that does not test names
+ * (two_sources_agree, only_candidate_in_union, village_matches) cannot carry a pick whose name is
+ * another institution's (independent check of L4: a reader could switch reasons until one passed).
+ */
+export const PICK_NAME_FLOOR = 0.5;
+
 const ROAD_WORD = /\b(?:road|rd|sarak|sharak|sorok|rasta|raasta|highway|path)\b|সড়ক|সড়ক|রাস্তা|রোড|পথ/i;
-const URL_LIKE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|org|net|gov|bd|info)\b/i;
+// A link: a scheme, www., a name with a path ("maps.app.goo.gl/abc"), or a host on a common top-level domain.
+const URL_LIKE = /[a-z][a-z0-9+.-]*:\/\/|www\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|gov|edu|bd|info|io|ai|gl|ly|me|co|app|dev|page|link|site|xyz|us|uk|in|to|be|gle)\b/i;
+// An Open Location Code ("plus code"): 7MMG+QC, 7MMGQC2V+QC.
+const PLUS_CODE = /(?<![a-z0-9])[23456789cfghjmpqrvwx]{2,8}\+[23456789cfghjmpqrvwx]{2,3}(?![a-z0-9])/i;
+// Degrees, minutes and seconds written without symbols: "N 23 48 37 E 90 24 45", "23 48 37.5".
+const DMS_BARE = /(?<![0-9.])(?:2[0-6]|8[89]|9[0-2])\s+[0-5]?[0-9]\s+[0-5]?[0-9](?:\.[0-9]+)?(?![0-9])/;
+/** A model id: letters, digits and . _ : @ - only (no spaces, no slashes: no links, no prose). */
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$/;
 
 /** Lower case, letters and digits (Latin and Bangla) only, single spaces, padded: for whole-word tests. */
 export function wordText(t: string | null | undefined): string {
@@ -68,14 +83,25 @@ export function hasWords(text: string, phrase: string | null | undefined): boole
   return p.length > 0 && wordText(text).includes(` ${p} `);
 }
 
-function noteProblems(note: string | undefined): Problem[] {
-  if (!note) return [];
+/** Problems of a free text a session writes (a note, a model id): no position of any kind, no link. */
+export function freeTextProblems(field: string, text: string | undefined, max = 200): Problem[] {
+  if (!text) return [];
   const out: Problem[] = [];
-  if (note.length > 200) out.push({ rule: 'note', field: 'note', message: `the note has ${note.length} characters; at most 200` });
-  if (looksLikeCoordinates(note)) out.push({ rule: 'note', field: 'note', message: 'the note has a number that looks like a coordinate' });
-  if (URL_LIKE.test(note)) out.push({ rule: 'note', field: 'note', message: 'the note has a link' });
+  const t = text.normalize('NFKC'); // full-width digits and letters read as ASCII
+  if (text.length > max) out.push({ rule: 'note', field, message: `the ${field} has ${text.length} characters; at most ${max}` });
+  if (looksLikeCoordinates(t) || DMS_BARE.test(t) || PLUS_CODE.test(t)) out.push({ rule: 'note', field, message: `the ${field} has something that looks like a position` });
+  if (URL_LIKE.test(t)) out.push({ rule: 'note', field, message: `the ${field} has a link` });
   return out;
 }
+
+/** Problems of a line's model id (stored with every answer and verdict). */
+export function modelProblems(model: string): Problem[] {
+  const out = freeTextProblems('model', model, 80);
+  if (!MODEL_ID.test(model)) out.push({ rule: 'shape', field: 'model', message: 'a model id has letters, digits and . _ : @ - only' });
+  return out;
+}
+
+const noteProblems = (note: string | undefined) => freeTextProblems('note', note);
 
 function siteTexts(p: SitePayload): string {
   return [p.work.title_en, p.work.title_bn, p.work.description, ...p.work.location_words].filter(Boolean).join(' . ');
@@ -101,6 +127,7 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
     if (!c.site_ok) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} is a ${c.kind}, which is never a site` });
     if (!c.inside_area) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} lies outside the area the record names` });
     if (c.flags.length) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} is flagged (${c.flags.join(', ')})` });
+    if (c.s_name < PICK_NAME_FLOOR) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} does not have the name of "${p.phrase.text}" (sheet rule: same name), whatever the reason` });
     if (reason(REASONS_FOR.candidate, 'a candidate')) {
       if (a.reason === 'only_candidate_in_union') {
         const inside = p.candidates.filter((x) => x.outside_union_m === 0);
@@ -113,7 +140,7 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
       }
       if (a.reason === 'two_sources_agree' && c.same_place.length < 1) refute(`no second source shows ${a.pick}`);
       if (a.reason === 'name_and_type_match' && !(c.s_name >= 0.6 && c.type_match === 'exact')) {
-        refute(c.type_match !== 'exact' ? `${a.pick} is a ${c.kind}, not the same kind as "${p.phrase.text}"` : `the names of ${a.pick} are not close to "${p.phrase.text}"`);
+        refute(c.type_match !== 'exact' ? `${a.pick} is a ${c.kind}, not the same kind as "${p.phrase.text}"` : 'the facts of this item do not support it');
       }
     }
     return { problems, featureId: c.feature_id, coarser: null };
@@ -152,6 +179,15 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
   }
 }
 
+/**
+ * True when the road's first-end name is at this end: a feature there whose name holds the whole
+ * first-end name ("Rampur Bazar" for "Rampur Bazar"; never a bare "Bazar"), or the end's union
+ * whose name is a word of it ("Rampur" for "Rampur Bazar").
+ */
+function nameAtEnd(e: End, first: string[]): boolean {
+  return first.some((f) => (e.union && hasWords(f, e.union)) || e.features.some((x) => hasWords(x.name, f)));
+}
+
 function checkStretch(a: AnswerLine, row: CandidateRow, p: StretchPayload, salt: string): { problems: Problem[]; pick: string } {
   const problems: Problem[] = [];
   if (a.coarser_place_id !== undefined) problems.push({ rule: 'coarser', field: 'coarser_place_id', message: 'a stretch item has no coarser answer' });
@@ -171,10 +207,11 @@ function checkStretch(a: AnswerLine, row: CandidateRow, p: StretchPayload, salt:
   } else if (a.reason === 'meets_higher_class_road' && !(mine.joins_higher && !other.joins_higher)) {
     problems.push({ rule: 'reason', field: 'reason', message: `"meets_higher_class_road" does not hold: ${mine.joins_higher ? 'both ends meet a higher-class road' : `${a.pick} meets no higher-class road`}` });
   } else if (a.reason === 'end_name_matches') {
-    const names = [mine.union, ...mine.features.map((f) => f.name)].filter((x): x is string => !!x);
-    const first = p.first_end.length ? p.first_end : [];
-    if (!first.some((f) => names.some((n) => hasWords(n, f) || hasWords(f, n)))) {
+    const first = p.first_end;
+    if (!nameAtEnd(mine, first)) {
       problems.push({ rule: 'reason', field: 'reason', message: `"end_name_matches" does not hold: nothing at ${a.pick} has the name of the road's first end (${first.join(', ') || 'none read'})` });
+    } else if (nameAtEnd(other, first)) {
+      problems.push({ rule: 'reason', field: 'reason', message: '"end_name_matches" does not hold: both ends have the name of the road\'s first end, so it does not tell them apart' });
     }
   }
   return { problems, pick: isStart ? 'end1' : 'end2' };
@@ -195,7 +232,7 @@ export function validateAnswer(value: unknown, row: CandidateRow | null, salt: s
     return { ok: false, problems: [{ rule: 'stale', field: 'input_hash', message: 'stale: this item is not in the current candidates (the facts or the candidates changed); drop the line' }] };
   }
   if (row.task !== a.task) return { ok: false, problems: [{ rule: 'shape', field: 'task', message: `the item is a ${row.task} item` }] };
-  const problems = noteProblems(a.note);
+  const problems = [...noteProblems(a.note), ...(a.model ? modelProblems(a.model) : [])];
   if (!REASONS.includes(a.reason)) problems.push({ rule: 'reason', field: 'reason', message: `"${a.reason}" is not a reason on the sheet` });
 
   let pick = a.pick;

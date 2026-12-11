@@ -150,15 +150,26 @@ function endBasis(e: End): string {
   return [e.joins ?? '', e.union ?? '', e.features.map((f) => `${f.name}${I}${f.kind}`).sort(byCodeUnit).join(L)].join(I);
 }
 
-/** The text the input_hash is the md5 of: the text fields used, the candidates, the gz snapshot, the sheet's version. */
+/**
+ * The text the input_hash is the md5 of: everything the reader is shown that could change the answer
+ * (the work's texts, the phrase and its kind, the record's places, every candidate with its names,
+ * kind, village, ward, union and upazila; a road's ends), the gz snapshot and the sheet's version.
+ * Distances, flags and the hidden scores are left out: an outline redrawn by a few metres is not a
+ * new question, and step 37 checks flags and site_ok again at every build.
+ *
+ * `gz_snapshot` is the version of the rules that build the candidates (L2 / L3: the phrase reader,
+ * the name and kind scores, the candidate filter), bumped by hand when they change; it is never a
+ * load date, so a gazetteer reload re-asks only the items whose candidates' shown facts changed.
+ */
 export function hashBasis(recordId: string, part: number, p: Payload, version: string = LOC_PROMPT_VERSION): string {
   if (p.task === 'site') {
     const cands = [...p.candidates]
       .sort((a, b) => byCodeUnit(a.feature_id, b.feature_id))
-      .map((c) => [c.feature_id, ...c.names].join(I))
+      .map((c) => [c.feature_id, c.kind, c.village ?? '', c.ward ?? '', c.union ?? '', c.upazila ?? '', ...c.names].join(I))
       .join(L);
+    const places = p.places.map((x) => x.place_id).sort(byCodeUnit).join(L);
     return [version, 'site', recordId, String(part), p.gz_snapshot, p.work.title_en, p.work.title_bn ?? '', p.work.description ?? '',
-      p.work.location_words.join(L), p.phrase.text, cands].join(F);
+      p.work.location_words.join(L), p.phrase.text, p.phrase.inst_type, places, cands].join(F);
   }
   return [version, 'stretch', recordId, String(part), p.gz_snapshot, p.work.title_en, p.work.title_bn ?? '', p.work.description ?? '',
     p.road.code, p.road.name ?? '', p.chainage.text, endBasis(p.ends.start), endBasis(p.ends.end)].join(F);
@@ -187,17 +198,34 @@ function fromUnionWords(m: number | null): string {
 }
 
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
-const asciiDigits = (t: string) => t.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
+/** Bangla and full-width digits (and the full-width point and comma) read as ASCII, one code unit each, so positions do not move. */
+const asciiDigits = (t: string) =>
+  t.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)))
+    .replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/．/g, '.').replace(/，/g, ',');
 
-// A latitude (20-26) or longitude (88-92) written with two or more decimals, possibly with a space
-// around the point ("90. 988044"), or degrees with minutes. Bangla digits are read as ASCII first
-// (one code unit each, so positions do not move).
-const COORD = /(?<![0-9.])(?:2[0-6]|8[89]|9[0-2])\s?[.,]\s?[0-9]{2,}|[0-9]{1,3}\s*[°º]\s*[0-9]{1,2}(?:\.[0-9]+)?\s*['′’]/g;
+// What counts as a coordinate (Bangladesh lies within latitude 20-26 and longitude 88-92):
+//  * one number of that range with four or more decimals (about 10 m): officers type 4-6;
+//  * a latitude and a longitude with two or more decimals each, in either order, at most 30
+//    characters apart ("22.39, 91.81", "23.81 N 90.41 E");
+//  * degrees with minutes ("23° 48'").
+// A space may stand around the point ("90. 988044"). A lone number with two or three decimals is not
+// taken for one: "Bridge 24.38 m", "Tk 25.50 lakh" and a chainage "Ch. 22.500-24.000 km" are facts a
+// reader needs (independent check of L4: they were masked, and items holding them left out), and half
+// a coordinate to a kilometre is no position.
+const LAT = String.raw`(?<![0-9.,])2[0-6]\s?[.,]\s?[0-9]{2,}`;
+const LON = String.raw`(?<![0-9.,])(?:8[89]|9[0-2])\s?[.,]\s?[0-9]{2,}`;
+const COORD = new RegExp(
+  String.raw`(?<![0-9.,])(?:2[0-6]|8[89]|9[0-2])\s?[.,]\s?[0-9]{4,}` +
+  String.raw`|${LAT}[^0-9]{1,30}?${LON}|${LON}[^0-9]{1,30}?${LAT}` +
+  String.raw`|[0-9]{1,3}\s*[°º]\s*[0-9]{1,2}(?:\.[0-9]+)?\s*['′’]`,
+  'g',
+);
 
 /** True when the text has a number that looks like a coordinate. */
 export function looksLikeCoordinates(text: string): boolean {
-  COORD.lastIndex = 0;
-  return COORD.test(asciiDigits(text));
+  // a fresh, non-global copy: a shared global regex keeps its lastIndex between calls
+  return new RegExp(COORD.source).test(asciiDigits(text));
 }
 
 /** The text with every coordinate-like number replaced, so a typed pin never reaches a reader. */
@@ -208,7 +236,7 @@ export function maskCoordinates(text: string | null): string | null {
   const ascii = asciiDigits(text);
   let out = '';
   let last = 0;
-  for (const m of ascii.matchAll(COORD)) {
+  for (const m of ascii.matchAll(new RegExp(COORD.source, 'g'))) {
     out += `${text.slice(last, m.index)}[coordinate removed]`;
     last = m.index + m[0].length;
   }

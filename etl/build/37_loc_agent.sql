@@ -10,9 +10,14 @@
 -- needs decisions itself (stretch directions: etl.loc_agent_directions, gate agent_direction).
 --
 -- An agreed site becomes a row only when: the feature is still in gz with site_ok and a point and no
--- flag; the record has no pin or line (best place P3 or coarser); the feature lies in a union or an
--- upazila the record already names (rule "only finer, only inside"); and every part of a
--- multi-site work is agreed, each on its own feature.
+-- flag; the record has no pin or line (best place P3 or coarser); the feature lies inside the record's
+-- best place (rule "only finer, only inside"): for a union (P3), in that union or within 2 km of its
+-- outline (the search area of method 3 and of the sheet's rule 4); for an upazila (P4), in that
+-- upazila; every part of a multi-site work is agreed, each on its own feature; and the pin checks
+-- hold (30_place.sql): no feature agreed for records whose best places are two different unions
+-- or upazilas (shared_point; a gazetteer feature is a site, so two works at one school are fine
+-- when they name the same place). Before the independent check of L4 a union-placed record took a
+-- feature anywhere in its upazila, and step 36 was to run the pin checks on rows it never sees.
 
 create table if not exists pub_next.loc_candidate (
   record_id  text not null,
@@ -42,6 +47,28 @@ begin
     return;
   end if;
   execute $q$
+    with pl as (select * from etl.loc_site_placements('pub_next.loc_candidate')),
+    -- the record's best place (it has no pin or line: P3 union or P4 upazila)
+    best as (
+      select distinct on (r.record_id) r.record_id, r.place_id, r.precision, up.union_id, up.upazila_id
+        from bld.record_place r join bld.place_up up on up.place_id = r.place_id
+       where r.record_id in (select record_id from pl) and r.precision between 3 and 4
+       order by r.record_id, r.precision, r.place_id
+    ),
+    ok as (
+      select p.*, b.place_id as best_place
+        from pl p
+        join best b using (record_id)
+        join gz.feature f on f.feature_id = p.feature_id
+        left join pub_next.place u on u.place_id = b.union_id
+       where f.site_ok and f.pt is not null and coalesce(cardinality(f.flags), 0) = 0
+         and not exists (select 1 from bld.record_place r where r.record_id = p.record_id and r.precision <= 2)
+         and case when b.union_id is not null
+                  then f.union_id = b.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
+                  else f.upazila_id = b.upazila_id end
+    ),
+    -- shared_point: one feature agreed for records whose best places differ
+    shared as (select feature_id from ok group by feature_id having count(distinct best_place) > 1)
     insert into bld.record_place (record_id, precision, place_id, geom, evidence, confidence, source,
                                   differs_from_office, office_district_id, method, feature_id, licence, role, how)
     select p.record_id, 1, coalesce(f.union_id, f.upazila_id), f.pt, 'site_agent', 'medium', 'agent_session',
@@ -51,15 +78,13 @@ begin
                               'prompt_version', etl.loc_prompt_version(),
                               'feature', jsonb_build_object('id', f.feature_id, 'name_en', f.name_en, 'name_bn', f.name_bn,
                                                             'kind', f.kind, 'source', f.source_id, 'source_title', s.title))
-      from etl.loc_site_placements('pub_next.loc_candidate') p
+      from ok p
       join gz.feature f on f.feature_id = p.feature_id
       left join gz.source s on s.source_id = f.source_id
       left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id)
-     where f.site_ok and f.pt is not null and coalesce(cardinality(f.flags), 0) = 0
-       and not exists (select 1 from bld.record_place r where r.record_id = p.record_id and r.precision <= 2)
-       and exists (select 1 from bld.record_place r join bld.place_up up on up.place_id = r.place_id
-                    where r.record_id = p.record_id and r.precision between 3 and 4
-                      and (r.place_id = f.union_id or up.upazila_id = f.upazila_id))
+     where p.feature_id not in (select feature_id from shared)
+       -- a multi-site work is placed whole or not at all: every part must still pass the checks above
+       and (select count(*) from ok o where o.record_id = p.record_id and o.feature_id not in (select feature_id from shared)) = p.n_parts
   $q$;
 end $$;
 

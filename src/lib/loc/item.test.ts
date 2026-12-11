@@ -27,6 +27,20 @@ describe('coordinates in texts', () => {
     expect(maskCoordinates('অক্ষাংশ ২৩.৮১০৩ দ্রাঘিমাংশ')).toBe('অক্ষাংশ [coordinate removed] দ্রাঘিমাংশ');
     expect(maskCoordinates(null)).toBeNull();
   });
+
+  it('are not ordinary decimals: lengths, amounts and chainages stay (independent check of L4)', () => {
+    for (const t of ['Bridge 24.38 m', 'Tk 25.50 lakh', 'Ch. 22.500-24.000 km', 'chainage 20.125 km to 21.500 km', 'RCC bridge 21.34m, 2 lane', 'cost 89.25 lakh'])
+      expect([t, looksLikeCoordinates(t), maskCoordinates(t)]).toEqual([t, false, t]);
+    // a pair to two decimals, either order, and full-width digits are still coordinates
+    for (const t of ['22.39, 91.81', '23.81 N 90.41 E', '90.41 E / 23.81 N', '２３.８１０３', 'Long ９０．４１２５'])
+      expect(looksLikeCoordinates(t), t).toBe(true);
+    expect(maskCoordinates('Lat ２３.８１０３ x')).toBe('Lat [coordinate removed] x');
+  });
+
+  it('leave an item with a bridge length or an amount in its phrase on the queue', () => {
+    const bridge = row('C-9', { ...SITE, phrase: { ...SITE.phrase, text: 'Bridge 24.38 m at Kharkhari' }, work: { ...SITE.work, title_en: 'Bridge 24.38 m, Tk 25.50 lakh' } });
+    expect(JSON.stringify(renderItem(bridge, 's'))).toContain('Bridge 24.38 m, Tk 25.50 lakh');
+  });
 });
 
 describe('input_hash', () => {
@@ -54,6 +68,21 @@ describe('input_hash', () => {
     // a distance re-measured after an outline change is not a new question
     const moved = { ...SITE, candidates: SITE.candidates.map((c) => ({ ...c, outside_union_m: 5 })) };
     expect(inputHash('C-1', 0, moved)).toBe(h);
+  });
+
+  it('changes with every shown fact of a candidate, the phrase kind and the record\'s places (independent check of L4)', () => {
+    const h = inputHash('C-1', 0, SITE);
+    const first = (c: Partial<(typeof SITE.candidates)[0]>) => ({ ...SITE, candidates: SITE.candidates.map((x, i) => (i === 0 ? { ...x, ...c } : x)) });
+    for (const changed of [first({ kind: 'school_college' }), first({ union: 'Kashipur' }), first({ village: 'Uttarpara' }), first({ ward: '4' }), first({ upazila: 'Other' }),
+      { ...SITE, phrase: { ...SITE.phrase, inst_type: 'college' } },
+      { ...SITE, places: [...SITE.places, { place_id: 'z-sadar', tier: 'upazila', name_en: 'Sadar', name_bn: null, precision: 4, ancestors: [] }] }]) {
+      expect(inputHash('C-1', 0, changed)).not.toBe(h);
+    }
+    // flags and hidden scores are not shown facts of the question (step 37 checks flags at every build)
+    expect(inputHash('C-1', 0, first({ s_name: 0.7, flags: ['x'] }))).toBe(h);
+    // the order of the record's places does not matter
+    const two = { ...SITE, places: [...SITE.places, { place_id: 'z-sadar', tier: 'upazila', name_en: 'Sadar', name_bn: null, precision: 4, ancestors: [] }] };
+    expect(inputHash('C-1', 0, { ...two, places: [...two.places].reverse() })).toBe(inputHash('C-1', 0, two));
   });
 
   it('for a stretch, reads the road, the chainage and both ends', () => {

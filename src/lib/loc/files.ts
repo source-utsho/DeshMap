@@ -4,6 +4,7 @@
 // back, and the audit files a third session answers. All under $DESHMAP_EXPORT_DIR/loc/ (outside the
 // repository). A file's name is its salt (the ids and order in it) and its answers' session label.
 
+import { open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { HASH, RECORD_ID, type QueueKind } from './item';
@@ -55,6 +56,30 @@ export function parseFileName(name: string): FileName | null {
   const [, file, kind, stamp, half] = m;
   if ((file === 'queue') !== !!half) return null;
   return { file: file as 'queue' | 'audit', kind: kind as QueueKind, label: name.replace(/\.jsonl$/, ''), pair: `${kind}-${stamp}`, half: (half as 'a' | 'b') ?? null };
+}
+
+/**
+ * Claims the first free number from `start` on: creates every file `names(n)` gives, empty and
+ * exclusively (a file that exists is never overwritten), so two exports or two imports in the same
+ * minute get different files (independent check of L4: the second overwrote the first). Returns
+ * the number and the names; the caller then writes the files it claimed.
+ */
+export async function claimFiles(dir: string, names: (n: number) => string[], start = 1): Promise<{ n: number; names: string[] }> {
+  for (let n = start; n < start + 1000; n++) {
+    const want = names(n);
+    const made: string[] = [];
+    try {
+      for (const f of want) {
+        await (await open(join(dir, f), 'wx')).close();
+        made.push(f);
+      }
+      return { n, names: want };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      for (const f of made) await rm(join(dir, f), { force: true });
+    }
+  }
+  throw new Error(`no free file number in ${dir}`);
 }
 
 /** One line of an audit answer file. */

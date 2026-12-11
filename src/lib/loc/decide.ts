@@ -64,8 +64,12 @@ export function decideParts(parts: { part: number; decision: Decision }[], nPart
 
 // ---------------------------------------------------------------------------------------------
 // Gate measures: agent_site and agent_direction (app.loc_gate.threshold, migration 300): the two
-// readers apart on at most 15% of items (agreement >= 85%) and an audit precision of 95% or more
-// (lower bound >= 92% for sites).
+// readers apart on at most 15% of items (agreement >= 85%), an audit precision of 95% or more
+// (lower bound >= 92% for sites), and a back-test against ground truth (docs/LOCATE.md "Gates";
+// the round-2 plan: "Tier B and agent picks: at least 95%" on works with typed coordinates).
+//
+// An audit verdict `unsure` counts as not right: a gate measured only on the decisions an auditor
+// could confirm would let through, as pins, all the ones it could not (independent check of L4).
 
 /** Wilson score lower bound, 95%, as etl/build/loc_gate_eval.sh computes it. */
 export function wilsonLower(hits: number, n: number): number {
@@ -75,15 +79,27 @@ export function wilsonLower(hits: number, n: number): number {
   return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / (1 + (z * z) / n);
 }
 
+/** Back-test of the readers' decisions on items whose answer is known (a typed pin; a road's known zero end). */
+export interface BacktestStats {
+  /** Back-test items answered by two or more readers on their current hash. */
+  nItems: number;
+  /** Of those, the accepted decisions (a feature or an end): what the method would have drawn. */
+  nAccepted: number;
+  /** Of the accepted, those right: the feature within `backtest_m` of the typed pin, or the known end. */
+  nHit: number;
+}
+
 export interface AgentGateStats {
   /** Items with answers from two or more labels on the current hash. */
   nItems: number;
   /** Of those, the items whose readers agree (accepted or agreed_no_site). */
   nAgree: number;
-  /** Audits of accepted decisions with a verdict right or wrong (unsure is left out and counted apart). */
-  nAudited: number;
+  /** Audit verdicts on accepted decisions. `unsure` counts in the audited total and not as right. */
   nRight: number;
+  nWrong: number;
   nUnsure: number;
+  /** null: no back-test set was measured. */
+  backtest: BacktestStats | null;
 }
 
 export interface AgentThreshold {
@@ -93,41 +109,94 @@ export interface AgentThreshold {
   /** Not in migration 300's rows: the defaults below apply. */
   n_min_audit?: number;
   n_min_items?: number;
+  /** false only by an owner's ruling: the gate then passes without a back-test. */
+  backtest?: boolean;
+  backtest_precision?: number;
+  backtest_wilson_lo?: number;
+  n_min_backtest?: number;
+  /** A site pick is right when the feature lies within this many metres of the typed pin. */
+  backtest_m?: number;
 }
 
-/** The smallest samples a gate can pass on (an audit of 10 cannot show 95%). */
-export const AGENT_GATE_DEFAULTS = { n_min_audit: 30, n_min_items: 50 } as const;
+/** The smallest samples a gate can pass on (an audit of 10 cannot show 95%), and the back-test's bars. */
+export const AGENT_GATE_DEFAULTS = { n_min_audit: 30, n_min_items: 50, n_min_backtest: 50, backtest_m: 150 } as const;
 
 export interface AgentGateResult {
   agreement: number | null;
   disagreement: number | null;
+  /** right / (right + wrong + unsure). */
   precision: number | null;
   wilsonLo: number | null;
+  nAudited: number;
+  backtestPrecision: number | null;
+  backtestWilsonLo: number | null;
   passed: boolean;
   why: string[];
 }
+
+const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
+const pc0 = (x: number) => `${(x * 100).toFixed(0)}%`;
 
 export function judgeAgentGate(s: AgentGateStats, t: AgentThreshold): AgentGateResult {
   const why: string[] = [];
   const nMinItems = t.n_min_items ?? AGENT_GATE_DEFAULTS.n_min_items;
   const nMinAudit = t.n_min_audit ?? AGENT_GATE_DEFAULTS.n_min_audit;
+  const nAudited = s.nRight + s.nWrong + s.nUnsure;
   const agreement = s.nItems ? s.nAgree / s.nItems : null;
   const disagreement = agreement === null ? null : 1 - agreement;
-  const precision = s.nAudited ? s.nRight / s.nAudited : null;
-  const wilsonLo = s.nAudited ? wilsonLower(s.nRight, s.nAudited) : null;
+  const precision = nAudited ? s.nRight / nAudited : null;
+  const wilsonLo = nAudited ? wilsonLower(s.nRight, nAudited) : null;
   if (s.nItems < nMinItems) why.push(`only ${s.nItems} items answered by two readers; at least ${nMinItems}`);
   if (disagreement !== null && disagreement > t.reader_disagreement_max) {
-    why.push(`readers disagree on ${(disagreement * 100).toFixed(1)}%; at most ${(t.reader_disagreement_max * 100).toFixed(0)}%`);
+    why.push(`readers disagree on ${pc(disagreement)}; at most ${pc0(t.reader_disagreement_max)}`);
   }
-  if (s.nAudited < nMinAudit) why.push(`only ${s.nAudited} audited decisions with a verdict; at least ${nMinAudit}`);
-  if (precision !== null && precision < t.precision) why.push(`audit precision ${(precision * 100).toFixed(1)}%; at least ${(t.precision * 100).toFixed(0)}%`);
+  if (nAudited < nMinAudit) why.push(`only ${nAudited} audited decisions; at least ${nMinAudit}`);
+  const unsureNote = s.nUnsure ? ` (${s.nUnsure} unsure count as not right)` : '';
+  if (precision !== null && precision < t.precision) why.push(`audit precision ${pc(precision)}; at least ${pc0(t.precision)}${unsureNote}`);
   if (t.wilson_lo !== undefined && wilsonLo !== null && wilsonLo < t.wilson_lo) {
-    why.push(`audit lower bound ${(wilsonLo * 100).toFixed(1)}%; at least ${(t.wilson_lo * 100).toFixed(0)}%`);
+    why.push(`audit lower bound ${pc(wilsonLo)}; at least ${pc0(t.wilson_lo)}${unsureNote}`);
   }
-  return { agreement, disagreement, precision, wilsonLo, passed: why.length === 0, why };
+
+  let backtestPrecision: number | null = null;
+  let backtestWilsonLo: number | null = null;
+  if (t.backtest !== false) {
+    const b = s.backtest;
+    const nMinBt = t.n_min_backtest ?? AGENT_GATE_DEFAULTS.n_min_backtest;
+    const btBar = t.backtest_precision ?? t.precision;
+    const btLo = t.backtest_wilson_lo ?? t.wilson_lo;
+    if (!b) why.push('no back-test measured (pass --backtest <table of items whose answer is known>)');
+    else {
+      backtestPrecision = b.nAccepted ? b.nHit / b.nAccepted : null;
+      backtestWilsonLo = b.nAccepted ? wilsonLower(b.nHit, b.nAccepted) : null;
+      if (b.nAccepted < nMinBt) why.push(`only ${b.nAccepted} accepted back-test decisions; at least ${nMinBt}`);
+      if (backtestPrecision !== null && backtestPrecision < btBar) why.push(`back-test precision ${pc(backtestPrecision)}; at least ${pc0(btBar)}`);
+      if (btLo !== undefined && backtestWilsonLo !== null && backtestWilsonLo < btLo) {
+        why.push(`back-test lower bound ${pc(backtestWilsonLo)}; at least ${pc0(btLo)}`);
+      }
+    }
+  }
+  return { agreement, disagreement, precision, wilsonLo, nAudited, backtestPrecision, backtestWilsonLo, passed: why.length === 0, why };
 }
 
-/** How many accepted decisions an import sends to the audit: 5%, at least 10 (all when fewer). */
-export function auditDrawSize(accepted: number): number {
-  return Math.min(accepted, Math.max(10, Math.ceil(accepted * 0.05)));
+/**
+ * The truth of a back-test item (the `truth` column of a back-test table, never in the payload and
+ * never shown to a reader): for a site, each candidate's distance in whole metres from the work's
+ * typed pin (computed in the database; no coordinate leaves it); for a stretch, the end that is
+ * chainage 0 (`end1` = the line's start).
+ */
+export type BacktestTruth = { m: Record<string, number> } | { zero_end: 'end1' | 'end2' };
+
+/** 'hit' or 'miss' for an accepted decision, null for anything that would draw nothing. */
+export function scoreBacktest(d: Decision, truth: BacktestTruth, maxM: number = AGENT_GATE_DEFAULTS.backtest_m): 'hit' | 'miss' | null {
+  if (d.status !== 'accepted') return null;
+  if (d.featureId) {
+    const m = 'm' in truth ? truth.m[d.featureId] : undefined;
+    return m !== undefined && m <= maxM ? 'hit' : 'miss';
+  }
+  return 'zero_end' in truth && truth.zero_end === d.end ? 'hit' : 'miss';
+}
+
+/** How many accepted decisions should have been sent to the audit: 5%, at least `atLeast` (all when fewer). */
+export function auditDrawSize(accepted: number, atLeast = 10): number {
+  return Math.min(accepted, Math.max(atLeast, Math.ceil(accepted * 0.05)));
 }

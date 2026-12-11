@@ -1315,6 +1315,18 @@ async function locationEngine() {
      where wp.precision = 2 and wp.evidence in ('road_code_mapped', 'road_cited')
        and etl.road_name_agrees(r.name, concat_ws(' . ', rec.title_en, rec.title_bn, rec.description)) is not true`);
   add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
+  // Method 7 (docs/LOCATE.md): every agent pin is a decision two readers agreed on, on the item's
+  // current hash (37_loc_agent.sql reads the same etl.loc_decisions; independent check of L4).
+  const agentReady = await one(`select (to_regclass('${S}.loc_candidate') is not null
+                                        and to_regprocedure('etl.loc_decisions(regclass)') is not null)::int`);
+  if (agentReady === 1) {
+    const agentLoose = await one(`select count(*) from ${S}.work_place wp
+       where wp.method = 'agent_site'
+         and not exists (select 1 from etl.loc_decisions('${S}.loc_candidate') d
+                          where d.record_id = wp.record_id and d.task = 'site' and d.status = 'accepted' and d.labels >= 2
+                            and d.feature_id = wp.feature_id)`);
+    add('agent pins without two agreeing readers on the current hash', agentLoose, 0, agentLoose === 0);
+  }
   const siteKind = await one(`select count(*) from information_schema.columns
      where table_schema = '${S}' and table_name = 'work' and column_name = 'site_kind'`);
   add('work.site_kind present', siteKind, 1, siteKind === 1);

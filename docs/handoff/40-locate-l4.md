@@ -109,3 +109,140 @@ pnpm loc:disagreements $O && pnpm loc:gate --task site $O
    lower bound. Consider a second model for the -b half: two sessions of one model share blind spots.
 5. `scripts/loc-pilot.ts`'s phrase reader is crude on purpose (it found district names as markets and
    long numbered lists); it exists only for dry runs and should not be reused by L2.
+
+---
+
+# Fix round after the independent check (11 Dec 2026)
+
+**Status:** all 11 findings fixed or answered, on branch `l4-agent` (worktree
+`.claude/worktrees/l4-agent`), in the commit that adds this section. The gates stay off. Nothing was
+written to the live `deshmap`; `pub` was only read (pilot, over a read-only connection). No server
+was started. No new migration (349 is still the only one, still applied to `deshmap_test` only).
+The sheet is now **`dm-loc-3`** (`dm-loc-2` was never used for a real answer), so every hash changed;
+the stale pilot answers in `deshmap_test` are simply never read again.
+
+## Per finding
+
+1. **major, `unsure` dropped from the gate.** Fixed. `AgentGateStats` now carries `nRight`, `nWrong`,
+   `nUnsure`; `judgeAgentGate` computes precision and the Wilson bound over right + wrong + unsure, so
+   an unsure verdict is not a right one. The check's case (30 right, 500 unsure) now fails with
+   "audit precision 5.7%; at least 95% (500 unsure count as not right)" (`decide.test.ts`).
+2. **major, no back-test.** Fixed in the tooling; the owner may still rule. The gate now needs a
+   back-test unless the threshold says `"backtest": false`. A back-test table = a candidates table +
+   `truth` jsonb (`{m: {feature_id: metres from the typed pin}}`, computed in the database, or
+   `{zero_end}` for a stretch). Its items go through the same export / readers / import, and
+   `pnpm loc:gate --backtest <table>` scores accepted decisions on them (`scoreBacktest`: within
+   150 m). Bars: `backtest_precision` / `backtest_wilson_lo` default to the audit's (95% / 92%), at
+   least 50 accepted (`n_min_backtest`). The recorded test set is `agent_audit_agreement_backtest`.
+   `pnpm loc:pilot --backtest N` builds a stand-in in `deshmap_test` (`loc_pilot.loc_backtest`): works
+   with a typed pin, own pin and identical titles left out, the union counted as named only when its
+   name is a title word. LOCATE.md's gate table now matches the plan.
+3. **minor, step 37's guard and the pin checks.** Fixed. Step 37 now uses the record's *best* place:
+   - for a union (P3), the feature must be in it or within 2 km of its outline;
+   - for an upazila (P4), it must be in that upazila;
+   - a feature agreed for records whose best places differ is dropped (`shared_point`, run in 37
+     because 36 never sees these rows);
+   - a multi-site work is placed whole or not at all after those checks.
+
+   A new int test runs the real `37_loc_agent.sql` on mock `pub_next`/`bld`/`gz` tables inside a
+   rolled-back transaction. With the old file the test fails: it placed a feature about 5 km outside
+   the union and one feature for two unions. `etl/check/reconcile.ts` gets "agent pins without two
+   agreeing readers on the current hash" (it skips while `pub.loc_candidate` does not exist; **not run**,
+   since reconcile needs a full build).
+4. **minor, file names collide.** Fixed. `claimFiles` (files.ts) creates names exclusively and takes
+   the next free number. Export and the audit draw use it. Seen: two exports in one minute wrote
+   -002 and -003 and left -001's md5 unchanged. Unit test included, with concurrent claims.
+5. **minor, a reader's import tells it about agreement.** Fixed. `pnpm loc:import --file` prints
+   only its own lines' loaded and rejected counts and draws no audit. Only a whole-folder import
+   draws. The draw now tops up to 5% (at least `--audit-at-least`, default 10) of *all* accepted
+   decisions less those audited or pending. Before, a decision accepted during a reader's import
+   was never counted. Seen: the top-up went from 5 to 10 of 11.
+6. **minor, reason shopping.** Fixed. Every candidate pick needs `s_name ≥ 0.5` (`PICK_NAME_FLOOR`),
+   whatever the reason; the check's `two_sources_agree` at s_name 0.1 is refused. The
+   `name_and_type_match` refusal no longer reveals the hidden score. The sheet says so (rule 6).
+7. **minor, `end_name_matches` on both ends.** Fixed. The name must be at that end and not at the
+   other. A feature matches only when its name holds the whole first-end name, so a bare "Bazar"
+   does not; a union matches when its name is a word of it. Tests for both of the check's cases.
+8. **minor, free-text filter gaps.** Fixed. `freeTextProblems` covers:
+   - reader notes and audit notes;
+   - model ids, which also must match `[A-Za-z0-9._:@-]`, at most 80;
+   - NFKC (full-width digits), degrees-minutes-seconds without symbols, plus codes;
+   - any scheme, a host with a path, and common TLDs (`.io`, `goo.gl`…).
+
+   Every example from the check is refused in `validate.test.ts`; ordinary notes ("24.38 m long")
+   pass.
+9. **minor, ordinary decimals taken for coordinates.** Fixed. A coordinate is now:
+   - one in-range number with 4 or more decimals;
+   - or a lat/lon pair with 2 or more decimals each, within 30 characters;
+   - or degrees with minutes.
+
+   "Bridge 24.38 m", "Tk 25.50 lakh" and "Ch. 22.500-24.000 km" stay. Found on the way: `COORD` was
+   a shared global regex, so after a match `maskCoordinates` started late, missed masks and the
+   item was dropped. It is now a fresh copy per call.
+10. **minor, `gz_snapshot` undefined, hash too narrow.** Fixed.
+    - `gz_snapshot` is defined as the version of the candidate rules (for example `gz-rules-1`),
+      bumped by hand, never a load date.
+    - The hash now also holds: each candidate's kind, village, ward, union and upazila, the phrase
+      kind, and the record's place ids (sorted).
+    - TS and SQL changed together; the int test and the pilot (190 rows) show them equal.
+11. **minor, docs.** Fixed.
+    - The batch is pasteable (`bash -n` OK), reads only the `loc` and `loc-bt` folders, and includes
+      the back-test.
+    - "41" is now 40.
+    - The dead "auditor is a reader" check is gone. In its place, a verdict is refused unless its
+      item was drawn into the audit file of that name (seen refused). The auditor's independence is
+      stated as the orchestrator's job.
+
+## How to run and test
+
+```
+cd /home/deshloop/work/deshmap/.claude/worktrees/l4-agent; set -a; . ~/services/deshmap/deshmap.env; set +a; unset DESHMAP_ORIGIN
+pnpm typecheck && pnpm lint && pnpm test      # 1011 pass (67 in src/lib/loc)
+pnpm test:int                                 # 23 files, 133 pass (loc.int.test.ts 10, incl. step 37 on mocks)
+pnpm loc:pilot --site 21 --multi 6 --stretch 10 --backtest 150     # about 2 min on the loaded machine
+O="--test-db --candidates loc_pilot.loc_candidate --dir loc-fix"; B="--test-db --candidates loc_pilot.loc_backtest --dir loc-fixbt"
+for k in site multi stretch; do pnpm loc:export --task $k --per-file 10 $O; done; pnpm loc:export --task site --per-file 50 $B
+pnpm loc:synthetic --candidates loc_pilot.loc_candidate --dir loc-fix; pnpm loc:synthetic --candidates loc_pilot.loc_backtest --dir loc-fixbt
+pnpm loc:import $O; pnpm loc:import $B; pnpm loc:gate --task site $O --backtest loc_pilot.loc_backtest
+```
+
+## Measured (dry run, `deshmap_test`; synthetic answers measure plumbing, not readers)
+
+- Pilot rebuilt: 21 sites, 9 parts of 4 multi-site works, 10 stretches, and 150 back-test works with a
+  typed pin, of which 26 have a candidate within 150 m of their own pin.
+- The rule-made answers were accepted on 78 back-test items. **16 of those were within 150 m
+  (20.5%)**, and 23 were more than 5 km away (namesake mosques elsewhere in the upazila). The
+  synthetic audit of the live items said 8 of 8 right. So the back-test catches what an audit of
+  "same name, same kind" cannot. This also warns L2: for `deshmap_pin` mosques, a name and kind
+  match within an upazila is weak evidence.
+- Gate output: `agent_site: 30 items with two readers, agreement 96.7%; audits 8/8 right …; back-test
+  … 78 accepted, 16 right, precision 20.5%`, so it does not pass. `--record` stored
+  `agent_audit_agreement_backtest`. I then removed that row and reset `last_eval_id` in
+  `deshmap_test`.
+- Left in place on purpose: `loc_pilot.loc_candidate`, `loc_pilot.loc_backtest` and their synthetic
+  answers in `deshmap_test`; files in `$DESHMAP_EXPORT_DIR/loc-fix/` and `loc-fixbt/`.
+
+## Hooks for the integration (changed from the first report)
+
+1. **L2** also builds the **back-test table**. Its shape is the candidates table plus `truth jsonb`:
+   - The material is typed P1 works that pass every pin check, as the plan's back-test.
+   - The candidates come from the gazetteer, with the work's own `deshmap_pin` and identical titles
+     left out.
+   - Compute `truth.m` in the database, and hash it with `etl.loc_hash_candidates`.
+   - It cannot live in `pub_next.loc_candidate`, because step 37 must not place those works.
+   - Its name is up to the integration: `pub.loc_backtest` is what the LOCATE.md batch assumes.
+
+   Also:
+   - set `gz_snapshot` to a rules version, not a date;
+   - give the payload the place ids the hash now reads.
+2. **L3** provides stretch back-test rows (`truth.zero_end`) from roads whose zero end a typed pin and
+   a chainage show, or `agent_direction` cannot pass. An owner ruling of `"backtest": false` in its
+   threshold is the alternative.
+3. **Integration:**
+   - Apply migration 349, and merge `build.sh` and the `reconcile.ts` check. Run reconcile once
+     `pub.loc_candidate` exists: I did not run it.
+   - Step 37 now needs `pub_next.place.geom` for the 2 km test (step 30 builds it).
+   - The first report's hook "L2 should run the pin checks on agent pins" is withdrawn: step 37 runs
+     `shared_point` itself.
+4. **Owner:** whether the agent gates need the back-test is now on by default, in line with
+   PLAN.md. Relaxing it is a threshold key, not a code change.

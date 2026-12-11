@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { candidateIds, startIsEnd1 } from './item';
 import { row, MULTI_PARTS, SITE, STRETCH } from './test-fixtures';
-import { hasWords, validateAnswer, type Checked } from './validate';
+import { freeTextProblems, hasWords, modelProblems, validateAnswer, type Checked } from './validate';
 
 const SALT = 'loc-queue-site-20261211-1405-001-a';
 const r = row('C-1', SITE);
@@ -52,8 +52,21 @@ describe('a site answer', () => {
     const aloneId = candidateIds(SALT, alone.payload.task === 'site' ? alone.payload.candidates.map((c) => c.feature_id) : []).get('lged_edu:aa11')!;
     expect(rules(validateAnswer({ ...line(aloneId, 'only_candidate_in_union'), input_hash: alone.inputHash }, alone, SALT))).toEqual([]);
     const weak = row('C-1', { ...SITE, candidates: SITE.candidates.map((c) => ({ ...c, s_name: 0.5 })) });
-    expect(rules(validateAnswer({ ...line(HS, 'name_and_type_match'), input_hash: weak.inputHash }, weak, SALT))[0]).toMatch(/names of .* are not close/);
+    // the refusal does not tell the hidden score, only that the facts do not carry the reason
+    expect(rules(validateAnswer({ ...line(HS, 'name_and_type_match'), input_hash: weak.inputHash }, weak, SALT))).toEqual(['reason: "name_and_type_match" does not hold: the facts of this item do not support it']);
     expect(rules(validateAnswer(line(HS, 'several_alike'), r, SALT))[0]).toMatch(/a candidate takes one of name_and_type_match/);
+  });
+
+  it('never takes a candidate without the institution\'s name, whatever the reason (independent check of L4)', () => {
+    // s_name 0.1 and a compatible kind: two_sources_agree used to carry it
+    const far = row('C-1', { ...SITE, candidates: SITE.candidates.map((c) => (c.feature_id === 'lged_edu:aa11' ? { ...c, s_name: 0.1, type_match: 'compatible' as const } : c)) });
+    for (const reason of ['two_sources_agree', 'village_matches', 'name_and_type_match']) {
+      const p = rules(validateAnswer({ ...line(HS, reason), input_hash: far.inputHash }, far, SALT));
+      expect(p).toContain(`candidate: ${HS} does not have the name of "Kharkhari High School" (sheet rule: same name), whatever the reason`);
+    }
+    const alone = row('C-1', { ...SITE, candidates: [{ ...SITE.candidates[0], s_name: 0.3 }] });
+    const id = candidateIds(SALT, ['lged_edu:aa11']).get('lged_edu:aa11')!;
+    expect(rules(validateAnswer({ ...line(id, 'only_candidate_in_union'), input_hash: alone.inputHash }, alone, SALT))[0]).toMatch(/does not have the name/);
   });
 
   it('takes none, ambiguous and coarser only with reasons the line supports', () => {
@@ -79,12 +92,32 @@ describe('a site answer', () => {
   });
 
   it('refuses notes with coordinates, links or too many letters, and a shape it does not know', () => {
-    expect(rules(validateAnswer(line(HS, 'two_sources_agree', { note: 'pin at 23.8103 90.4125' }), r, SALT))).toEqual(['note: the note has a number that looks like a coordinate']);
+    expect(rules(validateAnswer(line(HS, 'two_sources_agree', { note: 'pin at 23.8103 90.4125' }), r, SALT))).toEqual(['note: the note has something that looks like a position']);
     expect(rules(validateAnswer(line(HS, 'two_sources_agree', { note: 'see https://example.org' }), r, SALT))).toEqual(['note: the note has a link']);
     expect(rules(validateAnswer(line(HS, 'two_sources_agree', { note: 'x'.repeat(201) }), r, SALT))).toEqual(['note: the note has 201 characters; at most 200']);
     expect(rules(validateAnswer(line(HS, 'two_sources_agree', { feature_id: 'osm:n7' }), r, SALT))[0]).toMatch(/^shape/);
     expect(rules(validateAnswer(line(HS, 'it_is_obvious'), r, SALT)).join()).toMatch(/not a reason on the sheet/);
     expect(rules(validateAnswer({ ...line(HS, 'name_and_type_match'), task: 'stretch' }, r, SALT))).toEqual(['shape: the item is a site item']);
+  });
+
+  it('refuses every form of position and link the independent check of L4 got through, in notes and model ids', () => {
+    const position = 'note: the note has something that looks like a position';
+    for (const note of ['site at N 23 48 37 E 90 24 45', '２３.８１０３ ９０.４１２５', '7MMG+QC Dhaka', 'at 23.81, 90.41', '২৩.৮১০৩']) {
+      expect(rules(validateAnswer(line(HS, 'two_sources_agree', { note }), r, SALT)), note).toEqual([position]);
+    }
+    for (const note of ['see maps.app.goo.gl/abc', 'on x.io', 'ftp://host/x', 'www.example']) {
+      expect(rules(validateAnswer(line(HS, 'two_sources_agree', { note }), r, SALT)), note).toEqual(['note: the note has a link']);
+    }
+    // ordinary notes stay
+    for (const note of ['Same school, two sources; Govt. Primary is another kind', 'the bridge is 24.38 m long', 'class 6-10, 2 km from the bazar']) {
+      expect(rules(validateAnswer(line(HS, 'two_sources_agree', { note }), r, SALT)), note).toEqual([]);
+    }
+    expect(rules(validateAnswer(line(HS, 'two_sources_agree', { model: '23.8103,90.4125' }), r, SALT)).join()).toMatch(/model has something that looks like a position/);
+    expect(rules(validateAnswer(line(HS, 'two_sources_agree', { model: 'https://x.example.com/p' }), r, SALT)).join()).toMatch(/model has a link/);
+    expect(rules(validateAnswer(line(HS, 'two_sources_agree', { model: 'my model' }), r, SALT))).toEqual(['shape: a model id has letters, digits and . _ : @ - only']);
+    expect(rules(validateAnswer(line(HS, 'two_sources_agree', { model: 'claude-opus-5-5' }), r, SALT))).toEqual([]);
+    expect(modelProblems('gpt-5.1')).toEqual([]);
+    expect(freeTextProblems('note', 'fine')).toEqual([]);
   });
 });
 
@@ -109,6 +142,17 @@ describe('a stretch answer', () => {
     expect(rules(validateAnswer(ask('unknown', 'ends_unclear'), s, salt))).toEqual([]);
     expect(rules(validateAnswer(ask('unknown', 'end_name_matches'), s, salt))[0]).toMatch(/takes ends_unclear/);
     expect(rules(validateAnswer(ask('none', 'ends_unclear'), s, salt))[0]).toMatch(/end1, end2 or unknown/);
+  });
+
+  it('takes end_name_matches only when the name tells the two ends apart (independent check of L4)', () => {
+    // both ends lie in union Rampur, the first end's name is "Rampur Bazar": neither end is told apart
+    const same = row('C-3', { ...STRETCH, ends: { start: { ...STRETCH.ends.start, union: 'Rampur', features: [] }, end: { ...STRETCH.ends.end, features: [] } } });
+    const a = (pick: string) => ({ ...ask(pick, 'end_name_matches'), input_hash: same.inputHash });
+    for (const pick of ['end1', 'end2']) expect(rules(validateAnswer(a(pick), same, salt))[0], pick).toMatch(/both ends have the name/);
+    // a feature called just "Bazar" at the start is not "Rampur Bazar"
+    const generic = row('C-3', { ...STRETCH, ends: { start: { ...STRETCH.ends.start, union: 'Kashipur', features: [{ name: 'Bazar', kind: 'market', m: 30 }] }, end: { ...STRETCH.ends.end, features: [], union: null } } });
+    const startPick = startIsEnd1(salt, 'C-3') ? 'end1' : 'end2';
+    expect(rules(validateAnswer({ ...ask(startPick, 'end_name_matches'), input_hash: generic.inputHash }, generic, salt))[0]).toMatch(/nothing at .* has the name/);
   });
 });
 

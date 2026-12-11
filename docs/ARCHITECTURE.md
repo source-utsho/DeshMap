@@ -810,9 +810,11 @@ pnpm db:migrate                                 # deshmap; the int tests migrate
 ```
 
 Location agent sessions (docs/LOCATE.md, method 7): `pnpm loc:export --task site|multi|stretch`,
-`pnpm loc:import`, `pnpm loc:disagreements`, `pnpm loc:gate --task site|stretch [--record]`; dry runs on
-`deshmap_test` with `--test-db --candidates loc_pilot.loc_candidate --dir loc-pilot` after `pnpm loc:pilot`
-(real items from `pub`, read-only) and `pnpm loc:synthetic --dir loc-pilot` (made-up answers).
+`pnpm loc:import` (whole folder: the orchestrator, draws the audit; `--file`: a reader, quiet),
+`pnpm loc:disagreements`, `pnpm loc:gate --task site|stretch --backtest <table> [--record]`; dry runs on
+`deshmap_test` with `--test-db --candidates loc_pilot.loc_candidate --dir loc-pilot` after `pnpm loc:pilot
+[--backtest N]` (real items from `pub`, read-only; `loc_pilot.loc_backtest` = works with a typed pin) and
+`pnpm loc:synthetic --dir loc-pilot` (made-up answers).
 
 AI text (docs/AI.md): `pnpm ai:export` / `pnpm ai:import` (session path: queue files answered by
 agent sessions), `pnpm ai:worker [--dry-run]` (API path; needs `ANTHROPIC_API_KEY` and

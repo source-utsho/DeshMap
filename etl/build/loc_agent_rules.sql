@@ -8,7 +8,7 @@
 -- The candidates' table is a parameter (pub_next.loc_candidate in the build; a fixture table in the
 -- tests). app.loc_answer is only read.
 
-create or replace function etl.loc_prompt_version() returns text language sql immutable as $$ select 'dm-loc-2' $$;
+create or replace function etl.loc_prompt_version() returns text language sql immutable as $$ select 'dm-loc-3' $$;
 
 -- One end of a road line in the hash: the class it joins, its union, its features sorted.
 create or replace function etl.loc_end_basis(e jsonb) returns text language sql immutable as $$
@@ -18,16 +18,20 @@ create or replace function etl.loc_end_basis(e jsonb) returns text language sql 
                             from jsonb_array_elements(e -> 'features') f), ''))
 $$;
 
--- The text whose md5 is an item's input_hash: the text fields used, the candidates (sorted by
--- feature_id, each with its names), the gz snapshot and the sheet's version. Strings only.
+-- The text whose md5 is an item's input_hash (item.ts hashBasis): the text fields shown, the phrase
+-- and its kind, the record's places (sorted), the candidates (sorted by feature_id, each with kind,
+-- village, ward, union, upazila and names), the gz snapshot (the candidate rules' version, never a
+-- load date) and the sheet's version. Strings only.
 create or replace function etl.loc_hash_basis(record_id text, part integer, p jsonb, version text default etl.loc_prompt_version())
 returns text language sql immutable as $$
   select case p ->> 'task'
     when 'site' then concat_ws(chr(31), version, 'site', record_id, part::text, p ->> 'gz_snapshot',
       p -> 'work' ->> 'title_en', coalesce(p -> 'work' ->> 'title_bn', ''), coalesce(p -> 'work' ->> 'description', ''),
       coalesce((select string_agg(w, chr(30) order by o) from jsonb_array_elements_text(p -> 'work' -> 'location_words') with ordinality x (w, o)), ''),
-      p -> 'phrase' ->> 'text',
-      coalesce((select string_agg(concat_ws(chr(29), c ->> 'feature_id',
+      p -> 'phrase' ->> 'text', p -> 'phrase' ->> 'inst_type',
+      coalesce((select string_agg(pl ->> 'place_id', chr(30) order by (pl ->> 'place_id') collate "C") from jsonb_array_elements(p -> 'places') pl), ''),
+      coalesce((select string_agg(concat_ws(chr(29), c ->> 'feature_id', c ->> 'kind', coalesce(c ->> 'village', ''), coalesce(c ->> 'ward', ''),
+                                            coalesce(c ->> 'union', ''), coalesce(c ->> 'upazila', ''),
                                             (select string_agg(n, chr(29) order by o) from jsonb_array_elements_text(c -> 'names') with ordinality y (n, o))),
                                   chr(30) order by (c ->> 'feature_id') collate "C")
                   from jsonb_array_elements(p -> 'candidates') c), ''))

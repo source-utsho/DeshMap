@@ -12,7 +12,7 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { parseJsonl, queueDir, queueFileName } from '../src/lib/loc/files.ts';
+import { claimFiles, parseJsonl, queueDir, queueFileName } from '../src/lib/loc/files.ts';
 import { renderItem, type QueueKind, type QueueLine } from '../src/lib/loc/item.ts';
 import { listCandidates } from '../src/lib/loc/store.ts';
 import { COMMON_OPTIONS, candidatesTable, openDb, run } from './loc-common.ts';
@@ -75,9 +75,11 @@ run(async (holder) => {
   for (let i = 0; i < groups.length; ) {
     const chunk: typeof items = [];
     while (i < groups.length && (chunk.length === 0 || chunk.length + groups[i].length <= perFile)) chunk.push(...groups[i++]);
-    n++;
-    for (const half of ['a', 'b'] as const) {
-      const name = queueFileName(kind, stamp, n, half);
+    // the pair's number: the next one free (another export in the same minute has the earlier ones)
+    const claimed = await claimFiles(dir, (k) => [queueFileName(kind, stamp, k, 'a'), queueFileName(kind, stamp, k, 'b')], n + 1);
+    n = claimed.n;
+    for (const [h, half] of (['a', 'b'] as const).entries()) {
+      const name = claimed.names[h];
       const lines: string[] = [];
       for (const it of chunk) {
         try {

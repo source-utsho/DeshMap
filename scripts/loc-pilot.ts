@@ -3,7 +3,7 @@
 // write (pub.loc_candidate, payload = src/lib/loc/item.ts PayloadSchema), into the fixture table
 // loc_pilot.loc_candidate of the TEST database. pub is only read; nothing is written to deshmap.
 //
-//   pnpm loc:pilot [--site 20] [--multi 5] [--stretch 10]
+//   pnpm loc:pilot [--site 20] [--multi 5] [--stretch 10] [--backtest 0]
 //
 // Candidates come from the one gazetteer-like source pub already has: DeshMap's own pins (P1 rows
 // from coordinates the record itself gives, evidence gps_confirmed or gps_text, i.e. the design's
@@ -17,12 +17,21 @@
 //   stretch  current works drawn on one LGED road line (P2, a single piece) whose title states a
 //            chainage range; the two ends with the class of road each meets, the pins within 500 m
 //            and the union each lies in
+//   backtest (--backtest N) works with a typed pin of their own (P1, gps_confirmed or gps_text, so
+//            past every pin check) whose title names one institution, asked as if unplaced:
+//            the coordinates are masked from the texts (renderItem), the work's own pin and pins of
+//            identical titles are left out, and the union counts as named only when its name is a
+//            word of the title (so "inside" never comes from the pin itself). Written to
+//            loc_pilot.loc_backtest with one more column, `truth` = {m: {feature_id: metres from the
+//            typed pin}}, which pnpm loc:gate --backtest scores (docs/LOCATE.md "Gates"). A stand-in
+//            for L2's back-test set on gazetteer candidates.
 // Distances are computed in the database and leave it only as whole metres.
 
 import { parseArgs } from 'node:util';
 import type { Sql } from '../src/lib/db/index.ts';
 import { inputHash, type Candidate, type Payload, type SitePayload, type StretchPayload } from '../src/lib/loc/item.ts';
 import postgres from 'postgres';
+import { hasWords } from '../src/lib/loc/validate.ts';
 import { openDb, run } from './loc-common.ts';
 
 const KINDS: [string, RegExp][] = [
@@ -209,6 +218,104 @@ async function buildSites(live: Sql, nSite: number, nMulti: number) {
   return rows;
 }
 
+interface BtWork { anchor: string; work_id: string; title_en: string; title_bn: string | null; description: string | null; upazila_id: string;
+  union_id: string | null; union_name: string | null; office: string | null; office_address: string | null; rid: string; seq: number }
+
+/** Works with a typed pin of their own, asked as if they had none: the back-test of the readers. */
+async function buildBacktest(live: Sql, n: number) {
+  if (n <= 0) return [];
+  const pool = await live<BtWork[]>`
+    select w.anchor_record_id as anchor, w.work_id::text, w.title_en, w.title_bn, r.description, wp.upazila_id, wp.union_id,
+           u.name_en as union_name,
+           o.name as office, o.address as office_address, wp.record_id as rid, wp.seq
+      from pub.work w
+      join pub.work_place wp on wp.work_id = w.work_id and wp.precision = 1 and wp.evidence in ('gps_confirmed', 'gps_text')
+      left join pub.place u on u.place_id = wp.union_id
+      left join pub.record r on r.record_id = w.anchor_record_id
+      left join pub.office o on o.office_id = w.office_id
+     where w.site_kind = 'site' and wp.upazila_id is not null and w.title_en ~* ${KIND_WORDS}
+       and (select count(*) from pub.work_place x where x.work_id = w.work_id and x.precision = 1) = 1
+     order by md5('dm-loc-backtest:' || w.anchor_record_id)
+     limit 4000`;
+  const upazilas = [...new Set(pool.map((w) => w.upazila_id))];
+  const pins = await live<Pin[]>`
+    select 'deshmap_pin:' || wp.record_id || '-' || wp.seq as fid, w.work_id::text, w.title_en, wp.upazila_id, wp.union_id,
+           u.name_en as union_name, z.name_en as upazila_name, extract(year from coalesce(w.signed_at, w.published_at::date))::int as year
+      from pub.work_place wp
+      join pub.work w on w.work_id = wp.work_id
+      left join pub.place u on u.place_id = wp.union_id
+      left join pub.place z on z.place_id = wp.upazila_id
+     where wp.precision = 1 and wp.evidence in ('gps_confirmed', 'gps_text') and wp.upazila_id = any (${upazilas})
+       and w.title_en ~* ${KIND_WORDS}`;
+  const byUpazila = new Map<string, { pin: Pin; ph: PilotPhrase }[]>();
+  for (const p of pins) {
+    const ph = pilotPhrases(p.title_en)[0];
+    if (ph) byUpazila.set(p.upazila_id, [...(byUpazila.get(p.upazila_id) ?? []), { pin: p, ph }]);
+  }
+  const rows: { record_id: string; work_id: string; task: 'site'; part: number; n_parts: number; priority: number; payload: SitePayload; truth: { m: Record<string, number> } }[] = [];
+  for (const w of pool) {
+    if (rows.length >= n) break;
+    const phrases = pilotPhrases(w.title_en);
+    if (phrases.length !== 1) continue;
+    const [ph] = phrases;
+    const seen = new Set<string>();
+    const cands = (byUpazila.get(w.upazila_id) ?? [])
+      .filter((x) => x.pin.work_id !== w.work_id && x.pin.title_en.trim().toLowerCase() !== w.title_en.trim().toLowerCase())
+      .filter((x) => typeMatch(ph.kind, x.ph.kind) !== 'rejected' && sName(ph.core, x.ph.core) >= 0.4)
+      .filter((x) => !seen.has(x.pin.work_id) && seen.add(x.pin.work_id))
+      .slice(0, 6);
+    if (!cands.length) continue;
+    const ids = cands.map((x) => x.pin.fid);
+    const unionId = w.union_name && hasWords(w.title_en, w.union_name) ? w.union_id : null;
+    // distances in the database, whole metres only: to the named union's outline, to each other, and (truth) to the typed pin
+    const dist = await live<{ fid: string; other: string | null; m: number | null; truth_m: number }[]>`
+      with c as (select wp.record_id || '-' || wp.seq as k, wp.geom from pub.work_place wp
+                  where 'deshmap_pin:' || wp.record_id || '-' || wp.seq = any (${ids})),
+           t as (select geom from pub.work_place where record_id = ${w.rid} and seq = ${w.seq})
+      select 'deshmap_pin:' || c.k as fid, null as other,
+             (select round(st_distance(c.geom::geography, u.geom::geography))::int from pub.place u where u.place_id = ${unionId}) as m,
+             round(st_distance(c.geom::geography, t.geom::geography))::int as truth_m
+        from c, t
+      union all
+      select 'deshmap_pin:' || a.k, 'deshmap_pin:' || b.k, round(st_distance(a.geom::geography, b.geom::geography))::int, 0
+        from c a, c b where a.k <> b.k`;
+    const own = dist.filter((d) => d.other === null);
+    const [z] = await live<{ name_en: string; ancestors: string[] }[]>`
+      select p.name_en, array_remove(array[p.parent_id, d.parent_id], null) as ancestors
+        from pub.place p left join pub.place d on d.place_id = p.parent_id where p.place_id = ${w.upazila_id}`;
+    const [u] = unionId ? await live<{ name_en: string; name_bn: string | null }[]>`select name_en, name_bn from pub.place where place_id = ${unionId}` : [];
+    const places = [
+      ...(u ? [{ place_id: unionId!, tier: 'union', name_en: u.name_en, name_bn: u.name_bn, precision: 3, ancestors: [w.upazila_id, ...z.ancestors] }] : []),
+      { place_id: w.upazila_id, tier: 'upazila', name_en: z.name_en, name_bn: null, precision: 4, ancestors: z.ancestors },
+    ];
+    const kindInUnion = unionId ? (byUpazila.get(w.upazila_id) ?? []).filter((x) => x.pin.union_id === unionId && x.pin.work_id !== w.work_id && typeMatch(ph.kind, x.ph.kind) !== 'rejected').length : null;
+    const candidates: Candidate[] = cands.map((x) => {
+      const out = unionId ? (own.find((d) => d.fid === x.pin.fid)?.m ?? null) : null;
+      return {
+        feature_id: x.pin.fid, kind: x.ph.kind, names: [x.ph.text], source: 'deshmap_pin',
+        source_title: 'DeshMap pins (coordinates given in another work’s record)', source_year: x.pin.year,
+        village: null, ward: null, union: x.pin.union_name, upazila: x.pin.upazila_name,
+        outside_union_m: out, between_m: Object.fromEntries(dist.filter((d) => d.fid === x.pin.fid && d.other).map((d) => [d.other!, d.m ?? 0])),
+        same_place: [], flags: [], kind_in_union: kindInUnion,
+        s_name: sName(ph.core, x.ph.core), type_match: typeMatch(ph.kind, x.ph.kind), site_ok: true,
+        // the search area: within 2 km of the named union, else the upazila the candidates were drawn from
+        inside_area: out === null ? true : out <= 2000,
+      };
+    });
+    rows.push({
+      record_id: w.anchor, work_id: w.anchor, task: 'site', part: 0, n_parts: 1, priority: rows.length,
+      payload: {
+        task: 'site', gz_snapshot: 'pilot-pub', part: null,
+        work: { title_en: w.title_en, title_bn: w.title_bn, description: w.description, location_words: [], office: w.office, office_address: w.office_address, n_named: 1 },
+        phrase: { text: ph.text, inst_type: ph.kind, core: ph.core, village: null, union: u?.name_en ?? null, ward: null },
+        places, candidates, alikes: [],
+      },
+      truth: { m: Object.fromEntries(own.map((d) => [d.fid, d.truth_m])) },
+    });
+  }
+  return rows;
+}
+
 const CHAINAGE = String.raw`(?:ch(?:ainage)?\.?|km)\s*[:.-]?\s*[0-9][0-9+.,]*\s*(?:m|km)?\s*(?:-|to)\s*[0-9][0-9+.,]*\s*(?:m|km)?`;
 const CLASS_RANK: Record<string, number> = { 'Village Road B': 1, 'Village Road A': 2, 'Union Road': 3, 'Upazila Road': 4, 'Zila Road': 5, 'Regional Highway': 6, 'National Highway': 7 };
 
@@ -268,7 +375,7 @@ async function buildStretches(live: Sql, n: number) {
 }
 
 run(async (holder) => {
-  const { values } = parseArgs({ options: { site: { type: 'string', default: '20' }, multi: { type: 'string', default: '5' }, stretch: { type: 'string', default: '10' } } });
+  const { values } = parseArgs({ options: { site: { type: 'string', default: '20' }, multi: { type: 'string', default: '5' }, stretch: { type: 'string', default: '10' }, backtest: { type: 'string', default: '0' } } });
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set: load the settings first');
   // one read-only connection to the live database: this script cannot write to pub (or anything there)
   const live = postgres(process.env.DATABASE_URL, {
@@ -288,6 +395,20 @@ run(async (holder) => {
       const hash = inputHash(r.record_id, r.part, r.payload as Payload);
       await test`insert into loc_pilot.loc_candidate (record_id, work_id, task, part, n_parts, priority, payload, input_hash)
                  values (${r.record_id}, ${r.work_id}, ${r.task}, ${r.part}, ${r.n_parts}, ${r.priority}, ${test.json(r.payload as never)}, ${hash})`;
+    }
+    const backtest = await buildBacktest(live, Number(values.backtest));
+    if (backtest.length) {
+      await test`drop table if exists loc_pilot.loc_backtest`;
+      await test`create table loc_pilot.loc_backtest (record_id text not null, work_id text, task text not null, part smallint not null default 0,
+                   n_parts smallint not null default 1, priority integer not null, payload jsonb not null, input_hash text, truth jsonb not null,
+                   primary key (record_id, task, part))`;
+      for (const r of backtest) {
+        await test`insert into loc_pilot.loc_backtest (record_id, work_id, task, part, n_parts, priority, payload, input_hash, truth)
+                   values (${r.record_id}, ${r.work_id}, ${r.task}, ${r.part}, ${r.n_parts}, ${r.priority}, ${test.json(r.payload as never)},
+                           ${inputHash(r.record_id, r.part, r.payload)}, ${test.json(r.truth)})`;
+      }
+      const near = backtest.filter((r) => Object.values(r.truth.m).some((m) => m <= 150)).length;
+      console.log(`loc_pilot.loc_backtest in the test database: ${backtest.length} site items from works with a typed pin; ${near} have a candidate within 150 m of it`);
     }
     const single = sites.filter((s) => s.n_parts === 1).length;
     console.log(`loc_pilot.loc_candidate in the test database: ${single} site items, ${sites.length - single} parts of ${new Set(sites.filter((s) => s.n_parts > 1).map((s) => s.record_id)).size} multi-site works, ${stretches.length} stretch items`);

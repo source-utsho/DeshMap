@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditDrawSize, decide, decideParts, judgeAgentGate, outcomeOf, wilsonLower, type StoredAnswer } from './decide';
+import { auditDrawSize, decide, decideParts, judgeAgentGate, outcomeOf, scoreBacktest, wilsonLower, type StoredAnswer } from './decide';
 
 const ans = (label: string, pick: string, featureId: string | null = null, extra: Partial<StoredAnswer> = {}): StoredAnswer => ({
   recordId: 'C-1', inputHash: 'a'.repeat(32), task: 'site', sessionLabel: label, pick, featureId, coarserPlaceId: null, ...extra,
@@ -54,23 +54,58 @@ describe('the agent gates', () => {
     expect(wilsonLower(119, 119)).toBeCloseTo(0.96875, 4);
     expect(wilsonLower(0, 0)).toBe(0);
   });
-  it('pass at agreement >= 85% and audit >= 95% with a lower bound >= 92%', () => {
-    const r = judgeAgentGate({ nItems: 400, nAgree: 344, nAudited: 120, nRight: 119, nUnsure: 3 }, site);
+  const bt = { nItems: 80, nAccepted: 60, nHit: 60 };
+  it('pass at agreement >= 85%, audit >= 95% with a lower bound >= 92%, and a back-test as good', () => {
+    const r = judgeAgentGate({ nItems: 400, nAgree: 344, nRight: 119, nWrong: 0, nUnsure: 0, backtest: bt }, site);
     expect(r.passed).toBe(true);
     expect(r.agreement).toBeCloseTo(0.86, 5);
+    expect(r.backtestPrecision).toBe(1);
+  });
+  it('count an unsure verdict as not right (independent check of L4: 30 right and 500 unsure passed)', () => {
+    const dir = { precision: 0.95, reader_disagreement_max: 0.15 };
+    const r = judgeAgentGate({ nItems: 60, nAgree: 60, nRight: 30, nWrong: 0, nUnsure: 500, backtest: bt }, dir);
+    expect(r.passed).toBe(false);
+    expect(r.nAudited).toBe(530);
+    expect(r.why).toEqual(['audit precision 5.7%; at least 95% (500 unsure count as not right)']);
+    // a few unsure verdicts still cost precision
+    expect(judgeAgentGate({ nItems: 400, nAgree: 344, nRight: 116, nWrong: 0, nUnsure: 4, backtest: bt }, site).why).toEqual(['audit lower bound 91.7%; at least 92% (4 unsure count as not right)']);
+    expect(judgeAgentGate({ nItems: 400, nAgree: 344, nRight: 110, nWrong: 0, nUnsure: 10, backtest: bt }, site).passed).toBe(false);
   });
   it('fail with the reasons, each measured', () => {
-    expect(judgeAgentGate({ nItems: 400, nAgree: 330, nAudited: 120, nRight: 119, nUnsure: 0 }, site).why).toEqual(['readers disagree on 17.5%; at most 15%']);
-    expect(judgeAgentGate({ nItems: 400, nAgree: 380, nAudited: 100, nRight: 94, nUnsure: 0 }, site).why[0]).toMatch(/audit precision 94.0%/);
+    const ok = { nWrong: 0, nUnsure: 0, backtest: bt };
+    expect(judgeAgentGate({ ...ok, nItems: 400, nAgree: 330, nRight: 119 }, site).why).toEqual(['readers disagree on 17.5%; at most 15%']);
+    expect(judgeAgentGate({ ...ok, nItems: 400, nAgree: 380, nRight: 94, nWrong: 6 }, site).why[0]).toMatch(/audit precision 94.0%/);
     // 30 of 30 is 100% but its lower bound is 88.6%: too few audits for sites
-    expect(judgeAgentGate({ nItems: 400, nAgree: 380, nAudited: 30, nRight: 30, nUnsure: 0 }, site).why).toEqual(['audit lower bound 88.6%; at least 92%']);
+    expect(judgeAgentGate({ ...ok, nItems: 400, nAgree: 380, nRight: 30 }, site).why).toEqual(['audit lower bound 88.6%; at least 92%']);
     // direction has no lower bound in its threshold, but a floor on the number audited
     const dir = { precision: 0.95, reader_disagreement_max: 0.15 };
-    expect(judgeAgentGate({ nItems: 100, nAgree: 90, nAudited: 30, nRight: 29, nUnsure: 0 }, dir).passed).toBe(true);
-    expect(judgeAgentGate({ nItems: 100, nAgree: 90, nAudited: 10, nRight: 10, nUnsure: 0 }, dir).why).toEqual(['only 10 audited decisions with a verdict; at least 30']);
-    expect(judgeAgentGate({ nItems: 10, nAgree: 10, nAudited: 40, nRight: 40, nUnsure: 0 }, dir).why).toEqual(['only 10 items answered by two readers; at least 50']);
+    expect(judgeAgentGate({ ...ok, nItems: 100, nAgree: 90, nRight: 29, nWrong: 1 }, dir).passed).toBe(true);
+    expect(judgeAgentGate({ ...ok, nItems: 100, nAgree: 90, nRight: 10 }, dir).why).toEqual(['only 10 audited decisions; at least 30']);
+    expect(judgeAgentGate({ ...ok, nItems: 10, nAgree: 10, nRight: 40 }, dir).why).toEqual(['only 10 items answered by two readers; at least 50']);
+  });
+  it('need a back-test against known answers (round-2 plan: agent picks at least 95%)', () => {
+    const good = { nItems: 400, nAgree: 380, nRight: 120, nWrong: 0, nUnsure: 0 };
+    expect(judgeAgentGate({ ...good, backtest: null }, site).why).toEqual(['no back-test measured (pass --backtest <table of items whose answer is known>)']);
+    expect(judgeAgentGate({ ...good, backtest: { nItems: 50, nAccepted: 20, nHit: 20 } }, site).why).toEqual(['only 20 accepted back-test decisions; at least 50', 'back-test lower bound 83.9%; at least 92%']);
+    const r = judgeAgentGate({ ...good, backtest: { nItems: 120, nAccepted: 100, nHit: 93 } }, site);
+    expect(r.why).toEqual(['back-test precision 93.0%; at least 95%', 'back-test lower bound 86.3%; at least 92%']);
+    // the bar is the audit's unless the threshold names its own; an owner may rule it off
+    expect(judgeAgentGate({ ...good, backtest: { nItems: 120, nAccepted: 100, nHit: 93 } }, { ...site, backtest_precision: 0.9, backtest_wilson_lo: 0.85 }).passed).toBe(true);
+    expect(judgeAgentGate({ ...good, backtest: null }, { ...site, backtest: false }).passed).toBe(true);
+  });
+  it('score a back-test decision by the distance to the typed pin, or the known end', () => {
+    const acc = (featureId: string | null, end: 'end1' | 'end2' | null = null) => ({ status: 'accepted' as const, featureId, end, labels: ['a', 'b'] });
+    const truth = { m: { 'osm:n1': 40, 'osm:n2': 151 } };
+    expect(scoreBacktest(acc('osm:n1'), truth)).toBe('hit');
+    expect(scoreBacktest(acc('osm:n2'), truth)).toBe('miss');
+    expect(scoreBacktest(acc('osm:n3'), truth)).toBe('miss'); // no distance known: never a hit
+    expect(scoreBacktest(acc('osm:n2'), truth, 500)).toBe('hit');
+    expect(scoreBacktest({ status: 'agreed_no_site', word: 'none', labels: ['a', 'b'] }, truth)).toBeNull();
+    expect(scoreBacktest(acc(null, 'end1'), { zero_end: 'end1' })).toBe('hit');
+    expect(scoreBacktest(acc(null, 'end2'), { zero_end: 'end1' })).toBe('miss');
   });
   it('audits 5% of accepted decisions, at least 10', () => {
-    expect([0, 4, 10, 150, 200, 1000].map(auditDrawSize)).toEqual([0, 4, 10, 10, 10, 50]);
+    expect([0, 4, 10, 150, 200, 1000].map((n) => auditDrawSize(n))).toEqual([0, 4, 10, 10, 10, 50]);
+    expect(auditDrawSize(200, 50)).toBe(50); // the orchestrator may audit more, to reach the gate's floor
   });
 });
