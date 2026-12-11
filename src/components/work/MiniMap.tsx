@@ -202,7 +202,18 @@ export function MiniMap({
       </div>
       <figcaption className="flex flex-col gap-2 border-t border-line px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <PrecisionBadge precision={drawing.precision} lang={lang} />
+          {/* A purchase has no site, so no "somewhere in this district" either (third check of
+              L1): the badge says it is listed by area, as the caption below does. */}
+          {purchase ? (
+            <span
+              data-testid="minimap-purchase-badge"
+              className="inline-flex h-7 items-center rounded-full border border-dotted border-muted bg-surface-2 px-2.5 text-caption whitespace-nowrap text-muted"
+            >
+              {t('work.map.purchase.badge')}
+            </span>
+          ) : (
+            <PrecisionBadge precision={drawing.precision} lang={lang} />
+          )}
         </div>
         <p className="text-small text-fg">{caption(drawing, lang, t, citizenPin, placeSource, purchase)}</p>
         {drawing.named && drawing.places[0] && (

@@ -28,6 +28,7 @@ export const work: Translation<typeof source> = {
   'map.caption.projectTitleMany': 'From the project\u2019s title, the work is in these {n} districts: {places}. It may cover more; the exact sites are not published.',
   'map.caption.purchase': 'This purchase is listed under {place}.',
   'map.caption.purchaseMany': 'This purchase is listed under these {n} places: {places}.',
+  'map.purchase.badge': 'A purchase, listed by area',
   'map.purchase.title': 'No building site',
   'map.purchase.unplaced': 'A purchase is not drawn on the map.',
   'map.placeLink': 'All works in {place}',

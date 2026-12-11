@@ -110,12 +110,26 @@ it leaves out and why; the source's own published fields, never a person's priva
   post with no firm word - "… ,Superintending Engineer", "Executive Engineer, RHD", which BPPA
   printed as the winner - and a firm's director by name are not either). A BPPA report's
   **office** (`pe_name`) is not shown when it is a person's name (`etl.office_name_shown`: 60
-  reports print the official, "Dr. …", "Md. …, Executive Engineer, …"); the agency stays the
+  reports print the official, "Dr. …", "Md. …, Executive Engineer, …"; since the third check
+  also a name with no honorific, "<Initials> <name>", `etl.person_name_shaped`: 35 more reports);
+  the agency stays the
   organisation, and such a record has no office (and no OCDS buyer). **Titles and descriptions** of these awards are not
   shown when they name a person (`etl.names_person`: "Mr. …", "Contract with Md. … as Program
   Specialist", an individual consultant's post with a name; since the second check also with no
   honorific: "Contract between <body> and <person>", "… CONSULTANT, RHD(MOHAMMAD …)",
-  "PMU-S-304: MOHAMMAD …") or are a letter (`etl.award_title`,
+  "PMU-S-304: MOHAMMAD …"; since the third check (11 Dec 2026) an individual's or single-source
+  contract one of whose parts - between a code's colon, brackets, commas, dashes - reads as a
+  person's name with no honorific at all, "PMU-S-286: <FULL NAME>", "S-249: AKM <name> (ML
+  PROGRAMMER)", "Sr. <name>" (`etl.person_name_shaped`: two to six words, no word of a post, an
+  office, a place or a thing, and a common part of a Bangladeshi name or initials before it), and
+  "INT'L:<NAME>--<subject>", and for any method a post with a name in closing brackets, "S-41/2:
+  RESIDENT COURT EXPERT (<NAME>)": 82 more World Bank contracts' titles; their package number, the
+  Bank's contract reference, which repeats the name, is shown only as its code before the colon,
+  "PMU-S-286", else not at all (84), and neither title nor reference is shown when it repeats the name
+  of a supplier who is a person (`etl.repeats_name`: "S-11.2: <NAME> (PROC. CONS)" beside the
+  supplier "MD. <NAME>"); titles that are placeholders, "Contract signed", "He has been
+  selected as first rank", "Not Applicable", `etl.placeholder_title`, are no title either: 60) or
+  are a letter (`etl.award_title`,
   `etl.letter_text`: BPPA notices' `reference_description` is often the whole notification letter,
   with the addressee's address and the signing official's mobile number and personal email; the
   first quoted item of such a letter is the title when it reads as one, else there is none, and
@@ -927,6 +941,18 @@ building, 147 car parks from vehicles to a building, 94 services from a building
 build subtracted the work's own place twice until 9 Dec 2026, so 29,218 works with two places read
 "in X" only; checked now (0).
 
+
+Third independent check of R1 (11 Dec 2026): a service that studies, plans, designs or staffs
+something builds nothing, so a sector's word in its title names the client, not the work ("S-35:
+ORG & MANAGEMENT STRUCTURE OF REB", a consultancy, was "Electricity work"): `consultancy_services`
+for nature services with such words and no building, repair, supply or running word; a medical gas
+pipeline, system or line at a hospital is `building_health` (was "Water and sanitation work"); a
+Bangla research or feasibility title (গবেষণা, সমীক্ষা; not গবেষণাগার, a laboratory) is consultancy
+(a BARD research project on the market for Cumilla khadi was "Market or ghat work"). The work-type
+fixture is unchanged (275 of 300). 476 works change type on the build of 11 Dec 2026: 117 to
+health building (medical gas), about 270 services to consultancy, 65 consultancy to "other" (works
+whose title is now a placeholder, or whose anchor changed when R1 awards joined).
+
 ### Tables (rows on 9 Dec 2026, after the rebuild for the fourth independent check, swapped 16:45 Dhaka)
 
 | table | rows | notes |
@@ -1552,6 +1578,11 @@ steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner)
 | `aiib_contract` (a work of its own) | the e-GP work of the one e-GP contract with the same package number, signed in the year AIIB reports, for 70 to 130 taka a dollar | `egp_package_year_value` |
 | `ecnec_approval`, `aid_project`, `agency_project` (a work of their own) | the one project (gov_projects, or an ADP book project of its own) whose title is the same (`public.dm_norm`, "(Nth revised)" removed, at least 15 letters); a group of revisions joins when its approvals name one project | `project_title` |
 | `aid_project`, `agency_project` (still a work of their own) | the one ECNEC approval, a work of its own, with the same title (as above) | `ecnec_title` |
+| `wb_award`, `bppa_award`, `bppa_noa`, `mdb_award` (a work of their own, value in taka) | the e-GP work of the one e-GP contract with that value **to the paisa**, the same winner (`etl.firm_match` of `etl.award_firm_key`s: no "M/S", nothing after a bracket, a joint venture's partners together, alike at 0.8 trigrams; e-GP's award-page and contract-list names both tried), and either paisa in the value with package and title not plainly another contract, or the same package (`etl.pkg_match` of `etl.pkg_key`s: "2017-18" = "2017-2018") or alike titles (0.6); any date | `egp_paisa_winner` |
+| `bppa_award` ↔ `wb_contract` | one award: one package (`etl.pkg_match`), signed the same day, the taka for the dollars inside the year's rate (`etl.usd_taka_band`) | `bppa_wb_contract` |
+| `bppa_award` ↔ `wb_award` | the same value to the taka, and one package, or packages that do not differ with alike titles (0.6) or the same winner, or (Tk 1 lakh or more) alike titles (0.8) whatever packages they print | `bppa_wb_notice` |
+| `aiib_contract` ↔ `wb_award`, `wb_contract` | co-financed: one package of 4+ letters and digits, and alike titles (0.6) or the same dollars within 1% | `aiib_wb` |
+| `wb_award` ↔ `wb_award`, `bppa_award` ↔ `bppa_award` | published twice: one package key, the same value, the same winner (World Bank also alike titles, 0.8) | `wb_notice_twice`, `bppa_report_twice` |
 | `aid_project`, `relief_order`, `relief_local`, `agency_project` | — (a work of their own) | |
 
 The package-and-value rule was measured on the notices the warehouse matched (the answer key,
@@ -1586,6 +1617,31 @@ way - no package number, no "only one candidate", any date - and name what is le
 "Measured after the second check"). A linked record adds no place to its work (the work is placed by
 its own records) and does not change its address: the anchor is chosen by `etl.kind_rank`
 (contract, tender, plan, portal line, project, then the R1 kinds).
+
+**Added after the third independent check of R1 (11 Dec 2026)**, which found about 600 R1
+records that were a second work of one contract between the R1 sources (a BPPA report and the
+World Bank's contract or notice of it; an AIIB contract co-financed with the World Bank; a notice or
+report the source published twice) and about 20 awards equal to an e-GP contract to the paisa
+with the same winner, kept apart by the taka rule's date window or a title similarity just under
+its threshold. The pair rules in the table above (`12_sources.sql`, after the e-GP joins): each
+pair must have one candidate work on each side (a "twice" pair excepted: identical copies are one
+award); the works a pair joins take the e-GP / project / council work when the group has one -
+never two such works in one group (0 groups were) - else the record that keeps the address
+(`etl.kind_rank`). The rate band (`etl.usd_taka_band`) is Bangladesh Bank's range for the year
+(and the year before's low), 5% either side: the check's ratios (median 84.7 Tk/US$ in 2018, 106.4
+in 2023, 122.7 in 2026) fall inside. Build of 11 Dec 2026: pairs `bppa_wb_contract` 375,
+`bppa_wb_notice` 116, `aiib_wb` 456, `wb_notice_twice` 33, `bppa_report_twice` 116; 661 works joined
+into another (0 groups with two e-GP works); `egp_paisa_winner` 23 awards. R1 works of their own
+18,523 → 17,839 (AIIB contracts 342 → 159, BPPA reports 2,895 → 2,439, World Bank notices 3,978
+→ 3,934). Read by hand: 8 pairs of each rule (40), the 3 notice pairs joined by title alone and the
+first 21 paisa joins, all the same award (one package spelt two ways, one firm, one value). **Not joined:** a BPPA report and a World Bank
+contract of one package and day whose ratio is outside the year's band (175 such pairs: an
+individual consultant's taka is often 50-65 a dollar of the Bank's figure - not provably one
+contract), and the finding's B-10043 place (below). The checks read the pairs another way (the
+package as printed, no rate band, no winner keys): "R1 awards of their own that another R1
+record publishes as the same award" and "… equal to one e-GP contract to the paisa, with the same
+winner"; on the pub before these rules they found 730 and 24, after them 73 (allowed: 80, the
+note lists them - co-financing shares, lots, out-of-band ratios, persons' reports) and 0.
 
 **Stage** (`50_work.sql`, from each source's own status; `etl.kind_family`):
 - an award published outside e-GP (`award`: World Bank, AIIB, IsDB, BPPA) counts as a signed
@@ -1640,7 +1696,14 @@ run are carried out there, as a council portal's works are in its council); an a
 upazila (P4, a name of one upazila only); ADP projects, approvals and agency projects also by the
 places their title names (the gov_projects reader of step 30); awards by the sharpening rules of
 step 35 over a BPPA report's delivery location, else the title (source `award_text` /
-`title_text`, the BPPA office's district as the search area). An agency list that names several
+`title_text`, the BPPA office's district as the search area). Since the third check both are read
+for a BPPA report, and the title is used instead when the two name places with no district in
+common and the printed location is the buying office's own district (the report printed where
+the office is): 17 reports ("… at BNS Titumir, Khulna" printed "Dhaka" by a Dhaka office), 14 of
+them read right; "Sheikh Hasina Cantonment, Barishal" (in Patuakhali) is the known miss (3). The
+finding's B-10043 ("… in Mirsarai EZ", printed "Barishal" by a Dhaka office) is not caught: Mirsarai
+lies outside the reading's search area; it stays at Barishal District (now in WN-OP00063490's
+work) until L2's gazetteer reads titles across the country. An agency list that names several
 upazilas ("চুয়াডাঙ্গা সদর, দামুড়হুদা, মুজিবনগর") is placed in each (P4), at most ten, like a relief
 order (independent check of R1) - only when every name it prints is read as one upazila: "ঘিওর,
 দৌলতপুর, শিবালয়" (দৌলতপুর is an upazila in three districts) is not placed by its list, since
@@ -1661,7 +1724,9 @@ independent check of R1), "Allocation ordered" or "In the agency's or ERD's proj
 relief office's own tender, quotation, schedule-sale or contractors' lottery notice is not a
 record (`etl.relief_notice_kept`: it is not an allocation order, and the tender itself is e-GP's).
 Titles of relief orders, relief offices' notices, agency lists and ECNEC approvals are decoded of
-the HTML character references the collectors left in (`etl.html_text`: "&#39;ফণী&#39;"). The API's `records[]` carry `kind`, `detail.source` and `source` (the label).
+the HTML character references the collectors left in (`etl.html_text`: "&#39;ফণী&#39;"). A World Bank notice's winners that the
+source withheld (an individual's) are left out of `detail.winners` instead of standing as empty
+objects (third independent check of R1: 1,987 notices had `{}` there; now 0). The API's `records[]` carry `kind`, `detail.source` and `source` (the label).
 OCDS: an outside award beside an e-GP process is one more `awardNotice` document naming its
 source; a work of outside awards only is a release of its own (awards and contracts from those
 records); ADP books, approvals, aid projects, relief orders and agency lists are not contracting

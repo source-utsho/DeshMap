@@ -24,7 +24,7 @@
 --     naming two or three places is used only when all of them are kept (a multi-site work is
 --     not shown as one of its unions).
 
-drop table if exists bld.sharp_text, bld.sharp_pick, bld.sharp_new, bld.title_upazila;
+drop table if exists bld.sharp_text, bld.sharp_pick, bld.sharp_new, bld.title_upazila, bld.sharp_title_first;
 delete from bld.record_place where source in ('award_text', 'lot_text', 'title_text');
 \timing on
 
@@ -200,6 +200,45 @@ select r.record_id,
 -- records that cannot be sharpened (already a pin or a road) are left out
 delete from bld.sharp_text t
  where exists (select 1 from bld.record_place rp where rp.record_id = t.record_id and rp.precision <= 2);
+
+-- A BPPA report's printed location that contradicts its title (third independent check of R1):
+-- both are read, and when each names a place, no district is common to the two and the printed
+-- location is the buying office's own district (the report printed where the office is:
+-- "… at BNS Titumir, Khulna" printed "Dhaka" by a Dhaka office), the title is read instead. Not
+-- when the location is elsewhere: "Sheikh Hasina Cantonment, Barishal" prints "Patuakhali", where
+-- the cantonment is (16 reports; the first version of this rule, without the office test, moved
+-- them to Barishal). The finding's own example, B-10043 ("… in Mirsarai EZ", printed "Barishal"
+-- by a Dhaka office), is not caught: Mirsarai lies outside the search area of the reading (the
+-- office's district and the districts the record names) - a question for L2's gazetteer.
+drop table if exists bld.rp_in;
+create table bld.rp_in as
+select t.record_id || '#' || v.which as id, v.txt, max(rp.office_district_id) as office_district,
+       array_agg(distinct up.district_id) filter (where rp.precision <= 5 and up.district_id is not null) as districts,
+       t.office_name,
+       array_agg(distinct rp.place_id) filter (where rp.precision <= 4 and rp.place_id is not null) as p4_places,
+       false as as_address
+  from bld.sharp_text t
+  join pub_next.record r using (record_id)
+ cross join lateral (values ('d', t.txt), ('t', btrim(coalesce(r.title_en, r.title_bn)))) v(which, txt)
+  left join bld.record_place rp on rp.record_id = t.record_id
+  left join bld.place_up up on up.place_id = rp.place_id
+ where t.source = 'award_text' and r.kind = 'bppa_award' and coalesce(btrim(coalesce(r.title_en, r.title_bn)), '') <> ''
+ group by t.record_id, v.which, v.txt, t.office_name;
+select etl.read_place();
+create table bld.sharp_title_first as
+with p as (
+  select split_part(o.id, '#', 1) as record_id, split_part(o.id, '#', 2) as which, up.district_id
+    from bld.rp_out o join bld.place_up up using (place_id)
+)
+select p.record_id from p join bld.rp_in i on i.id = p.record_id || '#d'
+ group by p.record_id, i.office_district
+having count(*) filter (where which = 't') > 0 and count(*) filter (where which = 'd') > 0
+   and not (array_agg(distinct district_id) filter (where which = 't') && array_agg(distinct district_id) filter (where which = 'd'))
+   and array_agg(distinct district_id) filter (where which = 'd') = array[i.office_district];
+update bld.sharp_text t set txt = btrim(coalesce(r.title_en, r.title_bn)), source = 'title_text'
+  from bld.sharp_title_first f join pub_next.record r using (record_id)
+ where t.record_id = f.record_id;
+select count(*) as bppa_reports_read_by_title_not_location from bld.sharp_title_first;
 
 -- the matcher's input: each record's text with the districts the warehouse found for it and its
 -- office's district (the search area), the office's name and the places it already has at P4 or finer

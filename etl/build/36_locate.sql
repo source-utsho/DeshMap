@@ -126,8 +126,9 @@ select d.record_id, d.seq, d.road_code, d.stated_m, d.best, d.checked_by, d.chec
                                                         and (u.geom is null or st_dwithin(d.geom, u.geom, 0.02))) then 'road_far_from_named_union'
             -- the line's name in LGED's map must be the road the record names, as for the
             -- warehouse's lines (30_place.sql, bld.wl_road_name)
-            when etl.road_name_agrees(d.road_name, d.txt) is false then 'road_name_differs'
-            when etl.road_name_agrees(d.road_name, d.txt) is null then 'road_name_unchecked'
+            -- (in a title of several items, the item that cites the code: etl.road_item_text)
+            when etl.road_name_agrees(d.road_name, etl.road_item_text(d.txt, d.road_code)) is false then 'road_name_differs'
+            when etl.road_name_agrees(d.road_name, etl.road_item_text(d.txt, d.road_code)) is null then 'road_name_unchecked'
             else 'road_cited' end as status
   from drawn d;
 create index on bld.road_cite_judged (record_id);

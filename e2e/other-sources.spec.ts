@@ -143,4 +143,48 @@ test.describe('other sources (R1)', () => {
     expect(joined.records.map((r) => r.recordId)).toContain('C-2713199');
     expect(joined.records.find((r) => r.recordId === 'B-15883')?.source).toBe('Contract award report (BPPA)');
   });
+
+  // Third independent check of R1 (11 Dec 2026)
+  test('one work, never two between the R1 sources; an award equal to an e-GP contract to the paisa joins it', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'the API is the same on every device');
+    // [record, a record of the same award]: a BPPA report and the World Bank notice (BEZA WD-1211)
+    // or contract (CPTU/S-15, same day, 83.8 Tk/US$); a road notice the Bank published three times;
+    // an AIIB contract co-financed with the World Bank (BMWSSP W-53B); a World Bank notice and a BPPA
+    // report equal to an e-GP contract to the paisa, with the same winner
+    for (const [id, same] of [['B-10043', 'WN-OP00063490'], ['B-10000', 'WC-1570146'], ['WN-OP00414990', 'WN-OP00417180'],
+                              ['MC-4080a1bbe0cc8933d2fb53a5-1', 'C-241964'], ['WN-OP00146081', 'C-725233'], ['B-9559', 'C-794240']]) {
+      const response = await page.request.get(`/api/v1/works/${id}`);
+      expect(response.status(), id).toBe(200);
+      const body = (await response.json()) as { records: { recordId: string }[] };
+      expect(body.records.map((r) => r.recordId), id).toContain(same);
+    }
+  });
+
+  test('no individual consultant named in a title, package number or OCDS release; no person as office; no placeholder title or empty winner', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'the API is the same on every device');
+    type Rec = { recordId: string; titleEn: string | null; description: string | null; packageNo: string | null; officeName: string | null; detail: Record<string, unknown> };
+    const own = async (id: string) => {
+      const response = await page.request.get(`/api/v1/works/${id}`);
+      expect(response.status(), id).toBe(200);
+      return ((await response.json()) as { records: Rec[] }).records.find((r) => r.recordId === id)!;
+    };
+    // "PMU-S-286: <name>", "S-268: <name>", "INT'L:<name>--…", "Sr. <name>": no title, and the
+    // package number only as its code
+    for (const id of ['WC-1277805', 'WC-1269602', 'WC-1228813', 'WC-1570146']) {
+      const r = await own(id);
+      expect(r.titleEn, id).toBeNull();
+      expect(r.description, id).toBeNull();
+      expect(r.packageNo ?? '', id).not.toMatch(/\s/);
+      const ocds = await page.request.get(`/api/v1/ocds/releases/${id}`);
+      if (ocds.ok()) expect(await ocds.text(), id).not.toMatch(/S-\d+\s*:\s*[A-Z]{2,}|INT'L:[A-Z]/);
+    }
+    expect((await own('WC-1277805')).packageNo).toBe('PMU-S-286');
+    // a BPPA report whose office is an official's name, no honorific
+    expect((await own('B-9667')).officeName).toBeNull();
+    // "He has been selected as first rank", "Contract signed": no title
+    for (const id of ['WC-1560844', 'WC-1676473']) expect((await own(id)).titleEn, id).toBeNull();
+    // a World Bank notice that withheld its individual winners has no empty winners
+    const winners = (await own('WN-OP00114495')).detail.winners as unknown[] | undefined;
+    for (const w of winners ?? []) expect(Object.keys(w as object).length).toBeGreaterThan(0);
+  });
 });

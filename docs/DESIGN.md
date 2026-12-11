@@ -298,6 +298,8 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   the point between them moves, as it always does with real fingers (MapLibre starts a drag for it);
   one finger drags and lets go ("free"); after a drag on a turned map it turns back to north
   (everywhere else the map is north-up).
+  Panning with the arrow keys lets go as a drag does (stage 1 fixes, `src/components/live/keys.ts`);
+  a keyboard zoom keeps following, as the wheel does.
   Choosing a place (a tap, the picker, search, the browser's Back) lets go too; "দেখুন" on the notice
   and the "Find it" chip select a place without moving the camera.
 - **The dot** is a DOM `Marker` (`rotationAlignment: 'map'`): 16 px with its 3 px ring (22 px), a
@@ -326,10 +328,12 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   The boundary notice's "not known" count is the same number. A tap opens the union's sheet until X4's
   Find it list exists.
 - **Location refused:** the picker with "অবস্থান পাওয়া যায়নি…" and "পরে চালু করতে ব্রাউজারের ঠিকানার
-  পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।". **No fix in time** (the precise watch times out
-  after 20 s, or the phone has no position): one coarse fix is asked for (`enableHighAccuracy: false`,
-  up to 5 minutes old, as round 1's "near me" did) while the watch goes on; it follows with that,
-  shown as rough. Only when that fails too does the picker open, with "অবস্থান পাওয়া যায়নি…" and
+  পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।". **No fix in time** (no fix after 5 s, or the
+  precise watch fails: it times out after 20 s, or the phone has no position): one coarse fix is
+  asked for (`enableHighAccuracy: false`, up to 5 minutes old, as round 1's "near me" did) while the
+  watch goes on; it follows with that, shown as rough. Since the stage 1 fixes it no longer waits
+  for the precise watch's 20 s timeout, and an answer that arrives after the live map was stopped
+  and started again is dropped (it belongs to the old start). Only when both fail does the picker open, with "অবস্থান পাওয়া যায়নি…" and
   "খোলা জায়গায় বা জানালার পাশে গিয়ে আবার চেষ্টা করুন।": never the advice to allow what was allowed. **A later visit** follows by itself only on a bare
   map address, only when this device gave a fix before (`deshmap.live.v1`) and only when the browser
   says the permission is "granted"; the sheet then stays at peek. Otherwise the last place opens, as

@@ -32,6 +32,7 @@ export const work = {
   'map.placeLink': '{place} সব কাজ',
   'map.caption.purchase': 'এই কেনাকাটা {place} কাজের তালিকায় দেখানো হয়েছে।',
   'map.caption.purchaseMany': 'এই কেনাকাটা এই {n}টি জায়গার কাজের তালিকায় দেখানো হয়েছে: {places}।',
+  'map.purchase.badge': 'কেনাকাটা, এলাকার তালিকায়',
   'map.purchase.title': 'কোনো নির্মাণস্থল নেই',
   'map.purchase.unplaced': 'কেনাকাটা মানচিত্রে আঁকা হয় না।',
   'map.unplaced.title': 'স্থান জানা নেই',

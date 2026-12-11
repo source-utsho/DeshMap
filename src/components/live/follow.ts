@@ -36,6 +36,7 @@ import css from './live.module.css';
 import { LiveSensors, type CompassReading, type Fix, type SensorTrouble } from './sensors';
 import { setLiveAllowed } from './permissions';
 import type { LiveHow, LiveState, LiveTrouble } from './start';
+import { isKeyboardPan } from './keys';
 
 /** Where following starts when the map is further out than FOLLOW_MIN_ZOOM: streets and pins readable. */
 export const FOLLOW_ZOOM = 15;
@@ -166,6 +167,10 @@ export class LiveFollow {
       if (!e.originalEvent || !this.isFollowing()) return;
       if (((e.originalEvent as TouchEvent).touches?.length ?? 0) > 1) this.paused = true;
       else this.release();
+    });
+    // The arrow keys are a drag by keyboard: following stops (./keys.ts).
+    listen<{ originalEvent?: Event }>('movestart', (e) => {
+      if (this.isFollowing() && isKeyboardPan(e.originalEvent)) this.release();
     });
     // A pinch or the wheel keeps following: the camera waits for the gesture to end, then comes back.
     listen<{ originalEvent?: Event }>('zoomstart', (e) => {

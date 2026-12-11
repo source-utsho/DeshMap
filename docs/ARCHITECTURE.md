@@ -447,7 +447,8 @@ counts read from the tiles), `sensors.ts` (`watchPosition`, the compass, battery
 hidden), `area.ts` (the near-me lookup per fix, one lookup per page), `crossing.ts` (pure: how far
 inside a place, the crossing rules, stillness), `geo-math.ts` (pure: easing, the short turn, the
 follow camera's centre, pixel sizes, spoken distances), `permissions.ts` (`askCompass`, the flag's
-writer), `buzz.ts`, `LiveSettings.tsx` (the vibration switch in the layers panel). The shell
+writer), `buzz.ts`, `keys.ts` (pure: whether a camera move is an arrow-key pan, which lets go of
+following), `LiveSettings.tsx` (the vibration switch in the layers panel). The shell
 (`HomeShell`) owns the button and renders `<LiveLayer>` with a `LiveHandle` ref: `press(how,
 compass)` and `release()` (called before any flight the shell makes, so following lets go of the
 camera); what the first fix selects, the near-me card's updates and the picker on refusal are done

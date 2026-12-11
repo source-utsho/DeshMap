@@ -74,7 +74,9 @@ async function settled(page: Page) {
       same = now === last ? same + 1 : 0;
       last = now;
       return same >= 2;
-    }, { intervals: [300] })
+    // (a longer wait than expect's 15 s: under a full parallel run the glide took longer and this
+    // poll timed out twice in the stage 1 integration runs)
+    }, { intervals: [300], timeout: 40_000 })
     .toBe(true);
 }
 
@@ -494,6 +496,43 @@ test.describe('live map', () => {
     await expect(picker.getByTestId('picker-notice')).not.toContainText('পরে চালু করতে');
     expect(await page.evaluate(() => (window as unknown as { __coarse: PositionOptions[] }).__coarse)).toEqual([{ enableHighAccuracy: false, maximumAge: 300_000, timeout: 20_000 }]);
     expect(await liveState(page)).toBe('off');
+  });
+
+  // Stage 1 fixes (X1 check minors): the coarse fix no longer waits for the precise watch's 20 s
+  // timeout; the arrow keys let go of following as a drag does.
+  test('a precise watch that stays silent: the coarse fix is asked for after 5 s, not 20', async ({ page, context }) => {
+    await context.addInitScript(() => {
+      const geo = navigator.geolocation;
+      const w = window as unknown as { __coarseAt: number[] };
+      w.__coarseAt = [];
+      geo.watchPosition = () => 1;
+      geo.clearWatch = () => {};
+      geo.getCurrentPosition = (ok) => {
+        w.__coarseAt.push(performance.now());
+        window.setTimeout(() => ok({ coords: { longitude: 90.2759, latitude: 23.7721, accuracy: 400, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() } as unknown as GeolocationPosition), 100);
+      };
+    });
+    await page.goto('/');
+    await mapReady(page);
+    const pressed = await page.evaluate(() => performance.now());
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page), { timeout: 12_000 }).toBe('following');
+    const asked = await page.evaluate(() => (window as unknown as { __coarseAt: number[] }).__coarseAt);
+    expect(asked).toHaveLength(1);
+    expect(asked[0] - pressed).toBeLessThan(10_000);
+  });
+
+  test('the arrow keys take the map as a drag does', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation(START);
+    await page.goto('/');
+    await mapReady(page);
+    await page.getByTestId('near-me').click();
+    await expect.poll(() => liveState(page)).toBe('following');
+    await settled(page);
+    await page.locator('.maplibregl-canvas').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => liveState(page)).toBe('free');
   });
 
   test('no precise fix, but a coarse one: it follows, and says the position is rough', async ({ page, context }) => {

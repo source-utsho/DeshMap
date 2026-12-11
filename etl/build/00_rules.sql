@@ -546,7 +546,7 @@ language sql immutable parallel safe as $$ select '{
   "hand cart":"vehicles_equipment","cart":"vehicles_equipment","pick up":"vehicles_equipment","sewing machine":"vehicles_equipment",
   "photocopier machine":"it_office_supplies","photocopy machine":"it_office_supplies","photocopies":"it_office_supplies",
   "textbooks":"it_office_supplies","textbook":"it_office_supplies","pabx":"it_office_supplies","ip":"it_office_supplies",
-  "incubator":"medical_supplies","x ray":"medical_supplies","ips":"electricity","reb":"electricity","pbs":"electricity",
+  "medical gas pipeline":"building_health","medical gas system":"building_health","medical gas line":"building_health","incubator":"medical_supplies","x ray":"medical_supplies","ips":"electricity","reb":"electricity","pbs":"electricity",
   "ohd":"electricity","overhead line":"electricity","sub station":"electricity","bridge approach":"road",
   "jame":"religious_community","jam":"religious_community","mosjid":"religious_community","masjed":"religious_community",
   "gravayed":"religious_community","kabarsthan":"religious_community","investigation":"consultancy_services",
@@ -814,6 +814,17 @@ begin
   end if;
   if cat is null and repair then return 'repair_maintenance'; end if;
   if cat is null and lower(coalesce(p_nature, '')) ~ 'service' then return 'consultancy_services'; end if;
+  -- A service that studies, plans, designs or staffs something builds nothing: the sector's word
+  -- names the client, not the work (third independent check of R1: "S-35: ORG & MANAGEMENT
+  -- STRUCTURE OF REB", a consultancy, was "Electricity work"). Not when the title builds, repairs,
+  -- runs or cleans something.
+  if lower(coalesce(p_nature, '')) ~ 'service'
+     and cat in ('road', 'bridge_culvert', 'building_education', 'building_health', 'building_other', 'water_sanitation',
+                 'irrigation_embankment', 'electricity', 'market_ghat', 'religious_community')
+     and t ~ '\m(stud(y|ies)|structure|organi[sz]ational|management|consult\w*|feasibility|assessment|audit\w*|training|capacity|strategy|strategic|master ?plan|planning|policy|technical assistance|advis\w*|specialists?|experts?|individual|staff|personnel|survey|design|supervision|monitoring|evaluation|research|database|software)\M'
+     and t !~ '\m(construction|constructing|re-?construction|repair\w*|maintenance|installation|installing|rehabilitation|improvement|widening|excavation|re-?excavation|dredging|cleaning|operation|o ?& ?m|supply|supplying|erection|commissioning|build(ing)?)\M' then
+    return 'consultancy_services';
+  end if;
   return coalesce(cat, 'other');
 end $$;
 
@@ -886,7 +897,9 @@ declare
     ['নৌকা','vehicles_equipment'],['কম্পিউটার','it_office_supplies'],['ল্যাপটপ','it_office_supplies'],['প্রিন্টার','it_office_supplies'],
     ['আসবাব','it_office_supplies'],['ফার্নিচার','it_office_supplies'],
     ['বেঞ্চ','it_office_supplies'],['টেবিল','it_office_supplies'],['চেয়ার','it_office_supplies'],
-    ['লেট্রিণ','water_sanitation'],['ল্যাট্রিণ','water_sanitation'],['বই','it_office_supplies'],['মোবাইল','it_office_supplies'],['কালবার্ট','bridge_culvert'],['প্রশিক্ষণ','consultancy_services'],['জরিপ','consultancy_services']];
+    ['লেট্রিণ','water_sanitation'],['ল্যাট্রিণ','water_sanitation'],['বই','it_office_supplies'],['মোবাইল','it_office_supplies'],['কালবার্ট','bridge_culvert'],['প্রশিক্ষণ','consultancy_services'],['জরিপ','consultancy_services'],
+    -- (a research project about a market studies it: third independent check of R1, AP-e9b8d03013dc)
+    ['গবেষণা','consultancy_services'],['সমীক্ষা','consultancy_services']];
   w text[]; i int; j int; cat text; c2 text; first_work text; tt text; pass int;
 begin
   -- phrases that override the last-keyword rule
@@ -911,6 +924,8 @@ begin
         -- "হাট" and "ঘাট" only as words (হাটে, হাটবাজার), not inside a place's name: "এলেঙ্গা-
         -- হাটিকামরুল-রংপুর মহাসড়ক" (review round 8), "ঘাটাইল", "হাটহাজারী"
         if stems[j][1] in ('হাট', 'ঘাট') and w[i] !~ ('^' || stems[j][1] || '(ের|ে|বাজার|সমূহ|সমূহের|গুলো|গুলোর)?$') then continue; end if;
+        -- (a laboratory, গবেষণাগার, is a building, not research)
+        if stems[j][1] = 'গবেষণা' and (w[i] ~ ('^' || etl.bn_fold('গবেষণাগার')) or (i > 1 and w[i-1] ~ ('^' || etl.bn_fold('গবেষণাগার')))) then continue; end if;
         if position(etl.bn_fold(stems[j][1]) in w[i]) = 1
            or (i > 1 and position(etl.bn_fold(stems[j][1]) in (w[i-1] || ' ' || w[i])) = 1) then
           c2 := stems[j][2]; exit;
@@ -1272,6 +1287,37 @@ language sql immutable parallel safe as $$
               else (select count(*) filter (where found) from hit) >= least(2, (select count(*) from keyed)) end
 $$;
 
+-- The part of a text about one road code: a title that lists several items ("(a) Improvement of
+-- X road … (ID-127775006) … (b) … (d) Improvement of North … road … (ID-127774005)") is cut at its
+-- item marks - "(a)", "a)", "(iii)", "1.", "01.", "(2)", "3)" - and what comes before the first
+-- item (the heading, which may name the road all items are on) is returned with the items that
+-- cite the code (third independent check of L1, 11 Dec 2026: a code whose LGED name is item (c)'s
+-- road passed the name check on item (d) because the whole title was read). The whole text is
+-- returned when it has fewer than two items or no first item ("(a)", "1", "(i)": a road's "(K)" or
+-- "(S)" is part of its name), when no item cites the code, and when an item citing it is "on the
+-- same road" as another or names no road itself. Used before etl.road_name_agrees.
+create or replace function etl.road_item_text(t text, code text) returns text
+language sql immutable parallel safe as $$
+  with p as (
+    select x, n from regexp_split_to_table(coalesce(t, ''),
+      '(?=\(\s*(?:[a-zA-Z]|[ivxIVX]{1,4}|0?[1-9][0-9]?)\s*\)|(?<![0-9A-Za-z(])[a-zA-Z]\)\s|(?<![0-9A-Za-z.,])0?[1-9][0-9]?\s*[.)]\s)')
+      with ordinality q(x, n)
+  ), marked as (
+    select x, n, x ~ '^\s*(\(\s*(?:[a-zA-Z]|[ivxIVX]{1,4}|0?[1-9][0-9]?)\s*\)|[a-zA-Z]\)|0?[1-9][0-9]?\s*[.)])' as item,
+           x ~ ('(?<![0-9])' || code || '(?![0-9])') as cites
+      from p
+  )
+  select case
+    when coalesce(code, '') !~ '^[0-9]{4,}$' or (select count(*) from marked where item) < 2
+         or not exists (select 1 from marked where item and x ~* '^\s*(\(\s*(a|i|0?1)\s*\)|(a|0?1)\s*[.)])')
+         or not exists (select 1 from marked where item and cites)
+         or exists (select 1 from marked where item and cites and x ~* '\m(same|said|this|that)\s+(road|rd|raod)\M')
+         -- (an item that names no road of its own - "b) Construction of 3 culverts … (Road ID …)" -
+         -- is on the road the heading or another item names)
+         or exists (select 1 from marked where item and cites and x !~* '[a-z]{3,}\.?\s*[-–]?\s*(road|rd|raod|sarak)\M') then t
+    else (select string_agg(x, ' . ' order by n) from marked where not item or cites) end
+$$;
+
 -- Method 2. A purchase: goods or services bought for an office, with no building site of their own
 -- (medicine, vehicles, computers and office supplies, food, consultancy, other goods and
 -- services, electrical goods, the repair of vehicles, vessels and machines). About 44% of current
@@ -1393,6 +1439,151 @@ language sql immutable parallel safe as $$
     when 'relief_order' then 16 when 'relief_local' then 17 else 20 end
 $$;
 
+-- ------------------------------------------------------------------------------------------
+-- Stage 1 fixes (11 Dec 2026): one work, never two between the round-2 sources; persons'
+-- names; placeholders.
+
+-- A package number as a key: lower case, letters and digits, with a fiscal year written one way
+-- ("2017-18", "2017-2018" and "17-18" are all "1718") and a leading "Package No." taken off; the
+-- placeholders "Not applicable", "N/A", "none" are no key (NULL). Third independent check of R1:
+-- "MGSP/SHA/2017-18/W-05" and "MGSP/SHA/2017-2018/W-05" are one package.
+create or replace function etl.pkg_key(t text) returns text
+language sql immutable parallel safe as $$
+  select case when k is null or k in ('notapplicable', 'na', 'none', 'nil', 'nill', 'null', 'tbd', 'noa') or length(k) < 3 then null else k end
+    from (select lower(regexp_replace(
+                 regexp_replace(
+                 regexp_replace(coalesce(t, ''),
+                   '^\s*(package|pkg|pakage|packet)\s*(no|number|#)?\s*[.:#\-]*\s*', '', 'i'),
+                   '(?<![0-9])(?:19|20)?([0-9]{2})\s*[-/–\s]\s*(?:19|20)?([0-9]{2})(?![0-9])', '\1\2', 'g'),
+                 '[^A-Za-z0-9]+', '', 'g')) as k) x
+$$;
+
+-- Two package keys name one package: equal, or one ends the other ("PIU/GAF-9" and
+-- "e-TENDERPIU/GAF-9"), or one starts the other and goes on with a letter or a mark, not a digit
+-- ("BWDB/G-25" and "BWDB/G-25/2021-22", "…/W-05" and "…/W-05/Lot-3"; never "G-1" and "G-105").
+-- Either key NULL: no answer (NULL).
+create or replace function etl.pkg_match(a text, b text) returns bool
+language sql immutable parallel safe as $$
+  select case when a is null or b is null then null
+              else a = b or a like '%' || b or b like '%' || a
+                   or (least(length(a), length(b)) >= 5
+                       and ((b like a || '%' and not (a ~ '[0-9]$' and substr(b, length(a) + 1, 1) ~ '[0-9]'))
+                            or (a like b || '%' and not (b ~ '[0-9]$' and substr(a, length(b) + 1, 1) ~ '[0-9]')))) end
+$$;
+
+-- A winner's name as a key: lower-case letters and digits, without "M/S" or "Messrs" and without
+-- what a bracket adds ("… (JV) (JVCA - VIEW DETAILS)", "… ( JVCA Partners [Business Share]: …)").
+-- (Not etl.firm_key: step 60 defines that one, with spaces, for the debarment lists.)
+create or replace function etl.award_firm_key(t text) returns text
+language sql immutable parallel safe as $$
+  -- (a short name keeps its bracket: "SA-RB (JV)" is not "sarb")
+  select case when length(k) >= 5 then k when length(k0) >= 5 then k0 end
+    from (select lower(regexp_replace(regexp_replace(n, '\s*[(\[].*$', ''), '[^A-Za-z0-9]+', '', 'g')) as k,
+                 lower(regexp_replace(n, '[^A-Za-z0-9]+', '', 'g')) as k0
+            from (select regexp_replace(coalesce(t, ''), '^\s*(m\s*/\s*s|messrs|mess?ers)\.?', '', 'i') as n) y) x
+$$;
+-- One winner: two keys equal, one the start of the other (a name printed with its address), or
+-- alike (trigram similarity 0.8: "Technicologis" / "Technologists"). Either NULL: no answer.
+create or replace function etl.firm_match(a text, b text) returns bool
+language sql immutable parallel safe as $$
+  select case when a is null or b is null then null
+              else a = b or a like b || '%' or b like a || '%' or public.similarity(a, b) >= 0.8 end
+$$;
+
+-- Whether a text repeats a person's name the source prints elsewhere on the same record (an
+-- individual consultant's contract reference "S-11.2: <NAME> (PROC. CONS)" beside the supplier
+-- "MD. <NAME>"): two or more words of three letters or more of the name, not honorifics or common
+-- first words, are words of the text.
+create or replace function etl.repeats_name(t text, name text) returns bool
+language sql immutable parallel safe as $$
+  -- (and the supplier reads as a person, or the text gives the name in closing brackets or after
+  -- "INT'L:" / "NAT'L:": a firm whose name does not read as one - "GLOBAL EXPO" - is no person)
+  select (etl.person_name_shaped(regexp_replace(coalesce(name, ''), '^\s*(md|mr|mrs|ms|dr|engr)\.?\s+', '', 'i'))
+          or etl.names_person(name)
+          or coalesce(t, '') ~ '\(\s*[A-Za-z][A-Za-z. ]+\)\s*$' or coalesce(t, '') ~* '^\s*(int|nat)''?l\s*:')
+     and coalesce((select count(distinct w) from regexp_split_to_table(lower(coalesce(name, '')), '[^a-z]+') w
+                    where length(w) >= 3 and w not in ('mohammad', 'mohammed', 'muhammad', 'mohd', 'abdul', 'abdur', 'syed', 'sheikh',
+                                                       'the', 'and', 'individual', 'consultant', 'consultants', 'ltd', 'limited')
+                      and lower(coalesce(t, '')) ~ ('\m' || w || '\M')) >= 2, false)
+$$;
+
+-- Taka to the US dollar in a year, the lowest and highest the rate could be for a contract signed
+-- that year: Bangladesh Bank's year range (the lower bound of the year before too, for a price
+-- fixed at the bid), with 5% either side. Third independent check of R1: BPPA's report and the
+-- World Bank's contract of one contract print Tk and US$ amounts whose ratio follows the year's
+-- rate (median 84.7 in 2018, 106.4 in 2023, 122.7 in 2026). NULLs before 2006.
+create or replace function etl.usd_taka_band(y int, out lo numeric, out hi numeric)
+language sql immutable parallel safe as $$
+  with r(yr, lo, hi) as (values
+    (2006, 65, 72), (2007, 68, 70), (2008, 68, 69.5), (2009, 68.5, 69.5), (2010, 69, 71), (2011, 70, 82),
+    (2012, 77, 84), (2013, 77, 82), (2014, 77, 78), (2015, 77, 79), (2016, 78, 80), (2017, 79, 83),
+    (2018, 83, 84.5), (2019, 84, 85), (2020, 84, 85), (2021, 84, 86), (2022, 86, 107), (2023, 104, 111),
+    (2024, 109, 120), (2025, 119, 123), (2026, 120, 123))
+  select round(0.95 * least(c.lo, coalesce(p.lo, c.lo)), 2), round(1.05 * c.hi, 2)
+    from r c left join r p on p.yr = c.yr - 1
+   where c.yr = least(y, 2026)
+$$;
+
+-- A run of words that reads as a person's name (third independent check of R1: World Bank
+-- contracts of individual consultants titled "PMU-S-286: <FULL NAME>", "S-268: <FULL NAME>",
+-- "Sr. <name>"; BPPA's procuring entity printed as an official's name with no honorific): two to
+-- six words of letters (initials with or without a full stop, "A. K. M.", "AZM"), none a word of
+-- a post, an office, a place or a thing, and at least one a common part of a Bangladeshi name, or
+-- two initials before it. "<Name> Bridge", "<Name> College", "Procurement Specialist" are not names.
+create or replace function etl.person_name_shaped(t text) returns bool
+language sql immutable parallel safe as $$
+  with w as (
+    select array_remove(regexp_split_to_array(btrim(regexp_replace(lower(coalesce(t, '')), '[.]', ' ', 'g')), '\s+'), '') as w
+  )
+  select coalesce(
+       cardinality(w.w) between 2 and 6
+   and btrim(t) ~ '^[A-Za-z][A-Za-z. ]*[A-Za-z.]$'
+   and not exists (select 1 from unnest(w.w) x(x) where x ~ ('^(senior|junior|chief|deputy|assistant|asst|associate|additional|addl|principal|lead|team|'
+         || 'consultants?|consultancy|specialists?|experts?|advis[eo]rs?|officers?|engineers?|managers?|directors?|coordinators?|accountants?|auditors?|'
+         || 'architects?|planners?|economists?|analysts?|programmers?|operators?|secretary|staff|translators?|trainers?|facilitators?|estimators?|surveyors?|'
+         || 'executive|superintending|divisional|project|programme|program|procurement|financial|finance|management|monitoring|evaluation|technical|'
+         || 'social|environmental|gender|legal|communications?|national|international|individual|firm|services?|support|study|survey|design|'
+         || 'supervision|implementation|training|research|development|unit|office|division|department|directorate|ministry|board|authority|'
+         || 'corporation|company|ltd|limited|bank|university|college|school|madrasa|hospital|institute|academy|centre|center|council|commission|'
+         || 'road|bridge|market|bazar|building|bhaban|complex|union|upazila|district|zila|city|pourashava|sadar|power|plant|station|port|'
+         || 'water|supply|goods|works|equipment|vehicles?|system|software|hardware|data|network|internet|activities|personnel|body|'
+         || 'bangladesh|dhaka|national|aviation|aerospace|railway|wasa|section|cell|wing|circle|zone|region|north|south|east|west|forest|'
+         || 'memorial|foundation|trust|society|mission|smriti|setu|chattar|chottor|stadium|park|hall|museum|mosque|masjid|mazar|'
+         || 'and|of|for|the|in|on|to|at|with|by|from|under|phase|lot|package|contract|agreement|selection|hiring|ngo|brac|care|vision)$'))
+   and (exists (select 1 from unnest(w.w) x(x) where x = any (array[
+         'md', 'mohammad', 'mohammed', 'muhammad', 'mohd', 'abdul', 'abdur', 'abu', 'syed', 'sayed', 'sheikh', 'shaikh', 'islam', 'rahman',
+         'rahim', 'hossain', 'hussain', 'hosain', 'hussein', 'hasan', 'hassan', 'haque', 'huq', 'hoque', 'chowdhury', 'choudhury',
+         'chowdhuri', 'khan', 'ahmed', 'ahmad', 'uddin', 'alam', 'karim', 'ali', 'akter', 'akhter', 'akhtar', 'begum', 'khatun',
+         'sarker', 'sarkar', 'saha', 'kumar', 'chakraborty', 'chakrabarty', 'das', 'roy', 'miah', 'mia', 'mahmud', 'mahmood',
+         'rashid', 'kabir', 'aziz', 'sultana', 'bhuiyan', 'bhuiya', 'talukder', 'mollah', 'molla', 'mondal', 'mandal', 'biswas',
+         'ghosh', 'sen', 'dey', 'paul', 'huda', 'zaman', 'uzzaman', 'siddique', 'siddiqui', 'howlader', 'sikder', 'bin', 'nahar',
+         'parvin', 'parveen', 'ferdous', 'majumder', 'mazumder', 'barua', 'chandra', 'nath', 'bhattacharya', 'banerjee',
+         'mukherjee', 'sharif', 'kamal', 'jahan', 'matin', 'mannan', 'hamid', 'jalil', 'latif', 'malik', 'mallik', 'razzak',
+         'razzaque', 'razzaq', 'salam', 'sattar', 'faruk', 'faruque', 'farooq', 'akbar', 'anwar', 'nurul', 'aminul', 'ashraful',
+         'saiful', 'shafiqul', 'rafiqul', 'mizanur', 'mostafa', 'mustafa', 'habib', 'iqbal', 'hafiz', 'kader', 'quader', 'shahid',
+         'shahidul', 'zahid', 'jahid', 'hassain', 'akand', 'pramanik', 'sarder', 'sardar', 'shikder', 'munshi', 'patwary', 'bepari',
+         -- (initials written together: "AKM <name>", "MA <name>")
+         'akm', 'asm', 'abm', 'azm', 'atm', 'afm', 'ahm', 'anm', 'sk', 'ma']))
+        -- (initials lead a name: "A. K. M. <name>", "G M <name>"; not a firm's "S. A.")
+        or btrim(t) ~* '^([a-z](\.\s*|\s+)){2,}[a-z]{2,}'),
+   false)
+    from w
+$$;
+
+-- A title that is not a title (third independent check of R1): "Contract signed", "He has been
+-- selected as first rank", "Singed Contract is attached", "Not Applicable", "N/A", "NOA", or only
+-- the kind of procurement ("Goods", "Works").
+create or replace function etl.placeholder_title(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(
+       btrim(t) ~* '^\W*(n\s*/?\s*a|not\s+applicable|none|nil|noa|tbd|goods|works?|services?|consultancy|contract)\W*$'
+    or btrim(t) ~* '^\W*(the\s+)?(contract|agreement)\s+(is\s+|has\s+been\s+|was\s+)?(sign(ed)?|singed)(\s+(and\s+)?(completed|done))?\W*$'
+    or btrim(t) ~* '^\W*(singed|signed)\s+(contract|agreement)\s+(is\s+)?attached\W*$'
+    or btrim(t) ~* '^\W*(evaluation|contract signing|signing)\s+(is\s+)?(completed|done)\W*$'
+    or btrim(t) ~* '^\W*(he|she|they|the (firm|consultant|bidder))\s+(has|have)\s+been\s+(selected|awarded)',
+    false)
+$$;
+
 -- A supplier or winner as published, but only when the name reads as a firm. The development
 -- banks and BPPA print individual consultants by their own names (a person hired as
 -- Procurement Specialist), and DeshMap shows no private person's name (round 2 brief); the
@@ -1502,7 +1693,18 @@ language sql immutable parallel safe as $$
                                                               || 'services?|solutions?|centre|center|corporation|partners)\M'))
     or t ~* '\m(consultant|specialist|expert|adviser|advisor|officer|engineer|architect|assistant|auditor|coordinator)\M[^()]*\(\s*(mr|mrs|ms|dr|md|mohammad|muhammad|mohammed)\M'
     or t ~* '(^|[,(&:;]|\mand)\s*(mohammad|mohammed|muhammad|mohd)\s+[a-z]+(\s|[,)]|$)'
-       and t !~* '\m(road|bari|para|school|college|madrasa|mosque|masjid|hall|bridge|market|bazar|hospital|university|pur|nagar|ganj)\M',
+       and t !~* '\m(road|bari|para|school|college|madrasa|mosque|masjid|hall|bridge|market|bazar|hospital|university|pur|nagar|ganj)\M'
+    -- (third independent check of R1: names with no honorific and no Mohammad) an individual's or a
+    -- single-source contract one of whose parts - between a code's colon, brackets, commas or
+    -- dashes - reads as a person's name: "PMU-S-286: <FULL NAME>", "Sr. <name>"
+    or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
+        and exists (select 1 from regexp_split_to_table(t, '\s*([:;()\[\]|,]|--|\s[-–]\s)\s*') s(seg) where etl.person_name_shaped(s.seg)))
+    -- a post with the person hired for it in closing brackets, whatever the method ("S-41/2: RESIDENT
+    -- COURT EXPERT (<initials> <NAME>)", Least Cost Selection)
+    or (t ~* '\m(experts?|consultants?|specialists?|advis[eo]rs?|officers?|engineers?|managers?|coordinators?|leaders?|accountants?|auditors?|economists?|analysts?)\M[^()]*\([^()]+\)\s*$'
+        and etl.person_name_shaped(substring(t from '\(\s*([^()]+?)\s*\)\s*$')))
+    -- an international or national expert named before the subject: "INT'L:<NAME> -- <subject>"
+    or t ~* '^\s*(int|nat)''?l\s*:\s*[a-z]+(\s+[a-z.]+){1,3}\s*(--|$)',
     false)
 $$;
 
@@ -1513,7 +1715,9 @@ $$;
 -- Satkhira") names an office and is shown.
 create or replace function etl.office_name_shown(t text) returns text
 language sql immutable parallel safe as $$
-  select case when etl.names_person(t) or t ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]' then null
+  select case when etl.names_person(t) or t ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]'
+                   -- (third independent check of R1: "<Initials> <name>", no honorific, B-9667)
+                   or etl.person_name_shaped(t) then null
               else etl.blank(t) end
 $$;
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LiveSensors, type Fix, type SensorTrouble } from './sensors';
+import { COARSE_AFTER_MS, LiveSensors, type Fix, type SensorTrouble } from './sensors';
 
 // The phone's position for the live map (docs/DESIGN.md "Live map", battery): a fake geolocation
 // and a fake page, with fake timers, so that half a minute standing still takes no time.
@@ -154,6 +154,54 @@ describe('the first fix', () => {
     geo.pending.shift()!.fail(error(2));
     expect(troubles).toEqual(['unavailable']);
     expect(geo.watches.size).toBe(0);
+  });
+
+  // X1 check minors: the coarse fix no longer waits for the precise watch's 20 s timeout, and an
+  // answer to an earlier start cannot end a new one.
+  it('asks for the coarse fix after 5 s without a fix, before the precise watch times out', () => {
+    sensors.start();
+    vi.advanceTimersByTime(COARSE_AFTER_MS - 1);
+    expect(geo.asked).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(geo.asked).toBe(1);
+    expect(geo.pending[0].options).toMatchObject({ enableHighAccuracy: false });
+    geo.pending.shift()!.ok(position(900));
+    expect(fixes).toHaveLength(1);
+    // the precise watch timing out later asks nothing more and is no trouble
+    geo.fail(error(3));
+    expect(geo.asked).toBe(1);
+    expect(troubles).toEqual([]);
+  });
+
+  it('a failed coarse fix gives up only when the precise watch has failed too', () => {
+    sensors.start();
+    vi.advanceTimersByTime(COARSE_AFTER_MS);
+    geo.pending.shift()!.fail(error(2));
+    expect(troubles).toEqual([]);
+    expect(geo.watches.size).toBe(1);
+    geo.fail(error(3));
+    expect(troubles).toEqual(['unavailable']);
+    expect(geo.watches.size).toBe(0);
+  });
+
+  it('a coarse answer to an earlier start neither ends nor feeds a new start', () => {
+    sensors.start();
+    geo.fail(error(3));
+    const old = geo.pending.shift()!;
+    sensors.stop();
+    sensors.start();
+    old.fail(error(2));
+    expect(troubles).toEqual([]);
+    expect(geo.watches.size).toBe(1);
+    old.ok(position(900));
+    expect(fixes).toHaveLength(0);
+  });
+
+  it('no coarse fix is asked for once a precise one has come', () => {
+    sensors.start();
+    geo.send();
+    vi.advanceTimersByTime(COARSE_AFTER_MS * 2);
+    expect(geo.asked).toBe(0);
   });
 
   it('a refusal is a refusal at once', () => {

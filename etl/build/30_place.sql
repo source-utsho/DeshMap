@@ -18,7 +18,7 @@ drop table if exists bld.title_gps;
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
   bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur,
   bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag, bld.wl_road_name,
-  bld.wl_point_named;
+  bld.wl_point_named, bld.wl_union_named;
 \timing on
 
 -- Places that are no longer current (docs/DATA.md "Places as built": Dhaka thanas reclassified
@@ -213,8 +213,9 @@ create index on bld.scattered_road_part (road_code, upazila_id);
 -- "X Union" / "X Upazila"; "X Pourashava" is not union X), a union only
 -- inside the upazila the text names when it names one. Flags, first that applies:
 --  * shared_point: one coordinate (to 5 decimals, about 1 m) given to records of two or more
---    works whose texts name two or more different unions - a default the office typed for
---    everything (25.09468, 88.59655 carries 16 works naming Patari, Aihai, Shironti and Sapahar
+--    works whose texts name two or more different unions (as DeshMap reads them, else as the
+--    warehouse did: third check of L1, "Ramshil" and "Heron Union" typed one coordinate) - a
+--    default the office typed for everything (25.09468, 88.59655 carries 16 works naming Patari, Aihai, Shironti and Sapahar
 --    unions). Each record keeps the union its text names (P3), else the warehouse's
 --    text-confirmed upazila (gps_confirmed) or the upazila its text names (P4), else its
 --    district (P5).
@@ -228,7 +229,11 @@ create index on bld.scattered_road_part (road_code, upazila_id);
 --    older survey than the upazila outlines). Until the second check of L1 (10 Dec 2026) only a
 --    union of the pin's district counted, so a pin typed across a district line was drawn:
 --    "Pakutia Union … Nagarpur, Tangail" pinned in Khas Pukuria, Sirajganj, 18 km away; 83 typed
---    pairs and 132 of the warehouse's pins, read by hand mostly a wrong longitude. Not when the
+--    pairs and 132 of the warehouse's pins, read by hand mostly a wrong longitude. When DeshMap
+--    reads no union, the one union the warehouse read from the same text (its union_name rows,
+--    bld.wl_union_named) is that union (third check of L1, 11 Dec 2026: "… under Lowkati Union
+--    [Latitude:22.2324894 …] Patuakhali Sadar" was drawn 20 km away in Mirzaganj, a coordinate the
+--    warehouse itself had refused, gps_outside_named_place). Not when the
 --    pin lies in a union of another upazila whose name is the one the text gives, give or take a letter
 --    (one letter off or the same consonant skeleton): the reading took the wrong one of two
 --    namesakes and the pin settles which (fourth independent check, 9 Dec 2026: "Sonaray Union,
@@ -453,6 +458,19 @@ select p.place_id, p.tier, st_setsrid(st_point(h.center_lon, h.center_lat), 4326
    and p.tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district');
 create index on bld.place_centre using gist (c);
 
+-- The one union the warehouse read from the record's text (its union_name rows; third independent
+-- check of L1, 11 Dec 2026): where DeshMap's own reading finds no union - a spelling it does not
+-- know, "Lowkati", "Bodorpur", "Harivasa" - the warehouse's union is the one the text names. Its
+-- rows with conflict gps_outside_named_place are the warehouse refusing that very coordinate.
+create table bld.wl_union_named as
+select w.kind, w.record_no, min(coalesce(pc.cur_id, w.union_area_id)) as union_id
+  from src.work_location w
+  left join bld.place_cur pc on pc.place_id = w.union_area_id
+  join pub_next.place p on p.place_id = coalesce(pc.cur_id, w.union_area_id) and p.tier = 'union'
+ where w.precision = 'union' and w.evidence = 'union_name' and w.place_seq < 100
+ group by w.kind, w.record_no having count(distinct coalesce(pc.cur_id, w.union_area_id)) = 1;
+alter table bld.wl_union_named add primary key (kind, record_no);
+
 create table bld.wl_point_flag as
 with p as (
   select w.kind, w.record_id, w.place_seq, w.evidence, w.union_area_id, w.upazila_area_id, w.district_area_id,
@@ -460,13 +478,18 @@ with p as (
          round(w.lon::numeric, 5) as x, round(w.lat::numeric, 5) as y,
          coalesce(m.root_id, w.kind || ':' || w.record_id) as root_id,
          rd.rid, rd.unions, rd.union_runs, rd.upazilas, rd.unions_here, rd.upazilas_here, rd.upazilas_named, pt0.pin_district, w.origin,
-         coalesce(case when cardinality(rd.unions) = 1 then rd.unions[1] end, w.union_area_id) as text_union,
+         coalesce(case when cardinality(rd.unions) = 1 then rd.unions[1] end, w.union_area_id, wu.union_id) as text_union,
+         -- the union to test the pin against: DeshMap's one union, else (no union read by DeshMap)
+         -- the warehouse's
+         case when cardinality(rd.unions) = 1 then rd.unions[1]
+              when coalesce(cardinality(rd.unions), 0) = 0 then wu.union_id end as far_union_id,
          case when cardinality(rd.upazilas) = 1 then rd.upazilas[1] end as text_upazila
     from bld.wl w
     left join bld.member m
       on m.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
     left join bld.pin_read rd on rd.rid = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
     left join bld.pin_text pt0 on pt0.rid = rd.rid
+    left join bld.wl_union_named wu on wu.kind = w.kind and wu.record_no = w.record_no
    where w.precision = 'point' and w.lat is not null and w.lon is not null
 ), shared as (
   select x, y from p group by x, y
@@ -482,8 +505,7 @@ with p as (
   -- namesake test below is the costly one, and PostgreSQL would otherwise run it before the
   -- distance on every pin with one named union - the build of 10 Dec 2026 spent 20 minutes here)
   select p.kind, p.record_id, p.place_seq, p.union_runs, pl.place_id, pl.tier
-    from p join pub_next.place pl
-      on pl.place_id = case when cardinality(p.unions) = 1 then p.unions[1] end
+    from p join pub_next.place pl on pl.place_id = p.far_union_id
    where pl.geom is not null and not st_dwithin(p.pt, pl.geom, 0.02)
 ), far_upazila as materialized (
   -- a pair DeshMap read itself (method 0) whose text names no union but one upazila by name
@@ -500,7 +522,10 @@ with p as (
          join bld.place_up su on su.place_id = s.place_id
          join bld.place_up nu on nu.place_id = p.place_id
          join pub_next.place_alias a on a.place_id = s.place_id and coalesce(a.source, '') <> 'acronym'
-         cross join unnest(p.union_runs) r(run)
+         -- (the names the text gives: DeshMap's reading, else - a union only the warehouse read -
+         -- the named union's own spellings)
+         cross join unnest(coalesce(p.union_runs, (select array_agg(b.alias_norm) from pub_next.place_alias b
+                                                    where b.place_id = p.place_id and coalesce(b.source, '') <> 'acronym'))) r(run)
         where s.kind = p.kind and s.record_id = p.record_id and s.place_seq = p.place_seq
           and s.place_id <> p.place_id and su.upazila_id is distinct from nu.upazila_id
           and (a.alias_norm = r.run
@@ -569,7 +594,8 @@ alter table bld.wl_road_flag add primary key (kind, record_id, place_seq);
 -- name to check). docs/DATA.md "Location"; docs/LOCATE.md method 1.
 create table bld.wl_road_name as
 select w.kind, w.record_id, w.place_seq,
-       etl.road_name_agrees(r.name, concat_ws(' . ', rec.title_en, rec.title_bn, rec.description)) as agrees
+       -- (in a title of several items, the items that cite the code: third check of L1)
+       etl.road_name_agrees(r.name, etl.road_item_text(concat_ws(' . ', rec.title_en, rec.title_bn, rec.description), w.road_code)) as agrees
   from src.work_location w
   join pub_next.road r on r.road_code = w.road_code
   join pub_next.record rec on rec.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no

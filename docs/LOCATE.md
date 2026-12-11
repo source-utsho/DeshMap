@@ -245,6 +245,39 @@ broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
     the page no longer says the record "writes two decimal places only"; it says "at least one of
     them stops at the second decimal place (as 90.53 or 90.5300 do), which is good only to about 1
     km" (C-685812).
+- **Fixed after the third independent check of L1 (11 Dec 2026): a union only the warehouse reads
+  counts too.** `point_far_from_named_place` compared a pin only with the union DeshMap's own text
+  reading finds (`bld.pin_read.unions`), so where DeshMap does not know a spelling ("Lowkati",
+  "Bodorpur", "Harivasa", "Paikor", "Tankaboti", "Kashempur", "Doudpur") a typed pin 2-20 km from
+  the union the text names was drawn as the exact site, although the same record held the
+  warehouse's P3 `union_name` row for that union - often the warehouse refusing that very
+  coordinate (`gps_outside_named_place`). Now (`30_place.sql`):
+  - `bld.wl_union_named`: the one union the warehouse read from the record's text (its
+    `union_name` rows, current successor; records with two such unions have none). When DeshMap
+    reads no union, the pin is tested against this one (`far_union_id`), 2 km as before; the
+    namesake exception compares the pin's union with the named union's own spellings. When
+    DeshMap reads one union, that one is still the test (it reads the text; the warehouse's
+    refusal of an *upazila* stays outline noise, as measured before).
+  - `shared_point` counts the warehouse's union for a record DeshMap reads none for, so one
+    coordinate typed for works naming different unions is not drawn for either.
+  - Measured on the build of 11 Dec 2026 (13:28 Dhaka): typed `point_far_from_named_place` 435 →
+    464 pin rows (29 new, all read by hand: the title names the union plainly, the pin lies 2.6-20
+    km off; the warehouse's own pins unchanged, 2,225), typed `shared_point` 70 → 78, warehouse
+    `shared_point` 715 → 717. Works with a typed pin 2,361 → 2,341 (20 lost it: 8 planned, 8 under
+    way, 4 completed; none gained); works with any pin 31,217 → 31,197; typed P1 `work_place` rows
+    2,508 → 2,487. The finding's examples C-2687366, C-10525, C-750284, C-757589, C-617752,
+    C-171514, P-1998840, C-663726 are P3 at their named union.
+  - **Still drawn** (the text's union is read by neither DeshMap nor the warehouse): C-241667
+    ("Heron Union", Kotalipara; pin 10 km from Hiran, in Bakal, Agailjhara - inside 2 km of
+    Kotalipara, so the upazila test passes) and C-748944 ("Union Sualock", Bandarban Sadar). They
+    need the spelling in the gazetteer (L2), not another rule.
+  - Checks (`reconcile.ts`, `placeHonesty`), reading the record's own P3 rows, not DeshMap's
+    spellings, so they can fail on these: "typed-coordinate pins more than 2 km from the union the
+    same record's P3 rows name" and "pin coordinates shared by works whose P3 rows name different
+    unions". On the pub before this fix the first found 16 works, on the rebuilt pub 0. The
+    check's other rows are inside the 2 km band as the rules measure it (0.02°, about 2.2 km at
+    these latitudes: P-1949828 at 2,096 m, C-743269 at 2,126 m) or a multi-site title naming two
+    unions (C-170228).
 - `new` pairs enter the pins as rows of their own in the view `bld.wl` (the warehouse's
   `work_location` plus these, `place_seq` 100+, evidence `gps_text`, `origin` / `source = 'title_gps'`,
   confidence high when the pin's upazila is one the warehouse read, medium in a named or the office's
@@ -340,6 +373,21 @@ rows.
   roads) would be drawn**, 60,107 name another road, 41,011 an unnamed one. 15 of the 290 read (rank
   `md5('dm-r2-chk2:' || record_id || road_code)`): 13 the titled road, 2 not ("Saltha GC to Bhawal
   UPHQ" against the map's "Bhawal Bazar (Kamdia)-Ballovdi UPHQ"). The gate stays closed.
+- **The name check reads the item that cites the code** (third independent check of L1, 11 Dec
+  2026): in a title listing several roads, a code passed on another item's road (P-2008473 cites
+  127774005 for item (d), "North Sagalpatti Bridge-Rajabasor road"; LGED names 127774005 after item
+  (c)'s road). `etl.road_item_text(text, code)` cuts the text at its item marks ("(a)", "a)",
+  "(iii)", "1.", "01.", "(2)", "3)") and returns the heading before the first item with the items
+  that cite the code; the whole text when there are fewer than two items, no first item ("(a)",
+  "1", "(i)": a road's "(K)" is part of its name), no item citing the code, or a citing item that is
+  "on the same road" or names no road itself ("b) Construction of 3 culverts … (Road ID …)"). Both
+  `bld.wl_road_name` (the warehouse's lines, live) and method 1 use it, and so does the check on
+  LGED names. Build of 11 Dec 2026: warehouse line rows agreeing 19,150 → 19,012 (138 more refused;
+  works drawn as a line 8,873 → 8,832); 20 of the refused read: about 18 name another road in the
+  citing item (e.g. "b) Improvement of Kalagachi Khagabari Pry. School Road … (Road ID-
+  265285011)", LGED "Babra-Jusala"), 1 is the same road spelt apart beyond the one-letter rule
+  ("Fultola-Komolpur" / "Fultala-Kamalpur"), 1 unclear - the safe side. Method 1's `road_cited`
+  285 → 275 (gate still off).
 - **The prefix test also reads the title** (second check: P-2875 says "Matlab Uttar Upazila", its
   prefix is Matlab Uttar, yet it was refused because the warehouse placed the record in Matlab
   Dakkhin): a prefix upazila the title names itself (an alias of 4+ letters as words, not a
@@ -806,7 +854,9 @@ new columns through `to_jsonb`, so a `pub` built before them still reads (`WorkP
 works layers carry **`bs`** (`WORK_PROPS.basis`). A purchase's mini-map (prop `purchase`, second
 check of L1) says "No building site / A purchase is not drawn on the map" when it has no area, and
 "This purchase is listed under X" over an area, never "Place not known" or "the exact site is not
-published" above the purchase sentence. Not built yet: the dotted ring (`style.ts`), captions by
+published" above the purchase sentence; since the third check its badge says "A purchase, listed
+by area" / "কেনাকাটা, এলাকার তালিকায়" (`work.map.purchase.badge`), not the area's precision badge
+("Somewhere in this district" hinted at a site). Not built yet: the dotted ring (`style.ts`), captions by
 method, `facts.ts`, `release.ts`.
 
 **Map:** `src/lib/map/server/tiles.ts` adds `basis` (typed | matched | agent | citizen | confirmed) to

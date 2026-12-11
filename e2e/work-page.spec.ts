@@ -170,6 +170,13 @@ test.describe('work page', () => {
     await page.goto('/w/C-908901?lang=bn');
     await expect(page.getByTestId('minimap')).not.toContainText('স্থান জানা নেই');
     await expect(page.getByTestId('minimap')).not.toContainText('বুঝতে পারেনি');
+    // Third check of L1: a purchase listed under an area carries no "somewhere in this district" badge.
+    await page.goto('/w/C-2710813?lang=bn');
+    await expect(page.getByTestId('minimap-purchase-badge')).toHaveText('কেনাকাটা, এলাকার তালিকায়');
+    await expect(page.getByTestId('minimap')).not.toContainText('এই জেলার কোথাও');
+    await page.goto('/w/C-2710813?lang=en');
+    await expect(page.getByTestId('minimap-purchase-badge')).toHaveText('A purchase, listed by area');
+    await expect(page.getByTestId('minimap')).not.toContainText('Somewhere in this district');
   });
 
   test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {

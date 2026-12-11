@@ -16,7 +16,13 @@ type Row = Record<string, unknown>;
 // second independent check, docs/DATA.md "Measured after the second check"): World Bank contracts
 // with two or more e-GP contracts of the same day, title and value - lots of one package, 26 - and
 // awards in taka with an e-GP contract of the same value and title, 0. A little room for new rows.
-const R1_DUP_ALLOWED = { wc: 30, taka: 5 };
+// Third check of R1 (11 Dec 2026): R1 awards that another R1 record publishes as the same award,
+// read without the build's keys: 730 on the pub before the pair rules, 73 after (25 AIIB lines
+// that are a co-financing share of a Bank contract or one of several lines of a package, 40 BPPA
+// reports beside a Bank contract of the same package and day but outside the year's rate - mostly
+// individual consultants, two reports per contract -, 6 reports of one package and value whose
+// winners are persons, 2 joined only after the pair was judged). A little room for new rows.
+const R1_DUP_ALLOWED = { wc: 30, taka: 5, cross: 80 };
 type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string };
 
 const args = process.argv.slice(2);
@@ -518,6 +524,50 @@ async function placeHonesty() {
        and p.txt !~* '\m(union|unoin|uinon|up)\M|ইউনিয়ন'
        and pl.geom is not null and not st_dwithin(p.geom, pl.geom, 0.0201)`);
   add('typed-coordinate pins more than 2 km outside the upazila their text names', farTypedUpz, 0, farTypedUpz === 0);
+  // Third independent check of L1 (11 Dec 2026): the checks above read union names with DeshMap's
+  // own spellings, so a pin far from a union whose spelling DeshMap does not read ("Lowkati",
+  // "Bodorpur") passed them while the same record had a P3 row for that union (the warehouse's
+  // reading, often refusing that very coordinate). These read the record's own union rows instead:
+  // a typed P1 pin more than ~2 km from the one union the record's P3 rows name (not when the pin
+  // lies in a union of another upazila spelled as the named one: the namesake the text means), and
+  // one coordinate shared by works whose records' P3 rows name different unions.
+  const unionRowsCte = String.raw`
+    with pin as (
+      select wp.work_id, wp.record_id, wp.geom from ${S}.work_place wp
+       where wp.precision = 1 and wp.method = 'typed_coords' and wp.geom is not null
+    ), u3 as (
+      select wp.record_id, min(wp.union_id) as union_id from ${S}.work_place wp
+       where wp.precision = 3 and wp.union_id is not null and wp.record_id in (select record_id from pin)
+       group by wp.record_id having count(distinct wp.union_id) = 1
+    )`;
+  const farFromRows = (await sql.unsafe(unionRowsCte + String.raw`
+    select pin.record_id from pin join u3 using (record_id) join ${S}.place pl on pl.place_id = u3.union_id and pl.tier = 'union'
+     where pl.geom is not null and not st_dwithin(pin.geom, pl.geom, 0.0201)
+       and not exists (select 1 from ${S}.place s join ${S}.place_alias a on a.place_id = s.place_id
+                         join ${S}.place_alias b on b.place_id = pl.place_id
+                        where s.tier = 'union' and s.status = 'current' and s.place_id <> pl.place_id
+                          and s.parent_id is distinct from pl.parent_id and st_intersects(s.geom, pin.geom)
+                          and (a.alias_norm = b.alias_norm or levenshtein(a.alias_norm, b.alias_norm) <= 1
+                               or (length(public.dm_skel(b.alias_norm)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(b.alias_norm))))
+     order by 1`)) as Row[];
+  add('typed-coordinate pins more than 2 km from the union the same record\'s P3 rows name', farFromRows.length, 0, farFromRows.length === 0,
+    farFromRows.slice(0, 6).map((r) => String(r.record_id)).join(', ') || undefined);
+  const sharedRows = (await sql.unsafe(String.raw`
+    with pin as (
+      select wp.work_id, wp.record_id, round(st_x(wp.geom)::numeric, 5) as x, round(st_y(wp.geom)::numeric, 5) as y
+        from ${S}.work_place wp where wp.precision = 1 and wp.geom is not null
+    ), multi as (
+      select x, y from pin group by x, y having count(distinct work_id) >= 2
+    ), u3 as (
+      select wp.work_id, min(wp.union_id) as union_id from ${S}.work_place wp
+       where wp.precision = 3 and wp.union_id is not null
+         and wp.record_id in (select record_id from pin join multi using (x, y))
+       group by wp.work_id having count(distinct wp.union_id) = 1
+    )
+    select pin.x, pin.y, string_agg(distinct pin.record_id, ' ') as records from pin join multi using (x, y) join u3 using (work_id)
+     group by pin.x, pin.y having count(distinct u3.union_id) >= 2`)) as Row[];
+  add('pin coordinates shared by works whose P3 rows name different unions', sharedRows.length, 0, sharedRows.length === 0,
+    sharedRows.slice(0, 3).map((r) => String(r.records)).join('; ') || undefined);
   // Within that 2 km a pin is listed under the union its text names, not the one whose (older)
   // outline it falls in (30_place.sql: pin_union_from_text; review round 1, 9 Dec 2026: 2,186 works),
   // unless the pin lies in a namesake of the name, a union or a pourashava ("Boda Union" pinned in
@@ -1313,7 +1363,7 @@ async function locationEngine() {
   const roadName = await one(`select count(*) from ${S}.work_place wp join ${S}.road r using (road_code)
        join ${S}.record rec on rec.record_id = wp.record_id
      where wp.precision = 2 and wp.evidence in ('road_code_mapped', 'road_cited')
-       and etl.road_name_agrees(r.name, concat_ws(' . ', rec.title_en, rec.title_bn, rec.description)) is not true`);
+       and etl.road_name_agrees(r.name, etl.road_item_text(concat_ws(' . ', rec.title_en, rec.title_bn, rec.description), wp.road_code)) is not true`);
   add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
   const siteKind = await one(`select count(*) from information_schema.columns
      where table_schema = '${S}' and table_name = 'work' and column_name = 'site_kind'`);
@@ -1489,6 +1539,83 @@ async function otherSources() {
   add('R1 awards in taka of their own with an e-GP contract of the same value and title',
     takaPairs.length, `at most ${R1_DUP_ALLOWED.taka}`, takaPairs.length <= R1_DUP_ALLOWED.taka,
     `any date; e.g. ${takaPairs.slice(0, 6).map((r) => `${r.record_id}~${r.c}`).join(', ')}`);
+  // Third independent check of R1: one award published by two of the R1 sources (or twice by one)
+  // was two or three works, and awards equal to an e-GP contract to the paisa with the same winner
+  // stayed works of their own. Read here without the build's package keys, rate band or winner
+  // keys: the package as printed (letters and digits, lower case), titles by trigrams. A pair
+  // counts when each side has that one candidate in another work; a pair left is one the build
+  // could have joined.
+  const r1Dup = (await sql.unsafe(String.raw`
+    with x as (
+      select r.record_id, r.kind, r.work_id, r.value_taka as v, (r.detail ->> 'amount_usd')::numeric as usd, r.signed_at,
+             lower(coalesce(r.title_en, '')) as t, lower(regexp_replace(coalesce(r.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as k,
+             lower(regexp_replace(coalesce(r.detail ->> 'supplier', r.detail -> 'winners' -> 0 ->> 'name', ''), '[^A-Za-z]+', '', 'g')) as f
+        from ${S}.record r join ${S}.work w using (work_id)
+       where r.kind in ('wb_award', 'wb_contract', 'bppa_award', 'aiib_contract')
+         and w.anchor_record_id ~ '^(WN|WC|B|BN|MC|MN)-'
+    ), y as (
+      select r.record_id, r.kind, r.work_id, r.value_taka as v, (r.detail ->> 'amount_usd')::numeric as usd, r.signed_at,
+             lower(coalesce(r.title_en, '')) as t, lower(regexp_replace(coalesce(r.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as k,
+             lower(regexp_replace(coalesce(r.detail ->> 'supplier', r.detail -> 'winners' -> 0 ->> 'name', ''), '[^A-Za-z]+', '', 'g')) as f
+        from ${S}.record r where r.kind in ('wb_award', 'wb_contract', 'bppa_award')
+    ), p as (
+      select 'BPPA report ~ World Bank contract' as rule, a.record_id as a, b.record_id as b, b.work_id as bw
+        from x a join y b on b.kind = 'wb_contract' and b.signed_at = a.signed_at and b.k = a.k and length(a.k) >= 3
+       where a.kind = 'bppa_award' and b.usd > 0 and a.v between 70 * b.usd and 130 * b.usd and a.work_id <> b.work_id
+      union all
+      select 'BPPA report ~ World Bank notice', a.record_id, b.record_id, b.work_id
+        from x a join y b on b.kind = 'wb_award' and round(b.v) = round(a.v)
+       where a.kind = 'bppa_award' and a.v >= 100000 and public.similarity(a.t, b.t) >= 0.6 and a.work_id <> b.work_id
+      union all
+      select 'AIIB contract ~ World Bank notice or contract', a.record_id, b.record_id, b.work_id
+        from x a join y b on b.kind in ('wb_award', 'wb_contract') and b.k = a.k and length(a.k) >= 4
+       where a.kind = 'aiib_contract' and public.similarity(a.t, b.t) >= 0.6 and a.work_id <> b.work_id
+      union all
+      select 'World Bank notice published twice', a.record_id, b.record_id, b.work_id
+        from x a join y b on b.kind = 'wb_award' and b.k = a.k and length(a.k) >= 3 and b.record_id <> a.record_id
+       where a.kind = 'wb_award' and (round(a.v) = round(b.v) or round(a.usd, 2) = round(b.usd, 2))
+         and public.similarity(a.t, b.t) >= 0.8 and a.work_id <> b.work_id
+      union all
+      select 'BPPA report published twice', a.record_id, b.record_id, b.work_id
+        from x a join y b on b.kind = 'bppa_award' and b.k = a.k and length(a.k) >= 3 and b.record_id <> a.record_id
+       where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 100000
+         and public.similarity(a.t, b.t) >= 0.8 and a.work_id <> b.work_id
+         -- (two firms each awarded one lot of the same value - "Oral Pill" from two makers - are two)
+         and (a.f = '' or b.f = '' or public.similarity(a.f, b.f) >= 0.5)
+    )
+    , one_b as (select rule, a from p group by rule, a having count(distinct bw) = 1)
+    , one_a as (select p.rule, p.b from p join ${S}.record ra on ra.record_id = p.a group by p.rule, p.b having count(distinct ra.work_id) = 1)
+    select p.rule, p.a, min(p.b) as b from p join one_b using (rule, a) join one_a using (rule, b)
+     -- (a pair read both ways is one pair)
+     where p.rule not like '%twice' or p.a < p.b
+     group by p.rule, p.a order by 1, 2`)) as Row[];
+  const byRule = new Map<string, string[]>();
+  for (const r of r1Dup) byRule.set(String(r.rule), [...(byRule.get(String(r.rule)) ?? []), `${r.a}~${r.b}`]);
+  add('R1 awards of their own that another R1 record publishes as the same award (one candidate)', r1Dup.length,
+    `at most ${R1_DUP_ALLOWED.cross}`, r1Dup.length <= R1_DUP_ALLOWED.cross,
+    [...byRule].map(([k, v]) => `${k}: ${v.length} (${v.slice(0, 2).join(', ')})`).join('; ') || undefined);
+  const paisa = (await sql.unsafe(String.raw`
+    with c as (
+      select record_id, work_id, round(value_taka, 2) as v2,
+             lower(regexp_replace(regexp_replace(coalesce(detail ->> 'contractor', detail ->> 'supplier', ''), '^\s*(m\s*/\s*s|messrs)\.?', '', 'i'), '[^A-Za-z0-9]+', '', 'g')) as f
+        from ${S}.record where kind = 'contract' and value_taka >= 10000 and value_taka <> round(value_taka)
+    ), uniq as (select v2 from c group by v2 having count(*) = 1)
+    select x.record_id, c.record_id as c
+      from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
+      join c on c.v2 = round(x.value_taka, 2) join uniq using (v2)
+      cross join lateral (select lower(regexp_replace(regexp_replace(coalesce(x.detail ->> 'supplier', x.detail ->> 'winner', x.detail ->> 'contractor',
+                                   x.detail -> 'winners' -> 0 ->> 'name', ''), '^\s*(m\s*/\s*s|messrs)\.?', '', 'i'), '[^A-Za-z0-9]+', '', 'g')) as f) xf
+     where x.kind in ('wb_award', 'bppa_award', 'bppa_noa', 'mdb_award') and x.value_taka <> round(x.value_taka)
+       and length(xf.f) >= 5 and (c.f = xf.f or c.f like xf.f || '%' or xf.f like c.f || '%') and c.work_id <> x.work_id
+       -- (another package as printed and an unlike title: another contract of the same winner)
+       and not exists (select 1 from ${S}.record e where e.record_id = c.record_id
+                         and length(regexp_replace(coalesce(e.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) >= 3
+                         and length(regexp_replace(coalesce(x.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) >= 3
+                         and lower(regexp_replace(e.package_no, '[^A-Za-z0-9]+', '', 'g')) not like '%' || lower(regexp_replace(x.package_no, '[^A-Za-z0-9]+', '', 'g'))
+                         and lower(regexp_replace(x.package_no, '[^A-Za-z0-9]+', '', 'g')) not like '%' || lower(regexp_replace(e.package_no, '[^A-Za-z0-9]+', '', 'g'))
+                         and public.similarity(lower(coalesce(e.title_en, '')), lower(coalesce(x.title_en, ''))) < 0.2)`)) as Row[];
+  add('R1 awards of their own equal to one e-GP contract to the paisa, with the same winner', paisa.length, 0, paisa.length === 0,
+    paisa.slice(0, 6).map((r) => `${r.record_id}~${r.c}`).join(', ') || undefined);
   const projDup = await one(String.raw`select count(*) from (
      select x.record_id from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
        join ${S}.record g on (g.kind in ('project', 'adp_project') or (g.kind = 'ecnec_approval' and x.kind <> 'ecnec_approval')) and g.work_id <> x.work_id
@@ -1539,6 +1666,64 @@ async function otherSources() {
   const personTitle = await one(`select count(*) from ${S}.record
      where etl.kind_family(kind) = 'award' and (etl.names_person(title_en, procurement_method) or etl.names_person(description, procurement_method))`);
   add('R1 award titles that name a person', personTitle, 0, personTitle === 0);
+  // Third independent check of R1: the check above reads titles with the build's own rule, so it
+  // passed while "PMU-S-286: <FULL NAME>" titles were shown. This reading is the source's: the
+  // words of every name the sources print as a supplier or winner that is a person (not shown,
+  // etl.firm_name_shown), and a part of an individual's or single-source award title - between a
+  // code's colon, brackets, commas, dashes - of capitalised words whose every word of three
+  // letters or more is such a word. (Two NGOs whose names are also people's words are allowed.)
+  const personTok = String.raw`
+    with persons as (
+      select supplier_names as n from src.wb_contract_award where etl.firm_name_shown(supplier_names, method) is null
+      union all select supplier_name from src.bppa_contract_award where etl.firm_name_shown(supplier_name, procurement_method) is null
+      union all select coalesce(successful_tenderer, consultant_name) from src.bppa_noa where etl.firm_name_shown(coalesce(successful_tenderer, consultant_name)) is null
+      union all select name from src.wb_award_winner where etl.firm_name_shown(name) is null
+    ), tok as (
+      select distinct lower(w) as w from persons, regexp_split_to_table(coalesce(n, ''), '[^A-Za-z]+') w where length(w) >= 3
+    )`;
+  const nameShape = String.raw`'^(Sr\.?\s+)?([A-Z]\.?\s*)*[A-Z][A-Za-z]+(\s+([A-Z]\.?|[A-Z][A-Za-z]+)){1,5}\.?$'`;
+  // (the sources' supplier fields also hold posts - "Procurement Specialist" - so words of posts,
+  // work and offices are not read as a name's)
+  const notName = String.raw`'\m(specialists?|consultants?|consultancy|experts?|engineers?|officers?|managers?|advis[eo]rs?|assistants?|coordinators?|accountants?|auditors?|leaders?|directors?|analysts?|economists?|architects?|planners?|associates?|lawyers?|technicians?|developers?|organi[sz]ers?|mobili[sz]ers?|operators?|translators?|trainers?|facilitators?|estimators?|programmers?|secretary|members?|team|firms?|services?|works|goods|supply|study|survey|design|project|program|programme|training|systems?|office|ltd|limited|international|national|bangladesh|management|monitoring|evaluation|procurement|development|support|unit|cell|individual|selection|hiring|agency|ngo|university|institute|bank|vehicles?|rental|equipment|software|hardware|internet|website|data|research|assessment|audit|plan|policy|framework|campaign|awareness|media|communication|event|printing|logistics|security|insurance|legal|health|education|agriculture|water|sanitation|environment\w*|social|gender|safeguards?|resettlement|activities|personnel|body|phase|component|package|lot|contract|agreement|extension|employment|position|post|staff|senior|junior|chief|deputy|principal|lead|short|term|local|division|district|upazila|zone|region|section|department|directorate|ministry|board|authority|corporation|wasa|railway|forest|revenue|executive|superintending|pbs|vaccines?|polio|oral|nid|information|techno\w*)\M'`;
+  const allPersonWords = (col: string) => String.raw`${col} !~* ${notName}
+            and not exists (select 1 from regexp_split_to_table(lower(${col}), '[^a-z]+') q(x)
+                where length(q.x) >= 3 and q.x not in (select w from tok))
+            and (select count(*) from regexp_split_to_table(lower(${col}), '[^a-z]+') q(x) where length(q.x) >= 3) >= 1`;
+  const selfName = await one(personTok + String.raw`
+    select count(*) from (values ('PMU-S-286: ABC DEF EXAMPLE'), ('Procurement Specialist')) v(t),
+      regexp_split_to_table(v.t, '\s*([:;()\[\],]|--|\s[-–]\s)\s*') s(seg)
+     where s.seg ~ ${nameShape} and ${allPersonWords('s.seg')}`);
+  if (selfName !== 1) add('self-test: person-name reading of titles', selfName, 1, false, 'the check cannot work: fix its reading');
+  const namedTitles = (await sql.unsafe(personTok + String.raw`
+    select r.record_id from ${S}.record r,
+           regexp_split_to_table(concat_ws(' | ', r.title_en, r.package_no, r.description), '\s*([:;()\[\],|]|--|\s[-–]\s)\s*') s(seg)
+     where r.record_id ~ '^(WN|WC|B|BN|MC|MN)-' and coalesce(r.title_en, r.package_no, r.description) is not null
+       -- (an individual's method, or any method with a post and something in closing brackets:
+       -- "RESIDENT COURT EXPERT (<NAME>)" was a Least Cost Selection)
+       and (coalesce(r.procurement_method, '') ~* '(individual|\mindv\M|\mics\M|single source|direct|consultant)'
+            or r.title_en ~* '\m(experts?|consultants?|specialists?|advis[eo]rs?|officers?|engineers?|managers?|coordinators?|leaders?)\M[^()]*\([^()]+\)\s*$')
+       and s.seg ~ ${nameShape} and lower(s.seg) not in ('world vision', 'proshika muk')
+       and ${allPersonWords('s.seg')}
+     group by 1 order by 1`)) as Row[];
+  add('R1 award titles, package numbers or descriptions with a part that is a person\'s name as the sources print persons', namedTitles.length, 0, namedTitles.length === 0,
+    namedTitles.slice(0, 8).map((r) => String(r.record_id)).join(', ') || undefined);
+  const namedOffices = (await sql.unsafe(personTok + String.raw`
+    select r.record_id from ${S}.record r
+     where r.record_id ~ '^(B|BN)-' and r.office_name is not null and r.office_name ~ ${nameShape}
+       and (select count(*) from regexp_split_to_table(lower(r.office_name), '[^a-z]+') q(x) where length(q.x) >= 3) >= 2
+       and ${allPersonWords('r.office_name')}
+     order by 1`)) as Row[];
+  add('R1 buying offices that are a person\'s name as the sources print persons', namedOffices.length, 0, namedOffices.length === 0,
+    namedOffices.slice(0, 8).map((r) => String(r.record_id)).join(', ') || undefined);
+  // titles that are not titles, and winners with nothing in them (third independent check of R1)
+  const placeholder = await one(String.raw`select count(*) from ${S}.record
+     where record_id ~ '^(WN|WC|B|BN|MC|MN)-'
+       and (title_en ~* '^\W*(n\s*/?\s*a|not applicable|noa|contract signed|contract sign(ing)? completed|evaluation completed)\W*$'
+            or title_en ~* '(singed|signed) contract is attached|has been selected as')`);
+  add('R1 titles that are placeholders ("Contract signed", "N/A")', placeholder, 0, placeholder === 0);
+  const emptyWinner = await one(`select count(*) from ${S}.record
+     where jsonb_typeof(detail -> 'winners') = 'array' and exists (select 1 from jsonb_array_elements(detail -> 'winners') w where w = '{}'::jsonb)`);
+  add('R1 records with an empty winner in detail.winners', emptyWinner, 0, emptyWinner === 0);
   const letters = await one(String.raw`select count(*) from ${S}.record r
      where r.record_id ~ '^(A|E|WN|WC|B|BN|MC|MN|ER|R|DL|AP)-'
        and (concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'reference_description') ~* '[a-z0-9._%+-]+@[a-z0-9-]+\.[a-z]{2,}'

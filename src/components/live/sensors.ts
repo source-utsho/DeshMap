@@ -4,8 +4,10 @@
 // for it (./start.ts). Battery: when the phone has been still for 30 s the watch is replaced by one
 // fix every 15 s until it moves; while the page is hidden nothing runs, not even a poll that was on
 // its way when the page hid. Indoors a precise first fix may not come: one coarse fix (or one the
-// phone already has, as round 1's "near me" took) is asked for before giving up. Everything stays
-// here: the readings go to the live layer on this screen and nowhere else.
+// phone already has, as round 1's "near me" took) is asked for when no fix has come after 5 s, or
+// at once when the precise watch fails, and only when both fail is it given up. An answer that
+// arrives after the live map was stopped and started again belongs to the old start and is
+// dropped. Everything stays here: the readings go to the live layer on this screen and nowhere else.
 
 import { StillDetector } from './crossing';
 import { headingFromAlpha, headingFromWebkit, metresBetween, type LngLat } from './geo-math';
@@ -36,6 +38,8 @@ export interface SensorHandlers {
 
 /** One fix this often while the phone is still. */
 const STILL_POLL_MS = 15_000;
+/** With no first fix after this long, the coarse fix is asked for (the precise watch waits up to 20 s). */
+export const COARSE_AFTER_MS = 5_000;
 
 type OrientationEventPlus = DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
 
@@ -53,6 +57,12 @@ export class LiveSensors {
   private gotFix = false;
   /** The coarse fix has been asked for (once per start, before the first fix). */
   private coarseAsked = false;
+  /** Before the first fix: the precise watch has failed / the coarse fix has failed. */
+  private preciseFailed = false;
+  private coarseFailed = false;
+  private coarseTimer: number | null = null;
+  /** Counts the starts: an answer to an earlier start is not this start's. */
+  private startNo = 0;
   private compassOn = false;
   private compassEvent: 'deviceorientationabsolute' | 'deviceorientation' | null = null;
   private readonly still = new StillDetector();
@@ -70,14 +80,23 @@ export class LiveSensors {
       return;
     }
     this.running = true;
+    this.startNo++;
     document.addEventListener('visibilitychange', this.visibility);
     if (!document.hidden) this.watch();
+    this.coarseTimer = window.setTimeout(() => {
+      this.coarseTimer = null;
+      if (this.running && !this.gotFix && !document.hidden) this.askCoarse();
+    }, COARSE_AFTER_MS);
   }
 
   stop(): void {
     this.running = false;
     this.gotFix = false;
     this.coarseAsked = false;
+    this.preciseFailed = false;
+    this.coarseFailed = false;
+    if (this.coarseTimer !== null) window.clearTimeout(this.coarseTimer);
+    this.coarseTimer = null;
     this.still.reset();
     this.clearPosition();
     this.compass(false);
@@ -184,19 +203,36 @@ export class LiveSensors {
       return;
     }
     // No fix in time, or no position source: only before the first fix does it matter. The watch
-    // goes on; a coarse fix is asked for once, and only when that fails too is it given up.
-    if (this.gotFix || this.coarseAsked) return;
+    // goes on; the coarse fix is asked for (if the 5 s timer has not already), and only when that
+    // fails too is it given up.
+    if (this.gotFix) return;
+    this.preciseFailed = true;
+    if (this.coarseFailed) this.giveUp('unavailable');
+    else this.askCoarse();
+  };
+
+  private askCoarse(): void {
+    if (this.coarseAsked || this.gotFix) return;
     this.coarseAsked = true;
+    const startNo = this.startNo;
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        if (!this.gotFix) this.position(p);
+        if (startNo !== this.startNo || !this.running || this.gotFix) return;
+        this.position(p);
       },
       (e) => {
-        if (!this.running || this.gotFix) return;
-        this.stop();
-        this.on.trouble(e.code === e.PERMISSION_DENIED ? 'denied' : 'unavailable');
+        if (startNo !== this.startNo || !this.running || this.gotFix) return;
+        if (e.code === e.PERMISSION_DENIED) return this.giveUp('denied');
+        this.coarseFailed = true;
+        // (the precise watch may still answer: it is given up only when it has failed too)
+        if (this.preciseFailed) this.giveUp('unavailable');
       },
       { enableHighAccuracy: false, maximumAge: 300_000, timeout: 20_000 },
     );
-  };
+  }
+
+  private giveUp(kind: SensorTrouble): void {
+    this.stop();
+    this.on.trouble(kind);
+  }
 }
