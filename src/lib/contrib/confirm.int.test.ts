@@ -3,6 +3,7 @@
 // build's SQL rule (etl/build/hooks/site_place_key.sql, created as a temporary function in this
 // session only) must give the same key as src/lib/contrib/confirm.ts for real pins and lines.
 
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, describe, expect, it } from 'vitest';
 import { testSql } from '../../test/db';
@@ -18,6 +19,14 @@ const OTHER = 'T-9000000143';
 const KEY = 'typed:90400000:23800000';
 const fakeLocate = async () => ({ unionId: null, upazilaId: null, districtId: null });
 const identities: string[] = [];
+const accounts: string[] = [];
+
+async function account(): Promise<string> {
+  const id = randomBytes(16).toString('base64url').slice(0, 22);
+  await db`insert into app.account (account_id, display_name, webauthn_user_id) values (${id}, 'test-confirm', ${randomBytes(16).toString('base64url')})`;
+  accounts.push(id);
+  return id;
+}
 
 async function person(): Promise<string> {
   const id = (await createIdentity(db)).identityId;
@@ -25,8 +34,8 @@ async function person(): Promise<string> {
   return id;
 }
 
-async function answer(identityId: string, value: 'yes' | 'no' | 'not_sure', recordId = RECORD, key = KEY): Promise<string> {
-  const id = await createContribution({ identityId, accountId: null, recordId, item: { kind: 'confirm', placeKey: key, answer: value } }, db);
+async function answer(identityId: string, value: 'yes' | 'no' | 'not_sure', recordId = RECORD, key = KEY, accountId: string | null = null): Promise<string> {
+  const id = await createContribution({ identityId, accountId, recordId, item: { kind: 'confirm', placeKey: key, answer: value } }, db);
   await moderate({ contributionId: id, action: 'approve', reason: null, actor: 'test-confirm' }, fakeLocate, db);
   return id;
 }
@@ -39,7 +48,9 @@ afterAll(async () => {
   await db`delete from app.contribution where identity_id = any(${identities})`;
   await db`delete from app.media where identity_id = any(${identities})`;
   await db`delete from app.moderation_log where identity_id = any(${identities}) or actor = 'test-confirm'`;
+  await db`delete from app.session where account_id = any(${accounts})`;
   await db`delete from app.identity where identity_id = any(${identities})`;
+  await db`delete from app.account where account_id = any(${accounts})`;
   await db.end({ timeout: 5 });
 });
 
@@ -125,6 +136,45 @@ describe('answers to "Is this the site?"', () => {
     expect((await sqlTally([OTHER])).find((r) => r.place_key === key)).toMatchObject({ n_yes: 1, outcome: 'open' });
     await answer(await person(), 'yes', OTHER, key);
     expect((await sqlTally([OTHER])).find((r) => r.place_key === key)?.outcome).toBe('confirmed');
+  });
+
+  it('one device and the accounts signed in on it are one person (answer without signing in, then signed in)', async () => {
+    const key = 'typed:90420000:23820000';
+    const device = await person();
+    const acct = await account();
+    await answer(device, 'yes', OTHER, key); // not signed in
+    await answer(device, 'yes', OTHER, key, acct); // the same phone, signed in
+    let t = (await sqlTally([OTHER])).find((r) => r.place_key === key);
+    expect(t).toMatchObject({ n_yes: 1, outcome: 'open' });
+    expect(tallyVotes(await siteVotes([OTHER], db)).get(key)).toMatchObject({ yes: 1, outcome: 'open' });
+    // two "no" from the same person in the same way cannot hide a pin either
+    const key2 = 'typed:90420001:23820001';
+    await answer(device, 'no', OTHER, key2);
+    await answer(device, 'no', OTHER, key2, acct);
+    expect((await sqlTally([OTHER])).find((r) => r.place_key === key2)).toMatchObject({ n_no: 1, outcome: 'review' });
+
+    // the account on a second phone, and that phone used without signing in, linked by a sign-in
+    // session only: still the same person, however far the links go
+    const phone2 = await person();
+    await db`insert into app.session (token_hash, account_id, identity_id, expires_at) values (${randomBytes(32).toString('hex')}, ${acct}, ${phone2}, now() + interval '1 day')`;
+    await answer(phone2, 'yes', OTHER, key);
+    t = (await sqlTally([OTHER])).find((r) => r.place_key === key);
+    expect(t).toMatchObject({ n_yes: 1, outcome: 'open' });
+    // a different person makes two
+    await answer(await person(), 'yes', OTHER, key);
+    expect((await sqlTally([OTHER])).find((r) => r.place_key === key)).toMatchObject({ n_yes: 2, outcome: 'confirmed' });
+  });
+
+  it('the author of a citizen pin does not count for that pin', async () => {
+    const author = await person();
+    const pin = await createContribution({ identityId: author, accountId: null, recordId: OTHER, item: { kind: 'pin', lng: 90.43, lat: 23.83, zoom: 17 } }, db);
+    await moderate({ contributionId: pin, action: 'approve', reason: null, actor: 'test-confirm' }, fakeLocate, db);
+    const key = `citizen:${pin}`;
+    await answer(author, 'yes', OTHER, key);
+    await answer(await person(), 'yes', OTHER, key);
+    expect((await sqlTally([OTHER])).find((r) => r.place_key === key)).toMatchObject({ n_yes: 1, outcome: 'open' });
+    await answer(await person(), 'yes', OTHER, key);
+    expect((await sqlTally([OTHER])).find((r) => r.place_key === key)).toMatchObject({ n_yes: 2, outcome: 'confirmed' });
   });
 
   it('the gate is closed until a passing measurement opens it', async () => {

@@ -125,7 +125,7 @@ export const admin: Translation<typeof source> = {
   'nav.sites': 'Sites in question',
   'sites.title': 'Sites in question',
   'sites.heading': 'Pins and lines visitors said “no” to',
-  'sites.note': 'One “no”: look at the site again; the pin stays as it was. Two “no”: the pin is hidden and the work is shown in its area (while the site-check gate is open). If an answer looks wrong, take it down from the published list.',
+  'sites.note': 'One “no”: look at the site again; the pin stays as it was. Two “no”: the pin is hidden (while the site-check gate is open); the work keeps only its other places, or is shown as not placed when it has none. If an answer looks wrong, take it down from the published list.',
   'sites.empty': 'No site is in question.',
   'sites.review': 'Look again',
   'sites.disputed': 'Pin hidden',

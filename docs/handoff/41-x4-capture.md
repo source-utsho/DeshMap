@@ -319,3 +319,44 @@ const { CaptureFlow } = await import('@/components/capture/CaptureFlow');
   lazy inside the on-demand live chunk, and the first load changed only by the `capture` words in the
   HTML. Run `E2E_PROD=1 … map-budget.spec.ts` at integration;
 - no real-phone check.
+
+---
+
+## Fixes after the independent check (11 Dec)
+
+Same branch `x-capture`, same migration 142 (edited in place: it is on no shared database yet;
+`deshmap_test` got the changed function and view applied by hand). Per finding:
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | major: one person counted twice (same device, once without signing in, once signed in) | `app.site_person(identity, account)`: a device and every account it has signed in with are one person, followed transitively through contributions and `app.session.identity_id`; label = smallest node, an account first. `app.site_vote.person` uses it, so `site_tally`, `tallyVotes` (fed from the view), `/admin/sites` and the build hook all count the linked person once | `confirm.int.test.ts` "one device and the accounts signed in on it are one person": anon yes + signed-in yes on one device = 1 yes (was 2); two "no" that way = review, not disputed; a second phone linked to the account only by a sign-in session is still the same person; a different person makes it confirmed |
+| 2 | major: near-tile requests narrowed the position to a 600 m band or box | `tilesAround` always returns the 3×3 block around the phone's own z12 tile; `nearWorks` fetches all nine. Route comment says callers must do this | `near.test.ts`: 2,005 points across tile 3076/1768 (corners and edges included) all give the identical nine tiles; everything within 300 m of a corner point is covered |
+| 3 | major: "your position stays on this phone" beside a photo uploaded with its EXIF GPS | Option (b). `src/lib/contrib/photo-place.ts` reads the JPEG's EXIF on the phone; when it has GPS a switch "ছবিতে লেখা স্থানও পাঠান" (off) appears under the photo. Off: the photo is drawn again on a canvas (no tags at all) before upload. PNG/WebP are always drawn again. On: sent as before, and the foot line says only moderators see it. `pinHere.off` now says "the phone's current position is not sent" | `photo-place.test.ts` (3); e2e "A photo that carries its place": geotagged JPEG, switch off: the uploaded bytes have no GPS and `app.media.gps_lat` is null; on: GPS in the upload and in `app.media`; no switch for a photo without a place. The confirm e2e now turns the switch on for B's photo-yes |
+| 4 | minor: "saw the site themselves" | `loc.how.confirmed` now: "{n} জন দর্শক জানিয়েছেন যে এটাই কাজের জায়গা: “এটাই কি জায়গাটি?” প্রশ্নের উত্তরে, বা পিনের ৩০০ মিটারের মধ্যে তোলা ছবি দিয়ে; মডারেটর প্রতিটি দেখেছেন।" (en to match) | wording only |
+| 5 | minor: admin note said disputed work "is shown in its area" | `admin.sites.note` now says the work keeps only its other places, or is shown as not placed | wording only |
+| 6 | minor: "LGED road" for every road code | `contrib.confirm.site.road`: "রাস্তা {code}-এর রেখা" / "the line of road {code}" | wording only |
+| 7 | minor: X2 contract | CaptureFlow's header comment and this note: remount per shot (`key={shotId}`); a shutter still has no EXIF place, so it never makes a photo-yes (the answer does) | doc |
+| 8 | minor: a citizen pin's author could be one of its two yeses | `app.site_vote` leaves out votes on `citizen:<id>` by the pin's author (as `site_person`) | `confirm.int.test.ts` "the author of a citizen pin does not count for that pin" |
+| 9 | minor: radio group without arrow keys, question labelled twice | `SiteConfirm`: roving tabindex, ←/→/↑/↓ move and choose; the visible question labels the radiogroup (no fieldset legend, no aria-hidden copy) | confirm e2e: ArrowRight/ArrowLeft change the choice and focus; `getByRole('radiogroup', { name: 'এটাই কি জায়গাটি?' })` |
+
+**For X2 (camera):** do not fetch `/api/near/12/x/y` for the phone's tile alone or for "the
+neighbours it is close to": call `nearWorks([lng, lat])` from `src/components/capture/near.ts` (the
+3×3 block), or fetch the same nine tiles. Give `CaptureFlow` a `key` per shot.
+
+**Integration:** unchanged — apply 142 to `deshmap` (the file as it is now), add the three hook
+lines to `36_locate.sql`. `deshmap_test` already has the new `app.site_person` and view.
+
+**Deviation:** with the switch off, the redrawn photo also loses its EXIF capture time (the queue
+card shows `admin.item.photoNoDate` for it). A capture-flow photo is taken now, so little is lost; keeping the time
+alone would need writing EXIF on the phone.
+
+**Checks after the fixes (11 Dec):** typecheck and lint clean; unit 988 pass (93 files);
+`confirm.int.test.ts` 9 pass on `deshmap_test`; build-hook SQL test ok; `e2e/capture.spec.ts` on
+the phone project, one worker, against a fresh `deshmap_x4` (`scripts/x4-scratch-db.sh create`,
+migrate, `localize`): 4/4 pass (Find it, Pin it here, the new photo-place test, the confirm flow with
+the keyboard check); regression `contrib-journeys`, `contrib-screens`, `work-page` on phone: 22 pass.
+Screenshots looked at: `x4-photo-place-off.png` (switch off, its note, foot line "আপনার অবস্থান এই
+ফোনেই থাকে"), `x4-confirmed.png` (the new "how we know" line), `x4-confirm-ask.png`. Playwright
+cannot see an XHR Blob body in Chromium, so the e2e reads what the upload carried from
+`app.media.gps_lat`, which the server fills from the bytes it received. `deshmap_x4` dropped
+afterwards; no server left running; `deshmap` untouched.

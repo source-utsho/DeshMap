@@ -3,9 +3,10 @@
 // "Is this the site?" (docs/LOCATE.md method 8, docs/DESIGN.md "Capture and Find it"): three 44 px
 // answers, yes / no / not sure, as one radio group. Only the answer is ever sent (with the site's
 // key); the phone's position is never part of it. Used by the contribute page and the capture flow.
+// The ARIA radio pattern: one tab stop (the chosen answer, else the first), arrow keys move and choose.
 
 import { Check, CircleHelp, X } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { cn } from '@/components/ui/cn';
 import { CONFIRM_ANSWERS, type ConfirmAnswer } from '@/lib/contrib/confirm';
@@ -23,23 +24,37 @@ export interface SiteConfirmProps {
 export function SiteConfirm({ value, onChange, note, className }: SiteConfirmProps) {
   const { t } = useI18n();
   const id = useId();
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const focusable = value ? CONFIRM_ANSWERS.indexOf(value) : 0;
+  const onKey = (e: React.KeyboardEvent, i: number) => {
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const next = (i + d + CONFIRM_ANSWERS.length) % CONFIRM_ANSWERS.length;
+    onChange(CONFIRM_ANSWERS[next]);
+    buttons.current[next]?.focus();
+  };
   return (
-    <fieldset className={cn('rounded-card border border-line bg-surface p-4', className)} data-testid="site-confirm">
-      <legend className="sr-only">{t('contrib.confirm.question')}</legend>
-      <p id={`${id}-q`} className="text-body font-semibold text-fg" aria-hidden>
+    <div className={cn('rounded-card border border-line bg-surface p-4', className)} data-testid="site-confirm">
+      <p id={`${id}-q`} className="text-body font-semibold text-fg">
         {t('contrib.confirm.question')}
       </p>
       {note && <p className="mt-1 text-small text-muted">{note}</p>}
       <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby={`${id}-q`}>
-        {CONFIRM_ANSWERS.map((answer) => {
+        {CONFIRM_ANSWERS.map((answer, i) => {
           const Icon = ICONS[answer];
           const on = value === answer;
           return (
             <button
               key={answer}
+              ref={(el) => {
+                buttons.current[i] = el;
+              }}
               type="button"
               role="radio"
               aria-checked={on}
+              tabIndex={i === focusable ? 0 : -1}
+              onKeyDown={(e) => onKey(e, i)}
               onClick={() => onChange(on ? null : answer)}
               data-testid={`confirm-${answer}`}
               className={cn(
@@ -54,6 +69,6 @@ export function SiteConfirm({ value, onChange, note, className }: SiteConfirmPro
         })}
       </div>
       <p className="mt-2 text-caption text-muted">{t('contrib.confirm.note')}</p>
-    </fieldset>
+    </div>
   );
 }

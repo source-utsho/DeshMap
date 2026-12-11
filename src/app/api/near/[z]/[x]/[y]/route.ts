@@ -1,8 +1,10 @@
 // GET /api/near/12/<x>/<y> — the works with a pin or a road line in one zoom-12 tile (about 10 km),
 // with their sites' shapes and keys (src/lib/data/capture.ts). The capture flow picks "the nearest
 // work" from it on the phone, and the camera view may use it for its cards: the request names a
-// 10 km square, never a position, so the server learns no more than map browsing tells it
-// (docs/DESIGN.md "Camera view", "Capture and Find it"). Only zoom 12 is served.
+// 10 km square, never a position. Callers always ask for the 3×3 block around the phone's own tile
+// (src/components/capture/near.ts tilesAround / nearWorks), never only the neighbours it is close
+// to, so the requests together reveal the centre tile and nothing finer (docs/DESIGN.md "Camera
+// view", "Capture and Find it"). Only zoom 12 is served.
 
 import type { NextRequest } from 'next/server';
 import { nearTile, NEAR_ZOOM } from '@/lib/data/capture';

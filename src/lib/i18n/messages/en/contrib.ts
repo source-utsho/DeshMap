@@ -187,7 +187,7 @@ export const contrib: Translation<typeof source> = {
   'confirm.site.typed': 'the pin from the coordinates in the record',
   'confirm.site.citizen': 'the pin a visitor put',
   'confirm.site.feature': 'the pin at the named institution',
-  'confirm.site.road': 'the line of LGED road {code}',
+  'confirm.site.road': 'the line of road {code}',
   'confirm.site.stretch': 'metres {from}–{to} of road {code}',
   'confirm.site.other': 'the work’s pin or line',
   'error.no_such_site': 'That site is no longer on the work’s page.',

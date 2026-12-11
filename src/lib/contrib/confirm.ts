@@ -81,7 +81,12 @@ export function siteOutcome(yes: number, no: number): SiteOutcome {
 /** One counted answer (app.site_vote). */
 export interface SiteVote {
   placeKey: string;
-  /** 'a:<account>' or 'i:<device identity>'. */
+  /**
+   * Who answered, as app.site_vote resolves it (app.site_person, migration 142): a device and every
+   * account it has signed in with are one person, labelled 'a:<smallest account>' or, with no
+   * account, 'i:<device identity>'. The link is made in SQL, which sees the sign-ins; this file only
+   * counts each label once. Votes by a citizen pin's own author on that pin are left out there too.
+   */
   person: string;
   answer: ConfirmAnswer;
   via: 'answer' | 'photo';

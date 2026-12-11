@@ -7,10 +7,10 @@
 -- leaves the phone only as a pin contribution the person chose, "Pin it here").
 --
 -- The rule (src/lib/contrib/confirm.ts, and app.site_outcome below, kept equal by a test):
---   per work and site, each person's latest approved answer counts once (a person: their account,
---   else their device identity); a yes from an approved photo near the pin is that person's yes
---   unless they also answered;
---   two or more "no" -> disputed (the pin is hidden, the work falls back to its area);
+--   per work and site, each person's latest approved answer counts once (a person: a device and
+--   every account it signed in with, app.site_person); a yes from an approved photo near the pin is
+--   that person's yes unless they also answered; the author of a citizen pin does not count for it;
+--   two or more "no" -> disputed (the pin is hidden; the work keeps only its other places, if any);
 --   one "no"         -> review (moderators look again; the pin stays as it was);
 --   two or more "yes" and no "no" -> confirmed;
 --   otherwise        -> open.
@@ -54,18 +54,56 @@ create table app.site_photo_vote (
 create index site_photo_vote_record on app.site_photo_vote (record_id, place_key);
 comment on table app.site_photo_vote is 'An approved photo taken within 300 m of a pin counts as a yes (docs/LOCATE.md method 8).';
 
+-- Who counts as one person (docs/LOCATE.md method 8, "each person once"): a device identity and
+-- every account it has been signed in with, followed both ways and as far as the links go (a device
+-- signed in as account A, A signed in on a second device, that device used without signing in ...).
+-- Links come from the contributions themselves (identity + account) and from sign-in sessions
+-- (app.session.identity_id). The label is the smallest node of the group, an account ('a:...')
+-- before any device ('i:...'). Without this, answering once on a device without signing in and
+-- once signed in on the same device counted as two people.
+create function app.site_person(p_identity text, p_account text) returns text
+  language sql stable parallel safe
+as $$
+  with recursive walk(k, id) as (
+    select n.k, n.id from (values ('i', p_identity), ('a', p_account)) n(k, id) where n.id is not null
+    union
+    select nx.k, nx.id
+      from walk w
+      cross join lateral (
+        select 'a'::text, c.account_id from app.contribution c where w.k = 'i' and c.identity_id = w.id and c.account_id is not null
+        union all
+        select 'a', s.account_id from app.session s where w.k = 'i' and s.identity_id = w.id
+        union all
+        select 'i', c.identity_id from app.contribution c where w.k = 'a' and c.account_id = w.id
+        union all
+        select 'i', s.identity_id from app.session s where w.k = 'a' and s.account_id = w.id and s.identity_id is not null
+      ) nx(k, id)
+  )
+  select min(k || ':' || id) from walk
+$$;
+comment on function app.site_person(text, text) is 'One person for method 8: a device and every account it signed in with (followed transitively); the smallest label, an account first.';
+
 -- Every counted answer: approved confirm contributions and the photo yeses of approved sets (a set
 -- taken down stops counting). One row per contribution; the latest per person is chosen by readers.
+-- The author of an approved citizen pin does not count for that pin ('citizen:<id>'): a pin needs
+-- two people besides the one who put it there.
 create view app.site_vote as
-select c.record_id, c.place_key, coalesce('a:' || c.account_id, 'i:' || c.identity_id) as person, c.answer,
-       'answer'::text as via, c.contribution_id, coalesce(c.moderated_at, c.created_at) as at
-  from app.contribution c
- where c.kind = 'confirm' and c.status = 'approved'
-union all
-select v.record_id, v.place_key, coalesce('a:' || c.account_id, 'i:' || c.identity_id), 'yes', 'photo', c.contribution_id,
-       coalesce(c.moderated_at, c.created_at)
-  from app.site_photo_vote v join app.contribution c using (contribution_id)
- where c.status = 'approved';
+select v.record_id, v.place_key, v.person, v.answer, v.via, v.contribution_id, v.at
+  from (
+    select c.record_id, c.place_key, app.site_person(c.identity_id, c.account_id) as person, c.answer,
+           'answer'::text as via, c.contribution_id, coalesce(c.moderated_at, c.created_at) as at
+      from app.contribution c
+     where c.kind = 'confirm' and c.status = 'approved'
+    union all
+    select pv.record_id, pv.place_key, app.site_person(c.identity_id, c.account_id), 'yes', 'photo', c.contribution_id,
+           coalesce(c.moderated_at, c.created_at)
+      from app.site_photo_vote pv join app.contribution c using (contribution_id)
+     where c.status = 'approved'
+  ) v
+ where not exists (
+   select 1 from app.contribution pin
+    where pin.contribution_id = (case when v.place_key ~ '^citizen:[0-9]{1,18}$' then substr(v.place_key, 9)::bigint end)
+      and app.site_person(pin.identity_id, pin.account_id) = v.person);
 comment on view app.site_vote is 'Approved site answers and photo yeses (docs/LOCATE.md method 8); a person''s latest answer per work and site counts.';
 
 -- The rule on counted answers (each person once).

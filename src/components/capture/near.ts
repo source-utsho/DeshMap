@@ -1,5 +1,5 @@
 // The phone's side of "which work is near" (docs/DESIGN.md "Capture and Find it"): which zoom-12 tile
-// the phone is in (worked out here, never sent), the near works of that tile turned into
+// the phone is in (worked out here; only the 3×3 block of tiles around it is requested), the near works of that tile turned into
 // candidates nearest first, and the site to ask "Is this the site?" about. Pure, except nearWorks()
 // which fetches the tile by its numbers.
 
@@ -39,19 +39,23 @@ export function tileOf([lng, lat]: LngLat, z: number): [number, number] {
 }
 
 /**
- * The tiles to fetch so that everything within `metres` of the point is covered: its own tile and
- * the neighbours it is close to (a z12 tile is about 9 km wide in Bangladesh, so near an edge one
- * more, at a corner three more).
+ * The tiles to fetch: always the 3×3 block around the phone's own zoom-12 tile, wherever in that
+ * tile the phone is. Everything within 300 m is covered (a z12 tile is about 9 km wide in
+ * Bangladesh), and the set of requests is the same at every point of the tile, so together they
+ * reveal only the centre tile, never which edge or corner the phone is near (asking only for the
+ * neighbours the phone is close to would narrow it to a 600 m band or box). Callers that want near
+ * works (the capture flow, the camera view) fetch them all through nearWorks().
  */
-export function tilesAround(at: LngLat, metres = PHOTO_YES_METRES): [number, number][] {
-  const dLat = metres / 110_574;
-  const dLng = metres / (111_320 * Math.cos((at[1] * Math.PI) / 180));
-  const seen = new Map<string, [number, number]>();
-  for (const dx of [-dLng, 0, dLng]) for (const dy of [-dLat, 0, dLat]) {
-    const t = tileOf([at[0] + dx, at[1] + dy], NEAR_ZOOM);
-    seen.set(t.join('/'), t);
+export function tilesAround(at: LngLat): [number, number][] {
+  const [cx, cy] = tileOf(at, NEAR_ZOOM);
+  const last = 2 ** NEAR_ZOOM - 1;
+  const out: [number, number][] = [];
+  for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) {
+    const x = cx + dx;
+    const y = cy + dy;
+    if (x >= 0 && y >= 0 && x <= last && y <= last) out.push([x, y]);
   }
-  return [...seen.values()];
+  return out;
 }
 
 export const shapeOf = (s: NearSite): SiteShape => ('pin' in s ? { kind: 'pin', at: s.pin } : { kind: 'line', path: s.line });
@@ -94,7 +98,7 @@ export function siteToAsk(sites: readonly NearSite[], fix: Fix | null): NearSite
   return best;
 }
 
-/** Fetches the near works of the tiles around a point. Only the tile numbers go in the request. */
+/** Fetches the near works of the 3×3 block of tiles around a point. Only the tile numbers go in the requests. */
 export async function nearWorks(at: LngLat, signal?: AbortSignal): Promise<NearWork[]> {
   const lists = await Promise.all(
     tilesAround(at).map(async ([x, y]) => {

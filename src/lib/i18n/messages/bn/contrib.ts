@@ -198,7 +198,7 @@ export const contrib = {
   'confirm.site.typed': 'রেকর্ডে দেওয়া স্থানাঙ্কের পিন',
   'confirm.site.citizen': 'একজন দর্শকের দেওয়া পিন',
   'confirm.site.feature': 'প্রতিষ্ঠানের নাম মিলিয়ে বসানো পিন',
-  'confirm.site.road': 'এলজিইডি রাস্তা {code}-এর রেখা',
+  'confirm.site.road': 'রাস্তা {code}-এর রেখা',
   'confirm.site.stretch': 'রাস্তা {code}-এর {from}–{to} মিটার অংশ',
   'confirm.site.other': 'কাজের পিন বা রেখা',
   'error.no_such_site': 'এই জায়গাটি এখন আর কাজের পাতায় নেই।',

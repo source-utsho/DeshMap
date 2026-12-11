@@ -1,12 +1,14 @@
 import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
 import { adminSignIn, cleanUp, closeE2eDb, e2eDb, identityOf, sameOrigin, testIp } from '../src/lib/contrib/testing/e2e';
+import { jpegHasPlace } from '../src/lib/contrib/photo-place';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { expect, mapReady, PREVIEW_KEY, SCREENSHOTS, test } from './fixtures';
 
 // Capture and Find it (docs/DESIGN.md "Capture and Find it", docs/LOCATE.md method 8), on the phone
 // at 360×740: the live map's "Find it" list from a faked position, with no request carrying it;
 // "Is this the site?" answered by two people, approved by a moderator, and the work page saying the
-// site is confirmed; "Pin it here" off by default, the position sent only once it is turned on.
+// site is confirmed; "Pin it here" off by default, the position sent only once it is turned on; a
+// photo's stored place removed on the phone unless the person turns on sending it.
 //
 // They need migration 142 in the database the dev server writes to. Until the integration applies
 // it to `deshmap`, run them against the capture session's scratch database (scripts/x4-scratch-db.sh,
@@ -47,6 +49,24 @@ function recordRequests(page: Page): string[] {
   return seen;
 }
 const POSITION = /90\.2[78]\d|23\.7[67]\d|lat=|lng=|lon=|"lng"|"lat"/;
+
+/**
+ * The photo uploads the page makes (POST /api/media). Chromium does not hand a Blob sent by XHR to
+ * Playwright, so what the upload carried is read where the server put it: app.media.gps_*, which the
+ * server fills from the EXIF of the bytes it received (src/lib/contrib/image.ts).
+ */
+function recordUploads(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (r: Request) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/media') seen.push(r.headers()['content-type'] ?? '');
+  });
+  return seen;
+}
+
+async function ownMedia(context: BrowserContext): Promise<{ gps_lat: number | null }[]> {
+  const identity = await identityOf(context);
+  return e2eDb()<{ gps_lat: number | null }[]>`select gps_lat from app.media where identity_id = ${identity} order by created_at`;
+}
 
 async function visitor(browser: Browser, baseURL: string): Promise<BrowserContext> {
   const context = await browser.newContext({ baseURL, locale: 'bn-BD', timezoneId: 'Asia/Dhaka', viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -119,7 +139,7 @@ test.describe('Pin it here', () => {
     const sw = page.getByTestId('pin-here-switch');
     await expect(sw).not.toBeChecked();
     await expect(sw).toBeDisabled(); // no position yet: the phone has not been asked
-    await expect(page.getByTestId('pin-here-off')).toHaveText('বন্ধ থাকলে আপনার অবস্থান এই ফোনেই থাকে।');
+    await expect(page.getByTestId('pin-here-off')).toHaveText('বন্ধ থাকলে ফোনের এখনকার অবস্থান পাঠানো হয় না।');
     await page.getByRole('button', { name: 'অবস্থান নিন' }).click();
     await expect(sw).toBeEnabled();
     await expect(sw).not.toBeChecked();
@@ -153,6 +173,48 @@ test.describe('Pin it here', () => {
   });
 });
 
+test.describe('A photo that carries its place', () => {
+  test('the place is removed on the phone before upload unless the person turns on sending it', async ({ page, context }) => {
+    test.slow();
+    await context.setExtraHTTPHeaders({ 'x-real-ip': testIp() });
+    const uploads = recordUploads(page);
+    const geotagged = await makeJpeg(1200, 900, { dateTimeOriginal: '2026:12:10 10:00:00', lat: IN_TETULJHORA.latitude, lng: IN_TETULJHORA.longitude });
+    expect(jpegHasPlace(geotagged)).toBe(true);
+
+    // Left off (the default): the upload carries no place, the server stores none.
+    await page.goto(`/capture?work=${UNPLACED}`);
+    await page.getByTestId('capture-input').setInputFiles({ name: 'site.jpg', mimeType: 'image/jpeg', buffer: geotagged });
+    const sw = page.getByTestId('photo-place-switch');
+    await expect(sw).toBeVisible();
+    await expect(sw).not.toBeChecked();
+    await expect(page.getByTestId('photo-place-off')).toHaveText('বন্ধ থাকলে ছবি থেকে স্থান মুছে তারপর পাঠানো হয়।');
+    await expect(page.getByTestId('capture-privacy')).toHaveText('আপনার অবস্থান এই ফোনেই থাকে');
+    await page.getByTestId('photo-place').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SCREENSHOTS}/x4-photo-place-off.png` });
+    await page.getByTestId('capture-send').click();
+    await expect(page.getByTestId('capture-sent')).toBeVisible({ timeout: 30_000 });
+    expect(uploads).toEqual(['image/jpeg']);
+    expect((await ownMedia(context)).map((m) => m.gps_lat)).toEqual([null]);
+
+    // Turned on: the place goes with the photo, said so first; the server reads it (moderators only).
+    await page.goto(`/capture?work=${UNPLACED}`);
+    await page.getByTestId('capture-input').setInputFiles({ name: 'site.jpg', mimeType: 'image/jpeg', buffer: geotagged });
+    await sw.check();
+    await expect(page.getByTestId('capture-privacy')).toHaveText('ছবিতে লেখা স্থান শুধু মডারেটর দেখবেন; ফোনের এখনকার অবস্থান পাঠানো হয় না');
+    await page.getByTestId('capture-send').click();
+    await expect(page.getByTestId('capture-sent')).toBeVisible({ timeout: 30_000 });
+    expect(uploads).toHaveLength(2);
+    const media = await ownMedia(context);
+    expect(media[1].gps_lat).toBeCloseTo(IN_TETULJHORA.latitude, 4);
+
+    // A photo with no stored place offers no switch.
+    await page.goto(`/capture?work=${UNPLACED}`);
+    await page.getByTestId('capture-input').setInputFiles({ name: 'plain.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(1200, 900) });
+    await expect(page.getByTestId('capture-preview')).toBeVisible();
+    await expect(page.getByTestId('photo-place')).toHaveCount(0);
+  });
+});
+
 test.describe('Is this the site?', () => {
   test('two people say yes (one by a photo taken near the pin), a moderator approves, the work page says confirmed', async ({ page, context, browser, baseURL }) => {
     test.slow();
@@ -170,6 +232,15 @@ test.describe('Is this the site?', () => {
       await expect(page.getByTestId('site-confirm')).toContainText('রেকর্ডে দেওয়া স্থানাঙ্কের পিন');
       await page.getByTestId('confirm-yes').click();
       await expect(page.getByTestId('confirm-yes')).toHaveAttribute('aria-checked', 'true');
+      // one tab stop, arrow keys move and choose (the ARIA radio pattern)
+      await expect(page.getByTestId('confirm-no')).toHaveAttribute('tabindex', '-1');
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByTestId('confirm-no')).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByTestId('confirm-no')).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(page.getByTestId('confirm-yes')).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByTestId('confirm-yes')).toBeFocused();
+      await expect(page.getByRole('radiogroup', { name: 'এটাই কি জায়গাটি?' })).toBeVisible();
       await page.getByTestId('site-confirm').scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${SCREENSHOTS}/x4-confirm-ask.png` });
       await page.getByTestId('contrib-send').click();
@@ -188,8 +259,13 @@ test.describe('Is this the site?', () => {
       });
       // No position known to the phone: it asks (the person may know the place).
       await expect(bp.getByTestId('site-confirm')).toBeVisible();
+      // The photo's own place goes only because B turns it on (it is what makes the photo a yes).
+      const bUploads = recordUploads(bp);
+      await bp.getByTestId('photo-place-switch').check();
       await bp.getByTestId('capture-send').click();
       await expect(bp.getByTestId('capture-sent')).toBeVisible({ timeout: 30_000 });
+      expect(bUploads).toHaveLength(1);
+      expect((await ownMedia(b))[0].gps_lat).not.toBeNull();
 
       // The moderator sees both, the answer and the photo that will count as a yes.
       const mod = await visitor(browser, baseURL!);

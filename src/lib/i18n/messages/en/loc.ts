@@ -41,7 +41,7 @@ export const loc: Translation<typeof source> = {
   'purchase.boughtIn': 'Bought by {office}, whose office is in {place}.',
   'purchase.bought': 'Bought by {office}.',
 
-  'how.confirmed': { one: '{n} visitor saw the site and said this is where the work is; a moderator checked the answer.', other: '{n} visitors saw the site and said this is where the work is; a moderator checked their answers.' },
+  'how.confirmed': { one: '{n} visitor said this is where the work is, by answering “Is this the site?” or with a photo taken within 300 m of the pin; a moderator checked it.', other: '{n} visitors said this is where the work is, by answering “Is this the site?” or with a photo taken within 300 m of the pin; a moderator checked each.' },
   'how.review': 'A visitor said the pin may not be in the right place; this is being checked.',
   'how.hidden': 'Two visitors said a pin of this work was in the wrong place; it is no longer shown.',
   'ask.link': 'Is this the site? Tell us',

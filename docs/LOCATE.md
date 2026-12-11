@@ -698,10 +698,16 @@ Status: **built · gate off** (`citizen_confirm`), by the capture session (X4, 1
   accuracy, at most 100 m; `shouldAsk`); only the answer is sent. "Pin it here" is a normal pin
   contribution with the phone's accuracy (`app.contribution.accuracy_m`), off by default.
 - **Counted** (`app.site_vote`, `app.site_tally(record_ids)`, `app.site_outcome`; `tallyVotes` in
-  TypeScript): approved answers about the same site of a work, each person once — a person is the
-  account, else the device identity; their latest answer counts, an explicit answer over their own
-  photo. `not_sure` changes nothing. **An approved photo taken within 300 m of a pin** is one `yes`
-  for that pin: at approval, before the photo's GPS is forgotten, the distance to each of the work's
+  TypeScript): approved answers about the same site of a work, each person once — **a person is a
+  device identity together with every account it has signed in with**, followed both ways as far as
+  the links go (`app.site_person`, from the contributions' identity + account and from
+  `app.session.identity_id`), so answering once without signing in and once signed in on the same
+  phone is one person (check fix, 11 Dec: it counted as two); their latest answer counts, an
+  explicit answer over their own photo. **The author of an approved citizen pin does not count for
+  that pin** (`citizen:<id>`): it needs two other people. `not_sure` changes nothing. **An approved photo taken within 300 m of a pin** is one `yes`
+  for that pin: at approval, before the photo's GPS is forgotten (the capture flow sends a photo's
+  stored place only when the person turns on "ছবিতে লেখা স্থানও পাঠান"; otherwise it is removed on the
+  phone, so a photo-yes needs that choice; a camera still drawn from the stream has no place at all), the distance to each of the work's
   pins is worked out and only `app.site_photo_vote (contribution, record, place_key, distance_m)` is
   kept. Lines get no photo yes (300 m from a 5 km road says nothing about the stretch).
 - **Outcome:** two or more `yes`, no `no` → **confirmed**; one `no` → **review** (the pin stays;

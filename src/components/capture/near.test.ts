@@ -6,10 +6,39 @@ describe('tiles', () => {
     // 90.4125, 23.8103: x = floor((270.4125/360)·4096) = 3076; y = floor((1 − ln(tan φ + sec φ)/π)/2 · 4096) = 1768
     expect(tileOf([90.4125, 23.8103], 12)).toEqual([3076, 1768]);
   });
-  it('adds the neighbour tiles only near an edge', () => {
-    expect(tilesAround([90.4125, 23.8103])).toHaveLength(1);
-    // the tile's west edge is at lng = 3076/4096·360 − 180 = 90.3516…; 100 m east of it
-    expect(tilesAround([90.3525, 23.8103]).map((t) => t.join('/')).sort()).toEqual(['3075/1768', '3076/1768']);
+  it('always asks for the 3×3 block around the phone\'s tile, the same set anywhere inside it', () => {
+    const block = tilesAround([90.4125, 23.8103]).map((t) => t.join('/')).sort();
+    expect(block).toHaveLength(9);
+    expect(block).toContain('3076/1768');
+    // tile 3076/1768 spans lng 90.3516…90.4395 and lat ≈ 23.7653…23.8455 (z12); points all over it,
+    // its corners and edges included, must give exactly the same requests
+    const n = 4096;
+    const lngOf = (x: number) => (x / n) * 360 - 180;
+    const latOf = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
+    const [w, e, north, south] = [lngOf(3076), lngOf(3077), latOf(1768), latOf(1769)];
+    let seed = 142;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const inset = 1e-7;
+    const points: [number, number][] = [
+      [w + inset, north - inset],
+      [e - inset, north - inset],
+      [w + inset, south + inset],
+      [e - inset, south + inset],
+      [(w + e) / 2, north - inset],
+      ...Array.from({ length: 2000 }, () => [w + inset + rand() * (e - w - 2 * inset), south + inset + rand() * (north - south - 2 * inset)] as [number, number]),
+    ];
+    for (const p of points) {
+      expect(tileOf(p, 12)).toEqual([3076, 1768]);
+      expect(tilesAround(p).map((t) => t.join('/')).sort(), String(p)).toEqual(block);
+    }
+  });
+  it('covers everything within 300 m of the phone', () => {
+    const at: [number, number] = [90.3517, 23.8454]; // a few metres from the tile's north-west corner
+    const asked = new Set(tilesAround(at).map((t) => t.join('/')));
+    for (const [dx, dy] of [[-300, 0], [0, 300], [-300, 300], [300, -300]]) {
+      const p: [number, number] = [at[0] + dx / (111_320 * Math.cos((at[1] * Math.PI) / 180)), at[1] + dy / 110_574];
+      expect(asked.has(tileOf(p, 12).join('/'))).toBe(true);
+    }
   });
 });
 

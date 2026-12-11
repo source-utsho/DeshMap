@@ -439,11 +439,20 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   sent.
 - **Which work:** with a position, the nearest work with a pin or line within 300 m is chosen and up
   to five others are listed, nearest first ("প্রায় ৪০ মিটার"); the works come from `/api/near/12/x/y`
-  for the zoom-12 tiles around the phone (one, or two to four near a tile edge), and distances are
+  for the 3×3 block of zoom-12 tiles around the phone's own tile — always the same nine wherever in
+  the tile the phone is, so the requests reveal that tile and nothing finer (check fix, 11 Dec:
+  asking only for the neighbours near an edge narrowed it to a 600 m band) — and distances are
   measured on the phone. Without one, "কাছের কাজ দেখতে আমার অবস্থান নিন" asks for it on a tap. "অন্য কাজ
   খুঁজুন" searches (the site's search) and a chosen work's sites come from `/api/capture/work`.
-- **"Is this the site?"** is the shared `SiteConfirm` (three 44 px answers as a radio group; a second
-  tap clears). Asked when the phone has no position or is within 300 m (+ its accuracy, at most
+- **A photo's own stored place** (EXIF GPS, read on the phone, `src/lib/contrib/photo-place.ts`): when
+  the photo has one, a switch under it, off: "ছবিতে লেখা স্থানও পাঠান" / "Also send the place stored in
+  the photo", with what that means (only moderators see it, deleted at their decision, within 300 m of
+  a pin it counts as a yes). Off, the photo is drawn again on the phone (no tags at all: no place, no
+  time) before upload: "বন্ধ থাকলে ছবি থেকে স্থান মুছে তারপর পাঠানো হয়।" A PNG or WebP, whose tags the
+  phone does not read, is always drawn again. The foot line says "ছবিতে লেখা স্থান শুধু মডারেটর দেখবেন…"
+  while it is on.
+- **"Is this the site?"** is the shared `SiteConfirm` (three 44 px answers as a radio group with one
+  tab stop and arrow keys; a second tap clears). Asked when the phone has no position or is within 300 m (+ its accuracy, at most
   100 m) of the site; leaving it unanswered sends no answer.
 - **"Pin it here"** is a checkbox switch, off, disabled until the phone has a position ("অবস্থান নিন"),
   and refused past ± 50 m ("আপনার অবস্থান মোটামুটি (± ১৫০ মিটার): পিনের জন্য যথেষ্ট নির্ভুল নয়…").

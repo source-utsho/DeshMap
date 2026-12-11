@@ -7,7 +7,10 @@
 //
 // The phone's position stays on the phone: it picks the zoom-12 tiles around it (only their numbers
 // are requested), measures the distances here, and decides here whether to ask "Is this the site?".
-// It leaves the phone only as the pin of "Pin it here", when the person has turned that on.
+// It leaves the phone only as the pin of "Pin it here", when the person has turned that on. A photo
+// that carries its own place (EXIF GPS) is drawn again without it before upload unless the person
+// turns on "Also send the place stored in the photo" (src/lib/contrib/photo-place.ts): only then do
+// moderators see it, and only then can the photo count as a yes for a pin near it.
 //
 // THE CALL X2 MAKES (the camera pane's shutter, docs/handoff/41-x4-capture.md):
 //
@@ -17,7 +20,9 @@
 // Every prop is optional: without `photo` the flow offers the phone's camera through the file
 // picker; without `fix` it offers "use my position" (asked on a tap, never by itself); without
 // `near` it fetches /api/near for the tiles around the fix; `recordId` + `work` start on a chosen
-// work (Find it, a story).
+// work (Find it, a story). The props are read once, when the flow mounts: give it a new `key` for
+// each new shot (key={shotId}). A shutter still drawn from the camera stream carries no EXIF place,
+// so it never counts as a photo-yes; the person's answer to "Is this the site?" does.
 
 import { Camera, ChevronLeft, CircleCheck, ImagePlus, LocateFixed, MapPin, Search, Send } from 'lucide-react';
 import Link from 'next/link';
@@ -28,6 +33,7 @@ import { cn } from '@/components/ui/cn';
 import { spokenDistance } from '@/components/live/geo-math';
 import { SiteConfirm } from '@/components/contrib/SiteConfirm';
 import { call, fileImageType, fitForUpload, uploadPhoto } from '@/lib/contrib/client';
+import { photoPlace, withoutPlace, type PhotoPlace } from '@/lib/contrib/photo-place';
 import { accuracyWords, pinHereBlocked, PIN_HERE_ZOOM, shouldAsk, type ConfirmAnswer, type Fix } from '@/lib/contrib/confirm';
 import { defaultPhotoTag, PHOTO_TAGS, type PhotoTag } from '@/lib/contrib/rules';
 import { ACCEPTED_IMAGE_TYPES } from '@/lib/contrib/sniff';
@@ -81,6 +87,13 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   const [tag, setTag] = useState<PhotoTag>(defaultPhotoTag(asStage(givenWork?.stage ?? null)));
   const [answer, setAnswer] = useState<ConfirmAnswer | null>(null);
   const [pinHere, setPinHere] = useState(false);
+  // The place stored in the photo: read on the phone; sent only when `keepPlace` is turned on.
+  // Both are tied to the photo they were found for, so a new photo starts unread and switched off.
+  const [placeOf, setPlaceOf] = useState<{ photo: Blob; place: PhotoPlace } | null>(null);
+  const [keepFor, setKeepFor] = useState<Blob | null>(null);
+  const place = photo && placeOf?.photo === photo ? placeOf.place : null;
+  const keepPlace = photo !== null && keepFor === photo;
+  const setKeepPlace = (on: boolean) => setKeepFor(on ? photo : null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Choice[] | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -89,6 +102,14 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
 
   const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  useEffect(() => {
+    if (!photo) return;
+    let live = true;
+    void photoPlace(photo).then((p) => live && setPlaceOf({ photo, place: p }));
+    return () => {
+      live = false;
+    };
+  }, [photo]);
 
   // The near works of the tiles around the phone (only tile numbers are requested).
   useEffect(() => {
@@ -164,10 +185,13 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     if (!photo || !chosen) return;
     setStatus({ kind: 'sending', pct: 0 });
     let body: Blob;
+    // Unless the person chose to send it, a photo that has (or may have) a stored place is drawn
+    // again on the phone without it; a JPEG known to carry none goes as it is.
+    const strip = !(keepPlace && place === 'gps') && place !== 'none';
     try {
-      body = await fitForUpload(photo as File);
+      body = strip ? await withoutPlace(photo) : await fitForUpload(photo as File);
     } catch {
-      return setStatus({ kind: 'error', message: t('contrib.photos.unreadable') });
+      return setStatus({ kind: 'error', message: t(strip ? 'capture.photoPlace.cantRemove' : 'contrib.photos.unreadable') });
     }
     const up = await uploadPhoto(body, (pct) => setStatus({ kind: 'sending', pct }));
     if (!up.ok) return setStatus({ kind: 'error', message: errorWords(up.code) });
@@ -273,6 +297,25 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
               <ImagePlus aria-hidden className="size-6" />
               {t('capture.photo.pick')}
             </button>
+          </div>
+        )}
+        {preview && place === 'gps' && (
+          <div className="mt-3 rounded-card border border-line bg-surface p-3" data-testid="photo-place">
+            <label className="flex min-h-11 cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={keepPlace}
+                onChange={(e) => setKeepPlace(e.target.checked)}
+                className="mt-1 size-5 flex-none accent-[var(--accent)]"
+                data-testid="photo-place-switch"
+              />
+              <span>
+                <span className="block text-body font-semibold text-fg">{t('capture.photoPlace.label')}</span>
+                <span className="block text-small text-muted">{t('capture.photoPlace.detail')}</span>
+              </span>
+            </label>
+            {!keepPlace && <p className="mt-2 text-caption text-muted" data-testid="photo-place-off">{t('capture.photoPlace.off')}</p>}
           </div>
         )}
         {[camera, gallery].map((ref, i) => (
@@ -443,7 +486,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
           {t('capture.send')}
         </Button>
         <p className="mt-2 text-center text-caption text-muted" data-testid="capture-privacy">
-          {pinHere && noSite ? t('capture.pinHere.on') : t('capture.privacy')}
+          {pinHere && noSite ? t('capture.pinHere.on') : keepPlace && place === 'gps' ? t('capture.photoPlace.footer') : t('capture.privacy')}
         </p>
       </div>
     </div>
