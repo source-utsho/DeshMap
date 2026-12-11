@@ -429,7 +429,8 @@ describe('buildStory', () => {
 
   it('round 2, R1: approvals, relief orders and agency lists name their source', () => {
     const approval = steps(work({ stage: 'planned', records: [record('ecnec_approval', { recordId: 'E-x', valueTaka: '5129200000' })] }));
-    expect(approval.plan).toMatchObject({ state: 'done', source: 'approval' });
+    // (second independent check of R1: the approved cost is not an allocation)
+    expect(approval.plan).toMatchObject({ state: 'done', source: 'approval', amountKind: 'approved', amountTaka: 5129200000 });
     const relief = steps(work({ stage: 'planned', records: [record('relief_order', { recordId: 'R-286' })] }));
     expect(relief.plan).toMatchObject({ state: 'done', source: 'order' });
     const listed = steps(work({ stage: 'under_way', records: [record('agency_project', { recordId: 'AP-0123456789ab', status: 'ongoing' })] }));

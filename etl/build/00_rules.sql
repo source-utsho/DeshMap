@@ -107,6 +107,29 @@ language sql immutable parallel safe as $$
   end
 $$;
 
+-- Text as the page printed it, with the HTML character references the collectors left in decoded
+-- (second independent check of R1: 14 relief titles showed "ঘূর্ণিঝড় &#39;ফণী&#39;"): &quot; &amp;
+-- &apos; &lt; &gt; &nbsp; and numeric references; anything else is left as it is.
+create or replace function etl.html_text(t text) returns text
+language plpgsql immutable parallel safe as $f$
+declare m text[]; out text := t;
+begin
+  if out is null or out !~ '&' then return out; end if;
+  out := replace(replace(replace(replace(replace(replace(out, '&quot;', '"'), '&apos;', ''''), '&lt;', '<'), '&gt;', '>'), '&nbsp;', ' '), '&#160;', ' ');
+  for m in select regexp_matches(out, '&#([0-9]{1,6});', 'g') loop
+    if m[1]::int between 32 and 1114111 and m[1]::int not between 55296 and 57343 then
+      out := replace(out, '&#' || m[1] || ';', chr(m[1]::int));
+    end if;
+  end loop;
+  for m in select regexp_matches(out, '&#[xX]([0-9a-fA-F]{1,6});', 'g') loop
+    if ('x' || lpad(m[1], 8, '0'))::bit(32)::int between 32 and 1114111 then
+      out := replace(out, '&#x' || m[1] || ';', chr(('x' || lpad(m[1], 8, '0'))::bit(32)::int));
+      out := replace(out, '&#X' || m[1] || ';', chr(('x' || lpad(m[1], 8, '0'))::bit(32)::int));
+    end if;
+  end loop;
+  return replace(out, '&amp;', '&');
+end $f$;
+
 -- A title as letters and digits only, lower case: two plan lines whose descriptions differ only in
 -- spacing, case or punctuation say the same thing (plan versions, 10_links.sql).
 create or replace function etl.title_norm(t text) returns text
@@ -1375,12 +1398,21 @@ $$;
 -- Procurement Specialist), and DeshMap shows no private person's name (round 2 brief); the
 -- World Bank's placeholder "INDIVIDUAL CONSULTANT" is not a name either. NULL otherwise; the
 -- record's page still links the source.
+-- An official's post is not a firm (second independent check of R1: BPPA notice BN-2064's
+-- "winner" was the signing Superintending Engineer, by name; BN-4264's "Executive Engineer, RHD"):
+-- a government post with no firm word beside it, and a person's name with an honorific and a post
+-- ("Mr. … Director, Strategic Sales …"), are not shown.
 create or replace function etl.firm_name_shown(name text, method text default null) returns text
 language sql immutable parallel safe as $$
   select case
     when etl.blank(name) is null then null
     when coalesce(method, '') ~* 'individual' then null
     when btrim(name) ~* '^(individual( consultants?)?|consultants?|n/?a|none|-+)\.?$' then null
+    when name ~* ('\m((superintending|executive|assistant|sub[- ]?assistant|chief|additional chief|deputy|sub[- ]?divisional|upazila|district)\s+engineer'
+                  || '|project director|director general|deputy director|assistant director|secretary|registrar|commissioner|procuring entity)\M')
+         and name !~* '\m(ltd|limited|pvt|plc|inc|llc|gmbh|corp\w*|compan(y|ies)|enterprises?|constructions?|traders?|jv|joint venture|consortium)\M'
+         and name !~* '^\s*m\s*/\s*s\M' and name !~ '(মেসার্স|লিমিটেড|লি\.)' then null
+    when name ~* '^\s*(mr|mrs|ms|miss|dr|engr|prof)\.?\s+[a-z]' and name ~* '\m(director|chairman|managing|proprietor|ceo|manager|representative)\M' then null
     when name ~* ('\m(ltd|limited|pvt|plc|inc|llc|llp|gmbh|corp|corporation|co|company|companies|enterprises?|'
                   || 'constructions?|construction|builders?|developers?|traders?|trading|engineers?|engineering|'
                   || 'consult\w*|associates?|bureau|international|industr(y|ies)|group|firm|agency|foundation|'
@@ -1417,12 +1449,19 @@ $$;
 -- constituencies (the Election Commission's out-of-country voting system, ICT "in the electoral
 -- process") or names Members of Parliament ("সংসদ সদস্য ভবন ও এমপি হোস্টেল", "Honourable Member of
 -- Parlament"). The Parliament Secretariat's own purchases (CCTV, an ECG machine) are not about
--- elections and stay; the owner has not ruled on the Election Commission's procurement, so it is
--- left out (CLAUDE.md: when unsure, leave it out).
+-- elections and stay. Second independent check of R1: the rule read the buyer's name - "… for
+-- Bangladesh Election Commission" left two of the Commission's purchases out while its other
+-- purchases (BPPA, e-GP) stayed, and "stakeholder constituencies" left a BWDB communication
+-- officer out. The Election Commission's name is now not read as being about elections (its
+-- identity-card and IT purchases stay, as in e-GP); what it buys for elections, voting, voters
+-- (the voter roll), ballots or voting machines is left out. Whether all of the Commission's
+-- procurement should go is the owner's ruling (docs/DATA.md §2).
 create or replace function etl.election_work(t text) returns bool
 language sql immutable parallel safe as $$
-  select coalesce(t ~* '\m(elections?|electoral|voters?|voting|constituenc(y|ies)|members? of parl[i]?ament)\M'
-                  or etl.bn_fold(t) ~ etl.bn_fold('(নির্বাচন|ভোট|সংসদ সদস্য|সংসদীয় আসন)'), false)
+  select coalesce(x ~* '\m(elections?|electoral|voters?|voting|ballots?|EVMs?|electronic voting|members? of parl[i]?ament|(parliamentary|electoral) constituenc(y|ies))\M'
+                  or etl.bn_fold(x) ~ etl.bn_fold('(নির্বাচন|ভোট|ব্যালট|ইভিএম|সংসদ সদস্য|সংসদীয় আসন)'), false)
+    from (select regexp_replace(regexp_replace(coalesce(t, ''), '\m(the\s+)?(bangladesh\s+)?election\s+commission(\s+secretariat)?\M', ' ', 'gi'),
+                                '(বাংলাদেশ\s+)?নির্বাচন\s+কমিশন(\s+সচিবালয়)?', ' ', 'g') as x) y
 $$;
 
 -- A title that names a private person (independent check of R1): an individual consultant's
@@ -1445,8 +1484,37 @@ language sql immutable parallel safe as $$
     or (t ~* '\m(with|to)\s+(mr|mrs|ms|miss|dr|md|engr|prof)\.?\s+[a-z]'
         and t ~* '\m(contracts?|agreements?|award\w*|signed|appointed|engaged|hired|recommended|selected)\M')
     or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
-        and (t ~* '\m(mr|mrs|ms|miss|dr|md|engr|prof)\.\s*[a-z]' or t ~ '\m(Mr|Mrs|Ms|Miss|Dr|Md|Engr|Prof)\s+[A-Z][a-z]')),
+        and (t ~* '\m(mr|mrs|ms|miss|dr|md|engr|prof)\.\s*[a-z]' or t ~ '\m(Mr|Mrs|Ms|Miss|Dr|Md|Engr|Prof)\s+[A-Z][a-z]'))
+    -- (second independent check of R1: names with no honorific) a contract "between" a body and
+    -- someone who is not a body ("between SDF and Aziz …", "between PD, HEQEP & Mohammad …"), and
+    -- a hired post followed by a name in brackets ("CONSULTANT, RHD(MOHAMMAD …)") or by
+    -- Mohammad / Muhammad / Mohammed as a first name
+    -- (one "and" after "between", and no "of", "for", "on" … in the last part: a name has none;
+    -- "MoU between MOHFW and UNICEF for execution of …" is two bodies)
+    or (t ~* '\mbetween\M((?!\s(and|&)\s).)*\s(and|&)\s+([a-z.]+\s+){1,4}[a-z.]+\s*$'
+        and t !~* '\mbetween\M.*\s(and|&)\s.*\s(and|&)\s'
+        and substring(t from '(?i).*\s(?:and|&)\s+(.*)$') !~* '\m(of|for|on|in|to|the|at|by|with)\M'
+        and (t ~* '\m(contracts?|agreements?)\M' or coalesce(method, '') ~* '(individual|\mics?\M|single source|direct|consultant)')
+        and t !~* '\m(roads?|bridges?|construction|culverts?|embankments?|canals?|khal|drains?|repair\w*|rehabilitation|supply|works)\M'
+        and substring(t from '(?i).*\s(?:and|&)\s+(.*)$') !~* ('\m(ltd|limited|pvt|company|enterprises?|construction|traders?|jv|consult\w*|associates?|bureau|'
+                                                              || 'international|group|firm|agency|foundation|institute|university|bank|society|trust|'
+                                                              || 'department|directorate|ministry|authority|board|council|government|gob|project|ngo|'
+                                                              || 'services?|solutions?|centre|center|corporation|partners)\M'))
+    or t ~* '\m(consultant|specialist|expert|adviser|advisor|officer|engineer|architect|assistant|auditor|coordinator)\M[^()]*\(\s*(mr|mrs|ms|dr|md|mohammad|muhammad|mohammed)\M'
+    or t ~* '(^|[,(&:;]|\mand)\s*(mohammad|mohammed|muhammad|mohd)\s+[a-z]+(\s|[,)]|$)'
+       and t !~* '\m(road|bari|para|school|college|madrasa|mosque|masjid|hall|bridge|market|bazar|hospital|university|pur|nagar|ganj)\M',
     false)
+$$;
+
+-- A buying office's name, unless it is a person's (second independent check of R1: BPPA's report
+-- prints the procuring entity's official in pe_name for 60 reports - "Dr. …", "Md. …, Executive
+-- Engineer, LGED, Satkhira" - and the page said "Bought by Prof. Dr. …", with an office named
+-- after the person). The agency stays the organisation; a post alone ("Executive Engineer, LGED,
+-- Satkhira") names an office and is shown.
+create or replace function etl.office_name_shown(t text) returns text
+language sql immutable parallel safe as $$
+  select case when etl.names_person(t) or t ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]' then null
+              else etl.blank(t) end
 $$;
 
 -- Text that is a letter, not a title (independent check of R1): BPPA's award notices put the whole
@@ -1488,10 +1556,16 @@ $$;
 -- death) nor office business (office orders, tag-officer lists, meeting minutes, training,
 -- attendance, committees, the economic value of rice and wheat, an auction) unless it allocates
 -- (বরাদ্দ: "দুর্গাপূজা উপলক্ষ্যে ত্রাণ কার্য (চাল) উপ-বরাদ্দ" is a relief allocation).
+-- Nor an office's own procurement notice - a tender, a quotation, a schedule sale, a contractors'
+-- lottery or a tender evaluation meeting (second independent check of R1: "এইচবিবি সিডিউল বিক্রয়ের
+-- নোটিশ" read "Ordered" and "Allocation ordered"): it is not an allocation order, and a notice is
+-- not the tender itself (e-GP publishes the office's tenders).
 create or replace function etl.relief_notice_kept(t text, is_relief bool) returns bool
 language sql immutable parallel safe as $$
   select coalesce(
     etl.bn_fold(t) !~ etl.bn_fold('(জনাব|নিহত|পাসপোর্ট|এনওসি|অনাপত্তি|যোগদান|বদলি|ছুটি|হজ্জ|হজ্ব|হজ পালন)')
+    and etl.bn_fold(t) !~ etl.bn_fold('(দরপত্র|টেন্ডার|কোটেশন|সিডিউল|শিডিউল|দর প্রস্তাব|দরপ্রস্তাব|লটারি|লটারী)')
+    and t !~* '\m(tenders?|quotations?|rfq|schedule)\M'
     and (etl.bn_fold(t) !~ etl.bn_fold('(অফিস আদেশ|ট্যাগ অফিসার|কার্যবিবরণী|প্রশিক্ষণ|কর্মশালা|উপস্থিত|কমিটি গঠন|যাচাই কমিটি|তদারকি ও সমন্বয়|অর্থনৈতিক মূল্য|তথ্য প্রেরণ|গির্জা|নিলাম)')
          or etl.bn_fold(t) ~ etl.bn_fold('বরাদ্দ'))
     and (is_relief or etl.work_type(t, null) <> 'other'),

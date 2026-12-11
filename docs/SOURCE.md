@@ -801,6 +801,31 @@ Found by the independent check of R1 (11 Dec 2026):
   clearances, joining letters, transfers, leave and Hajj of named staff, office orders, tag-officer
   lists, meeting minutes (`etl.relief_notice_kept`).
 
+Found by the second independent check of R1 (11 Dec 2026):
+
+- **Package numbers differ between the World Bank's and e-GP's copy of one contract** by a prefix
+  or a letter: "BMWSSP/W-13" against "BMWSSP/WD-13", "PIU/GAF-9" against "e-TENDERPIU/GAF-9",
+  "EMCRP/WD-12" against "Package No. W-12". Same day, same value and alike titles are what tie
+  them (189 contracts were missed by the package number alone).
+- **BPPA reports and notices and World Bank notices repeat e-GP contracts without a match row**:
+  the same value to the taka, the same signing or award day (± 3), and the same package or words
+  (`core.tender_match` has no row for them). B-15087 and C-118104 even print one package number.
+- **A BPPA notice and a BPPA report of one office, title and winner are not always one award**:
+  one firm wins several lots of an office (on pairs both matched to e-GP, 11 in 110 are different
+  contracts). Only the same value to the taka ties them.
+- **`bppa_contract_award.pe_name` is sometimes the official, by name** ("Dr. …", "Md. …,
+  Executive Engineer, LGED, Satkhira", a Mayor): 60 reports. `bppa_award_notice.successful_tenderer`
+  / `consultant_name` is sometimes the signing official ("… ,Superintending Engineer", "Executive
+  Engineer, RHD") or a firm's director by name ("Mr. … Director, … JV").
+- **Individual consultants named without an honorific**: "PMU-S-304: MOHAMMAD …", "… CONSULTANT,
+  RHD(MOHAMMAD …)", "Contract between <foundation> and <person>".
+- **HTML character references in relief titles**: `relief_orders.title` and
+  `ddm_local_orders.title` carry `&#39;`, `&#34;`, `&quot;` (14 titles).
+- **Relief offices publish their own procurement notices** in the notice list: tender schedule
+  sales, quotations, contractors' lotteries, tender evaluation meetings (14 notices).
+- **The Election Commission's purchases mention it by name** in the title ("… for Bangladesh
+  Election Commission"); the name alone is not about elections.
+
 ## 3. Joins (measured in DeshMap's database)
 
 | join | on | result |

@@ -32,9 +32,9 @@ export interface PlanStep extends StepBase {
    * round 2, R1: an ECNEC approval, a relief allocation order, an agency's or ERD's project list.
    */
   source: 'egp' | 'local' | 'project' | 'approval' | 'order' | 'listed';
-  /** The plan's estimate (e-GP) or the allocation (council, ADP). */
+  /** The plan's estimate (e-GP), the allocation (council, ADP) or the cost ECNEC approved. */
   amountTaka: number | null;
-  amountKind: 'estimate' | 'allocation';
+  amountKind: 'estimate' | 'allocation' | 'approved';
   fiscalYear: string | null;
   plannedTender: string | null;
   plannedSigning: string | null;
@@ -203,15 +203,18 @@ function planStep(work: StoryInput, plan: WorkRecord | undefined, local: WorkRec
   }
   const own = local ?? project;
   if (own) {
+    const source = local ? (local.kind === 'local_work' ? 'local' : 'order') : project!.kind === 'ecnec_approval' ? 'approval'
+      : project!.kind === 'project' || project!.kind === 'adp_project' ? 'project' : 'listed';
     return {
       key: 'plan',
       state: 'done',
       stage: 'planned',
       recordId: own.recordId,
-      source: local ? (local.kind === 'local_work' ? 'local' : 'order') : project!.kind === 'ecnec_approval' ? 'approval'
-        : project!.kind === 'project' || project!.kind === 'adp_project' ? 'project' : 'listed',
+      source,
       amountTaka: toNumber(own.valueTaka),
-      amountKind: 'allocation',
+      // Second independent check of R1: an ECNEC approval's cost read "Allocation Tk 680 crore";
+      // the cost a project was approved at is not an allocation.
+      amountKind: source === 'approval' ? 'approved' : 'allocation',
       fiscalYear: own.fiscalYear,
       plannedTender: null,
       plannedSigning: null,

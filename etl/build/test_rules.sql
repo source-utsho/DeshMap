@@ -401,6 +401,39 @@ insert into check_case values
   ('r1 check relief: a TR allocation is', etl.relief_notice_kept('২০২৫-২০২৬ অর্থবছরের টি আর ১ম পর্যায়ের বরাদ্দ', true)::text, 'true'),
   ('r1 check relief: a canal digging list is (a work)', etl.relief_notice_kept('২০২৬-২০২৭ অর্থ বছরে খাল খননের তালিকা', false)::text, 'true');
 
+-- Second independent check of R1 (11 Dec 2026). Names are made up.
+insert into check_case values
+  ('r1 check2 election: the Election Commission as buyer is not about elections', etl.election_work('Supply and Maintenance of Disaster Recovery System for Bangladesh Election Commission (DRS)')::text, 'false'),
+  ('r1 check2 election: the Commission in Bangla as buyer is not', etl.election_work('বাংলাদেশ নির্বাচন কমিশন সচিবালয়ের জন্য সার্ভার ক্রয়')::text, 'false'),
+  ('r1 check2 election: the voter registration system is', etl.election_work('training for both the Bangladesh Voter Registration System (BVRS) and ABIS')::text, 'true'),
+  ('r1 check2 election: stakeholder constituencies are not', etl.election_work('To manage relationships with key external stakeholder constituencies')::text, 'false'),
+  ('r1 check2 election: ballot boxes are', etl.election_work('Supply of transparent ballot boxes')::text, 'true'),
+  ('r1 check2 election: voting machines are', etl.election_work('Procurement of EVM for the Commission')::text, 'true'),
+  ('r1 check2 election: a parliamentary constituency is', etl.election_work('development works in parliamentary constituencies')::text, 'true'),
+  ('r1 check2 firm: a Superintending Engineer is not a firm', coalesce(etl.firm_name_shown('Karim Uddin Ahmed ,Superintending Engineer'), 'null'), 'null'),
+  ('r1 check2 firm: an Executive Engineer, RHD is not a firm', coalesce(etl.firm_name_shown('Executive Engineer, RHD'), 'null'), 'null'),
+  ('r1 check2 firm: a firm''s director by name is not shown', coalesce(etl.firm_name_shown('Mr. Karim Uddin Director, Strategic Sales Example Solution JV'), 'null'), 'null'),
+  ('r1 check2 firm: an engineering firm is', etl.firm_name_shown('Example Development Engineers Ltd.'), 'Example Development Engineers Ltd.'),
+  ('r1 check2 firm: engineers with no Ltd are', etl.firm_name_shown('Example Engineers'), 'Example Engineers'),
+  ('r1 check2 person: a contract between a body and a person', etl.names_person('Contract between Example Development Foundation (EDF) and Karim Uddin Ahmed Choudhury')::text, 'true'),
+  ('r1 check2 person: a post between a director and Mohammad …', etl.names_person('The Contract is for the position of Chief Technical Officer (CTO) between PD, EXAMPLE & Mohammad karim', 'Individual Consultant Selection')::text, 'true'),
+  ('r1 check2 person: a consultant with a name in brackets', etl.names_person('S-19B: PROJECT IMPLEMENTATION SUPPORT CONSULTANT, RHD(MOHAMMAD KARIM)')::text, 'true'),
+  ('r1 check2 person: a code and Mohammad …', etl.names_person('PMU-S-304: MOHAMMAD KARIM UDDIN')::text, 'true'),
+  ('r1 check2 person: a road between two places is not', etl.names_person('Construction of road between Kalia and Narail Sadar', 'Request for Bids')::text, 'false'),
+  ('r1 check2 person: an MoU between two bodies is not', etl.names_person('MOU BETWEEN MOHFW AND UNICEF FOR EXECUTION OF PPFT')::text, 'false'),
+  ('r1 check2 person: an agreement between two bodies is not', etl.names_person('Agreement between LGED and Bangladesh Bank')::text, 'false'),
+  ('r1 check2 person: a road named after Mohammad … is not', etl.names_person('Improvement of road from Bazar to Mohammad Ali road', 'NCT')::text, 'false'),
+  ('r1 check2 office: an official by name is not an office', coalesce(etl.office_name_shown('Prof. Dr. Karim Uddin'), 'null'), 'null'),
+  ('r1 check2 office: Md. with a post is not an office', coalesce(etl.office_name_shown('Md. Karim Uddin,Executive Engineer, LGED, Satkhira.'), 'null'), 'null'),
+  ('r1 check2 office: a post is an office', etl.office_name_shown('Executive Engineer, LGED, Satkhira'), 'Executive Engineer, LGED, Satkhira'),
+  ('r1 check2 relief: a schedule sale is not an allocation order', etl.relief_notice_kept('এইচবিবি সিডিউল বিক্রয়ের নোটিশ', true)::text, 'false'),
+  ('r1 check2 relief: a quotation notice is not', etl.relief_notice_kept('২০২৫-২০২৬ অর্থ বছরে কম্বল ক্রয়ের জন্য কোটেশন বিজ্ঞপ্তি-০২', true)::text, 'false'),
+  ('r1 check2 relief: a contractors'' lottery is not', etl.relief_notice_kept('এইচবিবি প্রকল্পের ঠিকাদার নির্বাচনের নিমিত্ত লটারীর নোটিশ', true)::text, 'false'),
+  ('r1 check2 relief: an allocation still is', etl.relief_notice_kept('২০২৫-২০২৬ অর্থবছরের টি আর ১ম পর্যায়ের বরাদ্দ', true)::text, 'true'),
+  ('r1 check2 html: references decoded', etl.html_text('ঘূর্ণিঝড় &#39;ফণী&#39; &quot;A&quot; &#34;B&#34; C &amp; D'), 'ঘূর্ণিঝড় ''ফণী'' "A" "B" C & D'),
+  ('r1 check2 html: an escaped reference stays one', etl.html_text('&amp;quot;'), '&quot;'),
+  ('r1 check2 html: no reference, no change', etl.html_text('A & B'), 'A & B');
+
 do $$
 declare r record; bad int := 0;
 begin

@@ -63,6 +63,7 @@ export const work = {
 
   'story.plan.estimate': 'আনুমানিক খরচ {amount}',
   'story.plan.allocation': 'বরাদ্দ {amount}',
+  'story.plan.approved': 'অনুমোদিত খরচ {amount}',
   'story.plan.totalCost': 'পুরো প্রকল্পের খরচ {amount}',
   'story.plan.fiscalYear': '{year} অর্থবছরের ক্রয় পরিকল্পনায়',
   'story.plan.fiscalYearOther': '{year} অর্থবছর',

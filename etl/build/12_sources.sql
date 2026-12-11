@@ -165,8 +165,8 @@ insert into bld.x_record (record_id, kind, source_url, title_bn, title_en, descr
                           project_name, value_taka, value_kind, fiscal_year, published_at,
                           planned_start, planned_completion, status, detail, synced_at)
 select 'E-' || a.record_id, 'ecnec_approval', coalesce(etl.blank(a.pdf_url), etl.blank(a.detail_url)),
-       case when a.project_name ~ '[ঀ-৿]' then etl.blank(a.project_name) end,
-       case when a.project_name !~ '[ঀ-৿]' then etl.blank(a.project_name) end,
+       case when a.project_name ~ '[ঀ-৿]' then etl.blank(etl.html_text(a.project_name)) end,
+       case when a.project_name !~ '[ঀ-৿]' then etl.blank(etl.html_text(a.project_name)) end,
        etl.blank(a.title),
        case when not coalesce(d.gate_failures && array['agency_clause_not_found', 'agency_no_closed_list_match'], false)
             then etl.blank(d.implementing_agency) end,
@@ -264,6 +264,19 @@ select lower(regexp_replace(ad.package_no, '[^A-Za-z0-9]+', '', 'g')) as k, c.te
 create index on wb_pkg (k);
 analyze wb_pkg;
 
+-- every e-GP contract DeshMap has, with what an award published elsewhere can be compared on:
+-- signing and award days, value, package number (letters and digits) and title (lower case)
+create temporary table egp_c as
+select c.tender_id, coalesce(c.signing_date, ad.signed_on) as signed_at, ad.noa_on,
+       coalesce(ad.contract_value_taka, c.value_taka) as value_taka,
+       lower(regexp_replace(coalesce(ad.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as k,
+       lower(coalesce(etl.blank(ad.package_name), c.title)) as t
+  from src.egp_contracts c left join src.egp_award_detail ad on ad.tender_id = c.tender_id
+ where exists (select 1 from bld.egp_tender_root tr where tr.tender_id = c.tender_id);
+create index on egp_c (signed_at);
+create index on egp_c (round(value_taka));
+analyze egp_c;
+
 -- the e-GP tender each record is linked to, and how (detail.egp_tender_id on the page)
 create table bld.x_egp_link (record_id text primary key, tender_id bigint not null, how text not null);
 
@@ -334,23 +347,31 @@ select 'WC-' || c.contr_id, 'wb_contract', coalesce(m.root_id, 'WC-' || c.contr_
 -- A World Bank contract that is not in an e-GP work through its notice, but is an e-GP contract
 -- (independent check of R1: WC-1621390 and C-645910, JAM/AF-50, both signed 7 Jan 2020, US$
 -- 2,631,902 and Tk 223,172,103, were two works, one "completed", one "under way"): the one e-GP
--- contract with the same package number (letters and digits, at least four) signed the same day
--- for 70 to 130 taka a dollar (the taka's range against the dollar since the Bank's oldest
--- contract here, 2006, with room for the day's rate). Measured on the contracts already in an e-GP
--- work through their notice (the answer key, 11 Dec 2026): 941 of 947 point at that same tender
--- (the other 6 at another tender of the same package); 305 contracts of their own and 34 whose
--- notice is a work of its own join an e-GP work.
+-- contract signed the same day for 70 to 130 taka a dollar (the taka's range against the dollar
+-- since the Bank's oldest contract here, 2006, with room for the day's rate) that is the same
+-- package or the same contract by its words: the package numbers (letters and digits, at least
+-- three) equal or one ending the other ("BMWSSP/W-13" and "BMWSSPWD-13" are not, "PIU/GAF-9" and
+-- "e-TENDERPIU/GAF-9" are), or the titles alike (trigram similarity at least 0.8). Second
+-- independent check of R1: by the same package number alone, 189 contracts of the same day,
+-- title and value stayed works of their own (WC-1618526 beside C-596316). Measured on the
+-- contracts already in an e-GP work through their notice (the answer key, 11 Dec 2026): 1,545 of
+-- 1,548 point at that same tender (by package number alone 941 of 947 had).
 create temporary table wc_egp as
 with c as (
   select c.contr_id, m.root_id as was_root, c.signed_on, c.amount_usd,
-         lower(regexp_replace(c.contract_ref, '[^A-Za-z0-9]+', '', 'g')) as k
+         -- (the record's title: the description often starts with a package number, "BSTRONG/BADC/
+         -- WD-40 & Construction of water pass …", which clean_title takes off)
+         lower(regexp_replace(coalesce(c.contract_ref, ''), '[^A-Za-z0-9]+', '', 'g')) as k, lower(x.title_en) as t
     from src.wb_contract_award c join bld.x_member m on m.record_id = 'WC-' || c.contr_id
+    join bld.x_record x on x.record_id = 'WC-' || c.contr_id
    where not exists (select 1 from bld.egp_tender_root tr where tr.root_id = m.root_id)
+     and c.signed_on is not null and c.amount_usd > 0
 )
 select 'WC-' || c.contr_id as record_id, c.was_root, min(p.tender_id) as tender_id
-  from c join wb_pkg p on p.k = c.k and length(c.k) >= 4 and p.signed_at = c.signed_on
+  from c join egp_c p on p.signed_at = c.signed_on
    and p.value_taka between 70 * c.amount_usd and 130 * c.amount_usd
- where exists (select 1 from bld.egp_tender_root tr where tr.tender_id = p.tender_id)
+ where (length(c.k) >= 3 and length(p.k) >= 3 and (p.k = c.k or p.k like '%' || c.k or c.k like '%' || p.k))
+    or public.similarity(c.t, p.t) >= 0.8
  group by c.contr_id, c.was_root having count(distinct p.tender_id) = 1;
 insert into bld.x_egp_link select record_id, tender_id, 'egp_package_day_value' from wc_egp;
 -- its notice (a work of its own) joins too, when its contracts that are e-GP contracts are in one
@@ -375,7 +396,8 @@ select 'B-' || b.record_id, 'bppa_award', b.record_id, etl.blank(b.detail_url),
             then coalesce(etl.award_title(etl.strip_package(b.package_name, b.package_no)), etl.award_title(b.contract_description)) end,
        case when not etl.letter_text(b.contract_description) and not etl.names_person(b.contract_description, b.procurement_method)
             then etl.blank(b.contract_description) end,
-       etl.blank(b.ministry), etl.blank(b.agency), etl.blank(b.pe_name),
+       -- (pe_name is sometimes the official by name: etl.office_name_shown)
+       etl.blank(b.ministry), etl.blank(b.agency), etl.office_name_shown(b.pe_name),
        etl.nature(b.award_for), etl.blank(b.procurement_method), etl.blank(b.budget_source),
        etl.blank(b.development_partner), nullif(etl.blank(b.project_code), 'Not applicable'), etl.blank(b.project_name),
        etl.blank(b.package_no),
@@ -409,7 +431,7 @@ select 'BN-' || b.noa_id, 'bppa_noa', b.noa_id, etl.blank(b.file_url),
        -- official's mobile and email: etl.award_title takes a title out of it or none; a person's
        -- name is not a title)
        case when not etl.names_person(t.title, concat_ws(' ', b.title, b.reference_description)) then t.title end,
-       etl.blank(b.ministry), etl.blank(b.agency), etl.blank(b.report_pe_name),
+       etl.blank(b.ministry), etl.blank(b.agency), etl.office_name_shown(b.report_pe_name),
        coalesce(etl.blank(b.report_package_no), etl.blank(b.ref_no)),
        case when coalesce(b.accepted_price_currency, 'BDT') = 'BDT' then b.accepted_price_amount end,
        case when coalesce(b.accepted_price_currency, 'BDT') = 'BDT' and b.accepted_price_amount is not null then 'contract' end,
@@ -532,6 +554,53 @@ update bld.x_member m set root_id = tr.root_id, link = l.how
   from bld.x_egp_link l join bld.egp_tender_root tr using (tender_id)
  where l.record_id = m.record_id and l.how = 'egp_package_year_value';
 
+-- Awards in taka that are works of their own but are an e-GP contract (second independent check
+-- of R1: B-15087 and C-118104, the same package "e-GP/04/OTM/SUPP/EE/Sat/RHD/2025-2026", the same
+-- day and value, were two works; C-597976, B-11611 and WC-1622302 were three): a World Bank award
+-- notice, a BPPA report or a BPPA notice whose value is an e-GP contract's to the taka, signed or
+-- awarded within three days of it (a World Bank notice: the contract signed within a year before
+-- the notice or 120 days after it, as above) with the same package (as for World Bank contracts)
+-- or the same words (trigram similarity at least 0.6), or on any day with alike titles (0.8: the
+-- Bank publishes some notices years after signing); one such contract only. Measured on the
+-- records the warehouse matched (the answer key, 11 Dec 2026): BPPA reports 479 of 479, BPPA
+-- notices 80 of 80, World Bank notices 1,521 of 1,521 point at the matched tender.
+create temporary table taka_egp as
+with x as (
+  select x.record_id, x.kind, x.value_taka as v, lower(x.title_en) as t,
+         lower(regexp_replace(coalesce(x.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as k,
+         coalesce(x.signed_at, (x.detail ->> 'noa_date')::date) as d1, (x.published_at at time zone 'Asia/Dhaka')::date as d2,
+         (x.detail ->> 'noa_date')::date as noa
+    from bld.x_record x join bld.x_member m on m.record_id = x.record_id and m.root_id = m.record_id
+   where x.kind in ('wb_award', 'bppa_award', 'bppa_noa') and x.value_taka >= 10000
+)
+select x.record_id, min(p.tender_id) as tender_id
+  from x join egp_c p on round(p.value_taka) = round(x.v)
+ where ((case when x.kind = 'wb_award' then p.signed_at between x.d2 - 365 and x.d2 + 120
+              else least(abs(p.signed_at - x.d1), abs(p.signed_at - x.d2), abs(p.noa_on - x.noa), abs(p.noa_on - x.d1)) <= 3 end)
+        and ((length(x.k) >= 3 and length(p.k) >= 3 and (p.k = x.k or p.k like '%' || x.k or x.k like '%' || p.k))
+             or public.similarity(x.t, p.t) >= 0.6))
+    or public.similarity(x.t, p.t) >= 0.8
+ group by x.record_id having count(distinct p.tender_id) = 1;
+insert into bld.x_egp_link select record_id, tender_id, 'egp_value_words' from taka_egp;
+update bld.x_member m set root_id = tr.root_id, link = l.how
+  from bld.x_egp_link l join bld.egp_tender_root tr using (tender_id)
+ where l.record_id = m.record_id and l.how = 'egp_value_words';
+-- (a World Bank contract whose notice joined here follows it: the loop at the end. A BPPA notice
+-- and a BPPA report of their own with the same title, office and winner are not joined: on the
+-- pairs both in e-GP works such a rule pointed at the same work 99 times in 110 - one firm wins
+-- several lots of one office; with the same value to the taka, 38 of 38, and that joins 5.)
+create temporary table bn_b as
+select bn.record_id, min(mb.root_id) as root_id
+  from bld.x_record bn
+  join bld.x_member mbn on mbn.record_id = bn.record_id and mbn.root_id = bn.record_id
+  join bld.x_record b on b.kind = 'bppa_award' and b.organization = bn.organization and round(b.value_taka) = round(bn.value_taka)
+   and public.similarity(lower(b.title_en), lower(bn.title_en)) >= 0.8
+  join bld.x_member mb on mb.record_id = b.record_id
+ where bn.kind = 'bppa_noa' and bn.value_taka is not null
+ group by bn.record_id having count(distinct mb.root_id) = 1;
+update bld.x_member m set root_id = j.root_id, link = 'bppa_report_value'
+  from bn_b j where m.record_id = j.record_id and j.root_id <> j.record_id;
+
 -- F. ERD aid projects (AIMS) ----------------------------------------------------------------------
 -- Only projects a government agency executes (the others are NGO or development-partner projects,
 -- not government works), and none about elections (CLAUDE.md).
@@ -561,7 +630,8 @@ insert into bld.x_member select record_id, kind, record_id, null from bld.x_reco
 insert into bld.x_record (record_id, kind, source_key, source_url, title_bn, title_en, ministry, organization,
                           office_name, fiscal_year, published_at, detail, synced_at)
 select 'R-' || r.id, 'relief_order', r.id, coalesce(etl.blank(r.detail_url), etl.blank(r.pdf_url)),
-       case when r.title ~ '[ঀ-৿]' then etl.blank(r.title) end, case when r.title !~ '[ঀ-৿]' then etl.blank(r.title) end,
+       -- (the collectors left HTML character references in: etl.html_text)
+       case when r.title ~ '[ঀ-৿]' then etl.blank(etl.html_text(r.title)) end, case when r.title !~ '[ঀ-৿]' then etl.blank(etl.html_text(r.title)) end,
        'Ministry of Disaster Management and Relief', 'Department of Disaster Management', 'Department of Disaster Management',
        coalesce(etl.fy_text(r.fiscal_year), etl.fy(etl.mdy_date(r.order_date))),
        (etl.mdy_date(r.order_date)::timestamp) at time zone 'Asia/Dhaka',
@@ -584,7 +654,7 @@ select 'DL-' || o.id, 'relief_local', o.id,
        coalesce(case when o.detail_url ~ '^https?://' then o.detail_url
                      when o.detail_url ~ '^/' and o.portal ~ '^[a-z0-9.-]+\.gov\.bd$' then 'https://' || o.portal || o.detail_url end,
                 case when o.pdf_url ~ '^https?://' then o.pdf_url end),
-       case when o.title ~ '[ঀ-৿]' then etl.blank(o.title) end, case when o.title !~ '[ঀ-৿]' then etl.blank(o.title) end,
+       case when o.title ~ '[ঀ-৿]' then etl.blank(etl.html_text(o.title)) end, case when o.title !~ '[ঀ-৿]' then etl.blank(etl.html_text(o.title)) end,
        'Ministry of Disaster Management and Relief', 'Department of Disaster Management',
        case o.office_type when 'drro' then 'District Relief and Rehabilitation Office, ' || initcap(o.district)
                           when 'pio' then 'Project Implementation Office, ' || coalesce(etl.blank(o.upazila), initcap(o.district)) end,
@@ -613,8 +683,8 @@ select 'AP-' || substr(md5(p.source || '|' || p.item_name || '|' || coalesce(p.p
        -- (a list's address without its site - BARD's "/pages/projects/…" - is no link: it opened
        -- DeshMap's own 404; independent check of R1)
        'agency_project', case when p.source_url ~ '^https?://' then p.source_url end,
-       case when p.item_name !~ '[ঀ-৿]' then etl.clean_title(p.item_name) end,
-       case when p.item_name ~ '[ঀ-৿]' then etl.blank(p.item_name) end,
+       case when p.item_name !~ '[ঀ-৿]' then etl.clean_title(etl.html_text(p.item_name)) end,
+       case when p.item_name ~ '[ঀ-৿]' then etl.blank(etl.html_text(p.item_name)) end,
        case p.agency when 'BWDB' then 'Bangladesh Water Development Board' when 'CAAB' then 'Civil Aviation Authority of Bangladesh'
                      when 'BIWTA' then 'Bangladesh Inland Water Transport Authority' when 'BMDF' then 'Bangladesh Municipal Development Fund'
                      when 'BBA' then 'Bangladesh Bridge Authority' when 'BARD' then 'Bangladesh Academy for Rural Development'
@@ -668,6 +738,28 @@ select m.root_id as own_root, min(p.root_id) as root_id
  group by m.root_id having count(distinct p.root_id) = 1;
 update bld.x_member m set root_id = l.root_id, link = 'project_title'
   from proj_title_link l where m.record_id = l.own_root;
+-- An agency list's project or an aid project of its own whose title is exactly the title of one
+-- ECNEC approval that is a work of its own joins it (second independent check of R1: 8 projects in
+-- BWDB's, BIWTA's and CAAB's ongoing lists were works beside their approval, "Padma Barrage (1st
+-- phase)" twice). Two list rows with one title are not joined to each other: BMDF's lists repeat
+-- "Water Supply Pipeline" for different towns, and BWDB's the name of a river dug in two periods.
+create temporary table ecnec_title as
+select public.dm_norm(regexp_replace(t, '\s*[\(\[]\s*[^()\[\]]*(সংশোধিত|revised)\s*[\)\]]\s*$', '', 'i')) as k, min(m.root_id) as root_id
+  from bld.x_record x join bld.x_member m using (record_id)
+ cross join lateral (values (x.title_en), (x.title_bn)) v(t)
+ where x.kind = 'ecnec_approval'
+   and exists (select 1 from bld.x_member r where r.record_id = m.root_id and r.root_id = r.record_id and r.kind = 'ecnec_approval')
+ group by 1 having count(distinct m.root_id) = 1;
+create temporary table ecnec_title_link as
+select m.record_id as own_root, min(e.root_id) as root_id
+  from bld.x_record x
+  join bld.x_member m on m.record_id = x.record_id and m.root_id = m.record_id
+ cross join lateral (values (x.title_en), (x.title_bn)) v(t)
+  join ecnec_title e on e.k = public.dm_norm(regexp_replace(v.t, '\s*[\(\[]\s*[^()\[\]]*(সংশোধিত|revised)\s*[\)\]]\s*$', '', 'i'))
+ where x.kind in ('aid_project', 'agency_project') and length(e.k) >= 15
+ group by m.record_id having count(distinct e.root_id) = 1;
+update bld.x_member m set root_id = l.root_id, link = 'ecnec_title'
+  from ecnec_title_link l where m.record_id = l.own_root;
 
 update bld.x_record x set detail = x.detail || jsonb_build_object('egp_tender_id', l.tender_id, 'egp_link', l.how)
   from bld.x_egp_link l where l.record_id = x.record_id;

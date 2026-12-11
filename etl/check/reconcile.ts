@@ -11,6 +11,12 @@ import { spawnSync } from 'node:child_process';
 import postgres from 'postgres';
 
 type Row = Record<string, unknown>;
+
+// Pairs the duplicate readings of R1 may still find (otherSources; measured 11 Dec 2026 after the
+// second independent check, docs/DATA.md "Measured after the second check"): World Bank contracts
+// with two or more e-GP contracts of the same day, title and value - lots of one package, 26 - and
+// awards in taka with an e-GP contract of the same value and title, 0. A little room for new rows.
+const R1_DUP_ALLOWED = { wc: 30, taka: 5 };
 type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string };
 
 const args = process.argv.slice(2);
@@ -1414,20 +1420,37 @@ async function otherSources() {
   const wAdp = whNumber('select coalesce(sum(allocation_total_taka), 0) from public.adp_project_allocation');
   add('R1 ADP 2026-27 allocations shown + left out (no readable name, or about elections), taka', Number(adp[0].total), wAdp,
     Math.abs(Number(adp[0].total) - wAdp) < 1, `left out: Tk ${fmt(Number(adp[0].left_out))}`);
-  const sums: [string, string, string][] = [
+  // [label, shown in DeshMap, the copy's rows with their record id, warehouse total]. Second
+  // independent check of R1: the totals passed only through the 2% allowance while each gap was
+  // exactly the records left out (about elections). Now: shown + left out = the copy, to the
+  // taka (or cent), with the left-out amount named; the copy against the warehouse within 2%
+  // (rows collected or re-read between copy and check).
+  const sums: [string, string, string, string][] = [
     ['World Bank award notices in taka', `select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'wb_award'`,
+      "select 'WN-' || notice_id as id, signed_price as v from src.wb_award_notice where currency = 'BDT'",
       "select coalesce(sum(signed_price), 0) from public.wb_award_notice where currency = 'BDT'"],
     ['World Bank contracts, US$', `select coalesce(sum((detail ->> 'amount_usd')::numeric), 0) from ${S}.record where kind = 'wb_contract'`,
+      "select 'WC-' || contr_id as id, amount_usd as v from src.wb_contract_award",
       'select coalesce(sum(amount_usd), 0) from public.wb_contract_award'],
     ['BPPA award reports, taka', `select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'bppa_award'`,
+      "select 'B-' || record_id as id, value_bdt as v from src.bppa_contract_award",
       'select coalesce(sum(value_bdt), 0) from public.bppa_contract_award'],
-    ['AIIB contracts, US$ million', `select coalesce(sum((detail ->> 'amount_usd')::numeric), 0) / 1e6 from ${S}.record where kind = 'aiib_contract'`,
-      'select coalesce(sum(value_usd_million), 0) from public.mdb_contract'],
+    ['AIIB contracts, US$', `select coalesce(sum((detail ->> 'amount_usd')::numeric), 0) from ${S}.record where kind = 'aiib_contract'`,
+      "select 'MC-' || replace(substr(row_key, 6), ':', '-') as id, round(value_usd_million * 1000000, 2) as v from src.mdb_contract",
+      'select coalesce(sum(round(value_usd_million * 1000000, 2)), 0) from public.mdb_contract'],
   ];
-  for (const [label, dq, wq] of sums) {
+  for (const [label, dq, cq, wq] of sums) {
     const dm = await one(dq);
+    const [copy, leftOut, nLeft] = ((await sql.unsafe(`
+      select coalesce(sum(c.v), 0)::numeric as copy,
+             coalesce(sum(c.v) filter (where not exists (select 1 from ${S}.record r where r.record_id = c.id)), 0)::numeric as left_out,
+             count(*) filter (where c.v is not null and not exists (select 1 from ${S}.record r where r.record_id = c.id)) as n
+        from (${cq}) c`)) as Row[]).map((r) => [Number(r.copy), Number(r.left_out), Number(r.n)])[0];
+    add(`R1 total: ${label}, shown + left out = the copy`, dm + leftOut, copy, Math.abs(dm + leftOut - copy) < 1,
+      `left out: ${fmt(leftOut)} in ${fmt(nLeft)} records (docs/DATA.md: about elections)`);
     const w = whNumber(wq);
-    add(`R1 total: ${label}`, dm, w, Math.abs(dm - w) <= Math.max(1, Math.abs(w) * 0.02), 'allowed: 2% (live sources collect between copy and check)');
+    add(`R1 total: ${label}, the copy against the warehouse`, copy, w, Math.abs(copy - w) <= Math.max(1, Math.abs(w) * 0.02),
+      'allowed: 2% (live sources collect and re-read between copy and check)');
   }
 
   // every usable warehouse match whose tender DeshMap has is in that tender's work
@@ -1439,26 +1462,41 @@ async function otherSources() {
      where exists (select 1 from ${S}.record e where e.tender_id = m.tender_id)
        and not exists (select 1 from ${S}.record e where e.tender_id = m.tender_id and e.work_id = r.work_id)`);
   add('R1 matched to an e-GP tender but not in its work', split, 0, split === 0);
-  // one work, never two (independent check of R1): a World Bank contract that is a work of its own
-  // while one e-GP contract has its package number, its signing day and its value at 70-130 taka a
-  // dollar; an approval or a project list's project of its own whose title is one existing
-  // project's
-  const wcDup = await one(String.raw`select count(*) from (
-     select x.record_id from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
-       join ${S}.record c on c.kind = 'contract' and c.signed_at = x.signed_at
-        and lower(regexp_replace(c.package_no, '[^A-Za-z0-9]+', '', 'g')) = lower(regexp_replace(x.package_no, '[^A-Za-z0-9]+', '', 'g'))
-        and c.value_taka between 70 * (x.detail ->> 'amount_usd')::numeric and 130 * (x.detail ->> 'amount_usd')::numeric
-      where x.kind = 'wb_contract' and length(regexp_replace(x.package_no, '[^A-Za-z0-9]+', '', 'g')) >= 4
-      group by x.record_id having count(distinct c.work_id) = 1) d`);
-  add('R1 World Bank contracts that are one e-GP contract but a work of their own', wcDup, 0, wcDup === 0);
+  // one work, never two. Second independent check of R1: the first version of this check repeated
+  // the join rule's own conditions, so it was 0 by construction while 189 World Bank contracts of
+  // the same day, title and value were works of their own. These read the pairs another way - no
+  // package number, no "only one candidate" - and list what they find: a pair left is two e-GP
+  // contracts alike enough that the build cannot tell which one the award is (lots of one
+  // package signed the same day), never one the build could have joined.
+  const wcPairs = (await sql.unsafe(String.raw`
+    select x.record_id, min(c.record_id) as c, count(distinct c.work_id) as n
+      from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
+      join ${S}.record c on c.kind = 'contract' and c.signed_at = x.signed_at
+       and c.value_taka between 70 * (x.detail ->> 'amount_usd')::numeric and 130 * (x.detail ->> 'amount_usd')::numeric
+     where x.kind = 'wb_contract' and public.similarity(lower(x.title_en), lower(c.title_en)) >= 0.8
+     group by x.record_id`)) as Row[];
+  const wcOne = wcPairs.filter((r) => Number(r.n) === 1);
+  add('R1 World Bank contracts of their own with an e-GP contract of the same day, title and value (70-130 Tk/US$)',
+    wcPairs.length, `at most ${R1_DUP_ALLOWED.wc} (lots)`, wcOne.length === 0 && wcPairs.length <= R1_DUP_ALLOWED.wc,
+    `${wcOne.length} with one such contract (must be 0); e.g. ${wcPairs.slice(0, 4).map((r) => `${r.record_id}~${r.c}`).join(', ')}`);
+  const takaPairs = (await sql.unsafe(String.raw`
+    select x.record_id, min(c.record_id) as c, count(distinct c.work_id) as n
+      from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
+      join ${S}.record c on c.kind = 'contract' and round(c.value_taka) = round(x.value_taka)
+     where x.kind in ('wb_award', 'bppa_award', 'bppa_noa', 'mdb_award') and x.value_taka >= 100000
+       and public.similarity(lower(x.title_en), lower(c.title_en)) >= 0.8
+     group by x.record_id`)) as Row[];
+  add('R1 awards in taka of their own with an e-GP contract of the same value and title',
+    takaPairs.length, `at most ${R1_DUP_ALLOWED.taka}`, takaPairs.length <= R1_DUP_ALLOWED.taka,
+    `any date; e.g. ${takaPairs.slice(0, 6).map((r) => `${r.record_id}~${r.c}`).join(', ')}`);
   const projDup = await one(String.raw`select count(*) from (
      select x.record_id from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
-       join ${S}.record g on g.kind in ('project', 'adp_project') and g.work_id <> x.work_id
+       join ${S}.record g on (g.kind in ('project', 'adp_project') or (g.kind = 'ecnec_approval' and x.kind <> 'ecnec_approval')) and g.work_id <> x.work_id
         and public.dm_norm(regexp_replace(coalesce(g.title_bn, g.title_en), '\s*[\(\[]\s*[^()\[\]]*(সংশোধিত|revised)\s*[\)\]]\s*$', '', 'i'))
           = public.dm_norm(regexp_replace(coalesce(x.title_bn, x.title_en), '\s*[\(\[]\s*[^()\[\]]*(সংশোধিত|revised)\s*[\)\]]\s*$', '', 'i'))
       where x.kind in ('ecnec_approval', 'aid_project', 'agency_project') and length(public.dm_norm(coalesce(x.title_bn, x.title_en))) >= 15
       group by x.record_id having count(distinct g.work_id) = 1) d`);
-  add('R1 approvals and list projects of their own titled exactly as one existing project', projDup, 0, projDup === 0);
+  add('R1 approvals and list projects of their own titled exactly as one existing project or approval', projDup, 0, projDup === 0);
   const linked = (await sql.unsafe(`
     select r.kind, count(*) as n,
            count(*) filter (where exists (select 1 from ${S}.record o where o.work_id = r.work_id and o.kind in ('plan', 'tender', 'contract'))) as egp,
@@ -1484,11 +1522,13 @@ async function otherSources() {
   // (titles and project names: a project's description names its agency, and the Election
   // Commission's identity-card project, IDEA, is not about elections)
   add('R1 records about elections, MPs or constituencies (every R1 kind and gov_projects)', election, 0, election === 0);
-  // the same words read without the rules (a second reading, not the build's filter)
+  // the same words read without the rules (a second reading, not the build's filter). The
+  // Election Commission's own name is not among them: its identity-card and IT purchases are shown,
+  // as in e-GP, until the owner rules (docs/DATA.md §2; second independent check of R1)
   const electionWords = await one(String.raw`select count(*) from ${S}.record
      where (record_id ~ '^(G|A|E|WN|WC|B|BN|MC|MN|ER|R|DL|AP)-')
-       and concat_ws(' ', title_en, title_bn, project_name) ~* '(election commission|electoral|\mvoters?\M|\mvoting\M|member of parl|নির্বাচন কমিশন|ভোটদান|ভোটার|সংসদ সদস্য)'`);
-  add('R1 records naming the Election Commission, voting, voters or Members of Parliament', electionWords, 0, electionWords === 0);
+       and concat_ws(' ', title_en, title_bn, project_name) ~* '(electoral|\mvoters?\M|\mvoting\M|\mballots?\M|\mEVMs?\M|member of parl|ভোটদান|ভোটার|ব্যালট|ইভিএম|সংসদ সদস্য)'`);
+  add('R1 records naming voting, voters, ballots or Members of Parliament', electionWords, 0, electionWords === 0);
   const person = await one(`select count(*) from ${S}.record r,
        lateral (select r.detail ->> 'supplier' as v union all select r.detail ->> 'winner' union all select r.detail ->> 'contractor'
                 union all select w ->> 'name' from jsonb_array_elements(case when jsonb_typeof(r.detail -> 'winners') = 'array' then r.detail -> 'winners' else '[]' end) w) n

@@ -59,6 +59,7 @@ export const work: Translation<typeof source> = {
 
   'story.plan.estimate': 'Estimated cost {amount}',
   'story.plan.allocation': 'Allocation {amount}',
+  'story.plan.approved': 'Approved cost {amount}',
   'story.plan.totalCost': 'Whole project {amount}',
   'story.plan.fiscalYear': 'In the procurement plan for fiscal year {year}',
   'story.plan.fiscalYearOther': 'Fiscal year {year}',
