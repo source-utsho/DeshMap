@@ -97,8 +97,11 @@ export interface OcdsWork {
 
 export interface OcdsValue {
   amount: number;
-  /** Taka; US dollars only for an award a development bank prints in dollars (round 2, R1). */
-  currency: 'BDT' | 'USD';
+  /**
+   * Taka; another ISO 4217 code only for an award printed in that currency (round 2, R1: US
+   * dollars; independent check of R1: euros, yen … as printed, never converted).
+   */
+  currency: string;
 }
 
 export interface OcdsPeriod {

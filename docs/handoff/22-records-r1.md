@@ -134,3 +134,98 @@ server answers the page's server action from 127.0.0.1 with 403 and the console 
 - BPPA reports and BPPA notices that are not matched may describe the same award (no link rule yet).
 - Owner: ADB in or out; the warehouse programme: `wb_plan_activity` scope, the ADP books' font, the
   World Bank matches without a tier.
+
+## Fixes after the independent check of R1 (11 Dec 2026)
+
+Branch `r1-fixes` (one commit after `74c086b`; not merged to `main` by this session). Paths:
+`etl/build/{00_rules,10_links,12_sources,32_place_sources,50_work,test_rules}.sql`,
+`etl/check/reconcile.ts`, `src/components/work/{fields,story,StoryTimeline,PublishedFields,WorkCard}`,
+`src/components/{search/SearchWorkCard,share/card/model}.ts(x)`, `src/app/w/[recordId]/page.tsx`,
+`src/lib/i18n/{glossary,record-fields,messages/*/work}.ts`, `src/lib/ocds/{release,types}.ts`,
+`src/lib/offline/speech.ts`, tests beside them, `e2e/other-sources.spec.ts`, docs (DATA, SOURCE, SPEC).
+
+**State:** `pub` rebuilt with the fixes and swapped at 06:58 Dhaka on 11 Dec (copy 05:14 by
+`etl/refresh.sh full`; its checks were stopped by me after two of my new checks failed on a rule
+that was too wide; the rule fixed, steps 12-90 rebuilt under the refresh lock with `build.sh
+--from 12`, then `check/run.sh pub_next` **152 of 152**, `swap.sh`, OCDS export). **The nightly at
+07:10 runs the deployed release (no L1, no R1, no fixes): when it swaps (about 08:15) `pub` loses
+R1 again** until this branch is deployed. It also leaves L1's `bld.wl` behind; the next run of
+this code drops it before its copy (R1's fix), the deployed release's does not.
+
+### Per finding
+
+1. **Duplicates (major) - fixed.** World Bank contracts not in an e-GP work through their notice
+   join the one e-GP contract with the same package number, the same signing day and 70-130 taka a
+   dollar (answer key: 941 of 947 contracts already in an e-GP work agree); their own-work notice
+   joins with them. AIIB contracts of their own: same package, same year, same value band (2 of 2
+   agree). ECNEC approvals (and revision groups), ERD aid projects and agency-list projects of
+   their own join the one existing project with exactly their title (63 of 63 code-linked
+   approvals agree). Joined: 339 WB contracts (+33 notices), 101 AIIB, 106 approvals, 28 list
+   rows, 8 aid projects; 631 fewer second works. The finding's examples: WC-1621390 is in
+   C-645910's work, WC-1670814/WC-1859029/MC-8a043d86 in their e-GP works, E-6a93f79f… in
+   G-f8fe1a0a…, AP-dcb630d9033f in G-5d6ee576…. Checks: both kinds of second work = 0.
+   Not caught: a Bank contract signed a day off or with another package number.
+2. **Letter text in BPPA notice titles (major) - fixed.** `etl.award_title` / `etl.letter_text`: a
+   letter gives its first quoted item as the title, else none; `detail.reference_description` only
+   when it is not a letter. BN-1645, BN-2474, BN-2543, BN-2756 carry no letter, email or phone
+   (API and page checked by e2e). Check: emails, mobiles, letters in R1 texts = 0.
+3. **Individual consultants named in titles (major) - fixed.** `etl.names_person` (title starts
+   with an honorific; "contract with/awarded to Mr./Md. …"; an individual's method and an
+   honorific with a name). 72 World Bank contracts, 15 notices, 188 BPPA notices have no title
+   shown (some had none before). Places named after people in works contracts ("to Mr. Babul
+   Saheb bari", "Dr. M. A. Wazed Miah Textile Engineering College") stay. Not caught: a person's
+   name with no honorific in an individual's contract. Check: award titles naming a person = 0.
+4. **Relief-office staff notices, invented headlines, broken links (major) - fixed.**
+   `etl.relief_notice_kept` leaves out 44 more notices (staff matters always; office business
+   unless it allocates): 386 relief-office records. Links are `https://<portal>/pages/notices/…`;
+   BARD's path-only links are dropped (no link rather than a 404). A planned approval's or order's
+   date reads "Approved" / "Ordered" (not "Tender was expected"); its old-plan story says "Only the
+   approval or allocation order has been published …" with no council source. I could not open a
+   portal link from here (the sites' certificates fail curl's check, and I was not allowed to skip
+   it), so that the absolute address opens the notice is not verified.
+5. **Dollars and other currencies said "Amount not published" (major) - fixed.**
+   `detail.amount_usd` for BPPA reports, AIIB/IsDB notices, World Bank notices and BPPA notices in
+   dollars; `amount_foreign` + `amount_currency` for euros, yen and others; page header, money
+   group and OCDS show them as printed. A BPPA notice whose amount is only in its letter says
+   "Printed only in the award letter (see the source)". BN-2756's story names its winner.
+   B-13295 shows "US$ 11,00,000" (e2e). Check: printed amounts not carried = 0.
+6. **`pnpm test:int` 121/122 (major) - fixed.** The OCDS count test now counts works with an
+   outside-award record, independently of the anchor rule: 122 of 122.
+7. **Election filter (minor) - fixed, with a ruling left for the owner.** `etl.election_work`
+   (narrow: elections, voting, voters, constituencies, Members of Parliament, misspellings
+   included) on ADP, ECNEC, awards, agency lists and **gov_projects** (3 G- projects left out: the
+   out-of-country voting system, ICT in the electoral process, the MPs' building/hostel). The
+   Parliament Secretariat's purchases and the EC's identity-card project (IDEA) stay. The check now
+   covers every R1 kind and gov_projects, plus a plain word list.
+8. **Upazilas not used (minor) - partly.** An agency list naming several upazilas is placed in
+   each (P4 1,092 new works, was 886). Upazilas in ECNEC/ADP titles: not done (L2's gazetteer).
+9. **`work.signed_at` empty, old awards "under way" (minor) - first part fixed.** `work.signed_at`
+   is the earliest signing day of a work's outside awards when it has no e-GP contract (11,411
+   R1 works). Old awards still count as `under_way` with "completion not published": a design
+   question, written in DATA.md.
+10. **Copy checks (minor) - fixed.** All 19 copies counted, by high-water mark (rows collected
+    after the copy allowed, 10 deletions), the three derived tables without a time column within
+    0.5%. ADP records link the 2026-27 allocation book. `imed_project_progress` documented as not
+    used yet. AIIB/IsDB notices without a page address: the source has none (19 of 22). Generic
+    headlines: not changed (the titles that remain say no more).
+11. **Operations (minor) - unchanged by me:** see "State" above. Deploy this branch (after merge)
+    with `deploy/deploy.sh` so the nightly keeps L1, R1 and these fixes.
+
+### Tests (11 Dec, on the swapped pub)
+
+- `test_rules.sql`: 16 stage cases and 344 rule cases pass (44 new for these fixes); `pnpm typecheck` clean;
+  `eslint --ignore-pattern '.claude/**' .` clean; `pnpm test` 915 of 915; `pnpm test:int` 122 of 122.
+- Checks: 152 of 152 (`etl/check/run.sh pub_next`, 1,181 s).
+- e2e on 3259 (DESHMAP_ORIGIN unset): other-sources, work-page, api-v1, share-card, search-page,
+  offline-read-aloud, data-pages on phone and desktop. First run 97 passed, 4 failed: the R1 test
+  used WC-1889718 as "no e-GP record", and it is e-GP contract C-15015 (same package, same day) -
+  now an example of the join; my 404 check used `page.goto` (console errors). After the fix
+  other-sources: 12 passed, 2 skipped. The dev server Playwright started is stopped.
+- Screenshots looked at: `e2e/screenshots/r1-check-bppa-notice-en-desktop.png` (BN-2756: no
+  letter, "Printed only in the award letter", the winner in the story),
+  `r1-check-relief-notice-bn-phone.png` (DL-4: "Ordered 19 April 2026", link to the portal).
+
+### Left
+
+- Deploy; owner: whether the Election Commission's own procurement counts as election-related,
+  and ADB. L2-L4: upazilas in project titles, the generic headlines.

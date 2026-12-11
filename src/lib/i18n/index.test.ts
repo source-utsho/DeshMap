@@ -29,6 +29,7 @@ import {
   recordKindLabel,
   STAGE_KEYS,
   stageDateLabel,
+  planDateKind,
   stageLabel,
   uiWord,
   valueKindLabel,
@@ -204,6 +205,21 @@ describe('glossary', () => {
     expect(isStageKey('overdue')).toBe(true);
     expect(isStageKey('completion_unpublished')).toBe(true);
     expect(isStageKey('late')).toBe(false);
+  });
+  // Independent check of R1: a relief office's notice read "Tender was expected 18 September 2024".
+  it('dates a planned approval or order by when it was approved or ordered, a council line by its start', () => {
+    expect(planDateKind('L-0123456789ab')).toBe('council');
+    expect(planDateKind('E-694031d835ce18e1c0555f60')).toBe('approval');
+    expect(planDateKind('R-286')).toBe('order');
+    expect(planDateKind('DL-476')).toBe('order');
+    for (const id of ['P-1', 'T-1', 'C-1', 'A-224402300', 'AP-0123456789ab', null]) expect(planDateKind(id), String(id)).toBeNull();
+    expect(stageDateLabel('planned', 'en', true, { recordId: 'DL-388' })).toBe('Ordered');
+    expect(stageDateLabel('planned', 'en', true, { recordId: 'E-x' })).toBe('Approved');
+    expect(stageDateLabel('planned', 'bn', true, { recordId: 'R-1' })).toBe('আদেশ দেওয়া হয়েছে');
+    expect(stageDateLabel('planned', 'en', true, { recordId: 'L-1' })).toBe('Work was to start');
+    expect(stageDateLabel('planned', 'en', true, { recordId: 'P-1' })).toBe('Tender was expected');
+    expect(stageDateLabel('planned', 'en', false, { council: true })).toBe('Work to start');
+    expect(stageDateLabel('under_way', 'en', true, { recordId: 'E-x' })).toBe('Was due to finish');
   });
   it('shows overdue instead of a stage that is still running, never instead of a final one', () => {
     expect(displayStage('under_way', true)).toBe('overdue');

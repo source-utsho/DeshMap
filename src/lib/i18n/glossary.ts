@@ -141,9 +141,41 @@ export function isCouncilWorkId(recordId: string | null | undefined): boolean {
   return typeof recordId === 'string' && recordId.startsWith('L-');
 }
 
-export function stageDateLabel(stage: StageKey, lang: Lang, past: boolean, options: { council?: boolean } = {}): string {
+/** An approval's or an allocation order's date: when it was approved or ordered (no tender is expected). */
+const APPROVAL_LABELS = { future: { bn: 'অনুমোদন', en: 'Approved' }, past: { bn: 'অনুমোদন হয়েছে', en: 'Approved' } } satisfies {
+  future: Labels;
+  past: Labels;
+};
+const ORDER_LABELS = { future: { bn: 'আদেশের তারিখ', en: 'Ordered' }, past: { bn: 'আদেশ দেওয়া হয়েছে', en: 'Ordered' } } satisfies {
+  future: Labels;
+  past: Labels;
+};
+
+/**
+ * What a planned work's date is, by its address: a council's line (`L-`) when the work was to
+ * start, an ECNEC approval (`E-`) when it was approved, a relief allocation order or a relief
+ * office's notice (`R-`, `DL-`) when it was ordered; else when the tender was expected. Independent
+ * check of R1: an office's notice read "Tender was expected 18 September 2024", with no tender.
+ */
+export function planDateKind(recordId: string | null | undefined): 'council' | 'approval' | 'order' | null {
+  if (typeof recordId !== 'string') return null;
+  if (recordId.startsWith('L-')) return 'council';
+  if (recordId.startsWith('E-')) return 'approval';
+  if (/^(R|DL)-/.test(recordId)) return 'order';
+  return null;
+}
+
+export function stageDateLabel(
+  stage: StageKey,
+  lang: Lang,
+  past: boolean,
+  options: { council?: boolean; recordId?: string | null } = {},
+): string {
+  const kind = 'recordId' in options ? planDateKind(options.recordId) : options.council ? 'council' : null;
   // Review round 1, 9 Dec 2026: a council work's start date was labelled "tender was expected".
-  if (stage === 'planned' && options.council) return COUNCIL_START_LABELS[past ? 'past' : 'future'][lang];
+  if (stage === 'planned' && kind === 'council') return COUNCIL_START_LABELS[past ? 'past' : 'future'][lang];
+  if (stage === 'planned' && kind === 'approval') return APPROVAL_LABELS[past ? 'past' : 'future'][lang];
+  if (stage === 'planned' && kind === 'order') return ORDER_LABELS[past ? 'past' : 'future'][lang];
   return STAGE_DATE_LABELS[stage][past ? 'past' : 'future'][lang];
 }
 

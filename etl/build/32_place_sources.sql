@@ -120,15 +120,20 @@ select record_id,
        'medium', district_id
   from u where district_id is not null;
 
--- agency lists: the upazila printed (one upazila of that name in the country)
+-- agency lists: each upazila printed (one upazila of that name in the country). A list of several
+-- ("চুয়াডাঙ্গা সদর, দামুড়হুদা, মুজিবনগর") places the work in each, at most ten, as a relief order's
+-- named upazilas are (independent check of R1: such rows were P6, "not stated")
 insert into bld.x_place
-select o.record_id, 4, x.place_id, 'agency_list_upazila', 'medium', null
+select distinct o.record_id, 4, x.place_id, 'agency_list_upazila', 'medium', null::text
   from bld.x_own o
+  cross join lateral (select btrim(part) as part
+                        from regexp_split_to_table(o.detail ->> 'location_as_printed', '\s*(,|;|/|\s+ও\s+|\s+এবং\s+|\s+and\s+)\s*') part) pt
   cross join lateral (select min(a.place_id) as place_id from x_alias a
-                       where a.alias_norm = public.dm_norm(regexp_replace(o.detail ->> 'location_as_printed', '\s*উপজেলা\s*$', ''))
+                       where a.alias_norm = public.dm_norm(regexp_replace(pt.part, '\s*উপজেলা\s*$', ''))
                          and a.tier = 'upazila'
                       having count(distinct a.place_id) = 1) x
- where o.kind = 'agency_project' and x.place_id is not null;
+ where o.kind = 'agency_project' and x.place_id is not null
+   and cardinality(regexp_split_to_array(o.detail ->> 'location_as_printed', '\s*(,|;|/|\s+ও\s+|\s+এবং\s+|\s+and\s+)\s*')) <= 10;
 
 -- the buying office's district of a BPPA report (the search area of step 35, never a place)
 create temporary table x_office_district as

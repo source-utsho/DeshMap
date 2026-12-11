@@ -15,7 +15,6 @@ import {
   precisionShape,
   stageDateLabel,
   stageChipLabel,
-  isCouncilWorkId,
   valueKindLabel,
   type Lang,
   type StageKey,
@@ -74,7 +73,7 @@ async function workCard(id: string, lang: Lang): Promise<CardModel | null> {
         : card.valueTaka
           ? { label: card.valueKind ? valueKindLabel(card.valueKind, lang) : '', value: formatTaka(card.valueTaka, lang) }
           : null,
-    facts: card.keyDate ? [`${stageDateLabel(stage, lang, (days ?? 0) < 0, { council: isCouncilWorkId(card.recordId) })} ${formatDate(card.keyDate, lang)}`] : [],
+    facts: card.keyDate ? [`${stageDateLabel(stage, lang, (days ?? 0) < 0, { recordId: card.recordId })} ${formatDate(card.keyDate, lang)}`] : [],
     footer: party,
     map: await miniMapDrawing(work, CARD_MAP_BOX),
   };

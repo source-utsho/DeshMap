@@ -106,9 +106,15 @@ describe('OCDS from pub', () => {
     expect(parseOcid('ocds-deshmap-W1')).toEqual({ workId: '1' });
   });
 
-  it('counts the works OCDS covers: everything but council works and ADP projects', async () => {
-    const [all] = await sql<{ n: number; other: number }[]>`
-      select count(*)::int as n, count(*) filter (where coalesce(n_plans,0) + coalesce(n_tenders,0) + coalesce(n_contracts,0) = 0)::int as other from pub.work`;
-    expect(await countOcdsWorks()).toBe(all.n - all.other);
+  // Round 2, R1: a work of contract awards published outside e-GP (World Bank, AIIB, IsDB, BPPA) is
+  // a release too (buildRelease); the independent check of R1 found this test still expecting only
+  // e-GP works (1,252,938 counted, 1,237,517 expected: the 15,421 R1 releases).
+  it('counts the works OCDS covers: e-GP works and works of outside awards, not council works, projects or orders', async () => {
+    const [all] = await sql<{ n: number }[]>`
+      select count(*)::int as n from pub.work w
+       where coalesce(w.n_plans,0) + coalesce(w.n_tenders,0) + coalesce(w.n_contracts,0) > 0
+          or exists (select 1 from pub.record r where r.work_id = w.work_id
+                        and r.kind in ('wb_award', 'wb_contract', 'bppa_award', 'bppa_noa', 'aiib_contract', 'mdb_award'))`;
+    expect(await countOcdsWorks()).toBe(all.n);
   });
 });

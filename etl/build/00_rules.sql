@@ -1411,6 +1411,93 @@ language sql immutable parallel safe as $$
                   or t ~ '\(\s*[ঀ-৿]+\s*-\s*[০-৯0-9]{1,2}\s*\)', false)
 $$;
 
+-- The narrow election rule, for projects and contract awards (independent check of R1): the wide
+-- rule above would drop Dhaka MRT "(লাইন-৬)" (a constituency-like bracket) and "এইচপিএমপি" (an "MP"
+-- inside an acronym). A project or award is left out when it is about elections, voting or
+-- constituencies (the Election Commission's out-of-country voting system, ICT "in the electoral
+-- process") or names Members of Parliament ("সংসদ সদস্য ভবন ও এমপি হোস্টেল", "Honourable Member of
+-- Parlament"). The Parliament Secretariat's own purchases (CCTV, an ECG machine) are not about
+-- elections and stay; the owner has not ruled on the Election Commission's procurement, so it is
+-- left out (CLAUDE.md: when unsure, leave it out).
+create or replace function etl.election_work(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(t ~* '\m(elections?|electoral|voters?|voting|constituenc(y|ies)|members? of parl[i]?ament)\M'
+                  or etl.bn_fold(t) ~ etl.bn_fold('(নির্বাচন|ভোট|সংসদ সদস্য|সংসদীয় আসন)'), false)
+$$;
+
+-- A title that names a private person (independent check of R1): an individual consultant's
+-- contract printed with the person's name ("Mr. Abc Example", "S-248: MD. ABC EXAMPLE (UPM
+-- SPECIALIST)", "A contract has been signed with Md. … as Program Specialist"). DeshMap names no
+-- private person; such a title is not shown (the record and its source link stay). True when
+--   the title starts with an honorific (it is a person's name),
+--   it says a contract was signed with / awarded to someone with an honorific, or
+--   the method is an individual's (individual consultant, single source, direct) and an honorific
+--   is followed by a name. A road "to Mr. Babul Saheb bari" or "Dr. M. A. Wazed Miah Textile
+--   Engineering College" in a works contract is a place, not a hired person.
+-- Abbreviations that are not honorifics ("MS Office", "MS plate", "DR site", "MR kits") are not
+-- followed by a full stop or a capitalised name.
+create or replace function etl.names_person(t text, method text default null) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(
+       t ~ '^\s*(Mr|Mrs|Ms|Miss|Dr|Md|Engr|Prof)\.?\s+[A-Z]'
+    or t ~* '^\s*(mr|mrs|ms|miss|dr|md|engr|prof)\.\s*[a-z]'
+    or t ~ '^\s*(জনাব|বেগম|ডঃ|ড\.|মোঃ|মো:|মোছাঃ)'
+    or (t ~* '\m(with|to)\s+(mr|mrs|ms|miss|dr|md|engr|prof)\.?\s+[a-z]'
+        and t ~* '\m(contracts?|agreements?|award\w*|signed|appointed|engaged|hired|recommended|selected)\M')
+    or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
+        and (t ~* '\m(mr|mrs|ms|miss|dr|md|engr|prof)\.\s*[a-z]' or t ~ '\m(Mr|Mrs|Ms|Miss|Dr|Md|Engr|Prof)\s+[A-Z][a-z]')),
+    false)
+$$;
+
+-- Text that is a letter, not a title (independent check of R1): BPPA's award notices put the whole
+-- notification letter in reference_description - the addressee and their address, the body, the
+-- signing official with a mobile number and a personal email. True for an email address, a phone
+-- number, the letter's address lines and formulas, or text the reader could not decode ("??????").
+create or replace function etl.letter_text(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(
+       t ~* '[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+'
+    or t ~ '\+\s?88'
+    or t ~ '(^|[^0-9])01[3-9][0-9]{2}[-\s]?[0-9]{3}[-\s]?[0-9]{3}([^0-9]|$)'
+    -- (a number of six digits or more after it: not "Cell phone-02, Tablet-02")
+    or t ~* '\m(ph|phone|tel|telephone|mobile|cell|fax|contact no)\.?\s*[:#.\-]?\s*\+?[0-9][0-9 \-]{5,}[0-9]'
+    -- (an address line "To:", "Ref.:", "Sub:", "Dear Sir"; not "SUB-PKG G-6.4", "Sub soil investigation")
+    or t ~* '^\s*((to|ref|sub|subject|memo)\s*[:.#]|dear\s+(sir|madam|concern))'
+    or t ~* '\m(this is to notify|you are (thus |hereby )?(requested|awarded|notified)|your (tender|proposal|bid|offer|quotation)s?\M|accept in writing|yours (sincerely|faithfully))'
+    or t ~* '\m(house|road|flat)\s*(no\.?)?\s*#'
+    or t ~ '\?{4,}',
+    false)
+$$;
+
+-- An award's title from text that may be a letter (BPPA notices, reports): the text itself when it
+-- reads as a title (no letter, at most 300 characters), else the first quoted item of the letter
+-- ("… your tender for ‘Procurement of 02 Bulk Carriers …’ …") that reads as one (at most 255 characters, the regex limit), else NULL.
+create or replace function etl.award_title(t text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when etl.blank(t) is null then null
+    when length(t) <= 300 and not etl.letter_text(t) then etl.clean_title(t)
+    else (select etl.clean_title(q[1]) from regexp_matches(t, '[‘“"]([^‘’“”"]{15,255})[’”"]', 'g') q
+           where not etl.letter_text(q[1]) limit 1)
+  end
+$$;
+
+-- Whether a district or upazila relief office's notice is a record (independent check of R1): a
+-- relief programme's notice or one about a work, but never a staff matter (a named person's
+-- passport clearance, joining letter, transfer, leave or Hajj; a family's cash grant after a
+-- death) nor office business (office orders, tag-officer lists, meeting minutes, training,
+-- attendance, committees, the economic value of rice and wheat, an auction) unless it allocates
+-- (বরাদ্দ: "দুর্গাপূজা উপলক্ষ্যে ত্রাণ কার্য (চাল) উপ-বরাদ্দ" is a relief allocation).
+create or replace function etl.relief_notice_kept(t text, is_relief bool) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(
+    etl.bn_fold(t) !~ etl.bn_fold('(জনাব|নিহত|পাসপোর্ট|এনওসি|অনাপত্তি|যোগদান|বদলি|ছুটি|হজ্জ|হজ্ব|হজ পালন)')
+    and (etl.bn_fold(t) !~ etl.bn_fold('(অফিস আদেশ|ট্যাগ অফিসার|কার্যবিবরণী|প্রশিক্ষণ|কর্মশালা|উপস্থিত|কমিটি গঠন|যাচাই কমিটি|তদারকি ও সমন্বয়|অর্থনৈতিক মূল্য|তথ্য প্রেরণ|গির্জা|নিলাম)')
+         or etl.bn_fold(t) ~ etl.bn_fold('বরাদ্দ'))
+    and (is_relief or etl.work_type(t, null) <> 'other'),
+    false)
+$$;
+
 -- The approved period printed after an ADP project's name in the ADP / RADP books
 -- ("… (01/07/2020 - 30/06/2024) অনুমোদিত", digits Latin or Bangla): start and end. NULLs when there
 -- is none or a date is not real.

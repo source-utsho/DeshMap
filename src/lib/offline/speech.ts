@@ -3,7 +3,7 @@
 
 import type { WorkCardData } from '../data/types';
 import { daysUntil, formatDate, takaParts } from '../format';
-import { isCouncilWorkId, placeName, precisionBadge, stageChipLabel, stageDateLabel, valueKindLabel, type Lang } from '../i18n';
+import { placeName, precisionBadge, stageChipLabel, stageDateLabel, valueKindLabel, type Lang } from '../i18n';
 
 /** What of a SpeechSynthesisVoice the choice needs. */
 export interface VoiceLike {
@@ -92,7 +92,7 @@ export function workSpeechText(work: WorkCardData, lang: Lang, headline: string,
   if (money) parts.push(`${work.valueKind ? `${valueKindLabel(work.valueKind, lang)}: ` : ''}${money}${stop}`);
   if (work.keyDate) {
     const past = (daysUntil(work.keyDate, now) ?? 0) < 0;
-    parts.push(`${stageDateLabel(work.stage, lang, past, { council: isCouncilWorkId(work.recordId) })}: ${formatDate(work.keyDate, lang)}${stop}`);
+    parts.push(`${stageDateLabel(work.stage, lang, past, { recordId: work.recordId })}: ${formatDate(work.keyDate, lang)}${stop}`);
   }
   return parts.join(' ');
 }

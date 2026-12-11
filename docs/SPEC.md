@@ -256,7 +256,8 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   OCDS** (budget lines, not contracting processes); they are in the JSON API. Round 2 (R1): neither
   are ECNEC approvals, ERD aid projects, relief orders or agency lists; awards published outside
   e-GP (World Bank, AIIB, IsDB, BPPA) are - beside an e-GP process as documents naming their
-  source, alone as a release of their own (docs/DATA.md "Other sources (round 2, R1)"). The bulk file is one
+  source, alone as a release of their own, valued in taka or in the currency the source prints
+  (US dollars, euros …, never converted) (docs/DATA.md "Other sources (round 2, R1)"). The bulk file is one
   release per line (gzipped JSON Lines); the package fields are at `/api/v1`. Data licence
   CC BY 4.0, **provisional** until the owner confirms it.
 

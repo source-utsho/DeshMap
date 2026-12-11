@@ -438,6 +438,25 @@ describe('buildStory', () => {
     expect(adp.plan).toMatchObject({ source: 'project', amountTaka: 200000000, totalCostTaka: 900000000 });
   });
 
+  // Independent check of R1 (11 Dec 2026): an old approval or relief notice said "The council's list
+  // gives no status … Source: the council's website"; BN-2756's story said "The firm's name is not
+  // published" above "The firm that won: …".
+  it('an approval or an order with no later news is not a council\'s list', () => {
+    for (const [kind, recordId] of [['ecnec_approval', 'E-x'], ['relief_order', 'R-286'], ['relief_local', 'DL-476']] as const) {
+      const s = steps(work({ stage: 'planned', planStale: 'council', records: [record(kind, { recordId })] }));
+      expect(s.status, recordId).toMatchObject({ outcome: 'no_news_order', state: 'missing', source: null });
+    }
+    const council = steps(work({ stage: 'planned', planStale: 'council', records: [record('local_work', { recordId: 'L-1', fiscalYear: '2021-22' })] }));
+    expect(council.status).toMatchObject({ outcome: 'no_news', source: 'portal' });
+  });
+
+  it('an outside award names the firm it printed as winner', () => {
+    const s = steps(work({ stage: 'under_way', records: [record('bppa_noa', { recordId: 'BN-2756', detail: { winner: 'Example Systems Limited' } })] }));
+    expect(s.award).toMatchObject({ state: 'done', contractor: 'Example Systems Limited' });
+    const wn = steps(work({ stage: 'under_way', records: [record('wb_award', { recordId: 'WN-1', detail: { winners: [{ name: 'Example Builders Ltd' }] } })] }));
+    expect(wn.award).toMatchObject({ contractor: 'Example Builders Ltd' });
+  });
+
   it('a plan alone: the tender is still to come', () => {
     const s = steps(work({ stage: 'planned', records: [record('plan')] }));
     expect(s.tender.state).toBe('not_yet');

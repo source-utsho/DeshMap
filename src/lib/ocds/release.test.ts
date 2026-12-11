@@ -329,6 +329,13 @@ describe('buildRelease', () => {
     expect(withEgp.tender.documents!.map((d) => d.title)).toContain('Contract award report on the BPPA website');
   });
 
+  it('an award printed in euros is valued in euros, never converted (independent check of R1)', () => {
+    const b = record('B-13000', { sourceUrl: 'https://bppa.gov.bd/example', detail: { amount_foreign: 9595, amount_currency: 'EUR' } });
+    const r = buildRelease(work('B-13000', [b]), ctx)!;
+    valid(r);
+    expect(r.awards!.map((a) => a.value)).toEqual([{ amount: 9595, currency: 'EUR' }]);
+  });
+
   it('leaves out the other round-2 sources that are not contracting processes', () => {
     for (const id of ['A-224402300', 'E-694031d835ce18e1c0555f60', 'ER-1666', 'R-286', 'DL-476', 'AP-0123456789ab']) {
       expect(buildRelease(work(id, [record(id)]), ctx), id).toBeNull();

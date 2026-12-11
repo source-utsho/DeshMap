@@ -245,6 +245,8 @@ export const RECORD_FIELD_LABELS: Record<string, L> = {
   egp_link: { bn: 'ই-জিপির সঙ্গে যেভাবে মেলানো', en: 'How it was matched to e-GP' },
   contract_id: { bn: 'চুক্তি আইডি', en: 'Contract ID' },
   amount_usd: { bn: 'মূল্য (মার্কিন ডলার)', en: 'Amount (US dollars)' },
+  amount_foreign: { bn: 'মূল্য (যে মুদ্রায় ছাপা)', en: 'Amount (in the currency printed)' },
+  amount_currency: { bn: 'মূল্যের মুদ্রা', en: 'Currency of the amount' },
   supplier_country: { bn: 'সরবরাহকারীর দেশ', en: 'Supplier country' },
   supplier_origin: { bn: 'সরবরাহকারীর দেশ', en: 'Supplier country' },
   review_type: { bn: 'ব্যাংকের পর্যালোচনার ধরন', en: 'Bank review type' },

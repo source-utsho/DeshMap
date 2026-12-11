@@ -249,6 +249,9 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
         case 'no_news':
           out.push(<Line>{t('work.story.status.noNews')}</Line>);
           break;
+        case 'no_news_order':
+          out.push(<Line>{t('work.story.status.noNewsOrder')}</Line>);
+          break;
       }
       if (step.source) out.push(<Line tone="muted">{t(`work.story.status.source.${step.source}`)}</Line>);
       break;

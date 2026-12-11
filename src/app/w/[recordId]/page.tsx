@@ -24,7 +24,7 @@ import { WORK_TYPE_ICONS } from '@/components/ui/icons';
 import { Money } from '@/components/ui/Money';
 import { PlaceBreadcrumb } from '@/components/ui/PlaceBreadcrumb';
 import { StageChip } from '@/components/ui/StageChip';
-import { publishedFields } from '@/components/work/fields';
+import { printedAmount, publishedFields } from '@/components/work/fields';
 import { correctionPath, IndicatorList } from '@/components/work/IndicatorList';
 import { officeNameFor } from '@/lib/ai/organizations';
 import { HowWeKnow } from '@/components/work/HowWeKnow';
@@ -38,7 +38,7 @@ import { StoryTimeline } from '@/components/work/StoryTimeline';
 import { workHeadline } from '@/components/work/WorkCard';
 import { getWork, type WorkFull } from '@/lib/data';
 import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format';
-import { isCouncilWorkId, valueKindLabel, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
+import { valueKindLabel, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, parseRecordId, placePath, workPath } from '@/lib/ids';
@@ -114,8 +114,11 @@ export default async function WorkPage({ params, searchParams }: Props) {
 
   // The value at the top: the contract when there is one (with how far it is from the estimate), else the estimate or allocation.
   const contractTaka = toNumber(work.contractTaka);
-  // an award a development bank prints only in US dollars (World Bank contracts, AIIB): its amount
-  const usd = work.records.map((r) => toNumber(r.detail.amount_usd)).find((v): v is number => v !== null && v > 0) ?? null;
+  // an award printed only in US dollars or another currency (World Bank, AIIB, IsDB, BPPA): its
+  // amount as printed; else an award notice whose amount is only in its letter (BPPA notices:
+  // independent check of R1, the page said "Amount not published")
+  const printed = work.records.map((r) => printedAmount(r)).find((v) => v !== null) ?? null;
+  const inLetter = work.records.some((r) => r.kind === 'bppa_noa' && toNumber(r.detail.letter_value_as_read) !== null);
   const estimateTaka = toNumber(work.estimateTaka);
   // Not across two tenders' contracts, a rate or hire contract (review round 1): the same rule as far_from_estimate.
   const difference = contractTaka !== null && estimateComparable(work) ? estimateDifference(estimateTaka, contractTaka) : null;
@@ -153,11 +156,20 @@ export default async function WorkPage({ params, searchParams }: Props) {
         <div className="mt-5 rounded-card border border-line bg-surface p-4">
           {contractTaka !== null ? (
             <Money taka={contractTaka} kind="contract" lang={lang} size="page" />
-          ) : card.valueTaka === null && usd !== null ? (
-            // round 2, R1: a development bank's contract in US dollars, as printed (never converted)
+          ) : card.valueTaka === null && printed !== null ? (
+            // round 2, R1: a contract in US dollars or another currency, as printed (never converted)
             <span className="inline-flex flex-col" data-testid="value-usd">
               <span className="text-caption text-muted">{valueKindLabel('contract', lang)}</span>
-              <span className="num text-[1.875rem] leading-[2.5rem] font-bold text-fg">{t('work.money.usd', { amount: formatNumber(usd, lang, { maxDecimals: 2 }) })}</span>
+              <span className="num text-[1.875rem] leading-[2.5rem] font-bold text-fg">
+                {printed.currency === 'USD'
+                  ? t('work.money.usd', { amount: formatNumber(printed.amount, lang, { maxDecimals: 2 }) })
+                  : t('work.money.foreign', { amount: formatNumber(printed.amount, lang, { maxDecimals: 2 }), currency: printed.currency })}
+              </span>
+            </span>
+          ) : card.valueTaka === null && inLetter ? (
+            <span className="inline-flex flex-col" data-testid="value-in-letter">
+              <span className="text-caption text-muted">{valueKindLabel('contract', lang)}</span>
+              <span className="text-body font-semibold text-fg">{t('work.money.inLetter')}</span>
             </span>
           ) : (
             <Money taka={card.valueTaka} kind={card.valueKind ?? undefined} lang={lang} size="page" />
@@ -172,7 +184,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
           )}
           {keyDateShown && (
             <p className="mt-3 text-small text-muted" data-testid="key-date">
-              {stageDateLabel(card.stage, lang, (keyDays ?? 0) < 0, { council: isCouncilWorkId(work.recordId) })} <DateText date={keyDateShown} lang={lang} className="font-medium text-fg" />
+              {stageDateLabel(card.stage, lang, (keyDays ?? 0) < 0, { recordId: work.recordId })} <DateText date={keyDateShown} lang={lang} className="font-medium text-fg" />
             </p>
           )}
           {(work.firm || work.office) && (

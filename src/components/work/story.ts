@@ -9,6 +9,7 @@
 //   skipped  — it will not happen (a cancelled tender has no contract).
 
 import type { WorkFull, WorkRecord } from '@/lib/data/works';
+import { awardFirm } from './fields';
 import type { StageKey } from '@/lib/i18n/glossary';
 import { bidsResponsiveKnown, comparableToEstimate, daysBetween, estimateDifference, toNumber } from '@/lib/indicators';
 
@@ -115,7 +116,12 @@ export type StatusOutcome =
    * a council's line years old or past its own end, whose status the council never published:
    * not "once work starts" (review round 2)
    */
-  | 'no_news';
+  | 'no_news'
+  /**
+   * an approval or an allocation order (ECNEC, DDM, a relief office) years old with nothing after
+   * it: it is not a council's list, and no council's website is its source (independent check of R1)
+   */
+  | 'no_news_order';
 
 export interface StatusStep extends StepBase {
   key: 'status';
@@ -353,7 +359,9 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
         stage: 'under_way',
         recordId: contract!.recordId,
         firm: work.firm ? { firmId: work.firm.firmId, name: work.firm.name } : null,
-        contractor: work.firm ? null : (str(fromAward.contractor) ?? str(fromAward.supplier)),
+        // (an outside award names its winner as `winner` or `winners[]` too: independent check of R1,
+        // BN-2756's story said "The firm's name is not published" above "The firm that won: …")
+        contractor: work.firm ? null : (str(fromAward.contractor) ?? str(fromAward.supplier) ?? contracts.map((c) => awardFirm(c)).find((n) => n) ?? null),
         contractTaka,
         estimateTaka: estimate,
         // Not across two tenders' contracts, not for a rate or hire contract (estimateComparable).
@@ -525,7 +533,17 @@ function statusStep(
     }
     default:
       if (work.stage === 'planned' && work.planStale === 'council') {
-        return { ...base, state: 'missing', stage: work.stage, outcome: 'no_news', date: null, lateDays: null, daysPast: null, source: 'portal' };
+        const council = work.records.some((r) => r.kind === 'local_work');
+        return {
+          ...base,
+          state: 'missing',
+          stage: work.stage,
+          outcome: council ? 'no_news' : 'no_news_order',
+          date: null,
+          lateDays: null,
+          daysPast: null,
+          source: council ? 'portal' : null,
+        };
       }
       return { ...base, state: 'not_yet', stage: work.stage, outcome: 'pending', date: null, lateDays: null, daysPast: null, source: null };
   }
