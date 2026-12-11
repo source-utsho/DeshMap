@@ -86,12 +86,15 @@ const AWARD_SOURCE: Record<string, string> = {
   mdb_award: 'AIIB / IsDB contract award notice',
 };
 
-/** A contract's value: taka where the source gives taka, else the US dollars it prints. */
+/** A contract's value: taka where the source gives taka, else the US dollars or other currency it prints (never converted). */
 function valueOf(c: OcdsRecord): ReturnType<typeof money> {
   const taka = money(c.valueTaka);
   if (taka) return taka;
   const usd = num(c.detail.amount_usd);
-  return usd !== null && usd >= 0 ? { amount: usd, currency: 'USD' } : null;
+  if (usd !== null && usd >= 0) return { amount: usd, currency: 'USD' };
+  const other = num(c.detail.amount_foreign);
+  const currency = typeof c.detail.amount_currency === 'string' ? c.detail.amount_currency : '';
+  return other !== null && other >= 0 && /^[A-Z]{3}$/.test(currency) ? { amount: other, currency } : null;
 }
 
 /** The release of one work, or null when the work has no e-GP record (a council work, an ADP project). */

@@ -106,15 +106,43 @@ it leaves out and why; the source's own published fields, never a person's priva
 - `agency_project_pipeline`: everything, projects and components only.
 - **Suppliers and winners** (World Bank, AIIB, IsDB, BPPA) are shown only when the name reads as a
   firm (`etl.firm_name_shown`: an individual consultant is a private person; the World Bank's
-  "INDIVIDUAL CONSULTANT" is not a name). **Election-related items** - ERD projects about
-  elections, relief orders and notices for MPs, reserved seats or constituencies
-  (`etl.about_election`) - are not records at all.
+  "INDIVIDUAL CONSULTANT" is not a name; since the second independent check of R1 an official's
+  post with no firm word - "… ,Superintending Engineer", "Executive Engineer, RHD", which BPPA
+  printed as the winner - and a firm's director by name are not either). A BPPA report's
+  **office** (`pe_name`) is not shown when it is a person's name (`etl.office_name_shown`: 60
+  reports print the official, "Dr. …", "Md. …, Executive Engineer, …"); the agency stays the
+  organisation, and such a record has no office (and no OCDS buyer). **Titles and descriptions** of these awards are not
+  shown when they name a person (`etl.names_person`: "Mr. …", "Contract with Md. … as Program
+  Specialist", an individual consultant's post with a name; since the second check also with no
+  honorific: "Contract between <body> and <person>", "… CONSULTANT, RHD(MOHAMMAD …)",
+  "PMU-S-304: MOHAMMAD …") or are a letter (`etl.award_title`,
+  `etl.letter_text`: BPPA notices' `reference_description` is often the whole notification letter,
+  with the addressee's address and the signing official's mobile number and personal email; the
+  first quoted item of such a letter is the title when it reads as one, else there is none, and
+  `detail.reference_description` is kept only when it is not a letter). The record and its source
+  link stay (independent check of R1, 11 Dec 2026). **Election-related items** - ERD projects
+  about elections, relief orders and notices for MPs, reserved seats or constituencies
+  (`etl.about_election`, wide) - are not records at all; nor (`etl.election_work`, narrow: words
+  about elections, voting, voters, constituencies, Members of Parliament) ADP projects, ECNEC
+  approvals, contract awards, agency-list projects and **gov_projects projects** about them - the
+  Election Commission's out-of-country voting and electoral-ICT projects, "সংসদ সদস্য ভবন ও এমপি
+  হোস্টেল", the voter registration system; ballots and voting machines. The Parliament
+  Secretariat's own purchases (CCTV, an ECG machine) stay. **The Election Commission's own
+  procurement is shown unless it is about elections, voting or voters** (its identity-card
+  project IDEA, its servers, printers and networks), as e-GP's records of the Commission always
+  were: the rule reads what is bought, not who buys (`etl.election_work` ignores the
+  Commission's name; second independent check of R1: the rule had read the buyer's name in two
+  World Bank titles and left them out while the Commission's other purchases stayed, and read
+  "stakeholder constituencies" as electoral). **For the owner:** whether all of the Commission's
+  procurement should be left out instead (then e-GP's 256 records of it too).
 - Left out as unusable (reported, not a rule): `wb_plan_activity` (77,349 rows: only 110 carry a
   Bangladesh reference; the rest are other countries' plan lines - PK-, MG-, BF-, TR- … - filed under
   Bangladesh project ids, with run-on descriptions), `jica_bid_amount` (394 amount lines; project,
   date and firm not parsed, half in Japanese), `wb_notice` / `mdb_procurement_notice` (notices,
   with contact persons; not works), `imed_*` (report indexes), `project_snapshots` (keyed by the
-  retired app's ids).
+  retired app's ids). Not used yet, and not a defect: `imed_project_progress` (86 rows of IMED's
+  physical and financial progress of projects; the plan's "ECNEC/IMED" - a later round can add it
+  to the ADP projects' status, which no R1 source gives; found by the independent check of R1).
 
 ## 3. DeshMap's tables (`pub` schema — rebuilt, never hand-edited)
 
@@ -1517,14 +1545,45 @@ steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner)
 | `wb_award` | the e-GP work of the tender the warehouse's matcher found (`core.tender_match`, usable: W1/W2 without conflict); else of the one e-GP contract with the same package number (letters and digits), signed from 365 days before to 120 days after the notice, for the same taka value within 1% | `egp_tender_match`, `egp_package_value` |
 | `wb_contract` | the award notice of the same project whose reference is the contract's (only when the contract's reference names one notice) | `wb_notice` |
 | `bppa_award`, `bppa_noa` | the e-GP work of the matched tender (T1/T2/T3/T3V), else of the e-GP tender id the report prints | `egp_tender_match`, `egp_tender_printed` |
+| `wb_contract` (not in an e-GP work through its notice) | the e-GP work of the one e-GP contract signed the same day, for 70 to 130 taka a dollar, with the same package number (letters and digits, at least 3; equal, or one ending the other) or an alike title (trigram similarity at least 0.8); its notice, when it is a work of its own, joins with it | `egp_package_day_value`; the notice `egp_through_contract` |
+| `wb_award`, `bppa_award`, `bppa_noa` (a work of their own, value in taka) | the e-GP work of the one e-GP contract of the same value to the taka, signed or awarded within 3 days (a World Bank notice: signed from 365 days before to 120 days after it) with the same package number (as above) or alike words (similarity at least 0.6), or on any day with alike titles (0.8) | `egp_value_words` |
+| `bppa_noa` (a work of its own) | the work of the one BPPA report of the same office (organisation), the same value to the taka and an alike title (0.8) | `bppa_report_value` |
 | `aiib_contract`, `mdb_award` | the BPPA report the warehouse linked (`mdb_award_link`, tier `link`, one target) | `bppa_report` |
+| `aiib_contract` (a work of its own) | the e-GP work of the one e-GP contract with the same package number, signed in the year AIIB reports, for 70 to 130 taka a dollar | `egp_package_year_value` |
+| `ecnec_approval`, `aid_project`, `agency_project` (a work of their own) | the one project (gov_projects, or an ADP book project of its own) whose title is the same (`public.dm_norm`, "(Nth revised)" removed, at least 15 letters); a group of revisions joins when its approvals name one project | `project_title` |
+| `aid_project`, `agency_project` (still a work of their own) | the one ECNEC approval, a work of its own, with the same title (as above) | `ecnec_title` |
 | `aid_project`, `relief_order`, `relief_local`, `agency_project` | — (a work of their own) | |
 
 The package-and-value rule was measured on the notices the warehouse matched (the answer key,
 10 Dec 2026): of 1,064 notices with exactly one such contract, 1,063 point at the matched tender
-(by package number and dates alone: 1,028 of 1,071, not used). The same rule finds 4 BPPA reports
+(by package number and dates alone: 1,028 of 1,071, not used). **Added after the independent
+check of R1 (11 Dec 2026)**, which found hundreds of second works: the World Bank contract rule
+was measured on the 947 contracts already in an e-GP work through their notice that it finds one
+contract for: 941 point at that same tender (the other 6 at another tender of the same package);
+it joins 305 contracts that were works of their own and 34 whose notice was (33 notices join
+with them). The AIIB rule (AIIB prints a year, not a day) agrees on the 2 contracts already in an
+e-GP work and joins 101. The title rule agrees on all 63 approvals the warehouse linked by code
+that have such a title; it joins 106 approvals (with their revisions), 28 agency-list projects and
+8 aid projects. A Bank contract a day off, or with a different package number, is not caught. The same rule finds 4 BPPA reports
 (of 2,921 unmatched: 2,754 have no e-GP contract with their package number within 120 days at
-all), so it is not used for BPPA. A linked record adds no place to its work (the work is placed by
+all), so it is not used for BPPA.
+
+**Added after the second independent check of R1 (11 Dec 2026)**, which found that the first
+check of second works only repeated the join rule (0 by construction) while 189 World Bank
+contracts, about 25 BPPA reports and 14 World Bank notices of the same day (or value), title and
+value as an e-GP contract were still works of their own. Measured on the records already in an
+e-GP work (the answer keys): the World Bank contract rule with alike titles or package numbers
+that end one another points at the same tender 1,545 times in 1,548 (the package number alone:
+941 of 947); the taka rule 479 of 479 BPPA reports, 80 of 80 BPPA notices, 1,521 of 1,521 World
+Bank notices; the notice-to-report rule 38 of 38. A BPPA notice and report of one office with
+one title and winner but no common value are **not** joined: on pairs both matched to e-GP that
+reading agrees only 99 times in 110 (one firm wins several lots of one office), so about 170 such
+pairs stay two works - they may be one award, nothing published proves it. Two rows of an agency
+list with one title are not joined either (BMDF's lists repeat "Water Supply Pipeline" for
+different towns; BWDB's name a river dug in two periods), nor two ERD projects of one title
+(ERD files one project once per funder). The checks (`otherSources`) now read the pairs another
+way - no package number, no "only one candidate", any date - and name what is left (see
+"Measured after the second check"). A linked record adds no place to its work (the work is placed by
 its own records) and does not change its address: the anchor is chosen by `etl.kind_rank`
 (contract, tender, plan, portal line, project, then the R1 kinds).
 
@@ -1544,12 +1603,34 @@ its own records) and does not change its address: the anchor is chosen by `etl.k
   allocation order says nothing about the work being done; years old (fiscal year more than two
   behind, or past its end) it is "planned, no later news" (`etl.council_plan_stale`, the council
   wording; `src/lib/data/card.ts`). An approval's whole project cost is the value only of a work
-  with nothing else (`value_kind` `estimate`) and is not added to place totals.
+  with nothing else (`value_kind` `estimate`) and is not added to place totals. Since the
+  independent check of R1 such a work's date is labelled "Approved" (`E-`) or "Ordered" (`R-`,
+  `DL-`), not "Tender was expected" (`planDateKind` in `src/lib/i18n/glossary.ts`), and its story
+  says "Only the approval or allocation order has been published …", not the council's wording
+  and not "Source: the council's website" (`no_news_order` in `src/components/work/story.ts`);
+- `work.signed_at` of a work with no e-GP contract is the earliest signing day its outside awards
+  print (World Bank contracts, BPPA reports, IsDB / AIIB notices; independent check of R1: it was
+  empty for all of them). An award signed years ago stays `under_way` with "completion not
+  published" (no source says more), exactly as e-GP's own contracts with no completion published
+  (707,422 of them): `work.stage` is `under_way`, and every feed, place statistic and the API's
+  counts show it as "completion not published" (`work_place.stage` = `completion_unpublished`
+  through `etl.undated_unpublished`; measured after the second check of R1: all 4,459 R1 works
+  signed before 2018 are `completion_unpublished` in the feeds, none "under way"). Search's
+  stage order still ranks `under_way` second. **For the owner:** whether a contract signed
+  years ago with nothing later published should have a stage of its own (it is the same question
+  for e-GP's contracts).
 
 **Money.** Taka where the source prints taka (World Bank notices in BDT, BPPA `value_bdt`, IsDB /
-AIIB notices in BDT, ADP lakh × 100,000, ECNEC figures that passed the OCR reader's gates). US
-dollars are never converted: `detail.amount_usd` (World Bank contracts, AIIB), shown as "US$ …"
-(`work.money.usd`), and in OCDS as a USD value. Agency lists' amounts are as printed (no unit).
+AIIB notices in BDT, ADP lakh × 100,000, ECNEC figures that passed the OCR reader's gates). Other
+currencies are never converted: `detail.amount_usd` (World Bank contracts, AIIB, and since the
+independent check of R1 BPPA reports, AIIB / IsDB notices, World Bank notices and BPPA notices
+printed in dollars), `detail.amount_foreign` with `detail.amount_currency` (euros, yen … as
+printed); shown as "US$ …" / "EUR …" in the page's header and money group
+(`printedAmount` in `src/components/work/fields.ts`), and in OCDS in that currency. A BPPA notice
+whose amount was only read from its letter (`letter_value_as_read`: currency not stated, and 26 of
+the 34 that can be compared agree with the e-GP contract) is not a value; the header says "Printed
+only in the award letter (see the source)", never "Amount not published". Agency lists' amounts
+are as printed (no unit).
 
 **Place** (`32_place_sources.sql`; areas only - none of these sources prints a coordinate or a
 road code, and no centre is drawn): ERD's district list (P5 each, more than ten = national, P6
@@ -1559,17 +1640,28 @@ run are carried out there, as a council portal's works are in its council); an a
 upazila (P4, a name of one upazila only); ADP projects, approvals and agency projects also by the
 places their title names (the gov_projects reader of step 30); awards by the sharpening rules of
 step 35 over a BPPA report's delivery location, else the title (source `award_text` /
-`title_text`, the BPPA office's district as the search area). Evidence codes: `aid_project_districts`,
+`title_text`, the BPPA office's district as the search area). An agency list that names several
+upazilas ("চুয়াডাঙ্গা সদর, দামুড়হুদা, মুজিবনগর") is placed in each (P4), at most ten, like a relief
+order (independent check of R1) - only when every name it prints is read as one upazila: "ঘিওর,
+দৌলতপুর, শিবালয়" (দৌলতপুর is an upazila in three districts) is not placed by its list, since
+"somewhere in these 2 places" is not what it says (second independent check). Evidence codes: `aid_project_districts`,
 `relief_order_places`, `relief_office_upazila`, `relief_office_district`, `agency_list_upazila`,
 `project_*`, `text_*`, `not_stated`.
 
 **Shown as.** The work page lists each record under a kind label that names its publisher
 (`RECORD_KINDS` in `src/lib/i18n/glossary.ts`: "World Bank contract award notice", "Contract
 award report (BPPA)", "Relief allocation order (DDM)" …), with every published field in Bangla
-and English (`src/lib/i18n/record-fields.ts`) and its source link; the money group shows an
+and English (`src/lib/i18n/record-fields.ts`) and its source link (always a full web address:
+a relief office's notice is `https://<its portal>/pages/notices/…`, and a list that prints only a
+path, BARD's, has no link; independent check of R1: these opened DeshMap's own 404; an ADP
+project's link is the ADP 2026-27 allocation book it was read from); the money group shows an
 outside award's value (or its dollars), an ADP book's allocation, an ECNEC approval's cost; the
-story's plan step says "Approved by ECNEC", "Allocation ordered" or "In the agency's or ERD's
-project list". The API's `records[]` carry `kind`, `detail.source` and `source` (the label).
+story's plan step says "Approved by ECNEC" (with "Approved cost …", not "Allocation …": second
+independent check of R1), "Allocation ordered" or "In the agency's or ERD's project list". A
+relief office's own tender, quotation, schedule-sale or contractors' lottery notice is not a
+record (`etl.relief_notice_kept`: it is not an allocation order, and the tender itself is e-GP's).
+Titles of relief orders, relief offices' notices, agency lists and ECNEC approvals are decoded of
+the HTML character references the collectors left in (`etl.html_text`: "&#39;ফণী&#39;"). The API's `records[]` carry `kind`, `detail.source` and `source` (the label).
 OCDS: an outside award beside an e-GP process is one more `awardNotice` document naming its
 source; a work of outside awards only is a release of its own (awards and contracts from those
 records); ADP books, approvals, aid projects, relief orders and agency lists are not contracting
@@ -1602,3 +1694,73 @@ valid against the schema. Money that matches the warehouse to the taka (checks):
 Tk 1,906,359,539,000 (of which Tk 74,062,682,000 for the 88 codes of 2026-27 with no readable name anywhere, not shown),
 World Bank notices in taka Tk 381,903,204,579, World Bank contracts US$ 11,240,710,555, BPPA reports
 Tk 601,924,701,655, AIIB US$ 2,025.84 million.
+
+**Measured after the independent check of R1** (rebuilt 11 Dec 2026, 05:14-07:00 Dhaka: copy,
+build, then steps 12-90 again after a rule fix, checks, swap):
+
+| kind | records | joined to an e-GP work | joined to a project | works of their own |
+|---|---|---|---|---|
+| `adp_project` | 1,321 (2 about elections left out) | - | 1,316 | 5 |
+| `ecnec_approval` | 777 (1) | - | 203 (89 code, 106 title, their revisions) | 559 |
+| `wb_award` | 5,914 (2) | 1,864 (1,809 matched, 22 package + value, 33 through their contract) | - | 4,050 |
+| `wb_contract` | 10,430 (2) | 1,942 (339 package + day + value, the rest through their notice) | - | 5,500 |
+| `bppa_award` | 3,503 (2) | 583 | - | 2,920 |
+| `bppa_noa` | 2,746 (2) | 601 | - | 2,145 |
+| `aiib_contract` | 459 | 103 (101 package + year + value) | - | 342 |
+| `mdb_award` | 22 | - | - | 20 |
+| `aid_project` | 461 | - | 8 (title) | 453 |
+| `relief_order` | 1,068 | - | - | 1,068 |
+| `relief_local` | 386 (44 staff or office matters left out) | - | - | 386 |
+| `agency_project` | 1,355 | - | 28 (title) | 1,327 |
+
+28,442 records, 18,775 works of their own (631 fewer second works). gov_projects: 3 projects
+about elections left out (1,348 shown). Best precision of the new works: P3 14, P4 1,092 (agency
+lists naming several upazilas), P5 4,302, P6 13,367 (none drawn). Stage: planned 2,065 (1,457 "no
+later news"), under way 15,380, completed 1,330; 11,411 carry a signing day (`work.signed_at`).
+Award records with no title shown (a letter, a person's name, or nothing printed): BPPA notices
+188 (87 before the check), BPPA reports 1 (0), World Bank contracts 72 (2), World Bank notices 15
+(14); their headline is the work type and place. New checks (step `otherSources`, 55 with `counts`): every
+R1 copy against the warehouse by high-water mark; the two kinds of second work = 0; titles naming
+a person = 0; emails, mobile numbers or letters in R1 texts = 0; staff or office notices = 0;
+links that are not web addresses = 0; printed amounts not carried = 0; election words in any R1
+kind or gov_projects = 0 (by the rule, and by a plain word list). All 152 checks passed (1,181 s).
+OCDS: 1,252,595 releases, of them 14,977 of outside awards (WN 4,050, WC 5,500, B 2,920, BN 2,145,
+MC 342, MN 20; 444 fewer, now inside e-GP or project works); the export's schema sample (3,504)
+all valid.
+
+**Measured after the second check of R1** (11 Dec 2026: copy 08:01 by `etl/refresh.sh full`,
+whose build I stopped after step 70 to correct the World Bank rule's title; steps 12-90 again under
+the refresh lock, then `etl/check/run.sh pub_next`, `swap.sh` and the OCDS export: see
+`docs/handoff/22-records-r1.md`):
+
+| kind | records | joined to an e-GP work | joined to a project or approval | works of their own |
+|---|---|---|---|---|
+| `adp_project` | 1,321 | - | 1,316 | 5 |
+| `ecnec_approval` | 777 | - | 233 | 551 |
+| `wb_award` | 5,916 (the Election Commission's 2 back) | 1,938 (15 value + words, 92 through their contract) | - | 3,978 |
+| `wb_contract` | 10,430 | 2,139 (529 package or title + day + value) | - | 5,369 (131 fewer) |
+| `bppa_award` | 3,504 (B-11231 back) | 609 (24 value + words) | - | 2,895 |
+| `bppa_noa` | 2,747 | 602 (1 value + words) | 5 (to a BPPA report, same value) | 2,140 |
+| `aiib_contract` | 459 | 103 | - | 342 |
+| `mdb_award` | 22 | - | - | 20 |
+| `aid_project` | 461 | - | 8 | 453 |
+| `relief_order` | 1,068 | - | - | 1,068 |
+| `relief_local` | 375 (11 tender, quotation or lottery notices left out) | - | - | 375 |
+| `agency_project` | 1,355 | - | 36 (28 project title, 8 ECNEC title) | 1,327 |
+
+18,523 works of their own (252 fewer). Duplicate readings (checks): World Bank contracts of their
+own with an e-GP contract of the same day, alike title (0.8) and 70-130 Tk/US$: 26, every one
+with two to five such contracts (lots of one package: "Installation of 250 mm dia uPVC Pipe …",
+"Re-excavation of khal …"), none with one (189 before); awards in taka of their own with an e-GP
+contract of the same value and alike title on any day: 0. Best precision of the new works: P3 14,
+P4 997 (an agency list is placed by its upazilas only when every name is read), P5 4,293, P6
+13,219. Stage: planned 2,046, under way 15,147, completed 1,330; of the under way, the 4,455 signed
+before 2018 are all "completion not published" in the feeds. Totals, shown + left out = the copy
+to the taka or cent, the copy = the warehouse: World Bank notices Tk 381,903,204,578.71, World Bank
+contracts US$ 11,240,710,555.23, BPPA reports Tk 601,924,701,654.83 (B-15666, the voter
+registration system, Tk 255,555,555 left out), AIIB US$ 2,025,844,707.34. Award records with no
+title shown: World Bank contracts 84 (72), notices 15, BPPA reports 1, notices 188. BPPA reports
+with no office (a person's name, or none printed): 63. The Election Commission: 270 records name it
+as ministry, organisation or office (e-GP's and R1's), none about elections, voting or voters. Checks:
+157 of 157 (`etl/check/run.sh pub_next`, 1,198 s); OCDS 1,252,374 releases, the schema sample
+(3,503) all valid.

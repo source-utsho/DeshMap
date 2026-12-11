@@ -777,6 +777,55 @@ are listed at the top of each `etl/export/<name>.sql`. Traps found while buildin
 - **Election items**: ERD has "Strengthening Election Management" projects; DDM orders allocate by
   MP, reserved women's seat ("মহিলা আসন - ৩৪২") or constituency ("(জয়পুরহাট-২)"). Not records.
 
+Found by the independent check of R1 (11 Dec 2026):
+
+- **`bppa_award_notice.reference_description` is often the whole letter**, not a description:
+  "To: <addressee> … House# …, Road No# … This is to notify you that … <official>, Deputy
+  Secretary, Ph: …, <personal email>". 143 titles over 300 characters, 17 with an email, 6 with a
+  mobile number came from it. `etl.award_title` takes the first quoted item ("for ‘Procurement of
+  …’") or nothing; `letter_value_amount` is read from the letter, carries no currency (a dollar
+  letter's figure is not dollars), and agrees with the e-GP contract in 26 of 34 comparable cases.
+- **Individual consultants are named in titles**, not only as suppliers: World Bank contracts
+  "S-248: MD. … (UPM SPECIALIST)", "Contract with Mr. …", BPPA notices titled by the person's name.
+- **World Bank prior-review contracts are often e-GP contracts too** (same package number, same
+  signing day, dollars × 70-130 = the e-GP taka): 339 were not linked through their notice. AIIB's
+  list prints the year only; package number + value + year finds 101 e-GP contracts.
+- **ECNEC approvals and BWDB list rows repeat gov_projects projects by name** (exact title after
+  normalising: 106 approvals, 28 list rows, 8 ERD projects) where the warehouse has no code link.
+- **Currencies**: `bppa_contract_award.value_currency` is USD for 501 rows (245 with an amount) and
+  EUR for 95 (33); `wb_award_notice.currency` has 12 non-BDT codes (USD 262, EUR 21, JPY 8, and a
+  few odd ones for Bangladesh notices - BBD, XOF, XAF, BYN, TND - kept as printed).
+- **Relative links**: `ddm_local_orders.detail_url` is a path ("/pages/notices/…") on the office's
+  portal (`portal`); `agency_project_pipeline.source_url` of BARD's list is a path with no site.
+- **Relief offices publish staff and office matters** in the same notice list: passport
+  clearances, joining letters, transfers, leave and Hajj of named staff, office orders, tag-officer
+  lists, meeting minutes (`etl.relief_notice_kept`).
+
+Found by the second independent check of R1 (11 Dec 2026):
+
+- **Package numbers differ between the World Bank's and e-GP's copy of one contract** by a prefix
+  or a letter: "BMWSSP/W-13" against "BMWSSP/WD-13", "PIU/GAF-9" against "e-TENDERPIU/GAF-9",
+  "EMCRP/WD-12" against "Package No. W-12". Same day, same value and alike titles are what tie
+  them (189 contracts were missed by the package number alone).
+- **BPPA reports and notices and World Bank notices repeat e-GP contracts without a match row**:
+  the same value to the taka, the same signing or award day (± 3), and the same package or words
+  (`core.tender_match` has no row for them). B-15087 and C-118104 even print one package number.
+- **A BPPA notice and a BPPA report of one office, title and winner are not always one award**:
+  one firm wins several lots of an office (on pairs both matched to e-GP, 11 in 110 are different
+  contracts). Only the same value to the taka ties them.
+- **`bppa_contract_award.pe_name` is sometimes the official, by name** ("Dr. …", "Md. …,
+  Executive Engineer, LGED, Satkhira", a Mayor): 60 reports. `bppa_award_notice.successful_tenderer`
+  / `consultant_name` is sometimes the signing official ("… ,Superintending Engineer", "Executive
+  Engineer, RHD") or a firm's director by name ("Mr. … Director, … JV").
+- **Individual consultants named without an honorific**: "PMU-S-304: MOHAMMAD …", "… CONSULTANT,
+  RHD(MOHAMMAD …)", "Contract between <foundation> and <person>".
+- **HTML character references in relief titles**: `relief_orders.title` and
+  `ddm_local_orders.title` carry `&#39;`, `&#34;`, `&quot;` (14 titles).
+- **Relief offices publish their own procurement notices** in the notice list: tender schedule
+  sales, quotations, contractors' lotteries, tender evaluation meetings (14 notices).
+- **The Election Commission's purchases mention it by name** in the title ("… for Bangladesh
+  Election Commission"); the name alone is not about elections.
+
 ## 3. Joins (measured in DeshMap's database)
 
 | join | on | result |

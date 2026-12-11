@@ -11,6 +11,12 @@ import { spawnSync } from 'node:child_process';
 import postgres from 'postgres';
 
 type Row = Record<string, unknown>;
+
+// Pairs the duplicate readings of R1 may still find (otherSources; measured 11 Dec 2026 after the
+// second independent check, docs/DATA.md "Measured after the second check"): World Bank contracts
+// with two or more e-GP contracts of the same day, title and value - lots of one package, 26 - and
+// awards in taka with an e-GP contract of the same value and title, 0. A little room for new rows.
+const R1_DUP_ALLOWED = { wc: 30, taka: 5 };
 type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string };
 
 const args = process.argv.slice(2);
@@ -109,7 +115,10 @@ async function counts() {
   const g = await one(`select count(*) from ${S}.record where kind = 'project'`);
   // nor the 217 e-GP rows: copies of contracts already shown (review round 3, 10_links.sql)
   const gw = whNumber("select count(*) from public.gov_projects where data_source is not null and data_source not in ('', 'egp')");
-  add('number of ADP / other projects', g, gw, g === gw);
+  // nor the Election Commission's voting projects (etl.election_work; independent check of R1)
+  const gElection = await one(`select count(*) from src.gov_projects where coalesce(data_source, '') not in ('', 'egp')
+     and etl.election_work(concat_ws(' ', title, title_bn))`);
+  add('number of ADP / other projects (less those about elections)', g, gw - gElection, g === gw - gElection, `about elections, left out: ${gElection}`);
 }
 
 async function contractValue() {
@@ -1327,49 +1336,73 @@ async function locationEngine() {
 // the warehouse's, every match the warehouse made kept in one work with its e-GP records, and
 // nothing drawn, no election or MP item, no person named as a supplier.
 async function otherSources() {
-  // [src table, warehouse query giving its rows (the export's own filter)]
-  const copies: [string, string][] = [
-    ['adp_project_allocation', 'select count(*) from public.adp_project_allocation'],
-    ['adp_book_project', "select count(*) from public.adp_book_project where row_type = 'project' and project_code ~ '^[0-9]{9}$'"],
-    ['ecnec_project_approval', 'select count(*) from public.ecnec_project_approval'],
-    ['wb_award_notice', 'select count(*) from public.wb_award_notice'],
-    ['wb_contract_award', 'select count(*) from public.wb_contract_award'],
-    ['bppa_contract_award', 'select count(*) from public.bppa_contract_award'],
-    ['bppa_noa', 'select count(*) from public.bppa_award_notice'],
-    ['mdb_contract', 'select count(*) from public.mdb_contract'],
-    ['mdb_award_notice', 'select count(*) from public.mdb_award_notice'],
-    ['aims_project', 'select count(*) from public.aims_project'],
-    ['relief_orders', 'select count(*) from public.relief_orders'],
-    ['ddm_local_orders', 'select count(*) from public.ddm_local_orders'],
-    ['agency_project_pipeline', "select count(*) from public.agency_project_pipeline where kind in ('project', 'component')"],
+  // [src table, warehouse table and the export's own filter, the copy's time column (objects.tsv)]
+  // Every R1 copy (independent check of R1: six were not counted). Rows the warehouse collected
+  // after the copy (the column past the copy's high-water mark) are the only allowed difference;
+  // ten deleted since, the only other slack. A table with no time column is the warehouse's
+  // own derived table (matches, winners, links): it may be rebuilt between copy and check, so a
+  // few rows (0.5%, at least 10) may differ, either way, and the note says so.
+  const copies: [string, string, string | null][] = [
+    ['adp_project_allocation', 'public.adp_project_allocation', 'updated_at'],
+    ['adp_book_project', "public.adp_book_project where row_type = 'project' and project_code ~ '^[0-9]{9}$'", null],
+    ['project_master', 'public.project_master', 'updated_at'],
+    ['ecnec_project_approval', 'public.ecnec_project_approval', 'fetched_at'],
+    ['ecnec_approval_detail', 'public.ecnec_approval_detail', 'parsed_at'],
+    ['ecnec_project_link', 'public.ecnec_project_link', 'updated_at'],
+    ['wb_award_notice', 'public.wb_award_notice', 'fetched_at'],
+    ['wb_award_winner', "public.wb_award_bidder where role = 'awarded'", null],
+    ['wb_contract_award', 'public.wb_contract_award', 'loaded_at'],
+    ['tender_match', 'core.tender_match where usable', null],
+    ['bppa_contract_award', 'public.bppa_contract_award', 'fetched_at'],
+    ['bppa_noa', 'public.bppa_award_notice', 'parsed_at'],
+    ['mdb_contract', 'public.mdb_contract', 'loaded_at'],
+    ['mdb_award_notice', 'public.mdb_award_notice', 'fetched_at'],
+    ['mdb_award_link', "public.mdb_award_link where bank <> 'ADB'", null],
+    ['aims_project', 'public.aims_project', 'loaded_at'],
+    ['relief_orders', 'public.relief_orders', 'scraped_at'],
+    ['ddm_local_orders', 'public.ddm_local_orders', 'scraped_at'],
+    ['agency_project_pipeline', "public.agency_project_pipeline where kind in ('project', 'component')", 'fetched_at'],
   ];
-  for (const [table, q] of copies) {
+  for (const [table, from, col] of copies) {
     const dm = await one(`select count(*) from src.${table}`);
-    const w = whNumber(q);
-    // frozen tables must match exactly; the live ones (BPPA, World Bank notices, ECNEC, agency lists) may have grown
-    add(`R1 copy: rows of src.${table}`, dm, w, dm <= w && dm >= w - Math.max(20, w * 0.02), 'allowed: rows the warehouse collected since the copy (2%, at least 20)');
+    if (col) {
+      const hw = await highWater(table, false, false);
+      // (a row not yet parsed has no parsed_at: it counts as collected after the copy)
+      const after = col === 'parsed_at' ? `(${col} > '${hw}' or ${col} is null)` : `${col} > '${hw}'`;
+      const [w, since] = (wh(`select count(*), count(*) filter (where ${after}) from ${from}`)[0] ?? []).map(Number);
+      add(`R1 copy: rows of src.${table}`, dm, w, dm <= w + 10 && dm >= w - since - 10,
+        `allowed: ${fmt(since)} rows collected after the copy (${col} > ${hw}), 10 deleted since`);
+    } else {
+      const w = whNumber(`select count(*) from ${from}`);
+      const slack = Math.max(10, Math.round(w * 0.005));
+      add(`R1 copy: rows of src.${table}`, dm, w, Math.abs(dm - w) <= slack, `allowed: ${fmt(slack)} (a derived table with no time column, rebuilt by the warehouse)`);
+    }
   }
 
   // [kind, records expected from src after the documented exclusions]
   const expected: [string, string][] = [
-    // codes with a readable name or a gov_projects project (12_sources.sql A)
+    // codes with a readable name or a gov_projects project (12_sources.sql A), not about elections
     ['adp_project', `select count(*) from (select project_code c from src.adp_project_allocation union select project_code from src.adp_book_project) x
-       where exists (select 1 from src.gov_projects g where g.fd_code = x.c and g.data_source = 'adp')
+       where (exists (select 1 from src.gov_projects g where g.fd_code = x.c and g.data_source = 'adp' and not etl.election_work(concat_ws(' ', g.title, g.title_bn)))
           or exists (select 1 from src.adp_project_allocation a where a.project_code = x.c and coalesce(etl.blank(a.project_name_bn), etl.blank(a.project_name_en)) is not null)
           or exists (select 1 from src.project_master m where m.code = x.c and coalesce(etl.blank(m.name_bn), etl.blank(m.name_en)) is not null)
-          or exists (select 1 from src.adp_book_project e where e.project_code = x.c and e.book_edition = 'english')`],
-    ['ecnec_approval', 'select count(*) from src.ecnec_project_approval'],
-    ['wb_award', 'select count(*) from src.wb_award_notice'],
-    ['wb_contract', 'select count(*) from src.wb_contract_award'],
-    ['bppa_award', 'select count(*) from src.bppa_contract_award'],
+          or exists (select 1 from src.adp_book_project e where e.project_code = x.c and e.book_edition = 'english'))
+         and not etl.election_work(concat_ws(' ', (select a.project_name_bn || ' ' || a.project_name_en from src.adp_project_allocation a where a.project_code = x.c),
+                                             (select m.name_bn || ' ' || m.name_en from src.project_master m where m.code = x.c),
+                                             (select string_agg(e.project_name_raw, ' ') from src.adp_book_project e where e.project_code = x.c and e.book_edition = 'english')))`],
+    ['ecnec_approval', "select count(*) from src.ecnec_project_approval where not etl.election_work(concat_ws(' ', project_name, title))"],
+    ['wb_award', "select count(*) from src.wb_award_notice where not etl.election_work(concat_ws(' ', bid_description, project_name))"],
+    ['wb_contract', "select count(*) from src.wb_contract_award where not etl.election_work(concat_ws(' ', description, project_name))"],
+    ['bppa_award', "select count(*) from src.bppa_contract_award where not etl.election_work(concat_ws(' ', package_name, contract_description, project_name))"],
     ['bppa_noa', String.raw`select count(*) from src.bppa_noa b where coalesce(etl.blank(b.reference_description),
-       case when b.title !~* '^\s*(notification|notice)\s+of\s+award|^\s*noa\M' then etl.blank(b.title) end) is not null`],
-    ['aiib_contract', 'select count(*) from src.mdb_contract'],
-    ['mdb_award', 'select count(*) from src.mdb_award_notice'],
+       case when b.title !~* '^\s*(notification|notice)\s+of\s+award|^\s*noa\M' then etl.blank(b.title) end) is not null
+       and not etl.election_work(concat_ws(' ', b.title, b.reference_description))`],
+    ['aiib_contract', "select count(*) from src.mdb_contract where not etl.election_work(concat_ws(' ', contract_description, project_name))"],
+    ['mdb_award', "select count(*) from src.mdb_award_notice where not etl.election_work(concat_ws(' ', description, project_name))"],
     ['aid_project', "select count(*) from src.aims_project where executing_agencies ~ 'Government' and not etl.about_election(concat_ws(' ', title, description))"],
     ['relief_order', 'select count(*) from src.relief_orders where etl.blank(title) is not null and not etl.about_election(title)'],
-    ['relief_local', "select count(*) from src.ddm_local_orders where etl.blank(title) is not null and not etl.about_election(title) and (is_relief or etl.work_type(title, null) <> 'other')"],
-    ['agency_project', 'select count(*) from src.agency_project_pipeline where etl.blank(item_name) is not null'],
+    ['relief_local', 'select count(*) from src.ddm_local_orders where etl.blank(title) is not null and not etl.about_election(title) and etl.relief_notice_kept(title, is_relief)'],
+    ['agency_project', 'select count(*) from src.agency_project_pipeline where etl.blank(item_name) is not null and not etl.election_work(item_name)'],
   ];
   for (const [kind, q] of expected) {
     const dm = await one(`select count(*) from ${S}.record where kind = '${kind}'`);
@@ -1385,22 +1418,39 @@ async function otherSources() {
            (select coalesce(sum(allocation_total_taka), 0) from src.adp_project_allocation a
              where not exists (select 1 from ${S}.record r where r.record_id = 'A-' || a.project_code))::numeric as left_out`)) as Row[];
   const wAdp = whNumber('select coalesce(sum(allocation_total_taka), 0) from public.adp_project_allocation');
-  add('R1 ADP 2026-27 allocations shown + left out (no readable name), taka', Number(adp[0].total), wAdp,
+  add('R1 ADP 2026-27 allocations shown + left out (no readable name, or about elections), taka', Number(adp[0].total), wAdp,
     Math.abs(Number(adp[0].total) - wAdp) < 1, `left out: Tk ${fmt(Number(adp[0].left_out))}`);
-  const sums: [string, string, string][] = [
+  // [label, shown in DeshMap, the copy's rows with their record id, warehouse total]. Second
+  // independent check of R1: the totals passed only through the 2% allowance while each gap was
+  // exactly the records left out (about elections). Now: shown + left out = the copy, to the
+  // taka (or cent), with the left-out amount named; the copy against the warehouse within 2%
+  // (rows collected or re-read between copy and check).
+  const sums: [string, string, string, string][] = [
     ['World Bank award notices in taka', `select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'wb_award'`,
+      "select 'WN-' || notice_id as id, signed_price as v from src.wb_award_notice where currency = 'BDT'",
       "select coalesce(sum(signed_price), 0) from public.wb_award_notice where currency = 'BDT'"],
     ['World Bank contracts, US$', `select coalesce(sum((detail ->> 'amount_usd')::numeric), 0) from ${S}.record where kind = 'wb_contract'`,
+      "select 'WC-' || contr_id as id, amount_usd as v from src.wb_contract_award",
       'select coalesce(sum(amount_usd), 0) from public.wb_contract_award'],
     ['BPPA award reports, taka', `select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'bppa_award'`,
+      "select 'B-' || record_id as id, value_bdt as v from src.bppa_contract_award",
       'select coalesce(sum(value_bdt), 0) from public.bppa_contract_award'],
-    ['AIIB contracts, US$ million', `select coalesce(sum((detail ->> 'amount_usd')::numeric), 0) / 1e6 from ${S}.record where kind = 'aiib_contract'`,
-      'select coalesce(sum(value_usd_million), 0) from public.mdb_contract'],
+    ['AIIB contracts, US$', `select coalesce(sum((detail ->> 'amount_usd')::numeric), 0) from ${S}.record where kind = 'aiib_contract'`,
+      "select 'MC-' || replace(substr(row_key, 6), ':', '-') as id, round(value_usd_million * 1000000, 2) as v from src.mdb_contract",
+      'select coalesce(sum(round(value_usd_million * 1000000, 2)), 0) from public.mdb_contract'],
   ];
-  for (const [label, dq, wq] of sums) {
+  for (const [label, dq, cq, wq] of sums) {
     const dm = await one(dq);
+    const [copy, leftOut, nLeft] = ((await sql.unsafe(`
+      select coalesce(sum(c.v), 0)::numeric as copy,
+             coalesce(sum(c.v) filter (where not exists (select 1 from ${S}.record r where r.record_id = c.id)), 0)::numeric as left_out,
+             count(*) filter (where c.v is not null and not exists (select 1 from ${S}.record r where r.record_id = c.id)) as n
+        from (${cq}) c`)) as Row[]).map((r) => [Number(r.copy), Number(r.left_out), Number(r.n)])[0];
+    add(`R1 total: ${label}, shown + left out = the copy`, dm + leftOut, copy, Math.abs(dm + leftOut - copy) < 1,
+      `left out: ${fmt(leftOut)} in ${fmt(nLeft)} records (docs/DATA.md: about elections)`);
     const w = whNumber(wq);
-    add(`R1 total: ${label}`, dm, w, Math.abs(dm - w) <= Math.max(1, Math.abs(w) * 0.02), 'allowed: 2% (live sources collect between copy and check)');
+    add(`R1 total: ${label}, the copy against the warehouse`, copy, w, Math.abs(copy - w) <= Math.max(1, Math.abs(w) * 0.02),
+      'allowed: 2% (live sources collect and re-read between copy and check)');
   }
 
   // every usable warehouse match whose tender DeshMap has is in that tender's work
@@ -1412,6 +1462,41 @@ async function otherSources() {
      where exists (select 1 from ${S}.record e where e.tender_id = m.tender_id)
        and not exists (select 1 from ${S}.record e where e.tender_id = m.tender_id and e.work_id = r.work_id)`);
   add('R1 matched to an e-GP tender but not in its work', split, 0, split === 0);
+  // one work, never two. Second independent check of R1: the first version of this check repeated
+  // the join rule's own conditions, so it was 0 by construction while 189 World Bank contracts of
+  // the same day, title and value were works of their own. These read the pairs another way - no
+  // package number, no "only one candidate" - and list what they find: a pair left is two e-GP
+  // contracts alike enough that the build cannot tell which one the award is (lots of one
+  // package signed the same day), never one the build could have joined.
+  const wcPairs = (await sql.unsafe(String.raw`
+    select x.record_id, min(c.record_id) as c, count(distinct c.work_id) as n
+      from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
+      join ${S}.record c on c.kind = 'contract' and c.signed_at = x.signed_at
+       and c.value_taka between 70 * (x.detail ->> 'amount_usd')::numeric and 130 * (x.detail ->> 'amount_usd')::numeric
+     where x.kind = 'wb_contract' and public.similarity(lower(x.title_en), lower(c.title_en)) >= 0.8
+     group by x.record_id`)) as Row[];
+  const wcOne = wcPairs.filter((r) => Number(r.n) === 1);
+  add('R1 World Bank contracts of their own with an e-GP contract of the same day, title and value (70-130 Tk/US$)',
+    wcPairs.length, `at most ${R1_DUP_ALLOWED.wc} (lots)`, wcOne.length === 0 && wcPairs.length <= R1_DUP_ALLOWED.wc,
+    `${wcOne.length} with one such contract (must be 0); e.g. ${wcPairs.slice(0, 4).map((r) => `${r.record_id}~${r.c}`).join(', ')}`);
+  const takaPairs = (await sql.unsafe(String.raw`
+    select x.record_id, min(c.record_id) as c, count(distinct c.work_id) as n
+      from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
+      join ${S}.record c on c.kind = 'contract' and round(c.value_taka) = round(x.value_taka)
+     where x.kind in ('wb_award', 'bppa_award', 'bppa_noa', 'mdb_award') and x.value_taka >= 100000
+       and public.similarity(lower(x.title_en), lower(c.title_en)) >= 0.8
+     group by x.record_id`)) as Row[];
+  add('R1 awards in taka of their own with an e-GP contract of the same value and title',
+    takaPairs.length, `at most ${R1_DUP_ALLOWED.taka}`, takaPairs.length <= R1_DUP_ALLOWED.taka,
+    `any date; e.g. ${takaPairs.slice(0, 6).map((r) => `${r.record_id}~${r.c}`).join(', ')}`);
+  const projDup = await one(String.raw`select count(*) from (
+     select x.record_id from ${S}.record x join ${S}.work w on w.anchor_record_id = x.record_id
+       join ${S}.record g on (g.kind in ('project', 'adp_project') or (g.kind = 'ecnec_approval' and x.kind <> 'ecnec_approval')) and g.work_id <> x.work_id
+        and public.dm_norm(regexp_replace(coalesce(g.title_bn, g.title_en), '\s*[\(\[]\s*[^()\[\]]*(সংশোধিত|revised)\s*[\)\]]\s*$', '', 'i'))
+          = public.dm_norm(regexp_replace(coalesce(x.title_bn, x.title_en), '\s*[\(\[]\s*[^()\[\]]*(সংশোধিত|revised)\s*[\)\]]\s*$', '', 'i'))
+      where x.kind in ('ecnec_approval', 'aid_project', 'agency_project') and length(public.dm_norm(coalesce(x.title_bn, x.title_en))) >= 15
+      group by x.record_id having count(distinct g.work_id) = 1) d`);
+  add('R1 approvals and list projects of their own titled exactly as one existing project or approval', projDup, 0, projDup === 0);
   const linked = (await sql.unsafe(`
     select r.kind, count(*) as n,
            count(*) filter (where exists (select 1 from ${S}.record o where o.work_id = r.work_id and o.kind in ('plan', 'tender', 'contract'))) as egp,
@@ -1428,14 +1513,55 @@ async function otherSources() {
      where (etl.kind_family(r.kind) in ('award', 'order') or r.kind in ('adp_project', 'aid_project', 'agency_project'))
        and (wp.precision <= 2 or wp.geom is not null)`);
   add('R1 place rows drawn as a pin or line (none of these sources gives one)', drawn, 0, drawn === 0);
+  // (every kind, the projects of gov_projects too: independent check of R1, the filter had been
+  // applied to three kinds only)
   const election = await one(`select count(*) from ${S}.record
-     where kind in ('aid_project', 'relief_order', 'relief_local') and etl.about_election(concat_ws(' ', title_en, title_bn, description))`);
-  add('R1 records about elections, MPs or constituencies', election, 0, election === 0);
+     where (kind in ('aid_project', 'relief_order', 'relief_local') and etl.about_election(concat_ws(' ', title_en, title_bn, description)))
+        or ((kind in ('project', 'adp_project', 'ecnec_approval', 'agency_project') or etl.kind_family(kind) = 'award')
+            and etl.election_work(concat_ws(' ', title_en, title_bn, project_name)))`);
+  // (titles and project names: a project's description names its agency, and the Election
+  // Commission's identity-card project, IDEA, is not about elections)
+  add('R1 records about elections, MPs or constituencies (every R1 kind and gov_projects)', election, 0, election === 0);
+  // the same words read without the rules (a second reading, not the build's filter). The
+  // Election Commission's own name is not among them: its identity-card and IT purchases are shown,
+  // as in e-GP, until the owner rules (docs/DATA.md §2; second independent check of R1)
+  const electionWords = await one(String.raw`select count(*) from ${S}.record
+     where (record_id ~ '^(G|A|E|WN|WC|B|BN|MC|MN|ER|R|DL|AP)-')
+       and concat_ws(' ', title_en, title_bn, project_name) ~* '(electoral|\mvoters?\M|\mvoting\M|\mballots?\M|\mEVMs?\M|member of parl|ভোটদান|ভোটার|ব্যালট|ইভিএম|সংসদ সদস্য)'`);
+  add('R1 records naming voting, voters, ballots or Members of Parliament', electionWords, 0, electionWords === 0);
   const person = await one(`select count(*) from ${S}.record r,
        lateral (select r.detail ->> 'supplier' as v union all select r.detail ->> 'winner' union all select r.detail ->> 'contractor'
                 union all select w ->> 'name' from jsonb_array_elements(case when jsonb_typeof(r.detail -> 'winners') = 'array' then r.detail -> 'winners' else '[]' end) w) n
      where etl.kind_family(r.kind) = 'award' and n.v is not null and etl.firm_name_shown(n.v) is null`);
   add('R1 suppliers or winners shown whose name does not read as a firm', person, 0, person === 0);
+  // titles and texts too (independent check of R1: "Mr. Abc Example" was a World Bank contract's
+  // title, and BPPA notices' titles were whole letters with an official's mobile and email)
+  const personTitle = await one(`select count(*) from ${S}.record
+     where etl.kind_family(kind) = 'award' and (etl.names_person(title_en, procurement_method) or etl.names_person(description, procurement_method))`);
+  add('R1 award titles that name a person', personTitle, 0, personTitle === 0);
+  const letters = await one(String.raw`select count(*) from ${S}.record r
+     where r.record_id ~ '^(A|E|WN|WC|B|BN|MC|MN|ER|R|DL|AP)-'
+       and (concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'reference_description') ~* '[a-z0-9._%+-]+@[a-z0-9-]+\.[a-z]{2,}'
+            or concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'reference_description') ~ '(\+\s?880|(^|[^0-9])01[3-9][0-9]{2}[-\s]?[0-9]{3}[-\s]?[0-9]{3}([^0-9]|$))'
+            or (length(r.title_en) > 300 and r.kind in ('bppa_award', 'bppa_noa'))
+            or (etl.kind_family(r.kind) = 'award' and (etl.letter_text(r.title_en) or etl.letter_text(r.description) or etl.letter_text(r.detail ->> 'reference_description'))))`);
+  add('R1 titles or texts with an email, a mobile number or a letter in them', letters, 0, letters === 0);
+  const staff = await one(`select count(*) from ${S}.record where kind = 'relief_local'
+     and (title_bn ~ '(জনাব|অফিস আদেশ|পাসপোর্ট|এনওসি|যোগদান|ট্যাগ অফিসার|কার্যবিবরণী)' or not etl.relief_notice_kept(title_bn, true))`);
+  add('R1 relief office notices that are staff or office matters', staff, 0, staff === 0);
+  const relative = await one(`select count(*) from ${S}.record where record_id ~ '^(A|E|WN|WC|B|BN|MC|MN|ER|R|DL|AP)-'
+     and source_url is not null and source_url !~ '^https?://'`);
+  add('R1 source links that are not web addresses (they opened DeshMap\'s own 404)', relative, 0, relative === 0);
+  // an amount the source prints is carried: taka, or as printed in its own currency
+  const unshown = (await sql.unsafe(`
+    select kind, count(*) as n from ${S}.record r
+     where r.value_taka is null and not (r.detail ? 'amount_usd' or r.detail ? 'amount_foreign')
+       and ((r.kind = 'bppa_award' and r.detail ? 'value_as_printed')
+            or (r.kind = 'wb_award' and r.detail ? 'signed_price')
+            or (r.kind = 'mdb_award' and r.detail ? 'contract_price'))
+     group by 1`)) as Row[];
+  const unshownN = unshown.reduce((a, r) => a + Number(r.n), 0);
+  add('R1 awards whose printed amount the record does not carry', unshownN, 0, unshownN === 0, unshown.map((r) => `${r.kind} ${r.n}`).join(', '));
   const leaked = await one(`select count(*) from ${S}.record r, jsonb_object_keys(r.detail) k
      where etl.kind_family(r.kind) is not null and r.kind not in ('plan', 'tender', 'contract', 'local_work', 'project')
        and k ~ '^(text|notice_text|text_excerpt|officer_name|officer_designation|responsive_names.*|teammemfullname|contact_.*|consultant_address|supplier_address|rows)$'`);

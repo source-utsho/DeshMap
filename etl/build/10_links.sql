@@ -405,8 +405,11 @@ insert into bld.member select record_id, 'local_work', record_id, null from bld.
 -- scraped list text ("Construction of Rigid Pa...\nmore\n15-Jan-2026"). Shown as development-
 -- programme projects they told people a signed contract "was due to finish" on its signing day and
 -- counted its money twice (review round 3).
+-- Nor the Election Commission's projects about voting and the electoral process (etl.election_work;
+-- independent check of R1: "দেশের বাইরে ভোটদান সিস্টেম উন্নয়ন এবং বাস্তবায়ন", 3 on 11 Dec 2026):
+-- CLAUDE.md, nothing election-related; the owner has not ruled on them.
 insert into bld.member select 'G-' || id, 'project', 'G-' || id, null from src.gov_projects
- where coalesce(data_source, '') <> 'egp';
+ where coalesce(data_source, '') <> 'egp' and not etl.election_work(concat_ws(' ', title, title_bn));
 
 create index on bld.member (root_id);
 analyze bld.member;

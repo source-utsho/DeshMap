@@ -38,7 +38,13 @@ function value(v: FieldValue, lang: Lang, t: Translator): ReactNode {
     case 'taka':
       return <Money taka={v.taka} lang={lang} />;
     case 'usd':
-      return <span className="num font-semibold">{t('work.money.usd', { amount: formatNumber(v.usd, lang, { maxDecimals: 2 }) })}</span>;
+      return (
+        <span className="num font-semibold">
+          {v.currency
+            ? t('work.money.foreign', { amount: formatNumber(v.usd, lang, { maxDecimals: 2 }), currency: v.currency })
+            : t('work.money.usd', { amount: formatNumber(v.usd, lang, { maxDecimals: 2 }) })}
+        </span>
+      );
     case 'date':
       return <span className="num">{formatDate(v.date, lang)}</span>;
     case 'datetime':

@@ -59,7 +59,8 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
         out.push(<Line tone="muted">{step.source === 'egp' ? t('work.story.plan.fiscalYear', { year: formatFiscalYear(step.fiscalYear, lang) }) : t('work.story.plan.fiscalYearOther', { year: formatFiscalYear(step.fiscalYear, lang) })}</Line>);
       }
       if (step.amountTaka) {
-        out.push(<Line>{step.amountKind === 'estimate' ? t('work.story.plan.estimate', { amount: formatTaka(step.amountTaka, lang) }) : t('work.story.plan.allocation', { amount: formatTaka(step.amountTaka, lang) })}</Line>);
+        const amount = formatTaka(step.amountTaka, lang);
+        out.push(<Line>{t(step.amountKind === 'estimate' ? 'work.story.plan.estimate' : step.amountKind === 'approved' ? 'work.story.plan.approved' : 'work.story.plan.allocation', { amount })}</Line>);
       }
       if (step.totalCostTaka) out.push(<Line>{t('work.story.plan.totalCost', { amount: formatTaka(step.totalCostTaka, lang) })}</Line>);
       if (step.plannedTender) out.push(<Line>{t('work.story.plan.tender', { date: d(step.plannedTender) })}</Line>);
@@ -248,6 +249,9 @@ function facts(step: StoryStep, lang: Lang, t: Translator): ReactNode[] {
           break;
         case 'no_news':
           out.push(<Line>{t('work.story.status.noNews')}</Line>);
+          break;
+        case 'no_news_order':
+          out.push(<Line>{t('work.story.status.noNewsOrder')}</Line>);
           break;
       }
       if (step.source) out.push(<Line tone="muted">{t(`work.story.status.source.${step.source}`)}</Line>);

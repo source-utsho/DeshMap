@@ -96,8 +96,8 @@ export interface Lot {
 export type FieldValue =
   | { type: 'text'; text: string }
   | { type: 'taka'; taka: number }
-  /** An amount a development bank prints in US dollars (round 2, R1); never converted. */
-  | { type: 'usd'; usd: number }
+  /** An amount printed in US dollars or another currency (round 2, R1); never converted. `currency` absent: US$. */
+  | { type: 'usd'; usd: number; currency?: string }
   | { type: 'date'; date: string }
   | { type: 'datetime'; date: string }
   | { type: 'phone'; text: string }
@@ -200,9 +200,24 @@ const KIND_RANK: Record<WorkRecord['kind'], number> = {
 const AWARD_KINDS = new Set<WorkRecord['kind']>(['wb_award', 'wb_contract', 'bppa_award', 'bppa_noa', 'aiib_contract', 'mdb_award']);
 
 /** The winning firm an award published outside e-GP names (only names that read as a firm are kept: 12_sources.sql). */
-function awardFirm(r: WorkRecord): string | null {
+export function awardFirm(r: Pick<WorkRecord, 'detail'>): string | null {
   const winners = Array.isArray(r.detail.winners) ? (r.detail.winners as unknown[]).map(obj) : [];
   return s(r.detail.supplier) ?? s(r.detail.contractor) ?? s(r.detail.winner) ?? s(winners[0]?.name);
+}
+
+/**
+ * The amount an award prints in a currency other than taka, as printed (12_sources.sql:
+ * `amount_usd`, or `amount_foreign` with `amount_currency`); never converted. Null for none.
+ * Independent check of R1: BPPA reports in US dollars or euros, AIIB / IsDB notices and World Bank
+ * notices in other currencies carried their amount nowhere, and the page said "Amount not published".
+ */
+export function printedAmount(r: Pick<WorkRecord, 'detail'>): { amount: number; currency: string } | null {
+  const usd = toNumber(r.detail.amount_usd);
+  if (usd !== null && usd > 0) return { amount: usd, currency: 'USD' };
+  const other = toNumber(r.detail.amount_foreign);
+  const currency = typeof r.detail.amount_currency === 'string' ? r.detail.amount_currency.trim().toUpperCase() : '';
+  if (other !== null && other > 0 && /^[A-Z]{3}$/.test(currency)) return { amount: other, currency };
+  return null;
 }
 
 const s = (v: unknown): string | null => {
@@ -340,11 +355,12 @@ export function publishedFields(work: FieldsInput): FieldGroup[] {
     const inTaka = taka((r) => r.valueTaka, awards);
     if (inTaka) add('money', 'contractValue', inTaka);
     else {
-      const usd = first(awards, (r) => {
-        const n = toNumber(r.detail.amount_usd);
-        return n !== null && n > 0 ? n : null;
-      });
-      if (usd) add('money', 'contractValueUsd', { value: { type: 'usd', usd: usd.value }, recordId: usd.recordId });
+      const printed = first(awards, (r) => printedAmount(r));
+      if (printed)
+        add('money', 'contractValueUsd', {
+          value: { type: 'usd', usd: printed.value.amount, ...(printed.value.currency === 'USD' ? {} : { currency: printed.value.currency }) },
+          recordId: printed.recordId,
+        });
     }
   }
   const own = order.find((r) => r.kind === 'local_work' || r.kind === 'project') ?? order.find((r) => r.kind === 'adp_project');

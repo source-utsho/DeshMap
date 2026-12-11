@@ -9,6 +9,7 @@
 //   skipped  — it will not happen (a cancelled tender has no contract).
 
 import type { WorkFull, WorkRecord } from '@/lib/data/works';
+import { awardFirm } from './fields';
 import type { StageKey } from '@/lib/i18n/glossary';
 import { bidsResponsiveKnown, comparableToEstimate, daysBetween, estimateDifference, toNumber } from '@/lib/indicators';
 
@@ -31,9 +32,9 @@ export interface PlanStep extends StepBase {
    * round 2, R1: an ECNEC approval, a relief allocation order, an agency's or ERD's project list.
    */
   source: 'egp' | 'local' | 'project' | 'approval' | 'order' | 'listed';
-  /** The plan's estimate (e-GP) or the allocation (council, ADP). */
+  /** The plan's estimate (e-GP), the allocation (council, ADP) or the cost ECNEC approved. */
   amountTaka: number | null;
-  amountKind: 'estimate' | 'allocation';
+  amountKind: 'estimate' | 'allocation' | 'approved';
   fiscalYear: string | null;
   plannedTender: string | null;
   plannedSigning: string | null;
@@ -115,7 +116,12 @@ export type StatusOutcome =
    * a council's line years old or past its own end, whose status the council never published:
    * not "once work starts" (review round 2)
    */
-  | 'no_news';
+  | 'no_news'
+  /**
+   * an approval or an allocation order (ECNEC, DDM, a relief office) years old with nothing after
+   * it: it is not a council's list, and no council's website is its source (independent check of R1)
+   */
+  | 'no_news_order';
 
 export interface StatusStep extends StepBase {
   key: 'status';
@@ -197,15 +203,18 @@ function planStep(work: StoryInput, plan: WorkRecord | undefined, local: WorkRec
   }
   const own = local ?? project;
   if (own) {
+    const source = local ? (local.kind === 'local_work' ? 'local' : 'order') : project!.kind === 'ecnec_approval' ? 'approval'
+      : project!.kind === 'project' || project!.kind === 'adp_project' ? 'project' : 'listed';
     return {
       key: 'plan',
       state: 'done',
       stage: 'planned',
       recordId: own.recordId,
-      source: local ? (local.kind === 'local_work' ? 'local' : 'order') : project!.kind === 'ecnec_approval' ? 'approval'
-        : project!.kind === 'project' || project!.kind === 'adp_project' ? 'project' : 'listed',
+      source,
       amountTaka: toNumber(own.valueTaka),
-      amountKind: 'allocation',
+      // Second independent check of R1: an ECNEC approval's cost read "Allocation Tk 680 crore";
+      // the cost a project was approved at is not an allocation.
+      amountKind: source === 'approval' ? 'approved' : 'allocation',
       fiscalYear: own.fiscalYear,
       plannedTender: null,
       plannedSigning: null,
@@ -353,7 +362,9 @@ export function buildStory(work: StoryInput, now: Date = new Date()): StoryStep[
         stage: 'under_way',
         recordId: contract!.recordId,
         firm: work.firm ? { firmId: work.firm.firmId, name: work.firm.name } : null,
-        contractor: work.firm ? null : (str(fromAward.contractor) ?? str(fromAward.supplier)),
+        // (an outside award names its winner as `winner` or `winners[]` too: independent check of R1,
+        // BN-2756's story said "The firm's name is not published" above "The firm that won: …")
+        contractor: work.firm ? null : (str(fromAward.contractor) ?? str(fromAward.supplier) ?? contracts.map((c) => awardFirm(c)).find((n) => n) ?? null),
         contractTaka,
         estimateTaka: estimate,
         // Not across two tenders' contracts, not for a rate or hire contract (estimateComparable).
@@ -525,7 +536,17 @@ function statusStep(
     }
     default:
       if (work.stage === 'planned' && work.planStale === 'council') {
-        return { ...base, state: 'missing', stage: work.stage, outcome: 'no_news', date: null, lateDays: null, daysPast: null, source: 'portal' };
+        const council = work.records.some((r) => r.kind === 'local_work');
+        return {
+          ...base,
+          state: 'missing',
+          stage: work.stage,
+          outcome: council ? 'no_news' : 'no_news_order',
+          date: null,
+          lateDays: null,
+          daysPast: null,
+          source: council ? 'portal' : null,
+        };
       }
       return { ...base, state: 'not_yet', stage: work.stage, outcome: 'pending', date: null, lateDays: null, daysPast: null, source: null };
   }

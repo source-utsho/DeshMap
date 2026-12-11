@@ -9,7 +9,7 @@ import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
 import type { WorkCardData } from '@/lib/data/types';
 import { daysUntil, type DateInput } from '@/lib/format';
-import { isCouncilWorkId, placeName, stageDateLabel, uiWord, workTypeLabel, type Lang } from '@/lib/i18n';
+import { placeName, stageDateLabel, uiWord, workTypeLabel, type Lang } from '@/lib/i18n';
 import { workPath } from '@/lib/ids';
 import { cardShowsPlace, cardTitleLine } from './card-lines';
 
@@ -99,7 +99,7 @@ export function WorkCard({ work, lang, headingLevel = 'h3', feedPlaceId, now, cl
           <div className="mt-2.5 flex flex-col gap-0.5 text-small text-muted">
             {work.keyDate && (
               <p>
-                {stageDateLabel(work.stage, lang, past, { council: isCouncilWorkId(work.recordId) })} <DateText date={work.keyDate} lang={lang} now={now} className="text-fg" />
+                {stageDateLabel(work.stage, lang, past, { recordId: work.recordId })} <DateText date={work.keyDate} lang={lang} now={now} className="text-fg" />
               </p>
             )}
             {party && (

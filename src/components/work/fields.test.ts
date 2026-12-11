@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkRecord } from '@/lib/data/works';
-import { groupSource, humanizeKey, methodKey, parseFunding, publishedFields, type FieldsInput } from './fields';
+import { groupSource, humanizeKey, methodKey, parseFunding, printedAmount, publishedFields, type FieldsInput } from './fields';
 
 function record(kind: WorkRecord['kind'], over: Partial<WorkRecord> = {}): WorkRecord {
   return {
@@ -285,6 +285,18 @@ describe('publishedFields, round 2 (R1) sources', () => {
     const inUsd = publishedFields({ records: [wc], office: null, firm: null, estimateTaka: null, contractTaka: null, fiscalYear: null });
     expect(field(inUsd, 'contractValue')).toBeUndefined();
     expect(field(inUsd, 'contractValueUsd')).toMatchObject({ value: { type: 'usd', usd: 3130885.61 } });
+  });
+  // Independent check of R1: BPPA reports in dollars or euros and World Bank notices in other
+  // currencies said "Amount not published".
+  it('an award printed in another currency: the amount as printed, in that currency', () => {
+    expect(printedAmount({ detail: { amount_usd: 1100000 } })).toEqual({ amount: 1100000, currency: 'USD' });
+    expect(printedAmount({ detail: { amount_foreign: 9595, amount_currency: 'EUR' } })).toEqual({ amount: 9595, currency: 'EUR' });
+    expect(printedAmount({ detail: { amount_foreign: 9595, amount_currency: 'euro' } })).toBeNull();
+    expect(printedAmount({ detail: { amount_usd: 0 } })).toBeNull();
+    expect(printedAmount({ detail: {} })).toBeNull();
+    const b = record('bppa_award', { recordId: 'B-1', detail: { amount_foreign: 9595, amount_currency: 'EUR' } });
+    const groups = publishedFields({ records: [b], office: null, firm: null, estimateTaka: null, contractTaka: null, fiscalYear: null });
+    expect(field(groups, 'contractValueUsd')).toMatchObject({ value: { type: 'usd', usd: 9595, currency: 'EUR' }, recordId: 'B-1' });
   });
   it('beside an e-GP contract, the e-GP value stands', () => {
     const c = record('contract', { recordId: 'C-1', valueTaka: '100' });

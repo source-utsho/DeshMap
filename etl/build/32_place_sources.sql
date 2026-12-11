@@ -120,15 +120,30 @@ select record_id,
        'medium', district_id
   from u where district_id is not null;
 
--- agency lists: the upazila printed (one upazila of that name in the country)
+-- agency lists: each upazila printed (one upazila of that name in the country). A list of several
+-- ("চুয়াডাঙ্গা সদর, দামুড়হুদা, মুজিবনগর") places the work in each, at most ten, as a relief order's
+-- named upazilas are (independent check of R1: such rows were P6, "not stated"). Only when every
+-- name printed is read: "ঘিওর, দৌলতপুর, শিবালয়" (দৌলতপুর is an upazila of three districts) was
+-- "somewhere in these 2 places", which the list does not say (second independent check of R1).
+with parts as (
+  select o.record_id, btrim(pt.part) as part
+    from bld.x_own o
+   cross join lateral regexp_split_to_table(o.detail ->> 'location_as_printed', '\s*(,|;|/|\s+ও\s+|\s+এবং\s+|\s+and\s+)\s*') pt(part)
+   where o.kind = 'agency_project' and btrim(pt.part) <> ''
+), rd as (
+  select p.record_id, p.part,
+         (select min(a.place_id) from x_alias a
+           where a.alias_norm = public.dm_norm(regexp_replace(p.part, '\s*উপজেলা\s*$', ''))
+             and a.tier = 'upazila'
+          having count(distinct a.place_id) = 1) as place_id
+    from parts p
+)
 insert into bld.x_place
-select o.record_id, 4, x.place_id, 'agency_list_upazila', 'medium', null
-  from bld.x_own o
-  cross join lateral (select min(a.place_id) as place_id from x_alias a
-                       where a.alias_norm = public.dm_norm(regexp_replace(o.detail ->> 'location_as_printed', '\s*উপজেলা\s*$', ''))
-                         and a.tier = 'upazila'
-                      having count(distinct a.place_id) = 1) x
- where o.kind = 'agency_project' and x.place_id is not null;
+select distinct r.record_id, 4, r.place_id, 'agency_list_upazila', 'medium', null::text
+  from rd r
+ where r.place_id is not null
+   and r.record_id in (select record_id from rd group by record_id
+                        having count(*) <= 10 and count(*) = count(place_id));
 
 -- the buying office's district of a BPPA report (the search area of step 35, never a place)
 create temporary table x_office_district as
