@@ -138,6 +138,17 @@ describe('NearMeLookup', () => {
     expect(await near.locate([90.35, 23.15])).toMatchObject({ kind: 'found', place: { placeId: 'D-2', tier: 'district' }, union: null, approximate: false });
   });
 
+  it('hands the outline of a place it found, from the file already read', async () => {
+    const { near, asked } = lookup();
+    await near.locate([90.02, 23.02]);
+    const shape = await near.placeShape('D-1', 'UN-1');
+    expect(shape?.id).toBe('UN-1');
+    expect(shape?.rings.length).toBeGreaterThan(0);
+    expect(await near.placeShape('D-1', 'UN-404')).toBeNull();
+    expect(await near.placeShape('D-9', 'UN-1')).toBeNull();
+    expect(asked).toEqual(['districts.json', 'd/D-1.json']);
+  });
+
   it('can be asked again after a failed download', async () => {
     let fail = true;
     const data = files();

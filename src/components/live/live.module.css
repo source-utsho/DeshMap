@@ -1,0 +1,102 @@
+/* The live map's marks on the map (docs/DESIGN.md "Live map" and "Saying how sure a position is").
+   The visitor's position is --river, the informational colour, so it never reads as a stage. */
+
+/* A marker's own element is a point (MapLibre moves it with its own transform, so what is drawn
+   is a child): everything in it is centred on that point. */
+.point,
+.here {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.here > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+
+/* The accuracy, at its true size on the ground (at least the dot). */
+.halo {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--river) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--river) 40%, transparent);
+}
+
+/* The heading cone: from the dot, pointing up in the marker (the marker turns it to the heading). */
+.cone {
+  transform: translate(-50%, -100%);
+  overflow: visible;
+}
+
+/* A 16 px dot with a 3 px ring: never a pin, never a stage colour. */
+.dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--river);
+  border: 3px solid var(--ring, var(--surface));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+
+/* Accuracy worse than 100 m: a hollow ring. */
+.rough {
+  background: transparent;
+  border-color: var(--river);
+  box-shadow: 0 0 0 2px var(--ring, var(--surface));
+}
+
+/* A pin or road within about 300 m: one ring that spreads and fades, once (never loops). */
+.pulse {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 9999px;
+  border: 3px solid var(--accent);
+  pointer-events: none;
+  animation: dm-live-pulse 1.2s cubic-bezier(0.2, 0.7, 0.3, 1) 1 forwards;
+}
+
+@keyframes dm-live-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: a steady ring instead, which the layer removes after a moment. */
+.steady {
+  animation: none;
+  transform: scale(1.6);
+  opacity: 0.9;
+}
+
+/* The notice slides from under the search pill. */
+.slide {
+  animation: dm-live-slide 180ms var(--ease-settle, ease-out);
+}
+
+@keyframes dm-live-slide {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse,
+  .slide {
+    animation: none;
+  }
+}

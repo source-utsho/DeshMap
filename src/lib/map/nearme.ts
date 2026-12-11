@@ -70,6 +70,16 @@ export class NearMeLookup {
     return file;
   }
 
+  /**
+   * The outline of a place found by `locate` (its district file is already here): the live map
+   * measures how far inside it the visitor is (src/components/live). Null when it is not loaded.
+   */
+  async placeShape(districtId: string, placeId: string): Promise<GeoPlace | null> {
+    const file = this.districtFiles.get(districtId);
+    if (!file) return null;
+    return (await file).find((p) => p.id === placeId) ?? null;
+  }
+
   /** Starts the first download early (when the button is pressed, before the position is known). */
   prefetch(): void {
     void this.districts().catch(() => undefined);

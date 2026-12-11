@@ -15,6 +15,9 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
   {
     // Location for "near me" and the camera for photos of a work, on this site only; nothing else.
+    // The compass of the live map (round 2, src/components/live) is the phone's orientation, which
+    // browsers gate behind the motion sensors: Chrome fires `deviceorientationabsolute` only where
+    // accelerometer, gyroscope and magnetometer are allowed. On this site only, as location is.
     key: "Permissions-Policy",
     value: [
       "geolocation=(self)",
@@ -24,9 +27,9 @@ const securityHeaders = [
       "usb=()",
       "serial=()",
       "midi=()",
-      "magnetometer=()",
-      "gyroscope=()",
-      "accelerometer=()",
+      "magnetometer=(self)",
+      "gyroscope=(self)",
+      "accelerometer=(self)",
       "display-capture=()",
     ].join(", "),
   },

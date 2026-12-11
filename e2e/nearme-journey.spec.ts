@@ -45,7 +45,7 @@ test.describe('near me', () => {
     // The union it found, one tap away.
     await expect.poll(async () => nfc(await page.getByTestId('near-union').textContent())).toContain(nfc('মোক্তারপুর ইউনিয়নে'));
     // The dot is on this screen only.
-    await expect.poll(() => page.evaluate(() => window.__deshmap!.getMap().queryRenderedFeatures({ layers: ['dm-here'] }).length)).toBe(1);
+    await expect(page.getByTestId('live-dot')).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOTS}/nearme-${testInfo.project.name}.png` });
 
     // Nothing that went to the server carries the position: only place ids and the shared outline files.
@@ -148,6 +148,7 @@ test.describe('near me in English', () => {
     await page.getByTestId('near-me').click();
     await expect(page.getByTestId('place-title')).toHaveText('Kaliganj Upazila');
     await expect(page.getByTestId('near-me-card')).toContainText('Your location stays on this device');
-    await expect(page.getByTestId('near-union')).toContainText('You seem to be in Moktarpur Union.');
+    // Taken by the live map's crossing rules with the accuracy circle inside: the boundary notice's "now" words.
+    await expect(page.getByTestId('near-union')).toContainText('You’re in Moktarpur Union.');
   });
 });

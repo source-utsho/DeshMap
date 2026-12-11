@@ -168,8 +168,8 @@ As built (map session):
 The owner asked for an app in the spirit of a camera-first phone app: a live map that moves with you,
 the camera one swipe away, the feed as full-screen stories. The sections below say how it looks and
 behaves. They are the brief for the round-2 sessions (live 3255, camera 3256, shell/story 3257,
-capture 3258) and are kept current by them ("as built" notes, as in round 1). **Nothing here is built
-yet** (stage 0, 10 Dec 2026).
+capture 3258) and are kept current by them ("as built" notes, as in round 1). Built so far: the
+**live map** (X1, 10 Dec 2026; "As built" at the end of its section). The rest is not built yet.
 
 Everything above still holds: the same tokens (no new colours: the user's position is `--river`, the
 informational colour, so it never reads as a stage), Noto Sans Bengali and Inter, Bangla first with
@@ -263,6 +263,84 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   It never asks again by itself.
 - **Battery:** fewer fixes when the phone is still, none while the page is hidden; nothing on screen
   changes for it.
+
+**As built (X1, 10 Dec 2026; `src/components/live`, handoff `docs/handoff/24-x1-live-map.md`).**
+
+- **The round button** (`data-live` = off / locating / following / heading / free): an outline arrow
+  (off), a filled arrow (following), a filled arrow in a ring (turning with you), always on the accent
+  disc; a spinner while the first fix is awaited. Its label is the state ("আপনাকে অনুসরণ করছে", "আপনার
+  দিকে ঘুরছে", "আমার কাছে ফিরুন"). A second press offers "turning with you" only once the phone has
+  sent a compass reading; without one it turns following off. On an iPhone each press asks for the
+  compass inside the press (`askCompass`, `src/components/live/start.ts`). The country sheet's "কাছের
+  কাজ দেখুন" starts following too.
+- **The first fix does what "near me" did:** the upazila is selected and the sheet rises to half with
+  the near-me card (union, "this stays on this phone"); the camera does not frame the upazila but
+  glides onto the visitor at zoom 15 (kept when the map is already at 13 or closer). The glide is
+  eased on the screen, not in degrees: every frame the dot's distance from its place shrinks by the
+  same share however much the zoom grows, so from the country view it comes straight in (easing the
+  centre and the zoom side by side swung it off the screen and back: X1 check, fixed 10 Dec). Walking
+  on, the near-me card names the union the phone is in now (none once the visitor has left that
+  upazila), in the notice's words: "আপনি এখন X ইউনিয়নে আছেন।" when the crossing rules took it with the
+  accuracy circle inside, "আপনি সম্ভবত …" otherwise (and before the live map has taken one).
+- **The dot two thirds down what can be seen:** from under the search pill to the sheet, or, on a
+  phone, to the top of the legend less 12 px, because the legend stands over the map's foot in the
+  dot's column (at the half stop the dot is at about 178 px of 740). A card under the search pill
+  (the boundary notice, the calibration hint, the rough-position line; `data-live-card`) pushes the
+  dot below it with room for the 56 px cone, as far as the view goes (12 px above its foot): at the
+  half stop with the three-line Bangla notice the dot stands at about 217 px and only the cone's
+  faded tip is under the card. The dot's place on the screen eases there and back (τ 160 ms) as cards
+  come and go. The glide, the easing (position τ 280 ms, heading 160 ms, bearing 220 ms) and the
+  zoom-in are done by the frame loop, not by `easeTo`: the sheet's own padding moves stopped an
+  `easeTo` half-way. The camera is set only when the frame changes it (centre by a tenth of a pixel,
+  zoom, bearing or padding): a fix or a compass reading that changes nothing draws nothing. While
+  following, a pinch or the wheel zooms about the middle and the camera comes back once the gesture
+  ends, with nothing (no finger, no pinch, no wheel) still at work; two fingers never let go, though
+  the point between them moves, as it always does with real fingers (MapLibre starts a drag for it);
+  one finger drags and lets go ("free"); after a drag on a turned map it turns back to north
+  (everywhere else the map is north-up).
+  Choosing a place (a tap, the picker, search, the browser's Back) lets go too; "দেখুন" on the notice
+  and the "Find it" chip select a place without moving the camera.
+- **The dot** is a DOM `Marker` (`rotationAlignment: 'map'`): 16 px with its 3 px ring (22 px), a
+  hollow ring past 100 m with "আপনার অবস্থান মোটামুটি (± ১৫০ মিটার)" under the search pill; the halo
+  is the accuracy at its true size. The cone's width: twice an iPhone's `webkitCompassAccuracy`
+  (30°–90°); 60° on Android, which gives no estimate; 90° and the calibration hint (once per visit)
+  when an iPhone says its compass is off by more than 25° or cannot tell. A compass reading within
+  1° of the last one taken, with the same cone, is not taken at all (a phone on a table sends sixty
+  a second, trembling by tenths of a degree). The old `dm-here` circle layer is no longer used on the
+  map route.
+- **The boundary notice** names the union, pourashava or city corporation (where the phone's
+  outline files have no union, nothing is said). The first place after a press is not announced (the
+  near-me card says it); on a visit that started following by itself it is. The first place needs
+  one good fix (a phone standing still sends no second); a crossing needs two in a row, as above.
+  The count is the union-tier place tile's `nw` (the chip's number); none: "এখানে এখন কোনো কাজ
+  নেই". It stays while it has the focus, a finger or the mouse. The vibration is not given for the
+  first place. The setting is in the layers panel ("লাইভ মানচিত্র"), shown where the phone can vibrate.
+- **Nearby exact sites:** an accent ring, at most four at once, looked for at most every 2 s and when
+  the works tiles arrive (a phone standing still sends no new fix); under reduced motion a steady ring
+  for 2.5 s.
+- **"Find it"** stands **above** the legend at the bottom left (the legend stays: it explains the
+  pins and lines), "Back to me" above it at the bottom right: on a 360 px phone the legend is 264 px
+  wide, so neither fits beside it. The count is the union tile's `nx`: the works the chip counts that
+  have no pin or road line (`work.best_precision` > 2). **Purchases are not left out yet**: `pub.work`
+  has no `site_kind` until L1 lands it (one condition in `src/lib/map/server/data.ts`). A tap opens the
+  union's sheet until X4's Find it list exists.
+- **Location refused:** the picker with "অবস্থান পাওয়া যায়নি…" and "পরে চালু করতে ব্রাউজারের ঠিকানার
+  পাশের চিহ্নে চাপুন, তারপর “অবস্থান” চালু করুন।". **No fix in time** (the precise watch times out
+  after 20 s, or the phone has no position): one coarse fix is asked for (`enableHighAccuracy: false`,
+  up to 5 minutes old, as round 1's "near me" did) while the watch goes on; it follows with that,
+  shown as rough. Only when that fails too does the picker open, with "অবস্থান পাওয়া যায়নি…" and
+  "খোলা জায়গায় বা জানালার পাশে গিয়ে আবার চেষ্টা করুন।": never the advice to allow what was allowed. **A later visit** follows by itself only on a bare
+  map address, only when this device gave a fix before (`deshmap.live.v1`) and only when the browser
+  says the permission is "granted"; the sheet then stays at peek. Otherwise the last place opens, as
+  before.
+- **Battery:** after 30 s within a small circle (15 m, up to 50 m for a rough fix) the watch is
+  replaced by one fix every 15 s until the phone moves; while the page is hidden no watch, no poll,
+  no compass and no frame loop (a poll already on its way when the page hides starts nothing more).
+- **What the server learns:** nothing new. The outline files are the same for everyone; the counts
+  come from the place tiles already on the phone. But a map that follows fetches the tiles of where
+  the visitor is (works and basemap at zoom 14, about 2.4 km a tile; places at 12), as it does when
+  someone looks there by hand. **Owner decision:** keep, or cap the follow zoom so tile requests stay
+  coarser.
 
 ### Camera view
 

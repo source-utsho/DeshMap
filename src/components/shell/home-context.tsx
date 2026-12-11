@@ -23,8 +23,11 @@ export interface PlaceChoice {
 export interface NearMeFound {
   /** The place it chose (an upazila, or a district when no upazila outline held the point). */
   placeId: string;
-  /** The union or pourashava the visitor seems to be in, when one was found. */
-  union: { placeId: string; tier: AnyPlaceTier; nameBn: string; nameEn: string } | null;
+  /**
+   * The union or pourashava the visitor seems to be in, when one was found. `sure`: the live map
+   * took it by its crossing rules with the accuracy circle inside (its notice said "now").
+   */
+  union: { placeId: string; tier: AnyPlaceTier; nameBn: string; nameEn: string; sure?: boolean } | null;
   /** No outline held the point: the nearest place was taken. */
   approximate: boolean;
 }
@@ -33,7 +36,8 @@ export interface HomeActions {
   view: HomeView;
   /** The shading's metric as the visitor last chose it (switches at once, without a server round trip). */
   metric: Metric;
-  selectPlace(choice: PlaceChoice, options?: { stop?: SheetStop }): void;
+  /** `fly: false`: select without moving the camera (the live map keeps it on the visitor). */
+  selectPlace(choice: PlaceChoice, options?: { stop?: SheetStop; fly?: boolean }): void;
   nearMe(): void;
   locating: boolean;
   openPicker(): void;

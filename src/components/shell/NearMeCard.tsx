@@ -25,7 +25,8 @@ export function NearMeCard({ placeId }: { placeId: string }) {
       {union && (
         <p className="flex items-start gap-2 text-small text-fg" data-testid="near-union">
           <MapPin aria-hidden className="mt-0.5 size-4 flex-none text-river" />
-          <span>{t('map.nearMe.union', { place: placeName(union, lang, 'in') })}</span>
+          {/* In the boundary notice's words: "now" only when the live map was sure (src/components/live). */}
+          <span>{t(union.sure ? 'live.card.in' : 'map.nearMe.union', { place: placeName(union, lang, 'in') })}</span>
         </p>
       )}
       {found.approximate && <p className="text-small text-muted">{t('map.nearMe.approximate')}</p>}

@@ -56,10 +56,14 @@ export async function placesTile(z: number, x: number, y: number, filters: FeedF
   if (picked.length === 0) return new Uint8Array();
 
   const [counts, legend] = await Promise.all([data.counts(filters, clock), data.legend(filters, clock)]);
-  const c = { id: [] as string[], nm: [] as string[], bb: [] as string[], cw: [] as number[], ct: [] as number[], cp: [] as number[], lw: [] as string[], lt: [] as string[], lp: [] as string[] };
+  const c = { id: [] as string[], nm: [] as string[], bb: [] as string[], cw: [] as number[], ct: [] as number[], cp: [] as number[], lw: [] as string[], lt: [] as string[], lp: [] as string[], nw: [] as (number | null)[], nx: [] as (number | null)[] };
+  // The live map reads a union's numbers on the phone (src/lib/map/tile-schema.ts): only at its tier.
+  const live = tier === 'union';
   for (const i of picked) {
     const place = data.places[i];
     c.id.push(place.id);
+    c.nw.push(live ? counts.n[i] : null);
+    c.nx.push(live ? counts.n[i] - counts.exact[i] : null);
     c.nm.push(lang === 'bn' ? place.nameBn : place.nameEn);
     c.bb.push(encodeBBox(place.bbox));
     for (const metric of METRICS) {
@@ -76,13 +80,13 @@ export async function placesTile(z: number, x: number, y: number, filters: FeedF
   const [row] = await sql<{ tile: Uint8Array | null }[]>`
     with v as (
       select * from unnest(${c.id}::text[], ${c.nm}::text[], ${c.bb}::text[], ${c.cw}::int[], ${c.ct}::int[], ${c.cp}::int[],
-                           ${c.lw}::text[], ${c.lt}::text[], ${c.lp}::text[])
-             as v(id, nm, bb, cw, ct, cp, lw, lt, lp)
+                           ${c.lw}::text[], ${c.lt}::text[], ${c.lp}::text[], ${c.nw}::int[], ${c.nx}::int[])
+             as v(id, nm, bb, cw, ct, cp, lw, lt, lp, nw, nx)
     ),
     env as (select st_tileenvelope(${z}, ${x}, ${y}) as e, st_transform(st_tileenvelope(${z}, ${x}, ${y}), 4326) as e4326)
     select coalesce((
              select st_asmvt(a, ${SOURCE_LAYER.places}, ${EXTENT}, 'geom') from (
-               select v.id, p.tier as t, v.nm, v.bb, v.cw, v.ct, v.cp,
+               select v.id, p.tier as t, v.nm, v.bb, v.cw, v.ct, v.cp, v.nw, v.nx,
                       st_asmvtgeom(st_transform(${geom}, 3857), env.e, ${EXTENT}, ${BUFFER}, true) as geom
                  from v join pub.place p on p.place_id = v.id cross join env) a
             where a.geom is not null), ''::bytea)

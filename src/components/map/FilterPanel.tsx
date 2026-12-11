@@ -14,6 +14,7 @@ import { fiscalYearSteps, fyFromPositions, fyPositions, valueFromPositions, valu
 import { METRICS, type Metric } from '@/lib/map/metric';
 import { MapDialog } from './MapDialog';
 import { RangeSlider } from './RangeSlider';
+import { LiveSettings } from '@/components/live/LiveSettings';
 
 export interface FilterPanelProps {
   open: boolean;
@@ -209,6 +210,7 @@ export function FilterPanel({ open, onClose, filters, metric, onMetric, onApply,
           testId="filter-value"
         />
       </Section>
+      <LiveSettings />
       {pending && (
         <p role="status" className="sr-only">
           {t('map.filters.applying')}

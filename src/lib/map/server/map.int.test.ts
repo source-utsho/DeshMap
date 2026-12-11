@@ -79,6 +79,28 @@ describe('counts agree with the feed’s scope', () => {
   });
 });
 
+describe('works with an exact site (the live map\'s "Find it", src/components/live)', () => {
+  it('counts per place what SQL counts: works with best_precision 1 or 2 in the place\'s scope', { timeout: 120_000 }, async () => {
+    const unions = await sql<{ id: string; tier: string }[]>`
+      select wp.union_id as id, 'union' as tier from pub.work_place wp join pub.work w on w.work_id = wp.work_id
+       where wp.union_id like 'UN-%' and w.best_precision <= 2 group by 1 order by count(*) desc limit 3`;
+    const data = await getMapData();
+    for (const filters of [{}, { workTypes: ['road'] }] as FeedFilters[]) {
+      const counts = await data.counts(filters, clock);
+      for (const place of [...unions, ...places.filter((p) => p.tier === 'upazila' || p.tier === 'district')]) {
+        const i = data.indexOf.get(place.id)!;
+        const scope = place.tier === 'district' ? sql`wp.district_id = ${place.id}` : place.tier === 'upazila' ? sql`wp.upazila_id = ${place.id}` : sql`wp.union_id = ${place.id}`;
+        const [row] = await sql<{ n: number; x: number }[]>`
+          select count(distinct wp.work_id)::int as n, count(distinct wp.work_id) filter (where w.best_precision <= 2)::int as x
+            from pub.work_place wp join pub.work w on w.work_id = wp.work_id
+           where ${scope} and ${workConditions(filters, clock)}`;
+        expect(counts.n[i], place.id).toBe(row.n);
+        expect(counts.exact[i], place.id).toBe(row.x);
+      }
+    }
+  });
+});
+
 describe('legend', () => {
   it('has a scale for every zoom tier and metric, from the same version as the tiles', async () => {
     const legend = await mapLegend({});

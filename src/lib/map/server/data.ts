@@ -127,6 +127,7 @@ interface WorkPlaceRow {
   t: string | null;
   f: string | null;
   v: number | null;
+  x: boolean;
 }
 
 export class MapData {
@@ -190,7 +191,8 @@ export class MapData {
     // In batches: the largest stage has 738,000 rows, too many to hold as objects at once.
     await sql<WorkPlaceRow[]>`
       select wp.work_id::float8 as w, wp.district_id as d, wp.upazila_id as u, wp.union_id as n,
-             (wp.sort_date - date '1970-01-01') as s, w.work_type as t, w.fiscal_year as f, w.value_taka::float8 as v
+             (wp.sort_date - date '1970-01-01') as s, w.work_type as t, w.fiscal_year as f, w.value_taka::float8 as v,
+             coalesce(w.best_precision <= 2, false) as x
         from pub.work_place wp join pub.work w on w.work_id = wp.work_id
        where wp.stage = ${stage}
        order by wp.work_id`.cursor(20_000, (batch) => {
@@ -211,6 +213,7 @@ export class MapData {
         const m = r.f ? /^(\d{4})-\d{2}$/.exec(r.f) : null;
         if (m) out.fy[i] = Number(m[1]);
         if (r.v !== null) out.value[i] = r.v;
+        if (r.x) out.exact[i] = 1;
         i++;
       }
     }

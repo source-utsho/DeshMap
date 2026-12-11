@@ -4,6 +4,7 @@
 
 import type { Metadata } from 'next';
 import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeader, type NowNumbers, type SheetPlace } from '@/components/shell/HomeSheet';
+import { ClientMessages } from '@/components/providers/ClientMessages';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
 import { placeName } from '@/lib/i18n';
@@ -111,9 +112,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     );
   }
 
+  // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in
+  // the map route's JavaScript budget.
   return (
-    <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header}>
-      {body}
-    </HomeShell>
+    <ClientMessages namespaces={['live']}>
+      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header}>
+        {body}
+      </HomeShell>
+    </ClientMessages>
   );
 }

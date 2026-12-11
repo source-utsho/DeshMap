@@ -2,7 +2,7 @@
 // one-line summary; half = the feed). Three views: the country (nothing chosen yet), a place, a
 // work's preview. The interactive parts are small client components (HomeSheetActions.tsx).
 
-import { ArrowLeft, ArrowRight, LocateFixed, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Navigation, X } from 'lucide-react';
 import Link from 'next/link';
 import { FeedSections } from '@/components/feed/FeedSections';
 import { buttonClass } from '@/components/ui/Button';
@@ -102,7 +102,7 @@ export function CountryHeader({ t }: Words) {
       </div>
       {/* The round near-me button's own icon, so the line points at what is on the screen. */}
       <p className="flex items-center gap-1.5 text-small text-muted" data-testid="peek-summary">
-        <LocateFixed aria-hidden className="size-4 flex-none text-accent" />
+        <Navigation aria-hidden className="size-4 flex-none text-accent" />
         {/* Wraps rather than cut: the line is the first screen's one instruction (review round 2). */}
         <span className="min-w-0 lg:hidden">{t('map.home.peek.summary')}</span>
         <span className="hidden min-w-0 lg:inline">{t('map.home.peek.summaryWide')}</span>

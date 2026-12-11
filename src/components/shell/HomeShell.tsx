@@ -1,15 +1,15 @@
 'use client';
 
-import { Layers, LocateFixed, Search } from 'lucide-react';
+import { Layers, Navigation, Search } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { FeedSkeleton } from '@/components/feed/FeedSkeleton';
+import { liveAllowed, type LiveHandle, type LiveHow, type LivePending, type LiveState } from '@/components/live/start';
 import { MapAttribution } from '@/components/map/MapAttribution';
 import { MapLegend } from '@/components/map/MapLegend';
 import { MapView } from '@/components/map/MapView';
 import type { PickedPlace } from '@/components/map/PlacePicker';
-import { loadNearMe, useNearMe, type NearMeOutcome } from '@/components/map/useNearMe';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { IconButton } from '@/components/ui/Button';
 import { Mark } from '@/components/ui/Mark';
@@ -19,7 +19,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { partOr } from '@/components/ui/lazy-part';
 import { useToast } from '@/components/ui/Toast';
 import type { FeedFilters } from '@/lib/data/filter-params';
-import { isPlaceTier, placeName } from '@/lib/i18n';
+import { placeName } from '@/lib/i18n';
 import type { MapController, MapPadding } from '@/lib/map/controller';
 import { homeHref } from '@/lib/map/home-link';
 import { activeFilterCount, type HomeView } from '@/lib/map/home-view';
@@ -53,6 +53,16 @@ const PlacePicker = dynamic(partOr(loadPlacePicker), { ssr: false });
 // The search overlay shows nothing until the pill is pressed: its code loads once the page has
 // started, not with the first load (docs/DESIGN.md "Performance budget"; integration, 9 Dec 2026).
 const SearchOverlay = dynamic(partOr(() => import('@/components/search/SearchOverlay').then((m) => m.SearchOverlay)), { ssr: false });
+// The live map (round 2: following, the heading cone, the boundary notice; src/components/live) loads
+// when the round button is first pressed, or on a visit that starts following by itself.
+// Its module is kept once loaded: a press asks for the iPhone's compass through it, synchronously.
+let liveCode: typeof import('@/components/live/LiveLayer') | null = null;
+const loadLive = () =>
+  import('@/components/live/LiveLayer').then((m) => {
+    liveCode = m;
+    return m.LiveLayer;
+  });
+const LiveLayer = dynamic(partOr(loadLive), { ssr: false });
 
 function preloadParts(): void {
   preloadPlaceActions();
@@ -60,7 +70,7 @@ function preloadParts(): void {
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
   loadFilterPanel().catch(() => {});
   loadPlacePicker().catch(() => {});
-  loadNearMe().catch(() => {});
+  loadLive().catch(() => {});
 }
 
 /** Room the search pill takes at the top of the map, so a place the camera moves to is not under it. */
@@ -99,6 +109,12 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   const [picker, setPicker] = useState<{ open: boolean; notice: string | null }>({ open: false, notice: null });
   const [opening, setOpening] = useState<Opening | null>(null);
   const [nearMeFound, setNearMeFound] = useState<NearMeFound | null>(null);
+  // The live map: mounted on the first press of the round button (its code loads then), or by a
+  // visit on a device that allowed location before. A press before the code is here waits in `livePending`.
+  const [liveMounted, setLiveMounted] = useState(false);
+  const [liveState, setLiveState] = useState<LiveState>('off');
+  const live = useRef<LiveHandle | null>(null);
+  const livePending = useRef<LivePending | null>(null);
   const [tier, setTier] = useState<ZoomTier | null>(null);
   const searchPill = useRef<HTMLButtonElement>(null);
   const offline = useOffline();
@@ -163,9 +179,12 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   const flown = useRef<string | null | undefined>(undefined);
 
   const selectPlace = useCallback(
-    (choice: PlaceChoice, options: { stop?: SheetStop } = {}) => {
+    (choice: PlaceChoice, options: { stop?: SheetStop; fly?: boolean } = {}) => {
       const current = viewRef.current;
-      if (choice.bbox && controller.current) {
+      // The live map keeps the camera on the visitor: its own choices select a place without flying.
+      if (options.fly === false) flown.current = choice.placeId;
+      else if (choice.bbox && controller.current) {
+        live.current?.release();
         controller.current.flyToPlace({ placeId: choice.placeId, tier: choice.tier, bbox: choice.bbox });
         flown.current = choice.placeId;
       }
@@ -188,31 +207,21 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
 
   const openPicker = useCallback((notice: string | null = null) => setPicker({ open: true, notice }), []);
 
-  const onNearMe = useCallback(
-    (outcome: NearMeOutcome) => {
-      if (outcome.kind === 'found') {
-        const { result, position } = outcome;
-        controller.current?.setHere(position);
-        // The card on the place's sheet says what was found and that the position stayed here.
-        setNearMeFound({
-          placeId: result.place.placeId,
-          union: result.union ? { placeId: result.union.placeId, tier: isPlaceTier(result.union.tier) ? result.union.tier : 'union', nameBn: result.union.nameBn, nameEn: result.union.nameEn } : null,
-          approximate: result.approximate,
-        });
-        const tierOf = isPlaceTier(result.place.tier) ? result.place.tier : 'upazila';
-        selectPlace({ placeId: result.place.placeId, tier: tierOf, nameBn: result.place.nameBn, nameEn: result.place.nameEn, bbox: result.place.bbox }, { stop: 'half' });
-        return;
-      }
-      if (outcome.kind === 'failed') {
-        toast(t('map.nearMe.failed'));
-        return;
-      }
-      const message = outcome.kind === 'outside' ? t('map.nearMe.outside') : outcome.kind === 'unsupported' ? t('map.nearMe.unsupported') : t('map.nearMe.denied');
-      openPicker(message);
-    },
-    [openPicker, selectPlace, t, toast],
-  );
-  const { locate, locating } = useNearMe(onNearMe);
+  /* ───────────── the live map ("near me" that follows: src/components/live) ───────────── */
+
+  /** The round button (`tap`: off → following → turning with you → off) or "near me" elsewhere (`start`). */
+  const liveTap = useCallback((how: LiveHow) => {
+    // Inside the press itself: an iPhone asks for the compass only from a gesture.
+    const compass = liveCode?.askCompass() ?? null;
+    if (live.current) return live.current.press(how, compass);
+    livePending.current = { how, compass };
+    setLiveMounted(true);
+  }, []);
+
+  // What the live layer does with what it finds (the place selected, the near-me card, the picker
+  // when location is refused) lives in its own chunk (src/components/live/LiveLayer.tsx): the map
+  // route's first load has no bytes to spare. A visit that cannot follow by itself opens the last place.
+  const restoreLast = useRef<() => void>(() => {});
 
   const applyFilters = useCallback(
     (filters: FeedFilters) => {
@@ -275,6 +284,8 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
       return;
     }
     if (target === flown.current) return;
+    // The address moved the camera elsewhere (Back, a link): the live map lets go of it.
+    live.current?.release();
     if (view.place && (view.place.bbox || view.place.centre)) map.flyToPlace({ placeId: target ?? undefined, tier: view.place.tier, bbox: view.place.bbox, centre: view.place.centre, instant: first });
     else if (!view.place && !first) map.resetView();
     flown.current = target;
@@ -299,11 +310,17 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
     // An address that names a place counts as this visit's place too: closing it later (offline that
     // is a full page load of the bare map) must not bring it back (review round 3).
     if (!takeRestore(new URLSearchParams(window.location.search))) return;
-    const last = readLastPlace();
-    if (!last || viewRef.current.place) return;
-    setStop('half');
-    setOpening({ placeId: last.placeId, name: placeName(last, lang) });
-    navigate(homeHref({ place: last.placeId, filters: viewRef.current.filters, metric: metricRef.current }), 'replace', true);
+    restoreLast.current = () => {
+      const last = readLastPlace();
+      if (!last || viewRef.current.place) return;
+      setStop('half');
+      setOpening({ placeId: last.placeId, name: placeName(last, lang) });
+      navigate(homeHref({ place: last.placeId, filters: viewRef.current.filters, metric: metricRef.current }), 'replace', true);
+    };
+    // A device that allowed location before opens on the live map, following (never asking: the
+    // live layer starts only if the browser still says "granted", else it opens the last place).
+    if (liveAllowed()) liveTap('auto');
+    else restoreLast.current();
     // Only on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -373,8 +390,8 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   }, [keepPosition]);
 
   const actions = useMemo<HomeActions>(
-    () => ({ view, metric, selectPlace, nearMe: locate, locating, openPicker: () => openPicker(null), openFilters: () => setFiltersOpen(true), nearMeFound }),
-    [view, metric, selectPlace, locate, locating, openPicker, nearMeFound],
+    () => ({ view, metric, selectPlace, nearMe: () => liveTap('start'), locating: liveState === 'locating', openPicker: () => openPicker(null), openFilters: () => setFiltersOpen(true), nearMeFound }),
+    [view, metric, selectPlace, liveTap, liveState, openPicker, nearMeFound],
   );
 
   const filtersOn = activeFilterCount(view.filters);
@@ -402,8 +419,18 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
             <span className="min-w-0 flex-1 truncate">{t('search.placeholder')}</span>
             <Search aria-hidden className="size-5 flex-none text-muted" />
           </button>
-          <IconButton label={t('map.action.nearMe')} floating tone="accent" busy={locating} onClick={locate} data-testid="near-me">
-            <LocateFixed aria-hidden className="size-6" />
+          <IconButton
+            label={liveState === 'off' || liveState === 'locating' ? t('map.action.nearMe') : t(`live.button.${liveState}`)}
+            floating
+            tone="accent"
+            busy={liveState === 'locating'}
+            onClick={() => liveTap('tap')}
+            data-testid="near-me"
+            data-live={liveState}
+          >
+            {/* Off: an outline arrow; following: filled; turning with you: filled, in a ring (globals.css,
+                `[data-live]`: in CSS, because the map route's first-load JavaScript has no bytes to spare). */}
+            <Navigation aria-hidden className="size-6" />
           </IconButton>
         </div>
 
@@ -465,6 +492,20 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
           initial={{ filters: { ...view.filters, metric }, selectedPlaceId: view.place?.placeId ?? null, selectedWork: view.work?.recordId ?? null, selectedChip: view.chip }}
         />
         <MapAttribution />
+
+        {liveMounted && (
+          <LiveLayer
+            controllerRef={ready ? controller : null}
+            padding={padding}
+            pendingRef={livePending}
+            handleRef={live}
+            onState={setLiveState}
+            selectPlace={selectPlace}
+            openPicker={openPicker}
+            setNearMeFound={setNearMeFound}
+            restoreLastRef={restoreLast}
+          />
+        )}
 
         <SearchOverlay
           open={searchOpen}
