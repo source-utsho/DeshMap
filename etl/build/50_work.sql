@@ -336,7 +336,12 @@ select wp.work_id, wp.seq, wp.precision, wp.place_id, wp.district_id, wp.upazila
        -- round 2, the location engine (docs/LOCATE.md "What is stored and shown")
        wp.method, wp.feature_id, wp.licence, wp.role, wp.stretch_m, wp.how, wp.corroborated_by,
        -- the union the title names when the pin lies in another (bld.work_pin_sibling)
-       case when wp.seq = 1 then ps.named_id end as named_place_id,
+       -- (only within about 2 km, the outline mismatch the sentence is for: a pin farther from the
+       -- named sibling that is still drawn passed 30_place.sql's own test of the name - "Chatricol
+       -- Union" pinned in Chaitrakul is not Chatra 14 km away. The headline still names the
+       -- upazila. Independent check of the stage-1 fixes, 11 Dec 2026)
+       case when wp.seq = 1 and exists (select 1 from pub_next.place sp where sp.place_id = ps.named_id and sp.geom is not null
+                                          and st_dwithin(wp.geom, sp.geom, 0.02)) then ps.named_id end as named_place_id,
        etl.feed_stage(w.stage, w.overdue, w.status_published, w.planned_completion, :'today'::date,
                       etl.undated_unpublished(w.anchor_record_id)) as stage,
        -- the date a feed sorts by: closing day for open tenders (soonest first), else when the work

@@ -248,7 +248,10 @@ select 'WN-' || n.notice_id, 'wb_award',
          'amount_foreign', case when n.currency not in ('BDT', 'USD') then n.signed_price end,
          'amount_currency', case when n.currency not in ('BDT', 'USD') and n.signed_price is not null then n.currency end,
          'winners', (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-                              'name', etl.firm_name_shown(w.name), 'egp_tenderer_id', w.egp_tenderer_id,
+                              -- (the e-GP tenderer id of a winner whose name is withheld - an
+                              -- individual - identifies that person on e-GP: not shown)
+                              'name', etl.firm_name_shown(w.name),
+                              'egp_tenderer_id', case when etl.firm_name_shown(w.name) is not null then w.egp_tenderer_id end,
                               'evaluated_price', w.evaluated_price, 'currency', etl.blank(w.currency))) order by w.ordinal)
                        from src.wb_award_winner w where w.notice_id = n.notice_id)
        )),
@@ -377,18 +380,39 @@ with c as (
   select c.contr_id, m.root_id as was_root, c.signed_on, c.amount_usd,
          -- (the record's title: the description often starts with a package number, "BSTRONG/BADC/
          -- WD-40 & Construction of water pass …", which clean_title takes off)
-         lower(regexp_replace(coalesce(c.contract_ref, ''), '[^A-Za-z0-9]+', '', 'g')) as k, lower(x.title_en) as t
+         lower(regexp_replace(coalesce(c.contract_ref, ''), '[^A-Za-z0-9]+', '', 'g')) as k, lower(x.title_en) as t,
+         etl.pkg_key(regexp_replace(c.contract_ref, ':.*$', '')) as pk,
+         -- (the reference with a lot number after the package: "…/D/03-2" for e-GP's "…/D/03")
+         case when c.contract_ref ~ '[-/]\s*[0-9]{1,2}\s*$'
+              then lower(regexp_replace(regexp_replace(c.contract_ref, '[-/]\s*[0-9]{1,2}\s*$', ''), '[^A-Za-z0-9]+', '', 'g')) end as k_lot
     from src.wb_contract_award c join bld.x_member m on m.record_id = 'WC-' || c.contr_id
     join bld.x_record x on x.record_id = 'WC-' || c.contr_id
    where not exists (select 1 from bld.egp_tender_root tr where tr.root_id = m.root_id)
      and c.signed_on is not null and c.amount_usd > 0
 )
-select 'WC-' || c.contr_id as record_id, c.was_root, min(p.tender_id) as tender_id
-  from c join egp_c p on p.signed_at = c.signed_on
-   and p.value_taka between 70 * c.amount_usd and 130 * c.amount_usd
- where (length(c.k) >= 3 and length(p.k) >= 3 and (p.k = c.k or p.k like '%' || c.k or c.k like '%' || p.k))
-    or public.similarity(c.t, p.t) >= 0.8
- group by c.contr_id, c.was_root having count(distinct p.tender_id) = 1;
+-- (independent check of the stage-1 fixes, 11 Dec 2026: 22 contracts with one e-GP contract of
+-- their package that day stayed works of their own - "EMCRP/WD-56" beside a lot of the same title,
+-- "…/2024-25/W-01" and "…/2024-2025/W-01", "EMCRP/G-06a" and "EMCRP/G-06": the package by
+-- etl.pkg_match too, and one contract of the package wins over others alike only by title)
+, cand as (
+  select c.contr_id, c.was_root, p.tender_id,
+         (length(c.k) >= 3 and length(p.k) >= 3 and (p.k = c.k or p.k like '%' || c.k or c.k like '%' || p.k))
+           or coalesce(etl.pkg_match(c.pk, p.pk), false)
+           or (length(c.k_lot) >= 5 and c.k_lot = p.k and p.value_taka between band.lo * c.amount_usd and band.hi * c.amount_usd) as by_pkg
+    from c join egp_c p on p.signed_at = c.signed_on
+     and p.value_taka between 70 * c.amount_usd and 130 * c.amount_usd
+    left join lateral etl.usd_taka_band(extract(year from c.signed_on)::int) band on true
+   where (length(c.k) >= 3 and length(p.k) >= 3 and (p.k = c.k or p.k like '%' || c.k or c.k like '%' || p.k))
+      or coalesce(etl.pkg_match(c.pk, p.pk), false)
+      or (length(c.k_lot) >= 5 and c.k_lot = p.k and p.value_taka between band.lo * c.amount_usd and band.hi * c.amount_usd)
+      or public.similarity(c.t, p.t) >= 0.8
+)
+select 'WC-' || contr_id as record_id, was_root,
+       coalesce(min(tender_id) filter (where by_pkg), min(tender_id)) as tender_id
+  from cand
+ group by contr_id, was_root
+having count(distinct tender_id) filter (where by_pkg) = 1
+    or (count(distinct tender_id) filter (where by_pkg) = 0 and count(distinct tender_id) = 1);
 insert into bld.x_egp_link select record_id, tender_id, 'egp_package_day_value' from wc_egp;
 -- its notice (a work of its own) joins too, when its contracts that are e-GP contracts are in one
 -- e-GP work; the notice's other contracts follow it (the loop at the end)
@@ -408,9 +432,16 @@ insert into bld.x_record (record_id, kind, source_key, source_url, title_en, des
                           published_at, signed_at, planned_completion, n_bids, detail, synced_at)
 select 'B-' || b.record_id, 'bppa_award', b.record_id, etl.blank(b.detail_url),
        -- (a letter or a person's name is not a title: etl.award_title, etl.names_person)
+       -- (nor the consultant's own name, which BPPA prints as package name or description of an
+       -- individual's contract: B-15772, B-9838; independent check of the stage-1 fixes)
        case when not etl.names_person(coalesce(etl.blank(b.package_name), b.contract_description), b.procurement_method)
-            then coalesce(etl.award_title(etl.strip_package(b.package_name, b.package_no)), etl.award_title(b.contract_description)) end,
+            then coalesce(case when not (etl.firm_name_shown(b.supplier_name, b.procurement_method) is null and etl.repeats_name(b.package_name, b.supplier_name))
+                               then etl.award_title(etl.strip_package(b.package_name, b.package_no)) end,
+                          case when not (etl.firm_name_shown(b.supplier_name, b.procurement_method) is null and etl.repeats_name(b.contract_description, b.supplier_name))
+                                and not etl.names_person(b.contract_description, b.procurement_method)
+                               then etl.award_title(b.contract_description) end) end,
        case when not etl.letter_text(b.contract_description) and not etl.names_person(b.contract_description, b.procurement_method)
+             and not (etl.firm_name_shown(b.supplier_name, b.procurement_method) is null and etl.repeats_name(b.contract_description, b.supplier_name))
             then etl.blank(b.contract_description) end,
        -- (pe_name is sometimes the official by name: etl.office_name_shown)
        etl.blank(b.ministry), etl.blank(b.agency), etl.office_name_shown(b.pe_name),
@@ -469,8 +500,16 @@ select 'BN-' || b.noa_id, 'bppa_noa', b.noa_id, etl.blank(b.file_url),
        coalesce(b.parsed_at, b.first_seen)
   from src.bppa_noa b
   cross join lateral (
-    select case when b.title ~* '^\s*(notification|notice)\s+of\s+award|^\s*noa\M' or etl.blank(b.title) is null
-                then etl.award_title(b.reference_description) else etl.award_title(b.title) end as title) t
+    -- (a title that is only the package code, "PBSF-G-132", or a placeholder, "Invitation for
+    -- Contract Signing": the reference's description is the title; independent check of the
+    -- stage-1 fixes. A code with no description, or a description that is only a code, is no title)
+    select case when tt ~ '^[A-Za-z0-9]+([/_.:-]+[A-Za-z0-9]+)+$' and tt ~ '[0-9]' then null else tt end as title from (
+    select case when btrim(b.title) ~ '^[A-Za-z0-9]+([/_.:-]+[A-Za-z0-9]+)+$' and btrim(b.title) ~ '[0-9]'
+                then etl.award_title(b.reference_description)
+                when b.title ~* '^\s*(notification|notice)\s+of\s+award|^\s*noa\M' or etl.blank(b.title) is null
+                  or etl.placeholder_title(b.title)
+                then etl.award_title(b.reference_description)
+                else etl.award_title(b.title) end as tt) z) t
  where not etl.election_work(concat_ws(' ', b.title, b.reference_description))
    and coalesce(etl.blank(b.reference_description),
                 case when b.title !~* '^\s*(notification|notice)\s+of\s+award|^\s*noa\M' then etl.blank(b.title) end) is not null;
@@ -663,6 +702,7 @@ end $$;
 create temporary table x_aw as
 select x.record_id, x.kind, m.root_id, x.value_taka as v, (x.detail ->> 'amount_usd')::numeric as usd,
        x.signed_at, lower(coalesce(x.title_en, '')) as t, etl.pkg_key(x.package_no) as k, w.firm,
+       x.project_code, x.published_at, lower(regexp_replace(coalesce(x.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g')) as loc,
        -- (an R1 work: its root is an R1 record, not an e-GP contract, a project or a council work)
        exists (select 1 from bld.x_member r where r.record_id = m.root_id and r.root_id = r.record_id) as r1_root
   from bld.x_record x join bld.x_member m using (record_id)
@@ -711,27 +751,159 @@ update x_aw a set root_id = p.tender_root, r1_root = false
 
 -- One award published by two sources, or twice by one (third independent check of R1: about 600
 -- second works). Each pair below is one contract; each side must have one candidate work only.
+-- In three rounds: first a notice, contract or report one source published twice, then the World
+-- Bank's notice and its contract, then, with those copies one work, the pairs between sources - so
+-- that "one candidate work on each side" counts a notice and its contract once (independent check
+-- of the stage-1 fixes, 11 Dec 2026: AIIB's "PACKAGE GD-2" beside the Bank's notice and contract
+-- of it, two candidates, stayed a work of its own).
+-- Round 1:
+--   wb_contract_twice  two World Bank contracts of one package key, signing day and dollars (to
+--                      the cent) - WC-1264387 and WC-1324355, S-15
+--   wb_notice_twice    two World Bank notices of one package key, value and winner (or alike
+--                      titles, 0.8) - the road notice RUTDP/GUR/2024-25/W-01 published three times
+--   bppa_report_twice  two BPPA reports of one package key, value and winner, delivered to the
+--                      same place - B-10013 and B-9986 (not B-12260 / B-12261, one supply of pills
+--                      to Rangpur and one to Mymensingh: lots of one national tender)
+-- Round 2:
+--   wb_award_contract  a World Bank notice and a World Bank contract of one project: one package
+--                      (etl.pkg_match), the same dollars to the cent, or the notice's taka for the
+--                      contract's dollars within the year's rate (etl.usd_taka_band), and the same
+--                      winner or alike titles (0.6) - the contract's reference names a notice only
+--                      now and then ("GD-13 Microbus Hiring", Tk 88.75 lakh and US$ 72,567.46)
+-- Round 3:
 --   bppa_wb_contract   a BPPA report and a World Bank contract: one package (etl.pkg_match), signed
 --                      the same day, the taka for the dollars within the year's rate
---                      (etl.usd_taka_band) - B-10000 and WC-1570146, CPTU/S-15, 83.8 Tk/US$
+--                      (etl.usd_taka_band), or the same dollars to the cent when BPPA prints dollars
+--                      - B-10000 and WC-1570146, CPTU/S-15, 83.8 Tk/US$; B-13887 and WC-1841751,
+--                      EDGE-G1A, US$ 4,698,287.11
 --   bppa_wb_notice     a BPPA report and a World Bank notice in taka: the same value to the taka
 --                      and one package, or packages that do not differ with alike titles (0.6) or
 --                      the same winner, or (Tk 1 lakh or more) alike titles (0.8) whatever the
---                      packages - B-10043 and WN-OP00063490, BEZA WD-1211
+--                      packages - B-10043 and WN-OP00063490, BEZA WD-1211; or, BPPA printing
+--                      dollars, the same dollars to the cent and one package
 --   aiib_wb            an AIIB contract and a World Bank notice or contract (co-financed): one
 --                      package of four or more letters and digits, and alike titles (0.6) or the
---                      same dollars within 1% - MC-4080a1bb…-1 and WN-OP00347548, BMWSSP W-53B
---   wb_notice_twice    two World Bank notices of one package key, value and winner (or alike
---                      titles, 0.8) - the road notice RUTDP/GUR/2024-25/W-01 published three times
---   bppa_report_twice  two BPPA reports of one package key, value and winner - B-10013 and B-9986
-create temporary table x_pair as
-select a.record_id as a, b.record_id as b, 'bppa_wb_contract'::text as how
+--                      same dollars within 1% - MC-4080a1bb…-1 and WN-OP00347548, BMWSSP W-53B;
+--                      or a package of three ("PACKAGE GD-2" is "gd2") and the same dollars to the
+--                      cent
+create temporary table x_pair (a text, b text, how text, round int);
+create temporary table x_pair_all (a text, b text, how text, round int);
+create temporary table x_joined (round int, works_joined int, left_apart int);
+
+-- the pairs of x_pair (one round) joined into works: one candidate work on each side, then each
+-- group of works takes the work of an e-GP contract, a project or a council work when it has one
+-- (never two of them: such a group is left as it is), else the record that keeps a work's address
+-- (etl.kind_rank)
+create procedure pg_temp.x_join_pairs(rnd int) language plpgsql as $proc$
+declare n int;
+begin
+  -- one candidate work on each side, per rule (lots of one package signed the same day stay apart);
+  -- a notice or report published three times has two copies, both the same award
+  delete from x_pair p
+   using (select p.a, p.how from x_pair p join x_aw b on b.record_id = p.b
+           where p.how not like '%twice' group by p.a, p.how, b.kind having count(distinct b.root_id) > 1) d
+   where p.a = d.a and p.how = d.how;
+  delete from x_pair p
+   using (select p.b, p.how from x_pair p join x_aw a on a.record_id = p.a
+           where p.how not like '%twice' group by p.b, p.how having count(distinct a.root_id) > 1) d
+   where p.b = d.b and p.how = d.how;
+  insert into x_pair_all select * from x_pair;
+
+  drop table if exists x_edge, x_node, x_group;
+  create temporary table x_edge as
+  select distinct a.root_id as ra, b.root_id as rb, p.how
+    from x_pair p join x_aw a on a.record_id = p.a join x_aw b on b.record_id = p.b
+   where a.root_id <> b.root_id and (a.r1_root or b.r1_root);
+  create temporary table x_node as
+  select r as root_id, min(r) as lab,
+         (case when exists (select 1 from bld.x_member m where m.record_id = r and m.root_id = r) then '1' else '0' end)
+         || lpad(coalesce((select etl.kind_rank(m.kind) from bld.member m where m.record_id = r limit 1),
+                          (select etl.kind_rank(m.kind) from bld.x_member m where m.record_id = r), 20)::text, 2, '0') || r as key
+    from (select ra as r from x_edge union select rb from x_edge) n group by r;
+  update x_node set lab = key;
+  for i in 1..20 loop
+    update x_node x set lab = y.lab
+      from (select e.ra as r, min(o.lab) as lab from x_edge e join x_node o on o.root_id = e.rb group by e.ra
+            union all select e.rb, min(o.lab) from x_edge e join x_node o on o.root_id = e.ra group by e.rb) y
+     where y.r = x.root_id and y.lab < x.lab;
+    get diagnostics n = row_count;
+    exit when n = 0;
+  end loop;
+  create temporary table x_group as
+  select n.root_id, substr(n.lab, 4) as to_root, n.key like '1%' as r1_root,
+         (select how from x_edge e where n.root_id in (e.ra, e.rb) order by how limit 1) as how
+    from x_node n
+   where (select count(*) from x_node o where o.lab = n.lab and o.key like '0%') <= 1;
+  update bld.x_member m set root_id = g.to_root
+    from x_group g where m.root_id = g.root_id and g.r1_root and g.to_root <> g.root_id;
+  update bld.x_member m set link = g.how
+    from x_group g where m.record_id = g.root_id and g.r1_root and g.to_root <> g.root_id;
+  insert into x_joined
+  select rnd, count(*),
+         (select count(*) from x_node o where o.key like '0%'
+            and (select count(*) from x_node p where p.lab = o.lab and p.key like '0%') > 1)
+    from x_group where r1_root and to_root <> root_id;
+
+  -- the next round sees these works as one
+  update x_aw a set root_id = m.root_id from bld.x_member m where m.record_id = a.record_id and a.root_id <> m.root_id;
+  update x_aw a set r1_root = exists (select 1 from bld.x_member r where r.record_id = a.root_id and r.root_id = r.record_id);
+  truncate x_pair;
+end $proc$;
+
+-- round 1: a notice, contract or report published twice
+insert into x_pair
+select a.record_id, b.record_id, 'wb_contract_twice', 1
+  from x_aw a join x_aw b on b.kind = 'wb_contract' and b.k = a.k and b.signed_at = a.signed_at and b.record_id > a.record_id
+ where a.kind = 'wb_contract' and a.usd > 0 and round(a.usd, 2) = round(b.usd, 2)
+   -- (the same firm, or the same title: "Research Analyst-4" and "Research Analyst-5", two
+   -- individuals hired the same day for the same fee, are two)
+   and (etl.firm_match(a.firm, b.firm) or (a.t <> '' and a.t = b.t))
+union all
+select a.record_id, b.record_id, 'wb_notice_twice', 1
+  from x_aw a join x_aw b on b.kind = 'wb_award' and b.k = a.k and b.record_id > a.record_id
+ where a.kind = 'wb_award'
+   and (round(a.v) = round(b.v) or round(a.usd, 2) = round(b.usd, 2))
+   and (etl.firm_match(a.firm, b.firm) or public.similarity(a.t, b.t) >= 0.8)
+union all
+select a.record_id, b.record_id, 'bppa_report_twice', 1
+  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.k = a.k and b.record_id > a.record_id
+ where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 10000 and etl.firm_match(a.firm, b.firm)
+   and a.loc = b.loc
+union all
+-- (an individual's report, no firm printed, twice: one value to the taka, one package, alike titles)
+select a.record_id, b.record_id, 'bppa_report_twice', 1
+  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.k = a.k and b.record_id > a.record_id
+ where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 10000 and a.firm is null and b.firm is null
+   and public.similarity(a.t, b.t) >= 0.6 and a.loc = b.loc and a.signed_at is not distinct from b.signed_at;
+call pg_temp.x_join_pairs(1);
+
+-- round 2: the World Bank's notice and its contract
+insert into x_pair
+select a.record_id, b.record_id, 'wb_award_contract', 2
+  from x_aw a join x_aw b on b.kind = 'wb_contract' and b.project_code = a.project_code
+  left join lateral etl.usd_taka_band(extract(year from b.signed_at)::int) band on true
+ where a.kind = 'wb_award' and a.project_code is not null and etl.pkg_match(a.k, b.k)
+   and ((a.usd > 0 and round(a.usd, 2) = round(b.usd, 2))
+        or (b.usd > 0 and a.v between band.lo * b.usd and band.hi * b.usd))
+   and (etl.firm_match(a.firm, b.firm) or public.similarity(a.t, b.t) >= 0.6);
+call pg_temp.x_join_pairs(2);
+
+-- round 3: between sources
+insert into x_pair
+select a.record_id, b.record_id, 'bppa_wb_contract', 3
   from x_aw a join x_aw b on b.kind = 'wb_contract' and b.signed_at = a.signed_at
   cross join lateral etl.usd_taka_band(extract(year from a.signed_at)::int) band
  where a.kind = 'bppa_award' and a.signed_at is not null and etl.pkg_match(a.k, b.k)
-   and b.usd > 0 and a.v between band.lo * b.usd and band.hi * b.usd
+   and b.usd > 0 and (a.v between band.lo * b.usd and band.hi * b.usd or round(a.usd, 2) = round(b.usd, 2))
 union all
-select a.record_id, b.record_id, 'bppa_wb_notice'
+-- (BPPA printing dollars: the same dollars to the cent on the same day and the same winner or an
+-- alike title, whatever the two print as package - "URP-DNCC/G-2.11-2" and "URP-DNCC/G-2-11-1-2")
+select a.record_id, b.record_id, 'bppa_wb_contract', 3
+  from x_aw a join x_aw b on b.kind = 'wb_contract' and b.signed_at = a.signed_at and round(b.usd, 2) = round(a.usd, 2)
+ where a.kind = 'bppa_award' and a.usd >= 1000 and etl.pkg_match(a.k, b.k) is not true
+   and (etl.firm_match(a.firm, b.firm) or public.similarity(a.t, b.t) >= 0.6)
+union all
+select a.record_id, b.record_id, 'bppa_wb_notice', 3
   from x_aw a join x_aw b on b.kind = 'wb_award' and round(b.v) = round(a.v)
  where a.kind = 'bppa_award' and a.v >= 10000
    and (etl.pkg_match(a.k, b.k)
@@ -741,72 +913,28 @@ select a.record_id, b.record_id, 'bppa_wb_notice'
         -- value to the taka and alike titles, as for e-GP)
         or (a.v >= 100000 and public.similarity(a.t, b.t) >= 0.8))
 union all
-select a.record_id, b.record_id, 'aiib_wb'
-  from x_aw a join x_aw b on b.kind in ('wb_award', 'wb_contract') and length(b.k) >= 4
- where a.kind = 'aiib_contract' and length(a.k) >= 4 and etl.pkg_match(a.k, b.k)
-   and (public.similarity(a.t, b.t) >= 0.6 or (a.usd > 0 and b.usd > 0 and abs(a.usd - b.usd) <= 0.01 * a.usd))
+select a.record_id, b.record_id, 'bppa_wb_notice', 3
+  from x_aw a join x_aw b on b.kind = 'wb_award' and round(b.usd, 2) = round(a.usd, 2)
+ where a.kind = 'bppa_award' and a.usd >= 1000 and etl.pkg_match(a.k, b.k)
 union all
-select a.record_id, b.record_id, 'wb_notice_twice'
-  from x_aw a join x_aw b on b.kind = 'wb_award' and b.k = a.k and b.record_id > a.record_id
- where a.kind = 'wb_award'
-   and (round(a.v) = round(b.v) or round(a.usd, 2) = round(b.usd, 2))
-   and (etl.firm_match(a.firm, b.firm) or public.similarity(a.t, b.t) >= 0.8)
+select a.record_id, b.record_id, 'aiib_wb', 3
+  from x_aw a join x_aw b on b.kind in ('wb_award', 'wb_contract') and length(b.k) >= 3
+ where a.kind = 'aiib_contract' and length(a.k) >= 3 and etl.pkg_match(a.k, b.k)
+   and ((length(a.k) >= 4 and length(b.k) >= 4
+         and (public.similarity(a.t, b.t) >= 0.6 or (a.usd > 0 and b.usd > 0 and abs(a.usd - b.usd) <= 0.01 * a.usd)))
+        or (a.usd > 0 and round(a.usd, 2) = round(b.usd, 2)))
 union all
-select a.record_id, b.record_id, 'bppa_report_twice'
-  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.k = a.k and b.record_id > a.record_id
- where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 10000 and etl.firm_match(a.firm, b.firm);
--- one candidate work on each side, per rule (lots of one package signed the same day stay apart);
--- a notice or report published three times has two copies, both the same award
-delete from x_pair p
- using (select p.a, p.how from x_pair p join x_aw b on b.record_id = p.b
-         where p.how not like '%twice' group by p.a, p.how, b.kind having count(distinct b.root_id) > 1) d
- where p.a = d.a and p.how = d.how;
-delete from x_pair p
- using (select p.b, p.how from x_pair p join x_aw a on a.record_id = p.a
-         where p.how not like '%twice' group by p.b, p.how having count(distinct a.root_id) > 1) d
- where p.b = d.b and p.how = d.how;
+-- (the same dollars to the cent and alike titles, whatever the packages: AIIB's
+-- "CA-01/SD9/DSIP/2020" is the Bank's "SD9")
+select a.record_id, b.record_id, 'aiib_wb', 3
+  from x_aw a join x_aw b on b.kind in ('wb_award', 'wb_contract') and round(b.usd, 2) = round(a.usd, 2)
+ where a.kind = 'aiib_contract' and a.usd >= 1000 and etl.pkg_match(a.k, b.k) is not true
+   and public.similarity(a.t, b.t) >= 0.6;
+call pg_temp.x_join_pairs(3);
 
--- the works the pairs join: each group takes the work of an e-GP contract, a project or a council
--- work when it has one (never two of them: such a group is left as it is), else the record that
--- keeps a work's address (etl.kind_rank)
-create temporary table x_edge as
-select distinct a.root_id as ra, b.root_id as rb, p.how
-  from x_pair p join x_aw a on a.record_id = p.a join x_aw b on b.record_id = p.b
- where a.root_id <> b.root_id and (a.r1_root or b.r1_root);
-create temporary table x_node as
-select r as root_id, min(r) as lab,
-       (case when exists (select 1 from bld.x_member m where m.record_id = r and m.root_id = r) then '1' else '0' end)
-       || lpad(coalesce((select etl.kind_rank(m.kind) from bld.member m where m.record_id = r limit 1),
-                        (select etl.kind_rank(m.kind) from bld.x_member m where m.record_id = r), 20)::text, 2, '0') || r as key
-  from (select ra as r from x_edge union select rb from x_edge) n group by r;
-update x_node set lab = key;
-do $$
-declare n int;
-begin
-  for i in 1..20 loop
-    update x_node x set lab = y.lab
-      from (select e.ra as r, min(o.lab) as lab from x_edge e join x_node o on o.root_id = e.rb group by e.ra
-            union all select e.rb, min(o.lab) from x_edge e join x_node o on o.root_id = e.ra group by e.rb) y
-     where y.r = x.root_id and y.lab < x.lab;
-    get diagnostics n = row_count;
-    exit when n = 0;
-  end loop;
-end $$;
-create temporary table x_group as
-select n.root_id, substr(n.lab, 4) as to_root, n.key like '1%' as r1_root,
-       (select how from x_edge e where n.root_id in (e.ra, e.rb) order by how limit 1) as how
-  from x_node n
- where (select count(*) from x_node o where o.lab = n.lab and o.key like '0%') <= 1;
-update bld.x_member m set root_id = g.to_root
-  from x_group g where m.root_id = g.root_id and g.r1_root and g.to_root <> g.root_id;
-update bld.x_member m set link = g.how
-  from x_group g where m.record_id = g.root_id and g.r1_root and g.to_root <> g.root_id;
-\echo one award, two sources (third independent check of R1): pairs per rule, works joined
-select how, count(*) as pairs from x_pair group by 1 order by 1;
-select count(*) as works_joined_into_another,
-       (select count(*) from x_node o where o.key like '0%'
-          and (select count(*) from x_node p where p.lab = o.lab and p.key like '0%') > 1) as left_apart_two_egp_works
-  from x_group where r1_root and to_root <> root_id;
+\echo one award, two sources (third independent check of R1, and the check of its fixes): pairs per rule, works joined
+select round, how, count(*) as pairs from x_pair_all group by 1, 2 order by 1, 2;
+select * from x_joined order by round;
 
 -- F. ERD aid projects (AIMS) ----------------------------------------------------------------------
 -- Only projects a government agency executes (the others are NGO or development-partner projects,

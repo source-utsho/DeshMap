@@ -18,7 +18,7 @@ drop table if exists bld.title_gps;
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
   bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur,
   bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag, bld.wl_road_name,
-  bld.wl_point_named, bld.wl_union_named;
+  bld.wl_point_named, bld.wl_union_named, bld.pin_union_fuzzy;
 \timing on
 
 -- Places that are no longer current (docs/DATA.md "Places as built": Dhaka thanas reclassified
@@ -240,7 +240,10 @@ create index on bld.scattered_road_part (road_code, upazila_id);
 --    Upazila: Sadar, Dist: Nilphamari" was read as Sonaray of Domar, the pin lies in Sonaroy of
 --    Nilphamari Sadar; "Dewpara Union … Godagari" as Dwippur of Bagmara, the pin in Deopara,
 --    Godagari: 13 of 2,099 demotions). Two such unions of one upazila (Padua / Parua, Rangunia)
---    stay demoted: there the text's spelling is all there is to go by.
+--    stay demoted: there the text's spelling is all there is to go by. When neither reading finds
+--    a union, the unions a loose reading of the text's union names matches (bld.pin_union_fuzzy,
+--    below) stand instead: none within 2 km and the pin is not drawn (independent check of the
+--    stage-1 fixes, 11 Dec 2026: "Anahola Union" pinned 14 km away, in Sandhanpur).
 --  * point_far_from_named_upazila: a pair DeshMap read itself (method 0) whose text names no
 --    union but exactly one upazila by name ("X Upazila", "Upazila: X") and lies more than about
 --    2 km outside it: the named upazila stands (P4). "under roughanathpur union … Harinakundu
@@ -409,6 +412,23 @@ update bld.title_gps g set status = 'far_from_named_place'
             when cardinality(n.districts) > 0 then not (g.district_id = any (n.districts))
             else g.district_id is distinct from g.office_district end;
 
+-- A title of one site that gives one pair, with a description giving another pair more than about
+-- 2 km from it: two coordinates for one site, at most one right, and DeshMap cannot know which
+-- (independent check of stage-1 fixes, 11 Dec 2026: C-411621, one mosque "at Union: Solua", its
+-- title pair 8 km from Solua, its description pair copied from the record before it, a mosque in
+-- Sardah). Neither new pair is a pin ('pairs_disagree'); the record keeps the places its text
+-- names. (5 records on 11 Dec 2026; a title with two or more pairs lists several sites.)
+update bld.title_gps g set status = 'pairs_disagree'
+  from (
+    select d.record_id
+      from bld.title_gps d join bld.title_gps t on t.record_id = d.record_id and t.field = 'title'
+       and t.status in ('new', 'warehouse_read', 'far_from_named_place')
+     where d.field = 'description' and d.status = 'new'
+       and (select count(*) from bld.title_gps x where x.record_id = d.record_id and x.field = 'title') = 1
+       and not st_dwithin(d.pt, t.pt, 0.02)
+  ) x
+ where g.record_id = x.record_id and g.status = 'new';
+
 -- A drawn pin within about 2 km of the one union its text names, but outside that union's
 -- outline, is listed under the named union (P1 still, evidence pin_union_from_text). Union
 -- outlines are an older survey; inside that 2 km band the outline is noise and the text is the
@@ -471,6 +491,130 @@ select w.kind, w.record_no, min(coalesce(pc.cur_id, w.union_area_id)) as union_i
  group by w.kind, w.record_no having count(distinct coalesce(pc.cur_id, w.union_area_id)) = 1;
 alter table bld.wl_union_named add primary key (kind, record_no);
 
+-- The unions a text names in a spelling neither DeshMap's reading (pin_read) nor the warehouse's
+-- knows, or in a form pin_read leaves alone ("Union: Dauki, Upazila: Alamdanga", "Union: Narail"
+-- where Narail is also a district) - independent check of the stage-1 fixes, 11 Dec 2026:
+-- "Anahola Union" pinned 14 km away in Sandhanpur, "Chowkibari Union, Dhunat" 14 km away in
+-- Bohail, Sariakandi, "Fatepur Union, Mirzapur" 11 km away in Dhamrai; about 700 pins were drawn
+-- as exact far from the union their text names. The names beside each "union" / "UP" word -
+-- before it ("X Union", "Char X Union", "X Sadar Union"; not "X Pourashava Union") and after it
+-- ("Mosque Union X", "Union: X"; not "Union X Upazila" when X is an upazila's name, not "Union X
+-- Pourashava") - are compared with the unions of the pin's upazila and of the upazilas the text
+-- names: the same name, one letter off, the same consonant skeleton, the same core without a
+-- direction word ("East Elisha" and Purba / Paschim Ilisha), or, for one word of five letters or
+-- more, the spelling test of the sibling rule of 50_work.sql (etl.same_name_word: Mokamtola /
+-- Mokamtala; not its first-five-letters shortcut). A text none of whose names matches there is
+-- compared, strictly (the same name, one letter off, the same skeleton, the same name without a
+-- direction word), with the unions of the pin's district and the office's ("Heron Union … Kotwalipara"
+-- is Hiran). bld.wl_point_flag tests a pin against these only when neither reading found a union:
+-- with no matched union within about 2 km, the pin is point_far_from_named_place.
+create table bld.pin_union_fuzzy as
+with tok as (
+  select x.* from (
+    select p.rid, p.i, lower(p.w) as w,
+           -- (a coordinate run on to a name: "NazirpurLatitude23")
+           regexp_replace(lag(lower(p.w)) over v, '(latitude|lattitude|latitued|latit|longitude)\w*$', '') as b1,
+           lag(lower(p.w), 2) over v as b2,
+           regexp_replace(lead(lower(p.w)) over v, '(latitude|lattitude|latitued|latit|longitude)\w*$', '') as a1,
+           lead(lower(p.w), 2) over v as a2
+      from bld.pin_word p
+    window v as (partition by p.rid order by p.i)) x
+   where x.w ~ '^(union|unoin|uinon|up|ইউনিয়ন|ইউনিয়নের|ইউপি)$'
+), s as (
+  select t.*,
+    -- words that are not a union's name: link words, what a work is, labels of the text
+    '^(under|uner|inder|this|each|same|that|from|with|different|various|other|parishad|sadar|'
+    || 'p[aou]{1,2}r[aou]?s+h?[aou]?(v|b|bh)?a|municipality|lat|latitude\w*|lattitude\w*|long\w*|the|and|of|no|nong|nos|'
+    || 'ward|word|for|at|in|by|to|name|named|village|vill|gram|upazila\w*|upazilla\w*|upojela|thana|district|dist|zila|zilla|'
+    || 'mosque|mosq|msque|mosjid|masjid|mosjed|jame|mondir|mandir|temple|church|girza|girja|graveyard|gorosthan|kabarsthan|'
+    || 'eidgah|eidgha|idgah|madrasa|madrasha|madrasah|school|college|gps|rgps|high|primary|bazar|bazaar|road|house|bari|'
+    || 'field|math|shosan|soshan|shoshan|samity|club|office|bhaban|market|ghat|complex|center|centre|wall|boundary|'
+    || 'construction|improvement|repair|renovation|development|project|package|union|up|[0-9]+|[a-z]|ইউনিয়ন|ইউপি|নং|পরিষদ)$' as stop,
+    '^(char|uttar|dakshin|dakhin|dakkhin|purba|purbo|paschim|poschim|pashchim|north|south|east|west|boro|bara|baro|choto|'
+    || 'chhota|moddho|madhya|nayon|natun|notun|purana|puran)$' as pre
+    from tok t
+   -- "X Pourashava Union": the pourashava
+   where coalesce(t.b1, '') !~ '^(p[aou]{1,2}r[aou]?s+h?[aou]?(v|b|bh)?a|municipality|পৌরসভা)$'
+), phrase as (
+  -- "X Union", "Char X Union", "X Sadar Union", "X Dakshin Union" (the direction after the name),
+  -- "X Bazar Union" (a union named after its market: "Jawa Bazar Union" is Jawar Bazar)
+  select rid, case when b1 = 'sadar' or (b1 ~ pre and b1 <> 'char') then b2 end as n1x,
+         case when b1 = 'sadar' then null when b1 ~ pre or b1 ~ '^(bazar|bazaar|hat|ghat)$' then b2 || ' ' || b1
+              when b2 ~ pre then b2 || ' ' || b1 when b2 is not null and b2 !~ stop then b2 || ' ' || b1 end as n2,
+         case when b1 = 'sadar' or b1 ~ pre or b1 ~ '^(bazar|bazaar|hat|ghat)$' then null else b1 end as n1,
+         b2 ~ pre and b1 !~ pre as pre_only, false as before_upazila
+    from s where b1 is not null
+     and ((b1 !~ stop and b1 !~ pre)
+          or ((b1 = 'sadar' or (b1 ~ pre and b1 <> 'char') or b1 ~ '^(bazar|bazaar|hat|ghat)$')
+              and b2 is not null and b2 !~ stop and b2 !~ pre))
+  union all
+  -- "Mosque Union X", "Union: X", "Union: X, Upazila: Y"; not "Union X Pourashava"
+  select rid, null, case when a1 ~ pre then a1 || ' ' || a2 when a2 is not null and a2 !~ stop then a1 || ' ' || a2 end, a1, a1 ~ pre,
+         coalesce(a2, '') ~ '^(upa?zil+a\w*|upojela|thana|উপজেলা|উপজেলার)$'
+    from s where a1 is not null and a1 <> '' and a1 !~ stop
+     and coalesce(a2, '') !~ '^(p[aou]{1,2}r[aou]?s+h?[aou]?(v|b|bh)?a|municipality|পৌরসভা)$'
+), names as (
+  select distinct rid, n from phrase
+   cross join lateral (values (case when not pre_only then public.dm_norm(coalesce(n1x, n1)) end), (public.dm_norm(n2)),
+                              (replace(public.dm_norm(n2), ' ', ''))) v(n)
+   where n is not null and length(n) >= 3
+     -- ("Union Shibganj Upazila": the word after "union" is the upazila's name)
+     and not (before_upazila and exists (select 1 from pub_next.place_alias ua where ua.alias_norm = v.n and ua.tier in ('upazila', 'city_corporation')))
+), upz as (
+  -- the upazilas of the record's pins and those its text names by name (not a district's name)
+  select distinct t.rid, pu.place_id as upazila_id
+    from bld.pin_text t join bld.wl_point_up pu on pu.kind = t.kind and pu.record_id = t.record_id
+  union
+  select distinct h.rid, coalesce(h.upazila_id, h.place_id)
+    from bld.pin_hit h where h.tier in ('upazila', 'city_corporation') and (not h.district_name or h.len >= 2)
+  union
+  -- (and the upazilas the warehouse read from the text: "Fotepur Union, Upazila : Mirzapur,
+  -- District: Tangail" bought by an office in Dhaka)
+  select distinct t.rid, coalesce(pc.cur_id, w.upazila_area_id)
+    from bld.pin_text t join src.work_location w on w.kind = t.kind and w.record_no = substr(t.rid, 3)::bigint
+    left join bld.place_cur pc on pc.place_id = w.upazila_area_id
+   where w.place_seq < 100 and w.precision in ('union', 'upazila') and w.upazila_area_id is not null
+     and coalesce(w.evidence, '') !~ '^office' and t.rid ~ '^[A-Z]-[0-9]{1,18}$'
+), cand as (
+  select distinct z.rid, a.place_id, a.alias_norm, regexp_replace(a.alias_norm, '^.*\s', '') as lw, public.dm_skel(a.alias_norm) as sk,
+         replace(regexp_replace(a.alias_norm, '\m(char|utar|uttar|daksin|dakshin|dakhin|dakkhin|purba|purbo|pascim|paschim|poschim|pashchim|north|south|east|west|madhya|modho|moddho)\M', '', 'g'), ' ', '') as core
+    from upz z join bld.place_up pu on pu.upazila_id = z.upazila_id and pu.tier = 'union'
+    join pub_next.place u on u.place_id = pu.place_id and u.status = 'current'
+    join pub_next.place_alias a on a.place_id = u.place_id and coalesce(a.source, '') <> 'acronym'
+), m_upz as (
+  select n.rid, c.place_id
+    from names n join cand c on c.rid = n.rid
+   cross join lateral (select public.dm_skel(n.n) as sk,
+                              replace(regexp_replace(n.n, '\m(char|utar|uttar|daksin|dakshin|dakhin|dakkhin|purba|purbo|pascim|paschim|poschim|pashchim|north|south|east|west|madhya|modho|moddho)\M', '', 'g'), ' ', '') as core) k
+   where c.alias_norm = n.n or replace(c.alias_norm, ' ', '') = n.n
+      or (length(n.n) >= 4 and abs(length(c.alias_norm) - length(n.n)) <= 1 and levenshtein(c.alias_norm, n.n) <= 1)
+      or (length(k.sk) >= 3 and c.sk = k.sk)
+      or (length(k.core) >= 5 and length(c.core) >= 5 and abs(length(c.core) - length(k.core)) <= 1 and levenshtein(c.core, k.core) <= 1)
+      -- (the sibling rule's spelling test without its first-five-letters shortcut: "Chandramohon"
+      -- is not Chandpura)
+      or (n.n !~ ' ' and length(n.n) >= 5 and length(c.lw) >= 5 and c.lw !~ '^(char|uttar|dakshin|purba|paschim|bara|boro)' and n.n !~ '^(char|uttar|dakshin|purba|paschim|bara|boro)'
+          and (c.lw || ' ' || n.n) !~ '\m(n[ao]g[ao]r|para|gram|bazar|bazaar|hat|ganj|pur|t[ao]la|kandi|dia|char)\M'
+          and (public.levenshtein(c.lw, n.n) <= 1 or public.similarity(c.lw, n.n) >= 0.5))
+), m_dist as (
+  -- a text none of whose names matched a union of those upazilas: the unions of the pin's
+  -- district and the office's, strictly
+  select n.rid, a.place_id
+    from names n join bld.pin_text t on t.rid = n.rid
+    join bld.place_up pu on pu.district_id in (t.pin_district, t.office_district) and pu.tier = 'union'
+    join pub_next.place u on u.place_id = pu.place_id and u.status = 'current'
+    join pub_next.place_alias a on a.place_id = u.place_id and coalesce(a.source, '') <> 'acronym'
+   where not exists (select 1 from m_upz m where m.rid = n.rid)
+     and (a.alias_norm = n.n or replace(a.alias_norm, ' ', '') = n.n
+          or (length(n.n) >= 4 and abs(length(a.alias_norm) - length(n.n)) <= 1 and levenshtein(a.alias_norm, n.n) <= 1)
+          or (length(public.dm_skel(n.n)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(n.n))
+          -- ("Gupti Union": Gupti Paschim and Gupti Purba, by the name without its direction word)
+          or (length(n.n) >= 5 and n.n = replace(regexp_replace(a.alias_norm, '\m(char|utar|uttar|daksin|dakshin|dakhin|dakkhin|purba|purbo|pascim|paschim|poschim|pashchim|north|south|east|west|madhya|modho|moddho)\M', '', 'g'), ' ', '')))
+)
+select rid, array_agg(distinct place_id order by place_id) as unions
+  from (select * from m_upz union all select * from m_dist) m
+ group by rid;
+alter table bld.pin_union_fuzzy add primary key (rid);
+
 create table bld.wl_point_flag as
 with p as (
   select w.kind, w.record_id, w.place_seq, w.evidence, w.union_area_id, w.upazila_area_id, w.district_area_id,
@@ -478,18 +622,23 @@ with p as (
          round(w.lon::numeric, 5) as x, round(w.lat::numeric, 5) as y,
          coalesce(m.root_id, w.kind || ':' || w.record_id) as root_id,
          rd.rid, rd.unions, rd.union_runs, rd.upazilas, rd.unions_here, rd.upazilas_here, rd.upazilas_named, pt0.pin_district, w.origin,
-         coalesce(case when cardinality(rd.unions) = 1 then rd.unions[1] end, w.union_area_id, wu.union_id) as text_union,
+         coalesce(case when cardinality(rd.unions) = 1 then rd.unions[1] end, w.union_area_id, wu.union_id,
+                  case when coalesce(cardinality(rd.unions), 0) = 0 and cardinality(fz.unions) = 1 then fz.unions[1] end) as text_union,
          -- the union to test the pin against: DeshMap's one union, else (no union read by DeshMap)
          -- the warehouse's
          case when cardinality(rd.unions) = 1 then rd.unions[1]
               when coalesce(cardinality(rd.unions), 0) = 0 then wu.union_id end as far_union_id,
-         case when cardinality(rd.upazilas) = 1 then rd.upazilas[1] end as text_upazila
+         case when cardinality(rd.upazilas) = 1 then rd.upazilas[1] end as text_upazila,
+         -- the unions named in a spelling neither reading knows (bld.pin_union_fuzzy), when
+         -- neither found one
+         case when coalesce(cardinality(rd.unions), 0) = 0 and wu.union_id is null then fz.unions end as fuzzy_unions
     from bld.wl w
     left join bld.member m
       on m.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
     left join bld.pin_read rd on rd.rid = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
     left join bld.pin_text pt0 on pt0.rid = rd.rid
     left join bld.wl_union_named wu on wu.kind = w.kind and wu.record_no = w.record_no
+    left join bld.pin_union_fuzzy fz on fz.rid = rd.rid
    where w.precision = 'point' and w.lat is not null and w.lon is not null
 ), shared as (
   select x, y from p group by x, y
@@ -513,7 +662,20 @@ with p as (
     from p join pub_next.place pl on pl.place_id = p.upazilas_named[1]
    where p.origin = 'title_gps' and coalesce(cardinality(p.unions), 0) = 0 and cardinality(p.upazilas_named) = 1
      and pl.geom is not null and not st_dwithin(p.pt, pl.geom, 0.02)
-), far as (
+), far_fuzzy as materialized (
+  -- no union read, but the text names a union in a spelling only the loose reading matches
+  -- (bld.pin_union_fuzzy), and none of the unions it matches lies within about 2 km of the pin:
+  -- the one union it matches (P3), else their one upazila (P4), else the pin's district (P5)
+  select p.kind, p.record_id, p.place_seq,
+         case when cardinality(p.fuzzy_unions) = 1 then p.fuzzy_unions[1]
+              when (select count(distinct up.upazila_id) from bld.place_up up where up.place_id = any (p.fuzzy_unions)) = 1
+                then (select min(up.upazila_id) from bld.place_up up where up.place_id = any (p.fuzzy_unions))
+              else coalesce(p.pin_district, p.district_area_id) end as place_id
+    from p
+   where cardinality(p.fuzzy_unions) > 0
+     and not exists (select 1 from pub_next.place u where u.place_id = any (p.fuzzy_unions)
+                      and (u.geom is null or st_dwithin(p.pt, u.geom, 0.02)))
+), far0 as (
   select p.kind, p.record_id, p.place_seq, p.place_id, p.tier, 'point_far_from_named_place' as why
     from far_union p
    where -- the pin lies in a namesake union of another upazila: the pin is not contradicted
@@ -532,6 +694,9 @@ with p as (
                or (abs(length(a.alias_norm) - length(r.run)) <= 1 and levenshtein(a.alias_norm, r.run) <= 1)
                or (length(public.dm_skel(r.run)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(r.run))))
   union all
+  select p.kind, p.record_id, p.place_seq, p.place_id, pl.tier, 'point_far_from_named_place'
+    from far_fuzzy p join pub_next.place pl using (place_id)
+  union all
   select p.kind, p.record_id, p.place_seq, p.place_id, p.tier, 'point_far_from_named_upazila'
     from far_upazila p
    where -- nor near another upazila the text names as a bare word: "… Bhitorband Union … [Nageswari]"
@@ -539,6 +704,11 @@ with p as (
      not exists (select 1 from bld.pin_hit h join pub_next.place u on u.place_id = h.place_id
                       where h.rid = p.rid and h.tier in ('upazila', 'city_corporation') and not h.district_name
                         and u.geom is not null and st_dwithin(p.pt, u.geom, 0.02))
+), far as (
+  -- (a pin far from a union the loose reading matched and from the one upazila the text names:
+  -- the union's test first)
+  select distinct on (kind, record_id, place_seq) * from far0
+   order by kind, record_id, place_seq, (why = 'point_far_from_named_place') desc
 )
 select p.kind, p.record_id, p.place_seq,
        case when s.x is not null then 'shared_point'
@@ -550,7 +720,7 @@ select p.kind, p.record_id, p.place_seq,
                    when p.evidence = 'gps_confirmed' and p.upazila_area_id is not null then 4
                    when p.text_upazila is not null then 4 else 5 end
             when c.place_id is not null then case c.tier when 'union' then 3 when 'district' then 5 else 4 end
-            when f.place_id is not null then case f.tier when 'union' then 3 else 4 end
+            when f.place_id is not null then case f.tier when 'union' then 3 when 'district' then 5 else 4 end
        end::smallint as precision,
        case when s.x is not null then
               coalesce(p.text_union, case when p.evidence = 'gps_confirmed' then p.upazila_area_id end,

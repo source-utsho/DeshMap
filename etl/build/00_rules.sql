@@ -1480,7 +1480,10 @@ language sql immutable parallel safe as $$
   select case when length(k) >= 5 then k when length(k0) >= 5 then k0 end
     from (select lower(regexp_replace(regexp_replace(n, '\s*[(\[].*$', ''), '[^A-Za-z0-9]+', '', 'g')) as k,
                  lower(regexp_replace(n, '[^A-Za-z0-9]+', '', 'g')) as k0
-            from (select regexp_replace(coalesce(t, ''), '^\s*(m\s*/\s*s|messrs|mess?ers)\.?', '', 'i') as n) y) x
+            -- ("Limited" and "Ltd" are one word: "<firm> Ltd" and "<firm> Limited" printed twice;
+            -- check of the stage-1 fixes)
+            from (select regexp_replace(regexp_replace(coalesce(t, ''), '^\s*(m\s*/\s*s|messrs|mess?ers)\.?', '', 'i'),
+                                        '\mlimited\M', 'ltd', 'gi') as n) y) x
 $$;
 -- One winner: two keys equal, one the start of the other (a name printed with its address), or
 -- alike (trigram similarity 0.8: "Technicologis" / "Technologists"). Either NULL: no answer.
@@ -1549,7 +1552,9 @@ language sql immutable parallel safe as $$
          || 'water|supply|goods|works|equipment|vehicles?|system|software|hardware|data|network|internet|activities|personnel|body|'
          || 'bangladesh|dhaka|national|aviation|aerospace|railway|wasa|section|cell|wing|circle|zone|region|north|south|east|west|forest|'
          || 'memorial|foundation|trust|society|mission|smriti|setu|chattar|chottor|stadium|park|hall|museum|mosque|masjid|mazar|'
-         || 'and|of|for|the|in|on|to|at|with|by|from|under|phase|lot|package|contract|agreement|selection|hiring|ngo|brac|care|vision)$'))
+         || 'and|of|for|the|in|on|to|at|with|by|from|under|phase|lot|package|contract|agreement|selection|hiring|ngo|brac|care|vision|'
+         -- (a firm's words: "S H Enterprise is recommended …" is a firm; check of the stage-1 fixes)
+         || 'enterprises?|enterprize|traders?|trading|builders?|associates?|brothers|sons|construction|engineering)$'))
    and (exists (select 1 from unnest(w.w) x(x) where x = any (array[
          'md', 'mohammad', 'mohammed', 'muhammad', 'mohd', 'abdul', 'abdur', 'abu', 'syed', 'sayed', 'sheikh', 'shaikh', 'islam', 'rahman',
          'rahim', 'hossain', 'hussain', 'hosain', 'hussein', 'hasan', 'hassan', 'haque', 'huq', 'hoque', 'chowdhury', 'choudhury',
@@ -1562,12 +1567,40 @@ language sql immutable parallel safe as $$
          'razzaque', 'razzaq', 'salam', 'sattar', 'faruk', 'faruque', 'farooq', 'akbar', 'anwar', 'nurul', 'aminul', 'ashraful',
          'saiful', 'shafiqul', 'rafiqul', 'mizanur', 'mostafa', 'mustafa', 'habib', 'iqbal', 'hafiz', 'kader', 'quader', 'shahid',
          'shahidul', 'zahid', 'jahid', 'hassain', 'akand', 'pramanik', 'sarder', 'sardar', 'shikder', 'munshi', 'patwary', 'bepari',
+         'khondaker', 'khandaker', 'khondoker', 'khandakar', 'fatema', 'fatima', 'nasrin',
          -- (initials written together: "AKM <name>", "MA <name>")
          'akm', 'asm', 'abm', 'azm', 'atm', 'afm', 'ahm', 'anm', 'sk', 'ma']))
         -- (initials lead a name: "A. K. M. <name>", "G M <name>"; not a firm's "S. A.")
         or btrim(t) ~* '^([a-z](\.\s*|\s+)){2,}[a-z]{2,}'),
    false)
     from w
+$$;
+
+-- A run of two to four capitalised words that reads as a name whatever its origin ("John Example",
+-- "Jane Example Smith": independent check of the stage-1 fixes, 11 Dec 2026) - no word of a post,
+-- an office, a place or a thing (the words etl.person_name_shaped refuses). Used only where the
+-- text says the part is a person (an individual's contract after its post, "<Name> is
+-- recommended", a winner followed by his post), never on its own: "Global Expo" has this shape.
+create or replace function etl.western_name_shaped(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(btrim(t) ~ '^[A-Z][A-Za-z''.-]*(\s+[A-Z][A-Za-z''.-]*){1,3}$'
+     and btrim(t) ~ '[a-z]|^[A-Z.'' -]+$'
+     and not exists (select 1 from regexp_split_to_table(lower(btrim(t)), '[\s.]+') x
+                      where x <> '' and (x ~ ('^(senior|junior|chief|deputy|assistant|asst|associate|additional|addl|principal|lead|team|'
+         || 'consultants?|consultancy|specialists?|experts?|advis[eo]rs?|officers?|engineers?|managers?|directors?|coordinators?|accountants?|auditors?|'
+         || 'architects?|planners?|economists?|analysts?|programmers?|operators?|secretary|staff|translators?|trainers?|facilitators?|estimators?|surveyors?|'
+         || 'executive|superintending|divisional|project|programme|program|procurement|financial|finance|management|monitoring|evaluation|technical|'
+         || 'social|environmental|gender|legal|communications?|national|international|individual|firm|services?|support|study|survey|design|'
+         || 'supervision|implementation|training|research|development|unit|office|division|department|directorate|ministry|board|authority|'
+         || 'corporation|company|ltd|limited|bank|university|college|school|madrasa|hospital|institute|academy|centre|center|council|commission|'
+         || 'road|bridge|market|bazar|building|bhaban|complex|union|upazila|district|zila|city|pourashava|sadar|power|plant|station|port|'
+         || 'water|supply|goods|works|equipment|vehicles?|system|software|hardware|data|network|internet|activities|personnel|body|'
+         || 'bangladesh|dhaka|aviation|aerospace|railway|wasa|section|cell|wing|circle|zone|region|north|south|east|west|forest|'
+         || 'memorial|foundation|trust|society|mission|smriti|setu|stadium|park|hall|museum|mosque|masjid|mazar|'
+         || 'and|of|for|the|in|on|to|at|with|by|from|under|phase|lot|package|contract|agreement|selection|hiring|ngo|brac|care|vision|'
+         || 'inc|llc|plc|gmbh|corp|co|group|global|expo|trade|traders?|enterprises?|construction|associates?|solutions?|systems?|tech|'
+         || 'technologies|technology|international|consulting|limited|pvt|jv|new|contract|signed|awarded|recommended)$')
+                                         or x ~ '[0-9]')), false)
 $$;
 
 -- A title that is not a title (third independent check of R1): "Contract signed", "He has been
@@ -1580,7 +1613,13 @@ language sql immutable parallel safe as $$
     or btrim(t) ~* '^\W*(the\s+)?(contract|agreement)\s+(is\s+|has\s+been\s+|was\s+)?(sign(ed)?|singed)(\s+(and\s+)?(completed|done))?\W*$'
     or btrim(t) ~* '^\W*(singed|signed)\s+(contract|agreement)\s+(is\s+)?attached\W*$'
     or btrim(t) ~* '^\W*(evaluation|contract signing|signing)\s+(is\s+)?(completed|done)\W*$'
-    or btrim(t) ~* '^\W*(he|she|they|the (firm|consultant|bidder))\s+(has|have)\s+been\s+(selected|awarded)',
+    or btrim(t) ~* '^\W*(he|she|they|the (firm|consultant|bidder))\s+(has|have)\s+been\s+(selected|awarded)'
+    -- (independent check of the stage-1 fixes: "Contract signed on 01/08/2022", "<firm> is
+    -- recommended for contract sign", "Invitation for Contract Signing", "Letter of Contract
+    -- Signing of Proposal ID: 1232259")
+    or btrim(t) ~* '^\W*(the\s+)?(contract|agreement)\s+(is\s+|has\s+been\s+|was\s+)?(sign(ed)?|singed)\s+on\s+[0-9a-z ,./-]{6,20}\W*$'
+    or btrim(t) ~* '^.{2,80}\s(is|has\s+been|was)\s+recommended\s+for\s+(the\s+)?(contract|award|signing)(\s+sign(ing)?)?\W*$'
+    or btrim(t) ~* '^\W*(invitation|notification|notice|letter)\s+(for|of)\s+(the\s+)?contract\s+sign(ing)?(\s+of\s+(proposal|tender|bid)\s+(id|no)\.?\s*[:#]?\s*[0-9]+)?\W*$',
     false)
 $$;
 
@@ -1593,7 +1632,7 @@ $$;
 -- "winner" was the signing Superintending Engineer, by name; BN-4264's "Executive Engineer, RHD"):
 -- a government post with no firm word beside it, and a person's name with an honorific and a post
 -- ("Mr. … Director, Strategic Sales …"), are not shown.
-create or replace function etl.firm_name_shown(name text, method text default null) returns text
+create or replace function etl.firm_name_shown1(name text, method text default null) returns text
 language sql immutable parallel safe as $$
   select case
     when etl.blank(name) is null then null
@@ -1621,6 +1660,7 @@ language sql immutable parallel safe as $$
       then btrim(name)
   end
 $$;
+
 
 -- Titles that are about elections, Members of Parliament or constituencies are not shown (CLAUDE.md:
 -- nothing election-related, no union_reps / mps): an ERD project "Strengthening Election
@@ -1704,8 +1744,66 @@ language sql immutable parallel safe as $$
     or (t ~* '\m(experts?|consultants?|specialists?|advis[eo]rs?|officers?|engineers?|managers?|coordinators?|leaders?|accountants?|auditors?|economists?|analysts?)\M[^()]*\([^()]+\)\s*$'
         and etl.person_name_shaped(substring(t from '\(\s*([^()]+?)\s*\)\s*$')))
     -- an international or national expert named before the subject: "INT'L:<NAME> -- <subject>"
-    or t ~* '^\s*(int|nat)''?l\s*:\s*[a-z]+(\s+[a-z.]+){1,3}\s*(--|$)',
+    or t ~* '^\s*(int|nat)''?l\s*:\s*[a-z]+(\s+[a-z.]+){1,3}\s*(--|$)'
+    -- (independent check of the stage-1 fixes, 11 Dec 2026) an individual's contract titled by the
+    -- post and the person, a name of any origin: "Financial Consultant: <First Last>"
+    or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
+        and t ~* '^[^:]*\m(consultants?|specialists?|experts?|advis[eo]rs?|officers?|engineers?|managers?|coordinators?|accountants?|auditors?|economists?|analysts?|architects?|planners?|leaders?|assistants?)\M[^:]*:'
+        and etl.western_name_shaped(substring(t from ':\s*([^:]+?)\s*$')))
+    -- "<Name> is recommended by evaluation committee …", "<Name> has been selected …"
+    or (t ~ '^\s*[A-Z][A-Za-z.'']*(\s+[A-Z][A-Za-z.'']*){1,4}\s+(is|has been|was)\s+(recommended|selected|appointed)\M'
+        and (etl.person_name_shaped(substring(t from '^\s*(.*?)\s+(?:is|has been|was)\s+(?:recommended|selected|appointed)'))
+             or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
+                 and etl.western_name_shaped(substring(t from '^\s*(.*?)\s+(?:is|has been|was)\s+(?:recommended|selected|appointed)')))))
+    -- "A new contract has been awarded to <Initials> <Name> under …"
+    or (t ~* '\m(awarded|signed|issued)\s+(to|with)\s+'
+        -- (the words after "to" up to the next link word or mark; PostgreSQL's regular expressions
+        -- take the greediness of the whole from its first quantifier, so in two steps)
+        and etl.person_name_shaped(btrim(regexp_replace(substring(t from '(?i)\m(?:awarded|signed|issued)\s+(?:to|with)\s+(.*)$'),
+                                                        '(\s+(under|for|as|to|on|in|from|at|vide)\M|\s*[,;(]).*$', '', 'i'), ' .'))),
     false)
+$$;
+
+-- A firm's representative printed before the firm ("<Name>, Senior Consultant, <Firm>, Inc.",
+-- "Mr. <Name>, <FIRM>", "<Name>, Managing Director <Firm> Ltd": independent check of the stage-1
+-- fixes, 11 Dec 2026) is a private person: the firm part only, and nothing when no firm follows
+-- ("<Name>, Design Director"). Any other name is returned as it is.
+create or replace function etl.firm_part(name text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when p1 is null or rest is null then name
+    -- "Mr. <Name>, <FIRM>" (not "Mr. <Name> Director, …": the existing rule of firm_name_shown1)
+    when p1 ~* '^\s*(mr|mrs|ms|miss|dr|engr|prof)\.?\s+[a-z]'
+     and p1 !~* '\m(directors?|consultants?|managers?|chairman|proprietor|ceo|representative|partners?|president|officers?|engineers?|md|owner|head|rector)\M'
+      then nullif(btrim(regexp_replace(rest,
+             '^\s*((senior|junior|chief|managing|executive|deputy|assistant|design|general|country|sales|technical|team|lead|authori[sz]ed)\s+){0,2}'
+             || '(director|consultant|manager|chairman|proprietor|ceo|representative|partner|president|officer|engineer|md|owner|head|rector)\M\s*', '', 'i'), ' ,;:-'), '')
+    -- "<Name>, <post> [,] <firm>"
+    when (etl.person_name_shaped(p1) or etl.western_name_shaped(p1))
+     and rest ~* ('^\s*((senior|junior|chief|managing|executive|deputy|assistant|design|general|country|sales|technical|team|lead|authori[sz]ed)\s+){0,2}'
+                  || '(director|consultant|manager|chairman|proprietor|ceo|representative|partner|president|officer|engineer|md|owner|head|rector)\M')
+      then nullif(btrim(regexp_replace(rest,
+             '^\s*((senior|junior|chief|managing|executive|deputy|assistant|design|general|country|sales|technical|team|lead|authori[sz]ed)\s+){0,2}'
+             || '(director|consultant|manager|chairman|proprietor|ceo|representative|partner|president|officer|engineer|md|owner|head|rector)\M\s*', '', 'i'), ' ,;:-'), '')
+    else name end
+  from (select nullif(split_part(name, ',', 1), name) as p1,
+               case when position(',' in coalesce(name, '')) > 0 then substr(name, position(',' in name) + 1) end as rest) x
+$$;
+
+-- The supplier as shown: each firm of a list ("A LTD; B CONSULTANTS"; a person in the list is
+-- left out), the firm part of a representative's line (etl.firm_part), when it reads as a firm
+-- (etl.firm_name_shown1).
+create or replace function etl.firm_name_shown(name text, method text default null) returns text
+language sql immutable parallel safe as $$
+  select case
+    when coalesce(name, '') !~ ';' then etl.firm_name_shown1(etl.firm_part(name), method)
+    -- (a list: the persons in it are left out, the rest is shown when it reads as a firm)
+    else etl.firm_name_shown1((select string_agg(f, '; ' order by o) from (
+            select btrim(etl.firm_part(btrim(e))) as f, o
+              from regexp_split_to_table(name, ';') with ordinality q(e, o)) z
+          where f <> '' and not ((etl.names_person(f) or etl.person_name_shaped(f)
+                                  or f ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]')
+                                 and etl.firm_name_shown1(f, method) is null)), method) end
 $$;
 
 -- A buying office's name, unless it is a person's (second independent check of R1: BPPA's report
@@ -1713,12 +1811,35 @@ $$;
 -- Engineer, LGED, Satkhira" - and the page said "Bought by Prof. Dr. …", with an office named
 -- after the person). The agency stays the organisation; a post alone ("Executive Engineer, LGED,
 -- Satkhira") names an office and is shown.
+-- An official named before the post ("<Name> ID No-602165 Executive Engineer, RHD Road Division,
+-- Munshiganj", "<Name>, Project Director (Additional Secretary), …": independent check of the
+-- stage-1 fixes, 11 Dec 2026) is shown as the post and office only; a text a part of which is a
+-- name after a label ("Tender/Proposal : MD. <NAME>") is no office.
 create or replace function etl.office_name_shown(t text) returns text
 language sql immutable parallel safe as $$
-  select case when etl.names_person(t) or t ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]'
-                   -- (third independent check of R1: "<Initials> <name>", no honorific, B-9667)
-                   or etl.person_name_shaped(t) then null
-              else etl.blank(t) end
+  with x as (
+    select regexp_match(coalesce(t, ''),
+             '^(.*?)[\s,;:(-]*\m((?:(?:additional|addl|deputy|assistant|asst|sub[- ]?assistant|senior|executive|superintending|chief|divisional|'
+             || 'district|upazila|project|programme|program|company|managing|general|joint|regional|zonal)\.?\s+)*'
+             || '(?:engineer|director|secretary|mayor|chairman|officer|manager|commissioner|registrar|administrator|controller|superintendent|'
+             || 'principal|head|deputy commissioner|dc|uno|dgm|agm|gm|dmd)\M.*)$', 'i') as m
+  ), y as (
+    select m, btrim(regexp_replace(coalesce(m[1], ''), '\s*\(?\m(id|emp(loyee)?\s*id)\s*(no)?\W*[0-9]+\)?\s*$', '', 'i'), ' ,;:-') as lead from x
+  )
+  select case
+    when m is not null and lead <> ''
+         -- (a name of any shape is not tested here: "Kushtia Sugar Mills, Managing Director" is an office)
+         and (etl.names_person(lead) or etl.person_name_shaped(lead)
+              or lead ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]')
+      -- (a post in brackets after the name, "<Name> (Project Director)", loses its closing one)
+      then etl.blank(btrim(case when m[2] ~ '\(' then m[2] else regexp_replace(m[2], '\)+\s*\.?\s*$', '') end, ' ,.;:'))
+    when etl.names_person(t) or t ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]'
+         -- (third independent check of R1: "<Initials> <name>", no honorific, B-9667)
+         or etl.person_name_shaped(t)
+         or exists (select 1 from regexp_split_to_table(t, '\s*:\s*') s(seg) where s.seg <> btrim(t) and (etl.names_person(s.seg) or etl.person_name_shaped(s.seg)))
+      then null
+    else etl.blank(t) end
+  from y
 $$;
 
 -- Text that is a letter, not a title (independent check of R1): BPPA's award notices put the whole

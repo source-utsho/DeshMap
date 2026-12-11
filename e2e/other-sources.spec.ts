@@ -187,4 +187,46 @@ test.describe('other sources (R1)', () => {
     const winners = (await own('WN-OP00114495')).detail.winners as unknown[] | undefined;
     for (const w of winners ?? []) expect(Object.keys(w as object).length).toBeGreaterThan(0);
   });
+
+  test('check of the stage-1 fixes: no consultant named in the shapes it found, no withheld winner by id, the office not the official, the firm not its representative', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'the API is the same on every device');
+    type Rec = { recordId: string; titleEn: string | null; description: string | null; packageNo: string | null; officeName: string | null; detail: Record<string, unknown> };
+    const own = async (id: string) => {
+      const response = await page.request.get(`/api/v1/works/${id}`);
+      expect(response.status(), id).toBe(200);
+      return ((await response.json()) as { records: Rec[] }).records.find((r) => r.recordId === id)!;
+    };
+    // "<post>: <First Last>", "<Name> is recommended by evaluation committee", "awarded to
+    // <Initials> <Name>", a BPPA report titled by its consultant's own name: no title
+    for (const id of ['WC-1302372', 'WC-1567072', 'WC-1567051', 'WC-1673596']) expect((await own(id)).titleEn, id).toBeNull();
+    expect((await own('WC-1302372')).packageNo, 'WC-1302372').toBeNull();
+    // (titled by the post it was hired for, from the report's description)
+    expect((await own('B-15772')).titleEn).toContain('Safeguard Specialist');
+    expect((await own('B-9838')).description).toBeNull();
+    // a withheld individual winner is not shown by the e-GP tenderer id
+    const winners = ((await own('WN-OP00328054')).detail.winners as Record<string, unknown>[] | undefined) ?? [];
+    for (const w of winners) expect(w.egp_tenderer_id === undefined || w.name !== undefined).toBe(true);
+    // an official's name and ID before the post: the post and office only; a label with a name: none
+    expect((await own('B-15883')).officeName).toBe('Executive Engineer, RHD Road Division, Munshiganj');
+    expect((await own('B-15864')).officeName).toBeNull();
+    // a representative printed before his firm: the firm only
+    expect((await own('B-11602')).detail.supplier).toBe('Ardua, Inc.');
+    // a placeholder title, a notice titled by its package code
+    expect((await own('WC-1708141')).titleEn).toBeNull();
+    expect((await own('BN-2355')).titleEn).toBe('Purchase of Fuse Cutout');
+    // one work, never two: an AIIB package "PACKAGE GD-2" with the Bank's notice and contract; a
+    // BPPA report in dollars and the Bank's contract; the Bank's notice and contract of one award
+    // (GD-13, taka and dollars); a contract published twice; a World Bank contract that is an e-GP
+    // contract of the package written "2024-25" / "2024-2025"
+    for (const [id, same] of [['MC-bdb9fa2e784a23b80be9026a-1', 'WC-1621179'], ['B-13887', 'WC-1841751'], ['WN-OP00380499', 'WC-1853426'],
+                              ['WC-1264387', 'WC-1324355'], ['WC-1880437', 'C-106244']]) {
+      const response = await page.request.get(`/api/v1/works/${id}`);
+      expect(response.status(), id).toBe(200);
+      const body = (await response.json()) as { records: { recordId: string }[] };
+      expect(body.records.map((r) => r.recordId), id).toContain(same);
+    }
+    // regional lots of one supply stay two works
+    const lot = (await (await page.request.get('/api/v1/works/B-12260')).json()) as { records: { recordId: string }[] };
+    expect(lot.records.map((r) => r.recordId)).not.toContain('B-12261');
+  });
 });

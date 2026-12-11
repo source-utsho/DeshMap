@@ -108,10 +108,17 @@ it leaves out and why; the source's own published fields, never a person's priva
   firm (`etl.firm_name_shown`: an individual consultant is a private person; the World Bank's
   "INDIVIDUAL CONSULTANT" is not a name; since the second independent check of R1 an official's
   post with no firm word - "… ,Superintending Engineer", "Executive Engineer, RHD", which BPPA
-  printed as the winner - and a firm's director by name are not either). A BPPA report's
+  printed as the winner - and a firm's director by name are not either; since the check of the
+  stage-1 fixes, 11 Dec 2026, a representative printed before his firm, "<Name>, Senior
+  Consultant, <Firm>, Inc.", "Mr. <Name>, <FIRM>", is shown as the firm only, and not at all when no
+  firm follows; a World Bank winner whose name the Bank withheld - an individual - is not shown by
+  its e-GP tenderer id either, which identifies that person on e-GP). A BPPA report's
   **office** (`pe_name`) is not shown when it is a person's name (`etl.office_name_shown`: 60
   reports print the official, "Dr. …", "Md. …, Executive Engineer, …"; since the third check
-  also a name with no honorific, "<Initials> <name>", `etl.person_name_shaped`: 35 more reports);
+  also a name with no honorific, "<Initials> <name>", `etl.person_name_shaped`: 35 more reports;
+  since the check of the stage-1 fixes an official named before the post, "<Name> ID No-… Executive
+  Engineer, RHD Road Division, Munshiganj", is shown as the post and office only, and a label with
+  a name, "Tender/Proposal : MD. …", is no office);
   the agency stays the
   organisation, and such a record has no office (and no OCDS buyer). **Titles and descriptions** of these awards are not
   shown when they name a person (`etl.names_person`: "Mr. …", "Contract with Md. … as Program
@@ -128,8 +135,16 @@ it leaves out and why; the source's own published fields, never a person's priva
   "PMU-S-286", else not at all (84), and neither title nor reference is shown when it repeats the name
   of a supplier who is a person (`etl.repeats_name`: "S-11.2: <NAME> (PROC. CONS)" beside the
   supplier "MD. <NAME>"); titles that are placeholders, "Contract signed", "He has been
-  selected as first rank", "Not Applicable", `etl.placeholder_title`, are no title either: 60) or
-  are a letter (`etl.award_title`,
+  selected as first rank", "Not Applicable", `etl.placeholder_title`, are no title either: 60;
+  since the check of the stage-1 fixes also "Contract signed on <date>", "<firm> is recommended
+  for contract sign", "Invitation / Notification / Letter for Contract Signing", and a BPPA
+  notice's title that is only its package code takes the reference's description). Since that
+  check also an individual's contract titled "<post>: <First Last>" with a name of any origin
+  (`etl.western_name_shaped`: two to four capitalised words, none of a post, an office, a place or
+  a thing), "<Name> is recommended by evaluation committee …", "… awarded to <Initials> <Name>
+  under …", and a BPPA report's package name or description that repeats the supplier BPPA prints
+  when that supplier is a person (`etl.repeats_name`: an individual consultant's report titled by
+  the consultant's own name). Nor are titles that are a letter (`etl.award_title`,
   `etl.letter_text`: BPPA notices' `reference_description` is often the whole notification letter,
   with the addressee's address and the signing official's mobile number and personal email; the
   first quoted item of such a letter is the title when it reads as one, else there is none, and
@@ -843,6 +858,15 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   the office's district (`point_far_from_named_place`) and, when it names no union, against the one
   upazila it names (`point_far_from_named_upazila`): the 2 km test above accepts an upazila the
   warehouse misread ("jhenaidah" as Jhenaidah Sadar).
+  Since the independent check of the stage-1 fixes (11 Dec 2026) every pin - the warehouse's and
+  DeshMap's - whose text names a union neither reading knows ("Anahola Union" for Anehola,
+  "Chowkibari" for Chaukibari, "Union: Dauki, Upazila: …") is tested against the unions a loose
+  reading of that name matches (`bld.pin_union_fuzzy`: one letter, skeleton, direction-free core,
+  the sibling rule, in the pin's upazila and the upazilas the text names; else strictly in the
+  pin's and the office's district): none within 2 km and the pin is `point_far_from_named_place`
+  (P3 at the one match, else P4 / P5); the one match also counts for `shared_point`. A title of
+  one pair with a description pair more than 2 km away gives no pin (`pairs_disagree`). The work
+  page's sibling sentence (`named_place_id`) is bounded to 2 km. Details: docs/LOCATE.md method 0.
 - **Method 1, cited LGED road IDs** (`36_locate.sql`, gate **off**): built and measured, not used -
   the LGED segments' road codes do not reliably match the roads titles cite (docs/LOCATE.md). **The
   warehouse's own P2 lines** had the same fault (about a quarter of named lines are the titled road):
@@ -1571,7 +1595,7 @@ steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner)
 | `wb_award` | the e-GP work of the tender the warehouse's matcher found (`core.tender_match`, usable: W1/W2 without conflict); else of the one e-GP contract with the same package number (letters and digits), signed from 365 days before to 120 days after the notice, for the same taka value within 1% | `egp_tender_match`, `egp_package_value` |
 | `wb_contract` | the award notice of the same project whose reference is the contract's (only when the contract's reference names one notice) | `wb_notice` |
 | `bppa_award`, `bppa_noa` | the e-GP work of the matched tender (T1/T2/T3/T3V), else of the e-GP tender id the report prints | `egp_tender_match`, `egp_tender_printed` |
-| `wb_contract` (not in an e-GP work through its notice) | the e-GP work of the one e-GP contract signed the same day, for 70 to 130 taka a dollar, with the same package number (letters and digits, at least 3; equal, or one ending the other) or an alike title (trigram similarity at least 0.8); its notice, when it is a work of its own, joins with it | `egp_package_day_value`; the notice `egp_through_contract` |
+| `wb_contract` (not in an e-GP work through its notice) | the e-GP work of the one e-GP contract signed the same day, for 70 to 130 taka a dollar, with the same package number (letters and digits, at least 3; equal, or one ending the other; since the check of the stage-1 fixes also `etl.pkg_match` of `etl.pkg_key`s, "2024-25" = "2024-2025", "G-06a" = "G-06") or an alike title (trigram similarity at least 0.8); one contract of the package wins over others alike only by title; a reference with a lot number after e-GP's package, "…/D/03-2" for "…/D/03", inside the year's rate; its notice, when it is a work of its own, joins with it | `egp_package_day_value`; the notice `egp_through_contract` |
 | `wb_award`, `bppa_award`, `bppa_noa` (a work of their own, value in taka) | the e-GP work of the one e-GP contract of the same value to the taka, signed or awarded within 3 days (a World Bank notice: signed from 365 days before to 120 days after it) with the same package number (as above) or alike words (similarity at least 0.6), or on any day with alike titles (0.8) | `egp_value_words` |
 | `bppa_noa` (a work of its own) | the work of the one BPPA report of the same office (organisation), the same value to the taka and an alike title (0.8) | `bppa_report_value` |
 | `aiib_contract`, `mdb_award` | the BPPA report the warehouse linked (`mdb_award_link`, tier `link`, one target) | `bppa_report` |
@@ -1579,10 +1603,11 @@ steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner)
 | `ecnec_approval`, `aid_project`, `agency_project` (a work of their own) | the one project (gov_projects, or an ADP book project of its own) whose title is the same (`public.dm_norm`, "(Nth revised)" removed, at least 15 letters); a group of revisions joins when its approvals name one project | `project_title` |
 | `aid_project`, `agency_project` (still a work of their own) | the one ECNEC approval, a work of its own, with the same title (as above) | `ecnec_title` |
 | `wb_award`, `bppa_award`, `bppa_noa`, `mdb_award` (a work of their own, value in taka) | the e-GP work of the one e-GP contract with that value **to the paisa**, the same winner (`etl.firm_match` of `etl.award_firm_key`s: no "M/S", nothing after a bracket, a joint venture's partners together, alike at 0.8 trigrams; e-GP's award-page and contract-list names both tried), and either paisa in the value with package and title not plainly another contract, or the same package (`etl.pkg_match` of `etl.pkg_key`s: "2017-18" = "2017-2018") or alike titles (0.6); any date | `egp_paisa_winner` |
-| `bppa_award` ↔ `wb_contract` | one award: one package (`etl.pkg_match`), signed the same day, the taka for the dollars inside the year's rate (`etl.usd_taka_band`) | `bppa_wb_contract` |
-| `bppa_award` ↔ `wb_award` | the same value to the taka, and one package, or packages that do not differ with alike titles (0.6) or the same winner, or (Tk 1 lakh or more) alike titles (0.8) whatever packages they print | `bppa_wb_notice` |
-| `aiib_contract` ↔ `wb_award`, `wb_contract` | co-financed: one package of 4+ letters and digits, and alike titles (0.6) or the same dollars within 1% | `aiib_wb` |
-| `wb_award` ↔ `wb_award`, `bppa_award` ↔ `bppa_award` | published twice: one package key, the same value, the same winner (World Bank also alike titles, 0.8) | `wb_notice_twice`, `bppa_report_twice` |
+| `wb_award` ↔ `wb_award`, `bppa_award` ↔ `bppa_award`, `wb_contract` ↔ `wb_contract` (round 1) | published twice: one package key, the same value, the same winner (World Bank notices also alike titles, 0.8); BPPA reports also the same delivery place (one supply delivered to two regions is two lots), and an individual's report with no firm printed by alike titles (0.6) on the same day; World Bank contracts the same signing day and dollars to the cent, and the same winner or the same title | `wb_notice_twice`, `bppa_report_twice`, `wb_contract_twice` |
+| `wb_award` ↔ `wb_contract` (round 2) | one project, one package (`etl.pkg_match`), the same dollars to the cent or the notice's taka for the contract's dollars inside the year's rate, and the same winner or alike titles (0.6) | `wb_award_contract` |
+| `bppa_award` ↔ `wb_contract` (round 3) | one award: one package (`etl.pkg_match`), signed the same day, the taka for the dollars inside the year's rate (`etl.usd_taka_band`), or the same dollars to the cent when BPPA prints dollars; or, BPPA printing dollars, the same day and dollars to the cent with the same winner or alike titles (0.6) whatever packages they print | `bppa_wb_contract` |
+| `bppa_award` ↔ `wb_award` (round 3) | the same value to the taka, and one package, or packages that do not differ with alike titles (0.6) or the same winner, or (Tk 1 lakh or more) alike titles (0.8) whatever packages they print; or, BPPA printing dollars, the same dollars to the cent and one package | `bppa_wb_notice` |
+| `aiib_contract` ↔ `wb_award`, `wb_contract` (round 3) | co-financed: one package of 4+ letters and digits, and alike titles (0.6) or the same dollars within 1%; or one package of 3 ("PACKAGE GD-2") and the same dollars to the cent; or the same dollars to the cent and alike titles (0.6) whatever packages they print ("CA-01/SD9/DSIP/2020" and "SD9") | `aiib_wb` |
 | `aid_project`, `relief_order`, `relief_local`, `agency_project` | — (a work of their own) | |
 
 The package-and-value rule was measured on the notices the warehouse matched (the answer key,
@@ -1642,6 +1667,22 @@ package as printed, no rate band, no winner keys): "R1 awards of their own that 
 record publishes as the same award" and "… equal to one e-GP contract to the paisa, with the same
 winner"; on the pub before these rules they found 730 and 24, after them 73 (allowed: 80, the
 note lists them - co-financing shares, lots, out-of-band ratios, persons' reports) and 0.
+
+**Added after the independent check of the stage-1 fixes (11 Dec 2026)**, which found one award
+still 2-3 works where the pair rules did not reach: BPPA reports printed in dollars, the World
+Bank's notice and contract of one award (the contract's reference names a notice only now and
+then), AIIB packages of three letters and digits ("PACKAGE GD-2"), contracts the Bank published
+twice; and 22 World Bank contracts with one e-GP contract of their package and day kept apart by a
+year written two ways or a lot of the same title. The pairs now join in three rounds (a source's
+own copies, then the Bank's notice and contract, then the pairs between sources), so a notice and
+its contract count as one candidate; the rules added are in the table above (`wb_contract_twice`,
+`wb_award_contract`, the dollar forms of `bppa_wb_contract` / `bppa_wb_notice` / `aiib_wb`, the
+lot suffix and `etl.pkg_match` for `egp_package_day_value`; `etl.award_firm_key` reads "Limited"
+as "Ltd"). Not joined: a notice whose taka for the contract's dollars is outside the year's rate
+(91.9 Tk/US$ for a 2013 contract: not provably the same amount), an AIIB line that is a share of
+the Bank's contract, two individual consultants hired the same day for the same fee ("Research
+Analyst-4" and "-5"), lots of a package for a ratio outside the rate. Measured in
+docs/handoff/30-stage1-fixes.md, "After the independent check".
 
 **Stage** (`50_work.sql`, from each source's own status; `etl.kind_family`):
 - an award published outside e-GP (`award`: World Bank, AIIB, IsDB, BPPA) counts as a signed

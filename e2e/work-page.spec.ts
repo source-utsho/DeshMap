@@ -156,7 +156,9 @@ test.describe('work page', () => {
   test('does not pin coordinates far from the place the text names, and a purchase has no site on its map', async ({ page }) => {
     await page.goto('/w/C-645593?lang=en');
     await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
-    await expect(page.getByTestId('how-lines')).toContainText('they lie more than 2 km outside the upazila the record names');
+    // ("under roughanathpur union … Harinakundu Upazila": since the check of the stage-1 fixes the
+    // loose reading of union names finds Raghunathpur, and the union's test comes first)
+    await expect(page.getByTestId('how-lines')).toContainText(/they lie more than 2 km outside the (upazila|union) the record names/);
     await page.goto('/w/C-729351?lang=en');
     await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
     await expect(page.getByTestId('how-lines')).toContainText('they lie more than 2 km outside the union the record names');
@@ -177,6 +179,13 @@ test.describe('work page', () => {
     await page.goto('/w/C-2710813?lang=en');
     await expect(page.getByTestId('minimap-purchase-badge')).toHaveText('A purchase, listed by area');
     await expect(page.getByTestId('minimap')).not.toContainText('Somewhere in this district');
+    // Check of the stage-1 fixes: "Anahola Union" (Anehola, a spelling no reading knew) was pinned
+    // 14 km away in Sandhanpur as the exact place; "Union: Dauki, Upazila: …" 11.6 km away
+    for (const id of ['C-637401', 'C-414360']) {
+      await page.goto(`/w/${id}?lang=en`);
+      await expect(page.getByTestId('minimap'), id).not.toHaveAttribute('data-precision', '1');
+      await expect(page.getByTestId('how-lines'), id).toContainText('they lie more than 2 km outside the union the record names');
+    }
   });
 
   test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {

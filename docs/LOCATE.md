@@ -270,7 +270,8 @@ broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
   - **Still drawn** (the text's union is read by neither DeshMap nor the warehouse): C-241667
     ("Heron Union", Kotalipara; pin 10 km from Hiran, in Bakal, Agailjhara - inside 2 km of
     Kotalipara, so the upazila test passes) and C-748944 ("Union Sualock", Bandarban Sadar). They
-    need the spelling in the gazetteer (L2), not another rule.
+    need the spelling in the gazetteer (L2), not another rule. *Superseded by the next item: the
+    independent check of these fixes found dozens such pins, and a loose reading now catches them.*
   - Checks (`reconcile.ts`, `placeHonesty`), reading the record's own P3 rows, not DeshMap's
     spellings, so they can fail on these: "typed-coordinate pins more than 2 km from the union the
     same record's P3 rows name" and "pin coordinates shared by works whose P3 rows name different
@@ -278,6 +279,47 @@ broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
     check's other rows are inside the 2 km band as the rules measure it (0.02°, about 2.2 km at
     these latitudes: P-1949828 at 2,096 m, C-743269 at 2,126 m) or a multi-site title naming two
     unions (C-170228).
+- **Fixed after the independent check of the stage-1 fixes (11 Dec 2026): a union spelled in a way
+  neither reading knows.** The fix above still tested a pin only against DeshMap's one union or the
+  warehouse's; where the text's spelling is read by neither ("Anahola", "Masumdia", "Char Monal",
+  "Chowkibari", "Fatepur", "Mohera", "Imadpur", "Dewpara" …) or by a form `pin_read` leaves alone
+  ("Union: Dauki, Upazila: Alamdanga", where "Upazila" follows the name; "Union: Narail", where
+  Narail is also a district), the pin was drawn as the exact site 4-18 km away, and the work page
+  even said "the title names Anehola union, but the coordinate falls in Sandhanpur union". Now
+  (`30_place.sql`):
+  - `bld.pin_union_fuzzy`: the names beside every "union" / "UP" word of the record's text -
+    before it ("X Union", "Char X Union", "X Sadar Union", "X Dakshin Union"; not "X Pourashava
+    Union") and after it ("Mosque Union X", "Union: X"; not "Union X Upazila" when X is an upazila's
+    name, not "Union X Pourashava") - compared with the unions of the pin's upazila, of the
+    upazilas the text names, and of the upazilas the warehouse read from the text: the same name,
+    one letter off, the same consonant skeleton, the same core without a direction word ("East
+    Elisha" and Purba / Paschim Ilisha), or for one word of five letters or more the sibling rule
+    (`etl.same_name_word`). A text none of whose names matches there is compared strictly (same
+    name, one letter, skeleton) with the unions of the pin's and the office's districts ("Heron
+    Union … Kotwalipara" is Hiran).
+  - When neither DeshMap nor the warehouse reads a union, a pin with no matched union within about
+    2 km is `point_far_from_named_place`: P3 at the one matched union, else P4 at their one
+    upazila, else P5 at the pin's district. `shared_point` counts the one matched union as the
+    text's union too.
+  - A title with one pair and a description with another more than 2 km away: neither new pair is
+    a pin (`title_gps.status = 'pairs_disagree'`: C-411621, one mosque, its description's pair
+    copied from the record before it; 9 rows on 5 records).
+  - The work page's "the title names X union, but the coordinate falls in Y union"
+    (`work_place.named_place_id`, 50_work.sql) is said only when X lies within about 2 km of the
+    pin: it is for outline mismatches; a pin farther from a sibling that is still drawn passed the
+    test above ("Chatricol Union" pinned in Chaitrakul is not Chatra, 14 km away).
+  - Measured (build of 11 Dec 2026, evening): see `docs/handoff/30-stage1-fixes.md`, "After the
+    independent check", for the counts. All the finding's named pins (C-637401 Anehola, C-143200, C-286911, C-329343,
+    C-382551, C-946022, C-327238, P-918159, C-295315, C-134022, C-295314, C-266124, P-1957543,
+    C-2724979, C-663613, C-263603, C-113751; the Chowkibari, Fatepur, Mohera, Kharajan,
+    Boheratoil, Sherpur, Narail, Hasaigari, Vanderbari, Dauki, Shatgombuj, Rongchati, Solua and
+    Trishal works) and C-241667 / C-748944 are P3 at their union, except C-392976 ("Fotepur", two
+    letters from Fatehpur) and C-173428 (a list of sites naming several unions).
+  - Checks (`placeHonesty`): "pins more than 2 km from the union the work page says the record
+    names" (0), and "pins more than 2 km from every union their text names, spelled within a
+    letter" - its own reading: the word beside "union" against every union of the pin's and the
+    office's district by one letter, skeleton or core, a text naming two places skipped; the few
+    it lists are the build's loose reading finding a sibling near the pin.
 - `new` pairs enter the pins as rows of their own in the view `bld.wl` (the warehouse's
   `work_location` plus these, `place_seq` 100+, evidence `gps_text`, `origin` / `source = 'title_gps'`,
   confidence high when the pin's upazila is one the warehouse read, medium in a named or the office's
