@@ -52,6 +52,8 @@ database. Table and column descriptions: `COMMENT`s in the warehouse (`\d+`, `ob
 | `aims_project` | 1,335 | ERD aid projects (`ER-`) with their district lists |
 | `relief_orders`, `ddm_local_orders` | 1,242 / 703 | DDM relief orders (`R-`), district relief / upazila PIO notices (`DL-`) |
 | `agency_project_pipeline` (projects and components) | 1,355 | agency project lists, BWDB with upazila (`AP-`) |
+| **Round 2, W3** (section "Agency notice files (W3)"; not copied yet, R2) | | |
+| `agency_notice_file`, `agency_notice_file_notice`, `agency_notice_work`, `agency_notice_file_load`, `bwdb_project` | 54,332 files / filling | files behind the agency notice boards and the works they list; BWDB lists typed |
 
 Joins (done in DeshMap's database): tender ↔ lot / notice extra on `tender_id`; contract ↔ award detail /
 award page / eCMS on `tender_id` (+ lot where present); tender ↔ plan package on `app_id` and
@@ -1764,3 +1766,34 @@ with no office (a person's name, or none printed): 63. The Election Commission: 
 as ministry, organisation or office (e-GP's and R1's), none about elections, voting or voters. Checks:
 157 of 157 (`etl/check/run.sh pub_next`, 1,198 s); OCDS 1,252,374 releases, the schema sample
 (3,503) all valid.
+
+## Agency notice files (W3)
+
+The warehouse fetches every file the 62 agency notice boards of `agency_notice` link (collector
+`collect/harvest/agency_notice_pdfs.py`, builder `build/agency_notice_pdfs.py`, live since 11 Dec
+2026; the first pass of ~54,300 files runs hourly and should be complete early on 13 Dec, loaded by
+the 04:00 Engine-Build). DeshMap does not copy these tables yet (that is R2). What R2 must know:
+
+- **What is fit to copy.** `agency_notice_work` rows (one per work a notice lists) and
+  `bwdb_project` (BWDB ongoing 90 and completed 1,067 projects, with district, upazila, constituency,
+  cost in lakh taka, months, project id and brief link). `agency_notice_file` is file bookkeeping;
+  copy only `url`, `notice_kind`, `memo_date`, `office` if needed.
+- **Rows to use.** Prefer `name_suspect = false`: a suspect row was cut in the wrong place (its
+  name starts mid-sentence, holds the table's labels, or runs two works together). Checked by hand
+  against the PDFs (30 random rows, 11 Dec, fix round 1): of 22 unmarked rows 17 were right, 3 partly
+  right, 2 wrong; of 8 marked rows 4 were wrong.
+- **e-GP link.** Join on `tender_id` only. It is set only when `egp_link = 'confirmed'` (core.tender
+  has the id and e-GP published it 540 days before to 60 days after the notice) or `not_in_egp` on a
+  born-digital file. `tender_id_printed` is what the paper prints; a `date_mismatch` id belongs to
+  another tender (a misread or an applicant number) and must never be joined.
+- **Personal data.** No private person's name is in these tables: lottery results and person lists
+  give no rows (owner's rule of 11 Dec 2026: such names go only to a locked table no product role
+  reads). `work_name` can still name a private person's house or shop as a place ("X's house to Y
+  road"), as the notices print it; DeshMap's own screen applies. `office` and memo lines name
+  offices, not persons. Never copy text from the files themselves (the lake and `~/data/raw`).
+- **Not there yet.** About 85% of the files are scans (`reading_pass = 'needed'`): their works are
+  not read until a reading pass by session agents is done. LGED's ProjectList beyond page 1 and the
+  ~95 BWDB brief PDFs are not fetched. `bwdb_project.second_figure_label` is `unlabelled` for the
+  completed list (the page does not name the second figure); do not show it as expenditure.
+- Records: `~/records/warehouse-rebuild-w3-agency-pdfs-20261211/`,
+  `~/records/warehouse-rebuild-w3-fixes-20261211/`; handoff `docs/handoff/35-w3-agency-notice-files.md`.
