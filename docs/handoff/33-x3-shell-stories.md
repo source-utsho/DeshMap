@@ -235,3 +235,89 @@ Not merged, not deployed. Dev port 3257; the server I started is stopped.
 - Real-phone check of all of the above (Chromium with CDP touch only), in particular the pull-to-close
   at the top of a scrolling part on iPhone Safari, where the page's own rubber band may compete.
 - The owner's word on "গল্প".
+
+## After the second check (11 Dec 2026)
+
+The second independent check of X3 found 2 major and 4 minor problems. All six are dealt with on
+`x-phone` in the commit that adds this section (on top of e8a2ed8); not merged, not deployed. Docs:
+DESIGN.md "After the second X3 check" (in "Stories"), the card in "As built", "Landmarks and focus";
+ARCHITECTURE.md a paragraph after "After the X3 check". Dev port 3257; every server I started is
+stopped.
+
+### Per finding
+
+1. **Major: a scroll on a long part was lost if it began while a story faded in or the next work slid
+   in: fixed.** The finger lands on `<body>` then (`touch-action: none` during a transition), where
+   nothing scrolls. `installFinger` (`StoryViewer.tsx`) now also reads `pointermove`: once the finger
+   has gone vertical (`heldAxis`) it scrolls the current part with it (`dragScrollTop`; rebased when
+   the next work arrives under the finger) and lets it run on after the lift (`releaseVelocity`,
+   `flingStep`); a movement that scrolled is never a swipe, and a pull at the top / push at the foot
+   still closes / opens the page. All four rules are pure and tested (`story-nav.test.ts`). While
+   repeating the new test I found and fixed a fling bug: a frame's time can be before the lift, the
+   elapsed time came out negative and the fling threw the part back to its top (1 of ~20 runs under
+   three workers); the fling now uses `performance.now()` and `flingStep` ignores a negative or NaN
+   step (tested). Tests: the old test "a part longer than the screen…" now waits for the fade to end
+   (it tests the browser's own scroll), and a new one slows every animation tenfold and pushes up
+   during the fade-in (part 1 scrolls), again during the next work's slide (that work's part 1
+   scrolls), then pulls down during a slide (the story closes), asserting each finger came down while
+   `:active-view-transition` held. It drives every swipe through one CDP session: detaching a session
+   resets the animations' playback rate, which made the first version miss the slide. **Without the
+   fix it failed 3 of 3** (the same build with the `pointermove` listener disabled); with it, on the
+   final build, 12 of 12 under three workers, 8 of 8 alone (with the old test), and in the full run.
+2. **Major: stories-pane cards with the same headline could not be told apart: fixed.** `StoryCard`
+   shows the official title muted under the headline, two lines (`cardTitleLine`, as the work card;
+   not when it equals the headline), and it is part of the link's name. e2e (U-153, Savar): every
+   repeated headline's cards all show a title and the titles differ; each title is in the link's name
+   and at most two lines. Screenshots `x3b-direct-U-153.png`, `x3-desktop-stories.png` looked at.
+3. **Minor: the "how we know where" fallback said where, not how: fixed in the story.**
+   `whereBasis` (`story-facts.ts`, tested) gives one sentence per way the area was read, from
+   `work_place.evidence` (meanings from the warehouse's reading chain, `build/work_location.py`, and
+   DeshMap's own etl): text, the office's own district in the text, the lot box, a road ID (with its
+   code only when the build kept it: for evidence `road_code` it keeps none), a council's website, and
+   said as the office's place, not the work's: the office (`office_upazila`, `office_thana`,
+   `relief_office_*`) or where nearly all its placed works are (`office_territory*`). Codes whose plain
+   meaning I could not be sure of get no sentence (`project_greater_district`, `project_hill_tracts`,
+   `project_division`, `union_converted_to_pourashava`, `office_district_road_name` and any unknown
+   one). Several places read one way are one sentence ("ক ও খ উপজেলার নাম…"). Words in
+   `story.where.basis.*` (story namespace, to keep out of L's `how.ts`; L or the work-page owner may
+   move them to `loc` for the work page, which still has the gap). Measured as the check did (U-166,
+   U-339, U-153, every `/api/stories` id, `/s/<id>` HTML): **136 stories, 0 empty, 67 on the
+   fallback, 67 of them now say how** (text 35, road ID 11, website 7, office's district 6, lot 5,
+   office territory 3). e2e asserts more than half of the fallback stories of two places say how.
+4. **Minor: the accent ring framed the whole pane after a swipe or on `?pane=stories`: fixed.**
+   `Panes.tsx` sets `data-keyed` on `<html>` on a key and clears it on a pointer; the ring of
+   `.dm-pane` and `.dm-rail-tab` shows only with it (globals.css). This also removes the ring on the
+   desktop dialog opened from an address (my earlier "Left" item). e2e: after a rail swipe the focused
+   pane's `outline-style` is `none`; after Ctrl+arrows the focused tab and pane show `solid`.
+   Screenshots `x3b-swipe-stories.png`, `x3b-direct-U-153.png`, `x3-desktop-stories.png`: no frame.
+5. **Minor: Esc on the wide-screen stories dialog left the focus on `<body>`: fixed.** Back on the
+   map with the focus lost, `mapFocus` gives it to the map's tab when the rail is shown, else to the
+   sheet's heading (`place-title`, or the country's). e2e (desktop): after Esc, `place-title` is focused.
+6. **Minor: "শিগগিরই" twice on the camera placeholder: fixed** ("ফোনের ক্যামেরা ধরলেই কাছের সরকারি
+   কাজগুলো পর্দায় ভেসে উঠবে। ততক্ষণ আজকের তালিকা দেখুন।", screenshot checked). "গল্প" still waits
+   for the owner.
+
+### Measured
+
+- `pnpm typecheck`, `pnpm lint` clean; `pnpm test` **95 files, 1014 tests** (new cases in
+  `story-nav.test.ts`, `story-facts.test.ts`).
+- e2e, `E2E_PROD=1` on 3257, both projects, final build: `panes-stories`, `map-budget`,
+  `map-journeys`, `sheet`, `home`, `work-page`: **111 passed, 39 skipped, 0 failed**. First-load JS of
+  `/` **169.3 KB** in 10 files (unchanged; `map-budget` passes).
+- Not run: `pnpm test:int` (no data-layer change), the `offline`/`live-map`/`feed` suites (untouched).
+
+### Known flake, not new
+
+Under three workers on the throttled phone profile, the strict "swipes on a story" test sometimes
+fails on a console exception, "Transition was aborted because of timeout in DOM update": React's view
+transition update waits for a pending navigation, and Chromium gives up after 4 s; the DOM still
+updates, only the slide is skipped. I saw it 4 times in about 36 runs of my build and once in 12 runs
+of e8a2ed8 (built and run for comparison), so it predates these fixes. Not fixed; it passed 8 of 8 alone.
+
+### Left
+
+- The work page's "how we know where" for areas (same gap; `whereBasis` can move to `loc`).
+- Real-phone check (Chromium CDP touch only), especially the story's own scroll and fling during a
+  transition, and pull-to-close in iPhone Safari.
+- The view-transition timeout flake above.
+- The owner's word on "গল্প". Doc conflicts are still to be expected when `x-phone` is merged.

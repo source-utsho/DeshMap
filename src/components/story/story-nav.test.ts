@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeSwipe, headlineTransition, neighbours, stepStory, storyIdOf, storyPath, storySwipe, tapZone } from './story-nav';
+import { dragScrollTop, edgeSwipe, flingStep, headlineTransition, heldAxis, neighbours, releaseVelocity, stepStory, storyIdOf, storyPath, storySwipe, tapZone } from './story-nav';
 
 describe('tapZone', () => {
   it('left third back, the rest on', () => {
@@ -90,5 +90,52 @@ describe('edgeSwipe (a part that scrolls)', () => {
     expect(edgeSwipe(-200, 5, top)).toBeNull();
     // A part short enough to be at its top and its foot at once.
     expect(edgeSwipe(0, 120, { atTop: true, atBottom: true, scrolled: false })).toBe('close');
+  });
+});
+
+describe('a part scrolled by the story (a push that began during a view transition)', () => {
+  it('heldAxis: no direction within the slop, then the larger axis', () => {
+    expect(heldAxis(3, 4)).toBeNull();
+    expect(heldAxis(2, -12)).toBe('y');
+    expect(heldAxis(-15, 6)).toBe('x');
+  });
+  it('dragScrollTop: the content follows the finger, within the part', () => {
+    expect(dragScrollTop(100, -60, 500)).toBe(160);
+    expect(dragScrollTop(100, 60, 500)).toBe(40);
+    expect(dragScrollTop(10, 60, 500)).toBe(0);
+    expect(dragScrollTop(480, -60, 500)).toBe(500);
+    expect(dragScrollTop(0, -60, -3)).toBe(0);
+  });
+  it('releaseVelocity: from the last 100 ms of moves; none after a rest', () => {
+    const moves = [
+      { t: 0, y: 500 },
+      { t: 50, y: 450 },
+      { t: 100, y: 400 },
+      { t: 150, y: 300 },
+    ];
+    // the last 100 ms: 450 → 300 over 100 ms, a push up = 1.5 px/ms down the part
+    expect(releaseVelocity(moves, 150)).toBeCloseTo(1.5);
+    expect(releaseVelocity(moves, 240)).toBe(0);
+    expect(releaseVelocity([{ t: 0, y: 1 }], 0)).toBe(0);
+  });
+  it('flingStep: goes on, slows, and stops', () => {
+    const a = flingStep(2, 16);
+    expect(a.by).toBe(32);
+    expect(a.v).toBeLessThan(2);
+    expect(a.v).toBeGreaterThan(1.9);
+    expect(flingStep(0.02, 16).v).toBe(0);
+    // a clock that went back moves nothing (a frame that began before the finger was lifted)
+    expect(flingStep(1.5, -200)).toEqual({ by: 0, v: 1.5 });
+    expect(flingStep(1.5, Number.NaN)).toEqual({ by: 0, v: 1.5 });
+    let v = 3;
+    let total = 0;
+    for (let i = 0; i < 1000 && v; i++) {
+      const s = flingStep(v, 16);
+      total += s.by;
+      v = s.v;
+    }
+    expect(v).toBe(0);
+    expect(total).toBeGreaterThan(500);
+    expect(total).toBeLessThan(2000);
   });
 });

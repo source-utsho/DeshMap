@@ -265,7 +265,10 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   side panes are tab panels (`aria-controls`) in a named region; a pane reached by a swipe, Esc,
   Ctrl+arrow or a button in the pane being left takes the focus (the map's tab when back on the map);
   a tap on the rail keeps it on the tab. On a wide screen `?pane=stories` is a modal dialog that
-  takes the focus, and the map under it is inert.
+  takes the focus, and the map under it is inert; Esc closes it and the focus goes to the place's
+  (or the country's) heading in the sheet. The accent ring round a pane or a tab that was given the
+  focus shows only when the last thing done was a key (`data-keyed` on `<html>`): after a swipe or
+  on a page that opens on a pane it was a stray green frame round the screen (X3 second check).
 
 ### Live map
 
@@ -452,7 +455,9 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   and order, eight cards a section, then "আরও কাজ" from `/api/feed`), under a heading "কাপাসিয়া
   উপজেলায় সরকারি কাজ" and one line on what a tap does, with a back arrow to the map. **The tall card**
   (`StoryCard`): the work-type glyph in a 36 px circle of its stage colour (the glyph in `--surface`,
-  so it reads in both themes), the stage chip, the headline at title size (three lines), the place
+  so it reads in both themes), the stage chip, the headline at title size (three lines), the official
+  title muted under it (two lines, and part of the link's name, as on a work card: headlines are a
+  type and a place, and six road tenders of one upazila had the same one; X3 second check), the place
   and precision badge, the money as the loudest number, the key date. At least 13.5rem tall, two per
   row from 600 px.
 - **A story's address is `/s/<recordId>`.** Opened from inside the app it is drawn over the page that
@@ -502,6 +507,23 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - **The list keeps its place**: after a work's full page and Back, Back, the stories pane comes back
   with its cards, its "more" pages and its scroll (for 30 minutes, in this page only), and closing a
   story gives the focus back to the card of the work last shown.
+
+**After the second X3 check (11 Dec 2026, handoff 33, "After the second check").**
+
+- **A push or pull made while a story fades in or the next work slides in counts too.** The part is
+  only a picture then and the finger is on the page, which may not pan: the story scrolls the part
+  with the finger itself and lets it run on when the finger lifts (slowing as a phone's scroll does);
+  pulled down at its top it closes, pushed up at its foot it opens the full page, exactly as later.
+  "Every swipe and tap counts" now includes these.
+- **"জায়গাটা কীভাবে জানি" says how, not only where.** For an area (P3-P5) a first sentence says
+  how DeshMap read it, from the evidence the build stored: the record's own text names the place;
+  the record names the office's own district and nothing closer; the tender's lot box gives it; an
+  LGED road ID whose first five digits are the upazila's code (the line not drawn); a local council's
+  own website; and, said plainly as the office's and not the work's place, the office that gave the
+  work, or where nearly all of that office's placed works are. Codes whose plain meaning is not
+  certain (a region turned into districts, a union since made a pourashava, a road name placed in the
+  office's district) get no sentence; the small map's sentence follows in every case. On the work
+  page this is not shown yet (its map caption is above; for the work-page or location owners).
 
 ### Capture and Find it
 

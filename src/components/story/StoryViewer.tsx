@@ -7,6 +7,7 @@
 // opens the work's page. The same moves have visible 44 px buttons and keys (← →, Esc).
 // A part longer than the screen scrolls; pulled down at its top it closes, pushed up at its foot it
 // opens the work's page (the browser has taken the movement by then: read from the touch events).
+// While a view transition runs, the story scrolls the part itself (installFinger).
 
 import { ArrowUpRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ import { cn } from '@/components/ui/cn';
 import { stageVar } from '@/lib/design/tokens';
 import type { StageKey } from '@/lib/i18n';
 import { cameFromMap, focusAfterStory, forgetCameFromMap, parseQueue, setStoryGoingTo, storyGoingTo, storyQueueText, subscribeQueue } from './queue';
-import { edgeSwipe, neighbours, stepStory, storyPath, storySwipe, tapZone } from './story-nav';
+import { dragScrollTop, edgeSwipe, flingStep, heldAxis, neighbours, releaseVelocity, stepStory, storyPath, storySwipe, tapZone } from './story-nav';
 
 export interface StoryViewerProps {
   mode: 'overlay' | 'page';
@@ -40,9 +41,27 @@ export interface StoryViewerProps {
      under the story;
    - while the next work is fetched, its skeleton (loading.tsx) stands where the story was and no
      StoryViewer is mounted at all;
-   - a swipe that starts on one work may end on the next one. */
+   - a swipe that starts on one work may end on the next one.
+   A push up or down that begins on the pictures scrolls nothing by itself (the finger is on <body>,
+   which may not pan then): the story scrolls its current part with the finger, and lets it run on
+   as a phone's scroll does (X3 second check: the scroll was lost, every time a reader swiped to
+   the next work and read on at once). */
 
-type Gesture = { id: number; x: number; y: number; outside: boolean };
+type Gesture = {
+  id: number;
+  x: number;
+  y: number;
+  outside: boolean;
+  /** A finger or a pen (a mouse never drags a part). */
+  touch: boolean;
+  axis: 'x' | 'y' | null;
+  /** The part this gesture scrolls, its scrollTop and the finger's y when it was taken. */
+  part: HTMLElement | null;
+  top: number;
+  y0: number;
+  scrolled: boolean;
+  samples: { t: number; y: number }[];
+};
 let gesture: Gesture | null = null;
 /** A press read through a transition's pictures: its click must not reach what lies under the story. */
 let eatClick = false;
@@ -51,6 +70,41 @@ let live: { stage: () => HTMLElement | null; up: (event: PointerEvent, g: Gestur
 /** The app's router, for a swipe made over the next work's skeleton. */
 let lastRouter: { replace: (href: string, options?: { scroll?: boolean }) => void } | null = null;
 let installed = false;
+
+/** The story's stage on the screen, or the next work's skeleton while it is fetched. */
+const storyArea = () => live?.stage() ?? document.querySelector<HTMLElement>('[data-story-skeleton] .dm-story-stage');
+const currentPart = () => storyArea()?.querySelector<HTMLElement>('[data-story-part][data-current]') ?? null;
+
+let flingFrame = 0;
+function stopFling(): void {
+  cancelAnimationFrame(flingFrame);
+  flingFrame = 0;
+}
+
+/** Lets a part scrolled by the story run on after the finger is lifted, slowing to a stop. */
+function fling(part: HTMLElement, speed: number): void {
+  stopFling();
+  if (!speed) return;
+  let v = speed;
+  let at = part.scrollTop;
+  let last = performance.now();
+  const step = () => {
+    // performance.now(), not the frame's time: that is when the frame began, before the lift.
+    const now = performance.now();
+    const s = flingStep(v, now - last);
+    last = now;
+    v = s.v;
+    const max = part.scrollHeight - part.clientHeight;
+    at = dragScrollTop(at, -s.by, max);
+    part.scrollTop = at;
+    if (!v || !part.isConnected || at <= 0 || at >= max) {
+      flingFrame = 0;
+      return;
+    }
+    flingFrame = requestAnimationFrame(step);
+  };
+  flingFrame = requestAnimationFrame(step);
+}
 
 /** A view transition is running (a story fading in, a work sliding): its pictures cover the page. */
 function inTransition(): boolean {
@@ -80,11 +134,11 @@ function walk(which: 'prev' | 'next', current: string, router: NonNullable<typeo
 function installFinger(): void {
   if (installed) return;
   installed = true;
-  const area = () => live?.stage() ?? document.querySelector<HTMLElement>('[data-story-skeleton] .dm-story-stage');
   document.addEventListener(
     'pointerdown',
     (event) => {
-      const stage = area();
+      stopFling();
+      const stage = storyArea();
       const target = event.target as Element | null;
       if (!stage || !target || !event.isPrimary || event.button > 0) return;
       const outside = !stage.contains(target);
@@ -93,7 +147,44 @@ function installFinger(): void {
         const box = stage.getBoundingClientRect();
         if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return;
       }
-      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, outside };
+      const part = currentPart();
+      gesture = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        outside,
+        touch: event.pointerType !== 'mouse',
+        axis: null,
+        part,
+        top: part?.scrollTop ?? 0,
+        y0: event.clientY,
+        scrolled: false,
+        samples: [],
+      };
+    },
+    true,
+  );
+  // A push that began on the pictures: the current part follows the finger (whichever part is
+  // current by now: the next work may have arrived under the finger).
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      const g = gesture;
+      if (!g || !g.outside || !g.touch || g.id !== event.pointerId) return;
+      g.axis ??= heldAxis(event.clientX - g.x, event.clientY - g.y);
+      if (g.axis !== 'y') return;
+      const part = currentPart();
+      if (!part?.hasAttribute('data-scrolls')) return;
+      if (part !== g.part) {
+        g.part = part;
+        g.top = part.scrollTop;
+        g.y0 = event.clientY;
+        g.samples = [];
+      }
+      part.scrollTop = dragScrollTop(g.top, event.clientY - g.y0, part.scrollHeight - part.clientHeight);
+      if (Math.abs(part.scrollTop - g.top) > 1) g.scrolled = true;
+      g.samples.push({ t: event.timeStamp, y: event.clientY });
+      if (g.samples.length > 8) g.samples.shift();
     },
     true,
   );
@@ -106,6 +197,11 @@ function installFinger(): void {
       if (g.outside) {
         eatClick = true;
         window.setTimeout(() => (eatClick = false), 400);
+      }
+      // It scrolled the part: a scroll, never a swipe (as when the browser scrolls it).
+      if (g.scrolled && g.part) {
+        fling(g.part, releaseVelocity(g.samples, event.timeStamp));
+        return;
       }
       if (live) {
         live.up(event, g);

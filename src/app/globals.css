@@ -785,6 +785,13 @@
   outline-offset: -2px;
 }
 
+/* …but not on the tab or a pane the panes gave the focus to after a swipe or a tap (Panes.tsx sets
+   `data-keyed` on <html> while the keyboard is in use): to a finger the ring was a stray frame. */
+:root:not([data-keyed]) .dm-rail-tab:focus-visible,
+:root:not([data-keyed]) .dm-pane:focus-visible {
+  outline: none;
+}
+
 .dm-panes {
   position: absolute;
   inset: 0;
@@ -823,7 +830,8 @@
   visibility: visible;
 }
 
-/* A pane takes the focus when it is reached by a swipe or a key (Panes.tsx): its ring inside it. */
+/* A pane takes the focus when it is reached by a swipe or a key (Panes.tsx): its ring inside it,
+   shown only after a key (`data-keyed`, above). */
 .dm-pane:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

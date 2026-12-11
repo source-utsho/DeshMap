@@ -49,6 +49,17 @@ const PUSHED = 'dmPane';
 
 type HistoryState = Record<string, unknown> | null;
 
+/**
+ * Where the focus goes when the map comes back and it was lost: the map's tab on a phone; on a wide
+ * screen, where there is no rail, the sheet's heading, as when a place is closed (X3 second check:
+ * Esc on the stories dialog left it on <body>).
+ */
+function mapFocus(): HTMLElement | null {
+  const tab = document.getElementById('rail-tab-map');
+  if (tab && tab.getClientRects().length > 0) return tab;
+  return document.querySelector<HTMLElement>('[data-testid="sheet"] h1[tabindex]') ?? document.querySelector<HTMLElement>('[data-testid="sheet"] h1, [data-testid="sheet"] h2');
+}
+
 export function Panes(props: PanesProps) {
   const { lang } = useI18n();
   // The words come with this code (docs/ARCHITECTURE.md "i18n"): not in the map route's HTML or JS.
@@ -218,7 +229,7 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
     const active = document.activeElement;
     // Never on the first map of a visit: the page's own focus stays where the browser put it.
     if ((changed || pane !== 'map') && (!active || active === document.body || active.closest('[inert]'))) {
-      const target = pane === 'map' ? document.getElementById('rail-tab-map') : document.getElementById(`pane-${pane}`);
+      const target = pane === 'map' ? mapFocus() : document.getElementById(`pane-${pane}`);
       target?.focus({ preventScroll: true });
     }
     return () => {
@@ -227,6 +238,22 @@ function PaneSet({ view, setStop, storyRef }: PanesProps) {
   }, [pane]);
 
   useEffect(() => () => void delete document.documentElement.dataset.pane, []);
+
+  // Whether the last thing the visitor did was a key (`data-keyed` on <html>): only then does a pane
+  // that took the focus show its ring (globals.css). Chromium shows it after a swipe and on a page
+  // that opens on a pane, where to a finger it was a stray green frame (X3 second check).
+  useEffect(() => {
+    const html = document.documentElement;
+    const onKey = () => void (html.dataset.keyed = '');
+    const onPointer = () => void delete html.dataset.keyed;
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPointer, true);
+      delete html.dataset.keyed;
+    };
+  }, []);
 
   /** A swipe just ended: the click that follows it is not a tap on a tab. */
   const swallowClick = useRef(false);

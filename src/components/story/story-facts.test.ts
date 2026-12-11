@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkFull, WorkRecord } from '@/lib/data/works';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
-import { storyMoney, storyParts, whereFallback, type WhereFacts } from './story-facts';
+import { storyMoney, storyParts, whereBasis, whereFallback, type BasisPlace, type WhereFacts } from './story-facts';
 
 function record(over: Partial<WorkRecord>): WorkRecord {
   return {
@@ -133,5 +133,49 @@ describe('whereFallback: the last part is never empty', () => {
   });
   it('never invents a place: an unread new tender says so', () => {
     expect(whereFallback({ ...none, unplacedReason: 'not_read_yet' }, 'en', en)[0]).toMatch(/has not read where it is yet/);
+  });
+});
+
+describe('whereBasis: how an area was read, from the stored evidence', () => {
+  const kapasia: PlaceRef = { placeId: 'U-166', tier: 'upazila', nameBn: 'কাপাসিয়া', nameEn: 'Kapasia', slug: 'kapasia' };
+  const sreepur: PlaceRef = { placeId: 'U-167', tier: 'upazila', nameBn: 'শ্রীপুর', nameEn: 'Sreepur', slug: 'sreepur' };
+  const gazipur: PlaceRef = { placeId: 'D-33', tier: 'district', nameBn: 'গাজীপুর', nameEn: 'Gazipur', slug: 'gazipur' };
+  const at = (evidence: string | null, place: PlaceRef | null = kapasia, precision = 4, roadCode: string | null = null): BasisPlace => ({ precision, evidence, place, roadCode });
+  const bn = translator('bn');
+  const en = translator('en');
+
+  it('the record’s own words, the lot box, a council’s website', () => {
+    expect(whereBasis([at('named_upazila')], 'bn', bn)).toEqual(['কাপাসিয়া উপজেলার নাম রেকর্ডের নিজের লেখায় আছে; জায়গাটি সেখান থেকেই জানা।']);
+    expect(whereBasis([at('upazila_in_text')], 'en', en)[0]).toMatch(/text names Kapasia/);
+    expect(whereBasis([at('lot_location')], 'en', en)[0]).toMatch(/lot gives the place as Kapasia/);
+    expect(whereBasis([at('portal_hostname', kapasia, 3)], 'en', en)[0]).toMatch(/council’s own website/);
+  });
+  it('an office’s place is said to be the office’s, not the work’s', () => {
+    expect(whereBasis([at('office_upazila')], 'en', en)[0]).toMatch(/that of the office that gave it \(Kapasia.*\), not one read for the work itself/);
+    expect(whereBasis([at('office_territory')], 'en', en)[0]).toMatch(/Nearly all of the office’s works .* are in Kapasia.*it may be elsewhere/);
+    expect(whereBasis([at('office_district_in_text', gazipur, 5)], 'bn', bn)[0]).toContain('দপ্তরটিও এই জেলার');
+  });
+  it('a road ID: said with its nine digits when the build kept them, else without', () => {
+    expect(whereBasis([at('road_code', kapasia, 4, '333264002')], 'en', en)[0]).toMatch(/road ID 333264002.*code of Kapasia/);
+    expect(whereBasis([at('road_code', kapasia, 4, null)], 'en', en)).toEqual([
+      'The record gives an LGED road ID whose first five digits are the code of Kapasia Upazila, so the work is shown there. The road’s line is not drawn.',
+    ]);
+    expect(whereBasis([at('road_code', kapasia, 4, null)], 'bn', bn)[0]).toContain('কাপাসিয়া উপজেলার কোড');
+  });
+  it('several places read the same way are one sentence; the Bangla case ending on the last', () => {
+    expect(whereBasis([at('named_upazila'), at('named_upazila', sreepur), at('named_upazila')], 'bn', bn)).toEqual([
+      'কাপাসিয়া উপজেলা ও শ্রীপুর উপজেলার নাম রেকর্ডের নিজের লেখায় আছে; জায়গাটি সেখান থেকেই জানা।',
+    ]);
+  });
+  it('says nothing for pins and lines, for an unknown or unplain code, or with no place', () => {
+    expect(whereBasis([at('named_upazila', kapasia, 1), at('road_code_mapped', kapasia, 2)], 'en', en)).toEqual([]);
+    expect(whereBasis([at('project_greater_district', gazipur, 5), at('union_converted_to_pourashava', kapasia, 4), at('not_stated', null, 6), at(null)], 'en', en)).toEqual([]);
+  });
+  it('comes first in the fallback, before the small map’s sentence', () => {
+    const none: WhereFacts = { drawing: { precision: 4, frame: kapasia, places: [kapasia] }, citizenPin: false, placeSource: null, purchase: false, unplacedReason: null, officeDistrict: null, printedDistrict: null, writtenPlace: null };
+    const lines = whereFallback({ ...none, places: [at('office_upazila')] }, 'en', en);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/office that gave it/);
+    expect(lines[1]).toMatch(/Kapasia/);
   });
 });

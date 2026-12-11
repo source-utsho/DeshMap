@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import { expect, mapReady, SCREENSHOTS, test } from './fixtures';
 
 // Round 2, X3: the three panes (stories ← map → camera) and stories (docs/DESIGN.md "The three
@@ -25,9 +25,12 @@ async function openMap(page: Page, query = `?place=${PLACE}`) {
 const nfc = (s: string | null | undefined) => (s ?? '').normalize('NFC');
 const paneOf = (page: Page) => page.getByTestId('panes').getAttribute('data-pane');
 
-/** A finger moving across the screen (Chromium's touch events, which give pointer events as on a phone). */
-async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps = 12) {
-  const cdp = await page.context().newCDPSession(page);
+/**
+ * A finger moving across the screen (Chromium's touch events, which give pointer events as on a phone).
+ * `session`: a CDP session already open (detaching one resets the animations' playback rate).
+ */
+async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps = 12, session?: CDPSession) {
+  const cdp = session ?? (await page.context().newCDPSession(page));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y, id: 1 }] });
   for (let i = 1; i <= steps; i++) {
     const f = i / steps;
@@ -35,7 +38,7 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
     await page.waitForTimeout(16);
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await cdp.detach();
+  if (!session) await cdp.detach();
 }
 
 async function storiesReady(page: Page) {
@@ -223,6 +226,17 @@ test.describe('the three panes', () => {
     await swipe(page, { x: 80, y }, { x: 300, y });
     await expect.poll(() => paneOf(page)).toBe('stories');
     await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('pane-stories');
+    // No ring round the whole pane after a finger's swipe (X3 second check: a stray green frame)…
+    const ring = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+    expect(await ring()).toBe('none');
+    // …but after a key, the pane that takes the focus shows it.
+    await page.keyboard.press('Control+ArrowRight');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('rail-tab-map');
+    expect(await ring()).toBe('solid');
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('Control+ArrowLeft');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('pane-stories');
+    expect(await ring()).toBe('solid');
     await storiesReady(page);
     await page.getByTestId('stories-back').click();
     await expect.poll(() => paneOf(page)).toBe('map');
@@ -411,6 +425,8 @@ test.describe('stories', () => {
     await expect(part).toHaveAttribute('data-scrolls', '');
     const box = (await page.getByTestId('story-stage').boundingBox())!;
     const x = box.x + box.width / 2;
+    // The browser's own scroll, once the story has faded in (a push during the fade: the next test).
+    await expect.poll(() => page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(false);
     // A push up in the middle of the part is a scroll: the part moves, the story stays.
     await swipe(page, { x, y: box.y + box.height - 40 }, { x: x + 2, y: box.y + 60 });
     await expect.poll(() => part.evaluate((el) => el.scrollTop)).toBeGreaterThan(20);
@@ -427,6 +443,67 @@ test.describe('stories', () => {
     await part.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await swipe(page, { x, y: box.y + box.height - 30 }, { x: x + 2, y: box.y + 40 });
     await expect(page).toHaveURL(new RegExp(`/w/${rid}$`), { timeout: 30_000 });
+  });
+
+  test('a push made while a story fades in or the next work slides in scrolls the part; a pull at its top closes (animations slowed tenfold)', async ({ page }) => {
+    test.slow();
+    // Whether each finger came down while a view transition ran (the part is only a picture then).
+    await page.addInitScript(() => {
+      const w = window as unknown as { __pd: boolean[] };
+      w.__pd = [];
+      document.addEventListener('pointerdown', () => w.__pd.push(document.documentElement.matches(':active-view-transition')), true);
+    });
+    await page.setViewportSize({ width: W, height: 560 });
+    await openMap(page);
+    await page.getByTestId('rail-stories').click();
+    await storiesReady(page);
+    const ids = await page.getByTestId('story-card').evaluateAll((cards) => cards.map((c) => (c as HTMLElement).dataset.recordId!));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
+    const inTransition = () => page.evaluate(() => document.documentElement.matches(':active-view-transition'));
+    const lastDown = () => page.evaluate(() => (window as unknown as { __pd: boolean[] }).__pd.at(-1));
+    const story = page.getByTestId('story-view');
+    const part = page.locator('[data-story-part][data-current]');
+
+    // The story fades in (1.6 s now): a push up at once scrolls its first part.
+    await page.getByTestId('story-card').first().locator('a').click();
+    await expect(story).toBeAttached({ timeout: 30_000 });
+    await expect.poll(inTransition).toBe(true);
+    const box = (await page.getByTestId('story-stage').boundingBox())!;
+    const x = box.x + box.width / 2;
+    await expect(part).toHaveAttribute('data-scrolls', '');
+    await swipe(page, { x, y: box.y + box.height - 40 }, { x: x + 2, y: box.y + 60 }, 8, cdp);
+    expect(await lastDown(), 'the finger came down on the fade-in’s pictures').toBe(true);
+    await expect.poll(() => part.evaluate((el) => el.scrollTop)).toBeGreaterThan(20);
+    await expect(story).toHaveAttribute('data-record-id', ids[0]);
+    await expect(story).toHaveAttribute('data-index', '0');
+    await expect(page).toHaveURL(new RegExp(`/s/${ids[0]}$`));
+
+    // The next work slides in (2.4 s now): a push up at once scrolls *its* first part.
+    await expect.poll(inTransition, { timeout: 10_000 }).toBe(false);
+    await swipe(page, { x: x + 120, y: box.y + box.height / 2 }, { x: x - 120, y: box.y + box.height / 2 + 6 }, 4, cdp);
+    await expect(story).toHaveAttribute('data-record-id', ids[1], { timeout: 30_000 });
+    await expect.poll(inTransition).toBe(true);
+    await expect(part).toHaveAttribute('data-scrolls', '');
+    expect(await part.evaluate((el) => el.scrollTop)).toBe(0);
+    await swipe(page, { x, y: box.y + box.height - 40 }, { x: x + 2, y: box.y + 60 }, 8, cdp);
+    expect(await lastDown(), 'the finger came down on the slide’s pictures').toBe(true);
+    await expect.poll(() => part.evaluate((el) => el.scrollTop)).toBeGreaterThan(20);
+    await expect(story).toHaveAttribute('data-record-id', ids[1]);
+    await expect(page).toHaveURL(new RegExp(`/s/${ids[1]}$`));
+
+    // Back to the first work, and while it slides in, a pull down at its top closes the story.
+    await expect.poll(inTransition, { timeout: 10_000 }).toBe(false);
+    await swipe(page, { x: x - 120, y: box.y + box.height / 2 }, { x: x + 120, y: box.y + box.height / 2 + 6 }, 4, cdp);
+    await expect(story).toHaveAttribute('data-record-id', ids[0], { timeout: 30_000 });
+    await expect.poll(inTransition).toBe(true);
+    await swipe(page, { x, y: box.y + 30 }, { x: x + 2, y: box.y + 250 }, 8, cdp);
+    expect(await lastDown(), 'the finger came down on the slide’s pictures').toBe(true);
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await cdp.detach();
+    await expect(page.getByTestId('story-view')).toHaveCount(0, { timeout: 30_000 });
+    await expect.poll(() => paneOf(page)).toBe('stories');
   });
 
   test('the last part is as tall as the others (its note is spoken, not shown between the buttons)', async ({ page }) => {
@@ -452,17 +529,57 @@ test.describe('stories', () => {
     }
     expect(ids.length).toBeGreaterThan(12);
     let fallen = 0;
+    let how = 0;
+    // The sentences of story.where.basis.* (story-facts.ts whereBasis): how the area was read.
+    const basis = /রেকর্ডের নিজের লেখায় আছে|রেকর্ডের লেখায় .* নাম আছে, আর কাজ দেওয়া দপ্তরটিও|টেন্ডারের লটের তথ্যে|এলজিইডির রাস্তার আইডি|এলজিইডির একটি রাস্তার আইডি|দেখানো জায়গাটি কাজ দেওয়া দপ্তরের|কাজ দেওয়া দপ্তরের যেসব কাজের জায়গা জানা|স্থানীয় পরিষদের নিজের ওয়েবসাইটে/;
     for (const id of ids) {
       const html = await (await page.request.get(`/s/${id}`)).text();
       const where = html.slice(html.indexOf('data-story-part="where"'));
       expect(where.includes('data-testid="how-we-know"'), `${id}: the "where" part says how we know`).toBe(true);
-      if (/data-testid="how-we-know"[^>]*data-fallback/.test(where)) fallen++;
+      if (/data-testid="how-we-know"[^>]*data-fallback/.test(where)) {
+        fallen++;
+        const lines = where.slice(where.indexOf('data-testid="how-lines"'), where.indexOf('data-testid="how-lines"') + 4000);
+        if (basis.test(lines.normalize('NFC'))) how++;
+      }
     }
-    // Most works at union or upazila precision have no particular way of knowing to tell.
+    // Most works at union or upazila precision have no particular way of knowing to tell…
     expect(fallen).toBeGreaterThan(0);
+    // …but how the area was read is stored, and said (X3 second check: it said where, not how).
+    test.info().annotations.push({ type: 'fallback stories that say how the area was read', description: `${how} of ${fallen}` });
+    expect(how).toBeGreaterThan(fallen / 2);
     // The words: the small map's own honest sentence.
     const sample = await page.request.get(`/s/${ids[0]}`);
     expect(sample.ok()).toBe(true);
+  });
+
+  test('cards with the same headline are told apart by the official title, muted under it and in the link’s name', async ({ page }) => {
+    // Savar: six open road tenders whose headlines are all "সাভার উপজেলায় রাস্তার কাজ" (X3 second check).
+    await openMap(page, '?place=U-153');
+    await page.getByTestId('rail-stories').click();
+    await storiesReady(page);
+    const cards = await page.getByTestId('story-card').evaluateAll((els) =>
+      els.map((el) => ({
+        headline: (el.querySelector('h3 a')?.firstChild?.textContent ?? '').trim(),
+        title: el.querySelector('[data-testid="story-card-title"]')?.textContent?.trim() ?? null,
+        name: el.querySelector('h3 a')?.textContent ?? '',
+        lines: el.querySelector('[data-testid="story-card-title"]') ? Math.round(el.querySelector('[data-testid="story-card-title"]')!.getBoundingClientRect().height) : 0,
+      })),
+    );
+    const byHeadline = new Map<string, (string | null)[]>();
+    for (const c of cards) byHeadline.set(c.headline, [...(byHeadline.get(c.headline) ?? []), c.title]);
+    const repeated = [...byHeadline.entries()].filter(([, titles]) => titles.length > 1);
+    expect(repeated.length, 'some headlines repeat').toBeGreaterThan(0);
+    for (const [headline, titles] of repeated) {
+      expect(titles.every(Boolean), `every "${headline}" card names its work`).toBe(true);
+      expect(new Set(titles).size, `the "${headline}" cards differ`).toBeGreaterThan(1);
+    }
+    for (const c of cards.filter((c) => c.title)) {
+      expect(c.name, 'the title is part of the link’s name').toContain(c.title!);
+      // Two lines at most (text-small: 20 px a line).
+      expect(c.lines).toBeLessThanOrEqual(44);
+    }
+    await page.getByTestId('story-card-title').first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SCREENSHOTS}/x3-stories-titles.png` });
   });
 
   test('a long official title is clamped to three lines, with a button that shows it whole', async ({ page }) => {
@@ -605,6 +722,8 @@ test.describe('wide screens', () => {
     await page.keyboard.press('Escape');
     await expect.poll(() => paneOf(page)).toBe('map');
     await expect(page).toHaveURL(new RegExp(`/\\?place=${PLACE}$`));
+    // The focus goes to the place's heading on the map, not to <body> (X3 second check).
+    await expect(page.getByTestId('place-title')).toBeFocused();
   });
 });
 

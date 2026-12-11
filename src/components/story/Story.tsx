@@ -246,7 +246,7 @@ export async function Story({ recordId, mode }: StoryProps) {
           lang={lang}
           t={t}
           titled={false}
-          fallback={whereFallback({ drawing, citizenPin, placeSource, purchase, unplacedReason: why, officeDistrict: work.officeDistrict, printedDistrict: printed, writtenPlace: written }, lang, t)}
+          fallback={whereFallback({ drawing, citizenPin, placeSource, purchase, unplacedReason: why, officeDistrict: work.officeDistrict, printedDistrict: printed, writtenPlace: written, places: work.places }, lang, t)}
         />
       </div>
     ),

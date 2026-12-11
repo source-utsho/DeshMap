@@ -25,7 +25,7 @@ export const story = {
 
   // The camera pane until the camera view (X2) is built.
   'camera.coming.title': 'ক্যামেরায় দেখা শিগগিরই আসছে',
-  'camera.coming.body': 'শিগগিরই ফোনের ক্যামেরা ধরলেই কাছের সরকারি কাজগুলো পর্দায় ভেসে উঠবে। ততক্ষণ আজকের তালিকা দেখুন।',
+  'camera.coming.body': 'ফোনের ক্যামেরা ধরলেই কাছের সরকারি কাজগুলো পর্দায় ভেসে উঠবে। ততক্ষণ আজকের তালিকা দেখুন।',
   'camera.coming.list': 'আজকের তালিকা দেখুন',
 
   // A story: one work, in parts, tapped through.
@@ -68,5 +68,16 @@ export const story = {
   'who.firm.works': 'রেকর্ডে এই প্রতিষ্ঠানের {n}টি চুক্তি আছে',
 
   'photos.note': 'মানুষ এই ছবিগুলো পাঠিয়েছেন, মডারেটর দেখে প্রকাশ করেছেন।',
+
+  // "How we know where" for an area (P3-P5): how it was read, by the stored evidence (story-facts.ts
+  // whereBasis). An office's place is said to be the office's, never the work's.
+  'where.basis.text': '{placeOf} নাম রেকর্ডের নিজের লেখায় আছে; জায়গাটি সেখান থেকেই জানা।',
+  'where.basis.officeText': 'রেকর্ডের লেখায় {placeOf} নাম আছে, আর কাজ দেওয়া দপ্তরটিও এই জেলার; এর চেয়ে কাছের কোনো জায়গা রেকর্ড থেকে পড়া যায়নি।',
+  'where.basis.lot': 'টেন্ডারের লটের তথ্যে জায়গা হিসেবে {place} লেখা আছে।',
+  'where.basis.road': 'রেকর্ডে এলজিইডির রাস্তার আইডি {code} আছে। আইডির প্রথম পাঁচ অঙ্ক {placeOf} কোড, তাই কাজটি সেখানে দেখানো; রাস্তার রেখা আঁকা হয়নি।',
+  'where.basis.roadNoCode': 'রেকর্ডে এলজিইডির একটি রাস্তার আইডি আছে; আইডির প্রথম পাঁচ অঙ্ক {placeOf} কোড, তাই কাজটি সেখানে দেখানো। রাস্তার রেখা আঁকা হয়নি।',
+  'where.basis.office': 'রেকর্ড থেকে কাজের জায়গা পড়া যায়নি। দেখানো জায়গাটি কাজ দেওয়া দপ্তরের ({place}), কাজের নিজের জায়গা নয়।',
+  'where.basis.territory': 'রেকর্ড থেকে কাজের জায়গা পড়া যায়নি। কাজ দেওয়া দপ্তরের যেসব কাজের জায়গা জানা, তার প্রায় সবই {placeIn}, তাই এটিও সেখানে দেখানো; কাজটি অন্য কোথাও হতে পারে।',
+  'where.basis.portal': 'কাজটি একটি স্থানীয় পরিষদের নিজের ওয়েবসাইটে প্রকাশিত; জায়গাটি ({place}) সেই ওয়েবসাইট থেকে জানা।',
 
 } as const satisfies Record<string, string>;

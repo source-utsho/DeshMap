@@ -525,6 +525,19 @@ a pin's story walks the same feed (`queueAround`; `subscribeQueue` tells the ope
 arrives). The where part never ends empty: `HowWeKnow` takes `fallback` lines (`whereFallback`,
 `story-facts.ts`, from `mapCaption`/`unplacedSentence`, now pure in `src/components/work/minimap.ts`).
 
+After the second X3 check (handoff 33, "After the second check"): a push that begins on a view
+transition's pictures lands on `<body>` (`touch-action: none` then), where nothing scrolls, so
+`installFinger` also listens to `pointermove`: once a finger has gone vertical (`heldAxis`), it sets
+the current part's `scrollTop` (`dragScrollTop`, rebased if the next work arrives under the finger),
+and on release lets it run on (`releaseVelocity`, `flingStep`, all in `story-nav.ts`, tested; the
+fling uses `performance.now()`, not the frame's time, which can be before the lift and once flung a
+part back to its top). A movement that scrolled is never a swipe. The where part's fallback starts with
+`whereBasis` (`story-facts.ts`): one sentence per way an area was read, from `work_place.evidence`,
+words in `story.where.basis.*`. `Panes.tsx` sets `data-keyed` on `<html>` on a key and clears it on a
+pointer, and `globals.css` shows the ring of `.dm-pane`/`.dm-rail-tab` only then; back on the map with
+the focus lost it goes to the map's tab, or on a wide screen (no rail) to the sheet's heading
+(`mapFocus`).
+
 ## Slots
 
 Final props, stub bodies. Replace the body in your own file; do not change the props without

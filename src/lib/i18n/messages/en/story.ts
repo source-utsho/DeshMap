@@ -62,4 +62,13 @@ export const story: Translation<typeof source> = {
 
   'photos.note': 'People sent these photos; a moderator looked at them before they were shown.',
 
+  'where.basis.text': 'The record’s own text names {placeOf}; that is where the place comes from.',
+  'where.basis.officeText': 'The record’s text names {placeOf}, which is also the district of the office that gave the work; no closer place could be read from it.',
+  'where.basis.lot': 'The tender’s lot gives the place as {place}.',
+  'where.basis.road': 'The record gives LGED road ID {code}. Its first five digits are the code of {placeOf}, so the work is shown there; the road’s line is not drawn.',
+  'where.basis.roadNoCode': 'The record gives an LGED road ID whose first five digits are the code of {placeOf}, so the work is shown there. The road’s line is not drawn.',
+  'where.basis.office': 'No place for the work could be read from the record. The place shown is that of the office that gave it ({place}), not one read for the work itself.',
+  'where.basis.territory': 'No place for the work could be read from the record. Nearly all of the office’s works whose place is known are in {placeIn}, so this one is shown there too; it may be elsewhere.',
+  'where.basis.portal': 'The work was published on a local council’s own website; the place ({place}) comes from that website.',
+
 };
