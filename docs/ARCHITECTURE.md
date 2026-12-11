@@ -779,7 +779,7 @@ parallel branches never collide:
 | 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state` |
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
-| 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload |
+| 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload. `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2) |
 | 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (yes / no / not sure on a site; docs/LOCATE.md method 8), by the capture session (3258) |
 | 350–399 | **round 2:** new record sources (track R): tables of their own in `app` only if people create something about them; mostly their `pub` side is the build's. New record-id prefixes are documented in docs/DATA.md first |
 
@@ -808,6 +808,11 @@ E2E_PORT=3243 pnpm test:e2e                     # starts (or reuses) next dev on
 E2E_PROD=1 E2E_PORT=3243 pnpm test:e2e          # against next build && next start
 pnpm db:migrate                                 # deshmap; the int tests migrate deshmap_test themselves
 ```
+
+Location agent sessions (docs/LOCATE.md, method 7): `pnpm loc:export --task site|multi|stretch`,
+`pnpm loc:import`, `pnpm loc:disagreements`, `pnpm loc:gate --task site|stretch [--record]`; dry runs on
+`deshmap_test` with `--test-db --candidates loc_pilot.loc_candidate --dir loc-pilot` after `pnpm loc:pilot`
+(real items from `pub`, read-only) and `pnpm loc:synthetic --dir loc-pilot` (made-up answers).
 
 AI text (docs/AI.md): `pnpm ai:export` / `pnpm ai:import` (session path: queue files answered by
 agent sessions), `pnpm ai:worker [--dry-run]` (API path; needs `ANTHROPIC_API_KEY` and

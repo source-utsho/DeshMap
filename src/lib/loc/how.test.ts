@@ -142,6 +142,16 @@ describe('how we know where', () => {
     );
     expect(howLine({ ...p, how: { method: 'road_cited', code: '257474040', why_not_drawn: 'something_else' } }, 'en', en)).toBeNull();
   });
+  it('a site two agent readings agreed on (method 7)', () => {
+    const how = parseHow({ method: 'agent_site', task: 'site', readers: 2,
+      feature: { id: 'lged_edu:aa11', name_en: 'Kharkhari High School', name_bn: 'খড়খড়ী উচ্চ বিদ্যালয়', source_title: 'LGED education facilities' } });
+    const p = place({ evidence: 'site_agent', source: 'agent_session', method: 'agent_site', how });
+    expect(howLine(p, 'en', en)).toBe('Two separate machine readings of this work each chose the same entry for it, Kharkhari High School, in LGED education facilities; the pin is there.');
+    expect(howLine(p, 'bn', bn)).toContain('খড়খড়ী উচ্চ বিদ্যালয়');
+    expect(howLine(place({ evidence: 'site_agent', method: 'agent_site', how: parseHow({ method: 'agent_site' }) }), 'en', en)).toMatch(/in an open map; the pin is there/);
+    expect(basisOf(1, 'site_agent')).toBe('agent');
+  });
+
   it('a citizen’s pin', () => {
     expect(howLine(place({ evidence: 'citizen_pin', source: 'citizen' }), 'en', en)).toBe('A visitor marked the place; a moderator approved it.');
   });

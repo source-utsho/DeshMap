@@ -35,6 +35,8 @@ export const loc: Translation<typeof source> = {
   'how.road.notDrawn.road_name_differs': 'The source links this work to LGED road {code}, but LGED’s road map gives that number to a road with another name, so no line is drawn.',
   'how.road.notDrawn.road_name_unchecked': 'The source links this work to LGED road {code}, but that road has no name in LGED’s road map to check it against, so no line is drawn.',
 
+  'how.agent.site': 'Two separate machine readings of this work each chose the same entry for it, {name}, in {source}; the pin is there.',
+  'how.agent.siteNoName': 'Two separate machine readings of this work each chose the same entry for it in an open map; the pin is there.',
   'how.citizen': 'A visitor marked the place; a moderator approved it.',
 
   'purchase.none': 'This is a purchase; it has no building site.',
