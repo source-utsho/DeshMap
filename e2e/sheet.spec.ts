@@ -1,7 +1,9 @@
 import { expect, mapReady, test } from './fixtures';
 
 const VIEWPORT = { width: 360, height: 740 };
-const PEEK = 96;
+// 6rem of place name and summary, plus the rail of the three panes under it (round 2, X3: 3rem).
+const RAIL = 48;
+const PEEK = 96 + RAIL;
 const HALF = VIEWPORT.height * 0.52;
 const TOP_GAP = 8;
 
@@ -127,7 +129,8 @@ test.describe('sheet on a phone', () => {
     await restingTop(page, VIEWPORT.height - PEEK);
 
     // The body can be dragged too while the sheet is not full: from the peek title upwards.
-    await drag(VIEWPORT.height - 40, VIEWPORT.height - HALF + 40, 24);
+    // (above the rail of the three panes, whose own drags are sideways: round 2, X3)
+    await drag(VIEWPORT.height - RAIL - 40, VIEWPORT.height - HALF + 40, 24);
     await expect(sheet).toHaveAttribute('data-stop', 'half');
   });
 

@@ -169,7 +169,9 @@ The owner asked for an app in the spirit of a camera-first phone app: a live map
 the camera one swipe away, the feed as full-screen stories. The sections below say how it looks and
 behaves. They are the brief for the round-2 sessions (live 3255, camera 3256, shell/story 3257,
 capture 3258) and are kept current by them ("as built" notes, as in round 1). Built so far: the
-**live map** (X1, 10 Dec 2026; "As built" at the end of its section). The rest is not built yet.
+**live map** (X1, 10 Dec 2026; "As built" at the end of its section), the **three panes** and the
+**stories** (X3, 11 Dec 2026; "As built" in each section; the camera pane is a placeholder until X2).
+The rest is not built yet.
 
 Everything above still holds: the same tokens (no new colours: the user's position is `--river`, the
 informational colour, so it never reads as a stage), Noto Sans Bengali and Inter, Bangla first with
@@ -222,6 +224,43 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - **Wide screens (≥ 1024 px):** no panes. The map keeps its 420 px panel as now; a story opens as a
   dialog over the map; the camera is offered only where the device reports a rear camera and an
   absolute compass.
+
+**As built (X3, 11 Dec 2026; `src/components/shell/{PaneRail,Panes,panes}.ts(x)`, handoff
+`docs/handoff/33-x3-shell-stories.md`).**
+
+- **The rail is at the foot of the screen**, a 48 px paper bar with a hairline above it (`.dm-rail`),
+  not inside the sheet: inside it, a peek whose place line wraps (Bangla often does) pushed the rail
+  out of the peek. The peek is 6rem of place name and summary **plus the rail** (`--rail-height`), so
+  at the peek stop the rail is the peek's bottom edge; at half and full the sheet's body ends above it.
+  Each tab is a 44 px target with its icon **and a short word** ("গল্প · মানচিত্র · ক্যামেরা"):
+  three bare icons did not pass the uncle-in-Kapasia test. The current one is in the accent with a
+  3 px accent underline. It is **server HTML**: plain links (`/?place=…&pane=stories`) that work
+  before the panes' code arrives (a full load of that address opens on that pane).
+- **The side panes slide over the map**; the map itself never moves (moving MapLibre's canvas would
+  redraw it and fight the live map's frame loop). The panes stop above the rail, which stays on top
+  in every pane. While a side pane is open, the map's controls under it are `inert`.
+- **Gestures:** a sideways swipe that starts on the rail, on the sheet's handle (the sheet lets go of
+  its own drag, `pointercancel`), or anywhere in an open side pane; a swipe is sideways only when
+  clearly more across than down (1.2 : 1, after 10 px). The pane follows the finger and settles on a
+  critically damped spring (the sheet's, ~280 ms): a quarter of the screen or a 400 px/s flick moves
+  one pane, never two. Nothing listens at the screen's edges or on the map.
+- **Keys:** the rail is a tab list (← → Home End move and choose); Ctrl+← / Ctrl+→ anywhere but in a
+  text field; Esc in a side pane goes back to the map.
+- **History** as specified: from the map one entry (`?pane=` added to the map's own address); between
+  the side panes the same entry; back to the map is the browser's Back when this visit pushed it,
+  otherwise the address is put right in place. The map's own navigations (a place restored on arrival)
+  keep the pane in the address.
+- **Reduced motion:** the 120 ms crossfade; a swipe does not follow the finger, the pane changes on
+  release.
+- **Wide screens:** the rail is hidden; `?pane=stories` (from a link) opens the stories as a dialog
+  over the dimmed map, and Esc closes it. Nothing on a wide screen leads to it yet.
+- **A pin or a line tapped on a phone opens the work's story** over the map (Live map, "A tap");
+  wide screens keep the preview in the sheet. **A work card in the sheet still opens the full page**
+  on a phone, as in round 1: the way back to the sheet (its stop and scroll, `map-return.ts`,
+  `kept-pages.ts`) is built around that page. The stories pane is where cards open stories.
+- **The camera pane** is a placeholder (`src/components/camera/CameraPane.tsx`): "ক্যামেরা দেখা আসছে"
+  and one button, "আজকের তালিকা দেখুন", which goes back to the map with the sheet at half. It never
+  asks for the camera. Its props (`active`, `onList`) are what X2 keeps.
 
 ### Live map
 
@@ -402,6 +441,41 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - **Motion:** parts change by a 120 ms fade; works slide. Reduced motion: every change is the fade.
 - Card to story uses a View Transition from the card's headline; reduced motion: none.
 
+**As built (X3, 11 Dec 2026; `src/components/story`, `src/app/s`, `src/app/@story`).**
+
+- **The pane:** the place on the map's feed (`/api/stories` = `getPlaceFeed`, the sheet's sections
+  and order, eight cards a section, then "আরও কাজ" from `/api/feed`), under a heading "কাপাসিয়া
+  উপজেলায় সরকারি কাজ" and one line on what a tap does, with a back arrow to the map. **The tall card**
+  (`StoryCard`): the work-type glyph in a 36 px circle of its stage colour (the glyph in `--surface`,
+  so it reads in both themes), the stage chip, the headline at title size (three lines), the place
+  and precision badge, the money as the loudest number, the key date. At least 13.5rem tall, two per
+  row from 600 px.
+- **A story's address is `/s/<recordId>`.** Opened from inside the app it is drawn over the page that
+  stays under it (an intercepting route in the root layout's `story` slot), so the phone's Back
+  closes it and the list under it keeps its scroll; a reload or a shared link shows the same story as
+  a page of its own, whose close goes to the map at the work's place. While it loads, its frame shows
+  at once (`StorySkeleton`).
+- **Parts:** what and where (stage, type, headline, the official title, place and badge, the
+  mini-map, and the machine-written explanation with its label, when there is one), the money (the
+  contract, else the value and what it is, else an amount printed in another currency as printed; the
+  estimate beside a contract and "the contract is 10% below the estimate" only where the work page
+  compares them; one plain line on what each amount is), the timeline (the work page's
+  `StoryTimeline`), who (the firm or "no firm named yet", the office and its place, each a link to its
+  page), people's photos (approved only, never the viewer's waiting ones; the part is left out when
+  there are none), how we know where (`HowWeKnow`). Each part is a region named by its heading; the
+  marks at the top are a list read as "part 2 of 5".
+- **The top line** says only "অংশ ২/৫" and the close button; the part's own heading is in the part.
+- **Swipes up and down** are the story's only on a part that fits the screen. A part longer than
+  the screen (a long timeline, the explanation) scrolls instead (`touch-action` by `data-scrolls`), and
+  then only sideways swipes, the buttons and Back move it: the browser takes a vertical movement for
+  itself where anything can scroll.
+- **Buttons:** "আগের" / "পরের" (they read "আগের কাজ" / "পরের কাজ" at either end of the list, and are
+  disabled where there is nothing), then "পুরো পাতা" (primary), follow and share. Keys ← → and Esc.
+- **No shared-element morph from the card.** React refuses two view transitions of one name on the
+  screen at once, and the card stays on the screen under the story (the list keeps its scroll). The
+  story fades in (160 ms) and out (120 ms); another work slides from the side it comes from.
+- **On a wide screen** a story is a 32rem dialog over the dimmed page.
+
 ### Capture and Find it
 
 - **Shutter → photo.** The shutter takes a still from the camera (no sound); where the stream cannot
@@ -491,7 +565,8 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
 
 View Transitions for card → page and place → place (**not built yet**: see "Layout"); sheet and filter
 panel spring (critically damped, ~300 ms); chips and buttons 120 ms. Nothing loops. All motion is off
-under `prefers-reduced-motion`.
+under `prefers-reduced-motion`, except the two 120 ms fades round 2 asks for in its place (panes and
+story parts; `globals.css` keeps them in the base layer, where the global rule lives).
 
 ## Words
 

@@ -277,7 +277,10 @@
 .dm-shell {
   /* The height the shell fills. A framed demo (the styleguide) sets its own. */
   --shell-height: 100dvh;
-  --sheet-peek: calc(6rem + env(safe-area-inset-bottom, 0px));
+  /* The rail of the three panes at the foot of a phone's screen (round 2, X3; PaneRail.tsx): the
+     peek keeps its 6rem of place name and summary above it. None from 1024px and in a frame. */
+  --rail-height: 3rem;
+  --sheet-peek: calc(6rem + var(--rail-height) + env(safe-area-inset-bottom, 0px));
   --sheet-half: calc(var(--shell-height) * 0.52);
   --sheet-top-gap: calc(0.5rem + env(safe-area-inset-top, 0px));
   --panel-width: 26.25rem; /* 420px left panel on wide screens */
@@ -383,7 +386,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* The full sheet scrolls its last card out from under the rail. */
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--rail-height, 0px));
 }
 
 /* Below the full stop a drag anywhere moves the sheet; only the full sheet scrolls its content. */
@@ -499,12 +503,14 @@
   inset: auto;
   height: var(--shell-height);
   --sheet-top-gap: 0.5rem;
+  --rail-height: 0px;
 }
 
 @media (min-width: 1024px) {
   .dm-shell:not([data-framed]),
   .dm-shell:not([data-framed])[data-sheet-stop] {
     --sheet-cover: 0px;
+    --rail-height: 0px;
   }
 
   /* The sheet becomes a fixed left panel; the stops no longer apply. */
@@ -705,4 +711,358 @@
     transparent 6px
   );
   background-color: var(--surface-2);
+}
+
+/* ───────────────────────── the three panes and stories (round 2, X3) ─────────────────────────
+   docs/DESIGN.md "The three panes" and "Stories". The rail is server HTML (PaneRail.tsx); the panes
+   and the story are code loaded on demand (Panes.tsx, StoryViewer.tsx). Their look lives here, not in
+   class lists, so the rail costs the map route's first-load JavaScript nothing. */
+
+.dm-rail {
+  position: absolute;
+  z-index: 50;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: calc(var(--rail-height) + env(safe-area-inset-bottom, 0px));
+  padding: 0 calc(0.5rem + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(0.5rem + env(safe-area-inset-left, 0px));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  /* A sideways swipe here moves between the panes, never the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dm-rail-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  margin-top: 0.125rem;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.dm-rail-tab:hover {
+  color: var(--fg);
+}
+
+.dm-rail-tab[aria-selected="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The accent underline of the current pane. */
+.dm-rail-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0.1875rem;
+  width: 1.75rem;
+  height: 3px;
+  margin-left: -0.875rem;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.dm-rail-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dm-panes {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.dm-pane {
+  position: absolute;
+  inset: 0 0 calc(var(--rail-height) + env(safe-area-inset-bottom, 0px)) 0;
+  background: var(--bg);
+  visibility: hidden;
+  pointer-events: auto;
+  will-change: transform;
+}
+
+/* At rest the side panes wait off the screen; Panes.tsx writes an inline transform only while a
+   finger moves or the spring runs (as the sheet does). */
+.dm-pane[data-side="stories"] {
+  transform: translateX(-100%);
+  box-shadow: 8px 0 28px rgb(20 32 27 / 0.12);
+}
+
+.dm-pane[data-side="camera"] {
+  transform: translateX(100%);
+  box-shadow: -8px 0 28px rgb(20 32 27 / 0.12);
+}
+
+.dm-panes[data-pane="stories"] > .dm-pane[data-side="stories"],
+.dm-panes[data-pane="camera"] > .dm-pane[data-side="camera"] {
+  transform: none;
+  visibility: visible;
+}
+
+.dm-panes[data-moving] > .dm-pane {
+  visibility: visible;
+}
+
+.dm-pane-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The list scrolls up and down; a sideways move is the panes' (Panes.tsx). */
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dm-story-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 600px) {
+  .dm-story-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Reduced motion: no sliding and no following the finger; the panes change by a 120 ms crossfade.
+   In the base layer, where the global rule that takes every transition to nothing lives: an
+   important declaration in a layer outranks an unlayered one, so only a more specific one there
+   can keep the fade. */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    .dm-pane {
+      transform: none !important;
+      opacity: 0;
+      transition: opacity 120ms linear, visibility 0s linear 120ms !important;
+    }
+
+    .dm-panes[data-pane="stories"] > .dm-pane[data-side="stories"],
+    .dm-panes[data-pane="camera"] > .dm-pane[data-side="camera"] {
+      opacity: 1;
+      transition: opacity 120ms linear, visibility 0s linear 0s !important;
+    }
+  }
+}
+
+/* Wide screens: no panes. A side pane opened by its address is a dialog over the dimmed map. */
+@media (min-width: 1024px) {
+  .dm-rail {
+    display: none;
+  }
+
+  .dm-panes:not([data-pane="map"]) {
+    background: rgb(0 0 0 / 0.3);
+    pointer-events: auto;
+  }
+
+  .dm-pane,
+  .dm-pane[data-side] {
+    inset: 1.5rem auto 1.5rem 50%;
+    width: min(56rem, calc(100vw - 3rem));
+    transform: translateX(-50%) !important;
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    box-shadow: var(--float-shadow);
+    overflow: hidden;
+  }
+}
+
+/* A story: full screen on a phone, a dialog from 1024 px. */
+.dm-story {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  outline: none;
+}
+
+.dm-story-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+}
+
+.dm-story-top {
+  flex: none;
+  padding: calc(0.625rem + env(safe-area-inset-top, 0px)) calc(1rem + env(safe-area-inset-right, 0px)) 0 calc(1.25rem + env(safe-area-inset-left, 0px));
+}
+
+.dm-story-marks {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.dm-story-marks > * {
+  flex: 1 1 0;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.dm-story-marks > [aria-current] {
+  background: var(--fg);
+}
+
+.dm-story-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  cursor: pointer;
+}
+
+.dm-story-part {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem calc(1rem + env(safe-area-inset-right, 0px)) 1.25rem calc(1.25rem + env(safe-area-inset-left, 0px));
+  /* Every movement is the story's (StoryViewer.tsx), unless the part is longer than the screen. */
+  touch-action: none;
+  cursor: auto;
+  animation: dm-story-fade 120ms ease-out;
+}
+
+.dm-story-part[data-scrolls] {
+  touch-action: pan-y;
+}
+
+.dm-story-part[hidden] {
+  display: none;
+}
+
+.dm-story-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem calc(1rem + env(safe-area-inset-right, 0px)) calc(0.75rem + env(safe-area-inset-bottom, 0px)) calc(1.25rem + env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+@keyframes dm-story-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dm-story-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dm-story-from-right {
+  from {
+    transform: translateX(24%);
+    opacity: 0;
+  }
+}
+
+@keyframes dm-story-to-left {
+  to {
+    transform: translateX(-24%);
+    opacity: 0;
+  }
+}
+
+@keyframes dm-story-from-left {
+  from {
+    transform: translateX(-24%);
+    opacity: 0;
+  }
+}
+
+@keyframes dm-story-to-right {
+  to {
+    transform: translateX(24%);
+    opacity: 0;
+  }
+}
+
+/* View transitions (React's <ViewTransition>, StoryViewer.tsx): a story fades in and out; works slide. */
+::view-transition-new(.dm-story-in) {
+  animation: dm-story-fade 160ms ease-out both;
+}
+
+::view-transition-old(.dm-story-out) {
+  animation: dm-story-fade-out 120ms ease-in both;
+}
+
+::view-transition-new(.dm-story-in-next) {
+  animation: dm-story-from-right 240ms var(--ease-settle) both;
+}
+
+::view-transition-old(.dm-story-out-next) {
+  animation: dm-story-to-left 200ms ease-in both;
+}
+
+::view-transition-new(.dm-story-in-prev) {
+  animation: dm-story-from-left 240ms var(--ease-settle) both;
+}
+
+::view-transition-old(.dm-story-out-prev) {
+  animation: dm-story-to-right 200ms ease-in both;
+}
+
+/* Reduced motion: every change of a story is the 120 ms fade (in the base layer, as the panes'
+   crossfade above). */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    .dm-story-part:not([hidden]) {
+      animation-duration: 120ms !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  ::view-transition-group(*) {
+    animation: none !important;
+  }
+
+  ::view-transition-old(*) {
+    animation: dm-story-fade-out 120ms linear both !important;
+  }
+
+  ::view-transition-new(*) {
+    animation: dm-story-fade 120ms linear both !important;
+  }
+
+}
+
+@media (min-width: 1024px) {
+  .dm-story {
+    inset: 1.5rem auto 1.5rem 50%;
+    width: 32rem;
+    transform: translateX(-50%);
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    box-shadow: var(--float-shadow);
+    overflow: hidden;
+  }
+
+  /* Over the map, the rest of the screen dims; as a page of its own, the page's paper shows. */
+  .dm-story:not(.dm-story-page) {
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35), var(--float-shadow);
+  }
 }

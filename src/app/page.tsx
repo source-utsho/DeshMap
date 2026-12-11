@@ -6,6 +6,8 @@ import type { Metadata } from 'next';
 import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeader, type NowNumbers, type SheetPlace } from '@/components/shell/HomeSheet';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { HomeShell } from '@/components/shell/HomeShell';
+import { PaneRail } from '@/components/shell/PaneRail';
+import { paneHref } from '@/components/shell/panes';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
 import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
@@ -112,11 +114,21 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     );
   }
 
+  // The rail of the three panes (stories ← map → camera): plain links in the HTML, taken over by
+  // src/components/shell/Panes.tsx once its code is here. The map's own choices stay in each address.
+  const here = homeHref({ ...keep, place: place?.placeId ?? null, work: work?.recordId ?? null });
+  const rail = (
+    <PaneRail
+      hrefs={{ stories: paneHref(here, 'stories'), map: here, camera: paneHref(here, 'camera') }}
+      labels={{ rail: t('story.rail.label'), stories: t('story.rail.stories'), map: t('story.rail.map'), camera: t('story.rail.camera') }}
+    />
+  );
+
   // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in
   // the map route's JavaScript budget.
   return (
     <ClientMessages namespaces={['live']}>
-      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header}>
+      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header} rail={rail}>
         {body}
       </HomeShell>
     </ClientMessages>

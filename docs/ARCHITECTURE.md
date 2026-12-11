@@ -21,7 +21,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `etl/build/36_locate.sql`, the location rules in `etl/build/00_rules.sql`, `etl/build/fixtures/{site_phrase,chainage,typed_gps}_*.tsv`, `src/lib/loc`, `scripts/loc-*.ts`, `src/components/work/HowWeKnow.tsx` | round 2, the location engine (docs/LOCATE.md): methods 0-2 (L1), the gazetteer `etl/gz` and method 3 (L2), methods 4-6 (L3), agent sessions, method 7 (L4) | L1 (3251), L2 (3252), L3 (3253), L4 (3254) |
 | `src/components/live` | round 2, the live map: follow, heading-up, heading cone, boundary notice, "Find it" chip (DESIGN.md "Live map") | live (3255) |
 | `src/components/camera` | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view") | camera (3256) |
-| `src/components/story`, the three-pane shell in `src/app/page.tsx` / `src/components/shell` | round 2, the swipe shell (feed ← live map → camera) and stories (DESIGN.md "Stories") | shell/story (3257) |
+| `src/components/story`, `src/app/s`, `src/app/@story`, `src/app/api/stories`, the three panes in `src/components/shell/{PaneRail,Panes,panes}.ts(x)` | round 2, the swipe shell (stories ← live map → camera) and stories (DESIGN.md "The three panes", "Stories"; "The three panes and stories" below) | shell/story (3257) |
 | `src/components/contrib/SiteConfirm.tsx`, the "Find it" list, the shutter's capture flow | round 2, capture, "Find it" and the `confirm` contribution (DESIGN.md "Capture and Find it", LOCATE.md method 8) | capture (3258) |
 | `etl/export`, `etl/load`, `etl/build/12_sources.sql` (records and links), `etl/build/32_place_sources.sql` (places), the R1 kinds in `src/lib/ids/record.ts`, `src/lib/i18n/glossary.ts` (`RECORD_KINDS`, labels naming the source), `src/lib/i18n/record-fields.ts`, the R1 check step `otherSources` in `etl/check/reconcile.ts` | round 2, more records (track R): R1 = ADP books, ECNEC, World Bank, AIIB/IsDB, BPPA, ERD aid projects, DDM relief, agency lists (docs/DATA.md "Other sources (round 2, R1)"; handoff 22); R2 council schemes and agency works | records (3259; R1 ran on 3252) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
@@ -474,6 +474,39 @@ and "Find it" chip read them with `querySourceFeatures` on the phone: no request
 `deviceorientationabsolute` and `DeviceOrientationEvent.requestPermission()` behind them, and the
 compass of the live map (and the camera view to come) needs them.
 
+**The three panes and stories** (round 2, X3; docs/DESIGN.md "The three panes", "Stories", their
+"As built"). The rail is `src/components/shell/PaneRail.tsx`, a server component that
+`src/app/page.tsx` renders with each pane's address (`paneHref`, `panes.ts`) and hands to
+`HomeShell` as `rail`: HTML, no first-load JavaScript. `HomeShell` mounts `Panes` (`next/dynamic`,
+`ssr: false`, so its code loads after the page has started) and gives it `view`, `setStop` and a ref
+it fills with `openStory`, which the map's `workClick` calls first: on a phone a pin opens its story.
+`Panes.tsx` takes the rail's taps (a document click listener on `[data-pane-rail] a[data-pane]`), its
+keys, and the sideways swipes that start on the rail, the sheet's handle or an open side pane
+(document `pointerdown` in the capture phase, window `pointermove`/`pointerup`); it writes
+`?pane=` with `history.pushState`/`replaceState` (Next's router keeps its own state in those entries,
+so Back restores without a request) and follows `popstate`. Rules in `panes.ts` (pure, tested): the
+pane of an address, the address of a pane, the swipe's axis, where a release settles, the drag offset.
+It draws the stories pane (`src/components/story/StoriesPane.tsx`) and the camera pane
+(`src/components/camera/CameraPane.tsx`, X2's) on demand, each its own chunk, and brings the `story`
+words with it (both languages imported, ~1 KB).
+
+A story is a route: **`/s/[recordId]`** (`src/app/s/[recordId]/page.tsx`, a page of its own) and,
+for soft navigations, **the intercepting route `src/app/@story/(.)s/[recordId]`** in the root
+layout's `story` slot (`src/app/layout.tsx` renders `{story}` after `{children}`), so a story opened
+in the app is drawn over the page that stays under it. `@story/default.tsx`, `@story/page.tsx` and
+`@story/[...catchAll]/page.tsx` return nothing: without the catch-all a soft navigation from a story
+to the work's page kept the story over it (a slot keeps its last page on soft navigation). The
+overlay has a `loading.tsx` (its frame at once); the page has none (its 404). Both render
+`src/components/story/Story.tsx`, a server component that reads `getWork` and draws the parts with
+the work page's own components (`MiniMap`, `StoryTimeline`, `HowWeKnow`, `AiExplanation`,
+`PhotoGallery` of approved photos through `listForRecords` with no author), wrapped in
+`StoryViewer.tsx` (client: one part at a time, tap zones, swipes, keys, close, the next work).
+Rules in `story-nav.ts` and `story-facts.ts` (pure, tested). The list a story was opened from is kept
+in sessionStorage (`queue.ts`, `deshmap.story.queue.v1`) for "next work"; a module flag says whether
+the story was opened in the app (close = Back) or from a link (close = the map at the work's place).
+The stories pane's first view is **`GET /api/stories?place=&filters`** = `getPlaceFeed(place,
+{ limit: 8 })` (rate bucket `feed:ip`, `private, max-age=60`); more of a section is `/api/feed`.
+
 ## Slots
 
 Final props, stub bodies. Replace the body in your own file; do not change the props without
@@ -551,6 +584,9 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   `place`, `firm`, `office` (place/firm/office), `search` (search), `data` (open data), `contrib`,
   `admin` (contributions), `follow`, `offline` (follow/offline), `share` (share), `ai` (AI text),
   `about` (about/corrections).
+- `story` (X3) is not in `CLIENT_NAMESPACES` and not in the map route's HTML: `Panes.tsx` imports
+  both languages' files into its own on-demand chunk; the story routes send it with
+  `<ClientMessages namespaces={['story']}>`; the rail's words are rendered on the server.
 - Round 2 adds four namespaces, created empty but for a `title` key in stage 0 (10 Dec 2026) so the
   index never needs editing: `live` (live map, 3255), `camera` (camera view, 3256), `story` (shell
   and stories, 3257), `loc` (location engine: "how we know where", method and basis words, the
@@ -884,3 +920,18 @@ bytes = 170.3 KB**, over the budget: R1's record-id table (seventeen prefixes an
 `src/lib/ids`) reached the first load through the shared ids module, though no first-load code
 parses a record id. `parseRecordId` and its table moved to `src/lib/ids/record.ts`. After: **173,880
 bytes = 169.8 KB in 11 files** on `/` and on `/?place=U-153`, 200 bytes to spare.
+
+**Three panes and stories (X3, 11 Dec 2026, same method, `next start`, one build of the `x-phone`
+branch).** Main before: **174,022 bytes** on `/` (58 bytes to spare: r1-fixes had moved it since the
+stage-1 note above). What it cost: the rail is server HTML (0 bytes of JS); `Panes`, the stories pane,
+the story viewer and the camera placeholder load on demand. Measured on the way: **a function
+imported by a server component from a `'use client'` module** (`headlineTransition` from
+`StoryCard.tsx`) put the story's client code into the map route's shared chunks (+113 bytes) and
+would not have worked on the server anyway (it becomes a client reference): pure helpers live in
+plain modules (`story-nav.ts`). The root layout's `story` slot alone changed nothing (174,022).
+With everything: **173,357 bytes = 169.3 KB in 10 files** on `/`, `/?place=U-153` and
+`/?place=U-153&pane=stories` (Turbopack regrouped the shell's chunks: one file fewer), **723 bytes to
+spare**; `map-budget.spec.ts` logs 169.3 KB. The HTML of `/` grew from 32.7 to 34.0 KB gzip (the
+rail's three icons and words, in the HTML and in the RSC payload). The grouping is Turbopack's
+and can move by a few hundred bytes with any change to the map route's client modules: measure.
+

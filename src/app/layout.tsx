@@ -39,7 +39,8 @@ export async function generateViewport(): Promise<Viewport> {
   };
 }
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+// `story`: a work's story over the page when opened from inside the app (src/app/@story, round 2 X3).
+export default async function RootLayout({ children, story }: { children: React.ReactNode; story: React.ReactNode }) {
   const lang = await getLang();
   const theme = await getThemeChoice();
   return (
@@ -51,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <Providers lang={lang} messages={messagesFor(lang, CLIENT_NAMESPACES)}>
           {children}
+          {story}
         </Providers>
       </body>
     </html>

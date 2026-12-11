@@ -28,6 +28,7 @@ import type { Metric } from '@/lib/map/metric';
 import type { MapFonts } from '@/lib/map/style';
 import { zoomTier, type ZoomTier } from '@/lib/map/tiers';
 import { HomeContext, type HomeActions, type NearMeFound, type PlaceChoice } from './home-context';
+import type { OpenStory } from './Panes';
 import { preloadPlaceActions } from './HomeSheetLazy';
 
 export interface HomeShellProps {
@@ -40,6 +41,8 @@ export interface HomeShellProps {
   sheetHeader: ReactNode;
   /** The sheet's content (the feed). */
   children: ReactNode;
+  /** The rail of the three panes (PaneRail.tsx, server HTML). */
+  rail?: ReactNode;
 }
 
 // The panels load when first opened: they are not needed to read the map, and the first load of
@@ -63,6 +66,9 @@ const loadLive = () =>
     return m.LiveLayer;
   });
 const LiveLayer = dynamic(partOr(loadLive), { ssr: false });
+// The three panes (stories ← map → camera; src/components/shell/Panes.tsx) load once the page has
+// started: the rail works as plain links until then.
+const Panes = dynamic(partOr(() => import('./Panes').then((m) => m.Panes)), { ssr: false });
 
 function preloadParts(): void {
   preloadPlaceActions();
@@ -93,7 +99,7 @@ interface Opening {
  * "near me" — each is a navigation the server renders the sheet for, while the map stays (it is
  * never rebuilt by a navigation) and moves at once.
  */
-export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShellProps) {
+export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail }: HomeShellProps) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const router = useRouter();
@@ -114,6 +120,8 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
   const [liveMounted, setLiveMounted] = useState(false);
   const [liveState, setLiveState] = useState<LiveState>('off');
   const live = useRef<LiveHandle | null>(null);
+  // On a phone a pin or a line opens its story (Panes fills this once loaded).
+  const story = useRef<OpenStory | null>(null);
   const livePending = useRef<LivePending | null>(null);
   const [tier, setTier] = useState<ZoomTier | null>(null);
   const searchPill = useRef<HTMLButtonElement>(null);
@@ -249,6 +257,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
         selectPlace({ placeId: click.placeId, tier: click.tier, nameBn: bn ? click.name : undefined, nameEn: bn ? undefined : click.name, bbox: click.bbox });
       });
       created.on('workClick', (click) => {
+        if (story.current?.(click.recordId)) return;
         const current = viewRef.current;
         if (current.work?.recordId === click.recordId) return;
         flown.current = current.place?.placeId ?? null;
@@ -473,6 +482,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
         >
           {showOpening ? <FeedSkeleton className="px-4 pt-2" /> : children}
         </Sheet>
+        {rail}
 
         <MapLegend
           legend={view.legend}
@@ -506,6 +516,8 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children }: HomeShe
             restoreLastRef={restoreLast}
           />
         )}
+
+        <Panes view={view} setStop={setStop} storyRef={story} />
 
         <SearchOverlay
           open={searchOpen}
