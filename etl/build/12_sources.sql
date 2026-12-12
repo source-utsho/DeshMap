@@ -449,16 +449,16 @@ select 'B-' || b.record_id, 'bppa_award', b.record_id, etl.blank(b.detail_url),
        etl.blank(b.development_partner), nullif(etl.blank(b.project_code), 'Not applicable'), etl.blank(b.project_name),
        etl.blank(b.package_no),
        b.value_bdt, case when b.value_bdt is not null then 'contract' end,
-       etl.fy(coalesce(b.contract_signing_date, b.noa_date)),
-       (b.noa_date::timestamp) at time zone 'Asia/Dhaka', b.contract_signing_date, b.completion_date,
+       etl.fy(coalesce(etl.plausible_date(b.contract_signing_date), etl.plausible_date(b.noa_date))),
+       (etl.plausible_date(b.noa_date)::timestamp) at time zone 'Asia/Dhaka', etl.plausible_date(b.contract_signing_date), etl.plausible_date(b.completion_date),
        b.tenders_received,
        jsonb_strip_nulls(jsonb_build_object(
          'source', 'BPPA contract award report (Schedule 9)',
          'supplier', etl.firm_name_shown(b.supplier_name, b.procurement_method),
          'delivery_location', etl.blank(b.delivery_location), 'procuring_entity_code', etl.blank(b.pe_code),
          'procuring_entity_district', etl.blank(b.pe_district), 'invitation_ref', etl.blank(b.invitation_ref),
-         'tendering_method', etl.blank(b.tendering_method), 'advertisement_date', b.advertisement_date,
-         'noa_date', b.noa_date, 'tenders_sold', b.tenders_sold, 'tenders_received', b.tenders_received,
+         'tendering_method', etl.blank(b.tendering_method), 'advertisement_date', etl.plausible_date(b.advertisement_date),
+         'noa_date', etl.plausible_date(b.noa_date), 'tenders_sold', b.tenders_sold, 'tenders_received', b.tenders_received,
          'tenders_responsive', b.tenders_responsive, 'value_as_printed', b.value_amount,
          'currency', etl.blank(b.value_currency), 'egp_tender_id_printed', b.embedded_tender_id,
          -- an award printed in dollars or euros: the amount as printed, never converted
@@ -482,8 +482,8 @@ select 'BN-' || b.noa_id, 'bppa_noa', b.noa_id, etl.blank(b.file_url),
        coalesce(etl.blank(b.report_package_no), etl.blank(b.ref_no)),
        case when coalesce(b.accepted_price_currency, 'BDT') = 'BDT' then b.accepted_price_amount end,
        case when coalesce(b.accepted_price_currency, 'BDT') = 'BDT' and b.accepted_price_amount is not null then 'contract' end,
-       etl.fy(coalesce(b.report_noa_date, b.publication_date)),
-       (b.publication_date::timestamp) at time zone 'Asia/Dhaka', b.tenders_received,
+       etl.fy(coalesce(etl.plausible_date(b.report_noa_date), etl.plausible_date(b.publication_date))),
+       (etl.plausible_date(b.publication_date)::timestamp) at time zone 'Asia/Dhaka', b.tenders_received,
        jsonb_strip_nulls(jsonb_build_object(
          'source', 'BPPA website award notice',
          'winner', etl.firm_name_shown(coalesce(b.successful_tenderer, b.consultant_name), concat_ws(' ', b.title, b.reference_description)),
@@ -492,7 +492,7 @@ select 'BN-' || b.noa_id, 'bppa_noa', b.noa_id, etl.blank(b.file_url),
                                         and not etl.names_person(b.reference_description, b.title)
                                        then etl.blank(b.reference_description) end,
          'amount_usd', case when b.accepted_price_currency = 'USD' then b.accepted_price_amount end,
-         'noa_date', b.report_noa_date, 'published_on', b.publication_date, 'form', etl.blank(b.form_code),
+         'noa_date', etl.plausible_date(b.report_noa_date), 'published_on', etl.plausible_date(b.publication_date), 'form', etl.blank(b.form_code),
          'document_kind', etl.blank(b.text_class), 'letter_value_as_read', b.letter_value_amount,
          'accepted_price_currency', etl.blank(b.accepted_price_currency),
          'egp_tender_id_printed', b.embedded_tender_id
@@ -511,6 +511,9 @@ select 'BN-' || b.noa_id, 'bppa_noa', b.noa_id, etl.blank(b.file_url),
                 then etl.award_title(b.reference_description)
                 else etl.award_title(b.title) end as tt) z) t
  where not etl.election_work(concat_ws(' ', b.title, b.reference_description))
+   -- (a notice that cancels an award is no work: BN-2374, "Cancellation of Notification of Award",
+   -- was a work page headed "Food and relief supplies"; second independent check of the stage-1 fixes)
+   and not etl.cancels_award(concat_ws(' . ', b.title, b.reference_description))
    and coalesce(etl.blank(b.reference_description),
                 case when b.title !~* '^\s*(notification|notice)\s+of\s+award|^\s*noa\M' then etl.blank(b.title) end) is not null;
 -- (an individual consultant's NOA titled by the post - "… Expert (Individual Consultant)" -
@@ -703,6 +706,10 @@ create temporary table x_aw as
 select x.record_id, x.kind, m.root_id, x.value_taka as v, (x.detail ->> 'amount_usd')::numeric as usd,
        x.signed_at, lower(coalesce(x.title_en, '')) as t, etl.pkg_key(x.package_no) as k, w.firm,
        x.project_code, x.published_at, lower(regexp_replace(coalesce(x.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g')) as loc,
+       -- (BPPA's invitation reference without its date, letters and digits: lots of one tender
+       -- carry refs of their own, "…2022-39" and "…2022-40", copies of one report the same ref)
+       etl.ref_key(x.detail ->> 'invitation_ref') as iref,
+       lower(regexp_replace(coalesce(x.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as pkg,
        -- (an R1 work: its root is an R1 record, not an e-GP contract, a project or a council work)
        exists (select 1 from bld.x_member r where r.record_id = m.root_id and r.root_id = r.record_id) as r1_root
   from bld.x_record x join bld.x_member m using (record_id)
@@ -718,24 +725,36 @@ analyze x_aw;
 -- the same winner (etl.firm_match), and either paisa in the value (a whole-taka value is too
 -- common) with package and title not plainly another contract (different package keys and
 -- trigram similarity under 0.2), or the same package (etl.pkg_match) or alike titles (0.6).
+-- e-GP prints values to a tenth of a paisa (Tk 129,959,184.079) and the World Bank cuts them to the
+-- paisa (.07): either reading of the paisa matches (second independent check of the stage-1 fixes,
+-- 12 Dec 2026). Two awards of one kind that claim one e-GP contract cannot both be it: the one whose
+-- package reads clearly closer to the contract's (trigram similarity of the keys, 0.2 or more apart)
+-- keeps it - the Khulna hospital notice KHUL/WB-AIIB/WD-8/B-C had taken the Sirajganj/Natore
+-- contract PABN/WB-AIIB/WD-6/B-RETENDERED (equal after rounding), whose own notice
+-- PABN/WB-AIIB/WD-6/B-C stayed a work of its own.
 create temporary table paisa_egp as
 with e as (
-  select p.tender_id, round(p.value_taka, 2) as v2, p.pk as k, p.t, p.firm, p.firm2
+  select p.tender_id, v.v2, p.pk as k, p.t, p.firm, p.firm2
     from egp_c p
+   cross join lateral (select round(p.value_taka, 2) as v2 union select trunc(p.value_taka, 2)) v
    where p.value_taka >= 10000
 ), uniq as (
   select v2 from e group by v2 having count(distinct tender_id) = 1
+), m as (
+  select x.record_id, x.kind, min(e.tender_id) as tender_id, max(coalesce(public.similarity(x.k, e.k), 0)) as ksim
+    from x_aw x
+    join e on e.v2 = round(x.v, 2)
+    join uniq u on u.v2 = e.v2
+   where x.root_id = x.record_id and x.r1_root and x.kind in ('wb_award', 'bppa_award', 'bppa_noa', 'mdb_award') and x.v >= 10000
+     -- (e-GP prints the winner twice, on the award page and in the contract list, not always alike)
+     and (etl.firm_match(x.firm, e.firm) or etl.firm_match(x.firm, e.firm2))
+     and ((x.v <> round(x.v) and not (etl.pkg_match(x.k, e.k) is false and public.similarity(x.t, e.t) < 0.2))
+          or etl.pkg_match(x.k, e.k) or public.similarity(x.t, e.t) >= 0.6)
+   group by x.record_id, x.kind having count(distinct e.tender_id) = 1
 )
-select x.record_id, min(e.tender_id) as tender_id
-  from x_aw x
-  join e on e.v2 = round(x.v, 2)
-  join uniq u on u.v2 = e.v2
- where x.root_id = x.record_id and x.r1_root and x.kind in ('wb_award', 'bppa_award', 'bppa_noa', 'mdb_award') and x.v >= 10000
-   -- (e-GP prints the winner twice, on the award page and in the contract list, not always alike)
-   and (etl.firm_match(x.firm, e.firm) or etl.firm_match(x.firm, e.firm2))
-   and ((x.v <> round(x.v) and not (etl.pkg_match(x.k, e.k) is false and public.similarity(x.t, e.t) < 0.2))
-        or etl.pkg_match(x.k, e.k) or public.similarity(x.t, e.t) >= 0.6)
- group by x.record_id having count(distinct e.tender_id) = 1;
+select m.record_id, m.tender_id from m
+ where not exists (select 1 from m o where o.tender_id = m.tender_id and o.kind = m.kind and o.record_id <> m.record_id
+                     and o.ksim >= m.ksim + 0.2);
 insert into bld.x_egp_link select record_id, tender_id, 'egp_paisa_winner' from paisa_egp
   on conflict (record_id) do nothing;
 update bld.x_member m set root_id = tr.root_id, link = l.how
@@ -865,16 +884,37 @@ select a.record_id, b.record_id, 'wb_notice_twice', 1
    and (round(a.v) = round(b.v) or round(a.usd, 2) = round(b.usd, 2))
    and (etl.firm_match(a.firm, b.firm) or public.similarity(a.t, b.t) >= 0.8)
 union all
+-- (second independent check of the stage-1 fixes, 12 Dec 2026: a delivery place printed on one copy
+-- only is not another place - B-9626 / B-9630, one jeep - and a short package, "S-1", has no key,
+-- so such copies are joined by the invitation reference and the package as printed; lots are told
+-- apart by their references, "-39" / "-40", and a copy giving the office's district as delivery
+-- place has the same reference, day and title)
 select a.record_id, b.record_id, 'bppa_report_twice', 1
-  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.k = a.k and b.record_id > a.record_id
- where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 10000 and etl.firm_match(a.firm, b.firm)
-   and a.loc = b.loc
+  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.record_id > a.record_id
+   and (b.k = a.k or (a.k is null and b.k is null and a.iref is not null and b.iref = a.iref and a.pkg <> '' and b.pkg = a.pkg))
+ where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 10000
+   and not coalesce(a.iref <> b.iref, false)
+   and (etl.firm_match(a.firm, b.firm)
+        or (a.iref = b.iref and a.signed_at = b.signed_at and public.similarity(a.t, b.t) >= 0.8 and public.similarity(a.firm, b.firm) >= 0.5))
+   and (a.loc = b.loc or a.loc = '' or b.loc = ''
+        or (a.iref = b.iref and a.signed_at = b.signed_at and public.similarity(a.t, b.t) >= 0.8))
+union all
+-- (one invitation reference, the same value to the paisa - a value with paisa - and the same or an
+-- alike winner, whatever the two print as package: "NA" and none, "…/SASK/…" and "…/SATK/…", "Lot
+-- No. 15(a)" in the title or the package; second check of the stage-1 fixes, B-13285 / B-13437)
+select a.record_id, b.record_id, 'bppa_report_twice', 1
+  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.iref = a.iref and b.record_id > a.record_id
+ where a.kind = 'bppa_award' and a.iref is not null and a.v >= 100000 and a.v <> round(a.v) and round(a.v, 2) = round(b.v, 2)
+   and (etl.firm_match(a.firm, b.firm) or public.similarity(a.firm, b.firm) >= 0.5)
+   and (a.t = '' or b.t = '' or public.similarity(a.t, b.t) >= 0.6)
 union all
 -- (an individual's report, no firm printed, twice: one value to the taka, one package, alike titles)
 select a.record_id, b.record_id, 'bppa_report_twice', 1
-  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.k = a.k and b.record_id > a.record_id
+  from x_aw a join x_aw b on b.kind = 'bppa_award' and b.record_id > a.record_id
+   and (b.k = a.k or (a.k is null and b.k is null and a.iref is not null and b.iref = a.iref and a.pkg <> '' and b.pkg = a.pkg))
  where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 10000 and a.firm is null and b.firm is null
-   and public.similarity(a.t, b.t) >= 0.6 and a.loc = b.loc and a.signed_at is not distinct from b.signed_at;
+   and not coalesce(a.iref <> b.iref, false)
+   and public.similarity(a.t, b.t) >= 0.6 and (a.loc = b.loc or a.loc = '' or b.loc = '') and a.signed_at is not distinct from b.signed_at;
 call pg_temp.x_join_pairs(1);
 
 -- round 2: the World Bank's notice and its contract

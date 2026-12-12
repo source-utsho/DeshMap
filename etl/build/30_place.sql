@@ -18,7 +18,7 @@ drop table if exists bld.title_gps;
 drop table if exists bld.place_cur, bld.place_up, bld.record_place, bld.wl_point, bld.wl_point_up, bld.wl_point_sub, bld.wl_point_place, bld.portal_place, bld.scattered_road_part,
   bld.wl_point_flag, bld.wl_text_cand, bld.wl_text, bld.wl_text_unconfirmed, bld.wl_text_token, bld.wl_unnamed, bld.alias_cur,
   bld.pin_text, bld.pin_word, bld.pin_wnorm, bld.pin_alias, bld.pin_hit, bld.pin_read, bld.place_centre, bld.wl_road_flag, bld.wl_road_name,
-  bld.wl_point_named, bld.wl_union_named, bld.pin_union_fuzzy;
+  bld.wl_point_named, bld.wl_union_named, bld.pin_union_fuzzy, bld.pin_pourashava;
 \timing on
 
 -- Places that are no longer current (docs/DATA.md "Places as built": Dhaka thanas reclassified
@@ -266,10 +266,16 @@ create index on bld.alias_cur (alias_norm);
 create table bld.pin_text as
 select distinct on (w.rid) w.rid, w.kind, w.record_id, pu.place_id as pin_upazila, up.district_id as pin_district,
        w.office_district_area_id as office_district,
-       regexp_replace(concat_ws(' . ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location',
+       -- (words glued together are split first: "Jame-E-MosqueUnion Dhulashar", "UnionDhulashar",
+       -- "Sakhipur PourashavaLatitude" - second independent check of the stage-1 fixes, 12 Dec 2026:
+       -- no reading saw the union of 11 works whose plan and contract were pinned 2-20 km from it)
+       regexp_replace(regexp_replace(regexp_replace(
+         concat_ws(' . ', r.title_en, r.title_bn, r.description, r.detail ->> 'work_location',
          r.detail ->> 'package_name',
          (select string_agg(concat_ws(' ', l.location, l.identification), ' . ') from src.egp_tender_lot l
-           where l.tender_id = r.tender_id)), '[''’`]', '', 'g') as txt
+           where l.tender_id = r.tender_id)), '[''’`]', '', 'g'),
+         '([a-z])(Union|UNION|Pou?r[aou]?s+h?[aou]?(v|b|bh)?a|Paurashava|Municipality|Upazil+a|Latit\w*|Lattit\w*|Longit\w*|District)', '\1 \2', 'g'),
+         '\m(Union|UNION|Pou?r[aou]?s+h?[aou]?(v|b|bh)?a|Paurashava)([A-Z])', '\1 \3', 'g') as txt
   from (select w.*, case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no as rid
           from bld.wl w where w.precision = 'point' and w.lat is not null and w.lon is not null) w
   join pub_next.record r on r.record_id = w.rid
@@ -516,7 +522,7 @@ with tok as (
            regexp_replace(lag(lower(p.w)) over v, '(latitude|lattitude|latitued|latit|longitude)\w*$', '') as b1,
            lag(lower(p.w), 2) over v as b2,
            regexp_replace(lead(lower(p.w)) over v, '(latitude|lattitude|latitued|latit|longitude)\w*$', '') as a1,
-           lead(lower(p.w), 2) over v as a2
+           lead(lower(p.w), 2) over v as a2, lead(lower(p.w), 3) over v as a3
       from bld.pin_word p
     window v as (partition by p.rid order by p.i)) x
    where x.w ~ '^(union|unoin|uinon|up|ইউনিয়ন|ইউনিয়নের|ইউপি)$'
@@ -533,8 +539,10 @@ with tok as (
     '^(char|uttar|dakshin|dakhin|dakkhin|purba|purbo|paschim|poschim|pashchim|north|south|east|west|boro|bara|baro|choto|'
     || 'chhota|moddho|madhya|nayon|natun|notun|purana|puran)$' as pre
     from tok t
-   -- "X Pourashava Union": the pourashava
+   -- "X Pourashava Union": the pourashava; "Union: Pourashava", a label (C-368921, "(Mamun Nagar).
+   -- Union:Pourashava/Dharmai", is in Dhamrai Paurashava)
    where coalesce(t.b1, '') !~ '^(p[aou]{1,2}r[aou]?s+h?[aou]?(v|b|bh)?a|municipality|পৌরসভা)$'
+     and coalesce(t.a1, '') !~ '^(p[aou]{1,2}r[aou]?s+h?[aou]?(v|b|bh)?a|municipality|পৌরসভা)$'
 ), phrase as (
   -- "X Union", "Char X Union", "X Sadar Union", "X Dakshin Union" (the direction after the name),
   -- "X Bazar Union" (a union named after its market: "Jawa Bazar Union" is Jawar Bazar)
@@ -542,7 +550,7 @@ with tok as (
          case when b1 = 'sadar' then null when b1 ~ pre or b1 ~ '^(bazar|bazaar|hat|ghat)$' then b2 || ' ' || b1
               when b2 ~ pre then b2 || ' ' || b1 when b2 is not null and b2 !~ stop then b2 || ' ' || b1 end as n2,
          case when b1 = 'sadar' or b1 ~ pre or b1 ~ '^(bazar|bazaar|hat|ghat)$' then null else b1 end as n1,
-         b2 ~ pre and b1 !~ pre as pre_only, false as before_upazila
+         b2 ~ pre and b1 !~ pre as pre_only, false as before_upazila, null::text as a3
     from s where b1 is not null
      and ((b1 !~ stop and b1 !~ pre)
           or ((b1 = 'sadar' or (b1 ~ pre and b1 <> 'char') or b1 ~ '^(bazar|bazaar|hat|ghat)$')
@@ -550,7 +558,7 @@ with tok as (
   union all
   -- "Mosque Union X", "Union: X", "Union: X, Upazila: Y"; not "Union X Pourashava"
   select rid, null, case when a1 ~ pre then a1 || ' ' || a2 when a2 is not null and a2 !~ stop then a1 || ' ' || a2 end, a1, a1 ~ pre,
-         coalesce(a2, '') ~ '^(upa?zil+a\w*|upojela|thana|উপজেলা|উপজেলার)$'
+         coalesce(a2, '') ~ '^(upa?zil+a\w*|upojela|thana|উপজেলা|উপজেলার)$', a3
     from s where a1 is not null and a1 <> '' and a1 !~ stop
      and coalesce(a2, '') !~ '^(p[aou]{1,2}r[aou]?s+h?[aou]?(v|b|bh)?a|municipality|পৌরসভা)$'
 ), names as (
@@ -558,8 +566,18 @@ with tok as (
    cross join lateral (values (case when not pre_only then public.dm_norm(coalesce(n1x, n1)) end), (public.dm_norm(n2)),
                               (replace(public.dm_norm(n2), ' ', ''))) v(n)
    where n is not null and length(n) >= 3
-     -- ("Union Shibganj Upazila": the word after "union" is the upazila's name)
-     and not (before_upazila and exists (select 1 from pub_next.place_alias ua where ua.alias_norm = v.n and ua.tier in ('upazila', 'city_corporation')))
+     -- ("Union Shibganj Upazila": the word after "union" is the upazila's name, spelled within a
+     -- letter - "Paikot Union, Kahalo Upazila" is not Kahaloo union, C-2724972. Not "Union:
+     -- Mohonpur, Upazila: Godagari" nor "union: Gouripur, Upazila: Gouripur", where an upazila's
+     -- name follows "Upazila": X is the union, as the text says - second independent check of the
+     -- stage-1 fixes, 12 Dec 2026, C-748805, C-221564, pinned 14 and 7 km from it)
+     and not (before_upazila
+              and exists (select 1 from pub_next.place_alias ua where ua.tier in ('upazila', 'city_corporation')
+                             and (ua.alias_norm = v.n or (length(v.n) >= 5 and abs(length(ua.alias_norm) - length(v.n)) <= 1
+                                                          and levenshtein(ua.alias_norm, v.n) <= 1)))
+              and not exists (select 1 from pub_next.place_alias ua where ua.tier in ('upazila', 'city_corporation')
+                                 and ua.alias_norm = public.dm_norm(phrase.a3)
+                                 and not exists (select 1 from pub_next.place_alias d where d.alias_norm = ua.alias_norm and d.tier = 'district')))
 ), upz as (
   -- the upazilas of the record's pins and those its text names by name (not a district's name)
   select distinct t.rid, pu.place_id as upazila_id
@@ -577,7 +595,10 @@ with tok as (
      and coalesce(w.evidence, '') !~ '^office' and t.rid ~ '^[A-Z]-[0-9]{1,18}$'
 ), cand as (
   select distinct z.rid, a.place_id, a.alias_norm, regexp_replace(a.alias_norm, '^.*\s', '') as lw, public.dm_skel(a.alias_norm) as sk,
-         replace(regexp_replace(a.alias_norm, '\m(char|utar|uttar|daksin|dakshin|dakhin|dakkhin|purba|purbo|pascim|paschim|poschim|pashchim|north|south|east|west|madhya|modho|moddho)\M', '', 'g'), ' ', '') as core
+         replace(regexp_replace(a.alias_norm, '\m(char|utar|uttar|daksin|dakshin|dakhin|dakkhin|purba|purbo|pascim|paschim|poschim|pashchim|north|south|east|west|madhya|modho|moddho)\M', '', 'g'), ' ', '') as core,
+         -- (the name without its direction word but with "char", run together: "Chardukhiya UP" is
+         -- Purba and Paschim Char Dukhia, C-659453)
+         replace(regexp_replace(a.alias_norm, '\m(utar|uttar|daksin|dakshin|dakhin|dakkhin|purba|purbo|pascim|paschim|poschim|pashchim|north|south|east|west|madhya|modho|moddho)\M', '', 'g'), ' ', '') as dcore
     from upz z join bld.place_up pu on pu.upazila_id = z.upazila_id and pu.tier = 'union'
     join pub_next.place u on u.place_id = pu.place_id and u.status = 'current'
     join pub_next.place_alias a on a.place_id = u.place_id and coalesce(a.source, '') <> 'acronym'
@@ -590,6 +611,9 @@ with tok as (
       or (length(n.n) >= 4 and abs(length(c.alias_norm) - length(n.n)) <= 1 and levenshtein(c.alias_norm, n.n) <= 1)
       or (length(k.sk) >= 3 and c.sk = k.sk)
       or (length(k.core) >= 5 and length(c.core) >= 5 and abs(length(c.core) - length(k.core)) <= 1 and levenshtein(c.core, k.core) <= 1)
+      -- ("Paschin Char Umed Union": Paschim Char Umed, by its core "umed", C-8570)
+      or (length(k.core) >= 4 and n.n ~ ' ' and c.core = k.core)
+      or (length(c.dcore) >= 6 and n.n !~ ' ' and abs(length(c.dcore) - length(n.n)) <= 1 and levenshtein(c.dcore, n.n) <= 1)
       -- (the sibling rule's spelling test without its first-five-letters shortcut: "Chandramohon"
       -- is not Chandpura)
       or (n.n !~ ' ' and length(n.n) >= 5 and length(c.lw) >= 5 and c.lw !~ '^(char|uttar|dakshin|purba|paschim|bara|boro)' and n.n !~ '^(char|uttar|dakshin|purba|paschim|bara|boro)'
@@ -615,6 +639,57 @@ select rid, array_agg(distinct place_id order by place_id) as unions
  group by rid;
 alter table bld.pin_union_fuzzy add primary key (rid);
 
+-- The pourashavas a text names ("Under Shakhipur Pouroshava", "Narail Pourashava", "Sinra
+-- Pourashava, Upazila Singra"): the one or two words before the pourashava word, matched with the
+-- pourashavas of the pin's district, the office's and those of the upazilas the text names - the
+-- same name, one letter off (five letters or more) or the same consonant skeleton. Second
+-- independent check of the stage-1 fixes, 12 Dec 2026: no test compared a pin with the pourashava
+-- its text names, and 124 pins were drawn 2-34 km from it, in another upazila or district
+-- ("… Under Shakhipur Pouroshava, Upazila: Sakhipur" pinned 16.6 km away in Kanchanpur, Basail;
+-- "Chapainawabganj Pourashava" in Godagari, Rajshahi). bld.wl_point_flag tests the pin against
+-- them (point_far_from_named_pourashava). A pourashava with no outline (36 of 330) is not tested.
+create table bld.pin_pourashava as
+-- (materialized, the spellings' skeletons computed once: computed per pair, the first version ran
+-- for more than ten minutes)
+with tok as materialized (
+  select p.rid, lower(p.w) as w, lag(lower(p.w)) over v as b1, lag(lower(p.w), 2) over v as b2
+    from bld.pin_word p
+  window v as (partition by p.rid order by p.i)
+), named as materialized (
+  select distinct t.rid, v.n, public.dm_skel(v.n) as sk
+    from tok t
+   cross join lateral (values (public.dm_norm(t.b1)),
+                              (case when t.b2 !~ '^(under|uner|of|in|at|the|and|union|up|no|ward|word|[0-9]+|[a-z])$' then public.dm_norm(t.b2 || ' ' || t.b1) end),
+                              (case when t.b2 !~ '^(under|uner|of|in|at|the|and|union|up|no|ward|word|[0-9]+|[a-z])$' then replace(public.dm_norm(t.b2 || ' ' || t.b1), ' ', '') end)) v(n)
+   where t.w ~ '^(p[aou]{1,2}r[aou]?s+h?[aou]?(v|b|bh)?a|paurashava|pourosova|municipality|পৌরসভা|পৌরসভার)$'
+     and t.b1 !~ '^(under|uner|inder|of|in|at|the|and|union|up|no|nong|ward|word|sadar|model|city|this|same|[0-9]+|[a-z])$'
+     and v.n is not null and length(v.n) >= 3
+), dists as materialized (
+  select t.rid, t.pin_district as district_id from bld.pin_text t where t.pin_district is not null and t.rid in (select rid from named)
+  union select t.rid, t.office_district from bld.pin_text t where t.office_district is not null and t.rid in (select rid from named)
+  union select h.rid, h.district_id from bld.pin_hit h
+         where h.tier in ('upazila', 'city_corporation') and not h.district_name and h.rid in (select rid from named)
+), pal as materialized (
+  select pu.district_id, p.place_id, p.geom is not null as outlined, a.alias_norm, public.dm_skel(a.alias_norm) as sk
+    from bld.place_up pu join pub_next.place p on p.place_id = pu.place_id and p.status = 'current'
+    join pub_next.place_alias a on a.place_id = p.place_id and coalesce(a.source, '') <> 'acronym'
+   where pu.tier = 'pourashava'
+), m as (
+  select n.rid, a.place_id, a.outlined, (a.alias_norm = n.n or replace(a.alias_norm, ' ', '') = n.n) as exact
+    from named n
+    join dists d on d.rid = n.rid
+    join pal a on a.district_id = d.district_id
+   where a.alias_norm = n.n or replace(a.alias_norm, ' ', '') = n.n
+      or (length(n.n) >= 5 and abs(length(a.alias_norm) - length(n.n)) <= 1 and levenshtein(a.alias_norm, n.n) <= 1)
+      or (length(n.sk) >= 3 and a.sk = n.sk)
+)
+-- (a name spelled exactly as one pourashava is that one: "Nabiganj Pourashova" is not Habiganj too)
+select m.rid, array_agg(distinct m.place_id order by m.place_id) as pourashavas, bool_and(m.outlined) as all_outlined
+  from m
+ where m.exact or not exists (select 1 from m e where e.rid = m.rid and e.exact)
+ group by m.rid;
+alter table bld.pin_pourashava add primary key (rid);
+
 create table bld.wl_point_flag as
 with p as (
   select w.kind, w.record_id, w.place_seq, w.evidence, w.union_area_id, w.upazila_area_id, w.district_area_id,
@@ -631,7 +706,11 @@ with p as (
          case when cardinality(rd.upazilas) = 1 then rd.upazilas[1] end as text_upazila,
          -- the unions named in a spelling neither reading knows (bld.pin_union_fuzzy), when
          -- neither found one
-         case when coalesce(cardinality(rd.unions), 0) = 0 and wu.union_id is null then fz.unions end as fuzzy_unions
+         case when coalesce(cardinality(rd.unions), 0) = 0 and wu.union_id is null then fz.unions end as fuzzy_unions,
+         -- the pourashavas the text names (bld.pin_pourashava), when all have an outline, and the
+         -- unions either reading or the loose one found
+         case when ppo.all_outlined then ppo.pourashavas end as pourashavas,
+         array_remove(coalesce(rd.unions, '{}') || coalesce(fz.unions, '{}') || wu.union_id, null) as any_unions
     from bld.wl w
     left join bld.member m
       on m.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
@@ -639,6 +718,7 @@ with p as (
     left join bld.pin_text pt0 on pt0.rid = rd.rid
     left join bld.wl_union_named wu on wu.kind = w.kind and wu.record_no = w.record_no
     left join bld.pin_union_fuzzy fz on fz.rid = rd.rid
+    left join bld.pin_pourashava ppo on ppo.rid = rd.rid
    where w.precision = 'point' and w.lat is not null and w.lon is not null
 ), shared as (
   select x, y from p group by x, y
@@ -675,6 +755,24 @@ with p as (
    where cardinality(p.fuzzy_unions) > 0
      and not exists (select 1 from pub_next.place u where u.place_id = any (p.fuzzy_unions)
                       and (u.geom is null or st_dwithin(p.pt, u.geom, 0.02)))
+), far_pourashava as materialized (
+  -- the text names a pourashava and the pin lies more than about 2 km from every pourashava it
+  -- matches, and not within 2 km of a union the text names ("X Union, near Y Pourashava"): the one
+  -- pourashava (P4), else their one upazila (P4), else the pin's district (P5)
+  select p.kind, p.record_id, p.place_seq,
+         case when cardinality(p.pourashavas) = 1 then p.pourashavas[1]
+              when (select count(distinct up.upazila_id) from bld.place_up up where up.place_id = any (p.pourashavas)) = 1
+                then (select min(up.upazila_id) from bld.place_up up where up.place_id = any (p.pourashavas))
+              else coalesce(p.pin_district, p.district_area_id) end as place_id
+    from p
+   where cardinality(p.pourashavas) > 0
+     and not exists (select 1 from pub_next.place u where u.place_id = any (p.pourashavas) and st_dwithin(p.pt, u.geom, 0.02))
+     and not exists (select 1 from pub_next.place u where u.place_id = any (p.any_unions) and u.geom is not null and st_dwithin(p.pt, u.geom, 0.02))
+     -- (nor when the text names the union the pin lies in: "Paschim Gohira … Union Raozan
+     -- Pourashava" pinned in Gahira, "… Union Lama Pourashava" in Lama union, the town's namesake -
+     -- the pin is a place the text names; 17 of 268 on 12 Dec 2026)
+     and not exists (select 1 from bld.wl_point_sub s join bld.pin_hit h on h.rid = p.rid and h.place_id = s.place_id
+                      where s.kind = p.kind and s.record_id = p.record_id and s.place_seq = p.place_seq)
 ), far0 as (
   select p.kind, p.record_id, p.place_seq, p.place_id, p.tier, 'point_far_from_named_place' as why
     from far_union p
@@ -697,6 +795,9 @@ with p as (
   select p.kind, p.record_id, p.place_seq, p.place_id, pl.tier, 'point_far_from_named_place'
     from far_fuzzy p join pub_next.place pl using (place_id)
   union all
+  select p.kind, p.record_id, p.place_seq, p.place_id, pl.tier, 'point_far_from_named_pourashava'
+    from far_pourashava p join pub_next.place pl using (place_id)
+  union all
   select p.kind, p.record_id, p.place_seq, p.place_id, p.tier, 'point_far_from_named_upazila'
     from far_upazila p
    where -- nor near another upazila the text names as a bare word: "… Bhitorband Union … [Nageswari]"
@@ -706,9 +807,9 @@ with p as (
                         and u.geom is not null and st_dwithin(p.pt, u.geom, 0.02))
 ), far as (
   -- (a pin far from a union the loose reading matched and from the one upazila the text names:
-  -- the union's test first)
+  -- the union's test first, then the pourashava's)
   select distinct on (kind, record_id, place_seq) * from far0
-   order by kind, record_id, place_seq, (why = 'point_far_from_named_place') desc
+   order by kind, record_id, place_seq, (why = 'point_far_from_named_place') desc, (why = 'point_far_from_named_pourashava') desc
 )
 select p.kind, p.record_id, p.place_seq,
        case when s.x is not null then 'shared_point'
@@ -737,6 +838,29 @@ select p.kind, p.record_id, p.place_seq,
     -- north-south (independent check of L1, 10 Dec 2026: C-227204, C-944701 were drawn as exact)
     or p.lon::numeric = round(p.lon::numeric, 2) or p.lat::numeric = round(p.lat::numeric, 2);
 alter table bld.wl_point_flag add primary key (kind, record_id, place_seq);
+
+-- A coordinate refused for one record is refused for the work (second independent check of the
+-- stage-1 fixes, 12 Dec 2026): the warehouse read the union of a contract, whose pin was then
+-- refused as more than 2 km from it, while the plan of the same work, with the same title and the
+-- same pair, was drawn as exact - 11 works, up to 20 km off, the page saying "Exact place" beside
+-- "the coordinates are not shown". Every other pin of the same work within about 20 m of a
+-- refused one is refused too (point_refused_in_work), at the place the refusal gave.
+insert into bld.wl_point_flag
+select distinct on (a.kind, a.record_id, a.place_seq) a.kind, a.record_id, a.place_seq, 'point_refused_in_work', f.precision, f.place_id
+  from (select w.kind, w.record_id, w.place_seq, w.lat, w.lon,
+               coalesce(m.root_id, w.kind || ':' || w.record_id) as root_id
+          from bld.wl w
+          left join bld.member m on m.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
+         where w.precision = 'point' and w.lat is not null and w.lon is not null) a
+  join (select f.*, w.lat, w.lon, coalesce(m.root_id, w.kind || ':' || w.record_id) as root_id
+          from bld.wl_point_flag f
+          join bld.wl w on w.kind = f.kind and w.record_id = f.record_id and w.place_seq = f.place_seq
+          left join bld.member m on m.record_id = case w.kind when 'contract' then 'C-' when 'tender' then 'T-' else 'P-' end || w.record_no
+         where f.flag in ('point_far_from_named_place', 'point_far_from_named_upazila', 'point_far_from_named_pourashava')) f
+    on f.root_id = a.root_id and (f.kind, f.record_id) <> (a.kind, a.record_id)
+   and abs(f.lat - a.lat) < 0.0002 and abs(f.lon - a.lon) < 0.0002
+ where not exists (select 1 from bld.wl_point_flag x where x.kind = a.kind and x.record_id = a.record_id and x.place_seq = a.place_seq)
+ order by a.kind, a.record_id, a.place_seq, f.precision, f.place_id;
 
 -- Road codes that cover a road network, not a road (third independent check, 9 Dec 2026: code
 -- 506034050, a "Village Road A" of 119 pieces and 174 km over five upazilas, was drawn as "on

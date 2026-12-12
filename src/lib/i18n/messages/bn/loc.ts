@@ -23,6 +23,8 @@ export const loc = {
   'how.typed.why.point_on_place_centre': 'স্থানাঙ্কটি একটি এলাকার ঠিক মাঝখানে, কাজের জায়গা নয়',
   'how.typed.why.point_far_from_named_place': 'স্থানাঙ্কটি রেকর্ডে লেখা ইউনিয়ন থেকে ২ কিলোমিটারের বেশি দূরে',
   'how.typed.why.point_far_from_named_upazila': 'স্থানাঙ্কটি রেকর্ডে লেখা উপজেলা থেকে ২ কিলোমিটারের বেশি দূরে',
+  'how.typed.why.point_far_from_named_pourashava': 'স্থানাঙ্কটি রেকর্ডে লেখা পৌরসভা থেকে ২ কিলোমিটারের বেশি দূরে',
+  'how.typed.why.point_refused_in_work': 'একই কাজের আরেকটি রেকর্ডেও এই স্থানাঙ্ক আছে, আর সেখানে লেখা জায়গা থেকে তা ২ কিলোমিটারের বেশি দূরে',
   'how.typed.why.coarse_point': 'অন্তত একটি স্থানাঙ্ক দশমিকের পর দ্বিতীয় ঘরেই শেষ (যেমন ৯০.৫৩ বা ৯০.৫৩০০), তাতে জায়গাটি শুধু প্রায় ১ কিলোমিটারের মধ্যে বোঝা যায়',
 
   // method 1 and the warehouse's own road lines

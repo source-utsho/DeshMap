@@ -24,12 +24,16 @@ type Row = Record<string, unknown>;
 // winners are persons, 2 joined only after the pair was judged). A little room for new rows.
 const R1_DUP_ALLOWED = { wc: 30, taka: 5, cross: 80, wcPkg: 2 };
 // pins the check's own loose reading of union names finds far from every union named, where the
-// build's reading differs (measured 12 Dec 2026: 14 pin rows on 10 records - two lists of sites
-// naming several unions, C-122646 and C-173428; "Union X Upazila Y" read here as union X where X is
-// an upazila's name, C-656629, C-697945, C-748778, C-748805; a name the build matched to the pin's
-// own union or a near sibling, C-607748 "Neguary", C-659453 "Chardukhiya", C-2699788 "South
-// Durgapur", C-8570 "Paschin Char Umed"). More means the build's reading stopped working.
-const L1_LOOSE_ALLOWED = 14;
+// build's reading differs. 12 Dec 2026 (after the second independent check, which found the earlier
+// allowance of 14 hiding far pins - C-748805, C-659453, C-8570 - now refused by the build): 9 pin
+// rows on 5 records, each read - two lists of sites naming several unions (C-122646, 5 rows;
+// C-173428), and three pins in the place their text names, read wrongly here (C-2699788 "South
+// Durgapur Union" in Dakshin Algi Durgapur, C-607748 "Union Neguary" in Nigair, C-661234 "Union
+// Nazipur" in Nazipur Paurashava). More means the build's reading stopped working.
+const L1_LOOSE_ALLOWED = 9;
+// (measured on the build, listed in the handoff; 0 is the aim)
+const L1_POU_ALLOWED = 1; // C-364056, "Tetulia Union" pinned in Tentulia (a letter apart): the build reads it, this check does not
+const L1_TWIN_ALLOWED = 0;
 type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string };
 
 const args = process.argv.slice(2);
@@ -232,6 +236,7 @@ async function placement() {
   const firstLevel: Record<string, number> = {
     road_code_scattered_outside_upazila: 2, road_far_from_named_upazila: 2, road_network: 2, union_converted_to_pourashava: 3,
     shared_point: 1, coarse_point: 1, point_on_place_centre: 1, point_far_from_named_place: 1, point_far_from_named_upazila: 1,
+    point_far_from_named_pourashava: 1, point_refused_in_work: 1,
     place_name_not_in_text: 4,
     place_name_only_in_road_name: 4, road_name_differs: 2, road_name_unchecked: 2,
   };
@@ -591,7 +596,9 @@ async function placeHonesty() {
   const looseFar = (await sql.unsafe(String.raw`
     with p as (
       select wp.work_id, wp.seq, wp.record_id, wp.geom, wp.union_id, wp.district_id, wp.office_district_id,
-             concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location') as txt
+             -- (words glued together split: "MosqueUnion X", "UnionX")
+        regexp_replace(regexp_replace(concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location'),
+          '([a-z])(Union|UNION)', '\1 \2', 'g'), '\m(Union|UNION)([A-Z])', '\1 \2', 'g') as txt
         from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
        where wp.precision = 1 and wp.geom is not null
     ), w as (
@@ -620,10 +627,60 @@ async function placeHonesty() {
     )
     select p.record_id from p join m using (work_id, seq) join ${S}.place u on u.place_id = m.place_id
      group by p.work_id, p.seq, p.record_id, p.geom, p.union_id
-    having bool_and(u.geom is not null) and not bool_or(st_dwithin(p.geom, u.geom, 0.0201)) and not bool_or(u.place_id = p.union_id)
+    -- (a pin listed under no union is not in a union its text names: without coalesce the NULL
+    -- of union_id hid 1,168 pins from this check - second independent check, 12 Dec 2026)
+    having bool_and(u.geom is not null) and not bool_or(st_dwithin(p.geom, u.geom, 0.0201))
+       and not coalesce(bool_or(u.place_id = p.union_id), false)
      order by 1`)) as Row[];
   add('pins more than 2 km from every union their text names, spelled within a letter', looseFar.length, `≤ ${L1_LOOSE_ALLOWED}`,
-    looseFar.length <= L1_LOOSE_ALLOWED, looseFar.slice(0, 8).map((r) => String(r.record_id)).join(', ') || undefined);
+    looseFar.length <= L1_LOOSE_ALLOWED, [...new Set(looseFar.map((r) => String(r.record_id)))].slice(0, 12).join(', ') || undefined);
+  // Second independent check of the stage-1 fixes (12 Dec 2026): pins 5-30 km from the pourashava
+  // their text names ("Under Shakhipur Pouroshava" pinned in Basail). Read here on its own: the
+  // word before a pourashava word, matched by its first word (one letter off for five letters or
+  // more) with the pourashavas of the pin's district and the office's; a pin more than ~2 km from
+  // every one matched (all with an outline) and from every union its record's P3 rows name.
+  const pouFar = (await sql.unsafe(String.raw`
+    with p as (
+      select wp.work_id, wp.seq, wp.record_id, wp.geom, wp.district_id, wp.office_district_id, wp.union_id,
+             regexp_replace(concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location'),
+               '([a-z])(Pou?r[aou]?s+h?[aou]?(v|b|bh)?a|Paurashava|Municipality)', '\1 \2', 'g') as txt
+        from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
+       where wp.precision = 1 and wp.geom is not null
+    ), n as (
+      select distinct p.work_id, p.seq, public.dm_norm(lower(m[1])) as nm
+        from p, regexp_matches(p.txt, '([A-Za-z]{4,})\s*(?:pou?r[ao]?s+h?[aou]?(?:v|b|bh)?a|paurashava|municipality)\M', 'gi') m
+       where lower(m[1]) !~ '^(under|sadar|the|upazila|union|model|city|this|same)$'
+    ), m as (
+      select n.work_id, n.seq, pz.place_id, pz.geom
+        from n join p using (work_id, seq)
+        join ${S}.place pz on pz.tier = 'pourashava' and pz.status = 'current' and pz.district_id in (p.district_id, p.office_district_id)
+       where exists (select 1 from ${S}.place_alias a where a.place_id = pz.place_id
+                       and (split_part(a.alias_norm, ' ', 1) = n.nm
+                            or (length(n.nm) >= 5 and levenshtein(split_part(a.alias_norm, ' ', 1), n.nm) <= 1)))
+    )
+    select p.record_id from p join m using (work_id, seq)
+     group by p.work_id, p.seq, p.record_id, p.geom, p.union_id, p.txt
+    having bool_and(m.geom is not null) and not bool_or(st_dwithin(p.geom, m.geom, 0.0201))
+       and not exists (select 1 from ${S}.work_place u3 join ${S}.place u on u.place_id = u3.union_id
+                        where u3.record_id = p.record_id and u3.precision = 3 and u.geom is not null and st_dwithin(p.geom, u.geom, 0.0201))
+       -- (nor a pin in a union the text names: "Paschim Gohira … Union Raozan Pourashava" pinned in
+       -- Gahira, "Ganguria Union" in Ganguria - the pin is a place the text gives, as in 30_place.sql)
+       and not exists (select 1 from ${S}.place_alias a where a.place_id = p.union_id and length(a.alias_norm) >= 4
+                         and ' ' || public.dm_norm(p.txt) || ' ' like '% ' || a.alias_norm || ' %')
+     order by 1`)) as Row[];
+  add('pins more than 2 km from the pourashava their text names', pouFar.length, `≤ ${L1_POU_ALLOWED}`, pouFar.length <= L1_POU_ALLOWED,
+    pouFar.slice(0, 8).map((r) => String(r.record_id)).join(', ') || undefined);
+  // A coordinate refused on one record is refused for its work (30_place.sql point_refused_in_work):
+  // no work keeps a pin more than ~2 km from the place another of its records was refused for.
+  const twinDrawn = (await sql.unsafe(String.raw`
+    select distinct d.work_id from ${S}.work_place d
+      join ${S}.work_place r on r.work_id = d.work_id and r.record_id <> d.record_id
+       and coalesce(r.how ->> 'not_drawn', r.evidence) in ('point_far_from_named_place', 'point_far_from_named_upazila', 'point_far_from_named_pourashava')
+      join ${S}.place pl on pl.place_id = r.place_id
+     where d.precision = 1 and d.geom is not null and pl.geom is not null and not st_dwithin(d.geom, pl.geom, 0.0201)
+     order by 1`)) as Row[];
+  add('works drawn more than 2 km from the place another of their records refused its pin for', twinDrawn.length, `≤ ${L1_TWIN_ALLOWED}`,
+    twinDrawn.length <= L1_TWIN_ALLOWED, twinDrawn.slice(0, 8).map((r) => String(r.work_id)).join(', ') || undefined);
   // Within that 2 km a pin is listed under the union its text names, not the one whose (older)
   // outline it falls in (30_place.sql: pin_union_from_text; review round 1, 9 Dec 2026: 2,186 works),
   // unless the pin lies in a namesake of the name, a union or a pourashava ("Boda Union" pinned in
@@ -1344,7 +1401,7 @@ async function sampleRecords() {
     .map((r) => [String(r.place_id), String(r.successor_id)]));
   const allowedEv = new Set(['road_code_scattered_outside_upazila', 'road_far_from_named_upazila', 'road_network',
     'union_converted_to_pourashava', 'shared_point', 'coarse_point', 'point_on_place_centre', 'point_far_from_named_place',
-    'point_far_from_named_upazila',
+    'point_far_from_named_upazila', 'point_far_from_named_pourashava', 'point_refused_in_work',
     'place_name_not_in_text', 'place_name_only_in_road_name', 'road_name_differs', 'road_name_unchecked']);
   let placeCompared = 0;
   for (const [kind, prefix, ids] of sampled) {
@@ -1502,7 +1559,8 @@ async function otherSources() {
     ['bppa_award', "select count(*) from src.bppa_contract_award where not etl.election_work(concat_ws(' ', package_name, contract_description, project_name))"],
     ['bppa_noa', String.raw`select count(*) from src.bppa_noa b where coalesce(etl.blank(b.reference_description),
        case when b.title !~* '^\s*(notification|notice)\s+of\s+award|^\s*noa\M' then etl.blank(b.title) end) is not null
-       and not etl.election_work(concat_ws(' ', b.title, b.reference_description))`],
+       and not etl.election_work(concat_ws(' ', b.title, b.reference_description))
+       and not etl.cancels_award(concat_ws(' . ', b.title, b.reference_description))`],
     ['aiib_contract', "select count(*) from src.mdb_contract where not etl.election_work(concat_ws(' ', contract_description, project_name))"],
     ['mdb_award', "select count(*) from src.mdb_award_notice where not etl.election_work(concat_ws(' ', description, project_name))"],
     ['aid_project', "select count(*) from src.aims_project where executing_agencies ~ 'Government' and not etl.about_election(concat_ws(' ', title, description))"],
@@ -1631,7 +1689,9 @@ async function otherSources() {
       select r.record_id, r.kind, r.work_id, r.value_taka as v, (r.detail ->> 'amount_usd')::numeric as usd, r.signed_at,
              lower(coalesce(r.title_en, '')) as t, lower(regexp_replace(coalesce(r.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as k,
              lower(regexp_replace(coalesce(r.detail ->> 'supplier', r.detail -> 'winners' -> 0 ->> 'name', ''), '[^A-Za-z]+', '', 'g')) as f,
-             r.project_code as pc, lower(regexp_replace(coalesce(r.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g')) as loc
+             r.project_code as pc, lower(regexp_replace(coalesce(r.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g')) as loc,
+             lower(regexp_replace(regexp_replace(regexp_replace(regexp_replace(coalesce(r.detail ->> 'invitation_ref', ''), '\s*[,&;]?\s*\(?\s*(issue\s+)?(date|dated|dt)\M.*$', '', 'i'), '^\s*((contract|memo|ref(erence)?)\s*)?(no|nong)\M\.?\s*[:.]?\s*', '', 'i'), '(^|[^0-9])0+([0-9])', '\1\2', 'g'), '[^A-Za-z0-9]+', '', 'g')) as ir,
+             lower(regexp_replace(coalesce(r.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as pk
         from ${S}.record r join ${S}.work w using (work_id)
        where r.kind in ('wb_award', 'wb_contract', 'bppa_award', 'aiib_contract')
          and w.anchor_record_id ~ '^(WN|WC|B|BN|MC|MN)-'
@@ -1639,7 +1699,9 @@ async function otherSources() {
       select r.record_id, r.kind, r.work_id, r.value_taka as v, (r.detail ->> 'amount_usd')::numeric as usd, r.signed_at,
              lower(coalesce(r.title_en, '')) as t, lower(regexp_replace(coalesce(r.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as k,
              lower(regexp_replace(coalesce(r.detail ->> 'supplier', r.detail -> 'winners' -> 0 ->> 'name', ''), '[^A-Za-z]+', '', 'g')) as f,
-             r.project_code as pc, lower(regexp_replace(coalesce(r.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g')) as loc
+             r.project_code as pc, lower(regexp_replace(coalesce(r.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g')) as loc,
+             lower(regexp_replace(regexp_replace(regexp_replace(regexp_replace(coalesce(r.detail ->> 'invitation_ref', ''), '\s*[,&;]?\s*\(?\s*(issue\s+)?(date|dated|dt)\M.*$', '', 'i'), '^\s*((contract|memo|ref(erence)?)\s*)?(no|nong)\M\.?\s*[:.]?\s*', '', 'i'), '(^|[^0-9])0+([0-9])', '\1\2', 'g'), '[^A-Za-z0-9]+', '', 'g')) as ir,
+             lower(regexp_replace(coalesce(r.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) as pk
         from ${S}.record r where r.kind in ('wb_award', 'wb_contract', 'bppa_award')
     ), p as (
       select 'BPPA report ~ World Bank contract' as rule, a.record_id as a, b.record_id as b, b.work_id as bw
@@ -1660,12 +1722,19 @@ async function otherSources() {
          and public.similarity(a.t, b.t) >= 0.8 and a.work_id <> b.work_id
       union all
       select 'BPPA report published twice', a.record_id, b.record_id, b.work_id
-        from x a join y b on b.kind = 'bppa_award' and b.k = a.k and length(a.k) >= 3 and b.record_id <> a.record_id
+        -- (a short package, "S-1", by the invitation reference: second check of the stage-1 fixes)
+        from x a join y b on b.kind = 'bppa_award' and b.record_id <> a.record_id
+         and ((b.k = a.k and length(a.k) >= 3) or (a.pk <> '' and b.pk = a.pk and length(a.ir) >= 6 and b.ir = a.ir)
+              or (length(a.ir) >= 6 and b.ir = a.ir and a.v <> round(a.v) and round(a.v, 2) = round(b.v, 2)))
        where a.kind = 'bppa_award' and round(a.v) = round(b.v) and a.v >= 100000
          and public.similarity(a.t, b.t) >= 0.8 and a.work_id <> b.work_id
          -- (two firms each awarded one lot of the same value - "Oral Pill" from two makers - are two;
-         -- one supply delivered to two regions is two lots)
-         and (a.f = '' or b.f = '' or public.similarity(a.f, b.f) >= 0.5) and a.loc = b.loc
+         -- lots of one tender carry references of their own, "…-39" and "…-40"; a delivery place
+         -- printed on one copy only is no other place, and copies of one reference, day and title
+         -- are one report whatever place they print)
+         and (a.f = '' or b.f = '' or public.similarity(a.f, b.f) >= 0.5)
+         and not (a.ir <> '' and b.ir <> '' and a.ir <> b.ir)
+         and (a.loc = b.loc or a.loc = '' or b.loc = '' or (a.ir <> '' and a.ir = b.ir and a.signed_at = b.signed_at))
          -- (two individual consultants, not shown, hired the same day for the same fee are two:
          -- the source's own supplier names are compared)
          and coalesce((select public.similarity(lower(sa.supplier_name), lower(sb.supplier_name))
@@ -1711,7 +1780,7 @@ async function otherSources() {
     [...byRule].map(([k, v]) => `${k}: ${v.length} (${v.slice(0, 2).join(', ')})`).join('; ') || undefined);
   const paisa = (await sql.unsafe(String.raw`
     with c as (
-      select record_id, work_id, round(value_taka, 2) as v2,
+      select record_id, work_id, round(value_taka, 2) as v2, trunc(value_taka, 2) as vt,
              lower(regexp_replace(regexp_replace(coalesce(detail ->> 'contractor', detail ->> 'supplier', ''), '^\s*(m\s*/\s*s|messrs)\.?', '', 'i'), '[^A-Za-z0-9]+', '', 'g')) as f
         from ${S}.record where kind = 'contract' and value_taka >= 10000 and value_taka <> round(value_taka)
     ), uniq as (select v2 from c group by v2 having count(*) = 1)
@@ -1728,7 +1797,12 @@ async function otherSources() {
                          and length(regexp_replace(coalesce(x.package_no, ''), '[^A-Za-z0-9]+', '', 'g')) >= 3
                          and lower(regexp_replace(e.package_no, '[^A-Za-z0-9]+', '', 'g')) not like '%' || lower(regexp_replace(x.package_no, '[^A-Za-z0-9]+', '', 'g'))
                          and lower(regexp_replace(x.package_no, '[^A-Za-z0-9]+', '', 'g')) not like '%' || lower(regexp_replace(e.package_no, '[^A-Za-z0-9]+', '', 'g'))
-                         and public.similarity(lower(coalesce(e.title_en, '')), lower(coalesce(x.title_en, ''))) < 0.2)`)) as Row[];
+                         and public.similarity(lower(coalesce(e.title_en, '')), lower(coalesce(x.title_en, ''))) < 0.2)
+       -- (nor when the contract's work already holds an award of the same kind of the same value to
+       -- the paisa, cut or rounded: one contract has one such notice - second check of the stage-1
+       -- fixes, the Khulna notice beside the Sirajganj / Natore one)
+       and not exists (select 1 from ${S}.record o where o.work_id = c.work_id and o.kind = x.kind and o.record_id <> x.record_id
+                         and round(o.value_taka, 2) in (c.v2, c.vt))`)) as Row[];
   add('R1 awards of their own equal to one e-GP contract to the paisa, with the same winner', paisa.length, 0, paisa.length === 0,
     paisa.slice(0, 6).map((r) => `${r.record_id}~${r.c}`).join(', ') || undefined);
   const projDup = await one(String.raw`select count(*) from (
@@ -1799,6 +1873,8 @@ async function otherSources() {
   const nameShape = String.raw`'^(Sr\.?\s+)?([A-Z]\.?\s*)*[A-Z][A-Za-z]+(\s+([A-Z]\.?|[A-Z][A-Za-z]+)){1,5}\.?$'`;
   // (the sources' supplier fields also hold posts - "Procurement Specialist" - so words of posts,
   // work and offices are not read as a name's)
+  // BPPA's invitation reference as a key, as etl.ref_key reads it (date, "No.", leading zeros out)
+  const refKey = (t: string) => String.raw`nullif(lower(regexp_replace(regexp_replace(regexp_replace(regexp_replace(coalesce(${t}.detail ->> 'invitation_ref', ''), '\s*[,&;]?\s*\(?\s*(issue\s+)?(date|dated|dt)\M.*$', '', 'i'), '^\s*((contract|memo|ref(erence)?)\s*)?(no|nong)\M\.?\s*[:.]?\s*', '', 'i'), '(^|[^0-9])0+([0-9])', '\1\2', 'g'), '[^A-Za-z0-9]+', '', 'g')), '')`;
   const notName = String.raw`'\m(specialists?|consultants?|consultancy|experts?|engineers?|officers?|managers?|advis[eo]rs?|assistants?|coordinators?|accountants?|auditors?|leaders?|directors?|analysts?|economists?|architects?|planners?|associates?|lawyers?|technicians?|developers?|organi[sz]ers?|mobili[sz]ers?|operators?|translators?|trainers?|facilitators?|estimators?|programmers?|secretary|members?|team|firms?|services?|works|goods|supply|study|survey|design|project|program|programme|training|systems?|office|ltd|limited|international|national|bangladesh|management|monitoring|evaluation|procurement|development|support|unit|cell|individual|selection|hiring|agency|ngo|university|institute|bank|vehicles?|rental|equipment|software|hardware|internet|website|data|research|assessment|audit|plan|policy|framework|campaign|awareness|media|communication|event|printing|logistics|security|insurance|legal|health|education|agriculture|water|sanitation|environment\w*|social|gender|safeguards?|resettlement|activities|personnel|body|phase|component|package|lot|contract|agreement|extension|employment|position|post|staff|senior|junior|chief|deputy|principal|lead|short|term|local|division|district|upazila|zone|region|section|department|directorate|ministry|board|authority|corporation|wasa|railway|forest|revenue|executive|superintending|pbs|vaccines?|polio|oral|nid|information|techno\w*)\M'`;
   const allPersonWords = (col: string) => String.raw`${col} !~* ${notName}
             and not exists (select 1 from regexp_split_to_table(lower(${col}), '[^a-z]+') q(x)
@@ -1854,7 +1930,15 @@ async function otherSources() {
                              and substring(f.v from ':\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\s*$')
                                    !~* '\m(institutional|strengthening|online|connectivity|country|status|analysis|practices|feasibility|review|report|preparation|capacity|building|baseline|impact|study|studies)\M')
                   or concat_ws(' | ', r.title_en, r.description) ~ '^[A-Z][A-Za-z.]*(\s+[A-Z][A-Za-z.]*){1,3}\s+is\s+recommended\s+by'))
-            or concat_ws(' | ', r.title_en, r.description) ~* '\mawarded\s+to\s+([a-z]\.\s*){2,}[a-z]+')
+            or concat_ws(' | ', r.title_en, r.description) ~* '\mawarded\s+to\s+([a-z]\.\s*){2,}[a-z]+'
+            -- (second check of the stage-1 fixes: "Contract of <Name> for a period", "<Name> has signed
+            -- Draft Negotiated Contract", "NAT'L:<NAME>-<subject>" as package number, "of the one part
+            -- and Md. <Name>", an officer by rank as office)
+            or concat_ws(' | ', r.title_en, r.description) ~ '^(The\s+)?Contract\s+of\s+[A-Z][a-z]+(\s+[A-Z][a-z]+){1,3}\s+for\s+(a|the)\s+(period|post|position)'
+            or concat_ws(' | ', r.title_en, r.description) ~ '^[A-Z][a-z]+(\s+[A-Z][a-z]+){1,3}\s+has\s+signed\M'
+            or r.package_no ~* '^\s*(int|nat)''?l\s*:\s*[a-z]+\s+[a-z]+(\s+[a-z]+)?\s*-'
+            or r.description ~* '\mof\s+the\s+(one|first)\s+part\M.*\mand\s+(md|mr|mrs)\.?\s'
+            or r.office_name ~* '^\s*(brig|gen|col|maj|lt|capt)\M.*\m(md|rtd|retd|ndc|psc)\M')
     union
     -- (the supplier a name of capitalised words none of which is a post's, a firm's or a work's)
     select 'B-' || b.record_id from src.bppa_contract_award b join ${S}.record r on r.record_id = 'B-' || b.record_id
@@ -1894,6 +1978,11 @@ async function otherSources() {
      where a.kind = 'bppa_award' and a.value_taka >= 10000
        and lower(regexp_replace(coalesce(a.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g'))
            <> lower(regexp_replace(coalesce(b.detail ->> 'delivery_location', ''), '[^A-Za-z]+', '', 'g'))
+       -- (second check of the stage-1 fixes: a place printed on one copy only is no other place, and
+       -- copies of one invitation reference are one report whatever place they print - lots carry
+       -- references of their own)
+       and coalesce(a.detail ->> 'delivery_location', '') <> '' and coalesce(b.detail ->> 'delivery_location', '') <> ''
+       and ${refKey('a')} is distinct from ${refKey('b')}
      group by a.work_id order by 1`)) as Row[];
   add('works holding two BPPA reports of one value delivered to different places (lots joined as one)', lots.length, 0, lots.length === 0,
     lots.slice(0, 6).map((r) => String(r.pair)).join(', ') || undefined);

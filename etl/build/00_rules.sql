@@ -818,6 +818,12 @@ begin
   -- names the client, not the work (third independent check of R1: "S-35: ORG & MANAGEMENT
   -- STRUCTURE OF REB", a consultancy, was "Electricity work"). Not when the title builds, repairs,
   -- runs or cleans something.
+  -- A title that opens with the study ("Feasibility Study and Detailed Design for Construction of
+  -- … Bridge", "Feasibility Study on Conservation of Ground Water") is the study, whatever its
+  -- nature says (second independent check of the stage-1 fixes, 12 Dec 2026).
+  if t ~ '^\W*(feasibility\s+stud(y|ies)|detailed\s+design\s+and\s+feasibility|stud(y|ies)\s+(on|of|for)\M)' then
+    return 'consultancy_services';
+  end if;
   if lower(coalesce(p_nature, '')) ~ 'service'
      and cat in ('road', 'bridge_culvert', 'building_education', 'building_health', 'building_other', 'water_sanitation',
                  'irrigation_embankment', 'electricity', 'market_ghat', 'religious_community')
@@ -1447,6 +1453,41 @@ $$;
 -- ("2017-18", "2017-2018" and "17-18" are all "1718") and a leading "Package No." taken off; the
 -- placeholders "Not applicable", "N/A", "none" are no key (NULL). Third independent check of R1:
 -- "MGSP/SHA/2017-18/W-05" and "MGSP/SHA/2017-2018/W-05" are one package.
+-- A date the source printed with a misread year is no date (second independent check of the
+-- stage-1 fixes, 12 Dec 2026: ten BPPA reports signed "0024-03-05" - a two-digit year read as the
+-- year 24 - were shown as "Signed 5 March 24" and as under way since then). Before 1971 nothing in
+-- these sources was signed; such a date is unknown (NULL).
+create or replace function etl.plausible_date(d date) returns date
+language sql immutable parallel safe as $$
+  select case when d >= date '1971-01-01' then d end
+$$;
+
+-- A notice that cancels an award or its notification ("Cancellation of Notification of Award",
+-- "Cancellation of NOA", "NOA … is hereby cancelled") is not a work.
+create or replace function etl.cancels_award(t text) returns bool
+language sql immutable parallel safe as $$
+  -- (at the start of any part: "Notification of Award . Cancellation of Notification of Award (NOA)
+  -- issued against …", title and reference description joined)
+  select coalesce(t ~* '(^|\.\s)\W*(notice\s+(of|for)\s+)?cancell?ation\s+of\s+(the\s+)?(notification\s+of\s+award|noa|award|letter\s+of\s+acceptance|loa|contract)\M'
+               or t ~* '\m(noa|notification\s+of\s+award|award)\M[^.]{0,80}\m(is|has\s+been|was)\s+(hereby\s+)?cancell?ed\M', false)
+$$;
+
+-- A BPPA invitation reference as a key: letters and digits, lower case, without its date ("Date :
+-- 24/01/2018", ", dt. 20.08.2017", "Issue date: …", "Dated 08 January 2023"), a leading "No." /
+-- "Contract No.", and leading zeros of a number ("E-06" is "E-6"). Lots of one tender carry refs of
+-- their own ("…2022-39", "…2022-40"); copies of one report carry one ref, written either way.
+-- NULL when fewer than 6 letters and digits are left.
+create or replace function etl.ref_key(t text) returns text
+language sql immutable parallel safe as $$
+  select case when length(k) >= 6 then k end
+    from (select lower(regexp_replace(regexp_replace(
+                 regexp_replace(regexp_replace(coalesce(t, ''),
+                   '\s*[,&;]?\s*\(?\s*(issue\s+)?(date|dated|dt)\M.*$', '', 'i'),
+                   '^\s*((contract|memo|ref(erence)?)\s*)?(no|nong)\M\.?\s*[:.]?\s*', '', 'i'),
+                 '(^|[^0-9])0+([0-9])', '\1\2', 'g'),
+                 '[^A-Za-z0-9]+', '', 'g')) as k) x
+$$;
+
 create or replace function etl.pkg_key(t text) returns text
 language sql immutable parallel safe as $$
   select case when k is null or k in ('notapplicable', 'na', 'none', 'nil', 'nill', 'null', 'tbd', 'noa') or length(k) < 3 then null else k end
@@ -1507,7 +1548,12 @@ language sql immutable parallel safe as $$
      and coalesce((select count(distinct w) from regexp_split_to_table(lower(coalesce(name, '')), '[^a-z]+') w
                     where length(w) >= 3 and w not in ('mohammad', 'mohammed', 'muhammad', 'mohd', 'abdul', 'abdur', 'syed', 'sheikh',
                                                        'the', 'and', 'individual', 'consultant', 'consultants', 'ltd', 'limited')
-                      and lower(coalesce(t, '')) ~ ('\m' || w || '\M')) >= 2, false)
+                      and (lower(coalesce(t, '')) ~ ('\m' || w || '\M')
+                           -- (a word spelled a letter apart: "EXAMPL" for "EXAMPLE"; second check of
+                           -- the stage-1 fixes)
+                           or (length(w) >= 5 and exists (select 1 from regexp_split_to_table(lower(coalesce(t, '')), '[^a-z]+') tw
+                                                          where length(tw) >= 4 and abs(length(tw) - length(w)) <= 1
+                                                            and public.levenshtein(tw, w) <= 1)))) >= 2, false)
 $$;
 
 -- Taka to the US dollar in a year, the lowest and highest the rate could be for a contract signed
@@ -1743,18 +1789,35 @@ language sql immutable parallel safe as $$
     -- COURT EXPERT (<initials> <NAME>)", Least Cost Selection)
     or (t ~* '\m(experts?|consultants?|specialists?|advis[eo]rs?|officers?|engineers?|managers?|coordinators?|leaders?|accountants?|auditors?|economists?|analysts?)\M[^()]*\([^()]+\)\s*$'
         and etl.person_name_shaped(substring(t from '\(\s*([^()]+?)\s*\)\s*$')))
-    -- an international or national expert named before the subject: "INT'L:<NAME> -- <subject>"
+    -- an international or national expert named before the subject: "INT'L:<NAME> -- <subject>",
+    -- "NAT'L:<NAME>-<SUBJECT>" (second independent check of the stage-1 fixes, 12 Dec 2026: four
+    -- single-source contracts showed the person as their package number)
     or t ~* '^\s*(int|nat)''?l\s*:\s*[a-z]+(\s+[a-z.]+){1,3}\s*(--|$)'
+    or etl.person_name_shaped(substring(t from '(?i)^\s*(?:int|nat)''?l\s*:\s*([a-z][a-z. ]+?)\s*-'))
+    -- "Contract of <Name> for a period of …", "Agreement with <Name> as …" (second check of the
+    -- stage-1 fixes: an individual consultant's contract)
+    or (t ~* '^\s*(the\s+)?(contract|agreement)\s+(of|with)\s+[a-z]'
+        and (etl.person_name_shaped(btrim(regexp_replace(substring(t from '(?i)^\s*(?:the\s+)?(?:contract|agreement)\s+(?:of|with)\s+(.*)$'),
+                                                         '(\s+(for|as|to|on|in|from|at|under|vide|dated)\M|\s*[,;(]).*$', '', 'i'), ' .'))
+             or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
+                 and etl.western_name_shaped(btrim(regexp_replace(substring(t from '(?i)^\s*(?:the\s+)?(?:contract|agreement)\s+(?:of|with)\s+(.*)$'),
+                                                                  '(\s+(for|as|to|on|in|from|at|under|vide|dated)\M|\s*[,;(]).*$', '', 'i'), ' .')))))
     -- (independent check of the stage-1 fixes, 11 Dec 2026) an individual's contract titled by the
     -- post and the person, a name of any origin: "Financial Consultant: <First Last>"
     or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
         and t ~* '^[^:]*\m(consultants?|specialists?|experts?|advis[eo]rs?|officers?|engineers?|managers?|coordinators?|accountants?|auditors?|economists?|analysts?|architects?|planners?|leaders?|assistants?)\M[^:]*:'
         and etl.western_name_shaped(substring(t from ':\s*([^:]+?)\s*$')))
-    -- "<Name> is recommended by evaluation committee …", "<Name> has been selected …"
-    or (t ~ '^\s*[A-Z][A-Za-z.'']*(\s+[A-Z][A-Za-z.'']*){1,4}\s+(is|has been|was)\s+(recommended|selected|appointed)\M'
-        and (etl.person_name_shaped(substring(t from '^\s*(.*?)\s+(?:is|has been|was)\s+(?:recommended|selected|appointed)'))
+    -- a contract's description naming the supplier's proprietor ("… of the one part and Md. <Name>,
+    -- <village>"), or opening with a person in brackets ("(<Name>) Director, <institute>"): second
+    -- check of the stage-1 fixes, B-12460 and B-15468
+    or t ~* '\mof\s+the\s+(one|first)\s+part\M.*\mand\s+(mr|mrs|ms|miss|dr|md|engr|prof)\.?\s+[a-z]'
+    or etl.person_name_shaped(substring(t from '^\s*\(\s*([A-Za-z][A-Za-z. ]+?)\s*\)'))
+    -- "<Name> is recommended by evaluation committee …", "<Name> has been selected …", "<Name> has
+    -- signed Draft Negotiated Contract …" (second check of the stage-1 fixes)
+    or (t ~ '^\s*[A-Z][A-Za-z.'']*(\s+[A-Z][A-Za-z.'']*){1,4}\s+((is|has been|was)\s+(recommended|selected|appointed)|(has\s+)?(signed|accepted))\M'
+        and (etl.person_name_shaped(substring(t from '^\s*(.*?)\s+(?:(?:is|has been|was)\s+(?:recommended|selected|appointed)|(?:has\s+)?(?:signed|accepted))'))
              or (coalesce(method, '') ~* '(individual|\mics?\M|\mindv\M|single source|direct|consultant)'
-                 and etl.western_name_shaped(substring(t from '^\s*(.*?)\s+(?:is|has been|was)\s+(?:recommended|selected|appointed)')))))
+                 and etl.western_name_shaped(substring(t from '^\s*(.*?)\s+(?:(?:is|has been|was)\s+(?:recommended|selected|appointed)|(?:has\s+)?(?:signed|accepted))')))))
     -- "A new contract has been awarded to <Initials> <Name> under …"
     or (t ~* '\m(awarded|signed|issued)\s+(to|with)\s+'
         -- (the words after "to" up to the next link word or mark; PostgreSQL's regular expressions
@@ -1830,12 +1893,17 @@ language sql immutable parallel safe as $$
     when m is not null and lead <> ''
          -- (a name of any shape is not tested here: "Kushtia Sugar Mills, Managing Director" is an office)
          and (etl.names_person(lead) or etl.person_name_shaped(lead)
-              or lead ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]')
+              or lead ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]'
+              or lead ~* '^\s*(brig(adier)?|gen(eral)?|maj(or)?|col(onel)?|lt|capt(ain)?|cdre|commodore|air\s+cdre|rear\s+admiral|admiral|sqn\s+ldr|wg\s+cdr)\M')
       -- (a post in brackets after the name, "<Name> (Project Director)", loses its closing one)
       then etl.blank(btrim(case when m[2] ~ '\(' then m[2] else regexp_replace(m[2], '\)+\s*\.?\s*$', '') end, ' ,.;:'))
     when etl.names_person(t) or t ~* '^\s*(md|mohammad|mohammed|muhammad|mohd)\M\.?\s*[a-z]'
          -- (third independent check of R1: "<Initials> <name>", no honorific, B-9667)
          or etl.person_name_shaped(t)
+         -- (an officer by rank and name: "Brig. Gen (Rtd.) Md. <Name>, ndc PEngg."; second check
+         -- of the stage-1 fixes, B-11873)
+         or (t ~* '^\s*(brig(adier)?|gen(eral)?|maj(or)?|col(onel)?|lt|capt(ain)?|cdre|commodore|air\s+cdre|rear\s+admiral|admiral|sqn\s+ldr|wg\s+cdr)\M'
+             and t ~* '\m(md|mohammad|mohammed|muhammad|mohd|abdul|abdur|rtd|retd|ndc|psc|afwc)\M')
          or exists (select 1 from regexp_split_to_table(t, '\s*:\s*') s(seg) where s.seg <> btrim(t) and (etl.names_person(s.seg) or etl.person_name_shaped(s.seg)))
       then null
     else etl.blank(t) end

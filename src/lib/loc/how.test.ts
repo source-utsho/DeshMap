@@ -90,6 +90,18 @@ describe('how we know where', () => {
       'The record gives coordinates, but they are not shown as a pin: they lie more than 2 km outside the union the record names.',
     );
   });
+  it('a pin far from the pourashava its text names, or refused on another record of the work, says so (check of the stage-1 fixes, 12 Dec 2026)', () => {
+    const p = place({ precision: 4, evidence: 'point_far_from_named_pourashava', source: 'title_gps', method: 'typed_coords', how: { method: 'typed_coords', not_drawn: 'point_far_from_named_pourashava' } });
+    expect(howLine(p, 'en', en)).toBe('The record gives coordinates, but they are not shown as a pin: they lie more than 2 km outside the pourashava (town) the record names.');
+    expect(howLine(p, 'bn', bn)).toBe('রেকর্ডে স্থানাঙ্ক লেখা আছে, কিন্তু পিন বসানো হয়নি: স্থানাঙ্কটি রেকর্ডে লেখা পৌরসভা থেকে ২ কিলোমিটারের বেশি দূরে।');
+    const twin = { ...p, precision: 3, how: null, source: 'warehouse', method: null, evidence: 'point_refused_in_work' };
+    expect(howLine(twin, 'en', en)).toBe(
+      'The record gives coordinates, but they are not shown as a pin: another record of this work gives the same coordinates, and they lie more than 2 km from the place that record names.',
+    );
+    expect(howLine(twin, 'bn', bn)).toMatch(/^রেকর্ডে স্থানাঙ্ক লেখা আছে, কিন্তু পিন বসানো হয়নি: একই কাজের আরেকটি রেকর্ডেও/);
+    // and it is not counted as a pin of the record
+    expect(howLines([twin, place({ evidence: 'gps_confirmed' })], 'en', en)).toHaveLength(2);
+  });
   it('several pins from one title are one line, counted', () => {
     const pins = [1, 2, 3].map((i) => place({ evidence: 'gps_text', method: 'typed_coords', how: { method: 'typed_coords', field: 'title', pair: i, pairs: 3 } }));
     expect(howLines(pins, 'en', en)).toEqual(['The record gives the coordinates of 3 places; there is a pin at each.']);

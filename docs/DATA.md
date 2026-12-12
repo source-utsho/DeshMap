@@ -144,7 +144,15 @@ it leaves out and why; the source's own published fields, never a person's priva
   a thing), "<Name> is recommended by evaluation committee …", "… awarded to <Initials> <Name>
   under …", and a BPPA report's package name or description that repeats the supplier BPPA prints
   when that supplier is a person (`etl.repeats_name`: an individual consultant's report titled by
-  the consultant's own name). Nor are titles that are a letter (`etl.award_title`,
+  the consultant's own name). Since the second check of the stage-1 fixes (12 Dec 2026) also "Contract
+  of <Name> for a period of …", "<Name> has signed Draft Negotiated Contract …", "NAT'L:<NAME>-<subject>"
+  (a single dash; the package number of four single-source contracts), a contract description naming
+  the supplier's proprietor "of the one part and Md. <Name>, <village>" or opening "(<Name>) Director,
+  …", and `etl.repeats_name` counts a word spelled a letter apart ("EXAMPL" for "EXAMPLE"); an
+  officer by rank and name ("Brig. Gen (Rtd.) Md. …, ndc") is no office, or only the post after it.
+  BPPA dates with a misread year (a two-digit year read as the year 24: "0024-03-05", ten reports)
+  are unknown, not shown (`etl.plausible_date`: none before 1971). A BPPA notice that cancels an
+  award ("Cancellation of Notification of Award", `etl.cancels_award`) is not a record. Nor are titles that are a letter (`etl.award_title`,
   `etl.letter_text`: BPPA notices' `reference_description` is often the whole notification letter,
   with the addressee's address and the signing official's mobile number and personal email; the
   first quoted item of such a letter is the title when it reads as one, else there is none, and
@@ -768,6 +776,20 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
     jhenaidah" (C-645593) was drawn 12 km away in Kaliganj, let through by the warehouse's reading of
     "jhenaidah" as Jhenaidah Sadar; the award page of C-708896 says "Chilmari Upazila", its title
     "Bhitorband Union … Nageswari", and its pin, 95 m from Bhitarband in Nageswari, stays.
+  - `point_far_from_named_pourashava` (every pin; second independent check of the stage-1 fixes,
+    12 Dec 2026): the text names a pourashava ("Under Shakhipur Pouroshava", "Narail Pourashava":
+    the one or two words before the pourashava word, matched with the pourashavas of the pin's
+    district, the office's and the upazilas the text names by the same name, one letter off or the
+    consonant skeleton, `bld.pin_pourashava`), every match has an outline, and the pin lies more than
+    about 2 km from all of them and from every union the text names: P4 at the one pourashava, else
+    their one upazila, else P5. "… Under Shakhipur Pouroshava, Upazila: Sakhipur" had been drawn 16.6
+    km away in Basail; "Chapainawabganj Pourashava" in Godagari, Rajshahi. The union's test comes
+    first. 36 of 330 pourashavas have no outline; a pin whose text names one of them is not tested.
+  - `point_refused_in_work`: a pin of a work within about 20 m of a pin another record of the same
+    work had refused by one of the three tests above takes that refusal and its place. The warehouse
+    read the union of a contract (refused, 20 km off) but not of its plan, which had the same title
+    and pair and was drawn as exact: 11 works, the page saying "Exact place" and "the coordinates are
+    not shown" together.
   - `coarse_point`: latitude **or** longitude typed with at most 2 decimals (about 1 km; both before
     the independent check of L1, which found "22.39, 91.81234" drawn as exact): the union or
     pourashava it falls in (P3 / P4), else its upazila. Build of 10 Dec 2026: 869 pin rows (377 both
@@ -976,6 +998,10 @@ Bangla research or feasibility title (গবেষণা, সমীক্ষা;
 fixture is unchanged (275 of 300). 476 works change type on the build of 11 Dec 2026: 117 to
 health building (medical gas), about 270 services to consultancy, 65 consultancy to "other" (works
 whose title is now a placeholder, or whose anchor changed when R1 awards joined).
+Second independent check of the stage-1 fixes (12 Dec 2026): a title that opens with the study
+("Feasibility Study and Detailed Design for Construction of … Bridge", "Feasibility Study on …",
+"Study on / of / for …") is `consultancy_services` whatever its nature or later words say (the
+fixture still 275 of 300).
 
 ### Tables (rows on 9 Dec 2026, after the rebuild for the fourth independent check, swapped 16:45 Dhaka)
 
@@ -1602,8 +1628,8 @@ steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner)
 | `aiib_contract` (a work of its own) | the e-GP work of the one e-GP contract with the same package number, signed in the year AIIB reports, for 70 to 130 taka a dollar | `egp_package_year_value` |
 | `ecnec_approval`, `aid_project`, `agency_project` (a work of their own) | the one project (gov_projects, or an ADP book project of its own) whose title is the same (`public.dm_norm`, "(Nth revised)" removed, at least 15 letters); a group of revisions joins when its approvals name one project | `project_title` |
 | `aid_project`, `agency_project` (still a work of their own) | the one ECNEC approval, a work of its own, with the same title (as above) | `ecnec_title` |
-| `wb_award`, `bppa_award`, `bppa_noa`, `mdb_award` (a work of their own, value in taka) | the e-GP work of the one e-GP contract with that value **to the paisa**, the same winner (`etl.firm_match` of `etl.award_firm_key`s: no "M/S", nothing after a bracket, a joint venture's partners together, alike at 0.8 trigrams; e-GP's award-page and contract-list names both tried), and either paisa in the value with package and title not plainly another contract, or the same package (`etl.pkg_match` of `etl.pkg_key`s: "2017-18" = "2017-2018") or alike titles (0.6); any date | `egp_paisa_winner` |
-| `wb_award` ↔ `wb_award`, `bppa_award` ↔ `bppa_award`, `wb_contract` ↔ `wb_contract` (round 1) | published twice: one package key, the same value, the same winner (World Bank notices also alike titles, 0.8); BPPA reports also the same delivery place (one supply delivered to two regions is two lots), and an individual's report with no firm printed by alike titles (0.6) on the same day; World Bank contracts the same signing day and dollars to the cent, and the same winner or the same title | `wb_notice_twice`, `bppa_report_twice`, `wb_contract_twice` |
+| `wb_award`, `bppa_award`, `bppa_noa`, `mdb_award` (a work of their own, value in taka) | the e-GP work of the one e-GP contract with that value **to the paisa**, the same winner (`etl.firm_match` of `etl.award_firm_key`s: no "M/S", nothing after a bracket, a joint venture's partners together, alike at 0.8 trigrams; e-GP's award-page and contract-list names both tried), and either paisa in the value with package and title not plainly another contract, or the same package (`etl.pkg_match` of `etl.pkg_key`s: "2017-18" = "2017-2018") or alike titles (0.6); any date. The paisa as e-GP rounds them or as the Bank cuts them (Tk …184.079 is .08 or .07); two awards of one kind claiming one contract: the one whose package key is clearly closer (trigrams, 0.2 apart) keeps it (second check of the stage-1 fixes: KHUL/…/WD-8 had taken PABN/…/WD-6) | `egp_paisa_winner` |
+| `wb_award` ↔ `wb_award`, `bppa_award` ↔ `bppa_award`, `wb_contract` ↔ `wb_contract` (round 1) | published twice: one package key, the same value, the same winner (World Bank notices also alike titles, 0.8); BPPA reports also not two invitation references (lots carry their own, "…-39" / "…-40") and the same delivery place, a place printed on one copy only counting as the same, or else the same reference, signing day and title (0.8: a copy printing the office's district); with no package key ("S-1") the same reference and package as printed; an individual's report with no firm printed by alike titles (0.6) on the same day (second check of the stage-1 fixes, 12 Dec 2026: the delivery-place condition had split B-9626 / B-9630 and seven more); World Bank contracts the same signing day and dollars to the cent, and the same winner or the same title | `wb_notice_twice`, `bppa_report_twice`, `wb_contract_twice` |
 | `wb_award` ↔ `wb_contract` (round 2) | one project, one package (`etl.pkg_match`), the same dollars to the cent or the notice's taka for the contract's dollars inside the year's rate, and the same winner or alike titles (0.6) | `wb_award_contract` |
 | `bppa_award` ↔ `wb_contract` (round 3) | one award: one package (`etl.pkg_match`), signed the same day, the taka for the dollars inside the year's rate (`etl.usd_taka_band`), or the same dollars to the cent when BPPA prints dollars; or, BPPA printing dollars, the same day and dollars to the cent with the same winner or alike titles (0.6) whatever packages they print | `bppa_wb_contract` |
 | `bppa_award` ↔ `wb_award` (round 3) | the same value to the taka, and one package, or packages that do not differ with alike titles (0.6) or the same winner, or (Tk 1 lakh or more) alike titles (0.8) whatever packages they print; or, BPPA printing dollars, the same dollars to the cent and one package | `bppa_wb_notice` |

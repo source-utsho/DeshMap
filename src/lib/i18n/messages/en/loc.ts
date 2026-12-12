@@ -20,6 +20,8 @@ export const loc: Translation<typeof source> = {
   'how.typed.why.point_on_place_centre': 'they are the exact centre of an area, not a site',
   'how.typed.why.point_far_from_named_place': 'they lie more than 2 km outside the union the record names',
   'how.typed.why.point_far_from_named_upazila': 'they lie more than 2 km outside the upazila the record names',
+  'how.typed.why.point_far_from_named_pourashava': 'they lie more than 2 km outside the pourashava (town) the record names',
+  'how.typed.why.point_refused_in_work': 'another record of this work gives the same coordinates, and they lie more than 2 km from the place that record names',
   'how.typed.why.coarse_point': 'at least one of them stops at the second decimal place (as 90.53 or 90.5300 do), which is good only to about 1 km',
 
   'how.road.cited': 'The title gives LGED road ID {code}; the line is that road in LGED’s road map: {road}.',

@@ -134,7 +134,10 @@ export interface HowPlace {
   place: PlaceRef | null;
 }
 
-const PIN_CHECKS = ['shared_point', 'point_on_place_centre', 'point_far_from_named_place', 'point_far_from_named_upazila', 'coarse_point'] as const;
+const PIN_CHECKS = [
+  'shared_point', 'point_on_place_centre', 'point_far_from_named_place', 'point_far_from_named_upazila', 'point_far_from_named_pourashava',
+  'point_refused_in_work', 'coarse_point',
+] as const;
 type PinCheck = (typeof PIN_CHECKS)[number];
 const isPinCheck = (v: string | null | undefined): v is PinCheck => !!v && (PIN_CHECKS as readonly string[]).includes(v);
 

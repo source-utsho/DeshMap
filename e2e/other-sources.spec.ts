@@ -229,4 +229,37 @@ test.describe('other sources (R1)', () => {
     const lot = (await (await page.request.get('/api/v1/works/B-12260')).json()) as { records: { recordId: string }[] };
     expect(lot.records.map((r) => r.recordId)).not.toContain('B-12261');
   });
+
+  test('second check of the stage-1 fixes: no consultant by "Contract of", "has signed" or NAT\'L:<name>, no proprietor or officer by rank, copies of one BPPA report one work, no year 24', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'the API is the same on every device');
+    type Rec = { recordId: string; titleEn: string | null; description: string | null; packageNo: string | null; officeName: string | null; signedAt: string | null };
+    const work = async (id: string) => {
+      const response = await page.request.get(`/api/v1/works/${id}`);
+      expect(response.status(), id).toBe(200);
+      return (await response.json()) as { records: Rec[]; stageDate?: string | null };
+    };
+    const own = async (id: string) => (await work(id)).records.find((r) => r.recordId === id)!;
+    // "<Name> has signed Draft Negotiated Contract …", "Contract of <Name> for a period of …"
+    for (const id of ['WC-1884431', 'WC-1862172']) expect((await own(id)).titleEn, id).toBeNull();
+    // "NAT'L:<NAME>-EDN SECTOR REFORM" as the package number
+    for (const id of ['WC-1228826', 'WC-1228827', 'WC-1228829', 'WC-1228831']) expect((await own(id)).packageNo, id).toBeNull();
+    // the supplier's proprietor "of the one part", a director in brackets: no description; an
+    // officer by rank and name: no office
+    for (const id of ['B-12460', 'B-15468']) expect((await own(id)).description, id).toBeNull();
+    expect((await own('B-11873')).officeName).toBeNull();
+    // copies of one report: a delivery place on one copy only, a short package "S-1", the office's
+    // district as delivery place on one copy
+    for (const [id, same] of [['B-9626', 'B-9630'], ['B-9957', 'B-9976'], ['B-13875', 'B-13886']]) {
+      expect((await work(id)).records.map((r) => r.recordId), id).toContain(same);
+    }
+    // a year misread as 24 is no date
+    const b = await own('B-13720');
+    expect(b.signedAt === null || !/^0/.test(b.signedAt)).toBe(true);
+    // the Khulna hospital notice is not the Sirajganj / Natore contract; that contract's own notice is
+    const egp = (await work('C-323606')).records.map((r) => r.recordId);
+    expect(egp).not.toContain('WN-OP00285695');
+    expect(egp).toContain('WN-OP00285476');
+    // a notice cancelling an award is not a work
+    expect((await page.request.get('/api/v1/works/BN-2374')).status()).toBe(404);
+  });
 });

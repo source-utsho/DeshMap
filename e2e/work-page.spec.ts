@@ -186,6 +186,14 @@ test.describe('work page', () => {
       await expect(page.getByTestId('minimap'), id).not.toHaveAttribute('data-precision', '1');
       await expect(page.getByTestId('how-lines'), id).toContainText('they lie more than 2 km outside the union the record names');
     }
+    // Second check of the stage-1 fixes: "Under Shakhipur Pouroshava" pinned 16.6 km away in
+    // Basail; a plan whose contract's identical pin was refused was still drawn as exact
+    await page.goto('/w/C-363614?lang=en');
+    await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
+    await expect(page.getByTestId('how-lines')).toContainText('they lie more than 2 km outside the pourashava (town) the record names');
+    await page.goto('/w/P-138633?lang=bn');
+    await expect(page.getByTestId('minimap')).not.toHaveAttribute('data-precision', '1');
+    await expect(page.getByTestId('minimap')).not.toContainText('সঠিক স্থান');
   });
 
   test('draws precision honestly: a pin only for an exact place, a line only for a road, nothing for an unknown place', async ({ page }) => {

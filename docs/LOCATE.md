@@ -320,6 +320,31 @@ broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
     letter" - its own reading: the word beside "union" against every union of the pin's and the
     office's district by one letter, skeleton or core, a text naming two places skipped; the few
     it lists are the build's loose reading finding a sibling near the pin.
+- **Second independent check of the stage-1 fixes (12 Dec 2026): pourashavas, twins, glued words.**
+  Three holes in the tests above: (1) no test compared a pin with the **pourashava** its text names
+  - 124 pins were drawn 2-34 km from it, in another upazila or district ("… Under Shakhipur
+  Pouroshava, Upazila: Sakhipur" in Kanchanpur, Basail, 16.6 km); (2) a refusal was decided per
+  record, so a plan with the same title and pair as its refused contract was drawn as exact (11
+  works); (3) words run together ("Jame-E-MosqueUnion Dhulashar", "UnionDhulashar") were read by
+  nothing, and a few forms were misread. Now (`30_place.sql`):
+  - `bld.pin_text` splits glued words before any reading ("MosqueUnion" → "Mosque Union",
+    "UnionX" → "Union X", "PourashavaLatitude" → "Pourashava Latitude").
+  - `bld.pin_pourashava` and `point_far_from_named_pourashava` (docs/DATA.md "Location"): a pin
+    more than about 2 km from every pourashava its text names (and from every union it names) is
+    not drawn: P4 at the pourashava.
+  - `point_refused_in_work`: a pin within about 20 m of a pin another record of the same work had
+    refused (union, pourashava or upazila test) is refused too, at the same place.
+  - `bld.pin_union_fuzzy`: "Union X Upazila" is still the upazila's name X (now also spelled a
+    letter off: "Paikot Union, Kahalo Upazila" is not Kahaloo union, C-2724972), but "Union: X,
+    Upazila: Y" with an upazila's name Y after "Upazila" reads X as the union ("Union: Mohonpur,
+    Upazila: Godagari", C-748805; "union: Gouripur, Upazila: Gouripur", C-221564); "Union:
+    Pourashava" is a label, not a union (C-368921); "Paschin Char Umed Union" matches Paschim Char
+    Umed by its core ("umed", C-8570); "Chardukhiya UP" matches Purba and Paschim Char Dukhia by
+    the name with "char" but without the direction word (C-659453).
+  - Checks (`placeHonesty`): the loose check no longer skips pins listed under no union (its
+    `bool_or(… = union_id)` was NULL for 1,168 pins); new "pins more than 2 km from the pourashava
+    their text names" and "works drawn more than 2 km from the place another of their records refused
+    its pin for". Counts: `docs/handoff/31-stage1-fixes-2.md`.
 - `new` pairs enter the pins as rows of their own in the view `bld.wl` (the warehouse's
   `work_location` plus these, `place_seq` 100+, evidence `gps_text`, `origin` / `source = 'title_gps'`,
   confidence high when the pin's upazila is one the warehouse read, medium in a named or the office's

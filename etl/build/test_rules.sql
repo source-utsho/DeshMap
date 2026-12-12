@@ -527,7 +527,33 @@ insert into check_case values
   ('s1 placeholder: "<firm> is recommended for contract sign"', etl.placeholder_title('Example Services Ltd. is recommended for contract sign.')::text, 'true'),
   ('s1 placeholder: "Invitation for Contract Signing"', etl.placeholder_title('Invitation for Contract Signing')::text, 'true'),
   ('s1 placeholder: "Letter of Contract Signing of Proposal ID: 1232259"', etl.placeholder_title('Letter of Contract Signing of Proposal ID: 1232259')::text, 'true'),
-  ('s1 placeholder: a real title about a contract is not', etl.placeholder_title('Notification for contract signing of the road maintenance works at Example')::text, 'false');
+  ('s1 placeholder: a real title about a contract is not', etl.placeholder_title('Notification for contract signing of the road maintenance works at Example')::text, 'false'),
+  -- second independent check of the stage-1 fixes (12 Dec 2026); made-up names only
+  ('s2 person: NAT''L:<NAME>-<subject> as a package number', etl.names_person('NAT''L:KARIM UDDIN-EDN SECTOR REFORM', 'Single Source Selection')::text, 'true'),
+  ('s2 person: NAT''L:<subject> without a name is not', etl.names_person('NAT''L:EDN SECTOR REFORM-PHASE 2', 'Single Source Selection')::text, 'false'),
+  ('s2 person: "Contract of <Name> for a period of"', etl.names_person('Contract of Karim Chandra Example for a period of 32 Months for the post', 'Individual Consultant Selection')::text, 'true'),
+  ('s2 person: "Contract of <First Last>" for an individual', etl.names_person('Contract of Jane Example for a period of 12 months', 'Individual Consultant Selection')::text, 'true'),
+  ('s2 person: "Contract of road maintenance" is not', etl.names_person('Contract of Road Maintenance for a period of 3 years', 'Request for Bids')::text, 'false'),
+  ('s2 person: "<Name> has signed Draft Negotiated Contract"', etl.names_person('Jane Ibn Salam has signed Draft Negotiated Contract for the Individual Junior consultant position', 'Individual Consultant Selection')::text, 'true'),
+  ('s2 person: a firm that has signed is not', etl.names_person('Example Builders Ltd has signed the contract', 'Request for Bids')::text, 'false'),
+  ('s2 person: the proprietor "of the one part"', etl.names_person('Contract between Example Hospital of the one part and Md. Karim Uddin, Examplegram, Natore', 'Open Tendering Method')::text, 'true'),
+  ('s2 person: a person in brackets before a post', etl.names_person('(Karim Chandra Example) Director, Example Institute of Water Modelling')::text, 'true'),
+  ('s2 person: a lot in brackets is not', etl.names_person('(Lot-2) Supply of medicine')::text, 'false'),
+  ('s2 person: a name repeated a letter apart', etl.repeats_name('NAT''L:KARIM EXAMPL-EDN SECTOR REFORM', 'MD. KARIM AZIZ EXAMPLE')::text, 'true'),
+  ('s2 office: a rank and a name is no office', coalesce(etl.office_name_shown('Brig. Gen (Rtd.) Md. Karim Example, ndc PEngg.'), 'null'), 'null'),
+  ('s2 office: a rank and a name before a post is the post', coalesce(etl.office_name_shown('Brig. Gen. Karim Example, Project Director, Example Project'), 'null'), 'Project Director, Example Project'),
+  ('s2 office: a commandant''s office is an office', coalesce(etl.office_name_shown('Commandant, Example Cantonment'), 'null'), 'Commandant, Example Cantonment'),
+  ('s2 date: a two-digit year read as year 24 is no date', coalesce(etl.plausible_date('0024-03-05')::text, 'null'), 'null'),
+  ('s2 date: a real date stays', etl.plausible_date('2024-03-05')::text, '2024-03-05'),
+  ('s2 cancel: "Cancellation of Notification of Award"', etl.cancels_award('Cancellation of Notification of Award . Supply of rice')::text, 'true'),
+  ('s2 cancel: "the NOA … is hereby cancelled"', etl.cancels_award('The NOA issued for package G-5 is hereby cancelled')::text, 'true'),
+  ('s2 cancel: the reference that cancels, after the title', etl.cancels_award('Notification of Award . Cancellation of Notification of Award (NOA) issued against the purchase of lentil')::text, 'true'),
+  ('s2 ref: a reference with and without its date and "No."', (etl.ref_key('No. 14.30.0000.501.17.018.17/5 Issue date: 26.11.2017') = etl.ref_key('14.30.0000.501.17.018.17/5'))::text, 'true'),
+  ('s2 ref: "E-06" is "E-6"', (etl.ref_key('600/15/150/2022-2023/E-06 dated 22 February 2023') = etl.ref_key('600/15/150/2022-2023/E-6 dated 22 February 2023'))::text, 'true'),
+  ('s2 ref: two lots differ', (etl.ref_key('Contract No. 59.11.0000.302.07.02.2022-39') = etl.ref_key('Contract No. 59.11.0000.302.07.02.2022-40'))::text, 'false'),
+  ('s2 cancel: a work to cancel nothing is not', etl.cancels_award('Supply of Fuse Cutout . Notification of Award')::text, 'false'),
+  ('s2 type: a feasibility study of a bridge is consultancy', etl.work_type_en('Feasibility Study and Detailed Design for Construction of Example Bridge', null), 'consultancy_services'),
+  ('s2 type: a bridge is still a bridge', etl.work_type_en('Construction of Example Bridge over Example Khal', null), 'bridge_culvert');
 
 do $$
 declare r record; bad int := 0;
