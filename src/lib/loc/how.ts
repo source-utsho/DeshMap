@@ -6,6 +6,7 @@
 // X, whose office is in Y."). Pure functions; the page passes its translator.
 
 import type { PlaceRef } from '@/lib/data/types';
+import { toDigits } from '@/lib/format';
 import { placeName, type Lang, type Translator } from '@/lib/i18n';
 
 /** How DeshMap knows a pin or a line. */
@@ -64,13 +65,36 @@ export interface RoadCitedHow {
   why_not_drawn?: string | null;
 }
 
-/** Any other method's facts (3-8 add theirs); kept so the page can ignore what it cannot say yet. */
+/** `work_place.how` of a row method 3 gave (36_locate.sql): a named institution matched in the gazetteer. */
+export interface GazetteerHow {
+  method: 'gazetteer';
+  tier: 'A' | 'B';
+  /** The institution as the title writes it. */
+  phrase: string;
+  feature: {
+    id: string;
+    name_en: string | null;
+    name_bn: string | null;
+    kind: string;
+    /** Where the point comes from: osm | deshmap_pin | lged_edu. */
+    source: string;
+    year: number | null;
+  };
+  /** The upazila in which it is the only one of that name and kind. */
+  alike_place: { name_en: string; name_bn: string } | null;
+  n_alike_in_upazila: number | null;
+  /** The sources that show the same place (the feature's cluster). */
+  sources: string[];
+  village_in_title: boolean;
+}
+
+/** Any other method's facts (4-8 add theirs); kept so the page can ignore what it cannot say yet. */
 export interface OtherHow {
   method: string;
   [key: string]: unknown;
 }
 
-export type LocHow = TypedCoordsHow | RoadCitedHow | OtherHow;
+export type LocHow = TypedCoordsHow | RoadCitedHow | GazetteerHow | OtherHow;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -107,6 +131,30 @@ export function parseHow(value: unknown): LocHow | null {
       prefix: str(o.prefix),
       drawn: typeof o.drawn === 'boolean' ? o.drawn : null,
       why_not_drawn: str(o.why_not_drawn),
+    };
+  }
+  if (method === 'gazetteer') {
+    const f = o.feature && typeof o.feature === 'object' && !Array.isArray(o.feature) ? (o.feature as Record<string, unknown>) : null;
+    const phrase = str(o.phrase);
+    const tier = o.tier === 'A' || o.tier === 'B' ? o.tier : null;
+    if (!f || !phrase || !tier || !str(f.id) || !str(f.kind) || !str(f.source)) return null;
+    const ap = o.alike_place && typeof o.alike_place === 'object' ? (o.alike_place as Record<string, unknown>) : null;
+    return {
+      method,
+      tier,
+      phrase,
+      feature: {
+        id: str(f.id)!,
+        name_en: str(f.name_en),
+        name_bn: str(f.name_bn),
+        kind: str(f.kind)!,
+        source: str(f.source)!,
+        year: num(f.year),
+      },
+      alike_place: ap && str(ap.name_en) && str(ap.name_bn) ? { name_en: str(ap.name_en)!, name_bn: str(ap.name_bn)! } : null,
+      n_alike_in_upazila: num(o.n_alike_in_upazila),
+      sources: Array.isArray(o.sources) ? o.sources.filter((x): x is string => typeof x === 'string') : [],
+      village_in_title: o.village_in_title === true,
     };
   }
   return { ...o, method };
@@ -178,6 +226,11 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     return null;
   }
 
+  if (how?.method === 'gazetteer') {
+    const g = p.precision === 1 ? parseHow(how) : null;
+    return g?.method === 'gazetteer' ? gazetteerLine(g as GazetteerHow, lang, t) : null;
+  }
+
   // the warehouse's own readings
   if (p.precision === 1 && (p.evidence === 'gps_confirmed' || p.evidence === 'gps_only' || p.evidence === 'pin_union_from_text')) {
     return t('loc.how.typed.record');
@@ -189,6 +242,41 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
   }
   if (isPinCheck(p.evidence)) return t('loc.how.typed.notDrawn', { why: t(`loc.how.typed.why.${p.evidence}`) });
   return null;
+}
+
+const GZ_KINDS = [
+  'school', 'school_primary', 'school_secondary', 'school_college', 'college', 'medical_college', 'madrasa', 'mosque', 'eidgah',
+  'graveyard', 'temple', 'church', 'pagoda', 'place_of_worship', 'market', 'growth_centre', 'ghat', 'uhc', 'community_clinic', 'fwc',
+  'hospital', 'clinic', 'up_office', 'upazila_complex', 'townhall', 'govt_office',
+] as const;
+type GzKind = (typeof GZ_KINDS)[number] | 'other';
+const GZ_SOURCES = ['osm', 'deshmap_pin', 'lged_edu'] as const;
+type GzSource = (typeof GZ_SOURCES)[number] | 'other';
+const isGzKind = (v: string): v is (typeof GZ_KINDS)[number] => (GZ_KINDS as readonly string[]).includes(v);
+const isGzSource = (v: string): v is (typeof GZ_SOURCES)[number] => (GZ_SOURCES as readonly string[]).includes(v);
+
+/**
+ * A matched pin (method 3): the name the title gives, the entry it was matched to (its name in the
+ * page's language when the source has one), where that entry comes from, and that it is the only
+ * one of its name and kind in the upazila; a second line when another source shows the same place
+ * or the title names the entry's village.
+ */
+function gazetteerLine(h: GazetteerHow, lang: Lang, t: Translator): string {
+  const name = (lang === 'bn' ? h.feature.name_bn ?? h.feature.name_en : h.feature.name_en ?? h.feature.name_bn) ?? h.phrase;
+  const kindKey: GzKind = isGzKind(h.feature.kind) ? h.feature.kind : 'other';
+  const kind = t(`loc.kind.${kindKey}`);
+  const source: GzSource = isGzSource(h.feature.source) ? h.feature.source : 'other';
+  const place = h.alike_place
+    ? placeName({ tier: 'upazila', nameBn: h.alike_place.name_bn, nameEn: h.alike_place.name_en }, lang, 'in')
+    : null;
+  const year = h.feature.year != null ? toDigits(h.feature.year, lang) : '';
+  const first = t(place ? `loc.how.matched.${source}` : `loc.how.matched.${source}NoPlace`, { phrase: h.phrase, name, kind, place: place ?? '', year });
+  const more = h.sources.filter((s) => s !== h.feature.source && isGzSource(s)).length > 0
+    ? t('loc.how.matched.second')
+    : h.village_in_title
+      ? t('loc.how.matched.village')
+      : null;
+  return more ? `${first} ${more}` : first;
 }
 
 /**

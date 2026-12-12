@@ -1,6 +1,9 @@
 // The few pictures DeshMap's layers need, painted on a canvas when the map first asks for them
 // (the style has no sprite: src/lib/map/style.ts). docs/DESIGN.md "The map":
-//   pin    28 px circle in the stage colour with the work-type glyph, a ring, a small shadow
+//   pin    28 px circle in the stage colour with the work-type glyph, a ring, a small shadow; the
+//          ring is solid for a pin from typed coordinates and dotted (2 px dashes, 2 px gaps) for
+//          one matched to an institution or chosen by agent readings (docs/DESIGN.md "Saying how
+//          sure a position is"; the tiles' `bs`)
 //   chip   the rounded background of a count chip, stretched around its words
 //   hatch  the "no data" pattern of the place shading (never white, never zero)
 // An image's id says everything needed to paint it, so a restyle (theme change) can repaint it.
@@ -17,7 +20,7 @@ const PIN_GLYPH = 16;
 const PIN_MARGIN = 3;
 
 export type MapImage =
-  | { kind: 'pin'; theme: Theme; stage: StageKey; type: WorkType }
+  | { kind: 'pin'; theme: Theme; stage: StageKey; type: WorkType; dotted?: boolean }
   | { kind: 'chip'; theme: Theme; selected: boolean }
   | { kind: 'hatch'; theme: Theme };
 
@@ -26,7 +29,7 @@ const isTheme = (v: string): v is Theme => v === 'light' || v === 'dark';
 export function imageId(image: MapImage): string {
   switch (image.kind) {
     case 'pin':
-      return `dm-pin:${image.theme}:${image.stage}:${image.type}`;
+      return `dm-pin:${image.theme}:${image.stage}:${image.type}${image.dotted ? ':dot' : ''}`;
     case 'chip':
       return `dm-chip:${image.theme}:${image.selected ? 'sel' : 'plain'}`;
     case 'hatch':
@@ -36,9 +39,10 @@ export function imageId(image: MapImage): string {
 
 /** The image an id names, or null when it is not one of DeshMap's. */
 export function parseImageId(id: string): MapImage | null {
-  const [prefix, theme, a, b] = id.split(':');
+  const [prefix, theme, a, b, c] = id.split(':');
   if (!theme || !isTheme(theme)) return null;
-  if (prefix === 'dm-pin' && isStageKey(a) && isWorkType(b)) return { kind: 'pin', theme, stage: a, type: b };
+  if (prefix === 'dm-pin' && isStageKey(a) && isWorkType(b) && (c === undefined || c === 'dot'))
+    return c === 'dot' ? { kind: 'pin', theme, stage: a, type: b, dotted: true } : { kind: 'pin', theme, stage: a, type: b };
   if (prefix === 'dm-chip' && (a === 'sel' || a === 'plain') && b === undefined) return { kind: 'chip', theme, selected: a === 'sel' };
   if (prefix === 'dm-hatch' && a === undefined) return { kind: 'hatch', theme };
   return null;
@@ -94,15 +98,27 @@ export function paintImage(image: MapImage, ratio: number): PaintedImage {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 1;
-    ctx.fillStyle = pinInk(image.theme);
+    ctx.fillStyle = image.dotted ? stageHex(image.stage, image.theme) : pinInk(image.theme);
     ctx.beginPath();
     ctx.arc(c, c, PIN_SIZE / 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    ctx.fillStyle = stageHex(image.stage, image.theme);
-    ctx.beginPath();
-    ctx.arc(c, c, PIN_SIZE / 2 - PIN_RING, 0, Math.PI * 2);
-    ctx.fill();
+    if (image.dotted) {
+      // the ring as dashes over the stage colour: matched, not typed
+      ctx.save();
+      ctx.strokeStyle = pinInk(image.theme);
+      ctx.lineWidth = PIN_RING;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.arc(c, c, PIN_SIZE / 2 - PIN_RING / 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = stageHex(image.stage, image.theme);
+      ctx.beginPath();
+      ctx.arc(c, c, PIN_SIZE / 2 - PIN_RING, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Lucide draws on a 24-unit grid with a 2-unit stroke.
     const scale = PIN_GLYPH / 24;
     ctx.save();

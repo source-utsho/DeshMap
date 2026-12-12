@@ -63,6 +63,9 @@ export type EmitMapEvent = <K extends keyof MapEvents>(event: K, payload: MapEve
 export const ROAD_DASH: [number, number] = [2, 1];
 export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-selected', selectedChip: 'dm-selected-chip', here: 'dm-here' } as const;
 
+/** The bases (tiles' `bs`) whose pin has a dotted ring: not typed in the record, matched or chosen. */
+export const DOTTED_BASES: readonly string[] = ['matched', 'agent'];
+
 export const LAYERS = {
   fill: 'dm-place-fill',
   noData: 'dm-place-nodata',
@@ -572,7 +575,9 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       source: SOURCES.works,
       'source-layer': SOURCE_LAYER.pins,
       layout: {
-        'icon-image': ['concat', 'dm-pin:', state.theme, ':', ['get', WORK_PROPS.stage], ':', ['get', WORK_PROPS.workType]],
+        // a pin matched to an institution or picked by agent readings has a dotted ring (images.ts)
+        'icon-image': ['concat', 'dm-pin:', state.theme, ':', ['get', WORK_PROPS.stage], ':', ['get', WORK_PROPS.workType],
+                       ['case', ['in', ['coalesce', ['get', WORK_PROPS.basis], ''], ['literal', DOTTED_BASES]], ':dot', '']],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.55, 13, 1],
         // Every exact place is drawn, even where pins crowd: hiding one would hide a work.
         'icon-overlap': 'always',

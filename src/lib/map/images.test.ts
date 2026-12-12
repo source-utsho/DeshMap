@@ -19,6 +19,10 @@ describe('map image ids', () => {
     expect(parseImageId('poi-shop')).toBeNull();
     expect(parseImageId('dm-pin:light:nonsense:road')).toBeNull();
     expect(parseImageId('dm-pin:sepia:planned:road')).toBeNull();
+    expect(parseImageId('dm-pin:light:planned:road:dot')).toEqual({ kind: 'pin', theme: 'light', stage: 'planned', type: 'road', dotted: true });
+    expect(parseImageId('dm-pin:light:planned:road:ring')).toBeNull();
+    expect(imageId({ kind: 'pin', theme: 'dark', stage: 'planned', type: 'road', dotted: true })).toBe('dm-pin:dark:planned:road:dot');
+    expect(imageId({ kind: 'pin', theme: 'dark', stage: 'planned', type: 'road' })).toBe('dm-pin:dark:planned:road');
     expect(parseImageId('dm-hatch:light:extra')).toBeNull();
   });
 });

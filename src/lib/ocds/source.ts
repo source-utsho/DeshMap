@@ -13,6 +13,7 @@ import type { GeoJsonGeometry } from '../data/types';
 import { parseRecordId } from '../ids/record';
 import { parseOcid } from './rules';
 import type { OcdsFirm, OcdsOffice, OcdsPlace, OcdsRecord, OcdsWork, OcdsWorkPlace } from './types';
+import { PUBLISHABLE_SQL } from '@/lib/loc/licence';
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -141,10 +142,12 @@ export async function readOcdsWorks(workIds: readonly string[], db: Sql = defaul
         from pub.record where work_id = any(${ids}::bigint[])
        order by work_id, record_id`,
     db<PlaceRowDb[]>`
-      select work_id::text as work_id, seq, precision, place_id,
-             case when precision <= 2 and geom is not null then st_asgeojson(geom, 6) end as geometry, road_code
-        from pub.work_place where work_id = any(${ids}::bigint[])
-       order by work_id, seq`,
+      select wp.work_id::text as work_id, wp.seq, wp.precision, wp.place_id,
+             -- (not coordinates from an ODbL or unlicensed source: src/lib/loc/licence.ts)
+             case when wp.precision <= 2 and wp.geom is not null and ${db.unsafe(PUBLISHABLE_SQL)} then st_asgeojson(wp.geom, 6) end as geometry,
+             wp.road_code
+        from pub.work_place wp where wp.work_id = any(${ids}::bigint[])
+       order by wp.work_id, wp.seq`,
   ]);
 
   const officeIds = [...new Set([...works.map((w) => w.office_id), ...records.map((r) => r.office_id)].filter((v): v is string => !!v))];

@@ -2,6 +2,7 @@
 // shape (the field list is on /data). Amounts are numbers of taka; ids are strings (work, firm and
 // office ids are 16-digit numbers); dates are ISO 8601; every object links to itself and its page.
 
+import { geometryPublishable } from '@/lib/loc/licence';
 import type {
   ChildPlace,
   FirmDetail,
@@ -85,7 +86,8 @@ export function workDetailJson(w: WorkFull, origin: string) {
       places: w.places.map((p) => ({
         precision: p.precision,
         place: placeRefJson(p.place, origin),
-        geometry: p.geometry,
+        // coordinates from an ODbL or unlicensed source stay out of the API (src/lib/loc/licence.ts)
+        geometry: geometryPublishable(p.licence) ? p.geometry : null,
         roadCode: p.roadCode,
         evidence: p.evidence,
         confidence: p.confidence,

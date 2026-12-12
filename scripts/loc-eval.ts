@@ -1,0 +1,185 @@
+// The back-test of method 3 (docs/LOCATE.md "Gates"): reads bld.m3_eval, which
+// `LOC_EVAL=1 etl/build/build.sh --only 36` (or a full build with LOC_EVAL=1) leaves behind, and
+// scores the gazetteer tiers against the coordinates typed in the records: precision within
+// 150 m, within 500 m, median error and the Wilson 95% lower bound, by tier, by the source of the
+// point and by kind. With --record it writes one app.loc_gate_eval row per gate and opens or closes
+// gazetteer_a / gazetteer_b on the result (the database refuses to open a gate on anything else).
+//
+//   set -a; . ~/services/deshmap/deshmap.env; set +a
+//   pnpm loc:eval                 # print only
+//   pnpm loc:eval --record        # record the measurements and set the gates
+//
+// What a gate is judged on: the placements that would be shown - points from OpenStreetMap or a
+// DeshMap pin. Points from the LGED survey are measured apart (gazetteer_lged_coords), recorded as
+// not passed: that gate opens only on the owner's ruling about the survey's licence. Each gate also
+// needs the hand audit of 200 school matches (an app.loc_gate_eval row of gazetteer_b with test_set
+// 'audit_200_schools' that passed), because the typed pins are nearly all mosques.
+
+import { execSync } from 'node:child_process';
+import { sql } from '../src/lib/db/index.ts';
+import { judge, score, type GazetteerBar, type Score } from '../src/lib/loc/eval.ts';
+
+const record = process.argv.includes('--record');
+
+interface Row {
+  tier: string;
+  point_source: string | null;
+  inst_type: string;
+  error_m: string | null;
+  record_id: string;
+  inst_name: string;
+  feature_id: string | null;
+  truth_evidence: string;
+}
+
+const SHOWN = new Set(['osm', 'deshmap_pin']);
+const group = (t: string) =>
+  /school|college|madrasa/.test(t)
+    ? 'education'
+    : /mosque|eidgah|graveyard|temple|church|pagoda/.test(t)
+      ? 'religious'
+      : /market|growth/.test(t)
+        ? 'market'
+        : /uhc|clinic|fwc|hospital/.test(t)
+          ? 'health'
+          : 'other';
+const fmt = (s: Score) =>
+  `n ${String(s.n).padStart(5)}  within 150 m ${(s.precision * 100).toFixed(1).padStart(5)}%  ` +
+  `Wilson ${(s.wilsonLo * 100).toFixed(1).padStart(5)}%  within 500 m ${(s.within500 * 100).toFixed(1).padStart(5)}%  ` +
+  `median ${s.medianErrM == null ? '-' : Math.round(s.medianErrM) + ' m'}`;
+
+async function main(): Promise<void> {
+  const exists = await sql<{ ok: boolean }[]>`select to_regclass('bld.m3_eval') is not null as ok`;
+  if (!exists[0].ok) throw new Error('bld.m3_eval does not exist: run LOC_EVAL=1 etl/build/build.sh --only 36 first');
+  const rows = await sql<Row[]>`select tier, point_source, inst_type, error_m::text, record_id, inst_name, feature_id, truth_evidence from bld.m3_eval`;
+  const err = (r: Row) => ({ errorM: r.error_m == null ? null : Number(r.error_m) });
+
+  console.log(`back-test works (one typed pin, one institution, placed by text): ${rows.length}`);
+  const byTier = new Map<string, number>();
+  for (const r of rows) byTier.set(r.tier, (byTier.get(r.tier) ?? 0) + 1);
+  console.log('decisions:', Object.fromEntries([...byTier.entries()].sort()));
+
+  const sel = (tiers: string[], shown: boolean | null, kind?: string) =>
+    rows.filter(
+      (r) =>
+        tiers.includes(r.tier) &&
+        (shown == null || (shown ? SHOWN.has(r.point_source ?? '') : r.point_source === 'lged_edu')) &&
+        (kind == null || group(r.inst_type) === kind),
+    );
+
+  console.log('\nby tier, points that would be shown (OpenStreetMap, DeshMap pins):');
+  for (const t of ['A', 'B']) console.log(`  tier ${t}: ${fmt(score(sel([t], true).map(err)))}`);
+  console.log(`  A or B: ${fmt(score(sel(['A', 'B'], true).map(err)))}`);
+  console.log('\nby source of the point:');
+  for (const t of ['A', 'B'])
+    for (const src of ['osm', 'deshmap_pin', 'lged_edu'])
+      console.log(`  tier ${t} ${src.padEnd(12)}: ${fmt(score(rows.filter((r) => r.tier === t && r.point_source === src).map(err)))}`);
+  console.log('\nby kind (tiers A and B, shown points):');
+  for (const k of ['religious', 'education', 'market', 'health', 'other'])
+    console.log(`  ${k.padEnd(10)}: ${fmt(score(sel(['A', 'B'], true, k).map(err)))}`);
+  console.log('\nby the kind of typed pin (tiers A and B, shown points):');
+  for (const ev of ['gps_confirmed', 'pin_union_from_text', 'gps_text'])
+    console.log(`  ${ev.padEnd(20)}: ${fmt(score(rows.filter((r) => ['A', 'B'].includes(r.tier) && SHOWN.has(r.point_source ?? '') && r.truth_evidence === ev).map(err)))}`);
+  console.log(`\ntier C (left for agent sessions): ${fmt(score(sel(['C'], null).map(err)))}`);
+
+  // The ceiling: two typed pins of different works that name the same institution (same kind, same
+  // core) in the same union. They are the truth this test measures against, and they agree within
+  // 150 m only so often: a matcher cannot be measured as more precise than the truth is.
+  const ceiling = await sql<{ ntok: number; n: number; p150: string; p500: string }[]>`
+    with p as (
+      select least(array_length(string_to_array(a.core_norm, ' '), 1), 3) as ntok, st_distance(a.pt::geography, b.pt::geography) as d
+        from gz.feature a join gz.feature b on b.source_id = 'deshmap_pin' and b.feature_id > a.feature_id and b.union_id = a.union_id
+         and b.core_norm = a.core_norm and b.kind = a.kind and (b.ext_ids ->> 'work_id') <> (a.ext_ids ->> 'work_id')
+         and (b.ext_ids ->> 'title_norm') <> (a.ext_ids ->> 'title_norm')
+       where a.source_id = 'deshmap_pin')
+    select ntok, count(*)::int as n, round(avg((d <= 150)::int), 3)::text as p150, round(avg((d <= 500)::int), 3)::text as p500
+      from p group by 1 order by 1`;
+  console.log('\nthe truth against itself: typed pins of two works naming the same institution in the same union');
+  for (const c of ceiling) console.log(`  core of ${c.ntok}${c.ntok === 3 ? '+' : ''} word(s): ${c.n} pairs, within 150 m ${c.p150}, within 500 m ${c.p500}`);
+
+  // the strictest subset: the same core word for word, three words or more, inside the named union
+  const strict = await sql<Row[]>`
+    select e.tier, e.point_source, e.inst_type, e.error_m::text, e.record_id, e.inst_name, e.feature_id, e.truth_evidence
+      from bld.m3_eval e join bld.m3_judged j using (qid)
+     where e.tier in ('A', 'B') and j.s_name = 1.0 and j.in_union and array_length(string_to_array(lower(j.core), ' '), 1) >= 3`;
+  console.log(`same core word for word, 3+ words, inside the named union: ${fmt(score(strict.filter((r) => SHOWN.has(r.point_source ?? '')).map(err)))}`);
+
+  const misses = sel(['A', 'B'], true)
+    .filter((r) => r.error_m != null && Number(r.error_m) > 1000)
+    .sort((a, b) => a.record_id.localeCompare(b.record_id));
+  console.log(`\nmisses over 1 km (tiers A/B, shown): ${misses.length}; the first 50 to read by hand:`);
+  for (const m of misses.slice(0, 50))
+    console.log(`  ${m.record_id}  ${m.tier}  ${Math.round(Number(m.error_m))} m  ${m.feature_id}  ${m.inst_name}`);
+
+  // one institution, two places: production queries of the same kind and core in the same
+  // place resolved to different clusters
+  const dis = await sql<{ groups: number; split: number }[]>`
+    select count(*)::int as groups, count(*) filter (where n_cl > 1)::int as split from (
+      select count(distinct cl) as n_cl from bld.m3_judged
+       where not eval and tier in ('A', 'B')
+       group by inst_type, lower(core), coalesce(array_to_string(unions, ','), array_to_string(upazilas, ','))
+      having count(distinct record_id) > 1) g`;
+  const disagreement = dis[0].groups ? dis[0].split / dis[0].groups : 0;
+  console.log(`\none institution resolved to two places: ${dis[0].split} of ${dis[0].groups} groups of records`);
+
+  const gates = await sql<{ method: string; threshold: GazetteerBar }[]>`
+    select method, threshold from app.loc_gate where method in ('gazetteer_a', 'gazetteer_b')`;
+  const audit = await sql<{ passed: boolean; eval_id: string; precision: string }[]>`
+    select passed, eval_id::text, precision::text from app.loc_gate_eval
+     where method = 'gazetteer_b' and test_set = 'audit_200_schools' order by measured_at desc limit 1`;
+  const auditOk = audit.length > 0 && audit[0].passed;
+  console.log(`hand audit of 200 school matches: ${audit.length ? `${audit[0].precision} (${auditOk ? 'passed' : 'failed'})` : 'not recorded'}`);
+
+  const buildRef = (() => {
+    try {
+      return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+    } catch {
+      return 'unknown';
+    }
+  })();
+  for (const g of gates) {
+    const tier = g.method === 'gazetteer_a' ? 'A' : 'B';
+    const s = score(sel([tier], true).map(err), g.threshold.within_m ?? 150);
+    const dShare = Math.max(s.apart500, tier === 'A' ? disagreement : 0);
+    const v = judge(s, g.threshold, dShare);
+    if (!auditOk) v.reasons.push('the hand audit of 200 school matches has not passed');
+    const passed = v.passed && auditOk;
+    console.log(`\n${g.method}: ${passed ? 'PASSED' : 'not passed'}${v.reasons.length ? ' - ' + v.reasons.join('; ') : ''}`);
+    if (!record) continue;
+    const detail = {
+      by_source: Object.fromEntries(
+        ['osm', 'deshmap_pin', 'lged_edu'].map((src) => [src, score(rows.filter((r) => r.tier === tier && r.point_source === src).map(err))]),
+      ),
+      within500: s.within500,
+      audit_eval_id: audit[0]?.eval_id ?? null,
+      reasons: v.reasons,
+    };
+    const ins = await sql<{ eval_id: string }[]>`
+      insert into app.loc_gate_eval (method, test_set, n_eval, n_hit, precision, wilson_lo, median_err_m, disagreement, passed, build_ref, detail, note)
+      values (${g.method}, 'typed_pin_backtest', ${s.n}, ${s.hits}, ${s.precision.toFixed(5)}, ${s.wilsonLo.toFixed(5)},
+              ${s.medianErrM == null ? null : s.medianErrM.toFixed(1)}, ${dShare.toFixed(5)}, ${passed}, ${buildRef},
+              ${sql.json(detail)}, ${`tier ${tier}, points from OpenStreetMap and DeshMap pins, within 150 m of the typed pin (scripts/loc-eval.ts)`})
+      returning eval_id::text`;
+    await sql`update app.loc_gate set enabled = ${passed}, last_eval_id = ${ins[0].eval_id}, changed_by = 'scripts/loc-eval.ts',
+                note = ${(passed ? 'back-test passed' : 'back-test not passed: ' + v.reasons.join('; ')).slice(0, 500)}
+               where method = ${g.method}`;
+    console.log(`  recorded eval ${ins[0].eval_id}; gate ${passed ? 'on' : 'off'}`);
+  }
+  // the LGED survey's points: measured, never opened here (the owner rules on the licence)
+  const lged = score(sel(['A', 'B'], false).map(err));
+  console.log(`\nLGED survey points (tiers A/B): ${fmt(lged)}`);
+  if (record && lged.n > 0) {
+    await sql`insert into app.loc_gate_eval (method, test_set, n_eval, n_hit, precision, wilson_lo, median_err_m, passed, build_ref, note)
+              values ('gazetteer_lged_coords', 'typed_pin_backtest', ${lged.n}, ${lged.hits}, ${lged.precision.toFixed(5)},
+                      ${lged.wilsonLo.toFixed(5)}, ${lged.medianErrM == null ? null : lged.medianErrM.toFixed(1)}, false, ${buildRef},
+                      'measured only: this gate opens on the owner''s ruling about the HDX LGED licence, not on a measurement')`;
+  }
+}
+
+main()
+  .then(() => sql.end())
+  .catch(async (e) => {
+    console.error(e);
+    await sql.end({ timeout: 1 });
+    process.exit(1);
+  });

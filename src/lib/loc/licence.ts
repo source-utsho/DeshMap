@@ -1,0 +1,15 @@
+// Whose coordinates may go into DeshMap's open files (docs/LOCATE.md "Licences"). A pin matched to
+// an OpenStreetMap feature takes its coordinates from an ODbL database: shown on the site with
+// attribution, but left out of the CC BY bulk / OCDS file and the public API until the owner decides
+// (open decision 1; gz.source.geometry_publishable = false). The LGED survey's points (licence
+// unclear) are not shown at all until the owner rules, and never published.
+
+/** `work_place.licence` codes whose geometry stays out of the open files. */
+export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other'];
+
+export function geometryPublishable(licence: string | null | undefined): boolean {
+  return !licence || !UNPUBLISHABLE_LICENCES.includes(licence);
+}
+
+/** The same rule as SQL over a `work_place` row aliased `wp` (through jsonb, so an older pub reads). */
+export const PUBLISHABLE_SQL: string = `coalesce(to_jsonb(wp) ->> 'licence', '') not in (${UNPUBLISHABLE_LICENCES.map((l) => `'${l}'`).join(', ')})`;

@@ -184,7 +184,9 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   phone: a P3-P6 work is never a point, a card or an arrow anywhere in round 2.
 - **How DeshMap knows** (docs/LOCATE.md "Badges and words"): a pin from typed coordinates keeps the
   solid white ring; a pin **matched** to an institution in an open map has a **dotted** ring (same
-  white, 2 px dashes, 2 px gaps); an agent's pick the same dotted ring; a site **confirmed** by
+  white, 2 px dashes, 2 px gaps; built by L2: `src/lib/map/images.ts` paints `dm-pin:…:dot` for a
+  feature whose tiles' `bs` is `matched` or `agent`, `src/lib/map/data-layers.ts` `DOTTED_BASES`);
+  an agent's pick the same dotted ring; a site **confirmed** by
   visitors gets a small check on the ring. The second line of the precision badge says which ("…
   খোলা মানচিত্রে মেলানো", "… ২ জন নিশ্চিত করেছেন"). A road **stretch** is the P2 dashed line drawn only
   over the stretch, with the whole road as a hairline in the stage colour at 35% when it is drawn.

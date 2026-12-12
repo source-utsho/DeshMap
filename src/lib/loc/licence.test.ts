@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { geometryPublishable, PUBLISHABLE_SQL, UNPUBLISHABLE_LICENCES } from './licence';
+
+describe('geometry in the open files', () => {
+  it('keeps OpenStreetMap-derived and LGED-survey coordinates out', () => {
+    expect(geometryPublishable('ODbL-1.0')).toBe(false);
+    expect(geometryPublishable('hdx-other')).toBe(false);
+  });
+  it('publishes the records’ own coordinates and older rows without a licence', () => {
+    expect(geometryPublishable('public_record')).toBe(true);
+    expect(geometryPublishable('lged')).toBe(true);
+    expect(geometryPublishable(null)).toBe(true);
+  });
+  it('says the same in SQL', () => {
+    for (const l of UNPUBLISHABLE_LICENCES) expect(PUBLISHABLE_SQL).toContain(`'${l}'`);
+    expect(PUBLISHABLE_SQL).not.toMatch(/;|--/);
+  });
+});

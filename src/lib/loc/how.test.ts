@@ -50,7 +50,8 @@ describe('parseHow', () => {
     expect(parseHow('not json')).toBeNull();
     expect(parseHow(null)).toBeNull();
     expect(parseHow([1, 2])).toBeNull();
-    expect(parseHow({ method: 'gazetteer', tier: 'A' })).toEqual({ method: 'gazetteer', tier: 'A' });
+    expect(parseHow({ method: 'gazetteer', tier: 'A' })).toBeNull();
+    expect(parseHow({ method: 'chainage_stretch', from_m: 1 })).toEqual({ method: 'chainage_stretch', from_m: 1 });
   });
 });
 
@@ -183,5 +184,54 @@ describe('a purchase', () => {
     ]);
     expect(purchaseLines({ name: 'DGHS' }, null, 'en', en)).toEqual(['This is a purchase; it has no building site.', 'Bought by DGHS.']);
     expect(purchaseLines(null, null, 'en', en)).toEqual(['This is a purchase; it has no building site.']);
+  });
+});
+
+describe('a matched institution (method 3)', () => {
+  const gz = {
+    method: 'gazetteer',
+    tier: 'A',
+    phrase: 'Kharkhari High School',
+    feature: { id: 'osm:w123', name_en: 'Kharkhari High School', name_bn: 'খড়খড়ী উচ্চ বিদ্যালয়', kind: 'school_secondary', source: 'osm', year: 2025 },
+    alike_place: { name_en: 'Paba', name_bn: 'পবা' },
+    n_alike_in_upazila: 1,
+    sources: ['osm'],
+    village_in_title: false,
+  };
+  it('reads the stored facts and refuses a broken row', () => {
+    const h = parseHow(gz);
+    expect(h?.method).toBe('gazetteer');
+    expect(parseHow({ ...gz, tier: 'C' })).toBeNull();
+    expect(parseHow({ ...gz, feature: { ...gz.feature, source: '' } })).toBeNull();
+  });
+  it('names the phrase, the entry, its source and that it is the only one in the upazila, in both languages', () => {
+    const p = place({ evidence: 'site_gazetteer', source: 'gazetteer', method: 'gazetteer_a', how: parseHow(gz) });
+    const e = howLine(p, 'en', en)!;
+    expect(e).toContain('“Kharkhari High School”');
+    expect(e).toContain('OpenStreetMap');
+    expect(e).toContain('the only high school of that name in Paba Upazila');
+    expect(e).toContain('© OpenStreetMap contributors');
+    const b = howLine(p, 'bn', bn)!;
+    expect(b).toContain('খড়খড়ী উচ্চ বিদ্যালয়');
+    expect(b).toContain('পবা উপজেলায়');
+    expect(b).toContain('উচ্চ বিদ্যালয়');
+    expect(e).not.toMatch(/\d+\.\d{3,}/);
+  });
+  it('says a DeshMap pin is another record’s coordinates, and the LGED survey its year', () => {
+    const pin = parseHow({ ...gz, feature: { ...gz.feature, source: 'deshmap_pin', kind: 'mosque' } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: pin }), 'en', en)).toContain('Another government record gives the coordinates');
+    const lged = parseHow({ ...gz, feature: { ...gz.feature, source: 'lged_edu', year: 2005 } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: lged }), 'en', en)).toContain('LGED’s 2005 school survey');
+    expect(howLine(place({ evidence: 'site_gazetteer', how: lged }), 'bn', bn)).toContain('এলজিইডির ২০০৫ সালের');
+  });
+  it('adds a second source or the village when the tier rests on it', () => {
+    const two = parseHow({ ...gz, tier: 'B', sources: ['osm', 'lged_edu'] });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: two }), 'en', en)).toContain('A second, separate source shows the same place.');
+    const vil = parseHow({ ...gz, tier: 'B', village_in_title: true });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: vil }), 'en', en)).toContain('The title also names its village.');
+  });
+  it('an unknown kind is a place, and with no upazila stored it says nearby', () => {
+    const odd = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'shrine' } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('the only place of that name nearby');
   });
 });

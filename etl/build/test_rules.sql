@@ -555,6 +555,54 @@ insert into check_case values
   ('s2 type: a feasibility study of a bridge is consultancy', etl.work_type_en('Feasibility Study and Detailed Design for Construction of Example Bridge', null), 'consultancy_services'),
   ('s2 type: a bridge is still a bridge', etl.work_type_en('Construction of Example Bridge over Example Khal', null), 'bridge_culvert');
 
+-- method 3 (docs/LOCATE.md "Named institution"): the institution a title names, its kind and core
+create temp table sp_case as
+select x.name, x.title, x.expected,
+       (select coalesce(string_agg(p.inst_type || ':' || p.core_norm || case when p.all_items then '' else ' (part)' end, ' | ' order by p.seq), 'none')
+          from etl.site_phrase(x.title) p) as got
+  from (values
+  ('site: a high school', 'Construction of single storied academic building at Rampur High School, Burichang, Cumilla', 'school_secondary:rampur'),
+  ('site: a government primary school, generic words out', 'Repair of Rampur Govt. Primary School under Paba Upazila', 'school_primary:rampur'),
+  ('site: a high school is never a primary school', 'Construction at Rampur Govt. High School', 'school_secondary:rampur'),
+  ('site: the head noun, a bazar inside the name', 'Construction of Boundary Wall of Shibpur Bazar Jame Mosque at Shibpur Pourashava', 'mosque:sibpur bajar'),
+  ('site: a madrasa with its level word out', 'Repair and Renovation works at Chaprashirhat A. Rob Fazil Madrasa, Kabirhat, Noakhali', 'madrasa:chaprasirhat a rob'),
+  ('site: school and college', 'Repair works at Gulshan Model High School and College under Gulshan Thana', 'school_college:gulsan'),
+  ('site: the place after an upazila health complex', 'Procurement of MSR Chemical Reagent at Upazila Health Complex, Dhunat, Bogura', 'uhc:dhunat'),
+  ('site: Bangla', 'রামপুর সরকারি প্রাথমিক বিদ্যালয়ের সংস্কার', 'school_primary:রামপুর'),
+  ('none: an empty core', 'Manufacturing & supplying of furniture at Adarsha High School, Chunarughat, Habiganj', 'none'),
+  ('none: Cox''s Bazar is a district', 'Hiring of country boat at the One station (Cox''s Bazar)', 'none'),
+  ('landmark: a school in a road''s name', 'Improvement of Karimpur School Road from Ch. 00-500m under Ullapara Upazila', 'none'),
+  ('landmark: road ends', 'Improvement of Neazpur UP Office- Hasanhat Bazar (Ch. 1700m-2991m) Under Sadar Upazila', 'none'),
+  ('landmark: from a bazar to a mosque', 'Improvement of road from Rampur Bazar to Karimpur Jame Mosque', 'none'),
+  ('landmark: a bazar''s railway station', 'Supply and installation of electrical appliances at Dewanganj Bazar Railway Station', 'none'),
+  ('list: two institutions', '1. Development of Chowdhury Bari Jame Mosque, Ichhapur; 2. Development of Ichhapur Gonokobor, Ichhapur', 'mosque:chowdhuri bari | graveyard:ichapur'),
+  ('list: one council in every item is one site', '01. Construction of Narikel Baria Union Parishad under Sadarpur Upazila. 02. Supplying of Tubewell at Narikel Baria Union Parishad', 'up_office:narikel baria'),
+  ('list: an item naming no institution makes the whole a part', '1. Repair of Rampur High School 2. Construction of a culvert on the village road', 'school_secondary:rampur (part)'),
+  ('list: names before one kind word', 'Major Repair of Dhanshi, Rajatpur Shekh Rafik, Urkhulia, Fatehpur Uttar GPS', 'school_primary:fatehpur utar (part)'),
+  ('list: numbered names before one kind word', 'Construction of Boundary Wall of 1 Pir Pur 2 Rajar Gaon 3 Rampur 4 Tazpur Primary School under Chhatak', 'school_primary:tajpur (part)'),
+  ('list: two names joined by and', 'Construction of Boundary Wall of Rampur and Karimpur GPS', 'school_primary:karimpur (part)'),
+  ('site: one school after a place and a comma', 'Repair of Rampur High School, Burichang, Cumilla', 'school_secondary:rampur'),
+  ('place: a bazar in a union''s name is the union', 'Improvement of Gonbindopur Koborstan under Brahmman Bazar Union', 'graveyard:gonbindopur'),
+  ('site: a kind word alone is no name', 'Improvement of Dakkin Poschim Muladi Govt. primary School Jam-E-Mosque under Muladi', 'none')
+  ) x(name, title, expected);
+insert into check_case select 'site_phrase ' || name, got, expected from sp_case;
+insert into check_case values
+  ('site_phrase union: after the word union', (select union_name from etl.site_phrase('Improvement of Atghor Dhokkin para Jame Mosque Union Atghor')), 'Atghor'),
+  ('site_phrase union: before the word union', (select union_name from etl.site_phrase('Improvement of Rampur Jame Mosque under Gumaniganj union, Gobindaganj')), 'Gumaniganj'),
+  ('site_phrase union: the title''s own words', (select inst_name from etl.site_phrase('Improvement of Enayetpur Central Jame Mosque Under kashimpur Union')), 'Enayetpur Central Jame Mosque');
+insert into check_case values
+  ('inst_core: kind and generic words out', etl.inst_core('Rampur Govt. Primary School'), 'rampur'),
+  ('inst_core: a leading number out', etl.inst_core('22-NO KAICHKURI GOVERNMENT PRIMARY SCHOOL'), 'kaichkuri'),
+  ('inst_core: the LGED survey''s name keeps its end', etl.inst_core('SAHEBER HAT', false), 'saheber hat'),
+  ('inst_core: a market''s kind out', etl.inst_core('Shibpur Bazar'), 'sibpur'),
+  ('inst_core: after the comma is not the name', etl.inst_core('Baitul Aman Jame Masjid, Rampur'), 'baitul aman'),
+  ('inst_core: a generic name is empty', etl.inst_core('Adarsha High School'), ''),
+  ('site_type_match: a high school is never a primary school', coalesce(etl.site_type_match('school_secondary', 'school_primary'), 'null'), 'null'),
+  ('site_type_match: a mosque is never an eidgah', coalesce(etl.site_type_match('mosque', 'eidgah'), 'null'), 'null'),
+  ('site_type_match: a UHC is never a community clinic', coalesce(etl.site_type_match('uhc', 'community_clinic'), 'null'), 'null'),
+  ('site_type_match: a school of no level fits a high school', etl.site_type_match('school', 'school_secondary'), 'compatible'),
+  ('site_type_match: the same kind', etl.site_type_match('madrasa', 'madrasa'), 'exact');
+
 do $$
 declare r record; bad int := 0;
 begin

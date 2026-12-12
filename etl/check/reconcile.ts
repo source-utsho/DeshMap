@@ -1478,6 +1478,29 @@ async function locationEngine() {
      where wp.precision = 2 and wp.evidence in ('road_code_mapped', 'road_cited')
        and etl.road_name_agrees(r.name, etl.road_item_text(concat_ws(' . ', rec.title_en, rec.title_bn, rec.description), wp.road_code)) is not true`);
   add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
+  // Method 3 (docs/LOCATE.md "Named institution"): a matched pin names its feature, its licence and
+  // its facts; it is a point; it lies in the search area the record's own place gives; the feature
+  // is a site in the gazetteer; a point from the LGED survey only while its own gate is on; one
+  // feature is never the site of works that name different institutions.
+  const gzBare = await one(`select count(*) from ${S}.work_place where evidence = 'site_gazetteer'
+     and (method not in ('gazetteer_a', 'gazetteer_b') or feature_id is null or licence is null or how is null
+          or precision <> 1 or geom is null or geometrytype(geom) <> 'POINT')`);
+  add('matched pins (site_gazetteer) without method, feature, licence or facts, or not a point', gzBare, 0, gzBare === 0);
+  const gzFar = await one(`select count(*) from ${S}.work_place wp join ${S}.place p on p.place_id = wp.how -> 'area' ->> 'place_id'
+     where wp.evidence = 'site_gazetteer' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.025)`);
+  add('matched pins more than about 2 km outside the place their record names', gzFar, 0, gzFar === 0);
+  const lgedOpen = await one(`select count(*) from app.loc_gate where method = 'gazetteer_lged_coords' and enabled`);
+  const lgedPins = await one(`select count(*) from ${S}.work_place where evidence = 'site_gazetteer'
+     and (licence = 'hdx-other' or feature_id like 'lged_edu:%')`);
+  add('matched pins with an LGED-survey point while its licence gate is closed', lgedPins, 0, lgedOpen > 0 || lgedPins === 0);
+  const gzShared = await one(`select count(*) from (select feature_id from ${S}.work_place where evidence = 'site_gazetteer'
+       group by feature_id having count(distinct etl.inst_core(how ->> 'phrase')) > 1) x`);
+  add('gazetteer features matched by works naming different institutions', gzShared, 0, gzShared === 0);
+  if ((await one(`select (to_regclass('gz.feature') is not null)::int`)) === 1) {
+    const gzNotSite = await one(`select count(*) from ${S}.work_place wp left join gz.feature f using (feature_id)
+       where wp.evidence = 'site_gazetteer' and (f.feature_id is null or not f.site_ok or f.kind_group in ('settlement', 'water'))`);
+    add('matched pins whose feature is gone from the gazetteer or is not a site', gzNotSite, 0, gzNotSite === 0);
+  }
   const siteKind = await one(`select count(*) from information_schema.columns
      where table_schema = '${S}' and table_name = 'work' and column_name = 'site_kind'`);
   add('work.site_kind present', siteKind, 1, siteKind === 1);

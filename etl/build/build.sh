@@ -6,6 +6,8 @@
 #   etl/build/build.sh                 # places + every step
 #   etl/build/build.sh --from 40       # keep pub_next, run steps 40 onwards (development)
 #   etl/build/build.sh --only 35       # run one step (development)
+#   LOC_EVAL=1 etl/build/build.sh --only 36   # step 36 with the location back-test (docs/LOCATE.md
+#                                             "Gates"; scored and recorded by scripts/loc-eval.ts)
 #
 #   BUILD_PLACES=copy    take place, place_alias and road from the live pub instead of running
 #                        etl/places/run.sh (development; the nightly run rebuilds them)
@@ -44,7 +46,7 @@ T_ALL=$SECONDS
 run_sql() {  # run_sql FILE
   local t0=$SECONDS
   log "build: $(basename "$1")"
-  dm -f - < "$1"
+  dm -v loc_eval="${LOC_EVAL:-0}" -f - < "$1"
   log "build: $(basename "$1") done in $((SECONDS - t0)) s"
 }
 

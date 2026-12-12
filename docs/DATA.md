@@ -867,6 +867,16 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 
 **Round 2, the location engine** (docs/LOCATE.md; each method adds rows only while its gate in
 `app.loc_gate` is on):
+- **Method 3, a named institution matched to a gazetteer point** (`36_locate.sql`, schema `gz` from
+  `etl/gz/run.sh`; gates `gazetteer_a`, `gazetteer_b` **off**: both failed the back-test on 12 Dec
+  2026, docs/LOCATE.md "Method 3 as built"): `etl.site_phrase` reads the institution(s) a title names;
+  a record with no pin or line, of a site work type, not a purchase, placed in a union or upazila, whose
+  every institution resolves at tier A or B to one gazetteer cluster would get a P1 row (evidence
+  `site_gazetteer`, method `gazetteer_a` / `gazetteer_b`, source `gazetteer`, the point's licence,
+  `feature_id`, `how`). Nothing is added while the gates are off; `bld.m3_query`, `bld.m3_judged`,
+  `bld.m3_accept`, `bld.m3_eval` keep every decision. A point from the LGED survey also waits for the
+  gate `gazetteer_lged_coords` (its licence is unclear). The geometry of rows licensed `ODbL-1.0` or
+  `hdx-other` stays out of the OCDS file and the API (`src/lib/loc/licence.ts`).
 - **Method 0, typed coordinates the warehouse did not read** (`30_place.sql`, gate on): pairs read
   by `etl.typed_coords` from the title and description that the warehouse has no point for, inside
   Bangladesh, in an upazila outline, not swapped, and within about 2 km of an upazila the record's
@@ -1247,7 +1257,10 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   (`etl.road_name_agrees`); no pin more than 2 km outside the one union its text names in the pin's
   or the office's district, and no typed pin (method 0) more than 2 km outside the one upazila its
   text names when it names no union;
-  `work.site_kind` present, with the count per kind.
+  `work.site_kind` present, with the count per kind; method 3 (L2): every `site_gazetteer` row has its
+  method, feature, licence and facts and is a point, lies within about 2 km of the place its record
+  names, is not from the LGED survey while `gazetteer_lged_coords` is closed, is never one feature for
+  works naming different institutions, and its feature is still a site in `gz`.
 
 ### Review round 2 (9 Dec 2026, rebuilt and swapped 21:30 Dhaka)
 

@@ -172,3 +172,421 @@ select status, count(*) as citations, count(distinct record_id) as records, coun
   from bld.road_cite_judged group by 1 order by 2 desc;
 select evidence, precision, count(*) as rows, count(distinct record_id) as records
   from bld.record_place where method = 'road_cited' group by 1, 2 order by 1, 2;
+
+-- =============================================================================================
+-- Method 3. A named institution matched to a gazetteer point (docs/LOCATE.md "Method 3", "Tiers").
+-- Reads gz (etl/gz/run.sh; nothing happens while it is not loaded) and app.loc_gate; writes
+-- bld.m3_* (every query, candidate and decision: the yields and the samples come from there) and,
+-- only while gazetteer_a / gazetteer_b are on, P1 rows (evidence site_gazetteer) to bld.record_place.
+--   which records  no pin or line yet; a site work type (not road, bridge, embankment); not a
+--                  purchase (etl.is_purchase); every institution its title names read
+--                  (etl.site_phrase, all_items): a multi-site title is placed whole or not at all
+--   search area    the unions it is placed in (P3) plus 2 km, else its upazilas (P4) plus 1 km;
+--                  a record placed only in a district is never matched
+--   candidates     gz features with site_ok and a point, of a kind etl.site_type_match allows,
+--                  whose core is the same name (equal, same consonant skeleton, Bangla against
+--                  Latin skeleton, one inside the other with the extra words in the title, or a
+--                  trigram similarity of 0.4 or more)
+--   uniqueness     clusters of a fitting kind in the record's upazila with a name score of 0.6
+--                  or more, plus look-alikes in the BANBEIS / DGHS name lists: u must be 1
+--   tiers          A: s_name >= 0.9, same kind, inside the named union (or the upazila when that
+--                  is the record's place), u = 1, no flag; B: s_name >= 0.75, a fitting kind,
+--                  u = 1, inside or corroborated (a second independent source in the cluster, or
+--                  the feature's village written in the title); else C (for agent sessions) or none
+--   coordinate     the cluster's OpenStreetMap point, else DeshMap's typed pin, else the LGED
+--                  survey's point - shown only while the gate gazetteer_lged_coords is on (the
+--                  survey's licence is unclear: open owner decision 7)
+--   after          a typed pin of the same work within 150 m keeps its row and is corroborated
+--                  (corroborated_by); more than 150 m away the match is dropped, more than 500 m
+--                  away it is logged in bld.loc_conflict; a feature matched by records that name
+--                  different institutions or unions is dropped for all of them
+-- LOC_EVAL=1 (etl/build/build.sh passes -v loc_eval=1) also runs the back-test: works with one
+-- typed pin, their title read with the coordinates removed, placed only from the text
+-- (etl.read_place), matched without DeshMap pins of the same work or of identical titles;
+-- scripts/loc-eval.ts reads bld.m3_eval and records the gates.
+
+drop table if exists bld.m3_rec, bld.m3_tn, bld.m3_t1, bld.m3_title, bld.m3_union_skel, bld.m3_qk, bld.m3_buf, bld.m3_place_f, bld.m3_kind, bld.m3_pair, bld.m3_pair1, bld.m3_kcand, bld.m3_phrase, bld.m3_area, bld.m3_query, bld.m3_cand, bld.m3_best,
+  bld.m3_judged, bld.m3_accept, bld.m3_eval, bld.loc_conflict, bld.m3_busy;
+delete from bld.record_place where method in ('gazetteer_a', 'gazetteer_b');
+create table bld.loc_conflict (record_id text, work_id bigint, feature_id text, typed_record_id text, distance_m numeric, reason text);
+
+select to_regclass('gz.feature') is not null as have_gz \gset
+\if :have_gz
+\else
+\echo step 36: gz is not loaded (etl/gz/run.sh); method 3 is skipped
+\endif
+\if :{?loc_eval}
+\else
+\set loc_eval 0
+\endif
+
+\if :have_gz
+-- the records in reach (a cheap word filter first: the reader is slow and most titles name no institution)
+create table bld.m3_rec as
+select r.record_id, r.work_id, coalesce(r.title_en, r.title_bn) as title, r.procurement_nature as nature,
+       not exists (select 1 from bld.record_place rp where rp.record_id = r.record_id and rp.precision <= 2) as unplaced
+  from pub_next.record r
+ where coalesce(r.title_en, r.title_bn) ~* '\m(school|college|madras|madrsa|mosque|masjid|mosjid|moszid|eid|idgah|grave|goro|kabar|kobor|mandir|mondir|temple|church|pagoda|kyang|bazar|bazaar|hat|haat|ghat|market|growth|health|clinic|hospital|parishad|complex|uzhc|uhc|fwc|gps|bidyal|biddyal|bidyapith|academy)|বিদ্যালয়|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|কবরস্থান|মন্দির|বাজার|হাট|ঘাট|ক্লিনিক|হাসপাতাল|পরিষদ';
+-- (the back-test reads the records that have a typed pin; production only the ones without a pin or line)
+delete from bld.m3_rec where not unplaced and not :loc_eval::bool;
+create index on bld.m3_rec (record_id);
+
+-- the slow readers once per distinct text, in parallel (a regular table: temporary ones are not read
+-- by parallel workers)
+set max_parallel_workers_per_gather = 4;
+set parallel_setup_cost = 10;
+set parallel_tuple_cost = 0.001;
+create table bld.m3_tn as select distinct title, nature from bld.m3_rec;
+analyze bld.m3_tn;
+create table bld.m3_title as
+select title, nature, etl.work_type(title, nature) as work_type from bld.m3_tn;
+alter table bld.m3_title add column purchase bool;
+update bld.m3_title set purchase = etl.is_purchase(nature, work_type, title);
+create index on bld.m3_title (title, nature);
+analyze bld.m3_title;
+
+create table bld.m3_t1 as
+select distinct title from bld.m3_title where work_type not in ('road', 'bridge_culvert', 'irrigation_embankment') and not purchase;
+analyze bld.m3_t1;
+create table bld.m3_phrase as
+select t.title, p.seq, p.inst_name, p.inst_type, p.core, p.core_norm, p.village, p.union_name, p.ward, p.all_items
+  from bld.m3_t1 t, lateral etl.site_phrase(t.title) p;
+alter table bld.m3_phrase add column n_parts int;
+update bld.m3_phrase p set n_parts = x.n from (select title, count(*) as n from bld.m3_phrase group by 1) x where x.title = p.title;
+create index on bld.m3_phrase (title);
+reset max_parallel_workers_per_gather;
+reset parallel_setup_cost;
+reset parallel_tuple_cost;
+
+-- the place each record is in, from its rows at P3 / P4
+create table bld.m3_area as
+select rp.record_id,
+       array_agg(distinct up.union_id) filter (where up.union_id is not null) as unions,
+       array_agg(distinct up.upazila_id) filter (where up.upazila_id is not null) as upazilas
+  from bld.record_place rp join bld.place_up up using (place_id)
+ where rp.precision between 3 and 4 and rp.record_id in (select record_id from bld.m3_rec where unplaced)
+ group by rp.record_id;
+
+-- the queries: one per institution of each record (production), and the back-test's
+create table bld.m3_query (
+  qid bigserial primary key, eval bool not null, record_id text not null, work_id bigint, title text,
+  part int, n_parts int, inst_name text, inst_type text, core text, core_norm text, village text, union_name text,
+  unions text[], upazilas text[], truth geometry(Point, 4326), truth_evidence text, excl_work_id bigint, excl_titles text[]);
+
+insert into bld.m3_query (eval, record_id, work_id, title, part, n_parts, inst_name, inst_type, core, core_norm, village, union_name, unions, upazilas)
+select false, r.record_id, r.work_id, r.title, p.seq, p.n_parts, p.inst_name, p.inst_type, p.core, p.core_norm, p.village, p.union_name,
+       a.unions, a.upazilas
+  from bld.m3_rec r
+  join bld.m3_title t on t.title = r.title and t.nature is not distinct from r.nature
+  join bld.m3_phrase p on p.title = r.title
+  join bld.m3_area a on a.record_id = r.record_id
+ where r.unplaced and not t.purchase and t.work_type not in ('road', 'bridge_culvert', 'irrigation_embankment')
+   and p.all_items and a.upazilas is not null;
+
+\if :loc_eval
+-- the back-test: one record per work with exactly one typed pin (DeshMap's or the warehouse's
+-- reading of coordinates written in the record), whose title names exactly one institution
+create temp table m3_ev as
+select distinct on (r.work_id) r.record_id, r.work_id, r.title, rp.geom as truth, rp.evidence,
+       rp.office_district_id
+  from bld.m3_rec r
+  join bld.record_place rp on rp.record_id = r.record_id and rp.precision = 1
+   and rp.evidence in ('gps_confirmed', 'pin_union_from_text', 'gps_text') and geometrytype(rp.geom) = 'POINT'
+  join bld.m3_title t on t.title = r.title and t.nature is not distinct from r.nature
+ where not r.unplaced and not t.purchase and t.work_type not in ('road', 'bridge_culvert', 'irrigation_embankment')
+   and (select count(*) from bld.record_place o join pub_next.record ro using (record_id)
+         where ro.work_id = r.work_id and o.precision = 1) = (select count(*) from pub_next.record ro join bld.record_place o using (record_id)
+         where ro.work_id = r.work_id and o.precision = 1 and st_dwithin(o.geom, rp.geom, 0.0002))
+   and exists (select 1 from bld.m3_phrase p where p.title = r.title and p.n_parts = 1 and p.all_items)
+ order by r.work_id, r.record_id;
+-- the text without its coordinates, read by the sharpening matcher (the office's district as the search area)
+drop table if exists bld.rp_in;
+create table bld.rp_in as
+select e.record_id as id,
+       -- (and without the institution's own name: "Bera Dulia Jame Mosque" does not say Bera upazila)
+       btrim(regexp_replace(regexp_replace(replace(e.title, (select p.inst_name from bld.m3_phrase p where p.title = e.title limit 1), ' '),
+         '(?i)\m(lat|long|lon|log|lng|gps|latitude|longitude|logitude|lattitude|longtitude)\w*\s*[:=\-]?\s*[0-9.°º''"\s,]*', ' ', 'g'),
+         '[0-9]+\s*\.\s*[0-9]{3,}', ' ', 'g')) as txt,
+       e.office_district_id as office_district, null::text[] as districts, r.office_name, null::text[] as p4_places, false as as_address
+  from m3_ev e join pub_next.record r using (record_id);
+select etl.read_place();
+insert into bld.m3_query (eval, record_id, work_id, title, part, n_parts, inst_name, inst_type, core, core_norm, village, union_name,
+                          unions, upazilas, truth, truth_evidence, excl_work_id, excl_titles)
+select true, e.record_id, e.work_id, e.title, 1, 1, p.inst_name, p.inst_type, p.core, p.core_norm, p.village, p.union_name, a.unions, a.upazilas,
+       e.truth, e.evidence, e.work_id,
+       (select array_agg(distinct md5(public.dm_norm(coalesce(ro.title_en, ro.title_bn)))) from pub_next.record ro where ro.work_id = e.work_id)
+  from m3_ev e
+  join bld.m3_phrase p on p.title = e.title and p.n_parts = 1
+  -- the finest places the text names (a place holding another one it names is dropped), at most three
+  join (select o.id, array_agg(distinct up.union_id) filter (where up.union_id is not null) as unions,
+               array_agg(distinct up.upazila_id) filter (where up.upazila_id is not null) as upazilas
+          from bld.rp_out o join bld.place_up up using (place_id)
+         where o.tier in ('union', 'pourashava', 'upazila', 'city_corporation')
+           and not exists (select 1 from bld.rp_out o2 join bld.place_up u2 using (place_id)
+                            where o2.id = o.id and o2.place_id <> o.place_id and u2.upazila_id = o.place_id and u2.union_id is not null)
+         group by o.id having count(distinct o.place_id) <= 3) a on a.id = e.record_id
+ where a.upazilas is not null;
+select count(*) as backtest_works_with_one_typed_pin, (select count(*) from bld.m3_query where eval) as placed_by_text
+  from m3_ev;
+\endif
+
+-- candidates: a fitting kind, a close name, in the record's upazilas or within the search area.
+-- Built per distinct query (records of one work share title and place) and per place: the features
+-- inside each searched place's buffer once (bld.m3_place_f), then joined to the queries by place and
+-- kind, then scored by name. (The first version joined every query to every name-alike feature in
+-- the country and measured each one's distance to the union outline: 8 minutes and not finished.)
+alter table bld.m3_query add column qkey text;
+update bld.m3_query set qkey = md5(concat_ws('|', core_norm, inst_type, unions::text, upazilas::text, public.dm_norm(title), eval,
+                                             excl_work_id, excl_titles::text, union_name));
+create index on bld.m3_query (qkey);
+create table bld.m3_qk as
+select distinct on (qkey) qkey, eval, core_norm, inst_type, unions, upazilas, ' ' || public.dm_norm(title) || ' ' as title_norm,
+       left(public.dm_skel(regexp_replace(union_name, '\m(union|up|sadar|no)\M', '', 'gi')), 4) as union_skel,
+       excl_work_id, excl_titles,
+       public.dm_skel(core_norm) as q_skel, public.dm_bn_skel(core_norm) as q_bn_skel
+  from bld.m3_query order by qkey;
+create index on bld.m3_qk (qkey);
+
+-- the unions' names by skeleton: a title naming "Nonikhir Union" never takes a feature in Kasalia
+-- union, whatever place the record's rows give (the text's union is read by etl.site_phrase)
+create table bld.m3_union_skel as
+select distinct a.place_id, left(public.dm_skel(regexp_replace(a.alias_norm, '\m(union|sadar)\M', '', 'g')), 4) as skel
+  from pub_next.place_alias a join pub_next.place p using (place_id)
+ where p.tier in ('union', 'pourashava') and coalesce(a.source, '') <> 'acronym';
+create index on bld.m3_union_skel (place_id);
+
+-- the search areas: each union plus 2 km, each upazila plus 1 km
+create table bld.m3_buf as
+select p.place_id, case when p.tier in ('union', 'pourashava') then 'union' else 'upazila' end as tier,
+       st_buffer(p.geom::geography, case when p.tier in ('union', 'pourashava') then 2000 else 1000 end)::geometry as buf
+  from pub_next.place p
+ where p.geom is not null
+   and p.place_id in (select unnest(unions) from bld.m3_qk union select unnest(upazilas) from bld.m3_qk where unions is null);
+create index on bld.m3_buf using gist (buf);
+-- the features in each area, and every feature of each upazila (for uniqueness, the name lists too)
+create table bld.m3_place_f as
+select b.place_id, f.feature_id, f.kind, true as in_area
+  from bld.m3_buf b join gz.feature f on f.pt is not null and f.site_ok and st_intersects(b.buf, f.pt);
+create table bld.m3_kind as
+select distinct q.inst_type, f.kind, etl.site_type_match(q.inst_type, f.kind) as type_match
+  from (select distinct inst_type from bld.m3_qk) q cross join (select distinct kind from gz.feature) f
+ where etl.site_type_match(q.inst_type, f.kind) is not null;
+
+set max_parallel_workers_per_gather = 4;
+set parallel_setup_cost = 10;
+create table bld.m3_pair as
+select k.qkey, pf.feature_id, true as in_area
+  from bld.m3_qk k
+ cross join lateral unnest(coalesce(k.unions, k.upazilas)) a(place_id)
+  join bld.m3_place_f pf on pf.place_id = a.place_id
+  join bld.m3_kind mk on mk.inst_type = k.inst_type and mk.kind = pf.kind
+union
+select k.qkey, f.feature_id, false
+  from bld.m3_qk k
+ cross join lateral unnest(k.upazilas) u(upazila_id)
+  join gz.feature f on f.upazila_id = u.upazila_id
+  join bld.m3_kind mk on mk.inst_type = k.inst_type and mk.kind = f.kind;
+-- (a feature both in the area and in the upazila: one row, in the area)
+create table bld.m3_pair1 as select qkey, feature_id, bool_or(in_area) as in_area from bld.m3_pair group by 1, 2;
+drop table bld.m3_pair;
+
+create table bld.m3_kcand as
+select c.* from (
+  select p.qkey, f.feature_id, f.source_id, f.kind, f.cluster_id, f.site_ok, f.pt, f.union_id, f.upazila_id, f.village,
+         f.flags, f.admin_conflict, f.core_norm, f.ext_ids, p.in_area, mk.type_match,
+         case when f.core_norm = k.core_norm then 1.0
+              -- (consonant skeletons collide - "Auwal Hawalader Bari" and "Ali Hawlader Bari" - so the
+              -- names must also look alike)
+              when length(k.q_skel) >= 3 and f.core_skel = k.q_skel and similarity(f.core_norm, k.core_norm) >= 0.5 then 0.9
+              when (length(k.q_skel) >= 3 and f.core_bn_skel = k.q_skel)
+                   or (length(k.q_bn_skel) >= 3 and (f.core_skel = k.q_bn_skel or f.core_bn_skel = k.q_bn_skel)) then 0.85
+              -- one inside the other: the feature's extra words written in the title, or the title's
+              -- extra words the feature's village ("Indukul Bottola Bazar" and "Bottola Bazar" in Indukul)
+              when (string_to_array(f.core_norm, ' ') @> string_to_array(k.core_norm, ' ')
+                    and not exists (select 1 from unnest(string_to_array(f.core_norm, ' ')) w where k.title_norm not like '% ' || w || ' %'))
+                   or (string_to_array(k.core_norm, ' ') @> string_to_array(f.core_norm, ' ') and f.village is not null
+                       and not exists (select 1 from unnest(string_to_array(k.core_norm, ' ')) w
+                                        where w <> all (string_to_array(f.core_norm, ' ') || string_to_array(public.dm_norm(f.village), ' ')))) then 0.8
+              -- (a trigram likeness alone reaches tier B at most: "Kaliganga" is not "Kaliganga Kali")
+              else least(round(similarity(f.core_norm, k.core_norm)::numeric, 3), 0.85) end as s_name,
+         k.unions is not null and f.union_id = any (k.unions) as in_union,
+         f.upazila_id = any (k.upazilas) as in_upazila,
+         f.village is not null and length(public.dm_norm(f.village)) >= 4 and k.title_norm like '% ' || public.dm_norm(f.village) || ' %' as village_in_title
+    from bld.m3_pair1 p
+    join bld.m3_qk k using (qkey)
+    join gz.feature f using (feature_id)
+    join bld.m3_kind mk on mk.inst_type = k.inst_type and mk.kind = f.kind
+   where f.core_norm is not null
+     -- not in another union than the one the title names
+     and not (coalesce(length(k.union_skel), 0) >= 3 and f.union_id is not null
+              and not exists (select 1 from bld.m3_union_skel us where us.place_id = f.union_id and us.skel = k.union_skel))
+     -- the back-test never sees the pins of the same work or of the same title
+     and not (k.eval and f.source_id = 'deshmap_pin'
+              and ((f.ext_ids ->> 'work_id')::bigint = k.excl_work_id or (f.ext_ids ->> 'title_norm') = any (k.excl_titles)))
+) c where c.s_name >= 0.4;
+reset max_parallel_workers_per_gather;
+reset parallel_setup_cost;
+create index on bld.m3_kcand (qkey);
+
+-- per query (the records' rows of a distinct query share its candidates)
+create table bld.m3_cand as
+select q.qid, c.*, null::numeric as dist_out_m from bld.m3_query q join bld.m3_kcand c using (qkey);
+create index on bld.m3_cand (qid);
+
+-- per query: the clusters in the search area, uniqueness in the upazila, the best cluster
+create table bld.m3_best as
+with c as (
+  select c.qid, c.feature_id, c.source_id, c.kind, c.site_ok, c.pt, c.union_id, c.upazila_id, c.core_norm, c.ext_ids,
+         c.type_match, c.s_name, c.in_union, c.in_upazila, c.village_in_title, c.dist_out_m,
+         coalesce(c.cluster_id, etl.stable_id(c.feature_id)) as cl,
+         c.pt is not null and c.site_ok and c.in_area as in_area
+    from bld.m3_cand c
+), cl as (
+  -- one row per cluster in the area: its best name score and kind, inside or not, its sources
+  select qid, cl, max(s_name) as s_name,
+         bool_or(type_match = 'exact') as type_exact,
+         bool_or(in_union) as in_union, bool_or(in_upazila) as in_upazila, min(dist_out_m) as dist_out_m,
+         bool_or(village_in_title) as village_in_title,
+         count(distinct case when source_id = 'osm' and coalesce(ext_ids ->> 'source', '') ~* 'lged' then 'lged_edu' else source_id end) as n_sources,
+         array_agg(distinct source_id) as sources
+    from c where in_area group by qid, cl
+), uniq as (
+  -- clusters of a fitting kind in the upazila with a name score >= 0.6, and name-list look-alikes
+  -- (a look-alike that a mapped cluster carries is that cluster, not another institution)
+  select c.qid,
+         count(distinct c.cl) filter (where c.pt is not null and c.site_ok and c.in_upazila and c.s_name >= 0.6) as n_clusters,
+         count(*) filter (where c.source_id in ('banbeis', 'dghs') and c.in_upazila and c.s_name >= 0.9) as n_list_same,
+         count(*) filter (where c.source_id in ('banbeis', 'dghs') and c.in_upazila and c.s_name >= 0.6 and c.s_name < 0.9
+                            and not exists (select 1 from bld.m3_cand c3 where c3.qid = c.qid and c3.pt is not null and c3.core_norm = c.core_norm)) as n_list_alike
+    from c group by c.qid
+)
+select distinct on (cl.qid) cl.*, u.n_clusters, u.n_list_same, u.n_list_alike,
+       greatest(u.n_clusters, 1) + greatest(u.n_list_same - 1, 0) + u.n_list_alike as u,
+       count(*) over (partition by cl.qid) as n_in_area
+  from cl join uniq u using (qid)
+ order by cl.qid, cl.s_name desc, cl.type_exact desc, cl.in_union desc, cl.in_upazila desc, cl.cl;
+
+-- the decision and the point: the cluster's OpenStreetMap point, else a DeshMap pin, else LGED's
+create table bld.m3_judged as
+select q.qid, q.eval, q.record_id, q.work_id, q.part, q.n_parts, q.inst_name, q.inst_type, q.core, q.unions, q.upazilas,
+       q.truth, q.truth_evidence,
+       b.cl, b.s_name, b.type_exact, b.in_union, b.in_upazila, b.dist_out_m, b.village_in_title, b.n_sources, b.sources,
+       b.u, b.n_clusters, b.n_list_same, b.n_list_alike, b.n_in_area,
+       p.feature_id, p.source_id as point_source, p.pt, p.flags, p.admin_conflict, p.kind as feature_kind,
+       (q.unions is not null and b.in_union) or (q.unions is null and b.in_upazila) as inside,
+       b.n_sources >= 2 or b.village_in_title as corroborated,
+       case
+         when b.qid is null then 'no_candidate'
+         when p.feature_id is null then 'no_point'
+         when b.u > 1 then 'not_unique'
+         when b.s_name >= 0.9 and b.type_exact and ((q.unions is not null and b.in_union) or (q.unions is null and b.in_upazila))
+              and not p.blocked and not p.admin_conflict then 'A'
+         when b.s_name >= 0.75 and not p.blocked
+              and (((q.unions is not null and b.in_union) or (q.unions is null and b.in_upazila)) or b.n_sources >= 2 or b.village_in_title) then 'B'
+         when b.s_name * case when b.type_exact then 1 else 0.8 end * case when b.in_union or b.in_upazila then 1 else 0.9 end >= 0.5 then 'C'
+         else 'none' end as tier
+  from bld.m3_query q
+  left join bld.m3_best b using (qid)
+  left join lateral (
+    select c.feature_id, c.source_id, c.pt, c.flags, c.admin_conflict, c.kind,
+           c.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name'] as blocked
+      from bld.m3_cand c
+     where c.qid = q.qid and coalesce(c.cluster_id, etl.stable_id(c.feature_id)) = b.cl and c.pt is not null and c.site_ok
+     order by (c.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name']),
+              case c.source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'lged_edu' then 3 else 4 end, c.s_name desc, c.feature_id
+     limit 1) p on true;
+create index on bld.m3_judged (record_id);
+
+\if :loc_eval
+-- the back-test's outcome per work (scripts/loc-eval.ts scores it and records the gates)
+create table bld.m3_eval as
+select j.qid, j.record_id, j.work_id, j.inst_type, j.inst_name, j.tier, j.point_source, j.feature_id, j.truth_evidence,
+       j.s_name, j.u, j.inside, j.corroborated,
+       case when j.pt is not null then round(st_distance(j.pt::geography, j.truth::geography)::numeric, 1) end as error_m
+  from bld.m3_judged j where j.eval;
+\endif
+
+-- production: records whose every institution resolved at tier A or B, each to its own feature
+create table bld.m3_accept as
+with prod as (select * from bld.m3_judged where not eval and tier in ('A', 'B')),
+whole as (
+  select record_id from prod group by record_id, n_parts
+  having count(distinct part) = n_parts and count(distinct cl) = n_parts
+)
+select p.*, s.licence, s.title as source_title, s.coords_gate,
+       f.name_en, f.name_bn, f.kind, f.source_date, f.union_id as f_union, f.upazila_id as f_upazila, f.district_id as f_district
+  from prod p
+  join whole w using (record_id)
+  join gz.feature f on f.feature_id = p.feature_id
+  join gz.source s on s.source_id = f.source_id;
+
+-- a feature matched by records naming different institutions or different unions: dropped for all
+delete from bld.m3_accept a
+ using (select cl from bld.m3_accept group by cl
+         having count(distinct public.dm_norm(core)) > 1
+             or count(distinct coalesce(array_to_string(unions, ','), array_to_string(upazilas, ','))) > 1) x
+ where a.cl = x.cl;
+
+-- a typed pin of the same work: within 150 m it is corroborated and keeps its row; farther, the match goes
+insert into bld.loc_conflict
+select distinct on (a.record_id, a.feature_id) a.record_id, a.work_id, a.feature_id, rp.record_id,
+       round(st_distance(a.pt::geography, rp.geom::geography)::numeric), 'typed_pin_of_same_work_over_500m'
+  from bld.m3_accept a
+  join pub_next.record ro on ro.work_id = a.work_id
+  join bld.record_place rp on rp.record_id = ro.record_id and rp.precision = 1 and geometrytype(rp.geom) = 'POINT'
+ where st_distance(a.pt::geography, rp.geom::geography) > 500
+ order by a.record_id, a.feature_id, st_distance(a.pt::geography, rp.geom::geography);
+update bld.record_place rp set corroborated_by = a.feature_id
+  from bld.m3_accept a join pub_next.record ro on ro.work_id = a.work_id
+ where rp.record_id = ro.record_id and rp.precision = 1 and geometrytype(rp.geom) = 'POINT'
+   and st_dwithin(a.pt::geography, rp.geom::geography, 150)
+   and coalesce((select enabled from app.loc_gate where method = case a.tier when 'A' then 'gazetteer_a' else 'gazetteer_b' end), false);
+delete from bld.m3_accept a
+ where exists (select 1 from pub_next.record ro join bld.record_place rp on rp.record_id = ro.record_id and rp.precision <= 2
+                where ro.work_id = a.work_id and rp.method is distinct from 'gazetteer_a' and rp.method is distinct from 'gazetteer_b');
+-- (a multi-site record that lost a part above is no longer whole)
+delete from bld.m3_accept a where (select count(*) from bld.m3_accept o where o.record_id = a.record_id) <> a.n_parts;
+
+-- a feature matched by more than five works of different years: listed for a person to read
+create table bld.m3_busy as
+select a.feature_id, count(distinct a.work_id) as works, count(distinct r.fiscal_year) as years
+  from bld.m3_accept a join pub_next.record r using (record_id)
+ group by a.feature_id having count(distinct a.work_id) > 5 and count(distinct r.fiscal_year) > 1;
+
+-- the rows, while each tier's gate is on (and, for a point from the LGED survey, its own gate)
+insert into bld.record_place (record_id, precision, place_id, geom, evidence, confidence, source,
+                              differs_from_office, office_district_id, method, feature_id, licence, role, how)
+select a.record_id, 1, coalesce(a.f_union, a.f_upazila), a.pt, 'site_gazetteer',
+       case a.tier when 'A' then 'high' else 'medium' end, 'gazetteer',
+       a.f_district is distinct from od.office_district_id, od.office_district_id,
+       case a.tier when 'A' then 'gazetteer_a' else 'gazetteer_b' end, a.feature_id, a.licence, 'site',
+       jsonb_strip_nulls(jsonb_build_object(
+         'method', 'gazetteer', 'tier', a.tier, 'phrase', a.inst_name, 'part', case when a.n_parts > 1 then a.part end,
+         'parts', case when a.n_parts > 1 then a.n_parts end,
+         'feature', jsonb_strip_nulls(jsonb_build_object('id', a.feature_id, 'name_en', a.name_en, 'name_bn', a.name_bn, 'kind', a.kind,
+                                     'source', a.point_source, 'source_title', a.source_title,
+                                     'year', case when a.point_source = 'lged_edu' then extract(year from a.source_date)::int end)),
+         'alike_place', (select jsonb_build_object('name_en', pl.name_en, 'name_bn', pl.name_bn) from pub_next.place pl
+                          where pl.place_id = a.upazilas[1] and cardinality(a.upazilas) = 1),
+         'area', jsonb_build_object('place_id', coalesce(a.unions[1], a.upazilas[1]), 'tier', case when a.unions is not null then 'union' else 'upazila' end),
+         'n_alike_in_upazila', a.u, 'sources', to_jsonb(a.sources), 'corroborated', a.corroborated,
+         'village_in_title', a.village_in_title, 's_name', a.s_name))
+  from bld.m3_accept a
+  left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id)
+ where coalesce((select enabled from app.loc_gate where method = case a.tier when 'A' then 'gazetteer_a' else 'gazetteer_b' end), false)
+   and (a.coords_gate is null or coalesce((select enabled from app.loc_gate where method = a.coords_gate), false))
+   -- a multi-site record is placed only when every part's gate is on
+   and not exists (select 1 from bld.m3_accept o where o.record_id = a.record_id
+                    and (not coalesce((select enabled from app.loc_gate where method = case o.tier when 'A' then 'gazetteer_a' else 'gazetteer_b' end), false)
+                         or (o.coords_gate is not null and not coalesce((select enabled from app.loc_gate where method = o.coords_gate), false))));
+
+analyze bld.record_place;
+
+\echo step 36 location engine: method 3, named institutions (rows added only while the gates are on)
+select eval, tier, point_source, count(*) as queries, count(distinct record_id) as records
+  from bld.m3_judged group by 1, 2, 3 order by 1, 2, 3;
+select tier, point_source, count(*) as accepted_parts, count(distinct record_id) as records, count(distinct work_id) as works
+  from bld.m3_accept group by 1, 2 order by 1, 2;
+select (select count(*) from bld.loc_conflict) as conflicts_over_500m, (select count(*) from bld.m3_busy) as busy_features,
+       (select count(*) from bld.record_place where method in ('gazetteer_a', 'gazetteer_b')) as rows_added;
+\endif
