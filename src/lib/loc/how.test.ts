@@ -240,6 +240,21 @@ describe('a matched institution (method 3)', () => {
     expect(b).toContain('উচ্চ বিদ্যালয়');
     expect(e).not.toMatch(/\d+\.\d{3,}/);
   });
+  it('claims uniqueness only within the open datasets DeshMap uses, for every source, with or without a place, in both languages', () => {
+    for (const source of ['osm', 'deshmap_pin', 'lged_edu', 'banbeis']) {
+      for (const alike of [gz.alike_place, null]) {
+        const h = parseHow({ ...gz, alike_place: alike, feature: { ...gz.feature, source, year: 2006 } });
+        const e = howLine(place({ evidence: 'site_gazetteer', how: h }), 'en', en)!;
+        const b = howLine(place({ evidence: 'site_gazetteer', how: h }), 'bn', bn)!;
+        expect(e).toContain('the open datasets DeshMap uses have no other');
+        expect(e).not.toMatch(/\bthe only\b|\bunique\b/i);
+        expect(b).toContain('দেশম্যাপ যে খোলা তথ্য ব্যবহার করে, তাতে');
+        expect(b).toContain('আর কোনো');
+        expect(b).not.toContain('একমাত্র');
+        for (const s of [e, b]) expect(s).not.toContain('{');
+      }
+    }
+  });
   it('says a DeshMap pin is another record’s coordinates, and the LGED survey its year', () => {
     const pin = parseHow({ ...gz, feature: { ...gz.feature, source: 'deshmap_pin', kind: 'mosque' } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: pin }), 'en', en)).toContain('Another government record gives the coordinates');

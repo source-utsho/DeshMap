@@ -604,7 +604,13 @@ select x.name, x.title, x.expected,
   ('list: numbers glued to words', '1 Water Passing Drain At Rampur Karim House To Rahim House2 Water Passing Drain At Sonapur Bazar3 Toilet At Karimpur Hat Mosque', 'market:sonapur (part) | mosque:karimpur hat (part)'),
   ('list: a and b without brackets', 'a Construction of drain at Rampur Para. b Construction of toilet at Rampur Jame Mosque', 'mosque:rampur (part)'),
   ('none: a hospital that ends a longer name', 'Electric wiring for LABs in the National Institute of Ophthalmology & Hospital Dhaka', 'none'),
-  ('list: an item with the name and no kind', '(a) Construction of Gate at Head of Rampur Road.(b) Construction of Toilet on Rampur Central Jame Mosque', 'mosque:rampur (part)')
+  ('list: an item with the name and no kind', '(a) Construction of Gate at Head of Rampur Road.(b) Construction of Toilet on Rampur Central Jame Mosque', 'mosque:rampur (part)'),
+  ('list: roman marks with one bracket', 'Construction of i) Rampur GPS ii) Karimpur GPS iii) Sonapur GPS', 'school_primary:rampur (part) | school_primary:karimpur (part) | school_primary:sonapur (part)'),
+  ('list: upper-case numbered names', '1 PIR PUR 2 RAJAR GAON 3 RAMPUR 4 TAZPUR PRIMARY SCHOOL', 'school_primary:tajpur (part)'),
+  ('list: a registered school before and', 'Construction of boundary wall of Rampur Reg and Karimpur Govt. Primary School', 'school_primary:karimpur (part)'),
+  ('none: a temple of a common name only', 'Repair of Durga Mondir', 'none'),
+  ('landmark: a lane named after a mosque', 'Construction of Babe Rahman Mosque Lane', 'none'),
+  ('landmark: Bangla road beside a mosque', 'রামপুর জামে মসজিদ সংলগ্ন রাস্তা নির্মাণ', 'none')
   ) x(name, title, expected);
 insert into check_case select 'site_phrase ' || name, got, expected from sp_case;
 insert into check_case values
@@ -628,7 +634,10 @@ insert into check_case values
   ('inst_marks: women''s and mohila are one mark', (etl.inst_marks('Rampur Government Women''s College') = etl.inst_marks('Rampur Mohila College'))::text, 'true'),
   ('inst_marks: Bangla', etl.inst_marks('রামপুর সরকারি বালিকা উচ্চ বিদ্যালয়')::text, '{girls}'),
   ('inst_marks: moddho (middle)', etl.inst_marks('Moddho Rampur')::text, '{middle}'),
-  ('inst_marks: none', etl.inst_marks('Rampur Govt. Primary School')::text, '{}');
+  ('inst_marks: none', etl.inst_marks('Rampur Govt. Primary School')::text, '{}'),
+  ('inst_marks: technical differs from academy', (etl.inst_marks('Rampur Technical School and College') = etl.inst_marks('Rampur Academy'))::text, 'false'),
+  ('inst_marks: model college differs from govt. college', (etl.inst_marks('Rampur Govt. College') = etl.inst_marks('Rampur Model College'))::text, 'false'),
+  ('inst_marks: zilla school differs from academy', (etl.inst_marks('Rampur Zilla School') = etl.inst_marks('Rampur Academy'))::text, 'false');
 
 do $$
 declare r record; bad int := 0;
