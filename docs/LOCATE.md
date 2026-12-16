@@ -746,7 +746,8 @@ for a person to read.
 Status: **built** · gates `gazetteer_a` **off**, `gazetteer_b` **off**, `gazetteer_lged_coords`
 **off** (owner decision 7). Code: `etl.site_phrase`, `etl.site_kind_re` / `etl.site_kind_at` /
 `etl.site_kind_of`, `etl.site_generic_words`, `etl.site_weak_words`, `etl.inst_core`, `etl.inst_marks`,
-`etl.site_type_match` (00_rules.sql,
+`etl.site_type_match`, and step 36's decisions `etl.m3_name_cap`, `etl.m3_village_corroborates`,
+`etl.m3_tier`, `etl.m3_refused_xy_drops` (00_rules.sql,
 cases in test_rules.sql); the matcher in `36_locate.sql` after method 1; the back-test
 `LOC_EVAL=1 etl/build/build.sh --only 36` + `pnpm loc:eval [--record]` (`scripts/loc-eval.ts`,
 `src/lib/loc/eval.ts`); the page's words `src/lib/loc/how.ts` (`gazetteerLine`); the dotted ring
@@ -768,17 +769,22 @@ these decisions (measured on `site_phrase_labels.tsv`):
   the shape "Alipur-Faridpur". "Cox's Bazar" is a district, not a market.
 - **Added in the fix round (L2-fix, 16 Dec 2026; each a case in `test_rules.sql`)** after the
   independent check, the school audit and the hold-out: more landmarks - a kind followed by lane /
-  goli / pond / more (crossing) / via, a Bangla road title (থেকে, হতে, পর্যন্ত, রাস্তা, সংলগ্ন, পাশে …),
+  goli / pond / more (crossing) / via (a pond right after the kind word is the institution's own -
+  "Rampur Jame Mosque Pond", "… Kali Mondir Pond", "… মসজিদ পুকুর" - and is read as the site: review
+  of L2-fix), a Bangla road title (থেকে, হতে, পর্যন্ত, রাস্তা, সংলগ্ন, পাশে …),
   a name after "near" / "beside" / "in front of" / "behind" / "opposite" (also "Near At"), a clause
   whose text back to the last item mark says "from … to" (a drain's end); a name made **only of
   common words** (`etl.site_weak_words`: Bari, Para, Pablic, Durga, Kali, Baitul, Noor, Uttar,
-  Dakshin, Moddho, Bazar, Gram …) is not read; "High", "Secondary" or "Junior" in a school's name
+  Dakshin, Moddho, Bazar, Gram …) is read as **weak** (new column `weak`; compared by consonant
+  skeleton too, so "Bitul" and "Baitul", "Nur" and "Noor" are one word - review of L2-fix) and placed
+  only when no other feature of the record's upazilas, of any kind, shares its core or skeleton
+  (`bld.m3_weak`; before the review it was not read at all); "High", "Secondary" or "Junior" in a school's name
   sets the level (and "Primary"); an upper-case name before "&" and a kind glued to a word
   ("northRngps &") make a list; an office or other building of no kind read here as a second site
   ("… Hospital and District Seed Certification Agency office"); list marks without brackets ("a … .b
   …"), with one bracket ("i) … ii) …") and numbers glued to words ("House2 Water …", when two or more);
   an item of a list must name a kind, not only a name. A record is whole (`all_items`) only when no
-  landmark, unread name or second site sits beside the institutions read.
+  landmark, weak name beside a strong one, or second site sits beside the institutions read.
 - After the kind, for a health or council kind with no name before it: one or two capitalised words
   ("Upazila Health Complex, Dhunat" → Dhunat; "250 bed General Hospital Feni" → Feni).
 - `all_items` (new column): for a list title ("1. … 2. …", "Part-A … Part B", "(a) … (b)"), true only
@@ -849,7 +855,9 @@ places is dropped for all; a typed pin of the same work within 150 m keeps its r
 `corroborated_by` (only while the tier's gate is on), any other pin or line of the work wins and the
 match is dropped, over 500 m logged in `bld.loc_conflict`; coordinates typed in the work's records
 that a pin check refused count the same way, never corroborating (fix round: "… Jame Mosque
-[Latitude …]" would have been pinned 1.7 km from its own typed point); a multi-site record that lost a part is
+[Latitude …]" would have been pinned 1.7 km from its own typed point) - but only when the refused pair
+lies outside the record's upazilas; inside them it is logged, not acted on (review of L2-fix: about 43
+strong matches, in the named union with a name score ≥ 0.97, were dropped otherwise); a multi-site record that lost a part is
 dropped whole; features matched by more than five works of different years are listed in
 `bld.m3_busy`. Rows: P1, evidence `site_gazetteer`, method `gazetteer_a` / `gazetteer_b`, source
 `gazetteer`, confidence high / medium, `feature_id`, licence of the point's source (`ODbL-1.0`,
@@ -957,6 +965,15 @@ C-2689320, each the other's truth, 1,830 m apart), and common names a wide place
 reader does; what could is an independent truth for schools (EIIN with coordinates) or the hand
 audit of 200 school matches (90.5% before this round, not re-run), with the bars and the LGED
 licence (open decision 7) for the owner to rule on.
+
+**The review's round (17 Dec 2026)**, after the numbers above and not measured (step 36 was not run
+again; the first full build after the merge measures it): a mosque's or temple's own pond is read
+(a few more sites, within about 100 m of their pond); a refused typed pair inside the record's
+upazilas no longer drops a match (about 43 more at tier A or B); weak names compared by skeleton and
+placed when unique in their upazila (up to about 173 more unique sites, some now `not_unique` that a
+spelling let through); step 36's four decisions became functions with cases in `test_rules.sql`
+(585 pass); recomputed on the 17 Dec tables in a rolled-back transaction, they give the same count
+in every tier.
 
 ## Method 4 — LGED chainage → a stretch of the road
 

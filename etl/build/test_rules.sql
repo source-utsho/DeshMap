@@ -558,7 +558,7 @@ insert into check_case values
 -- method 3 (docs/LOCATE.md "Named institution"): the institution a title names, its kind and core
 create temp table sp_case as
 select x.name, x.title, x.expected,
-       (select coalesce(string_agg(p.inst_type || ':' || p.core_norm || case when p.all_items then '' else ' (part)' end, ' | ' order by p.seq), 'none')
+       (select coalesce(string_agg(p.inst_type || ':' || p.core_norm || case when p.all_items then '' else ' (part)' end || case when p.weak then ' (weak)' else '' end, ' | ' order by p.seq), 'none')
           from etl.site_phrase(x.title) p) as got
   from (values
   ('site: a high school', 'Construction of single storied academic building at Rampur High School, Burichang, Cumilla', 'school_secondary:rampur'),
@@ -597,10 +597,10 @@ select x.name, x.title, x.expected,
   ('landmark: via', 'Rampur Bazar to Karimpur Hat via Sonapur', 'none'),
   ('list: an office as a second site', 'Electrical works at Rampur Sadar Hospital and District Seed Certification Agency office', 'hospital:rampur (part)'),
   ('site: the level written in the name', 'Construction of Rampur Junior Secondary Girls School academic building', 'school_secondary:rampur'),
-  ('none: a name of common words only', 'Improvement of Pablic Graveyard under Rampur Union', 'none'),
-  ('none: a homestead''s mosque', 'Improvement of Bari Jame Mosque', 'none'),
+  ('weak: a name of common words only', 'Improvement of Pablic Graveyard under Rampur Union', 'graveyard:pablic (weak)'),
+  ('weak: a homestead''s mosque', 'Improvement of Bari Jame Mosque', 'mosque:bari (weak)'),
   ('site: common words with a place', 'Repair of Rampur Uttar Para Jame Mosque', 'mosque:rampur utar para'),
-  ('list: a common name beside another', 'Repair of Rampur High School and Bari Jame Mosque', 'school_secondary:rampur (part)'),
+  ('list: a common name beside another', 'Repair of Rampur High School and Bari Jame Mosque', 'school_secondary:rampur (part) | mosque:bari (part) (weak)'),
   ('list: numbers glued to words', '1 Water Passing Drain At Rampur Karim House To Rahim House2 Water Passing Drain At Sonapur Bazar3 Toilet At Karimpur Hat Mosque', 'market:sonapur (part) | mosque:karimpur hat (part)'),
   ('list: a and b without brackets', 'a Construction of drain at Rampur Para. b Construction of toilet at Rampur Jame Mosque', 'mosque:rampur (part)'),
   ('none: a hospital that ends a longer name', 'Electric wiring for LABs in the National Institute of Ophthalmology & Hospital Dhaka', 'none'),
@@ -608,9 +608,19 @@ select x.name, x.title, x.expected,
   ('list: roman marks with one bracket', 'Construction of i) Rampur GPS ii) Karimpur GPS iii) Sonapur GPS', 'school_primary:rampur (part) | school_primary:karimpur (part) | school_primary:sonapur (part)'),
   ('list: upper-case numbered names', '1 PIR PUR 2 RAJAR GAON 3 RAMPUR 4 TAZPUR PRIMARY SCHOOL', 'school_primary:tajpur (part)'),
   ('list: a registered school before and', 'Construction of boundary wall of Rampur Reg and Karimpur Govt. Primary School', 'school_primary:karimpur (part)'),
-  ('none: a temple of a common name only', 'Repair of Durga Mondir', 'none'),
+  ('weak: a temple of a common name only', 'Repair of Durga Mondir', 'temple:durga (weak)'),
   ('landmark: a lane named after a mosque', 'Construction of Babe Rahman Mosque Lane', 'none'),
-  ('landmark: Bangla road beside a mosque', 'রামপুর জামে মসজিদ সংলগ্ন রাস্তা নির্মাণ', 'none')
+  ('landmark: Bangla road beside a mosque', 'রামপুর জামে মসজিদ সংলগ্ন রাস্তা নির্মাণ', 'none'),
+  -- the independent review of L2-fix (17 Dec 2026)
+  ('site: a mosque''s own pond', 'Re-excavation of Rampur Jame Mosque Pond', 'mosque:rampur'),
+  ('site: a temple''s own pond', 'Re-excavation of Rampur Kali Mondir Pond', 'temple:rampur kali'),
+  ('site: a mosque''s own pukur', 'Rampur Jame Masjid Pukur Khanon', 'mosque:rampur'),
+  ('site: Bangla, a mosque''s own pond', 'রামপুর জামে মসজিদ পুকুর পুনঃখনন', 'mosque:রামপুর'),
+  ('landmark: a pond named after a mosque, a word between', 'Re-excavation of Rampur Jame Mosque Dighi Pond', 'none'),
+  ('landmark: a Bangla pond a word after the mosque', 'রামপুর জামে মসজিদ দীঘি পুকুর পুনঃখনন', 'none'),
+  ('weak: a spelling does not decide (Bitul)', 'Repair of Bitul Noor Jame Mosque', 'mosque:bitul nur (weak)'),
+  ('weak: a spelling does not decide (Baitul)', 'Repair of Baytul Nuur Jame Mosque', 'mosque:baitul nur (weak)'),
+  ('weak: a place makes it strong', 'Repair of Rampur Bitul Noor Jame Mosque', 'mosque:rampur bitul nur')
   ) x(name, title, expected);
 insert into check_case select 'site_phrase ' || name, got, expected from sp_case;
 insert into check_case values
@@ -638,6 +648,34 @@ insert into check_case values
   ('inst_marks: technical differs from academy', (etl.inst_marks('Rampur Technical School and College') = etl.inst_marks('Rampur Academy'))::text, 'false'),
   ('inst_marks: model college differs from govt. college', (etl.inst_marks('Rampur Govt. College') = etl.inst_marks('Rampur Model College'))::text, 'false'),
   ('inst_marks: zilla school differs from academy', (etl.inst_marks('Rampur Zilla School') = etl.inst_marks('Rampur Academy'))::text, 'false');
+
+-- step 36's decisions (etl.m3_*), the independent review of L2-fix (17 Dec 2026)
+insert into check_case values
+  ('m3_name_cap: differing marks score 0.7 at most',
+   etl.m3_name_cap(0.97, etl.inst_marks('Rampur Pilot Model Govt. High School'), etl.inst_marks('Rampur Girls School'))::text, '0.7'),
+  ('m3_name_cap: the same marks keep the score',
+   etl.m3_name_cap(0.97, etl.inst_marks('Rampur Govt. Women''s College'), etl.inst_marks('Rampur Mohila College'))::text, '0.97'),
+  ('m3_name_cap: a capped name reaches no tier above C',
+   etl.m3_tier(etl.m3_name_cap(0.97, '{pilot}', '{girls}'), true, true, true, true, false, false, 1, 2, true, false, null), 'C'),
+  ('m3_tier: A in the named union', etl.m3_tier(0.95, true, true, true, true, false, false, 1, 1, false, false, null), 'A'),
+  ('m3_tier: B corroborated in the upazila', etl.m3_tier(0.8, true, true, false, true, false, false, 1, 2, false, false, null), 'B'),
+  ('m3_tier: a corroborated B outside the record''s upazila is not accepted',
+   etl.m3_tier(0.8, true, true, false, false, false, false, 1, 2, true, false, null), 'C'),
+  ('m3_tier: a strong name outside the upazila is no B either',
+   etl.m3_tier(0.97, true, false, false, false, false, false, 1, 3, true, false, null), 'C'),
+  ('m3_tier: not unique', etl.m3_tier(0.95, true, true, true, true, false, false, 2, 1, false, false, null), 'not_unique'),
+  ('m3_tier: a weak name another feature shares', etl.m3_tier(0.95, true, true, true, true, false, false, 1, 1, false, true, false), 'not_unique'),
+  ('m3_tier: a weak name no other feature shares', etl.m3_tier(0.95, true, true, true, true, false, false, 1, 1, false, true, true), 'A'),
+  ('m3_village: its own name as village does not corroborate',
+   etl.m3_village_corroborates('Rampur', 'rampur', ' repair of rampur govt primary school karimpur ')::text, 'false'),
+  ('m3_village: a village inside its own name does not corroborate',
+   etl.m3_village_corroborates('Rampur', 'rampur kandi', ' repair of rampur kandi govt primary school ')::text, 'false'),
+  ('m3_village: another village written in the title corroborates',
+   etl.m3_village_corroborates('Karimpur', 'rampur', ' repair of rampur govt primary school karimpur ')::text, 'true'),
+  ('m3_village: a village not in the title', etl.m3_village_corroborates('Karimpur', 'rampur', ' repair of rampur school ')::text, 'false'),
+  ('m3_refused_xy: farther than 150 m outside the upazila drops', etl.m3_refused_xy_drops(1728, false)::text, 'true'),
+  ('m3_refused_xy: inside the record''s upazila only logged', etl.m3_refused_xy_drops(1728, true)::text, 'false'),
+  ('m3_refused_xy: within 150 m stays', etl.m3_refused_xy_drops(120, false)::text, 'false');
 
 do $$
 declare r record; bad int := 0;

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
@@ -307,5 +308,16 @@ describe('a matched institution (method 3)', () => {
   it('an unknown kind is a place, and with no upazila stored it says nearby', () => {
     const odd = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'shrine' } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('no other place of that name nearby');
+  });
+});
+
+describe('the LGED survey as a source (etl/gz/build_feature.sql)', () => {
+  // the title the source list and the "how" line show: the rows' own dates, not a survey year
+  // nobody wrote (independent review of L2-fix)
+  const sql = readFileSync(new URL('../../../etl/gz/build_feature.sql', import.meta.url), 'utf8');
+  const title = /select 'lged_edu', '([^']+)'/.exec(sql)?.[1];
+  it('names the dates its rows carry', () => {
+    expect(title).toBe('LGED education facilities (school survey, rows dated 2001-2007, mostly 2006; via HDX)');
+    expect(title).not.toMatch(/2005/);
   });
 });

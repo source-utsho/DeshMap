@@ -2179,9 +2179,11 @@ create or replace function etl.site_weak_words() returns text[] language sql imm
                'বাড়ি', 'পাড়া', 'সরকারি', 'দুর্গা', 'কালী', 'শিব', 'পূজা', 'মন্ডপ', 'মদিনা', 'নূর', 'বায়তুল', 'বাইতুল', 'দারুল', 'ইসলামিয়া',
                'উত্তর', 'দক্ষিণ', 'পূর্ব', 'পশ্চিম', 'মধ্য', 'পুরাতন', 'বাজার', 'হাট', 'গ্রাম', 'মহল্লা']::text[] $$;
 
-create or replace function etl.site_phrase(t text)
+-- (weak, added by the L2-fix review: the output changed, so the function is dropped first)
+drop function if exists etl.site_phrase(text);
+create function etl.site_phrase(t text)
 returns table (seq int, inst_name text, inst_type text, core text, core_norm text, village text, union_name text, ward text,
-               all_items bool)
+               all_items bool, weak bool)
 -- (cost and rows tell the planner it is slow and gives few rows: step 36 reads it in parallel)
 language plpgsql immutable parallel safe cost 5000 rows 2 as $$
 declare
@@ -2191,6 +2193,11 @@ declare
   stop_w constant text[] := array(select etl.bn_fold(x) from unnest(array['of', 'at', 'in', 'under', 'for', 'to', 'from', 'the', 'with', 'by', 'on', 'near', 'beside', 'besides', 'adjacent', 'adj', 'behind', 'front', 'opposite', 'inside', 'within', 'into', 'via', 'construction', 'constructions', 'constructing', 'reconstruction', 'improvement', 'improvment', 'repair', 'repairing', 'repairs', 'renovation', 'rehabilitation', 'extension', 'maintenance', 'development', 'developing', 'supply', 'supplying', 'procurement', 'purchase', 'installation', 'installing', 'painting', 'building', 'buildings', 'bhaban', 'bhabon', 'academic', 'storied', 'storey', 'story', 'floor', 'wall', 'boundary', 'gate', 'toilet', 'toilets', 'latrine', 'room', 'rooms', 'shed', 'hall', 'hostel', 'quarter', 'quarters', 'playground', 'field', 'pond', 'ghat_', 'tubewell', 'tube', 'well', 'drain', 'furniture', 'cum', 'including', 'incl', 'in/c', 'and', '&', 'or', 'also', 'etc', 'vill', 'ward', 'union', 'upazila', 'upazilla', 'thana', 'dist', 'district', 'zila', 'post', 'po', 'ps', 'mouza', 'road', 'part', 'lot', 'package', 'item', 'phase', 'unit', 'no', 'nos', 'sl', 'fy', 'year', 'selected', 'different', 'various', 'existing', 'proposed', 'all', 'each', 'every', 'এর', 'বাংলাদেশ', 'বাংলাদেশে', 'নির্বাচিত', 'বিভিন্ন', 'নির্মাণ', 'নির্মান', 'সংস্কার', 'মেরামত', 'উন্নয়ন', 'পুনর্নির্মাণ', 'প্রাঙ্গণে', 'প্রাঙ্গনে', 'অবস্থিত', 'সংলগ্ন', 'এবং', 'ও', 'হতে', 'থেকে', 'পর্যন্ত', 'রাস্তা', 'সড়ক', 'গ্রামের', 'ইউনিয়নের', 'ইউনিয়ন', 'উপজেলা', 'উপজেলার', 'জেলা', 'ওয়ার্ড', 'নং', 'work', 'works', 'p.o']::text[]) x);
   gen_w constant text[] := array(select etl.bn_fold(x) from unnest(etl.site_generic_words()) x);
   weak_w constant text[] := array(select etl.bn_fold(x) from unnest(etl.site_weak_words()) x);
+  -- (compared by consonant skeleton too, so a spelling - "Bitul", "Baitul" - does not decide; only
+  -- skeletons of two consonants or more: "al", "ul" would take "Ali")
+  weak_k constant text[] := array(select distinct public.dm_skel(x) from unnest(etl.site_weak_words()) x
+                                   where x ~ '[a-z]' and length(public.dm_skel(x)) >= 2);
+  is_weak bool; o_weak bool[] := '{}';
   near_w constant text[] := array['near', 'beside', 'besides', 'adjacent', 'adj', 'behind', 'front', 'opposite', 'side', 'nearby', 'nearest'];
 begin
   if t is null or t !~* '[a-z\u0980-\u09FF]' then return; end if;
@@ -2257,9 +2264,13 @@ begin
     -- a place's name: "under Brahmman Bazar Union", "Gazipur Bazar Pourashava"
     continue when ty in ('market', 'growth_centre', 'ghat') and after ~* '^\s*(union|up\M|u\.p|pourashava|paurashava|pourasava|pouroshova|municipality|upazila|upazilla|ward|thana|mouza|village|ইউনিয়ন|পৌরসভা|উপজেলা)';
     -- a landmark: part of a road's (bridge's, drain's …) name, or after "road" / "from" / "to" / "via"
-    -- (also a lane, a pond, a crossing named after it, "via", and Bangla "from / to / road / beside")
-    if after ~* '^\s*(?:[a-z.]+\s+){0,4}(road|rd\.?|rasta|sarak|sharak|connecting|culvert|bridge|box|drain|embankment|khal|canal|railway|station|landfill|grid|terminal|substation|sub-station|power|lane|goli|pond|pukur|more\M|mor\M|moor\M|mour\M|chowrasta|chourasta|crossing|intersection|to\s|via\s)'
-       or after ~ ('^\s*(?:\S+\s+){0,2}' || etl.bn_fold('(থেকে|হতে|পর্যন্ত|রাস্তা|সড়ক|সংলগ্ন|পাশে|পার্শ্বে|নিকট|কাছে|পুকুর)')) then
+    -- (also a lane, a pond, a crossing named after it, "via", and Bangla "from / to / road / beside";
+    -- but a pond right after the kind word is the institution's own, within about 100 m of it:
+    -- "Rampur Jame Mosque Pond", "Kali Mondir Pukur" - independent review of L2-fix)
+    if after ~* '^\s*(?:[a-z.]+\s+){0,4}(road|rd\.?|rasta|sarak|sharak|connecting|culvert|bridge|box|drain|embankment|khal|canal|railway|station|landfill|grid|terminal|substation|sub-station|power|lane|goli|more\M|mor\M|moor\M|mour\M|chowrasta|chourasta|crossing|intersection|to\s|via\s)'
+       or after ~* '^\s*(?:[a-z.]+\s+){1,4}(pond|pukur)'
+       or after ~ ('^\s*(?:\S+\s+){0,2}' || etl.bn_fold('(থেকে|হতে|পর্যন্ত|রাস্তা|সড়ক|সংলগ্ন|পাশে|পার্শ্বে|নিকট|কাছে)'))
+       or after ~ ('^\s*(?:\S+\s+){1,2}' || etl.bn_fold('পুকুর')) then
       landmark_seen := true;
       continue;
     end if;
@@ -2354,13 +2365,13 @@ begin
     continue when coalesce(array_length(core_words, 1), 0) = 0;
     continue when not exists (select 1 from unnest(core_words) x where etl.site_kind_at(lower(x)) is null);
     -- an institution whose name is only common words ("Bari Jame Mosque", "Pablic Graveyard", "Durga
-    -- Mondir", "Uttar Para Jame Mosque") is not read, and a title that names it besides another one
-    -- is not whole (an empty name - "Hospital Building at …", "Cow Hat Shade" - is a part of a
-    -- building, not another site)
-    if not exists (select 1 from unnest(core_words) x where not (lower(x) = any (weak_w))) then
-      unread := true;
-      continue;
-    end if;
+    -- Mondir", "Uttar Para Jame Mosque") is read as weak: step 36 places it only when no other
+    -- feature of its upazila shares its core; a title that names it besides another one is not
+    -- whole (an empty name - "Hospital Building at …", "Cow Hat Shade" - is a part of a building,
+    -- not another site)
+    is_weak := not exists (select 1 from unnest(core_words) x
+                            where not (lower(x) = any (weak_w)
+                                       or (x ~* '[a-z]' and length(public.dm_skel(x)) >= 2 and public.dm_skel(x) = any (weak_k))));
     key := ty || ':' || public.dm_norm(array_to_string(core_words, ' '));
     continue when key = any (seen) or public.dm_norm(array_to_string(core_words, ' ')) = '';
     seen := seen || key;
@@ -2372,12 +2383,14 @@ begin
     core_norm := public.dm_norm(core);
     village := vill; union_name := un; ward := wd;
     o_name := o_name || inst_name; o_type := o_type || inst_type; o_core := o_core || core; o_norm := o_norm || core_norm;
+    o_weak := o_weak || is_weak;
     end loop;
   end loop;
   -- a list of items ("1. … 2. …", "Part-A … Part B", "(a) … (b)"): whole only when every item
   -- names one of the institutions read (docs/LOCATE.md: multi-site titles resolve all or nothing)
   -- not whole either: a landmark or an unread institution beside the ones read, or another site
   -- that is an office or a building of no kind read here (independent check of L2, 12 Dec 2026)
+  unread := (true = any (o_weak)) and (false = any (o_weak));
   all_items := not shared_kind and not landmark_seen and not unread and not other_site;
   -- (decimal numbers - coordinates, lengths - are taken out first: "Latitude: 25.10388" is no item 25;
   -- numbers glued to a word mark items only when there are two or more: "… Rashid House2 Water
@@ -2406,7 +2419,7 @@ begin
   end if;
   for i in 1 .. coalesce(array_length(o_name, 1), 0) loop
     seq := i; inst_name := o_name[i]; inst_type := o_type[i]; core := o_core[i]; core_norm := o_norm[i];
-    village := vill; union_name := un; ward := wd;
+    village := vill; union_name := un; ward := wd; weak := o_weak[i];
     return next;
   end loop;
 end $$;
@@ -2491,6 +2504,50 @@ create or replace function etl.inst_marks(name text) returns text[] language sql
                  end as m
             from regexp_split_to_table(lower(etl.bn_fold(coalesce(name, ''))), '[^a-z\u0980-\u09ff]+') w) x
    where m is not null $$;
+
+-- Method 3's decisions in 36_locate.sql, as functions so that test_rules.sql can try each one
+-- (independent review of L2-fix, 17 Dec 2026).
+-- A name whose distinguishing words (etl.inst_marks) differ from the feature's scores 0.7 at most:
+-- a look-alike for uniqueness, never a match.
+create or replace function etl.m3_name_cap(s_name numeric, q_marks text[], f_marks text[]) returns numeric
+language sql immutable parallel safe as $$
+  select case when q_marks is distinct from f_marks then least(s_name, 0.7) else s_name end $$;
+
+-- The feature's village written in the title corroborates a match only when the village is not the
+-- institution's own name (the LGED survey gives most schools their own name as village, so the title
+-- writes it by construction). title_norm is ' ' || dm_norm(title) || ' '.
+create or replace function etl.m3_village_corroborates(village text, f_core_norm text, title_norm text) returns bool
+language sql immutable parallel safe as $$
+  select village is not null and length(public.dm_norm(village)) >= 4
+     and coalesce(title_norm, '') like '% ' || public.dm_norm(village) || ' %'
+     and (f_core_norm is null
+          or (' ' || f_core_norm || ' ' not like '% ' || public.dm_norm(village) || ' %'
+              and ' ' || public.dm_norm(village) || ' ' not like '% ' || f_core_norm || ' %')) $$;
+
+-- The tier of a query's best cluster (docs/LOCATE.md "Method 3 as built" e). unions_named: the
+-- record's rows name a union. A weak name (etl.site_phrase: common words only) is placed only when no
+-- other feature of the record's upazilas shares its core (weak_unique).
+create or replace function etl.m3_tier(s_name numeric, type_exact bool, unions_named bool, in_union bool, in_upazila bool,
+                                       blocked bool, admin_conflict bool, u int, n_sources int, village_in_title bool,
+                                       weak bool, weak_unique bool) returns text
+language sql immutable parallel safe as $$
+  select case
+    when u > 1 or (coalesce(weak, false) and not coalesce(weak_unique, false)) then 'not_unique'
+    when s_name >= 0.9 and type_exact and ((unions_named and in_union) or (not unions_named and in_upazila))
+         and not blocked and not admin_conflict then 'A'
+    -- (always inside one of the record's upazilas: corroboration never takes a match outside the
+    -- place the record already has, rule "only finer, only inside")
+    when s_name >= 0.75 and not blocked and in_upazila
+         and (((unions_named and in_union) or (not unions_named and in_upazila)) or n_sources >= 2 or village_in_title) then 'B'
+    when s_name * case when type_exact then 1 else 0.8 end * case when in_union or in_upazila then 1 else 0.9 end >= 0.5 then 'C'
+    else 'none' end $$;
+
+-- Coordinates typed in the work's own records that a pin check refused: a match farther than 150 m
+-- from them is dropped only when they lie outside the record's upazilas (a refused pair inside it is
+-- logged, not acted on: about 43 strong matches were lost otherwise, independent review of L2-fix).
+create or replace function etl.m3_refused_xy_drops(distance_m numeric, inside_record_upazila bool) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(distance_m > 150, false) and not coalesce(inside_record_upazila, false) $$;
 
 -- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in

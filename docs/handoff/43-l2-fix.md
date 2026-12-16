@@ -16,7 +16,8 @@ with each other within 150 m in only 66-80% of pairs, and tier A now sits at tha
 ## What was fixed (00_rules.sql `etl.site_phrase` unless said)
 
 - Names of common words only ("Bari Jame Mosque", "Pablic Graveyard", "Durga Mondir", "Uttar Para"):
-  not read (`etl.site_weak_words`), and a title naming one beside another is not whole.
+  not read (`etl.site_weak_words`; changed in the fix round below), and a title naming one beside
+  another is not whole.
 - Distinguishing words ("Girls", "Technical", "Model", "Pilot", "Zilla", "Academy", "Moddho" …):
   `etl.inst_marks`; in `36_locate.sql` names whose marks differ score 0.7 at most (look-alike, never
   a match).
@@ -73,7 +74,30 @@ case checking every source × with/without place in both languages never says "t
 - `test_rules.sql`: 16 stage + 559 other cases, all pass (run in a transaction, then by build.sh).
 - `test_locate_fixtures.sh` (labels): pass inside the build.
 - `pnpm vitest run src/lib/loc`: 90 pass. `pnpm typecheck`, `pnpm lint`: clean.
-- No SQL function changed signature (two new ones), so no `test:int`; no UI change, so no e2e.
+- No SQL function changed signature (two new ones; `site_phrase` gained a column in the fix round,
+  read by no TS code), so no `test:int`; no UI change, so no e2e.
+
+## Fix round (independent review, 17 Dec 2026)
+
+**All numbers above are from before this round.** Step 36 was not run again (it would reinstall the
+branch rules in `etl` and pause the hourly update); the first full build after the merge measures it.
+
+| fix | where | expected direction |
+|---|---|---|
+| Step 36's four decisions as functions with cases: `etl.m3_name_cap` (marks differ → ≤ 0.7), `etl.m3_tier` (B only in the record's upazila), `etl.m3_village_corroborates` (own name not corroborating), `etl.m3_refused_xy_drops` | 00_rules.sql, 36_locate.sql | none: recomputing `bld.m3_judged` from the 17 Dec tables in a rolled-back transaction gives the same count in every tier |
+| A pond right after the kind word is the site's own ("Rampur Jame Mosque Pond", "… Kali Mondir Pond", "… মসজিদ পুকুর"); a pond a word later, lane, goli … stay landmarks | `etl.site_phrase` | a few more sites read, each within about 100 m of its pond |
+| A refused typed pair drops a match only when it lies outside the record's upazilas; inside, logged only | 36_locate.sql `m3_own_xy` | about 43 more at A or B (named union, name ≥ 0.97); the far-miss count may rise by a few |
+| Weak words compared after `dm_skel` too ("Bitul" = "Baitul", "Nur" = "Noor"); a weak name is returned (`weak` column) and placed only when no other feature of its upazilas, any kind, shares its core or skeleton (`bld.m3_weak`) | `etl.site_phrase`, 36_locate.sql | up to about 173 more unique sites; names a spelling let through before now need that uniqueness (a few fewer); weakest part of the round, to read in the first audit |
+| how.ts comment: 9,144 of 26,827 survey rows carry no date | src/lib/loc/how.ts | none |
+
+`etl.site_phrase` gained an output column (`weak`), so it is dropped and created again. Tests:
+`test_rules.sql` 16 stage + **585** other cases pass (rolled back): pond ×6, weak/skeleton ×3, and
+17 `m3_*` cases, among them a name with differing marks scoring 0.7 and reaching no tier above C, a
+corroborated B outside the record's upazila given C, own-name village false, a refused pair inside
+the upazila not dropping. Vitest src/lib/loc 91 pass (new: the LGED title in build_feature.sql says
+"rows dated 2001-2007" and no 2005). Typecheck, lint clean. Reading fixtures on `deshmap_test` (branch
+rules installed there, not in `deshmap`): labels 149 / 0.953 / 0.780, hold-out 47 / 0.872 / 0.707,
+unchanged (the hold-out scored once more, no longer blind).
 
 ## Open
 

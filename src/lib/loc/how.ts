@@ -305,7 +305,7 @@ function gazetteerLine(h: GazetteerHow, lang: Lang, t: Translator): string {
   const place = h.alike_place
     ? placeName({ tier: h.alike_place.tier, nameBn: h.alike_place.name_bn, nameEn: h.alike_place.name_en }, lang, 'in')
     : null;
-  // (3,341 of the survey's rows carry no date: then no year is said)
+  // (9,144 of the survey's 26,827 rows carry no date: then no year is said)
   const survey = h.feature.year != null
     ? t('loc.how.matched.survey', { year: toDigits(h.feature.year, lang) })
     : t('loc.how.matched.surveyNoYear');
