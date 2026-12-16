@@ -31,7 +31,7 @@ select 'osm', 'OpenStreetMap Bangladesh (Geofabrik extract)', s.url, coalesce(s.
        '{lged_edu}', 'OSM features whose source tag says LGED are not independent of lged_edu'
   from gz_next.raw_snapshot s where s.source_id = 'osm_geofabrik_bangladesh';
 insert into gz_next.source
-select 'lged_edu', 'LGED education facilities (2005 survey, via HDX)', s.url, coalesce(s.licence_id, 'hdx-other'), s.licence_url,
+select 'lged_edu', 'LGED education facilities (school survey, rows dated 2001-2007, mostly 2006; via HDX)', s.url, coalesce(s.licence_id, 'hdx-other'), s.licence_url,
        s.attribution, left(s.source_date, 10)::date, s.sha256, null, false, 'gazetteer_lged_coords', null,
        'Licence unclear (HDX "Other", legacy HR.info terms unread; LGED states none): loaded, matched and measured; its coordinates are not shown until the owner rules'
   from gz_next.raw_snapshot s where s.source_id = 'hdx_lged_education_facilities';

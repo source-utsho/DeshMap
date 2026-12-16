@@ -136,7 +136,8 @@ reload, and a gate decision with its history must survive that. They are `app.lo
   points or compounds; bridges as ways; canals and rivers as `waterway`; roads with `ref`. Taginfo on
   9 Dec 2026: place_of_worship 14,457, school 8,855, marketplace 3,834, hospital 2,209, college 1,379,
   clinic 933, townhall 116, bridge=yes 27,081; only 4.8% of the education features have a Bangla name.
-- **HDX "Education facilities by LGED"**: 78,129 points from a 2005 survey (SCH_NAME, SCH_TYPE,
+- **HDX "Education facilities by LGED"**: 78,129 points from a survey known as LGED's 2005 survey
+  (the dates in its rows: 2001-2007, 16,450 of the 26,827 named rows 2006, 9,144 undated; SCH_NAME, SCH_TYPE,
   VILL_NAME → `village`, UPZ_CODE → `claimed_admin` only, since upazilas have split since 2005). Some
   Bangla is Bijoy-encoded. No EIIN.
 - **HDX LGED settlements and rivers**: `site_ok = false`; they narrow by village or canal name.
@@ -730,7 +731,7 @@ with enough cases; both gates stay off. See "Method 3 as built", g.)
 | Tier | Rule | Result |
 |---|---|---|
 | A | `s_name ≥ 0.9`, type exact, inside the named union (or the upazila when that is the record's place), `u = 1`, no flags | P1, `site_gazetteer`, confidence high |
-| B | `s_name ≥ 0.75`, type compatible, `u = 1`, and inside the named union **or** corroborated | P1, `site_gazetteer`, confidence medium |
+| B | `s_name ≥ 0.75`, type compatible, `u = 1`, in one of the record's upazilas (added after the independent check), and inside the named union **or** corroborated | P1, `site_gazetteer`, confidence medium |
 | C | best `rank ≥ 0.5` but not unique, up to 2 km outside the named union, district-only, or type only compatible | `pub_next.loc_candidate` for the agent (current works only) |
 | — | anything else | nothing; the record keeps what it has |
 
@@ -857,11 +858,15 @@ LGED's mosque and graveyard schemes. **Why it fails, read from the misses** (24 
 read by hand): about half are one institution whose two typed pins disagree by 1-10 km (the same
 title with "Longitude 90.18742" and "90.17742"; "Naohata" and "Nowhatta Zame Mosque" of one union
 9.9 km apart) - the truth is wrong, not the match; the rest are a different institution of the same
-common name ("Baitul Noor", "Howlader Bari", "Sakrail Central") in a place the text reads too wide,
-and reader faults the first runs showed and that were fixed before this measurement (a union read
-from the institution's own name, "School" as a whole core, consonant skeletons that collide,
-"Brahman Bazar Union" read as a market). The last row of the table is the ceiling: two typed pins of
-one named institution agree within 150 m only 63-81% of the time, so no rule can be certified at 97%
+common name ("Baitul Noor", "Howlader Bari", "Sakrail Central") in a place the text reads too wide.
+Some reader faults the first runs showed were fixed before this measurement (a union read from the
+institution's own name, "School" as a whole core, consonant skeletons that collide, "Brahman Bazar
+Union" read as a market); **others were not, and this paragraph first said the failure was "not a bug
+to fix by tuning" - the independent check showed that was too strong (see j)**: names of common words
+only ("Bari", "Pablic", "Durga") matched at tier A, and distinguishing words ("Moddho", "Technical",
+"Girls") were dropped. The last row of the table is the ceiling: two typed pins of
+one named institution agree within 150 m only 63-81% of the time (72.0% of 225 pairs when the full
+names are identical, not only the cores), so no rule can be certified at 97%
 against them; the strictest subset that comes near (91.7%) has 60 cases, not 300. Disagreement
 (typed pin and match more than 500 m apart) 25.3% against a bar of 5%. The LGED survey's points: one
 case (the survey and the typed pins hardly overlap: schools against mosques).
@@ -1137,7 +1142,7 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 ```json
 {"method":"gazetteer","tier":"A","phrase":"Kharkhari High School",
  "feature":{"id":"lged_edu:9f…","name_en":"Kharkhari High School","name_bn":"খড়খড়ী উচ্চ বিদ্যালয়","kind":"school_secondary",
-            "source":"lged_edu","source_title":"LGED education facilities","survey_year":2005},
+            "source":"lged_edu","source_title":"LGED education facilities","year":2006},
  "area":{"place_id":"…","tier":"union"},"n_alike_in_upazila":1,"second_source":{"id":"osm:w…","distance_m":40},"s_name":1.0}
 ```
 

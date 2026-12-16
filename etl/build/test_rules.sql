@@ -583,7 +583,28 @@ select x.name, x.title, x.expected,
   ('list: two names joined by and', 'Construction of Boundary Wall of Rampur and Karimpur GPS', 'school_primary:karimpur (part)'),
   ('site: one school after a place and a comma', 'Repair of Rampur High School, Burichang, Cumilla', 'school_secondary:rampur'),
   ('place: a bazar in a union''s name is the union', 'Improvement of Gonbindopur Koborstan under Brahmman Bazar Union', 'graveyard:gonbindopur'),
-  ('site: a kind word alone is no name', 'Improvement of Dakkin Poschim Muladi Govt. primary School Jam-E-Mosque under Muladi', 'none')
+  ('site: a kind word alone is no name', 'Improvement of Dakkin Poschim Muladi Govt. primary School Jam-E-Mosque under Muladi', 'none'),
+  -- the independent check of L2 (12 Dec 2026): faults it found, as made-up titles of the same shape
+  ('list: upper-case names joined by &', 'Construction of Boundary wall & Gate of AMGAON KARIMPUR, SONAPUR, MADHUPUR & RAMPUR GPS under Haripur Upazila', 'school_primary:rampur (part)'),
+  ('list: a kind glued to the name before &', 'Construction of Boundary wall Including Gate of Sonapur Karimpur northRngps & Rampur GPS', 'school_primary:rampur (part)'),
+  ('landmark: near', 'Protective work of the river bank near Rampur Hat Bazar with RCC Palisading', 'none'),
+  ('landmark: near at', 'Guide Wall Near At Rampur Jame Mosque Side', 'none'),
+  ('landmark: in front of', 'Construction of drain in front of Rampur Govt. College', 'none'),
+  ('landmark: a drain''s end across a bracket', '(1) Construction of RCC Drain works starting from Dhaka Highway Near Karim Motors to Tanganda (Noytota mor) Rampur Jame Mosque in ward no - 09', 'none'),
+  ('landmark: beside a site makes it a part', 'Construction of Rampur Bazar drain and Karimpur Bazar Mosque toilet', 'mosque:karimpur bajar (part)'),
+  ('landmark: a lane', 'Repair of Rampur Mosque Lane', 'none'),
+  ('landmark: Bangla road ends', 'রামপুর উচ্চ বিদ্যালয় থেকে করিমপুর বাজার পর্যন্ত রাস্তা নির্মাণ', 'none'),
+  ('landmark: via', 'Rampur Bazar to Karimpur Hat via Sonapur', 'none'),
+  ('list: an office as a second site', 'Electrical works at Rampur Sadar Hospital and District Seed Certification Agency office', 'hospital:rampur (part)'),
+  ('site: the level written in the name', 'Construction of Rampur Junior Secondary Girls School academic building', 'school_secondary:rampur'),
+  ('none: a name of common words only', 'Improvement of Pablic Graveyard under Rampur Union', 'none'),
+  ('none: a homestead''s mosque', 'Improvement of Bari Jame Mosque', 'none'),
+  ('site: common words with a place', 'Repair of Rampur Uttar Para Jame Mosque', 'mosque:rampur utar para'),
+  ('list: a common name beside another', 'Repair of Rampur High School and Bari Jame Mosque', 'school_secondary:rampur (part)'),
+  ('list: numbers glued to words', '1 Water Passing Drain At Rampur Karim House To Rahim House2 Water Passing Drain At Sonapur Bazar3 Toilet At Karimpur Hat Mosque', 'market:sonapur (part) | mosque:karimpur hat (part)'),
+  ('list: a and b without brackets', 'a Construction of drain at Rampur Para. b Construction of toilet at Rampur Jame Mosque', 'mosque:rampur (part)'),
+  ('none: a hospital that ends a longer name', 'Electric wiring for LABs in the National Institute of Ophthalmology & Hospital Dhaka', 'none'),
+  ('list: an item with the name and no kind', '(a) Construction of Gate at Head of Rampur Road.(b) Construction of Toilet on Rampur Central Jame Mosque', 'mosque:rampur (part)')
   ) x(name, title, expected);
 insert into check_case select 'site_phrase ' || name, got, expected from sp_case;
 insert into check_case values
@@ -601,7 +622,13 @@ insert into check_case values
   ('site_type_match: a mosque is never an eidgah', coalesce(etl.site_type_match('mosque', 'eidgah'), 'null'), 'null'),
   ('site_type_match: a UHC is never a community clinic', coalesce(etl.site_type_match('uhc', 'community_clinic'), 'null'), 'null'),
   ('site_type_match: a school of no level fits a high school', etl.site_type_match('school', 'school_secondary'), 'compatible'),
-  ('site_type_match: the same kind', etl.site_type_match('madrasa', 'madrasa'), 'exact');
+  ('site_type_match: the same kind', etl.site_type_match('madrasa', 'madrasa'), 'exact'),
+  ('inst_marks: pilot and model', etl.inst_marks('Rampur Pilot Model Govt. High School')::text, '{model,pilot}'),
+  ('inst_marks: a girls'' school differs', (etl.inst_marks('Rampur Pilot Model Govt. High School') = etl.inst_marks('Rampur Girls School'))::text, 'false'),
+  ('inst_marks: women''s and mohila are one mark', (etl.inst_marks('Rampur Government Women''s College') = etl.inst_marks('Rampur Mohila College'))::text, 'true'),
+  ('inst_marks: Bangla', etl.inst_marks('রামপুর সরকারি বালিকা উচ্চ বিদ্যালয়')::text, '{girls}'),
+  ('inst_marks: moddho (middle)', etl.inst_marks('Moddho Rampur')::text, '{middle}'),
+  ('inst_marks: none', etl.inst_marks('Rampur Govt. Primary School')::text, '{}');
 
 do $$
 declare r record; bad int := 0;
