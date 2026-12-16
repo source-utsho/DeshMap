@@ -62,7 +62,7 @@ the source), never by a `pub` surrogate key.
 
 ```
 set -a; . ~/services/deshmap/deshmap.env; set +a     # settings for local work
-PORT=<your dev port> pnpm dev   # never 3220/3221: the preview and its tiles run there
+pnpm exec next dev --hostname 127.0.0.1 --port <your dev port>   # never `pnpm dev` (3220 is the preview)
 pnpm typecheck && pnpm lint && pnpm test
 pnpm test:int       # integration tests: live pub (read) and deshmap_test (write)
 pnpm db:migrate
