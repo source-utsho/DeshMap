@@ -104,3 +104,19 @@ Brief: `~/records/deshmap-round2/cards/c4b-shutter-capture.md`. Owner's go-ahead
   need room in the bottom row; DESIGN decides.
 - **No screenshot** of the flow over the camera was taken. The existing camera screenshot tests did
   not change.
+
+## Fix round (16 Dec)
+
+- **"every work in reach" e2e (failed 3 of 3).** Not caused by this card's code: the same probe run
+  against main's `CameraPane.tsx` behaves the same. The test's second loop called `isVisible()` straight
+  after `face()`, before the frame loop had drawn the new heading. The cards follow a low-pass of the
+  heading (~180 ms), so the reading was the count for the heading before. The loop stopped at heading
+  60 (no "more here" there) because 30 had shown one, then waited for a button that never showed. Now
+  the test records the headings where the count was seen and goes back to each one. It waits until the
+  count holds still over 12 frames, clicks only where it is shown, and otherwise fails naming those
+  headings. 3 of 3 pass.
+- **Send bar.** The flow dialog's `pb-6` left 24 px of the flow showing below the sticky "পাঠান" bar.
+  The padding is removed, and the shutter e2e now checks that the bar sits on the dialog's bottom edge
+  (with the old padding it fails: 24 px).
+- **DESIGN "Camera view"**, as-built "Controls": the shutter now takes a still and opens the capture
+  flow (the handoff's suggested text, plus what stops while the flow is open).

@@ -52,6 +52,18 @@ async function face(page: Page, heading: number) {
   await page.evaluate((h) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { alpha: (360 - h) % 360, beta: 90, gamma: 0, absolute: true })), heading);
 }
 
+/** The "more here" count over a dozen frames: 'shown' or 'hidden' when it holds still, 'moving' while it changes. */
+async function hereSettled(page: Page): Promise<'shown' | 'hidden' | 'moving'> {
+  return page.getByTestId('camera-edge-here').evaluate(async (el: HTMLElement) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      await new Promise(requestAnimationFrame);
+      seen.add(el.hidden ? 'hidden' : `shown:${el.dataset.n}`);
+    }
+    return seen.size > 1 ? 'moving' : [...seen][0].startsWith('shown') ? 'shown' : 'hidden';
+  });
+}
+
 /** An iPhone's reading: its own heading and how unsure it is (± degrees). */
 async function iphoneCompass(page: Page, heading: number, accuracy: number) {
   await page.evaluate(
@@ -291,7 +303,8 @@ test.describe('camera view', () => {
           centred: shown.some((c) => Math.abs(Number(c.dataset.rel)) <= 8),
         };
       });
-    let sawHere = false;
+    // Headings where a "more here" count was seen (perhaps mid-turn: the cards follow a low-pass of the heading).
+    const hereAt: number[] = [];
     for (const heading of [10, 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]) {
       await face(page, heading);
       await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-floating', 'true');
@@ -300,15 +313,23 @@ test.describe('camera view', () => {
       if (works.some((w) => Math.abs(((w.b - heading + 540) % 360) - 180) <= 7))
         await expect.poll(async () => (await counted()).centred, { timeout: 5_000, message: `heading ${heading}` }).toBe(true);
       if (heading === 10) await page.screenshot({ path: `${SCREENSHOTS}/x2-camera-crowded-${testInfo.project.name}.png` });
-      if (await page.getByTestId('camera-edge-here').isVisible()) sawHere = true;
+      if (await page.getByTestId('camera-edge-here').isVisible()) hereAt.push(heading);
     }
     // Where some had no room: the count opens the list.
-    if (sawHere) {
-      for (const heading of [10, 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]) {
+    // Read only once the cards have caught up with the heading: straight after face() the count is still
+    // the one drawn for the heading before, and clicking it there waits for a button that never shows.
+    if (hereAt.length) {
+      let shownAt: number | null = null;
+      for (const heading of hereAt) {
         await face(page, heading);
-        if (await page.getByTestId('camera-edge-here').isVisible().catch(() => false)) break;
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(1_000);
+        await expect.poll(() => hereSettled(page), { timeout: 5_000, message: `heading ${heading}: the cards do not settle` }).not.toBe('moving');
+        if ((await hereSettled(page)) === 'shown') {
+          shownAt = heading;
+          break;
+        }
       }
+      expect(shownAt, `"more here" count seen while turning at heading(s) ${hereAt.join(', ')}, but not shown once settled at any of them`).not.toBeNull();
       await page.getByTestId('camera-edge-here').click();
       await expect(page.getByTestId('camera-list-item').first()).toBeVisible();
     }
@@ -407,6 +428,9 @@ test.describe('camera view', () => {
     await expect(flow.getByTestId('capture-flow')).toBeVisible({ timeout: 30_000 });
     const still = await flow.getByTestId('capture-preview').evaluate(async (img: HTMLImageElement) => (await img.decode(), [img.naturalWidth, img.naturalHeight]));
     expect(still).toEqual(await video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight]));
+    // The send bar sits on the dialog's bottom edge: nothing of the flow shows below it.
+    const gap = await flow.evaluate((el) => el.getBoundingClientRect().bottom - el.querySelector('[data-testid="capture-send"]')!.parentElement!.getBoundingClientRect().bottom);
+    expect(Math.abs(gap)).toBeLessThan(1);
     // The nearest work within 300 m is the one chosen first.
     await expect(flow.getByTestId('capture-chosen')).toHaveAttribute('data-rid', rid, { timeout: 30_000 });
     // The picture stands still, the GPS and the compass rest; the camera itself stays open.

@@ -635,7 +635,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
           </div>
 
           {shot && (
-            <div role="dialog" aria-modal="true" aria-label={t('camera.capture.title')} className="absolute inset-0 z-40 overflow-y-auto bg-bg px-4 pt-3 pb-6" data-testid="camera-capture">
+            <div role="dialog" aria-modal="true" aria-label={t('camera.capture.title')} className="absolute inset-0 z-40 overflow-y-auto bg-bg px-4 pt-3" data-testid="camera-capture">
               <I18nProvider lang={lang} messages={shot.words}>
                 <shot.Flow key={shot.id} photo={shot.photo} fix={shot.fix} near={shot.near} prefer={shot.prefer} onClose={backToCamera} />
               </I18nProvider>
