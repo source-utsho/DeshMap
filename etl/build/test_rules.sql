@@ -677,6 +677,17 @@ insert into check_case values
   ('m3_refused_xy: inside the record''s upazila only logged', etl.m3_refused_xy_drops(1728, true)::text, 'false'),
   ('m3_refused_xy: within 150 m stays', etl.m3_refused_xy_drops(120, false)::text, 'false');
 
+-- method 7's items (card L4-c)
+insert into check_case values
+  ('m3_item_version: a rules version, not a date', (etl.m3_item_version() !~ '^[0-9]{4}-')::text, 'true'),
+  ('loc_priority: an open tender first', etl.loc_priority('tender_open', 1)::text, '1'),
+  ('loc_priority: a closed tender after every open one', etl.loc_priority('tender_closed', 1)::text, '1000001'),
+  ('loc_priority: under way last, by value', etl.loc_priority('under_way', 12)::text, '2000012'),
+  ('loc_priority: a huge rank stays inside its stage', etl.loc_priority('tender_open', 5000000)::text, '999999'),
+  ('loc_priority: a completed work is no item', etl.loc_priority('completed', 1)::text, null),
+  ('loc_priority: a planned work is no item', etl.loc_priority('planned', 1)::text, null),
+  ('loc_priority: no stage, no item', etl.loc_priority(null, 1)::text, null);
+
 do $$
 declare r record; bad int := 0;
 begin

@@ -1512,6 +1512,23 @@ async function locationEngine() {
                           where d.record_id = wp.record_id and d.task = 'site' and d.status = 'accepted' and d.labels >= 2
                             and d.feature_id = wp.feature_id)`);
     add('agent pins without two agreeing readers on the current hash', agentLoose, 0, agentLoose === 0);
+    // Step 36 wrote site items (bld.m3_item_payload) when method 3 ran; step 50 keeps those of
+    // current works. Tier C on current works is never none, so an empty table means a broken step.
+    if ((await one(`select (to_regclass('bld.m3_item_payload') is not null)::int`)) === 1) {
+      const judgedC = await one(`select count(*) from bld.m3_item_payload where not eval`);
+      const items = await one(`select count(*) from ${S}.loc_candidate where task = 'site'`);
+      add('agent site items written by step 36 (tier C queries of works without a pin)', items, judgedC, judgedC === 0 || items > 0);
+    }
+    const unhashed = await one(`select count(*) from ${S}.loc_candidate where input_hash is null or work_id is null or priority >= 9000000
+         and not exists (select 1 from app.loc_answer a where a.record_id = loc_candidate.record_id)`);
+    add('agent items without a hash, a work, or a stage that keeps them', unhashed, 0, unhashed === 0);
+  }
+  if ((await one(`select (to_regclass('${S}.loc_backtest') is not null)::int`)) === 1) {
+    const btBad = await one(`select count(*) from ${S}.loc_backtest
+       where input_hash is null or not (truth ? 'm') or (select count(*) from jsonb_object_keys(truth -> 'm'))
+                                                         <> jsonb_array_length(payload -> 'candidates')`);
+    const btN = await one(`select count(*) from ${S}.loc_backtest`);
+    add('back-test items without a hash or a truth for every candidate', btBad, 0, btBad === 0, `${fmt(btN)} items`);
   }
   const siteKind = await one(`select count(*) from information_schema.columns
      where table_schema = '${S}' and table_name = 'work' and column_name = 'site_kind'`);

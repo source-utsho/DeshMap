@@ -80,7 +80,7 @@ pnpm loc:disagreements $O && pnpm loc:gate --task site $O
 
 ## Left, and how it hooks into the other tracks
 
-1. **L2 (step 36, sites)** must fill `pub_next.loc_candidate` (`record_id`, `work_id` = the work's
+1. **Done (L4-c, handoff 44).** **L2 (step 36, sites)** must fill `pub_next.loc_candidate` (`record_id`, `work_id` = the work's
    anchor record, `task 'site'`, `part` 0 or 1..`n_parts`, `n_parts`, `priority` lower first, `payload`
    per `PayloadSchema`) with tier C matches of current works, then `select
    etl.loc_hash_candidates('pub_next.loc_candidate')`. Its `create table` must match the one in
@@ -224,7 +224,7 @@ pnpm loc:import $O; pnpm loc:import $B; pnpm loc:gate --task site $O --backtest 
 
 ## Hooks for the integration (changed from the first report)
 
-1. **L2** also builds the **back-test table**. Its shape is the candidates table plus `truth jsonb`:
+1. **Done (L4-c, handoff 44).** **L2** also builds the **back-test table**. Its shape is the candidates table plus `truth jsonb`:
    - The material is typed P1 works that pass every pin check, as the plan's back-test.
    - The candidates come from the gazetteer, with the work's own `deshmap_pin` and identical titles
      left out.

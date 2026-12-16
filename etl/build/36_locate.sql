@@ -213,7 +213,8 @@ select evidence, precision, count(*) as rows, count(distinct record_id) as recor
 -- scripts/loc-eval.ts reads bld.m3_eval and records the gates.
 
 drop table if exists bld.m3_rec, bld.m3_tn, bld.m3_t1, bld.m3_title, bld.m3_union_skel, bld.m3_qk, bld.m3_buf, bld.m3_place_f, bld.m3_kind, bld.m3_pair, bld.m3_pair1, bld.m3_kcand, bld.m3_phrase, bld.m3_area, bld.m3_query, bld.m3_cand, bld.m3_best,
-  bld.m3_judged, bld.m3_accept, bld.m3_eval, bld.loc_conflict, bld.m3_busy, bld.m3_weak;
+  bld.m3_judged, bld.m3_accept, bld.m3_eval, bld.loc_conflict, bld.m3_busy, bld.m3_weak,
+  bld.m3_item, bld.m3_item_anc, bld.m3_item_cand, bld.m3_item_own, bld.m3_item_member, bld.m3_item_cj, bld.m3_item_payload;
 delete from bld.record_place where method in ('gazetteer_a', 'gazetteer_b');
 create table bld.loc_conflict (record_id text, work_id bigint, feature_id text, typed_record_id text, distance_m numeric, reason text);
 
@@ -632,6 +633,224 @@ select a.record_id, 1, coalesce(a.f_union, a.f_upazila), a.pt, 'site_gazetteer',
 
 analyze bld.record_place;
 
+-- =============================================================================================
+-- Method 7's items (docs/LOCATE.md "Method 7"; card L4-c, handoff 44): what the rules above could not
+-- decide goes to two agent readers. Tier C queries become site items in pub_next.loc_candidate (step
+-- 37 reads the readers' answers against them; step 50 keeps only current works and sets the order);
+-- with LOC_EVAL=1 the back-test's tier C queries become pub_next.loc_backtest, the same items with
+-- the known answer (`truth`), which step 37 never sees. The payload is src/lib/loc/item.ts
+-- `PayloadSchema`; etl.loc_hash_candidates sets each item's input_hash.
+--   which records  every institution the title names matched at tier C or better, at least one at
+--                  C (a record whose parts are all A or B is method 3's), on a work with no pin or
+--                  line; one record per work (the one step 50 shows first): the readers are asked
+--                  once per work, and the work takes its place from that record
+--   candidates     the clusters with a point method 3 scored for the query, in the search area or
+--                  in the record's upazilas, at most 8 by name score (the best cluster always): one
+--                  feature per cluster, chosen as method 3 chooses its point; its names are the
+--                  cluster's (without the back-test work's own pins, as for method 3)
+--   places         the unions (P3) and upazilas (P4) the query searched, with their parents
+create table bld.m3_item as
+with rec as (
+  select j.record_id, j.work_id
+    from bld.m3_judged j
+   where not j.eval
+   group by j.record_id, j.work_id, j.n_parts
+  having count(distinct j.part) filter (where j.tier in ('A', 'B', 'C')) = j.n_parts and bool_or(j.tier = 'C')
+), one as (
+  select distinct on (r.work_id) r.record_id
+    from rec r join pub_next.record pr using (record_id)
+   where not exists (select 1 from pub_next.record o join bld.record_place rp on rp.record_id = o.record_id
+                      where o.work_id = r.work_id and rp.precision <= 2 and rp.method is distinct from 'agent_site')
+   order by r.work_id, etl.kind_rank(pr.kind), coalesce(pr.signed_at::timestamptz, pr.published_at) desc nulls last, pr.record_id desc
+)
+select q.qid, q.eval, q.record_id, q.work_id, q.title, q.part, q.n_parts, q.inst_name, q.inst_type, q.core, q.village, q.union_name,
+       q.unions, q.upazilas, q.truth, q.excl_work_id, q.excl_titles, j.cl as best_cl
+  from bld.m3_query q join bld.m3_judged j using (qid)
+ where (not q.eval and q.record_id in (select record_id from one))
+    or (q.eval and j.tier = 'C' and q.n_parts = 1);
+create index on bld.m3_item (qid);
+
+-- the parents of each searched place, nearest first (a `coarser` answer may name one)
+create table bld.m3_item_anc as
+with recursive a (place_id, anc_id, depth) as (
+  select p.place_id, p.parent_id, 1
+    from pub_next.place p
+   where p.parent_id is not null
+     and p.place_id in (select unnest(unions) from bld.m3_item union select unnest(upazilas) from bld.m3_item)
+  union all
+  select a.place_id, p.parent_id, a.depth + 1
+    from a join pub_next.place p on p.place_id = a.anc_id
+   where p.parent_id is not null and a.depth < 8
+)
+select place_id, array_agg(anc_id order by depth) as ancestors from a group by place_id;
+
+-- the candidates: one feature per cluster (unflagged first; OpenStreetMap, then DeshMap pins, then
+-- LGED's survey: method 3's choice of point), the cluster's best name score
+create table bld.m3_item_cand as
+with c as (
+  select c.qid, coalesce(c.cluster_id, etl.stable_id(c.feature_id)) as cl, c.cluster_id, c.feature_id, c.source_id, c.kind,
+         c.type_match, c.s_name, c.in_area, c.in_upazila, c.pt, c.flags,
+         c.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name'] as blocked
+    from bld.m3_cand c
+   where c.qid in (select qid from bld.m3_item) and c.pt is not null and c.site_ok and (c.in_area or c.in_upazila)
+), rep as (
+  select distinct on (qid, cl) qid, cl, cluster_id, feature_id, source_id, kind, type_match, in_area, pt, flags,
+         max(s_name) over (partition by qid, cl) as s_name
+    from c
+   order by qid, cl, blocked, case source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'lged_edu' then 3 else 4 end,
+            s_name desc, feature_id
+), ranked as (
+  select r.*, row_number() over (partition by r.qid order by r.s_name desc, r.in_area desc, r.type_match = 'exact' desc, r.feature_id) as n
+    from rep r
+)
+select r.* from ranked r join bld.m3_item i using (qid) where r.n <= 8 or r.cl = i.best_cl;
+create index on bld.m3_item_cand (qid);
+
+-- a back-test work's own pins and pins of identical titles: never shown, never counted
+create table bld.m3_item_own as
+select i.qid, f.feature_id
+  from bld.m3_item i join gz.feature f on f.source_id = 'deshmap_pin'
+ where i.eval and f.upazila_id = any (i.upazilas)
+   and ((f.ext_ids ->> 'work_id')::bigint = i.excl_work_id or (f.ext_ids ->> 'title_norm') = any (i.excl_titles));
+create index on bld.m3_item_own (qid, feature_id);
+
+-- the other members of the candidates' clusters (their names, their sources)
+create table bld.m3_item_member as
+select f.cluster_id, f.feature_id, f.source_id, f.names, f.name_en, f.name_bn, f.ext_ids
+  from gz.feature f where f.cluster_id in (select cluster_id from bld.m3_item_cand where cluster_id is not null);
+create index on bld.m3_item_member (cluster_id);
+
+-- each candidate as the payload shows it (and, for the back-test, its distance from the truth)
+create table bld.m3_item_cj as
+with kiu as (
+  -- features of a fitting kind in the record's unions
+  select i.qid, count(distinct coalesce(f.cluster_id::text, f.feature_id)) as n
+    from bld.m3_item i
+   cross join lateral unnest(i.unions) u (union_id)
+    join gz.feature f on f.union_id = u.union_id and f.site_ok and f.pt is not null
+    join bld.m3_kind mk on mk.inst_type = i.inst_type and mk.kind = f.kind
+   where not exists (select 1 from bld.m3_item_own o where o.qid = i.qid and o.feature_id = f.feature_id)
+   group by i.qid
+)
+select c.qid, c.feature_id,
+         jsonb_build_object(
+           'feature_id', c.feature_id, 'kind', c.kind,
+           'names', (select coalesce(jsonb_agg(n order by n collate "C"), '[]'::jsonb) from (
+                       select distinct btrim(n) collate "C" as n
+                         from (select f.feature_id, f.names, f.name_en, f.name_bn
+                               union all
+                               select m.feature_id, m.names, m.name_en, m.name_bn from bld.m3_item_member m where m.cluster_id = c.cluster_id) m
+                        cross join lateral unnest(m.names || array[m.name_en, m.name_bn]) n
+                        where coalesce(btrim(n), '') <> ''
+                          and not exists (select 1 from bld.m3_item_own o where o.qid = c.qid and o.feature_id = m.feature_id)
+                        order by n limit 8) x),
+           'source', c.source_id, 'source_title', s.title,
+           'source_year', extract(year from f.source_date)::int,
+           'village', f.village, 'ward', f.ward, 'union', un.name_en, 'upazila', uz.name_en,
+           -- metres outside the record's union (0 inside); null when it has none
+           'outside_union_m', (select min(round(st_distance(c.pt::geography, p.geom::geography)))::int
+                                 from pub_next.place p where p.place_id = any (i.unions) and p.geom is not null),
+           'between_m', (select coalesce(jsonb_object_agg(o.feature_id, round(st_distance(c.pt::geography, o.pt::geography))::int), '{}'::jsonb)
+                           from bld.m3_item_cand o where o.qid = c.qid and o.feature_id <> c.feature_id),
+           -- the other independent sources of the cluster (a point OpenStreetMap took from LGED's
+           -- survey is LGED's, as for method 3's corroboration)
+           'same_place', (select coalesce(jsonb_agg(distinct s2.title), '[]'::jsonb)
+                            from bld.m3_item_member m join gz.source s2 on s2.source_id = m.source_id
+                           where m.cluster_id = c.cluster_id
+                             and case when m.source_id = 'osm' and coalesce(m.ext_ids ->> 'source', '') ~* 'lged' then 'lged_edu' else m.source_id end
+                                 <> case when c.source_id = 'osm' and coalesce(f.ext_ids ->> 'source', '') ~* 'lged' then 'lged_edu' else c.source_id end
+                             and not exists (select 1 from bld.m3_item_own o where o.qid = c.qid and o.feature_id = m.feature_id)),
+           'flags', to_jsonb(coalesce(c.flags, '{}')),
+           'kind_in_union', case when i.unions is not null then coalesce(k.n, 0) end,
+           's_name', least(c.s_name, 1), 'type_match', c.type_match, 'site_ok', true, 'inside_area', c.in_area) as j,
+         case when i.eval then round(st_distance(c.pt::geography, i.truth::geography))::int end as truth_m
+    from bld.m3_item_cand c
+    join bld.m3_item i using (qid)
+    join gz.feature f using (feature_id)
+    join gz.source s on s.source_id = f.source_id
+    left join pub_next.place un on un.place_id = f.union_id
+    left join pub_next.place uz on uz.place_id = f.upazila_id
+    left join kiu k using (qid);
+create index on bld.m3_item_cj (qid);
+
+create table bld.m3_item_payload as
+with words as (
+  -- the award page's and the lot's location words, from every record of the work
+  select w.work_id, jsonb_agg(w.t order by w.t collate "C") as words
+    from (select distinct r.work_id, left(btrim(t), 300) as t
+            from pub_next.record r
+           cross join lateral unnest(array[r.detail ->> 'work_location', r.detail -> 'lot' ->> 'location', r.detail ->> 'location_as_printed']) t
+           where r.work_id in (select work_id from bld.m3_item) and coalesce(btrim(t), '') <> '') w
+   group by w.work_id
+)
+select i.qid, i.eval, i.record_id, i.part, i.n_parts,
+       jsonb_build_object(
+         'task', 'site', 'gz_snapshot', etl.m3_item_version(),
+         'work', jsonb_build_object('title_en', coalesce(r.title_en, r.title_bn), 'title_bn', r.title_bn, 'description', r.description,
+                                    'location_words', coalesce(w.words, '[]'::jsonb), 'office', r.office_name,
+                                    'office_address', r.office_address, 'n_named', i.n_parts),
+         'phrase', jsonb_build_object('text', i.inst_name, 'inst_type', i.inst_type, 'core', coalesce(i.core, ''),
+                                      'village', i.village, 'union', i.union_name, 'ward', ph.ward),
+         'part', case when i.n_parts > 1 then jsonb_build_object('n', i.part, 'of', i.n_parts) end,
+         'places', (select coalesce(jsonb_agg(jsonb_build_object('place_id', p.place_id, 'tier', p.tier,
+                                                                 'name_en', coalesce(p.name_en, p.name_bn, p.place_id), 'name_bn', p.name_bn,
+                                                                 'precision', x.prec, 'ancestors', to_jsonb(coalesce(a.ancestors, '{}')))
+                                              order by x.prec, p.place_id), '[]'::jsonb)
+                      from (select distinct u as place_id, 3 as prec from unnest(i.unions) u
+                            union select distinct z, 4 from unnest(i.upazilas) z) x
+                      join pub_next.place p using (place_id)
+                      left join bld.m3_item_anc a using (place_id)),
+         'candidates', (select coalesce(jsonb_agg(c.j order by c.feature_id collate "C"), '[]'::jsonb) from bld.m3_item_cj c where c.qid = i.qid),
+         -- look-alikes in the BANBEIS / DGHS lists, which have no position
+         'alikes', (select coalesce(jsonb_agg(jsonb_build_object('name', x.name, 'list', x.list) order by x.name collate "C"), '[]'::jsonb)
+                      from (select distinct coalesce(f.name_en, f.name_bn) collate "C" as name, f.source_id as list
+                              from bld.m3_cand a join gz.feature f using (feature_id)
+                             where a.qid = i.qid and a.source_id in ('banbeis', 'dghs') and a.pt is null and a.in_upazila and a.s_name >= 0.6
+                               and coalesce(f.name_en, f.name_bn) is not null
+                             order by name, list limit 6) x)
+       ) as payload,
+       case when i.eval then (select jsonb_build_object('m', jsonb_object_agg(c.feature_id, c.truth_m)) from bld.m3_item_cj c where c.qid = i.qid) end as truth
+  from bld.m3_item i
+  join pub_next.record r using (record_id)
+  left join words w on w.work_id = i.work_id
+  left join bld.m3_phrase ph on ph.title = i.title and ph.seq = i.part
+ where exists (select 1 from bld.m3_item_cj c where c.qid = i.qid);
+
+-- the candidates' table: its shape is 37_loc_agent.sql's
+drop table if exists pub_next.loc_candidate;
+create table pub_next.loc_candidate (
+  record_id  text not null,
+  work_id    text,                          -- pub.work.anchor_record_id
+  task       text not null check (task in ('site', 'stretch')),
+  part       smallint not null default 0,   -- 0: the work's one item; 1..n_parts: one of several institutions
+  n_parts    smallint not null default 1,
+  priority   integer not null,              -- lower first: open tenders, then under way by value
+  payload    jsonb not null,
+  input_hash text,
+  primary key (record_id, task, part)
+);
+-- (priority and work_id are set by step 50, which knows the works' stages)
+insert into pub_next.loc_candidate (record_id, task, part, n_parts, priority, payload)
+select record_id, 'site', case when n_parts > 1 then part else 0 end, n_parts, 9000000, payload
+  from bld.m3_item_payload p
+ where not eval
+   -- a multi-site work is asked whole or not at all
+   and (select count(*) from bld.m3_item_payload o where o.record_id = p.record_id and not o.eval) = p.n_parts;
+select etl.loc_hash_candidates('pub_next.loc_candidate') as site_items_hashed;
+
+\if :loc_eval
+-- the back-test: the same items for works with a typed pin of their own, asked as if they had none;
+-- truth.m is each candidate's distance in whole metres from that pin (no coordinate leaves the
+-- database). The order is a fixed draw, so `pnpm loc:export --limit` takes a sample.
+drop table if exists pub_next.loc_backtest;
+create table pub_next.loc_backtest (like pub_next.loc_candidate including all);
+alter table pub_next.loc_backtest add column truth jsonb not null;
+insert into pub_next.loc_backtest (record_id, work_id, task, part, n_parts, priority, payload, truth)
+select record_id, record_id, 'site', 0, 1, row_number() over (order by md5('dm-loc-backtest:' || record_id), record_id), payload, truth
+  from bld.m3_item_payload where eval;
+select etl.loc_hash_candidates('pub_next.loc_backtest') as backtest_items_hashed;
+\endif
+
 \echo step 36 location engine: method 3, named institutions (rows added only while the gates are on)
 select eval, tier, point_source, count(*) as queries, count(distinct record_id) as records
   from bld.m3_judged group by 1, 2, 3 order by 1, 2, 3;
@@ -639,4 +858,16 @@ select tier, point_source, count(*) as accepted_parts, count(distinct record_id)
   from bld.m3_accept group by 1, 2 order by 1, 2;
 select (select count(*) from bld.loc_conflict) as conflicts_over_500m, (select count(*) from bld.m3_busy) as busy_features,
        (select count(*) from bld.record_place where method in ('gazetteer_a', 'gazetteer_b')) as rows_added;
+\echo step 36 method 7 items: site items of works without a pin (step 50 keeps the current ones), back-test items
+select eval, count(*) as items, count(distinct record_id) as records, round(avg(jsonb_array_length(payload -> 'candidates')), 2) as candidates_per_item
+  from bld.m3_item_payload group by 1 order by 1;
+\endif
+
+-- The back-test items stay from the build that made them (LOC_EVAL=1) until the next such build:
+-- readers answer them once, and their hashes move only when what they show changes.
+select to_regclass('pub_next.loc_backtest') is null and to_regclass('pub.loc_backtest') is not null as loc_backtest_carry \gset
+\if :loc_backtest_carry
+create table pub_next.loc_backtest (like pub.loc_backtest including all);
+insert into pub_next.loc_backtest select * from pub.loc_backtest;
+select etl.loc_hash_candidates('pub_next.loc_backtest') as backtest_items_rehashed, (select count(*) from pub_next.loc_backtest) as backtest_items_kept;
 \endif
