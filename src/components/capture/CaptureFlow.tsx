@@ -15,7 +15,7 @@
 // THE CALL X2 MAKES (the camera pane's shutter, docs/handoff/41-x4-capture.md):
 //
 //   const { CaptureFlow } = await import('@/components/capture/CaptureFlow');
-//   <CaptureFlow photo={blob} fix={{ lng, lat, accuracy }} near={worksOfItsZ12Tiles} onClose={back} />
+//   <CaptureFlow photo={blob} fix={{ lng, lat, accuracy }} near={worksOfItsZ12Tiles} prefer={shutterRid} onClose={back} />
 //
 // Every prop is optional: without `photo` the flow offers the phone's camera through the file
 // picker; without `fix` it offers "use my position" (asked on a tap, never by itself); without
@@ -50,6 +50,8 @@ export interface CaptureFlowProps {
   fix?: Fix | null;
   /** The works of the zoom-12 tiles around the phone, if the caller has them (/api/near). */
   near?: NearWork[] | null;
+  /** The work to choose first when it is among the near ones (the camera's shutter: the work it named). */
+  prefer?: string | null;
   /** A work chosen already (Find it, a story, ?work= on /capture). */
   work?: CaptureWork | null;
   /** Find it's "I know where this is": say so above the switch (it still starts off). */
@@ -76,7 +78,7 @@ const asStage = (s: string | null): StageKey => (s && STAGES.has(s) ? (s as Stag
 
 type Status = { kind: 'idle' } | { kind: 'sending'; pct: number } | { kind: 'sent'; partial: string | null } | { kind: 'error'; message: string };
 
-export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: givenNear = null, work: givenWork = null, knowsWhere = false, onClose }: CaptureFlowProps) {
+export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: givenNear = null, prefer = null, work: givenWork = null, knowsWhere = false, onClose }: CaptureFlowProps) {
   const { lang, t } = useI18n();
   const id = useId();
   const [photo, setPhoto] = useState<Blob | null>(given);
@@ -128,7 +130,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   );
   // The nearest work with a pin or a line within 300 m is chosen already (DESIGN), unless one was given.
   useEffect(() => {
-    if (!chosen && candidates.length) choose(candidates[0]);
+    if (!chosen && candidates.length) choose(candidates.find((c) => c.rid === prefer) ?? candidates[0]);
     // choose() only sets state
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidates]);

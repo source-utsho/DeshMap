@@ -5,14 +5,21 @@
 // against the compass, plain DOM (no three.js, no WebXR). Works known only to their union are
 // counted in the tray, never placed. Loaded on demand by the panes (src/components/shell/Panes.tsx).
 //
-// What leaves the phone: nothing of the camera, and no position. Works come from the tiles API at
-// zoom 12 only (/api/tiles/cards/12/x/y, about 10 km a side; always the nine around the phone's own), the union from the outline files that
-// are the same for everyone. Nothing is asked for before the start card's button; leaving the pane,
-// opening a story over it or hiding the page stops the camera, the GPS and the compass at once.
+// What leaves the phone: nothing of the camera, and no position, until "পাঠান" / "Send". Works come
+// from the tiles API at zoom 12 only (/api/tiles/cards/12/x/y, about 10 km a side; always the nine
+// around the phone's own), the union from the outline files that are the same for everyone. Nothing is
+// asked for before the start card's button; leaving the pane, opening a story over it or hiding the
+// page stops the camera, the GPS and the compass at once.
+//
+// The shutter draws one frame of the video on the phone (./shutter.ts) and opens the capture flow
+// (src/components/capture/CaptureFlow.tsx, loaded on the tap) over the camera; the video is paused and
+// the GPS and compass stop while it is open. The flow fetches the works of the same nine zoom-12 tiles
+// (/api/near/12/x/y, tile numbers only); the photo, and the position only as a pin the person turned
+// on, leave the phone when "পাঠান" is pressed, never before.
 
 import { ArrowUp, Camera, CircleHelp, List, Map as MapIcon, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { askCompass } from '@/components/live/permissions';
 import { AreaFinder } from '@/components/live/area';
@@ -23,15 +30,19 @@ import { WORK_TYPE_ICONS } from '@/components/ui/icons';
 import { Button } from '@/components/ui/Button';
 import { StageChip } from '@/components/ui/StageChip';
 import type { PlaceChoice } from '@/components/shell/home-context';
-import { contributePath } from '@/lib/contrib/paths';
+import type { CaptureFlowProps } from '@/components/capture/CaptureFlow';
+import type { NearWork } from '@/components/capture/near';
+import type { Fix as CaptureFix } from '@/lib/contrib/confirm';
 import { stageVar } from '@/lib/design/tokens';
 import { formatMonthYear, formatTaka } from '@/lib/format';
 import { camera as cameraBn } from '@/lib/i18n/messages/bn/camera';
 import { camera as cameraEn } from '@/lib/i18n/messages/en/camera';
 import { isPlaceTier, placeName, uiWord, type Lang, type Translator } from '@/lib/i18n';
+import type { MessageBundle } from '@/lib/i18n/core';
 import { cameraTilePath, tileBlock, type CameraTile, type CameraWork } from '@/lib/map/camera-tile';
 import type { NearPlace } from '@/lib/map/nearme';
 import { layoutCards, listReason, readCompass, SHUTTER_M, THIS_ROAD_M, visibleFov, worksNear, type Near, type OrientationLike } from './ar-math';
+import { grabFrame, shotFix } from './shutter';
 
 export interface CameraPaneProps {
   /** The pane is the one chosen: the camera and sensors run only while this is true and no story covers it. */
@@ -50,6 +61,17 @@ export interface CameraPaneProps {
 
 type Phase = 'start' | 'starting' | 'on' | 'refused' | 'nocamera';
 type Compass = { seen: boolean; accuracy: number | null };
+/** One press of the shutter: the still, what the flow is handed, and the flow itself (loaded on the tap). */
+interface Shot {
+  id: number;
+  photo: Blob;
+  fix: CaptureFix | null;
+  near: NearWork[] | null;
+  /** The work the shutter named (nearest within SHUTTER_M): the flow chooses it first. */
+  prefer: string | null;
+  Flow: ComponentType<CaptureFlowProps>;
+  words: MessageBundle;
+}
 
 /** Turned on in this visit: coming back to the pane starts it again without the card. */
 let wanted = false;
@@ -72,6 +94,14 @@ function loadTile(x: number, y: number, version: string | null | undefined): Pro
     tileCache.set(path, p);
   }
   return p;
+}
+
+/** The flow's words (the map route sends neither namespace whole), only in the language being read. */
+async function flowWords(lang: Lang): Promise<MessageBundle> {
+  const [{ contrib }, { capture }] = await (lang === 'bn'
+    ? Promise.all([import('@/lib/i18n/messages/bn/contrib'), import('@/lib/i18n/messages/bn/capture')])
+    : Promise.all([import('@/lib/i18n/messages/en/contrib'), import('@/lib/i18n/messages/en/capture')]));
+  return { contrib, capture };
 }
 
 function headlineOf(w: CameraWork, lang: Lang): string {
@@ -114,6 +144,11 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   const [chosenList, setChosenList] = useState(false);
   const [help, setHelp] = useState(false);
   const [calibrated, setCalibrated] = useState(false);
+  const [shot, setShot] = useState<Shot | null>(null);
+  const [taking, setTaking] = useState(false);
+  const shots = useRef(0);
+  const shutter = useRef<HTMLButtonElement>(null);
+  const hintId = useId();
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -138,6 +173,17 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   useEffect(() => {
     runningRef.current = running;
   }, [running]);
+  // While the capture flow is open the picture stands still and the GPS and compass rest.
+  const capturing = shot !== null;
+  const sensing = running && !capturing;
+  const capturingRef = useRef(capturing);
+  useEffect(() => {
+    capturingRef.current = capturing;
+    const v = video.current;
+    if (!v) return;
+    if (capturing) v.pause();
+    else if (v.srcObject) void v.play().catch(() => undefined);
+  }, [capturing]);
 
   /* ───────────── the camera ───────────── */
 
@@ -195,7 +241,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   /* ───────────── position and compass (they stay here) ───────────── */
 
   useEffect(() => {
-    if (!running) return;
+    if (!sensing) return;
     const sensors = new LiveSensors({ fix: setFix, trouble: setTrouble, heading: () => undefined });
     sensors.start();
     const absolute = 'ondeviceorientationabsolute' in window;
@@ -215,7 +261,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
       window.removeEventListener(type, onOrientation);
       window.clearTimeout(timer);
     };
-  }, [running]);
+  }, [sensing]);
 
   const lngLat = fix?.lngLat;
   // Tiles and the union are looked up again only when the phone has moved a little (rounded to ~100 m).
@@ -252,7 +298,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   /* ───────────── the frame loop: cards follow the heading (low-pass), written straight to the DOM ───────────── */
 
   useEffect(() => {
-    if (!floating || !shown) return;
+    if (!floating || !shown || capturing) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let smooth: number | null = null;
     let then = performance.now();
@@ -304,7 +350,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [floating, shown, t, cardW]);
+  }, [floating, shown, capturing, t, cardW]);
 
   /* ───────────── what is drawn ───────────── */
 
@@ -316,6 +362,42 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   };
   // Not on a rough position (X2 check): "the nearest within 300 m" of a fix off by hundreds of metres may be another work.
   const shutterWork = reason !== 'gps' && near[0] && near[0].metres <= SHUTTER_M ? near[0].work : null;
+  // Why the flow will ask which work it is: a hint on the shutter, never a reason to refuse the photo.
+  const shutterHint = shutterWork || !fix ? null : t(shotFix(fix) ? 'camera.shutter.none' : 'camera.shutter.rough');
+
+  /* ───────────── the shutter: a still of the video, then the capture flow over the camera ───────────── */
+
+  const takePhoto = async () => {
+    const v = video.current;
+    if (!v || taking || shot) return;
+    setTaking(true);
+    try {
+      const photo = await grabFrame(v);
+      if (!photo) return;
+      // The still is what was on the screen: stop the picture there while the flow loads.
+      v.pause();
+      const given = shotFix(fix);
+      try {
+        const [{ CaptureFlow }, words, near] = await Promise.all([
+          import('@/components/capture/CaptureFlow'),
+          flowWords(lang),
+          // The same nine zoom-12 tiles as the flow's own fetch (tile numbers only); it retries if this fails.
+          given ? import('@/components/capture/near').then(({ nearWorks }) => nearWorks([given.lng, given.lat])).catch(() => null) : null,
+        ]);
+        setShot({ id: ++shots.current, photo, fix: given, near, prefer: given ? (shutterWork?.rid ?? null) : null, Flow: CaptureFlow, words });
+      } catch {
+        // The flow could not be loaded (offline): back to the live camera.
+        if (v.srcObject) void v.play().catch(() => undefined);
+      }
+    } finally {
+      setTaking(false);
+    }
+  };
+
+  const backToCamera = () => {
+    setShot(null);
+    queueMicrotask(() => shutter.current?.focus());
+  };
   const roughBy = fix ? (metresText(fix.accuracy, t) ?? '') : '';
   const reasonText =
     reason === 'gps' ? t('camera.reason.gps', { distance: roughBy }) : reason === 'poorCompass' ? t('camera.reason.poorCompass') : reason === 'compass' ? t('camera.reason.compass') : null;
@@ -377,8 +459,8 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
 
   return (
     <div ref={root} className="relative h-full w-full overflow-hidden" style={{ background: showVideo ? '#000' : 'var(--bg)' }} data-testid="camera-pane" data-phase={phase} data-active={active || undefined} data-running={running || undefined} data-floating={floating || undefined}>
-      {/* The picture is only shown, never animated, never sent. */}
-      <video ref={video} hidden={!showVideo} muted playsInline autoPlay aria-hidden className="absolute inset-0 h-full w-full object-cover" data-testid="camera-video" />
+      {/* The picture is only shown, never animated; the shutter's still leaves only on "পাঠান". */}
+      <video ref={video} hidden={!showVideo} muted playsInline autoPlay aria-hidden onPlay={(e) => capturingRef.current && e.currentTarget.pause()} className="absolute inset-0 h-full w-full object-cover" data-testid="camera-video" />
 
       {phase === 'start' ? (
         <div className="dm-pane-scroll flex items-center justify-center px-4">
@@ -513,25 +595,27 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
                 <button type="button" onClick={onMap ?? onList} aria-label={t('camera.control.map')} className={round} data-testid="camera-map">
                   <MapIcon aria-hidden className="size-5" />
                 </button>
-                {/* The one primary action. Capture itself is X4's: today it opens the photo form of the nearest exact work. */}
-                {shutterWork ? (
-                  <a
-                    href={contributePath(shutterWork.rid, 'photos')}
-                    aria-label={t('camera.shutter', { headline: headlineOf(shutterWork, lang) })}
-                    className="pressable flex size-16 items-center justify-center rounded-full border-4 border-white bg-black/70 shadow-[var(--float-shadow)]"
-                    data-testid="camera-shutter"
-                  >
-                    <span className="size-11 rounded-full bg-white" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    aria-disabled
-                    title={t(reason === 'gps' ? 'camera.shutter.rough' : 'camera.shutter.none')}
-                    aria-label={t(reason === 'gps' ? 'camera.shutter.rough' : 'camera.shutter.none')} className="flex size-16 items-center justify-center rounded-full border-4 border-white/60 bg-black/50" data-testid="camera-shutter">
-                    <span className="size-11 rounded-full bg-white/40" />
-                  </button>
-                )}
+                {/* The one primary action: a still of the video, then the capture flow (usable whenever the video plays). */}
+                <button
+                  ref={shutter}
+                  type="button"
+                  onClick={() => void takePhoto()}
+                  disabled={phase !== 'on'}
+                  aria-label={shutterWork ? t('camera.shutter', { headline: headlineOf(shutterWork, lang) }) : t('camera.shutter.take')}
+                  aria-describedby={shutterHint ? hintId : undefined}
+                  aria-busy={taking || undefined}
+                  title={shutterHint ?? undefined}
+                  className="pressable flex size-16 items-center justify-center rounded-full border-4 border-white bg-black/70 shadow-[var(--float-shadow)] disabled:border-white/60 disabled:bg-black/50"
+                  data-testid="camera-shutter"
+                  data-record-id={shutterWork?.rid}
+                >
+                  <span className={`size-11 rounded-full ${phase === 'on' ? 'bg-white' : 'bg-white/40'}`} />
+                  {shutterHint && (
+                    <span id={hintId} className="sr-only" data-testid="camera-shutter-hint">
+                      {shutterHint}
+                    </span>
+                  )}
+                </button>
                 {phase === 'on' && reason === null ? (
                   <button
                     type="button"
@@ -549,6 +633,14 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
               </div>
             </div>
           </div>
+
+          {shot && (
+            <div role="dialog" aria-modal="true" aria-label={t('camera.capture.title')} className="absolute inset-0 z-40 overflow-y-auto bg-bg px-4 pt-3" data-testid="camera-capture">
+              <I18nProvider lang={lang} messages={shot.words}>
+                <shot.Flow key={shot.id} photo={shot.photo} fix={shot.fix} near={shot.near} prefer={shot.prefer} onClose={backToCamera} />
+              </I18nProvider>
+            </div>
+          )}
 
           {help && (
             <div role="dialog" aria-modal="true" aria-labelledby="camera-help-h" className="absolute inset-0 z-30 flex items-end bg-black/40 p-3" data-testid="camera-help-dialog">

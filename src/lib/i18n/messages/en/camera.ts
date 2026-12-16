@@ -6,7 +6,7 @@ export const camera: Translation<typeof source> = {
 
   'start.title': 'Point the camera to see government works near you',
   'start.body': 'Wherever you point the back camera, works within a kilometre whose exact site is known float on the screen.',
-  'start.private': 'The camera’s picture never leaves this phone, and nothing is taken until you press the shutter. Your position stays on this phone.',
+  'start.private': 'The camera’s picture never leaves this phone, and nothing is taken until you press the shutter. A photo you take is sent only when you press “Send”. Your position stays on this phone.',
   'start.button': 'Turn on the camera',
   'start.list': 'See today’s list',
   'start.starting': 'Starting…',
@@ -50,14 +50,16 @@ export const camera: Translation<typeof source> = {
   'control.list': 'Show as a list',
   'control.cards': 'Show on the camera',
   'shutter': 'Add a photo of {headline}',
-  'shutter.none': 'No work with a known exact site within 300 m to add a photo of',
-  'shutter.rough': 'Your position is rough, so which work this is cannot be told',
+  'shutter.take': 'Take a photo',
+  'capture.title': 'Send a photo',
+  'shutter.none': 'No work with a known exact site within 300 m: after the photo, find the work and choose it',
+  'shutter.rough': 'Your position is rough, so which work this is cannot be told: after the photo, find the work and choose it',
 
   'help.button': 'Why “about”?',
   'help.title': 'Why direction and distance are “about”',
   'help.gps': 'A phone’s GPS is usually off by 5-15 m and its compass by 5-15°. So a card shows the direction of a work and roughly how far it is, not which building.',
   'help.shown': 'Cards float only for works whose exact site (a pin) or road line is published. The others are known only to their union or upazila: they are counted in the tray at the bottom and never shown in any direction.',
-  'help.private': 'The camera’s picture never leaves this phone. Nor does your position: works are fetched for the square of about 10 km you are in and the squares around it, the same request wherever in that square you stand.',
+  'help.private': 'The camera’s picture never leaves this phone; a photo from the shutter is sent only when you press “Send”. Nor does your position leave it: works are fetched for the square of about 10 km you are in and the squares around it, the same request wherever in that square you stand.',
   'help.close': 'Got it',
 
   'calibrate.title': 'The compass is unsure of north',

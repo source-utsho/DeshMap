@@ -52,6 +52,18 @@ async function face(page: Page, heading: number) {
   await page.evaluate((h) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { alpha: (360 - h) % 360, beta: 90, gamma: 0, absolute: true })), heading);
 }
 
+/** The "more here" count over a dozen frames: 'shown' or 'hidden' when it holds still, 'moving' while it changes. */
+async function hereSettled(page: Page): Promise<'shown' | 'hidden' | 'moving'> {
+  return page.getByTestId('camera-edge-here').evaluate(async (el: HTMLElement) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      await new Promise(requestAnimationFrame);
+      seen.add(el.hidden ? 'hidden' : `shown:${el.dataset.n}`);
+    }
+    return seen.size > 1 ? 'moving' : [...seen][0].startsWith('shown') ? 'shown' : 'hidden';
+  });
+}
+
 /** An iPhone's reading: its own heading and how unsure it is (± degrees). */
 async function iphoneCompass(page: Page, heading: number, accuracy: number) {
   await page.evaluate(
@@ -291,7 +303,8 @@ test.describe('camera view', () => {
           centred: shown.some((c) => Math.abs(Number(c.dataset.rel)) <= 8),
         };
       });
-    let sawHere = false;
+    // Headings where a "more here" count was seen (perhaps mid-turn: the cards follow a low-pass of the heading).
+    const hereAt: number[] = [];
     for (const heading of [10, 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]) {
       await face(page, heading);
       await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-floating', 'true');
@@ -300,15 +313,23 @@ test.describe('camera view', () => {
       if (works.some((w) => Math.abs(((w.b - heading + 540) % 360) - 180) <= 7))
         await expect.poll(async () => (await counted()).centred, { timeout: 5_000, message: `heading ${heading}` }).toBe(true);
       if (heading === 10) await page.screenshot({ path: `${SCREENSHOTS}/x2-camera-crowded-${testInfo.project.name}.png` });
-      if (await page.getByTestId('camera-edge-here').isVisible()) sawHere = true;
+      if (await page.getByTestId('camera-edge-here').isVisible()) hereAt.push(heading);
     }
     // Where some had no room: the count opens the list.
-    if (sawHere) {
-      for (const heading of [10, 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]) {
+    // Read only once the cards have caught up with the heading: straight after face() the count is still
+    // the one drawn for the heading before, and clicking it there waits for a button that never shows.
+    if (hereAt.length) {
+      let shownAt: number | null = null;
+      for (const heading of hereAt) {
         await face(page, heading);
-        if (await page.getByTestId('camera-edge-here').isVisible().catch(() => false)) break;
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(1_000);
+        await expect.poll(() => hereSettled(page), { timeout: 5_000, message: `heading ${heading}: the cards do not settle` }).not.toBe('moving');
+        if ((await hereSettled(page)) === 'shown') {
+          shownAt = heading;
+          break;
+        }
       }
+      expect(shownAt, `"more here" count seen while turning at heading(s) ${hereAt.join(', ')}, but not shown once settled at any of them`).not.toBeNull();
       await page.getByTestId('camera-edge-here').click();
       await expect(page.getByTestId('camera-list-item').first()).toBeVisible();
     }
@@ -372,14 +393,87 @@ test.describe('camera view', () => {
     await expect(page.getByTestId('camera-calibrate')).toHaveCount(0);
     await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-floating', 'true');
     // A work within 300 m: the shutter offers it while the position is good...
-    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('href', /\/contribute\//, { timeout: 30_000 });
+    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('data-record-id', /./, { timeout: 30_000 });
     await context.setGeolocation({ ...HERE, accuracy: 120 });
     await expect(page.getByTestId('camera-reason')).toHaveAttribute('data-reason', 'gps');
     await expect(page.getByTestId('camera-reason')).toContainText('মোটামুটি');
-    // ...and not on a rough one: which work it is cannot be told.
-    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.getByTestId('camera-shutter')).not.toHaveAttribute('href', /./);
-    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('aria-label', /মোটামুটি/);
+    // ...and not on a rough one: which work it is cannot be told, but the photo can still be taken.
+    await expect(page.getByTestId('camera-shutter')).not.toHaveAttribute('data-record-id', /./);
+    await expect(page.getByTestId('camera-shutter')).toBeEnabled();
+    await expect(page.getByTestId('camera-shutter')).toHaveAccessibleName('ছবি তুলুন');
+    await expect(page.getByTestId('camera-shutter')).toHaveAccessibleDescription(/মোটামুটি/);
+  });
+
+  test('the shutter: a still of the video opens the capture flow; nothing leaves before “পাঠান”; closing goes back to the camera', async ({ page, context }) => {
+    test.slow();
+    await watchAsks(context);
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation(HERE);
+    await openCamera(page);
+    const seen: Request[] = [];
+    page.on('request', (r) => seen.push(r));
+    await page.getByTestId('camera-start-button').click();
+    await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-phase', 'on');
+    await face(page, 0);
+    const shutter = page.getByTestId('camera-shutter');
+    const video = page.getByTestId('camera-video');
+    await expect(shutter).toHaveAttribute('data-record-id', /./, { timeout: 30_000 });
+    const rid = (await shutter.getAttribute('data-record-id'))!;
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await expect.poll(() => sensing(page)).toEqual({ tracks: 1, watches: 1, listeners: 1 });
+    await shutter.click();
+
+    // The flow, over the camera, with the still: a picture the video's own size (under 2048 px here).
+    const flow = page.getByTestId('camera-capture');
+    await expect(flow.getByTestId('capture-flow')).toBeVisible({ timeout: 30_000 });
+    const still = await flow.getByTestId('capture-preview').evaluate(async (img: HTMLImageElement) => (await img.decode(), [img.naturalWidth, img.naturalHeight]));
+    expect(still).toEqual(await video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight]));
+    // The send bar sits on the dialog's bottom edge: nothing of the flow shows below it.
+    const gap = await flow.evaluate((el) => el.getBoundingClientRect().bottom - el.querySelector('[data-testid="capture-send"]')!.parentElement!.getBoundingClientRect().bottom);
+    expect(Math.abs(gap)).toBeLessThan(1);
+    // The nearest work within 300 m is the one chosen first.
+    await expect(flow.getByTestId('capture-chosen')).toHaveAttribute('data-rid', rid, { timeout: 30_000 });
+    // The picture stands still, the GPS and the compass rest; the camera itself stays open.
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await expect.poll(() => sensing(page)).toEqual({ tracks: 1, watches: 0, listeners: 0 });
+
+    // Nothing has left the phone: no POST, no body, no coordinate in an address; only tile numbers at zoom 12.
+    const urls = seen.map((r) => r.url());
+    for (const u of urls) expect(u).not.toMatch(/89\.32\d|25\.00[0-4]/);
+    expect(seen.filter((r) => r.method() !== 'GET' || r.postData())).toEqual([]);
+    const [x, y] = tileAt(HERE.longitude, HERE.latitude);
+    const near = urls.filter((u) => u.includes('/api/near/')).map((u) => u.match(/\/api\/near\/(\d+)\/(\d+)\/(\d+)/)!.slice(1).map(Number));
+    expect(near.length).toBeGreaterThan(0);
+    for (const [z, nx, ny] of near) expect(z === 12 && Math.abs(nx - x) <= 1 && Math.abs(ny - y) <= 1, `${z}/${nx}/${ny}`).toBe(true);
+
+    // Back: the live camera again, the sensors running, the shutter focused.
+    await flow.getByRole('button', { name: 'ফিরে যান' }).click();
+    await expect(flow).toHaveCount(0);
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+    await expect.poll(() => sensing(page), { timeout: 10_000 }).toEqual({ tracks: 1, watches: 1, listeners: 1 });
+    await expect(shutter).toBeFocused();
+    expect((await asks(page)).camera).toBe(1);
+  });
+
+  test('the shutter on a rough position: the flow opens without the position (search, no “Pin it here”)', async ({ page, context }) => {
+    test.slow();
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation({ ...HERE, accuracy: 120 });
+    await openCamera(page);
+    const seen: Request[] = [];
+    page.on('request', (r) => seen.push(r));
+    await page.getByTestId('camera-start-button').click();
+    await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-phase', 'on');
+    await expect(page.getByTestId('camera-reason')).toHaveAttribute('data-reason', 'gps', { timeout: 30_000 });
+    await expect.poll(() => page.getByTestId('camera-video').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await page.getByTestId('camera-shutter').click();
+    const flow = page.getByTestId('camera-capture');
+    await expect(flow.getByTestId('capture-preview')).toBeVisible({ timeout: 30_000 });
+    await expect(flow.getByTestId('capture-search')).toBeVisible();
+    await expect(flow.getByTestId('capture-chosen')).toHaveCount(0);
+    await expect(flow.getByTestId('capture-candidates')).toHaveCount(0);
+    expect(seen.filter((r) => r.url().includes('/api/near/'))).toEqual([]);
+    expect(seen.filter((r) => r.method() !== 'GET' || r.postData())).toEqual([]);
   });
 
   for (const lang of ['bn', 'en'] as const) {

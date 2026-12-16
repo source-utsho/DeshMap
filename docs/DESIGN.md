@@ -484,9 +484,11 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - **Tray**: "আশেপাশে তেঁতুলঝোড়া ইউনিয়নে: ১৫টি কাজ, সঠিক জায়গা প্রকাশিত নয়" (the count is `nx`, the
   live map's "Find it" number: purchases, which have no site, are not in it); with none, "জায়গা অজানা
   এমন কোনো কাজ নেই". "তালিকা" goes back to the map and chooses that union with its sheet at half.
-- **Controls** as specified. The **shutter** (until X4) opens today's photo form
-  (`/contribute/<id>?add=photos`) for the nearest exact work within 300 m; with none, or while the GPS is worse than
-  50 m (the nearest of a rough fix may be another work), it is dimmed and says why.
+- **Controls** as specified. The **shutter** takes a still of the video and opens the capture flow over
+  the camera (card 4b); the nearest exact work within 300 m is chosen first. With no work within
+  300 m, or a rough position (worse than 50 m: the nearest of a rough fix may be another work), it says
+  so as a hint and the flow starts with search. While the flow is open the picture stands still and the
+  GPS and compass stop; nothing leaves the phone before "পাঠান" / "Send".
 - **Stopping.** The camera, the GPS and the compass run only while the pane is the one chosen, no
   story covers it (the address is the map's own, `/`), and the page is visible. A story opened from a
   card stops them all; Back starts them again without the start card.
