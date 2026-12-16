@@ -191,15 +191,19 @@ select evidence, precision, count(*) as rows, count(distinct record_id) as recor
 --                  or more, plus look-alikes in the BANBEIS / DGHS name lists: u must be 1
 --   tiers          A: s_name >= 0.9, same kind, inside the named union (or the upazila when that
 --                  is the record's place), u = 1, no flag; B: s_name >= 0.75, a fitting kind,
---                  u = 1, inside or corroborated (a second independent source in the cluster, or
---                  the feature's village written in the title); else C (for agent sessions) or none
+--                  u = 1, in the record's upazila, inside the union or corroborated (a second
+--                  independent source in the cluster, or the feature's village - not its own name -
+--                  written in the title); else C (for agent sessions) or none. Names whose
+--                  distinguishing words differ (etl.inst_marks) score 0.7 at most
 --   coordinate     the cluster's OpenStreetMap point, else DeshMap's typed pin, else the LGED
 --                  survey's point - shown only while the gate gazetteer_lged_coords is on (the
 --                  survey's licence is unclear: open owner decision 7)
 --   after          a typed pin of the same work within 150 m keeps its row and is corroborated
 --                  (corroborated_by); more than 150 m away the match is dropped, more than 500 m
---                  away it is logged in bld.loc_conflict; a feature matched by records that name
---                  different institutions or unions is dropped for all of them
+--                  away it is logged in bld.loc_conflict; coordinates typed in the work's records
+--                  that a pin check refused count the same way (never corroborating); a feature
+--                  matched by records that name different institutions or unions is dropped for
+--                  all of them
 -- LOC_EVAL=1 (etl/build/build.sh passes -v loc_eval=1) also runs the back-test: works with one
 -- typed pin, their title read with the coordinates removed, placed only from the text
 -- (etl.read_place), matched without DeshMap pins of the same work or of identical titles;
@@ -343,7 +347,8 @@ create table bld.m3_qk as
 select distinct on (qkey) qkey, eval, core_norm, inst_type, unions, upazilas, ' ' || public.dm_norm(title) || ' ' as title_norm,
        left(public.dm_skel(regexp_replace(union_name, '\m(union|up|sadar|no)\M', '', 'gi')), 4) as union_skel,
        excl_work_id, excl_titles,
-       public.dm_skel(core_norm) as q_skel, public.dm_bn_skel(core_norm) as q_bn_skel
+       public.dm_skel(core_norm) as q_skel, public.dm_bn_skel(core_norm) as q_bn_skel,
+       etl.inst_marks(inst_name) as q_marks
   from bld.m3_query order by qkey;
 create index on bld.m3_qk (qkey);
 
@@ -411,7 +416,12 @@ select c.* from (
               else least(round(similarity(f.core_norm, k.core_norm)::numeric, 3), 0.85) end as s_name,
          k.unions is not null and f.union_id = any (k.unions) as in_union,
          f.upazila_id = any (k.upazilas) as in_upazila,
-         f.village is not null and length(public.dm_norm(f.village)) >= 4 and k.title_norm like '% ' || public.dm_norm(f.village) || ' %' as village_in_title
+         etl.inst_marks(concat_ws(' ', f.name_en, f.name_bn)) <> k.q_marks as marks_differ,
+         -- (the village corroborates only when it is not the institution's own name: the LGED survey
+         -- gives most schools their own name as village, so the title writes it by construction)
+         f.village is not null and length(public.dm_norm(f.village)) >= 4 and k.title_norm like '% ' || public.dm_norm(f.village) || ' %'
+           and ' ' || f.core_norm || ' ' not like '% ' || public.dm_norm(f.village) || ' %'
+           and ' ' || public.dm_norm(f.village) || ' ' not like '% ' || f.core_norm || ' %' as village_in_title
     from bld.m3_pair1 p
     join bld.m3_qk k using (qkey)
     join gz.feature f using (feature_id)
@@ -426,6 +436,10 @@ select c.* from (
 ) c where c.s_name >= 0.4;
 reset max_parallel_workers_per_gather;
 reset parallel_setup_cost;
+-- names whose distinguishing words differ ("… Pilot Model Govt. High School" and "… Girls School",
+-- "… Technical School & College" and "… Academy", "Moddho Kachubunia" and "Kochubunia";
+-- etl.inst_marks) are look-alikes for uniqueness, never a match (independent check of L2)
+update bld.m3_kcand set s_name = least(s_name, 0.7) where marks_differ;
 create index on bld.m3_kcand (qkey);
 
 -- per query (the records' rows of a distinct query share its candidates)
@@ -481,7 +495,9 @@ select q.qid, q.eval, q.record_id, q.work_id, q.part, q.n_parts, q.inst_name, q.
          when b.u > 1 then 'not_unique'
          when b.s_name >= 0.9 and b.type_exact and ((q.unions is not null and b.in_union) or (q.unions is null and b.in_upazila))
               and not p.blocked and not p.admin_conflict then 'A'
-         when b.s_name >= 0.75 and not p.blocked
+         -- (always inside one of the record's upazilas: corroboration never takes a match outside
+         -- the place the record already has, rule "only finer, only inside")
+         when b.s_name >= 0.75 and not p.blocked and b.in_upazila
               and (((q.unions is not null and b.in_union) or (q.unions is null and b.in_upazila)) or b.n_sources >= 2 or b.village_in_title) then 'B'
          when b.s_name * case when b.type_exact then 1 else 0.8 end * case when b.in_union or b.in_upazila then 1 else 0.9 end >= 0.5 then 'C'
          else 'none' end as tier
@@ -544,6 +560,23 @@ update bld.record_place rp set corroborated_by = a.feature_id
 delete from bld.m3_accept a
  where exists (select 1 from pub_next.record ro join bld.record_place rp on rp.record_id = ro.record_id and rp.precision <= 2
                 where ro.work_id = a.work_id and rp.method is distinct from 'gazetteer_a' and rp.method is distinct from 'gazetteer_b');
+-- coordinates written in the work's own records that a pin check refused (shared_point,
+-- point_far_from_named_place …: no P1 row, so the rule above does not see them) still count against
+-- the match: farther than 150 m from it, the match goes; farther than 500 m, it is logged
+-- (independent check of L2: "Dumuergasa Jame Mosque [Latitude:25.238546, Longitude:89.472185]"
+-- would have been pinned 1,728 m away)
+create temp table m3_own_xy as
+select distinct a.record_id, a.work_id, a.feature_id, ro.record_id as typed_record_id,
+       round(st_distance(a.pt::geography, st_setsrid(st_makepoint(c.lon, c.lat), 4326)::geography)::numeric) as distance_m
+  from bld.m3_accept a
+  join pub_next.record ro on ro.work_id = a.work_id
+  cross join lateral (select x.lat, x.lon, x.in_bd from etl.typed_coords(coalesce(ro.title_en, ro.title_bn)) x
+                      union all select y.lat, y.lon, y.in_bd from etl.typed_coords(ro.description) y) c
+ where c.in_bd;
+insert into bld.loc_conflict
+select distinct on (record_id, feature_id) record_id, work_id, feature_id, typed_record_id, distance_m, 'refused_typed_coords_of_same_work_over_500m'
+  from m3_own_xy where distance_m > 500 order by record_id, feature_id, distance_m;
+delete from bld.m3_accept a using m3_own_xy x where x.record_id = a.record_id and x.feature_id = a.feature_id and x.distance_m > 150;
 -- (a multi-site record that lost a part above is no longer whole)
 delete from bld.m3_accept a where (select count(*) from bld.m3_accept o where o.record_id = a.record_id) <> a.n_parts;
 
@@ -566,7 +599,7 @@ select a.record_id, 1, coalesce(a.f_union, a.f_upazila), a.pt, 'site_gazetteer',
          'feature', jsonb_strip_nulls(jsonb_build_object('id', a.feature_id, 'name_en', a.name_en, 'name_bn', a.name_bn, 'kind', a.kind,
                                      'source', a.point_source, 'source_title', a.source_title,
                                      'year', case when a.point_source = 'lged_edu' then extract(year from a.source_date)::int end)),
-         'alike_place', (select jsonb_build_object('name_en', pl.name_en, 'name_bn', pl.name_bn) from pub_next.place pl
+         'alike_place', (select jsonb_build_object('name_en', pl.name_en, 'name_bn', pl.name_bn, 'tier', pl.tier) from pub_next.place pl
                           where pl.place_id = a.upazilas[1] and cardinality(a.upazilas) = 1),
          'area', jsonb_build_object('place_id', coalesce(a.unions[1], a.upazilas[1]), 'tier', case when a.unions is not null then 'union' else 'upazila' end),
          'n_alike_in_upazila', a.u, 'sources', to_jsonb(a.sources), 'corroborated', a.corroborated,

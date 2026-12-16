@@ -7,7 +7,7 @@
 
 import type { PlaceRef } from '@/lib/data/types';
 import { toDigits } from '@/lib/format';
-import { placeName, type Lang, type Translator } from '@/lib/i18n';
+import { isPlaceTier, placeName, type AnyPlaceTier, type Lang, type Translator } from '@/lib/i18n';
 
 /** How DeshMap knows a pin or a line. */
 export type Basis = 'typed' | 'matched' | 'agent' | 'citizen' | 'confirmed';
@@ -99,12 +99,15 @@ export interface GazetteerHow {
     source: string;
     year: number | null;
   };
-  /** The upazila in which it is the only one of that name and kind. */
-  alike_place: { name_en: string; name_bn: string } | null;
+  /** The place (an upazila, or a city corporation …) in which no other of that name and kind is known. */
+  alike_place: { name_en: string; name_bn: string; tier: AnyPlaceTier } | null;
   n_alike_in_upazila: number | null;
   /** The sources that show the same place (the feature's cluster). */
   sources: string[];
   village_in_title: boolean;
+  /** For a title naming several institutions: this one's number and how many there are (each has its own row). */
+  part: number | null;
+  parts: number | null;
 }
 
 /** Any other method's facts (4-8 add theirs); kept so the page can ignore what it cannot say yet. */
@@ -170,10 +173,15 @@ export function parseHow(value: unknown): LocHow | null {
         source: str(f.source)!,
         year: num(f.year),
       },
-      alike_place: ap && str(ap.name_en) && str(ap.name_bn) ? { name_en: str(ap.name_en)!, name_bn: str(ap.name_bn)! } : null,
+      // (rows built before 12 Dec 2026 carry no tier: their place was always an upazila)
+      alike_place: ap && str(ap.name_en) && str(ap.name_bn)
+        ? { name_en: str(ap.name_en)!, name_bn: str(ap.name_bn)!, tier: isPlaceTier(ap.tier) ? ap.tier : 'upazila' }
+        : null,
       n_alike_in_upazila: num(o.n_alike_in_upazila),
       sources: Array.isArray(o.sources) ? o.sources.filter((x): x is string => typeof x === 'string') : [],
       village_in_title: o.village_in_title === true,
+      part: num(o.part),
+      parts: num(o.parts),
     };
   }
   return { ...o, method };
@@ -295,10 +303,13 @@ function gazetteerLine(h: GazetteerHow, lang: Lang, t: Translator): string {
   const kind = t(`loc.kind.${kindKey}`);
   const source: GzSource = isGzSource(h.feature.source) ? h.feature.source : 'other';
   const place = h.alike_place
-    ? placeName({ tier: 'upazila', nameBn: h.alike_place.name_bn, nameEn: h.alike_place.name_en }, lang, 'in')
+    ? placeName({ tier: h.alike_place.tier, nameBn: h.alike_place.name_bn, nameEn: h.alike_place.name_en }, lang, 'in')
     : null;
-  const year = h.feature.year != null ? toDigits(h.feature.year, lang) : '';
-  const first = t(place ? `loc.how.matched.${source}` : `loc.how.matched.${source}NoPlace`, { phrase: h.phrase, name, kind, place: place ?? '', year });
+  // (3,341 of the survey's rows carry no date: then no year is said)
+  const survey = h.feature.year != null
+    ? t('loc.how.matched.survey', { year: toDigits(h.feature.year, lang) })
+    : t('loc.how.matched.surveyNoYear');
+  const first = t(place ? `loc.how.matched.${source}` : `loc.how.matched.${source}NoPlace`, { phrase: h.phrase, name, kind, place: place ?? '', survey });
   const more = h.sources.filter((s) => s !== h.feature.source && isGzSource(s)).length > 0
     ? t('loc.how.matched.second')
     : h.village_in_title
@@ -324,8 +335,19 @@ export function howLines(places: readonly HowPlace[], lang: Lang, t: Translator)
       continue;
     }
     add(howLine(p, lang, t));
+    // a title naming several institutions: each part's line names its own, and this says there are more
+    const parts = matchedParts(p);
+    if (parts) add(t('loc.how.matched.parts', { n: parts }));
   }
   return out;
+}
+
+/** How many institutions the title of a matched pin names, when more than one. */
+function matchedParts(p: HowPlace): number | null {
+  if (p.precision !== 1 || p.how?.method !== 'gazetteer') return null;
+  const g = parseHow(p.how);
+  const n = g?.method === 'gazetteer' ? (g as GazetteerHow).parts : null;
+  return n != null && n > 1 ? n : null;
 }
 
 const WAREHOUSE_TYPED = new Set(['gps_confirmed', 'gps_only', 'pin_union_from_text']);

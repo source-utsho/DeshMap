@@ -46,14 +46,19 @@ export const loc: Translation<typeof source> = {
   'purchase.bought': 'Bought by {office}.',
 
   // method 3: a named institution matched in the gazetteer ({place} is "Paba Upazila")
-  'how.matched.osm': 'The title names “{phrase}”. On OpenStreetMap it is {name}, the only {kind} of that name in {place}; the pin is there (map data © OpenStreetMap contributors).',
-  'how.matched.osmNoPlace': 'The title names “{phrase}”. On OpenStreetMap it is {name}, the only {kind} of that name nearby; the pin is there (map data © OpenStreetMap contributors).',
-  'how.matched.deshmap_pin': 'The title names “{phrase}”. Another government record gives the coordinates of {name}, the only {kind} of that name in {place}; the pin is there.',
-  'how.matched.deshmap_pinNoPlace': 'The title names “{phrase}”. Another government record gives the coordinates of {name}, the only {kind} of that name nearby; the pin is there.',
-  'how.matched.lged_edu': 'The title names “{phrase}”. LGED’s {year} school survey has {name}, the only {kind} of that name in {place}; the pin is there.',
-  'how.matched.lged_eduNoPlace': 'The title names “{phrase}”. LGED’s {year} school survey has {name}, the only {kind} of that name nearby; the pin is there.',
-  'how.matched.other': 'The title names “{phrase}”. An open dataset has {name}, the only {kind} of that name in {place}; the pin is there.',
-  'how.matched.otherNoPlace': 'The title names “{phrase}”. An open dataset has {name}, the only {kind} of that name nearby; the pin is there.',
+  // ("no other … in the open datasets DeshMap uses": uniqueness is measured only there - the gazetteer maps
+  // a small share of mosques and temples - so the sentence never says it is the only one in the world)
+  'how.matched.osm': 'The title names “{phrase}”. On OpenStreetMap it is {name}; the open datasets DeshMap uses have no other {kind} of that name in {place}. The pin is there (map data © OpenStreetMap contributors).',
+  'how.matched.osmNoPlace': 'The title names “{phrase}”. On OpenStreetMap it is {name}; the open datasets DeshMap uses have no other {kind} of that name nearby. The pin is there (map data © OpenStreetMap contributors).',
+  'how.matched.deshmap_pin': 'The title names “{phrase}”. Another government record gives the coordinates of {name}; the open datasets DeshMap uses have no other {kind} of that name in {place}. The pin is there.',
+  'how.matched.deshmap_pinNoPlace': 'The title names “{phrase}”. Another government record gives the coordinates of {name}; the open datasets DeshMap uses have no other {kind} of that name nearby. The pin is there.',
+  'how.matched.lged_edu': 'The title names “{phrase}”. {survey} has {name}; the open datasets DeshMap uses have no other {kind} of that name in {place}. The pin is there.',
+  'how.matched.lged_eduNoPlace': 'The title names “{phrase}”. {survey} has {name}; the open datasets DeshMap uses have no other {kind} of that name nearby. The pin is there.',
+  'how.matched.survey': 'LGED’s school survey of {year}',
+  'how.matched.surveyNoYear': 'LGED’s school survey',
+  'how.matched.other': 'The title names “{phrase}”. An open dataset has {name}; the open datasets DeshMap uses have no other {kind} of that name in {place}. The pin is there.',
+  'how.matched.otherNoPlace': 'The title names “{phrase}”. An open dataset has {name}; the open datasets DeshMap uses have no other {kind} of that name nearby. The pin is there.',
+  'how.matched.parts': 'The title names {n} places; each was found and has its own pin.',
   'how.matched.second': 'A second, separate source shows the same place.',
   'how.matched.village': 'The title also names its village.',
   'kind.school': 'school',
