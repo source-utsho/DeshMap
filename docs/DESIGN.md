@@ -169,7 +169,9 @@ The owner asked for an app in the spirit of a camera-first phone app: a live map
 the camera one swipe away, the feed as full-screen stories. The sections below say how it looks and
 behaves. They are the brief for the round-2 sessions (live 3255, camera 3256, shell/story 3257,
 capture 3258) and are kept current by them ("as built" notes, as in round 1). Built so far: the
-**live map** (X1, 10 Dec 2026; "As built" at the end of its section). The rest is not built yet.
+**live map** (X1, 10 Dec 2026; "As built" at the end of its section), the **three panes** and the
+**stories** (X3, 11 Dec 2026; "As built" in each section) and the **camera view** (X2, 11 Dec 2026;
+"As built" at the end of its section). Capture and Find it (X4) are not built yet.
 
 Everything above still holds: the same tokens (no new colours: the user's position is `--river`, the
 informational colour, so it never reads as a stage), Noto Sans Bengali and Inter, Bangla first with
@@ -219,11 +221,55 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   `/?pane=camera`), so the phone's Back returns to the map; Back on the map leaves as before. The
   pane, like the place, is part of the address.
 - **Reduced motion:** panes change by a 120 ms crossfade, no sliding, no parallax.
-- The camera pane never starts the camera by itself the first time (Camera view); leaving the pane
-  or hiding the page stops the camera at once.
+- The camera pane never starts the camera by itself the first time (Camera view); leaving the pane,
+  opening a story over it or hiding the page stops the camera at once.
 - **Wide screens (≥ 1024 px):** no panes. The map keeps its 420 px panel as now; a story opens as a
   dialog over the map; the camera is offered only where the device reports a rear camera and an
   absolute compass.
+
+**As built (X3, 11 Dec 2026; `src/components/shell/{PaneRail,Panes,panes}.ts(x)`, handoff
+`docs/handoff/33-x3-shell-stories.md`).**
+
+- **The rail is at the foot of the screen**, a 48 px paper bar with a hairline above it (`.dm-rail`),
+  not inside the sheet: inside it, a peek whose place line wraps (Bangla often does) pushed the rail
+  out of the peek. The peek is 6rem of place name and summary **plus the rail** (`--rail-height`), so
+  at the peek stop the rail is the peek's bottom edge; at half and full the sheet's body ends above it.
+  Each tab is a 44 px target with its icon **and a short word** ("গল্প · মানচিত্র · ক্যামেরা"):
+  three bare icons did not pass the uncle-in-Kapasia test. The current one is in the accent with a
+  3 px accent underline. It is **server HTML**: plain links (`/?place=…&pane=stories`) that work
+  before the panes' code arrives (a full load of that address opens on that pane).
+- **The side panes slide over the map**; the map itself never moves (moving MapLibre's canvas would
+  redraw it and fight the live map's frame loop). The panes stop above the rail, which stays on top
+  in every pane. While a side pane is open, the map's controls under it are `inert`.
+- **Gestures:** a sideways swipe that starts on the rail, on the sheet's handle (the sheet lets go of
+  its own drag, `pointercancel`), or anywhere in an open side pane; a swipe is sideways only when
+  clearly more across than down (1.2 : 1, after 10 px). The pane follows the finger and settles on a
+  critically damped spring (the sheet's, ~280 ms): a quarter of the screen or a 400 px/s flick moves
+  one pane, never two. Nothing listens at the screen's edges or on the map.
+- **Keys:** the rail is a tab list (← → Home End move and choose); Ctrl+← / Ctrl+→ anywhere but in a
+  text field; Esc in a side pane goes back to the map.
+- **History** as specified: from the map one entry (`?pane=` added to the map's own address); between
+  the side panes the same entry; back to the map is the browser's Back when this visit pushed it,
+  otherwise the address is put right in place. The map's own navigations (a place restored on arrival)
+  keep the pane in the address.
+- **Reduced motion:** the 120 ms crossfade; a swipe does not follow the finger, the pane changes on
+  release.
+- **Wide screens:** the rail is hidden; `?pane=stories` (from a link) opens the stories as a dialog
+  over the dimmed map, and Esc closes it. Nothing on a wide screen leads to it yet.
+- **A pin or a line tapped on a phone opens the work's story** over the map (Live map, "A tap");
+  wide screens keep the preview in the sheet. **A work card in the sheet still opens the full page**
+  on a phone, as in round 1: the way back to the sheet (its stop and scroll, `map-return.ts`,
+  `kept-pages.ts`) is built around that page. The stories pane is where cards open stories.
+- **The camera pane** is the camera view (X2; Camera view, "As built"). Its start card keeps the
+  placeholder's "আজকের তালিকা দেখুন" (the map with the sheet at half).
+- **Landmarks and focus** (X3 check, 11 Dec 2026): the rail's tab list is inside a `<nav>`; the
+  side panes are tab panels (`aria-controls`) in a named region; a pane reached by a swipe, Esc,
+  Ctrl+arrow or a button in the pane being left takes the focus (the map's tab when back on the map);
+  a tap on the rail keeps it on the tab. On a wide screen `?pane=stories` is a modal dialog that
+  takes the focus, and the map under it is inert; Esc closes it and the focus goes to the place's
+  (or the country's) heading in the sheet. The accent ring round a pane or a tab that was given the
+  focus shows only when the last thing done was a key (`data-keyed` on `<html>`): after a swipe or
+  on a page that opens on a pane it was a stray green frame round the screen (X3 second check).
 
 ### Live map
 
@@ -387,6 +433,64 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - **Requests:** the works come from the tiles at zoom 12 only (about 10 km tiles): the server learns no
   more than map browsing tells it. The camera frames never leave the phone.
 
+**As built (X2, 11 Dec 2026; `src/components/camera`, handoff `docs/handoff/34-x2-camera.md`).**
+
+- **What it reads.** One JSON tile per zoom-12 square, `GET /api/tiles/cards/12/{x}/{y}` (any other zoom
+  is a 404): every work the map draws now (its default "works now" stages, no filters) as a pin or a
+  road line in that square, with what its card says (headline in both languages, the official title
+  cut at a word near 140 characters, money, stage, key date, basis) and its sites (points) or
+  stretches (lines simplified to about 3 m), plus each union-tier place of the square with `nw`/`nx`
+  (the chip's count and "Find it"'s). The phone asks for the square it is in and the eight around it,
+  once each per page: the same nine wherever in its square it stands, so the server learns the
+  10 km square and no more (X2 check: asking for the one to four squares 1.1 km reached into told
+  it the phone was within a kilometre of their shared edge). The nine are at most about 9 × 2.3 KB
+  gzip. A work with sites in several squares arrives in each with that square's sites; the phone
+  merges the copies by record id (`mergeWorks`) so its nearest site does not depend on which tile
+  came first. The union it stands in comes from the near-me outline files on the phone
+  (the live map's `AreaFinder`). A P3-P6 work has no position in it at all.
+- **Start card** as specified, with a second, quiet "আজকের তালিকা দেখুন". The button asks for the camera
+  (`facingMode: environment`), the GPS (the live map's `LiveSensors`, battery saver included) and, on
+  an iPhone, the compass, all inside the tap. Coming back to the pane in the same visit starts the
+  camera again without the card; a new visit shows the card again (nothing is remembered).
+- **Cards**: at most 6, nearest first (an open tender first at the same 10 m), 236 × 112 px (narrower on
+  a narrow pane), scaled to 85% at 1 km (not under reduced motion); a nearer one stands lower; a card
+  that would overlap steps up. The work faced (the nearest within 8° of straight ahead) is placed
+  first, so near works clamped at an edge cannot push it off the screen; a work in view that finds no
+  room below the top band, or comes past the sixth, is counted in a middle pill "এখানে আরও ২টি" /
+  "2 more here" between the edge counts, whose tap shows the list (X2 check: such works used to
+  vanish uncounted). Lines: the type glyph in its stage circle (a dashed ring when matched or an agent's
+  pick, as the pin), headline ("এই রাস্তা" within 30 m of a road line) and under it the official title
+  muted (one line each: several works of one office share a headline); money and the stage chip; the
+  arrow, "প্রায় ১৫০ মিটার", and the key date as month and year ("জুন ২০২৭", `formatMonthYear`). A tap
+  opens the story, with the nearby works as its next/previous list. "এটাই কি জায়গাটি?" is X4's.
+- **Direction.** The heading is the direction of the **back camera** (−z), worked out from the
+  absolute `alpha, beta, gamma` (`cameraHeading`), not the top of the phone that the live map uses;
+  lying flat it uses the top; in between the top's share fades in as the camera's ground direction
+  shortens (below 0.6), so lowering a phone rolled sideways turns the cards smoothly (X2 check: a
+  quarter turn at a threshold before). Screen rotation is not used: it does not turn the back camera.
+  iPhone: `webkitCompassHeading` as given, also without the screen angle (the live map adds it for
+  the top of the phone), so the iPhone and Android paths agree in landscape (`readCompass`); to be
+  checked on a real iPhone held upright, in portrait and in landscape. Horizontal view: a 66° main camera across the long side of its
+  picture, cut to the pane by `object-fit: cover` (`visibleFov`: about 37° on a 360 × 692 portrait
+  pane). Low-pass: τ 180 ms (60 ms under reduced motion), each frame, written straight to the DOM.
+- **Out of view**: "← ৮টি" / "৪টি →" pills under "কেন প্রায়?" in the top band (in the middle of the
+  screen they covered cards).
+- **List** (no compass reading within 3 s, an iPhone saying ±30° or worse, GPS worse than 50 m, or
+  chosen with the bottom-right button): the same cards without the arrow, nearest first, in a
+  scrolling panel over the camera, with the one line why. A refused camera (or none) shows the list on
+  the paper colour with how to allow it. With no compass on an iPhone the list offers "কম্পাস চালু করুন".
+- **Calibration hint**: a small card top left with a still figure of eight, when an iPhone says its
+  compass is off by more than 25° (Android gives no estimate: no hint there); closed by its ×.
+- **Tray**: "আশেপাশে তেঁতুলঝোড়া ইউনিয়নে: ১৫টি কাজ, সঠিক জায়গা প্রকাশিত নয়" (the count is `nx`, the
+  live map's "Find it" number: purchases, which have no site, are not in it); with none, "জায়গা অজানা
+  এমন কোনো কাজ নেই". "তালিকা" goes back to the map and chooses that union with its sheet at half.
+- **Controls** as specified. The **shutter** (until X4) opens today's photo form
+  (`/contribute/<id>?add=photos`) for the nearest exact work within 300 m; with none, or while the GPS is worse than
+  50 m (the nearest of a rough fix may be another work), it is dimmed and says why.
+- **Stopping.** The camera, the GPS and the compass run only while the pane is the one chosen, no
+  story covers it (the address is the map's own, `/`), and the page is visible. A story opened from a
+  card stops them all; Back starts them again without the start card.
+
 ### Stories
 
 - **The stories pane** is the feed of the place on the map (the same sections and order as the sheet:
@@ -407,6 +511,82 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - **Bottom row** of a story: full page (primary), follow, share — the existing buttons.
 - **Motion:** parts change by a 120 ms fade; works slide. Reduced motion: every change is the fade.
 - Card to story uses a View Transition from the card's headline; reduced motion: none.
+
+**As built (X3, 11 Dec 2026; `src/components/story`, `src/app/s`, `src/app/@story`).**
+
+- **The pane:** the place on the map's feed (`/api/stories` = `getPlaceFeed`, the sheet's sections
+  and order, eight cards a section, then "আরও কাজ" from `/api/feed`), under a heading "কাপাসিয়া
+  উপজেলায় সরকারি কাজ" and one line on what a tap does, with a back arrow to the map. **The tall card**
+  (`StoryCard`): the work-type glyph in a 36 px circle of its stage colour (the glyph in `--surface`,
+  so it reads in both themes), the stage chip, the headline at title size (three lines), the official
+  title muted under it (two lines, and part of the link's name, as on a work card: headlines are a
+  type and a place, and six road tenders of one upazila had the same one; X3 second check), the place
+  and precision badge, the money as the loudest number, the key date. At least 13.5rem tall, two per
+  row from 600 px.
+- **A story's address is `/s/<recordId>`.** Opened from inside the app it is drawn over the page that
+  stays under it (an intercepting route in the root layout's `story` slot), so the phone's Back
+  closes it and the list under it keeps its scroll; a reload or a shared link shows the same story as
+  a page of its own, whose close goes to the map at the work's place. While it loads, its frame shows
+  at once (`StorySkeleton`).
+- **Parts:** what and where (stage, type, headline, the official title, place and badge, the
+  mini-map, and the machine-written explanation with its label, when there is one), the money (the
+  contract, else the value and what it is, else an amount printed in another currency as printed; the
+  estimate beside a contract and "the contract is 10% below the estimate" only where the work page
+  compares them; one plain line on what each amount is), the timeline (the work page's
+  `StoryTimeline`), who (the firm or "no firm named yet", the office and its place, each a link to its
+  page), people's photos (approved only, never the viewer's waiting ones; the part is left out when
+  there are none), how we know where (`HowWeKnow`). Each part is a region named by its heading; the
+  marks at the top are a list read as "part 2 of 5".
+- **The top line** says only "অংশ ২/৫" and the close button; the part's own heading is in the part.
+- **Swipes up and down** are the story's only on a part that fits the screen. A part longer than
+  the screen (a long timeline, the explanation) scrolls instead (`touch-action` by `data-scrolls`), and
+  then only sideways swipes, the buttons and Back move it: the browser takes a vertical movement for
+  itself where anything can scroll.
+- **Buttons:** "আগের" / "পরের" (they read "আগের কাজ" / "পরের কাজ" at either end of the list, and are
+  disabled where there is nothing), then "পুরো পাতা" (primary), follow and share. Keys ← → and Esc.
+- **No shared-element morph from the card.** React refuses two view transitions of one name on the
+  screen at once, and the card stays on the screen under the story (the list keeps its scroll). The
+  story fades in (160 ms) and out (120 ms); another work slides from the side it comes from.
+- **On a wide screen** a story is a 32rem dialog over the dimmed page.
+
+**After the X3 check (11 Dec 2026, handoff `docs/handoff/33-x3-shell-stories.md`, "After the independent check").**
+
+- **Every swipe and tap counts**, also while a story fades in, while a work slides in, and while the
+  next work is still loading: two quick swipes go two works on. A tap made then never reaches the card
+  under the story.
+- **"জায়গাটা কীভাবে জানি" is never empty.** Where no particular way of knowing applies (about half of
+  all works: an e-GP work at union, upazila or district precision), the part says what the small map
+  says ("ঠিক কোন জায়গায় কাজ, তা প্রকাশিত হয়নি। কাজটি শিবগঞ্জ উপজেলার কোথাও।"), or, with nothing
+  drawn, why not and how the record writes the place. The part's heading is not repeated inside it.
+- **Swipes up and down on a part that scrolls** (supersedes the note above): pulled down while
+  already at its top, the story closes; pushed up while already at its foot, the full page opens. A
+  movement that scrolls the part is only a scroll.
+- **The official title is clamped to three lines** with "পুরো শিরোনাম" / "Full title" (and back)
+  when it is longer: multi-site LGED and Zilla Parishad titles made part 1 up to 1,700 px tall.
+- **"এই কাজের শেষ অংশ।" is spoken, not shown**: between the buttons it wrapped onto four lines and
+  shortened the last part; the button's own "পরের কাজ" shows it.
+- **A pin's story has a list**: the place's feed, as in the stories pane (the work where it stands,
+  else first), arriving a moment after the story opens; "পরের কাজ" and sideways swipes then work.
+- **The list keeps its place**: after a work's full page and Back, Back, the stories pane comes back
+  with its cards, its "more" pages and its scroll (for 30 minutes, in this page only), and closing a
+  story gives the focus back to the card of the work last shown.
+
+**After the second X3 check (11 Dec 2026, handoff 33, "After the second check").**
+
+- **A push or pull made while a story fades in or the next work slides in counts too.** The part is
+  only a picture then and the finger is on the page, which may not pan: the story scrolls the part
+  with the finger itself and lets it run on when the finger lifts (slowing as a phone's scroll does);
+  pulled down at its top it closes, pushed up at its foot it opens the full page, exactly as later.
+  "Every swipe and tap counts" now includes these.
+- **"জায়গাটা কীভাবে জানি" says how, not only where.** For an area (P3-P5) a first sentence says
+  how DeshMap read it, from the evidence the build stored: the record's own text names the place;
+  the record names the office's own district and nothing closer; the tender's lot box gives it; an
+  LGED road ID whose first five digits are the upazila's code (the line not drawn); a local council's
+  own website; and, said plainly as the office's and not the work's place, the office that gave the
+  work, or where nearly all of that office's placed works are. Codes whose plain meaning is not
+  certain (a region turned into districts, a union since made a pourashava, a road name placed in the
+  office's district) get no sentence; the small map's sentence follows in every case. On the work
+  page this is not shown yet (its map caption is above; for the work-page or location owners).
 
 ### Capture and Find it
 
@@ -497,7 +677,8 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
 
 View Transitions for card → page and place → place (**not built yet**: see "Layout"); sheet and filter
 panel spring (critically damped, ~300 ms); chips and buttons 120 ms. Nothing loops. All motion is off
-under `prefers-reduced-motion`.
+under `prefers-reduced-motion`, except the two 120 ms fades round 2 asks for in its place (panes and
+story parts; `globals.css` keeps them in the base layer, where the global rule lives).
 
 ## Words
 

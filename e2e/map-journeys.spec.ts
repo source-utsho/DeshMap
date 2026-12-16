@@ -251,7 +251,7 @@ test.describe('map: a place chosen', () => {
 });
 
 test.describe('map: a work chosen by its pin', () => {
-  test('a pin opens the work’s preview in the sheet, and the preview leads to the work', async ({ page }, testInfo) => {
+  test('a pin opens the work’s preview in the sheet (its story on a phone), and the preview leads to the work', async ({ page }, testInfo) => {
     test.slow();
     // Shibganj (Bogura) has the most current works with an exact place.
     await page.goto('/?place=U-339');
@@ -273,6 +273,37 @@ test.describe('map: a work chosen by its pin', () => {
       return null;
     });
     expect(point, 'a pin is on screen').not.toBeNull();
+
+    if (testInfo.project.name === 'phone') {
+      // Round 2 (X3, docs/DESIGN.md "Live map"): on a phone a pin opens the work's story over the
+      // map; its "full page" leads to the work. The preview in the sheet stays on wide screens.
+      await expect(page.getByTestId('panes')).toBeAttached({ timeout: 30_000 });
+      await press(page, point!.x, point!.y);
+      await expect(page).toHaveURL(new RegExp(`/s/${point!.rid}$`));
+      const story = page.getByTestId('story-view');
+      await expect(story).toBeVisible();
+      await expect(story).toHaveAttribute('data-record-id', point!.rid);
+      await page.screenshot({ path: `${SCREENSHOTS}/map-work-${testInfo.project.name}.png` });
+      // The story walks the place's list (the stories pane's), where the work stands in it or first.
+      await expect
+        .poll(() => page.evaluate(() => (JSON.parse(sessionStorage.getItem('deshmap.story.queue.v1') ?? '[]') as string[]).length), { timeout: 30_000 })
+        .toBeGreaterThan(1);
+      const queue = await page.evaluate(() => JSON.parse(sessionStorage.getItem('deshmap.story.queue.v1') ?? '[]') as string[]);
+      expect(queue).toContain(point!.rid);
+      const next = queue[queue.indexOf(point!.rid) + 1];
+      if (next) {
+        const parts = await page.getByTestId('story-marks').locator('li').count();
+        for (let i = 1; i < parts; i++) await page.getByTestId('story-next').click();
+        await expect(page.getByTestId('story-next')).toContainText('পরের কাজ');
+        await page.getByTestId('story-next').click();
+        await expect(story).toHaveAttribute('data-record-id', next, { timeout: 30_000 });
+        await page.getByTestId('story-prev').click();
+        await expect(story).toHaveAttribute('data-record-id', point!.rid, { timeout: 30_000 });
+      }
+      await page.getByTestId('story-page').click();
+      await expect(page).toHaveURL(new RegExp(`/w/${point!.rid}$`));
+      return;
+    }
     await press(page, point!.x, point!.y);
 
     await expect(page).toHaveURL(new RegExp(`[?&]work=${point!.rid}\\b`));

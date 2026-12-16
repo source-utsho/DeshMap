@@ -10,8 +10,8 @@
 //   • Scripts, styles, fonts, icons: the network first as well (the browser's own cache already
 //     makes the hashed /_next/static files instant), saved as they pass, served from the save
 //     offline.
-//   • More cards of a feed (/api/feed): the network first, saved, so a list scrolled before
-//     scrolls again offline.
+//   • More cards of a feed (/api/feed), and the stories pane's first view (/api/stories, round 2):
+//     the network first, saved, so a list scrolled before scrolls again offline.
 //   • Basemap tiles: saved copy first. A tileset is named after its extract date and never
 //     changes, and on a slow connection every tile not downloaded again is a second saved.
 //   • Nothing else is touched: other API calls, React Server Component data and anything not GET
@@ -50,7 +50,7 @@ const SAVED_LIST = 12;
 function kindOfPath(pathname) {
   if (pathname.startsWith('/basemap/')) return 'tiles';
   if (pathname.startsWith('/_next/static/') || pathname.startsWith('/icons/') || ASSET_FILES.has(pathname)) return 'assets';
-  if (pathname === '/api/feed') return 'data';
+  if (pathname === '/api/feed' || pathname === '/api/stories') return 'data';
   return null;
 }
 

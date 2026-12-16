@@ -67,6 +67,7 @@ describe('service worker routing (public/sw.js)', () => {
 
   it('keeps the feed’s further pages, so a list scrolled before scrolls again offline', () => {
     expect(route(req('/api/feed?place=U-166&section=under_way&cursor=abc'), ORIGIN)).toBe('data');
+    expect(route(req('/api/stories?place=U-166'), ORIGIN)).toBe('data');
     expect(route(req('/api/feed?place=U-166', { method: 'POST' }), ORIGIN)).toBeNull();
     expect(route(req('/api/follow/updates'), ORIGIN)).toBeNull();
     expect(route(req('/api/push'), ORIGIN)).toBeNull();

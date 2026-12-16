@@ -19,7 +19,8 @@ upazila / city corporation → union / pourashava.
 
 | Route | What |
 |---|---|
-| `/` | The map. Full-screen map + sheet with the feed for the current place. "Near me" button. |
+| `/` | The map. Full-screen map + sheet with the feed for the current place. "Near me" button. Round 2: on a phone the first of three panes, `?pane=stories` (the place's works as stories) and `?pane=camera` (the camera view) beside it (docs/DESIGN.md "The three panes"). |
+| `/s/[recordId]` | A work as a story, tapped through part by part (docs/DESIGN.md "Stories"). Opened from inside the app it is drawn over the page it came from (`src/app/@story`); from a link it is a page of its own. |
 | `/place/[placeId]` | Place page (also the sheet content when a place is selected on the map). |
 | `/w/[recordId]` | Work page: the whole story. Any member record id resolves to the same work. |
 | `/firm/[firmId]` | Firm page. |
@@ -32,7 +33,8 @@ upazila / city corporation → union / pourashava.
 | `/data` | Open data: API guide, bulk downloads, licence, how the data is made, known limits. `/data/download` → the nightly OCDS file. |
 | `/about`, `/corrections` | What DeshMap is; how to ask for a correction or reply to an indicator. |
 | `/api/v1/*` | Public JSON API (see Open data). |
-| `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data. |
+| `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data; round 2 adds `cards` (JSON, zoom 12 only): the camera view's works with a pin or a road line and its union counts (docs/DESIGN.md "Camera view"). |
+| `/api/stories?place=` | The stories pane's first view: a place's feed (not the public API). |
 | `/api/card/[kind]/[id]` | Share-card image (1200×630 PNG). |
 
 Language is a cookie (`lang`, default `bn`); `?lang=en` sets it. The request gate (`src/proxy.ts`)

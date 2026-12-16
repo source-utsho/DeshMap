@@ -20,8 +20,8 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
 | `etl/build/36_locate.sql`, the location rules in `etl/build/00_rules.sql`, `etl/build/fixtures/{site_phrase,chainage,typed_gps}_*.tsv`, `etl/gz/` (the gazetteer runner: `run.sh`, `export.sh`, `bijoy.py`, `build_feature.sql`, `check.sql`, `swap.sql`), `src/lib/loc` (`how.ts`, `eval.ts` gate scoring, `licence.ts` which coordinates stay out of the open files), `scripts/loc-*.ts` (`loc-eval.ts`: method 3's back-test and gates), `src/components/work/HowWeKnow.tsx` | round 2, the location engine (docs/LOCATE.md): methods 0-2 (L1), the gazetteer `etl/gz` and method 3 (L2), methods 4-6 (L3), agent sessions, method 7 (L4) | L1 (3251), L2 (3252), L3 (3253), L4 (3254) |
 | `src/components/live` | round 2, the live map: follow, heading-up, heading cone, boundary notice, "Find it" chip (DESIGN.md "Live map") | live (3255) |
-| `src/components/camera` | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view") | camera (3256) |
-| `src/components/story`, the three-pane shell in `src/app/page.tsx` / `src/components/shell` | round 2, the swipe shell (feed ← live map → camera) and stories (DESIGN.md "Stories") | shell/story (3257) |
+| `src/components/camera`, `src/lib/map/camera-tile.ts`, `src/lib/map/server/camera.ts` (the `cards` layer of `/api/tiles`) | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view"; "The camera view" below) | camera (3256) |
+| `src/components/story`, `src/app/s`, `src/app/@story`, `src/app/api/stories`, the three panes in `src/components/shell/{PaneRail,Panes,panes}.ts(x)` | round 2, the swipe shell (stories ← live map → camera) and stories (DESIGN.md "The three panes", "Stories"; "The three panes and stories" below) | shell/story (3257) |
 | `src/components/contrib/SiteConfirm.tsx`, the "Find it" list, the shutter's capture flow | round 2, capture, "Find it" and the `confirm` contribution (DESIGN.md "Capture and Find it", LOCATE.md method 8) | capture (3258) |
 | `etl/export`, `etl/load`, `etl/build/12_sources.sql` (records and links), `etl/build/32_place_sources.sql` (places), the R1 kinds in `src/lib/ids/record.ts`, `src/lib/i18n/glossary.ts` (`RECORD_KINDS`, labels naming the source), `src/lib/i18n/record-fields.ts`, the R1 check step `otherSources` in `etl/check/reconcile.ts` | round 2, more records (track R): R1 = ADP books, ECNEC, World Bank, AIIB/IsDB, BPPA, ERD aid projects, DDM relief, agency lists (docs/DATA.md "Other sources (round 2, R1)"; handoff 22); R2 council schemes and agency works | records (3259; R1 ran on 3252) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
@@ -398,7 +398,8 @@ only), from zoom 10, with the anchor record id, feed stage and work type. Query:
 `tile-cache.ts`), sent `private, max-age=300` while the preview gate is on (`public, …` otherwise),
 204 when empty, with `Server-Timing`. `GET /api/tiles/outline/<placeId>` gives the selected place's
 outline (GeoJSON, `geom_z9`; `geom_z6` for a division). Rate limit bucket `tiles:ip` (6,000 per
-10 min, shared by both).
+10 min, shared by both). Round 2 adds `cards` (the camera view's JSON tile, zoom 12 only; "The camera
+view" below), cached in the same LRU under `cards/x/y|version|day`.
 
 **Browser side.** `src/components/map/engine.ts` (the controller; MapLibre chunk) +
 `src/lib/map/data-layers.ts` (sources, layers, click and hover, images painted on a canvas through
@@ -473,7 +474,96 @@ and "Find it" chip read them with `querySourceFeatures` on the phone: no request
 **Motion sensors** (X1): the Permissions-Policy in `next.config.ts` allows `accelerometer`,
 `gyroscope` and `magnetometer` for the site itself (they were `()`): Chrome gates
 `deviceorientationabsolute` and `DeviceOrientationEvent.requestPermission()` behind them, and the
-compass of the live map (and the camera view to come) needs them.
+compass of the live map (and the camera view) needs them.
+
+**The camera view** (round 2, X2; docs/DESIGN.md "Camera view", its "As built"). `Panes` loads
+`src/components/camera/CameraPane.tsx` the first time the camera pane is shown (`next/dynamic`, its
+own chunk with both languages' `camera` words, 9.4 KB gzip, plus the sensors chunk it shares with
+the live layer, 4.3 KB) and gives it `active`, `onList`, `onMap`, `version` (the data version),
+`openStory` and `onPlace` (`choosePlace` in `Panes`: back to the map, then, once the Back that left
+the camera has landed, the shell's `selectPlace` with the sheet at half; `HomeShell` passes
+`selectPlace` to `Panes` for it). The pane: the start card (nothing asked for before its button),
+`getUserMedia` (rear camera), `LiveSensors` from `src/components/live/sensors.ts` for the position
+(compass off there: its heading is the top of the phone), its own orientation listener for the
+**back camera's** heading (`cameraHeading`), `AreaFinder` (`live/area.ts`) for the union, and a frame
+loop that eases the heading and writes each card's `transform` straight to the DOM. Leaving the pane,
+a story over it (`usePathname() !== '/'`: `active` alone stays true under an intercepted `/s/<rid>`)
+or hiding the page stops the stream's tracks, the GPS and the compass. Pure rules in `ar-math.ts`
+(+ tests): bearing, back-camera heading (`cameraHeading`, `readCompass`), the pane's field of view,
+projection, merging a work's copies from several tiles (`mergeWorks`), nearest site or point of a
+road, which works and in what order, when to fall back to the list, the cards' layout (the work
+faced first; the rest counted when they find no room). Data: **`GET /api/tiles/cards/12/{x}/{y}`**
+(`src/lib/map/server/camera.ts`, types and `tileBlock`, the nine tiles around the phone's own, in
+`src/lib/map/camera-tile.ts`): the works of the works tiles' query (`workConditions({})`, P1/P2,
+`&&` the tile) with `loadCards` for their card fields, `ST_AsGeoJSON` 5 decimals (lines simplified
+by 0.00003°), and the tile's union-tier places with `nw`/`nx` from the map's in-memory counts.
+JSON, `application/json`; 64 works and 24 KB raw / 2.3 KB gzip for the busiest tile, cut in about
+20 ms (warm). Checked against SQL in `camera.int.test.ts`. Not saved by the service worker (offline
+the pane says it could not fetch the works).
+
+**The three panes and stories** (round 2, X3; docs/DESIGN.md "The three panes", "Stories", their
+"As built"). The rail is `src/components/shell/PaneRail.tsx`, a server component that
+`src/app/page.tsx` renders with each pane's address (`paneHref`, `panes.ts`) and hands to
+`HomeShell` as `rail`: HTML, no first-load JavaScript. `HomeShell` mounts `Panes` (`next/dynamic`,
+`ssr: false`, so its code loads after the page has started) and gives it `view`, `setStop` and a ref
+it fills with `openStory`, which the map's `workClick` calls first: on a phone a pin opens its story.
+`Panes.tsx` takes the rail's taps (a document click listener on `[data-pane-rail] a[data-pane]`), its
+keys, and the sideways swipes that start on the rail, the sheet's handle or an open side pane
+(document `pointerdown` in the capture phase, window `pointermove`/`pointerup`); it writes
+`?pane=` with `history.pushState`/`replaceState` (Next's router keeps its own state in those entries,
+so Back restores without a request) and follows `popstate`. Rules in `panes.ts` (pure, tested): the
+pane of an address, the address of a pane, the swipe's axis, where a release settles, the drag offset.
+It draws the stories pane (`src/components/story/StoriesPane.tsx`) and the camera pane
+(`src/components/camera/CameraPane.tsx`, X2's) on demand, each its own chunk, and brings the `story`
+words with it (both languages imported, ~1 KB).
+
+A story is a route: **`/s/[recordId]`** (`src/app/s/[recordId]/page.tsx`, a page of its own) and,
+for soft navigations, **the intercepting route `src/app/@story/(.)s/[recordId]`** in the root
+layout's `story` slot (`src/app/layout.tsx` renders `{story}` after `{children}`), so a story opened
+in the app is drawn over the page that stays under it. `@story/default.tsx`, `@story/page.tsx` and
+`@story/[...catchAll]/page.tsx` return nothing: without the catch-all a soft navigation from a story
+to the work's page kept the story over it (a slot keeps its last page on soft navigation). The
+overlay has a `loading.tsx` (its frame at once); the page has none (its 404). Both render
+`src/components/story/Story.tsx`, a server component that reads `getWork` and draws the parts with
+the work page's own components (`MiniMap`, `StoryTimeline`, `HowWeKnow`, `AiExplanation`,
+`PhotoGallery` of approved photos through `listForRecords` with no author), wrapped in
+`StoryViewer.tsx` (client: one part at a time, tap zones, swipes, keys, close, the next work).
+Rules in `story-nav.ts` and `story-facts.ts` (pure, tested). The list a story was opened from is kept
+in sessionStorage (`queue.ts`, `deshmap.story.queue.v1`) for "next work"; a module flag says whether
+the story was opened in the app (close = Back) or from a link (close = the map at the work's place).
+The stories pane's first view is **`GET /api/stories?place=&filters`** = `getPlaceFeed(place,
+{ limit: 8 })` (rate bucket `feed:ip`, `private, max-age=60`); more of a section is `/api/feed`.
+
+After the X3 check (handoff 33, "After the independent check"): a story's taps and swipes are read by **document listeners that stay
+for the page's life** (`installFinger` in `StoryViewer.tsx`), not by the stage's own handlers: while a
+view transition runs (the story fading in, a work sliding) the story's elements are only pictures and
+the finger lands on `<body>` or on what lies under the story; while the next work is fetched its
+`loading.tsx` skeleton (`data-story-skeleton`) stands in and no viewer is mounted. A press over the
+stage counts in all three cases (its click is eaten, so nothing under the story is clicked);
+`::view-transition { pointer-events: none }` and `touch-action: none` on the root during a transition
+make it reach the page. React runs a new story's passive effects only after its view transition has
+ended, so the viewer's listeners and the page's `inert` are set in the layout phase. A swipe made
+before the next work has arrived goes on from that work (`storyGoingTo`, `queue.ts`). A part that
+scrolls closes when pulled down at its top and opens the full page when pushed up at its foot, read
+from the touch events (`edgeSwipe`, `story-nav.ts`), since the browser has taken the pointer by then.
+`src/components/story/place-feed.ts` keeps what the stories pane had (feed, "more" pages, scroll) in
+module state for the page's life, so Back from a work's full page brings the list back where it was;
+a pin's story walks the same feed (`queueAround`; `subscribeQueue` tells the open story when its list
+arrives). The where part never ends empty: `HowWeKnow` takes `fallback` lines (`whereFallback`,
+`story-facts.ts`, from `mapCaption`/`unplacedSentence`, now pure in `src/components/work/minimap.ts`).
+
+After the second X3 check (handoff 33, "After the second check"): a push that begins on a view
+transition's pictures lands on `<body>` (`touch-action: none` then), where nothing scrolls, so
+`installFinger` also listens to `pointermove`: once a finger has gone vertical (`heldAxis`), it sets
+the current part's `scrollTop` (`dragScrollTop`, rebased if the next work arrives under the finger),
+and on release lets it run on (`releaseVelocity`, `flingStep`, all in `story-nav.ts`, tested; the
+fling uses `performance.now()`, not the frame's time, which can be before the lift and once flung a
+part back to its top). A movement that scrolled is never a swipe. The where part's fallback starts with
+`whereBasis` (`story-facts.ts`): one sentence per way an area was read, from `work_place.evidence`,
+words in `story.where.basis.*`. `Panes.tsx` sets `data-keyed` on `<html>` on a key and clears it on a
+pointer, and `globals.css` shows the ring of `.dm-pane`/`.dm-rail-tab` only then; back on the map with
+the focus lost it goes to the map's tab, or on a wide screen (no rail) to the sheet's heading
+(`mapFocus`).
 
 ## Slots
 
@@ -552,6 +642,11 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   `place`, `firm`, `office` (place/firm/office), `search` (search), `data` (open data), `contrib`,
   `admin` (contributions), `follow`, `offline` (follow/offline), `share` (share), `ai` (AI text),
   `about` (about/corrections).
+- `camera` (X2) likewise: `CameraPane.tsx` imports both languages' files into its own chunk and wraps
+  itself in an `I18nProvider` with them (the X3 placeholder's `story.camera.coming.*` words are gone).
+- `story` (X3) is not in `CLIENT_NAMESPACES` and not in the map route's HTML: `Panes.tsx` imports
+  both languages' files into its own on-demand chunk; the story routes send it with
+  `<ClientMessages namespaces={['story']}>`; the rail's words are rendered on the server.
 - Round 2 adds four namespaces, created empty but for a `title` key in stage 0 (10 Dec 2026) so the
   index never needs editing: `live` (live map, 3255), `camera` (camera view, 3256), `story` (shell
   and stories, 3257), `loc` (location engine: "how we know where", method and basis words, the
@@ -885,3 +980,25 @@ bytes = 170.3 KB**, over the budget: R1's record-id table (seventeen prefixes an
 `src/lib/ids`) reached the first load through the shared ids module, though no first-load code
 parses a record id. `parseRecordId` and its table moved to `src/lib/ids/record.ts`. After: **173,880
 bytes = 169.8 KB in 11 files** on `/` and on `/?place=U-153`, 200 bytes to spare.
+
+**Three panes and stories (X3, 11 Dec 2026, same method, `next start`, one build of the `x-phone`
+branch).** Main before: **174,022 bytes** on `/` (58 bytes to spare: r1-fixes had moved it since the
+stage-1 note above). What it cost: the rail is server HTML (0 bytes of JS); `Panes`, the stories pane,
+the story viewer and the camera placeholder load on demand. Measured on the way: **a function
+imported by a server component from a `'use client'` module** (`headlineTransition` from
+`StoryCard.tsx`) put the story's client code into the map route's shared chunks (+113 bytes) and
+would not have worked on the server anyway (it becomes a client reference): pure helpers live in
+plain modules (`story-nav.ts`). The root layout's `story` slot alone changed nothing (174,022).
+With everything: **173,357 bytes = 169.3 KB in 10 files** on `/`, `/?place=U-153` and
+`/?place=U-153&pane=stories` (Turbopack regrouped the shell's chunks: one file fewer), **723 bytes to
+spare**; `map-budget.spec.ts` logs 169.3 KB. The HTML of `/` grew from 32.7 to 34.0 KB gzip (the
+rail's three icons and words, in the HTML and in the RSC payload). The grouping is Turbopack's
+and can move by a few hundred bytes with any change to the map route's client modules: measure.
+
+**Camera view (X2, 11 Dec 2026, same method, `next start`, the `x-phone` branch).** The camera pane
+loads on demand; the map route's first load changed only by `selectPlace` handed to `Panes` and a
+`formatMonthYear` in `src/lib/format`. Measured by `map-budget.spec.ts`: **168.9 KB in 10 files**
+(169.3 before: Turbopack's grouping moved it down). The pane, when first opened: its chunk 9.4 KB
+gzip, the sensors chunk 4.3 KB (shared with the live layer), then the near-me outline files and one
+to four `cards` tiles.
+
