@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
@@ -225,12 +226,14 @@ describe('a matched institution (method 3)', () => {
     expect(parseHow({ ...gz, tier: 'C' })).toBeNull();
     expect(parseHow({ ...gz, feature: { ...gz.feature, source: '' } })).toBeNull();
   });
-  it('names the phrase, the entry, its source and that it is the only one in the upazila, in both languages', () => {
+  it('names the phrase, the entry, its source and that no other of that name is known in the upazila, in both languages', () => {
     const p = place({ evidence: 'site_gazetteer', source: 'gazetteer', method: 'gazetteer_a', how: parseHow(gz) });
     const e = howLine(p, 'en', en)!;
     expect(e).toContain('“Kharkhari High School”');
     expect(e).toContain('OpenStreetMap');
-    expect(e).toContain('the only high school of that name in Paba Upazila');
+    expect(e).toContain('the open datasets DeshMap uses have no other high school of that name in Paba Upazila');
+    // (never "the only one": uniqueness is measured only in the open datasets)
+    expect(e).not.toContain('the only');
     expect(e).toContain('© OpenStreetMap contributors');
     const b = howLine(p, 'bn', bn)!;
     expect(b).toContain('খড়খড়ী উচ্চ বিদ্যালয়');
@@ -238,12 +241,63 @@ describe('a matched institution (method 3)', () => {
     expect(b).toContain('উচ্চ বিদ্যালয়');
     expect(e).not.toMatch(/\d+\.\d{3,}/);
   });
+  it('claims uniqueness only within the open datasets DeshMap uses, for every source, with or without a place, in both languages', () => {
+    for (const source of ['osm', 'deshmap_pin', 'lged_edu', 'banbeis']) {
+      for (const alike of [gz.alike_place, null]) {
+        const h = parseHow({ ...gz, alike_place: alike, feature: { ...gz.feature, source, year: 2006 } });
+        const e = howLine(place({ evidence: 'site_gazetteer', how: h }), 'en', en)!;
+        const b = howLine(place({ evidence: 'site_gazetteer', how: h }), 'bn', bn)!;
+        expect(e).toContain('the open datasets DeshMap uses have no other');
+        expect(e).not.toMatch(/\bthe only\b|\bunique\b/i);
+        expect(b).toContain('দেশম্যাপ যে খোলা তথ্য ব্যবহার করে, তাতে');
+        expect(b).toContain('আর কোনো');
+        expect(b).not.toContain('একমাত্র');
+        for (const s of [e, b]) expect(s).not.toContain('{');
+      }
+    }
+  });
   it('says a DeshMap pin is another record’s coordinates, and the LGED survey its year', () => {
     const pin = parseHow({ ...gz, feature: { ...gz.feature, source: 'deshmap_pin', kind: 'mosque' } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: pin }), 'en', en)).toContain('Another government record gives the coordinates');
-    const lged = parseHow({ ...gz, feature: { ...gz.feature, source: 'lged_edu', year: 2005 } });
-    expect(howLine(place({ evidence: 'site_gazetteer', how: lged }), 'en', en)).toContain('LGED’s 2005 school survey');
-    expect(howLine(place({ evidence: 'site_gazetteer', how: lged }), 'bn', bn)).toContain('এলজিইডির ২০০৫ সালের');
+    const lged = parseHow({ ...gz, feature: { ...gz.feature, source: 'lged_edu', year: 2006 } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: lged }), 'en', en)).toContain('LGED’s school survey of 2006 has');
+    expect(howLine(place({ evidence: 'site_gazetteer', how: lged }), 'bn', bn)).toContain('এলজিইডির ২০০৬ সালের স্কুল জরিপে');
+  });
+  it('a survey row with no date says no year (no double space, no empty year)', () => {
+    const noYear = parseHow({ ...gz, feature: { ...gz.feature, source: 'lged_edu', year: null } });
+    const e = howLine(place({ evidence: 'site_gazetteer', how: noYear }), 'en', en)!;
+    const b = howLine(place({ evidence: 'site_gazetteer', how: noYear }), 'bn', bn)!;
+    expect(e).toContain('LGED’s school survey has');
+    expect(b).toContain('এলজিইডির স্কুল জরিপে আছে');
+    for (const s of [e, b]) {
+      expect(s).not.toMatch(/ {2}/);
+      expect(s).not.toContain('{');
+    }
+    expect(b).not.toContain('সালের');
+  });
+  it('names a city corporation as a city corporation, not as an upazila', () => {
+    const cc = parseHow({ ...gz, alike_place: { name_en: 'Dhaka North City Corporation', name_bn: 'ঢাকা উত্তর সিটি কর্পোরেশন', tier: 'city_corporation' } });
+    const e = howLine(place({ evidence: 'site_gazetteer', how: cc }), 'en', en)!;
+    const b = howLine(place({ evidence: 'site_gazetteer', how: cc }), 'bn', bn)!;
+    expect(e).toContain('in Dhaka North City Corporation.');
+    expect(e).not.toContain('Upazila');
+    expect(b).toContain('ঢাকা উত্তর সিটি কর্পোরেশনে');
+    expect(b).not.toContain('উপজেলা');
+    // a row stored before the tier was kept is an upazila
+    const old = parseHow(gz);
+    expect(old?.method === 'gazetteer' && (old as { alike_place: { tier: string } }).alike_place.tier).toBe('upazila');
+  });
+  it('says when the title names several places, once', () => {
+    const a = parseHow({ ...gz, part: 1, parts: 2 });
+    const b2 = parseHow({ ...gz, phrase: 'Rampur High School', part: 2, parts: 2, feature: { ...gz.feature, id: 'osm:w9', name_en: 'Rampur High School' } });
+    const lines = howLines([place({ evidence: 'site_gazetteer', how: a }), place({ evidence: 'site_gazetteer', how: b2 })], 'en', en);
+    expect(lines).toHaveLength(3);
+    expect(lines.filter((l) => l === 'The title names 2 places; each was found and has its own pin.')).toHaveLength(1);
+    expect(lines.some((l) => l.includes('“Kharkhari High School”'))).toBe(true);
+    expect(lines.some((l) => l.includes('“Rampur High School”'))).toBe(true);
+    const bnLines = howLines([place({ evidence: 'site_gazetteer', how: a })], 'bn', bn);
+    expect(bnLines).toContain('শিরোনামে ২টি জায়গার নাম আছে; প্রতিটিই পাওয়া গেছে, প্রতিটিতে আলাদা পিন।');
+    expect(howLines([place({ evidence: 'site_gazetteer', how: parseHow(gz) })], 'en', en)).toHaveLength(1);
   });
   it('adds a second source or the village when the tier rests on it', () => {
     const two = parseHow({ ...gz, tier: 'B', sources: ['osm', 'lged_edu'] });
@@ -253,6 +307,17 @@ describe('a matched institution (method 3)', () => {
   });
   it('an unknown kind is a place, and with no upazila stored it says nearby', () => {
     const odd = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'shrine' } });
-    expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('the only place of that name nearby');
+    expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('no other place of that name nearby');
+  });
+});
+
+describe('the LGED survey as a source (etl/gz/build_feature.sql)', () => {
+  // the title the source list and the "how" line show: the rows' own dates, not a survey year
+  // nobody wrote (independent review of L2-fix)
+  const sql = readFileSync(new URL('../../../etl/gz/build_feature.sql', import.meta.url), 'utf8');
+  const title = /select 'lged_edu', '([^']+)'/.exec(sql)?.[1];
+  it('names the dates its rows carry', () => {
+    expect(title).toBe('LGED education facilities (school survey, rows dated 2001-2007, mostly 2006; via HDX)');
+    expect(title).not.toMatch(/2005/);
   });
 });
