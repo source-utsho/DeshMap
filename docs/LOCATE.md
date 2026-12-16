@@ -47,7 +47,7 @@ back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate
 | 4 | LGED chainage → stretch of a road line | `chainage_stretch`, `chainage_direction` | P2 stretch | `road_stretch` | L3 | planned · gate off |
 | 5 | Bridge or culvert at a chainage | `bridge_on_map` | P2 window; P1 when one mapped bridge is in it | `road_point_window`, `bridge_on_map` | L3 | planned · gate off |
 | 6 | RHD N/R/Z roads from OpenStreetMap `ref` + km chainage | `rhd_stretch` | P2 stretch | `road_stretch_rhd` | L3 | planned · gate off |
-| 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | planned · gate off |
+| 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | built · gate off |
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
@@ -947,45 +947,185 @@ LGED table has 8,769 National, 4,947 Regional and 18,979 Zila Highway segments w
 
 ## Method 7 — agent sessions for unclear cases
 
-Status: **planned · gate off** (`agent_site`, `agent_direction`). Same shape as `docs/AI.md`.
+Status: **built · gate off** (`agent_site`, `agent_direction`; L4, 11 Dec 2026). Tooling, decision rule,
+build step and tests are in place and were dry-run on 40 real items from `pub` with synthetic answers
+(below). No real reader session has run: the candidates come from L2/L3, which are not merged yet, and
+the gates stay closed until real readers are measured. Same shape as `docs/AI.md`. Fix round after the
+independent check (11 Dec 2026, sheet `dm-loc-3`): an `unsure` audit verdict counts as not right, the
+gate needs a back-test against typed pins, step 37 keeps to the record's own place and runs the
+shared-point check, file names never collide, a reader's own import is quiet, and the validators,
+the coordinate filter and the hash were tightened (details below and in `docs/handoff/40-locate-l4.md`).
 
 ```
-36_locate.sql ──► pub_next.loc_candidate (record_id, work_id, task, input_hash, payload)
+36_locate.sql (L2, L3) ──► pub_next.loc_candidate (record_id, work_id, task, part, n_parts, priority, payload)
                          │  tier C sites, roads with start_end = 0; current works only (open tenders, then under way by value)
-pnpm loc:export ──► $DESHMAP_EXPORT_DIR/loc/queue/loc-queue-<task>-YYYYMMDD-HHMM-NNN-a.jsonl and …-b.jsonl
-                         │  every item twice; candidate order shuffled per file; candidate ids short hashes
+loc_agent_rules.sql ─────► etl.loc_hash_candidates(): input_hash on every row (run by 36 and again by 37)
+pnpm loc:export ──► $DESHMAP_EXPORT_DIR/loc/queue/loc-queue-<site|multi|stretch>-YYYYMMDD-HHMM-NNN-a.jsonl and …-b.jsonl
+                         │  every item twice; ids, candidate order and the order of a road's ends drawn per file
 two sessions (A, B) ──► loc/answers/<same name>.jsonl
-pnpm loc:import ──► validate ──► app.loc_answer ──► decide (two labels agree) ──► step 36 next night
-                         └─► 5% (≥ 10) of accepted decisions ──► audit file ──► third session ──► app.loc_audit
+pnpm loc:import ──► validate ──► app.loc_answer ──► decide (two labels agree) ──► step 37 (sites), step 36 (directions)
+                         └─► (whole-folder import) 5% (≥ 10) of accepted ──► loc/audit/loc-audit-<task>-….jsonl ──► third session ──► app.loc_audit
+back-test table (works with a typed pin, asked as if unplaced; `truth` beside the payload) ──► the same export / readers / import
+pnpm loc:gate --task site|stretch --backtest <table> [--record] ──► app.loc_gate_eval, gate opened or closed on it
 ```
 
-- `input_hash` = md5 of the text fields used, the sorted candidate `feature_id`s with their names, the
-  `gz` snapshot date and `LOC_PROMPT_VERSION`. A new candidate after a `gz` reload makes old answers
-  stale, which is right: uniqueness changed.
-- `pnpm loc:export --task site|stretch --limit 200 --per-file 20` (`scripts/loc-export.ts`);
-  `pnpm loc:import --file …` (`scripts/loc-import.ts`); rejected lines go to
-  `answers/<name>.rejected.jsonl`; `pnpm loc:disagreements` lists disagreements for a person.
-- **Decision rule** (`src/lib/loc/decide.ts` + test, the same rule in SQL in step 36): accepted when
-  two answers from **different** session labels on the current hash pick the same candidate or end and
-  no answer says `none`, `ambiguous` or `multi_site`. Result: P1 `site_agent`, confidence medium, or a
-  stretch with `direction_evidence = 'agent'`. Step 36 reads `app.loc_answer` read-only.
-- **Validators** (`src/lib/loc/validate.ts` + test): the hash is in the current `pub.loc_candidate`
-  (else **stale**, dropped); `pick` is one of the item's candidate ids or an allowed word; at import the
-  picked candidate is re-checked (type compatible, inside the search area, `site_ok`, no flags);
-  `coarser_place_id` is one of the record's known places or their ancestors (it cannot move a work);
-  each reason is checked against the facts (`only_candidate_in_union` needs exactly one candidate in
-  the union, `village_matches` the candidate's village as a word in the text, `two_sources_agree` a
-  cluster of two or more independent sources, `name_and_type_match` `s_name ≥ 0.6` and type exact);
-  the note is refused with a number pair that looks like coordinates, a URL, or over 200 characters;
-  one answer per (record, hash, task, session label) — the table's unique key.
-- **Tables** (migration 300, applied 10 Dec 2026): `app.loc_answer` (record_id, input_hash, task,
-  session_label, pick, feature_id, coarser_place_id, reason, note, model, origin, prompt_version,
-  created_at) and `app.loc_audit` (record_id, input_hash, task, method, auditor, verdict right | wrong |
-  unsure, note, model, created_at). Candidate ids are `c` + 1-12 hex digits; a candidate pick must
-  carry its `feature_id`, `coarser` its place. The design's separate `end_pick` column is `pick`
-  ('end1' | 'end2' | 'unknown') on a stretch task.
-- **Audit:** every import draws 5% of accepted decisions (at least 10) into a third-session file in the
-  same format plus `verdict`; each method's audit precision is a row in `app.loc_gate_eval`.
+- **Queue kinds.** `site`: a work naming one institution (task `site`, `part` 0). `multi`: a work naming
+  several institutions, one item per institution (task `site`, `part` 1..`n_parts`; the sheet tells the
+  reader to answer for that one institution, and `multi_site` is refused on a part); the work is placed
+  only when every part is accepted, each on its own feature (`decideParts`, `etl.loc_site_placements`).
+  `stretch`: which end of an LGED line is chainage 0 (task `stretch`).
+- **`pub.loc_candidate`** (shape fixed in `37_loc_agent.sql`, created empty when step 36 did not make it,
+  so `pub` always has it): `record_id`, `work_id` (the work's anchor record), `task`, `part`, `n_parts`,
+  `priority` (lower first), `payload` jsonb = `src/lib/loc/item.ts` `PayloadSchema` (site: the work's
+  texts, the phrase, `part`, the record's known places with their ancestors, the candidates with
+  names, kind, source and year, village, ward, union, upazila, metres outside the named union, metres to
+  each other candidate, other sources of the same place, flags, features of that kind in the union, and
+  the hidden scores the checks use: `s_name`, `type_match`, `site_ok`, `inside_area`; stretch: texts,
+  road code, name and length, the chainage as written, each end's road class met and whether it is
+  higher, features within 500 m, union, and `first_end`, the names of the road name's first end),
+  `input_hash`.
+- **`input_hash`** = md5 of a text of strings only: the sheet's version, task, record, part,
+  `gz_snapshot`, the work's texts (title, Bangla title, description, location words), the phrase and
+  its kind, the record's places (sorted `place_id`s), and the candidates sorted by `feature_id` with
+  their kind, village, ward, union, upazila and names (site) or road code, name, chainage and both
+  ends' road class, union and features (stretch): every shown fact an answer could rest on. Distances,
+  flags and the hidden scores are left out on purpose: an outline redrawn by a few metres is not a new
+  question (step 37 re-checks flags and `site_ok` at every build); a new candidate, or a candidate
+  whose kind, union or village changed, is. **`gz_snapshot` is the version of the candidate rules**
+  (L2/L3's phrase reader, scores and filter, e.g. `gz-rules-1`), bumped by hand when they change;
+  never a load date, so a gazetteer reload re-asks only the items whose shown facts changed (and
+  `feature_id`s must stay stable across reloads for that). Written twice, as `hashBasis` (`item.ts`)
+  and `etl.loc_hash_basis` (`etl/build/loc_agent_rules.sql`); the integration test and the pilot (40
+  real items and 150 back-test items, all equal) keep them the same. `toRow` refuses a row whose
+  stored hash differs from the TypeScript one.
+- **What a reader sees** (`renderItem`): names, kinds, sources, distances in words ("about 350 m",
+  "about 1.4 km outside", rounded), never a coordinate, a `feature_id` or a score; typed coordinates in
+  the texts are masked ("[coordinate removed]", Bangla and full-width digits too) and a line that would
+  still show one is not written. A coordinate is a number of 20-26 or 88-92 with four or more decimals,
+  a latitude and a longitude with two or more decimals each within 30 characters of each other, or
+  degrees with minutes; a lone number with two or three decimals ("Bridge 24.38 m", "Tk 25.50 lakh",
+  "Ch. 22.500-24.000 km") is a fact the reader needs and stays (before the fix round these were masked
+  and items holding them left out; a shared global regular expression also skipped masks after a
+  match, so items were dropped at random). Candidate ids are `c` + the shortest unique prefix (3+ hex) of
+  md5(file name, `feature_id`), so the -a and -b files have different ids and orders; the importer
+  maps them back with the file's name. **Stored picks**: a candidate pick is stored as the file's id
+  with its `feature_id` (decisions compare `feature_id`); a stretch pick is stored canonically, `end1`
+  = the start of the line (`gz.road_line.line`), whatever that reader's file called it.
+- **Session label** = the answer file's name (`loc-queue-site-20261211-1405-001-a`): the -a and -b halves
+  are the two readers. The audit file's name is the auditor's label, and a verdict is refused unless its
+  item was drawn into the audit file of that name. That the auditor is a third, fresh session is the
+  orchestrator's to keep (the code cannot tell sessions apart beyond their files). File numbers are
+  claimed exclusively (`claimFiles`): a second export or import in the same minute takes the next
+  number and never overwrites a file.
+- `pnpm loc:export --task site|multi|stretch --limit 200 --per-file 20` (`--limit` counts works; the
+  parts of a work stay in one file pair; items with two labels on their current hash, and items
+  waiting in a queue file younger than 7 days, are left out). `pnpm loc:import [--file …]` (answer and
+  audit files; rejected lines with their reasons to `answers/<name>.rejected.jsonl`; exit 2 when any
+  line is rejected). Only a whole-folder import (the orchestrator's) draws the audit and prints
+  decision counts; `--file` (a reader's own import) prints only its own lines' loaded / rejected, so a
+  reader never learns whether the other agreed (`--draw-audit` forces a draw; `--audit-at-least N`
+  raises the floor of the draw, to reach the gate's 30-46 audits sooner). `pnpm loc:disagreements
+  [--task] [--json]` (each reader's pick as names, reason and note, and the agreement per task). `pnpm
+  loc:gate --task site|stretch --backtest <schema.table> [--record]`. Every one takes `--test-db
+  --candidates <schema.table> --dir loc-<name>` for dry runs on `deshmap_test` (writes nothing to
+  `deshmap`; the folder keeps dry-run files apart).
+- **Decision rule** (`src/lib/loc/decide.ts` + test; the same rule in SQL, `etl.loc_decisions`, run on
+  the same answers by `loc.int.test.ts`): on the current hash, two or more different session labels
+  all giving the same feature or end → **accepted**; all the same word (`none`, `ambiguous`,
+  `multi_site`, the same `coarser` place, `unknown`) → **agreed_no_site**, nothing placed; any
+  difference → **disagree**, nothing placed, listed by `pnpm loc:disagreements`; one label → waiting.
+  Result: P1 `site_agent`, confidence medium, method `agent_site`, `source = 'agent_session'`, the
+  feature's licence, `how = {method: 'agent_site', task, part, parts, readers, prompt_version, feature:
+  {id, name_en, name_bn, kind, source, source_title}}` (`37_loc_agent.sql`, only while `agent_site` is
+  on, only for records with no pin or line, only for a feature still `site_ok` with a point and no
+  flag lying inside the record's best place: for a union (P3) in it or within 2 km of its outline, for
+  an upazila (P4) in it; never a feature agreed for records whose best places differ (the shared-point
+  pin check, run here since step 36 never sees these rows); a multi-site work whole or not at all;
+  tested on mock tables in a rolled-back transaction by `loc.int.test.ts`, which also showed the
+  earlier guard placing a feature 5 km outside the named union); a direction is `etl.loc_agent_directions()`
+  (`start_end` +1 / -1), which L3's stretch cut in step 36 reads while `agent_direction` is on.
+- **Validators** (`src/lib/loc/validate.ts` + test): the hash is in the current candidates (else
+  **stale**, nothing else checked; drop the line); the pick is one of *this file's* candidate ids or a
+  word; the picked candidate's type is not ruled out, it is `site_ok`, inside the search area,
+  unflagged, and has the institution's name (`s_name ≥ 0.5`, `PICK_NAME_FLOOR`) whatever reason is
+  given (before the fix round `two_sources_agree` carried a candidate of another name); a refusal
+  names the rule broken but not a hidden score; `coarser_place_id` is one of the record's places or their ancestors and only with
+  `coarser`; the reason goes with the pick (sheet rule 6) and holds on the facts:
+  `only_candidate_in_union` exactly one candidate inside the named union and it is the pick;
+  `village_matches` the pick's village as whole words in the work's texts; `two_sources_agree` another
+  source shows the pick; `name_and_type_match` `s_name ≥ 0.6` and kind exact; `type_mismatch` some
+  candidate's kind is not exact; `road_landmark_not_site` the text names a road; `names_differ` no
+  candidate of the exact kind with `s_name ≥ 0.95` inside the named place; `several_alike` two or more
+  candidates of a possible kind; `several_sites` the work names two or more institutions;
+  `meets_higher_class_road` that end, and only that end, meets a higher class; `end_name_matches` the
+  road's first-end name is at that end and not at the other (a feature whose name holds the whole
+  first-end name, never a bare "Bazar"; or the end's union whose name is a word of it); `ends_unclear`
+  only with `unknown`. The note (readers' and auditors' alike): at most 200 characters, no position of
+  any kind (coordinates, degrees-minutes-seconds without symbols, full-width digits, plus codes), no
+  link (a scheme, `www.`, a host with a path, a host on a common top-level domain). The model id:
+  letters, digits and `. _ : @ -` only, at most 80. A line without a model (or `--model`) is refused;
+  a `synthetic…` model is refused outside `--test-db`. One answer per
+  (record, hash, task, label): the table's unique key; a repeat is "already there".
+- **Tables** (migration 300, applied 10 Dec 2026): `app.loc_answer` and `app.loc_audit` as there.
+  **Migration 349** (L4, the top of 300-349; not yet applied to `deshmap`) adds the reason
+  `several_sites` to `loc_answer_reason_check`.
+- **Audit:** a whole-folder import tops the audit up to `max(10, 5%)` of *all* accepted decisions on
+  current hashes (all when fewer; less those audited or waiting in an audit file, so a decision
+  accepted during a reader's own import is still counted), ranked by md5('dm-loc-audit:' || item): `loc/audit/loc-audit-<task>-….jsonl`, each line the item as a reader sees it
+  (with that file's ids) plus `decision: {pick}`. The third session writes `answers/<same name>.jsonl`
+  with `verdict` right | wrong | unsure (sheet below); `pnpm loc:import --file loc-audit-….jsonl`
+  stores it in `app.loc_audit` (method `agent_site` or `agent_direction`) only while the decision is
+  still accepted on that hash.
+- **Gates** (`pnpm loc:gate`, `judgeAgentGate` + test): agreement = items whose readers agree (accepted
+  or agreed_no_site) / items with two readers, bar `reader_disagreement_max` 0.15 (agreement ≥ 85%);
+  audit precision = right / (right + wrong + **unsure**), bar 0.95, and for sites a Wilson lower bound
+  ≥ 0.92: an `unsure` verdict is not a right one (before the fix round it was left out, so 30 right
+  and 500 unsure passed and every unconfirmed decision would have been drawn). **Back-test**
+  (`--backtest <table>`; the round-2 plan's "agent picks: at least 95%"): a back-test table has the
+  candidates table's shape plus `truth` jsonb, `{m: {feature_id: metres from the typed pin}}` for a
+  site (distances computed in the database; no coordinate leaves it) or `{zero_end: end1|end2}` for a
+  stretch; its items are works whose answer is known, asked through the same export, readers and
+  import as any other (nothing in a queue line says it is a test, beyond masked coordinates in the
+  text); the gate scores accepted decisions on them (`scoreBacktest`: a site within `backtest_m` 150 m
+  of the typed pin; the known end) against `backtest_precision` (default: the audit's bar) and
+  `backtest_wilson_lo` (default: the audit's), at least `n_min_backtest` 50 accepted. Without a
+  back-test the gate fails, unless the owner rules `"backtest": false` into the threshold. Floors not
+  in migration 300's thresholds (code defaults, a threshold key overrides them): at least **50
+  items** with two readers (`n_min_items`) and **30 audited** decisions (`n_min_audit`); 30 of 30
+  right has a lower bound of 88.6%, so a site gate needs about 46 audits without a miss. `--record`
+  writes `app.loc_gate_eval` (test set `agent_audit_agreement_backtest`, the audit in `n_eval` /
+  `n_hit` / `precision` / `wilson_lo`, `disagreement`, the counts and the back-test in `detail`) and
+  sets the gate to the result. The back-test set for real use is L2's (gazetteer candidates for typed
+  P1 works, the plan's back-test material) and L3's (roads whose zero end a typed pin and a chainage
+  show); `pnpm loc:pilot --backtest N` builds a stand-in from `deshmap_pin` candidates in
+  `deshmap_test` (`loc_pilot.loc_backtest`; the union counts as named only when its name is a word of
+  the title, so "inside" never comes from the pin itself).
+- **Measured (dry run, 11 Dec 2026, `deshmap_test`).** `pnpm loc:pilot` built 40 real unclear items from
+  the live `pub` (read-only connection) into `loc_pilot.loc_candidate`: 21 single-institution sites
+  (works placed at a union whose title names one institution; candidates are other works' typed pins,
+  the design's `deshmap_pin` source, with a crude phrase reader; works whose own typed pin was refused
+  as outside the named union first), 9 parts of 4 multi-site works, 10 stretches of current works on
+  one-piece LGED lines with a stated chainage range. The SQL and TypeScript hashes agreed on all 40.
+  Export → synthetic answers (`pnpm loc:synthetic`, rule-made, model `synthetic-dry-run`, 12% of the b
+  half altered) → import 80 lines, 0 rejected → decisions (TypeScript and SQL the same: sites 10
+  accepted, 19 agreed no site, 1 disagree; stretches 5 / 3 / 2) → 9 placements (one accepted part of a
+  multi-site work waits for its other part) → audit drawn (10 site, 5 stretch) and imported → gate
+  measured and recorded as failing (too few items and audits). Step 37 on mock `pub_next`/`bld`/`gz`
+  tables in `deshmap_test`: no row with the gate closed, 9 P1 `site_agent` rows with it open. A bad
+  answer file was refused line by line (stale hash, an id from another file, a coordinate in the note,
+  `several_sites` on a one-institution work, no model, not JSON). These numbers test the plumbing,
+  not readers: synthetic answers measure nothing about agents.
+  **Fix round (11 Dec 2026, `dm-loc-3`, `deshmap_test`):** the pilot rebuilt (40 items; hashes equal in
+  SQL and TypeScript) plus `--backtest 150`: 150 works with a typed pin, 26 of which have a candidate
+  within 150 m of their own pin. Synthetic rule answers (which pick the one candidate of close name and
+  exact kind) were accepted on 78 back-test items, of which **16 were within 150 m (20.5%)**; 23 were
+  more than 5 km away (namesake mosques elsewhere in the upazila), while the synthetic audit of the
+  same kind of decisions said 8 of 8 right. That is the rule, not a reader, but it shows what the
+  audit alone cannot: same name, same kind, same upazila is not the same place, and the back-test is
+  what catches it. Two exports in one minute wrote -001, -002, -003 and left -001 unchanged (md5
+  checked); a reader's `--file` import printed no decision count and drew no audit; a whole-folder
+  import topped the site audit up from 5 to 10 of 11 accepted; an audit line naming an item of
+  another audit file and one with "23.81, 90.41" in its note were refused.
 
 ### Files of the session path
 
@@ -994,10 +1134,9 @@ pnpm loc:import ──► validate ──► app.loc_answer ──► decide (tw
 `loc/answers/<name>.rejected.jsonl` (written by `pnpm loc:import`), `loc/audit/…` (the audit files).
 They stay outside the repository.
 
-### Instruction sheet for an agent session (prompt version `dm-loc-1`)
+### Instruction sheet for an agent session (prompt version `dm-loc-3`)
 
-This section is the sheet a session follows. `src/lib/loc/prompt.ts` (method 7, not built yet) will
-hold the same text between the markers, kept identical by `src/lib/loc/prompt.test.ts`, as
+This section is the sheet a session follows. `src/lib/loc/prompt.ts` (`LOC_PROMPT`) holds the same text between the markers, kept identical by `src/lib/loc/prompt.test.ts`, as
 `docs/AI.md` is with `src/lib/ai/prompt.ts`. Change both together and bump the version.
 
 <!-- LOC PROMPT START -->
@@ -1010,11 +1149,15 @@ description, the award page's and the lot's location words, the phrase the rules
 office and its address), the places DeshMap already knows for it with their precision, and a list of
 candidate sites. Each candidate has a short id, a kind, all its names, the source it comes from and
 that source's year, its village and ward when the source gives them, the union and upazila it lies in,
-how many metres it is from the outline of the union the text names (0 = inside), its distance to the
-other candidates, the other sources that show the same place, its flags, how many features of that
-kind are in the union, and the look-alike names in the BANBEIS or DGHS lists that have no position. A
-`stretch` item has a road's name and code, its length, the stated chainage, and for each end: the
-class of road it joins, the features within 500 m (name, kind, metres) and the union it lies in.
+how far it is from the outline of the union the text names ("inside" when it is in it), its distance
+to the other candidates, the other sources that show the same place, its flags, how many features of
+that kind are in the union, and the look-alike names in the BANBEIS or DGHS lists that have no
+position. When a work names several institutions, each one is an item of its own with a `part` ("2 of
+3") and the phrase for that institution: answer for that one institution only; the work gets sites
+only when every part is decided. A `stretch` item has a road's name and code, its length, the stated
+chainage, and for each end: the class of road it joins, the features within 500 m (name, kind,
+distance) and the union it lies in. Ids and the order of candidates and ends differ between the two
+readers' files; copy them from your own file.
 
 You never see coordinates, a map or the internet, and you must not look anything up. Judge only from
 what the line shows.
@@ -1024,7 +1167,7 @@ Answer a `site` item with exactly one of:
   spelling and Bangla/English differences), same kind, in the place the text names;
 - `none`, when no candidate is that institution;
 - `ambiguous`, when two or more candidates could be it and the facts do not tell them apart;
-- `multi_site`, when the work is at several institutions;
+- `multi_site`, when the work is at several institutions (never on an item with a `part`);
 - `coarser`, with `coarser_place_id`, when the facts show only a larger place (one of the places
   listed for the record or their parents) and no candidate.
 
@@ -1041,22 +1184,98 @@ Rules:
 4. The union the text names matters. A candidate more than 2 km outside it is not the site unless a
    namesake union explains it.
 5. A village or settlement is never a site.
-6. Give one reason from this list: `name_and_type_match`, `only_candidate_in_union`, `village_matches`,
-   `two_sources_agree`, `type_mismatch`, `road_landmark_not_site`, `names_differ`, `several_alike`
-   (site items); `meets_higher_class_road`, `end_name_matches`, `ends_unclear` (stretch items). The
-   reason is checked against the facts: claim only what the line shows.
-7. A note is optional, at most 200 characters, in English, with no numbers that look like coordinates
-   and no links.
+6. Give one reason from this list. For a candidate: `name_and_type_match`, `only_candidate_in_union`,
+   `village_matches`, `two_sources_agree`. For `none` or `coarser`: `type_mismatch`,
+   `road_landmark_not_site`, `names_differ`. For `ambiguous`: `several_alike`. For `multi_site`:
+   `several_sites`. For `end1` or `end2`: `meets_higher_class_road`, `end_name_matches`. For
+   `unknown`: `ends_unclear`. The reason is checked against the facts: claim only what the line shows.
+   Whatever the reason, a candidate you pick must have the institution's name. `end_name_matches`
+   holds only when the name of the road's first end is at that end and not at the other.
+7. A note is optional, at most 200 characters, in English, with no numbers that look like coordinates,
+   no position of any kind and no links. "model" is your model id only.
 
 Write one JSON object per line, in the order of the queue file:
 {"record_id":"<copied>","input_hash":"<copied>","task":"site","pick":"c3f","reason":"name_and_type_match","note":"","model":"<your model id>"}
+A `coarser` answer adds "coarser_place_id":"<a place_id from the line>" after "pick".
 <!-- LOC PROMPT END -->
 
 How to work a queue file (outside the sheet): `set -a; . ~/services/deshmap/deshmap.env; set +a`;
-take a `-a` or a `-b` file that has no answer file (never both halves of one name in one session);
-write `loc/answers/<same name>.jsonl`; run `pnpm loc:import --file <name>.jsonl`; fix rejected lines
-(a **stale** line cannot be fixed: drop it); delete the queue and answer files when fully loaded;
-report counts and the reasons of rejects you could not fix.
+take a `-a` or a `-b` file that has no answer file (never both halves of one name in one session, and
+never open the other half's queue or answer file); write `loc/answers/<same name>.jsonl`; run
+`pnpm loc:import --file <name>.jsonl`; fix rejected lines (a **stale** line cannot be fixed: drop it);
+report counts and the reasons of rejects you could not fix. The queue and answer files are deleted by
+the orchestrator once both halves and the audit are loaded.
+
+### Audit sheet (the third session)
+
+`LOC_AUDIT_PROMPT` in `src/lib/loc/prompt.ts`, kept identical by `prompt.test.ts`.
+
+<!-- LOC AUDIT START -->
+You check one decision about where a government work is, from the facts in front of you only. Two
+other sessions chose the same answer for this item, each without seeing the other's; you took no part
+in it. A wrong site is worse than no site: it would put a pin where the work is not, on a public map.
+
+Each line is an item in the form a reader sees (a `site` item with its candidates, or a `stretch` item
+with its two ends; the reader's sheet, prompt version dm-loc-3, says what every field means), plus
+`decision`: the candidate id or the end the two readers chose, in this file's ids. You never see
+coordinates, a map or the internet, and you must not look anything up.
+
+Give each line one verdict:
+- `right`, when the facts show the decision is right: the candidate is the institution the work is done
+  at (same name, allowing spelling and Bangla/English differences; same kind; in the place the text
+  names), or chainage 0 is at that end;
+- `wrong`, when the facts show it is not: another name or kind, a place more than 2 km outside the union
+  the text names, a road landmark taken for the site, one of several alike that the facts do not tell
+  apart, the other end;
+- `unsure`, when the facts do not settle it.
+Judge the decision, not whether you would have answered the same way. A note is optional, at most 200
+characters, in English, with no numbers that look like coordinates and no links.
+
+Write one JSON object per line, in the order of the file:
+{"record_id":"<copied>","input_hash":"<copied>","task":"site","verdict":"right","note":"","model":"<your model id>"}
+<!-- LOC AUDIT END -->
+
+### Running real reader sessions (the orchestrator)
+
+Readers must be separate: a fresh session per file, the -a and -b halves of one export always in two
+different sessions, no session sees the other half's files or any answer in `app.loc_answer`, and the
+auditor is a third fresh session. Two sessions of one model are separate readings, not independent
+judges (they share blind spots); the audit and the agreement measure exactly that, and a second model
+for the -b half (`--model` is recorded per line) is a cheap way to make the readings more independent.
+Batch, from the main checkout with the settings loaded:
+
+```
+BT=pub.loc_backtest                 # L2's back-test table: its name is set at the integration
+for k in site multi stretch; do pnpm loc:export --task "$k" --limit 200 --per-file 20; done
+pnpm loc:export --task site --per-file 20 --candidates "$BT" --dir loc-bt   # the back-test items, read like any other
+for f in "$DESHMAP_EXPORT_DIR"/{loc,loc-bt}/queue/loc-queue-*-[ab].jsonl; do   # never a dry-run folder
+  echo "start a new session with the reader prompt below, FILE=$(basename "$f")"   # never both halves in one session
+done
+pnpm loc:import && pnpm loc:import --candidates "$BT" --dir loc-bt --no-audit   # whole folders; tops up loc/audit/
+# one new session per audit file (loc/audit/loc-audit-*.jsonl), audit prompt below; then:
+for f in "$DESHMAP_EXPORT_DIR"/loc/answers/loc-audit-*.jsonl; do pnpm loc:import --file "$(basename "$f")"; done
+pnpm loc:disagreements              # read by a person; a pattern means the candidates need tightening
+pnpm loc:gate --task site --backtest "$BT"   # add --record once ≥ 50 items, ≥ 30 audits, ≥ 50 accepted back-test items
+```
+
+Reader session prompt (FILE filled in):
+
+```
+You are one reader for DeshMap's location engine. Work in /home/deshloop/work/deshmap.
+Load the settings: set -a; . ~/services/deshmap/deshmap.env; set +a (never print them).
+Read the instruction sheet in docs/LOCATE.md between "<!-- LOC PROMPT START -->" and
+"<!-- LOC PROMPT END -->" and follow it exactly. Then read $DESHMAP_EXPORT_DIR/loc/queue/FILE and
+write $DESHMAP_EXPORT_DIR/loc/answers/FILE: one JSON line per queue line, in order, "model" set to
+your model id. Judge only from each line. Do not open any other queue, answer or audit file, the
+database, the code, or the internet. Run: pnpm loc:import --file FILE (it reports only your own lines). If lines are rejected, read
+answers/FILE with .rejected.jsonl instead of .jsonl, fix those lines in your answer file (drop a
+stale line; change a pick or reason only when the rejection shows your answer broke a rule, never to
+make a line pass), and import again. Report: lines written, loaded, rejected and why.
+```
+
+Audit session prompt (FILE filled in): the same, with the audit sheet ("<!-- LOC AUDIT START -->" …
+"<!-- LOC AUDIT END -->") and the reader's sheet for the meaning of the fields, reading
+`loc/audit/FILE` and writing `loc/answers/FILE` with one verdict per line.
 
 ## Method 8 — citizen confirmation
 
@@ -1149,7 +1368,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `chainage_direction` | on roads whose direction a typed pin + chainage shows, ≥ 95% right |
 | `bridge_on_map` | audit of 200 ≥ 95% |
 | `rhd_stretch` | landmark calibration median < 1 km; audit of 200 ≥ 95% |
-| `agent_site`, `agent_direction` | audit ≥ 95% (lower bound ≥ 92%); the two readers disagree on ≤ 15% |
+| `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
 
 **Disagreement checks** (a gate fails above 5%): typed pin and gazetteer match of one work more than
@@ -1316,7 +1535,15 @@ by `build.sh`) · `etl/build/loc_gate_eval.sh` · `etl/build/fixtures/purchase_l
 (`typed_coords`, `road_ids`, `installed_at_site`, `is_purchase`), `test_rules.sql`, `30_place.sql`,
 `35_sharpen.sql` (`etl.read_place` defined there), `40`, `50`, `60`, `etl/places/build_road.sql`,
 `check.sql`, `swap.sql`, `etl/check/reconcile.ts`, `src/lib/data/works.ts`, `tiles.ts`,
-`tile-schema.ts`, the work page, i18n `loc`.
+`tile-schema.ts`, the work page, i18n `loc`. **Built by L4:** `src/lib/loc/` `prompt.ts` (reader and
+audit sheets), `item.ts` (payload, queue line, hash, distances in words, coordinate masking),
+`validate.ts`, `decide.ts` (decision, parts, gate judge), `files.ts`, `store.ts`, `test-fixtures.ts`,
+each with a test, and `loc.int.test.ts` · `etl/build/loc_agent_rules.sql` (run by `build.sh` after
+`00_rules.sql`) and `etl/build/37_loc_agent.sql` · `scripts/loc-export.ts`, `loc-import.ts`,
+`loc-disagreements.ts`, `loc-gate.ts`, `loc-common.ts`, and for dry runs `loc-pilot.ts` and
+`loc-synthetic-answers.ts` (`pnpm loc:export|import|disagreements|gate|pilot|synthetic`) ·
+`db/migrations/349_loc_answer_several_sites.sql` · the `agent_site` line in `how.ts` and i18n `loc`
+(`how.agent.*`). `loc:eval` (scripts/loc-eval.ts, the back-test) belongs to L2/L3.
 
 **Change:** `etl/build/00_rules.sql` (`typed_coords`, `chainage_ranges`, `site_phrase`, `inst_core`,
 `road_ids`, `road_end_names`, `rhd_ref`, `is_purchase`, `read_place`) · `etl/build/test_rules.sql` ·
@@ -1330,7 +1557,7 @@ matched) · `50_work.sql` (`site_kind`) · `60_firm_office.sql` (office place) �
 `loc:disagreements`).
 
 **Migrations:** 300-349 location answers and gates (300 applied 10 Dec 2026 on `deshmap` and
-`deshmap_test`); 142-149 contributions additions (142 `confirm`). See `docs/ARCHITECTURE.md`.
+`deshmap_test`; 349, the reason `several_sites`, L4, on `deshmap_test` only until the integration); 142-149 contributions additions (142 `confirm`). See `docs/ARCHITECTURE.md`.
 
 ## Rollout
 

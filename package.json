@@ -20,7 +20,13 @@
     "worker": "tsx --import ./worker/ai/node-hooks.mjs worker/index.ts",
     "ai:export": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-export-queue.ts",
     "ai:import": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-import.ts",
-    "ai:worker": "tsx --import ./worker/ai/node-hooks.mjs worker/ai/run.ts"
+    "ai:worker": "tsx --import ./worker/ai/node-hooks.mjs worker/ai/run.ts",
+    "loc:export": "tsx scripts/loc-export.ts",
+    "loc:import": "tsx scripts/loc-import.ts",
+    "loc:disagreements": "tsx scripts/loc-disagreements.ts",
+    "loc:gate": "tsx scripts/loc-gate.ts",
+    "loc:pilot": "tsx scripts/loc-pilot.ts",
+    "loc:synthetic": "tsx scripts/loc-synthetic-answers.ts"
   },
   "packageManager": "pnpm@10.28.0",
   "dependencies": {

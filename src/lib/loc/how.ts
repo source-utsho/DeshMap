@@ -251,6 +251,13 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     const g = p.precision === 1 ? parseHow(how) : null;
     return g?.method === 'gazetteer' ? gazetteerLine(g as GazetteerHow, lang, t) : null;
   }
+  // method 7: two separate agent readings chose the same candidate (37_loc_agent.sql)
+  if (how?.method === 'agent_site' && p.precision === 1) {
+    const f = (how as OtherHow).feature as { name_en?: unknown; name_bn?: unknown; source_title?: unknown } | undefined;
+    const name = lang === 'bn' ? str(f?.name_bn) ?? str(f?.name_en) : str(f?.name_en) ?? str(f?.name_bn);
+    const source = str(f?.source_title);
+    return name && source ? t('loc.how.agent.site', { name, source }) : t('loc.how.agent.siteNoName');
+  }
 
   // the warehouse's own readings
   if (p.precision === 1 && (p.evidence === 'gps_confirmed' || p.evidence === 'gps_only' || p.evidence === 'pin_union_from_text')) {
