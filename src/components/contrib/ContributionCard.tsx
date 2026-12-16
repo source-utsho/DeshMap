@@ -1,4 +1,4 @@
-import { Camera, MapPin, MessageSquareText, type LucideIcon } from 'lucide-react';
+import { Camera, MapPin, MapPinCheck, MessageSquareText, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
@@ -13,9 +13,9 @@ import { placeName, type Precision } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { workPath } from '@/lib/ids';
 import { StatusChip } from './StatusChip';
-import { reasonText } from './words';
+import { reasonText, siteWords } from './words';
 
-export const KIND_ICONS: Record<ContributionKind, LucideIcon> = { pin: MapPin, photos: Camera, report: MessageSquareText };
+export const KIND_ICONS: Record<ContributionKind, LucideIcon> = { pin: MapPin, photos: Camera, report: MessageSquareText, confirm: MapPinCheck };
 
 export interface ContributionCardProps {
   item: Contribution;
@@ -70,7 +70,14 @@ export async function ContributionCard({ item, work, actions, className }: Contr
       {item.pin && (
         <p className="mt-3 text-small text-muted">
           {t('contrib.media.pinCoords', { lat: formatNumber(item.pin.lat, lang, { maxDecimals: 5 }), lng: formatNumber(item.pin.lng, lang, { maxDecimals: 5 }) })}
+          {item.pin.accuracy !== null && <span className="block">{t('contrib.media.pinHere', { m: formatNumber(Math.max(1, Math.round(item.pin.accuracy)), lang) })}</span>}
         </p>
+      )}
+      {item.confirm && (
+        <div className="mt-3" data-testid="contribution-confirm">
+          <p className="text-small font-medium text-fg">{t('contrib.confirm.answer', { answer: t(`contrib.confirm.${item.confirm.answer}`) })}</p>
+          <p className="mt-0.5 text-caption text-muted">{t('contrib.confirm.about', { site: siteWords(item.confirm.placeKey, t) })}</p>
+        </div>
       )}
       {item.photos.length > 0 && (
         <ul className="mt-3 grid grid-cols-4 gap-2">

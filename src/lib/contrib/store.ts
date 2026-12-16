@@ -8,6 +8,8 @@
 
 import 'server-only';
 import { sql as defaultSql, type Sql } from '../db';
+import type { ConfirmAnswer, SiteVote } from './confirm';
+import { photoYesVotes } from './confirm';
 import type { ContributionKind, ContributionStatus, PhotoTag, ReportCategory } from './rules';
 
 export class ContribError extends Error {
@@ -43,8 +45,11 @@ export interface Contribution {
   moderatedAt: string | null;
   /** Why it was not published or taken down (shown to its author). */
   reason: string | null;
-  pin: { lng: number; lat: number; zoom: number } | null;
+  /** accuracy: metres, when the pin is the phone's own position ("Pin it here"). */
+  pin: { lng: number; lat: number; zoom: number; accuracy: number | null } | null;
   report: { category: ReportCategory; text: string } | null;
+  /** "Is this the site?" (docs/LOCATE.md method 8): the site's key and the answer. */
+  confirm: { placeKey: string; answer: ConfirmAnswer } | null;
   photos: ContributionPhoto[];
 }
 
@@ -80,6 +85,9 @@ export interface PlaceOfPoint {
 
 export type Locate = (lng: number, lat: number) => Promise<PlaceOfPoint>;
 
+/** The pins of a work (any member record id) with their site keys: for the photo-yes check at approval. */
+export type SitesOf = (recordId: string) => Promise<{ placeKey: string; at: [number, number] }[]>;
+
 type Row = {
   contribution_id: string;
   kind: ContributionKind;
@@ -93,6 +101,9 @@ type Row = {
   zoom: number | null;
   category: ReportCategory | null;
   body: string | null;
+  place_key: string | null;
+  answer: ConfirmAnswer | null;
+  accuracy_m: number | null;
 };
 
 type MediaRow = {
@@ -150,13 +161,14 @@ function toContribution(r: Row, media: MediaRow[] | undefined, { withRemovedPhot
     createdAt: r.created_at.toISOString(),
     moderatedAt: iso(r.moderated_at),
     reason: r.reason,
-    pin: r.kind === 'pin' && r.lng !== null && r.lat !== null ? { lng: r.lng, lat: r.lat, zoom: Number(r.zoom) } : null,
+    pin: r.kind === 'pin' && r.lng !== null && r.lat !== null ? { lng: r.lng, lat: r.lat, zoom: Number(r.zoom), accuracy: r.accuracy_m === null ? null : Number(r.accuracy_m) } : null,
     report: r.kind === 'report' && r.category && r.body !== null ? { category: r.category, text: r.body } : null,
+    confirm: r.kind === 'confirm' && r.place_key && r.answer ? { placeKey: r.place_key, answer: r.answer } : null,
     photos: (media ?? []).map(toPhoto).filter((p) => withRemovedPhotos || !p.removed),
   };
 }
 
-const COLUMNS = (db: Sql) => db`contribution_id::text as contribution_id, kind, record_id, status, created_at, moderated_at, reason, lng, lat, zoom, category, body`;
+const COLUMNS = (db: Sql) => db`contribution_id::text as contribution_id, kind, record_id, status, created_at, moderated_at, reason, lng, lat, zoom, category, body, place_key, answer, accuracy_m`;
 
 /* ───────────────────────── writing ───────────────────────── */
 
@@ -200,7 +212,8 @@ export async function countPending(author: Author, db: Sql = defaultSql): Promis
 }
 
 export type NewContribution =
-  | { kind: 'pin'; lng: number; lat: number; zoom: number }
+  | { kind: 'pin'; lng: number; lat: number; zoom: number; accuracy?: number | null }
+  | { kind: 'confirm'; placeKey: string; answer: ConfirmAnswer }
   | { kind: 'photos'; photos: { mediaId: string; tag: PhotoTag }[] }
   | { kind: 'report'; category: ReportCategory; text: string };
 
@@ -219,10 +232,12 @@ export async function createContribution(input: { identityId: string; accountId:
       if (found.length !== ids.length) throw new ContribError('photos_not_found');
     }
     const [row] = await tx<{ id: string }[]>`
-      insert into app.contribution (kind, record_id, identity_id, account_id, lng, lat, zoom, category, body)
+      insert into app.contribution (kind, record_id, identity_id, account_id, lng, lat, zoom, accuracy_m, category, body, place_key, answer)
       values (${item.kind}, ${recordId}, ${identityId}, ${accountId},
               ${item.kind === 'pin' ? item.lng : null}, ${item.kind === 'pin' ? item.lat : null}, ${item.kind === 'pin' ? item.zoom : null},
-              ${item.kind === 'report' ? item.category : null}, ${item.kind === 'report' ? item.text : null})
+              ${item.kind === 'pin' ? (item.accuracy ?? null) : null},
+              ${item.kind === 'report' ? item.category : null}, ${item.kind === 'report' ? item.text : null},
+              ${item.kind === 'confirm' ? item.placeKey : null}, ${item.kind === 'confirm' ? item.answer : null})
       returning contribution_id::text as id`;
     if (item.kind === 'photos') {
       for (const [i, p] of item.photos.entries()) {
@@ -342,7 +357,7 @@ async function decorate(rows: (Row & { identity_id: string; account_id: string |
 
 const QUEUE_COLUMNS = (db: Sql) => db`
   c.contribution_id::text as contribution_id, c.kind, c.record_id, c.status, c.created_at, c.moderated_at, c.reason, c.lng, c.lat, c.zoom,
-  c.category, c.body, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
+  c.category, c.body, c.place_key, c.answer, c.accuracy_m, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
   a.blocked_at is not null as account_blocked`;
 
 /** Waiting items, oldest first (docs/SPEC.md §8). `after` continues from the last id shown. */
@@ -431,15 +446,23 @@ export type ModerationAction = 'approve' | 'reject' | 'remove';
  * work (app.citizen_place); removing it takes the place away again.
  */
 export async function moderate(
-  input: { contributionId: string; action: ModerationAction; reason: string | null; actor: string },
+  input: { contributionId: string; action: ModerationAction; reason: string | null; actor: string; sitesOf?: SitesOf },
   locate: Locate,
   db: Sql = defaultSql,
 ): Promise<void> {
   const { contributionId, action, reason, actor } = input;
   // Where the pin falls is read before the transaction: it is a read of `pub`, which may live elsewhere.
-  const [peek] = await db<{ kind: string; lng: number | null; lat: number | null }[]>`select kind, lng, lat from app.contribution where contribution_id = ${contributionId}`;
+  const [peek] = await db<{ kind: string; record_id: string; lng: number | null; lat: number | null }[]>`select kind, record_id, lng, lat from app.contribution where contribution_id = ${contributionId}`;
   if (!peek) throw new ContribError('not_found');
   const place = action === 'approve' && peek.kind === 'pin' && peek.lng !== null && peek.lat !== null ? await locate(peek.lng, peek.lat) : null;
+  // A photo taken within 300 m of one of the work's pins counts as a yes for it (docs/LOCATE.md
+  // method 8). Its GPS is forgotten at this decision, so the distance is worked out now.
+  let photoVotes: { placeKey: string; distanceM: number }[] = [];
+  if (action === 'approve' && peek.kind === 'photos' && input.sitesOf) {
+    const gps = await db<{ gps_lng: number; gps_lat: number }[]>`
+      select gps_lng, gps_lat from app.media where contribution_id = ${contributionId} and gps_lat is not null and gps_lng is not null and removed_at is null`;
+    if (gps.length) photoVotes = photoYesVotes(gps.map((g) => [g.gps_lng, g.gps_lat]), await input.sitesOf(peek.record_id));
+  }
 
   await db.begin(async (txRaw) => {
     const tx = txRaw as unknown as Sql;
@@ -456,10 +479,14 @@ export async function moderate(
                values (${contributionId}, ${c.record_id}, ${c.lng}, ${c.lat}, ${place?.unionId ?? null}, ${place?.upazilaId ?? null}, ${place?.districtId ?? null})`;
     }
     if (action === 'remove') await tx`delete from app.citizen_place where contribution_id = ${contributionId}`;
+    for (const v of photoVotes) {
+      await tx`insert into app.site_photo_vote (contribution_id, record_id, place_key, distance_m)
+               values (${contributionId}, ${c.record_id}, ${v.placeKey}, ${v.distanceM}) on conflict do nothing`;
+    }
     // The photos' own place served the decision; it is not kept after it (forgetDecidedGps).
     await tx`update app.media set gps_lat = null, gps_lng = null where contribution_id = ${contributionId} and gps_lat is not null`;
     await logAction(
-      { actor, action, contributionId, identityId: c.identity_id, accountId: c.account_id, reason: action === 'approve' ? null : reason, detail: { kind: c.kind, recordId: c.record_id, from: c.status, to } },
+      { actor, action, contributionId, identityId: c.identity_id, accountId: c.account_id, reason: action === 'approve' ? null : reason, detail: { kind: c.kind, recordId: c.record_id, from: c.status, to, ...(photoVotes.length ? { photoYes: photoVotes.map((v) => v.placeKey).join(' ') } : {}) } },
       tx,
     );
   });
@@ -560,4 +587,57 @@ export async function filesToPurge(now: Date = new Date(), db: Sql = defaultSql)
 
 export async function deleteUnattached(mediaIds: string[], db: Sql = defaultSql): Promise<void> {
   if (mediaIds.length) await db`delete from app.media where media_id = any(${mediaIds}) and contribution_id is null`;
+}
+
+/* ───────────────────────── site answers (docs/LOCATE.md method 8) ───────────────────────── */
+
+/** Every counted answer about these records' sites (app.site_vote): approved answers and photo yeses. */
+export async function siteVotes(recordIds: string[], db: Sql = defaultSql): Promise<SiteVote[]> {
+  if (!recordIds.length) return [];
+  const rows = await db<{ place_key: string; person: string; answer: ConfirmAnswer; via: 'answer' | 'photo'; contribution_id: string; at: Date }[]>`
+    select place_key, person, answer, via, contribution_id::text as contribution_id, at
+      from app.site_vote where record_id = any(${recordIds})`;
+  return rows.map((r) => ({ placeKey: r.place_key, person: r.person, answer: r.answer, via: r.via, at: r.at.toISOString(), contributionId: r.contribution_id }));
+}
+
+/** The author's own answer about a site still waiting for a moderator (one at a time per site). */
+export async function pendingConfirm(author: Author, recordIds: string[], placeKey: string, db: Sql = defaultSql): Promise<boolean> {
+  if (!recordIds.length) return false;
+  const [row] = await db<{ n: number }[]>`
+    select count(*)::int as n from app.contribution
+     where kind = 'confirm' and status = 'pending' and record_id = any(${recordIds}) and place_key = ${placeKey}
+       and (identity_id = ${author.identityId ?? ''} or account_id = ${author.accountId ?? ''})`;
+  return row.n > 0;
+}
+
+/** Is the gate of method 8 open (app.loc_gate citizen_confirm)? Closed when the row is missing. */
+export async function confirmGateOpen(db: Sql = defaultSql): Promise<boolean> {
+  const [row] = await db<{ enabled: boolean }[]>`select enabled from app.loc_gate where method = 'citizen_confirm'`;
+  return row?.enabled === true;
+}
+
+export interface SiteInQuestion {
+  recordId: string;
+  placeKey: string;
+  yes: number;
+  no: number;
+  notSure: number;
+  outcome: 'review' | 'disputed';
+  lastAt: string;
+}
+
+/**
+ * Sites with an approved "no" (docs/LOCATE.md: one no -> review, two -> the pin is hidden), newest
+ * first: the moderators' list of sites to look at again. Counted per record answered about; the
+ * work page counts across a work's records.
+ */
+export async function sitesInQuestion(options: { limit?: number } = {}, db: Sql = defaultSql): Promise<SiteInQuestion[]> {
+  const rows = await db<{ record_id: string; place_key: string; n_yes: number; n_no: number; n_not_sure: number; outcome: 'review' | 'disputed'; last_at: Date }[]>`
+    select r.record_id, t.place_key, t.n_yes, t.n_no, t.n_not_sure, t.outcome, t.last_at
+      from (select distinct record_id from app.site_vote where answer = 'no') r
+      cross join lateral app.site_tally(array[r.record_id]) t
+     where t.outcome in ('review', 'disputed')
+     order by t.last_at desc
+     limit ${options.limit ?? 100}`;
+  return rows.map((r) => ({ recordId: r.record_id, placeKey: r.place_key, yes: r.n_yes, no: r.n_no, notSure: r.n_not_sure, outcome: r.outcome, lastAt: r.last_at.toISOString() }));
 }

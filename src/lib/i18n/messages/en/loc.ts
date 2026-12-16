@@ -81,4 +81,9 @@ export const loc: Translation<typeof source> = {
   'kind.townhall': 'council office',
   'kind.govt_office': 'government office',
   'kind.other': 'place',
+  'how.confirmed': { one: '{n} visitor said this is where the work is, by answering “Is this the site?” or with a photo taken within 300 m of the pin; a moderator checked it.', other: '{n} visitors said this is where the work is, by answering “Is this the site?” or with a photo taken within 300 m of the pin; a moderator checked each.' },
+  'how.review': 'A visitor said the pin may not be in the right place; this is being checked.',
+  'how.hidden': 'Two visitors said a pin of this work was in the wrong place; it is no longer shown.',
+  'ask.link': 'Is this the site? Tell us',
+  'basis.confirmedBy': { one: 'Exact place · confirmed by {n} visitor', other: 'Exact place · confirmed by {n} visitors' },
 };

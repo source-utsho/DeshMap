@@ -16,9 +16,12 @@ import { KIND_ICON_NODES } from './kind-icons';
 import { PhotoPicker, type PickedPhoto } from './PhotoPicker';
 import { PinPicker, type Pin } from './PinPicker';
 import { ReportFields } from './ReportFields';
+import { SiteConfirm } from './SiteConfirm';
+import { siteWords } from './words';
+import type { ConfirmAnswer } from '@/lib/contrib/confirm';
 
-export type ContributeKind = 'photos' | 'pin' | 'report';
-const KINDS: ContributeKind[] = ['photos', 'pin', 'report'];
+export type ContributeKind = 'photos' | 'pin' | 'report' | 'confirm';
+const BASE_KINDS: ContributeKind[] = ['photos', 'pin', 'report'];
 
 /** The words for a refusal of /api/contrib (its problem `type`). */
 function errorKey(code: string) {
@@ -41,6 +44,10 @@ function errorKey(code: string) {
       return 'contrib.error.no_such_work' as const;
     case 'empty_report':
       return 'contrib.report.needText' as const;
+    case 'no_such_site':
+      return 'contrib.error.no_such_site' as const;
+    case 'already_answered':
+      return 'contrib.error.already_answered' as const;
     default:
       return 'contrib.error.generic' as const;
   }
@@ -52,6 +59,8 @@ export interface ContributeFormsProps {
   initial: ContributeKind | null;
   defaultTag: PhotoTag;
   map: { tiles: string; fonts: MapFonts; bbox: BBox | null; outline: string | null; known: GeoJsonGeometry[] };
+  /** The work's sites a visitor may answer "Is this the site?" about (docs/LOCATE.md method 8); none: no such tab. */
+  sites?: string[];
 }
 
 /**
@@ -59,10 +68,13 @@ export interface ContributeFormsProps {
  * map, or a report. Each is sent on its own and waits for a moderator; the page then says so and
  * offers the next thing. The chosen kind is kept in the address (?add=), so a reload stays put.
  */
-export function ContributeForms({ recordId, initial, defaultTag, map }: ContributeFormsProps) {
+export function ContributeForms({ recordId, initial, defaultTag, map, sites = [] }: ContributeFormsProps) {
   const { t } = useI18n();
+  const KINDS: ContributeKind[] = sites.length ? ['confirm', ...BASE_KINDS] : BASE_KINDS;
+  const [site, setSite] = useState<string | null>(sites[0] ?? null);
+  const [answer, setAnswer] = useState<ConfirmAnswer | null>(null);
   const id = useId();
-  const [kind, setKind] = useState<ContributeKind>(initial ?? 'photos');
+  const [kind, setKind] = useState<ContributeKind>(initial === 'confirm' && !sites.length ? 'photos' : (initial ?? 'photos'));
   const [sent, setSent] = useState<ContributeKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +116,9 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
       ? pin !== null && pin.zoom >= MIN_PIN_ZOOM
       : kind === 'photos'
         ? photos.length > 0 && ready.length === photos.length
-        : true);
+        : kind === 'confirm'
+          ? site !== null && answer !== null
+          : true);
 
   const send = async () => {
     setError(null);
@@ -114,6 +128,9 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
       body = { kind, recordId, lng: pin.lng, lat: pin.lat, zoom: Math.round(pin.zoom * 10) / 10 };
     } else if (kind === 'photos') {
       body = { kind, recordId, photos: ready.map((p) => ({ mediaId: p.mediaId, tag: p.tag })) };
+    } else if (kind === 'confirm') {
+      if (!site || !answer) return;
+      body = { kind, recordId, placeKey: site, answer };
     } else {
       if (!category) return setMissing('category');
       const checked = checkReportText(text);
@@ -131,6 +148,7 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
     setSent(kind);
     if (kind === 'pin') setPin(null);
     if (kind === 'photos') setPhotos([]);
+    if (kind === 'confirm') setAnswer(null);
     if (kind === 'report') {
       setCategory(null);
       setText('');
@@ -145,7 +163,7 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
           <CircleCheck aria-hidden className="size-8" />
         </span>
         <h2 className="mt-4 text-title font-semibold text-fg">{t('contrib.sent.title')}</h2>
-        <p className="mx-auto mt-2 max-w-md text-body text-muted">{t('contrib.sent.body')}</p>
+        <p className="mx-auto mt-2 max-w-md text-body text-muted">{t(sent === 'confirm' ? 'contrib.confirm.sent' : 'contrib.sent.body')}</p>
         <div className="mt-6 flex flex-col items-stretch gap-2 sm:flex-row sm:justify-center">
           <Button
             variant="primary"
@@ -172,7 +190,7 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
       <h2 className="text-body font-semibold text-fg" id={`${id}-choose`}>
         {t('contrib.page.choose')}
       </h2>
-      <div role="tablist" aria-labelledby={`${id}-choose`} className="mt-2 grid grid-cols-3 gap-2">
+      <div role="tablist" aria-labelledby={`${id}-choose`} className={cn('mt-2 grid gap-2', KINDS.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
         {KINDS.map((k, i) => {
           const selected = kind === k;
           return (
@@ -204,8 +222,23 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
 
       <div ref={panel} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${kind}`} className="mt-5" data-testid={`panel-${kind}`}>
         <p className="mb-4 text-small text-muted">
-          {kind === 'photos' ? t('contrib.photos.howTo') : kind === 'pin' ? t('contrib.pin.howTo') : t('contrib.page.rules')}
+          {kind === 'photos' ? t('contrib.photos.howTo') : kind === 'pin' ? t('contrib.pin.howTo') : kind === 'confirm' ? t('contrib.confirm.mapNote') : t('contrib.page.rules')}
         </p>
+        {kind === 'confirm' && (
+          <>
+            {sites.length > 1 && (
+              <div className="mb-3 flex flex-col gap-2" role="radiogroup" aria-label={t('contrib.kind.confirm')}>
+                {sites.map((key) => (
+                  <label key={key} className="pressable flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface px-3 text-small text-fg has-[:checked]:border-accent">
+                    <input type="radio" name={`${id}-site`} checked={site === key} onChange={() => setSite(key)} className="accent-[var(--accent)]" />
+                    {siteWords(key, t)}
+                  </label>
+                ))}
+              </div>
+            )}
+            <SiteConfirm value={answer} onChange={setAnswer} note={site ? t('contrib.confirm.about', { site: siteWords(site, t) }) : undefined} />
+          </>
+        )}
         {kind === 'photos' && (
           <>
             <PhotoPicker photos={photos} setPhotos={setPhotos} defaultTag={defaultTag} onError={setError} />
@@ -245,7 +278,15 @@ export function ContributeForms({ recordId, initial, defaultTag, map }: Contribu
         )}
         {kind === 'photos' && photos.length > 0 && ready.length < photos.length && !error && <p className="mb-2 text-caption text-muted">{t('contrib.photos.wait')}</p>}
         <Button variant="primary" className="w-full" onClick={() => void send()} busy={busy} disabled={!canSend} icon={<Send aria-hidden className="size-5" />} data-testid="contrib-send">
-          {kind === 'photos' ? (photos.length ? t('contrib.photos.send', { n: photos.length }) : t('contrib.photos.sendNone')) : kind === 'pin' ? t('contrib.pin.send') : t('contrib.report.send')}
+          {kind === 'photos'
+            ? photos.length
+              ? t('contrib.photos.send', { n: photos.length })
+              : t('contrib.photos.sendNone')
+            : kind === 'pin'
+              ? t('contrib.pin.send')
+              : kind === 'confirm'
+                ? t('contrib.confirm.send')
+                : t('contrib.report.send')}
         </Button>
       </div>
     </div>

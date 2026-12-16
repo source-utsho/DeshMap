@@ -269,7 +269,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
         </section>
 
         <CitizenMedia workId={work.workId} className="mt-8" />
-        <ContributeEntry recordId={work.recordId} className="mt-8" />
+        <ContributeEntry recordId={work.recordId} canConfirm={work.places.some((p) => p.placeKey)} className="mt-8" />
 
         <aside className="mt-8 rounded-card border border-line bg-surface-2 p-4" data-testid="correction-entry">
           <h2 className="text-body font-semibold text-fg">{t('work.correct.title')}</h2>

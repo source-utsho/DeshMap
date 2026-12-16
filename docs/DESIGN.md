@@ -615,6 +615,52 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
 - Every capture screen has one primary action and a way back; nothing in it is shown to anyone but
   the author and moderators until approved.
 
+**As built (X4, 11 Dec 2026; `src/components/capture`, handoff `docs/handoff/41-x4-capture.md`).**
+
+- **One screen, one action.** The capture flow is one scrolling screen — the photo, "কোন কাজের ছবি?",
+  the before / during / after tag, then "এটাই কি জায়গাটি?" or "এখানেই পিন দিন" — with "পাঠান" in a bar
+  that stays at the foot. Nothing leaves the phone before "পাঠান", **the photo included** (the
+  contribute page uploads on choosing; here the upload is part of sending). The answer and the pin go
+  as their own items after the photo set; if one of them is refused, "পাঠানো হয়েছে" says what was not
+  sent.
+- **Which work:** with a position, the nearest work with a pin or line within 300 m is chosen and up
+  to five others are listed, nearest first ("প্রায় ৪০ মিটার"); the works come from `/api/near/12/x/y`
+  for the 3×3 block of zoom-12 tiles around the phone's own tile — always the same nine wherever in
+  the tile the phone is, so the requests reveal that tile and nothing finer (check fix, 11 Dec:
+  asking only for the neighbours near an edge narrowed it to a 600 m band) — and distances are
+  measured on the phone. Without one, "কাছের কাজ দেখতে আমার অবস্থান নিন" asks for it on a tap. "অন্য কাজ
+  খুঁজুন" searches (the site's search) and a chosen work's sites come from `/api/capture/work`.
+- **A photo's own stored place** (EXIF GPS, read on the phone, `src/lib/contrib/photo-place.ts`): when
+  the photo has one, a switch under it, off: "ছবিতে লেখা স্থানও পাঠান" / "Also send the place stored in
+  the photo", with what that means (only moderators see it, deleted at their decision, within 300 m of
+  a pin it counts as a yes). Off, the photo is drawn again on the phone (no tags at all: no place, no
+  time) before upload: "বন্ধ থাকলে ছবি থেকে স্থান মুছে তারপর পাঠানো হয়।" A PNG or WebP, whose tags the
+  phone does not read, is always drawn again. The foot line says "ছবিতে লেখা স্থান শুধু মডারেটর দেখবেন…"
+  while it is on.
+- **"Is this the site?"** is the shared `SiteConfirm` (three 44 px answers as a radio group with one
+  tab stop and arrow keys; a second tap clears). Asked when the phone has no position or is within 300 m (+ its accuracy, at most
+  100 m) of the site; leaving it unanswered sends no answer.
+- **"Pin it here"** is a checkbox switch, off, disabled until the phone has a position ("অবস্থান নিন"),
+  and refused past ± 50 m ("আপনার অবস্থান মোটামুটি (± ১৫০ মিটার): পিনের জন্য যথেষ্ট নির্ভুল নয়…").
+  Turned on, the "small map" is an SVG drawn on the phone (`HereDot`): the dot in `--river` with its
+  accuracy at true scale, the known pins and lines around it from the near tile, a 50 m bar and the
+  coordinates in figures — **no basemap tile is fetched for it**, since a tile at that zoom would tell
+  the server roughly where the person is before they press "পাঠান". The line at the foot changes from
+  "আপনার অবস্থান এই ফোনেই থাকে" to "যা পাঠানো হবে: মানচিত্রের এই বিন্দু…". The pin is sent with zoom 17
+  (the drawing's scale) and its accuracy, which moderators see ("ফোনের নিজের অবস্থান, প্রায় ১২ মিটার
+  নির্ভুল").
+- **Find it** opens from the live map's chip as a full-screen dialog (Escape or ✕ closes it): the
+  union the phone is in, then up to two neighbours within 3 km that have works to find, picked on the
+  phone from the place tiles it already holds; `/api/findit?places=…` carries their ids only. Each
+  work is its usual card, "জায়গা জানা নেই — X ইউনিয়নের কোথাও", and two buttons: "আমি জায়গাটা চিনি"
+  (primary) and "ছবি দিন", both to `/capture?work=…` (the first with a line on standing at the place).
+  The quiet line of progress counts approved citizen pins in that union. No points or badges.
+- **The work page** says a confirmed site under "how we know" ("সঠিক স্থান · ২ জন নিশ্চিত করেছেন" and
+  who confirmed it), links "এটাই কি জায়গাটি? জানান" to the contribute page's new fourth tab "জায়গা
+  যাচাই", and says when a pin was taken off by visitors' answers. The precision badge and the
+  mini-map are unchanged; the small check on the pin's ring is not drawn yet (the map's style, with
+  L2's dotted ring).
+
 ## Components
 
 Card (work), stage chip, precision badge, money, date (relative + absolute), place breadcrumb, stat

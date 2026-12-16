@@ -29,10 +29,16 @@ describe('basis of a pin or a line', () => {
     expect(basisOf(1, 'citizen_pin')).toBe('citizen');
     expect(basisOf(3, 'site_gazetteer')).toBeNull();
     expect(basisOf(4, 'road_id_upazila')).toBeNull();
+    // two visitors confirmed it (method 8): the stored facts say so, whatever the evidence
+    expect(basisOf(1, 'gps_text', { method: 'typed_coords', confirm: { state: 'confirmed', yes: 2 } })).toBe('confirmed');
+    expect(basisOf(2, 'road_cited', '{"confirm":{"state":"confirmed"}}')).toBe('confirmed');
+    expect(basisOf(1, 'gps_text', { confirm: { state: 'disputed' } })).toBe('typed');
+    expect(basisOf(1, 'gps_text', 'not json')).toBe('typed');
+    expect(basisOf(4, 'gps_text', { confirm: { state: 'confirmed' } })).toBeNull();
   });
   it('says the same in SQL for the tiles', () => {
     for (const [evidence, basis] of Object.entries(BASIS_BY_EVIDENCE)) expect(BASIS_SQL).toContain(`when '${evidence}' then '${basis}'`);
-    expect(BASIS_SQL).toMatch(/^case wp\.evidence .* else 'typed' end$/);
+    expect(BASIS_SQL).toMatch(/^case when \(wp\.how -> 'confirm' ->> 'state'\) = 'confirmed' then 'confirmed' else case wp\.evidence .* else 'typed' end end$/);
     expect(BASIS_SQL).not.toMatch(/;|--/);
   });
 });
@@ -157,6 +163,11 @@ describe('how we know where', () => {
   });
   it('a citizen’s pin', () => {
     expect(howLine(place({ evidence: 'citizen_pin', source: 'citizen' }), 'en', en)).toBe('A visitor marked the place; a moderator approved it.');
+  });
+  it('a pin two visitors said is wrong, taken off the map by the build (method 8)', () => {
+    const p = place({ precision: 6, evidence: 'site_disputed', method: 'citizen_confirm', place: null, how: { method: 'typed_coords', confirm: { state: 'disputed', no: 2 } } as never });
+    expect(howLine(p, 'en', en)).toBe('Two visitors said a pin of this work was in the wrong place; it is no longer shown.');
+    expect(howLine(p, 'bn', bn)).toContain('দুজন দর্শক');
   });
   it('a method the page does not know yet adds nothing', () => {
     expect(howLine(place({ method: 'gazetteer', how: { method: 'gazetteer', tier: 'A' }, evidence: 'site_gazetteer' }), 'en', en)).toBeNull();

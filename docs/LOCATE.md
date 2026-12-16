@@ -48,7 +48,7 @@ back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate
 | 5 | Bridge or culvert at a chainage | `bridge_on_map` | P2 window; P1 when one mapped bridge is in it | `road_point_window`, `bridge_on_map` | L3 | planned · gate off |
 | 6 | RHD N/R/Z roads from OpenStreetMap `ref` + km chainage | `rhd_stretch` | P2 stretch | `road_stretch_rhd` | L3 | planned · gate off |
 | 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | planned · gate off |
-| 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `site_confirmed`, `site_disputed` | X4 | planned · gate off |
+| 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
 round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
@@ -1060,23 +1060,62 @@ report counts and the reasons of rejects you could not fix.
 
 ## Method 8 — citizen confirmation
 
-Status: **planned · gate off** (`citizen_confirm`). Built by the capture session (X4).
+Status: **built · gate off** (`citizen_confirm`), by the capture session (X4, 11 Dec 2026; handoff
+`docs/handoff/41-x4-capture.md`). The rest of this section is as built.
 
-- New contribution kind `confirm` (`db/migrations/142_site_confirm.sql`, contributions range):
-  `record_id`, `place_key` (`feature_id`, or `stretch:<code>:<from>-<to>`, or `typed:<record_id>:<seq>`
-  for a typed pin), the build's `input_hash`, and `answer` (`yes` | `no` | `not_sure`).
-- Asked as "Is this the site?" in `ContributeForms`, the photo flow (`PhotoPicker`) and the camera
-  view's shutter. **The position stays on the phone:** the phone may compute its distance to the pin to
-  decide whether to *offer* the question; only the answer is sent. "Pin it here" (attaching the
-  position deliberately) is a normal pin contribution.
-- Moderated like all user content (a one-tap queue in `/admin`).
-- **Outcome:** two approved `yes` from different accounts and no approved `no` → `site_confirmed`,
-  confidence high; one approved `no` → the row goes to review; two approved `no` → the pin is hidden
-  (`site_disputed`) and the work falls back to its area. An approved photo whose EXIF position lies
-  within 300 m of a matched pin counts as one `yes` (the server already reads the EXIF position of a
-  photo the person chose to send into `app.media`, shown to moderators only; docs/ARCHITECTURE.md
-  "Contributions").
-- Read in `getWork` (as citizen pins are) and by step 36 (read-only) to raise or lower confidence.
+- **The answer.** Contribution kind `confirm` (`db/migrations/142_site_confirm.sql`): `record_id`,
+  `place_key`, `answer` (`yes` | `no` | `not_sure`) and an optional `input_hash` (for agent rows
+  later). The database refuses a `confirm` row with a position. `POST /api/contrib {kind:'confirm',
+  recordId, placeKey, answer}` accepts only a key the work page shows (`no_such_site`) and one waiting
+  answer per person and site (`already_answered`). Moderated like everything else.
+- **The site's key** (`src/lib/contrib/confirm.ts` `placeKey`, the same rule in SQL as
+  `etl.site_place_key` in `etl/build/hooks/site_place_key.sql`; `confirm.int.test.ts` checks them
+  equal on a sample of live `pub.work_place` rows): `citizen:<contribution id>` for an approved
+  citizen pin, the gazetteer `feature_id`, `stretch:<road>:<from>-<to>` (metres, both ends included),
+  `road:<road>` for a whole road line, and `typed:<lng × 10⁶>:<lat × 10⁶>` for any other pin — its
+  point in micro-degrees from the 6-decimal GeoJSON the page reads. (The design said
+  `typed:<record_id>:<seq>`; `seq` is not stable across builds, the point is, and a pin that moves is
+  a new site whose earlier answers stop counting, as they should.) P3-P6 places and lines without a
+  road code have no key.
+- **Asked** in the contribute page (a fourth tab "জায়গা যাচাই" / "Site check", shown only when the
+  work has a site; the work page links to it: "এটাই কি জায়গাটি? জানান"), in the capture flow
+  (`src/components/capture/CaptureFlow.tsx`) and so in the camera's shutter. **The position stays on
+  the phone:** the phone asks when it has no position, or when it is within 300 m of the site (plus its
+  accuracy, at most 100 m; `shouldAsk`); only the answer is sent. "Pin it here" is a normal pin
+  contribution with the phone's accuracy (`app.contribution.accuracy_m`), off by default.
+- **Counted** (`app.site_vote`, `app.site_tally(record_ids)`, `app.site_outcome`; `tallyVotes` in
+  TypeScript): approved answers about the same site of a work, each person once — **a person is a
+  device identity together with every account it has signed in with**, followed both ways as far as
+  the links go (`app.site_person`, from the contributions' identity + account and from
+  `app.session.identity_id`), so answering once without signing in and once signed in on the same
+  phone is one person (check fix, 11 Dec: it counted as two); their latest answer counts, an
+  explicit answer over their own photo. **The author of an approved citizen pin does not count for
+  that pin** (`citizen:<id>`): it needs two other people. `not_sure` changes nothing. **An approved photo taken within 300 m of a pin** is one `yes`
+  for that pin: at approval, before the photo's GPS is forgotten (the capture flow sends a photo's
+  stored place only when the person turns on "ছবিতে লেখা স্থানও পাঠান"; otherwise it is removed on the
+  phone, so a photo-yes needs that choice; a camera still drawn from the stream has no place at all), the distance to each of the work's
+  pins is worked out and only `app.site_photo_vote (contribution, record, place_key, distance_m)` is
+  kept. Lines get no photo yes (300 m from a 5 km road says nothing about the stretch).
+- **Outcome:** two or more `yes`, no `no` → **confirmed**; one `no` → **review** (the pin stays;
+  moderators see it in `/admin/sites`); two or more `no` → **disputed** (the pin is hidden and the
+  work falls back to its other places); otherwise open. A taken-down answer stops counting.
+- **Where it shows, only while the gate is open:** `getWork` reads the tally live
+  (`src/lib/contrib/sites.ts` `withSiteAnswers`): a confirmed site gets the basis `confirmed` and the
+  page says "সঠিক স্থান · ২ জন নিশ্চিত করেছেন" / "Exact place · confirmed by 2 visitors" and "how we know"
+  says who; a disputed one is left out of `places` (`sitesHidden`, "how we know" says so). The nightly
+  build does the same to `pub` through `etl.apply_site_confirm()` (`etl/build/hooks/site_confirm.sql`,
+  reading `app.loc_gate` and `app.site_vote` read-only, changing only `bld.record_place` before step
+  40): a confirmed row keeps its evidence and gains `how.confirm = {state: confirmed, yes: n}` (the
+  basis `confirmed` is read from it: `basisOf(…, how)`, `BASIS_SQL` for the tiles); a disputed row
+  becomes P6 with evidence `site_disputed`, no geometry and no place, `how.confirm` keeping what it
+  was. (The design had the evidence code `site_confirmed`; that would lose how the site was found,
+  so confirmation lives in `how` instead.) **The integration wires the hook into 36_locate.sql** (its
+  last lines: `\ir hooks/site_place_key.sql`, `\ir hooks/site_confirm.sql`,
+  `select etl.apply_site_confirm();`); its test is `etl/build/hooks/site_confirm_test.sql`.
+- **The gate** opens like the others, on a passing measurement (`etl/build/loc_gate_eval.sh
+  citizen_confirm …`). What that measurement is — for example a moderator audit of the first 50
+  confirmed sites — is the owner's call; until then answers are collected and shown to moderators, and
+  nothing is confirmed or hidden on the site.
 
 ## Gates
 
@@ -1155,8 +1194,8 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 | `bridge_on_map` | 5 | 1 | the one mapped bridge in that window |
 | `road_stretch_rhd` | 6 | 2 | the stated km chainage of an RHD road from OpenStreetMap |
 | `site_agent` | 7 | 1 | a candidate two separate machine readings chose |
-| `site_confirmed` | 8 | 1 | a site two visitors confirmed (moderated) |
-| `site_disputed` | 8 | — | a pin two visitors said is wrong: hidden, the work falls back to its area |
+| (`how.confirm`) | 8 | 1/2 | a site two visitors confirmed (moderated): its own evidence stays, `how.confirm.state = confirmed` |
+| `site_disputed` | 8 | 6 | a pin or line two visitors said is wrong: hidden, the work falls back to its other places |
 
 **Reasons a row is dropped** (recorded in the build, not drawn): `road_id_other_upazila`,
 `chainage_beyond_line`, `rhd_stretch_outside_division`, the gazetteer conflict (`bld.loc_conflict`),
@@ -1259,7 +1298,9 @@ DMS: `etl/build/test_rules.sql` cases cover those forms. Two typed pairs lie out
 · `etl/export/` and `etl/load/` for `banbeis_institution` and the DGHS lists · `src/lib/loc/` (`files.ts`,
 `prompt.ts`, `validate.ts`, `decide.ts`, `how.ts`, `store.ts`, each with a test) · `scripts/loc-export.ts`,
 `loc-import.ts`, `loc-eval.ts`, `loc-disagreements.ts` · `src/components/work/HowWeKnow.tsx`,
-`src/components/contrib/SiteConfirm.tsx` · `db/migrations/142_site_confirm.sql`.
+`src/components/contrib/SiteConfirm.tsx` · `db/migrations/142_site_confirm.sql`. **Built by X4:**
+`142_site_confirm.sql`, `src/lib/contrib/confirm.ts` (+ unit and int tests), `src/lib/contrib/sites.ts`,
+`SiteConfirm.tsx`, `src/components/capture/`, `etl/build/hooks/` (not yet run by the build).
 **Built by L2 (12 Dec 2026):** `etl/gz/` (`run.sh`, `export.sh`, `bijoy.py`, `bijoy_test.py`,
 `load.sql`, `build_feature.sql`, `check.sql`, `swap.sql`) · method 3 in `36_locate.sql` · in
 `00_rules.sql` `site_phrase`, `site_kind_re`, `site_kind_at`, `site_kind_of`, `site_generic_words`,

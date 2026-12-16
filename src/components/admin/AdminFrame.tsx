@@ -1,4 +1,4 @@
-import { Ban, Inbox, MessageSquareText, ScrollText, ShieldCheck } from 'lucide-react';
+import { Ban, Inbox, MapPinCheck, MessageSquareText, ScrollText, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ClientMessages } from '@/components/providers/ClientMessages';
@@ -10,12 +10,13 @@ import { getT } from '@/lib/i18n/server';
 import { AdminSignIn } from './AdminSignIn';
 import { AdminSignOut } from './AdminSignOut';
 
-export type AdminSection = 'queue' | 'published' | 'corrections' | 'log' | 'blocked';
+export type AdminSection = 'queue' | 'published' | 'corrections' | 'sites' | 'log' | 'blocked';
 
 const SECTIONS = [
   { key: 'queue', href: '/admin', icon: Inbox },
   { key: 'published', href: '/admin/published', icon: ShieldCheck },
   { key: 'corrections', href: '/admin/corrections', icon: MessageSquareText },
+  { key: 'sites', href: '/admin/sites', icon: MapPinCheck },
   { key: 'log', href: '/admin/log', icon: ScrollText },
   { key: 'blocked', href: '/admin/blocked', icon: Ban },
 ] as const;

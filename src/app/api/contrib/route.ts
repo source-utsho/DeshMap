@@ -1,4 +1,5 @@
-// POST /api/contrib — a pin, a photo set or a report for a work (docs/SPEC.md §8). Stored as
+// POST /api/contrib — a pin, a photo set, a report or an answer to "Is this the site?" for a work
+// (docs/SPEC.md §8, docs/LOCATE.md method 8). Stored as
 // pending: nobody but its author and the moderators sees it until a moderator approves it.
 // Works from the anonymous device identity; a signed-in account is recorded too.
 
@@ -8,8 +9,8 @@ import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { checkReportText, MAX_PENDING_PER_IDENTITY, MIN_PIN_ZOOM, pinInBangladesh, roundCoord } from '@/lib/contrib/rules';
 import { contributionBody } from '@/lib/contrib/bodies';
-import { ContribError, countPending, createContribution, type NewContribution } from '@/lib/contrib/store';
-import { workIdOfRecord } from '@/lib/data';
+import { ContribError, countPending, createContribution, pendingConfirm, type NewContribution } from '@/lib/contrib/store';
+import { getWork, workIdOfRecord } from '@/lib/data';
 import { json, readJson } from '@/lib/http';
 import { identityOrRefusal } from '@/lib/identity';
 import { parseRecordId } from '@/lib/ids/record';
@@ -27,14 +28,28 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!record || !(await workIdOfRecord(record.id))) return refuse(404, 'no_such_work');
 
   let item: NewContribution;
+  let sameWork: string[] = [];
   if (input.kind === 'pin') {
     if (!pinInBangladesh([input.lng, input.lat])) return refuse(422, 'outside_bangladesh');
     if (input.zoom < MIN_PIN_ZOOM) return refuse(422, 'zoom_in');
-    item = { kind: 'pin', lng: roundCoord(input.lng), lat: roundCoord(input.lat), zoom: Math.round(input.zoom * 10) / 10 };
+    item = {
+      kind: 'pin',
+      lng: roundCoord(input.lng),
+      lat: roundCoord(input.lat),
+      zoom: Math.round(input.zoom * 10) / 10,
+      accuracy: input.accuracy === undefined ? null : Math.round(input.accuracy * 10) / 10,
+    };
   } else if (input.kind === 'report') {
     const text = checkReportText(input.text);
     if (!text.ok) return refuse(422, text.reason === 'empty' ? 'empty_report' : 'report_too_long');
     item = { kind: 'report', category: input.category, text: text.text };
+  } else if (input.kind === 'confirm') {
+    // Only a site the work page shows may be answered about (docs/LOCATE.md method 8).
+    const work = await getWork(record.id);
+    const site = work?.places.find((p) => p.placeKey === input.placeKey);
+    if (!work || !site) return refuse(422, 'no_such_site');
+    sameWork = work.records.map((r) => r.recordId);
+    item = { kind: 'confirm', placeKey: input.placeKey, answer: input.answer };
   } else {
     item = { kind: 'photos', photos: input.photos };
   }
@@ -49,6 +64,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
   const author = { identityId: identity.identityId, accountId: account?.accountId ?? null };
   if ((await countPending(author)) >= MAX_PENDING_PER_IDENTITY) return refuse(429, 'too_many_pending');
+  if (item.kind === 'confirm' && (await pendingConfirm(author, sameWork, item.placeKey))) return refuse(409, 'already_answered');
 
   try {
     const id = await createContribution({ ...author, recordId: record.id, item });
