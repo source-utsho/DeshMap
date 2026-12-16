@@ -372,14 +372,84 @@ test.describe('camera view', () => {
     await expect(page.getByTestId('camera-calibrate')).toHaveCount(0);
     await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-floating', 'true');
     // A work within 300 m: the shutter offers it while the position is good...
-    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('href', /\/contribute\//, { timeout: 30_000 });
+    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('data-record-id', /./, { timeout: 30_000 });
     await context.setGeolocation({ ...HERE, accuracy: 120 });
     await expect(page.getByTestId('camera-reason')).toHaveAttribute('data-reason', 'gps');
     await expect(page.getByTestId('camera-reason')).toContainText('মোটামুটি');
-    // ...and not on a rough one: which work it is cannot be told.
-    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.getByTestId('camera-shutter')).not.toHaveAttribute('href', /./);
-    await expect(page.getByTestId('camera-shutter')).toHaveAttribute('aria-label', /মোটামুটি/);
+    // ...and not on a rough one: which work it is cannot be told, but the photo can still be taken.
+    await expect(page.getByTestId('camera-shutter')).not.toHaveAttribute('data-record-id', /./);
+    await expect(page.getByTestId('camera-shutter')).toBeEnabled();
+    await expect(page.getByTestId('camera-shutter')).toHaveAccessibleName('ছবি তুলুন');
+    await expect(page.getByTestId('camera-shutter')).toHaveAccessibleDescription(/মোটামুটি/);
+  });
+
+  test('the shutter: a still of the video opens the capture flow; nothing leaves before “পাঠান”; closing goes back to the camera', async ({ page, context }) => {
+    test.slow();
+    await watchAsks(context);
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation(HERE);
+    await openCamera(page);
+    const seen: Request[] = [];
+    page.on('request', (r) => seen.push(r));
+    await page.getByTestId('camera-start-button').click();
+    await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-phase', 'on');
+    await face(page, 0);
+    const shutter = page.getByTestId('camera-shutter');
+    const video = page.getByTestId('camera-video');
+    await expect(shutter).toHaveAttribute('data-record-id', /./, { timeout: 30_000 });
+    const rid = (await shutter.getAttribute('data-record-id'))!;
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await expect.poll(() => sensing(page)).toEqual({ tracks: 1, watches: 1, listeners: 1 });
+    await shutter.click();
+
+    // The flow, over the camera, with the still: a picture the video's own size (under 2048 px here).
+    const flow = page.getByTestId('camera-capture');
+    await expect(flow.getByTestId('capture-flow')).toBeVisible({ timeout: 30_000 });
+    const still = await flow.getByTestId('capture-preview').evaluate(async (img: HTMLImageElement) => (await img.decode(), [img.naturalWidth, img.naturalHeight]));
+    expect(still).toEqual(await video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight]));
+    // The nearest work within 300 m is the one chosen first.
+    await expect(flow.getByTestId('capture-chosen')).toHaveAttribute('data-rid', rid, { timeout: 30_000 });
+    // The picture stands still, the GPS and the compass rest; the camera itself stays open.
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await expect.poll(() => sensing(page)).toEqual({ tracks: 1, watches: 0, listeners: 0 });
+
+    // Nothing has left the phone: no POST, no body, no coordinate in an address; only tile numbers at zoom 12.
+    const urls = seen.map((r) => r.url());
+    for (const u of urls) expect(u).not.toMatch(/89\.32\d|25\.00[0-4]/);
+    expect(seen.filter((r) => r.method() !== 'GET' || r.postData())).toEqual([]);
+    const [x, y] = tileAt(HERE.longitude, HERE.latitude);
+    const near = urls.filter((u) => u.includes('/api/near/')).map((u) => u.match(/\/api\/near\/(\d+)\/(\d+)\/(\d+)/)!.slice(1).map(Number));
+    expect(near.length).toBeGreaterThan(0);
+    for (const [z, nx, ny] of near) expect(z === 12 && Math.abs(nx - x) <= 1 && Math.abs(ny - y) <= 1, `${z}/${nx}/${ny}`).toBe(true);
+
+    // Back: the live camera again, the sensors running, the shutter focused.
+    await flow.getByRole('button', { name: 'ফিরে যান' }).click();
+    await expect(flow).toHaveCount(0);
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+    await expect.poll(() => sensing(page), { timeout: 10_000 }).toEqual({ tracks: 1, watches: 1, listeners: 1 });
+    await expect(shutter).toBeFocused();
+    expect((await asks(page)).camera).toBe(1);
+  });
+
+  test('the shutter on a rough position: the flow opens without the position (search, no “Pin it here”)', async ({ page, context }) => {
+    test.slow();
+    await context.grantPermissions(SENSORS);
+    await context.setGeolocation({ ...HERE, accuracy: 120 });
+    await openCamera(page);
+    const seen: Request[] = [];
+    page.on('request', (r) => seen.push(r));
+    await page.getByTestId('camera-start-button').click();
+    await expect(page.getByTestId('camera-pane')).toHaveAttribute('data-phase', 'on');
+    await expect(page.getByTestId('camera-reason')).toHaveAttribute('data-reason', 'gps', { timeout: 30_000 });
+    await expect.poll(() => page.getByTestId('camera-video').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await page.getByTestId('camera-shutter').click();
+    const flow = page.getByTestId('camera-capture');
+    await expect(flow.getByTestId('capture-preview')).toBeVisible({ timeout: 30_000 });
+    await expect(flow.getByTestId('capture-search')).toBeVisible();
+    await expect(flow.getByTestId('capture-chosen')).toHaveCount(0);
+    await expect(flow.getByTestId('capture-candidates')).toHaveCount(0);
+    expect(seen.filter((r) => r.url().includes('/api/near/'))).toEqual([]);
+    expect(seen.filter((r) => r.method() !== 'GET' || r.postData())).toEqual([]);
   });
 
   for (const lang of ['bn', 'en'] as const) {
