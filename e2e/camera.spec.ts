@@ -428,11 +428,11 @@ test.describe('camera view', () => {
     await expect(flow.getByTestId('capture-flow')).toBeVisible({ timeout: 30_000 });
     const still = await flow.getByTestId('capture-preview').evaluate(async (img: HTMLImageElement) => (await img.decode(), [img.naturalWidth, img.naturalHeight]));
     expect(still).toEqual(await video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight]));
-    // The send bar sits on the dialog's bottom edge: nothing of the flow shows below it.
-    const gap = await flow.evaluate((el) => el.getBoundingClientRect().bottom - el.querySelector('[data-testid="capture-send"]')!.parentElement!.getBoundingClientRect().bottom);
-    expect(Math.abs(gap)).toBeLessThan(1);
     // The nearest work within 300 m is the one chosen first.
     await expect(flow.getByTestId('capture-chosen')).toHaveAttribute('data-rid', rid, { timeout: 30_000 });
+    // The send bar sits on the dialog's bottom edge once the near list is in: nothing of the flow
+    // shows below it (measured after the list loads; before that the flow is shorter than the screen).
+    await expect.poll(() => flow.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom - el.querySelector('[data-testid="capture-send"]')!.parentElement!.getBoundingClientRect().bottom)), { timeout: 10_000 }).toBeLessThan(1);
     // The picture stands still, the GPS and the compass rest; the camera itself stays open.
     expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
     await expect.poll(() => sensing(page)).toEqual({ tracks: 1, watches: 0, listeners: 0 });
