@@ -771,7 +771,7 @@ async function placeHonesty() {
                                       where length(w) >= 4 and abs(length(w) - length(a.alias_norm)) <= 2 and levenshtein(w, a.alias_norm) <= 2)))`);
   // 3,859 on the pub before the rule; 17 after it (10 Dec 2026), each named again in a spelling or a
   // joined word the build's looser reading accepts, or a road number before the road word ("(R-140)
-  // Road"): listed in DATA.md "Review round 4". More than 20 means the rule stopped working.
+  // Road"): listed in docs/history/DATA-review-rounds.md "Review round 4". More than 20 means the rule stopped working.
   add('works placed outside their office\'s district only by a road or project name', roadName, '≤ 20', roadName <= 20);
   // portal works whose host names a district are placed at least in that district
   const portal = await one(

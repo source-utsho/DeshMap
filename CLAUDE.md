@@ -1,11 +1,14 @@
 # DeshMap — working rules
 
 DeshMap shows people in Bangladesh the government work planned, tendered, under way and finished near
-them, with the full details of each. Read `docs/SPEC.md` (what it does), `docs/DATA.md` (where the data
-comes from and the tables you build on) and `docs/DESIGN.md` (how it looks and behaves) before changing
-anything in their area. `docs/ARCHITECTURE.md` maps the code: the data layer, the slots, i18n namespaces,
-migration ranges and dev ports. `docs/LOCATE.md` is the location engine (round 2): how a work's
-exact site or road stretch is found, the gates every method must pass, and the agent-session sheet.
+them, with the full details of each.
+
+**Before reading any doc, read `docs/README.md`.** It says which sections to read for your task. The docs
+are over 450 KB together, so never read them whole. **How sessions work** (cards, builder and
+reviewer, which tests, pushing, cost) is in `docs/FACTORY.md`.
+
+The docs are SPEC (what it does), DESIGN (look and behaviour), DATA (data and the allow-list), SOURCE (the
+warehouse copy), LOCATE (the location engine), ARCHITECTURE (where the code is) and AI (AI text).
 
 ## Hard rules
 
@@ -47,7 +50,8 @@ etl/                copy from the warehouse, build DeshMap's tables, reconciliat
 scripts/            one-off and maintenance scripts
 deploy/             systemd unit templates, install/deploy scripts
 e2e/                Playwright tests
-docs/               SPEC, DATA, DESIGN
+docs/               README (start here), FACTORY, SPEC, DESIGN, DATA, SOURCE, LOCATE, ARCHITECTURE, AI;
+                    handoff/ (per session), history/ (moved-out records)
 ```
 
 Two schemas: `pub` is rebuilt from the warehouse and may be dropped at any time; `app` holds what
@@ -58,7 +62,7 @@ the source), never by a `pub` surrogate key.
 
 ```
 set -a; . ~/services/deshmap/deshmap.env; set +a     # settings for local work
-pnpm dev            # http://127.0.0.1:3220
+PORT=<your dev port> pnpm dev   # never 3220/3221: the preview and its tiles run there
 pnpm typecheck && pnpm lint && pnpm test
 pnpm test:int       # integration tests: live pub (read) and deshmap_test (write)
 pnpm db:migrate
