@@ -1915,8 +1915,12 @@ async function otherSources() {
             and not exists (select 1 from regexp_split_to_table(lower(${col}), '[^a-z]+') q(x)
                 where length(q.x) >= 3 and q.x not in (select w from tok))
             and (select count(*) from regexp_split_to_table(lower(${col}), '[^a-z]+') q(x) where length(q.x) >= 3) >= 1`;
-  const selfName = await one(personTok + String.raw`
-    select count(*) from (values ('PMU-S-286: ABC DEF EXAMPLE'), ('Procurement Specialist')) v(t),
+  // The sample name is made of three words the sources print in persons' names (never a real person
+  // written into this public repo), shaped like a consultant's award title.
+  const selfName = await one(personTok + String.raw`,
+    sample as (select 'PMU-S-286: ' || string_agg(initcap(w), ' ' order by w) as t
+                 from (select w from tok where w ~ '^[a-z]{4,}$' and w !~* ${notName} order by w limit 3) x)
+    select count(*) from (select t from sample union all values ('Procurement Specialist')) v(t),
       regexp_split_to_table(v.t, '\s*([:;()\[\],]|--|\s[-–]\s)\s*') s(seg)
      where s.seg ~ ${nameShape} and ${allPersonWords('s.seg')}`);
   if (selfName !== 1) add('self-test: person-name reading of titles', selfName, 1, false, 'the check cannot work: fix its reading');

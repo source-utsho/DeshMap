@@ -52,6 +52,8 @@ run_sql() {  # run_sql FILE
 
 run_sql "$HERE/00_rules.sql"
 run_sql "$HERE/loc_agent_rules.sql"   # the agent-session rules (method 7) that steps 36 and 37 call
+run_sql "$HERE/hooks/site_place_key.sql"   # citizen confirmation (method 8): the key rule and
+run_sql "$HERE/hooks/site_confirm.sql"      # etl.apply_site_confirm(), which step 38 calls
 run_sql "$HERE/test_rules.sql"
 "$HERE/test_work_type.sh"
 "$HERE/test_locate_fixtures.sh"
