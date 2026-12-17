@@ -654,6 +654,7 @@ with rec as (
   select j.record_id, j.work_id
     from bld.m3_judged j
    where not j.eval
+     and j.n_parts <= 5   -- a list of more institutions is a programme, not sites a reader can weigh one by one
    group by j.record_id, j.work_id, j.n_parts
   having count(distinct j.part) filter (where j.tier in ('A', 'B', 'C')) = j.n_parts and bool_or(j.tier = 'C')
 ), one as (

@@ -25,9 +25,15 @@ No gate switched on, no reader session, nothing written to `app.loc_answer`, no 
   `truth.m` = metres from the typed point to each candidate, in the database; places come from the
   text, never the pin. Priority is a fixed random order (md5), so `--limit N` is a random sample.
   Builds without `LOC_EVAL` carry `pub.loc_backtest` over and rehash it. Step 37 never reads it.
-- **reconcile.ts** (`locationEngine`): besides the existing "agent pins without two agreeing readers
-  on the current hash", new checks that items are written when step 36 had any, that every item has a
-  hash and a work, and that every back-test item has a hash and a truth for each candidate.
+- **reconcile.ts** (`locationEngine`): besides "agent pins without two agreeing readers on the current
+  hash", new checks (tightened in the fix round): the item count equals the count recomputed from step
+  36's payload rows of current (or answered) works; every hash equals `md5(etl.loc_hash_basis(..))`;
+  no payload holds a `truth`; after a `LOC_EVAL` build the back-test has every eval query (empty fails);
+  every back-test item has a truth per candidate. Multi-site works: at most 5 parts (step 36).
+- **Fix round (review):** `maskCoordinates` also masks a decimal after latitude / longitude / lat (lon /
+  long / lng with 70-99), with or without colon or comma, and a number after "word," (3 back-test
+  leaks: C-735861, C-378924, C-668759). `loc:export` on a back-test table (`truth` column) leaves out
+  any item still showing `dd.ddd+` after masking. Re-rendered: 0 of 992 back-test items leak.
 - Rules: `etl.m3_item_version`, `etl.loc_priority` (cases in `test_rules.sql`).
 
 ## feature_id stability across gz reloads
@@ -39,8 +45,10 @@ HDX file is unchanged (a new file can renumber it).
 its pins are renumbered. That is 313 of the 4,050 candidates in the current items (8%).
 
 Safe, at the cost of extra reading: the item's hash changes, so old answers stop counting and the
-item is asked again, and step 37 places only a feature that still exists. Later fix: a stable pin
-key (the pinned record_id plus the point).
+item is asked again, and step 37 places only a feature that still exists. Residual: an id that stays
+the same while its point is re-derived (a pin's record re-geocoded) keeps the hash, so an old agreeing
+answer places on the new point; step 37's union / upazila check bounds the error. Later fix: a stable
+pin key (the pinned record_id plus the point), which would also fold the point into the hash.
 
 ## Measured (full build 17 Dec 2026, 08:56–10:04, `LOC_EVAL=1`, 4,077 s; started after the nightly)
 
@@ -52,13 +60,10 @@ key (the pinned record_id plus the point).
 | — multi-site parts (`--task multi`) | 218 | 85 | at most 5 parts per work |
 | back-test | 992 | 992 | nearest candidate ≤ 150 m: 283; > 1 km: 326 |
 
-- About 1.7 KB of payload per item; a 20-item queue file is 28–33 KB.
-- Checks: `pnpm test:data -- --schema pub_next --only locationEngine`: 21 passed, 0 failed.
-- The TS and SQL sides agree. On a dry run against pub (5,403 items), every payload passes
-  `PayloadSchema`, `inputHash` equals the SQL `input_hash`, and `renderItem` renders all of them.
-
-The gate needs ≥ 50 accepted back-test items. 992 are available. The truth is often not among the
-candidates (326 are over 1 km), so the right answer is "none" more often than for current works.
+About 1.7 KB of payload per item; a 20-item file is 28–33 KB. `pnpm test:data -- --schema pub_next
+--only locationEngine`: 23 passed (fix round). On a dry run against pub (5,403 items) every payload
+passes `PayloadSchema`, `inputHash` equals the SQL hash, and all render. The gate needs ≥ 50 accepted
+back-test items of 992; the truth is often not a candidate (326 over 1 km), so "none" is often right.
 
 **Export dry run** (copies of both tables in `deshmap_test` schema `loc_l4c`; folders `loc-dry-l4c`,
 `loc-dry-l4c-bt`): `--task site --limit 40 --per-file 20` gave 2 × (a, b) files of 20; `--task multi
@@ -66,17 +71,14 @@ candidates (326 are over 1 km), so the right answer is "none" more often than fo
 
 Read by eye: each line stands alone (title, description, location words, office, the phrase, the
 known places with tiers, and per candidate its names, source and year, union/upazila, distances and
-flags). One wording fault: `from_named_union` says "the text names no union" when the phrase names a
-union that the parser could not resolve to a polygon (`renderItem`, `src/lib/loc/item.ts`). It
-should say the union's outline is not known. It is not changed here.
+flags). Wording fault, not fixed: `from_named_union` says "the text names no union" when the phrase
+names a union the parser could not find (`renderItem`); it should say the outline is not known.
 
 ## Cost estimate for the real reader batch (needs the owner's word)
 
 One fresh session per 20-item file: ~20k tokens of base context, the reader sheet (~1.5k), the file
 (~10–12k), 20 answer lines out (~4k), one import and perhaps one fix round: about **0.3–0.5 M tokens
-per session**, mostly cache reads, ~5–8k output.
-
-Batch as in LOCATE.md, with the back-test capped:
+per session**, mostly cache reads, ~5–8k output. Batch as in LOCATE.md, with the back-test capped:
 
 | part | items | files | sessions (a + b) |
 |---|---|---|---|
@@ -91,8 +93,7 @@ would be ~290 sessions, ~120 M tokens: not before the gate's numbers are in.
 ## Left
 
 - Not-unique queries (method 3's largest group) are not offered as items. Stretch items are L3's.
-- The `from_named_union` wording and the stable `deshmap_pin` key (above).
-- `pnpm test:int` was not run: no TS signature changed.
-- The build installed the new rules in `etl` on `deshmap`, which pauses the hourly update until the
-  orchestrator deploys. `pub_next` holds this build; it was not swapped.
-- The dry-run copies (`deshmap_test` schema `loc_l4c`, export folders `loc-dry-l4c*`) can be dropped.
+- The `from_named_union` "names no union" wording fault (not fixed) and the stable `deshmap_pin` key.
+- `pnpm test:int` not run (no signature it uses changed). The build installed the new rules in `etl`
+  on `deshmap` (hourly update paused until the deploy); `pub_next` holds this build, not swapped.
+- Dry-run copies (`deshmap_test` schema `loc_l4c`, folders `loc-dry-l4c*`) dropped after the fix round.

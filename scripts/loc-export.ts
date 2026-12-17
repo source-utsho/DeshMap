@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { claimFiles, parseJsonl, queueDir, queueFileName } from '../src/lib/loc/files.ts';
 import { renderItem, type QueueKind, type QueueLine } from '../src/lib/loc/item.ts';
-import { listCandidates } from '../src/lib/loc/store.ts';
+import { isBacktestTable, listCandidates } from '../src/lib/loc/store.ts';
 import { COMMON_OPTIONS, candidatesTable, openDb, run } from './loc-common.ts';
 
 const PENDING_DAYS = 7;
@@ -60,6 +60,8 @@ run(async (holder) => {
   await mkdir(dir, { recursive: true });
   const skip = values['include-pending'] ? new Set<string>() : await pendingPairs(dir);
 
+  // a back-test item is left out when any longer decimal is left after masking (review of L4-c)
+  const backtest = await isBacktestTable(db, table);
   const items = await listCandidates(db, table, kind, limit, skip);
   // keep a work's parts in one file pair, so both readers of a part see the same work's other parts' files
   const groups: (typeof items)[] = [];
@@ -83,7 +85,7 @@ run(async (holder) => {
       const lines: string[] = [];
       for (const it of chunk) {
         try {
-          lines.push(JSON.stringify(renderItem(it, name.replace(/\.jsonl$/, ''))));
+          lines.push(JSON.stringify(renderItem(it, name.replace(/\.jsonl$/, ''), { backtest })));
         } catch (e) {
           if (half === 'a') {
             refused++;
