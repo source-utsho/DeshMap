@@ -356,6 +356,32 @@ analyze pub_next.work_place;
 
 analyze pub_next.work;
 
+-- Method 7's items (step 36 wrote them before the stages were known): the readers are asked only
+-- about current works, in etl.loc_priority's order, and an item is addressed by its work's anchor.
+-- An item that readers already answered stays whatever the stage, so that the decision behind a
+-- placement of step 37 stays checkable (reconcile.ts "agent pins without two agreeing readers").
+select to_regclass('pub_next.loc_candidate') is not null as have_loc_items,
+       to_regclass('app.loc_answer') is not null as have_loc_answers \gset
+\if :have_loc_items
+with w as (
+  select w.work_id, w.anchor_record_id,
+         etl.loc_priority(w.stage, row_number() over (partition by w.stage order by w.value_taka desc nulls last, w.work_id)) as priority
+    from pub_next.work w
+)
+update pub_next.loc_candidate c set work_id = w.anchor_record_id, priority = coalesce(w.priority, 9000000)
+  from pub_next.record r join w using (work_id)
+ where r.record_id = c.record_id;
+\if :have_loc_answers
+delete from pub_next.loc_candidate c
+ where c.priority >= 9000000 and not exists (select 1 from app.loc_answer a where a.record_id = c.record_id and a.task = c.task);
+\else
+delete from pub_next.loc_candidate c where c.priority >= 9000000;
+\endif
+\echo step 50: method 7 items of current works, by stage
+select task, priority / 1000000 as stage_band, count(*) as items, count(distinct record_id) as works
+  from pub_next.loc_candidate group by 1, 2 order by 1, 2;
+\endif
+
 \echo step 50 work
 select stage, count(*) as works, count(*) filter (where overdue) as overdue, count(*) filter (where plan_stale) as plan_stale,
        count(*) filter (where etl.feed_stage(stage, overdue, status_published, planned_completion, :'today'::date, etl.undated_unpublished(anchor_record_id)) = 'completion_unpublished') as completion_unpublished,

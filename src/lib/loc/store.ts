@@ -163,6 +163,15 @@ export async function gateThreshold(db: Sql, method: string): Promise<Record<str
   return g.threshold;
 }
 
+/** True when the table is a back-test table: a candidates table with a `truth` column. */
+export async function isBacktestTable(db: Sql, table: string): Promise<boolean> {
+  const t = checkTableName(table);
+  const [col] = await db<{ ok: boolean }[]>`
+    select exists (select 1 from information_schema.columns
+                    where table_schema = ${t.split('.')[0]} and table_name = ${t.split('.')[1]} and column_name = 'truth') as ok`;
+  return col.ok;
+}
+
 /**
  * The known answers of a back-test table (a candidates table with one more column, `truth` jsonb:
  * `src/lib/loc/decide.ts` BacktestTruth), by "record_id hash task". The truth never goes into a
@@ -170,10 +179,7 @@ export async function gateThreshold(db: Sql, method: string): Promise<Record<str
  */
 export async function backtestTruth(db: Sql, table: string, task: Task): Promise<Map<string, BacktestTruth>> {
   const t = checkTableName(table);
-  const [col] = await db<{ ok: boolean }[]>`
-    select exists (select 1 from information_schema.columns
-                    where table_schema = ${t.split('.')[0]} and table_name = ${t.split('.')[1]} and column_name = 'truth') as ok`;
-  if (!col.ok) throw new Error(`${t} has no truth column: it is not a back-test table`);
+  if (!(await isBacktestTable(db, t))) throw new Error(`${t} has no truth column: it is not a back-test table`);
   const rows = await db<{ record_id: string; input_hash: string; truth: BacktestTruth | null }[]>`
     select record_id, input_hash, truth from ${db(t)} where task = ${task} and input_hash is not null`;
   return new Map(rows.filter((r) => r.truth).map((r) => [`${r.record_id} ${r.input_hash} ${task}`, r.truth!]));

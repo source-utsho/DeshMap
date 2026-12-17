@@ -213,19 +213,33 @@ const asciiDigits = (t: string) =>
 // taken for one: "Bridge 24.38 m", "Tk 25.50 lakh" and a chainage "Ch. 22.500-24.000 km" are facts a
 // reader needs (independent check of L4: they were masked, and items holding them left out), and half
 // a coordinate to a kilometre is no position.
-const LAT = String.raw`(?<![0-9.,])2[0-6]\s?[.,]\s?[0-9]{2,}`;
-const LON = String.raw`(?<![0-9.,])(?:8[89]|9[0-2])\s?[.,]\s?[0-9]{2,}`;
-const COORD = new RegExp(
-  String.raw`(?<![0-9.,])(?:2[0-6]|8[89]|9[0-2])\s?[.,]\s?[0-9]{4,}` +
+//  * any decimal right after the word latitude / longitude / lat (or lon / long / lng with 70-99),
+//    with or without a colon or comma, whatever its range ("Longitude:88.994", "Latitude 28.8217":
+//    a typo is still the officer's pin; review of L4-c found these three in back-test items).
+// A number may follow a word and a comma ("Longitude,88.20656"): only a digit before the point or
+// comma rules it out.
+const NOT_IN_NUMBER = String.raw`(?<![0-9]|[0-9][.,])`;
+const LAT = String.raw`${NOT_IN_NUMBER}2[0-6]\s?[.,]\s?[0-9]{2,}`;
+const LON = String.raw`${NOT_IN_NUMBER}(?:8[89]|9[0-2])\s?[.,]\s?[0-9]{2,}`;
+const AFTER_WORD = String.raw`\s*[:=,.\-]?\s*`;
+const COORD_SOURCE =
+  // the word-led forms first, so that a pair after two words masks only the two numbers
+  String.raw`(?<=(?:\b(?:latitude|longitude|lat)|অক্ষাংশ|দ্রাঘিমাংশ)${AFTER_WORD})[0-9]{1,3}\s?[.,]\s?[0-9]{2,}` +
+  String.raw`|(?<=\b(?:lon|long|lng)${AFTER_WORD})[7-9][0-9]\s?[.,]\s?[0-9]{2,}` +
+  String.raw`|${NOT_IN_NUMBER}(?:2[0-6]|8[89]|9[0-2])\s?[.,]\s?[0-9]{4,}` +
   String.raw`|${LAT}[^0-9]{1,30}?${LON}|${LON}[^0-9]{1,30}?${LAT}` +
-  String.raw`|[0-9]{1,3}\s*[°º]\s*[0-9]{1,2}(?:\.[0-9]+)?\s*['′’]`,
-  'g',
-);
+  String.raw`|[0-9]{1,3}\s*[°º]\s*[0-9]{1,2}(?:\.[0-9]+)?\s*['′’]`;
+const coordRegex = (flags = 'i') => new RegExp(COORD_SOURCE, flags);
+
+// What a back-test item may not show at all after masking: any number with two digits before and
+// three or more after a point. A back-test work had a typed pin, so its text is where a leftover of
+// it would be; a chainage or a length in such an item costs only the item (renderItem, `backtest`).
+const BACKTEST_DECIMAL = /[0-9]{2}\s?\.\s?[0-9]{3,}/;
 
 /** True when the text has a number that looks like a coordinate. */
 export function looksLikeCoordinates(text: string): boolean {
   // a fresh, non-global copy: a shared global regex keeps its lastIndex between calls
-  return new RegExp(COORD.source).test(asciiDigits(text));
+  return coordRegex().test(asciiDigits(text));
 }
 
 /** The text with every coordinate-like number replaced, so a typed pin never reaches a reader. */
@@ -236,7 +250,7 @@ export function maskCoordinates(text: string | null): string | null {
   const ascii = asciiDigits(text);
   let out = '';
   let last = 0;
-  for (const m of ascii.matchAll(new RegExp(COORD.source, 'g'))) {
+  for (const m of ascii.matchAll(coordRegex('gi'))) {
     out += `${text.slice(last, m.index)}[coordinate removed]`;
     last = m.index + m[0].length;
   }
@@ -341,10 +355,14 @@ function renderStretch(row: CandidateRow, p: StretchPayload, salt: string): Queu
   };
 }
 
-/** The line one reader sees. Throws when anything coordinate-like is left in it. */
-export function renderItem(row: CandidateRow, salt: string): QueueLine {
+/**
+ * The line one reader sees. Throws when anything coordinate-like is left in it, and for a back-test
+ * item (`backtest`) also when any longer decimal is left (BACKTEST_DECIMAL).
+ */
+export function renderItem(row: CandidateRow, salt: string, opts: { backtest?: boolean } = {}): QueueLine {
   const line = row.payload.task === 'site' ? renderSite(row, row.payload, salt) : renderStretch(row, row.payload, salt);
-  const text = JSON.stringify(line);
+  const text = asciiDigits(JSON.stringify(line));
   if (looksLikeCoordinates(text)) throw new Error(`${row.recordId}: the item would show a coordinate-like number`);
+  if (opts.backtest && BACKTEST_DECIMAL.test(text)) throw new Error(`${row.recordId}: a back-test item would show a long decimal`);
   return line;
 }

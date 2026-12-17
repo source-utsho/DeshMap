@@ -8,6 +8,9 @@
 -- shape is fixed here (created empty when step 36 did not make it, so pub always has it) and the
 -- payload is src/lib/loc/item.ts `PayloadSchema`. The hashes are set here and again by 36 when it
 -- needs decisions itself (stretch directions: etl.loc_agent_directions, gate agent_direction).
+-- Step 36 writes every tier C item with a placeholder priority and no work_id (stages are known only
+-- in step 50); step 50 keeps those of current works (and any already answered) and sets both. The
+-- back-test items live in pub_next.loc_backtest, which this step never reads.
 --
 -- An agreed site becomes a row only when: the feature is still in gz with site_ok and a point and no
 -- flag; the record has no pin or line (best place P3 or coarser); the feature lies inside the record's

@@ -2549,6 +2549,21 @@ create or replace function etl.m3_refused_xy_drops(distance_m numeric, inside_re
 language sql immutable parallel safe as $$
   select coalesce(distance_m > 150, false) and not coalesce(inside_record_upazila, false) $$;
 
+-- Method 7's site items (step 36 writes them, docs/LOCATE.md "Method 7"): the version of the rules
+-- that build them (the phrase reader, the name and kind scores, which candidates are listed). It is
+-- the payload's gz_snapshot and so part of every item's input_hash: bump it by hand when those rules
+-- change, so the readers are asked again. Never a load date (a gazetteer reload re-asks only the
+-- items whose shown facts changed).
+create or replace function etl.m3_item_version() returns text language sql immutable as $$ select 'm3c-1' $$;
+
+-- The order the readers get the items of current works in (pub.loc_candidate.priority, lower
+-- first): open tenders, then closed ones awaiting a contract, then works under way; `n` is the
+-- work's rank by value within its stage (1 = the largest). Null: not a current work, no item.
+create or replace function etl.loc_priority(stage text, n bigint) returns integer
+language sql immutable parallel safe as $$
+  select case stage when 'tender_open' then 0 when 'tender_closed' then 1 when 'under_way' then 2 end * 1000000
+         + least(greatest(n, 1), 999999)::int $$;
+
 -- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones

@@ -37,6 +37,25 @@ describe('coordinates in texts', () => {
     expect(maskCoordinates('Lat ２３.８１０３ x')).toBe('Lat [coordinate removed] x');
   });
 
+  it('are masked after the word latitude or longitude, with or without a colon or comma (review of L4-c)', () => {
+    const cases: [string, string][] = [
+      ['Mosque at Rampur [Latitude: 23.4512,Longitude,88.20656.] repair', 'Mosque at Rampur [Latitude: [coordinate removed],Longitude,[coordinate removed].] repair'],
+      ['Road from Hat to Bazar (Latitude:22.81, Longitude:88.994)', 'Road from Hat to Bazar (Latitude:[coordinate removed], Longitude:[coordinate removed])'],
+      ['Graveyard wall, Latitude 28.8217 Longitude 9.0', 'Graveyard wall, Latitude [coordinate removed] Longitude 9.0'],
+      ['Lat-23.81 Long 90.41', 'Lat-[coordinate removed] Long [coordinate removed]'],
+    ];
+    for (const [t, masked] of cases) expect(maskCoordinates(t), t).toBe(masked);
+    // a road's length after "long" is not a longitude; neither is a word that only starts like one
+    for (const t of ['a road 2 km long, 12.50 m wide', 'Long 12.50 km road', 'Platform 23.50 m', 'latrine 23.50 sqm'])
+      expect([t, looksLikeCoordinates(t)]).toEqual([t, false]);
+  });
+
+  it('leave no long decimal in a back-test item', () => {
+    const item = row('C-9', { ...SITE, work: { ...SITE.work, title_en: 'Bridge at Ch. 22.500 km on Rampur road' } });
+    expect(() => renderItem(item, 's')).not.toThrow();
+    expect(() => renderItem(item, 's', { backtest: true })).toThrow(/long decimal/);
+  });
+
   it('leave an item with a bridge length or an amount in its phrase on the queue', () => {
     const bridge = row('C-9', { ...SITE, phrase: { ...SITE.phrase, text: 'Bridge 24.38 m at Kharkhari' }, work: { ...SITE.work, title_en: 'Bridge 24.38 m, Tk 25.50 lakh' } });
     expect(JSON.stringify(renderItem(bridge, 's'))).toContain('Bridge 24.38 m, Tk 25.50 lakh');

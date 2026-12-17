@@ -866,8 +866,15 @@ dropped whole; features matched by more than five works of different years are l
 source_title, year}, area: {place_id, tier}, alike_place: {name_en, name_bn}, n_alike_in_upazila,
 sources, corroborated, village_in_title, s_name}`.
 
-**Not built:** tier C into `pub_next.loc_candidate` for agent sessions (method 7's `37_loc_agent.sql`
-creates the table empty when step 36 has not); "a feature matched by more than five works" is only
+**Agent items (L4-c, handoff 44).** Tier C goes to method 7 as `task 'site'` items in
+`pub_next.loc_candidate` (payload `PayloadSchema`, `gz_snapshot` = `etl.m3_item_version()`, a rules
+version): one record per work with no P1/P2 row, every part at tier A, B or C and at least one at C;
+places are the parsed unions (P3) and upazilas (P4) with their ancestors; per part up to 8 candidates
+(one per cluster, best name first, the tier's best cluster always in). Step 50 keeps current works'
+items and orders them by `etl.loc_priority`. With `LOC_EVAL=1` the back-test queries (one part only)
+go to `pub_next.loc_backtest` with `truth.m` (metres from the typed point to each candidate); the
+work's own pins and same-title pins are left out of candidates, names and `same_place`.
+**Not built:** not-unique queries as agent items; "a feature matched by more than five works" is only
 listed, not read.
 
 **g. Back-test** (`LOC_EVAL=1`): one record per work with exactly one P1 point typed in a record,
@@ -1324,10 +1331,14 @@ different sessions, no session sees the other half's files or any answer in `app
 auditor is a third fresh session. Two sessions of one model are separate readings, not independent
 judges (they share blind spots); the audit and the agreement measure exactly that, and a second model
 for the -b half (`--model` is recorded per line) is a cheap way to make the readings more independent.
+The items exist since L4-c (handoff 44): step 36 writes the tier C site items, step 50 keeps those
+of current works with their priority, and a `LOC_EVAL=1` build writes the back-test items to
+`pub.loc_backtest` (later builds carry them over). `multi` is the site items of works naming several
+institutions; no step writes `stretch` items yet (L3).
 Batch, from the main checkout with the settings loaded:
 
 ```
-BT=pub.loc_backtest                 # L2's back-test table: its name is set at the integration
+BT=pub.loc_backtest                 # the back-test items (step 36, LOC_EVAL=1 builds)
 for k in site multi stretch; do pnpm loc:export --task "$k" --limit 200 --per-file 20; done
 pnpm loc:export --task site --per-file 20 --candidates "$BT" --dir loc-bt   # the back-test items, read like any other
 for f in "$DESHMAP_EXPORT_DIR"/{loc,loc-bt}/queue/loc-queue-*-[ab].jsonl; do   # never a dry-run folder

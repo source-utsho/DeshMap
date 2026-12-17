@@ -1512,6 +1512,43 @@ async function locationEngine() {
                           where d.record_id = wp.record_id and d.task = 'site' and d.status = 'accepted' and d.labels >= 2
                             and d.feature_id = wp.feature_id)`);
     add('agent pins without two agreeing readers on the current hash', agentLoose, 0, agentLoose === 0);
+    // Step 36 wrote site items (bld.m3_item_payload) when method 3 ran; step 50 keeps those of current
+    // works and any already answered. Recomputed here from the payload rows (review of L4-c: a count
+    // above zero let a half-written table pass).
+    const haveItems = (await one(`select (to_regclass('bld.m3_item_payload') is not null)::int`)) === 1;
+    if (haveItems) {
+      const expected = await one(`select count(*) from bld.m3_item_payload p
+         where not p.eval
+           and (select count(*) from bld.m3_item_payload o where o.record_id = p.record_id and not o.eval) = p.n_parts
+           and (exists (select 1 from ${S}.record r join ${S}.work w using (work_id)
+                         where r.record_id = p.record_id and w.stage in ('tender_open', 'tender_closed', 'under_way'))
+                or exists (select 1 from app.loc_answer a where a.record_id = p.record_id and a.task = 'site'))`);
+      const items = await one(`select count(*) from ${S}.loc_candidate where task = 'site'`);
+      add('agent site items: written by step 36 and kept by step 50 for current works', items, expected, items === expected);
+    }
+    const unhashed = await one(`select count(*) from ${S}.loc_candidate c
+       where c.input_hash is distinct from md5(etl.loc_hash_basis(c.record_id, c.part, c.payload)) or c.work_id is null
+          or (c.priority >= 9000000
+              and not exists (select 1 from app.loc_answer a where a.record_id = c.record_id and a.task = c.task))`);
+    add('agent items whose hash is not current, without a work, or not of a current work', unhashed, 0, unhashed === 0);
+    const truthIn = await one(`select count(*) from ${S}.loc_candidate where jsonb_path_exists(payload, 'lax $.**.truth')`);
+    add('agent items carrying a truth in their payload', truthIn, 0, truthIn === 0);
+    // After a LOC_EVAL build every back-test query is an item; an empty or missing table fails.
+    const evalRows = haveItems ? await one(`select count(*) from bld.m3_item_payload where eval`) : 0;
+    const haveBt = (await one(`select (to_regclass('${S}.loc_backtest') is not null)::int`)) === 1;
+    if (haveBt || evalRows > 0) {
+      const btN = haveBt ? await one(`select count(*) from ${S}.loc_backtest`) : 0;
+      add('back-test items written (all of this build\'s back-test queries, when it had any)', btN, evalRows,
+          evalRows > 0 ? btN === evalRows : btN > 0);
+    }
+    if (haveBt) {
+      const btBad = await one(`select count(*) from ${S}.loc_backtest
+         where input_hash is distinct from md5(etl.loc_hash_basis(record_id, part, payload))
+            or not (truth ? 'm')
+            or (select count(*) from jsonb_object_keys(truth -> 'm')) <> jsonb_array_length(payload -> 'candidates')
+            or jsonb_path_exists(payload, 'lax $.**.truth')`);
+      add('back-test items whose hash is not current, or without a truth for every candidate, or with it in the payload', btBad, 0, btBad === 0);
+    }
   }
   const siteKind = await one(`select count(*) from information_schema.columns
      where table_schema = '${S}' and table_name = 'work' and column_name = 'site_kind'`);
