@@ -30,13 +30,17 @@ import { officeNameFor } from '@/lib/ai/organizations';
 import { HowWeKnow } from '@/components/work/HowWeKnow';
 import { MiniMap } from '@/components/work/MiniMap';
 import { miniMapDrawing } from '@/components/work/minimap-data';
+import { PlaceHint } from '@/components/work/PlaceHint';
 import { PublishedFields } from '@/components/work/PublishedFields';
 import { RecordList } from '@/components/work/RecordList';
-import { printedDistrict, projectPlaceSource, unplacedReason, writtenLocation } from '@/components/work/minimap';
+import { markAt, printedDistrict, projectPlaceSource, unplacedReason, writtenLocation } from '@/components/work/minimap';
 import { buildStory, estimateComparable } from '@/components/work/story';
 import { StoryTimeline } from '@/components/work/StoryTimeline';
 import { workHeadline } from '@/components/work/WorkCard';
 import { getWork, type WorkFull } from '@/lib/data';
+import { getPlaceHintRows } from '@/lib/data/place-hints';
+import { contributePath } from '@/lib/contrib/paths';
+import { chosenPlace, needsOsmCredit, placeHints } from '@/lib/loc/hint';
 import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format';
 import { valueKindLabel, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
@@ -109,7 +113,23 @@ export default async function WorkPage({ params, searchParams }: Props) {
   const kinds: Record<string, RecordKind> = Object.fromEntries(work.records.map((r) => [r.recordId, r.kind]));
   const TypeIcon = WORK_TYPE_ICONS[card.workType];
 
-  const drawing = await miniMapDrawing(work);
+  // The place the title names (card PH): only for a work with no pin or line of its own.
+  const [drawing, hintRows] = await Promise.all([miniMapDrawing(work), work.bestPrecision <= 2 ? Promise.resolve([]) : getPlaceHintRows(work.recordId)]);
+  const hints = placeHints(hintRows, lang);
+  const drawable = new Set(hints.flatMap((h) => h.places).filter((p) => markAt(drawing?.fit, p.point)).map((p) => p.featureId));
+  const chosen = chosenPlace(hints, one(query.place));
+  const chosenAt = chosen && drawable.has(chosen.featureId) ? markAt(drawing?.fit, chosen.point) : null;
+  const mark = chosen && chosenAt ? { ...chosenAt, name: chosen.name, label: t('loc.hint.mark', { name: chosen.name }) } : null;
+  const hintHref = (featureId: string | null) => {
+    const next = new URLSearchParams();
+    for (const key of ['from', 'lang']) {
+      const v = one(query[key]);
+      if (v) next.set(key, v);
+    }
+    if (featureId) next.set('place', featureId);
+    const q = next.toString();
+    return `${workPath(work.recordId)}${q ? `?${q}` : ''}#where-h`;
+  };
   const story = buildStory(work);
   const groups = publishedFields(work);
 
@@ -235,7 +255,18 @@ export default async function WorkPage({ params, searchParams }: Props) {
             printedDistrict={drawing ? null : printedDistrict(work.records)}
             placeSource={projectPlaceSource(work.places)}
             purchase={work.siteKind === 'purchase'}
+            mark={mark}
+            markCredit={mark && needsOsmCredit(chosen) ? t('loc.hint.osm') : null}
             lang={lang}
+            t={t}
+            className="mt-3"
+          />
+          <PlaceHint
+            hints={hints}
+            hrefFor={hintHref}
+            chosen={mark ? chosen!.featureId : null}
+            drawable={drawable}
+            askHref={work.siteKind === 'purchase' ? null : contributePath(work.recordId, 'pin')}
             t={t}
             className="mt-3"
           />

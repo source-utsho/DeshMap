@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
-import { boundsOf, fitProjection, MAP_BOX, mapCaption, parseGeometry, pathOf, pointsOf, printedDistrict, projectPlaceSource, simplify, toPercent, unplacedReason, unplacedSentence, writtenLocation, type Position } from './minimap';
+import { boundsOf, fitProjection, MAP_BOX, markAt, mapCaption, parseGeometry, pathOf, pointsOf, printedDistrict, projectPlaceSource, simplify, toPercent, unplacedReason, unplacedSentence, writtenLocation, type Position } from './minimap';
 
 const square = { type: 'Polygon' as const, coordinates: [[[90, 23], [91, 23], [91, 24], [90, 24], [90, 23]]] };
 
@@ -168,5 +168,18 @@ describe('mapCaption and unplacedSentence (moved from MiniMap.tsx; the story use
     expect(unplacedSentence({}, 'en', en)).toBe(en('work.map.unplaced.none'));
     expect(unplacedSentence({ officeDistrict: a }, 'en', en)).toContain('Kapasia');
     expect(unplacedSentence({ unplacedReason: 'wider_area', officeDistrict: a }, 'en', en)).toBe(`${en('work.map.unplaced.wider')} ${en('work.map.unplaced.officeIn', { place: 'Kapasia Upazila' })}`);
+  });
+});
+
+describe('markAt (the place hint’s marker)', () => {
+  const fit = { bounds: { west: 90, south: 23, east: 90.2, north: 23.2 }, width: 640, height: 400 };
+  it('puts a point inside the frame at its place, in percent', () => {
+    const at = markAt(fit, [90.1, 23.1]);
+    expect(at).toEqual({ left: '50%', top: '50%' });
+  });
+  it('leaves out a point outside the box, never squeezing it onto the edge', () => {
+    expect(markAt(fit, [91, 23.1])).toBeNull();
+    expect(markAt(fit, null)).toBeNull();
+    expect(markAt(undefined, [90.1, 23.1])).toBeNull();
   });
 });

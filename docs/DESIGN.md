@@ -205,6 +205,26 @@ a copy of any app: paper surfaces, hairlines, stage colours only on data.
   phone" the first time the live map follows, in the camera's start card and in the capture flow
   before anything is sent. A position leaves the phone only with "এখানেই পিন দিন" (Capture).
 
+### The place hint (card PH, 17 Dec 2026)
+
+For a work whose title names an institution that an open list may hold (LOCATE tier C), the work
+page shows, under the mini-map, a quiet block on `--surface-2` (no stage colour): "শিরোনামে যে জায়গার
+নাম আছে / The place the title names", then "The work's title names “…”." and either "This may be
+it:" (one place), "It may be one of these N:" (2-3, best name first) or "N places with a similar
+name; there is no telling which" (more than 3: no list). Each place: its own name, "union, upazila"
+in `--muted`, then one of "মানচিত্রে দেখুন / Show on map", "Outside this small map", "Its position is
+not shown yet" (LGED survey, licence open) or a link to another work with a pin there. The block
+always ends "Nobody has checked this, so the work is not placed there", and a link to the existing
+pin contribution ("Know where the work is? Show us"). Never the words candidate, tier, gazetteer.
+
+**The place marker.** "Show on map" reloads the page with `?place=<id>` (no JavaScript) and the
+mini-map draws the place as a **14 px hollow diamond** (2 px `--fg` border, `--surface` fill) with
+its name beside it in `--fg` on the paper halo: no glyph, no stage colour, no white ring, never 28 px,
+so it cannot be read as a work pin. The work's shading, badge and caption do not change; an
+OpenStreetMap place adds "◇ Place position: © OpenStreetMap contributors" under the caption. An id
+that no longer exists (lists reload) draws nothing. The story sheet shows one line ("The title names
+“…”. A place on an open list may be it: see the work's page").
+
 ### The three panes
 
 - `/` becomes three panes side by side: **stories** (left) ← **live map** (centre, the first screen)

@@ -11,7 +11,7 @@ import { getPlace, getPlaceChildren, getPlaceOutline, type PlaceDetail, type Wor
 import { memo } from '@/lib/data/memo';
 import type { PlaceRef } from '@/lib/data/types';
 import type { Precision } from '@/lib/i18n/glossary';
-import { boundsOf, fitProjection, MAP_BOX, parseGeometry, pathOf, pointsOf, toPercent, type Bounds, type Projection } from './minimap';
+import { boundsOf, fitProjection, FRAME_PAD, MAP_BOX, parseGeometry, pathOf, pointsOf, toPercent, type Bounds, type Projection } from './minimap';
 
 export interface MiniMapDrawing {
   precision: Precision;
@@ -31,6 +31,8 @@ export interface MiniMapDrawing {
   places: PlaceRef[];
   /** P1: the union the record's title names when the pin lies in another (review round 5). */
   named?: PlaceRef | null;
+  /** What the drawing was fitted to, so a place can be put on it later (markAt, the place hint). */
+  fit?: { bounds: Bounds; width: number; height: number };
 }
 
 const ref = (p: PlaceDetail): PlaceRef => ({ placeId: p.placeId, tier: p.tier, nameBn: p.nameBn, nameEn: p.nameEn, slug: p.slug });
@@ -47,7 +49,7 @@ export interface Box {
 }
 
 function projectionFor(bounds: Bounds, box: Box): Projection {
-  return fitProjection(bounds, box.width, box.height, 0.07);
+  return fitProjection(bounds, box.width, box.height, FRAME_PAD);
 }
 
 /** The outline of a frame and its children, projected once and remembered. */
@@ -165,6 +167,7 @@ export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'pla
     inset,
     places: places.map(ref),
     named: precision === 1 ? (rows.find((r) => r.namedPlace)?.namedPlace ?? null) : null,
+    fit: { bounds: drawing.bounds, width: box.width, height: box.height },
   };
 }
 

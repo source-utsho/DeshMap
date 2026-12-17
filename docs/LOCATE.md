@@ -732,7 +732,7 @@ with enough cases; both gates stay off. See "Method 3 as built", g.)
 |---|---|---|
 | A | `s_name ≥ 0.9`, type exact, inside the named union (or the upazila when that is the record's place), `u = 1`, no flags | P1, `site_gazetteer`, confidence high |
 | B | `s_name ≥ 0.75`, type compatible, `u = 1`, in one of the record's upazilas (added after the independent check), and inside the named union **or** corroborated | P1, `site_gazetteer`, confidence medium |
-| C | best `rank ≥ 0.5` but not unique, up to 2 km outside the named union, district-only, or type only compatible | `pub_next.loc_candidate` for the agent (current works only) |
+| C | best `rank ≥ 0.5` but not unique, up to 2 km outside the named union, district-only, or type only compatible | `pub_next.loc_candidate` for the agent (current works only); **shown as a hint, not placed** (`pub.place_hint`, below) |
 | — | anything else | nothing; the record keeps what it has |
 
 **After matching:** a typed P1 within 150 m wins and records `corroborated_by = feature_id`; more than
@@ -876,6 +876,20 @@ go to `pub_next.loc_backtest` with `truth.m` (metres from the typed point to eac
 work's own pins and same-title pins are left out of candidates, names and `same_place`.
 **Not built:** not-unique queries as agent items; "a feature matched by more than five works" is only
 listed, not read.
+
+**Shown as a hint, not placed (card PH, 17 Dec 2026, handoff 45).** No reader session has run (no
+yes on its cost), and no back-test can certify tier C (typed pins of one institution agree within
+150 m only 63-81% of the time). So the work page shows the possibility instead: step 51
+(`etl/build/51_place_hint.sql`) writes `pub_next.place_hint` from the kept items, best three
+places per institution by name (`n_places` says how many share the name), with only the words the
+page shows; a point only for a source without a coordinate gate (OpenStreetMap) or with its gate on
+(`gazetteer_lged_coords` for the LGED survey: named, never drawn, while it is off); another work's
+typed pin (`deshmap_pin`) is a link to that work (`other_work`), never a point. The page says the
+place is not checked and the work is not placed there; the work keeps its shading, badge and
+geometry (`src/lib/loc/hint.ts`, `src/components/work/PlaceHint.tsx`). Nothing goes to the OCDS file
+or the API. Build of 17 Dec (pub_next): 2,746 works with a hint; OpenStreetMap 1,901 works (2,458
+places, all with a point), LGED survey 695 works (1,103 places, no point), DeshMap pins 250 works
+(307 places, all linked to a work).
 
 **g. Back-test** (`LOC_EVAL=1`): one record per work with exactly one P1 point typed in a record,
 whose title names exactly one institution; its place read **from the title with the coordinates

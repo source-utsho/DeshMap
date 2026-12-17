@@ -22,6 +22,7 @@ import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
 import { HowWeKnow } from '@/components/work/HowWeKnow';
 import { MiniMap } from '@/components/work/MiniMap';
+import { PlaceHintLine } from '@/components/work/PlaceHint';
 import { miniMapDrawing } from '@/components/work/minimap-data';
 import { printedDistrict, projectPlaceSource, unplacedReason, writtenLocation } from '@/components/work/minimap';
 import { buildStory } from '@/components/work/story';
@@ -33,6 +34,8 @@ import { memberRecordIds } from '@/lib/contrib/places';
 import { PHOTO_TAGS } from '@/lib/contrib/rules';
 import { listForRecords } from '@/lib/contrib/store';
 import { getWork, type WorkFull } from '@/lib/data';
+import { getPlaceHintRows } from '@/lib/data/place-hints';
+import { placeHints } from '@/lib/loc/hint';
 import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format';
 import { placeName, stageDateLabel, valueKindLabel, workTypeLabel, type Lang, type RecordKind, type Translator, type ValueKind } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
@@ -174,7 +177,12 @@ export async function Story({ recordId, mode }: StoryProps) {
   const original = work.titleEn ?? work.titleBn;
   const TypeIcon = WORK_TYPE_ICONS[card.workType];
   const kinds: Record<string, RecordKind> = Object.fromEntries(work.records.map((r) => [r.recordId, r.kind]));
-  const [drawing, photos] = await Promise.all([miniMapDrawing(work), approvedPhotos(work.workId)]);
+  const [drawing, photos, hintRows] = await Promise.all([
+    miniMapDrawing(work),
+    approvedPhotos(work.workId),
+    work.bestPrecision <= 2 ? Promise.resolve([]) : getPlaceHintRows(work.recordId),
+  ]);
+  const hints = placeHints(hintRows, lang);
   const parts = storyParts(photos.length > 0);
   const citizenPin = work.places.some((p) => p.precision === 1 && p.source === 'citizen');
   const mapPlace = work.trail.at(-1)?.placeId ?? null;
@@ -248,6 +256,7 @@ export async function Story({ recordId, mode }: StoryProps) {
           titled={false}
           fallback={whereFallback({ drawing, citizenPin, placeSource, purchase, unplacedReason: why, officeDistrict: work.officeDistrict, printedDistrict: printed, writtenPlace: written, places: work.places }, lang, t)}
         />
+        <PlaceHintLine hints={hints} href={`${workPath(work.recordId)}#where-h`} t={t} />
       </div>
     ),
   };

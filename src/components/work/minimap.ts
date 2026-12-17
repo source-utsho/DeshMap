@@ -26,6 +26,8 @@ export interface Projection {
 
 /** The size of the drawing box. The page shows it at this aspect ratio, so percentages of it are positions on screen. */
 export const MAP_BOX = { width: 640, height: 400 } as const;
+/** The margin a work's frame is drawn with (share of the box on each side). */
+export const FRAME_PAD = 0.07;
 
 /** Every position in a geometry, flattened. */
 function positionsOf(g: GeoJsonGeometry): Position[] {
@@ -181,6 +183,18 @@ export function pointsOf(g: GeoJsonGeometry | null | undefined, proj: Projection
 export function toPercent([x, y]: Position, proj: Pick<Projection, 'width' | 'height'>): { left: string; top: string } {
   const pct = (v: number, of: number) => `${Math.round((v / of) * 10_000) / 100}%`;
   return { left: pct(x, proj.width), top: pct(y, proj.height) };
+}
+
+/**
+ * Where a point falls on a drawing fitted to `fit`, in percent of the box; null outside the box
+ * (a place the small map does not show is not squeezed onto its edge).
+ */
+export function markAt(fit: { bounds: Bounds; width: number; height: number } | undefined, point: Position | null): { left: string; top: string } | null {
+  if (!fit || !point) return null;
+  const proj = fitProjection(fit.bounds, fit.width, fit.height, FRAME_PAD);
+  const [x, y] = proj.project(point);
+  if (!(x >= 0 && x <= fit.width && y >= 0 && y <= fit.height)) return null;
+  return toPercent([x, y], proj);
 }
 
 export function parseGeometry(json: string | null | undefined): GeoJsonGeometry | null {
