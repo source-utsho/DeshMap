@@ -38,6 +38,13 @@ export interface MiniMapProps {
    * "Place not known" stood above "This is a purchase; it has no building site").
    */
   purchase?: boolean;
+  /**
+   * A place the work's title names, drawn on the visitor's request (the place hint, card PH): a
+   * hollow ink diamond with the place's own name, never a pin and never the work's position.
+   */
+  mark?: { left: string; top: string; name: string; label: string } | null;
+  /** The credit of the marked place's source (OpenStreetMap's), shown under the map with it. */
+  markCredit?: string | null;
   lang: Lang;
   t: Translator;
   className?: string;
@@ -56,6 +63,8 @@ export function MiniMap({
   printedDistrict = null,
   placeSource = null,
   purchase = false,
+  mark = null,
+  markCredit = null,
   lang,
   t,
   className,
@@ -154,6 +163,21 @@ export function MiniMap({
           </span>
         ))}
 
+        {mark && (
+          <span
+            data-testid="minimap-place-mark"
+            role="img"
+            aria-label={mark.label}
+            className="pointer-events-none absolute flex -translate-y-1/2 items-center gap-1.5"
+            style={{ left: `calc(${mark.left} - 7px)`, top: mark.top }}
+          >
+            <span aria-hidden className="size-3.5 flex-none rotate-45 border-2 border-fg bg-surface" />
+            <span aria-hidden className="max-w-40 truncate text-caption font-semibold text-fg" style={{ textShadow: HALO }}>
+              {mark.name}
+            </span>
+          </span>
+        )}
+
         {/* What the outline drawn around the work is: "গাজীপুর জেলা". */}
         <span className="pointer-events-none absolute bottom-2 left-3 text-caption font-medium text-muted" style={{ textShadow: HALO }} data-testid="minimap-frame">
           {placeName(drawing.frame, lang)}
@@ -195,6 +219,11 @@ export function MiniMap({
         <Link href={placePath(linkPlace)} className="tap -my-2 inline-flex w-fit items-center text-small font-medium">
           {t('work.map.placeLink', { place: placeName(linkPlace, lang, 'of') })} →
         </Link>
+        {mark && markCredit && (
+          <p className="text-caption text-muted" data-testid="minimap-place-credit">
+            {markCredit}
+          </p>
+        )}
       </figcaption>
     </figure>
   );
