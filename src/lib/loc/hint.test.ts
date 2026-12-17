@@ -66,6 +66,19 @@ describe('placeHints: which places a work page names', () => {
     expect(placeHints(rows, 'en').map((h) => h.phrase)).toEqual(['Tilpara Govt. Primary School', 'Kashbon Jame Mosque']);
   });
 
+  it('the count agrees with the list when a place was lost on the way', () => {
+    const [two] = placeHints([row({ nPlaces: 3 }), row({ rank: 2, featureId: 'osm:n2', nPlaces: 3 })], 'en');
+    expect(two.nPlaces).toBe(2);
+    expect(two.places).toHaveLength(2);
+    const [one] = placeHints([row({ nPlaces: 2 })], 'en');
+    expect(one.nPlaces).toBe(1);
+    expect(hintCase(one)).toBe('one');
+    // more than three remain: still a count only
+    const [many] = placeHints([1, 2, 3].map((r) => row({ rank: r, featureId: `osm:n${r}`, nPlaces: 5 })), 'en');
+    expect(many.nPlaces).toBe(5);
+    expect(hintCase(many)).toBe('many');
+  });
+
   it('no rows, no hint', () => {
     expect(placeHints([], 'en')).toEqual([]);
   });

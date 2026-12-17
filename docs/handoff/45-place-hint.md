@@ -58,6 +58,18 @@ pages show no hint (tested: no error).
   Screenshots (not committed): `e2e/screenshots/place-hint-phone-bn.png`, `place-hint-desktop-en.png`.
 - `pnpm typecheck`, `pnpm lint` clean.
 
+## Fix round (review of 17 Dec)
+
+- A: `n_places` and `rank` are counted after the join to `gz.feature`, so "one of these N" always
+  matches the list (and `placeHints` trusts the rows when fewer came than promised); unit and int tests.
+  On this build nothing changed (no feature was missing).
+- B: an OpenStreetMap feature whose source tag says LGED (as step 36 counts it) takes the LGED gate:
+  no point while `gazetteer_lged_coords` is off. On this build it moves 0 places (4 such features in
+  all of `gz`, none among the hints).
+- D: a work with no mini-map says nothing about drawing ("Outside this small map" only with a map).
+- C (left as is): the gate is read when step 51 runs; switching `gazetteer_lged_coords` on or off takes
+  effect at the next nightly build, not at once.
+
 ## Left
 
 - The hint names a place with a similar name, not the same one: weak matches (`s_name` 0.6-0.7, 940

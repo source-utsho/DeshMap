@@ -69,7 +69,10 @@ export function placeHints(rows: HintRow[], lang: 'bn' | 'en'): PlaceHint[] {
     .sort(([a], [b]) => a - b)
     .map(([part, rs]) => {
       const sorted = [...rs].sort((a, b) => a.rank - b.rank || (a.featureId < b.featureId ? -1 : 1));
-      const nPlaces = Math.max(sorted[0].nPlaces, sorted.length);
+      // The count the words say must agree with the list: when fewer rows came than the count
+      // promises for a list (a place lost on the way), the rows are the count.
+      const said = Math.max(sorted[0].nPlaces, sorted.length);
+      const nPlaces = sorted.length < Math.min(said, HINT_LIST_MAX) ? sorted.length : said;
       return {
         part,
         phrase: sorted[0].phrase,

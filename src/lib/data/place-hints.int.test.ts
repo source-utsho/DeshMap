@@ -45,6 +45,11 @@ describe('place hints, read', () => {
              count(*) filter (where rank > 3)::int as rank
         from ${sql(t)}`;
     expect(bad).toEqual({ lged: 0, pin: 0, rank: 0 });
+    // the count the words say agrees with the rows (step 51 counts after the join to gz)
+    const [off] = await sql<{ n: number }[]>`
+      select count(*)::int as n from (select work_id, part, max(n_places) as said, count(*) as rows from ${sql(t)} group by 1, 2) p
+       where p.rows <> least(p.said, 3)`;
+    expect(off.n).toBe(0);
     for (const source of ['osm', 'lged_edu', 'deshmap_pin']) {
       const [w] = await sql<{ work_id: string }[]>`select work_id from ${sql(t)} where source = ${source} and n_places <= 3 limit 1`;
       if (!w) continue;

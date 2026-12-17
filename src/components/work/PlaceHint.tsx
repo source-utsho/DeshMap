@@ -21,13 +21,15 @@ export interface PlaceHintProps {
   chosen: string | null;
   /** Places that fall on the mini-map (the others are said to be outside it). */
   drawable: Set<string>;
+  /** Whether the page has a mini-map at all; without one, nothing is said about drawing. */
+  hasMap: boolean;
   /** Where "Know where the work is?" goes (the existing pin contribution); null to leave it out. */
   askHref: string | null;
   t: Translator;
   className?: string;
 }
 
-export function PlaceHint({ hints, hrefFor, chosen, drawable, askHref, t, className }: PlaceHintProps) {
+export function PlaceHint({ hints, hrefFor, chosen, drawable, hasMap, askHref, t, className }: PlaceHintProps) {
   if (hints.length === 0) return null;
   return (
     <aside className={cn('rounded-card border border-line bg-surface-2/60 px-4 py-3', className)} aria-labelledby="place-hint-h" data-testid="place-hint">
@@ -64,7 +66,7 @@ export function PlaceHint({ hints, hrefFor, chosen, drawable, askHref, t, classN
                           </Link>
                         )
                       ) : p.point ? (
-                        <span className="text-muted">{t('loc.hint.outside')}</span>
+                        hasMap && <span className="text-muted">{t('loc.hint.outside')}</span>
                       ) : p.otherWork ? (
                         <Link href={workPath(p.otherWork)} className="tap -my-2 inline-flex items-center font-medium" data-testid="place-hint-other-work">
                           {t('loc.hint.otherWork')} →

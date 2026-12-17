@@ -266,6 +266,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
             hrefFor={hintHref}
             chosen={mark ? chosen!.featureId : null}
             drawable={drawable}
+            hasMap={!!drawing?.fit}
             askHref={work.siteKind === 'purchase' ? null : contributePath(work.recordId, 'pin')}
             t={t}
             className="mt-3"
