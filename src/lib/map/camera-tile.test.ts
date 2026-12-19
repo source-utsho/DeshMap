@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraTilePath, shortTitle, tileBlock, tileOf } from './camera-tile';
+import { CAMERA_STAGES, cameraTilePath, FIND_IT_ORDER, shortTitle, tileBlock, tileOf } from './camera-tile';
 import { tileBBox } from './tiers';
 
 describe('camera tiles', () => {
@@ -48,5 +48,13 @@ describe('camera tiles', () => {
     expect(short.endsWith('…')).toBe(true);
     expect(short.length).toBeLessThanOrEqual(141);
     expect(long.startsWith(short.slice(0, -1) + ' ')).toBe(true);
+  });
+});
+
+describe('Find it stages', () => {
+  it('are the camera’s stages, the works now first', () => {
+    expect([...FIND_IT_ORDER].sort()).toEqual([...CAMERA_STAGES].sort());
+    expect(FIND_IT_ORDER.slice(0, 3)).toEqual(['tender_open', 'under_way', 'overdue']);
+    expect(FIND_IT_ORDER).not.toContain('cancelled');
   });
 });

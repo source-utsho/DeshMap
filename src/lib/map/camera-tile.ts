@@ -9,6 +9,7 @@
 import { STAGE_KEYS, type StageKey, type ValueKind, type WorkType } from '../i18n/glossary';
 import type { Basis } from '../loc/how';
 import type { LngLat } from './config';
+import { NOW_STAGES } from './metric';
 
 /** The one zoom the camera's tiles exist at. */
 export const CAMERA_ZOOM = 12;
@@ -21,6 +22,14 @@ export const CAMERA_ZOOM = 12;
  * photograph. Each card carries its stage chip. An open tender still counts only until its closing date.
  */
 export const CAMERA_STAGES: readonly StageKey[] = STAGE_KEYS.filter((s) => s !== 'cancelled');
+
+/**
+ * "Find it" (the live map's chip, the camera's tray and the list, src/lib/data/capture.ts) asks about
+ * the works of a union with no exact site in these same stages, so a work someone pins from the list
+ * then floats in the camera (19 Dec 2026). Listed nearest-stage first: the works now (open tender,
+ * under way, overdue), then the others in the stages' own order.
+ */
+export const FIND_IT_ORDER: readonly StageKey[] = [...NOW_STAGES, ...CAMERA_STAGES.filter((s) => !NOW_STAGES.includes(s))];
 
 export interface CameraWork {
   /** Record id (the story's address). */

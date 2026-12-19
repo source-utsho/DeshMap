@@ -71,7 +71,8 @@ export async function cameraTile(x: number, y: number, clock: FeedClock): Promis
   });
 
   const data = await getMapData();
-  const counts = await data.counts({}, clock);
+  // The tray's "works here" are the map's; its "Find it" count is the camera's stages, as the list's.
+  const [counts, findIt] = await Promise.all([data.counts({}, clock), data.counts({ stages: [...CAMERA_STAGES] }, clock)]);
   const box = tileBBox(CAMERA_ZOOM, x, y);
   const areas: CameraArea[] = data
     .zoomTierPlaces('union')
@@ -79,7 +80,7 @@ export async function cameraTile(x: number, y: number, clock: FeedClock): Promis
       const b = data.places[i].bbox;
       return b !== null && bboxesIntersect(b, box);
     })
-    .map((i) => ({ id: data.places[i].id, nw: counts.n[i], nx: counts.n[i] - counts.settled[i] }));
+    .map((i) => ({ id: data.places[i].id, nw: counts.n[i], nx: findIt.n[i] - findIt.settled[i] }));
 
   return { works, areas };
 }

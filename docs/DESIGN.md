@@ -325,7 +325,7 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   steady accent ring instead.
 - **"Find it" chip.** Bottom left above the sheet, beside the legend's place: "খুঁজে দিন · ১৪" /
   "Help find · 14", the works around you (the union you are in) that have no exact site and are not
-  purchases. A tap opens the Find it list (Capture and Find it). Hidden when that count is zero.
+  purchases, in any stage but cancelled whatever the map's filters (`FIND_IT_ORDER`, 19 Dec 2026). A tap opens the Find it list (Capture and Find it). Hidden when that count is zero.
 - **Location refused or unavailable:** the map stays where it was (the last place, else the country)
   with today's picker and search; one line in the sheet says what happened and how to allow it later.
   It never asks again by itself.
@@ -461,7 +461,7 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   open tender only until its closing date), with what its card says (headline in both languages, the official title
   cut at a word near 140 characters, money, stage, key date, basis) and its sites (points) or
   stretches (lines simplified to about 3 m), plus each union-tier place of the square with `nw`/`nx`
-  (the chip's count and "Find it"'s). The phone asks for the square it is in and the eight around it,
+  (the chip's count, and "Find it"'s in the camera's own stages). The phone asks for the square it is in and the eight around it,
   once each per page: the same nine wherever in its square it stands, so the server learns the
   10 km square and no more (X2 check: asking for the one to four squares 1.1 km reached into told
   it the phone was within a kilometre of their shared edge). The nine are at most about 9 × 2.3 KB
@@ -629,7 +629,9 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
 - **After sending:** "পাঠানো হয়েছে। মডারেটর দেখার পর সবাই দেখবে।" / "Sent. Everyone will see it once a
   moderator has looked." The author sees its status (the existing status chip) in `/me`.
 - **Find it** (from the live map's chip): a list of the works in the union you are in that have no
-  exact site and are not purchases, nearest-stage first (open tender, under way), each a work card
+  exact site and are not purchases, in any stage but cancelled (the camera's stages, so a work pinned
+  from the list then floats in the camera), nearest-stage first (open tender, under way, overdue, then
+  planned, tender closed, completed, completion unpublished), each a work card
   with "জায়গা জানা নেই — এই ইউনিয়নের কোথাও" and one action "আমি জায়গাটা চিনি" / "I know where this is",
   which opens the capture flow for that work with "Pin it here" offered. The list comes from the
   union's feed (the same request as choosing the union on the map); the position is not sent. Above

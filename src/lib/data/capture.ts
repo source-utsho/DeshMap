@@ -5,13 +5,14 @@
 //   nearTile(x, y)        the works with a pin or a road line in one z12 tile, with their sites'
 //                         shapes and keys: the capture flow (and the camera view) measure distances
 //                         on the phone;
-//   findItWorks(ids)      per union or pourashava: the works the map's "Find it" chip counts (now
-//                         going on, no pin or line, not a purchase), open tenders first.
+//   findItWorks(ids)      per union or pourashava: the works the map's "Find it" chip counts (any
+//                         stage but cancelled, FIND_IT_ORDER; no pin or line, not a purchase), the
+//                         works now first.
 
 import 'server-only';
 import { sql } from '../db';
 import { placeKey } from '../contrib/confirm';
-import { NOW_STAGES } from '../map/metric';
+import { FIND_IT_ORDER } from '../map/camera-tile';
 import { loadCards } from './card';
 import { getPlace } from './places';
 import { getWork } from './works';
@@ -104,7 +105,7 @@ export interface FindItPlace {
   total: number;
 }
 
-/** Works to find per union or pourashava (the map's `nx`, src/lib/map/server/data.ts): open tenders first. */
+/** Works to find per union or pourashava (the map's `nx`, src/lib/map/server/tiles.ts): the works now first. */
 export async function findItWorks(placeIds: string[], options: { limit?: number; now?: Date } = {}): Promise<FindItPlace[]> {
   const limit = options.limit ?? 20;
   const clock = feedClock(options.now);
@@ -115,10 +116,10 @@ export async function findItWorks(placeIds: string[], options: { limit?: number;
     const rows = await sql<{ work_id: string; stage: string; n: number }[]>`
       select wp.work_id::text as work_id, wp.stage, count(*) over ()::int as n
         from pub.work_place wp join pub.work w on w.work_id = wp.work_id
-       where wp.union_id = ${placeId} and wp.stage = any(${[...NOW_STAGES]})
+       where wp.union_id = ${placeId} and wp.stage = any(${[...FIND_IT_ORDER]})
          and (wp.stage <> 'tender_open' or wp.sort_date >= ${clock.today}::date)
          and coalesce(w.best_precision, 6) > 2 and w.site_kind is distinct from 'purchase'
-       order by array_position(${[...NOW_STAGES]}::text[], wp.stage), wp.sort_date desc nulls last, wp.work_id
+       order by array_position(${[...FIND_IT_ORDER]}::text[], wp.stage), wp.sort_date desc nulls last, wp.work_id
        limit ${limit}`;
     const [confirmed] = await sql<{ n: number }[]>`
       select count(distinct r.work_id)::int as n

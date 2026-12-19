@@ -2,7 +2,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { sql } from '../db';
+import { CAMERA_STAGES, FIND_IT_ORDER } from '../map/camera-tile';
+import { getMapData } from '../map/server/data';
 import { captureWork, findItWorks, nearTile } from './capture';
+import { feedClock } from './sections';
 
 describe('nearTile', () => {
   it('lists works with a pin or line in one zoom-12 tile, each site with its key and shape', async () => {
@@ -22,7 +25,7 @@ describe('nearTile', () => {
 });
 
 describe('findItWorks', () => {
-  it('gives the chip’s works of a union: no pin or line, not purchases, now going on', async () => {
+  it('gives the chip’s works of a union: no pin or line, not purchases, any stage but cancelled', async () => {
     const [place] = await findItWorks(['UN-3369']);
     expect(place.place.placeId).toBe('UN-3369');
     expect(place.items.length).toBeGreaterThan(0);
@@ -33,6 +36,14 @@ describe('findItWorks', () => {
       expect(r.site_kind).not.toBe('purchase');
     }
     expect(place.total).toBeGreaterThanOrEqual(place.items.length);
+    // Any stage but cancelled, the works now first; the same number as the chip's "Find it".
+    for (const c of place.items) expect(FIND_IT_ORDER).toContain(c.stage);
+    const order = place.items.map((c) => FIND_IT_ORDER.indexOf(c.stage));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const data = await getMapData();
+    const findIt = await data.counts({ stages: [...CAMERA_STAGES] }, feedClock());
+    const i = data.places.findIndex((p) => p.id === 'UN-3369');
+    expect(place.total).toBe(findIt.n[i] - findIt.settled[i]);
   });
   it('ignores places that are not unions or pourashavas', async () => {
     expect(await findItWorks(['U-153'])).toEqual([]);

@@ -61,11 +61,12 @@ describe('camera tile', () => {
     const tile = await cameraTile(x, y, clock);
     const data = await getMapData();
     const counts = await data.counts({}, clock);
+    const findIt = await data.counts({ stages: [...CAMERA_STAGES] }, clock);
     expect(tile.areas.length).toBeGreaterThan(0);
     for (const a of tile.areas) {
       const i = data.places.findIndex((p) => p.id === a.id);
       expect(a.nw).toBe(counts.n[i]);
-      expect(a.nx).toBe(counts.n[i] - counts.settled[i]);
+      expect(a.nx).toBe(findIt.n[i] - findIt.settled[i]);
     }
   });
 });

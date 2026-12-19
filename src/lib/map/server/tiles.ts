@@ -15,6 +15,7 @@ import { formatCount, formatTaka } from '@/lib/format';
 import type { Lang } from '@/lib/i18n/lang';
 import { t } from '@/lib/i18n/messages';
 import { BASIS_SQL } from '@/lib/loc/how';
+import { CAMERA_STAGES } from '../camera-tile';
 import { rampOf } from '../choropleth';
 import { mapStages, METRICS, type Metric } from '../metric';
 import { encodeBBox, labelProp, rampProp, SOURCE_LAYER } from '../tile-schema';
@@ -58,12 +59,14 @@ export async function placesTile(z: number, x: number, y: number, filters: FeedF
   const [counts, legend] = await Promise.all([data.counts(filters, clock), data.legend(filters, clock)]);
   const c = { id: [] as string[], nm: [] as string[], bb: [] as string[], cw: [] as number[], ct: [] as number[], cp: [] as number[], lw: [] as string[], lt: [] as string[], lp: [] as string[], nw: [] as (number | null)[], nx: [] as (number | null)[] };
   // The live map reads a union's numbers on the phone (src/lib/map/tile-schema.ts): only at its tier.
+  // "Find it" asks about the camera's stages whatever the map's filters (src/lib/data/capture.ts).
   const live = tier === 'union';
+  const findIt = live ? await data.counts({ stages: [...CAMERA_STAGES] }, clock) : null;
   for (const i of picked) {
     const place = data.places[i];
     c.id.push(place.id);
     c.nw.push(live ? counts.n[i] : null);
-    c.nx.push(live ? counts.n[i] - counts.settled[i] : null);
+    c.nx.push(findIt ? findIt.n[i] - findIt.settled[i] : null);
     c.nm.push(lang === 'bn' ? place.nameBn : place.nameEn);
     c.bb.push(encodeBBox(place.bbox));
     for (const metric of METRICS) {
