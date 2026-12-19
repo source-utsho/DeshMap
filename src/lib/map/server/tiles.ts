@@ -56,12 +56,15 @@ export async function placesTile(z: number, x: number, y: number, filters: FeedF
   });
   if (picked.length === 0) return new Uint8Array();
 
-  const [counts, legend] = await Promise.all([data.counts(filters, clock), data.legend(filters, clock)]);
-  const c = { id: [] as string[], nm: [] as string[], bb: [] as string[], cw: [] as number[], ct: [] as number[], cp: [] as number[], lw: [] as string[], lt: [] as string[], lp: [] as string[], nw: [] as (number | null)[], nx: [] as (number | null)[] };
   // The live map reads a union's numbers on the phone (src/lib/map/tile-schema.ts): only at its tier.
   // "Find it" asks about the camera's stages whatever the map's filters (src/lib/data/capture.ts).
   const live = tier === 'union';
-  const findIt = live ? await data.counts({ stages: [...CAMERA_STAGES] }, clock) : null;
+  const [counts, legend, findIt] = await Promise.all([
+    data.counts(filters, clock),
+    data.legend(filters, clock),
+    live ? data.counts({ stages: [...CAMERA_STAGES] }, clock) : null,
+  ]);
+  const c = { id: [] as string[], nm: [] as string[], bb: [] as string[], cw: [] as number[], ct: [] as number[], cp: [] as number[], lw: [] as string[], lt: [] as string[], lp: [] as string[], nw: [] as (number | null)[], nx: [] as (number | null)[] };
   for (const i of picked) {
     const place = data.places[i];
     c.id.push(place.id);
