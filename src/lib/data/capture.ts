@@ -7,10 +7,13 @@
 //                         capture flow (and the camera view) measure distances on the phone;
 //   findItWorks(ids)      per union or pourashava: the works the map's "Find it" chip counts (any
 //                         stage but cancelled, FIND_IT_ORDER; no pin or line, not a purchase), the
-//                         works now first.
+//                         works now first;
+//   roadTile(x, y)        every LGED road line in one z12 tile, and per road the works whose title names
+//                         it (pub.work_road, docs/LOCATE.md method 9) while the gate road_named is on:
+//                         the phone snaps its own position to a road (src/components/capture/road-snap.ts).
 
 import 'server-only';
-import { sql } from '../db';
+import { sql, type Sql } from '../db';
 import { placeKey } from '../contrib/confirm';
 import { FIND_IT_ORDER } from '../map/camera-tile';
 import { loadCards } from './card';
@@ -173,4 +176,116 @@ export async function captureWork(recordId: string): Promise<CaptureWork | null>
     place: work.card.place,
     sites,
   };
+}
+
+/** At most this many works per road in a road tile, with the total: the phone lists 5 of up to 3 roads. */
+export const ROAD_LINKS_MAX = 8;
+/** A dense tile in Dhaka has about 300 LGED roads; more than this is not a tile to send. */
+const ROADS_MAX = 1500;
+
+/** A work whose title names a road (method 9), as the capture flow lists it: never drawn, never pre-chosen. */
+export interface RoadLink {
+  rid: string;
+  headlineBn: string | null;
+  headlineEn: string | null;
+  stage: string;
+  workType: string | null;
+  /** The feed's sort day (closing day of an open tender, else the stage's day), for "newest first". */
+  date: string | null;
+}
+
+export interface TileRoad {
+  /** LGED's road code. */
+  code: string;
+  /** LGED's name, in English as LGED writes it (null: no name in the map). */
+  name: string | null;
+  type: string | null;
+  /** The road's line inside this tile only, thinned to about 5 m: the phone joins a road's tiles. */
+  line: [number, number][][];
+  /** The first ROAD_LINKS_MAX works that name this road, FIND_IT_ORDER then newest first; none while the gate is off. */
+  links: RoadLink[];
+  total: number;
+}
+
+/** Is the gate of method 9 open (app.loc_gate road_named)? Closed when the row is missing. */
+export async function roadNamedOpen(db: Sql = sql): Promise<boolean> {
+  const [row] = await db<{ enabled: boolean }[]>`select enabled from app.loc_gate where method = 'road_named'`;
+  return row?.enabled === true;
+}
+
+/**
+ * The works whose title names each of these roads (pub.work_road, basis 'named'), any stage but
+ * cancelled, not drawn (no pin or line: those are in the near tile), not purchases. A work whose
+ * title names several roads is listed only under the one whose name it matches by the most ends,
+ * when that one is unique (docs/handoff/46-road-named.md: the others are mostly sibling roads sharing
+ * two ends). Empty while pub.work_road does not exist (it comes with the nightly build).
+ */
+export async function roadLinks(codes: readonly string[], options: { db?: Sql; now?: Date } = {}): Promise<Map<string, { links: RoadLink[]; total: number }>> {
+  const db = options.db ?? sql;
+  const out = new Map<string, { links: RoadLink[]; total: number }>();
+  if (!codes.length) return out;
+  const [have] = await db<{ ok: boolean }[]>`select to_regclass('pub.work_road') is not null as ok`;
+  if (!have?.ok) return out;
+  const today = feedClock(options.now).today;
+  const order = [...FIND_IT_ORDER];
+  const rows = await db<{ road_code: string; rid: string; headline_bn: string | null; headline_en: string | null; stage: string; work_type: string | null; date: string | null; total: number }[]>`
+    with named as (
+      select wr.work_id, wr.road_code,
+             wr.ends = max(wr.ends) over (partition by wr.work_id)
+               and count(*) over (partition by wr.work_id, wr.ends) = 1 as best
+        from pub.work_road wr
+       where wr.basis = 'named'
+         and wr.work_id in (select work_id from pub.work_road where basis = 'named' and road_code = any(${codes as string[]}))
+    ),
+    listed as (
+      select n.road_code, w.anchor_record_id as rid, w.headline_bn, w.headline_en, p.stage, w.work_type, p.sort_date::text as date,
+             row_number() over (partition by n.road_code order by array_position(${order}::text[], p.stage), p.sort_date desc nulls last, w.work_id) as i,
+             count(*) over (partition by n.road_code)::int as total
+        from named n
+        join pub.work w on w.work_id = n.work_id
+        cross join lateral (select wp.stage, wp.sort_date from pub.work_place wp where wp.work_id = w.work_id order by wp.seq limit 1) p
+       where n.best and n.road_code = any(${codes as string[]})
+         and coalesce(w.best_precision, 6) > 2 and w.site_kind is distinct from 'purchase'
+         and p.stage = any(${order}) and (p.stage <> 'tender_open' or p.sort_date >= ${today}::date)
+    )
+    select road_code, rid, headline_bn, headline_en, stage, work_type, date, total from listed where i <= ${ROAD_LINKS_MAX} order by road_code, i`;
+  for (const r of rows) {
+    let road = out.get(r.road_code);
+    if (!road) out.set(r.road_code, (road = { links: [], total: r.total }));
+    road.links.push({ rid: r.rid, headlineBn: r.headline_bn, headlineEn: r.headline_en, stage: r.stage, workType: r.work_type, date: r.date });
+  }
+  return out;
+}
+
+/**
+ * Every LGED road with a line in tile 12/x/y, clipped to the tile, and the works that name it while
+ * the gate road_named is on (`links` overrides the gate, for tests). The phone decides which road it
+ * is on: the tile is the same for everyone in it.
+ */
+export async function roadTile(x: number, y: number, options: { links?: boolean; now?: Date } = {}): Promise<TileRoad[]> {
+  const rows = await sql<{ code: string; name: string | null; type: string | null; geometry: string }[]>`
+    with env as (select st_transform(st_tileenvelope(${NEAR_ZOOM}, ${x}, ${y}), 4326) as g)
+    select road_code as code, name, road_type as type, geometry
+      from (select r.road_code, r.name, r.road_type,
+                   st_asgeojson(st_simplify(st_collectionextract(st_clipbybox2d(r.geom, env.g::box2d), 2), 0.00005), 5) as geometry
+              from pub.road r, env
+             where r.geom && env.g and st_intersects(r.geom, env.g)) a
+     where geometry is not null
+     order by road_code
+     limit ${ROADS_MAX}`;
+  const roads: TileRoad[] = [];
+  for (const r of rows) {
+    const line = lineParts(JSON.parse(r.geometry) as { type: string; coordinates: unknown }).filter((part) => part.length >= 2);
+    if (line.length) roads.push({ code: r.code, name: r.name?.trim() || null, type: r.type, line, links: [], total: 0 });
+  }
+  if (!roads.length || !(options.links ?? (await roadNamedOpen()))) return roads;
+  const links = await roadLinks(
+    roads.map((r) => r.code),
+    { now: options.now },
+  );
+  for (const road of roads) {
+    const l = links.get(road.code);
+    if (l) Object.assign(road, l);
+  }
+  return roads;
 }
