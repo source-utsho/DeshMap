@@ -1564,6 +1564,18 @@ async function locationEngine() {
     const kinds = (await sql.unsafe(`select coalesce(site_kind, 'not read') as k, count(*)::bigint as n from ${S}.work group by 1 order by 1`)) as Row[];
     add('works by site kind (purchase / site)', kinds.map((r) => `${r.k} ${fmt(Number(r.n))}`).join(', '), '-', true);
   }
+  // Method 9 (docs/LOCATE.md "Method 9", 52_work_road.sql): a road link joins a work and a road of
+  // this build, under a record of that work (its anchor at build time: the hourly update may move a
+  // work's anchor to a newer tender), with a known basis; a link found by name alone rests on two
+  // ends or more. (Checked only where the table exists: pub before its first rebuild has none.)
+  if ((await one(`select (to_regclass('${S}.work_road') is not null)::int`)) === 1) {
+    const roadLinkBad = await one(`select count(*) from ${S}.work_road wr
+       where wr.basis not in ('named', 'mapped') or (wr.basis = 'named' and wr.ends < 2)
+          or not exists (select 1 from ${S}.work w where w.work_id = wr.work_id)
+          or not exists (select 1 from ${S}.record r where r.record_id = wr.record_id and r.work_id = wr.work_id)
+          or not exists (select 1 from ${S}.road r where r.road_code = wr.road_code)`);
+    add('road links (work_road) without their work or road, or with an unknown basis', roadLinkBad, 0, roadLinkBad === 0);
+  }
 }
 
 // Round 2, R1 (docs/DATA.md "Other sources (round 2, R1)", etl/build/12_sources.sql): each source

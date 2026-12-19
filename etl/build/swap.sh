@@ -23,7 +23,7 @@ log() { printf '%s %s\n' "$(TZ=Asia/Dhaka date '+%F %T')" "$*" >&2; }
 
 missing="$(dm -At -c "
   select string_agg(t, ', ') from unnest(array['place','place_alias','road','record','record_place','work','work_place','firm',
-         'office','place_stat','place_summary','indicator','load_log','build_info']) t
+         'office','place_stat','place_summary','indicator','load_log','build_info','work_road']) t
    where to_regclass('pub_next.' || t) is null")"
 if [[ -n "$missing" ]]; then
   log "swap: pub_next lacks $missing; pub is unchanged"; exit 1

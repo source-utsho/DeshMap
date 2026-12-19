@@ -1256,6 +1256,17 @@ language sql immutable parallel safe as $$
   select (row_number() over (order by min(o * 1000 + p)))::int, c from hit group by c
 $$;
 
+-- The pieces of the road-name check that the road-name link (etl.road_ends) shares with it, one
+-- definition each so the two rules cannot drift apart: the words that say what kind of place an end
+-- is rather than which one (road, GC, UP office, bazar, hat, R&H, school …), matched on dm_norm'd text;
+-- where a road's name splits into its ends ("-", " to ", " via ", brackets, "/", ",").
+create or replace function etl.road_generic_re() returns text
+language sql immutable parallel safe as $$
+  select '\m(road|rd|roads|g ?c|growth|cent(er|re)|u ?p|union|office|parisad|parishad|bajar|bazar|bajr|hat|hatt?|haat|mor|more|r ?h|r ?and ?h|r ?n ?h|rhd|lged|uzr|uz|u ?j|zr|hq|h ?q|headquarters?|upazila|upojila|ujila|bilage|village|vill|pacca|paka|paka|kacha|katcha|school|pri|pry|primary|gpbs|gps|rgps|govt|gov|sarkari|high|madrasa|madrasha|madrasah|masjid|mosque|bridge|briij|ghat|feri|ferry|embt|embankment|bandh|bad|link|bia|the|of|and|from|at|near|nr|house|h ?o|bari|bus|stand|highway|nhw|n ?h ?w|national|district|sadar|chowrasta|chourasta|khal|canal|river|nodi|nadi|launch|sluice|gate|east|west|north|south|purba|paschim|uttar|dakkhin|dakhin|new|old|no|ward|point|junction|culvert|dam|bandh|end|start|from|ch|km|m)\M'
+$$;
+create or replace function etl.road_end_sep_re() returns text
+language sql immutable parallel safe as $$ select '\s+(to|via|bia)\s+|[-–()/,]' $$;
+
 -- Does LGED's road map name the road the record names? (independent check of L1, 10 Dec 2026: the
 -- code-to-line link of the warehouse's LGED segment table is unreliable; of 40 drawn lines whose map
 -- road has a name, 8 named the road the title names: "Jamtoli - Bamihal-Ranirhat Road" against
@@ -1269,10 +1280,10 @@ $$;
 create or replace function etl.road_name_agrees(road_name text, t text) returns bool
 language sql immutable parallel safe as $$
   with g as (
-    select '\m(road|rd|roads|g ?c|growth|cent(er|re)|u ?p|union|office|parisad|parishad|bajar|bazar|bajr|hat|hatt?|haat|mor|more|r ?h|r ?and ?h|r ?n ?h|rhd|lged|uzr|uz|u ?j|zr|hq|h ?q|headquarters?|upazila|upojila|ujila|bilage|village|vill|pacca|paka|paka|kacha|katcha|school|pri|pry|primary|gpbs|gps|rgps|govt|gov|sarkari|high|madrasa|madrasha|madrasah|masjid|mosque|bridge|briij|ghat|feri|ferry|embt|embankment|bandh|bad|link|bia|the|of|and|from|at|near|nr|house|h ?o|bari|bus|stand|highway|nhw|n ?h ?w|national|district|sadar|chowrasta|chourasta|khal|canal|river|nodi|nadi|launch|sluice|gate|east|west|north|south|purba|paschim|uttar|dakkhin|dakhin|new|old|no|ward|point|junction|culvert|dam|bandh|end|start|from|ch|km|m)\M' as gw
+    select etl.road_generic_re() as gw
   ), n as (
     select public.dm_norm(coalesce(t, '')) as tx,
-           regexp_split_to_array(regexp_replace(coalesce(road_name, ''), '\s+(to|via|bia)\s+|[-–()/,]', '|', 'gi'), '\|') as raw
+           regexp_split_to_array(regexp_replace(coalesce(road_name, ''), etl.road_end_sep_re(), '|', 'gi'), '\|') as raw
   ), ends as (
     select e.i, array_remove(regexp_split_to_array(btrim(regexp_replace(regexp_replace(coalesce(public.dm_norm(e.p), ''), g.gw, ' ', 'g'), '\m\d+\M', ' ', 'g')), '\s+'), '') as w
       from n, g, unnest(n.raw) with ordinality e(p, i)
@@ -1293,6 +1304,20 @@ language sql immutable parallel safe as $$
               else (select count(*) filter (where found) from hit) >= least(2, (select count(*) from keyed)) end
 $$;
 
+-- A title's item marks ("(a)", "a)", "(iii)", "1.", "01.", "(2)", "3)"; not a road's "(K)"), shared by
+-- etl.road_item_text and etl.road_ends_one_item: where the title splits, what starts an item, what
+-- starts the first item.
+create or replace function etl.title_item_split_re() returns text
+language sql immutable parallel safe as $$
+  select '(?=\(\s*(?:[a-zA-Z]|[ivxIVX]{1,4}|0?[1-9][0-9]?)\s*\)|(?<![0-9A-Za-z(])[a-zA-Z]\)\s|(?<![0-9A-Za-z.,])0?[1-9][0-9]?\s*[.)]\s)'
+$$;
+create or replace function etl.title_item_mark_re() returns text
+language sql immutable parallel safe as $$
+  select '^\s*(\(\s*(?:[a-zA-Z]|[ivxIVX]{1,4}|0?[1-9][0-9]?)\s*\)|[a-zA-Z]\)|0?[1-9][0-9]?\s*[.)])'
+$$;
+create or replace function etl.title_item_first_re() returns text
+language sql immutable parallel safe as $$ select '^\s*(\(\s*(a|i|0?1)\s*\)|(a|0?1)\s*[.)])' $$;
+
 -- The part of a text about one road code: a title that lists several items ("(a) Improvement of
 -- X road … (ID-127775006) … (b) … (d) Improvement of North … road … (ID-127774005)") is cut at its
 -- item marks - "(a)", "a)", "(iii)", "1.", "01.", "(2)", "3)" - and what comes before the first
@@ -1305,23 +1330,88 @@ $$;
 create or replace function etl.road_item_text(t text, code text) returns text
 language sql immutable parallel safe as $$
   with p as (
-    select x, n from regexp_split_to_table(coalesce(t, ''),
-      '(?=\(\s*(?:[a-zA-Z]|[ivxIVX]{1,4}|0?[1-9][0-9]?)\s*\)|(?<![0-9A-Za-z(])[a-zA-Z]\)\s|(?<![0-9A-Za-z.,])0?[1-9][0-9]?\s*[.)]\s)')
+    select x, n from regexp_split_to_table(coalesce(t, ''), etl.title_item_split_re())
       with ordinality q(x, n)
   ), marked as (
-    select x, n, x ~ '^\s*(\(\s*(?:[a-zA-Z]|[ivxIVX]{1,4}|0?[1-9][0-9]?)\s*\)|[a-zA-Z]\)|0?[1-9][0-9]?\s*[.)])' as item,
+    select x, n, x ~ etl.title_item_mark_re() as item,
            x ~ ('(?<![0-9])' || code || '(?![0-9])') as cites
       from p
   )
   select case
     when coalesce(code, '') !~ '^[0-9]{4,}$' or (select count(*) from marked where item) < 2
-         or not exists (select 1 from marked where item and x ~* '^\s*(\(\s*(a|i|0?1)\s*\)|(a|0?1)\s*[.)])')
+         or not exists (select 1 from marked where item and x ~* etl.title_item_first_re())
          or not exists (select 1 from marked where item and cites)
          or exists (select 1 from marked where item and cites and x ~* '\m(same|said|this|that)\s+(road|rd|raod)\M')
          -- (an item that names no road of its own - "b) Construction of 3 culverts … (Road ID …)" -
          -- is on the road the heading or another item names)
          or exists (select 1 from marked where item and cites and x !~* '[a-z]{3,}\.?\s*[-–]?\s*(road|rd|raod|sarak)\M') then t
     else (select string_agg(x, ' . ' order by n) from marked where not item or cites) end
+$$;
+
+-- The road-name link (card 1a, 20 Dec 2026; docs/LOCATE.md method 9 "road_named"): codes typed in
+-- titles are unreliable (method 1), so a title is tied to an LGED road of its upazila only by the
+-- road's name. A road's name is read as its ends ("Dharla bridge-Awliarhat G.C. Rd." → "dharla",
+-- "awliarhat"): split as etl.road_name_agrees splits it, each end dm_norm'd, the shared generic words
+-- and bare numbers taken out, and what is left run together (titles write "Ranir hat" and
+-- "Ranirhat"). An end shorter than five letters says too little to be looked for as a substring.
+-- Taken out here and not in etl.road_name_agrees (whose answers decide the lines drawn today and must
+-- not change without their own measurement): "GC R", "GCC R" and "zila" (generic in road names),
+-- "para" (a neighbourhood: "Uttar para" names no place on its own, "Kumar para" keeps "kumar"), the
+-- words of the shared list as dm_norm spells them, which the shared list misses ("school" is "schul",
+-- "office" "ofice", "mosque" "moskue", "primary", "govt", "UZR", "upazila", "river", "uttar", "culvert",
+-- "highway"), and one-letter words (initials: "P. School", "R. C. C.", "K"), which would join an end's
+-- key to a letter the title does not write next to it. Empty for an unnamed road.
+create or replace function etl.road_ends(name text) returns text[]
+language sql immutable parallel safe as $$
+  select coalesce(array_agg(distinct k order by k), '{}')
+    from (select regexp_replace(
+                   regexp_replace(regexp_replace(regexp_replace(coalesce(public.dm_norm(p), ''),
+                     '\m(g ?c ?c? ?r|zila|para|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'), etl.road_generic_re(), ' ', 'g'),
+                     '\m(\d+|[a-z])\M', ' ', 'g'),
+                   '\s+', '', 'g') as k
+            from unnest(regexp_split_to_array(regexp_replace(coalesce(name, ''), etl.road_end_sep_re(), '|', 'gi'), '\|')) p) e
+   where length(k) >= 5
+$$;
+
+-- An end is worth looking for only when few titles of the upazila hold it: at most 3% of all the
+-- upazila's works (that drops the upazila's and the district's own names, and words every title
+-- has), and in an upazila with fewer than 67 works (where 3% is under two) at most one.
+create or replace function etl.road_end_rare(n_with integer, n_titles integer) returns bool
+language sql immutable parallel safe as $$
+  select n_with <= greatest(1, floor(0.03 * n_titles))
+$$;
+
+-- The text ends are looked for in: the title dm_norm'd with its spaces taken out.
+create or replace function etl.road_title_key(t text) returns text
+language sql immutable parallel safe as $$
+  select replace(coalesce(public.dm_norm(t), ''), ' ', '')
+$$;
+
+-- How many of a road's (rare) ends a title key holds. An end inside another end that is also found
+-- ("rampur" in "rampurdanga") is the same word of the title and is not counted again.
+create or replace function etl.road_ends_in(tx text, ends text[]) returns integer
+language sql immutable parallel safe as $$
+  select count(*)::int
+    from (select distinct e from unnest(ends) e where e <> '' and strpos(tx, e) > 0) f
+   where not exists (select 1 from unnest(ends) o
+                      where o <> f.e and strpos(o, f.e) > 0 and strpos(tx, o) > 0)
+$$;
+
+-- The same, for a title of several items ("(a) Improvement of X-Y road … (b) Improvement of Z-W
+-- road …", the marks of etl.road_item_text): the ends must be in one item, or in the heading before
+-- the first item, so the end of one item's road and the end of the next item's road do not make a
+-- road that neither item names. A title without two items and a first one is read whole.
+create or replace function etl.road_ends_one_item(t text, ends text[]) returns integer
+language sql immutable parallel safe as $$
+  with p as (
+    select x, x ~ etl.title_item_mark_re() as item
+      from regexp_split_to_table(coalesce(t, ''), etl.title_item_split_re()) x
+  )
+  select case
+    when (select count(*) from p where item) < 2
+         or not exists (select 1 from p where item and x ~* etl.title_item_first_re())
+      then etl.road_ends_in(etl.road_title_key(t), ends)
+    else (select max(etl.road_ends_in(etl.road_title_key(x), ends)) from p) end
 $$;
 
 -- Method 2. A purchase: goods or services bought for an office, with no building site of their own
