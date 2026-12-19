@@ -456,8 +456,9 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
 **As built (X2, 11 Dec 2026; `src/components/camera`, handoff `docs/handoff/34-x2-camera.md`).**
 
 - **What it reads.** One JSON tile per zoom-12 square, `GET /api/tiles/cards/12/{x}/{y}` (any other zoom
-  is a 404): every work the map draws now (its default "works now" stages, no filters) as a pin or a
-  road line in that square, with what its card says (headline in both languages, the official title
+  is a 404): every work with a pin or a road line in that square in any stage but cancelled
+  (`CAMERA_STAGES`, 19 Dec 2026: the map's default "works now" left the camera nearly always empty; an
+  open tender only until its closing date), with what its card says (headline in both languages, the official title
   cut at a word near 140 characters, money, stage, key date, basis) and its sites (points) or
   stretches (lines simplified to about 3 m), plus each union-tier place of the square with `nw`/`nx`
   (the chip's count and "Find it"'s). The phone asks for the square it is in and the eight around it,
