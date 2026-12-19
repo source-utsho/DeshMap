@@ -9,6 +9,7 @@
 
 import { spawnSync } from 'node:child_process';
 import postgres from 'postgres';
+import { FS, RS, splitRows } from './psql-rows';
 
 type Row = Record<string, unknown>;
 
@@ -52,14 +53,6 @@ const checks: Check[] = [];
 // ------------------------------------------------------------------------------------------------
 // warehouse: the read-only command of docs/DATA.md, one query at a time
 
-const FS = '\x1f';
-const RS = '\x1e';
-/** psql -At -F FS -R RS output -> rows: RS between rows, one '\n' after the last. */
-function splitRows(out: string): string[][] {
-  const body = out.endsWith('\n') ? out.slice(0, -1) : out;
-  return body === '' ? [] : body.split(RS).map((l) => l.split(FS));
-}
-
 function wh(query: string): string[][] {
   const container = process.env.DESHMAP_WH_CONTAINER ?? 'deshloop-collections-pg16';
   const db = process.env.DESHMAP_WH_DB ?? 'deshloop_source';
@@ -68,9 +61,7 @@ function wh(query: string): string[][] {
   for (let attempt = 1; attempt <= 3; attempt++) {
     const r = spawnSync(
       'docker',
-      // Fields are split on US (\x1f) and rows on RS (\x1e), never on tab or newline: a warehouse
-      // value can hold a line break (0.23% of tender packages do), and splitting on '\n' cut such a
-      // row in two, so the random sample reported a false difference (refresh of 19 Dec 2026).
+      // Fields on US and rows on RS, never on tab or newline (./psql-rows.ts says why).
       ['exec', '-e', `PGOPTIONS=${opts}`, container, 'psql', '-X', '-q', '-At', '-F', FS, '-R', RS, '-v', 'ON_ERROR_STOP=1',
         '-U', user, '-d', db, '-c', query],
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
