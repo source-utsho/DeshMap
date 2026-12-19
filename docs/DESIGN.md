@@ -656,6 +656,21 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   asking only for the neighbours near an edge narrowed it to a 600 m band) — and distances are
   measured on the phone. Without one, "কাছের কাজ দেখতে আমার অবস্থান নিন" asks for it on a tap. "অন্য কাজ
   খুঁজুন" searches (the site's search) and a chosen work's sites come from `/api/capture/work`.
+- **The road you are on** (card 1b, 20 Dec 2026; `src/components/capture/road-snap.ts`, handoff
+  `docs/handoff/47-road-snap.md`). On a fix of ± 50 m or better the flow also fetches the LGED road
+  lines of the same nine tiles (`/api/roads/12/x/y`, tile numbers only; never on a rough fix) and
+  works out on the phone which road it is on: within 30 m plus the fix's accuracy (counted up to
+  50 m), a road's parts from every tile joined first. Where roads meet it names every road within the
+  nearest's distance + max(10 m, accuracy), at most three. Under "কোন কাজের ছবি?": "আপনি এই সড়কে আছেন" /
+  "You are on this road" ("আপনি এর একটি সড়কে আছেন" at a junction), the road's name as LGED writes it
+  (in English; "মানচিত্রে নাম নেই এমন একটি সড়ক" when it has none) and "এলজিইডির সড়ক মানচিত্র থেকে".
+  Then "যে কাজের নামে এই সড়ক আছে" / "Works that name this road": the works whose title names that road
+  (pub.work_road, only while the gate `road_named` is open), any stage but cancelled, without a pin or
+  line and not already listed above, nearest-stage first then newest, up to five with "আরও ৬টি: নিচে
+  খুঁজে নিন।" for the rest; each a button with its headline, stage chip and month, and one plain line
+  on why it is listed. **None is chosen for the person**; choosing one goes on to "এখানেই পিন দিন".
+  "No work within 300 m" shows only when there are no road works either. Nothing about the road is
+  sent; the flow keeps it for the road's own questions later.
 - **A photo's own stored place** (EXIF GPS, read on the phone, `src/lib/contrib/photo-place.ts`): when
   the photo has one, a switch under it, off: "ছবিতে লেখা স্থানও পাঠান" / "Also send the place stored in
   the photo", with what that means (only moderators see it, deleted at their decision, within 300 m of

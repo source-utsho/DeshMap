@@ -197,6 +197,11 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   still waiting; at most 20 wait per author. Blocking a sender also blocks the accounts it used
   and rejects what it has waiting. Signing out also forgets the device identity. The last passkey
   of an account cannot be removed.
+- **The road you are on** (photo flow, 20 Dec 2026): on a good position (± 50 m or better) the phone
+  asks for the LGED road lines of the nine zoom-12 tiles around it and works out itself which road it
+  is on; it says the road's name and lists the works whose title names that road (while the gate
+  `road_named` is open). None is chosen for the person; choosing one leads to "Pin it here". The
+  position and the road stay on the phone (DESIGN "Capture and Find it").
 
 ### 9. Follow and alerts
 - Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in

@@ -695,6 +695,7 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   - `card:ip` (60 / 600 s, counted only when a card has to be drawn)
   - `corrections:ip` (10 / 3600 s), `corrections:identity` (20 / 86400 s)
   - `search:ip` (1,800 / 600 s)
+  - `near:ip` (600 / 600 s: `/api/near`), `roads:ip` (300 / 600 s: `/api/roads`, nine tiles a photo)
   - `api:ip` (600 / 600 s, the public API `/api/v1`)
   - `ocds-bulk-kb:ip` (kilobytes of the bulk OCDS file sent a day, however cut into ranges: three
     whole files; `bulkAllowance`, review round 2) and `ocds-bulk-range:ip` (200 requests a day),
@@ -811,6 +812,17 @@ it, the camera view), `GET /api/findit?places=<1-4 union or pourashava ids>` (`f
 with no pin or line, not purchases, open tenders first) and `GET /api/capture/work?id=<record id>`
 (`captureWork`). Words in the `capture` namespace, sent with the home route's `ClientMessages` (the
 Find it dialog is loaded on demand from the live map's chip).
+
+**The road you are on (card 1b, 20 Dec 2026; docs/handoff/47-road-snap.md).** `GET /api/roads/12/<x>/<y>`
+(`roadTile` in `src/lib/data/capture.ts`): every LGED road line of one zoom-12 tile from `pub.road`,
+clipped to the tile and simplified (~5 m), with per road its works (`roadLinks`: `pub.work_road`
+basis `named`, each work under the road its title matches by the most ends when that is unique, any
+stage but cancelled, no pin or line, not a purchase, FIND_IT_ORDER then newest, up to 8 with the
+total). Links are sent only while the gate `road_named` is open (`roadNamedOpen`), and none while
+`pub.work_road` does not exist. A route of its own, apart from `/api/near`, cached an hour, bucket
+`roads:ip`. The phone asks for the same 3×3 block as `/api/near` (`nearRoads` in `near.ts`, called
+by the camera's shutter beside `nearWorks`, and by the flow when it has a fix of ± 50 m or better)
+and snaps itself to a road (`road-snap.ts`: `joinRoads`, `snapToRoad`, `roadWorks`).
 
 **Reads of `pub` outside the data layer** (`src/lib/contrib/places.ts`, candidates to move):
 `placeAtPoint`, `pointVersusPlace`, `memberRecordIds(workId)`, `workSummaries(recordIds)`.
