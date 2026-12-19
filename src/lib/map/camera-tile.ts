@@ -2,16 +2,25 @@
 // /api/tiles/cards/12/{x}/{y}, served only at zoom 12 (about 10 km a side), so a phone asks for the
 // block of nine squares around the one it is in (tileBlock) and the server learns no more than
 // which 10 km square that is. It holds every
-// work drawn as a pin (P1) or a road line (P2) that the map shows now, with what its card says,
+// work with a pin (P1) or a road line (P2) in any stage but cancelled (CAMERA_STAGES), with what its card says,
 // and the union-tier places of the square with their counts for the tray. Never a P3-P6 work's
 // position: those have none. Isomorphic: the tile server and the camera share these names.
 
-import type { StageKey, ValueKind, WorkType } from '../i18n/glossary';
+import { STAGE_KEYS, type StageKey, type ValueKind, type WorkType } from '../i18n/glossary';
 import type { Basis } from '../loc/how';
 import type { LngLat } from './config';
 
 /** The one zoom the camera's tiles exist at. */
 export const CAMERA_ZOOM = 12;
+
+/**
+ * The stages the camera floats: every one but cancelled, not only the map's "works now" (19 Dec 2026,
+ * owner: the camera "always says nothing in 1 km"). Only about 1,600 works in the country have an
+ * exact site and a "now" stage; the past-due works whose completion is unpublished and the finished
+ * ones are most of the ~39,000 with a site, and they are what a person standing there can check or
+ * photograph. Each card carries its stage chip. An open tender still counts only until its closing date.
+ */
+export const CAMERA_STAGES: readonly StageKey[] = STAGE_KEYS.filter((s) => s !== 'cancelled');
 
 export interface CameraWork {
   /** Record id (the story's address). */

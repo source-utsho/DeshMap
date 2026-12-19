@@ -38,7 +38,7 @@ export const camera: Translation<typeof source> = {
   'edge.rightLabel': { one: '{n} more work to the right', other: '{n} more works to the right' },
   'edge.here': '{n} more here',
   'edge.hereLabel': { one: '{n} more work this way has no room for a card — see the list', other: '{n} more works this way have no room for a card — see the list' },
-  'none': 'No work going on now with a known exact site within a kilometre.',
+  'none': 'No work with a known exact site within a kilometre.',
 
   'tray': { one: 'Around you in {place}: {n} work, exact site not published', other: 'Around you in {place}: {n} works, exact sites not published' },
   'tray.none': 'Around you in {place}: no works without a known site',

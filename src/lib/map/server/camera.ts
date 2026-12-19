@@ -1,7 +1,7 @@
 // The camera view's tile (src/lib/map/camera-tile.ts): every work the map draws now as a pin or a
 // road line inside one zoom-12 tile, with what its card says, and the tile's union-tier places
-// with the counts the map's chips use. Same conditions as the works tiles (workConditions with the
-// map's default "works now"), so the camera never shows a work the map would not.
+// with the counts the map's chips use. Same conditions as the works tiles (workConditions), with the
+// camera's own stages (CAMERA_STAGES: all but cancelled) instead of the map's default "works now".
 
 import 'server-only';
 import { sql } from '@/lib/db';
@@ -9,7 +9,7 @@ import { loadCards } from '@/lib/data/card';
 import type { FeedClock } from '@/lib/data/sections';
 import type { LngLat } from '@/lib/map/config';
 import { BASIS_SQL, type Basis } from '@/lib/loc/how';
-import { CAMERA_ZOOM, shortTitle, type CameraArea, type CameraTile, type CameraWork } from '../camera-tile';
+import { CAMERA_STAGES, CAMERA_ZOOM, shortTitle, type CameraArea, type CameraTile, type CameraWork } from '../camera-tile';
 import { bboxesIntersect, tileBBox } from '../tiers';
 import { getMapData } from './data';
 import { workConditions } from './tiles';
@@ -28,7 +28,7 @@ interface Row {
 type Geo = { type: 'Point'; coordinates: LngLat } | { type: 'LineString'; coordinates: LngLat[] } | { type: 'MultiLineString'; coordinates: LngLat[][] };
 
 export async function cameraTile(x: number, y: number, clock: FeedClock): Promise<CameraTile> {
-  const cond = workConditions({}, clock);
+  const cond = workConditions({ stages: [...CAMERA_STAGES] }, clock);
   const rows = await sql<Row[]>`
     with env as (select st_transform(st_tileenvelope(${CAMERA_ZOOM}, ${x}, ${y}), 4326) as e)
     select wp.work_id::text as work_id, wp.stage, wp.precision, ${sql.unsafe(BASIS_SQL)} as bs,

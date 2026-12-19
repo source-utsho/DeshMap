@@ -1,5 +1,5 @@
 // The camera's tile against the live `pub` (read only): it holds exactly the works the map's works
-// tiles draw there now (P1/P2 in the tile, the map's default stages), never a P3-P6 work, each work's
+// tiles draw there for the camera's stages (P1/P2 in the tile, every stage but cancelled), never a P3-P6 work, each work's
 // card fields as the feed's card says, and the union counts the place tiles give the live map.
 // The tile is picked from the data (the busiest one), so a rebuild does not break the test.
 
@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from '@/lib/db';
 import { loadCards } from '@/lib/data/card';
 import { feedClock } from '@/lib/data/sections';
-import { CAMERA_ZOOM, tileOf } from '../camera-tile';
+import { CAMERA_STAGES, CAMERA_ZOOM, tileOf } from '../camera-tile';
 import { cameraTile } from './camera';
 import { getMapData } from './data';
 import { workConditions } from './tiles';
@@ -29,13 +29,14 @@ afterAll(async () => {
 });
 
 describe('camera tile', () => {
-  it('holds the works the map draws there now, with their cards, and nothing without a pin or a line', async () => {
+  it('holds the works the map draws there in the camera\'s stages, with their cards, and nothing without a pin or a line', async () => {
     const tile = await cameraTile(x, y, clock);
     const expected = await sql<{ work_id: string; rid: string }[]>`
       with env as (select st_transform(st_tileenvelope(${CAMERA_ZOOM}, ${x}, ${y}), 4326) as e)
       select distinct wp.work_id::text as work_id, w.anchor_record_id as rid
         from env, pub.work_place wp join pub.work w on w.work_id = wp.work_id
-       where wp.geom && env.e and wp.precision in (1, 2) and ${workConditions({}, clock)}`;
+       where wp.geom && env.e and wp.precision in (1, 2) and ${workConditions({ stages: [...CAMERA_STAGES] }, clock)}`;
+    expect(tile.works.some((w) => w.st === 'cancelled')).toBe(false);
     expect(tile.works.length).toBeGreaterThan(0);
     expect(new Set(tile.works.map((w) => w.rid))).toEqual(new Set(expected.map((e) => e.rid)));
     for (const w of tile.works) expect((w.pts?.length ?? 0) + (w.lines?.length ?? 0)).toBeGreaterThan(0);
