@@ -617,7 +617,8 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   give one, the phone's own camera opens through the file picker. The photo goes into the existing
   photo contribution (before / during / after tag, moderation, EXIF handled as now).
 - **Which work.** The next screen asks "কোন কাজের ছবি?" / "Which work is this photo of?": the nearest
-  work with a pin or line within 300 m chosen already (its card), others near you below, and "অন্য
+  work with a pin or line within 300 m chosen already (its card), others near you below (any stage
+  but cancelled, as the camera floats them; 19 Dec 2026), and "অন্য
   কাজ খুঁজুন" / "Find another work" (search). Nothing is sent until the person presses "পাঠান" / "Send".
 - **"Is this the site?"** For a work with a pin or a stretch: three 44 px buttons "হ্যাঁ, এটাই" / "Yes,
   this is it" · "না" / "No" · "নিশ্চিত নই" / "Not sure" (the `confirm` contribution, LOCATE.md method 8).

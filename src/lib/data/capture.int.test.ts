@@ -22,6 +22,19 @@ describe('nearTile', () => {
       }
     }
   });
+  it('leaves out cancelled works, as the camera does', async () => {
+    // A tile with two cancelled works that have an exact site (19 Dec 2026: 36 in the country).
+    const [x, y] = [3062, 1780];
+    const [had] = await sql<{ n: number }[]>`
+      select count(distinct w.work_id)::int as n
+        from pub.work_place wp join pub.work w on w.work_id = wp.work_id
+       where w.stage = 'cancelled' and wp.precision <= 2
+         and st_intersects(wp.geom, st_transform(st_tileenvelope(12, ${x}, ${y}), 4326))`;
+    expect(had.n).toBeGreaterThan(0);
+    const works = await nearTile(x, y);
+    expect(works.length).toBeGreaterThan(0);
+    expect(works.filter((w) => w.stage === 'cancelled')).toEqual([]);
+  });
 });
 
 describe('findItWorks', () => {

@@ -2,9 +2,9 @@
 // method 8). Neither takes a position: the phone picks the 10 km tile or the unions itself and asks
 // by them, as the map does, so the server learns no more than map browsing tells it.
 //
-//   nearTile(x, y)        the works with a pin or a road line in one z12 tile, with their sites'
-//                         shapes and keys: the capture flow (and the camera view) measure distances
-//                         on the phone;
+//   nearTile(x, y)        the works with a pin or a road line in one z12 tile, cancelled ones left
+//                         out as in the camera (19 Dec 2026), with their sites' shapes and keys: the
+//                         capture flow (and the camera view) measure distances on the phone;
 //   findItWorks(ids)      per union or pourashava: the works the map's "Find it" chip counts (any
 //                         stage but cancelled, FIND_IT_ORDER; no pin or line, not a purchase), the
 //                         works now first.
@@ -65,7 +65,7 @@ export async function nearTile(x: number, y: number): Promise<NearWork[]> {
              -- pins exactly as the work page reads them (6 decimals: the key is made from them); lines thinned to about 5 m
              case when wp.precision = 1 then st_asgeojson(wp.geom, 6) else st_asgeojson(st_simplify(wp.geom, 0.00005), 5) end as geometry
         from pub.work_place wp join pub.work w on w.work_id = wp.work_id, env
-       where wp.precision <= 2 and wp.geom && env.g and st_intersects(wp.geom, env.g)
+       where wp.precision <= 2 and wp.geom && env.g and st_intersects(wp.geom, env.g) and w.stage is distinct from 'cancelled'
     ),
     citizen as (
       select w.work_id, w.anchor_record_id, w.headline_bn, w.headline_en, w.stage, w.work_type,
@@ -73,6 +73,7 @@ export async function nearTile(x: number, y: number): Promise<NearWork[]> {
              json_build_object('type', 'Point', 'coordinates', json_build_array(c.lng, c.lat))::text
         from app.citizen_place c join pub.record r on r.record_id = c.record_id join pub.work w on w.work_id = r.work_id, env
        where c.lng between st_xmin(env.g) and st_xmax(env.g) and c.lat between st_ymin(env.g) and st_ymax(env.g)
+         and w.stage is distinct from 'cancelled'
     )
     select rid, headline_bn, headline_en, stage, work_type, precision, road_code, feature_id, stretch_m, citizen_id, geometry
       from (select * from exact union all select * from citizen) a
