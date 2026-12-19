@@ -198,9 +198,15 @@ test.describe('map: a place chosen', () => {
     test.slow();
     await page.goto('/');
     await mapReady(page);
-    // Gazipur at upazila zoom; Kapasia (U-166) has a chip at its label point.
-    await jump(page, [90.55, 24.05], 8.4);
-    const point = await chipPoint(page, 'U-166');
+    // Kapasia (U-166) at upazila zoom, centred on its chip's label point. Where chips crowd the
+    // darker ones are placed first: with December's numbers Manohardi's and Shibpur's took its room
+    // until zoom 9.6 (19 Dec 2026). Step closer, within the upazila tier (below zoom 10), until it is drawn.
+    let point: { x: number; y: number } | null = null;
+    for (const zoom of [8.4, 8.8, 9.2, 9.6]) {
+      await jump(page, [90.6152, 24.1493], zoom);
+      point = await chipPoint(page, 'U-166');
+      if (point) break;
+    }
     expect(point, 'Kapasia’s chip is drawn').not.toBeNull();
     const before = await chipOf(page, 'U-166');
     await press(page, point!.x, point!.y);
