@@ -43,6 +43,15 @@ export const capture: Translation<typeof source> = {
   'which.noSite': 'Site not known',
   'which.hasSite': 'On the map',
 
+  'road.on': 'You are on this road',
+  'road.onMany': 'You are on one of these roads',
+  'road.noName': 'a road with no name in the map',
+  'road.source': 'From LGED’s road map',
+  'road.works': 'Works that name this road',
+  'road.worksMany': 'Works that name these roads',
+  'road.basis': 'Listed because the road’s name is in the work’s title; the work’s exact site is not known. Choose one only if the photo is of it.',
+  'road.more': '{n} more: find them with the search below.',
+
   'tag.title': 'When was the photo taken?',
   'pinHere.label': 'Pin it here',
   'pinHere.detail': 'Send my current position (accurate to about {m} m) with this photo',

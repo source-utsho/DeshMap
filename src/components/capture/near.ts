@@ -1,10 +1,11 @@
 // The phone's side of "which work is near" (docs/DESIGN.md "Capture and Find it"): which zoom-12 tile
 // the phone is in (worked out here; only the 3×3 block of tiles around it is requested), the near works of that tile turned into
 // candidates nearest first, and the site to ask "Is this the site?" about. Pure, except nearWorks()
-// which fetches the tile by its numbers.
+// and nearRoads(), which fetch the tiles by their numbers.
 
 import { distanceToSite, PHOTO_YES_METRES, type Fix, type SiteShape } from '@/lib/contrib/confirm';
 import type { LngLat } from '@/lib/map/config';
+import type { TileRoad } from './road-snap';
 
 /** As /api/near and /api/capture/work send them (src/lib/data/capture.ts NearSite, NearWork, CaptureWork). */
 export type NearSite = { key: string; pin: [number, number] } | { key: string; line: [number, number][][] };
@@ -114,6 +115,21 @@ export async function nearWorks(at: LngLat, signal?: AbortSignal): Promise<NearW
     else for (const s of w.sites) if (!seen.sites.some((o) => o.key === s.key)) seen.sites.push(s);
   }
   return [...byRid.values()];
+}
+
+/**
+ * Fetches the LGED road tiles of the same 3×3 block (/api/roads, tile numbers only); the road the
+ * phone is on is worked out here (road-snap.ts snapToRoad, which joins a road's tiles).
+ */
+export async function nearRoads(at: LngLat, signal?: AbortSignal): Promise<TileRoad[]> {
+  const lists = await Promise.all(
+    tilesAround(at).map(async ([x, y]) => {
+      const r = await fetch(`/api/roads/${NEAR_ZOOM}/${x}/${y}`, { signal, credentials: 'same-origin' });
+      if (!r.ok) throw new Error(`roads ${r.status}`);
+      return ((await r.json()) as { roads: TileRoad[] }).roads;
+    }),
+  );
+  return lists.flat();
 }
 
 /** A place feature from the map's place tiles (union tier): its id, its box, its "Find it" count. */

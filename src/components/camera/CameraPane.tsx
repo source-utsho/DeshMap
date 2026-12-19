@@ -13,8 +13,8 @@
 //
 // The shutter draws one frame of the video on the phone (./shutter.ts) and opens the capture flow
 // (src/components/capture/CaptureFlow.tsx, loaded on the tap) over the camera; the video is paused and
-// the GPS and compass stop while it is open. The flow fetches the works of the same nine zoom-12 tiles
-// (/api/near/12/x/y, tile numbers only); the photo, and the position only as a pin the person turned
+// the GPS and compass stop while it is open. The flow fetches the works and the LGED roads of the same
+// nine zoom-12 tiles (/api/near/12/x/y, /api/roads/12/x/y: tile numbers only); the photo, and the position only as a pin the person turned
 // on, leave the phone when "পাঠান" is pressed, never before.
 
 import { ArrowUp, Camera, CircleHelp, List, Map as MapIcon, X } from 'lucide-react';
@@ -32,6 +32,7 @@ import { StageChip } from '@/components/ui/StageChip';
 import type { PlaceChoice } from '@/components/shell/home-context';
 import type { CaptureFlowProps } from '@/components/capture/CaptureFlow';
 import type { NearWork } from '@/components/capture/near';
+import type { TileRoad } from '@/components/capture/road-snap';
 import type { Fix as CaptureFix } from '@/lib/contrib/confirm';
 import { stageVar } from '@/lib/design/tokens';
 import { formatMonthYear, formatTaka } from '@/lib/format';
@@ -67,6 +68,8 @@ interface Shot {
   photo: Blob;
   fix: CaptureFix | null;
   near: NearWork[] | null;
+  /** The LGED roads of the same tiles: the flow says which road the phone is on. */
+  roads: TileRoad[] | null;
   /** The work the shutter named (nearest within SHUTTER_M): the flow chooses it first. */
   prefer: string | null;
   Flow: ComponentType<CaptureFlowProps>;
@@ -378,13 +381,17 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
       v.pause();
       const given = shotFix(fix);
       try {
-        const [{ CaptureFlow }, words, near] = await Promise.all([
+        const at: [number, number] | null = given ? [given.lng, given.lat] : null;
+        const [{ CaptureFlow }, words, near, roads] = await Promise.all([
           import('@/components/capture/CaptureFlow'),
           flowWords(lang),
           // The same nine zoom-12 tiles as the flow's own fetch (tile numbers only); it retries if this fails.
-          given ? import('@/components/capture/near').then(({ nearWorks }) => nearWorks([given.lng, given.lat])).catch(() => null) : null,
+          // Neither on a rough position: `given` is null then.
+          at ? import('@/components/capture/near').then(({ nearWorks }) => nearWorks(at)).catch(() => null) : null,
+          // A road route of its own: when it fails the works list still comes.
+          at ? import('@/components/capture/near').then(({ nearRoads }) => nearRoads(at)).catch(() => null) : null,
         ]);
-        setShot({ id: ++shots.current, photo, fix: given, near, prefer: given ? (shutterWork?.rid ?? null) : null, Flow: CaptureFlow, words });
+        setShot({ id: ++shots.current, photo, fix: given, near, roads, prefer: given ? (shutterWork?.rid ?? null) : null, Flow: CaptureFlow, words });
       } catch {
         // The flow could not be loaded (offline): back to the live camera.
         if (v.srcObject) void v.play().catch(() => undefined);
@@ -637,7 +644,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
           {shot && (
             <div role="dialog" aria-modal="true" aria-label={t('camera.capture.title')} className="absolute inset-0 z-40 overflow-y-auto bg-bg px-4 pt-3" data-testid="camera-capture">
               <I18nProvider lang={lang} messages={shot.words}>
-                <shot.Flow key={shot.id} photo={shot.photo} fix={shot.fix} near={shot.near} prefer={shot.prefer} onClose={backToCamera} />
+                <shot.Flow key={shot.id} photo={shot.photo} fix={shot.fix} near={shot.near} roads={shot.roads} prefer={shot.prefer} onClose={backToCamera} />
               </I18nProvider>
             </div>
           )}

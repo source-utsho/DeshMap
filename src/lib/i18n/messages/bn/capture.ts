@@ -45,6 +45,16 @@ export const capture = {
   'which.noSite': 'জায়গা জানা নেই',
   'which.hasSite': 'মানচিত্রে আছে',
 
+  // the LGED road the phone is on (worked out on the phone; the road's name is LGED's own, in English)
+  'road.on': 'আপনি এই সড়কে আছেন',
+  'road.onMany': 'আপনি এর একটি সড়কে আছেন',
+  'road.noName': 'মানচিত্রে নাম নেই এমন একটি সড়ক',
+  'road.source': 'এলজিইডির সড়ক মানচিত্র থেকে',
+  'road.works': 'যে কাজের নামে এই সড়ক আছে',
+  'road.worksMany': 'যে কাজের নামে এই সড়কগুলো আছে',
+  'road.basis': 'কাজের শিরোনামে সড়কটির নাম আছে বলে দেখানো হচ্ছে; কাজের জায়গা জানা নেই। ছবিটি যে কাজের, শুধু সেটিই বাছুন।',
+  'road.more': 'আরও {n}টি: নিচে খুঁজে নিন।',
+
   // the details
   'tag.title': 'ছবিটি কখনকার?',
   'pinHere.label': 'এখানেই পিন দিন',

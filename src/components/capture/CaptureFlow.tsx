@@ -12,6 +12,12 @@
 // turns on "Also send the place stored in the photo" (src/lib/contrib/photo-place.ts): only then do
 // moderators see it, and only then can the photo count as a yes for a pin near it.
 //
+// On a good fix (± 50 m or better) it also fetches the LGED road tiles of the same block
+// (/api/roads/12/x/y, tile numbers only) and says here which road the phone is on (./road-snap.ts),
+// with the works whose title names that road (while the gate road_named is on). Those have no site:
+// none is chosen for the person, and choosing one goes on to "Pin it here". Nothing about the road is
+// sent; it is kept in the flow for the road's own questions later.
+//
 // THE CALL X2 MAKES (the camera pane's shutter, docs/handoff/41-x4-capture.md):
 //
 //   const { CaptureFlow } = await import('@/components/capture/CaptureFlow');
@@ -19,7 +25,7 @@
 //
 // Every prop is optional: without `photo` the flow offers the phone's camera through the file
 // picker; without `fix` it offers "use my position" (asked on a tap, never by itself); without
-// `near` it fetches /api/near for the tiles around the fix; `recordId` + `work` start on a chosen
+// `near` it fetches /api/near for the tiles around the fix (and without `roads`, /api/roads); `recordId` + `work` start on a chosen
 // work (Find it, a story). The props are read once, when the flow mounts: give it a new `key` for
 // each new shot (key={shotId}). A shutter still drawn from the camera stream carries no EXIF place,
 // so it never counts as a photo-yes; the person's answer to "Is this the site?" does.
@@ -37,11 +43,14 @@ import { photoPlace, withoutPlace, type PhotoPlace } from '@/lib/contrib/photo-p
 import { accuracyWords, pinHereBlocked, PIN_HERE_ZOOM, shouldAsk, type ConfirmAnswer, type Fix } from '@/lib/contrib/confirm';
 import { defaultPhotoTag, PHOTO_TAGS, type PhotoTag } from '@/lib/contrib/rules';
 import { ACCEPTED_IMAGE_TYPES } from '@/lib/contrib/sniff';
+import { GPS_LIST_M } from '@/components/camera/ar-math';
+import { StageChip } from '@/components/ui/StageChip';
 import { formatNumber } from '@/lib/format';
 import type { StageKey } from '@/lib/i18n';
 import { workPath } from '@/lib/ids';
 import { HereDot } from './HereDot';
-import { candidatesNear, nearWorks, shapeOf, siteToAsk, type CaptureWork, type NearSite, type NearWork } from './near';
+import { candidatesNear, nearRoads, nearWorks, shapeOf, siteToAsk, type CaptureWork, type NearSite, type NearWork } from './near';
+import { roadWorks, ROAD_WORKS_SHOWN, snapToRoad, type RoadLink, type TileRoad } from './road-snap';
 
 export interface CaptureFlowProps {
   /** The shutter's still (X2). Without it the flow asks for a photo. */
@@ -50,6 +59,8 @@ export interface CaptureFlowProps {
   fix?: Fix | null;
   /** The works of the zoom-12 tiles around the phone, if the caller has them (/api/near). */
   near?: NearWork[] | null;
+  /** The LGED roads of the same tiles, if the caller has them (/api/roads). */
+  roads?: TileRoad[] | null;
   /** The work to choose first when it is among the near ones (the camera's shutter: the work it named). */
   prefer?: string | null;
   /** A work chosen already (Find it, a story, ?work= on /capture). */
@@ -78,13 +89,14 @@ const asStage = (s: string | null): StageKey => (s && STAGES.has(s) ? (s as Stag
 
 type Status = { kind: 'idle' } | { kind: 'sending'; pct: number } | { kind: 'sent'; partial: string | null } | { kind: 'error'; message: string };
 
-export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: givenNear = null, prefer = null, work: givenWork = null, knowsWhere = false, onClose }: CaptureFlowProps) {
+export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: givenNear = null, roads: givenRoads = null, prefer = null, work: givenWork = null, knowsWhere = false, onClose }: CaptureFlowProps) {
   const { lang, t } = useI18n();
   const id = useId();
   const [photo, setPhoto] = useState<Blob | null>(given);
   const [fix, setFix] = useState<Fix | null>(givenFix);
   const [locating, setLocating] = useState<'idle' | 'busy' | 'failed'>('idle');
   const [near, setNear] = useState<NearWork[] | null>(givenNear);
+  const [roads, setRoads] = useState<TileRoad[] | null>(givenRoads);
   const [chosen, setChosen] = useState<Choice | null>(givenWork ? fromWork(givenWork) : null);
   const [tag, setTag] = useState<PhotoTag>(defaultPhotoTag(asStage(givenWork?.stage ?? null)));
   const [answer, setAnswer] = useState<ConfirmAnswer | null>(null);
@@ -121,6 +133,15 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     return () => ctl.abort();
   }, [fix, near]);
 
+  // The LGED roads of the same tiles: only on a fix good enough to tell one road from the next.
+  const roadsWanted = fix !== null && fix.accuracy <= GPS_LIST_M;
+  useEffect(() => {
+    if (!fix || !roadsWanted || roads) return;
+    const ctl = new AbortController();
+    nearRoads([fix.lng, fix.lat], ctl.signal).then(setRoads, () => setRoads([]));
+    return () => ctl.abort();
+  }, [fix, roadsWanted, roads]);
+
   const candidates = useMemo<Choice[]>(
     () =>
       fix && near
@@ -128,6 +149,12 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
         : [],
     [fix, near],
   );
+  // The road(s) the phone is on, kept in the flow (a later card asks about the road itself).
+  const onRoad = useMemo(() => (roadsWanted && roads ? snapToRoad(fix, roads) : []), [fix, roads, roadsWanted]);
+  // Its works without a site, never chosen for the person: not the ones listed above by their pin or
+  // line, nor the chosen one (`total` then counts the others).
+  const roadList = useMemo(() => roadWorks(onRoad, new Set([...candidates.map((c) => c.rid), ...(chosen ? [chosen.rid] : [])]), ROAD_WORKS_SHOWN), [onRoad, candidates, chosen]);
+
   // The nearest work with a pin or a line within 300 m is chosen already (DESIGN), unless one was given.
   useEffect(() => {
     if (!chosen && candidates.length) choose(candidates.find((c) => c.rid === prefer) ?? candidates[0]);
@@ -142,6 +169,8 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     setTag(defaultPhotoTag(asStage(c.stage)));
     setResults(null);
   }
+  // A work on the road has no site: choosing it goes on to "Pin it here".
+  const chooseOnRoad = (w: RoadLink) => choose({ rid: w.rid, headlineBn: w.headlineBn, headlineEn: w.headlineEn, stage: w.stage, sites: [], distanceM: null });
 
   const locate = () => {
     if (!('geolocation' in navigator)) return setLocating('failed');
@@ -385,7 +414,37 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
             <p className="mt-1 text-caption text-muted">{locating === 'failed' ? t('capture.which.locateFailed') : t('capture.which.locateNote')}</p>
           </div>
         )}
-        {fix && near && candidates.length === 0 && !chosen && <p className="mt-2 text-small text-muted">{t('capture.which.none')}</p>}
+        {onRoad.length > 0 && (
+          <div className="mt-3" data-testid="capture-road" data-road={onRoad.map((r) => r.code).join(' ')}>
+            <p className="text-caption font-medium text-muted">{onRoad.length > 1 ? t('capture.road.onMany') : t('capture.road.on')}</p>
+            <ul className="mt-0.5">
+              {onRoad.map((r) => (
+                <li key={r.code} className="text-small font-semibold text-fg" lang={r.name ? 'en' : undefined}>
+                  {r.name ?? t('capture.road.noName')}
+                </li>
+              ))}
+            </ul>
+            <p className="text-caption text-muted">{t('capture.road.source')}</p>
+          </div>
+        )}
+        {roadList.works.length > 0 && (
+          <div className="mt-3" data-testid="capture-road-works">
+            <p className="text-caption font-medium text-muted">{onRoad.length > 1 ? t('capture.road.worksMany') : t('capture.road.works')}</p>
+            <ul className="mt-1 flex flex-col gap-1.5">
+              {roadList.works.map((w) => (
+                <li key={w.rid}>
+                  <button type="button" onClick={() => chooseOnRoad(w)} className="pressable flex min-h-11 w-full flex-col items-start gap-1 rounded-2xl border border-line bg-surface px-3 py-2 text-left text-small text-fg" data-testid="capture-road-work" data-rid={w.rid}>
+                    <span className="clamp-2">{headline(w)}</span>
+                    <StageChip stage={asStage(w.stage)} lang={lang} size="sm" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {roadList.total > roadList.works.length && <p className="mt-1 text-caption text-muted" data-testid="capture-road-more">{t('capture.road.more', { n: roadList.total - roadList.works.length })}</p>}
+            <p className="mt-1 text-caption text-muted">{t('capture.road.basis')}</p>
+          </div>
+        )}
+        {fix && near && candidates.length === 0 && !chosen && roadList.works.length === 0 && (roads !== null || !roadsWanted) && <p className="mt-2 text-small text-muted">{t('capture.which.none')}</p>}
         <form
           className="mt-3 flex gap-2"
           role="search"
