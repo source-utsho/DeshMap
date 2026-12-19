@@ -173,6 +173,69 @@ test.describe('Pin it here', () => {
   });
 });
 
+test.describe('On an LGED road', () => {
+  // On Patgram GC-Ververirhat Via Munshirhat (Lalmonirhat, LGED road 152703068), tile 12/3061/1736.
+  const ON_ROAD = { longitude: 89.068871, latitude: 26.370819, accuracy: 10 };
+  const ROAD = '152703068';
+  // Works whose title names it (pub.work_road, built nightly; its gate road_named is still closed, so
+  // the test adds them to the real tile the way /api/roads sends them once it is open).
+  const LINKS = [
+    { rid: 'P-808933', headlineBn: 'পাটগ্রাম উপজেলায় সেতু বা কালভার্টের কাজ', headlineEn: 'Bridge or culvert work in Patgram Upazila', stage: 'planned', workType: 'bridge', date: '2026-07-01' },
+    { rid: 'C-883747', headlineBn: 'পাটগ্রাম উপজেলায় রাস্তার কাজ', headlineEn: 'Road work in Patgram Upazila', stage: 'completion_unpublished', workType: 'road', date: '2025-06-30' },
+    { rid: 'C-650510', headlineBn: 'পাটগ্রাম উপজেলায় রাস্তার কাজ', headlineEn: 'Road work in Patgram Upazila', stage: 'completed', workType: 'road', date: '2024-05-01' },
+  ];
+
+  test('says which road the phone is on and lists the works naming it; none is chosen, one chosen goes to Pin it here', async ({ page, context }) => {
+    test.slow();
+    await context.setExtraHTTPHeaders({ 'x-real-ip': testIp() });
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation(ON_ROAD);
+    const asked = recordRequests(page);
+    await page.route('**/api/roads/12/**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { roads: { code: string; links: unknown[]; total: number }[] };
+      for (const r of body.roads) if (r.code === ROAD) Object.assign(r, { links: LINKS, total: 9 });
+      await route.fulfill({ response, json: body });
+    });
+
+    await page.goto('/capture');
+    await page.getByTestId('capture-input').setInputFiles({ name: 'road.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(1200, 900) });
+    await page.getByTestId('capture-locate').click();
+
+    const road = page.getByTestId('capture-road');
+    await expect(road).toBeVisible({ timeout: 20_000 });
+    await expect(road).toHaveAttribute('data-road', ROAD);
+    await expect(road).toContainText('আপনি এই সড়কে আছেন');
+    await expect(road).toContainText('Patgram GC-Ververirhat Via Munshirhat');
+    const works = page.getByTestId('capture-road-work');
+    await expect(page.getByTestId('capture-road-works')).toContainText('যে কাজের নামে এই সড়ক আছে');
+    await expect(works).toHaveCount(3);
+    // Find it order: planned before the finished ones; the rest are counted, not listed.
+    await expect(works.first()).toHaveAttribute('data-rid', 'P-808933');
+    await expect(page.getByTestId('capture-road-more')).toContainText('আরও ৬টি');
+    await expect(page.getByTestId('capture-chosen')).toHaveCount(0);
+    await page.getByTestId('capture-road').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SCREENSHOTS}/c1b-on-road.png` });
+
+    await page.locator('[data-testid="capture-road-work"][data-rid="C-883747"]').click();
+    await expect(page.getByTestId('capture-chosen')).toHaveAttribute('data-rid', 'C-883747');
+    await expect(page.getByTestId('pin-here')).toBeVisible();
+    await expect(page.getByTestId('pin-here-switch')).not.toBeChecked();
+    await expect(works).toHaveCount(2); // the chosen one is not listed twice
+
+    // Only tile numbers left the phone: the 3×3 block around its own tile, never the position.
+    const roads = asked.filter((r) => r.includes('/api/roads/')).map((r) => new URL(r.split(' ')[1]).pathname);
+    expect(new Set(roads).size).toBe(9);
+    for (const path of roads) {
+      const [, , , z, x, y] = path.split('/').map(Number);
+      expect(z).toBe(12);
+      expect(Math.abs(x - 3061)).toBeLessThanOrEqual(1);
+      expect(Math.abs(y - 1736)).toBeLessThanOrEqual(1);
+    }
+    for (const r of asked) expect(r, r).not.toMatch(/89\.06\d|26\.37\d|lat=|lng=|lon=|"lng"|"lat"/);
+  });
+});
+
 test.describe('A photo that carries its place', () => {
   test('the place is removed on the phone before upload unless the person turns on sending it', async ({ page, context }) => {
     test.slow();

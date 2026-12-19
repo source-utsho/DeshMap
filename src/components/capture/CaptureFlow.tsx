@@ -45,7 +45,7 @@ import { defaultPhotoTag, PHOTO_TAGS, type PhotoTag } from '@/lib/contrib/rules'
 import { ACCEPTED_IMAGE_TYPES } from '@/lib/contrib/sniff';
 import { GPS_LIST_M } from '@/components/camera/ar-math';
 import { StageChip } from '@/components/ui/StageChip';
-import { formatNumber } from '@/lib/format';
+import { formatMonthYear, formatNumber } from '@/lib/format';
 import type { StageKey } from '@/lib/i18n';
 import { workPath } from '@/lib/ids';
 import { HereDot } from './HereDot';
@@ -435,7 +435,11 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
                 <li key={w.rid}>
                   <button type="button" onClick={() => chooseOnRoad(w)} className="pressable flex min-h-11 w-full flex-col items-start gap-1 rounded-2xl border border-line bg-surface px-3 py-2 text-left text-small text-fg" data-testid="capture-road-work" data-rid={w.rid}>
                     <span className="clamp-2">{headline(w)}</span>
-                    <StageChip stage={asStage(w.stage)} lang={lang} size="sm" />
+                    {/* Many titles read alike ("Road work in … Upazila"): the month of the stage tells them apart. */}
+                    <span className="flex flex-wrap items-center gap-x-2 text-caption text-muted">
+                      <StageChip stage={asStage(w.stage)} lang={lang} size="sm" />
+                      {w.date && <span>{formatMonthYear(w.date, lang)}</span>}
+                    </span>
                   </button>
                 </li>
               ))}

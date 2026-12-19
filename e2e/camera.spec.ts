@@ -229,6 +229,8 @@ test.describe('camera view', () => {
     };
     const allowed = new Set([...block(HERE.longitude, HERE.latitude), ...block(HERE.longitude, HERE.latitude + 0.0027)]);
     const asked = new Set(cards.map((u) => u.match(/\/cards\/12\/(\d+\/\d+)/)![1]));
+    // The road tiles are the capture flow's: none before the shutter.
+    expect(urls.filter((u) => u.includes('/api/roads/'))).toEqual([]);
     expect([...asked].filter((t) => !allowed.has(t))).toEqual([]);
     for (const t of block(HERE.longitude, HERE.latitude)) expect(asked.has(t), t).toBe(true);
     for (const u of urls) {
@@ -445,6 +447,10 @@ test.describe('camera view', () => {
     const near = urls.filter((u) => u.includes('/api/near/')).map((u) => u.match(/\/api\/near\/(\d+)\/(\d+)\/(\d+)/)!.slice(1).map(Number));
     expect(near.length).toBeGreaterThan(0);
     for (const [z, nx, ny] of near) expect(z === 12 && Math.abs(nx - x) <= 1 && Math.abs(ny - y) <= 1, `${z}/${nx}/${ny}`).toBe(true);
+    // The LGED road tiles likewise: the same nine, by number; which road the phone is on is worked out on it.
+    const roads = urls.filter((u) => u.includes('/api/roads/')).map((u) => u.match(/\/api\/roads\/(\d+)\/(\d+)\/(\d+)$/)!.slice(1).map(Number));
+    expect(new Set(roads.map((t) => t.join('/'))).size).toBe(9);
+    for (const [z, rx, ry] of roads) expect(z === 12 && Math.abs(rx - x) <= 1 && Math.abs(ry - y) <= 1, `${z}/${rx}/${ry}`).toBe(true);
 
     // Back: the live camera again, the sensors running, the shutter focused.
     await flow.getByRole('button', { name: 'ফিরে যান' }).click();
@@ -473,6 +479,9 @@ test.describe('camera view', () => {
     await expect(flow.getByTestId('capture-chosen')).toHaveCount(0);
     await expect(flow.getByTestId('capture-candidates')).toHaveCount(0);
     expect(seen.filter((r) => r.url().includes('/api/near/'))).toEqual([]);
+    // No road tiles either: a rough position cannot tell one road from the next.
+    expect(seen.filter((r) => r.url().includes('/api/roads/'))).toEqual([]);
+    await expect(flow.getByTestId('capture-road')).toHaveCount(0);
     expect(seen.filter((r) => r.method() !== 'GET' || r.postData())).toEqual([]);
   });
 
