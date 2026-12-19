@@ -15,8 +15,9 @@
 --              inside pub joins on work_id, and app tables keep record_id)
 --   work_id    pub.work.work_id of this build (a convenience; changes across rebuilds)
 --   road_code  pub.road.road_code
---   ends       rare ends of the road the title holds (2 or more for 'named'; for 'mapped' the same
---              count when the rule links it too, else 0)
+--   ends       rare ends of the road the title holds, in one item (etl.road_ends_one_item): 2 or
+--              more for 'named'; for 'mapped' counted the same way, whatever the work's type
+--              (0 when the title holds none, or the road has no rare end in the work's upazila)
 --   n_roads    roads this work is linked to in this table
 --   basis      'named' (found by name only) | 'mapped' (the work has a drawn line on this road)
 -- Works in scope for 'named': works (nature), not cancelled, not a purchase, of type road,
@@ -34,7 +35,7 @@ create table pub_next.work_road (
 );
 
 create schema if not exists bld;
-drop table if exists bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_cand;
+drop table if exists bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_rare, bld.wr_cand;
 
 -- Every work of an upazila: an end's frequency is counted over all its titles, not only the ones in
 -- scope, so a word of every purchase title ("upazila", the district) is not taken for a road's end.
@@ -64,9 +65,8 @@ select k.upazila_id, k.k, t.work_id, t.in_scope
   join bld.wr_title t on t.upazila_id = k.upazila_id and strpos(t.tx, k.k) > 0;
 analyze bld.wr_hit;
 
--- Pairs whose title holds two different rare ends of the road (read whole), then the ends counted
--- again in one item of a title of several, and with an end inside another found end counted once.
-create table bld.wr_cand as
+-- The rare ends of each road in each upazila it runs through (one or more).
+create table bld.wr_rare as
 with n as (
   select upazila_id, count(*)::int as n_titles from bld.wr_title group by 1
 ), rare as (
@@ -74,10 +74,19 @@ with n as (
     from bld.wr_hit h join n using (upazila_id)
    group by h.upazila_id, h.k, n.n_titles
   having etl.road_end_rare(count(*)::int, n.n_titles)
-), rare_end as materialized (
-  select e.road_code, e.upazila_id, e.k from bld.wr_end e join rare using (upazila_id, k)
-), road_rare as (
-  select road_code, upazila_id, array_agg(k order by k) as ends from rare_end group by 1, 2 having count(*) >= 2
+)
+select e.road_code, e.upazila_id, array_agg(e.k order by e.k) as ends
+  from bld.wr_end e join rare using (upazila_id, k)
+ group by 1, 2;
+alter table bld.wr_rare add primary key (road_code, upazila_id);
+analyze bld.wr_rare;
+
+-- Pairs whose title holds two different rare ends of the road (read whole), then the ends counted
+-- again in one item of a title of several, and with an end inside another found end counted once.
+create table bld.wr_cand as
+with rare_end as materialized (
+  select r.road_code, r.upazila_id, k from bld.wr_rare r cross join lateral unnest(r.ends) k
+   where cardinality(r.ends) >= 2
 ), pair as (
   select h.work_id, e.road_code, h.upazila_id
     from bld.wr_hit h
@@ -90,7 +99,7 @@ select p.work_id, p.road_code,
        etl.road_ends_in(etl.road_title_key(concat_ws(' ', w.title_en, w.title_bn)), rr.ends) as ends_whole,
        etl.road_ends_one_item(concat_ws(' . ', w.title_en, w.title_bn), rr.ends) as ends
   from pair p
-  join road_rare rr using (road_code, upazila_id)
+  join bld.wr_rare rr using (road_code, upazila_id)
   join pub_next.work w using (work_id);
 
 \echo step 52: candidate pairs (two rare ends in the whole title), kept after an end inside another is counted once, kept after the one-item test
@@ -105,12 +114,17 @@ with named as (
    where wp.precision = 2 and wp.geom is not null
 ), j as (
   select coalesce(m.work_id, n.work_id) as work_id, coalesce(m.road_code, n.road_code) as road_code,
-         coalesce(n.ends, 0) as ends, case when m.work_id is not null then 'mapped' else 'named' end as basis
+         n.ends, case when m.work_id is not null then 'mapped' else 'named' end as basis
     from named n full join mapped m using (work_id, road_code)
 )
+-- A mapped link the name rule did not find (out of scope, or under two ends) is counted here, so
+-- `ends` says the same thing on every row.
 insert into pub_next.work_road (record_id, work_id, road_code, ends, n_roads, basis)
-select w.anchor_record_id, j.work_id, j.road_code, j.ends, count(*) over (partition by j.work_id), j.basis
-  from j join pub_next.work w using (work_id);
+select w.anchor_record_id, j.work_id, j.road_code,
+       coalesce(j.ends, etl.road_ends_one_item(concat_ws(' . ', w.title_en, w.title_bn), rr.ends), 0),
+       count(*) over (partition by j.work_id), j.basis
+  from j join pub_next.work w using (work_id)
+  left join bld.wr_rare rr on j.ends is null and rr.road_code = j.road_code and rr.upazila_id = w.upazila_id;
 
 create index work_road_road_code on pub_next.work_road (road_code);
 create index work_road_work_id on pub_next.work_road (work_id);
@@ -127,4 +141,4 @@ select w.work_type, count(*) as links, count(distinct wr.record_id) as works,
   from pub_next.work_road wr join pub_next.work w using (work_id)
  where wr.basis = 'named' group by 1 order by 2 desc;
 
-drop table bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_cand;
+drop table bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_rare, bld.wr_cand;

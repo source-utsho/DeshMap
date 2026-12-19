@@ -235,7 +235,9 @@ facts behind "how we know where", never coordinates), `corroborated_by`.
 
 **`pub.work_road`** (card 1a, docs/LOCATE.md "Method 9") — `record_id` (the work's anchor record at
 build time), `work_id`, `road_code` (`pub.road`), `ends smallint` (rare ends of the road's name the
-title holds; 0 for a `mapped` link the name rule does not find), `n_roads smallint` (links of that
+title holds in one item, `etl.road_ends_one_item`, the heading before the first item read on its own:
+2 or more for `named`; counted the same way for a `mapped` link, 0 when its title holds none),
+`n_roads smallint` (links of that
 work), `basis` (`named`: the title names the road, nothing drawn | `mapped`: the work has a P2 line on
 it); PK (`record_id`, `road_code`), indexes on `road_code` and `work_id`. A candidate list, never a
 place. Built by `52_work_road.sql` each night; the hourly update does not touch it.

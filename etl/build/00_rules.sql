@@ -1400,7 +1400,11 @@ $$;
 -- The same, for a title of several items ("(a) Improvement of X-Y road … (b) Improvement of Z-W
 -- road …", the marks of etl.road_item_text): the ends must be in one item, or in the heading before
 -- the first item, so the end of one item's road and the end of the next item's road do not make a
--- road that neither item names. A title without two items and a first one is read whole.
+-- road that neither item names. The heading is read on its own, never with an item (unlike
+-- etl.road_item_text, which keeps it with the items that cite a code): a heading is mostly the
+-- union or the scheme ("Daulatpur Union : (1) … (3) … Doshpaika …"), and read with each item it
+-- added 12 links of 36,746 candidates on 20 Dec 2026, all 12 wrong by hand. A title without two items
+-- and a first one is read whole.
 create or replace function etl.road_ends_one_item(t text, ends text[]) returns integer
 language sql immutable parallel safe as $$
   with p as (

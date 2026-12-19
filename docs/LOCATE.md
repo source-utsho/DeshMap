@@ -2,7 +2,7 @@
 
 How DeshMap finds a work's exact site, or a stretch of its road, when the record itself does not give
 one, without ever inventing a coordinate. This is the team's reference for round 2: the gazetteer
-(schema `gz`), the methods 0-8, their tiers and gates, the agent-session path (with the instruction
+(schema `gz`), the methods 0-9, their tiers and gates, the agent-session path (with the instruction
 sheet sessions follow), citizen confirmation, licences, evidence codes and files. Read it with
 `docs/DATA.md` §5 and "Location (`work_place`)" (the precision scale and the pin checks it builds on),
 `docs/AI.md` (the session path it copies) and `docs/ARCHITECTURE.md` (migration ranges, ports).
@@ -1465,12 +1465,16 @@ one table.
   one title only). The upazila's, a union's or a big bazar's name is in many titles and never counts.
 - **Link**: two different rare ends of the road found in the title run together
   (`etl.road_title_key`; an end inside another found end counts once, `etl.road_ends_in`), and, when
-  the title lists several items, both in one item (`etl.road_ends_one_item`, with the item split of
-  `road_item_text`). No spelling tolerance.
+  the title lists several items, both in one item or both in the heading before the first item
+  (`etl.road_ends_one_item`, with the item split of `road_item_text`). The heading is never read with
+  an item: it is mostly the union or the scheme ("Daulatpur Union : (1) … (3) … Doshpaika …"), and
+  read with each item it added 12 links, all wrong. No spelling tolerance.
 - **Scope**: `nature = 'works'`, not cancelled, not a purchase, `work_type` road, bridge_culvert or
   repair_maintenance, with an upazila.
 - **Table** `pub.work_road` (record_id = the work's anchor record at build time, work_id, road_code,
-  ends, n_roads, basis `named` | `mapped`; PK record_id + road_code). Rebuilt each night only: works
+  ends, n_roads, basis `named` | `mapped`; PK record_id + road_code). `ends` is counted the same way
+  on every row, a `mapped` link the rule does not find included (any work type; 0 when its title
+  holds none of the road's rare ends). Rebuilt each night only: works
   the hourly update adds wait for the next build.
 
 Measured on a copy of pub (20 Dec 2026): 36,746 candidate pairs; 36,256 after counting an end inside
@@ -1484,8 +1488,9 @@ two of its ends, so a reader should prefer `n_roads = 1` or the link with the mo
 
 ## Gates
 
-`app.loc_gate` (one row per gate key above, seeded **closed** by migration 300) and
-`app.loc_gate_eval` (every measurement: test set, `n_eval`, `n_hit`, precision, Wilson lower bound,
+`app.loc_gate` (one row per gate key above, seeded **closed** by migration 300; `method_no` is the
+method's number here, 0 to 9: migration 302 widened the check for method 9 `road_named`, and the
+column comment in migration 300, "0 … 8", predates it) and `app.loc_gate_eval` (every measurement: test set, `n_eval`, `n_hit`, precision, Wilson lower bound,
 median error, disagreement share, `passed`, the build measured). A gate row can be `enabled` only
 when its `last_eval_id` is a **passing measurement of that same method** — a trigger
 (`app.loc_gate_guard`) refuses anything else. Step 36 produces rows for a method only while its gate
