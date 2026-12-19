@@ -52,6 +52,14 @@ const checks: Check[] = [];
 // ------------------------------------------------------------------------------------------------
 // warehouse: the read-only command of docs/DATA.md, one query at a time
 
+const FS = '\x1f';
+const RS = '\x1e';
+/** psql -At -F FS -R RS output -> rows: RS between rows, one '\n' after the last. */
+function splitRows(out: string): string[][] {
+  const body = out.endsWith('\n') ? out.slice(0, -1) : out;
+  return body === '' ? [] : body.split(RS).map((l) => l.split(FS));
+}
+
 function wh(query: string): string[][] {
   const container = process.env.DESHMAP_WH_CONTAINER ?? 'deshloop-collections-pg16';
   const db = process.env.DESHMAP_WH_DB ?? 'deshloop_source';
@@ -60,11 +68,14 @@ function wh(query: string): string[][] {
   for (let attempt = 1; attempt <= 3; attempt++) {
     const r = spawnSync(
       'docker',
-      ['exec', '-e', `PGOPTIONS=${opts}`, container, 'psql', '-X', '-q', '-At', '-F', '\t', '-v', 'ON_ERROR_STOP=1',
+      // Fields are split on US (\x1f) and rows on RS (\x1e), never on tab or newline: a warehouse
+      // value can hold a line break (0.23% of tender packages do), and splitting on '\n' cut such a
+      // row in two, so the random sample reported a false difference (refresh of 19 Dec 2026).
+      ['exec', '-e', `PGOPTIONS=${opts}`, container, 'psql', '-X', '-q', '-At', '-F', FS, '-R', RS, '-v', 'ON_ERROR_STOP=1',
         '-U', user, '-d', db, '-c', query],
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     );
-    if (r.status === 0) return r.stdout.split('\n').filter((l) => l !== '').map((l) => l.split('\t'));
+    if (r.status === 0) return splitRows(r.stdout);
     // A warehouse rebuild (04:00-06:00 Dhaka) can hold a lock: wait and try again, never hammer.
     if (attempt < 3) {
       process.stderr.write(`warehouse query failed (attempt ${attempt}), retrying in 60 s: ${r.stderr.trim()}\n`);
@@ -1348,7 +1359,7 @@ async function sampleRecords() {
       from ${S}.record where kind = 'local_work' order by random() limit 30`)) as Row[];
   if (lw.length) {
     const hosts = [...new Set(lw.map((r) => String(r.host)))].filter((h) => /^[a-z0-9.-]+$/.test(h));
-    // whitespace folded on the warehouse side: a newline inside a title would split the row
+    // whitespace folded on the warehouse side too, so a title compares word for word with norm() below
     // (a host collected with trailing underscores is published without them: 10_links.sql)
     const rows = wh(`select regexp_replace(host, '_+$', ''), regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka, regexp_replace(description, '\\s+', ' ', 'g')
                        from public.portal_local_work where regexp_replace(host, '_+$', '') in (${hosts.map((h) => `'${h}'`).join(',')})`);
