@@ -8,7 +8,9 @@ opened, nothing was written to the live `deshmap` database, no deploy. While `ro
 ## What was built
 
 - **Route** `GET /api/roads/12/<x>/<y>` (`src/app/api/roads/[z]/[x]/[y]/route.ts`): zoom 12 only,
-  bucket `roads:ip` 300 / 600 s, `public, max-age=3600` (`private` while the preview key is set),
+  bucket `roads:ip` 300 / 600 s; it reads the gate once and caches `max-age=300` while links are sent
+  (closing the gate in a hurry takes effect within five minutes), `max-age=3600` while not
+  (`roadsCacheControl`; `private` while the preview key is set),
   503 + `retry-after: 30` on a database error. Apart from `/api/near`, so a failure here cannot break
   the near list.
 - **Data** (`src/lib/data/capture.ts`): `roadTile(x, y)` (pub.road lines clipped to the tile with
@@ -32,7 +34,8 @@ opened, nothing was written to the live `deshmap` database, no deploy. While `ro
   itself when it has a fix of ± 50 m or better and no roads yet (after "অবস্থান নিন" on `/capture`).
 - **The flow** (`CaptureFlow.tsx`): under the near list, "আপনি এই সড়কে আছেন" + the LGED name (English,
   `lang="en"`) + "এলজিইডির সড়ক মানচিত্র থেকে"; then "যে কাজের নামে এই সড়ক আছে": buttons with headline,
-  stage chip and month; "আরও Nটি: নিচে খুঁজে নিন।" when there are more; one line on why they are listed.
+  stage chip and month; "সব মিলিয়ে Nটি: বাকিগুলো নিচে খুঁজে নিন।" when some are not on the screen (a total,
+  the chosen work included: one chosen by search past the server's 8 a road cannot be subtracted); one line on why they are listed.
   Nothing is pre-chosen; a chosen road work has no sites, so "এখানেই পিন দিন" follows. "No work within
   300 m" shows only when there are no road works either. `onRoad` (the snapped roads) is kept in the
   flow for card 3; nothing about the road is sent.
@@ -44,7 +47,7 @@ opened, nothing was written to the live `deshmap` database, no deploy. While `ro
 Road tiles on live pub (no links: the gate is closed). Worst tile by roads, 12/3067/1781: **312 roads,
 76,901 bytes, 17,867 gzipped**, 37 ms. Next: 3077/1772 (276 roads, 64,218 / 14,575 gz), 3065/1779
 (274, 64,059 / 14,269). Patgram 3061/1736: 37 roads, 11,222 / 3,089 gz. A photo asks for nine tiles,
-so the worst block is around 100-150 KB gzipped; cached an hour.
+so the worst block is around 100-150 KB gzipped; cached an hour (five minutes while links are sent).
 
 Links, measured by hand on `deshmap_c1a` (pub_next.work_road): 3067/1781 adds 64 links on 37 roads,
 11,756 bytes before gzip; Patgram 3061/1736: 22 links on 9 roads, 4,354 bytes.
@@ -60,10 +63,21 @@ Links, measured by hand on `deshmap_c1a` (pub_next.work_road): 3067/1781 adds 64
   drawn / cancelled / purchase / closed tender / mapped left out, order, cap 8, total 10), the table
   missing, the gate closed.
 - E2E: `capture.spec.ts` "On an LGED road" (phone; the real road tile with links added by
-  `page.route`, since the gate is closed: name, list, order, "আরও ৬টি", nothing pre-chosen, choosing one
+  `page.route`, since the gate is closed: name, list, order, "সব মিলিয়ে ৯টি" before and after choosing, nothing pre-chosen, choosing one
   shows "এখানেই পিন দিন", nine road tiles by number, no position in any request); `camera.spec.ts`: no
   road tile before the shutter, the shutter's nine road tiles around the phone's tile, none on a rough
   position.
+
+## Before / when opening the gate `road_named`
+
+- **Measure the worst tile again with links on.** Up to 1,500 roads × 8 links a tile; the hand
+  measure above (11,756 bytes on the worst tile) was on scratch, not live.
+- **Run `roadTile(3061, 1736, { links: true })` on live after tonight's rebuild** (pub.work_road lands
+  at 07:10, 20 Dec): the integration test "with links asked for" passes without checking anything
+  while the table is absent.
+- **The "on a road" radius is wide on a rough fix:** 30 m + accuracy, so 80 m at ± 50 m. Tune
+  `THIS_ROAD_M` (or count less of the accuracy), or soften "আপনি এই সড়কে আছেন" on the preview (for
+  example "কাছের সড়ক") when the fix is rough.
 
 ## Not done / for later
 

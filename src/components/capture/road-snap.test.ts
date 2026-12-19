@@ -111,7 +111,22 @@ describe('roadWorks', () => {
   });
 
   it('nothing on the road: nothing', () => {
-    expect(roadWorks([], new Set())).toEqual({ works: [], total: 0 });
-    expect(roadWorks([snapped('a', [])], new Set())).toEqual({ works: [], total: 0 });
+    expect(roadWorks([], new Set())).toEqual({ works: [], total: 0, listed: 0 });
+    expect(roadWorks([snapped('a', [])], new Set())).toEqual({ works: [], total: 0, listed: 0 });
+  });
+
+  it('the chosen work is not listed but still counted, whether or not the server sent it', () => {
+    const links = Array.from({ length: 8 }, (_, i) => link(`W${i}`, 'under_way', `2026-01-0${i + 1}`));
+    // Chosen from the list: shown above it, so 6 of 9 are on the screen.
+    const fromList = roadWorks([snapped('a', links, 9)], new Set(), 5, 'W7');
+    expect(fromList.works.map((w) => w.rid)).toEqual(['W6', 'W5', 'W4', 'W3', 'W2']);
+    expect(fromList).toMatchObject({ total: 9, listed: 6 });
+    // Chosen by search, the 9th work naming the road (past the server's 8): the count does not change.
+    const pastCap = roadWorks([snapped('a', links, 9)], new Set(), 5, 'W8');
+    expect(pastCap.works).toHaveLength(5);
+    expect(pastCap).toMatchObject({ total: 9, listed: 5 });
+    // All of them on the screen: no count to show.
+    const few = roadWorks([snapped('a', links.slice(0, 3), 3)], new Set(), 5, 'W0');
+    expect(few).toMatchObject({ total: 3, listed: 3 });
   });
 });

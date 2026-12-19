@@ -50,7 +50,7 @@ export const capture: Translation<typeof source> = {
   'road.works': 'Works that name this road',
   'road.worksMany': 'Works that name these roads',
   'road.basis': 'Listed because the road’s name is in the work’s title; the work’s exact site is not known. Choose one only if the photo is of it.',
-  'road.more': '{n} more: find them with the search below.',
+  'road.all': '{n} in all: find the others with the search below.',
 
   'tag.title': 'When was the photo taken?',
   'pinHere.label': 'Pin it here',

@@ -258,6 +258,16 @@ export async function roadLinks(codes: readonly string[], options: { db?: Sql; n
 }
 
 /**
+ * How long /api/roads may be kept. Its links come and go with the gate road_named: while it is open a
+ * browser keeps a tile five minutes, so closing the gate in a hurry (wrong links) takes effect soon;
+ * while it is closed only the roads are sent, which change at the nightly build: an hour. Private
+ * while the preview gate is on.
+ */
+export function roadsCacheControl(linksOpen: boolean, preview: boolean): string {
+  return `${preview ? 'private' : 'public'}, max-age=${linksOpen ? 300 : 3600}`;
+}
+
+/**
  * Every LGED road with a line in tile 12/x/y, clipped to the tile, and the works that name it while
  * the gate road_named is on (`links` overrides the gate, for tests). The phone decides which road it
  * is on: the tile is the same for everyone in it.

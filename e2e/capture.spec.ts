@@ -212,7 +212,7 @@ test.describe('On an LGED road', () => {
     await expect(works).toHaveCount(3);
     // Find it order: planned before the finished ones; the rest are counted, not listed.
     await expect(works.first()).toHaveAttribute('data-rid', 'P-808933');
-    await expect(page.getByTestId('capture-road-more')).toContainText('আরও ৬টি');
+    await expect(page.getByTestId('capture-road-more')).toContainText('সব মিলিয়ে ৯টি');
     await expect(page.getByTestId('capture-chosen')).toHaveCount(0);
     await page.getByTestId('capture-road').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SCREENSHOTS}/c1b-on-road.png` });
@@ -222,6 +222,7 @@ test.describe('On an LGED road', () => {
     await expect(page.getByTestId('pin-here')).toBeVisible();
     await expect(page.getByTestId('pin-here-switch')).not.toBeChecked();
     await expect(works).toHaveCount(2); // the chosen one is not listed twice
+    await expect(page.getByTestId('capture-road-more')).toContainText('সব মিলিয়ে ৯টি'); // the chosen one still counts
 
     // Only tile numbers left the phone: the 3×3 block around its own tile, never the position.
     const roads = asked.filter((r) => r.includes('/api/roads/')).map((r) => new URL(r.split(' ')[1]).pathname);

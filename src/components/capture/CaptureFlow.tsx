@@ -152,8 +152,8 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   // The road(s) the phone is on, kept in the flow (a later card asks about the road itself).
   const onRoad = useMemo(() => (roadsWanted && roads ? snapToRoad(fix, roads) : []), [fix, roads, roadsWanted]);
   // Its works without a site, never chosen for the person: not the ones listed above by their pin or
-  // line, nor the chosen one (`total` then counts the others).
-  const roadList = useMemo(() => roadWorks(onRoad, new Set([...candidates.map((c) => c.rid), ...(chosen ? [chosen.rid] : [])]), ROAD_WORKS_SHOWN), [onRoad, candidates, chosen]);
+  // line, nor the chosen one (shown above); `total` counts them all, the chosen one included.
+  const roadList = useMemo(() => roadWorks(onRoad, new Set(candidates.map((c) => c.rid)), ROAD_WORKS_SHOWN, chosen?.rid ?? null), [onRoad, candidates, chosen]);
 
   // The nearest work with a pin or a line within 300 m is chosen already (DESIGN), unless one was given.
   useEffect(() => {
@@ -444,7 +444,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
                 </li>
               ))}
             </ul>
-            {roadList.total > roadList.works.length && <p className="mt-1 text-caption text-muted" data-testid="capture-road-more">{t('capture.road.more', { n: roadList.total - roadList.works.length })}</p>}
+            {roadList.total > roadList.listed && <p className="mt-1 text-caption text-muted" data-testid="capture-road-more">{t('capture.road.all', { n: roadList.total })}</p>}
             <p className="mt-1 text-caption text-muted">{t('capture.road.basis')}</p>
           </div>
         )}

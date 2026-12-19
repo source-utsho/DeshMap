@@ -6,7 +6,7 @@
 // not part of /api/near, so a failure here cannot break the near list. Only zoom 12 is served.
 
 import type { NextRequest } from 'next/server';
-import { NEAR_ZOOM, roadTile } from '@/lib/data/capture';
+import { NEAR_ZOOM, roadNamedOpen, roadsCacheControl, roadTile } from '@/lib/data/capture';
 import { clientIp, ipKey, json, notFound, tooManyRequests } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
 import { validTile } from '@/lib/map/tiers';
@@ -23,9 +23,10 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ z: stri
   const limit = await rateLimit({ ...LIMIT, key: ipKey(clientIp(request.headers)) });
   if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
   try {
-    const roads = await roadTile(x, y);
-    // Roads and their links change only at the nightly build: an hour. Private while the preview gate is on.
-    return json({ z, x, y, roads }, { cache: process.env.DESHMAP_PREVIEW_KEY ? 'private, max-age=3600' : 'public, max-age=3600' });
+    // The gate is read once, here: the links sent and how long they may be kept go together.
+    const open = await roadNamedOpen();
+    const roads = await roadTile(x, y, { links: open });
+    return json({ z, x, y, roads }, { cache: roadsCacheControl(open, Boolean(process.env.DESHMAP_PREVIEW_KEY)) });
   } catch (error) {
     console.warn('[roads]', z, x, y, error instanceof Error ? error.message : error);
     return new Response(null, { status: 503, headers: { 'retry-after': '30', 'cache-control': 'no-store' } });

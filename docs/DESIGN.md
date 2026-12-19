@@ -666,8 +666,9 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   (in English; "মানচিত্রে নাম নেই এমন একটি সড়ক" when it has none) and "এলজিইডির সড়ক মানচিত্র থেকে".
   Then "যে কাজের নামে এই সড়ক আছে" / "Works that name this road": the works whose title names that road
   (pub.work_road, only while the gate `road_named` is open), any stage but cancelled, without a pin or
-  line and not already listed above, nearest-stage first then newest, up to five with "আরও ৬টি: নিচে
-  খুঁজে নিন।" for the rest; each a button with its headline, stage chip and month, and one plain line
+  line and not already listed above, nearest-stage first then newest, up to five with "সব মিলিয়ে ৯টি:
+  বাকিগুলো নিচে খুঁজে নিন।" when some are not on the screen (a total, so a chosen work past the server's
+  eight is counted right); each a button with its headline, stage chip and month, and one plain line
   on why it is listed. **None is chosen for the person**; choosing one goes on to "এখানেই পিন দিন".
   "No work within 300 m" shows only when there are no road works either. Nothing about the road is
   sent; the flow keeps it for the road's own questions later.

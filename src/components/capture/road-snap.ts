@@ -97,9 +97,20 @@ const stageRank = (s: string) => {
 /**
  * "Works that name this road": the links of the road(s) the phone is on, without the works already
  * listed by their pin or line (`skip`), each work once, FIND_IT_ORDER then newest first, at most
- * `max`; `total` counts them all (the server's totals, less the skipped ones it sent).
+ * `max`, and not the chosen work (`chosen`, shown above the list).
+ *
+ * `total` counts every work naming the road(s), the chosen one included (the server's totals, less
+ * the skipped ones it sent): the server sends at most 8 a road, so a chosen work past those cannot be
+ * told apart from the rest, and "N more" would be off by one; "N in all" is right either way.
+ * `listed` is how many of them are on the screen (the list, and the chosen one when it is a link), so
+ * the count is shown only when some are not.
  */
-export function roadWorks(roads: readonly SnappedRoad[], skip: ReadonlySet<string>, max = ROAD_WORKS_SHOWN): { works: RoadLink[]; total: number } {
+export function roadWorks(
+  roads: readonly SnappedRoad[],
+  skip: ReadonlySet<string>,
+  max = ROAD_WORKS_SHOWN,
+  chosen: string | null = null,
+): { works: RoadLink[]; total: number; listed: number } {
   const seen = new Set<string>();
   const all: RoadLink[] = [];
   let total = 0;
@@ -116,5 +127,7 @@ export function roadWorks(roads: readonly SnappedRoad[], skip: ReadonlySet<strin
     }
   }
   all.sort((a, b) => stageRank(a.stage) - stageRank(b.stage) || (b.date ?? '').localeCompare(a.date ?? '') || a.rid.localeCompare(b.rid));
-  return { works: all.slice(0, max), total: Math.max(total, all.length) };
+  const chosenHere = chosen !== null && all.some((l) => l.rid === chosen);
+  const works = all.filter((l) => l.rid !== chosen).slice(0, max);
+  return { works, total: Math.max(total, all.length), listed: works.length + (chosenHere ? 1 : 0) };
 }

@@ -819,7 +819,7 @@ clipped to the tile and simplified (~5 m), with per road its works (`roadLinks`:
 basis `named`, each work under the road its title matches by the most ends when that is unique, any
 stage but cancelled, no pin or line, not a purchase, FIND_IT_ORDER then newest, up to 8 with the
 total). Links are sent only while the gate `road_named` is open (`roadNamedOpen`), and none while
-`pub.work_road` does not exist. A route of its own, apart from `/api/near`, cached an hour, bucket
+`pub.work_road` does not exist. A route of its own, apart from `/api/near`, cached an hour (five minutes while the gate is open: `roadsCacheControl`), bucket
 `roads:ip`. The phone asks for the same 3×3 block as `/api/near` (`nearRoads` in `near.ts`, called
 by the camera's shutter beside `nearWorks`, and by the flow when it has a fix of ± 50 m or better)
 and snaps itself to a road (`road-snap.ts`: `joinRoads`, `snapToRoad`, `roadWorks`).
