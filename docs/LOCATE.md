@@ -49,6 +49,7 @@ back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate
 | 6 | RHD N/R/Z roads from OpenStreetMap `ref` + km chainage | `rhd_stretch` | P2 stretch | `road_stretch_rhd` | L3 | planned · gate off |
 | 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | built · gate off |
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
+| 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a candidate link in `pub.work_road`; never drawn | `work_road.basis` | 1a | built · gate off |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
 round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
@@ -67,6 +68,7 @@ round-2 plan folds 4 and 5 together. This table is the one the code, the gates a
 | 6 | 1,786 (~1,050 with chainage) | ~500-700 stretches |
 | 7 | ~2-3k items | ~600-900 P1 and ~300 directions |
 | 8 | — | confidence up or down over time |
+| 9 | in-scope road, bridge and repair works with an upazila | measured 20 Dec 2026: 30,866 named links, 26,540 works (22,616 with one road), 25,575 of them with no pin or line |
 
 In all about 4,500-6,500 new pins or stretches and ~1,400 whole roads: roughly 15-20% of current site
 works. The other ~80% stay as areas; only people on the ground can place them (method 8, "Find it").
@@ -1443,6 +1445,43 @@ Status: **built · gate off** (`citizen_confirm`), by the capture session (X4, 1
   confirmed sites — is the owner's call; until then answers are collected and shown to moderators, and
   nothing is confirmed or hidden on the site.
 
+## Method 9 — road named in the title (`52_work_road.sql`, card 1a)
+
+Titles name the road far more often than they cite its code ("Improvement of Dharla bridge-Awliarhat
+G.C. Road"). Method 9 links such a work to the LGED roads of its upazila whose name the title writes.
+The link is a **candidate, not a place**: nothing is drawn from it, the work keeps its places and its
+badge, and it is only listed (the camera, card 1b: "works whose title names this road"). It is kept
+in `pub.work_road` beside the works already drawn on a road line (basis `mapped`), so the reader needs
+one table.
+
+- **Ends** (`etl.road_ends`): the road's name split where `road_name_agrees` splits it (`to`, `via`,
+  `-`, brackets, `/`, `,`), each part `dm_norm`'d, generic words (the shared list, plus the
+  `dm_norm` spellings that list misses: `schul`, `ofice`, `moskue`, `primari`, `gobt`, `ujr`,
+  `upajila`, `riber`, `utar`, `culbert`, `highwai`, `para`, `zila`, GC/GCC/RCC), bare numbers and
+  one-letter initials removed, the rest run together; kept when 5 letters or more. "Dharla
+  bridge-Awliarhat G.C. Rd." → `dharla`, `awliarhat`. Roads with fewer than two ends are left out.
+- **Rare** (`etl.road_end_rare`): an end counts only when it is in at most 3% of all the upazila's
+  work titles (every work, not only those in scope; at least 1, so in a tiny upazila an end must be in
+  one title only). The upazila's, a union's or a big bazar's name is in many titles and never counts.
+- **Link**: two different rare ends of the road found in the title run together
+  (`etl.road_title_key`; an end inside another found end counts once, `etl.road_ends_in`), and, when
+  the title lists several items, both in one item (`etl.road_ends_one_item`, with the item split of
+  `road_item_text`). No spelling tolerance.
+- **Scope**: `nature = 'works'`, not cancelled, not a purchase, `work_type` road, bridge_culvert or
+  repair_maintenance, with an upazila.
+- **Table** `pub.work_road` (record_id = the work's anchor record at build time, work_id, road_code,
+  ends, n_roads, basis `named` | `mapped`; PK record_id + road_code). Rebuilt each night only: works
+  the hourly update adds wait for the next build.
+
+Measured on a copy of pub (20 Dec 2026): 36,746 candidate pairs; 36,256 after counting an end inside
+another once; 35,126 after the one-item test. 40,225 links: 30,866 `named` (26,540 works, 11,674
+roads) and 9,359 `mapped` (4,260 of them the rule finds too). The step takes about 2 minutes
+(`dm_norm` over 700k titles is most of it). **Hand read** of 50 named links with `n_roads = 1` (seed
+`dm-c1a-road-named:`): 47 right, 1 wrong (a clinic title naming the union and a hat that are also a
+road's ends), 2 unclear (a road with the same two ends by another way) = 94%. Of 10 works with
+`n_roads > 1`, 3 name two roads rightly; most others are one right road plus sibling roads that share
+two of its ends, so a reader should prefer `n_roads = 1` or the link with the most ends.
+
 ## Gates
 
 `app.loc_gate` (one row per gate key above, seeded **closed** by migration 300) and
@@ -1477,6 +1516,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `rhd_stretch` | landmark calibration median < 1 km; audit of 200 ≥ 95% |
 | `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
+| `road_named` | 50 named links with `n_roads = 1`, read by hand, ≥ 90% (unclear counted as no), ≥ 50 read (migration 302) |
 
 **Disagreement checks** (a gate fails above 5%): typed pin and gazetteer match of one work more than
 500 m apart (`bld.loc_conflict`); one institution core in two works resolving to different features;

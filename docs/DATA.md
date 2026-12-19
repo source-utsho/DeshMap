@@ -233,6 +233,13 @@ sharpening), `feature_id`, `licence` (`public_record`: coordinates typed in the 
 LGED road line), `role` (`site` | `delivery` | `office`), `stretch_m int4range`, `how jsonb` (the
 facts behind "how we know where", never coordinates), `corroborated_by`.
 
+**`pub.work_road`** (card 1a, docs/LOCATE.md "Method 9") — `record_id` (the work's anchor record at
+build time), `work_id`, `road_code` (`pub.road`), `ends smallint` (rare ends of the road's name the
+title holds; 0 for a `mapped` link the name rule does not find), `n_roads smallint` (links of that
+work), `basis` (`named`: the title names the road, nothing drawn | `mapped`: the work has a P2 line on
+it); PK (`record_id`, `road_code`), indexes on `road_code` and `work_id`. A candidate list, never a
+place. Built by `52_work_road.sql` each night; the hourly update does not touch it.
+
 **`pub.firm`** — `firm_id bigint pk` (stable across rebuilds: derived from the warehouse firm identity
 where one exists, else a hash of the normalised name), `name`, `name_norm`, `address`, `n_contracts`,
 `total_taka`, `first_signed`, `last_signed`, `n_completed`, `n_ongoing`, `n_overdue`, `debarred bool`,
