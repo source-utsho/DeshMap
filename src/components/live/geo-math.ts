@@ -38,6 +38,20 @@ export function easeAngle(current: number, target: number, k: number): number {
   return normDeg(current + shortestTurn(current, target) * k);
 }
 
+/** Under this many degrees from where it is turning to, the map is there. */
+export const TURNED_DEG = 0.1;
+
+/**
+ * One frame of the map turning towards a bearing: eased a share `k` of the way, and onto the
+ * bearing itself once it is within TURNED_DEG. Without the snap a turn ended up to a tenth of a
+ * degree short, and in the last tenths a short frame moved it by less than the camera counts as a
+ * change, so it never got there and the frame loop ran on.
+ */
+export function turnTowards(current: number, target: number, k: number): { bearing: number; turning: boolean } {
+  const bearing = easeAngle(current, target, k);
+  return Math.abs(shortestTurn(bearing, target)) > TURNED_DEG ? { bearing, turning: true } : { bearing: normDeg(target), turning: false };
+}
+
 /** A point moved a share `k` of the way towards a target (fine over the few metres between fixes). */
 export function easePoint(current: LngLat, target: LngLat, k: number): LngLat {
   return [current[0] + (target[0] - current[0]) * k, current[1] + (target[1] - current[1]) * k];

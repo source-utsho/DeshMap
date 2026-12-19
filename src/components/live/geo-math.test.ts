@@ -22,6 +22,8 @@ import {
   normDeg,
   shortestTurn,
   spokenDistance,
+  TURNED_DEG,
+  turnTowards,
   type LngLat,
 } from './geo-math';
 
@@ -53,6 +55,33 @@ describe('bearings', () => {
       expect(b >= 340 || b <= 20).toBe(true);
     }
     expect(Math.abs(shortestTurn(b, 20))).toBeLessThan(1);
+  });
+
+  it('a turn lands on its bearing, however short the frames', () => {
+    // Sixty frames a second and faster: the turn from north to 270 ends exactly on 270, not a tenth short.
+    for (const dt of [4, 16, 1000 / 60, 40]) {
+      let b = 0;
+      let frames = 0;
+      for (let r = turnTowards(b, 270, approach(dt, 220)); ; r = turnTowards(b, 270, approach(dt, 220))) {
+        b = r.bearing;
+        frames++;
+        if (!r.turning) break;
+        expect(frames).toBeLessThan(2000);
+      }
+      expect(b).toBe(270);
+    }
+  });
+
+  it('a frame of a turn still under way moves the map, and the last one puts it on the bearing', () => {
+    // An eighth of a degree short, in a 16 ms frame: the step is tiny but the turn is not over.
+    const r = turnTowards(-90 + 0.125, -90, approach(16, 220));
+    expect(r.turning).toBe(true);
+    expect(r.bearing).not.toBe(normDeg(-90 + 0.125));
+    // Within a tenth of a degree, it is there (normalised as MapLibre's other bearings are not: 270 for -90).
+    expect(turnTowards(-90 + TURNED_DEG / 2, -90, 0.01)).toEqual({ bearing: 270, turning: false });
+    expect(turnTowards(359.95, 0, 0.5)).toEqual({ bearing: 0, turning: false });
+    // Across north, the short way.
+    expect(turnTowards(350, 10, 0.5)).toEqual({ bearing: expect.closeTo(0, 9), turning: true });
   });
 });
 

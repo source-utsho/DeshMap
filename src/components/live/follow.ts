@@ -30,6 +30,7 @@ import {
   metresBetween,
   nearestOnLine,
   shortestTurn,
+  turnTowards,
   type LngLat,
 } from './geo-math';
 import css from './live.module.css';
@@ -775,15 +776,18 @@ export class LiveFollow {
       const map = this.map;
       const wanted = this.wantedBearing();
       // Turns the short way round, from wherever the map is turned now (north, when turning starts).
-      const bearing = reduced ? wanted : easeAngle(map.getBearing(), wanted, approach(dt, BEARING_TAU));
-      if (Math.abs(shortestTurn(bearing, wanted)) > 0.1) moving = true;
+      const { bearing, turning } = turnTowards(map.getBearing(), wanted, reduced ? 1 : approach(dt, BEARING_TAU));
+      // The turn, the zoom and the glide are read back from the map each frame: while one is under
+      // way the camera is moved even when this frame's step is under cameraAt's tolerance, or a
+      // short frame would leave the map where it is and the loop would run on for ever.
+      let aiming = turning;
       let zoom = map.getZoom();
       if (this.zoomTarget !== null) {
         zoom = reduced ? this.zoomTarget : zoom + (this.zoomTarget - zoom) * approach(dt, GLIDE_TAU);
         if (Math.abs(this.zoomTarget - zoom) < 0.01) {
           zoom = this.zoomTarget;
           this.zoomTarget = null;
-        } else moving = true;
+        } else aiming = true;
       }
       const { drop, settled } = this.visibleDrop(dt, reduced);
       if (!settled) moving = true;
@@ -795,15 +799,18 @@ export class LiveFollow {
         // Close enough to the follow position (under a pixel): the glide is over.
         if (metresBetween(glided, centre) > metresPerPixel(centre[1], zoom) || this.zoomTarget !== null) {
           centre = glided;
-          moving = true;
+          aiming = true;
         } else this.gliding = false;
       } else this.gliding = false;
+      if (aiming) moving = true;
       // Standing still, a compass reading or a fix that changes nothing on the map draws nothing again.
-      if (!this.cameraAt(centre, zoom, bearing)) map.jumpTo({ center: centre, zoom, bearing, padding: this.padding });
+      if (aiming || !this.cameraAt(centre, zoom, bearing)) map.jumpTo({ center: centre, zoom, bearing, padding: this.padding });
     }
     // Whether the loop goes on: what the tests wait for (a long software-drawn frame can look like rest).
     if (this.parts) this.parts.root.dataset.moving = String(moving);
-    if (moving) this.kick();
+    // Straight on, not through kick(): kick() starts the clock again, and the next frame's dt would
+    // then miss the time this frame took (a smaller step every frame than the easing means).
+    if (moving && !this.frame && !this.destroyed) this.frame = requestAnimationFrame(this.tick);
   };
 }
 

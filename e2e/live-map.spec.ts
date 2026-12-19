@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, mapIdle, mapReady, SCREENSHOTS, test } from './fixtures';
+import { expect, mapAtRest, mapIdle, mapReady, SCREENSHOTS, test } from './fixtures';
 
 // The live map (docs/DESIGN.md "Live map"; src/components/live): the round button follows the
 // visitor, turns with the phone where it has a compass, says when a union boundary is crossed, and
@@ -386,7 +386,7 @@ test.describe('live map', () => {
     await expect.poll(() => liveState(page)).toBe('following');
     await compass(page, 90);
     await settled(page);
-    await mapIdle(page);
+    await mapAtRest(page);
     // Three seconds of what a phone lying on a table sends: sixty readings a second, the same one
     // or one that trembles by tenths of a degree. Counted: the map's renders and camera jumps.
     const still = (tremor: number) =>
@@ -422,8 +422,17 @@ test.describe('live map', () => {
     await page.getByTestId('near-me').click();
     await expect.poll(() => liveState(page)).toBe('heading');
     await settled(page);
-    await mapIdle(page);
+    await mapAtRest(page);
     for (const tremor of [0, 0.3]) expect(await still(tremor), `turning with you, tremor ${tremor}°`).toEqual({ renders: 0, jumps: 0 });
+    // A turn can end a hair short of the heading (an eighth of a degree), where a phone's short
+    // frames each move it less than the camera counts as a change: the map still comes to rest on
+    // the heading and the loop stops (it ran on for ever before, 20 Dec 2026). A fix that only
+    // changes the accuracy wakes the loop without moving the camera.
+    await page.evaluate(() => window.__deshmap!.getMap().jumpTo({ bearing: -90 + 0.125 }));
+    await mapAtRest(page);
+    await context.setGeolocation({ ...START, accuracy: 12 });
+    await settled(page);
+    expect((await camera(page)).bearing).toBeCloseTo(-90, 3);
     // A real turn still turns the map.
     await compass(page, 60);
     await expect.poll(async () => (await camera(page)).bearing).toBeCloseTo(-60, 0);

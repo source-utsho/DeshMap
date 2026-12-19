@@ -360,7 +360,10 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   come and go. The glide, the easing (position τ 280 ms, heading 160 ms, bearing 220 ms) and the
   zoom-in are done by the frame loop, not by `easeTo`: the sheet's own padding moves stopped an
   `easeTo` half-way. The camera is set only when the frame changes it (centre by a tenth of a pixel,
-  zoom, bearing or padding): a fix or a compass reading that changes nothing draws nothing. While
+  zoom, bearing or padding): a fix or a compass reading that changes nothing draws nothing. While a
+  turn, the zoom-in or the glide is under way the camera moves every frame, however small the step;
+  a turn lands on the bearing itself once within a tenth of a degree, so the loop always stops
+  (`data-moving` goes back to false) and a phone standing still draws nothing. While
   following, a pinch or the wheel zooms about the middle and the camera comes back once the gesture
   ends, with nothing (no finger, no pinch, no wheel) still at work; two fingers never let go, though
   the point between them moves, as it always does with real fingers (MapLibre starts a drag for it);

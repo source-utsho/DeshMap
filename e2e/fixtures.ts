@@ -121,6 +121,22 @@ export async function mapReady(page: Page): Promise<void> {
   await expect(page.getByTestId('map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
 }
 
+/**
+ * Runs once the map has drawn its last frame: one more frame is asked for and its `idle` awaited.
+ * `mapIdle` can answer while the labels of the last move are still fading in (`loaded()` is true
+ * then), and those frames were counted as the map drawn again (live-map.spec.ts, 20 Dec 2026).
+ */
+export async function mapAtRest(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const map = window.__deshmap!.getMap();
+        map.once('idle', () => resolve());
+        map.triggerRepaint();
+      }),
+  );
+}
+
 /** Runs once the map has nothing left to load or draw. */
 export async function mapIdle(page: Page): Promise<void> {
   await page.evaluate(
