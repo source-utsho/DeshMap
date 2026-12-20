@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkRecord } from '@/lib/data/works';
-import { groupSource, humanizeKey, methodKey, parseFunding, printedAmount, publishedFields, type FieldsInput } from './fields';
+import { groupSource, humanizeKey, methodKey, parseFunding, printedAmount, publishedFields, publishedText, type FieldsInput } from './fields';
 
 function record(kind: WorkRecord['kind'], over: Partial<WorkRecord> = {}): WorkRecord {
   return {
@@ -241,6 +241,13 @@ describe('publishedFields', () => {
     const all = local.flatMap((g) => g.fields);
     // The year as the portal printed it, even when it is plainly another calendar's.
     expect(all.map((f) => f.key)).toEqual(['organization', 'office', 'allocation', 'fiscalYear']);
+  });
+});
+
+describe('publishedText', () => {
+  it('treats e-GP\'s placeholders for an empty field as empty', () => {
+    for (const v of ['', '  ', 'N/A', 'na', 'Not applicable', '-', '--', 'None', null, undefined]) expect(publishedText(v)).toBeNull();
+    expect(publishedText(' LGED/12 ')).toBe('LGED/12');
   });
 });
 

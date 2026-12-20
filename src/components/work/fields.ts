@@ -226,6 +226,8 @@ const s = (v: unknown): string | null => {
   // e-GP prints "Not applicable", "N/A" or a dash for an empty field.
   return t === '' || /^(n\/?a|not applicable|-+|none|null)$/i.test(t) ? null : t;
 };
+/** A published text, or null for an empty field and e-GP's "N/A", "Not applicable", "-". */
+export const publishedText = s;
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
 /** The records in the order a field is looked for: the tender's notice says most, then the contract, the plan. */
