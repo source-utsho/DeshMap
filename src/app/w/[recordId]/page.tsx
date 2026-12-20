@@ -28,6 +28,7 @@ import { printedAmount, publishedFields } from '@/components/work/fields';
 import { correctionPath, IndicatorList } from '@/components/work/IndicatorList';
 import { officeNameFor } from '@/lib/ai/organizations';
 import { HowWeKnow } from '@/components/work/HowWeKnow';
+import { Letter } from '@/components/work/Letter';
 import { MiniMap } from '@/components/work/MiniMap';
 import { miniMapDrawing } from '@/components/work/minimap-data';
 import { PlaceHint } from '@/components/work/PlaceHint';
@@ -302,6 +303,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
 
         <CitizenMedia workId={work.workId} className="mt-8" />
         <ContributeEntry recordId={work.recordId} canConfirm={work.places.some((p) => p.placeKey)} className="mt-8" />
+        <Letter work={work} lang={lang} t={t} className="mt-8" />
 
         <aside className="mt-8 rounded-card border border-line bg-surface-2 p-4" data-testid="correction-entry">
           <h2 className="text-body font-semibold text-fg">{t('work.correct.title')}</h2>

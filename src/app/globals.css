@@ -1102,3 +1102,30 @@
     box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35), var(--float-shadow);
   }
 }
+
+/* The work page's letter (src/components/work/LetterPanel.tsx): a copy of it sits at the end of
+   <body>, hidden on screen; its Print button sets html.printing-letter so that only the letter
+   prints, in black on white. Printing the page from the browser's menu prints the page as usual. */
+[data-letter-print] {
+  display: none;
+}
+
+@media print {
+  html.printing-letter body > :not([data-letter-print]) {
+    display: none !important;
+  }
+
+  html.printing-letter body {
+    background: #fff;
+  }
+
+  html.printing-letter [data-letter-print] {
+    display: block;
+    color: #000;
+    font-family: var(--font-sans);
+    font-size: 11pt;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
