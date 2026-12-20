@@ -1,0 +1,78 @@
+// The numbers /privacy and /terms state: how long things are kept, which cookies exist, the limits a
+// device meets. Taken from the code that enforces them wherever that code exports them; the rest are
+// written here and held to the code by ./facts.test.ts, which reads the enforcing source. Change a
+// rule there and this test fails until the page says the new rule.
+
+import 'server-only';
+import { ADMIN_COOKIE, ADMIN_SESSION_HOURS } from '../auth/admin';
+import { CHALLENGE_COOKIE, CHALLENGE_SECONDS } from '../auth/challenge';
+import { SESSION_COOKIE, SESSION_DAYS } from '../auth/session';
+import { LIMITS } from '../contrib/limits';
+import { MAX_PENDING_PER_IDENTITY } from '../contrib/rules';
+import { LANG_COOKIE } from '../i18n/lang';
+import { IDENTITY_COOKIE, IDENTITY_MAX_AGE_SEC } from '../identity';
+import { PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE } from '../security/gate';
+import { THEME_COOKIE } from '../theme';
+
+const DAY = 86_400;
+
+/** The day the two pages were last checked against the code (shown on them). */
+export const LEGAL_CHECKED_ON = '2026-12-20';
+
+/** What each cookie is for; the words for each are in the pages' content. */
+export type CookieKey = 'preview' | 'lang' | 'theme' | 'identity' | 'session' | 'challenge' | 'admin';
+
+export interface CookieFact {
+  key: CookieKey;
+  name: string;
+  /** How long the browser keeps it, in seconds. */
+  maxAgeSec: number;
+}
+
+/** Every cookie DeshMap sets, in the order the page lists them. None is set by anyone else. */
+export const COOKIES: readonly CookieFact[] = [
+  { key: 'preview', name: PREVIEW_COOKIE, maxAgeSec: PREVIEW_COOKIE_MAX_AGE },
+  // src/proxy.ts sets it for a year when ?lang= is used.
+  { key: 'lang', name: LANG_COOKIE, maxAgeSec: 365 * DAY },
+  // src/lib/theme themeCookie(): a year, only when a theme is chosen.
+  { key: 'theme', name: THEME_COOKIE, maxAgeSec: 365 * DAY },
+  { key: 'identity', name: IDENTITY_COOKIE, maxAgeSec: IDENTITY_MAX_AGE_SEC },
+  { key: 'session', name: SESSION_COOKIE, maxAgeSec: SESSION_DAYS * DAY },
+  { key: 'challenge', name: CHALLENGE_COOKIE, maxAgeSec: CHALLENGE_SECONDS },
+  { key: 'admin', name: ADMIN_COOKIE, maxAgeSec: ADMIN_SESSION_HOURS * 3_600 },
+];
+
+/** How long things are kept, in seconds. */
+export const KEPT = {
+  /** A photo uploaded but never sent (src/lib/contrib/store.ts filesToPurge: interval '1 day'). */
+  unsentUploadSec: 1 * DAY,
+  /** Files of photos withdrawn, rejected or taken down (filesToPurge: interval '30 days'). */
+  decidedFilesSec: 30 * DAY,
+  /** A device identity that never sent or followed anything, unseen (pruneIdentities: '30 days'). */
+  idleIdentitySec: 30 * DAY,
+  /** A sign-in on one browser (app.session). */
+  sessionSec: SESSION_DAYS * DAY,
+  /** The longest window a rate count is kept for (the bulk download's daily allowance). */
+  rateCountSec: 1 * DAY,
+  /** Encrypted backups of the database and the photos (deploy/backup.sh: -mtime +14). */
+  backupSec: 14 * DAY,
+} as const;
+
+/** The limits one device meets when it sends things. */
+export const SEND_LIMITS = {
+  perHour: LIMITS.contribIdentity.limit,
+  perDay: LIMITS.contribIdentityDay.limit,
+  waiting: MAX_PENDING_PER_IDENTITY,
+} as const;
+
+/** About how wide one map square the phone asks for is, in km (a zoom-12 tile at 23.7° N is 8.96 km). */
+export const MAP_SQUARE_KM = 9;
+
+/**
+ * Every cookie fact with a name and a positive lifetime, each key once: the page renders this list
+ * as it is, so a broken entry would show as an empty row.
+ */
+export function cookieFactsValid(cookies: readonly CookieFact[] = COOKIES): boolean {
+  const keys = new Set(cookies.map((c) => c.key));
+  return keys.size === cookies.length && cookies.every((c) => /^[a-z_]+$/.test(c.name) && c.maxAgeSec > 0);
+}

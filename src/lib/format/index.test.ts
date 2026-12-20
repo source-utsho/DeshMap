@@ -3,6 +3,7 @@ import {
   currentFiscalYear,
   daysUntil,
   dhakaParts,
+  formatDuration,
   fiscalYearLabel,
   fiscalYearOf,
   fiscalYearStart,
@@ -357,5 +358,23 @@ describe('fiscal year (July to June)', () => {
     expect(formatFiscalYear(2026, 'en')).toBe('2026-27');
     expect(formatFiscalYear('', 'en')).toBe('—');
     expect(formatFiscalYear('FY26', 'en')).toBe('—');
+  });
+});
+
+describe('formatDuration', () => {
+  it('says a length of time in its largest whole unit', () => {
+    expect(formatDuration(30 * 86_400, 'bn')).toBe('৩০ দিন');
+    expect(formatDuration(30 * 86_400, 'en')).toBe('30 days');
+    expect(formatDuration(86_400, 'en')).toBe('1 day');
+    expect(formatDuration(400 * 86_400, 'en')).toBe('400 days');
+    expect(formatDuration(12 * 3_600, 'bn')).toBe('১২ ঘণ্টা');
+    expect(formatDuration(3_600, 'en')).toBe('1 hour');
+    expect(formatDuration(300, 'en')).toBe('5 minutes');
+    expect(formatDuration(300, 'bn')).toBe('৫ মিনিট');
+  });
+  it('never rounds: 90 minutes stays 90 minutes', () => {
+    expect(formatDuration(5_400, 'en')).toBe('90 minutes');
+    expect(formatDuration(45, 'en')).toBe('45 seconds');
+    expect(formatDuration(1, 'en')).toBe('1 second');
   });
 });

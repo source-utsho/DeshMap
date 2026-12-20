@@ -353,6 +353,23 @@ export function formatRelativeDays(days: number, lang: Lang): string {
   return future ? `in ${count} ${enUnit}` : `${count} ${enUnit} ago`;
 }
 
+/**
+ * A length of time in its largest whole unit: "৩০ দিন", "12 hours", "5 minutes" (how long something
+ * is kept, on /privacy). 90 minutes stays "90 minutes": a rule is stated exactly, never rounded.
+ */
+export function formatDuration(seconds: number, lang: Lang): string {
+  const s = Math.max(0, Math.trunc(seconds));
+  const units = [
+    { size: 86_400, bn: 'দিন', one: 'day', other: 'days' },
+    { size: 3_600, bn: 'ঘণ্টা', one: 'hour', other: 'hours' },
+    { size: 60, bn: 'মিনিট', one: 'minute', other: 'minutes' },
+  ];
+  const unit = units.find((u) => s >= u.size && s % u.size === 0) ?? { size: 1, bn: 'সেকেন্ড', one: 'second', other: 'seconds' };
+  const n = s / unit.size;
+  const count = formatNumber(n, lang);
+  return lang === 'bn' ? `${count} ${unit.bn}` : `${count} ${plural(n, unit.one, unit.other)}`;
+}
+
 /** How far a date is from today in Dhaka, in words; empty string when there is no date. */
 export function formatRelativeDate(input: DateInput | null | undefined, lang: Lang, now: DateInput = new Date()): string {
   const days = daysUntil(input, now);

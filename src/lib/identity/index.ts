@@ -18,7 +18,7 @@ import { IDENTITY_ID, newIdentityId, sessionKey, signedValue, verifySigned } fro
 export const IDENTITY_COOKIE = 'dm_id';
 const PURPOSE = 'identity:v1';
 /** Chrome caps cookie lifetimes at 400 days; the cookie is renewed whenever the identity is used. */
-const MAX_AGE = 400 * 24 * 60 * 60;
+export const IDENTITY_MAX_AGE_SEC = 400 * 24 * 60 * 60;
 
 export interface Identity {
   identityId: string;
@@ -113,7 +113,7 @@ export async function ensureIdentity(db: Sql = defaultSql): Promise<Identity> {
     sameSite: 'lax',
     secure: isSecure(),
     path: '/',
-    maxAge: MAX_AGE,
+    maxAge: IDENTITY_MAX_AGE_SEC,
   });
   return identity;
 }
