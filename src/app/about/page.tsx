@@ -120,6 +120,23 @@ export default async function AboutPage() {
               <li key={line}>{line}</li>
             ))}
           </ul>
+          <p className="mt-3 text-small">
+            <Link href="/privacy" className="font-medium" data-testid="about-privacy">
+              {c.privacyMore}
+              <ArrowRight aria-hidden className="ml-1 inline size-4 align-[-0.15em]" />
+            </Link>
+          </p>
+        </section>
+
+        <section aria-labelledby="credits-h" data-testid="about-credits">
+          <Heading id="credits-h">{c.creditsTitle}</Heading>
+          <p className="mt-3 text-body text-fg">{c.credits}</p>
+          <p className="mt-3 text-small">
+            <Link href="/data#licences" className="font-medium">
+              {c.creditsMore}
+              <ArrowRight aria-hidden className="ml-1 inline size-4 align-[-0.15em]" />
+            </Link>
+          </p>
         </section>
 
         <nav className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label={c.more.data}>

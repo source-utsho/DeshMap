@@ -3,6 +3,7 @@
 import { LocateFixed, ZoomIn } from 'lucide-react';
 import type { GeoJSONSourceSpecification, Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MapAttribution } from '@/components/map/MapAttribution';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -239,6 +240,7 @@ export function PinPicker({ tiles, fonts: { bn: fontBn, latin: fontLatin }, bbox
         <div className="dm-map" data-state={state}>
           <div ref={container} className="dm-map-canvas" />
         </div>
+        {state === 'ready' && <MapAttribution inset />}
         {state === 'waiting' && (
           <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-small text-muted">
             {t('contrib.pin.mapLoading')}

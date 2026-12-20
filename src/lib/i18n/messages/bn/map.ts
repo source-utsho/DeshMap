@@ -132,8 +132,8 @@ export const map = {
   'error': 'মানচিত্র দেখানো যাচ্ছে না। নিচের তালিকা থেকে সব তথ্য পড়া যাবে।',
   'attribution.osm': '© OpenStreetMap',
   'attribution.protomaps': 'Protomaps',
-  'attribution.boundaries': 'সীমানার উৎস',
-  'attribution.boundariesTitle': 'এলাকার সীমানা: OCHA (COD-AB, CC BY-IGO) ও geoBoundaries (CC BY 4.0)',
+  'attribution.boundaries': 'অন্য উৎস',
+  'attribution.boundariesTitle': 'এলাকার সীমানা: OCHA (COD-AB, CC BY-IGO) ও geoBoundaries (CC BY 3.0 IGO); সড়কের রেখা: এলজিইডি',
   'zoomIn': 'বড় করুন',
   'zoomOut': 'ছোট করুন',
 

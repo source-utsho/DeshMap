@@ -369,6 +369,7 @@ while (url) {
                   {c.licences.creditLine}
                 </p>
               </div>
+              <p data-testid="odbl-notice">{c.licences.odbl}</p>
               <SubHeading>{c.licences.sourcesTitle}</SubHeading>
               <ul className="flex flex-col divide-y divide-line rounded-card border border-line bg-surface" data-testid="sources">
                 {c.licences.sources.map((s) => (

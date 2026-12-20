@@ -13,7 +13,7 @@
 //   set -a; . ~/services/deshmap/deshmap.env; set +a
 //   pnpm exec tsx scripts/build-nearme.ts
 //
-// The outlines are COD-AB v03 (CC BY-IGO) and geoBoundaries (CC BY 4.0) via pub.place; nothing
+// The outlines are COD-AB v03 (CC BY-IGO) and geoBoundaries (CC BY 3.0 IGO) via pub.place; nothing
 // else from the warehouse goes into these files.
 
 import { createHash } from 'node:crypto';
