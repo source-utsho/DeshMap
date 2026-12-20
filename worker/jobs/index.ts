@@ -5,6 +5,8 @@ import type { Sql } from 'postgres';
 import { pruneSessions } from '../../src/lib/auth/session';
 import { purgeMedia } from '../../src/lib/contrib/media';
 import { pruneIdentities } from '../../src/lib/identity';
+import { sendQueueAlert } from '../../src/lib/push/admin';
+import { dhakaDay, queueAlertDue } from '../../src/lib/push/admin-alert';
 import { vapidConfig } from '../../src/lib/push/config';
 import { runAlerts } from './alerts';
 import { runHousekeeping } from './housekeeping';
@@ -87,4 +89,25 @@ const contributions: Job = {
   },
 };
 
-export const JOBS: Job[] = [alerts, housekeeping, contributions];
+/**
+ * The moderators' daily queue alert (src/lib/push/admin-alert.ts): from 09:00 Dhaka, once a day, to
+ * each browser switched on in /admin, when anything waits. A run that finds the queue empty does not
+ * use up the day: the next round (a minute later) looks again, one count query each.
+ */
+const queueAlert: Job = {
+  name: 'queue-alert',
+  async due(ctx) {
+    if (!vapidConfig()) return false;
+    return queueAlertDue(ctx.now, await ctx.getState('queue-alert:day'));
+  },
+  async run(ctx) {
+    const vapid = vapidConfig();
+    if (!vapid) return 'push is off (no VAPID keys): nothing to do';
+    const r = await sendQueueAlert({ db: ctx.sql, vapid });
+    if (r.waiting === 0) return 'queue empty: nothing sent';
+    await ctx.setState('queue-alert:day', dhakaDay(ctx.now));
+    return `waiting ${r.waiting}: sent ${r.sent}, failed ${r.failed}, gone ${r.gone}`;
+  },
+};
+
+export const JOBS: Job[] = [alerts, housekeeping, contributions, queueAlert];

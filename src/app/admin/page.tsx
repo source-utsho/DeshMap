@@ -1,12 +1,15 @@
 // /admin — the moderation queue, oldest first (docs/SPEC.md §8). Signed out, only the sign-in form
-// is rendered and nothing is loaded. Owner: the contributions session.
+// is rendered and nothing is loaded. Owner: the contributions session. Under the queue, the switch
+// of the daily queue alert for this browser (worker job queue-alert).
 
 import { Inbox } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AdminAlertSwitch } from '@/components/admin/AdminAlertSwitch';
 import { AdminFrame, AdminSignInPage } from '@/components/admin/AdminFrame';
 import { QueueItemCard } from '@/components/admin/QueueItemCard';
 import { buttonClass } from '@/components/ui/Button';
+import { ClientMessages } from '@/components/providers/ClientMessages';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { currentAdmin } from '@/lib/auth/admin';
 import { workSummaries } from '@/lib/contrib/places';
@@ -61,6 +64,11 @@ export default async function AdminPage({ searchParams }: Props) {
           </Link>
         </div>
       )}
+      <div className="mt-8">
+        <ClientMessages namespaces={['admin']}>
+          <AdminAlertSwitch />
+        </ClientMessages>
+      </div>
     </AdminFrame>
   );
 }
