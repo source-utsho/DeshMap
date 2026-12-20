@@ -1,12 +1,14 @@
 // /admin — the moderation queue, oldest first (docs/SPEC.md §8). Signed out, only the sign-in form
 // is rendered and nothing is loaded. Owner: the contributions session. Under the queue, the switch
-// of the daily queue alert for this browser (worker job queue-alert).
+// of the daily queue alert for this browser (worker job queue-alert), then the age of the last good
+// backup (deploy/backup.sh).
 
 import { Inbox } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AdminAlertSwitch } from '@/components/admin/AdminAlertSwitch';
 import { AdminFrame, AdminSignInPage } from '@/components/admin/AdminFrame';
+import { BackupStatus } from '@/components/admin/BackupStatus';
 import { QueueItemCard } from '@/components/admin/QueueItemCard';
 import { buttonClass } from '@/components/ui/Button';
 import { ClientMessages } from '@/components/providers/ClientMessages';
@@ -68,6 +70,9 @@ export default async function AdminPage({ searchParams }: Props) {
         <ClientMessages namespaces={['admin']}>
           <AdminAlertSwitch />
         </ClientMessages>
+      </div>
+      <div className="mt-4">
+        <BackupStatus />
       </div>
     </AdminFrame>
   );

@@ -165,4 +165,11 @@ export const admin: Translation<typeof source> = {
   'alert.failed': 'That did not work. Please try again.',
   'alert.push.title': { one: '{n} item waiting for review', other: '{n} items waiting for review' },
   'alert.push.body': 'Tap to open the moderation queue.',
+
+  // The age of the last good backup (deploy/backup.sh), under the queue
+  'backup.title': 'Backup',
+  'backup.ok': 'Last good backup: {when} ({ago}).',
+  'backup.stale': 'The last good backup is from {when} ({ago}). The nightly backup should have run since: look at the backup log on the server.',
+  'backup.missing': 'No good backup was found: look at the backup log on the server.',
+  'backup.holds': 'Database rows: {rows}. Photo files: {files}.',
 };

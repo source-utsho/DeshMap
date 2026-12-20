@@ -166,4 +166,11 @@ export const admin = {
   'alert.failed': 'হয়নি। আবার চেষ্টা করুন।',
   'alert.push.title': 'পর্যালোচনার অপেক্ষায় {n}টি',
   'alert.push.body': 'মডারেশনের তালিকা খুলতে ছুঁয়ে দিন।',
+
+  // The age of the last good backup (deploy/backup.sh), under the queue
+  'backup.title': 'ব্যাকআপ',
+  'backup.ok': 'শেষ ভালো ব্যাকআপ: {when} ({ago})।',
+  'backup.stale': 'শেষ ভালো ব্যাকআপ {when} ({ago})। এর মধ্যে রাতের ব্যাকআপ চলার কথা ছিল: সার্ভারে ব্যাকআপের লগ দেখুন।',
+  'backup.missing': 'কোনো ভালো ব্যাকআপ পাওয়া যায়নি: সার্ভারে ব্যাকআপের লগ দেখুন।',
+  'backup.holds': 'ডেটাবেসের সারি {rows}টি, ছবির ফাইল {files}টি।',
 } as const satisfies Record<string, string>;
