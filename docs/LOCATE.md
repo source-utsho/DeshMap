@@ -1637,7 +1637,13 @@ non-publishable geometry.
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:
   CC BY 4.0. **Microsoft building footprints**: ODbL.
 - **ADB contract data** is non-commercial by ADB's terms and stays out until the owner rules.
-- Attribution for OSM, LGED/HDX and Overture goes into `MapAttribution.tsx` and the data/about page.
+- Attribution: every map that draws the basemap (the home map and the pin picker) carries
+  `src/components/map/MapAttribution.tsx` (© OpenStreetMap, Protomaps, and "other sources" →
+  `/data#licences`, whose title names the boundary sources and LGED's road lines). A work page's place
+  hint from OSM carries its own credit (`loc.hint.osm`). `/data#licences` lists every source with its
+  terms, including the gazetteer's (OSM, BANBEIS, DGHS, the LGED school survey) and the ODbL notice;
+  `/about` has a short credits part; `/terms` says the ODbL applies to OSM-derived data. Overture is
+  not loaded, so it is not credited.
 - A source without a recorded licence fails `gz` `check.sql`.
 
 ## Fixtures (`etl/build/fixtures/`, built 10 Dec 2026)
