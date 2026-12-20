@@ -3,6 +3,7 @@
 
 import type { Sql } from 'postgres';
 import { pruneSessions } from '../../src/lib/auth/session';
+import { backupHealth, backupLogLine, lastGoodBackup } from '../../src/lib/backup/status';
 import { purgeMedia } from '../../src/lib/contrib/media';
 import { pruneIdentities } from '../../src/lib/identity';
 import { sendQueueAlert } from '../../src/lib/push/admin';
@@ -65,7 +66,12 @@ const housekeeping: Job = {
   async run(ctx) {
     const r = await runHousekeeping(ctx.sql, ctx.now);
     await ctx.setState('housekeeping:last', ctx.now.toISOString());
-    return `pruned rate limits ${r.rateLimits}, events ${r.events}, push log ${r.pushLog}, seen items ${r.seen}`;
+    // Hourly in the worker's journal, so a backup that stopped is seen there as well as in /admin.
+    const backup = await lastGoodBackup().then(
+      (b) => backupLogLine(backupHealth(b, ctx.now)),
+      (error: Error) => `BACKUP STATUS UNREADABLE: ${error.message}`,
+    );
+    return `pruned rate limits ${r.rateLimits}, events ${r.events}, push log ${r.pushLog}, seen items ${r.seen}; ${backup}`;
   },
 };
 
