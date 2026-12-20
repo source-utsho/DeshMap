@@ -60,6 +60,20 @@ export interface SnappedRoad {
   reportsTotal: number;
 }
 
+/** "Not on any of these roads", as the open report's road choice. */
+export const NO_ROAD = '';
+
+/**
+ * The road an open report goes with: the one the person chose (none for NO_ROAD), else the only road
+ * the phone is on. At a junction none is kept until the person chooses: the phone cannot tell which.
+ * A choice no longer among the roads (the phone moved) keeps none.
+ */
+export function keptRoad<R extends { code: string }>(roads: readonly R[], choice: string | null): R | null {
+  if (choice === NO_ROAD) return null;
+  if (choice !== null) return roads.find((x) => x.code === choice) ?? null;
+  return roads.length === 1 ? roads[0] : null;
+}
+
 /** Roads closer to the nearest than this (or the accuracy, if more) are as likely: a junction. */
 export const JUNCTION_M = 10;
 /** At most this many roads are named at a junction. */

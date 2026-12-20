@@ -29,6 +29,11 @@ export function isRoadCode(value: unknown): value is string {
  */
 export const OPEN_POSITION_MAX_ACCURACY_METRES = 1000;
 
+/** Whether "Also send my exact position" is offered for this fix (the server holds the same bound). */
+export function canAttachPosition(fix: { accuracy: number } | null): boolean {
+  return fix !== null && Number.isFinite(fix.accuracy) && fix.accuracy >= 0 && fix.accuracy <= OPEN_POSITION_MAX_ACCURACY_METRES;
+}
+
 /** Approved open reports listed on a road or place page at most (with the total). */
 export const OPEN_REPORTS_LISTED = 5;
 /** Per road in a road tile (/api/roads), at most. */

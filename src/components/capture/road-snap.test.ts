@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { photoShowsWork } from '@/lib/contrib/photo-shows';
-import { distanceToRoad, joinRoads, roadWorks, snapToRoad, type RoadLink, type TileRoad } from './road-snap';
+import { distanceToRoad, joinRoads, keptRoad, NO_ROAD, roadWorks, snapToRoad, type RoadLink, type TileRoad } from './road-snap';
 
 // A phone in Patgram; roads run east-west, `north` metres from it.
 const AT = { lng: 89.06887, lat: 26.37082 };
@@ -157,5 +157,20 @@ describe('roadWorks', () => {
     // The chosen work is never hidden by the tap.
     const chosenRoad = roadWorks([snapped('a', links, 4)], new Set(), 5, 'R1', (l) => photoShowsWork('bridge_culvert', l.workType));
     expect(chosenRoad).toMatchObject({ total: 4, listed: 4, hidden: 0 });
+  });
+});
+
+describe('keptRoad', () => {
+  const a = { code: 'a' };
+  const b = { code: 'b' };
+  it('keeps the only road, none at a junction until one is chosen, and what the person chose', () => {
+    expect(keptRoad([a], null)).toBe(a);
+    expect(keptRoad([a, b], null)).toBeNull();
+    expect(keptRoad([a, b], 'b')).toBe(b);
+    expect(keptRoad([a], NO_ROAD)).toBeNull();
+    expect(keptRoad([], null)).toBeNull();
+  });
+  it('keeps none when the chosen road is no longer near (the phone moved)', () => {
+    expect(keptRoad([b], 'a')).toBeNull();
   });
 });

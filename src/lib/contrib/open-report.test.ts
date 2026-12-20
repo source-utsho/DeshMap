@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isAreaPlaceId, isRoadCode, openReportAccess, openReportLeaves, openReportPath, openReportWhere } from './open-report';
+import { canAttachPosition, isAreaPlaceId, isRoadCode, OPEN_POSITION_MAX_ACCURACY_METRES, openReportAccess, openReportLeaves, openReportPath, openReportWhere } from './open-report';
 import { CONTRIBUTION_KINDS } from './rules';
 
 const UNION = { placeId: 'UN-3483', tier: 'union' };
@@ -40,6 +40,17 @@ describe('openReportLeaves', () => {
     expect(openReportLeaves({ road: true, position: false, photoPlace: 'removed' }).kept).toEqual(['position', 'photoPlace']);
     expect(openReportLeaves({ road: true, position: false, photoPlace: 'kept' }).sent).toContain('photoPlace');
     expect(openReportLeaves({ road: true, position: false, photoPlace: 'none' }).kept).not.toContain('photoPlace');
+  });
+});
+
+describe('canAttachPosition', () => {
+  it('offers the exact position only on a fix of ± 1 km or better', () => {
+    expect(canAttachPosition({ accuracy: 8 })).toBe(true);
+    expect(canAttachPosition({ accuracy: OPEN_POSITION_MAX_ACCURACY_METRES })).toBe(true);
+    expect(canAttachPosition({ accuracy: OPEN_POSITION_MAX_ACCURACY_METRES + 1 })).toBe(false);
+    expect(canAttachPosition({ accuracy: Number.NaN })).toBe(false);
+    expect(canAttachPosition({ accuracy: -1 })).toBe(false);
+    expect(canAttachPosition(null)).toBe(false);
   });
 });
 

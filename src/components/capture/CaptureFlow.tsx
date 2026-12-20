@@ -24,6 +24,12 @@
 // work the flow chose by itself that the tap rules out gives way to the nearest one it keeps, and
 // "Show all works" is always there while it narrows. It goes with the photo set, for moderators only.
 //
+// When the photo is of none of the works listed, "None of these" turns the flow into an open report
+// (./OpenReportWhere.tsx, src/lib/contrib/open-report.ts): the type tap is then required, and where
+// it is goes as the road the phone is on (chosen at a junction) and the union, pourashava or city
+// corporation it is in, both worked out here. The exact position goes only if the person turns on
+// "Also send my exact position", and then to moderators only.
+//
 // THE CALL X2 MAKES (the camera pane's shutter, docs/handoff/41-x4-capture.md):
 //
 //   const { CaptureFlow } = await import('@/components/capture/CaptureFlow');
@@ -36,7 +42,7 @@
 // each new shot (key={shotId}). A shutter still drawn from the camera stream carries no EXIF place,
 // so it never counts as a photo-yes; the person's answer to "Is this the site?" does.
 
-import { Camera, ChevronLeft, CircleCheck, ImagePlus, LocateFixed, MapPin, Search, Send } from 'lucide-react';
+import { Camera, ChevronLeft, CircleCheck, ImagePlus, Images, LocateFixed, MapPin, Search, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -44,21 +50,24 @@ import { Button, buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { spokenDistance } from '@/components/live/geo-math';
 import { SiteConfirm } from '@/components/contrib/SiteConfirm';
+import { AreaFinder } from '@/components/live/area';
 import { call, fileImageType, fitForUpload, uploadPhoto } from '@/lib/contrib/client';
 import { photoPlace, withoutPlace, type PhotoPlace } from '@/lib/contrib/photo-place';
 import { accuracyWords, pinHereBlocked, PIN_HERE_ZOOM, shouldAsk, type ConfirmAnswer, type Fix } from '@/lib/contrib/confirm';
+import { canAttachPosition, openReportPath, openReportWhere } from '@/lib/contrib/open-report';
 import { photoShowsWork, type PhotoShows } from '@/lib/contrib/photo-shows';
 import { defaultPhotoTag, PHOTO_TAGS, type PhotoTag } from '@/lib/contrib/rules';
 import { ACCEPTED_IMAGE_TYPES } from '@/lib/contrib/sniff';
 import { GPS_LIST_M } from '@/components/camera/ar-math';
 import { StageChip } from '@/components/ui/StageChip';
-import { formatMonthYear, formatNumber } from '@/lib/format';
+import { formatDate, formatMonthYear, formatNumber } from '@/lib/format';
 import type { StageKey } from '@/lib/i18n';
 import { workPath } from '@/lib/ids';
 import { HereDot } from './HereDot';
+import { OpenReportWhere, type AreaState } from './OpenReportWhere';
 import { PhotoShowsTap } from './PhotoShowsTap';
 import { candidatesNear, nearRoads, nearWorks, shapeOf, siteToAsk, type CaptureWork, type NearSite, type NearWork } from './near';
-import { roadWorks, ROAD_WORKS_SHOWN, snapToRoad, type RoadLink, type TileRoad } from './road-snap';
+import { keptRoad, roadWorks, ROAD_WORKS_SHOWN, snapToRoad, type RoadLink, type TileRoad } from './road-snap';
 
 export interface CaptureFlowProps {
   /** The shutter's still (X2). Without it the flow asks for a photo. */
@@ -99,7 +108,10 @@ const SEARCH_SHOWN = 6;
 const STAGES = new Set(['planned', 'tender_open', 'tender_closed', 'awarded', 'under_way', 'overdue', 'completion_unpublished', 'completed', 'cancelled']);
 const asStage = (s: string | null): StageKey => (s && STAGES.has(s) ? (s as StageKey) : 'under_way');
 
-type Status = { kind: 'idle' } | { kind: 'sending'; pct: number } | { kind: 'sent'; partial: string | null } | { kind: 'error'; message: string };
+type Status = { kind: 'idle' } | { kind: 'sending'; pct: number } | { kind: 'sent'; partial: string | null; openId: string | null } | { kind: 'error'; message: string };
+
+// Which union the phone is in, from the outline files (fetched by district, the position never sent).
+const areaFinder = new AreaFinder();
 
 export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: givenNear = null, roads: givenRoads = null, prefer = null, work: givenWork = null, knowsWhere = false, onClose }: CaptureFlowProps) {
   const { lang, t } = useI18n();
@@ -128,6 +140,11 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Choice[] | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  // "None of these": an open report, with the area the phone is in, the road kept and the switch.
+  const [openMode, setOpenMode] = useState(false);
+  const [areaOf, setAreaOf] = useState<{ fix: Fix; area: AreaState } | null>(null);
+  const [roadChoice, setRoadChoice] = useState<string | null>(null);
+  const [attach, setAttach] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
 
@@ -159,6 +176,21 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     return () => ctl.abort();
   }, [fix, roadsWanted, roads]);
 
+  // The area of an open report, looked up on the phone for each new fix.
+  useEffect(() => {
+    if (!openMode || !fix) return;
+    let live = true;
+    areaFinder.find([fix.lng, fix.lat]).then(
+      (a) => live && setAreaOf({ fix, area: { kind: 'found', area: a.kind === 'found' ? a.area : null } }),
+      () => live && setAreaOf({ fix, area: { kind: 'failed' } }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [openMode, fix]);
+  // Looking until the answer for this very fix is in.
+  const area: AreaState = !fix ? { kind: 'idle' } : areaOf?.fix === fix ? areaOf.area : { kind: 'busy' };
+
   const candidates = useMemo<Choice[]>(
     () =>
       fix && near
@@ -183,10 +215,10 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   // The nearest work with a pin or a line within 300 m (that the type tap keeps) is chosen already
   // (DESIGN), unless one was given.
   useEffect(() => {
-    if (!chosen && shown.length) choose(shown.find((c) => c.rid === prefer) ?? shown[0], true);
+    if (!openMode && !chosen && shown.length) choose(shown.find((c) => c.rid === prefer) ?? shown[0], true);
     // choose() only sets state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown]);
+  }, [shown, openMode]);
 
   function choose(c: Choice, auto = false) {
     setAutoChosen(auto);
@@ -210,6 +242,22 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
       setChosen(null);
       setAutoChosen(false);
     }
+  }
+
+  // "None of these": no work is chosen, and none is chosen for the person while it lasts.
+  function toOpen() {
+    setOpenMode(true);
+    setChosen(null);
+    setAutoChosen(false);
+    setResults(null);
+    setAnswer(null);
+    setPinHere(false);
+    setStatus({ kind: 'idle' });
+  }
+  function fromOpen() {
+    setOpenMode(false);
+    setAttach(false);
+    setStatus({ kind: 'idle' });
   }
 
   // A work on the road has no site: choosing it goes on to "Pin it here".
@@ -254,10 +302,14 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   const noSite = chosen !== null && chosen.sites.length === 0 && !chosen.purchase;
   const blocked = pinHereBlocked(fix);
   const sending = status.kind === 'sending';
-  const canSend = !!photo && !!chosen && !sending;
+  const roadKept = keptRoad(onRoad, roadChoice);
+  const openWhere = openMode ? openReportWhere(area.kind === 'found' ? area.area : null, roadKept) : null;
+  const attachOn = attach && canAttachPosition(fix);
+  const canSend = openMode ? !!photo && !!shows && openWhere !== null && !sending : !!photo && !!chosen && !sending;
 
-  const send = async () => {
-    if (!photo || !chosen) return;
+  // Uploads the photo, its stored place drawn out unless the person chose to send it.
+  const upload = async (): Promise<string | null> => {
+    if (!photo) return null;
     setStatus({ kind: 'sending', pct: 0 });
     let body: Blob;
     // Unless the person chose to send it, a photo that has (or may have) a stored place is drawn
@@ -266,11 +318,42 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     try {
       body = strip ? await withoutPlace(photo) : await fitForUpload(photo as File);
     } catch {
-      return setStatus({ kind: 'error', message: t(strip ? 'capture.photoPlace.cantRemove' : 'contrib.photos.unreadable') });
+      setStatus({ kind: 'error', message: t(strip ? 'capture.photoPlace.cantRemove' : 'contrib.photos.unreadable') });
+      return null;
     }
     const up = await uploadPhoto(body, (pct) => setStatus({ kind: 'sending', pct }));
-    if (!up.ok) return setStatus({ kind: 'error', message: errorWords(up.code) });
-    const sent = await call('/api/contrib', { body: { kind: 'photos', recordId: chosen.rid, photos: [{ mediaId: up.data.mediaId, tag }], ...(shows ? { shows } : {}) } });
+    if (!up.ok) {
+      setStatus({ kind: 'error', message: errorWords(up.code) });
+      return null;
+    }
+    return up.data.mediaId;
+  };
+
+  // An open report: one item, with its place, its road when one is kept, and the position only when turned on.
+  const sendOpen = async () => {
+    if (!openWhere || !shows) return;
+    const mediaId = await upload();
+    if (!mediaId) return;
+    const sent = await call<{ id: string }>('/api/contrib', {
+      body: {
+        kind: 'open',
+        photos: [{ mediaId, tag }],
+        shows,
+        placeId: openWhere.placeId,
+        ...(openWhere.roadCode ? { roadCode: openWhere.roadCode } : {}),
+        ...(attachOn && fix ? { position: { lng: fix.lng, lat: fix.lat, accuracy: Math.round(fix.accuracy * 10) / 10 } } : {}),
+      },
+    });
+    if (!sent.ok) return setStatus({ kind: 'error', message: errorWords(sent.code) });
+    setStatus({ kind: 'sent', partial: null, openId: sent.data.id });
+  };
+
+  const send = async () => {
+    if (openMode) return sendOpen();
+    if (!photo || !chosen) return;
+    const mediaId = await upload();
+    if (!mediaId) return;
+    const sent = await call('/api/contrib', { body: { kind: 'photos', recordId: chosen.rid, photos: [{ mediaId, tag }], ...(shows ? { shows } : {}) } });
     if (!sent.ok) return setStatus({ kind: 'error', message: errorWords(sent.code) });
     // The rest goes as items of their own: an answer, and the pin only when the switch is on.
     const problems: string[] = [];
@@ -282,7 +365,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
       const r = await call('/api/contrib', { body: { kind: 'pin', recordId: chosen.rid, lng: fix.lng, lat: fix.lat, zoom: PIN_HERE_ZOOM, accuracy: Math.round(fix.accuracy * 10) / 10 } });
       if (!r.ok) problems.push(errorWords(r.code));
     }
-    setStatus({ kind: 'sent', partial: problems.length ? problems.join(' ') : null });
+    setStatus({ kind: 'sent', partial: problems.length ? problems.join(' ') : null, openId: null });
   };
 
   function errorWords(code: string): string {
@@ -296,6 +379,8 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
       no_such_work: 'contrib.error.no_such_work',
       no_such_site: 'contrib.error.no_such_site',
       already_answered: 'contrib.error.already_answered',
+      no_such_place: 'capture.open.error.no_such_place',
+      no_such_road: 'capture.open.error.no_such_road',
       not_an_image: 'contrib.photos.notImage',
       too_small: 'contrib.photos.tooSmall',
       too_big: 'contrib.photos.tooBig',
@@ -310,6 +395,29 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     return d.kind === 'near' ? words : t('capture.which.distance', { distance: words });
   };
 
+  const roadReports = onRoad.some((r) => r.reports.length > 0) && (
+    <div className="mt-3" data-testid="capture-road-reports">
+      <p className="text-caption font-medium text-muted">{t('capture.road.reports')}</p>
+      <ul className="mt-1 flex flex-col gap-1">
+        {onRoad.flatMap((r) =>
+          r.reports.map((o) => (
+            <li key={o.id}>
+              {/* A new tab: the photo being sent stays in this one. */}
+              <a href={openReportPath(o.id)} target="_blank" rel="noopener" className="tap inline-flex min-h-11 items-center gap-2 text-small font-medium" data-testid="capture-road-report">
+                <Images aria-hidden className="size-4 flex-none text-muted" />
+                {o.shows ? t(`capture.shows.${o.shows}`) : t('capture.road.reportPhotos')}
+                <span className="font-normal text-muted">· {formatDate(o.date, lang)}</span>
+              </a>
+            </li>
+          )),
+        )}
+      </ul>
+      {onRoad.reduce((n, r) => n + r.reportsTotal, 0) > onRoad.reduce((n, r) => n + r.reports.length, 0) && (
+        <p className="text-caption text-muted">{t('capture.road.reportsAll', { n: formatNumber(onRoad.reduce((n, r) => n + r.reportsTotal, 0), lang) })}</p>
+      )}
+    </div>
+  );
+
   if (status.kind === 'sent') {
     return (
       <div className="rounded-card border border-line bg-surface px-5 py-7 text-center" role="status" data-testid="capture-sent">
@@ -317,15 +425,20 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
           <CircleCheck aria-hidden className="size-8" />
         </span>
         <h2 className="mt-4 text-title font-semibold text-fg">{t('capture.sent.title')}</h2>
-        <p className="mx-auto mt-2 max-w-md text-body text-muted">{t('capture.sent.body')}</p>
+        <p className="mx-auto mt-2 max-w-md text-body text-muted">{status.openId ? t('capture.open.sentBody') : t('capture.sent.body')}</p>
         {status.partial && <p className="mx-auto mt-2 max-w-md text-small font-medium text-st-overdue">{t('capture.sent.partial', { why: status.partial })}</p>}
         <div className="mt-6 flex flex-col items-stretch gap-2">
           <Link href="/me" className={buttonClass('primary', 'no-underline')}>
             {t('capture.sent.me')}
           </Link>
-          {chosen && (
+          {chosen && !status.openId && (
             <Link href={workPath(chosen.rid)} className={buttonClass('outline', 'no-underline')}>
               {t('capture.sent.work')}
+            </Link>
+          )}
+          {status.openId && (
+            <Link href={openReportPath(status.openId)} className={buttonClass('outline', 'no-underline')} data-testid="capture-sent-open">
+              {t('capture.open.sentSee')}
             </Link>
           )}
           {onClose && (
@@ -422,7 +535,45 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
         />
       )}
 
-      {/* 2. which work */}
+      {/* 2. which work (or, after "None of these", the open report) */}
+      {openMode ? (
+        <section className="flex flex-col gap-4" aria-labelledby={`${id}-open`} data-testid="capture-open">
+          <div>
+            <h2 id={`${id}-open`} className="text-body font-semibold text-fg">
+              {t('capture.open.title')}
+            </h2>
+            <p className="mt-0.5 text-small text-muted">{t('capture.open.intro')}</p>
+            <button type="button" onClick={fromOpen} className="tap inline-flex min-h-11 items-center text-small font-medium text-accent" data-testid="capture-open-back">
+              {t('capture.open.back')}
+            </button>
+          </div>
+          <OpenReportWhere
+            fix={fix}
+            locating={locating}
+            onLocate={locate}
+            area={area}
+            roads={onRoad}
+            road={roadChoice}
+            onRoad={setRoadChoice}
+            shows={shows}
+            attach={attachOn}
+            onAttach={setAttach}
+            photoPlace={place === 'gps' ? (keepPlace ? 'kept' : 'removed') : 'none'}
+          />
+          {roadReports}
+          <fieldset>
+            <legend className="mb-1 text-small font-medium text-fg">{t('capture.tag.title')}</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1">
+              {PHOTO_TAGS.map((p) => (
+                <label key={p} className={cn('pressable flex h-11 cursor-pointer items-center justify-center rounded-full px-1 text-center text-small font-medium', tag === p ? 'bg-surface text-fg shadow-[0_0_0_1px_var(--line)]' : 'text-muted')}>
+                  <input type="radio" name={`${id}-otag`} value={p} checked={tag === p} onChange={() => setTag(p)} className="sr-only" />
+                  {t(`contrib.tag.short.${p}`)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </section>
+      ) : (
       <section aria-labelledby={`${id}-which`}>
         <h2 id={`${id}-which`} className="text-body font-semibold text-fg">
           {t('capture.which.title')}
@@ -490,6 +641,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
             <p className="text-caption text-muted">{t('capture.road.source')}</p>
           </div>
         )}
+        {roadReports}
         {roadList.works.length > 0 && (
           <div className="mt-3" data-testid="capture-road-works">
             <p className="text-caption font-medium text-muted">{onRoad.length > 1 ? t('capture.road.worksMany') : t('capture.road.works')}</p>
@@ -541,10 +693,19 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
             ))}
           </ul>
         )}
+        {preview && (
+          <div className="mt-4 border-t border-line pt-3">
+            <Button variant="outline" className="w-full" onClick={toOpen} icon={<Images aria-hidden className="size-5" />} data-testid="capture-none">
+              {t('capture.open.none')}
+            </Button>
+            <p className="mt-1 text-caption text-muted">{t('capture.open.noneNote')}</p>
+          </div>
+        )}
       </section>
+      )}
 
       {/* 3. about the photo and the site */}
-      {chosen && (
+      {chosen && !openMode && (
         <section className="flex flex-col gap-4" aria-label={t('capture.tag.title')}>
           <fieldset>
             <legend className="mb-1 text-small font-medium text-fg">{t('capture.tag.title')}</legend>
@@ -609,13 +770,31 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
             {status.message}
           </p>
         )}
-        {!photo ? <p className="mb-2 text-caption text-muted">{t('capture.needPhoto')}</p> : !chosen ? <p className="mb-2 text-caption text-muted">{t('capture.needWork')}</p> : null}
+        {!photo ? (
+          <p className="mb-2 text-caption text-muted">{t('capture.needPhoto')}</p>
+        ) : openMode ? (
+          !shows ? (
+            <p className="mb-2 text-caption text-muted" data-testid="capture-need">{t('capture.open.needShows')}</p>
+          ) : !openWhere ? (
+            <p className="mb-2 text-caption text-muted" data-testid="capture-need">{t('capture.open.needPlace')}</p>
+          ) : null
+        ) : !chosen ? (
+          <p className="mb-2 text-caption text-muted">{t('capture.needWork')}</p>
+        ) : null}
         {sending && <p className="mb-2 text-caption text-muted" aria-live="polite">{t('capture.photo.uploading', { pct: formatNumber(status.pct, lang) })}</p>}
         <Button variant="primary" className="w-full" onClick={() => void send()} busy={sending} disabled={!canSend} icon={<Send aria-hidden className="size-5" />} data-testid="capture-send">
           {t('capture.send')}
         </Button>
         <p className="mt-2 text-center text-caption text-muted" data-testid="capture-privacy">
-          {pinHere && noSite ? t('capture.pinHere.on') : keepPlace && place === 'gps' ? t('capture.photoPlace.footer') : t('capture.privacy')}
+          {openMode
+            ? attachOn
+              ? t('capture.open.footerPosition')
+              : t('capture.open.footer')
+            : pinHere && noSite
+              ? t('capture.pinHere.on')
+              : keepPlace && place === 'gps'
+                ? t('capture.photoPlace.footer')
+                : t('capture.privacy')}
         </p>
       </div>
     </div>
