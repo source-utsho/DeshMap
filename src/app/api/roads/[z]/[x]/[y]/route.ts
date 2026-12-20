@@ -1,5 +1,5 @@
 // GET /api/roads/12/<x>/<y> — every LGED road line in one zoom-12 tile (about 10 km), and per road the
-// works whose title names it while the gate road_named is on (src/lib/data/capture.ts roadTile,
+// works whose title names it while the gate road_named is on, and its approved open reports (src/lib/data/capture.ts roadTile,
 // docs/LOCATE.md method 9). The capture flow snaps the phone's position to a road on the phone
 // (src/components/capture/road-snap.ts): like /api/near, the request names a 10 km square, never a
 // position, and callers ask for the same 3×3 block around the phone's own tile. A route of its own,
@@ -26,7 +26,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ z: stri
     // The gate is read once, here: the links sent and how long they may be kept go together.
     const open = await roadNamedOpen();
     const roads = await roadTile(x, y, { links: open });
-    return json({ z, x, y, roads }, { cache: roadsCacheControl(open, Boolean(process.env.DESHMAP_PREVIEW_KEY)) });
+    const changing = open || roads.some((r) => r.reportsTotal > 0);
+    return json({ z, x, y, roads }, { cache: roadsCacheControl(changing, Boolean(process.env.DESHMAP_PREVIEW_KEY)) });
   } catch (error) {
     console.warn('[roads]', z, x, y, error instanceof Error ? error.message : error);
     return new Response(null, { status: 503, headers: { 'retry-after': '30', 'cache-control': 'no-store' } });

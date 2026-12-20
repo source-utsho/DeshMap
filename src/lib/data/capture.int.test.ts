@@ -9,6 +9,7 @@ import { CAMERA_STAGES, FIND_IT_ORDER } from '../map/camera-tile';
 import { getMapData } from '../map/server/data';
 import { captureWork, findItWorks, nearTile, ROAD_LINKS_MAX, roadLinks, roadNamedOpen, roadsCacheControl, roadTile } from './capture';
 import { feedClock } from './sections';
+import { OPEN_REPORTS_PER_ROAD } from '../contrib/open-report';
 
 describe('nearTile', () => {
   it('lists works with a pin or line in one zoom-12 tile, each site with its key and shape', async () => {
@@ -104,6 +105,9 @@ describe('roadTile', () => {
       }
       expect(r.links).toEqual([]);
       expect(r.total).toBe(0);
+      // Approved open reports ride along whatever the gate (src/lib/contrib/open-report.int.test.ts has their life).
+      expect(r.reports.length).toBeLessThanOrEqual(OPEN_REPORTS_PER_ROAD);
+      expect(r.reportsTotal).toBeGreaterThanOrEqual(r.reports.length);
     }
   });
 

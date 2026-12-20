@@ -71,6 +71,24 @@ describe('snapToRoad', () => {
     expect(out[0].total).toBe(1);
   });
 
+  it('carries each road’s open reports: joined across tiles, each once, newest first; none from an old tile', () => {
+    const west = road('j', 3, { from: -500, to: 0, reports: [{ id: '7', shows: 'drain', date: '2026-12-01' }], reportsTotal: 4 });
+    const east = road('j', 3, {
+      from: 0,
+      to: 500,
+      reports: [
+        { id: '7', shows: 'drain', date: '2026-12-01' },
+        { id: '9', shows: null, date: '2026-12-18' },
+      ],
+      reportsTotal: 5,
+    });
+    const [on] = snapToRoad(fix(5), [west, east]);
+    expect(on.reports.map((r) => r.id)).toEqual(['9', '7']);
+    expect(on.reportsTotal).toBe(5);
+    const [old] = snapToRoad(fix(5), [road('o', 3)]);
+    expect(old).toMatchObject({ reports: [], reportsTotal: 0 });
+  });
+
   it('no roads, or no position: none', () => {
     expect(snapToRoad(fix(5), [])).toEqual([]);
     expect(snapToRoad(null, [road('a', 1)])).toEqual([]);
@@ -83,7 +101,7 @@ describe('snapToRoad', () => {
 });
 
 describe('roadWorks', () => {
-  const snapped = (code: string, links: RoadLink[], total = links.length) => ({ code, name: null, type: null, distanceM: 1, links, total });
+  const snapped = (code: string, links: RoadLink[], total = links.length) => ({ code, name: null, type: null, distanceM: 1, links, total, reports: [], reportsTotal: 0 });
 
   it('orders by Find it order, then newest first', () => {
     const { works, total } = roadWorks(

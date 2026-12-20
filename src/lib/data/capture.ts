@@ -10,11 +10,15 @@
 //                         works now first;
 //   roadTile(x, y)        every LGED road line in one z12 tile, and per road the works whose title names
 //                         it (pub.work_road, docs/LOCATE.md method 9) while the gate road_named is on:
-//                         the phone snaps its own position to a road (src/components/capture/road-snap.ts).
+//                         the phone snaps its own position to a road (src/components/capture/road-snap.ts);
+//                         and per road its approved open reports (src/lib/contrib/open-report.ts),
+//                         whatever the gate: they are visitors' photos, not a match the gate guards.
 
 import 'server-only';
 import { sql, type Sql } from '../db';
 import { placeKey } from '../contrib/confirm';
+import { OPEN_REPORTS_PER_ROAD } from '../contrib/open-report';
+import { openReportsOnRoads, type RoadReports } from '../contrib/store';
 import { FIND_IT_ORDER } from '../map/camera-tile';
 import { loadCards } from './card';
 import { getPlace } from './places';
@@ -205,6 +209,9 @@ export interface TileRoad {
   /** The first ROAD_LINKS_MAX works that name this road, FIND_IT_ORDER then newest first; none while the gate is off. */
   links: RoadLink[];
   total: number;
+  /** The newest OPEN_REPORTS_PER_ROAD approved open reports on this road, and how many in all. */
+  reports: RoadReports['reports'];
+  reportsTotal: number;
 }
 
 /** Is the gate of method 9 open (app.loc_gate road_named)? Closed when the row is missing. */
@@ -260,17 +267,18 @@ export async function roadLinks(codes: readonly string[], options: { db?: Sql; n
 /**
  * How long /api/roads may be kept. Its links come and go with the gate road_named: while it is open a
  * browser keeps a tile five minutes, so closing the gate in a hurry (wrong links) takes effect soon;
- * while it is closed only the roads are sent, which change at the nightly build: an hour. Private
- * while the preview gate is on.
+ * the same when the tile carries open reports, so one a moderator takes down soon goes from it too;
+ * otherwise only the roads are sent, which change at the nightly build: an hour. Private while the
+ * preview gate is on.
  */
-export function roadsCacheControl(linksOpen: boolean, preview: boolean): string {
-  return `${preview ? 'private' : 'public'}, max-age=${linksOpen ? 300 : 3600}`;
+export function roadsCacheControl(changing: boolean, preview: boolean): string {
+  return `${preview ? 'private' : 'public'}, max-age=${changing ? 300 : 3600}`;
 }
 
 /**
- * Every LGED road with a line in tile 12/x/y, clipped to the tile, and the works that name it while
- * the gate road_named is on (`links` overrides the gate, for tests). The phone decides which road it
- * is on: the tile is the same for everyone in it.
+ * Every LGED road with a line in tile 12/x/y, clipped to the tile, its approved open reports, and the
+ * works that name it while the gate road_named is on (`links` overrides the gate, for tests). The
+ * phone decides which road it is on: the tile is the same for everyone in it.
  */
 export async function roadTile(x: number, y: number, options: { links?: boolean; now?: Date } = {}): Promise<TileRoad[]> {
   const rows = await sql<{ code: string; name: string | null; type: string | null; geometry: string }[]>`
@@ -286,7 +294,17 @@ export async function roadTile(x: number, y: number, options: { links?: boolean;
   const roads: TileRoad[] = [];
   for (const r of rows) {
     const line = lineParts(JSON.parse(r.geometry) as { type: string; coordinates: unknown }).filter((part) => part.length >= 2);
-    if (line.length) roads.push({ code: r.code, name: r.name?.trim() || null, type: r.type, line, links: [], total: 0 });
+    if (line.length) roads.push({ code: r.code, name: r.name?.trim() || null, type: r.type, line, links: [], total: 0, reports: [], reportsTotal: 0 });
+  }
+  if (roads.length) {
+    const reports = await openReportsOnRoads(
+      roads.map((r) => r.code),
+      OPEN_REPORTS_PER_ROAD,
+    );
+    for (const road of roads) {
+      const o = reports.get(road.code);
+      if (o) Object.assign(road, o);
+    }
   }
   if (!roads.length || !(options.links ?? (await roadNamedOpen()))) return roads;
   const links = await roadLinks(

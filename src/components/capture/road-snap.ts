@@ -7,8 +7,13 @@
 // At a junction it cannot tell which: every road within the nearest's distance + max(10 m, accuracy),
 // at most 3, nearest first. A road crosses tiles, so its parts are joined by road code first: one
 // road cut at a tile edge is one road, not a junction with itself.
+//
+// A tile also carries each road's approved open reports (photos sent by visitors that match no work,
+// src/lib/contrib/open-report.ts), so the phone can show them for the road it is on without asking
+// the server about that one road.
 
 import { distanceToPath, type Fix } from '@/lib/contrib/confirm';
+import type { PhotoShows } from '@/lib/contrib/photo-shows';
 import { GPS_LIST_M, THIS_ROAD_M } from '@/components/camera/ar-math';
 import { FIND_IT_ORDER } from '@/lib/map/camera-tile';
 import type { StageKey } from '@/lib/i18n';
@@ -23,6 +28,14 @@ export interface RoadLink {
   workType: string | null;
   date: string | null;
 }
+/** An approved open report on a road, as a road tile sends it (src/lib/contrib/store.ts RoadReports). */
+export interface RoadReport {
+  id: string;
+  shows: PhotoShows | null;
+  /** The day it was approved (Dhaka), YYYY-MM-DD. */
+  date: string;
+}
+
 export interface TileRoad {
   code: string;
   name: string | null;
@@ -30,6 +43,9 @@ export interface TileRoad {
   line: [number, number][][];
   links: RoadLink[];
   total: number;
+  /** Missing from a tile a browser kept from before open reports. */
+  reports?: RoadReport[];
+  reportsTotal?: number;
 }
 
 /** A road the phone is on, with its parts from every tile joined. */
@@ -40,6 +56,8 @@ export interface SnappedRoad {
   distanceM: number;
   links: RoadLink[];
   total: number;
+  reports: RoadReport[];
+  reportsTotal: number;
 }
 
 /** Roads closer to the nearest than this (or the accuracy, if more) are as likely: a junction. */
@@ -54,11 +72,14 @@ export function joinRoads(tiles: readonly TileRoad[]): TileRoad[] {
   const byCode = new Map<string, TileRoad>();
   for (const r of tiles) {
     const seen = byCode.get(r.code);
-    if (!seen) byCode.set(r.code, { ...r, line: [...r.line], links: [...r.links] });
+    if (!seen) byCode.set(r.code, { ...r, line: [...r.line], links: [...r.links], reports: [...(r.reports ?? [])], reportsTotal: r.reportsTotal ?? 0 });
     else {
       seen.line.push(...r.line);
       for (const l of r.links) if (!seen.links.some((o) => o.rid === l.rid)) seen.links.push(l);
       seen.total = Math.max(seen.total, r.total);
+      // Tiles fetched minutes apart may differ by a report: each once, the larger count.
+      for (const o of r.reports ?? []) if (!seen.reports!.some((s) => s.id === o.id)) seen.reports!.push(o);
+      seen.reportsTotal = Math.max(seen.reportsTotal ?? 0, r.reportsTotal ?? 0, seen.reports!.length);
     }
   }
   return [...byCode.values()];
@@ -86,7 +107,16 @@ export function snapToRoad(fix: Fix | null, tiles: readonly TileRoad[]): Snapped
   return near
     .filter((r) => r.d <= within)
     .slice(0, JUNCTION_MAX)
-    .map(({ road, d }) => ({ code: road.code, name: road.name, type: road.type, distanceM: d, links: road.links, total: road.total }));
+    .map(({ road, d }) => ({
+      code: road.code,
+      name: road.name,
+      type: road.type,
+      distanceM: d,
+      links: road.links,
+      total: road.total,
+      reports: [...(road.reports ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
+      reportsTotal: road.reportsTotal ?? 0,
+    }));
 }
 
 const stageRank = (s: string) => {
