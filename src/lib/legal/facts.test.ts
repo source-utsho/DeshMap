@@ -50,7 +50,7 @@ describe('how long things are kept', () => {
     expect(KEPT.decidedFilesSec).toBe(30 * DAY);
     expect(source('src/lib/identity/index.ts')).toMatch(/last_seen_at < now\(\) - interval '30 days'/);
     expect(KEPT.idleIdentitySec).toBe(30 * DAY);
-    expect(source('deploy/backup.sh')).toMatch(/-mtime \+14 /);
+    expect(source('deploy/backup.sh')).toMatch(/^KEEP_DAYS=14$/m);
     expect(KEPT.backupSec).toBe(14 * DAY);
   });
 

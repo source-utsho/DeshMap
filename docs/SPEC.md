@@ -203,7 +203,9 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   own pending items. Rate limits per identity and per IP; file type and size checked on the server;
   images re-encoded before they are ever served.
 - `/admin`: queue (oldest first), approve / reject / remove, audit log of every action, ability to
-  block an identity. Admin sign-in with `DESHMAP_ADMIN_KEY`.
+  block an identity. Admin sign-in with `DESHMAP_ADMIN_KEY`. Under the queue, the time and age of
+  the last good backup, a warning when it is over 26 hours old or missing (ARCHITECTURE "Backups and
+  restore").
 - As built (docs/ARCHITECTURE.md "Contributions, accounts and moderation"): one kind per
   submission (a pin, a set of 1–4 photos, or a report), each moderated on its own; a moderator can
   also take one photo of a set down. A pin counts only when it was put down or looked at from zoom

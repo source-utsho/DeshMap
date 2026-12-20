@@ -38,6 +38,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/lib/format`, `src/lib/design`, `src/lib/theme` | numbers/dates, colour tokens, theme | shell |
 | `db/migrations` | `app` schema, by number range (below) | each feature in its range |
 | `etl/` | builds `pub` from the warehouse | data |
+| `deploy/backup.sh`, `deploy/restore-drill.sh`, `src/lib/backup`, `src/components/admin/BackupStatus.tsx` | nightly backup of `app` and the photos, its restore drill, the age of the last good one in `/admin` ("Backups and restore") | launch (card 8b) |
 
 A feature changes files it owns. A shared file (`HomeShell`, `globals.css`, the UI kit, the data
 layer, the message index) changes only through its owner; ask in your handoff when you need it.
@@ -1000,6 +1001,72 @@ parallel branches never collide:
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a
 foreign key into `pub` (the nightly swap refuses to run then).
+
+## Backups and restore
+
+What cannot be rebuilt is backed up every night: the whole `app` schema (every table, its
+sequences, functions and views) and the photo files in `$DESHMAP_DATA_DIR/uploads`. `pub`, `gz` and
+`etl` are rebuilt from the warehouse and are not backed up.
+
+- **When:** `deshmap-backup.timer` runs `deploy/backup.sh` at 05:50 server time (`Persistent=true`:
+  a night the machine was off is caught up when it starts). Units come from `deploy/units` and are
+  installed by `deploy/deploy.sh` (`release_units`); never edit `~/.config/systemd` by hand.
+- **What a night holds:** `~/backups/deshmap/<YYYY-MM-DD>/` (`DESHMAP_BACKUP_DIR`), mode 700:
+  `deshmap-app-<day>.dump.age` (`pg_dump -n app -Fc`, read-only, encrypted with the age key
+  `DESHMAP_BACKUP_KEY_FILE`), `deshmap-uploads-<day>.tar.gz.age`, `manifest.json` (rows per `app`
+  table counted from the dump itself, photo files and bytes in the archive, file sizes) and
+  `SHA256SUMS`. The log is `~/backups/logs/deshmap-backup.log` and the unit's journal.
+- **Checks, each one fatal:** the dump is not empty; every table of the live `app` schema has its data
+  in it; it has `schema_migration` rows; decrypting it and reading it back in full works; the photo
+  archive decrypts and lists, and holds files when the folder has any. A run builds in
+  `.partial-<day>` and is renamed to `<day>` only after all of them, so **a dated folder is always a
+  good backup**. Any failure logs `FAILED: …`, removes the partial folder and exits 1, so
+  `systemctl --user status deshmap-backup` shows it failed. A second run on a day already backed up
+  says so and exits 0.
+- **Kept:** 14 days, by the folder's date (`KEEP_DAYS=14`; the privacy page states it and
+  `src/lib/legal/facts.test.ts` checks it). Only a run that just made a good backup deletes old ones.
+- **Seen when it stops:** `src/lib/backup/status.ts` reads the newest dated folder's `manifest.json`
+  (a folder from before manifests: its `SHA256SUMS` time). `/admin` shows the last good backup's time
+  and age under the queue, and a warning when it is older than 26 hours or there is none
+  (`BACKUP_STALE_HOURS`); the worker's hourly housekeeping line ends with `backup ok, N h old` or
+  `BACKUP STALE: …` / `BACKUP MISSING: …`.
+- **Off-site:** none yet (an outside service is the owner's decision). `backup.sh` copies and checks
+  with `rclone` when `DESHMAP_BACKUP_REMOTE` is set; `deploy.sh` warns while it is not. Until then
+  the backups, the database and the key share one disk: keep a copy of the key file off the server.
+
+**Restore drill** (rehearsal; touches nothing live): `deploy/restore-drill.sh [night folder]`
+(default: the newest good one) checks `SHA256SUMS`, restores the dump into a new database
+`deshmap_drill_<time>` and the photos into a new folder under `$TMPDIR`, prints rows per table as
+recorded / restored / live now (live counted read-only), photo files the same way, and checks that
+every photo still shown or waiting has both its files. It fails when a restored count differs from
+`manifest.json`; live differences are listed only (live keeps changing). It drops the database and
+the folder at the end (`KEEP=1` keeps them). Run it after any change to the backup.
+
+**The real restore** (from the deployed checkout, after the drill passed on the night you chose):
+
+```
+set -a; . ~/services/deshmap/deshmap.env; set +a
+cd ~/services/deshmap/app
+B=~/backups/deshmap/2026-12-20                         # the night to go back to
+deploy/restore-drill.sh "$B"                           # must end with DRILL OK
+systemctl --user stop deshmap-web deshmap-worker deshmap-backup.timer
+D=$(date +%Y%m%d)
+# the app schema: keep the current one aside, restore the backup's
+docker exec deshmap-pg psql -U deshmap -d deshmap -c "alter schema app rename to app_before_restore_$D"
+age -d -i "$DESHMAP_BACKUP_KEY_FILE" "$B"/deshmap-app-*.dump.age \
+  | docker exec -i deshmap-pg pg_restore -U deshmap -d deshmap --exit-on-error --single-transaction
+# the photos: keep the current folder aside, unpack the backup's
+mv "$DESHMAP_DATA_DIR/uploads" "$DESHMAP_DATA_DIR/uploads-before-restore-$D"
+mkdir -m 750 "$DESHMAP_DATA_DIR/uploads"
+age -d -i "$DESHMAP_BACKUP_KEY_FILE" "$B"/deshmap-uploads-*.tar.gz.age | tar -xzf - -C "$DESHMAP_DATA_DIR/uploads"
+pnpm db:migrate                                        # migrations newer than the backup
+systemctl --user start deshmap-web deshmap-worker deshmap-backup.timer
+```
+
+Then open `/admin` and a work page with photos. When all is well, drop what was kept aside
+(`drop schema app_before_restore_<D> cascade`, `rm -rf` the old uploads folder); until then
+`alter schema … rename` and `mv` undo it. The `etl` functions that read `app` name it in their
+text, so they use the restored schema. Everything people did after the backup's night is lost.
 
 ## Development
 

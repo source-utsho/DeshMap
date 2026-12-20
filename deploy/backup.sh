@@ -3,7 +3,7 @@
 # photos' records, moderation log, follows, location gates, AI text, …) and the uploaded photo files.
 # The pub schema is rebuilt from the warehouse every night and is left out on purpose.
 # Steps: dump -> check every app table is in it -> encrypt with age -> decrypt + full readback ->
-# photo archive -> decrypt + count -> manifest.json -> keep the newest 14 nights.
+# photo archive -> decrypt + count -> manifest.json -> delete nights older than 14 days.
 # A run builds in .partial-<day> and only a run that passed every check is renamed to <day>, so a
 # dated folder is always a good backup (src/lib/backup/status.ts reads the newest one for /admin).
 # Any failure exits 1 (the unit then shows as failed) and leaves no dated folder for that night.
@@ -17,7 +17,8 @@ KEY=${DESHMAP_BACKUP_KEY_FILE:?set DESHMAP_BACKUP_KEY_FILE to an age identity fi
 FILES=${DESHMAP_DATA_DIR:-$S/data}/uploads
 STAGE=${DESHMAP_BACKUP_DIR:-$HOME/backups/deshmap}
 LOG=${DESHMAP_BACKUP_LOG:-$HOME/backups/logs/deshmap-backup.log}
-KEEP=${DESHMAP_BACKUP_KEEP:-14}
+# The privacy page promises backups are kept 14 days (src/lib/legal/facts.ts reads this line).
+KEEP_DAYS=14
 STAMP=$(date +%Y-%m-%d)
 OUT=$STAGE/$STAMP
 WORK=$STAGE/.partial-$STAMP
@@ -102,7 +103,9 @@ if [ -n "${DESHMAP_BACKUP_REMOTE:-}" ]; then
 fi
 mv -T "$WORK" "$OUT" || fail "cannot move the finished backup to $OUT"
 
-# Keep the newest $KEEP good nights (by name, so a changed clock or mtime cannot empty the folder).
-find "$STAGE" -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]' -printf '%f\n' \
-  | sort -r | tail -n +"$((KEEP + 1))" | while read -r old; do rm -rf "${STAGE:?}/$old"; log "  removed $old (keeping $KEEP)"; done
+# Delete the nights older than KEEP_DAYS, by the folder's date (not its mtime). Only a run that just
+# made a good backup gets here, so the folder is never left without one.
+cutoff=$(date -d "$KEEP_DAYS days ago" +%Y-%m-%d) || fail "cannot work out the retention date"
+find "$STAGE" -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]' -printf '%f\n' | sort \
+  | while read -r old; do [[ $old < $cutoff ]] || break; rm -rf "${STAGE:?}/$old"; log "  removed $old (kept $KEEP_DAYS days)"; done
 log "=== done"

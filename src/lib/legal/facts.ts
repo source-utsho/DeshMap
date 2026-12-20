@@ -54,7 +54,7 @@ export const KEPT = {
   sessionSec: SESSION_DAYS * DAY,
   /** The longest window a rate count is kept for (the bulk download's daily allowance). */
   rateCountSec: 1 * DAY,
-  /** Encrypted backups of the database and the photos (deploy/backup.sh: -mtime +14). */
+  /** Encrypted backups of the database and the photos (deploy/backup.sh: KEEP_DAYS=14). */
   backupSec: 14 * DAY,
 } as const;
 
