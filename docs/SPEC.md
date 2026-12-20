@@ -29,6 +29,7 @@ upazila / city corporation → union / pourashava.
 | `/following` | Followed places, works and firms, with what is new since the last visit. |
 | `/me` | Sign in / passkey, my reports and photos, language, alerts. |
 | `/contribute/[recordId]` | Add a pin, a photo or a report to a work. |
+| `/open-report/[id]` | One open report: a citizen's photos that match no work (§8). Pending: its author and moderators only; never indexed. |
 | `/admin` | Moderation queue and audit log (admin key). |
 | `/data` | Open data: API guide, bulk downloads, licence, how the data is made, known limits. `/data/download` → the nightly OCDS file. |
 | `/about`, `/corrections` | What DeshMap is; how to ask for a correction or reply to an indicator. |
@@ -131,6 +132,9 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   above and the unplaced works of a district's offices, which the figures leave out. A key map
   shows the place inside its parent. The feed comes last (its lists grow as they are scrolled);
   chips at the top jump to it and to each block.
+- A union, pourashava or city corporation lists its newest five approved open reports (§8) above
+  "how exact", each with its first photo, what it shows, its road and date, with how many in all;
+  they are not counted in any of the page's figures.
 
 ### 5. Firm and office pages
 - Firm: all contracts (total, count, by year), where it works (map of places), offices it works for,
@@ -208,6 +212,19 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   Works whose type names no object (other, repair) or is not known are never hidden. The tap is
   optional, goes with the photo set, and is shown to moderators only, as the sender's own choice;
   nothing checks it yet.
+- **Open report** (photo flow, card 3a, 20 Dec 2026): a photo that is of none of the works listed is
+  sent with "None of these" as an open report (kind `open`, about no work). The type tap is then
+  required and is shown publicly with it. Where it is goes as the union, pourashava or city
+  corporation the phone is in (required) and the LGED road it is on (when there is one; chosen at a
+  junction, "Not on these roads" leaves it out), both worked out on the phone. The screen lists what
+  will be sent and what stays on the phone. The exact position goes only when the person turns on
+  "Also send my exact position" (offered on a fix of ± 1 km or better): moderators only, deleted at
+  their decision and when the author takes it back. Moderated like everything else (approve, reject
+  with a reason, remove). Approved, it is shown to all as from a citizen: on its own page
+  (`/open-report/[id]`: photos, what they show, road by name, area, date), on its union's (or
+  pourashava's, city corporation's) page, and in the capture flow under the road it is on. It is
+  never a pin or a line, is counted in no figure and changes no official record. A report whose
+  photos were all taken down is listed nowhere. **Not in the open data** (§12).
 
 ### 9. Follow and alerts
 - Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in
@@ -273,6 +290,8 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   (US dollars, euros …, never converted) (docs/DATA.md "Other sources (round 2, R1)"). The bulk file is one
   release per line (gzipped JSON Lines); the package fields are at `/api/v1`. Data licence
   CC BY 4.0, **provisional** until the owner confirms it.
+- Citizens' contributions, open reports included (§8), are in neither the API nor the downloads: those
+  read only `pub`, never `app`.
 
 ### 13. AI text (worker)
 - Table `app.ai_text` (`record_id`, `source_hash`, `title_bn`, `summary_bn`, `summary_en`, `model`,

@@ -713,6 +713,40 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   "আপনার অবস্থান এই ফোনেই থাকে" to "যা পাঠানো হবে: মানচিত্রের এই বিন্দু…". The pin is sent with zoom 17
   (the drawing's scale) and its accuracy, which moderators see ("ফোনের নিজের অবস্থান, প্রায় ১২ মিটার
   নির্ভুল").
+- **"None of these" — the open report** (card 3a, 20 Dec 2026; `src/components/capture/OpenReportWhere.tsx`,
+  rules `src/lib/contrib/open-report.ts`, handoff `docs/handoff/50-open-reports.md`). Once there is a
+  photo, the foot of "কোন কাজের ছবি?" has an outline button "এগুলোর কোনোটাই নয়" / "None of these" and
+  "ছবিটি তালিকার কোনো কাজের না হলে, খোলা খবর হিসেবে পাঠান।". It replaces the works with "খোলা খবর" /
+  "Open report", one line on what that means (no work, shown on the road and the area's page once
+  approved, changes no official record) and "বরং একটি কাজ বাছুন" / "Choose a work after all" (44 px),
+  which brings the works back; nothing is chosen for the person while it lasts. Below: the before /
+  during / after tag, then "কোথায়" / "Where": "আপনি এই সড়কে আছেন" with the road as a choice already
+  made when the phone is on one road, "কোন সড়কে আছেন?" at a junction with none chosen ("আপনি মোড়ে
+  আছেন: সড়কটি বাছুন, নইলে সড়ক ছাড়াই যাবে।"), and always "এগুলোর কোনোটিতে নয়" / "Not on these
+  roads"; then "এলাকা" / "Area": the union, pourashava or city corporation the phone is in, found on the
+  phone from the outline files (`src/components/live/area.ts`, by district, the position not sent;
+  "এলাকা খোঁজা হচ্ছে…", or a plain line when it fails or the spot is in none). Without a position
+  "আমার অবস্থান নিন" asks for one. A switch, off: "আমার সঠিক অবস্থানও পাঠান" / "Also send my exact
+  position", "প্রায় ১০ মিটার নির্ভুল। শুধু মডারেটররা দেখবেন; সিদ্ধান্ত দিলেই মুছে যাবে।", offered on a fix
+  of ± 1 km or better. Then a grey box "যা পাঠানো হবে" / "What will be sent" (the photo and its tag,
+  what it shows, the road by name, the area, and the position or the photo's stored place only when
+  turned on) and "যা ফোনেই থাকবে" / "What stays on this phone", with who sees it when. The type tap is
+  required here: "পাঠান" stays off with "ছবিতে কী আছে, ওপরে বাছুন।", and without an area with
+  "এলাকা জানা না গেলে পাঠানো যায় না।". The foot line says "সঠিক অবস্থান ফোনেই থাকে; শুধু সড়ক আর এলাকা
+  যায়।" (or that the position goes, to moderators only). "পাঠানো হয়েছে" then offers "খবরের পাতা
+  দেখুন" instead of the work. In both modes the road block lists the road's approved open reports
+  ("এই সড়কে নাগরিকদের খোলা খবর": what each shows and its date, each a 44 px link opening in a new tab
+  so the photo being sent stays), up to three, with how many in all; they come with the road's tile
+  (`/api/roads`), so asking for them names no road.
+- **The open report's page** (`/open-report/[id]`): "একজন নাগরিকের খোলা খবর", "একজন নাগরিকের পাঠানো ·
+  ২০ ডিসেম্বর ২০২৬", the photos (the shared gallery), then a card: what the photos show ("পাঠানো
+  ব্যক্তির নিজের বাছাই।"), the road by its LGED name (in English), the area as a link to its page; and
+  "কোনো সরকারি কাজের সঙ্গে মেলানো নয়। কোনো সরকারি তথ্য বদলায় না। একজন মডারেটর দেখে প্রকাশ করেছেন।"
+  Waiting, its author sees "Waiting for review" above. No map, pin or line. Not indexed. The place page
+  of a union, pourashava or city corporation lists the newest five ("নাগরিকদের খোলা খবর", a 56 px
+  thumbnail, what it shows, road, date) before "how exact"; the admin queue shows the place (a link),
+  the road with its code, and the attached position with its accuracy, inside-the-area check and an
+  OpenStreetMap link, or "no position attached".
 - **Find it** opens from the live map's chip as a full-screen dialog (Escape or ✕ closes it): the
   union the phone is in, then up to two neighbours within 3 km that have works to find, picked on the
   phone from the place tiles it already holds; `/api/findit?places=…` carries their ids only. Each

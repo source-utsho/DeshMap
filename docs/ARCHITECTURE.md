@@ -15,7 +15,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/{place,firm,office}/…`, `src/components/{place,firm,office,charts}`, `src/lib/data/profiles.ts` | place, firm and office pages; the chart system | place/firm/office (3243) |
 | `src/app/search`, `src/app/api/search`, `src/components/search`, `src/lib/search` | search: the overlay, `/search`, `/api/search` ("Search" below) | search (3244) |
 | `src/app/data`, `src/app/api/v1`, `src/lib/ocds`, `scripts/export-ocds.ts` | open data, public API, OCDS, the nightly bulk file | open data (3245) |
-| `src/app/{contribute,me,admin}`, `src/components/{contrib,admin}` | contributions, sign-in, moderation (`/admin/corrections` reads the corrections form's requests) | contributions (3246) |
+| `src/app/{contribute,me,admin,open-report}`, `src/components/{contrib,admin}` | contributions, sign-in, moderation, open reports (`/admin/corrections` reads the corrections form's requests) | contributions (3246) |
 | `src/app/following`, `src/app/api/{follow,push}`, `src/components/{follow,offline}`, `src/lib/{follow,push,offline}`, `public/sw.js`, `worker/index.ts`, `worker/jobs` (job loop, alerts) | follow, alerts, offline, install, read aloud ("Follow, alerts and offline" below) | follow/offline (3247) |
 | `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
 | `etl/build/36_locate.sql`, the location rules in `etl/build/00_rules.sql`, `etl/build/fixtures/{site_phrase,chainage,typed_gps}_*.tsv`, `etl/gz/` (the gazetteer runner: `run.sh`, `export.sh`, `bijoy.py`, `build_feature.sql`, `check.sql`, `swap.sql`), `src/lib/loc` (`how.ts`, `eval.ts` gate scoring, `licence.ts` which coordinates stay out of the open files), `scripts/loc-*.ts` (`loc-eval.ts`: method 3's back-test and gates), `src/components/work/HowWeKnow.tsx` | round 2, the location engine (docs/LOCATE.md): methods 0-2 (L1), the gazetteer `etl/gz` and method 3 (L2), methods 4-6 (L3), agent sessions, method 7 (L4) | L1 (3251), L2 (3252), L3 (3253), L4 (3254) |
@@ -749,11 +749,34 @@ this device, each tagged before/during/after; the tag is preset from the work's 
 `app.contribution.photo_shows`, read into `QueueItem.photoShows` for moderators only and never put
 on `Contribution`, so no author's or public page can show it), `report`
 (one of six categories + 1–500 letters counted as grapheme clusters, NFC, control and bidi
-characters removed). At most 20 items waiting per author, 8 uploads not yet sent per device.
+characters removed), `open` (an open report, about no work: photos as for `photos`, `shows`
+required, `placeId` a union / pourashava / city corporation id, `roadCode` optional, `position`
+optional {lng, lat, accuracy ≤ 1000 m}; below). At most 20 items waiting per author, 8 uploads not yet sent per device.
 `POST /api/contrib` → 201 `{ id, status: 'pending' }`; `DELETE /api/contrib/<id>` withdraws one
 of the author's own waiting items. Refusals are RFC 9457 problems whose `type` the pages map to
 words (`no_such_work`, `zoom_in`, `outside_bangladesh`, `report_too_long`, `empty_report`,
-`photos_not_found`, `too_many_pending`, `blocked`, `rate_limited`, …).
+`photos_not_found`, `too_many_pending`, `blocked`, `rate_limited`, …; for `open` also
+`no_such_place`, `no_such_road`).
+
+**Open reports (card 3a, 20 Dec 2026; docs/handoff/50-open-reports.md).** Kind `open` in
+`app.contribution` (migration 144): `record_id` null, `place_id` (`UN-`, `PS-`, `CC-`), `road_code`,
+`photo_shows` required, and `lng`/`lat`/`accuracy_m` only when the person attached their position;
+checks in the table hold all of that. The route checks the place (any status, of those three tiers)
+and the road against `pub` (`checkOpenWhere`, `src/lib/data/open-reports.ts`), rounds the position
+to 6 decimals and refuses one outside Bangladesh. The position is cleared, like a photo's stored
+place, when a moderator decides and when the author withdraws (`store.ts`). Pure rules in
+`src/lib/contrib/open-report.ts` (ids, `openReportWhere`, `openReportLeaves` — what the screen says
+leaves the phone — `canAttachPosition`, `openReportAccess`, `openReportPath`). Reads in `store.ts`:
+`listOpenReports(placeId)` (approved, newest first, only while a photo is up, with the total),
+`openReportsOnRoads(codes, perRoad)` and `getOpenReport(id, viewer)` (pending: author and moderators
+only; else null → 404); `src/lib/data/open-reports.ts` adds the road names (`pub.road`) and the
+place. Shown on `/open-report/[id]` (server page, noindex), on the place page
+(`src/components/place/PlaceOpenReports.tsx`, area tiers only) and in the capture flow: each road
+of `/api/roads` carries `reports` (the newest three: id, shows, date) and `reportsTotal` whatever
+the gate, so the phone shows the road's reports without naming the road; a tile with reports is
+cached five minutes, else an hour. The capture flow's side is `OpenReportWhere.tsx` with `keptRoad`
+in `road-snap.ts` and the area from `AreaFinder` (`src/components/live/area.ts`). Never in
+`/api/v1`, the OCDS file or any download; never a pin or a line; never in a work's figures.
 
 **Photos.** `POST /api/media` takes one photo as the raw body (≤ 9.5 MB: the request gate buffers
 only 10 MB of a body; the page shrinks a bigger photo to 2,560 px JPEG first, losing its EXIF).
@@ -918,7 +941,7 @@ parallel branches never collide:
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
 | 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload; `301_gazetteer_lged_gate.sql` (L2) = the gate `gazetteer_lged_coords`: a pin whose point comes from the LGED 2005 school survey (licence unclear) is shown only after the owner rules, recorded as a passing `owner_decision` eval; applied 12 Dec 2026 on `deshmap`; `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2); not yet applied to `deshmap` |
-| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258), applied; `143_photo_shows.sql` = `app.contribution.photo_shows` (the type tap, photo sets only, card 2); **143 not yet applied to `deshmap`** (the ship step applies it) |
+| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258), applied; `143_photo_shows.sql` = `app.contribution.photo_shows` (the type tap, photo sets only, card 2); **143 not yet applied to `deshmap`** (the ship step applies it); `144_open_reports.sql` = the `open` kind (`record_id` nullable, `place_id`, `road_code`, the open report's position, their checks, two partial indexes for approved open reports by place and by road; card 3a); **144 not yet applied to `deshmap`**: the ship step runs `pnpm db:migrate` before the deploy, since `/api/roads` reads its columns |
 | 350–399 | **round 2:** new record sources (track R): tables of their own in `app` only if people create something about them; mostly their `pub` side is the build's. New record-id prefixes are documented in docs/DATA.md first |
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a

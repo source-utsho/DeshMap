@@ -84,6 +84,12 @@ Election Commission collection, `union_reps`, `mps`, `local_officials`, `respons
 `gov_projects.mp_name` and its citizen-report / RTI / ACC columns, `legacy_deshloop.record`,
 `acc_enforcement`, `ra_agency`. Exports name their columns one by one — never `select *`.
 
+What people send (the `app` schema: pins, photos, reports, site answers, open reports) is not in the
+open data: `/api/v1` and the downloads read only `pub`. Approved items are shown on the site, marked
+as from a citizen; an **open report** (photos about no work, docs/SPEC.md §8) carries its union,
+pourashava or city corporation id and, when there is one, its LGED road code (`pub.road.road_code`),
+both checked against `pub` when sent; never a position on any public page.
+
 **Round 2, R1: the other sources, column by column** (each export file in `etl/export/` lists what
 it leaves out and why; the source's own published fields, never a person's private details):
 - `adp_project_allocation`, `adp_book_project`, `project_master`, `ecnec_*`: all published budget
