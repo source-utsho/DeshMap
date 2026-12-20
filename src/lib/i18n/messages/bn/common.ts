@@ -22,6 +22,10 @@ export const common = {
   'nav.data': 'খোলা তথ্য',
   'nav.corrections': 'ভুল জানান',
   'nav.more': 'দেশম্যাপ সম্পর্কে আরও',
+  'nav.privacy': 'গোপনীয়তা',
+  'nav.terms': 'ব্যবহারের শর্ত',
+  // Before the first send of a photo or report: the two pages that say what happens to it.
+  'legal.beforeSend': 'পাঠালে আপনি এই নিয়ম মেনে নেন:',
 
   'sheet.handle': 'প্যানেল ওঠান বা নামান',
   'sheet.stop.peek': 'ছোট',

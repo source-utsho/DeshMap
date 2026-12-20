@@ -25,6 +25,9 @@ export const common: Translation<typeof source> = {
   'nav.data': 'Open data',
   'nav.corrections': 'Report a mistake',
   'nav.more': 'More about DeshMap',
+  'nav.privacy': 'Privacy',
+  'nav.terms': 'Terms of use',
+  'legal.beforeSend': 'By sending, you accept these rules:',
 
   'sheet.handle': 'Raise or lower the panel',
   'sheet.stop.peek': 'Small',
