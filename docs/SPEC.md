@@ -116,6 +116,18 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   notice was never collected tells the tender from its award page. Read-aloud shows only when
   the device has a voice for the page's language. Every work page ends with "Spotted a mistake?"
   → `/corrections?record=`.
+- **The letter** ("Make a letter", after the photos and reports): a ready-made letter the visitor
+  sends themselves, of two kinds: a question to the office that runs the work, or an information
+  request under the Right to Information Act 2009 laid out as the Rules' form "ka" (items 1-7, the
+  fee note under rule 8). Filled from what the page shows: the office as the office page names it,
+  its address, the official's published post (never the name; the RTI officer's line stays blank,
+  since the RTI register is never exported), the tender id of the contract's own tender, contract
+  and package numbers, the value with what it is, the known dates, and the link to the page. What
+  the records do not say is a dotted line to fill in by hand; nothing is invented. The visitor
+  types their name, address and question (or the papers wanted and how they want them) on the
+  phone; the screen says it stays there, and nothing is posted, stored or counted. Copy, print
+  (the letter alone) and download as a `.txt`, in the page's language; the words ask, they do not
+  accuse. DeshMap sends nothing.
 
 ### 4. Place page
 - Totals for the current fiscal year and all time; **taka per person** against the parent place's and

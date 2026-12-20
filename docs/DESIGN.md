@@ -783,7 +783,7 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
 
 Card (work), stage chip, precision badge, money, date (relative + absolute), place breadcrumb, stat
 block, comparison bar, mini-map, timeline (the story), indicator note, photo strip, empty state, skeleton,
-toast, sheet, search overlay, filter panel, follow button, share button, language switch, offline banner.
+toast, sheet, search overlay, filter panel, follow button, share button, language switch, offline banner, letter.
 
 - Cards: `--surface`, 16 px radius, hairline border, no drop shadow at rest; 12–16 px padding; a 3 px
   stage-coloured bar on the leading edge. The work card (`src/components/work/WorkCard.tsx`): headline
@@ -792,6 +792,14 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   and precision badge · value (with what it is: estimate, contract,
   allocation) and stage chip · the key date of the stage ("বন্ধ হবে …", "শেষ হওয়ার কথা ছিল …") · the firm
   (hard hat) or else the buying office (building). The whole card is one link.
+- Letter (`src/components/work/Letter.tsx`, on the work page after the photos): a heading, one line
+  of what it is, and a soft "Make a letter" button that opens it in place (`<details>`, so a phone
+  without JavaScript still sees the heading). Inside: the two kinds as radio cards with a one-line
+  hint, a quiet note with a lock on `--surface-2` ("what you type stays on this phone…"), name and
+  address, the delivery chips (information request only), the question or the papers wanted, then
+  the letter itself as a `<pre>` in a hairline card in the body face, wrapping, at most 28 rem
+  tall and scrolling inside, and Copy / Print / Download in one row under it. Print hides everything but
+  the letter: black on white, 11 pt.
 - Pages other than the map share one frame (`src/components/shell/PageFrame.tsx`): a quiet bar with the
   mark and "back to the map", the following bell, the language link, then the page at 42 rem, and a
   hairline footer with muted links to about, open data and corrections.

@@ -624,6 +624,19 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   `POST /api/admin/corrections` (`requireAdmin`); `src/app/corrections/review.ts` writes the
   decision and its `app.moderation_log` row (action `correction`, migration 141) in one transaction.
   The sender sees the status on `/corrections`.
+- **The letter** (`work/Letter.tsx`, a server component; `work/LetterPanel.tsx`, the client part):
+  `work/letter-facts.ts` (server only, so `fields.ts` and the office names stay out of the client
+  bundle) turns the page's `WorkFull` into `LetterFacts`: office via `publishedFields` and
+  `officeNameFor`, post (`officialDesignation`, never `officialName`), the contract's own tender
+  id and that tender's dates (a cancelled earlier notice is not the contract's tender), a package
+  number only when it differs from the contract number, the value with its kind. `work/letter.ts`
+  (pure, client-safe) composes the text: `composeLetter({ kind, facts, entries, today, origin,
+  lang, t })`, `labelled` (a dotted line for a missing value), `wantedItems`, `letterFileName`,
+  `dhakaToday`. The panel keeps what is typed in React state only: no form, no request, no
+  storage; `useSyncExternalStore` gives the origin and Dhaka's date without a hydration mismatch.
+  Copy uses `share/copy.ts` (`copyText`, shared with the share button); print adds
+  `html.printing-letter` and a portal copy `[data-letter-print]` that `globals.css` alone shows in
+  print; download is a `text/plain;charset=utf-8` Blob, no BOM.
 - Measured under `next start` (9 Dec 2026): work pages 25-60 ms warm (first hit after start
   50-290 ms); C-520801's HTML 35.4 KB gzip (the outlines are written as integer relative paths:
   44.7 KB before), 191.7 KB gzip of JS (the place page's order); a card 140-450 ms to draw the
@@ -642,6 +655,9 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   `place`, `firm`, `office` (place/firm/office), `search` (search), `data` (open data), `contrib`,
   `admin` (contributions), `follow`, `offline` (follow/offline), `share` (share), `ai` (AI text),
   `about` (about/corrections).
+- The letter's words live in `work` (`work.letter.*`). `work` is not a client namespace: `Letter.tsx`
+  hands its `I18nProvider` only the `letter.*` and `money.*` keys, so the rest of `work` stays in
+  the server HTML.
 - `camera` (X2) likewise: `CameraPane.tsx` imports both languages' files into its own chunk and wraps
   itself in an `I18nProvider` with them (the X3 placeholder's `story.camera.coming.*` words are gone).
 - `story` (X3) is not in `CLIENT_NAMESPACES` and not in the map route's HTML: `Panes.tsx` imports
