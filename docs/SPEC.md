@@ -225,6 +225,23 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   pourashava's, city corporation's) page, and in the capture flow under the road it is on. It is
   never a pin or a line, is counted in no figure and changes no official record. A report whose
   photos were all taken down is listed nowhere. **Not in the open data** (§12).
+- **Answers** (card 3b, 20 Dec 2026): on an approved open report anyone can say "this is work X"
+  (kind `answer`). The chooser on the report's page lists the works on its road (by road code, and
+  the works naming the road while `road_named` is open) and in its union, pourashava or city
+  corporation, at most 12 each, works happening now first; purchases, cancelled works and tenders
+  past their closing day are left out; a search finds any other work. Only the report and the work
+  are sent. One answer per device per report while it waits or stands. Pending, only its author (on
+  the report's page, "waiting for review") and moderators see it; the moderator sees the report's
+  photos and the answers already approved beside it. Approved, the report's page shows "a citizen
+  says this is:" with the work, its place and precision badge and a link; when citizens name
+  different works each is shown, in the order they were first approved, with how many named it,
+  and none is taken as the right one. The work's page lists the report's photos as from citizens,
+  with a link back. Nothing official changes: no stage, place, figure or link of the work moves, and
+  the report is still about no work.
+- **Daily queue alert** (card 3b): a moderator can switch on, under the `/admin` queue, one web-push
+  notification a day in that browser ("N items waiting for review", opens `/admin`). The worker
+  sends it once per Dhaka day, from 09:00, only when contributions wait; corrections are not
+  counted. No e-mail, no SMS.
 
 ### 9. Follow and alerts
 - Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in
@@ -242,6 +259,8 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   per Dhaka calendar day. Signed in with a passkey, the list is the account's: sign-in moves the
   device's server-side follows to the account, and `/following` then sends the device's list, so
   it reaches every device of the account. `/me` links to `/following`, where alerts are turned on.
+  The moderators' daily queue alert (§8) shares the browser's push subscription but not the list:
+  turning one off leaves the other on.
 
 ### 10. Sharing
 - Every work, place and firm has a share card (Bangla by default): headline, place, value, stage,

@@ -747,6 +747,26 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   thumbnail, what it shows, road, date) before "how exact"; the admin queue shows the place (a link),
   the road with its code, and the attached position with its accuracy, inside-the-area check and an
   OpenStreetMap link, or "no position attached".
+- **"এটি কোন কাজ?" — answers** (card 3b; `src/components/contrib/AnswerChooser.tsx`): under the
+  report's card, approved answers first: "১ জন নাগরিক বলছেন, এটি এই কাজ:" / "A citizen says this
+  is:", the work's headline as a link, its place and precision badge. Several works named: one card
+  each, in the order first approved, never ranked, with "নাগরিকেরা ভিন্ন ভিন্ন কাজের কথা বলছেন।
+  সবগুলোই দেখানো হলো; কোনোটিকেই সঠিক ধরে নেওয়া হয়নি।" Then the note that it is citizens' word,
+  checked by a moderator, and changes no official record. None yet: "এটি কোন কাজ, তা এখনো কেউ
+  বলেননি।" The chooser starts closed, as an outline button "এটি কোন কাজ, আপনি জানেন?"; open, it lists
+  the road's works (by its LGED name) and the area's ("<এলাকা>-এর কাজ"), each a full-width button
+  with headline, stage chip and month, then a search field. A choice shows "আপনার বাছাই" with
+  "উত্তর পাঠান" and "অন্য কাজ বাছুন", and that only the work goes, never the position. Sent, or
+  waiting, its author sees "আপনি বলেছেন এটি “…”। আপনার উত্তর পর্যালোচনার অপেক্ষায়…" and no chooser.
+  On the work's page, under the citizens' section: "খোলা খবরের ছবি, যা একজন নাগরিক এই কাজের বলে
+  জানিয়েছেন", each report's photos, "একজন নাগরিক বলেছেন এটি এই কাজ · <date>" and "খবরের পাতা
+  দেখুন". The admin queue shows the report (number as a link, its photos, what they show, road,
+  area), a warning when it is no longer published, the answers already approved with their counts,
+  and a note that the work is the sender's choice.
+- **The daily alert switch** (`src/components/admin/AdminAlertSwitch.tsx`): under the `/admin`
+  queue, a bordered row with a bell, "প্রতিদিনের নোটিফিকেশন", one line on what it does and "চালু
+  করুন" / "বন্ধ করুন"; blocked, unsupported or not set up, it says so instead of a button. The
+  notification reads "পর্যালোচনার অপেক্ষায় ৩টি" / "3 items waiting for review".
 - **Find it** opens from the live map's chip as a full-screen dialog (Escape or ✕ closes it): the
   union the phone is in, then up to two neighbours within 3 km that have works to find, picked on the
   phone from the place tiles it already holds; `/api/findit?places=…` carries their ids only. Each
@@ -831,6 +851,8 @@ unit. Dates as "১২ জানুয়ারি ২০২৭ · আর ৩৪
 "এখনো", not "এখনও". A place DeshMap could not read is "স্থান জানা নেই / Place not known": it says
 DeshMap could not tell, never that the records are silent (they often name an office or a city). English is a full translation, not an afterthought.
 Glossary (stage, precision, work-type, indicator names in both languages) lives in `src/lib/i18n`.
+A person who sent something is "a citizen" / "একজন নাগরিক" (never "user" or "visitor"), and what they
+say is said as theirs: "a citizen says this is", never "this is".
 
 ## Performance budget
 

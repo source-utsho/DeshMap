@@ -751,12 +751,13 @@ on `Contribution`, so no author's or public page can show it), `report`
 (one of six categories + 1–500 letters counted as grapheme clusters, NFC, control and bidi
 characters removed), `open` (an open report, about no work: photos as for `photos`, `shows`
 required, `placeId` a union / pourashava / city corporation id, `roadCode` optional, `position`
-optional {lng, lat, accuracy ≤ 1000 m}; below). At most 20 items waiting per author, 8 uploads not yet sent per device.
+optional {lng, lat, accuracy ≤ 1000 m}; below), `answer` (`openReportId` of an approved open
+report + the `recordId` of the work it is said to be; below). At most 20 items waiting per author, 8 uploads not yet sent per device.
 `POST /api/contrib` → 201 `{ id, status: 'pending' }`; `DELETE /api/contrib/<id>` withdraws one
 of the author's own waiting items. Refusals are RFC 9457 problems whose `type` the pages map to
 words (`no_such_work`, `zoom_in`, `outside_bangladesh`, `report_too_long`, `empty_report`,
 `photos_not_found`, `too_many_pending`, `blocked`, `rate_limited`, …; for `open` also
-`no_such_place`, `no_such_road`).
+`no_such_place`, `no_such_road`; for `answer` `no_such_report` (404) and `report_answered` (409)).
 
 **Open reports (card 3a, 20 Dec 2026; docs/handoff/50-open-reports.md).** Kind `open` in
 `app.contribution` (migration 144): `record_id` null, `place_id` (`UN-`, `PS-`, `CC-`), `road_code`,
@@ -777,6 +778,25 @@ the gate, so the phone shows the road's reports without naming the road; a tile 
 cached five minutes, else an hour. The capture flow's side is `OpenReportWhere.tsx` with `keptRoad`
 in `road-snap.ts` and the area from `AreaFinder` (`src/components/live/area.ts`). Never in
 `/api/v1`, the OCDS file or any download; never a pin or a line; never in a work's figures.
+
+**Answers (card 3b, 20 Dec 2026; docs/handoff/51-report-answers.md).** Kind `answer` in
+`app.contribution` (migration 145): `record_id` is the work it names (checked against `pub` like any
+record id), `open_report_id` the report (a foreign key within `app`, `on delete cascade`; a check
+ties it to the kind). The partial unique index `contribution_answer_once` (report, identity) over
+pending and approved rows and a route check (`ownAnswer` → 409 `report_answered`) allow one per
+device per report; a rejected or withdrawn answer frees it. The route takes one only for a listed
+report (`answerableReport`: approved, a photo up). Pure rules in `src/lib/contrib/answer.ts`
+(`groupAnswers` — by work, in order of first approval, never by count — `answerOffer`,
+`mergeChoices`, `toAnswerChoice`, `ANSWER_CHOICES_MAX`). Reads: `answersOfReport` (approved, by
+approval), `ownAnswer`, `reportsAnsweredFor(recordIds)` (the work page: approved reports, still
+listed, with an approved answer naming one of its member records); answers are kept out of
+`listForRecords`, so they never count as the work's own contributions. `src/lib/data/open-reports.ts`
+adds `answerChoices` (the works on the report's road by `pub.work_place.road_code`, plus the works
+naming it while `road_named` is open, and the works of its union / pourashava / city corporation;
+`FIND_IT_ORDER` stages, purchases, cancelled works and tenders past closing left out; 12 each) and
+`reportAnswers` (the groups with each work's summary, and the viewer's own answer). The chooser's
+search uses `/api/search`. Moderators see the report and the answers already approved
+(`ReviewFacts.answer`, `review.ts`).
 
 **Photos.** `POST /api/media` takes one photo as the raw body (≤ 9.5 MB: the request gate buffers
 only 10 MB of a body; the page shrinks a bigger photo to 2,560 px JPEG first, losing its EXIF).
@@ -806,6 +826,17 @@ under, and rejects everything it has waiting). Each change and its `app.moderati
 one transaction; the app never updates or deletes log rows. For a pin the queue shows whether it
 lies in the place the records name (`pointVersusPlace`) and which union/upazila it falls in; for a
 photo set, what the sender tapped it shows ("their own choice; not checked"), above the photos.
+
+**The daily queue alert** (card 3b). `POST /api/admin/push` (`requireAdmin`) with `action`:
+`status {endpoint}` → `{on}`, `on {subscription, lang}` (503 `push_disabled` without VAPID keys),
+`off {endpoint}`. Rows in `app.admin_push` (migration 151: endpoint, keys, lang, the admin's label,
+`last_sent_at`, `failures`), kept apart from `app.push_subscription` so the alert never mixes with a
+device's follow list; off deletes the row only, the browser's subscription stays for follow
+alerts. The worker job `queue-alert` (`src/lib/push/admin.ts`, `admin-alert.ts`) is due once per
+Dhaka day from 09:00 (`app.job_state` key `queue-alert:day`); it counts pending contributions (one
+query a minute until it sends) and, when any wait, sends each row one notification (TTL 12 h,
+opens `/admin`); an empty queue does not use up the day. "Gone" deletes the row, as does a tenth
+failure in a row.
 
 **Approved pins are P1 places** (`app.citizen_place`: record id, lng/lat to 6 decimals,
 `precision = 1`, `source = 'citizen'`, the union / upazila / district it falls in on `pub.place`
@@ -909,7 +940,8 @@ after 7 days only remembers), writes what is new to `app.follow_event`, and send
 digest per item, at most one in 24 hours (`app.push_log`, whose unique index also allows only one
 per Dhaka day). `housekeeping` prunes rate limits, events (30 days), the push log (180 days) and
 seen items (30 days after they leave the current set). `contributions` (hourly) purges photo files
-and ends old sessions (see "Contributions"). Other features add their job to `JOBS`. The AI text
+and ends old sessions (see "Contributions"). `queue-alert` sends the moderators' daily queue
+alert (see "Contributions": "The daily queue alert"). Other features add their job to `JOBS`. The AI text
 API worker is **not** a job: it is `pnpm ai:worker` (docs/AI.md), to be put on a timer by the
 owner once a key and a spending cap are set.
 
@@ -937,11 +969,11 @@ parallel branches never collide:
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
 | 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log`; `140_correction_request.sql` = `correction_request` (the corrections form, by agreement with the work session); `141_correction_review.sql` = the log action `correction` (integration) |
-| 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state` |
+| 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state`; `151_admin_push.sql` = `app.admin_push`, the browsers that get the moderators' daily queue alert (card 3b), **not yet applied to `deshmap`** |
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
 | 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload; `301_gazetteer_lged_gate.sql` (L2) = the gate `gazetteer_lged_coords`: a pin whose point comes from the LGED 2005 school survey (licence unclear) is shown only after the owner rules, recorded as a passing `owner_decision` eval; applied 12 Dec 2026 on `deshmap`; `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2); not yet applied to `deshmap` |
-| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258), applied; `143_photo_shows.sql` = `app.contribution.photo_shows` (the type tap, photo sets only, card 2); **143 not yet applied to `deshmap`** (the ship step applies it); `144_open_reports.sql` = the `open` kind (`record_id` nullable, `place_id`, `road_code`, the open report's position, their checks, two partial indexes for approved open reports by place and by road; card 3a); **144 not yet applied to `deshmap`**: the ship step runs `pnpm db:migrate` before the deploy, since `/api/roads` reads its columns |
+| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258), applied; `143_photo_shows.sql` = `app.contribution.photo_shows` (the type tap, photo sets only, card 2); **143 not yet applied to `deshmap`** (the ship step applies it); `144_open_reports.sql` = the `open` kind (`record_id` nullable, `place_id`, `road_code`, the open report's position, their checks, two partial indexes for approved open reports by place and by road; card 3a); **144 not yet applied to `deshmap`**: the ship step runs `pnpm db:migrate` before the deploy, since `/api/roads` reads its columns; `145_report_answers.sql` = the `answer` kind (`open_report_id`, its check, the unique index `contribution_answer_once`, an index of a report's answers; card 3b); **145 not yet applied to `deshmap`** (the ship step applies it before the deploy) |
 | 350–399 | **round 2:** new record sources (track R): tables of their own in `app` only if people create something about them; mostly their `pub` side is the build's. New record-id prefixes are documented in docs/DATA.md first |
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a

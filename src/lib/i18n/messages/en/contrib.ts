@@ -228,7 +228,7 @@ export const contrib: Translation<typeof source> = {
   'answer.change': 'Choose another work',
   'answer.sendNote': 'Only the work you chose is sent, never your position.',
   'answer.sent': 'Thank you. Your answer appears here once a moderator has checked it.',
-  'answer.onRoad': 'Works on the road',
+  'answer.onRoad': 'Works on',
   'answer.onThisRoad': 'Works on this road',
   'answer.inArea': 'Works in {place}',
   'answer.noChoices': 'No works to list on this road or in this area. Try a search below.',
