@@ -1,4 +1,4 @@
-import { CircleCheck, ExternalLink, MapPin, MapPinOff, ShieldAlert, UserRound } from 'lucide-react';
+import { CircleCheck, ExternalLink, MapPin, MapPinOff, Route, ShieldAlert, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { KIND_ICONS } from '@/components/contrib/ContributionCard';
 import { StatusChip } from '@/components/contrib/StatusChip';
@@ -14,15 +14,20 @@ import type { QueueItem } from '@/lib/contrib/store';
 import { formatAgo, formatDate, formatDateTime, formatNumber, toDigits } from '@/lib/format';
 import { placeName, type Precision } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
-import { workPath } from '@/lib/ids';
+import { placePath, workPath } from '@/lib/ids';
 import { ModerationActions, PhotoRemove } from './ModerationActions';
 
 function km(metres: number): number {
   return Math.round(metres / 100) / 10;
 }
 
+function osmLink(lat: number, lng: number): string {
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+}
+
 /**
- * One item as a moderator sees it: what was sent, about which work, what the place checks say,
+ * One item as a moderator sees it: what was sent, about which work (or, for an open report, which
+ * place and road), what the place checks say,
  * who sent it and what they sent before; then the decision. Text is shown as text, never as HTML.
  */
 export async function QueueItemCard({ item, work, facts, mode }: { item: QueueItem; work: WorkSummary | null; facts: ReviewFacts | undefined; mode: 'queue' | 'published' }) {
@@ -49,8 +54,53 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
 
       <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0">
-          <p className="text-caption font-medium text-muted">{t('admin.item.work')}</p>
-          {work ? (
+          {item.open ? (
+            <div data-testid="review-open" data-place={item.open.placeId} data-road={item.open.roadCode ?? ''}>
+              <p className="text-caption font-medium text-muted">{t('admin.item.open.where')}</p>
+              <p className="mt-0.5 text-body font-semibold">
+                {facts?.open?.place ? <Link href={placePath(facts.open.place)}>{placeName(facts.open.place, lang)}</Link> : <span className="font-mono text-small">{item.open.placeId}</span>}
+              </p>
+              {item.open.roadCode && (
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-small text-fg">
+                  <Route aria-hidden className="size-4 text-muted" />
+                  <span lang="en">{facts?.open?.road?.name ?? t('admin.item.open.roadNoName')}</span>
+                  <span className="font-mono text-caption text-muted">{item.open.roadCode}</span>
+                </p>
+              )}
+              <p className="mt-1 text-caption text-muted">{t('admin.item.open.note')}</p>
+              <div className="mt-3 rounded-2xl border border-line p-3" data-testid="review-open-position" data-attached={item.openPosition ? 'true' : 'false'}>
+                {item.openPosition ? (
+                  <>
+                    <p className="flex items-center gap-2 text-small font-medium text-fg num">
+                      <MapPin aria-hidden className="size-4 text-accent" />
+                      {t('admin.item.open.at', { lat: formatNumber(item.openPosition.lat, lang, { maxDecimals: 5 }), lng: formatNumber(item.openPosition.lng, lang, { maxDecimals: 5 }) })}
+                    </p>
+                    {item.openPosition.accuracy !== null && (
+                      <p className="mt-1 text-small text-muted">{t('admin.item.open.accuracy', { m: formatNumber(Math.max(1, Math.round(item.openPosition.accuracy)), lang) })}</p>
+                    )}
+                    {facts?.open?.position && facts.open.place && (
+                      <p className={cn('mt-1.5 flex items-start gap-2 text-small', facts.open.position.inside ? 'text-fg' : 'font-medium text-st-overdue')} data-inside={facts.open.position.inside}>
+                        {facts.open.position.inside ? <CircleCheck aria-hidden className="mt-0.5 size-4 flex-none text-accent" /> : <MapPinOff aria-hidden className="mt-0.5 size-4 flex-none" />}
+                        {facts.open.position.inside
+                          ? t('admin.item.open.inside', { place: placeName(facts.open.place, lang, 'of') })
+                          : t('admin.item.open.outside', { place: placeName(facts.open.place, lang, 'of'), km: km(facts.open.position.metres) })}
+                      </p>
+                    )}
+                    <p className="mt-1 text-caption text-muted">{t('admin.item.open.atNote')}</p>
+                    <a href={osmLink(item.openPosition.lat, item.openPosition.lng)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-10 items-center gap-1 text-small">
+                      {t('admin.item.bigMap')}
+                      <ExternalLink aria-hidden className="size-3.5" />
+                    </a>
+                  </>
+                ) : (
+                  <p className="text-small text-muted">{t('admin.item.open.noPosition')}</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-caption font-medium text-muted">{t('admin.item.work')}</p>
+          )}
+          {item.open ? null : work ? (
             <div className="mt-0.5">
               <Link href={workPath(work.anchorRecordId)} className="text-body font-semibold">
                 {workHeadline(work, lang)}
@@ -62,7 +112,7 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
               </div>
             </div>
           ) : (
-            <p className="mt-0.5 text-small text-muted">{t('admin.item.workMissing', { id: item.recordId })}</p>
+            <p className="mt-0.5 text-small text-muted">{t('admin.item.workMissing', { id: item.recordId ?? '' })}</p>
           )}
 
           {item.pin && (
@@ -86,7 +136,7 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
                 <p className="mt-1 text-small text-muted">{t('admin.item.fallsIn', { place: facts.pin.fallsIn.map((p) => placeName(p, lang)).join(', ') })}</p>
               )}
               <a
-                href={`https://www.openstreetmap.org/?mlat=${item.pin.lat}&mlon=${item.pin.lng}#map=17/${item.pin.lat}/${item.pin.lng}`}
+                href={osmLink(item.pin.lat, item.pin.lng)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-2 inline-flex min-h-10 items-center gap-1 text-small"

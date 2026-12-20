@@ -1,4 +1,4 @@
-import { Camera, MapPin, MapPinCheck, MessageSquareText } from 'lucide-react';
+import { Camera, Images, MapPin, MapPinCheck, MessageSquareText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ContributionKind } from '@/lib/contrib/rules';
 
@@ -8,4 +8,5 @@ export const KIND_ICON_NODES: Record<ContributionKind, ReactNode> = {
   pin: <MapPin aria-hidden className="size-6" />,
   report: <MessageSquareText aria-hidden className="size-6" />,
   confirm: <MapPinCheck aria-hidden className="size-6" />,
+  open: <Images aria-hidden className="size-6" />,
 };

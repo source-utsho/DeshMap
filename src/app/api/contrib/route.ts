@@ -1,5 +1,6 @@
 // POST /api/contrib — a pin, a photo set, a report or an answer to "Is this the site?" for a work
-// (docs/SPEC.md §8, docs/LOCATE.md method 8). Stored as
+// (docs/SPEC.md §8, docs/LOCATE.md method 8), or an open report: photos of no work, with its union,
+// pourashava or city corporation and its road (src/lib/contrib/open-report.ts). Stored as
 // pending: nobody but its author and the moderators sees it until a moderator approves it.
 // Works from the anonymous device identity; a signed-in account is recorded too.
 
@@ -11,6 +12,7 @@ import { checkReportText, MAX_PENDING_PER_IDENTITY, MIN_PIN_ZOOM, pinInBanglades
 import { contributionBody } from '@/lib/contrib/bodies';
 import { ContribError, countPending, createContribution, pendingConfirm, type NewContribution } from '@/lib/contrib/store';
 import { getWork, workIdOfRecord } from '@/lib/data';
+import { checkOpenWhere } from '@/lib/data/open-reports';
 import { json, readJson } from '@/lib/http';
 import { identityOrRefusal } from '@/lib/identity';
 import { parseRecordId } from '@/lib/ids/record';
@@ -24,12 +26,31 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!body.ok) return body.response;
   const input = body.data;
 
-  const record = parseRecordId(input.recordId);
-  if (!record || !(await workIdOfRecord(record.id))) return refuse(404, 'no_such_work');
+  // Every kind is about a work but an open report, which is about a place (and maybe a road).
+  let recordId: string | null = null;
+  if (input.kind !== 'open') {
+    const record = parseRecordId(input.recordId);
+    if (!record || !(await workIdOfRecord(record.id))) return refuse(404, 'no_such_work');
+    recordId = record.id;
+  }
 
   let item: NewContribution;
   let sameWork: string[] = [];
-  if (input.kind === 'pin') {
+  if (input.kind === 'open') {
+    const roadCode = input.roadCode ?? null;
+    const where = await checkOpenWhere(input.placeId, roadCode);
+    if (where !== 'ok') return refuse(422, where);
+    const at = input.position ?? null;
+    if (at && !pinInBangladesh([at.lng, at.lat])) return refuse(422, 'outside_bangladesh');
+    item = {
+      kind: 'open',
+      photos: input.photos,
+      shows: input.shows,
+      placeId: input.placeId,
+      roadCode,
+      position: at ? { lng: roundCoord(at.lng), lat: roundCoord(at.lat), accuracy: Math.round(at.accuracy * 10) / 10 } : null,
+    };
+  } else if (input.kind === 'pin') {
     if (!pinInBangladesh([input.lng, input.lat])) return refuse(422, 'outside_bangladesh');
     if (input.zoom < MIN_PIN_ZOOM) return refuse(422, 'zoom_in');
     item = {
@@ -45,7 +66,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     item = { kind: 'report', category: input.category, text: text.text };
   } else if (input.kind === 'confirm') {
     // Only a site the work page shows may be answered about (docs/LOCATE.md method 8).
-    const work = await getWork(record.id);
+    const work = await getWork(recordId ?? input.recordId);
     const site = work?.places.find((p) => p.placeKey === input.placeKey);
     if (!work || !site) return refuse(422, 'no_such_site');
     sameWork = work.records.map((r) => r.recordId);
@@ -67,7 +88,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (item.kind === 'confirm' && (await pendingConfirm(author, sameWork, item.placeKey))) return refuse(409, 'already_answered');
 
   try {
-    const id = await createContribution({ ...author, recordId: record.id, item });
+    const id = await createContribution({ ...author, recordId, item });
     return json({ id, status: 'pending' }, { status: 201 });
   } catch (error) {
     if (error instanceof ContribError && error.code === 'photos_not_found') return refuse(409, 'photos_not_found');

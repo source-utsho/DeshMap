@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { CONFIRM_ANSWERS, isPlaceKey, PIN_HERE_MAX_ACCURACY_METRES } from './confirm';
+import { isAreaPlaceId, isRoadCode, OPEN_POSITION_MAX_ACCURACY_METRES } from './open-report';
 import { PHOTO_SHOWS } from './photo-shows';
 import { cleanLine, MAX_PHOTOS, MAX_REASON_LETTERS, MAX_REPORT_CODEPOINTS, PHOTO_TAGS, REPORT_CATEGORIES } from './rules';
 
@@ -27,14 +28,16 @@ export const confirmBody = z.object({
   answer: z.enum(CONFIRM_ANSWERS),
 });
 
+const photoList = z
+  .array(z.object({ mediaId: z.string().regex(/^[A-Za-z0-9_-]{22}$/), tag: z.enum(PHOTO_TAGS) }))
+  .min(1)
+  .max(MAX_PHOTOS)
+  .refine((list) => new Set(list.map((p) => p.mediaId)).size === list.length, 'Each photo once.');
+
 export const photosBody = z.object({
   kind: z.literal('photos'),
   recordId: recordIdField,
-  photos: z
-    .array(z.object({ mediaId: z.string().regex(/^[A-Za-z0-9_-]{22}$/), tag: z.enum(PHOTO_TAGS) }))
-    .min(1)
-    .max(MAX_PHOTOS)
-    .refine((list) => new Set(list.map((p) => p.mediaId)).size === list.length, 'Each photo once.'),
+  photos: photoList,
   // What the person tapped the photo shows (the capture flow; optional): moderators only.
   shows: z.enum(PHOTO_SHOWS).nullish(),
 });
@@ -47,7 +50,23 @@ export const reportBody = z.object({
   text: z.string().max(MAX_REPORT_CODEPOINTS * 2),
 });
 
-export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody, confirmBody]);
+/**
+ * An open report (src/lib/contrib/open-report.ts): photos of no work, with what they show (required)
+ * and where the phone was: its union, pourashava or city corporation, and its road when it was on
+ * one. The exact position only when the person attached it (moderators only).
+ */
+export const openBody = z.object({
+  kind: z.literal('open'),
+  photos: photoList,
+  shows: z.enum(PHOTO_SHOWS),
+  placeId: z.string().refine(isAreaPlaceId, 'Not a union, pourashava or city corporation.'),
+  roadCode: z.string().refine(isRoadCode, 'Not a road code.').nullish(),
+  position: z
+    .object({ lng: z.number().finite(), lat: z.number().finite(), accuracy: z.number().finite().min(0).max(OPEN_POSITION_MAX_ACCURACY_METRES) })
+    .nullish(),
+});
+
+export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody, confirmBody, openBody]);
 export type ContributionBody = z.infer<typeof contributionBody>;
 
 /** Moderator actions on a contribution. A reason is required for anything but approval. */

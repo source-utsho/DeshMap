@@ -7,7 +7,7 @@
 import type { StageKey } from '../i18n';
 import { BANGLADESH_BBOX, insideBBox, type LngLat } from '../map/config';
 
-export const CONTRIBUTION_KINDS = ['pin', 'photos', 'report', 'confirm'] as const;
+export const CONTRIBUTION_KINDS = ['pin', 'photos', 'report', 'confirm', 'open'] as const;
 export type ContributionKind = (typeof CONTRIBUTION_KINDS)[number];
 
 export const CONTRIBUTION_STATUSES = ['pending', 'approved', 'rejected', 'removed', 'withdrawn'] as const;

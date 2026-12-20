@@ -34,7 +34,7 @@ export default async function AdminPage({ searchParams }: Props) {
 
   const [items, total] = await Promise.all([listQueue({ limit: PAGE + 1, afterId }), countQueue()]);
   const shown = items.slice(0, PAGE);
-  const works = await workSummaries(shown.map((i) => i.recordId));
+  const works = await workSummaries(shown.flatMap((i) => (i.recordId ? [i.recordId] : [])));
   const facts = await reviewFacts(shown, works);
 
   return (
@@ -49,7 +49,7 @@ export default async function AdminPage({ searchParams }: Props) {
         <ol className="mt-4 flex flex-col gap-4" data-testid="queue">
           {shown.map((item) => (
             <li key={item.id}>
-              <QueueItemCard item={item} work={works.get(item.recordId) ?? null} facts={facts.get(item.id)} mode="queue" />
+              <QueueItemCard item={item} work={(item.recordId ? works.get(item.recordId) : null) ?? null} facts={facts.get(item.id)} mode="queue" />
             </li>
           ))}
         </ol>

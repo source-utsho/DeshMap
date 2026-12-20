@@ -29,7 +29,7 @@ export default async function MePage() {
   const { t } = await getT();
   const viewer = await currentViewer();
   const [passkeys, items] = await Promise.all([viewer.account ? listPasskeys(viewer.account.accountId) : Promise.resolve([]), listOwn(authorOf(viewer))]);
-  const works = await workSummaries(items.map((i) => i.recordId));
+  const works = await workSummaries(items.flatMap((i) => (i.recordId ? [i.recordId] : [])));
   const blocked = viewer.identityBlocked || Boolean(viewer.account?.blocked);
 
   return (
@@ -66,7 +66,7 @@ export default async function MePage() {
             <ul className="mt-3 flex flex-col gap-3">
               {items.map((item) => (
                 <li key={item.id}>
-                  <ContributionCard item={item} work={works.get(item.recordId) ?? null} actions={item.status === 'pending' ? <WithdrawButton id={item.id} /> : undefined} />
+                  <ContributionCard item={item} work={(item.recordId ? works.get(item.recordId) : null) ?? null} actions={item.status === 'pending' ? <WithdrawButton id={item.id} /> : undefined} />
                 </li>
               ))}
             </ul>

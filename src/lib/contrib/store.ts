@@ -5,11 +5,17 @@
 //
 // Visibility (CLAUDE.md): an item is seen by everyone only when approved; before that only by its
 // author (the same device identity, or the same signed-in account) and by moderators.
+//
+// Every kind is about one work (record_id) except an open report (kind 'open', migration 144):
+// photos of no work, about a union, pourashava or city corporation and, when the phone was on one,
+// an LGED road. Its type tap is public with it (it is what the report says it shows); the exact
+// position its author may attach is for moderators only and is cleared at their decision.
 
 import 'server-only';
 import { sql as defaultSql, type Sql } from '../db';
 import type { ConfirmAnswer, SiteVote } from './confirm';
 import { photoYesVotes } from './confirm';
+import { openReportAccess } from './open-report';
 import { isPhotoShows, type PhotoShows } from './photo-shows';
 import type { ContributionKind, ContributionStatus, PhotoTag, ReportCategory } from './rules';
 
@@ -40,7 +46,8 @@ export interface ContributionPhoto {
 export interface Contribution {
   id: string;
   kind: ContributionKind;
-  recordId: string;
+  /** The work's record; null only for an open report, which is about no work. */
+  recordId: string | null;
   status: ContributionStatus;
   createdAt: string;
   moderatedAt: string | null;
@@ -51,6 +58,8 @@ export interface Contribution {
   report: { category: ReportCategory; text: string } | null;
   /** "Is this the site?" (docs/LOCATE.md method 8): the site's key and the answer. */
   confirm: { placeKey: string; answer: ConfirmAnswer } | null;
+  /** An open report: what its photos show, its place (union, pourashava, city corporation) and road. */
+  open: { shows: PhotoShows | null; placeId: string; roadCode: string | null } | null;
   photos: ContributionPhoto[];
 }
 
@@ -64,6 +73,8 @@ export interface QueueItem extends Contribution {
   photoGps: Record<string, { lat: number; lng: number } | null>;
   /** What the author tapped the photos show (moderators only: not on Contribution, which authors and pages see). */
   photoShows: PhotoShows | null;
+  /** The exact position the author chose to attach to an open report (moderators only; cleared at the decision). */
+  openPosition: { lng: number; lat: number; accuracy: number | null } | null;
   moderatedBy: string | null;
 }
 
@@ -94,7 +105,7 @@ export type SitesOf = (recordId: string) => Promise<{ placeKey: string; at: [num
 type Row = {
   contribution_id: string;
   kind: ContributionKind;
-  record_id: string;
+  record_id: string | null;
   status: ContributionStatus;
   created_at: Date;
   moderated_at: Date | null;
@@ -107,6 +118,9 @@ type Row = {
   place_key: string | null;
   answer: ConfirmAnswer | null;
   accuracy_m: number | null;
+  photo_shows: string | null;
+  place_id: string | null;
+  road_code: string | null;
 };
 
 type MediaRow = {
@@ -167,11 +181,17 @@ function toContribution(r: Row, media: MediaRow[] | undefined, { withRemovedPhot
     pin: r.kind === 'pin' && r.lng !== null && r.lat !== null ? { lng: r.lng, lat: r.lat, zoom: Number(r.zoom), accuracy: r.accuracy_m === null ? null : Number(r.accuracy_m) } : null,
     report: r.kind === 'report' && r.category && r.body !== null ? { category: r.category, text: r.body } : null,
     confirm: r.kind === 'confirm' && r.place_key && r.answer ? { placeKey: r.place_key, answer: r.answer } : null,
+    open: r.kind === 'open' && r.place_id ? { shows: isPhotoShows(r.photo_shows) ? r.photo_shows : null, placeId: r.place_id, roadCode: r.road_code } : null,
     photos: (media ?? []).map(toPhoto).filter((p) => withRemovedPhotos || !p.removed),
   };
 }
 
-const COLUMNS = (db: Sql) => db`contribution_id::text as contribution_id, kind, record_id, status, created_at, moderated_at, reason, lng, lat, zoom, category, body, place_key, answer, accuracy_m`;
+// photo_shows is read for every kind but only an open report's is put on a Contribution (toContribution).
+const COLUMNS = (db: Sql) =>
+  db`contribution_id::text as contribution_id, kind, record_id, status, created_at, moderated_at, reason, lng, lat, zoom, category, body, place_key, answer, accuracy_m, photo_shows, place_id, road_code`;
+
+/** The kinds that carry photos (app.media). */
+const WITH_PHOTOS = new Set<ContributionKind>(['photos', 'open']);
 
 /* ───────────────────────── writing ───────────────────────── */
 
@@ -218,32 +238,44 @@ export type NewContribution =
   | { kind: 'pin'; lng: number; lat: number; zoom: number; accuracy?: number | null }
   | { kind: 'confirm'; placeKey: string; answer: ConfirmAnswer }
   | { kind: 'photos'; photos: { mediaId: string; tag: PhotoTag }[]; shows?: PhotoShows | null }
-  | { kind: 'report'; category: ReportCategory; text: string };
+  | { kind: 'report'; category: ReportCategory; text: string }
+  | {
+      kind: 'open';
+      photos: { mediaId: string; tag: PhotoTag }[];
+      shows: PhotoShows;
+      placeId: string;
+      roadCode: string | null;
+      position: { lng: number; lat: number; accuracy: number } | null;
+    };
 
 /**
- * Stores a contribution as pending. A photo set takes the device's own uploads that are not yet
- * part of anything; if one of them is not, nothing is stored (ContribError 'photos_not_found').
+ * Stores a contribution as pending. A photo set (or an open report) takes the device's own uploads
+ * that are not yet part of anything; if one of them is not, nothing is stored (ContribError
+ * 'photos_not_found'). `recordId` is the work's record, null for an open report.
  */
-export async function createContribution(input: { identityId: string; accountId: string | null; recordId: string; item: NewContribution }, db: Sql = defaultSql): Promise<string> {
-  const { identityId, accountId, recordId, item } = input;
+export async function createContribution(input: { identityId: string; accountId: string | null; recordId: string | null; item: NewContribution }, db: Sql = defaultSql): Promise<string> {
+  const { identityId, accountId, item } = input;
+  const recordId = item.kind === 'open' ? null : input.recordId;
+  const point = item.kind === 'pin' ? { lng: item.lng, lat: item.lat, accuracy: item.accuracy ?? null } : item.kind === 'open' ? item.position : null;
   return db.begin(async (txRaw) => {
     const tx = txRaw as unknown as Sql;
-    if (item.kind === 'photos') {
+    if (item.kind === 'photos' || item.kind === 'open') {
       const ids = item.photos.map((p) => p.mediaId);
       const found = await tx<{ media_id: string }[]>`
         select media_id from app.media where media_id = any(${ids}) and identity_id = ${identityId} and contribution_id is null for update`;
       if (found.length !== ids.length) throw new ContribError('photos_not_found');
     }
     const [row] = await tx<{ id: string }[]>`
-      insert into app.contribution (kind, record_id, identity_id, account_id, lng, lat, zoom, accuracy_m, category, body, place_key, answer, photo_shows)
+      insert into app.contribution (kind, record_id, identity_id, account_id, lng, lat, zoom, accuracy_m, category, body, place_key, answer, photo_shows,
+                                    place_id, road_code)
       values (${item.kind}, ${recordId}, ${identityId}, ${accountId},
-              ${item.kind === 'pin' ? item.lng : null}, ${item.kind === 'pin' ? item.lat : null}, ${item.kind === 'pin' ? item.zoom : null},
-              ${item.kind === 'pin' ? (item.accuracy ?? null) : null},
+              ${point?.lng ?? null}, ${point?.lat ?? null}, ${item.kind === 'pin' ? item.zoom : null}, ${point?.accuracy ?? null},
               ${item.kind === 'report' ? item.category : null}, ${item.kind === 'report' ? item.text : null},
               ${item.kind === 'confirm' ? item.placeKey : null}, ${item.kind === 'confirm' ? item.answer : null},
-              ${item.kind === 'photos' ? (item.shows ?? null) : null})
+              ${item.kind === 'photos' || item.kind === 'open' ? (item.shows ?? null) : null},
+              ${item.kind === 'open' ? item.placeId : null}, ${item.kind === 'open' ? item.roadCode : null})
       returning contribution_id::text as id`;
-    if (item.kind === 'photos') {
+    if (item.kind === 'photos' || item.kind === 'open') {
       for (const [i, p] of item.photos.entries()) {
         await tx`update app.media set contribution_id = ${row.id}, position = ${i + 1}, tag = ${p.tag} where media_id = ${p.mediaId}`;
       }
@@ -255,7 +287,11 @@ export async function createContribution(input: { identityId: string; accountId:
 /** The author takes back an item a moderator has not looked at yet. */
 export async function withdrawOwn(contributionId: string, author: Author, db: Sql = defaultSql): Promise<boolean> {
   const result = await db`
-    update app.contribution set status = 'withdrawn'
+    update app.contribution set status = 'withdrawn',
+           -- an open report's attached position goes with it (a pin's position is the item itself)
+           lng = case when kind = 'open' then null else lng end,
+           lat = case when kind = 'open' then null else lat end,
+           accuracy_m = case when kind = 'open' then null else accuracy_m end
      where contribution_id = ${contributionId} and status = 'pending'
        and (identity_id = ${author.identityId ?? ''} or account_id = ${author.accountId ?? ''})`;
   return result.count === 1;
@@ -288,7 +324,7 @@ export async function listForRecords(recordIds: string[], author: Author, db: Sq
             or (status = 'pending' and (identity_id = ${author.identityId ?? ''} or account_id = ${author.accountId ?? ''})))
      order by coalesce(moderated_at, created_at) desc, contribution_id desc
      limit 200`;
-  const media = await photosOf(rows.filter((r) => r.kind === 'photos').map((r) => r.contribution_id), db);
+  const media = await photosOf(rows.filter((r) => WITH_PHOTOS.has(r.kind)).map((r) => r.contribution_id), db);
   const all = rows.map((r) => toContribution(r, media.get(r.contribution_id), { withRemovedPhotos: false }));
   return { approved: all.filter((c) => c.status === 'approved'), ownPending: all.filter((c) => c.status === 'pending') };
 }
@@ -313,6 +349,83 @@ export async function citizenPlacesForRecords(recordIds: string[], db: Sql = def
   }));
 }
 
+/* ───────────────────────── open reports ───────────────────────── */
+
+/** An approved open report as a road or place lists it. */
+export interface OpenReportItem {
+  id: string;
+  shows: PhotoShows | null;
+  placeId: string;
+  roadCode: string | null;
+  approvedAt: string;
+  /** Its first photo still up (a report all of whose photos were taken down is not listed). */
+  photo: ContributionPhoto;
+}
+
+// Listed only while at least one of its photos is up: a report without its photos says nothing.
+const OPEN_LISTED = (db: Sql) => db`
+  c.kind = 'open' and c.status = 'approved'
+  and exists (select 1 from app.media m where m.contribution_id = c.contribution_id and m.removed_at is null)`;
+
+/** Approved open reports of a union, pourashava or city corporation, newest approval first, and how many in all. */
+export async function listOpenReports(placeId: string, options: { limit?: number } = {}, db: Sql = defaultSql): Promise<{ items: OpenReportItem[]; total: number }> {
+  const rows = await db<{ contribution_id: string; photo_shows: string | null; place_id: string; road_code: string | null; moderated_at: Date; total: number }[]>`
+    select c.contribution_id::text as contribution_id, c.photo_shows, c.place_id, c.road_code, c.moderated_at, count(*) over ()::int as total
+      from app.contribution c
+     where c.place_id = ${placeId} and ${OPEN_LISTED(db)}
+     order by c.moderated_at desc, c.contribution_id desc
+     limit ${options.limit ?? 5}`;
+  const media = await photosOf(rows.map((r) => r.contribution_id), db);
+  const items: OpenReportItem[] = [];
+  for (const r of rows) {
+    const first = (media.get(r.contribution_id) ?? []).find((m) => m.removed_at === null);
+    if (first) items.push({ id: r.contribution_id, shows: isPhotoShows(r.photo_shows) ? r.photo_shows : null, placeId: r.place_id, roadCode: r.road_code, approvedAt: r.moderated_at.toISOString(), photo: toPhoto(first) });
+  }
+  return { items, total: rows[0]?.total ?? 0 };
+}
+
+/** What a road tile (/api/roads) carries of a road's approved open reports: the newest few and how many. */
+export interface RoadReports {
+  reports: { id: string; shows: PhotoShows | null; date: string }[];
+  reportsTotal: number;
+}
+
+/** Per road code: its approved open reports, newest first, at most `perRoad` each. */
+export async function openReportsOnRoads(codes: string[], perRoad: number, db: Sql = defaultSql): Promise<Map<string, RoadReports>> {
+  const out = new Map<string, RoadReports>();
+  if (!codes.length) return out;
+  const rows = await db<{ road_code: string; contribution_id: string; photo_shows: string | null; date: string; total: number }[]>`
+    select road_code, contribution_id, photo_shows, date, total from (
+      select c.road_code, c.contribution_id::text as contribution_id, c.photo_shows, (c.moderated_at at time zone 'Asia/Dhaka')::date::text as date,
+             row_number() over (partition by c.road_code order by c.moderated_at desc, c.contribution_id desc) as i,
+             count(*) over (partition by c.road_code)::int as total
+        from app.contribution c
+       where c.road_code = any(${codes}) and ${OPEN_LISTED(db)}) r
+     where i <= ${perRoad}
+     order by road_code, i`;
+  for (const r of rows) {
+    let road = out.get(r.road_code);
+    if (!road) out.set(r.road_code, (road = { reports: [], reportsTotal: r.total }));
+    road.reports.push({ id: r.contribution_id, shows: isPhotoShows(r.photo_shows) ? r.photo_shows : null, date: r.date });
+  }
+  return out;
+}
+
+/**
+ * One open report for its own page, with who may see it (src/lib/contrib/open-report.ts
+ * openReportAccess): null when there is none or the viewer may not see it. Photos taken down are
+ * left out for everyone but moderators.
+ */
+export async function getOpenReport(id: string, viewer: Author & { isAdmin: boolean }, db: Sql = defaultSql): Promise<{ report: Contribution; isAuthor: boolean } | null> {
+  const [row] = await db<(Row & { identity_id: string; account_id: string | null })[]>`
+    select ${COLUMNS(db)}, identity_id, account_id from app.contribution where contribution_id = ${id} and kind = 'open'`;
+  if (!row) return null;
+  const isAuthor = (viewer.identityId !== null && row.identity_id === viewer.identityId) || (viewer.accountId !== null && row.account_id === viewer.accountId);
+  if (openReportAccess({ status: row.status, isAuthor, isAdmin: viewer.isAdmin }) === 'none') return null;
+  const media = await photosOf([row.contribution_id], db);
+  return { report: toContribution(row, media.get(row.contribution_id), { withRemovedPhotos: viewer.isAdmin }), isAuthor };
+}
+
 export interface MediaForServing {
   storedName: string;
   identityId: string;
@@ -331,8 +444,8 @@ export async function mediaForServing(mediaId: string, db: Sql = defaultSql): Pr
 
 /* ───────────────────────── moderation ───────────────────────── */
 
-async function decorate(rows: (Row & { photo_shows: string | null; identity_id: string; account_id: string | null; display_name: string | null; identity_blocked: boolean; account_blocked: boolean | null; moderated_by: string | null })[], db: Sql): Promise<QueueItem[]> {
-  const media = await photosOf(rows.filter((r) => r.kind === 'photos').map((r) => r.contribution_id), db);
+async function decorate(rows: (Row & { identity_id: string; account_id: string | null; display_name: string | null; identity_blocked: boolean; account_blocked: boolean | null; moderated_by: string | null })[], db: Sql): Promise<QueueItem[]> {
+  const media = await photosOf(rows.filter((r) => WITH_PHOTOS.has(r.kind)).map((r) => r.contribution_id), db);
   const identities = [...new Set(rows.map((r) => r.identity_id))];
   const counts = new Map<string, QueueItem['authorCounts']>();
   if (identities.length) {
@@ -354,6 +467,7 @@ async function decorate(rows: (Row & { photo_shows: string | null; identity_id: 
       authorBlocked: r.identity_blocked || Boolean(r.account_blocked),
       authorCounts: counts.get(r.identity_id) ?? { pending: 0, approved: 0, rejected: 0 },
       photoShows: isPhotoShows(r.photo_shows) ? r.photo_shows : null,
+      openPosition: r.kind === 'open' && r.lng !== null && r.lat !== null ? { lng: r.lng, lat: r.lat, accuracy: r.accuracy_m === null ? null : Number(r.accuracy_m) } : null,
       photoGps: Object.fromEntries(m.map((p) => [p.media_id, p.gps_lat !== null && p.gps_lng !== null ? { lat: p.gps_lat, lng: p.gps_lng } : null])),
       moderatedBy: r.moderated_by,
     };
@@ -362,7 +476,7 @@ async function decorate(rows: (Row & { photo_shows: string | null; identity_id: 
 
 const QUEUE_COLUMNS = (db: Sql) => db`
   c.contribution_id::text as contribution_id, c.kind, c.record_id, c.status, c.created_at, c.moderated_at, c.reason, c.lng, c.lat, c.zoom,
-  c.category, c.body, c.place_key, c.answer, c.accuracy_m, c.photo_shows, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
+  c.category, c.body, c.place_key, c.answer, c.accuracy_m, c.photo_shows, c.place_id, c.road_code, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
   a.blocked_at is not null as account_blocked`;
 
 /** Waiting items, oldest first (docs/SPEC.md §8). `after` continues from the last id shown. */
@@ -457,13 +571,13 @@ export async function moderate(
 ): Promise<void> {
   const { contributionId, action, reason, actor } = input;
   // Where the pin falls is read before the transaction: it is a read of `pub`, which may live elsewhere.
-  const [peek] = await db<{ kind: string; record_id: string; lng: number | null; lat: number | null }[]>`select kind, record_id, lng, lat from app.contribution where contribution_id = ${contributionId}`;
+  const [peek] = await db<{ kind: string; record_id: string | null; lng: number | null; lat: number | null }[]>`select kind, record_id, lng, lat from app.contribution where contribution_id = ${contributionId}`;
   if (!peek) throw new ContribError('not_found');
   const place = action === 'approve' && peek.kind === 'pin' && peek.lng !== null && peek.lat !== null ? await locate(peek.lng, peek.lat) : null;
   // A photo taken within 300 m of one of the work's pins counts as a yes for it (docs/LOCATE.md
   // method 8). Its GPS is forgotten at this decision, so the distance is worked out now.
   let photoVotes: { placeKey: string; distanceM: number }[] = [];
-  if (action === 'approve' && peek.kind === 'photos' && input.sitesOf) {
+  if (action === 'approve' && peek.kind === 'photos' && peek.record_id && input.sitesOf) {
     const gps = await db<{ gps_lng: number; gps_lat: number }[]>`
       select gps_lng, gps_lat from app.media where contribution_id = ${contributionId} and gps_lat is not null and gps_lng is not null and removed_at is null`;
     if (gps.length) photoVotes = photoYesVotes(gps.map((g) => [g.gps_lng, g.gps_lat]), await input.sitesOf(peek.record_id));
@@ -471,7 +585,7 @@ export async function moderate(
 
   await db.begin(async (txRaw) => {
     const tx = txRaw as unknown as Sql;
-    const [c] = await tx<{ status: ContributionStatus; kind: ContributionKind; record_id: string; identity_id: string; account_id: string | null; lng: number | null; lat: number | null }[]>`
+    const [c] = await tx<{ status: ContributionStatus; kind: ContributionKind; record_id: string | null; identity_id: string; account_id: string | null; lng: number | null; lat: number | null }[]>`
       select status, kind, record_id, identity_id, account_id, lng, lat from app.contribution where contribution_id = ${contributionId} for update`;
     if (!c) throw new ContribError('not_found');
     const from = action === 'remove' ? 'approved' : 'pending';
@@ -479,7 +593,7 @@ export async function moderate(
     const to: ContributionStatus = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'removed';
     await tx`update app.contribution set status = ${to}, moderated_at = now(), moderated_by = ${actor}, reason = ${action === 'approve' ? null : reason}
               where contribution_id = ${contributionId}`;
-    if (action === 'approve' && c.kind === 'pin' && c.lng !== null && c.lat !== null) {
+    if (action === 'approve' && c.kind === 'pin' && c.record_id && c.lng !== null && c.lat !== null) {
       await tx`insert into app.citizen_place (contribution_id, record_id, lng, lat, union_id, upazila_id, district_id)
                values (${contributionId}, ${c.record_id}, ${c.lng}, ${c.lat}, ${place?.unionId ?? null}, ${place?.upazilaId ?? null}, ${place?.districtId ?? null})`;
     }
@@ -490,6 +604,8 @@ export async function moderate(
     }
     // The photos' own place served the decision; it is not kept after it (forgetDecidedGps).
     await tx`update app.media set gps_lat = null, gps_lng = null where contribution_id = ${contributionId} and gps_lat is not null`;
+    // So did the position attached to an open report.
+    if (c.kind === 'open') await tx`update app.contribution set lng = null, lat = null, accuracy_m = null where contribution_id = ${contributionId}`;
     await logAction(
       { actor, action, contributionId, identityId: c.identity_id, accountId: c.account_id, reason: action === 'approve' ? null : reason, detail: { kind: c.kind, recordId: c.record_id, from: c.status, to, ...(photoVotes.length ? { photoYes: photoVotes.map((v) => v.placeKey).join(' ') } : {}) } },
       tx,
@@ -509,7 +625,11 @@ export async function forgetDecidedGps(db: Sql = defaultSql): Promise<number> {
     update app.media m set gps_lat = null, gps_lng = null
       from app.contribution c
      where m.contribution_id = c.contribution_id and c.status <> 'pending' and (m.gps_lat is not null or m.gps_lng is not null)`;
-  return r.count;
+  // The same for the exact position attached to an open report (withdrawn ones too).
+  const open = await db`
+    update app.contribution set lng = null, lat = null, accuracy_m = null
+     where kind = 'open' and status <> 'pending' and (lng is not null or lat is not null)`;
+  return r.count + open.count;
 }
 
 /** Takes one photo of a set off the site (the rest of the set stays as it is). */

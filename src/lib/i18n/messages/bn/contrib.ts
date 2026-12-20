@@ -204,4 +204,23 @@ export const contrib = {
   'error.no_such_site': 'এই জায়গাটি এখন আর কাজের পাতায় নেই।',
   'error.already_answered': 'এই জায়গা নিয়ে আপনার আগের উত্তর এখনো পর্যালোচনার অপেক্ষায়।',
   'media.pinHere': 'আপনার ফোনের অবস্থান থেকে (প্রায় {m} মিটার নির্ভুল)',
+
+  // Open reports: photos that match no work (/open-report/[id], the place page, /me)
+  'kind.open': 'খোলা খবর',
+  'open.shows': 'ছবিতে: {kind}',
+  'open.see': 'খবরের পাতা দেখুন',
+  'open.title': 'একজন নাগরিকের খোলা খবর',
+  'open.from': 'একজন নাগরিকের পাঠানো · {date}',
+  'open.note': 'কোনো সরকারি কাজের সঙ্গে মেলানো নয়। কোনো সরকারি তথ্য বদলায় না। একজন মডারেটর দেখে প্রকাশ করেছেন।',
+  'open.pendingNote': 'পর্যালোচনার অপেক্ষায়: শুধু আপনি ও মডারেটররা এটি দেখতে পান।',
+  'open.where': 'কোথায়',
+  'open.road': 'সড়ক',
+  'open.roadNoName': 'নামহীন সড়ক',
+  'open.place': 'এলাকা',
+  'open.date': 'পাঠানোর তারিখ',
+  'open.type': 'ছবিতে কী আছে',
+  'open.typeNote': 'পাঠানো ব্যক্তির নিজের বাছাই।',
+  'open.photos': 'ছবি',
+  'open.noPhotos': 'এই খবরের ছবিগুলো সরিয়ে নেওয়া হয়েছে।',
+  'open.placeLink': '{place} পাতা দেখুন',
 } as const satisfies Record<string, string>;

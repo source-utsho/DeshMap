@@ -1,10 +1,11 @@
-import { Camera, MapPin, MapPinCheck, MessageSquareText, type LucideIcon } from 'lucide-react';
+import { Camera, Images, MapPin, MapPinCheck, MessageSquareText, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { workHeadline } from '@/components/work/WorkCard';
 import type { WorkSummary } from '@/lib/contrib/places';
+import { openReportPath } from '@/lib/contrib/open-report';
 import { mediaPath } from '@/lib/contrib/paths';
 import type { ContributionKind } from '@/lib/contrib/rules';
 import type { Contribution } from '@/lib/contrib/store';
@@ -15,7 +16,7 @@ import { workPath } from '@/lib/ids';
 import { StatusChip } from './StatusChip';
 import { reasonText, siteWords } from './words';
 
-export const KIND_ICONS: Record<ContributionKind, LucideIcon> = { pin: MapPin, photos: Camera, report: MessageSquareText, confirm: MapPinCheck };
+export const KIND_ICONS: Record<ContributionKind, LucideIcon> = { pin: MapPin, photos: Camera, report: MessageSquareText, confirm: MapPinCheck, open: Images };
 
 export interface ContributionCardProps {
   item: Contribution;
@@ -61,6 +62,14 @@ export async function ContributionCard({ item, work, actions, className }: Contr
         </p>
       )}
 
+      {item.open && (
+        <p className="mt-3 text-small" data-testid="contribution-open">
+          {item.open.shows && <span className="block font-medium text-fg">{t('contrib.open.shows', { kind: t(`capture.shows.${item.open.shows}`) })}</span>}
+          <Link href={openReportPath(item.id)} className="font-medium">
+            {t('contrib.open.see')}
+          </Link>
+        </p>
+      )}
       {item.report && (
         <div className="mt-3">
           <p className="text-small font-medium text-fg">{t(`contrib.cat.${item.report.category}`)}</p>
