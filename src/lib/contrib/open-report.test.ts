@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canAttachPosition, isAreaPlaceId, isRoadCode, OPEN_POSITION_MAX_ACCURACY_METRES, openReportAccess, openReportLeaves, openReportPath, openReportWhere } from './open-report';
+import { canAttachPosition, isAreaPlaceId, isOpenReportId, isRoadCode, OPEN_POSITION_MAX_ACCURACY_METRES, openReportAccess, openReportLeaves, openReportPath, openReportWhere } from './open-report';
 import { CONTRIBUTION_KINDS } from './rules';
 
 const UNION = { placeId: 'UN-3483', tier: 'union' };
@@ -67,6 +67,12 @@ describe('openReportAccess', () => {
 });
 
 describe('ids', () => {
+  it('takes only a positive whole number as a report id', () => {
+    expect(isOpenReportId('42')).toBe(true);
+    expect(isOpenReportId('0')).toBe(false);
+    expect(isOpenReportId('4a')).toBe(false);
+    expect(isOpenReportId('12345678901234567')).toBe(false);
+  });
   it('accepts unions, pourashavas and city corporations only', () => {
     expect(['UN-1771', 'PS-12', 'CC-barishal'].every(isAreaPlaceId)).toBe(true);
     expect(['U-166', 'D-1', 'BD', 'UN-', 'UN-1 2', 7].some(isAreaPlaceId)).toBe(false);

@@ -547,6 +547,17 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
               {t('capture.open.back')}
             </button>
           </div>
+          <fieldset>
+            <legend className="mb-1 text-small font-medium text-fg">{t('capture.tag.title')}</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1">
+              {PHOTO_TAGS.map((p) => (
+                <label key={p} className={cn('pressable flex h-11 cursor-pointer items-center justify-center rounded-full px-1 text-center text-small font-medium', tag === p ? 'bg-surface text-fg shadow-[0_0_0_1px_var(--line)]' : 'text-muted')}>
+                  <input type="radio" name={`${id}-otag`} value={p} checked={tag === p} onChange={() => setTag(p)} className="sr-only" />
+                  {t(`contrib.tag.short.${p}`)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <OpenReportWhere
             fix={fix}
             locating={locating}
@@ -561,17 +572,6 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
             photoPlace={place === 'gps' ? (keepPlace ? 'kept' : 'removed') : 'none'}
           />
           {roadReports}
-          <fieldset>
-            <legend className="mb-1 text-small font-medium text-fg">{t('capture.tag.title')}</legend>
-            <div className="grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1">
-              {PHOTO_TAGS.map((p) => (
-                <label key={p} className={cn('pressable flex h-11 cursor-pointer items-center justify-center rounded-full px-1 text-center text-small font-medium', tag === p ? 'bg-surface text-fg shadow-[0_0_0_1px_var(--line)]' : 'text-muted')}>
-                  <input type="radio" name={`${id}-otag`} value={p} checked={tag === p} onChange={() => setTag(p)} className="sr-only" />
-                  {t(`contrib.tag.short.${p}`)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
         </section>
       ) : (
       <section aria-labelledby={`${id}-which`}>

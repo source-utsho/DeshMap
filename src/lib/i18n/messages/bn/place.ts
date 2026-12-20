@@ -140,4 +140,8 @@ export const place = {
   'map.none': 'নেই',
   'map.noData': 'তথ্য নেই',
   'map.legend': 'রঙের মানে',
+  'openReports.heading': 'নাগরিকদের খোলা খবর',
+  'openReports.note': 'নাগরিকদের পাঠানো ছবি, যা কোনো সরকারি কাজের সঙ্গে মেলানো হয়নি। মডারেটর দেখে অনুমোদন দিয়েছেন। এগুলো এই পাতার কোনো হিসাবে ধরা হয় না।',
+  'openReports.photos': 'ছবি',
+  'openReports.more': 'মোট {n}টি; নতুনগুলো দেখানো হলো।',
 } as const satisfies Record<string, string>;

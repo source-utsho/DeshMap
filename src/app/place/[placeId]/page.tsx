@@ -11,6 +11,7 @@ import { PlaceStages, PlaceTypes, PlaceYears } from '@/components/place/PlaceCha
 import { PlaceHeader } from '@/components/place/PlaceHeader';
 import { PlaceInside } from '@/components/place/PlaceInside';
 import { JumpNav, PlaceKeyNumbers, type JumpLink } from '@/components/place/PlaceKeyNumbers';
+import { PlaceOpenReports } from '@/components/place/PlaceOpenReports';
 import { PlaceParties, PlacePartiesSkeleton } from '@/components/place/PlaceParties';
 import { PerPersonSection } from '@/components/place/PerPerson';
 import { PlacePrecision, PlacePrecisionSkeleton } from '@/components/place/PlacePrecision';
@@ -120,6 +121,9 @@ export default async function PlacePage({ params, searchParams }: Props) {
         <PlaceInside place={place} inside={children} shapes={childShapes} prevFiscalYear={summary?.prevFiscalYear ?? null} />
         <Suspense fallback={<PlacePartiesSkeleton />}>
           <PlaceParties place={place} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PlaceOpenReports placeId={id} />
         </Suspense>
         <Suspense fallback={<PlacePrecisionSkeleton />}>
           <PlacePrecision place={place} coarser={coarser.map((c, i) => ({ place: c, n: coarserSummaries[i]?.nPlacedHereOnly ?? 0 }))} unplacedOffice={unplacedOffice} />

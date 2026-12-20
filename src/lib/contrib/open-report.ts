@@ -78,6 +78,11 @@ export function openReportLeaves(input: { road: boolean; position: boolean; phot
   return { sent, kept };
 }
 
+/** A contribution id as the page's address carries it (a positive bigint, as the API takes it). */
+export function isOpenReportId(value: string): boolean {
+  return /^[1-9]\d{0,15}$/.test(value);
+}
+
 /** `/open-report/<id>`: the report's own page. */
 export function openReportPath(id: string | number): string {
   return `/open-report/${id}`;

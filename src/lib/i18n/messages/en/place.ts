@@ -138,4 +138,8 @@ export const place: Translation<typeof source> = {
   'map.none': 'None',
   'map.noData': 'No figure',
   'map.legend': 'What the colours mean',
+  'openReports.heading': 'Open reports from citizens',
+  'openReports.note': 'Photos citizens sent that are not matched to any government work. A moderator checked them before they appeared. They are not counted in any figure on this page.',
+  'openReports.photos': 'Photos',
+  'openReports.more': '{n} in all; the newest are shown.',
 };
