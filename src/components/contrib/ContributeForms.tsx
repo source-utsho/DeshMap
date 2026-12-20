@@ -15,6 +15,7 @@ import type { MapFonts } from '@/lib/map/style';
 import { KIND_ICON_NODES } from './kind-icons';
 import { PhotoPicker, type PickedPhoto } from './PhotoPicker';
 import { PinPicker, type Pin } from './PinPicker';
+import { LegalNote } from '@/components/legal/LegalNote';
 import { ReportFields } from './ReportFields';
 import { SiteConfirm } from './SiteConfirm';
 import { siteWords } from './words';
@@ -288,6 +289,7 @@ export function ContributeForms({ recordId, initial, defaultTag, map, sites = []
                 ? t('contrib.confirm.send')
                 : t('contrib.report.send')}
         </Button>
+        <LegalNote className="mt-2" />
       </div>
     </div>
   );

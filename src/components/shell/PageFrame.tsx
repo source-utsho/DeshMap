@@ -48,7 +48,7 @@ export async function PageFrame({ children, stub = false, width = 'page', mapPla
         {children}
       </main>
       <footer className={cn('mx-auto border-t border-line px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]', width === 'wide' ? 'max-w-5xl' : 'max-w-2xl')}>
-        {/* The pages nothing else on a page leads to: what DeshMap is, its open data, how to report a mistake. */}
+        {/* The pages nothing else on a page leads to: what DeshMap is, its open data, how to report a mistake, privacy and terms. */}
         <nav aria-label={t('common.nav.more')}>
           <ul className="flex flex-wrap gap-x-5 text-small">
             {FOOTER_LINKS.map(({ href, key }) => (
@@ -69,4 +69,6 @@ const FOOTER_LINKS = [
   { href: '/about', key: 'about' },
   { href: '/data', key: 'data' },
   { href: '/corrections', key: 'corrections' },
+  { href: '/privacy', key: 'privacy' },
+  { href: '/terms', key: 'terms' },
 ] as const;

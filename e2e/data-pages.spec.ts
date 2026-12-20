@@ -26,7 +26,7 @@ test.describe('/data', () => {
     // The ocid prefix is said to be provisional.
     await expect(page.getByTestId('ocid-note')).toContainText('নিবন্ধিত নয়');
     // Every source is credited with its terms.
-    await expect(page.getByTestId('sources').locator('li')).toHaveCount(11);
+    await expect(page.getByTestId('sources').locator('li')).toHaveCount(14);
     await expect(page.getByTestId('sources')).toContainText('CC BY-IGO');
     await expect(page.getByTestId('sources')).toContainText('ODbL');
   });

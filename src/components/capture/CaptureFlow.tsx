@@ -50,6 +50,7 @@ import { Button, buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { spokenDistance } from '@/components/live/geo-math';
 import { SiteConfirm } from '@/components/contrib/SiteConfirm';
+import { LegalNote } from '@/components/legal/LegalNote';
 import { AreaFinder } from '@/components/live/area';
 import { call, fileImageType, fitForUpload, uploadPhoto } from '@/lib/contrib/client';
 import { photoPlace, withoutPlace, type PhotoPlace } from '@/lib/contrib/photo-place';
@@ -796,6 +797,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
                 ? t('capture.photoPlace.footer')
                 : t('capture.privacy')}
         </p>
+        <LegalNote className="mt-1" />
       </div>
     </div>
   );

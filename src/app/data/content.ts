@@ -91,6 +91,8 @@ export interface DataContent {
     ours: string;
     credit: string;
     creditLine: string;
+    /** The OpenStreetMap notice its licence (ODbL) asks for, wherever its data is shown. */
+    odbl: string;
     sourcesTitle: string;
     what: string;
     terms: string;
@@ -108,6 +110,9 @@ const SOURCES_URLS = {
   geoboundaries: 'https://www.geoboundaries.org',
   codps: 'https://data.humdata.org/dataset/cod-ps-bgd',
   osm: 'https://www.openstreetmap.org/copyright',
+  banbeis: 'https://banbeis.gov.bd',
+  dghs: 'https://dghs.gov.bd',
+  lgedEdu: 'https://data.humdata.org/dataset/42908dc9-6a5f-4947-9048-f8f97da749a1',
   protomaps: 'https://protomaps.com',
   ocds: 'https://standard.open-contracting.org/1.1/',
   fonts: 'https://openfontlicense.org',
@@ -291,6 +296,7 @@ const bn: DataContent = {
     ours: 'দেশম্যাপের তথ্য Creative Commons Attribution 4.0 (CC BY 4.0) লাইসেন্সে দেওয়া: ব্যবহার, ভাগ আর বদল করা যায়, শুধু উৎস হিসেবে দেশম্যাপ আর নিচের উৎসগুলোর নাম বলতে হবে। লাইসেন্সটি এখনো প্রাথমিক; বদলালে এখানেই জানানো হবে।',
     credit: 'উৎস হিসেবে লিখতে পারেন',
     creditLine: 'তথ্য: দেশম্যাপ — ই-জিপি, স্থানীয় সরকারের ওয়েবসাইট ও এডিপি থেকে; এলাকার সীমানা: BBS/OCHA (CC BY-IGO)',
+    odbl: 'পটভূমির মানচিত্র, আর কাজের পাতায় দেখানো কিছু জায়গার অবস্থান, OpenStreetMap থেকে: © OpenStreetMap-এর অবদানকারীরা, Open Database License (ODbL) লাইসেন্সে। এই অবস্থানগুলো এক ফাইলের তথ্যে বা এপিআইতে নেই।',
     sourcesTitle: 'যেসব উৎস ব্যবহার করা হয়',
     what: 'কী নেওয়া হয়',
     terms: 'শর্ত',
@@ -302,7 +308,10 @@ const bn: DataContent = {
       { name: 'প্রশাসনিক সীমানা COD-AB (বাংলাদেশ পরিসংখ্যান ব্যুরো, OCHA, HDX)', what: 'বিভাগ, জেলা, উপজেলা ও সিটি কর্পোরেশনের সীমানা ও কোড', terms: 'CC BY-IGO', url: SOURCES_URLS.codab },
       { name: 'geoBoundaries (উৎস: বাংলাদেশ পরিসংখ্যান ব্যুরো, OCHA ROAP)', what: 'ইউনিয়ন ও পৌরসভার সীমানা', terms: 'CC BY 3.0 IGO', url: SOURCES_URLS.geoboundaries },
       { name: 'জনসংখ্যা COD-PS, ২০২২ সালের শুমারি (BBS, UNFPA, US Census Bureau, HDX)', what: 'জনপ্রতি টাকার হিসাব', terms: 'CC BY-IGO', url: SOURCES_URLS.codps },
-      { name: 'OpenStreetMap-এর অবদানকারীরা', what: 'পটভূমির মানচিত্রের তথ্য', terms: 'ODbL', url: SOURCES_URLS.osm },
+      { name: 'OpenStreetMap-এর অবদানকারীরা', what: 'পটভূমির মানচিত্রের তথ্য; কাজের শিরোনামে লেখা জায়গার নাম ও অবস্থান (অবস্থান দেখানো হয় শুধু কাজের পাতায়, ফাইলে বা এপিআইতে নয়)', terms: 'ODbL 1.0', url: SOURCES_URLS.osm },
+      { name: 'বাংলাদেশ শিক্ষাতথ্য ও শিক্ষা পরিসংখ্যান ব্যুরো (BANBEIS)', what: 'শিক্ষাপ্রতিষ্ঠানের নামের তালিকা — শিরোনামে লেখা নামটি উপজেলায় একটিই কি না, তা দেখতে', terms: 'সরকারের প্রকাশ করা তথ্য', url: SOURCES_URLS.banbeis },
+      { name: 'স্বাস্থ্য অধিদপ্তর (DGHS)', what: 'সরকারি স্বাস্থ্যকেন্দ্রের নামের তালিকা — একই কাজে', terms: 'সরকারের প্রকাশ করা তথ্য', url: SOURCES_URLS.dghs },
+      { name: 'এলজিইডির শিক্ষাপ্রতিষ্ঠানের জরিপ (HDX, OCHA ROAP)', what: 'স্কুলের নাম, শিরোনামের জায়গা চিনতে; অবস্থান দেখানো হয় না', terms: 'HDX-এ লাইসেন্স “অন্যান্য”', url: SOURCES_URLS.lgedEdu },
       { name: 'Protomaps', what: 'পটভূমির মানচিত্রের টাইল ও নকশা', terms: 'কোড BSD-3-Clause; টাইলের তথ্য OpenStreetMap (ODbL)', url: SOURCES_URLS.protomaps },
       { name: 'Open Contracting Data Standard (Open Contracting Partnership)', what: 'OCDS স্কিমা ও Location এক্সটেনশন', terms: 'Apache 2.0', url: SOURCES_URLS.ocds },
       { name: 'Noto Sans Bengali, Inter, IBM Plex Mono', what: 'অক্ষর', terms: 'SIL Open Font License 1.1', url: SOURCES_URLS.fonts },
@@ -491,6 +500,7 @@ const en: DataContent = {
     ours: 'DeshMap’s data is offered under Creative Commons Attribution 4.0 (CC BY 4.0): use it, share it and change it, crediting DeshMap and the sources below. The licence is provisional; any change will be announced here.',
     credit: 'Suggested credit',
     creditLine: 'Data: DeshMap — from e-GP, local government websites and the ADP; place outlines: BBS/OCHA (CC BY-IGO)',
+    odbl: 'The basemap, and the positions of some places shown on a work’s page, come from OpenStreetMap: © OpenStreetMap contributors, under the Open Database License (ODbL). These positions are not in the bulk file or the API.',
     sourcesTitle: 'The sources',
     what: 'What we use',
     terms: 'Terms',
@@ -502,7 +512,10 @@ const en: DataContent = {
       { name: 'Administrative boundaries COD-AB (Bangladesh Bureau of Statistics, OCHA, HDX)', what: 'Outlines and codes of divisions, districts, upazilas and city corporations', terms: 'CC BY-IGO', url: SOURCES_URLS.codab },
       { name: 'geoBoundaries (from the Bangladesh Bureau of Statistics, OCHA ROAP)', what: 'Union and pourashava outlines', terms: 'CC BY 3.0 IGO', url: SOURCES_URLS.geoboundaries },
       { name: 'Population COD-PS, 2022 census (BBS, UNFPA, US Census Bureau, HDX)', what: 'Taka per person', terms: 'CC BY-IGO', url: SOURCES_URLS.codps },
-      { name: 'OpenStreetMap contributors', what: 'Basemap data', terms: 'ODbL', url: SOURCES_URLS.osm },
+      { name: 'OpenStreetMap contributors', what: 'Basemap data; names and positions of places named in a work’s title (the position is shown only on the work’s page, never in the file or the API)', terms: 'ODbL 1.0', url: SOURCES_URLS.osm },
+      { name: 'Bangladesh Bureau of Educational Information and Statistics (BANBEIS)', what: 'The list of institution names — to tell whether a name in a title is the only one in its upazila', terms: 'Published by the Government', url: SOURCES_URLS.banbeis },
+      { name: 'Directorate General of Health Services (DGHS)', what: 'The list of public health facility names — for the same check', terms: 'Published by the Government', url: SOURCES_URLS.dghs },
+      { name: 'LGED education facilities survey (HDX, OCHA ROAP)', what: 'School names, to recognise places in a title; no positions are shown', terms: 'Licence “other” on HDX', url: SOURCES_URLS.lgedEdu },
       { name: 'Protomaps', what: 'Basemap tiles and style', terms: 'Code BSD-3-Clause; tile data OpenStreetMap (ODbL)', url: SOURCES_URLS.protomaps },
       { name: 'Open Contracting Data Standard (Open Contracting Partnership)', what: 'The OCDS schema and the Location extension', terms: 'Apache 2.0', url: SOURCES_URLS.ocds },
       { name: 'Noto Sans Bengali, Inter, IBM Plex Mono', what: 'Type', terms: 'SIL Open Font License 1.1', url: SOURCES_URLS.fonts },

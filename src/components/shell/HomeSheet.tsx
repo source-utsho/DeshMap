@@ -115,7 +115,7 @@ export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }:
   return (
     <div className="flex flex-col gap-6 px-4 pt-1 pb-8">
       <HomeCtas />
-      {/* What DeshMap is and its open data: the country view's only links off the map (the feed below never ends). */}
+      {/* What DeshMap is, its open data and privacy: the country view's only links off the map (the feed below never ends). */}
       <nav aria-label={t('common.nav.more')} className="-mt-4">
         <ul className="flex flex-wrap items-center gap-x-5 text-small">
           {/* The way to /following, once anything is followed (the header has no room for it here). */}
@@ -130,6 +130,11 @@ export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }:
           <li>
             <Link href="/data" className="inline-flex min-h-11 items-center text-muted hover:text-fg" data-testid="home-data">
               {t('common.nav.data')}
+            </Link>
+          </li>
+          <li>
+            <Link href="/privacy" className="inline-flex min-h-11 items-center text-muted hover:text-fg" data-testid="home-privacy">
+              {t('common.nav.privacy')}
             </Link>
           </li>
         </ul>

@@ -19,6 +19,10 @@ export interface AboutContent {
   howMore: string;
   privacyTitle: string;
   privacy: string[];
+  privacyMore: string;
+  creditsTitle: string;
+  credits: string;
+  creditsMore: string;
   more: { corrections: string; correctionsBody: string; data: string; dataBody: string };
 }
 
@@ -73,6 +77,11 @@ const bn: AboutContent = {
     '“আমার কাছে” চাপলে আপনার অবস্থান আপনার ফোনেই থাকে: আপনি কোন এলাকায় আছেন, তা ফোনেই বের করা হয়, আমাদের কাছে পাঠানো হয় না।',
     'আপনি নিজে কোনো ছবি বা তথ্য জমা দিলে, মডারেটরের অনুমোদনের আগ পর্যন্ত তা শুধু আপনি আর মডারেটররা দেখতে পান।',
   ],
+  privacyMore: 'গোপনীয়তার পুরো কথা',
+  creditsTitle: 'কৃতজ্ঞতা',
+  credits:
+    'কাজের তথ্য সরকারের: ই-জিপি, ইউনিয়ন ও উপজেলার ওয়েবসাইট, বার্ষিক উন্নয়ন কর্মসূচি। সড়কের রেখা এলজিইডির। এলাকার সীমানা বাংলাদেশ পরিসংখ্যান ব্যুরো, OCHA আর geoBoundaries-এর। পটভূমির মানচিত্র © OpenStreetMap-এর অবদানকারীরা (ODbL), টাইল Protomaps-এর।',
+  creditsMore: 'সব উৎস ও লাইসেন্স',
   more: {
     corrections: 'ভুল চোখে পড়েছে?',
     correctionsBody: 'কোনো তথ্য ভুল মনে হলে, বা কোনো নোটের জবাব দিতে চাইলে জানান।',
@@ -132,6 +141,11 @@ const en: AboutContent = {
     'When you press “Near me”, your location stays on your phone: which area you are in is worked out on the phone and never sent to us.',
     'If you send a photo or a report yourself, only you and the moderators can see it until a moderator approves it.',
   ],
+  privacyMore: 'The full privacy page',
+  creditsTitle: 'Credits',
+  credits:
+    'The works come from the government: e-GP, union and upazila websites, the Annual Development Programme. Road lines are LGED’s. Place outlines are from the Bangladesh Bureau of Statistics, OCHA and geoBoundaries. The basemap is © OpenStreetMap contributors (ODbL), with tiles by Protomaps.',
+  creditsMore: 'All sources and licences',
   more: {
     corrections: 'Spotted a mistake?',
     correctionsBody: 'If something looks wrong, or you want to reply to a note, tell us.',

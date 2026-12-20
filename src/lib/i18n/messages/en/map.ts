@@ -125,8 +125,8 @@ export const map: Translation<typeof source> = {
   'error': 'The map cannot be shown. Everything can still be read in the list below.',
   'attribution.osm': '© OpenStreetMap',
   'attribution.protomaps': 'Protomaps',
-  'attribution.boundaries': 'Boundary sources',
-  'attribution.boundariesTitle': 'Place boundaries: OCHA (COD-AB, CC BY-IGO) and geoBoundaries (CC BY 4.0)',
+  'attribution.boundaries': 'Other sources',
+  'attribution.boundariesTitle': 'Place boundaries: OCHA (COD-AB, CC BY-IGO) and geoBoundaries (CC BY 3.0 IGO); road lines: LGED',
   'zoomIn': 'Zoom in',
   'zoomOut': 'Zoom out',
 
