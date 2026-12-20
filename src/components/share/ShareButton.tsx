@@ -13,6 +13,7 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { useToast } from '@/components/ui/Toast';
+import { copyText } from './copy';
 import { facebookUrl, shareUrl, whatsappUrl } from './links';
 import { cardPath, type CardKind } from './metadata';
 
@@ -27,30 +28,6 @@ export interface ShareButtonProps {
   /** Only the icon (its name is the label): for a row with no room, the map's sheet. */
   iconOnly?: boolean;
   className?: string;
-}
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // No clipboard API (an http page, an old WebView): the old way.
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch {
-      ok = false;
-    }
-    area.remove();
-    return ok;
-  }
 }
 
 const ITEM = 'pressable flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-body text-fg no-underline hover:bg-surface-2 focus-visible:bg-surface-2';
@@ -111,7 +88,7 @@ export function ShareButton({ kind, id, title, iconOnly = false, className }: Sh
   };
 
   const onCopy = async () => {
-    const ok = await copy(url);
+    const ok = await copyText(url);
     toast(ok ? t('share.copied') : t('share.failed'));
     close();
   };
