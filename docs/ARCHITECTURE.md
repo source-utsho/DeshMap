@@ -28,6 +28,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/lib/indicators` | indicator thresholds and rules (the one place; tests against `etl.threshold`) | work (3242) |
 | `src/app/corrections` | corrections page and its request form (`app.correction_request`); `review.ts` = the moderators' queue and decisions | work (3242) |
 | `src/app/about` | about | open data (3245) |
+| `src/app/{privacy,terms}` (each with a server-only `content.ts`), `src/components/legal` (`LegalDoc`, `LegalNote`), `src/lib/legal` (`facts.ts`: every cookie and how long things are kept, built from the constants the code uses and guarded by `facts.test.ts`; `text.ts`: the `**bold**` and `[label](/path)` reader) | privacy and terms pages, the line under each send button | legal (card 8a) |
 | `src/lib/data` | **the data layer**: every read of `pub` | foundation |
 | `src/lib/http`, `src/lib/ids`, `src/lib/identity` | route helpers, ids, device identity | foundation |
 | `src/lib/i18n` | languages, glossary, message catalog | foundation (each namespace: its feature) |
@@ -324,7 +325,10 @@ The public API and the OCDS output (docs/SPEC.md §12; the guide people read is 
 | `feed/FeedSection` | client | `{ placeId, section: FeedSection, filters?, fiscalYear }` |
 | `feed/FeedSections` | client | `{ feed: PlaceFeed }` — the whole feed, with the empty state |
 | `feed/FeedSkeleton`, `FeedSectionSkeleton` | either | for Suspense fallbacks |
-| `shell/PageFrame` | server | `{ stub?, width?: 'page'\|'wide' }` — bar with the way back to the map, the following bell, language link, offline notice; a footer to `/about`, `/data`, `/corrections` |
+| `legal/LegalDoc` | server | `{ testId, title, lead, checked, contentsLabel, sections: LegalSection[], slots?, more, moreLabel }` — a long page of rules: h1, lead, "checked on" line, a contents list, sections with anchors; a body block is a paragraph, `{ list }` or `{ slot }` (a server-drawn part such as the cookie list) |
+| `legal/LegalNote` | client | `{ className? }` — "By sending, you accept these rules: Terms of use · Privacy" under a photo or report send button (words in `common`) |
+| `map/MapAttribution` | client | `{ inset? }` — © OpenStreetMap, Protomaps, "other sources" → `/data#licences`; `inset` sits it lower in a map with no bottom controls (the pin picker) |
+| `shell/PageFrame` | server | `{ stub?, width?: 'page'\|'wide' }` — bar with the way back to the map, the following bell, language link, offline notice; a footer to `/about`, `/data`, `/corrections`, `/privacy`, `/terms` |
 
 The UI kit (`src/components/ui`) and all of the above are on `/styleguide`.
 
@@ -675,8 +679,10 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   precision badges, work types, indicators, place tiers, value and record kinds, language names,
   stage date labels, `uiWord()` for the few words of components that render on both sides) and
   `placeName(place, lang, 'plain' | 'of' | 'in')` — "কাপাসিয়া উপজেলার", "ঢাকা বিভাগে".
-- Long prose (the open-data guide, about) goes in a server-only content module of its route, not
-  in a namespace.
+- Long prose (the open-data guide, about, privacy, terms) goes in a server-only content module of
+  its route, not in a namespace. The legal pages' titles are `about.privacy.title` and
+  `about.terms.title`; the footer and send-button words are `common.nav.privacy`, `common.nav.terms`
+  and `common.legal.beforeSend` (in `common` because the contribute and capture clients get it).
 
 ## Server helpers
 

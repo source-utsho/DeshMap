@@ -794,7 +794,17 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   (hard hat) or else the buying office (building). The whole card is one link.
 - Pages other than the map share one frame (`src/components/shell/PageFrame.tsx`): a quiet bar with the
   mark and "back to the map", the following bell, the language link, then the page at 42 rem, and a
-  hairline footer with muted links to about, open data and corrections.
+  hairline footer with muted links to about, open data, corrections, privacy and terms.
+- Legal pages (`/privacy`, `/terms`, `src/components/legal/LegalDoc.tsx`): an h1, a short lead, a muted
+  "checked on" / "last changed" date, an "on this page" list of anchors, then short sections of plain
+  sentences and lists, each one thing a person might ask ("Your position", "How long things are
+  kept"). The cookie list is a definition list, not a table: name, what it is for, how long it is
+  kept, so it reads at 360 px. A word that names a button on the site is bold and spelt exactly as
+  the button. Ends with links to the other legal page and to corrections.
+- Under every photo and report send button, one centred muted caption: "By sending, you accept these
+  rules: Terms of use · Privacy" (`LegalNote`), shown before the first send, every time.
+- Map credit: every map that draws the basemap carries it in its bottom corner (© OpenStreetMap,
+  Protomaps, "other sources" → `/data#licences`); on the pin picker it sits in the map's own box.
 - Timeline: vertical, one node per step, node in the stage colour, missing steps hollow and labelled
   "not published". As built on the work page (`src/components/work/StoryTimeline.tsx`): "not
   published" is a dashed ring in the step's colour with the label in the text colour; "not yet"
