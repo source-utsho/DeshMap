@@ -744,7 +744,10 @@ passkey of an account cannot be removed.
 
 **What can be sent** (`src/lib/contrib/rules.ts`, unit-tested): one kind per submission —
 `pin` (lng/lat inside Bangladesh, put down or looked at from zoom ≥ 15), `photos` (1–4 uploads of
-this device, each tagged before/during/after; the tag is preset from the work's stage), `report`
+this device, each tagged before/during/after; the tag is preset from the work's stage; optionally
+`shows`, what the sender says the photos show: one of `PHOTO_SHOWS` in `photo-shows.ts`, stored in
+`app.contribution.photo_shows`, read into `QueueItem.photoShows` for moderators only and never put
+on `Contribution`, so no author's or public page can show it), `report`
 (one of six categories + 1–500 letters counted as grapheme clusters, NFC, control and bidi
 characters removed). At most 20 items waiting per author, 8 uploads not yet sent per device.
 `POST /api/contrib` → 201 `{ id, status: 'pending' }`; `DELETE /api/contrib/<id>` withdraws one
@@ -778,7 +781,8 @@ their language, or typed), `/api/admin/photo` (take one photo of a set down), `/
 {identityId, action: block|unblock, reason}` (blocks the identity and the accounts it contributed
 under, and rejects everything it has waiting). Each change and its `app.moderation_log` row are
 one transaction; the app never updates or deletes log rows. For a pin the queue shows whether it
-lies in the place the records name (`pointVersusPlace`) and which union/upazila it falls in.
+lies in the place the records name (`pointVersusPlace`) and which union/upazila it falls in; for a
+photo set, what the sender tapped it shows ("their own choice; not checked"), above the photos.
 
 **Approved pins are P1 places** (`app.citizen_place`: record id, lng/lat to 6 decimals,
 `precision = 1`, `source = 'citizen'`, the union / upazila / district it falls in on `pub.place`
@@ -914,7 +918,7 @@ parallel branches never collide:
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data |
 | 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload; `301_gazetteer_lged_gate.sql` (L2) = the gate `gazetteer_lged_coords`: a pin whose point comes from the LGED 2005 school survey (licence unclear) is shown only after the owner rules, recorded as a passing `owner_decision` eval; applied 12 Dec 2026 on `deshmap`; `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2); not yet applied to `deshmap` |
-| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258); **not yet applied to `deshmap`** (the integration applies it) |
+| 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258), applied; `143_photo_shows.sql` = `app.contribution.photo_shows` (the type tap, photo sets only, card 2); **143 not yet applied to `deshmap`** (the ship step applies it) |
 | 350–399 | **round 2:** new record sources (track R): tables of their own in `app` only if people create something about them; mostly their `pub` side is the build's. New record-id prefixes are documented in docs/DATA.md first |
 
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a

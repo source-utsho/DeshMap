@@ -675,6 +675,25 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   on why it is listed. **None is chosen for the person**; choosing one goes on to "এখানেই পিন দিন".
   "No work within 300 m" shows only when there are no road works either. Nothing about the road is
   sent; the flow keeps it for the road's own questions later.
+- **What the photo shows** (card 2, 20 Dec 2026; `src/components/capture/PhotoShowsTap.tsx`, rule
+  `src/lib/contrib/photo-shows.ts`, handoff `docs/handoff/49-type-tap.md`). As soon as there is a
+  photo, above "কোন কাজের ছবি?": "ছবিতে কী আছে?" / "What does the photo show?" and five large buttons
+  (56 px, two to a row, an icon each, "অন্য কিছু" across the last row): "রাস্তা" / "Road", "সেতু বা
+  কালভার্ট" / "Bridge or culvert", "ড্রেন বা নালা" / "Drain", "ভবন" / "Building", "অন্য কিছু" /
+  "Something else", in the page's language. A radio group like "Is this the site?" (one tab stop,
+  arrow keys, a second tap clears); optional, it never holds back "পাঠান". A tap keeps only that
+  kind in all three lists — works near you, works that name the road, the search — road = road works,
+  bridge or culvert = bridge and culvert works, drain = water and sanitation, irrigation and
+  embankment, building = school, health and other buildings, religious and community, market and
+  ghat; a work whose type is "other", repair and maintenance, or not known is never hidden, and the
+  chosen work never is. A work the flow chose by itself (the nearest) that the tap rules out gives
+  way to the nearest one it keeps; one the person chose stays. Under "কোন কাজের ছবি?" one line says
+  "শুধু সেতু ও কালভার্টের কাজ দেখানো হচ্ছে। অন্য ধরনের ৪টি কাজ লুকানো আছে।" with "সব কাজ দেখুন" /
+  "Show all works" (44 px), which turns the narrowing off and becomes "শুধু এই ধরনের কাজ দেখুন";
+  "অন্য কিছু" shows no line and hides nothing. A search with nothing of that kind says "এই ধরনের কোনো
+  কাজ পাওয়া যায়নি।". The tap goes with the photo set; moderators see "যিনি পাঠিয়েছেন, তাঁর মতে ছবিতে
+  আছে: সেতু বা কালভার্ট" and "তাঁর নিজের বাছাই; যাচাই করা হয়নি।" above the photos. It is shown nowhere
+  else, the author's `/me` included.
 - **A photo's own stored place** (EXIF GPS, read on the phone, `src/lib/contrib/photo-place.ts`): when
   the photo has one, a switch under it, off: "ছবিতে লেখা স্থানও পাঠান" / "Also send the place stored in
   the photo", with what that means (only moderators see it, deleted at their decision, within 300 m of

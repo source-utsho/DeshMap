@@ -202,6 +202,12 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   is on; it says the road's name and lists the works whose title names that road (while the gate
   `road_named` is open). None is chosen for the person; choosing one leads to "Pin it here". The
   position and the road stay on the phone (DESIGN "Capture and Find it").
+- **What the photo shows** (photo flow, 20 Dec 2026): right after the photo the person may tap one of
+  road, bridge or culvert, drain, building, something else. The tap keeps only works of that kind in
+  the flow's lists (near works, works naming the road, its search); "Show all works" is always there.
+  Works whose type names no object (other, repair) or is not known are never hidden. The tap is
+  optional, goes with the photo set, and is shown to moderators only, as the sender's own choice;
+  nothing checks it yet.
 
 ### 9. Follow and alerts
 - Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in
