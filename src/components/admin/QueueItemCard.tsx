@@ -1,4 +1,4 @@
-import { CircleCheck, ExternalLink, MapPin, MapPinOff, Route, ShieldAlert, UserRound } from 'lucide-react';
+import { CircleCheck, ExternalLink, Images, MapPin, MapPinOff, Route, ShieldAlert, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { KIND_ICONS } from '@/components/contrib/ContributionCard';
 import { StatusChip } from '@/components/contrib/StatusChip';
@@ -7,6 +7,7 @@ import { ClientMessages } from '@/components/providers/ClientMessages';
 import { cn } from '@/components/ui/cn';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { workHeadline } from '@/components/work/WorkCard';
+import { openReportPath } from '@/lib/contrib/open-report';
 import { mediaPath } from '@/lib/contrib/paths';
 import type { WorkSummary } from '@/lib/contrib/places';
 import type { ReviewFacts } from '@/lib/contrib/review';
@@ -113,6 +114,60 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
             </div>
           ) : (
             <p className="mt-0.5 text-small text-muted">{t('admin.item.workMissing', { id: item.recordId ?? '' })}</p>
+          )}
+
+          {item.answer && (
+            <div className="mt-4 rounded-2xl border border-line p-3" data-testid="review-answer" data-report={item.answer.openReportId} data-listed={facts?.answer?.listed ? 'true' : 'false'}>
+              <p className="flex items-center gap-2 text-caption font-medium text-muted">
+                <Images aria-hidden className="size-4" />
+                {t('admin.item.answer.report')}
+              </p>
+              <p className="mt-0.5 text-body font-semibold">
+                <Link href={openReportPath(item.answer.openReportId)}>{t('admin.item.number', { id: toDigits(item.answer.openReportId, lang) })}</Link>
+              </p>
+              {facts?.answer && !facts.answer.listed && <p className="mt-1 text-small font-medium text-st-overdue">{t('admin.item.answer.reportGone')}</p>}
+              {facts?.answer?.report && (
+                <>
+                  <p className="mt-1 text-small text-muted">
+                    {[
+                      facts.answer.report.open?.shows ? t(`capture.shows.${facts.answer.report.open.shows}`) : null,
+                      facts.answer.road ? (facts.answer.road.name ?? t('admin.item.open.roadNoName')) : null,
+                      facts.answer.place ? placeName(facts.answer.place, lang) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                  {facts.answer.report.photos.some((p) => !p.removed) && (
+                    <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4" data-testid="review-answer-photos">
+                      {facts.answer.report.photos
+                        .filter((p) => !p.removed)
+                        .map((p) => (
+                          <li key={p.mediaId}>
+                            <a href={mediaPath(p.mediaId)} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl bg-surface-2">
+                              {/* eslint-disable-next-line @next/next/no-img-element -- the stored WebP of an approved report */}
+                              <img src={mediaPath(p.mediaId, 'thumb')} alt={t(`contrib.tag.${p.tag}`)} width={p.thumbWidth} height={p.thumbHeight} loading="lazy" className="aspect-square w-full object-cover" />
+                            </a>
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+                </>
+              )}
+              <p className="mt-3 text-caption font-medium text-muted">{t('admin.item.answer.others')}</p>
+              {facts?.answer?.others.length ? (
+                <ul className="mt-1 flex flex-col gap-1" data-testid="review-answer-others">
+                  {facts.answer.others.map((o) => (
+                    <li key={o.workKey} className="text-small text-fg" data-work={o.workKey} data-same={work && o.workKey === work.anchorRecordId ? 'true' : 'false'}>
+                      {t('admin.item.answer.says', { n: o.count })}{' '}
+                      {o.work ? <Link href={workPath(o.work.anchorRecordId)}>{workHeadline(o.work, lang)}</Link> : <span className="font-mono text-caption">{o.workKey}</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-small text-muted">{t('admin.item.answer.othersNone')}</p>
+              )}
+              <p className="mt-2 text-caption text-muted">{t('admin.item.answer.note')}</p>
+            </div>
           )}
 
           {item.pin && (

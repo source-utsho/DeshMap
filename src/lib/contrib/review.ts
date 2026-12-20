@@ -1,7 +1,8 @@
 // What a moderator needs to judge an item quickly: does the pin (or the photo's own GPS) lie in the
 // place the records name, how far out if not, and which union and upazila it falls in. For an open
 // report the place is its own union, pourashava or city corporation, and the position checked is the
-// one its author chose to attach.
+// one its author chose to attach. For an answer to an open report: the report itself (is it still
+// listed), and the answers already approved, by work, so a moderator sees where they agree or differ.
 
 import 'server-only';
 import { getPlace, getWork } from '../data';
@@ -9,8 +10,9 @@ import { PHOTO_YES_METRES } from './confirm';
 import { distanceMeters } from './rules';
 import type { PlaceRef } from '../data/types';
 import { roadNames, type RoadName } from '../data/open-reports';
-import { placeAtPoint, pointVersusPlace, type PointCheck, type WorkSummary } from './places';
-import type { QueueItem } from './store';
+import { groupAnswers } from './answer';
+import { placeAtPoint, pointVersusPlace, workSummaries, type PointCheck, type WorkSummary } from './places';
+import { answerableReport, answersOfReport, getOpenReport, type Contribution, type QueueItem } from './store';
 
 export interface ReviewFacts {
   /** For a pin: against the work's place, and the places it falls in (finest first). */
@@ -23,6 +25,17 @@ export interface ReviewFacts {
   confirm: { siteExists: boolean; tally: { yes: number; no: number; notSure: number } | null } | null;
   /** For an open report: its place, and the attached position (if any) against it. */
   open: { place: PlaceRef | null; road: RoadName | null; position: PointCheck | null } | null;
+  /**
+   * For an answer: the report it is about (null: gone), whether it is still listed (approved with a
+   * photo up), its place and road; and the other approved answers by work, first answered first.
+   */
+  answer: {
+    report: Contribution | null;
+    listed: boolean;
+    place: PlaceRef | null;
+    road: RoadName | null;
+    others: { workKey: string; count: number; work: WorkSummary | null }[];
+  } | null;
 }
 
 export async function reviewFacts(items: QueueItem[], works: Map<string, WorkSummary>): Promise<Map<string, ReviewFacts>> {
@@ -64,7 +77,29 @@ export async function reviewFacts(items: QueueItem[], works: Map<string, WorkSum
         ]);
         open = { place, road: item.open.roadCode ? (roads.get(item.open.roadCode) ?? { code: item.open.roadCode, name: null }) : null, position };
       }
-      out.set(item.id, { pin, photos, photoYes, confirm, open });
+      let answer: ReviewFacts['answer'] = null;
+      if (item.answer) {
+        const id = item.answer.openReportId;
+        const [found, listed, approved] = await Promise.all([
+          getOpenReport(id, { identityId: null, accountId: null, isAdmin: true }),
+          answerableReport(id),
+          answersOfReport(id),
+        ]);
+        const report = found?.report ?? null;
+        const [place, roads, named] = await Promise.all([
+          report?.open ? getPlace(report.open.placeId) : Promise.resolve(null),
+          roadNames(report?.open?.roadCode ? [report.open.roadCode] : []),
+          workSummaries(approved.map((a) => a.recordId)),
+        ]);
+        const others = groupAnswers(approved.map((a) => ({ workKey: named.get(a.recordId)?.anchorRecordId ?? a.recordId, recordId: a.recordId, approvedAt: a.approvedAt }))).map((g) => ({
+          workKey: g.workKey,
+          count: g.count,
+          work: named.get(g.recordId) ?? null,
+        }));
+        const roadCode = report?.open?.roadCode ?? null;
+        answer = { report, listed, place, road: roadCode ? (roads.get(roadCode) ?? { code: roadCode, name: null }) : null, others };
+      }
+      out.set(item.id, { pin, photos, photoYes, confirm, open, answer });
     }),
   );
   return out;

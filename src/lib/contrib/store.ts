@@ -10,6 +10,10 @@
 // photos of no work, about a union, pourashava or city corporation and, when the phone was on one,
 // an LGED road. Its type tap is public with it (it is what the report says it shows); the exact
 // position its author may attach is for moderators only and is cleared at their decision.
+//
+// An answer (kind 'answer', migration 145) is about a work too: it says an approved open report's
+// photos are of that work (record_id), and names the report (open_report_id). It is not listed with
+// the work's own contributions: the work page shows the report's photos instead (reportsAnsweredFor).
 
 import 'server-only';
 import { sql as defaultSql, type Sql } from '../db';
@@ -60,6 +64,8 @@ export interface Contribution {
   confirm: { placeKey: string; answer: ConfirmAnswer } | null;
   /** An open report: what its photos show, its place (union, pourashava, city corporation) and road. */
   open: { shows: PhotoShows | null; placeId: string; roadCode: string | null } | null;
+  /** An answer to an open report: which report (the work it names is recordId). */
+  answer: { openReportId: string } | null;
   photos: ContributionPhoto[];
 }
 
@@ -121,6 +127,7 @@ type Row = {
   photo_shows: string | null;
   place_id: string | null;
   road_code: string | null;
+  open_report_id: string | null;
 };
 
 type MediaRow = {
@@ -182,13 +189,15 @@ function toContribution(r: Row, media: MediaRow[] | undefined, { withRemovedPhot
     report: r.kind === 'report' && r.category && r.body !== null ? { category: r.category, text: r.body } : null,
     confirm: r.kind === 'confirm' && r.place_key && r.answer ? { placeKey: r.place_key, answer: r.answer } : null,
     open: r.kind === 'open' && r.place_id ? { shows: isPhotoShows(r.photo_shows) ? r.photo_shows : null, placeId: r.place_id, roadCode: r.road_code } : null,
+    answer: r.kind === 'answer' && r.open_report_id ? { openReportId: r.open_report_id } : null,
     photos: (media ?? []).map(toPhoto).filter((p) => withRemovedPhotos || !p.removed),
   };
 }
 
 // photo_shows is read for every kind but only an open report's is put on a Contribution (toContribution).
 const COLUMNS = (db: Sql) =>
-  db`contribution_id::text as contribution_id, kind, record_id, status, created_at, moderated_at, reason, lng, lat, zoom, category, body, place_key, answer, accuracy_m, photo_shows, place_id, road_code`;
+  db`contribution_id::text as contribution_id, kind, record_id, status, created_at, moderated_at, reason, lng, lat, zoom, category, body, place_key, answer, accuracy_m, photo_shows, place_id, road_code,
+     open_report_id::text as open_report_id`;
 
 /** The kinds that carry photos (app.media). */
 const WITH_PHOTOS = new Set<ContributionKind>(['photos', 'open']);
@@ -246,7 +255,8 @@ export type NewContribution =
       placeId: string;
       roadCode: string | null;
       position: { lng: number; lat: number; accuracy: number } | null;
-    };
+    }
+  | { kind: 'answer'; openReportId: string };
 
 /**
  * Stores a contribution as pending. A photo set (or an open report) takes the device's own uploads
@@ -267,13 +277,14 @@ export async function createContribution(input: { identityId: string; accountId:
     }
     const [row] = await tx<{ id: string }[]>`
       insert into app.contribution (kind, record_id, identity_id, account_id, lng, lat, zoom, accuracy_m, category, body, place_key, answer, photo_shows,
-                                    place_id, road_code)
+                                    place_id, road_code, open_report_id)
       values (${item.kind}, ${recordId}, ${identityId}, ${accountId},
               ${point?.lng ?? null}, ${point?.lat ?? null}, ${item.kind === 'pin' ? item.zoom : null}, ${point?.accuracy ?? null},
               ${item.kind === 'report' ? item.category : null}, ${item.kind === 'report' ? item.text : null},
               ${item.kind === 'confirm' ? item.placeKey : null}, ${item.kind === 'confirm' ? item.answer : null},
               ${item.kind === 'photos' || item.kind === 'open' ? (item.shows ?? null) : null},
-              ${item.kind === 'open' ? item.placeId : null}, ${item.kind === 'open' ? item.roadCode : null})
+              ${item.kind === 'open' ? item.placeId : null}, ${item.kind === 'open' ? item.roadCode : null},
+              ${item.kind === 'answer' ? item.openReportId : null})
       returning contribution_id::text as id`;
     if (item.kind === 'photos' || item.kind === 'open') {
       for (const [i, p] of item.photos.entries()) {
@@ -313,13 +324,14 @@ export async function listOwn(author: Author, options: { limit?: number } = {}, 
 
 /**
  * What a work page shows: every approved item of its records (photos a moderator took down left
- * out), and the viewer's own items still waiting, marked as such by their status.
+ * out), and the viewer's own items still waiting, marked as such by their status. Answers to open
+ * reports are not among them: the page shows the reports they name (reportsAnsweredFor).
  */
 export async function listForRecords(recordIds: string[], author: Author, db: Sql = defaultSql): Promise<{ approved: Contribution[]; ownPending: Contribution[] }> {
   if (!recordIds.length) return { approved: [], ownPending: [] };
   const rows = await db<Row[]>`
     select ${COLUMNS(db)} from app.contribution
-     where record_id = any(${recordIds})
+     where record_id = any(${recordIds}) and kind <> 'answer'
        and (status = 'approved'
             or (status = 'pending' and (identity_id = ${author.identityId ?? ''} or account_id = ${author.accountId ?? ''})))
      order by coalesce(moderated_at, created_at) desc, contribution_id desc
@@ -426,6 +438,67 @@ export async function getOpenReport(id: string, viewer: Author & { isAdmin: bool
   return { report: toContribution(row, media.get(row.contribution_id), { withRemovedPhotos: viewer.isAdmin }), isAuthor };
 }
 
+/* ───────────────────────── answers to open reports ───────────────────────── */
+
+/** Whether an open report may be answered: approved, with at least one photo up (as listed everywhere). */
+export async function answerableReport(id: string, db: Sql = defaultSql): Promise<boolean> {
+  const [row] = await db<{ ok: boolean }[]>`select exists (select 1 from app.contribution c where c.contribution_id = ${id} and ${OPEN_LISTED(db)}) as ok`;
+  return row?.ok === true;
+}
+
+/** This author's answer to a report that still stands (waiting or published): one per device and report. */
+export async function ownAnswer(openReportId: string, author: Author, db: Sql = defaultSql): Promise<{ id: string; status: 'pending' | 'approved'; recordId: string } | null> {
+  if (!author.identityId && !author.accountId) return null;
+  const [row] = await db<{ id: string; status: 'pending' | 'approved'; record_id: string }[]>`
+    select contribution_id::text as id, status, record_id from app.contribution
+     where kind = 'answer' and open_report_id = ${openReportId} and status in ('pending', 'approved')
+       and (identity_id = ${author.identityId ?? ''} or account_id = ${author.accountId ?? ''})
+     order by created_at desc limit 1`;
+  return row ? { id: row.id, status: row.status, recordId: row.record_id } : null;
+}
+
+/** A report's approved answers, oldest approval first: the record each names and when it was approved. */
+export async function answersOfReport(openReportId: string, db: Sql = defaultSql): Promise<{ id: string; recordId: string; approvedAt: string }[]> {
+  const rows = await db<{ id: string; record_id: string; moderated_at: Date }[]>`
+    select contribution_id::text as id, record_id, moderated_at from app.contribution
+     where kind = 'answer' and open_report_id = ${openReportId} and status = 'approved'
+     order by moderated_at, contribution_id
+     limit 200`;
+  return rows.map((r) => ({ id: r.id, recordId: r.record_id, approvedAt: r.moderated_at.toISOString() }));
+}
+
+/** An open report some citizen said is of this work, as the work page lists it. */
+export interface AnsweredReport {
+  id: string;
+  shows: PhotoShows | null;
+  /** When the first approved answer naming this work was approved. */
+  answeredAt: string;
+  /** Its photos still up. */
+  photos: ContributionPhoto[];
+}
+
+/**
+ * The approved open reports with an approved answer naming one of these records (a work's member
+ * records), newest answer first. Only reports still listed (approved, a photo up) are returned.
+ */
+export async function reportsAnsweredFor(recordIds: string[], options: { limit?: number } = {}, db: Sql = defaultSql): Promise<AnsweredReport[]> {
+  if (!recordIds.length) return [];
+  const rows = await db<{ contribution_id: string; photo_shows: string | null; answered_at: Date }[]>`
+    select c.contribution_id::text as contribution_id, c.photo_shows, min(a.moderated_at) as answered_at
+      from app.contribution a join app.contribution c on c.contribution_id = a.open_report_id
+     where a.kind = 'answer' and a.status = 'approved' and a.record_id = any(${recordIds}) and ${OPEN_LISTED(db)}
+     group by c.contribution_id, c.photo_shows
+     order by answered_at desc, c.contribution_id desc
+     limit ${options.limit ?? 10}`;
+  const media = await photosOf(rows.map((r) => r.contribution_id), db);
+  return rows.map((r) => ({
+    id: r.contribution_id,
+    shows: isPhotoShows(r.photo_shows) ? r.photo_shows : null,
+    answeredAt: r.answered_at.toISOString(),
+    photos: (media.get(r.contribution_id) ?? []).filter((m) => m.removed_at === null).map(toPhoto),
+  }));
+}
+
 export interface MediaForServing {
   storedName: string;
   identityId: string;
@@ -476,7 +549,7 @@ async function decorate(rows: (Row & { identity_id: string; account_id: string |
 
 const QUEUE_COLUMNS = (db: Sql) => db`
   c.contribution_id::text as contribution_id, c.kind, c.record_id, c.status, c.created_at, c.moderated_at, c.reason, c.lng, c.lat, c.zoom,
-  c.category, c.body, c.place_key, c.answer, c.accuracy_m, c.photo_shows, c.place_id, c.road_code, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
+  c.category, c.body, c.place_key, c.answer, c.accuracy_m, c.photo_shows, c.place_id, c.road_code, c.open_report_id::text as open_report_id, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
   a.blocked_at is not null as account_blocked`;
 
 /** Waiting items, oldest first (docs/SPEC.md §8). `after` continues from the last id shown. */

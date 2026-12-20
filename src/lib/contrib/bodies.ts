@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import { CONFIRM_ANSWERS, isPlaceKey, PIN_HERE_MAX_ACCURACY_METRES } from './confirm';
-import { isAreaPlaceId, isRoadCode, OPEN_POSITION_MAX_ACCURACY_METRES } from './open-report';
+import { isAreaPlaceId, isOpenReportId, isRoadCode, OPEN_POSITION_MAX_ACCURACY_METRES } from './open-report';
 import { PHOTO_SHOWS } from './photo-shows';
 import { cleanLine, MAX_PHOTOS, MAX_REASON_LETTERS, MAX_REPORT_CODEPOINTS, PHOTO_TAGS, REPORT_CATEGORIES } from './rules';
 
@@ -66,7 +66,14 @@ export const openBody = z.object({
     .nullish(),
 });
 
-export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody, confirmBody, openBody]);
+/** "This is work X" about an approved open report (src/lib/contrib/answer.ts): only which report and which work. */
+export const answerBody = z.object({
+  kind: z.literal('answer'),
+  openReportId: z.string().refine(isOpenReportId, 'Not a report number.'),
+  recordId: recordIdField,
+});
+
+export const contributionBody = z.discriminatedUnion('kind', [pinBody, photosBody, reportBody, confirmBody, openBody, answerBody]);
 export type ContributionBody = z.infer<typeof contributionBody>;
 
 /** Moderator actions on a contribution. A reason is required for anything but approval. */

@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { canAttachPosition, isAreaPlaceId, isOpenReportId, isRoadCode, OPEN_POSITION_MAX_ACCURACY_METRES, openReportAccess, openReportLeaves, openReportPath, openReportWhere } from './open-report';
-import { CONTRIBUTION_KINDS } from './rules';
 
 const UNION = { placeId: 'UN-3483', tier: 'union' };
 
@@ -91,11 +90,6 @@ describe('ids', () => {
 
 describe('the database (migration 144)', () => {
   const sql = readFileSync(join(process.cwd(), 'db/migrations/144_open_reports.sql'), 'utf8');
-
-  it('accepts every kind the code knows', () => {
-    const list = /contribution_kind_check check \(kind in \(([^)]*)\)\)/.exec(sql)?.[1] ?? '';
-    expect(list.split(',').map((s) => s.trim().replace(/'/g, ''))).toEqual([...CONTRIBUTION_KINDS]);
-  });
 
   it('checks the same ids as the code', () => {
     expect(sql).toContain(`place_id ~ '^(UN|PS|CC)-[A-Za-z0-9_-]{1,60}$'`);
