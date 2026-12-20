@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { photoShowsWork } from '@/lib/contrib/photo-shows';
 import { distanceToRoad, joinRoads, roadWorks, snapToRoad, type RoadLink, type TileRoad } from './road-snap';
 
 // A phone in Patgram; roads run east-west, `north` metres from it.
@@ -111,8 +112,8 @@ describe('roadWorks', () => {
   });
 
   it('nothing on the road: nothing', () => {
-    expect(roadWorks([], new Set())).toEqual({ works: [], total: 0, listed: 0 });
-    expect(roadWorks([snapped('a', [])], new Set())).toEqual({ works: [], total: 0, listed: 0 });
+    expect(roadWorks([], new Set())).toEqual({ works: [], total: 0, listed: 0, hidden: 0 });
+    expect(roadWorks([snapped('a', [])], new Set())).toEqual({ works: [], total: 0, listed: 0, hidden: 0 });
   });
 
   it('the chosen work is not listed but still counted, whether or not the server sent it', () => {
@@ -128,5 +129,15 @@ describe('roadWorks', () => {
     // All of them on the screen: no count to show.
     const few = roadWorks([snapped('a', links.slice(0, 3), 3)], new Set(), 5, 'W0');
     expect(few).toMatchObject({ total: 3, listed: 3 });
+  });
+  it('leaves out what the photo\'s type tap rules out, and counts it', () => {
+    const links = [{ ...link('R1', 'under_way'), workType: 'road' }, { ...link('B1', 'under_way'), workType: 'bridge_culvert' }, { ...link('B2', 'planned'), workType: 'bridge_culvert' }, link('U1', 'planned')];
+    const bridges = roadWorks([snapped('a', links, 6)], new Set(), 5, null, (l) => photoShowsWork('bridge_culvert', l.workType));
+    // The road work is hidden; the one with no type is kept (a tap never hides a work of unknown type).
+    expect(bridges.works.map((w) => w.rid)).toEqual(['B1', 'B2', 'U1']);
+    expect(bridges).toMatchObject({ total: 5, listed: 3, hidden: 1 });
+    // The chosen work is never hidden by the tap.
+    const chosenRoad = roadWorks([snapped('a', links, 4)], new Set(), 5, 'R1', (l) => photoShowsWork('bridge_culvert', l.workType));
+    expect(chosenRoad).toMatchObject({ total: 4, listed: 4, hidden: 0 });
   });
 });

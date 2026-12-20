@@ -97,6 +97,12 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
             </div>
           )}
 
+          {item.photos.length > 0 && item.photoShows && (
+            <p className="mt-4 text-small text-fg" data-testid="review-shows" data-shows={item.photoShows}>
+              {t('admin.item.shows', { kind: t(`capture.shows.${item.photoShows}`) })}
+              <span className="block text-caption text-muted">{t('admin.item.showsNote')}</span>
+            </p>
+          )}
           {item.photos.length > 0 && (
             <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="review-photos">
               {item.photos.map((p) => {

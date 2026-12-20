@@ -104,16 +104,21 @@ const stageRank = (s: string) => {
  * told apart from the rest, and "N more" would be off by one; "N in all" is right either way.
  * `listed` is how many of them are on the screen (the list, and the chosen one when it is a link), so
  * the count is shown only when some are not.
+ *
+ * `keep` is the photo's type tap (src/lib/contrib/photo-shows.ts): a work it rules out is left out
+ * of the list and of `total`, and counted in `hidden` (the chosen one is never hidden).
  */
 export function roadWorks(
   roads: readonly SnappedRoad[],
   skip: ReadonlySet<string>,
   max = ROAD_WORKS_SHOWN,
   chosen: string | null = null,
-): { works: RoadLink[]; total: number; listed: number } {
+  keep: (l: RoadLink) => boolean = () => true,
+): { works: RoadLink[]; total: number; listed: number; hidden: number } {
   const seen = new Set<string>();
   const all: RoadLink[] = [];
   let total = 0;
+  let hidden = 0;
   for (const road of roads) {
     total += road.total;
     for (const l of road.links) {
@@ -123,11 +128,14 @@ export function roadWorks(
       }
       seen.add(l.rid);
       if (skip.has(l.rid)) total--;
-      else all.push(l);
+      else if (l.rid !== chosen && !keep(l)) {
+        total--;
+        hidden++;
+      } else all.push(l);
     }
   }
   all.sort((a, b) => stageRank(a.stage) - stageRank(b.stage) || (b.date ?? '').localeCompare(a.date ?? '') || a.rid.localeCompare(b.rid));
   const chosenHere = chosen !== null && all.some((l) => l.rid === chosen);
   const works = all.filter((l) => l.rid !== chosen).slice(0, max);
-  return { works, total: Math.max(total, all.length), listed: works.length + (chosenHere ? 1 : 0) };
+  return { works, total: Math.max(total, all.length), listed: works.length + (chosenHere ? 1 : 0), hidden };
 }

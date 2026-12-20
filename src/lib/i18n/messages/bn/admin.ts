@@ -53,6 +53,8 @@ export const admin = {
   'item.photoGpsInside': 'ছবি তোলা হয়েছে কাজের জায়গার ভেতরে',
   'item.photoNoGps': 'ছবিতে স্থান নেই',
   'item.photoRemoved': 'সরানো হয়েছে',
+  'item.shows': 'যিনি পাঠিয়েছেন, তাঁর মতে ছবিতে আছে: {kind}',
+  'item.showsNote': 'তাঁর নিজের বাছাই; যাচাই করা হয়নি।',
   'item.reason': 'কারণ: {reason}',
 
   'action.approve': 'অনুমোদন',

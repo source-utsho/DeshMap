@@ -23,6 +23,24 @@ export const capture = {
   'photoPlace.cantRemove': 'এই ছবি থেকে স্থান মোছা গেল না। অন্য ছবি বাছুন, বা “ছবিতে লেখা স্থানও পাঠান” চালু করুন।',
   'photo.alt': 'আপনার তোলা ছবি',
 
+  // what the photo shows (the type tap, right after the shutter)
+  'shows.title': 'ছবিতে কী আছে?',
+  'shows.road': 'রাস্তা',
+  'shows.bridge_culvert': 'সেতু বা কালভার্ট',
+  'shows.drain': 'ড্রেন বা নালা',
+  'shows.building': 'ভবন',
+  'shows.other': 'অন্য কিছু',
+  'shows.note': 'একটিতে চাপ দিন: নিচে শুধু সেই ধরনের কাজ দেখাবে। না চাইলে বাদ দিন।',
+  'shows.only.road': 'শুধু রাস্তার কাজ দেখানো হচ্ছে।',
+  'shows.only.bridge_culvert': 'শুধু সেতু ও কালভার্টের কাজ দেখানো হচ্ছে।',
+  'shows.only.drain': 'শুধু ড্রেন ও নালার কাজ দেখানো হচ্ছে।',
+  'shows.only.building': 'শুধু ভবনের কাজ দেখানো হচ্ছে।',
+  'shows.hidden': 'অন্য ধরনের {n}টি কাজ লুকানো আছে।',
+  'shows.all': 'সব কাজ দেখুন',
+  'shows.allOn': 'সব ধরনের কাজ দেখানো হচ্ছে।',
+  'shows.again': 'শুধু এই ধরনের কাজ দেখুন',
+  'shows.noneOfKind': 'এই ধরনের কোনো কাজ পাওয়া যায়নি।',
+
   // which work
   'which.title': 'কোন কাজের ছবি?',
   'which.nearest': 'সবচেয়ে কাছের',

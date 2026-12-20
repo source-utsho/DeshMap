@@ -54,6 +54,8 @@ export const admin: Translation<typeof source> = {
   'item.photoGpsInside': 'Taken inside the work’s place',
   'item.photoNoGps': 'No place in the photo',
   'item.photoRemoved': 'Taken down',
+  'item.shows': 'The sender says the photos show: {kind}',
+  'item.showsNote': 'Their own choice; not checked.',
   'item.reason': 'Reason: {reason}',
 
   'action.approve': 'Approve',

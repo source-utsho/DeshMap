@@ -18,6 +18,12 @@
 // none is chosen for the person, and choosing one goes on to "Pin it here". Nothing about the road is
 // sent; it is kept in the flow for the road's own questions later.
 //
+// Right after the photo the person may tap what it shows (./PhotoShowsTap.tsx): road, bridge or
+// culvert, drain, building, something else. The tap narrows all three lists — near works, works
+// that name the road, the search — to the matching work types (src/lib/contrib/photo-shows.ts), a
+// work the flow chose by itself that the tap rules out gives way to the nearest one it keeps, and
+// "Show all works" is always there while it narrows. It goes with the photo set, for moderators only.
+//
 // THE CALL X2 MAKES (the camera pane's shutter, docs/handoff/41-x4-capture.md):
 //
 //   const { CaptureFlow } = await import('@/components/capture/CaptureFlow');
@@ -41,6 +47,7 @@ import { SiteConfirm } from '@/components/contrib/SiteConfirm';
 import { call, fileImageType, fitForUpload, uploadPhoto } from '@/lib/contrib/client';
 import { photoPlace, withoutPlace, type PhotoPlace } from '@/lib/contrib/photo-place';
 import { accuracyWords, pinHereBlocked, PIN_HERE_ZOOM, shouldAsk, type ConfirmAnswer, type Fix } from '@/lib/contrib/confirm';
+import { photoShowsWork, type PhotoShows } from '@/lib/contrib/photo-shows';
 import { defaultPhotoTag, PHOTO_TAGS, type PhotoTag } from '@/lib/contrib/rules';
 import { ACCEPTED_IMAGE_TYPES } from '@/lib/contrib/sniff';
 import { GPS_LIST_M } from '@/components/camera/ar-math';
@@ -49,6 +56,7 @@ import { formatMonthYear, formatNumber } from '@/lib/format';
 import type { StageKey } from '@/lib/i18n';
 import { workPath } from '@/lib/ids';
 import { HereDot } from './HereDot';
+import { PhotoShowsTap } from './PhotoShowsTap';
 import { candidatesNear, nearRoads, nearWorks, shapeOf, siteToAsk, type CaptureWork, type NearSite, type NearWork } from './near';
 import { roadWorks, ROAD_WORKS_SHOWN, snapToRoad, type RoadLink, type TileRoad } from './road-snap';
 
@@ -77,6 +85,8 @@ interface Choice {
   headlineBn: string | null;
   headlineEn: string | null;
   stage: string | null;
+  /** pub.work.work_type, when the list that offered it says (the type tap narrows by it). */
+  workType: string | null;
   sites: NearSite[];
   /** Distance from the phone to its nearest site (metres), when known. */
   distanceM: number | null;
@@ -84,6 +94,8 @@ interface Choice {
 }
 
 const ACCEPT = ACCEPTED_IMAGE_TYPES.join(',');
+/** Search results listed at most (of those the type tap keeps). */
+const SEARCH_SHOWN = 6;
 const STAGES = new Set(['planned', 'tender_open', 'tender_closed', 'awarded', 'under_way', 'overdue', 'completion_unpublished', 'completed', 'cancelled']);
 const asStage = (s: string | null): StageKey => (s && STAGES.has(s) ? (s as StageKey) : 'under_way');
 
@@ -98,6 +110,11 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   const [near, setNear] = useState<NearWork[] | null>(givenNear);
   const [roads, setRoads] = useState<TileRoad[] | null>(givenRoads);
   const [chosen, setChosen] = useState<Choice | null>(givenWork ? fromWork(givenWork) : null);
+  // Chosen by the flow (the nearest, or the work the shutter named), not by the person: a type tap
+  // that rules it out may replace it.
+  const [autoChosen, setAutoChosen] = useState(false);
+  const [shows, setShows] = useState<PhotoShows | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [tag, setTag] = useState<PhotoTag>(defaultPhotoTag(asStage(givenWork?.stage ?? null)));
   const [answer, setAnswer] = useState<ConfirmAnswer | null>(null);
   const [pinHere, setPinHere] = useState(false);
@@ -145,32 +162,58 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   const candidates = useMemo<Choice[]>(
     () =>
       fix && near
-        ? candidatesNear([fix.lng, fix.lat], near).map((c) => ({ rid: c.work.rid, headlineBn: c.work.headlineBn, headlineEn: c.work.headlineEn, stage: c.work.stage, sites: c.work.sites, distanceM: c.distanceM }))
+        ? candidatesNear([fix.lng, fix.lat], near).map((c) => ({ rid: c.work.rid, headlineBn: c.work.headlineBn, headlineEn: c.work.headlineEn, stage: c.work.stage, workType: c.work.workType, sites: c.work.sites, distanceM: c.distanceM }))
         : [],
     [fix, near],
   );
+  // The type tap narrows every list, unless the person asked to see all works again.
+  const narrowing = shows !== null && shows !== 'other' && !showAll;
+  const keep = useMemo(() => tapKeeps(shows, showAll), [shows, showAll]);
+  const shown = useMemo(() => candidates.filter(keep), [candidates, keep]);
   // The road(s) the phone is on, kept in the flow (a later card asks about the road itself).
   const onRoad = useMemo(() => (roadsWanted && roads ? snapToRoad(fix, roads) : []), [fix, roads, roadsWanted]);
   // Its works without a site, never chosen for the person: not the ones listed above by their pin or
   // line, nor the chosen one (shown above); `total` counts them all, the chosen one included.
-  const roadList = useMemo(() => roadWorks(onRoad, new Set(candidates.map((c) => c.rid)), ROAD_WORKS_SHOWN, chosen?.rid ?? null), [onRoad, candidates, chosen]);
+  const roadList = useMemo(() => roadWorks(onRoad, new Set(candidates.map((c) => c.rid)), ROAD_WORKS_SHOWN, chosen?.rid ?? null, keep), [onRoad, candidates, chosen, keep]);
+  const shownResults = useMemo(() => (results ?? []).filter(keep).slice(0, SEARCH_SHOWN), [results, keep]);
+  // How many works the tap keeps off the screen, in all three lists (the chosen one is never hidden).
+  const hidden =
+    candidates.filter((c) => c.rid !== chosen?.rid && !keep(c)).length + roadList.hidden + (results ?? []).filter((c) => c.rid !== chosen?.rid && !keep(c)).length;
 
-  // The nearest work with a pin or a line within 300 m is chosen already (DESIGN), unless one was given.
+  // The nearest work with a pin or a line within 300 m (that the type tap keeps) is chosen already
+  // (DESIGN), unless one was given.
   useEffect(() => {
-    if (!chosen && candidates.length) choose(candidates.find((c) => c.rid === prefer) ?? candidates[0]);
+    if (!chosen && shown.length) choose(shown.find((c) => c.rid === prefer) ?? shown[0], true);
     // choose() only sets state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidates]);
+  }, [shown]);
 
-  function choose(c: Choice) {
+  function choose(c: Choice, auto = false) {
+    setAutoChosen(auto);
     setChosen(c);
     setAnswer(null);
     setPinHere(false);
     setTag(defaultPhotoTag(asStage(c.stage)));
-    setResults(null);
+    if (!auto) setResults(null);
   }
+  // A new tap (or "show all works"): a work the flow chose by itself that it rules out gives way to
+  // the nearest one it keeps, or to none; one the person chose stays.
+  function narrow(v: PhotoShows | null, all: boolean) {
+    setShows(v);
+    setShowAll(all);
+    const ok = tapKeeps(v, all);
+    if (!chosen || !autoChosen || ok(chosen)) return;
+    const kept = candidates.filter(ok);
+    const next = kept.find((c) => c.rid === prefer) ?? kept[0];
+    if (next) choose(next, true);
+    else {
+      setChosen(null);
+      setAutoChosen(false);
+    }
+  }
+
   // A work on the road has no site: choosing it goes on to "Pin it here".
-  const chooseOnRoad = (w: RoadLink) => choose({ rid: w.rid, headlineBn: w.headlineBn, headlineEn: w.headlineEn, stage: w.stage, sites: [], distanceM: null });
+  const chooseOnRoad = (w: RoadLink) => choose({ rid: w.rid, headlineBn: w.headlineBn, headlineEn: w.headlineEn, stage: w.stage, workType: w.workType, sites: [], distanceM: null });
 
   const locate = () => {
     if (!('geolocation' in navigator)) return setLocating('failed');
@@ -191,8 +234,9 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     setResults([]);
     const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).catch(() => null);
     if (!r?.ok) return setResults([]);
-    const data = (await r.json()) as { works: { recordId: string; headlineBn: string | null; headlineEn: string | null; stage: string }[] };
-    setResults(data.works.slice(0, 6).map((w) => ({ rid: w.recordId, headlineBn: w.headlineBn, headlineEn: w.headlineEn, stage: w.stage, sites: [], distanceM: null })));
+    const data = (await r.json()) as { works: { recordId: string; headlineBn: string | null; headlineEn: string | null; stage: string; workType: string | null }[] };
+    // All that came: the type tap picks from them (the first SEARCH_SHOWN it keeps are listed).
+    setResults(data.works.map((w) => ({ rid: w.recordId, headlineBn: w.headlineBn, headlineEn: w.headlineEn, stage: w.stage, workType: w.workType, sites: [], distanceM: null })));
   };
 
   // A work found by search: its sites come with it once chosen (the same as opening its page).
@@ -201,7 +245,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     const r = await fetch(`/api/capture/work?id=${encodeURIComponent(c.rid)}`, { credentials: 'same-origin' }).catch(() => null);
     if (r?.ok) {
       const w = (await r.json()) as CaptureWork;
-      setChosen((now) => (now?.rid === c.rid ? fromWork(w) : now));
+      setChosen((now) => (now?.rid === c.rid ? fromWork(w, c.workType) : now));
     }
   };
 
@@ -226,7 +270,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
     }
     const up = await uploadPhoto(body, (pct) => setStatus({ kind: 'sending', pct }));
     if (!up.ok) return setStatus({ kind: 'error', message: errorWords(up.code) });
-    const sent = await call('/api/contrib', { body: { kind: 'photos', recordId: chosen.rid, photos: [{ mediaId: up.data.mediaId, tag }] } });
+    const sent = await call('/api/contrib', { body: { kind: 'photos', recordId: chosen.rid, photos: [{ mediaId: up.data.mediaId, tag }], ...(shows ? { shows } : {}) } });
     if (!sent.ok) return setStatus({ kind: 'error', message: errorWords(sent.code) });
     // The rest goes as items of their own: an answer, and the pin only when the switch is on.
     const problems: string[] = [];
@@ -370,14 +414,33 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
         ))}
       </section>
 
+      {/* what the photo shows: after the shutter, before which work */}
+      {preview && (
+        <PhotoShowsTap
+          value={shows}
+          onChange={(v) => narrow(v, false)}
+        />
+      )}
+
       {/* 2. which work */}
       <section aria-labelledby={`${id}-which`}>
         <h2 id={`${id}-which`} className="text-body font-semibold text-fg">
           {t('capture.which.title')}
         </h2>
+        {shows !== null && shows !== 'other' && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 text-caption text-muted" data-testid="shows-filter" data-narrowing={narrowing} data-hidden={hidden}>
+            <span>
+              {narrowing ? t(`capture.shows.only.${shows}`) : t('capture.shows.allOn')}
+              {narrowing && hidden > 0 && <> {t('capture.shows.hidden', { n: hidden })}</>}
+            </span>
+            <button type="button" onClick={() => narrow(shows, narrowing)} className="tap inline-flex min-h-11 items-center font-medium text-accent" data-testid="shows-all">
+              {narrowing ? t('capture.shows.all') : t('capture.shows.again')}
+            </button>
+          </div>
+        )}
         {chosen && (
           <div className="mt-2 rounded-card border border-accent bg-accent-soft/40 p-3" data-testid="capture-chosen" data-rid={chosen.rid}>
-            <p className="text-caption font-medium text-muted">{chosen.distanceM !== null && candidates[0]?.rid === chosen.rid ? t('capture.which.nearest') : t('capture.which.chosen')}</p>
+            <p className="text-caption font-medium text-muted">{chosen.distanceM !== null && shown[0]?.rid === chosen.rid ? t('capture.which.nearest') : t('capture.which.chosen')}</p>
             <p className="clamp-2 text-body font-semibold text-fg">{headline(chosen)}</p>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 text-small text-muted">
               <span className="inline-flex items-center gap-1">
@@ -388,11 +451,11 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
             </p>
           </div>
         )}
-        {candidates.filter((c) => c.rid !== chosen?.rid).length > 0 && (
+        {shown.filter((c) => c.rid !== chosen?.rid).length > 0 && (
           <>
             <p className="mt-3 text-caption font-medium text-muted">{t('capture.which.near')}</p>
             <ul className="mt-1 flex flex-col gap-1.5" data-testid="capture-candidates">
-              {candidates
+              {shown
                 .filter((c) => c.rid !== chosen?.rid)
                 .slice(0, 5)
                 .map((c) => (
@@ -448,7 +511,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
             <p className="mt-1 text-caption text-muted">{t('capture.road.basis')}</p>
           </div>
         )}
-        {fix && near && candidates.length === 0 && !chosen && roadList.works.length === 0 && (roads !== null || !roadsWanted) && <p className="mt-2 text-small text-muted">{t('capture.which.none')}</p>}
+        {fix && near && candidates.length === 0 && !chosen && roadList.works.length + roadList.hidden === 0 && (roads !== null || !roadsWanted) && <p className="mt-2 text-small text-muted">{t('capture.which.none')}</p>}
         <form
           className="mt-3 flex gap-2"
           role="search"
@@ -468,7 +531,8 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
         {results && (
           <ul className="mt-2 flex flex-col gap-1.5" data-testid="capture-results">
             {results.length === 0 && <li className="text-small text-muted">{t('capture.which.noResults')}</li>}
-            {results.map((c) => (
+            {results.length > 0 && shownResults.length === 0 && <li className="text-small text-muted">{t('capture.shows.noneOfKind')}</li>}
+            {shownResults.map((c) => (
               <li key={c.rid}>
                 <button type="button" onClick={() => void chooseFound(c)} className="pressable flex min-h-11 w-full items-center rounded-2xl border border-line bg-surface px-3 py-2 text-left text-small text-fg">
                   <span className="clamp-2">{headline(c)}</span>
@@ -558,6 +622,11 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
   );
 }
 
-function fromWork(w: CaptureWork): Choice {
-  return { rid: w.rid, headlineBn: w.headlineBn, headlineEn: w.headlineEn, stage: w.stage, sites: w.sites, distanceM: null, purchase: w.purchase };
+/** What the type tap lets through: everything without a tap, after "something else" or "show all works". */
+function tapKeeps(shows: PhotoShows | null, all: boolean): (w: { workType: string | null }) => boolean {
+  return all ? () => true : (w) => photoShowsWork(shows, w.workType);
+}
+
+function fromWork(w: CaptureWork, workType: string | null = null): Choice {
+  return { rid: w.rid, headlineBn: w.headlineBn, headlineEn: w.headlineEn, stage: w.stage, workType, sites: w.sites, distanceM: null, purchase: w.purchase };
 }
