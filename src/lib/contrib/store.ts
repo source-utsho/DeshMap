@@ -10,6 +10,7 @@ import 'server-only';
 import { sql as defaultSql, type Sql } from '../db';
 import type { ConfirmAnswer, SiteVote } from './confirm';
 import { photoYesVotes } from './confirm';
+import { isPhotoShows, type PhotoShows } from './photo-shows';
 import type { ContributionKind, ContributionStatus, PhotoTag, ReportCategory } from './rules';
 
 export class ContribError extends Error {
@@ -61,6 +62,8 @@ export interface QueueItem extends Contribution {
   authorBlocked: boolean;
   authorCounts: { pending: number; approved: number; rejected: number };
   photoGps: Record<string, { lat: number; lng: number } | null>;
+  /** What the author tapped the photos show (moderators only: not on Contribution, which authors and pages see). */
+  photoShows: PhotoShows | null;
   moderatedBy: string | null;
 }
 
@@ -214,7 +217,7 @@ export async function countPending(author: Author, db: Sql = defaultSql): Promis
 export type NewContribution =
   | { kind: 'pin'; lng: number; lat: number; zoom: number; accuracy?: number | null }
   | { kind: 'confirm'; placeKey: string; answer: ConfirmAnswer }
-  | { kind: 'photos'; photos: { mediaId: string; tag: PhotoTag }[] }
+  | { kind: 'photos'; photos: { mediaId: string; tag: PhotoTag }[]; shows?: PhotoShows | null }
   | { kind: 'report'; category: ReportCategory; text: string };
 
 /**
@@ -232,12 +235,13 @@ export async function createContribution(input: { identityId: string; accountId:
       if (found.length !== ids.length) throw new ContribError('photos_not_found');
     }
     const [row] = await tx<{ id: string }[]>`
-      insert into app.contribution (kind, record_id, identity_id, account_id, lng, lat, zoom, accuracy_m, category, body, place_key, answer)
+      insert into app.contribution (kind, record_id, identity_id, account_id, lng, lat, zoom, accuracy_m, category, body, place_key, answer, photo_shows)
       values (${item.kind}, ${recordId}, ${identityId}, ${accountId},
               ${item.kind === 'pin' ? item.lng : null}, ${item.kind === 'pin' ? item.lat : null}, ${item.kind === 'pin' ? item.zoom : null},
               ${item.kind === 'pin' ? (item.accuracy ?? null) : null},
               ${item.kind === 'report' ? item.category : null}, ${item.kind === 'report' ? item.text : null},
-              ${item.kind === 'confirm' ? item.placeKey : null}, ${item.kind === 'confirm' ? item.answer : null})
+              ${item.kind === 'confirm' ? item.placeKey : null}, ${item.kind === 'confirm' ? item.answer : null},
+              ${item.kind === 'photos' ? (item.shows ?? null) : null})
       returning contribution_id::text as id`;
     if (item.kind === 'photos') {
       for (const [i, p] of item.photos.entries()) {
@@ -327,7 +331,7 @@ export async function mediaForServing(mediaId: string, db: Sql = defaultSql): Pr
 
 /* ───────────────────────── moderation ───────────────────────── */
 
-async function decorate(rows: (Row & { identity_id: string; account_id: string | null; display_name: string | null; identity_blocked: boolean; account_blocked: boolean | null; moderated_by: string | null })[], db: Sql): Promise<QueueItem[]> {
+async function decorate(rows: (Row & { photo_shows: string | null; identity_id: string; account_id: string | null; display_name: string | null; identity_blocked: boolean; account_blocked: boolean | null; moderated_by: string | null })[], db: Sql): Promise<QueueItem[]> {
   const media = await photosOf(rows.filter((r) => r.kind === 'photos').map((r) => r.contribution_id), db);
   const identities = [...new Set(rows.map((r) => r.identity_id))];
   const counts = new Map<string, QueueItem['authorCounts']>();
@@ -349,6 +353,7 @@ async function decorate(rows: (Row & { identity_id: string; account_id: string |
       displayName: r.display_name,
       authorBlocked: r.identity_blocked || Boolean(r.account_blocked),
       authorCounts: counts.get(r.identity_id) ?? { pending: 0, approved: 0, rejected: 0 },
+      photoShows: isPhotoShows(r.photo_shows) ? r.photo_shows : null,
       photoGps: Object.fromEntries(m.map((p) => [p.media_id, p.gps_lat !== null && p.gps_lng !== null ? { lat: p.gps_lat, lng: p.gps_lng } : null])),
       moderatedBy: r.moderated_by,
     };
@@ -357,7 +362,7 @@ async function decorate(rows: (Row & { identity_id: string; account_id: string |
 
 const QUEUE_COLUMNS = (db: Sql) => db`
   c.contribution_id::text as contribution_id, c.kind, c.record_id, c.status, c.created_at, c.moderated_at, c.reason, c.lng, c.lat, c.zoom,
-  c.category, c.body, c.place_key, c.answer, c.accuracy_m, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
+  c.category, c.body, c.place_key, c.answer, c.accuracy_m, c.photo_shows, c.identity_id, c.account_id, c.moderated_by, a.display_name, i.blocked_at is not null as identity_blocked,
   a.blocked_at is not null as account_blocked`;
 
 /** Waiting items, oldest first (docs/SPEC.md §8). `after` continues from the last id shown. */

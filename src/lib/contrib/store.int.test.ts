@@ -162,6 +162,25 @@ describe('photos', () => {
     expect((await mediaForServing(one.mediaId, db))?.removed).toBe(true);
   });
 
+  it('keeps what the sender said the photos show for moderators only', async () => {
+    const author = await newAuthor();
+    const up = await storeUpload(await makeJpeg(600, 600), author, db, dir);
+    const plain = await storeUpload(await makeJpeg(600, 600), author, db, dir);
+    const tapped = await createContribution({ identityId: author, accountId: null, recordId: RECORD, item: { kind: 'photos', photos: [{ mediaId: up.mediaId, tag: 'during' }], shows: 'bridge_culvert' } }, db);
+    const untapped = await createContribution({ identityId: author, accountId: null, recordId: RECORD, item: { kind: 'photos', photos: [{ mediaId: plain.mediaId, tag: 'during' }] } }, db);
+    const queue = await listQueue({ limit: 500 }, db);
+    expect(queue.find((q) => q.id === tapped)?.photoShows).toBe('bridge_culvert');
+    expect(queue.find((q) => q.id === untapped)?.photoShows).toBeNull();
+    // Not on what the author (or, once approved, anyone) is given.
+    const own = (await listOwn({ identityId: author, accountId: null }, {}, db)).find((c) => c.id === tapped);
+    expect(own).toBeDefined();
+    expect(own).not.toHaveProperty('photoShows');
+    // The database holds only the five taps, and only on photo sets.
+    await expect(db`update app.contribution set photo_shows = 'bridge' where contribution_id = ${tapped}`).rejects.toThrow();
+    const report = await createContribution({ identityId: author, accountId: null, recordId: RECORD, item: { kind: 'report', category: 'other', text: 'x' } }, db);
+    await expect(db`update app.contribution set photo_shows = 'road' where contribution_id = ${report}`).rejects.toThrow();
+  });
+
   it('purges uploads never sent after a day', async () => {
     const author = await newAuthor();
     const up = await storeUpload(await makeJpeg(600, 600), author, db, dir);

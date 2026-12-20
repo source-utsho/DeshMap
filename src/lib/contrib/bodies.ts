@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { CONFIRM_ANSWERS, isPlaceKey, PIN_HERE_MAX_ACCURACY_METRES } from './confirm';
+import { PHOTO_SHOWS } from './photo-shows';
 import { cleanLine, MAX_PHOTOS, MAX_REASON_LETTERS, MAX_REPORT_CODEPOINTS, PHOTO_TAGS, REPORT_CATEGORIES } from './rules';
 
 const recordIdField = z.string().min(3).max(60);
@@ -34,6 +35,8 @@ export const photosBody = z.object({
     .min(1)
     .max(MAX_PHOTOS)
     .refine((list) => new Set(list.map((p) => p.mediaId)).size === list.length, 'Each photo once.'),
+  // What the person tapped the photo shows (the capture flow; optional): moderators only.
+  shows: z.enum(PHOTO_SHOWS).nullish(),
 });
 
 export const reportBody = z.object({

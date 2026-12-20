@@ -51,7 +51,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     sameWork = work.records.map((r) => r.recordId);
     item = { kind: 'confirm', placeKey: input.placeKey, answer: input.answer };
   } else {
-    item = { kind: 'photos', photos: input.photos };
+    item = { kind: 'photos', photos: input.photos, shows: input.shows ?? null };
   }
 
   const identity = await identityOrRefusal();
