@@ -5,6 +5,7 @@
 import type { Metadata } from 'next';
 import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeader, type NowNumbers, type SheetPlace } from '@/components/shell/HomeSheet';
 import { ClientMessages } from '@/components/providers/ClientMessages';
+import { MapAttribution } from '@/components/map/MapAttribution';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref } from '@/components/shell/panes';
@@ -128,7 +129,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   // the map route's JavaScript budget.
   return (
     <ClientMessages namespaces={['live', 'capture']}>
-      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header} rail={rail}>
+      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header} rail={rail} attribution={<MapAttribution lang={lang} t={t} />}>
         {body}
       </HomeShell>
     </ClientMessages>

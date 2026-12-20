@@ -1,6 +1,6 @@
 # 53 — Card 8a: privacy and terms pages, credits, the map's OSM notice
 
-Branch `card-8a-legal-pages`, from `main` c4f6683. No migration, no data change, no gate opened,
+Branch `card-8a-legal-pages-2`, from `main` 9f9a7b4 (the first branch's commits, cherry-picked). No migration, no data change, no gate opened,
 nothing written to the live `deshmap` database or the warehouse, no deploy.
 
 **Both pages are drafts for the owner's legal check.** Every sentence was checked against the code
@@ -49,8 +49,14 @@ themselves do not say "draft"; the "checked on" / "last changed" date (`LEGAL_CH
   (`odbl-notice`); `/about` has a short credits part (`about-credits`) linking there.
 - **The map's credit**: `MapAttribution` now also sits on the pin picker's map (`inset`, inside its
   box), and its third link goes to `/data#licences` as "Other sources" / "অন্য উৎস" (its title names
-  geoBoundaries CC BY 3.0 IGO and LGED's road lines). The home map already had it; the work page's
-  MiniMap already credits OSM for an OSM place hint. No other component draws the basemap.
+  geoBoundaries CC BY 3.0 IGO and LGED's road lines). It has no hooks now: the home map's copy is
+  rendered by `src/app/page.tsx` and handed to `HomeShell` as `attribution` (server HTML), the pin
+  picker passes its own words. The work page's MiniMap already credits OSM for an OSM place hint. No
+  other component draws the basemap.
+- **The map route's budget**: one more `PageFrame` route made Turbopack split `/`'s app chunk in two
+  (+1.5 KB gzip, 170.6 KB against the 170 KB budget, with almost no new code on `/`); paid for by the
+  server-rendered credits and `MapLegend` loaded with `next/dynamic`: `/` is 169.1 KB in 11 files,
+  as on main (docs/ARCHITECTURE.md "Performance budget").
 
 ## Decisions not in the brief
 

@@ -240,7 +240,7 @@ export function PinPicker({ tiles, fonts: { bn: fontBn, latin: fontLatin }, bbox
         <div className="dm-map" data-state={state}>
           <div ref={container} className="dm-map-canvas" />
         </div>
-        {state === 'ready' && <MapAttribution inset />}
+        {state === 'ready' && <MapAttribution lang={lang} t={t} inset />}
         {state === 'waiting' && (
           <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-small text-muted">
             {t('contrib.pin.mapLoading')}

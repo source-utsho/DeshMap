@@ -6,8 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { FeedSkeleton } from '@/components/feed/FeedSkeleton';
 import { liveAllowed, type LiveHandle, type LiveHow, type LivePending, type LiveState } from '@/components/live/start';
-import { MapAttribution } from '@/components/map/MapAttribution';
-import { MapLegend } from '@/components/map/MapLegend';
 import { MapView } from '@/components/map/MapView';
 import type { PickedPlace } from '@/components/map/PlacePicker';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -43,6 +41,8 @@ export interface HomeShellProps {
   children: ReactNode;
   /** The rail of the three panes (PaneRail.tsx, server HTML). */
   rail?: ReactNode;
+  /** The map's credits (MapAttribution.tsx, server HTML). */
+  attribution?: ReactNode;
 }
 
 // The panels load when first opened: they are not needed to read the map, and the first load of
@@ -56,6 +56,9 @@ const PlacePicker = dynamic(partOr(loadPlacePicker), { ssr: false });
 // The search overlay shows nothing until the pill is pressed: its code loads once the page has
 // started, not with the first load (docs/DESIGN.md "Performance budget"; integration, 9 Dec 2026).
 const SearchOverlay = dynamic(partOr(() => import('@/components/search/SearchOverlay').then((m) => m.SearchOverlay)), { ssr: false });
+// The legend shows nothing until the map is on screen (it needs the tier the map shades at), and
+// the map's own code comes after first paint: so does the legend's, fetched as the page starts.
+const MapLegend = dynamic(partOr(() => import('@/components/map/MapLegend').then((m) => m.MapLegend)), { ssr: false });
 // The live map (round 2: following, the heading cone, the boundary notice; src/components/live) loads
 // when the round button is first pressed, or on a visit that starts following by itself.
 // Its module is kept once loaded: a press asks for the iPhone's compass through it, synchronously.
@@ -99,7 +102,7 @@ interface Opening {
  * "near me" — each is a navigation the server renders the sheet for, while the map stays (it is
  * never rebuilt by a navigation) and moves at once.
  */
-export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail }: HomeShellProps) {
+export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, attribution }: HomeShellProps) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const router = useRouter();
@@ -501,7 +504,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail }: H
           dataVersion={view.version}
           initial={{ filters: { ...view.filters, metric }, selectedPlaceId: view.place?.placeId ?? null, selectedWork: view.work?.recordId ?? null, selectedChip: view.chip }}
         />
-        <MapAttribution />
+        {attribution}
 
         {liveMounted && (
           <LiveLayer

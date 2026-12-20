@@ -1,7 +1,5 @@
-'use client';
-
 import Link from 'next/link';
-import { useI18n } from '@/components/providers/I18nProvider';
+import type { Lang, Translator } from '@/lib/i18n';
 
 /**
  * Credit for the basemap, as the licences ask: OpenStreetMap's data (ODbL), Protomaps' tiles — and for
@@ -9,9 +7,11 @@ import { useI18n } from '@/components/providers/I18nProvider';
  * IGO; LGED's road lines), which the open data page's sources list explains. Quiet, but on every map
  * that draws the basemap. On the home map it never sits under the sheet (the CSS keeps it just above
  * the sheet's edge); `inset` is for a map in a box, such as the pin picker.
+ *
+ * No hooks, so the home map's copy is rendered on the server (src/app/page.tsx) and costs the map
+ * route's first-load budget nothing; the pin picker, a client component, passes its own words.
  */
-export function MapAttribution({ inset = false }: { inset?: boolean }) {
-  const { lang, t } = useI18n();
+export function MapAttribution({ lang, t, inset = false }: { lang: Lang; t: Translator; inset?: boolean }) {
   return (
     // A footer (a landmark): every part of the page is inside one (review round 1, axe "region").
     <footer className={inset ? 'dm-attribution dm-attribution-inset' : 'dm-attribution'} lang="en" data-testid="map-attribution">

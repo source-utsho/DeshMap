@@ -327,7 +327,7 @@ The public API and the OCDS output (docs/SPEC.md §12; the guide people read is 
 | `feed/FeedSkeleton`, `FeedSectionSkeleton` | either | for Suspense fallbacks |
 | `legal/LegalDoc` | server | `{ testId, title, lead, checked, contentsLabel, sections: LegalSection[], slots?, more, moreLabel }` — a long page of rules: h1, lead, "checked on" line, a contents list, sections with anchors; a body block is a paragraph, `{ list }` or `{ slot }` (a server-drawn part such as the cookie list) |
 | `legal/LegalNote` | client | `{ className? }` — "By sending, you accept these rules: Terms of use · Privacy" under a photo or report send button (words in `common`) |
-| `map/MapAttribution` | client | `{ inset? }` — © OpenStreetMap, Protomaps, "other sources" → `/data#licences`; `inset` sits it lower in a map with no bottom controls (the pin picker) |
+| `map/MapAttribution` | shared (no hooks) | `{ lang, t, inset? }` — © OpenStreetMap, Protomaps, "other sources" → `/data#licences`; `inset` sits it lower in a map with no bottom controls (the pin picker). The home map's copy is rendered by `src/app/page.tsx` and handed to `HomeShell` as `attribution` (server HTML, no first-load JS); the pin picker renders it with its own words |
 | `shell/PageFrame` | server | `{ stub?, width?: 'page'\|'wide' }` — bar with the way back to the map, the following bell, language link, offline notice; a footer to `/about`, `/data`, `/corrections`, `/privacy`, `/terms` |
 
 The UI kit (`src/components/ui`) and all of the above are on `/styleguide`.
@@ -1127,4 +1127,14 @@ loads on demand; the map route's first load changed only by `selectPlace` handed
 (169.3 before: Turbopack's grouping moved it down). The pane, when first opened: its chunk 9.4 KB
 gzip, the sensors chunk 4.3 KB (shared with the live layer), then the near-me outline files and one
 to four `cards` tiles.
+
+**Legal pages (card 8a, 20 Dec 2026, same method, `next start`).** Main before: **169.1 KB in 10
+files** on `/`. Adding `/privacy` and `/terms` alone put it at 170.6 KB in 11 files, with almost no
+new code on `/`: one more `PageFrame` route made Turbopack split the map route's 55 KB app chunk in
+two (a dummy route did the same, 170.4 KB), and the split costs about 1.5 KB of gzip. Paid for by:
+the map credits rendered on the server (`attribution`, above) and `MapLegend` loaded with
+`next/dynamic` (it renders nothing until the map has a tier, so the first paint is the same).
+After: **169.1 KB in 11 files** on `/`. Turbopack's `minChunkSize` (30000 or 50000) also brought `/`
+under the budget but duplicated shared code across routes (+18–20 KB over a six-page visit), so the
+default stays.
 
