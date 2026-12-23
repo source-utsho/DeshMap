@@ -1591,7 +1591,8 @@ checked by `check.sql`):
 
 **The matcher** (step 37, before the agent step; `etl.compound_hits`, `compound_refusal`,
 `compound_multi_site`, `compound_lead_ok` in `00_rules.sql`, cases in `test_rules.sql`):
-- **Records**: no pin or line yet, on the record **or any record of its work** (`m10_work_drawn`:
+- **Records**: not an R1 kind (an award, order or project of the sources that give no site: the
+  first build with compounds pinned 62 World Bank, AIIB and BPPA awards); no pin or line yet, on the record **or any record of its work** (`m10_work_drawn`:
   `40_work_place.sql` keeps every record's rows, so a compound pin would sit beside the work's typed
   pin or road line); a site work type (not road, bridge, embankment); not a purchase.
   Read: the title and the three location texts (work location, the lot's location, the location as
@@ -1617,11 +1618,17 @@ checked by `check.sql`):
 - **Refused whole**: a title of several sites ("different offices", "and other locations", or a
   numbered or lettered list "(1) … (2) …", "A. … B. …",
   whose items are often at different places); a text naming another district,
-  or (for an upazila's compound) another upazila of the district.
+  or (for an upazila's compound) another upazila of the district; a text (title, description, the
+  location texts) naming a union none of whose namesakes lies within ~2 km of the compound
+  (`other_union`: "… at Zinari Union Health & Family Welfare Center … in Hossainpur Upazila Health
+  Complex" is the union's centre, not the complex). The name is matched as the L1 check of a pin
+  far from its named union matches it. Added 23 Dec 2026 (K4d) after the first build with
+  compounds failed that check: 15 pins, 24 records of 56,956 refused.
 - **One compound only**: every live phrase has a candidate and all candidates are one place (within
   ~300 m). Two places, or a phrase with no candidate, or a work whose records give two places:
   nothing.
-- **Row**: P1 at the compound's point, `method = 'compound'`, `feature_id`, `licence`, `how`:
+- **Row**: P1 at the compound's point, its place the current union or pourashava (else upazila or
+  city, else district) under it — never a dissolved pourashava or a converted union, `method = 'compound'`, `feature_id`, `licence`, `how`:
   `{"method":"compound","phrase":"District Jail","compound":{"id":"cmp:jail:D-…","kind":"jail",
   "name_en":…,"name_bn":…,"feature_id":"osm:w…","source":"osm","outline":true},
   "area":{"place_id":…,"tier":"district","district_id":…}}`. Only while the gate `compound` is on.
