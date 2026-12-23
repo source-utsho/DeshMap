@@ -49,7 +49,7 @@
 \set gzs gz
 \endif
 
-drop table if exists :b.m10_rec, :b.m10_title, :b.m10_text, :b.m10_hit, :b.m10_area, :b.m10_areas, :b.m10_rh, :b.m10_cand,
+drop table if exists :b.m10_work_drawn, :b.m10_rec, :b.m10_title, :b.m10_text, :b.m10_hit, :b.m10_area, :b.m10_areas, :b.m10_rh, :b.m10_cand,
   :b.m10_other, :b.m10_judged, :b.m10_conflict, :b.m10_upz_words;
 delete from :b.record_place where method = 'compound';
 \timing on
@@ -77,11 +77,22 @@ select r.record_id, r.work_id, r.procurement_nature as nature, coalesce(r.title_
        ~ ('(commissioner|collectorate|\md\.? ?c\.?(''?s)? |judge|jail|prison|karagar|circuit|police line|hospital|health complex|\muz?hc\M'
           || '|complex|parishad|medical college|জেলা প্রশাসক|ডিসি অফিস|কালেক্টরেট|জজ|কারাগার|জেলখানা|সার্কিট|পুলিশ লাইন|হাসপাতাল'
           || '|স্বাস্থ্য কমপ্লেক্স|উপজেলা পরিষদ|মেডিকেল কলেজ|' || :'named_re' || ')');
+-- A work is one place on the map: 40_work_place.sql keeps every record's rows, so a record is read
+-- for a compound only when no record of its work has a pin or a line already. The back-test reads
+-- the works with a typed pin (any of their records'), against the nearest of those pins.
+create table :b.m10_work_drawn as
+select r.work_id,
+       st_collect(rp.geom) filter (where rp.precision = 1 and rp.geom is not null
+                                     and (rp.method is null or rp.method = 'typed_coords')) as typed
+  from :b.record_place rp join :pn.record r using (record_id)
+ where rp.precision <= 2 and r.work_id is not null
+ group by r.work_id;
+create index on :b.m10_work_drawn (work_id);
 alter table :b.m10_rec add column unplaced bool, add column typed geometry;
-update :b.m10_rec m set unplaced = not exists (select 1 from :b.record_place rp where rp.record_id = m.record_id and rp.precision <= 2),
-       typed = (select rp.geom from :b.record_place rp where rp.record_id = m.record_id and rp.precision = 1 and rp.geom is not null
-                   and (rp.method is null or rp.method = 'typed_coords') limit 1);
--- production reads the records with no pin or line; the back-test the ones with a typed pin
+update :b.m10_rec m set unplaced = not exists (select 1 from :b.record_place rp where rp.record_id = m.record_id and rp.precision <= 2)
+                                   and not exists (select 1 from :b.m10_work_drawn w where w.work_id = m.work_id),
+       typed = (select w.typed from :b.m10_work_drawn w where w.work_id = m.work_id);
+-- production reads the records whose work has no pin or line; the back-test the ones with a typed pin
 delete from :b.m10_rec where not unplaced and typed is null;
 create index on :b.m10_rec (record_id);
 
@@ -239,6 +250,8 @@ select r.record_id, r.work_id, r.unplaced, r.typed, r.district_id, r.area_tier, 
        case when r.district_id is null and r.districts is not null then 'two_districts'
             when r.district_id is null then 'no_district'
             when r.n_live = 0 then 'refused:' || r.refusals
+            -- a house or hostel the compound owns elsewhere: the location texts repeat the owner's name
+            when r.refusals ~ 'residence' then 'refused:residence'
             when r.multi then 'several_sites'
             when r.other_district then 'other_district'
             when r.n_unresolved > 0 then 'no_compound'

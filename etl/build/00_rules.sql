@@ -2874,13 +2874,30 @@ language sql immutable parallel safe as $$
       or post ~ etl.bn_fold('^\S*\s*(রোড|সড়ক|মোড়|মসজিদ|স্কুল|বিদ্যালয়|বাজার|ফিডার)')
       -- "Jail Khana Jame Mosque", "Judge Court Baytul Aman Jame Mosque": a place of worship named
       -- after the compound, which often stands outside it (the typed back-test)
-      or post ~ etl.bn_fold('^\s*(-\s*)?([^\s,;:()]+\s+){0,3}(jame|mosque|masjid|mandir|temple|eidgah|madrasa|madrasha|মসজিদ|মন্দির|ঈদগাহ|মাদ্রাসা)') then 'named_after'
+      or post ~ etl.bn_fold('^\s*(-\s*)?([^\s,;:()]+\s+){0,3}(jame|mosque|masjid|mandir|temple|eidgah|madrasa|madrasha|মসজিদ|মন্দির|ঈদগাহ|মাদ্রাসা)')
+      -- "Collectorate Public School", "Police Lines High School": a school named after the compound
+      -- (a medical college's own words are its college)
+      or (kind <> 'medical_college'
+          and post ~ etl.bn_fold('^\s*(-\s*)?([^\s,;:()]+\s+){0,2}(school|college|madrasa|বিদ্যালয়|স্কুল|কলেজ)')) then 'named_after'
     when kind <> 'medical_college' and post ~ etl.bn_fold('^\s*(of\s+)?(taxes|tax|customs|excise|vat|rehabilitation)\M') then 'other_office'
     when pre ~ etl.bn_fold('\m(new|newly|proposed)\s+((district|zilla|zila|sadar|govt\.?|government|central|\d+[- ]?(bed|beded|bedded|storied|storey)[a-z]*)\s+)*$')
       or pre ~ etl.bn_fold('(নতুন|প্রস্তাবিত|নির্মিতব্য)\s*$')
-      or pre ~ etl.bn_fold('\m(construction|establishment|establishing|setting up)\s+(of\s+)?(the\s+|a\s+)?((district|zilla|zila|sadar|govt\.?|government|central|\d+[- ]?(bed|beded|bedded|storied|storey)[a-z]*)\s+)*$') then 'being_built'
-    when kind in ('dc_office', 'judge_court')
-     and (pre ~ etl.bn_fold('\m(residence|bungalow|bunglow)\s+(of\s+)?(the\s+)?$') or post ~ etl.bn_fold('^\s*(''?s\s+)?(residence|bungalow|bunglow|quarters?|বাসভবন)')) then 'residence'
+      or pre ~ etl.bn_fold('\m(construction|establishment|establishing|setting up)\s+(of\s+)?(the\s+|a\s+)?((district|zilla|zila|sadar|govt\.?|government|central|\d+[- ]?(bed|beded|bedded|storied|storey)[a-z]*)\s+)*$')
+      -- "for the proposed construction of the Shaheed Tajuddin Ahmad Medical College Hospital": its
+      -- new site (the words between: its place or a medical college's name; not a building "at" it)
+      or (pre ~ etl.bn_fold('\m(proposed|new)\s+(construction|establishment)\s+of\s+(the\s+)?([^\s,;:()]+\s+){0,4}$')
+          and pre !~ etl.bn_fold('\m(proposed|new)\s+(construction|establishment)\s+of\M.*\m(at|in|inside|within|building|block|bhaban|ward|room)\M')) then 'being_built'
+    when (kind in ('dc_office', 'judge_court')
+          and (pre ~ etl.bn_fold('\m(residence|bungalow|bunglow)\s+(of\s+)?(the\s+)?$') or post ~ etl.bn_fold('^\s*(''?s\s+)?(residence|bungalow|bunglow|quarters?|বাসভবন)')))
+      -- "a house at Baily Road under DMCH", "a hostel in Bakshibazar under DMC", "the MP Hostel of the
+      -- Bangladesh National Parliament": a house or hostel at another place the compound owns. Its
+      -- own hostel, mess, rest house or pump house ("hostel of Rajshahi Medical College", "rest
+      -- house of District Jail") is inside it: kept. (The words between "of" and the phrase are
+      -- the compound's place or a medical college's name.)
+      or (pre ~ etl.bn_fold('\m(house|hostel|dormitory|mess|quarters?|residence)\M[^,;:()]{0,40}\m(at|in)\s+[^,;:()]{1,40}\m(of|under)\s+(the\s+)?([^\s,;:()]+\s+){0,3}$')
+          and pre !~ etl.bn_fold('\m(at|in)\s+(the\s+)?(premises?|compound|campus|area|ground|level|floor)\M')
+          and pre !~ etl.bn_fold('\m(pump|guard|generator|power|ware|green|store|switch|gate|boiler|sub-?station|transformer|gas|engine|garage|toilet|waiting|ticket|security)[ -]?house\M'))
+      or pre ~ etl.bn_fold('\m(mp|members?''? of parliament)\s+hostel\M[^,;:()]{0,40}$') then 'residence'
   end
 $$;
 
@@ -2920,12 +2937,15 @@ begin
 end $$;
 
 -- A title that lists several places or offices ("and other offices", "different government
--- buildings of the district"), or a numbered list of works ("(1) … at Dacope UHC (2) pavement
+-- buildings of the district", "and other locations"), or a numbered or lettered list of works ("(1) … at Dacope UHC (2) pavement
 -- from Amtala …": the items are often at different places), is not placed at one compound.
 create or replace function etl.compound_multi_site(t text) returns bool
 language sql immutable parallel safe as $$
   select lower(coalesce(t, '')) ~ '\m(different|various|other|several|all|respective)\s+(govt\.?\s+|government\s+)?(offices|office buildings|establishments|institutions|places|sites|upazilas|districts|government buildings|govt\.? buildings|hospitals|courts|jails)\M'
       or (lower(coalesce(t, '')) ~ '(^|[\s,;.])\(?(1|i|০১|১)\)' and lower(coalesce(t, '')) ~ '[\s,;.]\(?(2|ii|০২|২)\)')
+      -- "and other locations" (not "various locations of the 2nd floor": one building)
+      or lower(coalesce(t, '')) ~ '\mand\s+other\s+locations\M'
+      or (coalesce(t, '') ~ '(^|[\s,;])A[.)]\s' and coalesce(t, '') ~ '[\s,;.]B[.)]\s')
 $$;
 
 -- The words that may stand right before a compound's phrase without naming another compound

@@ -50,7 +50,7 @@ back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate
 | 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | built · gate off |
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
 | 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a link in `pub.work_road`; P2 line (the road inside the upazila) when the link is the work's only road | `work_road.basis`, `road_named` | 1a, K1 | built · gate on (drawn since K1) |
-| 10 | Government compound the title names (DC office, jail, health complex, Secretariat …) → its one mapped feature | `compound` | P1 | `site_compound` | K4 | built · gate off |
+| 10 | Government compound the title names (DC office, jail, health complex, Secretariat …) → its one mapped feature | `compound` | P1 | `site_compound` | K4 | built · gate on |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
 round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
@@ -1591,15 +1591,21 @@ checked by `check.sql`):
 
 **The matcher** (step 37, before the agent step; `etl.compound_hits`, `compound_refusal`,
 `compound_multi_site`, `compound_lead_ok` in `00_rules.sql`, cases in `test_rules.sql`):
-- **Records**: no pin or line yet; a site work type (not road, bridge, embankment); not a purchase.
+- **Records**: no pin or line yet, on the record **or any record of its work** (`m10_work_drawn`:
+  `40_work_place.sql` keeps every record's rows, so a compound pin would sit beside the work's typed
+  pin or road line); a site work type (not road, bridge, embankment); not a purchase.
   Read: the title and the three location texts (work location, the lot's location, the location as
   printed).
 - **Phrase**: a kind's phrase, or a named compound's pattern (a kind phrase inside a named one's is
   the named one's). Refused: next to it ("near", "opposite", "from … to"), named after it ("Jail
   Road", "Circuit House Mosque", "Jail Khana Jame Mosque": a place of worship a few words after the
-  phrase), being built ("construction of new circuit house": it may stand
-  elsewhere), a residence ("DC's bungalow"), another officer's office ("Deputy Commissioner of
-  Taxes").
+  phrase; a school or college up to two words after it, "Collectorate Public School"), being built
+  ("construction of new circuit house", "the proposed construction of the … Medical College
+  Hospital": it may stand elsewhere), a residence ("DC's bungalow"; a house or hostel *at or in
+  another place* "of" or "under" the compound, "hostel in Bakshi Bazar under Dhaka Medical College";
+  the MP hostel), another officer's office ("Deputy Commissioner of Taxes"). A residence refusal
+  holds for the record even when another phrase (the location text repeating the owner) is live.
+  The compound's own hostels, messes, rest, pump and guard houses are inside it and stay.
 - **District**: the record's P3-P5 places (its text or lot), else its buying office's district; two
   districts: nothing. In Dhaka (D-18) the area is the city (both corporations) unless the record
   names an upazila — PWD's Dhaka divisions work in the city.
@@ -1608,7 +1614,8 @@ checked by `check.sql`):
   is a name of the compound's place or a plain word ("repair of"). An upazila's compound: the word
   before is that upazila's name, or the record names exactly that upazila. A medical college: the
   words before the phrase end with its name.
-- **Refused whole**: a title of several sites ("different offices", or a numbered list "(1) … (2) …",
+- **Refused whole**: a title of several sites ("different offices", "and other locations", or a
+  numbered or lettered list "(1) … (2) …", "A. … B. …",
   whose items are often at different places); a text naming another district,
   or (for an upazila's compound) another upazila of the district.
 - **One compound only**: every live phrase has a candidate and all candidates are one place (within
@@ -1627,23 +1634,31 @@ checked by `check.sql`):
   The step takes about 5 minutes on the full build. It does nothing (and says so) until `gz.compound`
   exists, i.e. until `etl/gz/run.sh` has built it.
 
-**Measured** (23 Dec 2026, private build `k4` from the 23 Dec nightly, rules as in the branch):
+**Measured** (23 Dec 2026, private build `k4` from the 23 Dec nightly, rules as in the branch after
+the fix round):
 - Compounds accepted: 571 (dc_office 34, judge_court 21, jail 33, circuit_house 12, police_lines 19,
   district_hospital 47, uhc 244, upazila_parishad 57, medical_college 83, named 21); 18 rejected.
   The 300 serving most works were read by hand before acceptance: 308 reader decisions in all,
   299 accepted and 9 rejected (among them Bhumi Bhaban: two buildings go by the name).
-- Records accepted: 57,410 of 116k read, for 33,970 works (Housing and Public Works 29,826, Health
-  3,198, others 946; under way 24,159, planned 6,717, completed 2,681, other 413).
-- Hand read of 100 random accepted records (seed 0.423): **96 right** (Wilson lower bound 90.2%).
-  Wrong: a school named after the collectorate ("Collectorate Public School"), an officer's home
-  named by his office's address (Sarak Bhaban), a house on Baily Road "under" DMCH, the MP hostel
-  "of" the Parliament. Two counted right are borderline (NICVD doctors' quarters, the gate of a
-  medical college campus being built).
-- Typed back-test: 4 records matched, 0 conflicts (an earlier rule set had 2 of 9, the jail mosque
-  of Dinajpur, now refused). Four is too few to measure a 5% conflict share well.
-- Gold set: dev 6 placed, 6 right (of 265; recall 2.3%); holdout, run once at the end: 7 placed,
-  7 right (of 273), recorded as eval `gold:holdout`. Too few to judge the gate.
-- Gate `compound` opened on the hand read (eval `hand_read_100`, 96/100, typed conflict 0 of 4).
+- Records accepted: 56,956 of 116k read, for **33,673 works** (Housing and Public Works 29,566,
+  Health 3,198, others 909; under way 23,938, planned 6,664, completed 2,659, other 412).
+- First round (seed 0.423): 57,410 records, 33,970 works, 96/100. The fix round took away
+  (records/works): the residence rule 334/259, the school rule 60/31, several sites 65/48,
+  being built 1/1; the work-level "already drawn" guard 0 in this build (kept: it holds the
+  rule). The reviewer's wider residence pattern (any house, hostel or mess "of/under" the
+  compound) refused 1,029 accepted records, mostly hostels and messes on the compound's own
+  campus, and was narrowed to the form above.
+- Hand reads of 100 random accepted records, each with a fresh seed: seed 0.871 on the rules
+  before the last refusals, **92 right** (misses: lists of several sites, houses away from the
+  compound, a proposed new hospital, a temporary campus); the refusals above were added for those
+  misses, then seed 0.517 on the final rules, **98 right** (Wilson lower bound 93.0%; both misses
+  doubtful: a temporary campus, a barrack "in front of" a college; doctors' quarters of a hospital
+  counted right).
+- Typed back-test (work level: records whose work has a typed pin, against the nearest of them):
+  4 records matched, 0 conflicts. Four is too few to measure a 5% conflict share well.
+- Gold set: dev 6 placed, 6 right (of 265; recall 2.3%); holdout, run once in the first round:
+  7 placed, 7 right (of 273), recorded as eval `gold:holdout`. Too few to judge the gate.
+- Gate `compound`: opened on 96/100, closed on 92/100, open on the 98/100 read of the final rules.
 
 ## Gates
 
