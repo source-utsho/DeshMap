@@ -1446,18 +1446,28 @@ $$;
 -- upazila's titles (a union's name is in some, not 3%), so a title naming the union and a village
 -- linked the road "Salmara U.P-Nayer hat via Buraburi hat" (1 wrong in 20 drawn). Whole words of
 -- dm_norm's spelling only ("Edwardpur" keeps its end); Bangla in either spelling of য়.
+-- Unless the part names the union's office building (card K1b, 23 Dec 2026): "Noapara UP office",
+-- "Kalikapur Union Parishad", "… UP Complex", "ইউপি অফিস" is a point on the road that LGED names
+-- roads by ("Noapara UP office to Bhimpur GC road"), not an area; the strict rule dropped 2,504 drawn
+-- works, 7 of 8 read right. Such a part keeps its end, the building word taken out with the rest
+-- ("noapara": the title key runs "Noapara UP Complex" together, and the end must be inside it).
 create or replace function etl.road_end_key(part text) returns text
 language sql immutable parallel safe as $$
   select case
-           when n ~ '\m(u ?p|union|ward|p(a|o|ou|au)r(o|a)?s(a|o)ba|municipalit(i|y))\M'
-             or n ~ '(ইউপি|ইউ\.পি|ইউনিয়ন|ইউনিয়ন|ওয়ার্ড|ওয়ার্ড|পৌরসভা)' then ''
+           when admin and not building then ''
            else regexp_replace(
-                  regexp_replace(regexp_replace(regexp_replace(n,
+                  regexp_replace(regexp_replace(regexp_replace(
+                    case when admin then regexp_replace(n, '\m(complex|bhaban|bhabon|bhobon|p(a|o|ou|au)r(o|a)?s(a|o)ba|municipalit(i|y))\M', ' ', 'g') else n end,
                     '\m(g ?c ?c? ?r|zila|para|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'), etl.road_generic_re(), ' ', 'g'),
                     '\m(\d+|[a-z])\M', ' ', 'g'),
                   '\s+', '', 'g')
          end
-    from (select coalesce(public.dm_norm(part), '') as n) x
+    from (select n,
+                 n ~ '\m(u ?p|union|ward|p(a|o|ou|au)r(o|a)?s(a|o)ba|municipalit(i|y))\M'
+                   or n ~ '(ইউপি|ইউ\.পি|ইউনিয়ন|ইউনিয়ন|ওয়ার্ড|ওয়ার্ড|পৌরসভা)' as admin,
+                 n ~ '\m(ofice|parisad|parishad|complex|bhaban|bhabon|bhobon)\M'
+                   or n ~ '(অফিস|পরিষদ|ভবন)' as building
+            from (select coalesce(public.dm_norm(part), '') as n) x) y
 $$;
 create or replace function etl.road_ends(name text) returns text[]
 language sql immutable parallel safe as $$
