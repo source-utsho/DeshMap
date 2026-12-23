@@ -49,7 +49,7 @@
 \set gzs gz
 \endif
 
-drop table if exists :b.m10_rec, :b.m10_title, :b.m10_text, :b.m10_hit, :b.m10_area, :b.m10_rh, :b.m10_cand,
+drop table if exists :b.m10_rec, :b.m10_title, :b.m10_text, :b.m10_hit, :b.m10_area, :b.m10_areas, :b.m10_rh, :b.m10_cand,
   :b.m10_other, :b.m10_judged, :b.m10_conflict, :b.m10_upz_words;
 delete from :b.record_place where method = 'compound';
 \timing on
@@ -127,17 +127,22 @@ select r.record_id,
   left join :b.record_place rp on rp.record_id = r.record_id
   left join :b.place_up up on up.place_id = rp.place_id
  group by r.record_id;
-alter table :b.m10_area add column district_id text, add column area geometry, add column area_tier text;
+alter table :b.m10_area add column district_id text, add column area_key text, add column area_tier text;
 update :b.m10_area set district_id = case when cardinality(districts) = 1 then districts[1]
                                           when districts is null then office_district_id end;
-update :b.m10_area a set area = (select st_union(st_buffer(p.geom, 0.005)) from :pn.place p where p.place_id = any (a.upazilas)),
-       area_tier = 'upazila'
- where a.upazilas is not null and a.district_id is not null;
-update :b.m10_area a set area = (select st_union(p.geom) from :pn.place p where p.place_id in ('CC-dhaka_north', 'CC-dhaka_south')),
-       area_tier = 'city'
- where a.area is null and a.district_id = 'D-18';
-update :b.m10_area a set area = p.geom, area_tier = 'district'
-  from :pn.place p where a.area is null and p.place_id = a.district_id;
+update :b.m10_area set area_key = case when upazilas is not null then 'u:' || array_to_string(upazilas, ',')
+                                       when district_id = 'D-18' then 'city' else district_id end,
+                       area_tier = case when upazilas is not null then 'upazila' when district_id = 'D-18' then 'city' else 'district' end
+ where district_id is not null;
+-- each distinct area once (a geometry per record would copy a district's outline 100k times)
+create table :b.m10_areas as
+select k.area_key,
+       case when k.area_key like 'u:%' then (select st_union(st_buffer(p.geom, 0.005)) from :pn.place p
+                                              where p.place_id = any (string_to_array(substr(k.area_key, 3), ',')))
+            when k.area_key = 'city' then (select st_union(p.geom) from :pn.place p where p.place_id in ('CC-dhaka_north', 'CC-dhaka_south'))
+            else (select p.geom from :pn.place p where p.place_id = k.area_key) end as area
+  from (select distinct area_key from :b.m10_area where area_key is not null) k;
+alter table :b.m10_areas add primary key (area_key);
 
 -- the names of each upazila (for "Sonagazi Upazila Health Complex")
 create table :b.m10_upz_words as
@@ -161,17 +166,20 @@ create table :b.m10_cand as
 select rh.record_id, rh.kind, rh.pos, c.compound_id, c.feature_id, c.pt
   from :b.m10_rh rh
   join :b.m10_area a using (record_id)
-  join :gzs.compound c on c.status = 'accepted' and c.district_id = a.district_id and st_intersects(a.area, c.pt)
+  join :b.m10_areas g using (area_key)
+  join :gzs.compound c on c.status = 'accepted' and c.district_id = a.district_id and st_intersects(g.area, c.pt)
  where rh.refused is null
    and case
          when rh.kind = 'named' then c.compound_id = rh.named_id
          when rh.kind in ('uhc', 'upazila_parishad') then c.kind = rh.kind
-              and (rh.lead = any ((select w.words from :b.m10_upz_words w where w.upazila_id = c.upazila_id))
+              and (rh.lead = any (coalesce((select w.words from :b.m10_upz_words w where w.upazila_id = c.upazila_id), '{}'::text[]))
                    or (etl.compound_lead_ok(rh.lead, '{}') and a.upazilas = array[c.upazila_id]))
          when rh.kind = 'medical_college' then c.kind = rh.kind
               and (' ' || public.dm_norm(rh.pre)) like '% ' || c.core_norm
          else c.kind = rh.kind and etl.compound_lead_ok(rh.lead, c.place_words)
        end;
+
+create index on :b.m10_cand (record_id);
 
 -- texts that name another district (a district's name that is not also a place inside the record's
 -- district), or, for an upazila's compound, another upazila of the district
@@ -182,13 +190,23 @@ select distinct public.dm_norm(etl.bn_fold(pa.alias)) as w, pa.place_id, pa.tier
 delete from m10_alias where length(w) < 4 or w = any (etl.compound_generic_words());
 create index on m10_alias (w);
 analyze m10_alias;
+-- the words and word pairs of each text, split once into a table (a lateral split is re-run for
+-- every subscript), kept only where they are a district's or upazila's name
+create temp table m10_ws as
+select t, regexp_split_to_array(public.dm_norm(etl.bn_fold(t)), ' ') as ws from :b.m10_text;
+create temp table m10_tw as
+select distinct x.t, x.w
+  from (select m.t, m.ws[i] as w from m10_ws m, generate_subscripts(m.ws, 1) i
+        union all
+        select m.t, m.ws[i] || ' ' || m.ws[i + 1] from m10_ws m, generate_subscripts(m.ws, 1) i where i < cardinality(m.ws)) x
+ where exists (select 1 from m10_alias n where n.w = x.w and n.tier in ('district', 'upazila'));
+create index on m10_tw (t);
+analyze m10_tw;
 create table :b.m10_other as
 with tok as (
   select r.record_id, a.district_id, w.w
     from :b.m10_rec r join :b.m10_area a using (record_id)
-    cross join lateral (select regexp_split_to_array(public.dm_norm(etl.bn_fold(r.t)), ' ') as ws) s
-    cross join lateral (select s.ws[i] as w from generate_subscripts(s.ws, 1) i
-                        union select s.ws[i] || ' ' || s.ws[i + 1] from generate_subscripts(s.ws, 1) i where i < cardinality(s.ws)) w
+    join m10_tw w on w.t = r.t
    where a.district_id is not null)
 select distinct t.record_id, n.tier, n.place_id
   from tok t join m10_alias n on n.w = t.w

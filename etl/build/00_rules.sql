@@ -2826,7 +2826,10 @@ language sql immutable parallel safe as $$
       or post ~ etl.bn_fold('^\S*\s*(পাশে|পার্শ্বে|সংলগ্ন|সামনে|নিকট|নিকটবর্তী|হতে|থেকে|পর্যন্ত|পিছনে)') then 'next_to'
     when post ~ etl.bn_fold('^\s*([a-z]+\s+)?(road|rd|street|lane|more|mor|moor)\M')
       or post ~ etl.bn_fold('^\s*(-\s*)?(feeder|bazar|market|ghat|bridge|culvert|mosque|masjid|jame|school|high school|college|para|sarak|link|crossing|intersection)\M')
-      or post ~ etl.bn_fold('^\S*\s*(রোড|সড়ক|মোড়|মসজিদ|স্কুল|বিদ্যালয়|বাজার|ফিডার)') then 'named_after'
+      or post ~ etl.bn_fold('^\S*\s*(রোড|সড়ক|মোড়|মসজিদ|স্কুল|বিদ্যালয়|বাজার|ফিডার)')
+      -- "Jail Khana Jame Mosque", "Judge Court Baytul Aman Jame Mosque": a place of worship named
+      -- after the compound, which often stands outside it (the typed back-test)
+      or post ~ etl.bn_fold('^\s*(-\s*)?([^\s,;:()]+\s+){0,3}(jame|mosque|masjid|mandir|temple|eidgah|madrasa|madrasha|মসজিদ|মন্দির|ঈদগাহ|মাদ্রাসা)') then 'named_after'
     when kind <> 'medical_college' and post ~ etl.bn_fold('^\s*(of\s+)?(taxes|tax|customs|excise|vat|rehabilitation)\M') then 'other_office'
     when pre ~ etl.bn_fold('\m(new|newly|proposed)\s+((district|zilla|zila|sadar|govt\.?|government|central|\d+[- ]?(bed|beded|bedded|storied|storey)[a-z]*)\s+)*$')
       or pre ~ etl.bn_fold('(নতুন|প্রস্তাবিত|নির্মিতব্য)\s*$')
@@ -2872,10 +2875,12 @@ begin
 end $$;
 
 -- A title that lists several places or offices ("and other offices", "different government
--- buildings of the district") is not placed at one compound.
+-- buildings of the district"), or a numbered list of works ("(1) … at Dacope UHC (2) pavement
+-- from Amtala …": the items are often at different places), is not placed at one compound.
 create or replace function etl.compound_multi_site(t text) returns bool
 language sql immutable parallel safe as $$
   select lower(coalesce(t, '')) ~ '\m(different|various|other|several|all|respective)\s+(govt\.?\s+|government\s+)?(offices|office buildings|establishments|institutions|places|sites|upazilas|districts|government buildings|govt\.? buildings|hospitals|courts|jails)\M'
+      or (lower(coalesce(t, '')) ~ '(^|[\s,;.])\(?(1|i|০১|১)\)' and lower(coalesce(t, '')) ~ '[\s,;.]\(?(2|ii|০২|২)\)')
 $$;
 
 -- The words that may stand right before a compound's phrase without naming another compound

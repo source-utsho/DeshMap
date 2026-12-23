@@ -1526,7 +1526,8 @@ checked by `check.sql`):
   printed).
 - **Phrase**: a kind's phrase, or a named compound's pattern (a kind phrase inside a named one's is
   the named one's). Refused: next to it ("near", "opposite", "from … to"), named after it ("Jail
-  Road", "Circuit House Mosque"), being built ("construction of new circuit house": it may stand
+  Road", "Circuit House Mosque", "Jail Khana Jame Mosque": a place of worship a few words after the
+  phrase), being built ("construction of new circuit house": it may stand
   elsewhere), a residence ("DC's bungalow"), another officer's office ("Deputy Commissioner of
   Taxes").
 - **District**: the record's P3-P5 places (its text or lot), else its buying office's district; two
@@ -1537,7 +1538,8 @@ checked by `check.sql`):
   is a name of the compound's place or a plain word ("repair of"). An upazila's compound: the word
   before is that upazila's name, or the record names exactly that upazila. A medical college: the
   words before the phrase end with its name.
-- **Refused whole**: a title of several sites ("different offices"); a text naming another district,
+- **Refused whole**: a title of several sites ("different offices", or a numbered list "(1) … (2) …",
+  whose items are often at different places); a text naming another district,
   or (for an upazila's compound) another upazila of the district.
 - **One compound only**: every live phrase has a candidate and all candidates are one place (within
   ~300 m). Two places, or a phrase with no candidate, or a work whose records give two places:
@@ -1550,7 +1552,28 @@ checked by `check.sql`):
   than 500 m from the pin is a conflict (`bld.m10_conflict`). The tables `bld.m10_*` keep every
   phrase, candidate and decision.
 
-<!-- K4 measured -->
+- **Speed**: each record's area is a key (its upazilas, the city, or its district) and each distinct
+  area's geometry is built once (`bld.m10_areas`); the word lists are split once (`m10_ws`, `m10_tw`).
+  The step takes about 5 minutes on the full build. It does nothing (and says so) until `gz.compound`
+  exists, i.e. until `etl/gz/run.sh` has built it.
+
+**Measured** (23 Dec 2026, private build `k4` from the 23 Dec nightly, rules as in the branch):
+- Compounds accepted: 571 (dc_office 34, judge_court 21, jail 33, circuit_house 12, police_lines 19,
+  district_hospital 47, uhc 244, upazila_parishad 57, medical_college 83, named 21); 18 rejected.
+  The 300 serving most works were read by hand before acceptance: 308 reader decisions in all,
+  299 accepted and 9 rejected (among them Bhumi Bhaban: two buildings go by the name).
+- Records accepted: 57,410 of 116k read, for 33,970 works (Housing and Public Works 29,826, Health
+  3,198, others 946; under way 24,159, planned 6,717, completed 2,681, other 413).
+- Hand read of 100 random accepted records (seed 0.423): **96 right** (Wilson lower bound 90.2%).
+  Wrong: a school named after the collectorate ("Collectorate Public School"), an officer's home
+  named by his office's address (Sarak Bhaban), a house on Baily Road "under" DMCH, the MP hostel
+  "of" the Parliament. Two counted right are borderline (NICVD doctors' quarters, the gate of a
+  medical college campus being built).
+- Typed back-test: 4 records matched, 0 conflicts (an earlier rule set had 2 of 9, the jail mosque
+  of Dinajpur, now refused). Four is too few to measure a 5% conflict share well.
+- Gold set: dev 6 placed, 6 right (of 265; recall 2.3%); holdout, run once at the end: 7 placed,
+  7 right (of 273), recorded as eval `gold:holdout`. Too few to judge the gate.
+- Gate `compound` opened on the hand read (eval `hand_read_100`, 96/100, typed conflict 0 of 4).
 
 ## Gates
 
@@ -1807,6 +1830,13 @@ each with a test, and `loc.int.test.ts` · `etl/build/loc_agent_rules.sql` (run 
 `loc-synthetic-answers.ts` (`pnpm loc:export|import|disagreements|gate|pilot|synthetic`) ·
 `db/migrations/349_loc_answer_several_sites.sql` · the `agent_site` line in `how.ts` and i18n `loc`
 (`how.agent.*`). `loc:eval` (scripts/loc-eval.ts, the back-test) belongs to L2/L3.
+
+**Built by K4:** `etl/gz/build_compound.sql`, `compound_named.tsv`, `compound_review.tsv` (loaded and
+built by `run.sh`, checked by `check.sql`) · `etl/build/37_compound.sql` · in `00_rules.sql` the
+`compound_*` rules (cases in `test_rules.sql`) · `db/migrations/304_compound_gate.sql` · `how.ts`
+`compound` line, i18n `loc` (`basis.compound`, `how.compound.*`, `compoundKind.*`) · the dotted ring
+for `compound` (`data-layers.ts`) · `typed_conflict_max` in `loc_gate_eval.sh` · `--method compound`
+in `loc-eval.ts --gold` · checks in `etl/check/reconcile.ts`.
 
 **Change:** `etl/build/00_rules.sql` (`typed_coords`, `chainage_ranges`, `site_phrase`, `inst_core`,
 `road_ids`, `road_end_names`, `rhd_ref`, `is_purchase`, `read_place`) · `etl/build/test_rules.sql` ·
