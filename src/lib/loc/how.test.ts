@@ -359,6 +359,11 @@ describe('a matched institution (method 3)', () => {
     const odd = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'shrine' } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('no other place of that name nearby');
   });
+  it('names a cyclone shelter as one, in both languages (card K2b)', () => {
+    const h = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'cyclone_shelter' } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: h }), 'en', en)).toContain('no other cyclone shelter of that name nearby');
+    expect(howLine(place({ evidence: 'site_gazetteer', how: h }), 'bn', bn)).toContain('ঘূর্ণিঝড় আশ্রয়কেন্দ্র');
+  });
 });
 
 describe('a government compound (method 10)', () => {

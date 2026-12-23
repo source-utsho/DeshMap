@@ -234,7 +234,7 @@ create table bld.m3_rec as
 select r.record_id, r.work_id, coalesce(r.title_en, r.title_bn) as title, r.procurement_nature as nature,
        not exists (select 1 from bld.record_place rp where rp.record_id = r.record_id and rp.precision <= 2) as unplaced
   from pub_next.record r
- where coalesce(r.title_en, r.title_bn) ~* '\m(school|college|madras|madrsa|mosque|masjid|mosjid|moszid|eid|idgah|grave|goro|kabar|kobor|mandir|mondir|temple|church|pagoda|kyang|bazar|bazaar|hat|haat|ghat|market|growth|health|clinic|hospital|parishad|complex|uzhc|uhc|fwc|gps|bidyal|biddyal|bidyapith|academy)|বিদ্যালয়|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|কবরস্থান|মন্দির|বাজার|হাট|ঘাট|ক্লিনিক|হাসপাতাল|পরিষদ';
+ where coalesce(r.title_en, r.title_bn) ~* '\m(school|college|madras|madrsa|mosque|masjid|mosjid|moszid|eid|idgah|grave|goro|kabar|kobor|mandir|mondir|temple|church|pagoda|kyang|bazar|bazaar|hat|haat|ghat|market|growth|health|clinic|hospital|parishad|complex|uzhc|uhc|fwc|gps|bidyal|biddyal|bidyapith|academy|cyc|syc|chayc|shel+ter|sel+ter|shal+ter|kendr)|বিদ্যালয়|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|কবরস্থান|মন্দির|বাজার|হাট|ঘাট|ক্লিনিক|হাসপাতাল|পরিষদ|কেন্দ্র|সাইক্লোন|শেল্টার|সেল্টার';
 -- (the back-test reads the records that have a typed pin; production only the ones without a pin or line)
 delete from bld.m3_rec where not unplaced and not :loc_eval::bool;
 create index on bld.m3_rec (record_id);

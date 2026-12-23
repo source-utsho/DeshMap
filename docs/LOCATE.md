@@ -265,9 +265,18 @@ layer's `f_type`, refined by the name: Primary School → `school_primary`; High
 College/Institute → `college`, `school_college`, `medical_college` by name (polytechnics and
 training institutes: none); Community Clinic; Government Hospital → `fwc`, `uhc` or `hospital` by
 name; Market (`growth_centre` by name); Union Parishad → `up_office`; Upazila Office →
-`upazila_complex` or `govt_office`; Post Office; Police Station; Fire Service. Every other type
-(cyclone shelters, "Government Office", banks, towers, NGO schools …) is not loaded: no works title
-names it as a site, or it says too little. The core is `etl.inst_core(name, true)`, as for OSM.
+`upazila_complex` or `govt_office`; Post Office; Police Station; Fire Service; Cyclone Shelter /
+Cyclone Center (and the layer's typos "Cyclon Shelter", "Cyclone Shellter"; card K2b, owner 24 Dec
+2026) by name, `gz_next.shelter_kind`: a shelter named after the school it stands in ("… Govt.
+Primary School Cyclone Centre", "… GPS cum Cyclone Shelter", "… H/S (Cyclone Shelter)") is the
+**school**, of the school's kind and group, so it is never counted twice; a name with a shelter word
+(cyclone, shelter and its spellings, centre, Asrayan Kendro, আশ্রয়কেন্দ্র, সাইক্লোন) is
+`cyclone_shelter` (group `other`); any other name ("Watch Tower", a clinic's or temple's name) is not
+loaded. A bare "Cyclone Shelter" has no core: never a match. Every other type ("Government Office":
+too vague a name, owner 24 Dec 2026; banks, towers, NGO schools …) is not loaded: no works title
+names it as a site, or it says too little. OpenStreetMap's `amenity=shelter` is read the same way
+(`shelter_kind` of its names; the export carries no `shelter_type`, so a bus shelter or a gazebo,
+with no shelter word in its name, is `other`). The core is `etl.inst_core(name, true)`, as for OSM.
 Loaded into the scratch build of 23 Dec 2026 (export of 16:27): **136,899 features** (education
 97,933 · market 15,179 · health 12,437 · council 10,257 · other 1,093); `generic_name` 9,603 (no
 core: "Govt. Primary School"; never a match), `duplicate_point` 465, `outside_bd` 283,
@@ -830,8 +839,20 @@ these decisions (measured on `site_phrase_labels.tsv`):
 - Kinds as `etl.site_kind_of` names them: school_primary, school_secondary, school, school_college,
   college, medical_college (a "Medical College Hospital" is a hospital), madrasa, mosque, eidgah,
   graveyard, temple, church, pagoda, market, growth_centre, ghat, uhc, community_clinic, fwc,
-  hospital, up_office, upazila_complex; Bangla kinds (বিদ্যালয়, মাদ্রাসা, মসজিদ, মন্দির, বাজার, হাট,
-  ঘাট, কমিউনিটি ক্লিনিক …) with Bangla generic and stop words.
+  hospital, up_office, upazila_complex, cyclone_shelter; Bangla kinds (বিদ্যালয়, মাদ্রাসা, মসজিদ, মন্দির,
+  বাজার, হাট, ঘাট, কমিউনিটি ক্লিনিক, আশ্রয়কেন্দ্র …) with Bangla generic and stop words.
+- **Cyclone shelters** (card K2b, `etl.site_shelter_re`): cyclone shelter / centre and the spellings
+  titles use ("Cyclon", "Chayclon", "Selter", "Shalter"), a flood, disaster or multipurpose shelter,
+  "Ashroy Kendro", ঘূর্ণিঝড় / বন্যা / দুর্যোগ / বহুমুখী আশ্রয়কেন্দ্র, সাইক্লোন শেল্টার. Never a bare
+  "shelter" (passenger shelters, shelter homes, the Mujib Borsho shelter housing project) and never
+  আশ্রয়ণ. **A shelter in a school is the school**: "Rampur High School (Multipurpose Cyclone / Flood)
+  Shelter", "Rampur GPS cum Cyclone Shelter" and "Rampur High School Category C-4 Cyclone Shelter"
+  (a shelter after any school of its clause) give the school's row only; "Monkhali Cyclone Shelter cum Primary
+  School" gives one row, the school's kind with the shelter's name. So a school-cum-shelter is
+  matched as a school (education group), against school points and school-named shelter points
+  alike, and a work is never counted twice. "Rampur Cyclone Shelter" alone is `cyclone_shelter`
+  (core "rampur"); "Cyclone Shelter at Kutubdia" has no name and gives nothing; "Nabipur Cyclone
+  Shelter Road" is a road landmark. `cyclone_shelter` matches only `cyclone_shelter` features.
 - **Speed:** PostgreSQL keeps 32 compiled regular expressions; the first version recompiled its one
   large kind pattern for every title (38 ms a title). The kind is now found by small patterns chosen
   by the word's first letters (`etl.site_kind_at`), `etl.site_kind_of` uses `LIKE`, and stop and

@@ -7,7 +7,8 @@
 -- The kind of a Survey of Bangladesh NSDI named point
 -- (W7, warehouse nsdi_point) from its f_type, refined by its name the way OpenStreetMap's are.
 -- Only the kinds a works title names are mapped (card K2); every other f_type (mobile towers,
--- banks, petrol pumps, NGO schools, cyclone shelters, "Government Office" …) is null: not loaded.
+-- banks, petrol pumps, NGO schools, "Government Office" - too vague a name to tell what it is,
+-- owner 24 Dec 2026 …) is null: not loaded. Cyclone shelters are (card K2b): gz_next.shelter_kind.
 -- The layer's own typos ("Pri mary School", "Madrasaha", "Upazilla Office") are folded by the
 -- patterns. A row that is election-related is null too (CLAUDE.md: nothing election-related).
 
@@ -18,6 +19,28 @@
 create or replace function gz_next.nsdi_election(f_type text, f_name text) returns boolean
 language sql immutable parallel safe as $$
   select concat_ws(' ', f_type, f_name) ~* '(electi?on|electoral|elction|nirbac|nirbach|nirvach|নির্বাচ|ইলেকশন|ভোটার|ভোট\s*কেন্দ্র|polling\s*(centre|center|station)|\mvoters?\M)' $$;
+
+-- The kind of a disaster shelter (NSDI's "Cyclone Shelter" / "Cyclone Center" rows, OpenStreetMap's
+-- amenity=shelter) from its name (card K2b). Many shelters are schools: a school-cum-cyclone-shelter
+-- ("Char Uttar Bhutardia Govt. Primary School Cyclone Centre", "Rayertabok H/S (Cyclone Shelter)") is
+-- the school, of the school's kind and group, so it stands with the school's other points and a
+-- works title that names the school (etl.site_phrase reads "Rampur High School Flood Shelter" as the
+-- school) and is never counted twice. A name with a shelter word is a cyclone shelter (a flood or
+-- multipurpose disaster shelter too: one kind of building); any other name (a bus shelter, a gazebo,
+-- "Watch Tower", a clinic's or temple's name) is no shelter we can tell, null. A bare "Cyclone
+-- Shelter" is a shelter whose core is empty (etl.inst_core): it never matches.
+create or replace function gz_next.shelter_kind(name text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when name is null then null
+    when name ~* 'school\s*(and|&)\s*college|স্কুল\s*(ও|এন্ড)\s*কলেজ' then 'school_college'
+    when name ~* 'madras|madrsa|মাদ্রাসা|মাদরাসা' then 'madrasa'
+    when name ~* 'primary|\mg\.?\s?p\.?\s?s\M|\mrngps\M|\mpry\M|প্রাথমিক' then 'school_primary'
+    when name ~* 'high\s+school|secondary|\mh\s*/\s*s\M|উচ্চ\s+বিদ্যাল|মাধ্যমিক' then 'school_secondary'
+    when name ~* 'college|কলেজ' then 'college'
+    when name ~* 'school|বিদ্যাল' then 'school'
+    when name ~* '(cyc?lon|cyeclon|syclon|chayclon|shel+ter|sel+ter|shal+ter|\mcent(er|re)\M|kendr[oa]|সাইক্লোন|শেল্টার|সেল্টার|আশ্র)' then 'cyclone_shelter'
+  end $$;
 
 create or replace function gz_next.nsdi_kind(f_type text, f_name text) returns text
 language sql immutable parallel safe as $$
@@ -47,6 +70,7 @@ language sql immutable parallel safe as $$
     when f_type ~* '^\s*post\s+office' then 'post_office'
     when f_type ~* '^\s*police\s+station' then 'police_station'
     when f_type ~* '^\s*fire\s+service' then 'fire_station'
+    when f_type ~* '^\s*cyc?lone?\s+(shel+ter|cent)' then gz_next.shelter_kind(f_name)
   end $$;
 
 -- The kind group of a gazetteer kind, for the sources whose kind is read from a name or a type

@@ -161,7 +161,8 @@ select 'osm:' || left(o.osm_type, 1) || o.osm_id, 'osm', k.kind, k.kind_group,
             when o.kind ~ 'prison' then 'prison'
             else 'govt_office' end
      when o.kind_group = 'emergency' then
-       case when o.kind ~ 'shelter' then 'cyclone_shelter' when o.kind ~ 'police' then 'police_station' else 'fire_station' end
+       -- (amenity=shelter: by its name, gz_next.shelter_kind - a school-cum-shelter is the school)
+       case when o.kind ~ 'shelter' then coalesce(gz_next.shelter_kind(n), 'other') when o.kind ~ 'police' then 'police_station' else 'fire_station' end
      when o.kind_group = 'transport' then
        case when o.kind ~ 'ferry_terminal' then 'ghat' when o.kind ~ 'bus_station' then 'bus_station' else 'train_station' end
      when o.kind = 'man_made=ghat' then 'ghat'
@@ -169,7 +170,8 @@ select 'osm:' || left(o.osm_type, 1) || o.osm_id, 'osm', k.kind, k.kind_group,
      when o.kind_group = 'water' then 'waterway'
      when o.kind_group = 'settlement' then case when o.kind = 'place=village' then 'village' else 'settlement' end
      else 'other' end as kind,
-   case when o.kind_group in ('education') then 'education'
+   case when o.kind_group = 'emergency' and o.kind ~ 'shelter' then coalesce(gz_next.kind_group_of(gz_next.shelter_kind(n)), 'other')
+        when o.kind_group in ('education') then 'education'
         when o.kind_group = 'religious' then 'religious'
         when o.kind_group = 'market' then 'market'
         when o.kind_group = 'health' then 'health'
