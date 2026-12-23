@@ -80,6 +80,11 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
             <span aria-hidden className="dm-road-swatch h-1 w-4 rounded-full ring-1 ring-surface" />
             {t('map.legend.lines')}
           </span>
+          {/* a road found by its name in the title (method 9): thinner, as on the map (data-layers ROAD_WIDTHS) */}
+          <span className="flex items-center gap-1" data-testid="legend-lines-named">
+            <span aria-hidden className="dm-road-swatch h-0.5 w-4 rounded-full ring-1 ring-surface" />
+            {t('map.legend.linesNamed')}
+          </span>
           <span className="flex items-center gap-1">
             <span aria-hidden className="size-2.5 rounded-full border-2 border-surface bg-st-open" />
             {t('map.legend.pins')}

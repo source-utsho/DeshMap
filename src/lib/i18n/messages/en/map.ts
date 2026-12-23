@@ -113,6 +113,7 @@ export const map: Translation<typeof source> = {
   'legend.by.upazila': 'by upazila',
   'legend.by.union': 'by union',
   'legend.lines': 'Road work',
+  'legend.linesNamed': 'Road named in the title',
   'legend.pins': 'Work at an exact spot',
   'legend.marksColour': 'colour = stage',
   'legend.noData': 'No data',

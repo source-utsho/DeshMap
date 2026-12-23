@@ -23,6 +23,11 @@ export interface MiniMapDrawing {
   areas: { place: PlaceRef; path: string; label: { left: string; top: string } | null }[];
   /** P2: the road. */
   lines: string[];
+  /**
+   * P2: every line is a road found by its name in the title (method 9, basis `named`), drawn
+   * lighter than a road the record gives, with words that say so (docs/DESIGN.md "Road lines").
+   */
+  roadNamed?: boolean;
   /** P1: the exact sites. */
   pins: { left: string; top: string }[];
   /** Where the frame is in Bangladesh. */
@@ -163,6 +168,7 @@ export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'pla
     childrenPath: drawing.childrenPath,
     areas: areas.filter((a) => a.path),
     lines,
+    roadNamed: precision === 2 && lines.length > 0 && rows.every((r) => !r.geometry || r.basis === 'named'),
     pins,
     inset,
     places: places.map(ref),

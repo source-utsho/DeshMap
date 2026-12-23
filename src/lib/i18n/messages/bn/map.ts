@@ -120,6 +120,7 @@ export const map = {
   'legend.by.upazila': 'উপজেলা অনুযায়ী',
   'legend.by.union': 'ইউনিয়ন অনুযায়ী',
   'legend.lines': 'রাস্তার কাজ',
+  'legend.linesNamed': 'শিরোনামে নাম থাকা রাস্তা',
   'legend.pins': 'ঠিক জায়গার কাজ',
   'legend.marksColour': 'রং = অবস্থা',
   'legend.noData': 'তথ্য নেই',

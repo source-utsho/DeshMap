@@ -5,9 +5,10 @@
 -- (etl.road_ends: "Dharla bridge-Awliarhat G.C. Rd." → dharla, awliarhat) that are rare among the
 -- upazila's titles (etl.road_end_rare: at most 3% of them; the upazila's own name is in most), and
 -- two different ones of them in the title, in one item of a title of several (etl.road_ends_one_item).
--- A link is a candidate, never a place: nothing is drawn from it (only P1/P2 are drawn), the work
--- keeps its places and its badge. The camera (card 1b) uses it to list the works whose title names
--- the road a visitor is standing on. The works already drawn on a road line (P2 in work_place) are
+-- A link to several roads is a candidate, never a place: nothing is drawn from it, the work keeps its
+-- places and its badge. A work with no pin or line whose title names one road only gets that road's
+-- line inside its upazila (card K1, 23 Dec 2026: the end of this file). The camera (card 1b) uses the
+-- links to list the works whose title names the road a visitor is standing on (the works not drawn). The works already drawn on a road line (P2 in work_place) are
 -- listed too, as basis 'mapped', so the reader needs one table.
 --
 --   record_id  pub.work.anchor_record_id at build time (the stable key, as place_hint keys works;
@@ -35,7 +36,7 @@ create table pub_next.work_road (
 );
 
 create schema if not exists bld;
-drop table if exists bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_rare, bld.wr_cand;
+drop table if exists bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_rare, bld.wr_cand, bld.wr_draw;
 
 -- Every work of an upazila: an end's frequency is counted over all its titles, not only the ones in
 -- scope, so a word of every purchase title ("upazila", the district) is not taken for a road's end.
@@ -141,4 +142,107 @@ select w.work_type, count(*) as links, count(distinct wr.record_id) as works,
   from pub_next.work_road wr join pub_next.work w using (work_id)
  where wr.basis = 'named' group by 1 order by 2 desc;
 
-drop table bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_rare, bld.wr_cand;
+-- Method 9 draws (card K1, 23 Dec 2026; docs/LOCATE.md method 9 "road_named"): a work with no pin or
+-- line whose title names one road only, a road LGED's map draws, gets that road as a P2 line, clipped
+-- to the work's upazila. Only finer, only inside: the line is the road's pieces that lie in the
+-- upazila the work already has (the rule P2 roads of a scattered code follow, 30_place.sql), and
+-- within about 2 km of a union the work has; a road with none there is not drawn. A network road
+-- (etl's wl_road_flag rule: ten parts or more, or 20 km and ten times the title's stated length) is
+-- not drawn either: its name is a corridor, not the work's site. The row's record is the work's
+-- anchor, or its first record that is not an award or a project (an award names the work, not its
+-- site; reconcile "R1 place rows drawn"). Not written to record_place: the link is the work's title
+-- read against its upazila's roads, not one record's own place.
+--   status   has_pin_or_line | r1_only | road_network | outside_upazila | road_far_from_union |
+--            gate_off | drawn
+select coalesce((select enabled from app.loc_gate where method = 'road_named'), false) as road_named_on \gset
+
+drop table if exists bld.wr_draw;
+create table bld.wr_draw as
+with c as (
+  select wr.work_id, wr.road_code, wr.ends, w.upazila_id, w.anchor_record_id,
+         concat_ws(' ', w.title_en, w.title_bn) as title
+    from pub_next.work_road wr
+    join pub_next.work w using (work_id)
+   where wr.basis = 'named' and wr.n_roads = 1 and w.upazila_id is not null
+), rec as (
+  -- the anchor when it is not R1, else the work's first record that is not
+  select distinct on (c.work_id) c.work_id, r.record_id, r.title_en
+    from c join pub_next.record r on r.work_id = c.work_id
+   where not (etl.kind_family(r.kind) in ('award', 'order') or r.kind in ('adp_project', 'aid_project', 'agency_project'))
+   order by c.work_id, r.record_id <> c.anchor_record_id, r.record_id
+), piece as (
+  select c.work_id, st_multi(st_collect(d.geom))::geometry(MultiLineString, 4326) as geom
+    from c
+    join pub_next.road r using (road_code)
+    join pub_next.place up on up.place_id = c.upazila_id
+    cross join lateral st_dump(r.geom) d
+   where st_intersects(d.geom, up.geom)
+   group by c.work_id
+)
+select c.work_id, c.road_code, c.upazila_id, rec.record_id, p.geom, o.stage, o.sort_date, o.office_district_id,
+       jsonb_build_object('method', 'road_named', 'road_name', r.name, 'road_type', r.road_type,
+                          'length_m', round(r.length_m), 'n_ends', c.ends,
+                          'ends', to_jsonb(etl.road_end_names(r.name, etl.road_title_key(c.title), rr.ends))) as how,
+       case when exists (select 1 from pub_next.work_place wp where wp.work_id = c.work_id and wp.precision <= 2) then 'has_pin_or_line'
+            when rec.record_id is null then 'r1_only'
+            when r.n_parts >= 10 or (r.length_m > 20000 and (etl.stated_length_m(rec.title_en) is null
+                                                             or r.length_m > 10 * etl.stated_length_m(rec.title_en))) then 'road_network'
+            when p.geom is null then 'outside_upazila'
+            when exists (select 1 from pub_next.work_place u where u.work_id = c.work_id and u.precision = 3)
+                 and not exists (select 1 from pub_next.work_place u join pub_next.place un on un.place_id = u.place_id
+                                  where u.work_id = c.work_id and u.precision = 3 and un.geom is not null
+                                    and st_dwithin(p.geom, un.geom, 0.02)) then 'road_far_from_union'
+            when not :'road_named_on'::bool then 'gate_off'
+            else 'drawn' end as status
+  from c
+  join pub_next.road r using (road_code)
+  left join bld.wr_rare rr on rr.road_code = c.road_code and rr.upazila_id = c.upazila_id
+  left join rec using (work_id)
+  left join piece p using (work_id)
+  -- the stage and feed date every row of a work carries (50_work.sql), and the office's district,
+  -- read before the rows the line replaces go
+  left join lateral (select o.stage, o.sort_date, o.office_district_id from pub_next.work_place o
+                      where o.work_id = c.work_id order by o.seq limit 1) o on true;
+
+\echo step 52: one-road named links, drawn or why not (method 9, gate road_named)
+select status, count(*) as works from bld.wr_draw group by 1 order by 2 desc;
+
+-- The work's coarser rows that only repeat the line's upazila or district go, as 40_work_place.sql
+-- drops a P3-P5 row that repeats a finer row's ancestor; a union row stays (it is finer than the
+-- line's place). Then the line row, first by precision, and the rows renumbered.
+delete from pub_next.work_place wp
+ using bld.wr_draw d join pub_next.place up on up.place_id = d.upazila_id
+ where d.status = 'drawn' and wp.work_id = d.work_id and wp.precision >= 4
+   and wp.place_id in (up.place_id, up.district_id);
+
+insert into pub_next.work_place (work_id, seq, precision, place_id, district_id, upazila_id, union_id, geom,
+                                 road_code, evidence, confidence, source, differs_from_office, office_district_id,
+                                 record_id, method, licence, role, how, stage, sort_date)
+select d.work_id, -1, 2, d.upazila_id, up.district_id, d.upazila_id, null, d.geom,
+       d.road_code, 'road_named', 'medium', 'title_text',
+       up.district_id is distinct from d.office_district_id, d.office_district_id,
+       d.record_id, 'road_named', 'lged', 'site', d.how, d.stage, d.sort_date
+  from bld.wr_draw d
+  join pub_next.place up on up.place_id = d.upazila_id
+ where d.status = 'drawn';
+
+-- (two passes: the primary key (work_id, seq) is checked row by row)
+update pub_next.work_place wp set seq = wp.seq - 10000
+  from bld.wr_draw d where d.status = 'drawn' and wp.work_id = d.work_id;
+update pub_next.work_place wp set seq = n.seq
+  from (select o.work_id, o.seq as old, row_number() over (partition by o.work_id order by o.precision, o.seq)::smallint as seq
+          from pub_next.work_place o join bld.wr_draw d on d.work_id = o.work_id and d.status = 'drawn') n
+ where wp.work_id = n.work_id and wp.seq = n.old;
+
+-- The headline and place ids stay: the line lies in the work's upazila (and union).
+update pub_next.work w set best_precision = 2
+  from bld.wr_draw d where d.status = 'drawn' and w.work_id = d.work_id;
+analyze pub_next.work_place;
+
+\echo step 52: drawn road-name lines by stage and by work type
+select wp.stage, count(*) as works from bld.wr_draw d join pub_next.work_place wp on wp.work_id = d.work_id and wp.method = 'road_named'
+ where d.status = 'drawn' group by 1 order by 2 desc;
+select w.work_type, count(*) as works from bld.wr_draw d join pub_next.work w using (work_id)
+ where d.status = 'drawn' group by 1 order by 2 desc;
+
+drop table bld.wr_title, bld.wr_end, bld.wr_hit, bld.wr_rare, bld.wr_cand, bld.wr_draw;

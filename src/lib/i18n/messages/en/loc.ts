@@ -10,6 +10,7 @@ export const loc: Translation<typeof source> = {
   'basis.citizen': 'Exact place — shown by a visitor, approved by a moderator',
   'basis.confirmed': 'Exact place — confirmed by visitors',
   'basis.stretch': 'On this stretch of road',
+  'basis.named': 'On this road — matched by the road’s name in the title',
 
   'how.typed.title': 'The work’s title gives the coordinates (latitude and longitude); DeshMap read them and put the pin there.',
   'how.typed.description': 'The work’s description gives the coordinates (latitude and longitude); DeshMap read them and put the pin there.',
@@ -33,6 +34,10 @@ export const loc: Translation<typeof source> = {
   'how.road.why.road_network': 'the ID covers a network of roads, not one road',
   'how.road.why.road_far_from_named_upazila': 'the mapped road lies far from that upazila',
   'how.road.why.road_code_scattered_outside_upazila': 'the ID’s pieces in the map lie far apart',
+  // method 9: an LGED road the title names by its ends ({place} is plain)
+  'how.road.named': 'The title names {ends}; LGED’s road between them is {road}. The line is that road inside {place}.',
+  'how.road.namedNoEnds': 'The title names LGED’s road {road}. The line is that road inside {place}.',
+  'how.road.and': 'and',
   'how.road.record': 'LGED road {code}: its name in LGED’s road map is the road the record names, and the line is that road.',
   'how.road.notDrawn.road_name_differs': 'The source links this work to LGED road {code}, but LGED’s road map gives that number to a road with another name, so no line is drawn.',
   'how.road.notDrawn.road_name_unchecked': 'The source links this work to LGED road {code}, but that road has no name in LGED’s road map to check it against, so no line is drawn.',

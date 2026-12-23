@@ -452,5 +452,7 @@ test.describe('the key at the union tier', () => {
     await expect(page.getByTestId('map-legend')).toHaveAttribute('data-tier', 'union');
     await expect(page.getByTestId('legend-marks')).toContainText('রাস্তার কাজ');
     await expect(page.getByTestId('legend-marks')).toContainText('ঠিক জায়গার কাজ');
+    // card K1: a road found by its name in the title is drawn thinner, and the key says so
+    await expect(page.getByTestId('legend-lines-named')).toContainText('শিরোনামে নাম থাকা রাস্তা');
   });
 });

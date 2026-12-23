@@ -1585,6 +1585,22 @@ async function locationEngine() {
           or not exists (select 1 from ${S}.road r where r.road_code = wr.road_code)`);
     add('road links (work_road) without their work or road, or with an unknown basis', roadLinkBad, 0, roadLinkBad === 0);
   }
+  // Card K1 (docs/LOCATE.md "Method 9"): a road the title names by its ends is a P2 line with its
+  // method, licence and facts (the road and the ends), from a road of this build, and it is the
+  // work's only P1/P2 row: it is drawn only where no other method placed the work finer (52_work_road.sql).
+  const namedBare = await one(`select count(*) from ${S}.work_place wp
+     where (wp.method = 'road_named' or wp.evidence = 'road_named')
+       and (wp.method is distinct from 'road_named' or wp.evidence is distinct from 'road_named'
+            or wp.licence is null or wp.how is null or wp.how ->> 'road_name' is null
+            or jsonb_typeof(wp.how -> 'ends') is distinct from 'array'
+            or wp.precision <> 2 or wp.geom is null or wp.road_code is null
+            or not exists (select 1 from ${S}.road r where r.road_code = wp.road_code))`);
+  add('named-road lines (road_named) without method, licence, facts, a line or their road', namedBare, 0, namedBare === 0);
+  const namedShared = await one(`select count(*) from ${S}.work_place wp
+     where wp.method = 'road_named'
+       and exists (select 1 from ${S}.work_place o where o.work_id = wp.work_id and o.precision <= 2
+                    and o.method is distinct from 'road_named')`);
+  add('named-road lines on a work another method placed at P1/P2', namedShared, 0, namedShared === 0);
 }
 
 // Round 2, R1 (docs/DATA.md "Other sources (round 2, R1)", etl/build/12_sources.sql): each source
