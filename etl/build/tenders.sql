@@ -65,30 +65,7 @@ update pub.record set
    and etl.has_nid(concat_ws(' ', title_en, description, office_address, official_name, official_designation,
                              official_phone, official_email, project_name, detail::text));
 
-update pub.record r
-   set office_name = x.office_name, office_id = etl.office_id(r.organization, x.office_name),
-       detail = r.detail || jsonb_build_object('office_name_from', x.basis)
-  from (
-    with k as (
-      select record_id, etl.name_key(organization) as org, etl.name_key(office_address) as addr,
-             etl.name_key(detail ->> 'procuring_entity_code') as code, office_name
-        from pub.record where kind = 'tender'
-    ), by_addr as (
-      select org, addr, min(office_name) as office_name from k
-       where office_name is not null and addr is not null and org is not null
-       group by org, addr having count(distinct etl.name_key(office_name)) = 1
-    ), by_code as (
-      select org, code, min(office_name) as office_name from k
-       where office_name is not null and code is not null and org is not null
-       group by org, code having count(distinct etl.name_key(office_name)) = 1
-    )
-    select k.record_id, coalesce(a.office_name, c.office_name) as office_name,
-           case when a.office_name is not null then 'same_official_address' else 'same_procuring_entity_code' end as basis
-      from k left join by_addr a using (org, addr) left join by_code c using (org, code)
-     where k.office_name is null and k.record_id in (select record_id from nt)
-       and coalesce(a.office_name, c.office_name) is not null
-  ) x
- where x.record_id = r.record_id;
+select etl.fill_tender_office('pub.record', array(select record_id from nt)) as tenders_given_an_office;
 
 -- new works: one tender, not placed yet (P6, listed under the buying office's district)
 create temp table new_work on commit drop as

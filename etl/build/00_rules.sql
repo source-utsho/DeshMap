@@ -50,6 +50,85 @@ language sql immutable parallel safe as $$
   select case when etl.name_key(office_name) is not null
               then etl.stable_id('office:' || coalesce(etl.name_key(organization), '') || '|' || etl.name_key(office_name)) end $$;
 
+-- A tender with neither a plan nor an award names no office (the e-GP notice prints no office
+-- name). Its own record still says who it is: its annual procurement plan (app_id), its official
+-- address, its procuring-entity code, the inviting official's post and the office's city and
+-- thana. When the other tenders (and plan packages) that share one of these keys and do name an
+-- office name exactly one, that is its office. Keys in order of how often they were right when
+-- each named tender was left out and predicted from the rest (live pub, 23 Dec 2026):
+--   same_annual_plan              app_id (an APP is one office's plan)    198,839 of 198,841
+--   same_official_address         organisation + official address        180,746 of 180,825
+--   same_procuring_entity_code    organisation + code
+--   same_address_and_designation  organisation + address + official's post 192,771 of 192,819
+--   same_designation_and_place    organisation + post + city + thana       145,282 of 145,414
+-- Never from a district alone. Only names a record printed itself are used (not names this rule
+-- gave), so a name is never passed on twice. detail.office_name_from says which key. Used by the
+-- nightly build (20_record.sql, on pub_next.record) and the hourly update (tenders.sql, on
+-- pub.record for the new tenders only: only_ids). Returns the number of tenders given an office.
+create or replace function etl.fill_tender_office(tbl regclass, only_ids text[] default null) returns bigint
+language plpgsql as $f$
+declare n bigint;
+begin
+  execute format($q$
+    update %1$s r
+       set office_name = x.office_name, office_id = etl.office_id(r.organization, x.office_name),
+           detail = coalesce(r.detail, '{}'::jsonb) || jsonb_build_object('office_name_from', x.basis)
+      from (
+        with k as (
+          select record_id, etl.name_key(organization) as org, etl.name_key(office_address) as addr,
+                 etl.name_key(detail ->> 'procuring_entity_code') as code, etl.blank(detail ->> 'app_id') as app,
+                 etl.name_key(official_designation) as des, etl.name_key(detail ->> 'office_city') as city,
+                 etl.name_key(detail ->> 'office_thana') as thana, office_name,
+                 coalesce(detail ? 'office_name_from', false) as given
+            from %1$s where kind = 'tender'
+        ), want as (
+          select * from k where office_name is null and ($1 is null or record_id = any ($1))
+        ), named as (
+          select * from k where office_name is not null and not given
+        ), by_app as (
+          select app, min(office_name) as office_name
+            from (select app, office_name from named where app in (select app from want)
+                  union all
+                  select p.app_id, p.pe_office from src.egp_app_plan_line p
+                   where p.pe_office is not null and p.app_id in (select app from want)) u
+           group by app having count(distinct etl.name_key(office_name)) = 1
+        ), by_addr as (
+          select org, addr, min(office_name) as office_name from named
+           where (org, addr) in (select org, addr from want)
+           group by org, addr having count(distinct etl.name_key(office_name)) = 1
+        ), by_code as (
+          select org, code, min(office_name) as office_name from named
+           where (org, code) in (select org, code from want)
+           group by org, code having count(distinct etl.name_key(office_name)) = 1
+        ), by_addr_des as (
+          select org, addr, des, min(office_name) as office_name from named
+           where (org, addr, des) in (select org, addr, des from want)
+           group by org, addr, des having count(distinct etl.name_key(office_name)) = 1
+        ), by_des_place as (
+          select org, des, city, thana, min(office_name) as office_name from named
+           where (org, des, city, thana) in (select org, des, city, thana from want)
+           group by org, des, city, thana having count(distinct etl.name_key(office_name)) = 1
+        )
+        select w.record_id,
+               coalesce(a.office_name, ad.office_name, c.office_name, d.office_name, p.office_name) as office_name,
+               case when a.office_name is not null then 'same_annual_plan'
+                    when ad.office_name is not null then 'same_official_address'
+                    when c.office_name is not null then 'same_procuring_entity_code'
+                    when d.office_name is not null then 'same_address_and_designation'
+                    else 'same_designation_and_place' end as basis
+          from want w
+          left join by_app a using (app)
+          left join by_addr ad using (org, addr)
+          left join by_code c using (org, code)
+          left join by_addr_des d using (org, addr, des)
+          left join by_des_place p using (org, des, city, thana)
+         where coalesce(a.office_name, ad.office_name, c.office_name, d.office_name, p.office_name) is not null
+      ) x
+     where x.record_id = r.record_id $q$, tbl) using only_ids;
+  get diagnostics n = row_count;
+  return n;
+end $f$;
+
 -- e-GP titles carry clerical noise: a leading "ID : 194610" / "Memo-37.07… Dt: 26.02.19" /
 -- "Date-26.12.2024", a trailing closing date "08-Oct-2023 14:00" or "APP-194861".
 -- Also (independent check, 9 Dec 2026): a leading package-number token ("Oil/4thQ/ 2025-2026",

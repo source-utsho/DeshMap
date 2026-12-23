@@ -261,32 +261,9 @@ update pub_next.record set
        detail = etl.unredact_jsonb(detail)
  where concat_ws(' ', title_en, title_bn, description, office_address, project_name, detail::text) ~ '(অপসারিত|PDPO-|redacted)';
 
--- A tender with neither a plan nor an award names no office. Other tenders of the same
--- organisation printed with the same official address (or the same procuring-entity code),
--- that do name an office, name one office only: that office. detail.office_name_from says so.
-update pub_next.record r
-   set office_name = x.office_name, office_id = etl.office_id(r.organization, x.office_name),
-       detail = r.detail || jsonb_build_object('office_name_from', x.basis)
-  from (
-    with k as (
-      select record_id, etl.name_key(organization) as org, etl.name_key(office_address) as addr,
-             etl.name_key(detail ->> 'procuring_entity_code') as code, office_name
-        from pub_next.record where kind = 'tender'
-    ), by_addr as (
-      select org, addr, min(office_name) as office_name from k
-       where office_name is not null and addr is not null and org is not null
-       group by org, addr having count(distinct etl.name_key(office_name)) = 1
-    ), by_code as (
-      select org, code, min(office_name) as office_name from k
-       where office_name is not null and code is not null and org is not null
-       group by org, code having count(distinct etl.name_key(office_name)) = 1
-    )
-    select k.record_id, coalesce(a.office_name, c.office_name) as office_name,
-           case when a.office_name is not null then 'same_official_address' else 'same_procuring_entity_code' end as basis
-      from k left join by_addr a using (org, addr) left join by_code c using (org, code)
-     where k.office_name is null and coalesce(a.office_name, c.office_name) is not null
-  ) x
- where x.record_id = r.record_id;
+-- A tender with neither a plan nor an award names no office: the office its own record's keys
+-- (plan, address, code, post and place) share with tenders that do name one (etl.fill_tender_office).
+select etl.fill_tender_office('pub_next.record') as tenders_given_an_office;
 create index record_work on pub_next.record (work_id);
 create index record_tender on pub_next.record (tender_id) where tender_id is not null;
 create index record_office on pub_next.record (office_id);

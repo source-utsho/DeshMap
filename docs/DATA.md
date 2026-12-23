@@ -1083,12 +1083,21 @@ Descriptions and `detail` keep the text as published, mojibake included. A contr
 no nature on the tender, plan or eCMS line takes it from the award page's "award for" (87,533
 contracts had none and their goods were headlined "Government work").
 
-**Tender office.** A tender takes its office name from its plan package or its award. One with
-neither takes it from other tenders of the same organisation printed with the same official
-address (or the same procuring-entity code) when those name exactly one office;
-`detail.office_name_from` = `same_official_address` / `same_procuring_entity_code` (1,347
-tenders). 903 tender works still have no office (no plan, no award, no such neighbour); they are
-listed under the office district only.
+**Tender office.** A tender takes its office name from its plan package or its award. The e-GP
+notice prints no office name, so one with neither takes it from the tenders (and plan packages)
+that share a key of its own record and name exactly one office (`etl.fill_tender_office`,
+00_rules.sql; the nightly step 20 and the hourly update both call it). Keys in order, with how
+often each was right when every named tender was left out and predicted from the rest (23 Dec
+2026): `same_annual_plan` (its app_id: an annual plan is one office's; 198,839 of 198,841),
+`same_official_address` (organisation + official address; 180,746 of 180,825),
+`same_procuring_entity_code`, `same_address_and_designation` (organisation + address + the
+inviting official's post; 192,771 of 192,819) and `same_designation_and_place` (organisation +
+post + office city + thana; 145,282 of 145,414) - in `detail.office_name_from`. Never from a
+district alone, and a name this rule gave is never passed on. On the live pub of 23 Dec 2026 it
+named 1,828 tenders and left 874 tender works (0.42%) without an office, down from 1,083: tenders
+of November and December whose annual plan the warehouse has not collected yet (462 of December's
+7,329 works, 139 of November's; 174 works older than 90 days). They are listed under the office
+district only.
 
 `source_url`: tenders `https://www.eprocure.gov.bd/resources/common/ViewTender.jsp?id=<id>`,
 contracts the stored award-page path on that host, plans
@@ -1182,6 +1191,12 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 
 60 checks, about 220-245 s; any failure stops the nightly refresh before the swap.
 `--only <step>[,<step>]` runs some of them (development). Besides §7:
+- **tender works with no office is a share, not a count** (`etl/check/no-office.ts`): at most
+  0.75% of all tender works, and at most 0.25% of those published more than 90 days ago. Until 23
+  Dec 2026 it was "≤ 1,000 works", which new tenders waiting for their annual plan in the warehouse
+  went past on 22 Dec (1,022); the share does not grow with the tenders, the 90-day share catches
+  offices lost where that lag is no excuse, and losing `etl.fill_tender_office` (1.3%) or the
+  office join fails the first;
 - **every check whose SQL holds a regular expression is written with `String.raw`** and the three
   that once lost their backslashes in a JavaScript template string (the twin check's `'^\d{4}'`
   became `'^d{4}'` and matched nothing; the national-ID pattern lost every `\m`, `\s`, `\.`; the

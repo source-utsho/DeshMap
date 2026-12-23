@@ -25,8 +25,10 @@ fi
 # rules before it builds and nothing puts the old ones back, so after a nightly build that changed
 # the rules and then failed, this exits 1 every hour (pub takes no new tenders) until a nightly
 # run succeeds. The rules are not reloaded here: new rules on the old pub would mix two rule sets
-# in one table.
+# in one table. A rule the deployed tenders.sql calls (etl.fill_tender_office) is not there
+# until the first nightly build after the deploy installs it: the same exit until then.
 if [[ "$(dm -At -c "select to_regclass('pub.build_info') is not null and to_regprocedure('etl.rules_md5()') is not null
+                         and to_regprocedure('etl.fill_tender_office(regclass,text[])') is not null
                          and (select rules_md5 from pub.build_info) = etl.rules_md5()")" != t ]]; then
   echo "tenders.sh: the rules in schema etl are not the ones pub was built with (a nightly build changed them and did not swap); pub is not updated until the next good nightly run" >&2
   exit 1

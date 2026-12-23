@@ -10,6 +10,7 @@
 import { spawnSync } from 'node:child_process';
 import postgres from 'postgres';
 import { FS, RS, splitRows } from './psql-rows';
+import { NO_OFFICE_OLD_DAYS, noOfficeBar, noOfficeOk, noOfficeText } from './no-office';
 
 type Row = Record<string, unknown>;
 
@@ -1099,9 +1100,15 @@ async function linking() {
     select count(*) from (select work_id from c group by work_id having count(distinct u) > 1) x`);
   const multi = await one(`select count(*) from ${S}.work where n_contracts > 1`);
   add('works whose contracts name different upazilas', `${fmt(twoUpazilas)} of ${fmt(multi)}`, 0, twoUpazilas === 0);
-  const noOffice = await one(`select count(*) from ${S}.work where office_id is null and n_tenders > 0`);
-  add('tender works with no office', noOffice, '≤ 1,000', noOffice <= 1000,
-    'a tender with no plan, no award and no other tender of its address naming an office');
+  // a share, not a count: new tenders whose plan the warehouse has not collected yet (no-office.ts)
+  const [no] = (await sql.unsafe(`
+    select count(*) as works, count(*) filter (where office_id is null) as no_office,
+           count(*) filter (where old) as old_works, count(*) filter (where old and office_id is null) as old_no_office
+      from (select office_id, coalesce(published_at < now() - interval '${NO_OFFICE_OLD_DAYS} days', true) as old
+              from ${S}.work where n_tenders > 0) w`)) as Row[];
+  const noOffice = { works: Number(no.works), noOffice: Number(no.no_office), oldWorks: Number(no.old_works), oldNoOffice: Number(no.old_no_office) };
+  add('tender works with no office', noOfficeText(noOffice), noOfficeBar, noOfficeOk(noOffice),
+    'a tender with no plan and no award, and no other tender of its plan, address, code, post or place naming an office');
 }
 
 // Values, not names: no national ID number in any text that is shown (CLAUDE.md). Written

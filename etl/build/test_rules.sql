@@ -713,6 +713,54 @@ insert into check_case values
   ('loc_priority: a planned work is no item', etl.loc_priority('planned', 1)::text, null),
   ('loc_priority: no stage, no item', etl.loc_priority(null, 1)::text, null);
 
+-- a tender with no plan and no award: its office from tenders sharing its own keys (card K0,
+-- etl.fill_tender_office). Fixture tenders; the app ids are not numbers, so no plan line matches.
+create temp table office_case (record_id text, kind text, organization text, office_address text,
+  official_designation text, office_name text, office_id bigint, detail jsonb);
+insert into office_case values
+  ('T-n1', 'tender', 'Org A', 'Road 1', 'Engineer', 'Office One', null, '{"app_id": "tapp-1"}'),
+  ('T-t1', 'tender', 'Org A', 'Road 9', 'Officer', null, null, '{"app_id": "tapp-1"}'),
+  ('T-n2a', 'tender', 'Org A', 'Road 2a', 'Officer', 'Office Two', null, '{"app_id": "tapp-2"}'),
+  ('T-n2b', 'tender', 'Org A', 'Road 2b', 'Officer', 'Office Three', null, '{"app_id": "tapp-2"}'),
+  ('T-t2', 'tender', 'Org A', 'Road 2c', 'Clerk', null, null, '{"app_id": "tapp-2"}'),
+  ('T-n3a', 'tender', 'Org A', 'HQ Bhaban, Dhaka', 'Executive Engineer', 'EE Office', null, '{"app_id": "tapp-3a"}'),
+  ('T-n3b', 'tender', 'Org A', 'HQ Bhaban, Dhaka', 'Director Finance', 'Finance Wing', null, '{"app_id": "tapp-3b"}'),
+  ('T-t3', 'tender', 'Org A', 'HQ  Bhaban, Dhaka.', 'Executive Engineer', null, null, '{"app_id": "tapp-3c"}'),
+  ('T-t3b', 'tender', 'Org A', 'HQ Bhaban, Dhaka', 'Chief', null, null, '{"app_id": "tapp-3d"}'),
+  ('T-n4', 'tender', 'Org A', 'Upazila Office, Naniarchar', 'Upazila Fisheries Officer', 'UFO Naniarchar', null,
+   '{"app_id": "tapp-4a", "office_city": "Naniarchar", "office_thana": "Nanniarchar"}'),
+  ('T-t4', 'tender', 'Org A', 'Upazila Fisheries Office, Naniarchar, Rangamati', 'Upazila Fisheries Officer', null, null,
+   '{"app_id": "tapp-4b", "office_city": "Naniarchar", "office_thana": "Nanniarchar"}'),
+  ('T-n5', 'tender', 'Org A', 'Road 5', 'Officer', 'Office Five', null, '{"app_id": "tapp-5a", "office_district": "Rangamati"}'),
+  ('T-t5', 'tender', 'Org A', 'Road 55', 'Driver', null, null, '{"app_id": "tapp-5b", "office_district": "Rangamati"}'),
+  ('T-n6', 'tender', 'Org A', 'Lone Road', 'Officer', 'Given Office', null, '{"app_id": "tapp-6a", "office_name_from": "same_annual_plan"}'),
+  ('T-t6', 'tender', 'Org A', 'Lone Road', 'Officer', null, null, '{"app_id": "tapp-6b"}'),
+  ('T-n7', 'tender', 'Org B', 'Road 7', 'Engineer', 'Office Seven', null, '{"app_id": "tapp-7a"}'),
+  ('T-t7', 'tender', 'Org A', 'Road 7', 'Engineer', null, null, '{"app_id": "tapp-7b"}'),
+  ('C-n8', 'contract', 'Org A', 'Road 8', 'Engineer', 'Office Eight', null, '{"app_id": "tapp-8"}'),
+  ('T-t8', 'tender', 'Org A', 'Road 88', 'Engineer', null, null, '{"app_id": "tapp-8"}');
+create temp table office_run as
+select etl.fill_tender_office('office_case', array['T-none']) as only_none,
+       etl.fill_tender_office('office_case') as all_tenders;
+insert into check_case
+select 'tender office: only the tenders asked for', only_none::text, '0' from office_run union all
+select 'tender office: three of the nine tenders get one', all_tenders::text, '3' from office_run union all
+select 'tender office: ' || x.name, g.got, x.expected from (values
+  ('same annual plan (app_id) names one office', 'T-t1', 'Office One|same_annual_plan'),
+  ('a plan naming two offices names none', 'T-t2', null),
+  ('same address and post', 'T-t3', 'EE Office|same_address_and_designation'),
+  ('an address of two offices, another post: none', 'T-t3b', null),
+  ('same post, city and thana', 'T-t4', 'UFO Naniarchar|same_designation_and_place'),
+  ('the same district alone is not enough', 'T-t5', null),
+  ('a name this rule gave is not passed on', 'T-t6', null),
+  ('another organisation''s office is not taken', 'T-t7', null),
+  ('a contract is not a tender peer', 'T-t8', null)) x(name, id, expected)
+  left join office_case o on o.record_id = x.id and o.office_name is not null
+  cross join lateral (select o.office_name || '|' || (o.detail ->> 'office_name_from') as got) g
+union all
+select 'tender office: the office id is the one of its name',
+       (office_id = etl.office_id('Org A', 'Office One'))::text, 'true' from office_case where record_id = 'T-t1';
+
 do $$
 declare r record; bad int := 0;
 begin
