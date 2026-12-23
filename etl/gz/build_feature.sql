@@ -30,8 +30,8 @@ create table gz_next.source (
 -- Features mixing snapshots would be duplicates or stale rows: stop rather than guess.
 do $$
 begin
-  if (select count(distinct snapshot_id) from gz_next.raw_osm) <> 1
-     or (select count(distinct snapshot_id) from gz_next.raw_lged_edu) <> 1 then
+  if (select count(distinct snapshot_id) <> 1 or count(*) <> count(snapshot_id) from gz_next.raw_osm)
+     or (select count(distinct snapshot_id) <> 1 or count(*) <> count(snapshot_id) from gz_next.raw_lged_edu) then
     raise exception 'gz: OSM or LGED features do not come from exactly one warehouse snapshot';
   end if;
 end $$;
