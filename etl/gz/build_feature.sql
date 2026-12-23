@@ -25,16 +25,29 @@ create table gz_next.source (
   note text
 );
 
+-- The warehouse keeps every extract it has read (two OSM ones since 16 Dec 2026, which made 'osm'
+-- a duplicate key here), so each source row describes the one snapshot its features came from.
+-- Features mixing snapshots would be duplicates or stale rows: stop rather than guess.
+do $$
+begin
+  if (select count(distinct snapshot_id) <> 1 or count(*) <> count(snapshot_id) from gz_next.raw_osm)
+     or (select count(distinct snapshot_id) <> 1 or count(*) <> count(snapshot_id) from gz_next.raw_lged_edu) then
+    raise exception 'gz: OSM or LGED features do not come from exactly one warehouse snapshot';
+  end if;
+end $$;
+
 insert into gz_next.source
 select 'osm', 'OpenStreetMap Bangladesh (Geofabrik extract)', s.url, coalesce(s.licence_id, 'ODbL-1.0'), s.licence_url,
        coalesce(s.attribution, '© OpenStreetMap contributors'), left(s.source_date, 10)::date, s.sha256, null, false, null,
        '{lged_edu}', 'OSM features whose source tag says LGED are not independent of lged_edu'
-  from gz_next.raw_snapshot s where s.source_id = 'osm_geofabrik_bangladesh';
+  from gz_next.raw_snapshot s where s.source_id = 'osm_geofabrik_bangladesh'
+   and s.snapshot_id = (select min(snapshot_id) from gz_next.raw_osm);
 insert into gz_next.source
 select 'lged_edu', 'LGED education facilities (school survey, rows dated 2001-2007, mostly 2006; via HDX)', s.url, coalesce(s.licence_id, 'hdx-other'), s.licence_url,
        s.attribution, left(s.source_date, 10)::date, s.sha256, null, false, 'gazetteer_lged_coords', null,
        'Licence unclear (HDX "Other", legacy HR.info terms unread; LGED states none): loaded, matched and measured; its coordinates are not shown until the owner rules'
-  from gz_next.raw_snapshot s where s.source_id = 'hdx_lged_education_facilities';
+  from gz_next.raw_snapshot s where s.source_id = 'hdx_lged_education_facilities'
+   and s.snapshot_id = (select min(snapshot_id) from gz_next.raw_lged_edu);
 insert into gz_next.source values
   ('banbeis', 'BANBEIS institution list', null, 'public_record', null, 'BANBEIS', null, null, null, true, null, null,
    'Names and thana only, no position: counts look-alike schools in an upazila'),
