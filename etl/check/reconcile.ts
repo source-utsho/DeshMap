@@ -1485,8 +1485,8 @@ async function locationEngine() {
   const bare = await one(`select count(*) from ${S}.work_place where method is not null and (licence is null or how is null)`);
   add('location-engine rows without licence or how', bare, 0, bare === 0);
   const noMethod = await one(`select count(*) from ${S}.work_place
-     where evidence in ('gps_text', 'road_cited', 'road_id_upazila') and method is null`);
-  add('gps_text / road_cited / road_id_upazila rows without a method', noMethod, 0, noMethod === 0);
+     where evidence in ('gps_text', 'road_cited', 'road_code_renumbered', 'road_id_upazila') and method is null`);
+  add('gps_text / road_cited / road_code_renumbered / road_id_upazila rows without a method', noMethod, 0, noMethod === 0);
   const closed = (await sql.unsafe(`
     select wp.method, count(*)::bigint as n from ${S}.work_place wp
       left join app.loc_gate g on g.method = wp.method
@@ -1501,13 +1501,13 @@ async function locationEngine() {
   const typedNoGeom = await one(`select count(*) from ${S}.work_place where evidence = 'gps_text' and (precision <> 1 or geom is null)`);
   add('typed-coordinate pins (gps_text) that are not a P1 point', typedNoGeom, 0, typedNoGeom === 0);
   const prefix = await one(`select count(*) from ${S}.work_place wp
-     where wp.evidence in ('road_cited', 'road_id_upazila')
+     where wp.evidence in ('road_cited', 'road_code_renumbered', 'road_id_upazila')
        and not exists (select 1 from ${S}.road r where left(r.road_code, 5) = left(wp.road_code, 5) and r.upazila_id = wp.place_id)
        and not exists (select 1 from ${S}.road r join ${S}.place p on p.place_id = r.upazila_id
                         where left(r.road_code, 5) = left(wp.road_code, 5) and p.successor_id = wp.place_id)`);
   add('cited roads whose ID prefix is not the upazila they are listed under', prefix, 0, prefix === 0);
   const citedFar = await one(`select count(*) from ${S}.work_place wp join ${S}.place p on p.place_id = wp.place_id
-     where wp.evidence = 'road_cited' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.02)`);
+     where wp.evidence in ('road_cited', 'road_code_renumbered') and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.02)`);
   add('cited road lines drawn more than 2 km from their upazila', citedFar, 0, citedFar === 0);
   // A road line is drawn only when LGED's road map names the road the record names (30_place.sql,
   // independent check of L1: the code-to-line link is unreliable), the warehouse's lines and the
@@ -1517,6 +1517,26 @@ async function locationEngine() {
      where wp.precision = 2 and wp.evidence in ('road_code_mapped', 'road_cited')
        and etl.road_name_agrees(r.name, etl.road_item_text(concat_ws(' . ', rec.title_en, rec.title_bn, rec.description), wp.road_code)) is not true`);
   add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
+  // Renumbered codes (method 1, card B5b): the line is the map's road N+k of the code the title
+  // cites (same first six digits, a road class, k 1-60, the how's code and k agree with the row's
+  // road), its LGED name has two ends both in the citing item, its licence is lged, it is a P2 line.
+  const renumBad = await one(`select count(*) from ${S}.work_place
+     where evidence = 'road_code_renumbered'
+       and not (precision = 2 and geom is not null and method = 'road_code_renumbered' and licence = 'lged'
+                and coalesce(how ->> 'code', '') ~ '^[0-9]{9}$' and coalesce(road_code, '') ~ '^[0-9]{9}$'
+                and how ->> 'map_code' = road_code
+                and left(how ->> 'code', 6) = left(road_code, 6) and substr(road_code, 6, 1) between '1' and '5'
+                and (how ->> 'k')::int = right(road_code, 3)::int - right(how ->> 'code', 3)::int
+                and (how ->> 'k')::int between 1 and 60)`);
+  add('renumbered road lines whose map road is not the cited code N+k (k 1-60, same prefix and class)', renumBad, 0, renumBad === 0);
+  // (the rule lands in etl with the build that first gives such rows)
+  if ((await one(`select (to_regproc('etl.road_name_agrees_firmly') is not null)::int`)) === 1) {
+    const renumName = await one(`select count(*) from ${S}.work_place wp join ${S}.road r using (road_code)
+         join ${S}.record rec on rec.record_id = wp.record_id
+       where wp.evidence = 'road_code_renumbered'
+         and etl.road_name_agrees_firmly(r.name, etl.road_item_text(concat_ws(' . ', rec.title_en, rec.title_bn, rec.description), wp.how ->> 'code')) is not true`);
+    add('renumbered road lines whose LGED name is not the road the record names (two ends)', renumName, 0, renumName === 0);
+  }
   // Method 3 (docs/LOCATE.md "Named institution"): a matched pin names its feature, its licence and
   // its facts; it is a point; it lies in the search area the record's own place gives; the feature
   // is a site in the gazetteer; never a point from the LGED survey; two lists agree; one

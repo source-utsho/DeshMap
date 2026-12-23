@@ -28,6 +28,8 @@ export const BASIS_BY_EVIDENCE: Readonly<Record<string, Basis>> = {
   site_confirmed: 'confirmed',
   citizen_pin: 'citizen',
   road_named: 'named',
+  // (method 1's renumbered codes: the code only says where to look, the road's name places it)
+  road_code_renumbered: 'named',
 };
 
 /**
@@ -87,6 +89,22 @@ export interface RoadCitedHow {
   /** false: the road is not drawn, the row is the upazila the ID names. */
   drawn?: boolean | null;
   why_not_drawn?: string | null;
+}
+
+/**
+ * `work_place.how` of a row method 1 gave for a renumbered code (36_locate.sql, bld.road_renum): the
+ * title cites `code`, LGED's 2014 road map numbers the road `map_code`, `k` serials higher.
+ */
+export interface RoadRenumberedHow {
+  method: 'road_code_renumbered';
+  code: string;
+  map_code: string;
+  k: number;
+  road_name?: string | null;
+  road_type?: string | null;
+  length_m?: number | null;
+  checked_by?: 'named_upazila' | 'named_district' | 'office_district' | null;
+  prefix?: string | null;
 }
 
 /** `work_place.how` of a row method 9 gave (52_work_road.sql): an LGED road the title names by its ends. */
@@ -156,7 +174,7 @@ export interface OtherHow {
   [key: string]: unknown;
 }
 
-export type LocHow = TypedCoordsHow | RoadCitedHow | RoadNamedHow | GazetteerHow | CompoundHow | OtherHow;
+export type LocHow = TypedCoordsHow | RoadCitedHow | RoadRenumberedHow | RoadNamedHow | GazetteerHow | CompoundHow | OtherHow;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -199,6 +217,24 @@ export function parseHow(value: unknown): LocHow | null {
       prefix: str(o.prefix),
       drawn: typeof o.drawn === 'boolean' ? o.drawn : null,
       why_not_drawn: str(o.why_not_drawn),
+    };
+  }
+  if (method === 'road_code_renumbered') {
+    const code = str(o.code);
+    const mapCode = str(o.map_code);
+    const k = num(o.k);
+    if (!code || !mapCode || !/^\d{9}$/.test(code) || !/^\d{9}$/.test(mapCode) || k == null || k < 1) return null;
+    const checked = o.checked_by === 'named_upazila' || o.checked_by === 'named_district' || o.checked_by === 'office_district' ? o.checked_by : null;
+    return {
+      method,
+      code,
+      map_code: mapCode,
+      k,
+      road_name: str(o.road_name),
+      road_type: str(o.road_type),
+      length_m: num(o.length_m),
+      checked_by: checked,
+      prefix: str(o.prefix),
     };
   }
   if (method === 'road_named') {
@@ -328,6 +364,15 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
       return t('loc.how.road.upazila', { code: h.code, why: t(`loc.how.road.why.${h.why_not_drawn}`), place });
     }
     return null;
+  }
+
+  if (how?.method === 'road_code_renumbered' && p.precision === 2) {
+    const h = parseHow(how);
+    if (h?.method !== 'road_code_renumbered') return null;
+    const r = h as RoadRenumberedHow;
+    const road = r.road_name?.replace(/[\s.]+$/, '');
+    if (!road) return null;
+    return t('loc.how.road.renumbered', { code: r.code, map: r.map_code, k: toDigits(r.k, lang), road });
   }
 
   if (how?.method === 'road_named' && p.precision === 2) {

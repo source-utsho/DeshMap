@@ -28,6 +28,8 @@ export const loc: Translation<typeof source> = {
 
   'how.road.cited': 'The title gives LGED road ID {code}; the line is that road in LGED’s road map: {road}.',
   'how.road.citedNoName': 'The title gives LGED road ID {code}; the line is that road in LGED’s road map.',
+  // method 1, renumbered codes (card B5b): {map} is the 2014 map's code, {k} how many places later
+  'how.road.renumbered': 'The title gives LGED road ID {code}. LGED’s road map is from 2014 and numbers the roads of the time: there this road is {map}, {k} places later in the list. The line is that road, {road}, because its name is the road the title names.',
   'how.road.prefixNamed': 'The ID’s first five digits are the code of {place}, which the record names too.',
   'how.road.prefix': 'The ID’s first five digits are the code of {place}.',
   'how.road.upazila': 'The title gives LGED road ID {code}, but the road is not drawn ({why}). The ID’s first five digits are the code of {place}, so the work is shown there.',

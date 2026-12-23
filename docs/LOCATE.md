@@ -1831,6 +1831,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 |---|---|
 | `typed_coords` | parser precision ≥ 99% on `typed_gps_labels.tsv`; then the existing pin checks |
 | `road_cited` | 100 read by hand ≥ 97%; prefix is the named upazila (failed 10 Dec 2026: 4 of 14) |
+| `road_code_renumbered` | 100 or more seeded would-draw rows read by hand, the line is the road the title names, ≥ 95% (unclear counted as no; migration 307, card B5b) |
 | `purchase` | 200 read by hand ≥ 97% |
 | `gazetteer_a` | since 24 Dec 2026 (owner ruling, migration 306): a hand read of ≥ 100 accepted two-list pins, ≥ 97% at the institution the title names. Before: within 150 m ≥ 97%, Wilson lower bound ≥ 95%, ≥ 300 test matches, disagreement ≤ 5%, and the hand audit of 200 school matches ≥ 95%; the typed-pin back-test cannot measure two-list pins (typed pins are nearly all mosques) |
 | `gazetteer_b` | ≥ 95%, lower bound ≥ 92%; audit of 200 ≥ 95% |
