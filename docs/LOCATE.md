@@ -256,7 +256,8 @@ back-test uses to leave out a work's own pin and pins of identical titles.
 
 **`nsdi`** (card K2, 23 Dec 2026): the Survey of Bangladesh's NSDI geoportal named points (warehouse
 `nsdi_point`, W7; 177,367 rows with a position), copied by `export.sh` without `remarks` and without
-any row whose type or name is an election office (54). `kind_rules.sql` (installed in `gz_next`
+any row whose type or name is election-related (54; `gz_next.nsdi_election`, the same pattern in
+`export.sh`: election, electoral, নির্বাচন, ইলেকশন, voter, polling centre, ভোটকেন্দ্র). `kind_rules.sql` (installed in `gz_next`
 right after `load.sql`, so it moves to `gz` with the swap and never touches `etl`'s fingerprint, which
 holds the hourly update; cases in `test_kind_rules.sql`, run by `run.sh`) gives the kind from the
 layer's `f_type`, refined by the name: Primary School → `school_primary`; High School →

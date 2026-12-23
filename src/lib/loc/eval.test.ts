@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judge, median, score, wilsonLower } from './eval';
+import { judge, median, recordRefusal, score, wilsonLower } from './eval';
 
 describe('wilsonLower', () => {
   it('is below the observed share and tightens with more cases', () => {
@@ -49,5 +49,21 @@ describe('judge', () => {
   it('fails on disagreement', () => {
     const s = score(Array.from({ length: 400 }, () => ({ errorM: 5 })));
     expect(judge(s, bar, 0.2).passed).toBe(false);
+  });
+});
+
+describe('recordRefusal', () => {
+  it('lets the live tables be recorded', () => {
+    expect(recordRefusal(true, 'bld', 'app')).toBeNull();
+  });
+  it('refuses a dry run copy of the build tables, gold or not', () => {
+    expect(recordRefusal(true, 'k2_bld', 'app')).toMatch(/LOC_BLD_SCHEMA/);
+    expect(recordRefusal(true, 'k2_bld', 'k2_app')).toMatch(/LOC_BLD_SCHEMA/);
+  });
+  it('refuses a copy of the gold set', () => {
+    expect(recordRefusal(true, 'bld', 'k2_app')).toMatch(/LOC_GOLD_SCHEMA/);
+  });
+  it('never refuses a print-only run', () => {
+    expect(recordRefusal(false, 'k2_bld', 'k2_app')).toBeNull();
   });
 });

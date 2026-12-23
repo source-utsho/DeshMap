@@ -10,7 +10,8 @@ warehouse was read once (the NSDI export, read-only command). The repository hol
 - **Gazetteer source `nsdi`** (`etl/gz/export.sh`, `load.sql`, new `kind_rules.sql` and
   `test_kind_rules.sql`, `build_feature.sql`, `check.sql`, `run.sh`): the Survey of Bangladesh NSDI
   named points (warehouse `nsdi_point`) of the kinds a works title names; `remarks` left out; rows
-  whose type or name is an election office left out (54). Licence `nsdi-none`, not publishable, no
+  whose type or name is election-related left out (54; `gz_next.nsdi_election`: election,
+  electoral, নির্বাচন, ইলেকশন, voter, polling centre, ভোটকেন্দ্র; no bare "elect"). Licence `nsdi-none`, not publishable, no
   coordinate gate (drawn on the site with credit, never in the bulk file or the API).
   `kind_rules.sql` lives in `gz_next`, not `etl`, so the hourly update's rules fingerprint is
   untouched. `build_feature.sql` now builds the point index before the duplicate-point step and runs

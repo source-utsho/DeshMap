@@ -9,11 +9,20 @@
 -- Only the kinds a works title names are mapped (card K2); every other f_type (mobile towers,
 -- banks, petrol pumps, NGO schools, cyclone shelters, "Government Office" …) is null: not loaded.
 -- The layer's own typos ("Pri mary School", "Madrasaha", "Upazilla Office") are folded by the
--- patterns. A name that is an election office is null too (CLAUDE.md: nothing election-related).
+-- patterns. A row that is election-related is null too (CLAUDE.md: nothing election-related).
+
+-- Whether an NSDI row is election-related (CLAUDE.md: never exported or shown): election / electoral,
+-- nirbachon / nirvachan, নির্বাচন, ইলেকশন, voter / ভোটার, polling centre / ভোটকেন্দ্র, and the layer's
+-- own "Elction". Never a bare "elect": electricity offices and substations stay. export.sh filters
+-- the warehouse copy with the same pattern and check.sql uses this function: keep them equal.
+create or replace function gz_next.nsdi_election(f_type text, f_name text) returns boolean
+language sql immutable parallel safe as $$
+  select concat_ws(' ', f_type, f_name) ~* '(electi?on|electoral|elction|nirbac|nirbach|nirvach|নির্বাচ|ইলেকশন|ভোটার|ভোট\s*কেন্দ্র|polling\s*(centre|center|station)|\mvoters?\M)' $$;
+
 create or replace function gz_next.nsdi_kind(f_type text, f_name text) returns text
 language sql immutable parallel safe as $$
   select case
-    when coalesce(f_name, '') ~* '(electi|elction|nirbac|nirbach|নির্বাচ)' then null
+    when gz_next.nsdi_election(f_type, f_name) then null
     when f_type ~* '^\s*pri\s*mary\s+school' then 'school_primary'
     when f_type ~* '^\s*high\s+school' then
       case when f_name ~* 'school\s*(and|&)\s*college' then 'school_college'

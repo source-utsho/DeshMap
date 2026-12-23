@@ -77,3 +77,16 @@ export function judge(s: Score, bar: GazetteerBar, disagreement: number | null =
   if (s.n === 0) reasons.push('nothing placed');
   return { passed: reasons.length === 0, reasons };
 }
+
+/**
+ * Why `loc:eval --record` must refuse, or null when it may write. A recorded row goes to
+ * app.loc_gate_eval and the back-test then sets app.loc_gate from it, so it may only measure the
+ * live build tables (bld) and the live gold set (app): a measurement of a dry run's private copy
+ * (LOC_BLD_SCHEMA / LOC_GOLD_SCHEMA) is printed only, never recorded, in either mode.
+ */
+export function recordRefusal(record: boolean, bldSchema: string, goldSchema: string): string | null {
+  if (!record) return null;
+  if (bldSchema !== 'bld') return `--record measures the live build: not a copy in LOC_BLD_SCHEMA (${bldSchema})`;
+  if (goldSchema !== 'app') return `--record measures the gold set itself: not a copy in LOC_GOLD_SCHEMA (${goldSchema})`;
+  return null;
+}

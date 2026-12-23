@@ -69,9 +69,11 @@ export_one banbeis "select eiin, survey_year, name, institute_type, education_le
 
 export_one dghs "select facility_id, code, name, name_bn, facility_type, division, district, city_corporation, upazila, paurasava, union_name from dghs_facility_registry where is_private is not true"
 
-# (the name filter is the election rule; its words: election, nirbachon / nirbachan, নির্বাচন, and the
-# spellings the layer uses - "Election Commision", "Election Ofice", "Nirbachon Vobon")
-export_one nsdi "select layer, objectid, f_type, f_name, name_is_generic, lon, lat, source_portal_id, source_version, source_sha256, source_fetched_at::date as source_date, licence from nsdi_point where lon is not null and lat is not null and coalesce(f_name, '') !~* '(electi|elction|nirbac|nirbach|নির্বাচ)' and coalesce(f_type, '') !~* '(electi|nirbac)'"
+# (the filter is the election rule, on the type and the name: election / electoral, nirbachon /
+# nirvachan, নির্বাচন, ইলেকশন, voter / ভোটার, polling centre / ভোটকেন্দ্র, and the layer's own spellings
+# "Election Ofice", "Elction"; never a bare "elect", which would drop electricity offices. The same
+# pattern is gz_next.nsdi_election in kind_rules.sql, with cases in test_kind_rules.sql: keep them equal)
+export_one nsdi "select layer, objectid, f_type, f_name, name_is_generic, lon, lat, source_portal_id, source_version, source_sha256, source_fetched_at::date as source_date, licence from nsdi_point where lon is not null and lat is not null and concat_ws(' ', f_type, f_name) !~* '(electi?on|electoral|elction|nirbac|nirbach|nirvach|নির্বাচ|ইলেকশন|ভোটার|ভোট\s*কেন্দ্র|polling\s*(centre|center|station)|\mvoters?\M)'"
 
 ln -sfn "$STAMP" "$ROOT/current.tmp" && mv -T "$ROOT/current.tmp" "$ROOT/current"
 TZ=Asia/Dhaka date '+%F %T %z' > "$OUT/exported_at"

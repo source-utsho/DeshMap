@@ -24,11 +24,12 @@
 //
 // Method 3's and the compound method's answers are read from <LOC_BLD_SCHEMA>.m3_* / .m10_judged
 // (default bld; a private copy's schema in a dry run), the gold set from <LOC_GOLD_SCHEMA>.loc_gold
-// (default app). Gold rows marked unusable (the K2 re-base) are left out.
+// (default app). Gold rows marked unusable (the K2 re-base) are left out. --record refuses either
+// copy, in both modes (recordRefusal): a dry run is printed only.
 
 import { execSync } from 'node:child_process';
 import { sql } from '../src/lib/db/index.ts';
-import { judge, score, type GazetteerBar, type Score } from '../src/lib/loc/eval.ts';
+import { judge, recordRefusal, score, type GazetteerBar, type Score } from '../src/lib/loc/eval.ts';
 import { GOLD_CLASSES, scoreGold, type GoldScore } from '../src/lib/loc/gold.ts';
 
 const record = process.argv.includes('--record');
@@ -55,6 +56,9 @@ const schemaOf = (env: string, dflt: string) => {
 const BLD = schemaOf('LOC_BLD_SCHEMA', 'bld');
 const GOLD = schemaOf('LOC_GOLD_SCHEMA', 'app');
 const goldTable = () => sql(GOLD + '.loc_gold');
+// (both modes: a dry run's copy is never recorded, so it can never open or close a live gate)
+const refusal = recordRefusal(record, BLD, GOLD);
+if (refusal) throw new Error(refusal);
 const group = (t: string) =>
   /school|college|madrasa/.test(t)
     ? 'education'
@@ -142,7 +146,6 @@ async function goldMain(): Promise<void> {
   // Holdout rule (LOCATE, "The gold set"): rules are tuned on dev, so only a holdout eval may be recorded.
   // The gate guard trusts any passing row of the method, so a recorded dev or all row could open a gate.
   if (record && split !== 'holdout') throw new Error('--record is only allowed with --split holdout (dev and all are for tuning)');
-  if (record && GOLD !== 'app') throw new Error('--record measures the gold set itself: not a copy in LOC_GOLD_SCHEMA');
   const only = argOf('--method');
   const methods = GOLD_METHODS.filter((m) => !only || m === only);
   if (!methods.length) throw new Error(`--method is one of ${GOLD_METHODS.join(', ')}`);

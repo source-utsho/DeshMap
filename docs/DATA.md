@@ -901,8 +901,10 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   copied by `etl/gz/export.sh` into `gz.feature` as source `nsdi`): `layer`, `objectid`, `f_type`,
   `f_name`, `name_is_generic`, `lon`, `lat`, `source_portal_id`, `source_version`, `source_sha256`,
   `source_fetched_at` (as a date), `licence`; only rows with a position. **Left out:** `remarks` (a sample of 60 held no personal data, but
-  nothing uses it); every row whose type or name is election-related (`f_type` "Election Office",
-  a name with নির্বাচন, "election" or "nirbachon": 54 rows on 23 Dec 2026). NSDI states no reuse licence: licence
+  nothing uses it); every row whose type or name is election-related (`gz_next.nsdi_election`, the
+  same pattern in `export.sh`: election / electoral, nirbachon / nirvachan, নির্বাচন, ইলেকশন, voter /
+  ভোটার, polling centre / ভোটকেন্দ্র; never a bare "elect", so electricity offices stay): 54 rows on
+  24 Dec 2026. NSDI states no reuse licence: licence
   code `nsdi-none` (`UNPUBLISHABLE_LICENCES`), so its positions are shown on the site only, never in
   the OCDS / bulk file or the API, and `gz.source.geometry_publishable` is false.
 - **Method 0, typed coordinates the warehouse did not read** (`30_place.sql`, gate on): pairs read
