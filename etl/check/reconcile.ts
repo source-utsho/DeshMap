@@ -343,14 +343,32 @@ async function integrity() {
   // precision named one place only); a pin headlined by its upazila (town and sibling pins) counts
   // upazilas.
   const nMore = await one(String.raw`
-    with b as (
-      select wp.work_id,
-             count(distinct wp.place_id) filter (where wp.precision = w.best_precision) - 1 as n_same,
-             count(distinct wp.place_id) filter (where wp.precision < 6) - 1 as n_all,
-             count(distinct coalesce(wp.upazila_id, wp.place_id)) filter (where wp.precision = w.best_precision) - 1 as u_same,
-             count(distinct coalesce(wp.upazila_id, wp.place_id)) filter (where wp.precision < 6) - 1 as u_all
+    -- A road-name line (method 9, 52_work_road.sql) replaces the work's own upazila row and the
+    -- build keeps the headline made before it (23 Dec 2026: 561 K1 works failed here). So the check
+    -- reads the work as the headline did: when the work has other rows, the line stands for the
+    -- upazila row it replaced (precision 4), and is left out when that upazila only contains other
+    -- rows of the work (its unions: "in Bagasura Union", not "and 1 other place").
+    with r as (
+      select wp.work_id, wp.place_id, wp.upazila_id,
+             case when wp.method is not distinct from 'road_named' and x.others then 4 else wp.precision end as precision,
+             case when x.line and x.others then null else w.best_precision end as bp0
         from ${S}.work_place wp join ${S}.work w using (work_id)
-       where w.best_precision <= 5 group by wp.work_id),
+        cross join lateral (
+          select bool_or(o.method is not distinct from 'road_named') as line,
+                 bool_or(o.method is distinct from 'road_named') as others
+            from ${S}.work_place o where o.work_id = wp.work_id) x
+       where w.best_precision <= 5
+         and not (wp.method is not distinct from 'road_named' and x.others
+                  and exists (select 1 from ${S}.work_place o where o.work_id = wp.work_id
+                                 and o.upazila_id = wp.place_id and o.place_id is distinct from wp.place_id))),
+    p as (select r.*, coalesce(r.bp0, min(r.precision) over (partition by r.work_id)) as bp from r),
+    b as (
+      select work_id,
+             count(distinct place_id) filter (where precision = bp) - 1 as n_same,
+             count(distinct place_id) filter (where precision < 6) - 1 as n_all,
+             count(distinct coalesce(upazila_id, place_id)) filter (where precision = bp) - 1 as u_same,
+             count(distinct coalesce(upazila_id, place_id)) filter (where precision < 6) - 1 as u_all
+        from p group by work_id),
     h as (
       select b.*, coalesce((regexp_match(w.headline_en, ' and (\d+) other '))[1]::int, 0) as n,
              w.headline_en ~ ' other places?$' as places,
