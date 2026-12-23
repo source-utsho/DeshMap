@@ -1460,6 +1460,10 @@ one table.
   `upajila`, `riber`, `utar`, `culbert`, `highwai`, `para`, `zila`, GC/GCC/RCC), bare numbers and
   one-letter initials removed, the rest run together; kept when 5 letters or more. "Dharla
   bridge-Awliarhat G.C. Rd." → `dharla`, `awliarhat`. Roads with fewer than two ends are left out.
+  A part naming a union, a ward or a pourashava ("Salmara U.P", "Noapara UP office", "Kurigram
+  Pourashava", ইউপি, ওয়ার্ড, পৌরসভা; whole words only, so "Edwardpur" keeps its end) is no end at all
+  (card K1 review, 23 Dec 2026: a union's name is rare enough among the upazila's titles to count, so
+  a title naming the work's union and a village linked the road between them).
 - **Rare** (`etl.road_end_rare`): an end counts only when it is in at most 3% of all the upazila's
   work titles (every work, not only those in scope; at least 1, so in a tiny upazila an end must be in
   one title only). The upazila's, a union's or a big bazar's name is in many titles and never counts.
@@ -1508,27 +1512,32 @@ thinner than a road the record gives, in the same colour and dashes (docs/DESIGN
 It is not written to `record_place`: the record's place is what it states, and the road is DeshMap's
 reading of its title.
 
-Measured on a copy (`pub_k1`, 23 Dec 2026; the 52 links matched the 20 Dec run: 30,878 `named`,
-26,556 works). Of the one-road links, **22,379 drawn**, 217 `road_network`, 40 `road_far_from_union`.
+Measured on a copy (`pub_k1`, 23 Dec 2026, the pub of that night, the same copy run with the rules
+before and after the review fix). Before the fix: 30,863 `named` links (26,542 works), 22,375 drawn.
+The first hand read (20 rows, seed 0.23): 13 right, 4 right for one item of a title that lists several
+(one under "A. i" item marks, which the item split does not read), 2 doubtful, 1 wrong ("Salmara
+UP"). **After the fix: 27,203 `named` links (23,780 works); of the one-road links 20,328 drawn**,
+210 `road_network`, 32 `road_far_from_union`. 2,504 of the earlier drawn works drop, and 457 are new
+(their other road links went with the admin ends, leaving one road); none moved to another road.
 
 | Stage | Works |
 |---|---|
-| completed | 9,494 |
-| completion unpublished | 9,443 |
-| planned | 1,999 |
-| under way | 995 |
-| overdue | 207 |
-| tender closed | 178 |
-| tender open | 63 |
+| under way | 9,719 |
+| completed | 8,640 |
+| planned | 1,750 |
+| tender closed | 160 |
+| tender open | 59 |
 
-By work type: road 20,502, bridge_culvert 1,766, repair_maintenance 111. Lines average 4.6 km
-(median 3.5 km). Every drawn work has `best_precision` 2 and no other P1/P2 method.
+By work type: road 18,672, bridge_culvert 1,582, repair_maintenance 74. Every drawn work has
+`best_precision` 2 and no other P1/P2 method.
 
-**Hand read** of 20 random rows (seed 0.23): 13 right; 4 right for one item of a title that lists
-several (one of them under "A. i" item marks, which the item split does not read); 2 doubtful (the
-ends are the road's, but the title may mean a nearby road by another way); 1 wrong. In the wrong
-one, a union's name ("Salmara UP") and a village counted as the road's two ends. Union names as ends
-are still open: changing them would change 1a's link measurement.
+**Hand read after the fix** (20 fresh rows, seed 0.77): 16 right, 3 right for one item of a
+multi-item title, 1 doubtful (Islampur–Paina Bazar–Mollarhat on the road Hasnabad–Mollarhat via
+Paina Bazar), 0 wrong. **The fix's cost:** of 8 dropped works read, 7 were right ("Noapara UP office
+to Bhimpur GC road" is LGED's own road the title names) and 1 doubtful; 1,036 of the 2,504 have a
+"UP office / Parishad" part. Not done: dropping ends equal to a union's name of the upazila (1,400
+drawn works have one; of 8 read, 6 right, 2 wrong where the title names "… Union" as the work's
+place), so it is not safe as a rule.
 
 ## Gates
 

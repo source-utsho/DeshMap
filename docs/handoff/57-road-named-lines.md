@@ -74,8 +74,19 @@ The wrong one counted a union name ("Salmara UP") as an end.
 - e2e: a work-page case (skips until pub has `road_named` rows) and a legend check. The run result
   is in the card report.
 
+## Review fix round (23 Dec 2026)
+
+`etl.road_end_key` now returns '' for a part naming a union, ward or pourashava (whole words of
+dm_norm's spelling; Bangla ইউপি, ইউনিয়ন, ওয়ার্ড, পৌরসভা), so `road_ends` and `road_end_names` drop it.
+6 new rule cases ("Salmara U.P", Bangla, "Edwardpur" kept). Rules were loaded only into a private
+schema `etl_k1` (sed of 00_rules.sql, `check_function_bodies = off`), never the live `etl`; step 52
+ran twice on one fresh copy (old rules, then `etl_k1`). Named links 30,863 → 27,203; drawn 22,375 →
+20,328 (2,504 dropped, 457 new). Hand read of 20 fresh: 16 right, 3 one item of several, 1 doubtful,
+0 wrong; but 7 of 8 dropped were right (LGED names roads "X UP office – Y"). The union-name filter
+was not added (6 of 8 such drawn rows right). Details in docs/LOCATE.md method 9.
+
 ## Open
 
-- Union names counted as road ends, the 1 wrong row in 20. Fixing it changes 1a's measurement.
+- The admin-part rule loses right links ("X UP office – Y"); a narrower rule (keep "UP office / Parishad" parts, about 1,036 of the 2,504) is the owner's or orchestrator's call. 1a's 50-link measurement predates the rule.
 - "A. i" item marks are not split.
 - After the swap, the camera's near tiles show named lines as well, thinner.

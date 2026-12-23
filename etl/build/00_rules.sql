@@ -1441,13 +1441,23 @@ $$;
 -- "highway"), and one-letter words (initials: "P. School", "R. C. C.", "K"), which would join an end's
 -- key to a letter the title does not write next to it. Empty for an unnamed road. etl.road_end_key is
 -- one part's end; etl.road_ends the name's ends of five letters or more.
+-- A part that names a union, a ward or a pourashava ("Salmara U.P", "Kurigram Pourashava", "ইউপি")
+-- is no end at all (K1 review, 23 Dec 2026): stripping "UP" left "salmara", which is rare among the
+-- upazila's titles (a union's name is in some, not 3%), so a title naming the union and a village
+-- linked the road "Salmara U.P-Nayer hat via Buraburi hat" (1 wrong in 20 drawn). Whole words of
+-- dm_norm's spelling only ("Edwardpur" keeps its end); Bangla in either spelling of য়.
 create or replace function etl.road_end_key(part text) returns text
 language sql immutable parallel safe as $$
-  select regexp_replace(
-           regexp_replace(regexp_replace(regexp_replace(coalesce(public.dm_norm(part), ''),
-             '\m(g ?c ?c? ?r|zila|para|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'), etl.road_generic_re(), ' ', 'g'),
-             '\m(\d+|[a-z])\M', ' ', 'g'),
-           '\s+', '', 'g')
+  select case
+           when n ~ '\m(u ?p|union|ward|p(a|o|ou|au)r(o|a)?s(a|o)ba|municipalit(i|y))\M'
+             or n ~ '(ইউপি|ইউ\.পি|ইউনিয়ন|ইউনিয়ন|ওয়ার্ড|ওয়ার্ড|পৌরসভা)' then ''
+           else regexp_replace(
+                  regexp_replace(regexp_replace(regexp_replace(n,
+                    '\m(g ?c ?c? ?r|zila|para|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'), etl.road_generic_re(), ' ', 'g'),
+                    '\m(\d+|[a-z])\M', ' ', 'g'),
+                  '\s+', '', 'g')
+         end
+    from (select coalesce(public.dm_norm(part), '') as n) x
 $$;
 create or replace function etl.road_ends(name text) returns text[]
 language sql immutable parallel safe as $$
