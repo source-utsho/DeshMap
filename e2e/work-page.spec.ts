@@ -1,3 +1,4 @@
+import postgres from 'postgres';
 import { expect, fullPageScreenshot, PRODUCTION, SCREENSHOTS, test } from './fixtures';
 
 // The work page (docs/SPEC.md §3) on real data from `pub`. Record ids are e-GP's own and stable:
@@ -222,6 +223,37 @@ test.describe('work page', () => {
       if (precision === 6) await expect(map.locator('svg')).toHaveCount(0);
     }
     expect(seen.size).toBeGreaterThan(1);
+  });
+
+  // Card K1 (23 Dec 2026): a road found by its name in the title (method 9) is drawn as a lighter line,
+  // with a badge and a "how we know" sentence that give the ends and the road. Found in pub, so the
+  // test skips until a build with the step has been swapped in.
+  test('a road the title names is drawn lighter, and the page says how it was found', async ({ page }, info) => {
+    let found: string | null = null;
+    if (process.env.DATABASE_URL) {
+      const db = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+      try {
+        const [r] = await db<{ rid: string }[]>`
+          select w.anchor_record_id as rid from pub.work_place wp join pub.work w using (work_id)
+           where wp.method = 'road_named' and wp.seq = 1 and w.stage is distinct from 'cancelled'
+           order by w.work_id limit 1`;
+        found = r?.rid ?? null;
+      } catch {
+        found = null;
+      } finally {
+        await db.end();
+      }
+    }
+    test.skip(!found, 'no road_named line in pub yet');
+    const lang = info.project.name === 'phone' ? 'bn' : 'en';
+    await page.goto(`/w/${found!}?lang=${lang}`);
+    const map = page.getByTestId('minimap');
+    await expect(map).toHaveAttribute('data-precision', '2');
+    await expect(map.locator('[data-line][data-basis=named]').first()).toBeAttached();
+    await expect(map.getByTestId('minimap-basis')).toHaveText(
+      lang === 'bn' ? 'এই রাস্তায় — শিরোনামে রাস্তার নাম মিলিয়ে' : 'On this road — matched by the road’s name in the title',
+    );
+    await expect(page.getByTestId('how-lines').first()).toContainText(lang === 'bn' ? 'এদের মধ্যের রাস্তা' : 'LGED’s road between them is');
   });
 
   test('indicators state the fact, the rule, the disclaimer and the source, and invite a reply', async ({ page }) => {

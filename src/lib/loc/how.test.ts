@@ -29,6 +29,9 @@ describe('basis of a pin or a line', () => {
     expect(basisOf(1, 'site_agent')).toBe('agent');
     expect(basisOf(1, 'site_confirmed')).toBe('confirmed');
     expect(basisOf(1, 'citizen_pin')).toBe('citizen');
+    // method 9: a road found by its name in the title is drawn lighter than one the record gives
+    expect(basisOf(2, 'road_named')).toBe('named');
+    expect(basisOf(4, 'road_named')).toBeNull();
     expect(basisOf(3, 'site_gazetteer')).toBeNull();
     expect(basisOf(4, 'road_id_upazila')).toBeNull();
     // two visitors confirmed it (method 8): the stored facts say so, whatever the evidence
@@ -152,6 +155,29 @@ describe('how we know where', () => {
     );
     const office = { ...p, how: { method: 'road_cited', code: '326384090', checked_by: 'office_district' } as const };
     expect(howLine(office, 'en', en)).toBe('The title gives LGED road ID 326384090; the line is that road in LGED’s road map. The ID’s first five digits are the code of Kapasia Upazila.');
+  });
+  it('a road the title names by its ends (method 9): the ends, the road, the upazila it is drawn in', () => {
+    const how = parseHow({ method: 'road_named', road_name: 'Dharla bridge-Awliarhat G.C. Rd.', road_type: 'UZR', length_m: 5210, n_ends: 2,
+      ends: ['Dharla bridge', 'Awliarhat G.C. Rd.'] });
+    expect(how).toEqual({ method: 'road_named', road_name: 'Dharla bridge-Awliarhat G.C. Rd.', road_type: 'UZR', length_m: 5210, n_ends: 2,
+      ends: ['Dharla bridge', 'Awliarhat G.C. Rd.'] });
+    const p = place({ precision: 2, evidence: 'road_named', source: 'title_text', method: 'road_named', roadCode: '152553023', how });
+    expect(howLine(p, 'en', en)).toBe(
+      'The title names Dharla bridge and Awliarhat G.C. Rd.; LGED’s road between them is Dharla bridge-Awliarhat G.C. Rd. The line is that road inside Kapasia Upazila.',
+    );
+    expect(howLine(p, 'bn', bn)).toBe(
+      'শিরোনামে Dharla bridge ও Awliarhat G.C. Rd.-এর নাম আছে; এলজিইডির রাস্তার মানচিত্রে এদের মধ্যের রাস্তা Dharla bridge-Awliarhat G.C. Rd। রেখাটি কাপাসিয়া উপজেলার ভেতরে সেই রাস্তা।',
+    );
+    // three ends: "A, B and C"; no ends kept: the road alone; no road name or no place: nothing to say
+    const three = parseHow({ method: 'road_named', road_name: 'Haibatpur UP-Ambottola via Kamalpur', ends: ['Haibatpur UP', 'Ambottola', 'Kamalpur'] });
+    expect(howLine({ ...p, how: three }, 'en', en)).toMatch(/^The title names Haibatpur UP, Ambottola and Kamalpur; /);
+    expect(howLine({ ...p, how: { method: 'road_named', road_name: 'Arail-Bihigram Road', ends: [] } }, 'en', en)).toBe(
+      'The title names LGED’s road Arail-Bihigram Road. The line is that road inside Kapasia Upazila.',
+    );
+    expect(howLine({ ...p, how: parseHow({ method: 'road_named', ends: ['A', 'B'] }) }, 'en', en)).toBeNull();
+    expect(howLine({ ...p, place: null }, 'en', en)).toBeNull();
+    // the ends are words a reader knows; anything else in the array is dropped
+    expect((parseHow({ method: 'road_named', road_name: 'X', ends: ['Rampur ', 3, '', null] }) as { ends: string[] }).ends).toEqual(['Rampur']);
   });
   it('a cited road that is not drawn gives its upazila and says why', () => {
     const p = place({

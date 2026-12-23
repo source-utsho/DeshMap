@@ -129,10 +129,20 @@ export function MiniMap({
               strokeLinejoin="round"
             />
           ))}
+          {/* A road the title only names (method 9) is thinner and dashed: lighter than one the record gives. */}
           {drawing.lines.map((d, i) => (
-            <g key={i} data-line>
-              <path d={d} fill="none" stroke="var(--surface)" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-              <path d={d} fill="none" stroke={colour} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <g key={i} data-line data-basis={drawing.roadNamed ? 'named' : undefined}>
+              <path d={d} fill="none" stroke="var(--surface)" strokeWidth={drawing.roadNamed ? 6 : 8} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              <path
+                d={d}
+                fill="none"
+                stroke={colour}
+                strokeWidth={drawing.roadNamed ? 2.5 : 4}
+                strokeDasharray={drawing.roadNamed ? '5 3' : undefined}
+                strokeLinecap={drawing.roadNamed ? 'butt' : 'round'}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
             </g>
           ))}
         </svg>
@@ -208,6 +218,15 @@ export function MiniMap({
             </span>
           ) : (
             <PrecisionBadge precision={drawing.precision} lang={lang} />
+          )}
+          {drawing.roadNamed && (
+            <span
+              data-testid="minimap-basis"
+              data-basis="named"
+              className="inline-flex min-h-7 items-center rounded-full border border-dashed border-muted bg-surface-2 px-2.5 text-caption text-muted"
+            >
+              {t('loc.basis.named')}
+            </span>
           )}
         </div>
         <p className="text-small text-fg">{mapCaption(drawing, lang, t, { citizenPin, placeSource, purchase })}</p>

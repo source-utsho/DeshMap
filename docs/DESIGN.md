@@ -101,7 +101,10 @@ where pins, roads and the basemap's names are what a person reads.
   this upazila" and count in none of its unions.
 - P1 pins: 28 px circle in the stage colour with the work-type glyph, white ring, small shadow. P2 road
   lines: 4 px stage colour, dashed (two widths on, one off), over a continuous white casing: a solid
-  blue "under way" line read as a river (review round 4); the legend's swatch is dashed the same. P3–P5: **no marker** — a count chip sits at the place's
+  blue "under way" line read as a river (review round 4); the legend's swatch is dashed the same. A
+  road DeshMap found only by its name in the title (basis `named`, docs/LOCATE.md method 9) is drawn
+  lighter: the same colour and dashes, about two-thirds the width (`ROAD_WIDTHS` in
+  `src/lib/map/data-layers.ts`), and the key and the mini-map say so. P3–P5: **no marker** — a count chip sits at the place's
   label point ("৪২টি কাজ") and the place is shaded.
 - Precision is drawn, not only written: exact = solid pin; road = line; area = shaded with a dashed
   outline and the words "somewhere in this …".

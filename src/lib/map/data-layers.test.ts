@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHIP_LAYERS, chipLayout, chipSortKey, LAYERS } from './data-layers';
+import { CHIP_LAYERS, chipLayout, chipSortKey, LAYERS, ROAD_WIDTHS, roadWidth } from './data-layers';
 
 const state = { filters: {}, theme: 'light' as const, fonts: { regular: ['Noto Sans Regular'], semibold: ['Noto Sans Semibold'] } as never };
 
@@ -58,5 +58,45 @@ describe('layer order', () => {
       expect(at(chip)).toBeGreaterThan(at(LAYERS.roads));
       expect(at(chip)).toBeLessThan(at(LAYERS.pins));
     }
+  });
+});
+
+// Card K1 (23 Dec 2026): a road found by its name in the title (method 9, basis `named`) is drawn
+// thinner than a road the record gives, in the same colours and dashes (docs/DESIGN.md "Road lines").
+describe('road lines by basis', () => {
+  it('a named road is thinner at every zoom, line and casing', () => {
+    for (let i = 0; i < 3; i++) {
+      expect(ROAD_WIDTHS.namedLine[i]).toBeLessThan(ROAD_WIDTHS.line[i]);
+      expect(ROAD_WIDTHS.namedCasing[i]).toBeLessThan(ROAD_WIDTHS.casing[i]);
+      // still a casing round a line: the white edge shows on both sides
+      expect(ROAD_WIDTHS.namedCasing[i] - ROAD_WIDTHS.namedLine[i]).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('chooses the width by the feature’s basis at each zoom stop', () => {
+    const [, , , ...stops] = roadWidth('line') as unknown as unknown[];
+    expect(stops.filter((_, i) => i % 2 === 0)).toEqual([10, 13, 16]);
+    stops.filter((_, i) => i % 2 === 1).forEach((c, i) => {
+      expect(c).toEqual(['case', ['==', ['get', 'bs'], 'named'], ROAD_WIDTHS.namedLine[i], ROAD_WIDTHS.line[i]]);
+    });
+  });
+
+  it('the road layers use it, and keep the one dash', async () => {
+    const { addDataLayers, ROAD_DASH } = await import('./data-layers');
+    const layers = new Map<string, { paint?: Record<string, unknown> }>();
+    const sources = new Set<string>();
+    const map = new Proxy(
+      {
+        addSource: (id: string) => void sources.add(id),
+        getSource: (id: string) => (sources.has(id) ? {} : undefined),
+        addLayer: (layer: { id: string; paint?: Record<string, unknown> }) => void layers.set(layer.id, layer),
+        getLayer: (id: string) => layers.get(id),
+      } as Record<string, unknown>,
+      { get: (target, key: string) => (key in target ? target[key] : () => undefined) },
+    );
+    addDataLayers(map as never, state as never, () => {});
+    expect(layers.get(LAYERS.roads)?.paint?.['line-width']).toEqual(roadWidth('line'));
+    expect(layers.get(LAYERS.roads)?.paint?.['line-dasharray']).toEqual(ROAD_DASH);
+    expect(layers.get(LAYERS.roadsCasing)?.paint?.['line-width']).toEqual(roadWidth('casing'));
   });
 });

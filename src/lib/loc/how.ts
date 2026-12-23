@@ -1,7 +1,7 @@
 // "How we know where" (docs/LOCATE.md "What is stored and shown"): the words under a work's map that
 // say how DeshMap knows the place it shows, rendered in Bangla and English from the facts the build
 // stored with each place (`work_place.how`, `method`, `evidence`, `source`), never from coordinates.
-// Also the basis of a pin or line (typed | matched | compound | agent | citizen | confirmed), which the tiles
+// Also the basis of a pin or line (typed | matched | compound | agent | citizen | confirmed | named), which the tiles
 // carry as `bs`, and the purchase sentence ("This is a purchase; it has no building site. Bought by
 // X, whose office is in Y."). Pure functions; the page passes its translator.
 
@@ -9,8 +9,11 @@ import type { PlaceRef } from '@/lib/data/types';
 import { toDigits } from '@/lib/format';
 import { isPlaceTier, placeName, type AnyPlaceTier, type Lang, type Translator } from '@/lib/i18n';
 
-/** How DeshMap knows a pin or a line. */
-export type Basis = 'typed' | 'matched' | 'compound' | 'agent' | 'citizen' | 'confirmed';
+/**
+ * How DeshMap knows a pin or a line. `named`: a road line found by the road's name in the title
+ * (method 9), drawn lighter than a road the record gives (docs/DESIGN.md "Road lines").
+ */
+export type Basis = 'typed' | 'matched' | 'compound' | 'agent' | 'citizen' | 'confirmed' | 'named';
 
 /**
  * The evidence codes whose basis is not "typed" (the record itself gives the coordinates or the
@@ -24,6 +27,7 @@ export const BASIS_BY_EVIDENCE: Readonly<Record<string, Basis>> = {
   site_agent: 'agent',
   site_confirmed: 'confirmed',
   citizen_pin: 'citizen',
+  road_named: 'named',
 };
 
 /**
@@ -85,6 +89,17 @@ export interface RoadCitedHow {
   why_not_drawn?: string | null;
 }
 
+/** `work_place.how` of a row method 9 gave (52_work_road.sql): an LGED road the title names by its ends. */
+export interface RoadNamedHow {
+  method: 'road_named';
+  road_name: string | null;
+  road_type?: string | null;
+  length_m?: number | null;
+  /** The parts of the road's name the title holds, as LGED writes them ("Dharla bridge", "Awliarhat G.C. Rd."). */
+  ends: string[];
+  n_ends?: number | null;
+}
+
 /** `work_place.how` of a row method 3 gave (36_locate.sql): a named institution matched in the gazetteer. */
 export interface GazetteerHow {
   method: 'gazetteer';
@@ -136,7 +151,7 @@ export interface OtherHow {
   [key: string]: unknown;
 }
 
-export type LocHow = TypedCoordsHow | RoadCitedHow | GazetteerHow | CompoundHow | OtherHow;
+export type LocHow = TypedCoordsHow | RoadCitedHow | RoadNamedHow | GazetteerHow | CompoundHow | OtherHow;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -173,6 +188,16 @@ export function parseHow(value: unknown): LocHow | null {
       prefix: str(o.prefix),
       drawn: typeof o.drawn === 'boolean' ? o.drawn : null,
       why_not_drawn: str(o.why_not_drawn),
+    };
+  }
+  if (method === 'road_named') {
+    return {
+      method,
+      road_name: str(o.road_name),
+      road_type: str(o.road_type),
+      length_m: num(o.length_m),
+      ends: Array.isArray(o.ends) ? o.ends.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : [],
+      n_ends: num(o.n_ends),
     };
   }
   if (method === 'gazetteer') {
@@ -293,6 +318,18 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     return null;
   }
 
+  if (how?.method === 'road_named' && p.precision === 2) {
+    const h = how as RoadNamedHow;
+    const place = p.place ? placeName(p.place, lang, lang === 'bn' ? 'of' : 'plain') : null;
+    // (LGED's names often end in "Rd.": the sentence's own full stop follows)
+    const road = h.road_name?.replace(/[\s.]+$/, '');
+    if (!road || !place) return null;
+    // (52_work_road.sql keeps only links of two ends or more; a row without them still says its road)
+    return h.ends.length >= 2
+      ? t('loc.how.road.named', { ends: andList(h.ends, t), road, place })
+      : t('loc.how.road.namedNoEnds', { road, place });
+  }
+
   if (how?.method === 'gazetteer') {
     const g = p.precision === 1 ? parseHow(how) : null;
     return g?.method === 'gazetteer' ? gazetteerLine(g as GazetteerHow, lang, t) : null;
@@ -320,6 +357,12 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
   }
   if (isPinCheck(p.evidence)) return t('loc.how.typed.notDrawn', { why: t(`loc.how.typed.why.${p.evidence}`) });
   return null;
+}
+
+/** "A and B", "A, B and C" ("ক ও খ"): the ends a title names. */
+function andList(items: readonly string[], t: Translator): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} ${t('loc.how.road.and')} ${items[items.length - 1]}`;
 }
 
 const GZ_KINDS = [
