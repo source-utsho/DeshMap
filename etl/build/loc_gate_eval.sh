@@ -18,7 +18,10 @@ set -euo pipefail
 if [[ "${1:-}" == gold ]]; then
   [[ $# -ge 2 ]] || { sed -n 2,18p "$0"; exit 2; }
   cd "$(dirname "$0")/../.."
-  exec pnpm -s loc:eval --gold --method "$2" --split "${3:-holdout}" --record
+  split="${3:-holdout}"
+  # Only the holdout half is recorded: rules are tuned on dev (a recorded dev row could open a gate).
+  if [[ "$split" == holdout ]]; then exec pnpm -s loc:eval --gold --method "$2" --split holdout --record; fi
+  exec pnpm -s loc:eval --gold --method "$2" --split "$split"
 fi
 [[ $# -ge 5 ]] || { sed -n 2,18p "$0"; exit 2; }
 METHOD="$1"; TEST_SET="$2"; N_EVAL="$3"; N_HIT="$4"; NOTE="$5"; DETAIL="${6:-{\}}"

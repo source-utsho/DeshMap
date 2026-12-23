@@ -111,6 +111,9 @@ const fmtGold = (s: GoldScore) =>
 async function goldMain(): Promise<void> {
   const split = argOf('--split') ?? 'holdout';
   if (!['holdout', 'dev', 'all'].includes(split)) throw new Error('--split is holdout, dev or all');
+  // Holdout rule (LOCATE, "The gold set"): rules are tuned on dev, so only a holdout eval may be recorded.
+  // The gate guard trusts any passing row of the method, so a recorded dev or all row could open a gate.
+  if (record && split !== 'holdout') throw new Error('--record is only allowed with --split holdout (dev and all are for tuning)');
   const only = argOf('--method');
   const methods = GOLD_METHODS.filter((m) => !only || m === only);
   if (!methods.length) throw new Error(`--method is one of ${GOLD_METHODS.join(', ')}`);
@@ -133,7 +136,7 @@ async function goldMain(): Promise<void> {
     const bar: GazetteerBar = { precision: g.threshold.precision ?? g.threshold.parser_precision, wilson_lo: g.threshold.wilson_lo, n_min: g.threshold.n_min };
     const v = judge({ n: s.nPlaced, hits: s.hits, precision: s.precision, wilsonLo: s.wilsonLo, within500: 0, medianErrM: s.medianErrM, apart500: 0 }, bar);
     console.log(`  bar ${JSON.stringify(bar)}: ${v.passed ? 'met' : 'not met'}${v.reasons.length ? ' - ' + v.reasons.join('; ') : ''}`);
-    if (!process.argv.includes('--record')) continue;
+    if (!record) continue;
     const ins = await sql<{ eval_id: string }[]>`
       insert into app.loc_gate_eval (method, test_set, n_eval, n_hit, precision, wilson_lo, median_err_m, passed, build_ref, detail, note)
       values (${m}, ${'gold:' + split}, ${s.nPlaced}, ${s.hits}, ${s.precision.toFixed(5)}, ${s.wilsonLo.toFixed(5)},

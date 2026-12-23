@@ -1551,7 +1551,8 @@ inside each class, half to each. **Gates are measured on the holdout half only.*
 `etl/build/loc_gate_eval.sh gold <method> [holdout|dev|all]` (= `pnpm loc:eval --gold --method <m>
 --split holdout --record`): placed within tolerance / placed, Wilson lower bound, recall, median
 error, by class and basis, recorded in `app.loc_gate_eval` as `gold:<split>` with `passed` against
-the gate's bar. It never opens or closes a gate.
+the gate's bar. It never opens or closes a gate. Only a holdout run is recorded: `--record` with
+`--split dev` or `all` is refused, and the shell path prints dev and all without recording them.
 
 **What it cannot yet measure.** `typed_coords` on `typed_and_feature` rows and `road_named` on
 `road_id_and_name` rows agree by construction; `reader` rows use the same unique-feature idea as the
