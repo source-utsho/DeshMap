@@ -90,3 +90,12 @@ export function recordRefusal(record: boolean, bldSchema: string, goldSchema: st
   if (goldSchema !== 'app') return `--record measures the gold set itself: not a copy in LOC_GOLD_SCHEMA (${goldSchema})`;
   return null;
 }
+
+/**
+ * Whether the typed-pin back-test of `loc:eval` may record a row for a gate whose threshold names
+ * `bar`: only when that bar is the back-test itself. Since migration 306 gazetteer_a's bar is a hand
+ * read of two-list pins, so a back-test row must not open or close it.
+ */
+export function backtestRecords(bar: string | undefined): boolean {
+  return bar === 'typed_pin_backtest';
+}

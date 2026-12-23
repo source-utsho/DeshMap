@@ -884,8 +884,8 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 **Round 2, the location engine** (docs/LOCATE.md; each method adds rows only while its gate in
 `app.loc_gate` is on):
 - **Method 3, a named institution matched to a gazetteer point** (`36_locate.sql`, schema `gz` from
-  `etl/gz/run.sh`; gates `gazetteer_a`, `gazetteer_b` **off**: both failed the back-test on 12 Dec
-  2026, docs/LOCATE.md "Method 3 as built"): `etl.site_phrase` reads the institution(s) a title names;
+  `etl/gz/run.sh`; gate `gazetteer_a` **on** from 24 Dec 2026 for two-list pins (owner ruling, migration 306),
+  `gazetteer_b` **off**; docs/LOCATE.md "Method 3 as built"): `etl.site_phrase` reads the institution(s) a title names;
   a record with no pin or line, of a site work type, not a purchase, placed in a union or upazila, whose
   every institution resolves at tier A or B to one gazetteer cluster would get a P1 row (evidence
   `site_gazetteer`, method `gazetteer_a` / `gazetteer_b`, source `gazetteer`, the point's licence,
