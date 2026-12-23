@@ -272,7 +272,11 @@ Primary School Cyclone Centre", "… GPS cum Cyclone Shelter", "… H/S (Cyclone
 **school**, of the school's kind and group, so it is never counted twice; a name with a shelter word
 (cyclone, shelter and its spellings, centre, Asrayan Kendro, আশ্রয়কেন্দ্র, সাইক্লোন) is
 `cyclone_shelter` (group `other`); any other name ("Watch Tower", a clinic's or temple's name) is not
-loaded. A bare "Cyclone Shelter" has no core: never a match. Every other type ("Government Office":
+loaded. A bare "Cyclone Shelter" has no core: never a match. A shelter row on the very spot of
+another NSDI row (the school that is the shelter, often spelt otherwise: "Antahori Cyclone Shelter"
+on "Anteheree Govt. Primary School") is no second name for it and does not mark it
+`duplicate_point`; the shelter row itself is marked, and two shelter rows still mark each other.
+Every other type ("Government Office":
 too vague a name, owner 24 Dec 2026; banks, towers, NGO schools …) is not loaded: no works title
 names it as a site, or it says too little. OpenStreetMap's `amenity=shelter` is read the same way
 (`shelter_kind` of its names; the export carries no `shelter_type`, so a bus shelter or a gazebo,

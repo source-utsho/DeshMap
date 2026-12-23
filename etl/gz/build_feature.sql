@@ -382,7 +382,13 @@ set enable_mergejoin = off;
 update gz_next.feature f set flags = array_append(f.flags, 'duplicate_point')
  where f.pt is not null and f.source_id in ('lged_edu', 'nsdi')
    and exists (select 1 from gz_next.feature o where o.source_id = f.source_id and o.feature_id <> f.feature_id
-                 and o.pt is not null and st_dwithin(o.pt, f.pt, 0.00001) and o.core_norm is distinct from f.core_norm);
+                 and o.pt is not null and st_dwithin(o.pt, f.pt, 0.00001) and o.core_norm is distinct from f.core_norm
+                 -- (card K2b: NSDI often has a shelter row - "Cyclone Shelter", "Flood Shelter
+                 -- Centre", "Antahori Cyclone Shelter" - on the very spot of the school that is the
+                 -- shelter; it is no second name for that school and must not block it. Two shelter
+                 -- rows under different names on one spot still mark each other.)
+                 and not (coalesce(o.ext_ids->>'f_type', '') ~* '^\s*cyc?lone?\s+(shel+ter|cent)'
+                          and coalesce(f.ext_ids->>'f_type', '') !~* '^\s*cyc?lone?\s+(shel+ter|cent)'));
 
 create index on gz_next.feature (upazila_id, kind_group);
 create index on gz_next.feature (union_id);
