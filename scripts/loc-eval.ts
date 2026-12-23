@@ -29,7 +29,7 @@
 
 import { execSync } from 'node:child_process';
 import { sql } from '../src/lib/db/index.ts';
-import { judge, recordRefusal, score, type GazetteerBar, type Score } from '../src/lib/loc/eval.ts';
+import { backtestRecords, judge, recordRefusal, score, type GazetteerBar, type Score } from '../src/lib/loc/eval.ts';
 import { GOLD_CLASSES, scoreGold, type GoldScore } from '../src/lib/loc/gold.ts';
 
 const record = process.argv.includes('--record');
@@ -281,6 +281,13 @@ async function main(): Promise<void> {
     const passed = v.passed && auditOk;
     console.log(`\n${g.method}: ${passed ? 'PASSED' : 'not passed'}${v.reasons.length ? ' - ' + v.reasons.join('; ') : ''}`);
     if (!record) continue;
+    // A gate whose bar is another test (gazetteer_a since migration 306: a hand read of two-list pins)
+    // is measured by that test; a back-test row would close it on a bar it no longer has.
+    const bar = (g.threshold as { test?: string }).test;
+    if (!backtestRecords(bar)) {
+      console.log(`  not recorded: ${g.method}'s bar is ${bar} (app.loc_gate.threshold), not this back-test`);
+      continue;
+    }
     const detail = {
       by_source: Object.fromEntries(
         ['osm', 'nsdi', 'deshmap_pin', 'lged_edu'].map((src) => [src, score(rows.filter((r) => r.tier === tier && r.point_source === src).map(err))]),

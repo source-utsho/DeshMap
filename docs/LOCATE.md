@@ -17,7 +17,7 @@ code) · **built** (code and tests merged, produces nothing while its gate is of
 built the fixtures, migration 300 and this document. L1 (10 Dec 2026) built methods 0-2: 0 and 2
 passed their measurements (**built · gate on**); 1 failed its hand reading (**built · gate off**,
 see its section). L2 (12 Dec 2026) built the gazetteer `gz` and method 3: both tiers failed the
-back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate_eval.sh` records a measurement and opens or closes a gate.
+back-test (**built**; `gazetteer_a` opens on the recorded 100-pin hand read of two-list pins, owner ruling 24 Dec 2026, migration 306; `gazetteer_b` off; see "Method 3 as built"). `etl/build/loc_gate_eval.sh` records a measurement and opens or closes a gate.
 
 ## Rules the engine keeps
 
@@ -43,7 +43,7 @@ back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate
 | 0 | Coordinates typed in titles the warehouse missed | `typed_coords` | P1 | `gps_text` | L1 | built · gate on |
 | 1 | LGED road IDs cited in titles | `road_cited` | P2 whole road; P4 from the ID's prefix | `road_cited`, `road_id_upazila` | L1 | built · gate off (failed) |
 | 2 | Purchases: no site; the buying office's place | `purchase` | `site_kind = 'purchase'`, office place; no geometry | `office_address_text` | L1 | built · gate on |
-| 3 | Named institution → gazetteer point (tiers A, B) | `gazetteer_a`, `gazetteer_b`, `gazetteer_lged_coords` | P1 | `site_gazetteer` | L2 | built · gates off (failed the back-test) |
+| 3 | Named institution → gazetteer point (tiers A, B) | `gazetteer_a`, `gazetteer_b`, `gazetteer_lged_coords` | P1 | `site_gazetteer` | L2 | built · `gazetteer_a` on from 24 Dec 2026 (two-list pins, hand read; migration 306) · `gazetteer_b` off |
 | 4 | LGED chainage → stretch of a road line | `chainage_stretch`, `chainage_direction` | P2 stretch | `road_stretch` | L3 | planned · gate off |
 | 5 | Bridge or culvert at a chainage | `bridge_on_map` | P2 window; P1 when one mapped bridge is in it | `road_point_window`, `bridge_on_map` | L3 | planned · gate off |
 | 6 | RHD N/R/Z roads from OpenStreetMap `ref` + km chainage | `rhd_stretch` | P2 stretch | `road_stretch_rhd` | L3 | planned · gate off |
@@ -709,7 +709,7 @@ hand).
 
 ## Method 3 — named institution → gazetteer point (`36_locate.sql`)
 
-Status: **planned · gate off** (`gazetteer_a`, `gazetteer_b`). Fixtures:
+Status: **built** (see "Method 3 as built": `gazetteer_a` on from the recorded hand read, `gazetteer_b` off). Fixtures:
 `site_phrase_labels.tsv` (tune on) and `site_phrase_holdout.tsv` (never tune on).
 
 **a. Which works.** `work_type` in building_education, building_health, religious_community,
@@ -777,7 +777,7 @@ for a person to read.
 
 ### Method 3 as built (L2, 12 Dec 2026)
 
-Status: **built** · gates `gazetteer_a` **off**, `gazetteer_b` **off**, `gazetteer_lged_coords`
+Status: **built** · gates `gazetteer_a` **on** from 24 Dec 2026 (two-list pins only; see "The two-list rule"), `gazetteer_b` **off**, `gazetteer_lged_coords`
 **off** (owner decision 7). Code: `etl.site_phrase`, `etl.site_kind_re` / `etl.site_kind_at` /
 `etl.site_kind_of`, `etl.site_generic_words`, `etl.site_weak_words`, `etl.inst_core`, `etl.inst_marks`,
 `etl.site_type_match`, and step 36's decisions `etl.m3_name_cap`, `etl.m3_village_corroborates`,
@@ -1094,7 +1094,11 @@ with NSDI; gates forced on in the copy only).** Production parts (works):
 - The back-test on typed pins can no longer measure method 3: of 20,983 back-test works only 1
   reaches a two-list point (typed pins are almost all mosques; NSDI has no mosques).
 - Gold holdout (after the K2 re-base, aggregates only): `gazetteer_a` 15 placed, 15 right, Wilson
-  79.6%, recall 5.7%; `gazetteer_b` 0 placed. Neither meets its bar (n < 300); both gates stay off.
+  79.6%, recall 5.7%; `gazetteer_b` 0 placed. Neither meets the back-test bar of migration 300 (n < 300).
+- **Owner ruling, 24 Dec 2026:** `gazetteer_a` opens on the hand read instead (migration 306: a hand
+  read of 100 or more accepted two-list pins, at least 97% right). Recorded: 100 read, 99 right (tier A
+  97 of 98, tier B 2 of 2; the miss: a numbered list of markets written without spaces, read as one
+  market). `gazetteer_b` keeps its bar and stays off: 2 read pins prove nothing.
 - Live compound pins (method 10) with an NSDI point of the same kind group within 150 m: 10,555 of
   33,596 works (any kind: 16,589). The two-list rule is not applied to compounds; see handoff 60.
 
@@ -1793,7 +1797,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `typed_coords` | parser precision ≥ 99% on `typed_gps_labels.tsv`; then the existing pin checks |
 | `road_cited` | 100 read by hand ≥ 97%; prefix is the named upazila (failed 10 Dec 2026: 4 of 14) |
 | `purchase` | 200 read by hand ≥ 97% |
-| `gazetteer_a` | within 150 m ≥ 97%, Wilson lower bound ≥ 95%, ≥ 300 test matches (the bar sharpening met, 97.0%); disagreement ≤ 5%; and (L2) the hand audit of 200 school matches ≥ 95% (the typed pins are nearly all mosques) |
+| `gazetteer_a` | since 24 Dec 2026 (owner ruling, migration 306): a hand read of ≥ 100 accepted two-list pins, ≥ 97% at the institution the title names. Before: within 150 m ≥ 97%, Wilson lower bound ≥ 95%, ≥ 300 test matches, disagreement ≤ 5%, and the hand audit of 200 school matches ≥ 95%; the typed-pin back-test cannot measure two-list pins (typed pins are nearly all mosques) |
 | `gazetteer_b` | ≥ 95%, lower bound ≥ 92%; audit of 200 ≥ 95% |
 | `gazetteer_lged_coords` | the owner's ruling on the HDX LGED layer's licence, recorded as an `owner_decision` eval (migration 301); no measurement opens it |
 | `chainage_stretch` | on stretch works that also have a typed pin, the pin within the stretch + 100 m in ≥ 95% |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judge, median, recordRefusal, score, wilsonLower } from './eval';
+import { backtestRecords, judge, median, recordRefusal, score, wilsonLower } from './eval';
 
 describe('wilsonLower', () => {
   it('is below the observed share and tightens with more cases', () => {
@@ -65,5 +65,15 @@ describe('recordRefusal', () => {
   });
   it('never refuses a print-only run', () => {
     expect(recordRefusal(false, 'k2_bld', 'k2_app')).toBeNull();
+  });
+});
+
+describe('backtestRecords', () => {
+  it('records only over a gate whose bar is the typed-pin back-test', () => {
+    expect(backtestRecords('typed_pin_backtest')).toBe(true);
+  });
+  it('never records over a hand-read bar (gazetteer_a since migration 306) or a missing one', () => {
+    expect(backtestRecords('hand_read_100')).toBe(false);
+    expect(backtestRecords(undefined)).toBe(false);
   });
 });
