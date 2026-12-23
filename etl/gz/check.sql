@@ -34,8 +34,9 @@ begin
     select count(*) into n from gz_next.compound
      where status = 'accepted' and (feature_id is null or pt is null or source_id is null or coalesce(licence, '') = '');
     if n > 0 then bad := bad || format('%s accepted compounds without feature, point, source or licence; ', n); end if;
-    select count(*) into n from gz_next.compound c join gz_next.compound_review r using (compound_id)
-     where r.decision = 'accepted' and c.checked_by = 'reader' and r.feature_id is distinct from c.feature_id;
+    -- alias cr, not r: r is this block's record variable and PL/pgSQL would read r.decision from it
+    select count(*) into n from gz_next.compound c join gz_next.compound_review cr using (compound_id)
+     where cr.decision = 'accepted' and c.checked_by = 'reader' and cr.feature_id is distinct from c.feature_id;
     if n > 0 then bad := bad || format('%s reader-accepted compounds on another feature; ', n); end if;
   end if;
 
