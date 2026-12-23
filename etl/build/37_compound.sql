@@ -68,7 +68,7 @@ select to_regclass(:'gzs' || '.compound') is not null as have_cmp \gset
 -- \gset leaves a NULL unset (the step then fails on the literal :'named_re'), and a bare trailing
 -- '|' in the pattern would be an empty alternative that matches every title.
 select coalesce('|' || string_agg(etl.bn_fold(title_re), '|'), '') as named_re
-  from :gzs.compound where kind = 'named' and status = 'accepted' and title_re is not null \gset
+  from :gzs.compound where kind = 'named' and status = 'accepted' and etl.bn_fold(title_re) <> '' \gset
 
 set max_parallel_workers_per_gather = 4;
 set parallel_setup_cost = 10;
