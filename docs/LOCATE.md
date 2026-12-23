@@ -1592,7 +1592,8 @@ checked by `check.sql`):
 **The matcher** (step 37, before the agent step; `etl.compound_hits`, `compound_refusal`,
 `compound_multi_site`, `compound_lead_ok` in `00_rules.sql`, cases in `test_rules.sql`):
 - **Records**: not an R1 kind (an award, order or project of the sources that give no site: the
-  first build with compounds pinned 62 World Bank, AIIB and BPPA awards); no pin or line yet, on the record **or any record of its work** (`m10_work_drawn`:
+  first build with compounds pinned 62 World Bank, AIIB and BPPA awards); no pin or line yet, on
+  the record **or any record of its work** (`m10_work_drawn`:
   `40_work_place.sql` keeps every record's rows, so a compound pin would sit beside the work's typed
   pin or road line); a site work type (not road, bridge, embankment); not a purchase.
   Read: the title and the three location texts (work location, the lot's location, the location as

@@ -281,7 +281,9 @@ select r.record_id, r.work_id, r.unplaced, r.typed, r.district_id, r.area_tier, 
 -- names beside "union" / "UP" ("X Union", "Char X Union", "Union: X"; not "Union: X Pourashava")
 -- are compared, as the L1 check does, with the current unions of the record's district and the
 -- office's: the same name, one letter off, the same consonant skeleton, or the same core without a
--- direction word. 24 records refused of 56,956 accepted.
+-- direction word. 24 records refused of 56,956 accepted. Stricter than the check on purpose: one
+-- far union is enough (a text listing several unions is several sites), and a union without an
+-- outline is never near.
 update :b.m10_judged j set decision = 'other_union'
   from :b.m10_area a, :pn.record r, :gzs.compound c
  where a.record_id = j.record_id and r.record_id = j.record_id and c.compound_id = j.compound_id
