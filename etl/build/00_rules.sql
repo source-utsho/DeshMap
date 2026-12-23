@@ -2400,9 +2400,13 @@ create or replace function etl.site_kind_of(k text) returns text language sql im
 create or replace function etl.site_generic_words() returns text[] language sql immutable parallel safe as $$
   select array['govt', 'government', 'gov', 'model', 'pilot', 'girl', 'girls', 'boys', 'balika', 'balak', 'balok', 'mohila', 'mahila', 'women', 'womens', 'jame', 'jam', 'zam', 'jamey', 'jami', 'jamia', 'jome', 'zame', 'e', 'high', 'adarsha', 'adarsho', 'adarsa', 'ideal', 'central', 'kendrio', 'kendriya', 'kendriyo', 'madda', 'moddho', 'paura', 'pourashava', 'pourasava', 'secondary', 'degree', 'junior', 'jr', 'primary', 'pry', 'registered', 'regd', 'reg', 'non', 'technical', 'dakhil', 'alim', 'fazil', 'kamil', 'ebtedayee', 'ibtedayee', 'hafizia', 'qawmi', 'kowmi', 'senior', 'sarbojonin', 'sarbojanin', 'old', 'village', 'adorsho', 'adarsa', 'sador', 'shodor', 'beded', 'cow', 'gorur', 'pashu', 'speedboat', 'launch', 'ferry', 'kheya', 'boat', 'police', 'divisional', 'সরকারি', 'সরকারী', 'উচ্চ', 'নিম্ন', 'মাধ্যমিক', 'প্রাথমিক', 'রেজিঃ', 'বেসরকারি', 'জামে', 'কেন্দ্রীয়', 'বালিকা', 'বালক', 'মডেল', 'আদর্শ', 'দাখিল', 'আলিম', 'ফাজিল', 'কামিল', 'এবতেদায়ী', 'ইবতেদায়ী', 'হাফিজিয়া', 'কওমি', 'সার্বজনীন', 'পাইলট', 'ও', 'district', 'zila', 'zilla', 'sadar', 'general', 'upazila', 'upazilla', 'union', 'parishad', 'health', 'complex', 'community', 'family', 'welfare', 'centre', 'center', 'bedded', 'bed', 'medical', 'and', 'n', 's', 'c', 'the', 'no',
                -- (card K2b: the words before a shelter that are not its name - "Two Multipurpose Cyclone
-               -- Shelters", "Gainakata IFAD Cyclone Shelter", "RCC WASH Block Cyclone Shelter")
-               'multipurpose', 'cyclone', 'disaster', 'বহুমুখী', 'ঘূর্ণিঝড়', 'two', 'three', 'ifad', 'aided', 'eed', 'lged',
-               'rcc', 'wash', 'block']::text[] $$;
+               -- Shelters", "Gainakata IFAD Cyclone Shelter", "RCC WASH Block Cyclone Shelter"; a count,
+               -- one to ten in either language, is never a name)
+               'multipurpose', 'cyclone', 'disaster', 'বহুমুখী', 'ঘূর্ণিঝড়', 'ifad', 'aided', 'eed', 'lged',
+               'rcc', 'wash', 'block',
+               'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+               'এক', 'একটি', 'দুই', 'দুইটি', 'দুটি', 'তিন', 'তিনটি', 'চার', 'চারটি', 'পাঁচ', 'পাঁচটি',
+               'ছয়', 'ছয়টি', 'সাত', 'সাতটি', 'আট', 'আটটি', 'নয়', 'নয়টি', 'দশ', 'দশটি']::text[] $$;
 
 -- Words common to so many institutions' names that a name made only of them names none in
 -- particular: "Bari Jame Mosque" (a homestead's mosque), "Uttar Para", "Pablic Graveyard", "Durga

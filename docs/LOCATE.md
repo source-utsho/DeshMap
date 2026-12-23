@@ -269,18 +269,24 @@ name; Market (`growth_centre` by name); Union Parishad → `up_office`; Upazila 
 Cyclone Center (and the layer's typos "Cyclon Shelter", "Cyclone Shellter"; card K2b, owner 24 Dec
 2026) by name, `gz_next.shelter_kind`: a shelter named after the school it stands in ("… Govt.
 Primary School Cyclone Centre", "… GPS cum Cyclone Shelter", "… H/S (Cyclone Shelter)") is the
-**school**, of the school's kind and group, so it is never counted twice; a name with a shelter word
-(cyclone, shelter and its spellings, centre, Asrayan Kendro, আশ্রয়কেন্দ্র, সাইক্লোন) is
-`cyclone_shelter` (group `other`); any other name ("Watch Tower", a clinic's or temple's name) is not
-loaded. A bare "Cyclone Shelter" has no core: never a match. A shelter row on the very spot of
+**school**, of the school's kind and group, so it is never counted twice; a housing or passenger
+shelter name (Ashrayan / Abasan prokolpo, আশ্রয়ণ প্রকল্প, bus, passenger, stand, waiting, jatri chauni,
+যাত্রী ছাউনি) is none, even at a school; a name with a disaster word (cyclone and its spellings, flood,
+disaster, multipurpose, ghurni, Asrayan Kendro, ঘূর্ণিঝড়, বহুমুখী, আশ্রয়কেন্দ্র, সাইক্লোন) is
+`cyclone_shelter` (group `other`), and on these typed rows a plain "shelter", "kendro" or "আশ্রয়" is
+enough too; a bare "center" is not ("Mahmudabad Community Center", the one typed row this drops);
+any other name ("Watch Tower", "Mujib Killa", a clinic's or temple's name) is not loaded. A bare "Cyclone Shelter" has no core: never a match. A shelter row on the very spot of
 another NSDI row (the school that is the shelter, often spelt otherwise: "Antahori Cyclone Shelter"
 on "Anteheree Govt. Primary School") is no second name for it and does not mark it
 `duplicate_point`; the shelter row itself is marked, and two shelter rows still mark each other.
 Every other type ("Government Office":
 too vague a name, owner 24 Dec 2026; banks, towers, NGO schools …) is not loaded: no works title
-names it as a site, or it says too little. OpenStreetMap's `amenity=shelter` is read the same way
-(`shelter_kind` of its names; the export carries no `shelter_type`, so a bus shelter or a gazebo,
-with no shelter word in its name, is `other`). The core is `etl.inst_core(name, true)`, as for OSM.
+names it as a site, or it says too little. OpenStreetMap's `amenity=shelter` is read by
+`shelter_kind(name)` too, but untyped: it is anything from a bus stop to a camp's "Core shelter" (the
+export carries no `shelter_type`), so only a disaster word makes it `cyclone_shelter`, and a plain
+"Shelter", "Park Shelter", "Scout Shelter center", "Abasan Kendra" or "Health … Center" is `other`.
+Of the 291 (24 Dec 2026): 30 `cyclone_shelter`, 76 the school / madrasa / college they name, 185
+`other` (all 6 bus / passenger names among them). The core is `etl.inst_core(name, true)`, as for OSM.
 Loaded into the scratch build of 23 Dec 2026 (export of 16:27): **136,899 features** (education
 97,933 · market 15,179 · health 12,437 · council 10,257 · other 1,093); `generic_name` 9,603 (no
 core: "Govt. Primary School"; never a match), `duplicate_point` 465, `outside_bd` 283,
