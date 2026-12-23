@@ -117,6 +117,7 @@ export const loc = {
   'kind.upazila_complex': 'উপজেলা কমপ্লেক্স',
   'kind.townhall': 'পরিষদ কার্যালয়',
   'kind.govt_office': 'সরকারি অফিস',
+  'kind.cyclone_shelter': 'ঘূর্ণিঝড় আশ্রয়কেন্দ্র',
   'kind.other': 'জায়গা',
   // citizen confirmation (method 8). Owner: capture (X4).
   'how.confirmed': '{n} জন দর্শক জানিয়েছেন যে এটাই কাজের জায়গা: “এটাই কি জায়গাটি?” প্রশ্নের উত্তরে, বা পিনের ৩০০ মিটারের মধ্যে তোলা ছবি দিয়ে; মডারেটর প্রতিটি দেখেছেন।',

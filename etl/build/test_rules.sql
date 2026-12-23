@@ -666,7 +666,27 @@ select x.name, x.title, x.expected,
   ('landmark: a Bangla pond a word after the mosque', 'রামপুর জামে মসজিদ দীঘি পুকুর পুনঃখনন', 'none'),
   ('weak: a spelling does not decide (Bitul)', 'Repair of Bitul Noor Jame Mosque', 'mosque:bitul nur (weak)'),
   ('weak: a spelling does not decide (Baitul)', 'Repair of Baytul Nuur Jame Mosque', 'mosque:baitul nur (weak)'),
-  ('weak: a place makes it strong', 'Repair of Rampur Bitul Noor Jame Mosque', 'mosque:rampur bitul nur')
+  ('weak: a place makes it strong', 'Repair of Rampur Bitul Noor Jame Mosque', 'mosque:rampur bitul nur'),
+  -- cyclone shelters (card K2b): a shelter in a school is the school, never two rows
+  ('shelter: a cyclone shelter', 'Construction of Rampur Cyclone Shelter at Kutubdia', 'cyclone_shelter:rampur'),
+  ('shelter: a spelling titles use', 'Repair of Rampur Cyclone Selter', 'cyclone_shelter:rampur'),
+  ('shelter: a multipurpose disaster shelter', 'Construction of Rampur Multipurpose Disaster Shelter', 'cyclone_shelter:rampur'),
+  ('shelter: a bare cyclone shelter has no name', 'Construction of Cyclone Shelter at Kutubdia', 'none'),
+  ('shelter: a high school''s multipurpose cyclone shelter is the school', 'Construction of Rampur High School Multipurpose Cyclone Shelter at Kalapara UP', 'school_secondary:rampur'),
+  ('shelter: a high school''s flood shelter is the school', 'Construction of Rampur High School Flood Shelter', 'school_secondary:rampur'),
+  ('shelter: GPS cum cyclone shelter is the school', 'Construction of Rampur GPS cum Cyclone Shelter', 'school_primary:rampur'),
+  ('shelter: a shelter cum primary school is the school', 'Construction of Monkhali Cyclone shelter cum primary school', 'school_primary:monkhali'),
+  ('shelter: a school''s category, then its shelter', 'Works at Rampur High School Category C-4 Cyclone Shelter Sadar', 'school_secondary:rampur'),
+  ('shelter: a school''s, two places later', 'Extension at Rampur Secondary School, Sandwip, Chattogram Category C4 Cyclone Shelter', 'school_secondary:rampur'),
+  ('shelter: how many is no name', 'Construction of Two Multipurpose Cyclone Shelters at Bhola', 'none'),
+  ('shelter: any count is no name', 'Construction of Five Cyclone Shelters', 'none'),
+  ('shelter: a Bangla count is no name', 'পাঁচটি ঘূর্ণিঝড় আশ্রয়কেন্দ্র নির্মাণ', 'none'),
+  ('shelter: a cyclone shelter and primary school is the school', 'Construction of Rampur Cyclone Shelter and Primary School', 'school_primary:rampur'),
+  ('shelter: a funder is no name', 'Repair of Gainakata IFAD Cyclone shelter under Kutubdia upazila', 'cyclone_shelter:gainakata'),
+  ('shelter: a road named after a shelter', 'Construction of Nabipur Cyclone Shelter Road', 'none'),
+  ('shelter: a passenger shelter is none', 'Construction of Rampur Passenger Shelter', 'none'),
+  ('shelter: Bangla ঘূর্ণিঝড় আশ্রয়কেন্দ্র', 'রামপুর ঘূর্ণিঝড় আশ্রয়কেন্দ্র নির্মাণ', 'cyclone_shelter:রামপুর'),
+  ('shelter: Bangla বহুমুখী আশ্রয়কেন্দ্র of a school is the school', 'রামপুর সরকারি প্রাথমিক বিদ্যালয় কাম বহুমুখী আশ্রয়কেন্দ্র নির্মাণ', 'school_primary:রামপুর')
   ) x(name, title, expected);
 insert into check_case select 'site_phrase ' || name, got, expected from sp_case;
 insert into check_case values

@@ -161,7 +161,8 @@ select 'osm:' || left(o.osm_type, 1) || o.osm_id, 'osm', k.kind, k.kind_group,
             when o.kind ~ 'prison' then 'prison'
             else 'govt_office' end
      when o.kind_group = 'emergency' then
-       case when o.kind ~ 'shelter' then 'cyclone_shelter' when o.kind ~ 'police' then 'police_station' else 'fire_station' end
+       -- (amenity=shelter: by its name, gz_next.shelter_kind - a school-cum-shelter is the school)
+       case when o.kind ~ 'shelter' then coalesce(gz_next.shelter_kind(n), 'other') when o.kind ~ 'police' then 'police_station' else 'fire_station' end
      when o.kind_group = 'transport' then
        case when o.kind ~ 'ferry_terminal' then 'ghat' when o.kind ~ 'bus_station' then 'bus_station' else 'train_station' end
      when o.kind = 'man_made=ghat' then 'ghat'
@@ -169,7 +170,8 @@ select 'osm:' || left(o.osm_type, 1) || o.osm_id, 'osm', k.kind, k.kind_group,
      when o.kind_group = 'water' then 'waterway'
      when o.kind_group = 'settlement' then case when o.kind = 'place=village' then 'village' else 'settlement' end
      else 'other' end as kind,
-   case when o.kind_group in ('education') then 'education'
+   case when o.kind_group = 'emergency' and o.kind ~ 'shelter' then coalesce(gz_next.kind_group_of(gz_next.shelter_kind(n)), 'other')
+        when o.kind_group in ('education') then 'education'
         when o.kind_group = 'religious' then 'religious'
         when o.kind_group = 'market' then 'market'
         when o.kind_group = 'health' then 'health'
@@ -380,7 +382,13 @@ set enable_mergejoin = off;
 update gz_next.feature f set flags = array_append(f.flags, 'duplicate_point')
  where f.pt is not null and f.source_id in ('lged_edu', 'nsdi')
    and exists (select 1 from gz_next.feature o where o.source_id = f.source_id and o.feature_id <> f.feature_id
-                 and o.pt is not null and st_dwithin(o.pt, f.pt, 0.00001) and o.core_norm is distinct from f.core_norm);
+                 and o.pt is not null and st_dwithin(o.pt, f.pt, 0.00001) and o.core_norm is distinct from f.core_norm
+                 -- (card K2b: NSDI often has a shelter row - "Cyclone Shelter", "Flood Shelter
+                 -- Centre", "Antahori Cyclone Shelter" - on the very spot of the school that is the
+                 -- shelter; it is no second name for that school and must not block it. Two shelter
+                 -- rows under different names on one spot still mark each other.)
+                 and not (coalesce(o.ext_ids->>'f_type', '') ~* '^\s*cyc?lone?\s+(shel+ter|cent)'
+                          and coalesce(f.ext_ids->>'f_type', '') !~* '^\s*cyc?lone?\s+(shel+ter|cent)'));
 
 create index on gz_next.feature (upazila_id, kind_group);
 create index on gz_next.feature (union_id);

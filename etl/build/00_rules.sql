@@ -2255,7 +2255,9 @@ language sql immutable parallel safe as $$
 --   inst_type  school_primary | school_secondary | school | school_college | college |
 --              medical_college | madrasa | mosque | eidgah | graveyard | temple | church | pagoda |
 --              market | growth_centre | ghat | uhc | community_clinic | fwc | hospital |
---              up_office | upazila_complex
+--              up_office | upazila_complex | cyclone_shelter (card K2b; a shelter named after
+--              the school it stands in - "Rampur High School Flood Shelter", "Rampur GPS cum
+--              Cyclone Shelter", "Monkhali Cyclone Shelter cum Primary School" - is the school)
 --   core       the name without its kind and generic words ("Rampur"); never empty (an empty core,
 --              "Adarsha High School", gives no row)
 --   core_norm  public.dm_norm(core)
@@ -2268,11 +2270,24 @@ language sql immutable parallel safe as $$
 -- before or after "Union" / after "Ward" (null when it gives none).
 -- Tuned on etl/build/fixtures/site_phrase_labels.tsv (scored by test_locate_fixtures.sh); never on
 -- site_phrase_holdout.tsv.
+-- The words a works title (and a gazetteer name) uses for a disaster shelter (card K2b, kind
+-- cyclone_shelter): cyclone shelter / centre and the spellings titles use ("Cyclon", "Chayclon",
+-- "Selter", "Shalter"), a flood or (multipurpose) disaster shelter, "Ashroy Kendro"; Bangla
+-- ঘূর্ণিঝড় / বন্যা / দুর্যোগ / বহুমুখী আশ্রয়কেন্দ্র and সাইক্লোন শেল্টার. Never a bare "shelter": a passenger
+-- shelter, a "shelter home" or the Mujib Borsho shelter (housing) project are no cyclone shelter;
+-- never আশ্রয়ণ (that housing project) either: আশ্রয়কেন্দ্র needs its কেন্দ্র. Bangla folded (etl.bn_fold).
+create or replace function etl.site_shelter_re(bangla bool) returns text language sql immutable parallel safe as $re$
+  select case when bangla then etl.bn_fold('(?:বহুমুখী\s*)?(?:ঘূর্ণিঝড়\s*|দুর্যোগ\s*|বন্যা\s*)?আশ্রয়\s*কেন্দ্র|সাইক্লোন\s*(?:শেল্টার|সেল্টার)')
+         else '(?:multi[\s-]*purpose\s+)?(?:(?:cyclone|cyclon|cyeclone|syclone|chayclon|chyclone)\s+(?:shel+ter|sel+ter|shal+ter|cent(?:er|re))'
+              || '|(?:disaster|flood)\s+(?:shel+ter|sel+ter|shal+ter)|multi[\s-]*purpose\s+(?:shel+ter|sel+ter|shal+ter)'
+              || '|(?:ashroy|asroy|ashray|asray|ashrayan|asrayan)\s+kendr[oa])s?' end $re$;
+
 create or replace function etl.site_kind_re() returns text language sql immutable parallel safe as $re$
   select '(?:'
     -- longest first; each alternative's kind is read again by etl.site_kind_of
     || '(?:high\s+)?school\s*(?:and|&|n)\s*(?:bm\s+|business\s+management\s+)?college|s\s*&\s*c\M|'
     || 'medical\s+college\s+hospital|medical\s+college|'
+    || etl.site_shelter_re(false) || '|'
     || 'college|'
     || '(?:govt\.?|government|reg(?:istere)?d?\.?|non[\s-]*govt\.?|community|satellite)?\s*(?:primary|pry\.?|prim\.?|prymary|primery)\s+(?:school|sch\.?|bidyalay[a]?)|g\.?\s?p\.?\s?s\.?|r\.?\s?n\.?\s?g\.?\s?p\.?\s?s\.?|'
     || '(?:junior\s+)?(?:high|secondary)\s+(?:school|sch\.?|madrasa[h]?|madrasha[h]?)|j\.?\s?h\.?\s?school|'
@@ -2292,7 +2307,8 @@ create or replace function etl.site_kind_re() returns text language sql immutabl
     || '(?:district|sadar|general|upazila|\d+\s*(?:-\s*)?bed(?:ded)?)?\s*hospital|'
     || 'union\s+parishad(?:\s+(?:complex|bhaban|bhabon|office))?|u\.?\s?p\.?\s+(?:office|complex|bhaban|bhabon)|'
     || 'upazila\s+(?:parishad\s+)?complex|'
-    || 'উচ্চ\s+বিদ্যালয়|মাধ্যমিক\s+বিদ্যালয়|প্রাথমিক\s+বিদ্যালয়|বিদ্যালয়|স্কুল\s+(?:ও|এন্ড)\s+কলেজ|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|ইদগাহ|কবরস্থান|গোরস্থান|মন্দির|শ্মশান|গির্জা|বাজার|হাট|ঘাট|কমিউনিটি\s+ক্লিনিক|স্বাস্থ্য\s+কমপ্লেক্স|হাসপাতাল|ইউনিয়ন\s+পরিষদ'
+    || 'উচ্চ\s+বিদ্যালয়|মাধ্যমিক\s+বিদ্যালয়|প্রাথমিক\s+বিদ্যালয়|বিদ্যালয়|স্কুল\s+(?:ও|এন্ড)\s+কলেজ|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|ইদগাহ|কবরস্থান|গোরস্থান|মন্দির|শ্মশান|গির্জা|বাজার|হাট|ঘাট|কমিউনিটি\s+ক্লিনিক|স্বাস্থ্য\s+কমপ্লেক্স|হাসপাতাল|ইউনিয়ন\s+পরিষদ|'
+    || etl.site_shelter_re(true)
     || ')' $re$;
 
 -- The kind phrase that starts a text (lower case, Bangla folded with etl.bn_fold), or null. The
@@ -2301,7 +2317,8 @@ create or replace function etl.site_kind_re() returns text language sql immutabl
 -- about 20 ms (measured 12 Dec 2026: etl.site_phrase went from 18 to under 2 ms a title).
 create or replace function etl.site_kind_at(x text) returns text language sql immutable parallel safe as $$
   select (regexp_match(x, '^(' || case
-    when x ~ '^[ঀ-৿]' then etl.bn_fold('উচ্চ\s+বিদ্যালয়|মাধ্যমিক\s+বিদ্যালয়|প্রাথমিক\s+বিদ্যালয়|বিদ্যালয়|স্কুল\s+(?:ও|এন্ড)\s+কলেজ|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|ইদগাহ|কবরস্থান|গোরস্থান|মন্দির|শ্মশান|গির্জা|বাজার|হাট|ঘাট|কমিউনিটি\s+ক্লিনিক|স্বাস্থ্য\s+কমপ্লেক্স|হাসপাতাল|ইউনিয়ন\s+পরিষদ')
+    when x ~ '^[ঀ-৿]' then etl.bn_fold('উচ্চ\s+বিদ্যালয়|মাধ্যমিক\s+বিদ্যালয়|প্রাথমিক\s+বিদ্যালয়|বিদ্যালয়|স্কুল\s+(?:ও|এন্ড)\s+কলেজ|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|ইদগাহ|কবরস্থান|গোরস্থান|মন্দির|শ্মশান|গির্জা|বাজার|হাট|ঘাট|কমিউনিটি\s+ক্লিনিক|স্বাস্থ্য\s+কমপ্লেক্স|হাসপাতাল|ইউনিয়ন\s+পরিষদ|' || etl.site_shelter_re(true))
+    when x ~ '^(cyc|syc|chayc|chyc|multi|disas|flood|ashr|asr)' then etl.site_shelter_re(false)
     when x ~ '^(sch|hig|sec|jun|j\.|jh|pri|pry|gov|reg|non|com|sat|g\.|gps|r\.|rng|bid|vid|aca|s\s*&)' then
       '(?:high\s+)?school\s*(?:and|&|n)\s*(?:bm\s+|business\s+management\s+)?college|s\s*&\s*c\M|'
       || '(?:govt\.?|government|reg(?:istere)?d?\.?|non[\s-]*govt\.?|community|satellite)?\s*(?:primary|pry\.?|prim\.?|prymary|primery)\s+(?:school|sch\.?|bidyalay[a]?)|'
@@ -2330,6 +2347,7 @@ create or replace function etl.site_kind_at(x text) returns text language sql im
 -- kind pattern of etl.site_kind_re at every word made etl.site_phrase forty times slower)
 create or replace function etl.site_kind_of(k text) returns text language sql immutable parallel safe as $$
   select case
+    when x like '%সাইক্লোন%' or x like '%শেল্টার%' or x like '%সেল্টার%' or (x like '%আশ্র%' and x like '%কেন্দ্র%') then 'cyclone_shelter'
     when x like '%স্কুল%কলেজ%' then 'school_college'
     when x like '%উচ্চ%' or x like '%মাধ্যমিক%' then 'school_secondary'
     when x like '%প্রাথমিক%' then 'school_primary'
@@ -2347,6 +2365,7 @@ create or replace function etl.site_kind_of(k text) returns text language sql im
     when x like '%স্বাস্থ্য%' then 'uhc'
     when x like '%হাসপাতাল%' then 'hospital'
     when x like '%ইউনিয়ন%' then 'up_office'
+    when x like '%clon%' or x like '%shel%ter%' or x like '%sel%ter%' or x like '%shal%ter%' or x like '%kendr%' then 'cyclone_shelter'
     when x like '%school%college%' or x like 's%&%c' then 'school_college'
     when x like '%medical%college%hospital%' then 'hospital'
     when x like '%medical%college%' then 'medical_college'
@@ -2379,7 +2398,15 @@ create or replace function etl.site_kind_of(k text) returns text language sql im
 
 -- The words that are not a name: kinds, generic words, titles and places' tiers.
 create or replace function etl.site_generic_words() returns text[] language sql immutable parallel safe as $$
-  select array['govt', 'government', 'gov', 'model', 'pilot', 'girl', 'girls', 'boys', 'balika', 'balak', 'balok', 'mohila', 'mahila', 'women', 'womens', 'jame', 'jam', 'zam', 'jamey', 'jami', 'jamia', 'jome', 'zame', 'e', 'high', 'adarsha', 'adarsho', 'adarsa', 'ideal', 'central', 'kendrio', 'kendriya', 'kendriyo', 'madda', 'moddho', 'paura', 'pourashava', 'pourasava', 'secondary', 'degree', 'junior', 'jr', 'primary', 'pry', 'registered', 'regd', 'reg', 'non', 'technical', 'dakhil', 'alim', 'fazil', 'kamil', 'ebtedayee', 'ibtedayee', 'hafizia', 'qawmi', 'kowmi', 'senior', 'sarbojonin', 'sarbojanin', 'old', 'village', 'adorsho', 'adarsa', 'sador', 'shodor', 'beded', 'cow', 'gorur', 'pashu', 'speedboat', 'launch', 'ferry', 'kheya', 'boat', 'police', 'divisional', 'সরকারি', 'সরকারী', 'উচ্চ', 'নিম্ন', 'মাধ্যমিক', 'প্রাথমিক', 'রেজিঃ', 'বেসরকারি', 'জামে', 'কেন্দ্রীয়', 'বালিকা', 'বালক', 'মডেল', 'আদর্শ', 'দাখিল', 'আলিম', 'ফাজিল', 'কামিল', 'এবতেদায়ী', 'ইবতেদায়ী', 'হাফিজিয়া', 'কওমি', 'সার্বজনীন', 'পাইলট', 'ও', 'district', 'zila', 'zilla', 'sadar', 'general', 'upazila', 'upazilla', 'union', 'parishad', 'health', 'complex', 'community', 'family', 'welfare', 'centre', 'center', 'bedded', 'bed', 'medical', 'and', 'n', 's', 'c', 'the', 'no']::text[] $$;
+  select array['govt', 'government', 'gov', 'model', 'pilot', 'girl', 'girls', 'boys', 'balika', 'balak', 'balok', 'mohila', 'mahila', 'women', 'womens', 'jame', 'jam', 'zam', 'jamey', 'jami', 'jamia', 'jome', 'zame', 'e', 'high', 'adarsha', 'adarsho', 'adarsa', 'ideal', 'central', 'kendrio', 'kendriya', 'kendriyo', 'madda', 'moddho', 'paura', 'pourashava', 'pourasava', 'secondary', 'degree', 'junior', 'jr', 'primary', 'pry', 'registered', 'regd', 'reg', 'non', 'technical', 'dakhil', 'alim', 'fazil', 'kamil', 'ebtedayee', 'ibtedayee', 'hafizia', 'qawmi', 'kowmi', 'senior', 'sarbojonin', 'sarbojanin', 'old', 'village', 'adorsho', 'adarsa', 'sador', 'shodor', 'beded', 'cow', 'gorur', 'pashu', 'speedboat', 'launch', 'ferry', 'kheya', 'boat', 'police', 'divisional', 'সরকারি', 'সরকারী', 'উচ্চ', 'নিম্ন', 'মাধ্যমিক', 'প্রাথমিক', 'রেজিঃ', 'বেসরকারি', 'জামে', 'কেন্দ্রীয়', 'বালিকা', 'বালক', 'মডেল', 'আদর্শ', 'দাখিল', 'আলিম', 'ফাজিল', 'কামিল', 'এবতেদায়ী', 'ইবতেদায়ী', 'হাফিজিয়া', 'কওমি', 'সার্বজনীন', 'পাইলট', 'ও', 'district', 'zila', 'zilla', 'sadar', 'general', 'upazila', 'upazilla', 'union', 'parishad', 'health', 'complex', 'community', 'family', 'welfare', 'centre', 'center', 'bedded', 'bed', 'medical', 'and', 'n', 's', 'c', 'the', 'no',
+               -- (card K2b: the words before a shelter that are not its name - "Two Multipurpose Cyclone
+               -- Shelters", "Gainakata IFAD Cyclone Shelter", "RCC WASH Block Cyclone Shelter"; a count,
+               -- one to ten in either language, is never a name)
+               'multipurpose', 'cyclone', 'disaster', 'বহুমুখী', 'ঘূর্ণিঝড়', 'ifad', 'aided', 'eed', 'lged',
+               'rcc', 'wash', 'block',
+               'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+               'এক', 'একটি', 'দুই', 'দুইটি', 'দুটি', 'তিন', 'তিনটি', 'চার', 'চারটি', 'পাঁচ', 'পাঁচটি',
+               'ছয়', 'ছয়টি', 'সাত', 'সাতটি', 'আট', 'আটটি', 'নয়', 'নয়টি', 'দশ', 'দশটি']::text[] $$;
 
 -- Words common to so many institutions' names that a name made only of them names none in
 -- particular: "Bari Jame Mosque" (a homestead's mosque), "Uttar Para", "Pablic Graveyard", "Durga
@@ -2443,7 +2470,7 @@ begin
   -- (at) the District Seed Certification Agency office" (independent check of L2, P-1976090)
   other_site := exists (
     select 1 from regexp_matches(t, '(?:\mat|(?:hospital|school|college|madras\w*|mosque|masjid|bazar|hat|ghat|clinic|complex|parishad)\s+(?:and|&))\s+(?:the\s+)?((?:[A-Za-z.''-]+\s+){0,6}?(?:office|offices|bhaban|bhabon|godown|warehouse|depot|camp|farm|laboratory|institute|station|centre|center|club))\M', 'gi') om(x)
-     where om.x[1] !~* '(school|college|madras|mosque|masjid|hospital|health|clinic|parishad|bazar|market|ghat|mondir|mandir|temple|eidgah|graveyard|upazila|upazilla|union|\mup\M|u\.p)');
+     where om.x[1] !~* '(school|college|madras|mosque|masjid|hospital|health|clinic|parishad|bazar|market|ghat|mondir|mandir|temple|eidgah|graveyard|upazila|upazilla|union|\mup\M|u\.p|clon|shel+ter|sel+ter|shal+ter)');
 
   clauses := regexp_split_to_array(s, '[,;:()\[\]{}|/\n]+|\s[-–—]\s|(?<=[a-z]{4})\.\s+(?=[A-Z][a-z]+\s+[a-z])');
   for ci in 1 .. coalesce(array_length(clauses, 1), 0) loop
@@ -2461,7 +2488,7 @@ begin
     while i <= nw loop
       km := array[etl.site_kind_at(lower(array_to_string(cw[i:nw], ' ')))];
       if km[1] is not null and btrim(km[1]) <> '' and etl.site_kind_of(btrim(km[1])) is not null
-         and (cw[i] !~ '^[a-z]' or lower(cw[i]) ~ '^(school|college|mosque|masjid|madrasa|madrasha|bazar|hat|ghat|hospital|mandir|mondir|temple|graveyard|eidgah|clinic)') then
+         and (cw[i] !~ '^[a-z]' or lower(cw[i]) ~ '^(school|college|mosque|masjid|madrasa|madrasha|bazar|hat|ghat|hospital|mandir|mondir|temple|graveyard|eidgah|clinic|cyc|chayc|multi|disas|flood)') then
         occ_s := occ_s || i;
         occ_e := occ_e || (i + coalesce(array_length(regexp_split_to_array(btrim(km[1]), '\s+'), 1), 1) - 1);
         occ_k := occ_k || btrim(km[1]);
@@ -2475,8 +2502,27 @@ begin
     kind := occ_k[j];
     ty := etl.site_kind_of(kind);
     continue when ty is null;
-    -- not the head noun when another kind word follows at once ("Shibpur Bazar Jame Mosque")
-    continue when j < array_length(occ_s, 1) and occ_s[j + 1] <= occ_e[j] + 2;
+    -- a shelter named after the school it stands in is the school (card K2b): "Rampur High School
+    -- (Multipurpose Cyclone / Flood) Shelter", "Rampur GPS cum Cyclone Shelter" give the school's row
+    -- only; "Monkhali Cyclone Shelter cum Primary School" is read with the shelter's name as the school
+    -- (the school's own phrase then has no name: "cum" stops it). A shelter after any school of its
+    -- clause or of the clauses before it in its item is that school's too: "Gomatoli High School
+    -- Category C-4 Cyclone Shelter", "… Secondary School, Sandwip, Chattogram Category C4 Cyclone
+    -- Shelter"; a second, separate shelter named after a school so is lost, never misplaced.
+    continue when ty = 'cyclone_shelter'
+                  and (prefix ~* '(school|college|madras|madrsa|\mgps\M|বিদ্যাল|কলেজ|মাদ্রাসা|মাদরাসা)'
+                       or (j > 1 and exists (select 1 from generate_subscripts(occ_k, 1) g where g < j and etl.site_kind_of(occ_k[g]) ~ '(school|college|madrasa)')));
+    -- (a lower-case level word between is no occurrence of its own: "cum primary school")
+    if ty = 'cyclone_shelter' and j < array_length(occ_s, 1)
+       and (occ_s[j + 1] <= occ_e[j] + 2 or (occ_s[j + 1] = occ_e[j] + 3 and lower(cw[occ_e[j] + 1]) ~ '^(cum|kam|কাম)$'))
+       and etl.site_kind_of(occ_k[j + 1]) ~ '(school|college|madrasa)' then
+      ty := etl.site_kind_of(lower(array_to_string(cw[occ_s[j + 1] - case when occ_s[j + 1] = occ_e[j] + 3 then 1 else 0 end : occ_e[j + 1]], ' ')));
+    else
+      -- not the head noun when another kind word follows at once ("Shibpur Bazar Jame Mosque"), but a
+      -- school followed by its shelter is the school
+      continue when j < array_length(occ_s, 1) and occ_s[j + 1] <= occ_e[j] + 2
+                    and not (ty ~ '(school|college|madrasa)' and etl.site_kind_of(occ_k[j + 1]) = 'cyclone_shelter');
+    end if;
     seg := coalesce(array_to_string(cw[1:occ_s[j] - 1], ' '), '');
     after := coalesce(array_to_string(cw[occ_e[j] + 1:nw], ' '), '');
     -- a place's name: "under Brahmman Bazar Union", "Gazipur Bazar Pourashava"
@@ -2629,8 +2675,8 @@ begin
   if coalesce(array_length(items, 1), 0) >= 2 and all_items then
     foreach it in array items loop
       if not exists (select 1 from unnest(o_norm) c where ' ' || public.dm_norm(it) || ' ' like '% ' || c || ' %')
-         or it !~* ('\m(school|gps|rngps|college|madras\w*|madrsa|mosque|masque|masjid|mosjid|moszid|mojid|eid\w*|idgah|grave\w*|goro?sthan|(?:gono\s*)?kob[oa]r\w*|kabar\w*|mandir|mondir|temple|church|pagoda|kyang|bazar|bazaar|hat|haat|market|ghat|hospital|clinic|complex|uhc|uzhc|fwc|parishad|academy|bidyal\w*|biddyal\w*)\M|'
-                   || 'বিদ্যালয়|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|মন্দির|বাজার|হাট|ঘাট|হাসপাতাল|পরিষদ|ক্লিনিক|কবরস্থান|গোরস্থান|ঈদগাহ') then
+         or it !~* ('\m(school|gps|rngps|college|madras\w*|madrsa|mosque|masque|masjid|mosjid|moszid|mojid|eid\w*|idgah|grave\w*|goro?sthan|(?:gono\s*)?kob[oa]r\w*|kabar\w*|mandir|mondir|temple|church|pagoda|kyang|bazar|bazaar|hat|haat|market|ghat|hospital|clinic|complex|uhc|uzhc|fwc|parishad|academy|bidyal\w*|biddyal\w*|shel+ters?|sel+ters?|shal+ters?|kendr[oa])\M|'
+                   || 'বিদ্যালয়|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|মন্দির|বাজার|হাট|ঘাট|হাসপাতাল|পরিষদ|ক্লিনিক|কবরস্থান|গোরস্থান|ঈদগাহ|কেন্দ্র|শেল্টার|সেল্টার') then
         all_items := false;
       end if;
     end loop;
@@ -2648,7 +2694,7 @@ end $$;
 -- the generic words; public.dm_norm of what is left (empty: a generic name).
 create or replace function etl.inst_core(name text, has_kind bool default true) returns text
 language plpgsql immutable parallel safe as $$
-declare n text; w text; out_words text[] := '{}';
+declare n text; w text; out_words text[] := '{}'; m text;
 begin
   if name is null then return null; end if;
   n := etl.bn_fold(split_part(name, ',', 1));
@@ -2656,7 +2702,19 @@ begin
   n := regexp_replace(n, '^\s*[0-9০-৯]+\s*(?:-?\s*(?:no\.?|নং|নম্বর)\s*)?', '', 'i');
   n := regexp_replace(n, '\.(?=[A-Za-z]{2})', '. ', 'g');
   if has_kind then
-    n := regexp_replace(n, '\s*(' || etl.bn_fold(etl.site_kind_re()) || ')\s*[.\s]*$', '', 'i');
+    -- a shelter's words at the end first ("Rampur GPS cum Cyclone Shelter", "Rampur Cyclone Shelter"),
+    -- then the school's when the shelter stands in one (card K2b); "Rampur Bazar Cyclone Shelter"
+    -- keeps "Rampur Bazar", the name a title gives it
+    m := regexp_replace(n, '\s*(?:[-–]|\mcum\M|\mkam\M|&|\mand\M|ও)?\s*(?:' || etl.site_shelter_re(false) || '|' || etl.site_shelter_re(true)
+                           || ')\s*[-.\s0-9]*$', '', 'i');
+    if m is distinct from n then
+      n := m;
+      if etl.site_kind_of((regexp_match(n, '(' || etl.bn_fold(etl.site_kind_re()) || ')\s*[.\s]*$', 'i'))[1]) ~ '(school|college|madrasa)' then
+        n := regexp_replace(n, '\s*(' || etl.bn_fold(etl.site_kind_re()) || ')\s*[.\s]*$', '', 'i');
+      end if;
+    else
+      n := regexp_replace(n, '\s*(' || etl.bn_fold(etl.site_kind_re()) || ')\s*[.\s]*$', '', 'i');
+    end if;
   end if;
   foreach w in array regexp_split_to_array(btrim(n), '\s+') loop
     w := regexp_replace(regexp_replace(w, '[.\-]+$', ''), '^[.\-]+', '');

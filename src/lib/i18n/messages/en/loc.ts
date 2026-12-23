@@ -112,6 +112,7 @@ export const loc: Translation<typeof source> = {
   'kind.upazila_complex': 'upazila complex',
   'kind.townhall': 'council office',
   'kind.govt_office': 'government office',
+  'kind.cyclone_shelter': 'cyclone shelter',
   'kind.other': 'place',
   'how.confirmed': { one: '{n} visitor said this is where the work is, by answering “Is this the site?” or with a photo taken within 300 m of the pin; a moderator checked it.', other: '{n} visitors said this is where the work is, by answering “Is this the site?” or with a photo taken within 300 m of the pin; a moderator checked each.' },
   'how.review': 'A visitor said the pin may not be in the right place; this is being checked.',

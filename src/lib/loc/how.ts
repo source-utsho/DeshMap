@@ -380,7 +380,7 @@ function andList(items: readonly string[], t: Translator): string {
 const GZ_KINDS = [
   'school', 'school_primary', 'school_secondary', 'school_college', 'college', 'medical_college', 'madrasa', 'mosque', 'eidgah',
   'graveyard', 'temple', 'church', 'pagoda', 'place_of_worship', 'market', 'growth_centre', 'ghat', 'uhc', 'community_clinic', 'fwc',
-  'hospital', 'clinic', 'up_office', 'upazila_complex', 'townhall', 'govt_office',
+  'hospital', 'clinic', 'up_office', 'upazila_complex', 'townhall', 'govt_office', 'cyclone_shelter',
 ] as const;
 type GzKind = (typeof GZ_KINDS)[number] | 'other';
 const GZ_SOURCES = ['osm', 'nsdi', 'deshmap_pin', 'lged_edu'] as const;
