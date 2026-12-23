@@ -285,7 +285,7 @@ real titles; report precision per type.
 | P | Meaning | Drawn as | Badge (bn / en) |
 |---|---|---|---|
 | 1 | exact point (typed GPS, or citizen pin approved by a moderator) | pin | সঠিক স্থান / Exact place |
-| 2 | named road found in the road map | line | এই রাস্তায় / On this road |
+| 2 | named road found in the road map (a code the record gives, or, drawn thinner, a road whose two ends the title names: docs/LOCATE.md method 9) | line | এই রাস্তায় / On this road |
 | 3 | union or ward | shaded place | এই ইউনিয়নের কোথাও / Somewhere in this union |
 | 4 | upazila, city corporation or pourashava | shaded place | এই উপজেলার কোথাও / Somewhere in this upazila |
 | 5 | district | shaded place | এই জেলার কোথাও / Somewhere in this district |
@@ -735,6 +735,7 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 |---|---|
 | `point` (`gps_confirmed`, `gps_only`; `gps_only`+`low` = outside the office district, kept with confidence low) | 1, unless a shared default, a place centre, far from the place its text names or with a coordinate typed to 2 decimals (below) |
 | `road` with `road_in_map` | 2 **only when LGED's road map names the road the record names** (`etl.road_name_agrees`, since the independent check of L1, 10 Dec 2026: the code-to-line link is unreliable; else P4 at the upazila, evidence `road_name_differs` or, for a map road with no name, `road_name_unchecked`; docs/LOCATE.md method 1) (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows; a road network → P4, `road_network`) |
+| (no warehouse row: DeshMap's step 52) `road_named` | 2: a work with no P1/P2 whose title names the two ends of one LGED road of its upazila (`pub.work_road`, `n_roads = 1`), drawn as that road's pieces inside the upazila; replaces the work's P4/P5 rows there, keeps its union rows; gate `road_named`; docs/LOCATE.md method 9 |
 | `union` | 3 |
 | `upazila`, `city_corporation` (all evidences incl. `office_upazila`, `office_territory`) | 4 |
 | `district` (all evidences incl. `office_district_in_text`, `office_territory_district`) | 5 |

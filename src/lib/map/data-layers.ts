@@ -66,6 +66,27 @@ export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-s
 /** The bases (tiles' `bs`) whose pin has a dotted ring: not typed in the record, matched or chosen. */
 export const DOTTED_BASES: readonly string[] = ['matched', 'agent'];
 
+/**
+ * Road lines' widths (px) at zoom 10, 13 and 16, the casing and the stage-coloured dashes. A road
+ * found by its name in the title (basis `named`, method 9) is drawn thinner than one the record gives
+ * or cites, in the same colours and dashes (which scale with the width, so its dashes are finer):
+ * the title only names it (docs/DESIGN.md "Road lines").
+ */
+export const ROAD_WIDTHS = {
+  line: [3, 4, 6],
+  casing: [6, 8, 11],
+  namedLine: [2, 2.5, 3.5],
+  namedCasing: [4, 5, 7],
+} as const;
+
+/** A road width by zoom, the named road's where the feature's basis is `named`. */
+export function roadWidth(part: 'line' | 'casing'): ExpressionSpecification {
+  const named = part === 'line' ? ROAD_WIDTHS.namedLine : ROAD_WIDTHS.namedCasing;
+  const full = ROAD_WIDTHS[part];
+  const at = (i: number) => ['case', ['==', ['get', WORK_PROPS.basis], 'named'], named[i], full[i]];
+  return ['interpolate', ['linear'], ['zoom'], 10, at(0), 13, at(1), 16, at(2)] as unknown as ExpressionSpecification;
+}
+
 export const LAYERS = {
   fill: 'dm-place-fill',
   noData: 'dm-place-nodata',
@@ -518,7 +539,7 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       'source-layer': SOURCE_LAYER.roads,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       // A road, not a river: a firm casing round a line wider than the basemap's own roads.
-      paint: { 'line-color': palette.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 13, 8, 16, 11] },
+      paint: { 'line-color': palette.casing, 'line-width': roadWidth('casing') },
     },
     {
       id: LAYERS.roads,
@@ -530,7 +551,7 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
       // through a union read as a river beside the basemap's water (review round 4).
       paint: {
         'line-color': stageColorExpression(state.theme),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4, 16, 6],
+        'line-width': roadWidth('line'),
         'line-dasharray': ROAD_DASH,
       },
     },

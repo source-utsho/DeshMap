@@ -1439,17 +1439,52 @@ $$;
 -- words of the shared list as dm_norm spells them, which the shared list misses ("school" is "schul",
 -- "office" "ofice", "mosque" "moskue", "primary", "govt", "UZR", "upazila", "river", "uttar", "culvert",
 -- "highway"), and one-letter words (initials: "P. School", "R. C. C.", "K"), which would join an end's
--- key to a letter the title does not write next to it. Empty for an unnamed road.
+-- key to a letter the title does not write next to it. Empty for an unnamed road. etl.road_end_key is
+-- one part's end; etl.road_ends the name's ends of five letters or more.
+-- A part that names a union, a ward or a pourashava ("Salmara U.P", "Kurigram Pourashava", "ইউপি")
+-- is no end at all (K1 review, 23 Dec 2026): stripping "UP" left "salmara", which is rare among the
+-- upazila's titles (a union's name is in some, not 3%), so a title naming the union and a village
+-- linked the road "Salmara U.P-Nayer hat via Buraburi hat" (1 wrong in 20 drawn). Whole words of
+-- dm_norm's spelling only ("Edwardpur" keeps its end); Bangla in either spelling of য়.
+create or replace function etl.road_end_key(part text) returns text
+language sql immutable parallel safe as $$
+  select case
+           when n ~ '\m(u ?p|union|ward|p(a|o|ou|au)r(o|a)?s(a|o)ba|municipalit(i|y))\M'
+             or n ~ '(ইউপি|ইউ\.পি|ইউনিয়ন|ইউনিয়ন|ওয়ার্ড|ওয়ার্ড|পৌরসভা)' then ''
+           else regexp_replace(
+                  regexp_replace(regexp_replace(regexp_replace(n,
+                    '\m(g ?c ?c? ?r|zila|para|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'), etl.road_generic_re(), ' ', 'g'),
+                    '\m(\d+|[a-z])\M', ' ', 'g'),
+                  '\s+', '', 'g')
+         end
+    from (select coalesce(public.dm_norm(part), '') as n) x
+$$;
 create or replace function etl.road_ends(name text) returns text[]
 language sql immutable parallel safe as $$
   select coalesce(array_agg(distinct k order by k), '{}')
-    from (select regexp_replace(
-                   regexp_replace(regexp_replace(regexp_replace(coalesce(public.dm_norm(p), ''),
-                     '\m(g ?c ?c? ?r|zila|para|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'), etl.road_generic_re(), ' ', 'g'),
-                     '\m(\d+|[a-z])\M', ' ', 'g'),
-                   '\s+', '', 'g') as k
+    from (select etl.road_end_key(p) as k
             from unnest(regexp_split_to_array(regexp_replace(coalesce(name, ''), etl.road_end_sep_re(), '|', 'gi'), '\|')) p) e
    where length(k) >= 5
+$$;
+
+-- The ends a drawn road-name link shows (card K1, 23 Dec 2026; docs/LOCATE.md method 9): the parts of
+-- the road's name as LGED writes them ("Dharla bridge", "Awliarhat G.C. Rd."), in the name's order,
+-- whose end (etl.road_end_key) is one of `ends` (the rare ends the step kept) and is in the title key
+-- `tx` (etl.road_title_key), an end inside another found end left out. The page says "the title
+-- names Dharla bridge and Awliarhat G.C. Rd."; the keys ("dharla") are not words a reader knows. A
+-- part found twice is listed once.
+create or replace function etl.road_end_names(name text, tx text, ends text[]) returns text[]
+language sql immutable parallel safe as $$
+  select coalesce(array_agg(p order by i), '{}')
+    from (select distinct on (k) btrim(p) as p, i, k
+            from (select p, i, etl.road_end_key(p) as k
+                    from unnest(regexp_split_to_array(regexp_replace(coalesce(name, ''), etl.road_end_sep_re(), '|', 'gi'), '\|'))
+                         with ordinality q(p, i)) a
+           where length(k) >= 5 and k = any(ends) and strpos(coalesce(tx, ''), k) > 0
+           order by k, i) f
+   -- as etl.road_ends_in: "rampur" inside a found "rampurdanga" is the same word of the title
+   where not exists (select 1 from unnest(ends) o
+                      where o <> f.k and strpos(o, f.k) > 0 and strpos(coalesce(tx, ''), o) > 0)
 $$;
 
 -- An end is worth looking for only when few titles of the upazila hold it: at most 3% of all the

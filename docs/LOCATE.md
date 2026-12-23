@@ -49,7 +49,7 @@ back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate
 | 6 | RHD N/R/Z roads from OpenStreetMap `ref` + km chainage | `rhd_stretch` | P2 stretch | `road_stretch_rhd` | L3 | planned · gate off |
 | 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | built · gate off |
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
-| 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a candidate link in `pub.work_road`; never drawn | `work_road.basis` | 1a | built · gate off |
+| 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a link in `pub.work_road`; P2 line (the road inside the upazila) when the link is the work's only road | `work_road.basis`, `road_named` | 1a, K1 | built · gate on (drawn since K1) |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
 round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
@@ -1449,8 +1449,8 @@ Status: **built · gate off** (`citizen_confirm`), by the capture session (X4, 1
 
 Titles name the road far more often than they cite its code ("Improvement of Dharla bridge-Awliarhat
 G.C. Road"). Method 9 links such a work to the LGED roads of its upazila whose name the title writes.
-The link is a **candidate, not a place**: nothing is drawn from it, the work keeps its places and its
-badge, and it is only listed (the camera, card 1b: "works whose title names this road"). It is kept
+The link is listed (the camera, card 1b: "works whose title names this road") and, since card K1,
+**drawn** when it is the work's one road and nothing finer places the work (below). It is kept
 in `pub.work_road` beside the works already drawn on a road line (basis `mapped`), so the reader needs
 one table.
 
@@ -1460,6 +1460,10 @@ one table.
   `upajila`, `riber`, `utar`, `culbert`, `highwai`, `para`, `zila`, GC/GCC/RCC), bare numbers and
   one-letter initials removed, the rest run together; kept when 5 letters or more. "Dharla
   bridge-Awliarhat G.C. Rd." → `dharla`, `awliarhat`. Roads with fewer than two ends are left out.
+  A part naming a union, a ward or a pourashava ("Salmara U.P", "Noapara UP office", "Kurigram
+  Pourashava", ইউপি, ওয়ার্ড, পৌরসভা; whole words only, so "Edwardpur" keeps its end) is no end at all
+  (card K1 review, 23 Dec 2026: a union's name is rare enough among the upazila's titles to count, so
+  a title naming the work's union and a village linked the road between them).
 - **Rare** (`etl.road_end_rare`): an end counts only when it is in at most 3% of all the upazila's
   work titles (every work, not only those in scope; at least 1, so in a tiny upazila an end must be in
   one title only). The upazila's, a union's or a big bazar's name is in many titles and never counts.
@@ -1485,6 +1489,55 @@ roads) and 9,359 `mapped` (4,260 of them the rule finds too). The step takes abo
 road's ends), 2 unclear (a road with the same two ends by another way) = 94%. Of 10 works with
 `n_roads > 1`, 3 name two roads rightly; most others are one right road plus sibling roads that share
 two of its ends, so a reader should prefer `n_roads = 1` or the link with the most ends.
+
+**Drawing (card K1, 23 Dec 2026).** While the `road_named` gate is on, step 52 turns a `named` link
+with `n_roads = 1` into one `work_place` row: P2, evidence and method `road_named`, licence `lged`,
+confidence `medium`, source `title_text`, role `site`, listed under the upazila. The line is the
+road's pieces that touch the work's upazila (the scattered rule of method 1). No row when:
+
+- the work already has a P1/P2 row (`has_pin_or_line`: the step only makes a work finer);
+- the only record is an R1 one;
+- the road is a network (10 pieces or more, or longer than the title's stated length allows:
+  `road_network`);
+- no piece is inside the upazila;
+- the work has union rows and none is within about 2 km of the line (`road_far_from_union`);
+- or the gate is off.
+
+The row replaces the work's P4/P5 rows of that upazila and district and keeps its union (P3) rows;
+`work.best_precision` becomes 2. `how` holds `road_name`, `road_type`, `length_m` (rounded),
+`n_ends` and `ends`: the parts of the road's name the title writes, in the name's spelling
+(`etl.road_end_names`). The page shows them as "The title names A and B; LGED's road between them is
+… The line is that road inside … upazila." Tiles give the line basis `named` (`bs`). It is drawn
+thinner than a road the record gives, in the same colour and dashes (docs/DESIGN.md "Road lines").
+It is not written to `record_place`: the record's place is what it states, and the road is DeshMap's
+reading of its title.
+
+Measured on a copy (`pub_k1`, 23 Dec 2026, the pub of that night, the same copy run with the rules
+before and after the review fix). Before the fix: 30,863 `named` links (26,542 works), 22,375 drawn.
+The first hand read (20 rows, seed 0.23): 13 right, 4 right for one item of a title that lists several
+(one under "A. i" item marks, which the item split does not read), 2 doubtful, 1 wrong ("Salmara
+UP"). **After the fix: 27,203 `named` links (23,780 works); of the one-road links 20,328 drawn**,
+210 `road_network`, 32 `road_far_from_union`. 2,504 of the earlier drawn works drop, and 457 are new
+(their other road links went with the admin ends, leaving one road); none moved to another road.
+
+| Stage | Works |
+|---|---|
+| under way | 9,719 |
+| completed | 8,640 |
+| planned | 1,750 |
+| tender closed | 160 |
+| tender open | 59 |
+
+By work type: road 18,672, bridge_culvert 1,582, repair_maintenance 74. Every drawn work has
+`best_precision` 2 and no other P1/P2 method.
+
+**Hand read after the fix** (20 fresh rows, seed 0.77): 16 right, 3 right for one item of a
+multi-item title, 1 doubtful (Islampur–Paina Bazar–Mollarhat on the road Hasnabad–Mollarhat via
+Paina Bazar), 0 wrong. **The fix's cost:** of 8 dropped works read, 7 were right ("Noapara UP office
+to Bhimpur GC road" is LGED's own road the title names) and 1 doubtful; 1,036 of the 2,504 have a
+"UP office / Parishad" part. Not done: dropping ends equal to a union's name of the upazila (1,400
+drawn works have one; of 8 read, 6 right, 2 wrong where the title names "… Union" as the work's
+place), so it is not safe as a rule.
 
 ## Gates
 
@@ -1570,7 +1623,9 @@ new pins; no feature shared by works with different cores or named unions; every
 road line (1 m), is no longer than the stated length × 1.2 + two bands, has a direction, and is not on
 a `road_network` or `scattered` road; every agent row has two agreeing answers on the current hash; no
 purchase is drawn as P1/P2 from its office; no ODbL geometry in the OCDS bulk file while
-`geometry_publishable = false`; placement against the warehouse only becomes finer.
+`geometry_publishable = false`; placement against the warehouse only becomes finer; every
+`road_named` row (method 9) has its method, licence, `how` (road and ends), a line and a road of this
+build, and it is never on a work that another method placed at P1/P2.
 
 ## What is stored and shown
 
@@ -1603,6 +1658,7 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 | `site_agent` | 7 | 1 | a candidate two separate machine readings chose |
 | (`how.confirm`) | 8 | 1/2 | a site two visitors confirmed (moderated): its own evidence stays, `how.confirm.state = confirmed` |
 | `site_disputed` | 8 | 6 | a pin or line two visitors said is wrong: hidden, the work falls back to its other places |
+| `road_named` | 9 | 2 | the one LGED road whose two ends the title names, inside the work's upazila (card K1) |
 
 **Reasons a row is dropped** (recorded in the build, not drawn): `road_id_other_upazila`,
 `chainage_beyond_line`, `rhd_stretch_outside_division`, the gazetteer conflict (`bld.loc_conflict`),
@@ -1620,6 +1676,7 @@ knows). In `src/lib/i18n/messages/{bn,en}/work.ts` and the glossary; `src/lib/lo
 | agent | … — যন্ত্রে দুবার পড়ে বাছাই করা | … — chosen by two separate machine readings |
 | confirmed | … · ২ জন নিশ্চিত করেছেন | … · confirmed by 2 visitors |
 | stretch | এই রাস্তার এই অংশে | On this stretch of road |
+| named | এই রাস্তায় — শিরোনামে রাস্তার নাম মিলিয়ে | On this road — matched by the road's name in the title |
 
 Examples of "how we know": "শিরোনামে খড়খড়ী হাই স্কুলের নাম আছে; এলজিইডির ২০০৫ সালের স্কুল জরিপে পবা
 উপজেলায় এই নামে একটিই স্কুল আছে। পিন সেখানে।" · "The title says chainage 1,100–2,100 m of road
