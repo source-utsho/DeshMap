@@ -9,8 +9,8 @@
 //   pnpm loc:eval                 # print only
 //   pnpm loc:eval --record        # record the measurements and set the gates
 //
-// What a gate is judged on: the placements that would be shown - points from OpenStreetMap or a
-// DeshMap pin. Points from the LGED survey are measured apart (gazetteer_lged_coords), recorded as
+// What a gate is judged on: the placements that would be shown - two-list matches (owner, 23 Dec
+// 2026: two independent lists, OpenStreetMap and NSDI, put a fitting institution within 150 m). Points from the LGED survey are measured apart (gazetteer_lged_coords), recorded as
 // not passed: that gate opens only on the owner's ruling about the survey's licence. Each gate also
 // needs the hand audit of 200 school matches (an app.loc_gate_eval row of gazetteer_b with test_set
 // 'audit_200_schools' that passed), because the typed pins are nearly all mosques.
@@ -22,8 +22,9 @@
 //
 //   pnpm loc:eval --gold [--split holdout|dev|all] [--method <m>] [--record]
 //
-// The compound method's answers are read from <LOC_BLD_SCHEMA>.m10_judged (default bld; a private
-// copy's schema when 37_compound.sql was run outside the nightly build).
+// Method 3's and the compound method's answers are read from <LOC_BLD_SCHEMA>.m3_* / .m10_judged
+// (default bld; a private copy's schema in a dry run), the gold set from <LOC_GOLD_SCHEMA>.loc_gold
+// (default app). Gold rows marked unusable (the K2 re-base) are left out.
 
 import { execSync } from 'node:child_process';
 import { sql } from '../src/lib/db/index.ts';
@@ -41,9 +42,19 @@ interface Row {
   inst_name: string;
   feature_id: string | null;
   truth_evidence: string;
+  two_list: boolean;
 }
 
-const SHOWN = new Set(['osm', 'deshmap_pin']);
+// The schema of method 3's and method 10's build tables (default bld; a dry run's private copy) and
+// of the gold set (default app; a dry run's copy of app.loc_gold with its re-base applied).
+const schemaOf = (env: string, dflt: string) => {
+  const s = process.env[env] || dflt;
+  if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`${env} is not a schema name`);
+  return s;
+};
+const BLD = schemaOf('LOC_BLD_SCHEMA', 'bld');
+const GOLD = schemaOf('LOC_GOLD_SCHEMA', 'app');
+const goldTable = () => sql(GOLD + '.loc_gold');
 const group = (t: string) =>
   /school|college|madrasa/.test(t)
     ? 'education'
@@ -84,7 +95,7 @@ async function goldErrors(method: (typeof GOLD_METHODS)[number], split: string):
       select g.record_id, g.asset_class, g.basis, g.tolerance_m,
              (select min(st_distance(p.geom::geography, g.geom::geography)) from pub.record r join pub.work_place p using (work_id)
                where r.record_id = g.record_id and p.method = 'typed_coords' and p.precision = 1 and p.geom is not null) as error_m
-        from app.loc_gold g where ${all} or g.split = ${split}`;
+        from ${goldTable()} g where g.unusable is null and (${all} or g.split = ${split})`;
   if (method === 'road_named')
     return sql<GoldRow[]>`
       select g.record_id, g.asset_class, g.basis, g.tolerance_m,
@@ -92,10 +103,9 @@ async function goldErrors(method: (typeof GOLD_METHODS)[number], split: string):
                               else st_hausdorffdistance(st_transform(rd.geom, 3106), st_transform(g.geom, 3106)) end)
                 from pub.record r join pub.work_road wr using (work_id) join pub.road rd using (road_code)
                where r.record_id = g.record_id and wr.basis = 'named' and wr.n_roads = 1) as error_m
-        from app.loc_gold g where ${all} or g.split = ${split}`;
+        from ${goldTable()} g where g.unusable is null and (${all} or g.split = ${split})`;
   if (method === 'compound') {
-    const schema = process.env.LOC_BLD_SCHEMA || 'bld';
-    if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('LOC_BLD_SCHEMA is not a schema name');
+    const schema = BLD;
     const [has] = await sql<{ ok: boolean }[]>`select to_regclass(${schema + '.m10_judged'}) is not null as ok`;
     if (!has.ok) throw new Error(`${schema}.m10_judged does not exist: method 10 (37_compound.sql) has not been run`);
     // every accepted match, a work with a typed pin included (its text names the compound as well)
@@ -103,19 +113,22 @@ async function goldErrors(method: (typeof GOLD_METHODS)[number], split: string):
       select g.record_id, g.asset_class, g.basis, g.tolerance_m,
              (select min(st_distance(j.pt::geography, g.geom::geography)) from pub.record r join ${sql(schema + '.m10_judged')} j using (work_id)
                where r.record_id = g.record_id and j.decision = 'accepted' and j.pt is not null) as error_m
-        from app.loc_gold g where ${all} or g.split = ${split}`;
+        from ${goldTable()} g where g.unusable is null and (${all} or g.split = ${split})`;
   }
-  const [ok] = await sql<{ ok: boolean }[]>`select to_regclass('bld.m3_judged') is not null as ok`;
-  if (!ok.ok) throw new Error('bld.m3_judged does not exist: the gazetteer has not been run by a build');
+  const [ok] = await sql<{ ok: boolean }[]>`select to_regclass(${BLD + '.m3_judged'}) is not null as ok`;
+  if (!ok.ok) throw new Error(`${BLD}.m3_judged does not exist: the gazetteer has not been run by a build`);
   const tier = method === 'gazetteer_a' ? 'A' : 'B';
   // the back-test's answer (typed coordinates removed from the text) when the work is in it, else
-  // the production answer (works with no pin); a work of several parts: its nearest part
+  // the production answer (works with no pin); a work of several parts: its nearest part. Only a
+  // two-list match is a pin (owner, 23 Dec 2026: two independent lists within 150 m); a one-list
+  // match is an "about here" place hint and places nothing here.
+  const judged = sql(BLD + '.m3_judged');
   return sql<GoldRow[]>`
     select g.record_id, g.asset_class, g.basis, g.tolerance_m,
-           (select min(st_distance(j.pt::geography, g.geom::geography)) from pub.record r join bld.m3_judged j using (work_id)
-             where r.record_id = g.record_id and j.tier = ${tier} and j.pt is not null and j.point_source in ('osm', 'deshmap_pin')
-               and j.eval = exists (select 1 from bld.m3_judged e where e.work_id = r.work_id and e.eval)) as error_m
-      from app.loc_gold g where ${all} or g.split = ${split}`;
+           (select min(st_distance(j.pt::geography, g.geom::geography)) from pub.record r join ${judged} j using (work_id)
+             where r.record_id = g.record_id and j.tier = ${tier} and j.pt is not null and j.two_list
+               and j.eval = exists (select 1 from ${judged} e where e.work_id = r.work_id and e.eval)) as error_m
+      from ${goldTable()} g where g.unusable is null and (${all} or g.split = ${split})`;
 }
 
 const fmtGold = (s: GoldScore) =>
@@ -129,6 +142,7 @@ async function goldMain(): Promise<void> {
   // Holdout rule (LOCATE, "The gold set"): rules are tuned on dev, so only a holdout eval may be recorded.
   // The gate guard trusts any passing row of the method, so a recorded dev or all row could open a gate.
   if (record && split !== 'holdout') throw new Error('--record is only allowed with --split holdout (dev and all are for tuning)');
+  if (record && GOLD !== 'app') throw new Error('--record measures the gold set itself: not a copy in LOC_GOLD_SCHEMA');
   const only = argOf('--method');
   const methods = GOLD_METHODS.filter((m) => !only || m === only);
   if (!methods.length) throw new Error(`--method is one of ${GOLD_METHODS.join(', ')}`);
@@ -165,9 +179,11 @@ async function goldMain(): Promise<void> {
 
 async function main(): Promise<void> {
   if (process.argv.includes('--gold')) return goldMain();
-  const exists = await sql<{ ok: boolean }[]>`select to_regclass('bld.m3_eval') is not null as ok`;
-  if (!exists[0].ok) throw new Error('bld.m3_eval does not exist: run LOC_EVAL=1 etl/build/build.sh --only 36 first');
-  const rows = await sql<Row[]>`select tier, point_source, inst_type, error_m::text, record_id, inst_name, feature_id, truth_evidence from bld.m3_eval`;
+  const exists = await sql<{ ok: boolean }[]>`select to_regclass(${BLD + '.m3_eval'}) is not null as ok`;
+  if (!exists[0].ok) throw new Error(`${BLD}.m3_eval does not exist: run LOC_EVAL=1 etl/build/build.sh --only 36 first`);
+  const rows = await sql<Row[]>`
+    select tier, point_source, inst_type, error_m::text, record_id, inst_name, feature_id, truth_evidence, two_list
+      from ${sql(BLD + '.m3_eval')}`;
   const err = (r: Row) => ({ errorM: r.error_m == null ? null : Number(r.error_m) });
 
   console.log(`back-test works (one typed pin, one institution, placed by text): ${rows.length}`);
@@ -179,23 +195,23 @@ async function main(): Promise<void> {
     rows.filter(
       (r) =>
         tiers.includes(r.tier) &&
-        (shown == null || (shown ? SHOWN.has(r.point_source ?? '') : r.point_source === 'lged_edu')) &&
+        (shown == null || (shown ? r.two_list : r.point_source === 'lged_edu')) &&
         (kind == null || group(r.inst_type) === kind),
     );
 
-  console.log('\nby tier, points that would be shown (OpenStreetMap, DeshMap pins):');
+  console.log('\nby tier, points that would be shown (two lists within 150 m: OpenStreetMap, NSDI):');
   for (const t of ['A', 'B']) console.log(`  tier ${t}: ${fmt(score(sel([t], true).map(err)))}`);
   console.log(`  A or B: ${fmt(score(sel(['A', 'B'], true).map(err)))}`);
   console.log('\nby source of the point:');
   for (const t of ['A', 'B'])
-    for (const src of ['osm', 'deshmap_pin', 'lged_edu'])
+    for (const src of ['osm', 'nsdi', 'deshmap_pin', 'lged_edu'])
       console.log(`  tier ${t} ${src.padEnd(12)}: ${fmt(score(rows.filter((r) => r.tier === t && r.point_source === src).map(err)))}`);
   console.log('\nby kind (tiers A and B, shown points):');
   for (const k of ['religious', 'education', 'market', 'health', 'other'])
     console.log(`  ${k.padEnd(10)}: ${fmt(score(sel(['A', 'B'], true, k).map(err)))}`);
   console.log('\nby the kind of typed pin (tiers A and B, shown points):');
   for (const ev of ['gps_confirmed', 'pin_union_from_text', 'gps_text'])
-    console.log(`  ${ev.padEnd(20)}: ${fmt(score(rows.filter((r) => ['A', 'B'].includes(r.tier) && SHOWN.has(r.point_source ?? '') && r.truth_evidence === ev).map(err)))}`);
+    console.log(`  ${ev.padEnd(20)}: ${fmt(score(rows.filter((r) => ['A', 'B'].includes(r.tier) && r.two_list && r.truth_evidence === ev).map(err)))}`);
   console.log(`\ntier C (left for agent sessions): ${fmt(score(sel(['C'], null).map(err)))}`);
 
   // The ceiling: two typed pins of different works that name the same institution (same kind, same
@@ -215,10 +231,10 @@ async function main(): Promise<void> {
 
   // the strictest subset: the same core word for word, three words or more, inside the named union
   const strict = await sql<Row[]>`
-    select e.tier, e.point_source, e.inst_type, e.error_m::text, e.record_id, e.inst_name, e.feature_id, e.truth_evidence
-      from bld.m3_eval e join bld.m3_judged j using (qid)
+    select e.tier, e.point_source, e.inst_type, e.error_m::text, e.record_id, e.inst_name, e.feature_id, e.truth_evidence, e.two_list
+      from ${sql(BLD + '.m3_eval')} e join ${sql(BLD + '.m3_judged')} j using (qid)
      where e.tier in ('A', 'B') and j.s_name = 1.0 and j.in_union and array_length(string_to_array(lower(j.core), ' '), 1) >= 3`;
-  console.log(`same core word for word, 3+ words, inside the named union: ${fmt(score(strict.filter((r) => SHOWN.has(r.point_source ?? '')).map(err)))}`);
+  console.log(`same core word for word, 3+ words, inside the named union: ${fmt(score(strict.filter((r) => r.two_list).map(err)))}`);
 
   const misses = sel(['A', 'B'], true)
     .filter((r) => r.error_m != null && Number(r.error_m) > 1000)
@@ -231,7 +247,7 @@ async function main(): Promise<void> {
   // place resolved to different clusters
   const dis = await sql<{ groups: number; split: number }[]>`
     select count(*)::int as groups, count(*) filter (where n_cl > 1)::int as split from (
-      select count(distinct cl) as n_cl from bld.m3_judged
+      select count(distinct cl) as n_cl from ${sql(BLD + '.m3_judged')}
        where not eval and tier in ('A', 'B')
        group by inst_type, lower(core), coalesce(array_to_string(unions, ','), array_to_string(upazilas, ','))
       having count(distinct record_id) > 1) g`;
@@ -264,7 +280,7 @@ async function main(): Promise<void> {
     if (!record) continue;
     const detail = {
       by_source: Object.fromEntries(
-        ['osm', 'deshmap_pin', 'lged_edu'].map((src) => [src, score(rows.filter((r) => r.tier === tier && r.point_source === src).map(err))]),
+        ['osm', 'nsdi', 'deshmap_pin', 'lged_edu'].map((src) => [src, score(rows.filter((r) => r.tier === tier && r.point_source === src).map(err))]),
       ),
       within500: s.within500,
       audit_eval_id: audit[0]?.eval_id ?? null,
@@ -274,7 +290,7 @@ async function main(): Promise<void> {
       insert into app.loc_gate_eval (method, test_set, n_eval, n_hit, precision, wilson_lo, median_err_m, disagreement, passed, build_ref, detail, note)
       values (${g.method}, 'typed_pin_backtest', ${s.n}, ${s.hits}, ${s.precision.toFixed(5)}, ${s.wilsonLo.toFixed(5)},
               ${s.medianErrM == null ? null : s.medianErrM.toFixed(1)}, ${dShare.toFixed(5)}, ${passed}, ${buildRef},
-              ${sql.json(detail)}, ${`tier ${tier}, points from OpenStreetMap and DeshMap pins, within 150 m of the typed pin (scripts/loc-eval.ts)`})
+              ${sql.json(detail)}, ${`tier ${tier}, two-list matches (OpenStreetMap, NSDI within 150 m), within 150 m of the typed pin (scripts/loc-eval.ts)`})
       returning eval_id::text`;
     await sql`update app.loc_gate set enabled = ${passed}, last_eval_id = ${ins[0].eval_id}, changed_by = 'scripts/loc-eval.ts',
                 note = ${(passed ? 'back-test passed' : 'back-test not passed: ' + v.reasons.join('; ')).slice(0, 500)}

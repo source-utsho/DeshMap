@@ -89,9 +89,14 @@ export function chosenPlace(hints: PlaceHint[], featureId: string | null | undef
   return null;
 }
 
-/** Whether any shown place comes from OpenStreetMap (its attribution goes with it). */
-export function needsOsmCredit(place: HintPlace | null): boolean {
-  return place?.source === 'osm';
+/**
+ * The credit a shown place's position carries, by its source: OpenStreetMap's (ODbL), or the Survey
+ * of Bangladesh's for an NSDI point (no reuse licence stated: shown on the site only, with its maker
+ * named). Null: nothing marked, or a source whose point is not drawn.
+ */
+export function placeCredit(place: HintPlace | null): 'osm' | 'nsdi' | null {
+  if (!place?.point) return null;
+  return place.source === 'osm' || place.source === 'nsdi' ? place.source : null;
 }
 
 /** Which sentence leads the hint: one place, a short list, or only a count. */

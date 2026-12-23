@@ -41,7 +41,7 @@ import { workHeadline } from '@/components/work/WorkCard';
 import { getWork, type WorkFull } from '@/lib/data';
 import { getPlaceHintRows } from '@/lib/data/place-hints';
 import { contributePath } from '@/lib/contrib/paths';
-import { chosenPlace, needsOsmCredit, placeHints } from '@/lib/loc/hint';
+import { chosenPlace, placeCredit, placeHints } from '@/lib/loc/hint';
 import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format';
 import { valueKindLabel, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
@@ -257,7 +257,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
             placeSource={projectPlaceSource(work.places)}
             purchase={work.siteKind === 'purchase'}
             mark={mark}
-            markCredit={mark && needsOsmCredit(chosen) ? t('loc.hint.osm') : null}
+            markCredit={mark && placeCredit(chosen) ? t(placeCredit(chosen) === 'nsdi' ? 'loc.hint.nsdi' : 'loc.hint.osm') : null}
             lang={lang}
             t={t}
             className="mt-3"

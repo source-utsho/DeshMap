@@ -55,6 +55,16 @@ insert into gz_next.source values
    'Names, upazila and union only, no position: counts look-alike facilities'),
   ('deshmap_pin', 'Coordinates typed in other government records (DeshMap)', null, 'public_record', null, null, current_date,
    null, null, true, null, null, 'P1 pins whose coordinates were typed in a record and passed every pin check, with the institution its title names');
+-- Survey of Bangladesh's NSDI named points (W7; card K2): a second, independent list of where
+-- schools, clinics, markets and offices stand. No reuse licence stated, so its coordinates are
+-- site-only (never in the open files, src/lib/loc/licence.ts) but need no gate of their own.
+insert into gz_next.source
+select 'nsdi', 'Survey of Bangladesh NSDI named points (geoportal)', null, 'nsdi-none', null, 'Survey of Bangladesh (NSDI)',
+       max(n.source_date), case when count(distinct n.source_sha256) = 1 then min(n.source_sha256) end, null, false, null, null,
+       'No reuse licence stated: site-only on the private preview, never in the CC BY file. '
+         || count(distinct n.source_sha256) || ' layer file(s); remarks and election offices not copied'
+  from gz_next.raw_nsdi n
+having count(*) > 0;
 
 -- ---------------------------------------------------------------------------------------------
 -- the place spine: current unions / pourashavas, upazilas / city corporations, districts with outlines
@@ -205,6 +215,23 @@ select 'lged_edu:' || e.row_no, 'lged_edu',
    -- a survey point with neither name can only be counted, never matched or shown
    and (nullif(btrim(e.sch_name), '') is not null or e.sch_b_addr_bn_ok = 't');
 
+-- NSDI: the kind from the layer's type and the name (gz_next.nsdi_kind, kind_rules.sql; types no works title names are
+-- left out). The layer's own "generic name" mark ("Post Office", "PS", "Union Health & Family
+-- Welfare Centre") is kept: such a point never matches. One row per layer and object id.
+insert into gz_next.feature (feature_id, source_id, kind, kind_group, site_ok, name_en, name_bn, names, geom,
+                             ext_ids, source_date, flags)
+select 'nsdi:' || lower(n.layer) || ':' || n.objectid, 'nsdi', k.kind, gz_next.kind_group_of(k.kind), true,
+       case when n.f_name !~ '[ঀ-৿]' then nullif(btrim(regexp_replace(n.f_name, '\s+', ' ', 'g')), '') end,
+       case when n.f_name ~ '[ঀ-৿]' then nullif(btrim(regexp_replace(n.f_name, '\s+', ' ', 'g')), '') end,
+       array_remove(array[nullif(btrim(regexp_replace(n.f_name, '\s+', ' ', 'g')), '')], null),
+       st_setsrid(st_makepoint(n.lon, n.lat), 4326),
+       jsonb_strip_nulls(jsonb_build_object('layer', n.layer, 'objectid', n.objectid, 'f_type', n.f_type)),
+       n.source_date,
+       case when n.name_is_generic then '{generic_name}'::text[] else '{}' end
+  from gz_next.raw_nsdi n
+ cross join lateral (select gz_next.nsdi_kind(n.f_type, n.f_name) as kind) k
+ where n.lon is not null and n.lat is not null and k.kind is not null;
+
 -- BANBEIS and DGHS: names only (geom null); their admin is read from the names they print
 insert into gz_next.feature (feature_id, source_id, kind, kind_group, site_ok, name_en, names, ext_ids, claimed_admin, source_date)
 select 'banbeis:' || b.eiin, 'banbeis',
@@ -332,7 +359,8 @@ update gz_next.feature set
 update gz_next.feature set core_skel = nullif(public.dm_skel(core_norm), '') where core_norm ~ '[a-z]';
 update gz_next.feature set core_bn_skel = nullif(public.dm_bn_skel(etl.inst_core(name_bn, true)), '') where name_bn is not null;
 update gz_next.feature set core_bn_skel = nullif(public.dm_bn_skel(core_norm), '') where core_bn_skel is null and core_norm ~ '[ঀ-৿]';
-update gz_next.feature set flags = array_append(flags, 'generic_name') where core_norm is null and kind_group <> 'settlement';
+update gz_next.feature set flags = array_append(flags, 'generic_name') where core_norm is null and kind_group <> 'settlement'
+   and not 'generic_name' = any (flags);
 
 -- a site kind on a place's centre (within 30 m of an admin centre or a village point) is suspect
 update gz_next.feature f set flags = array_append(f.flags, 'on_place_centre')
@@ -340,13 +368,20 @@ update gz_next.feature f set flags = array_append(f.flags, 'on_place_centre')
    and exists (select 1 from pub.place p where p.centre is not null and st_dwithin(p.centre, f.pt, 0.0004)
                  and st_dwithin(p.centre::geography, f.pt::geography, 30));
 
--- the same point given twice by one source (the survey has copies)
+-- the same point given twice by one source under different names (the survey has copies; so has
+-- the NSDI layer: "Tongtingdanga Market (Daily)" twice is one market, two names on one spot is neither)
+-- (the point index first, and only nested loops on it: with NSDI's 137,000 points the planner
+-- otherwise hashes on source_id or kind group and compares every pair, which does not finish; with
+-- it, about a second; reset after the pairs below)
+create index on gz_next.feature using gist (pt);
+analyze gz_next.feature;
+set enable_hashjoin = off;
+set enable_mergejoin = off;
 update gz_next.feature f set flags = array_append(f.flags, 'duplicate_point')
- where f.pt is not null and f.source_id = 'lged_edu'
+ where f.pt is not null and f.source_id in ('lged_edu', 'nsdi')
    and exists (select 1 from gz_next.feature o where o.source_id = f.source_id and o.feature_id <> f.feature_id
                  and o.pt is not null and st_dwithin(o.pt, f.pt, 0.00001) and o.core_norm is distinct from f.core_norm);
 
-create index on gz_next.feature using gist (pt);
 create index on gz_next.feature (upazila_id, kind_group);
 create index on gz_next.feature (union_id);
 create index on gz_next.feature using gin (core_norm gin_trgm_ops);
@@ -363,6 +398,8 @@ select a.feature_id as a, b.feature_id as b
  where a.pt is not null and a.site_ok and b.site_ok
    and (a.core_norm = b.core_norm or a.core_skel = b.core_skel
         or a.core_bn_skel = b.core_skel or a.core_skel = b.core_bn_skel or a.core_bn_skel = b.core_bn_skel);
+reset enable_hashjoin;
+reset enable_mergejoin;
 create temp table gz_cl as select feature_id, etl.stable_id(feature_id) as cid from gz_next.feature where pt is not null and site_ok;
 create index on gz_cl (feature_id);
 do $$

@@ -332,6 +332,29 @@ describe('a matched institution (method 3)', () => {
     const vil = parseHow({ ...gz, tier: 'B', village_in_title: true });
     expect(howLine(place({ evidence: 'site_gazetteer', how: vil }), 'en', en)).toContain('The title also names its village.');
   });
+  it('names the Survey of Bangladesh’s map as a source, in both languages', () => {
+    const h = parseHow({ ...gz, feature: { ...gz.feature, id: 'nsdi:education:12', source: 'nsdi' } });
+    const e = howLine(place({ evidence: 'site_gazetteer', how: h }), 'en', en)!;
+    const b = howLine(place({ evidence: 'site_gazetteer', how: h }), 'bn', bn)!;
+    expect(e).toContain('The Survey of Bangladesh’s map (NSDI) has Kharkhari High School');
+    expect(e).not.toContain('OpenStreetMap contributors');
+    expect(b).toContain('বাংলাদেশ জরিপ অধিদপ্তরের মানচিত্রে (এনএসডিআই) আছে');
+    for (const s of [e, b]) expect(s).not.toContain('{');
+  });
+  it('says which second list shows the same place and how far away (the two-list rule)', () => {
+    const h = parseHow({ ...gz, sources: ['osm', 'nsdi'], second: { source: 'nsdi', m: 42 } });
+    const e = howLine(place({ evidence: 'site_gazetteer', how: h }), 'en', en)!;
+    const b = howLine(place({ evidence: 'site_gazetteer', how: h }), 'bn', bn)!;
+    expect(e).toMatch(/The pin is there \(map data © OpenStreetMap contributors\)\. The Survey of Bangladesh’s map \(NSDI\) shows it too, 42 m away\.$/);
+    expect(b).toContain('বাংলাদেশ জরিপ অধিদপ্তরের মানচিত্র (এনএসডিআই)-এও এটি আছে, ৪২ মিটার দূরে।');
+    const fromNsdi = parseHow({ ...gz, feature: { ...gz.feature, source: 'nsdi' }, second: { source: 'osm', m: null } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: fromNsdi }), 'en', en)).toMatch(/OpenStreetMap shows it too\.$/);
+    // a second "list" that is the point's own source, or no list at all, falls back to the older words
+    const same = parseHow({ ...gz, second: { source: 'osm', m: 3 } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: same }), 'en', en)).not.toContain('shows it too');
+    const odd = parseHow({ ...gz, second: { source: 'lged_edu', m: 3 } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).not.toContain('shows it too');
+  });
   it('an unknown kind is a place, and with no upazila stored it says nearby', () => {
     const odd = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'shrine' } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('no other place of that name nearby');

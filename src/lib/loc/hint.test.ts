@@ -1,7 +1,7 @@
 // Invented place names only (the repository is public).
 import { describe, expect, it } from 'vitest';
 import { translator } from '@/lib/i18n/messages';
-import { chosenPlace, HINT_LIST_MAX, hintCase, needsOsmCredit, placeHints, type HintRow } from './hint';
+import { chosenPlace, HINT_LIST_MAX, hintCase, placeCredit, placeHints, type HintRow } from './hint';
 
 const row = (over: Partial<HintRow>): HintRow => ({
   part: 0,
@@ -95,8 +95,14 @@ describe('chosenPlace: ?place= after a reload of the lists', () => {
     expect(chosenPlace(hints, '')).toBeNull();
   });
   it('OpenStreetMap places carry the credit', () => {
-    expect(needsOsmCredit(chosenPlace(hints, 'osm:n1'))).toBe(true);
-    expect(needsOsmCredit(null)).toBe(false);
+    expect(placeCredit(chosenPlace(hints, 'osm:n1'))).toBe('osm');
+    expect(placeCredit(null)).toBeNull();
+  });
+  it('an NSDI place names the Survey of Bangladesh; a place without a point needs no credit', () => {
+    const nsdi = { featureId: 'nsdi:edu:7', source: 'nsdi', name: 'Rampur High School', where: null, point: [90.1, 23.1] as [number, number], otherWork: null };
+    expect(placeCredit(nsdi)).toBe('nsdi');
+    expect(placeCredit({ ...nsdi, point: null })).toBeNull();
+    expect(placeCredit({ ...nsdi, source: 'lged_edu' })).toBeNull();
   });
 });
 

@@ -16,8 +16,15 @@
 #   dghs_facility_registry       DGHS facilities that are not private: names (en, bn), upazila and
 #                                union, no position. Its e-mail column is not copied.
 #   open_geodata_snapshot        each source file's sha256, date and licence as the warehouse recorded it.
-# Not copied: hdx_lged_settlement and hdx_lged_river (no names, so they cannot narrow anything by
-# name), dghs_hsm_facility (private clinics' registrations).
+#   nsdi_point                   Survey of Bangladesh's named points (NSDI geoportal, W7: schools,
+#                                madrasas, colleges, clinics, hospitals, markets, union parishads,
+#                                offices). No reuse licence stated: site-only, never in the bulk file.
+#                                Not copied: remarks (market days and road widths, nothing a page
+#                                needs), the grid easting / northing, sheet ids, and every row whose
+#                                name is an election office (CLAUDE.md: nothing election-related).
+# Not copied: dghs_facility_location (W4's DGHS coordinates: not readable to planning_reader on
+# 23 Dec 2026; a third list for health once it is), hdx_lged_settlement and hdx_lged_river (no names,
+# so they cannot narrow anything by name), dghs_hsm_facility (private clinics' registrations).
 set -euo pipefail
 
 : "${DESHMAP_EXPORT_DIR:?DESHMAP_EXPORT_DIR is not set (source the settings file first)}"
@@ -61,6 +68,10 @@ export_one lged_edu "select row_no, gps_id, mark, sch_type, sch_name, sch_b_addr
 export_one banbeis "select eiin, survey_year, name, institute_type, education_level, division, district, thana, management from banbeis_institution"
 
 export_one dghs "select facility_id, code, name, name_bn, facility_type, division, district, city_corporation, upazila, paurasava, union_name from dghs_facility_registry where is_private is not true"
+
+# (the name filter is the election rule; its words: election, nirbachon / nirbachan, নির্বাচন, and the
+# spellings the layer uses - "Election Commision", "Election Ofice", "Nirbachon Vobon")
+export_one nsdi "select layer, objectid, f_type, f_name, name_is_generic, lon, lat, source_portal_id, source_version, source_sha256, source_fetched_at::date as source_date, licence from nsdi_point where lon is not null and lat is not null and coalesce(f_name, '') !~* '(electi|elction|nirbac|nirbach|নির্বাচ)' and coalesce(f_type, '') !~* '(electi|nirbac)'"
 
 ln -sfn "$STAMP" "$ROOT/current.tmp" && mv -T "$ROOT/current.tmp" "$ROOT/current"
 TZ=Asia/Dhaka date '+%F %T %z' > "$OUT/exported_at"

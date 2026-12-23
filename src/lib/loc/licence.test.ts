@@ -6,6 +6,10 @@ describe('geometry in the open files', () => {
     expect(geometryPublishable('ODbL-1.0')).toBe(false);
     expect(geometryPublishable('hdx-other')).toBe(false);
   });
+  it('keeps the Survey of Bangladesh NSDI points (no reuse licence stated) out', () => {
+    expect(geometryPublishable('nsdi-none')).toBe(false);
+    expect(PUBLISHABLE_SQL).toContain(`'nsdi-none'`);
+  });
   it('publishes the records’ own coordinates and older rows without a licence', () => {
     expect(geometryPublishable('public_record')).toBe(true);
     expect(geometryPublishable('lged')).toBe(true);
