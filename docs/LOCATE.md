@@ -210,20 +210,21 @@ keep only their Latin name. Score: the decoded consonant skeleton agrees with th
 **Tables:**
 
 ```sql
-gz.source  (source_id pk,            -- osm | lged_edu | banbeis | dghs | deshmap_pin | nsdi
+gz.source  (source_id pk,            -- osm | lged_edu | banbeis | dghs | deshmap_pin | nsdi | dghs_loc
             title, url, licence, licence_url, attribution, snapshot_date, sha256, n_rows,
-            geometry_publishable bool, -- false: osm (ODbL), lged_edu (unclear), nsdi (no licence stated)
+            geometry_publishable bool, -- false: osm (ODbL), lged_edu (unclear), nsdi (no licence stated), dghs_loc (site only)
             coords_gate text,          -- lged_edu: 'gazetteer_lged_coords' (a pin from it waits for that gate)
             independent_of text[], note)
 gz.feature (feature_id pk,           -- 'osm:n123' / 'osm:w…' / 'osm:r…', 'lged_edu:<row_no>', 'banbeis:<eiin>',
                                      -- 'dghs:<facility_id>', 'deshmap_pin:<anchor record>-<seq>',
-                                     -- 'nsdi:<layer>:<objectid>'
+                                     -- 'nsdi:<layer>:<objectid>', 'dghs_loc:<facility_id>'
             source_id, kind, kind_group, site_ok,
             name_en, name_bn, names text[], core_norm, core_skel, core_bn_skel,
             geom, pt,                  -- pt: a point; a compound's point on its surface when <= 5 ha; a line's middle
             village, ward, ext_ids jsonb, claimed_admin jsonb,
             district_id, upazila_id, union_id,   -- point-in-outline on the current pub.place
-            admin_conflict bool,       -- the survey's upazila (2005) is not the one the point lies in
+            admin_conflict bool,       -- the survey's upazila (2005), or a DGHS point's registry upazila,
+                                       -- is not the one the point lies in
             source_date, flags text[], cluster_id bigint)
 ```
 
@@ -298,9 +299,32 @@ LGED + OSM 14, all three of pin, NSDI, OSM 4. (`duplicate_point` and the pairs s
 point index and nested loops only: with NSDI's points the planner otherwise hashed on the source and
 compared every pair.)
 
+**`dghs_loc`** (card K2d, owner 24 Dec 2026: "DGHS coordinates: yes, give read access"): the
+positions DGHS's Facility Registry profiles give for its facilities (warehouse
+`dghs_facility_location`, W4), a third list for health. `export.sh` copies only rows whose profile
+gives a point (`coord_status` 'given') inside a box around Bangladesh, and only `facility_id`, `code`,
+`coord_status`, `lat`, `lon`, the coordinate as typed (`coord_text`, for its decimals),
+`shared_point`, `point_facilities`, `in_own_district`, `in_own_upazila`, the profile's update date and
+the fetch date (docs/DATA.md lists what is left out). `build_feature.sql` joins them to the registry
+export (`dghs`, which has no private facilities) on `facility_id`: a point of a private facility
+has no row to join and stays out. Kind and names are the registry's (`gz_next.dghs_kind`, from its
+`facility_type`: community clinic → `community_clinic`; upazila health complex → `uhc`; union health
+/ family welfare centre → `fwc`; any hospital, a medical college hospital too → `hospital`; medical
+college → `medical_college`; anything else (offices, training schools) → `health_other`, not a
+site). `gz_next.dghs_point_flag` (cases in `test_kind_rules.sql`): a point typed with fewer than three
+decimals is no site (`coarse_point`; none on 24 Dec 2026, 454 have three); a point another DGHS
+facility of another name shares (within 1 m) is `duplicate_point` (an office's default; 789 public
+points); a point within 30 m of the centroid of the union, upazila or district outline it lies in is
+`on_place_centre` (5 union, 0 upazila centroids within 30 m). A point in another upazila than the
+registry row names is `admin_conflict` (2,591; it blocks tier A). DGHS's points never count in
+uniqueness (the name list `dghs` already counts each facility once), and a pin falls on
+OpenStreetMap's point first, then NSDI's, then DGHS's. Licence `dghs-site`: site only, never in the
+CC BY file or the API ("Licences").
+
 **`check.sql`** fails the swap when: a source has no licence; a site feature lies outside Bangladesh;
 a settlement or waterway, or a name-list row, is `site_ok` or has a geometry; `lged_edu` has no
-coordinate gate; `osm` or `nsdi` is marked publishable, or `nsdi` lacks its licence code `nsdi-none`;
+coordinate gate; `osm`, `nsdi` or `dghs_loc` is marked publishable, `nsdi` lacks its licence code
+`nsdi-none` or `dghs_loc` its code `dghs-site`; a `dghs_loc` point has no registry row or no point;
 an NSDI name is election-related; the Bangla decoding falls under 84% (above); a
 source × kind count moves more than 30% from the last load (at least 50 before). A feature named by a
 stored agent answer that has gone is reported (those answers become stale).
@@ -1156,8 +1180,7 @@ OpenStreetMap-only matches (none was live: both gates are off, so no live pin tu
 **The lists** (`etl.m3_point_list(source_id, ext_ids)`, cases in `test_rules.sql`): `osm`; `nsdi`
 (the Survey of Bangladesh's points, gazetteer "nsdi" above), and an OpenStreetMap point whose source
 tag says it was copied from the Survey of Bangladesh counts as NSDI, not as a second list;
-`dghs_loc` is reserved for DGHS facility coordinates (W4), which the warehouse does not yet let
-DeshMap read. No list: LGED's survey and OpenStreetMap points copied from it, DeshMap's own typed
+`dghs_loc`, DGHS's facility coordinates (W4, card K2d, "dghs_loc" above). No list: LGED's survey and OpenStreetMap points copied from it, DeshMap's own typed
 pins (`deshmap_pin`: this database's own placements), and the name-only BANBEIS / DGHS registries.
 
 **How step 36 applies it.** After the tier is decided as before, a lateral join (`x`) looks in the
@@ -2100,8 +2123,13 @@ non-publishable geometry.
   the credit "Survey of Bangladesh (NSDI)" (`loc.hint.nsdi`, `loc.how.matched.nsdi`), never in the
   CC BY bulk / OCDS file or the API; `gz.source.geometry_publishable = false`, which `check.sql`
   enforces. Nothing is traced from Google, Bing or Esri imagery.
+- **DGHS facility coordinates** (card K2d): the Facility Registry's profiles state no reuse terms
+  for the positions, and the owner gave them for the site (24 Dec 2026). Licence code `dghs-site`
+  (in `UNPUBLISHABLE_LICENCES`, test in `licence.test.ts`): shown on the site only, with the credit
+  "DGHS" (`loc.hint.dghs_loc`, `loc.how.matched.dghs_loc`), never in the CC BY bulk / OCDS file or the
+  API; `gz.source.geometry_publishable = false`, which `check.sql` enforces.
 - **What stays out of the open files** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
-  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none` or `lged-renum` (a road line found through a
+  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none`, `dghs-site` or `lged-renum` (a road line found through a
   renumbered LGED code, method 1 "Renumbered codes", until the owner rules) is left out of the OCDS
   releases and bulk file (`src/lib/ocds/source.ts`) and the public API (`/api/v1/works/…`,
   `src/app/api/v1/_lib/shapes.ts`); the row's place (union, upazila) stays.
@@ -2111,7 +2139,7 @@ non-publishable geometry.
 - Attribution: every map that draws the basemap (the home map and the pin picker) carries
   `src/components/map/MapAttribution.tsx` (© OpenStreetMap, Protomaps, and "other sources" →
   `/data#licences`, whose title names the boundary sources and LGED's road lines). A work page's place
-  hint from OSM carries its own credit (`loc.hint.osm`), one from NSDI the Survey's (`loc.hint.nsdi`). `/data#licences` lists every source with its
+  hint from OSM carries its own credit (`loc.hint.osm`), one from NSDI the Survey's (`loc.hint.nsdi`), one from DGHS's points DGHS's (`loc.hint.dghs_loc`). `/data#licences` lists every source with its
   terms, including the gazetteer's (OSM, BANBEIS, DGHS, the LGED school survey) and the ODbL notice;
   `/about` has a short credits part; `/terms` says the ODbL applies to OSM-derived data. Overture is
   not loaded, so it is not credited.
