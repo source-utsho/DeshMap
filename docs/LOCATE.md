@@ -1460,10 +1460,13 @@ one table.
   `upajila`, `riber`, `utar`, `culbert`, `highwai`, `para`, `zila`, GC/GCC/RCC), bare numbers and
   one-letter initials removed, the rest run together; kept when 5 letters or more. "Dharla
   bridge-Awliarhat G.C. Rd." → `dharla`, `awliarhat`. Roads with fewer than two ends are left out.
-  A part naming a union, a ward or a pourashava ("Salmara U.P", "Noapara UP office", "Kurigram
-  Pourashava", ইউপি, ওয়ার্ড, পৌরসভা; whole words only, so "Edwardpur" keeps its end) is no end at all
-  (card K1 review, 23 Dec 2026: a union's name is rare enough among the upazila's titles to count, so
-  a title naming the work's union and a village linked the road between them).
+  A part naming a union, a ward or a pourashava ("Salmara U.P", "Kurigram Pourashava", ইউপি, ওয়ার্ড,
+  পৌরসভা; whole words only, so "Edwardpur" keeps its end) is no end at all (card K1 review, 23 Dec
+  2026: a union's name is rare enough among the upazila's titles to count, so a title naming the
+  work's union and a village linked the road between them), **unless it names the office building**
+  (card K1b): "Noapara UP office", "Kalikapur Union Parishad", "… UP Complex", "… U.P. Bhaban",
+  অফিস, পরিষদ, ভবন. That is a point on the road, which LGED names roads by; the part keeps its end
+  with the admin and building words taken out ("noapara").
 - **Rare** (`etl.road_end_rare`): an end counts only when it is in at most 3% of all the upazila's
   work titles (every work, not only those in scope; at least 1, so in a tiny upazila an end must be in
   one title only). The upazila's, a union's or a big bazar's name is in many titles and never counts.
@@ -1538,6 +1541,20 @@ to Bhimpur GC road" is LGED's own road the title names) and 1 doubtful; 1,036 of
 "UP office / Parishad" part. Not done: dropping ends equal to a union's name of the upazila (1,400
 drawn works have one; of 8 read, 6 right, 2 wrong where the title names "… Union" as the work's
 place), so it is not safe as a rule.
+
+**Union offices back (card K1b, 23 Dec 2026).** An admin part that names the office building keeps
+its end (above). Measured on one copy with the three rule sets in private schemas: strict (K1
+review) 27,203 `named` links and 20,328 drawn; **K1b 28,776 links (24,923 works) and 21,143 drawn**
+(210 `road_network`, 37 `road_far_from_union`). Of the 2,504 works the strict rule dropped, 1,018 are
+drawn again; 19 more are new, and 222 drawn under the strict rule are no longer drawn (a regained
+office end gave them a second road, so `n_roads > 1`); none moved to another road. By stage: under
+way 10,097, completed 8,966, planned 1,851, tender closed 164, tender open 65; by work type: road
+19,412, bridge_culvert 1,646, repair_maintenance 85. **Hand read** (seed 0.31), 20 of the returned
+rows: 17 right, 2 partly (one item of several; a road named by its UP offices where the title names
+the RHD and GC ends of the same stretch), 1 wrong (a school's road "under Shabajpur UP" on the road
+"Dhobra hat–Shahabajpur UP Office"): 18 of 20 with partly as half, over the bar of 17. 10 drawn
+overall: 9 right, 1 wrong (an RHD road, Z-7054, on an LGED road whose two ends are one place written
+twice, "Patgati (Tungipara)").
 
 ## Gates
 
