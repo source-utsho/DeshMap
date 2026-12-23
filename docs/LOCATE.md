@@ -17,7 +17,7 @@ code) · **built** (code and tests merged, produces nothing while its gate is of
 built the fixtures, migration 300 and this document. L1 (10 Dec 2026) built methods 0-2: 0 and 2
 passed their measurements (**built · gate on**); 1 failed its hand reading (**built · gate off**,
 see its section). L2 (12 Dec 2026) built the gazetteer `gz` and method 3: both tiers failed the
-back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate_eval.sh` records a measurement and opens or closes a gate.
+back-test (**built**; `gazetteer_a` opens on the recorded 100-pin hand read of two-list pins, owner ruling 24 Dec 2026, migration 306; `gazetteer_b` off; see "Method 3 as built"). `etl/build/loc_gate_eval.sh` records a measurement and opens or closes a gate.
 
 ## Rules the engine keeps
 
@@ -709,7 +709,7 @@ hand).
 
 ## Method 3 — named institution → gazetteer point (`36_locate.sql`)
 
-Status: **planned · gate off** (`gazetteer_a`, `gazetteer_b`). Fixtures:
+Status: **built** (see "Method 3 as built": `gazetteer_a` on from the recorded hand read, `gazetteer_b` off). Fixtures:
 `site_phrase_labels.tsv` (tune on) and `site_phrase_holdout.tsv` (never tune on).
 
 **a. Which works.** `work_type` in building_education, building_health, religious_community,
