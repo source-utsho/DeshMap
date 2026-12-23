@@ -374,6 +374,18 @@ describe('a matched institution (method 3)', () => {
     const odd = parseHow({ ...gz, second: { source: 'lged_edu', m: 3 } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).not.toContain('shows it too');
   });
+  it('names DGHS’s facility list as the point’s source or as the second list (card K2d)', () => {
+    const h = parseHow({ ...gz, feature: { ...gz.feature, id: 'dghs_loc:1234', source: 'dghs_loc', kind: 'uhc' }, second: { source: 'nsdi', m: 61 } });
+    const e = howLine(place({ evidence: 'site_gazetteer', how: h }), 'en', en)!;
+    const b = howLine(place({ evidence: 'site_gazetteer', how: h }), 'bn', bn)!;
+    expect(e).toContain('The health directorate’s (DGHS) list of facilities gives the position of');
+    expect(e).toMatch(/The Survey of Bangladesh’s map \(NSDI\) shows it too, 61 m away\.$/);
+    expect(b).toContain('স্বাস্থ্য অধিদপ্তরের (ডিজিএইচএস) স্বাস্থ্যকেন্দ্রের তালিকায়');
+    for (const s of [e, b]) expect(s).not.toContain('{');
+    const second = parseHow({ ...gz, sources: ['osm', 'dghs_loc'], second: { source: 'dghs_loc', m: 35 } });
+    expect(howLine(place({ evidence: 'site_gazetteer', how: second }), 'en', en)).toMatch(/The health directorate’s \(DGHS\) facility list shows it too, 35 m away\.$/);
+    expect(howLine(place({ evidence: 'site_gazetteer', how: second }), 'bn', bn)).toContain('স্বাস্থ্য অধিদপ্তরের (ডিজিএইচএস) স্বাস্থ্যকেন্দ্রের তালিকা-এও এটি আছে, ৩৫ মিটার দূরে।');
+  });
   it('an unknown kind is a place, and with no upazila stored it says nearby', () => {
     const odd = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'shrine' } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('no other place of that name nearby');

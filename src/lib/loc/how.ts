@@ -129,7 +129,7 @@ export interface GazetteerHow {
     name_en: string | null;
     name_bn: string | null;
     kind: string;
-    /** Where the point comes from: osm | nsdi (or, on rows built before card K2, deshmap_pin | lged_edu). */
+    /** Where the point comes from: osm | nsdi | dghs_loc (or, on rows built before card K2, deshmap_pin | lged_edu). */
     source: string;
     year: number | null;
   };
@@ -428,9 +428,9 @@ const GZ_KINDS = [
   'hospital', 'clinic', 'up_office', 'upazila_complex', 'townhall', 'govt_office', 'cyclone_shelter',
 ] as const;
 type GzKind = (typeof GZ_KINDS)[number] | 'other';
-const GZ_SOURCES = ['osm', 'nsdi', 'deshmap_pin', 'lged_edu'] as const;
+const GZ_SOURCES = ['osm', 'nsdi', 'dghs_loc', 'deshmap_pin', 'lged_edu'] as const;
 /** The lists that can be the second witness of a pin (etl.m3_point_list). */
-const GZ_LISTS = ['osm', 'nsdi'] as const;
+const GZ_LISTS = ['osm', 'nsdi', 'dghs_loc'] as const;
 type GzList = (typeof GZ_LISTS)[number];
 const isGzList = (v: string): v is GzList => (GZ_LISTS as readonly string[]).includes(v);
 type GzSource = (typeof GZ_SOURCES)[number] | 'other';

@@ -586,12 +586,17 @@ with c as (
     from c where in_area group by qid, cl
 ), uniq as (
   -- clusters of a fitting kind in the upazila with a name score >= 0.6, and name-list look-alikes
-  -- (a look-alike that a mapped cluster carries is that cluster, not another institution)
+  -- (a look-alike that a mapped cluster carries is that cluster, not another institution).
+  -- DGHS points (dghs_loc, card K2d) are left out of both: every DGHS facility is already counted
+  -- once by its name list (dghs), and a facility whose DGHS point lies away from its OpenStreetMap
+  -- or NSDI point would otherwise count as a second institution of the same name.
   select c.qid,
-         count(distinct c.cl) filter (where c.pt is not null and c.site_ok and c.in_upazila and c.s_name >= 0.6) as n_clusters,
+         count(distinct c.cl) filter (where c.pt is not null and c.site_ok and c.in_upazila and c.s_name >= 0.6
+                                        and c.source_id <> 'dghs_loc') as n_clusters,
          count(*) filter (where c.source_id in ('banbeis', 'dghs') and c.in_upazila and c.s_name >= 0.9) as n_list_same,
          count(*) filter (where c.source_id in ('banbeis', 'dghs') and c.in_upazila and c.s_name >= 0.6 and c.s_name < 0.9
-                            and not exists (select 1 from bld.m3_cand c3 where c3.qid = c.qid and c3.pt is not null and c3.core_norm = c.core_norm)) as n_list_alike
+                            and not exists (select 1 from bld.m3_cand c3 where c3.qid = c.qid and c3.pt is not null
+                                              and c3.source_id <> 'dghs_loc' and c3.core_norm = c.core_norm)) as n_list_alike
     from c group by c.qid
 )
 select distinct on (cl.qid) cl.*, u.n_clusters, u.n_list_same, u.n_list_alike,
@@ -601,16 +606,16 @@ select distinct on (cl.qid) cl.*, u.n_clusters, u.n_list_same, u.n_list_alike,
  order by cl.qid, cl.s_name desc, cl.type_exact desc, cl.in_union desc, cl.in_upazila desc, cl.cl;
 
 -- the decision and the point. The two-list rule (owner, 23 Dec 2026; card K2): a pin only when two
--- independent lists (etl.m3_point_list: OpenStreetMap, the Survey of Bangladesh's NSDI points;
--- DGHS coordinates once readable) each put a fitting institution - a kind the title's fits, a name
+-- independent lists (etl.m3_point_list: OpenStreetMap, the Survey of Bangladesh's NSDI points,
+-- DGHS's facility coordinates since card K2d) each put a fitting institution - a kind the title's fits, a name
 -- scoring 0.75 or more, no flag - within 150 m of each other, one of them in the best cluster
--- (`x`, the witnesses). The point is then the witness's own (OpenStreetMap first), never a mean
+-- (`x`, the witnesses). The point is then the witness's own (OpenStreetMap first, then NSDI), never a mean
 -- or a centroid. A match from one list alone (two_list false) is no pin, whatever its tier: it
 -- becomes a reader item and so the work page's "the title names this place" hint (step 51), the
 -- "about here" the ruling asks for. LGED's survey and DeshMap's typed pins are never a list: the
 -- survey is a name aid only, and the pins are this database's own placements.
 -- Without witnesses the point shown in the samples is the cluster's OpenStreetMap point, else a
--- DeshMap pin, else NSDI's, else LGED's.
+-- DeshMap pin, else NSDI's, else DGHS's, else LGED's.
 create table bld.m3_judged as
 select q.qid, q.eval, q.record_id, q.work_id, q.part, q.n_parts, q.inst_name, q.inst_type, q.core, q.unions, q.upazilas,
        q.truth, q.truth_evidence,
@@ -640,7 +645,7 @@ select q.qid, q.eval, q.record_id, q.work_id, q.part, q.n_parts, q.inst_name, q.
       from bld.m3_cand c
      where c.qid = q.qid and coalesce(c.cluster_id, etl.stable_id(c.feature_id)) = b.cl and c.pt is not null and c.site_ok
      order by (c.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name']),
-              case c.source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'nsdi' then 3 when 'lged_edu' then 4 else 5 end,
+              case c.source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'nsdi' then 3 when 'dghs_loc' then 4 when 'lged_edu' then 5 else 6 end,
               c.s_name desc, c.feature_id
      limit 1) p on true
   left join lateral (
@@ -657,7 +662,7 @@ select q.qid, q.eval, q.record_id, q.work_id, q.part, q.n_parts, q.inst_name, q.
      where c.qid = q.qid and coalesce(c.cluster_id, etl.stable_id(c.feature_id)) = b.cl and c.pt is not null and c.site_ok and c.in_area
        and c.s_name >= 0.75 and not (c.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name'])
        and etl.m3_point_list(c.source_id, c.ext_ids) is not null
-     order by etl.m3_point_list(c.source_id, c.ext_ids) = 'osm' desc, c.s_name desc, st_distance(c.pt::geography, o.pt::geography),
+     order by case etl.m3_point_list(c.source_id, c.ext_ids) when 'osm' then 1 when 'nsdi' then 2 else 3 end, c.s_name desc, st_distance(c.pt::geography, o.pt::geography),
               c.feature_id, o.feature_id
      limit 1) x on true;
 create index on bld.m3_judged (record_id);
@@ -827,7 +832,7 @@ with recursive a (place_id, anc_id, depth) as (
 select place_id, array_agg(anc_id order by depth) as ancestors from a group by place_id;
 
 -- the candidates: one feature per cluster (unflagged first; OpenStreetMap, then DeshMap pins, then
--- NSDI, then LGED's survey: method 3's choice of point), the cluster's best name score
+-- NSDI, then DGHS, then LGED's survey: method 3's choice of point), the cluster's best name score
 create table bld.m3_item_cand as
 with c as (
   select c.qid, coalesce(c.cluster_id, etl.stable_id(c.feature_id)) as cl, c.cluster_id, c.feature_id, c.source_id, c.kind,
@@ -839,7 +844,7 @@ with c as (
   select distinct on (qid, cl) qid, cl, cluster_id, feature_id, source_id, kind, type_match, in_area, pt, flags,
          max(s_name) over (partition by qid, cl) as s_name
     from c
-   order by qid, cl, blocked, case source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'nsdi' then 3 when 'lged_edu' then 4 else 5 end,
+   order by qid, cl, blocked, case source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'nsdi' then 3 when 'dghs_loc' then 4 when 'lged_edu' then 5 else 6 end,
             s_name desc, feature_id
 ), ranked as (
   select r.*, row_number() over (partition by r.qid order by r.s_name desc, r.in_area desc, r.type_match = 'exact' desc, r.feature_id) as n

@@ -104,6 +104,12 @@ describe('chosenPlace: ?place= after a reload of the lists', () => {
     expect(placeCredit({ ...nsdi, point: null })).toBeNull();
     expect(placeCredit({ ...nsdi, source: 'lged_edu' })).toBeNull();
   });
+  it('a DGHS facility point names DGHS', () => {
+    const dghs = { featureId: 'dghs_loc:1234', source: 'dghs_loc', name: 'Rampur Community Clinic', where: null, point: [90.1, 23.1] as [number, number], otherWork: null };
+    expect(placeCredit(dghs)).toBe('dghs_loc');
+    expect(placeCredit({ ...dghs, point: null })).toBeNull();
+    expect(placeCredit({ ...dghs, source: 'dghs' })).toBeNull();
+  });
 });
 
 describe('words', () => {

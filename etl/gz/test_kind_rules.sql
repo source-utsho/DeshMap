@@ -74,6 +74,33 @@ insert into kind_case values
   ('kind_group_of: a union parishad is council', gz_next.kind_group_of('up_office'), 'council'),
   ('kind_group_of: a police station is other', gz_next.kind_group_of('police_station'), 'other');
 
+-- DGHS facility kinds (card K2d: the name list dghs and the coordinates dghs_loc share them)
+insert into kind_case values
+  ('dghs_kind: a community clinic', gz_next.dghs_kind('Community Clinic'), 'community_clinic'),
+  ('dghs_kind: an upazila health complex', gz_next.dghs_kind('Upazila Health Complex'), 'uhc'),
+  ('dghs_kind: a union health centre is a family welfare centre', gz_next.dghs_kind('Union Health Center'), 'fwc'),
+  ('dghs_kind: UH&FWC', gz_next.dghs_kind('Union Health & Family Welfare Center (UH&FWC)'), 'fwc'),
+  ('dghs_kind: a district hospital', gz_next.dghs_kind('District/General Hospital'), 'hospital'),
+  ('dghs_kind: a medical college hospital is a hospital', gz_next.dghs_kind('Medical College Hospital'), 'hospital'),
+  ('dghs_kind: a medical college', gz_next.dghs_kind('Medical College'), 'medical_college'),
+  ('dghs_kind: an upazila office is no site kind', gz_next.dghs_kind('Upazila Level Office'), 'health_other'),
+  ('dghs_kind: no type', gz_next.dghs_kind(null), 'health_other'),
+  ('coord_decimals: the fewer of the two', gz_next.coord_decimals('24.22571,90.6435')::text, '4'),
+  ('coord_decimals: spaces around the comma', gz_next.coord_decimals(' 22.883406 , 90.860795 ')::text, '6'),
+  ('coord_decimals: two decimals', gz_next.coord_decimals('23.81,90.41')::text, '2'),
+  ('coord_decimals: an integer part has none', coalesce(gz_next.coord_decimals('24,90.6435')::text, 'null'), 'null'),
+  ('coord_decimals: not a pair', coalesce(gz_next.coord_decimals('N/A')::text, 'null'), 'null'),
+  ('dghs_point_flag: a site', coalesce(gz_next.dghs_point_flag(5, 0, 2500), 'null'), 'null'),
+  ('dghs_point_flag: three decimals is still a site', coalesce(gz_next.dghs_point_flag(3, 0, 800), 'null'), 'null'),
+  ('dghs_point_flag: two decimals is coarse', gz_next.dghs_point_flag(2, 0, 2500), 'coarse_point'),
+  ('dghs_point_flag: no decimals read is coarse', gz_next.dghs_point_flag(null, 0, 2500), 'coarse_point'),
+  ('dghs_point_flag: another facility of another name on the point', gz_next.dghs_point_flag(5, 2, 2500), 'duplicate_point'),
+  ('dghs_point_flag: on an upazila centroid', gz_next.dghs_point_flag(6, 0, 12), 'on_place_centre'),
+  ('dghs_point_flag: 30 m from a centroid still is', gz_next.dghs_point_flag(6, 0, 30), 'on_place_centre'),
+  ('dghs_point_flag: 31 m from a centroid is not', coalesce(gz_next.dghs_point_flag(6, 0, 31), 'null'), 'null'),
+  ('dghs_point_flag: no outline (no centroid) is a site', coalesce(gz_next.dghs_point_flag(6, 0, null), 'null'), 'null'),
+  ('dghs_point_flag: coarse before shared', gz_next.dghs_point_flag(2, 3, 5), 'coarse_point');
+
 do $$
 declare r record; bad int := 0;
 begin
