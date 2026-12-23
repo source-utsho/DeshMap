@@ -1,7 +1,7 @@
 // "How we know where" (docs/LOCATE.md "What is stored and shown"): the words under a work's map that
 // say how DeshMap knows the place it shows, rendered in Bangla and English from the facts the build
 // stored with each place (`work_place.how`, `method`, `evidence`, `source`), never from coordinates.
-// Also the basis of a pin or line (typed | matched | agent | citizen | confirmed | named), which the tiles
+// Also the basis of a pin or line (typed | matched | compound | agent | citizen | confirmed | named), which the tiles
 // carry as `bs`, and the purchase sentence ("This is a purchase; it has no building site. Bought by
 // X, whose office is in Y."). Pure functions; the page passes its translator.
 
@@ -13,7 +13,7 @@ import { isPlaceTier, placeName, type AnyPlaceTier, type Lang, type Translator }
  * How DeshMap knows a pin or a line. `named`: a road line found by the road's name in the title
  * (method 9), drawn lighter than a road the record gives (docs/DESIGN.md "Road lines").
  */
-export type Basis = 'typed' | 'matched' | 'agent' | 'citizen' | 'confirmed' | 'named';
+export type Basis = 'typed' | 'matched' | 'compound' | 'agent' | 'citizen' | 'confirmed' | 'named';
 
 /**
  * The evidence codes whose basis is not "typed" (the record itself gives the coordinates or the
@@ -23,6 +23,7 @@ export type Basis = 'typed' | 'matched' | 'agent' | 'citizen' | 'confirmed' | 'n
 export const BASIS_BY_EVIDENCE: Readonly<Record<string, Basis>> = {
   site_gazetteer: 'matched',
   bridge_on_map: 'matched',
+  site_compound: 'compound',
   site_agent: 'agent',
   site_confirmed: 'confirmed',
   citizen_pin: 'citizen',
@@ -125,13 +126,32 @@ export interface GazetteerHow {
   parts: number | null;
 }
 
+/** `work_place.how` of a row method 10 gave (37_compound.sql): a government compound the title names. */
+export interface CompoundHow {
+  method: 'compound';
+  /** The compound as the title writes it. */
+  phrase: string;
+  compound: {
+    id: string;
+    /** dc_office | judge_court | jail | circuit_house | police_lines | district_hospital | uhc | upazila_parishad | medical_college | named */
+    kind: string;
+    name_en: string | null;
+    name_bn: string | null;
+    feature_id: string;
+    /** Where the point comes from (osm). */
+    source: string;
+    /** The feature is an outline (drawn at high zoom), not only a point. */
+    outline: boolean;
+  };
+}
+
 /** Any other method's facts (4-8 add theirs); kept so the page can ignore what it cannot say yet. */
 export interface OtherHow {
   method: string;
   [key: string]: unknown;
 }
 
-export type LocHow = TypedCoordsHow | RoadCitedHow | RoadNamedHow | GazetteerHow | OtherHow;
+export type LocHow = TypedCoordsHow | RoadCitedHow | RoadNamedHow | GazetteerHow | CompoundHow | OtherHow;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -207,6 +227,24 @@ export function parseHow(value: unknown): LocHow | null {
       village_in_title: o.village_in_title === true,
       part: num(o.part),
       parts: num(o.parts),
+    };
+  }
+  if (method === 'compound') {
+    const c = o.compound && typeof o.compound === 'object' && !Array.isArray(o.compound) ? (o.compound as Record<string, unknown>) : null;
+    const phrase = str(o.phrase);
+    if (!c || !phrase || !str(c.id) || !str(c.kind) || !str(c.feature_id) || !str(c.source)) return null;
+    return {
+      method,
+      phrase,
+      compound: {
+        id: str(c.id)!,
+        kind: str(c.kind)!,
+        name_en: str(c.name_en),
+        name_bn: str(c.name_bn),
+        feature_id: str(c.feature_id)!,
+        source: str(c.source)!,
+        outline: c.outline === true,
+      },
     };
   }
   return { ...o, method };
@@ -296,6 +334,10 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     const g = p.precision === 1 ? parseHow(how) : null;
     return g?.method === 'gazetteer' ? gazetteerLine(g as GazetteerHow, lang, t) : null;
   }
+  if (how?.method === 'compound') {
+    const c = p.precision === 1 ? parseHow(how) : null;
+    return c?.method === 'compound' ? compoundLine(c as CompoundHow, lang, t) : null;
+  }
   // method 7: two separate agent readings chose the same candidate (37_loc_agent.sql)
   if (how?.method === 'agent_site' && p.precision === 1) {
     const f = (how as OtherHow).feature as { name_en?: unknown; name_bn?: unknown; source_title?: unknown } | undefined;
@@ -359,6 +401,25 @@ function gazetteerLine(h: GazetteerHow, lang: Lang, t: Translator): string {
       ? t('loc.how.matched.village')
       : null;
   return more ? `${first} ${more}` : first;
+}
+
+const COMPOUND_KINDS = [
+  'dc_office', 'judge_court', 'jail', 'circuit_house', 'police_lines', 'district_hospital', 'uhc', 'upazila_parishad', 'medical_college',
+  'named',
+] as const;
+type CompoundKind = (typeof COMPOUND_KINDS)[number];
+const isCompoundKind = (v: string): v is CompoundKind => (COMPOUND_KINDS as readonly string[]).includes(v);
+
+/**
+ * A compound pin (method 10): the name the title gives, the compound it was matched to (its name in
+ * the page's language when known), and that it is the only one of its kind the open map has in the
+ * district (upazila); the pin is anywhere inside the compound, so the sentence says so.
+ */
+function compoundLine(h: CompoundHow, lang: Lang, t: Translator): string {
+  const name = (lang === 'bn' ? h.compound.name_bn ?? h.compound.name_en : h.compound.name_en ?? h.compound.name_bn) ?? h.phrase;
+  const kind = isCompoundKind(h.compound.kind) ? h.compound.kind : 'named';
+  const key = h.compound.source === 'osm' ? 'osm' : 'other';
+  return t(`loc.how.compound.${key}`, { phrase: h.phrase, name, kind: t(`loc.compoundKind.${kind}`) });
 }
 
 /**
