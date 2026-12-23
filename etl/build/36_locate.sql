@@ -157,14 +157,16 @@ select j.record_id, 2, j.checked_upazila, j.geom, j.road_code, 'road_cited',
 -- map's roads of the same prefix and class (the first six digits) whose serial is 1 to 60 higher.
 -- The name is the key, the code only says where to look (LGED's own road list, W5, shows the same):
 -- the road is drawn only when exactly one of them has a name that agrees with the citing item
--- (etl.road_name_agrees on etl.road_item_text), that name has two ends and both are in the item
--- (etl.road_name_agrees_firmly: a one-end name such as "Kutakhali East Para Road" is too weak
--- when the code is not the title's own), and the line passes every check a cited line passes (not
+-- (etl.road_name_agrees on etl.road_item_text), two of that name's ends are in the item, at most
+-- one is missing and never the road's first or last end (etl.road_name_agrees_firmly: a one-end name
+-- such as "Kutakhali East Para Road" is too weak when the code is not the title's own; only a via or
+-- a bracket may be missing), and the line passes every check a cited line passes (not
 -- a network, a scattered code only by its pieces in the checked upazila, within about 2 km of that
 -- upazila and of the union the record names). Never a road the record itself cites, never class
 -- digits 0 or 9 (not road classes), never when the title lists items and the one citing the code was
--- not found (etl.road_item_clear: on the whole text another item's road agrees). Zero or several agreeing roads: nothing is added and the
--- citation keeps what it had. bld.road_renum_cand holds every agreeing road, bld.road_renum every
+-- not found, nor when the whole text cites two codes or more (etl.road_item_clear: on the whole text
+-- another item's road agrees). Zero or several agreeing roads: nothing is added and the citation keeps
+-- what it had. bld.road_renum_cand holds every agreeing road, bld.road_renum every
 -- refused citation and its decision (the yields and the hand read come from there).
 create table bld.road_renum_cand as
 with refused as (

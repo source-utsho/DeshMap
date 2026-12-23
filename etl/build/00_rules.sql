@@ -1458,18 +1458,22 @@ language sql immutable parallel safe as $$
     else (select string_agg(x, ' . ' order by n) from marked where not item or cites) end
 $$;
 
--- Whether etl.road_item_text found the item about the code: true when the text is one item (fewer
--- than two marks) or the items were cut; false when it lists items and the whole text came back
--- (no first item, no item citing the code, or the citing item names no road of its own: "A) … (Mithapukur
--- Part) road … ID No-185583044 B) Improvement of Bangni UP Office … road"). Method 1's renumbered codes
--- (card B5b) need it: there the road's name alone decides, and on the whole text a road named by
--- another item agrees. road_cited does not: there the code itself is the road's.
+-- Whether etl.road_item_text found the item about the code: true when the items were cut, or when
+-- the text is one item (fewer than two marks) citing one road code; false when it lists items and the
+-- whole text came back (no first item, no item citing the code, or the citing item names no road of
+-- its own: "A) … (Mithapukur Part) road … ID No-185583044 B) Improvement of Bangni UP Office … road"),
+-- and false when the whole text came back and cites two codes or more (items under marks no rule reads,
+-- "A.i … ID No. 475074090 … E.i … ID No. 475075322", or glued ones, "…ID 110204065bMaintenance of …":
+-- which road is the code's cannot be told). Method 1's renumbered codes (card B5b) need it: there the
+-- road's name alone decides, and on the whole text a road named by another item agrees. road_cited
+-- does not: there the code itself is the road's.
 create or replace function etl.road_item_clear(t text, code text) returns boolean
 language sql immutable parallel safe as $$
-  select (select count(*) from regexp_split_to_table(coalesce(t, ''),
-                                                     '(?:' || etl.title_item_split_re() || '|' || etl.title_item_bare_split_re() || ')', 'i') q(x)
-           where x ~ etl.title_item_mark_re() or x ~* etl.title_item_bare_mark_re()) < 2
-         or etl.road_item_text(t, code) is distinct from coalesce(t, '')
+  select etl.road_item_text(t, code) is distinct from coalesce(t, '')
+         or ((select count(*) from regexp_split_to_table(coalesce(t, ''),
+                                                         '(?:' || etl.title_item_split_re() || '|' || etl.title_item_bare_split_re() || ')', 'i') q(x)
+               where x ~ etl.title_item_mark_re() or x ~* etl.title_item_bare_mark_re()) < 2
+             and (select count(distinct r.road_code) from etl.road_ids(t) r) < 2)
 $$;
 
 -- The road-name link (card 1a, 20 Dec 2026; docs/LOCATE.md method 9 "road_named"): codes typed in
@@ -1587,28 +1591,46 @@ language sql immutable parallel safe as $$
     else (select max(etl.road_ends_in(etl.road_title_key(x), ends)) from p) end
 $$;
 
--- The ends of a map road's name a text holds, and how many ends the name has: {found, ends}
--- (method 1, road_code_renumbered, card B5b). Ends are read as etl.road_name_agrees reads them
--- (split at "-", " to ", " via ", brackets; generic words and numbers out; four letters or more; in
--- the text run together, or word by word one letter off), with the words etl.road_end_key also takes
--- out ("zila", "para", "office" and "vill." as dm_norm spells them, "GC R", one-letter words …): "Zila
--- Parishad(Baikhar)" has no "zila" end that a title's "Upazila" holds.
+-- A map road's name as its ends, in order, each end the words that say which place it is (method 1,
+-- road_code_renumbered, card B5b). Read as etl.road_name_agrees reads them (split at "-", " to ",
+-- " via ", brackets; generic words and numbers out; four letters or more), with the words
+-- etl.road_end_key also takes out ("zila", "para", "office" and "vill." as dm_norm spells them, "GC R",
+-- one-letter words …): "Zila Parishad(Baikhar)" has no "zila" end that a title's "Upazila" holds.
+create or replace function etl.road_name_end_words(road_name text) returns table (i bigint, w text[])
+language sql immutable parallel safe as $$
+  select e.i, x.w
+    from unnest(regexp_split_to_array(regexp_replace(coalesce(road_name, ''), etl.road_end_sep_re(), '|', 'gi'), '\|'))
+         with ordinality e(p, i),
+         lateral (select array_remove(regexp_split_to_array(btrim(
+             regexp_replace(regexp_replace(regexp_replace(coalesce(public.dm_norm(e.p), ''),
+               '\m(g ?c ?c? ?r|zila|jila|para|bil|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'),
+               etl.road_generic_re(), ' ', 'g'), '\m(\d+|[a-z])\M', ' ', 'g')), '\s+'), '') as w) x
+   where cardinality(x.w) > 0 and length(array_to_string(x.w, '')) >= 4
+$$;
+
+-- The ends of a map road's name a text holds: {found, ends, termini} (etl.road_name_end_words; an
+-- end is in the text run together, or word by word one letter off from five letters; an end the name
+-- repeats - "Sankarpur-Sankarpur Vill." - is one end). termini is 1 when the road's first and last
+-- ends are both found: the ends before any " via " and outside brackets ("Elasin UP Office-Fazilhati
+-- UP Office via Maddayapara hat" runs from Elasin to Fazilhati; "(Kachua portion)" says which part).
+-- A via or a bracket may be missing from a title, a terminus may not: "Tapamodupur GC-Annadanagar UP
+-- Office via Jamtalihat" is not the title's "Tapamodhupur GC - Brammoni Kunda bazar via Jamtali hat",
+-- and "Binodpur hat road-Magura-binod" is not "Magurabinod - Laluamajhira" (B5b hand read).
 create or replace function etl.road_name_ends_found(road_name text, t text) returns int[]
 language sql immutable parallel safe as $$
   with n as (
-    select public.dm_norm(coalesce(t, '')) as tx,
-           regexp_split_to_array(regexp_replace(coalesce(road_name, ''), etl.road_end_sep_re(), '|', 'gi'), '\|') as raw
-  ), ends as (
-    select e.i, array_remove(regexp_split_to_array(btrim(
-             regexp_replace(regexp_replace(regexp_replace(coalesce(public.dm_norm(e.p), ''),
-               '\m(g ?c ?c? ?r|zila|jila|para|bil|schul|ofice|moskue|primari|gobt|ujr|upajila|riber|utar|culbert|highwai)\M', ' ', 'g'),
-               etl.road_generic_re(), ' ', 'g'), '\m(\d+|[a-z])\M', ' ', 'g')), '\s+'), '') as w
-      from n, unnest(n.raw) with ordinality e(p, i)
+    select public.dm_norm(coalesce(t, '')) as tx
   ), keyed as (
-    select i, w from ends where cardinality(w) > 0 and length(array_to_string(w, '')) >= 4
+    select array_to_string(w, '') as k, w from etl.road_name_end_words(road_name)
+  ), main as (
+    select i, array_to_string(w, '') as k
+      from etl.road_name_end_words(regexp_replace(regexp_replace(coalesce(road_name, ''), '\([^)]*\)?', ' ', 'g'),
+                                                  '\s+(via|bia)\s+.*$', '', 'i'))
+  ), termini as (
+    select k from main where i = (select min(i) from main) or i = (select max(i) from main)
   ), hit as (
-    select array_to_string(k.w, '') as k,
-           position(array_to_string(k.w, '') in replace(n.tx, ' ', '')) > 0
+    select k.k,
+           position(k.k in replace(n.tx, ' ', '')) > 0
            or not exists (select 1 from unnest(k.w) x(word)
                            where not exists (select 1 from unnest(string_to_array(n.tx, ' ')) y(tw)
                                               where y.tw = x.word
@@ -1616,8 +1638,9 @@ language sql immutable parallel safe as $$
                                                      and public.levenshtein(y.tw, x.word) <= 1))) as found
       from keyed k, n
   )
-  -- (an end the name repeats - "Sankarpur-Sankarpur Vill." - is one end)
-  select array[(select count(distinct k) filter (where found) from hit)::int, (select count(distinct array_to_string(w, '')) from keyed)::int]
+  select array[(select count(distinct k) filter (where found) from hit)::int,
+               (select count(distinct k) from keyed)::int,
+               (not exists (select 1 from termini m where not exists (select 1 from hit h where h.k = m.k and h.found)))::int]
 $$;
 
 -- How many ends a map road's name has that say which road it is (etl.road_name_ends_found). 0 for
@@ -1629,7 +1652,8 @@ $$;
 
 -- The name check for a road found by a code other than the one the title cites (method 1,
 -- road_code_renumbered, card B5b): etl.road_name_agrees, and of the name's ends
--- (etl.road_name_ends_found) at least two in the text and at most one missing. A one-end name
+-- (etl.road_name_ends_found) at least two in the text, at most one missing, and never the road's
+-- first or last end (only a via or a bracket may be missing). A one-end name
 -- agrees on one word, and when the code is not the title's own that is too weak: of the one-end
 -- names the B5b exploration read, "Kutakhali East Para Road", "Abdul Ali Road", "Upazila Road-V.T.I.",
 -- "Malum Road" (the title's Malumbari), "Comkhali Village Road" and "B.D.R road (East <upazila>
@@ -1641,7 +1665,7 @@ $$;
 -- for). Tests: test_rules.sql.
 create or replace function etl.road_name_agrees_firmly(road_name text, t text) returns bool
 language sql immutable parallel safe as $$
-  select case when a is not true then a else r[1] >= 2 and r[1] >= r[2] - 1 end
+  select case when a is not true then a else r[1] >= 2 and r[1] >= r[2] - 1 and r[3] = 1 end
     from (select etl.road_name_agrees(road_name, t) as a, etl.road_name_ends_found(road_name, t) as r) x
 $$;
 
