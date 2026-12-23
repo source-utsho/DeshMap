@@ -3,7 +3,7 @@
 -- one OpenStreetMap feature per compound, accepted by rule or by a reader) and app.loc_gate; writes
 -- bld.m10_* (everything read and decided: the yields, the samples and the back-test come from there)
 -- and, only while the gate compound is on, P1 rows (evidence site_compound) to bld.record_place.
---   which records  no pin or line yet (P3 or coarser); a site work type (not road, bridge,
+--   which records  not an R1 kind; no pin or line yet (P3 or coarser); a site work type (not road, bridge,
 --                  embankment); not a purchase - as method 3. Read: the title and the three location
 --                  texts (work_location, the lot's location, location_as_printed)
 --   phrases        etl.compound_hits (a DC office, judge court, jail, circuit house, police lines,
@@ -25,7 +25,9 @@
 --                  A named compound: its own title_re, in its district
 --   refused whole  a title of several sites (etl.compound_multi_site); a text naming another
 --                  district (a district name that is not also the name of a place inside the
---                  record's district), or for an upazila's compound another upazila of the district
+--                  record's district), or for an upazila's compound another upazila of the district;
+--                  a text (with the description) naming a union none of whose namesakes lies within
+--                  2 km of the compound (other_union)
 --   one compound   every phrase not refused has a candidate, and all the candidates are one place
 --                  (within 300 m: a named compound and the kind's compound on the same feature).
 --                  Two places, or a phrase with no candidate: nothing. A work whose records give
@@ -72,7 +74,10 @@ select r.record_id, r.work_id, r.procurement_nature as nature, coalesce(r.title_
        concat_ws(' ; ', coalesce(r.title_en, r.title_bn), nullif(r.detail ->> 'work_location', ''),
                  nullif(r.detail -> 'lot' ->> 'location', ''), nullif(r.detail ->> 'location_as_printed', '')) as t
   from :pn.record r
- where etl.compound_fold(concat_ws(' ; ', coalesce(r.title_en, r.title_bn), r.detail ->> 'work_location', r.detail -> 'lot' ->> 'location',
+ -- R1: an award, order or project of these sources is never drawn (none of them gives a site; the
+ -- first build with compounds, 23 Dec 2026, pinned 62 World Bank, AIIB and BPPA awards)
+ where not (etl.kind_family(r.kind) in ('award', 'order') or r.kind in ('adp_project', 'aid_project', 'agency_project'))
+   and etl.compound_fold(concat_ws(' ; ', coalesce(r.title_en, r.title_bn), r.detail ->> 'work_location', r.detail -> 'lot' ->> 'location',
                                    r.detail ->> 'location_as_printed'))
        ~ ('(commissioner|collectorate|\md\.? ?c\.?(''?s)? |judge|jail|prison|karagar|circuit|police line|hospital|health complex|\muz?hc\M'
           || '|complex|parishad|medical college|জেলা প্রশাসক|ডিসি অফিস|কালেক্টরেট|জজ|কারাগার|জেলখানা|সার্কিট|পুলিশ লাইন|হাসপাতাল'
@@ -267,6 +272,55 @@ select r.record_id, r.work_id, r.unplaced, r.typed, r.district_id, r.area_tier, 
                       where c.record_id = r.record_id
                       order by (k.kind = 'named') desc, c.pos, c.compound_id limit 1) pick on true;
 
+-- A text that names a union none of whose namesakes lies within about 2 km of the compound: the
+-- work is at that union's clinic or school, the compound is the office or one site of several
+-- ("Repair ... at Zinari Union Health & Family Welfare Center (UH&FWC) in Hossainpur Upazila Health
+-- Complex"; "a Construction of tin roof of the Kurerpar Madrasa at Rasulpur Union.b ..."). The first
+-- build with compounds (23 Dec 2026) drew 15 such pins 2 km or more from the union the text names,
+-- and the L1 checks failed. Read: the title, the description and the three location texts. The
+-- names beside "union" / "UP" ("X Union", "Char X Union", "Union: X"; not "Union: X Pourashava")
+-- are compared, as the L1 check does, with the current unions of the record's district and the
+-- office's: the same name, one letter off, the same consonant skeleton, or the same core without a
+-- direction word. 24 records refused of 56,956 accepted. Stricter than the check on purpose: one
+-- far union is enough (a text listing several unions is several sites), and a union without an
+-- outline is never near.
+update :b.m10_judged j set decision = 'other_union'
+  from :b.m10_area a, :pn.record r, :gzs.compound c
+ where a.record_id = j.record_id and r.record_id = j.record_id and c.compound_id = j.compound_id
+   and j.decision = 'accepted'
+   and exists (
+     select 1
+       from (select regexp_replace(regexp_replace(
+                      concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location', r.detail -> 'lot' ->> 'location',
+                                r.detail ->> 'location_as_printed'),
+                      '([a-z])(Union|UNION)', '\1 \2', 'g'), '\m(Union|UNION)([A-Z])', '\1 \2', 'g') as txt) t
+      cross join lateral regexp_matches(t.txt,
+             '(?:([A-Za-z]+)[\s-]+)?([A-Za-z]{4,})\s+(?:union|U\.?P)\M|\munion\s*[:\-]\s*([A-Za-z]{4,})\M(?!\s*(?:pou|pau|por|mun)\w*)', 'gi') m
+      cross join lateral (values (public.dm_norm(lower(coalesce(m[2], m[3])))),
+                                 (case when m[1] is not null then public.dm_norm(lower(m[1] || ' ' || coalesce(m[2], m[3]))) end)) x(nm)
+      where x.nm is not null and length(x.nm) >= 4
+        and lower(coalesce(m[2], m[3])) !~ ('^(under|this|each|same|that|from|with|different|various|other|parishad|sadar|pourashava'
+              || '|paurashava|municipality|latitude|mosque|graveyard|mondir|madrasha|eidgah|field|bazar|school|road|bari|para|pur'
+              || '|nagar|ganj|char|uttar|dakshin|purba|paschim)$')
+        -- a union of the record's district or the office's ...
+        and exists (select 1 from :pn.place u join :pn.place_alias al on al.place_id = u.place_id
+                     cross join lateral (select regexp_replace(al.alias_norm, '^(purba|pascim|paschim|utar|uttar|daksin|dakhin|north|south|east|west)\s+'
+                                                               || '|\s+(purba|pascim|paschim|utar|uttar|daksin|dakhin)$', '') as core) k
+                     where u.tier = 'union' and u.status = 'current' and u.district_id in (j.district_id, a.office_district_id)
+                       and (al.alias_norm = x.nm or (abs(length(al.alias_norm) - length(x.nm)) <= 1 and levenshtein(al.alias_norm, x.nm) <= 1)
+                            or (length(public.dm_skel(x.nm)) >= 4 and public.dm_skel(al.alias_norm) = public.dm_skel(x.nm))
+                            or (k.core <> al.alias_norm and length(k.core) >= 4 and abs(length(k.core) - length(x.nm)) <= 1
+                                and levenshtein(k.core, x.nm) <= 1)))
+        -- ... and no union of that name within about 2 km of the compound (closer is outline noise)
+        and not exists (select 1 from :pn.place u join :pn.place_alias al on al.place_id = u.place_id
+                     cross join lateral (select regexp_replace(al.alias_norm, '^(purba|pascim|paschim|utar|uttar|daksin|dakhin|north|south|east|west)\s+'
+                                                               || '|\s+(purba|pascim|paschim|utar|uttar|daksin|dakhin)$', '') as core) k
+                     where u.tier = 'union' and u.status = 'current' and st_dwithin(u.geom, c.pt, 0.0201)
+                       and (al.alias_norm = x.nm or (abs(length(al.alias_norm) - length(x.nm)) <= 1 and levenshtein(al.alias_norm, x.nm) <= 1)
+                            or (length(public.dm_skel(x.nm)) >= 4 and public.dm_skel(al.alias_norm) = public.dm_skel(x.nm))
+                            or (k.core <> al.alias_norm and length(k.core) >= 4 and abs(length(k.core) - length(x.nm)) <= 1
+                                and levenshtein(k.core, x.nm) <= 1))));
+
 -- a work whose records give two places is placed nowhere
 update :b.m10_judged j set decision = 'work_disagrees'
   from (select j2.work_id from :b.m10_judged j2 join :gzs.compound c using (compound_id)
@@ -289,8 +343,12 @@ select j.record_id, j.work_id, j.compound_id, round(st_distance(j.typed::geograp
 insert into :b.record_place (record_id, precision, place_id, geom, evidence, confidence, source,
                              differs_from_office, office_district_id, method, feature_id, licence, role, how)
 select j.record_id, 1,
-       coalesce((select p.place_id from :pn.place p where p.tier in ('union', 'pourashava') and st_intersects(p.geom, c.pt) limit 1),
-                (select p.place_id from :pn.place p where p.tier in ('upazila', 'city_corporation') and st_intersects(p.geom, c.pt) limit 1),
+       -- current places only: a dissolved pourashava's or a converted union's outline still lies
+       -- under the point (88 rows of the first build with compounds)
+       coalesce((select p.place_id from :pn.place p where p.tier in ('union', 'pourashava') and p.status = 'current'
+                    and st_intersects(p.geom, c.pt) limit 1),
+                (select p.place_id from :pn.place p where p.tier in ('upazila', 'city_corporation') and p.status = 'current'
+                    and st_intersects(p.geom, c.pt) limit 1),
                 c.district_id),
        c.pt, 'site_compound', 'high', 'gazetteer',
        c.district_id is distinct from a.office_district_id, a.office_district_id, 'compound', c.feature_id, c.licence, 'site',
