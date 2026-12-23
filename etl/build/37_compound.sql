@@ -63,8 +63,12 @@ select to_regclass(:'gzs' || '.compound') is not null as have_cmp \gset
 \endif
 
 \if :have_cmp
--- the named compounds' phrases (bn_fold'ed: titles are read folded), and a cheap word filter
-select string_agg(etl.bn_fold(title_re), '|') as named_re from :gzs.compound where kind = 'named' and status = 'accepted' and title_re is not null \gset
+-- the named compounds' phrases (bn_fold'ed: titles are read folded), and a cheap word filter. The
+-- leading '|' lives inside the variable and it is '' when no named compound is accepted: psql's
+-- \gset leaves a NULL unset (the step then fails on the literal :'named_re'), and a bare trailing
+-- '|' in the pattern would be an empty alternative that matches every title.
+select coalesce('|' || string_agg(etl.bn_fold(title_re), '|'), '') as named_re
+  from :gzs.compound where kind = 'named' and status = 'accepted' and etl.bn_fold(title_re) <> '' \gset
 
 set max_parallel_workers_per_gather = 4;
 set parallel_setup_cost = 10;
@@ -81,7 +85,7 @@ select r.record_id, r.work_id, r.procurement_nature as nature, coalesce(r.title_
                                    r.detail ->> 'location_as_printed'))
        ~ ('(commissioner|collectorate|\md\.? ?c\.?(''?s)? |judge|jail|prison|karagar|circuit|police line|hospital|health complex|\muz?hc\M'
           || '|complex|parishad|medical college|জেলা প্রশাসক|ডিসি অফিস|কালেক্টরেট|জজ|কারাগার|জেলখানা|সার্কিট|পুলিশ লাইন|হাসপাতাল'
-          || '|স্বাস্থ্য কমপ্লেক্স|উপজেলা পরিষদ|মেডিকেল কলেজ|' || :'named_re' || ')');
+          || '|স্বাস্থ্য কমপ্লেক্স|উপজেলা পরিষদ|মেডিকেল কলেজ' || :'named_re' || ')');
 -- A work is one place on the map: 40_work_place.sql keeps every record's rows, so a record is read
 -- for a compound only when no record of its work has a pin or a line already. The back-test reads
 -- the works with a typed pin (any of their records'), against the nearest of those pins.
