@@ -1510,6 +1510,29 @@ async function locationEngine() {
        where wp.evidence = 'site_gazetteer' and (f.feature_id is null or not f.site_ok or f.kind_group in ('settlement', 'water'))`);
     add('matched pins whose feature is gone from the gazetteer or is not a site', gzNotSite, 0, gzNotSite === 0);
   }
+  // Method 10 (docs/LOCATE.md "Method 10 — compounds"): a compound pin names its compound, feature,
+  // licence and phrase; it is a point; it exists only while the gate is on; it lies within about 2 km
+  // of the district its record's text gives; one compound is never the site of works whose texts
+  // name different districts; the compound is still an accepted one of the gazetteer.
+  const cmpBare = await one(`select count(*) from ${S}.work_place where evidence = 'site_compound'
+     and (method is distinct from 'compound' or feature_id is null or licence is null or how is null
+          or how ->> 'phrase' is null or how -> 'compound' ->> 'id' is null
+          or precision <> 1 or geom is null or geometrytype(geom) <> 'POINT')`);
+  add('compound pins (site_compound) without method, feature, licence or facts, or not a point', cmpBare, 0, cmpBare === 0);
+  const cmpOpen = await one(`select count(*) from app.loc_gate where method = 'compound' and enabled`);
+  const cmpRows = await one(`select count(*) from ${S}.work_place where evidence = 'site_compound' or method = 'compound'`);
+  add('compound pins while the compound gate is closed', cmpRows, 0, cmpOpen > 0 || cmpRows === 0);
+  const cmpFar = await one(`select count(*) from ${S}.work_place wp join ${S}.place p on p.place_id = wp.how -> 'area' ->> 'district_id'
+     where wp.evidence = 'site_compound' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.02)`);
+  add('compound pins more than about 2 km outside the district their record names', cmpFar, 0, cmpFar === 0);
+  const cmpShared = await one(`select count(*) from (select how -> 'compound' ->> 'id' from ${S}.work_place where evidence = 'site_compound'
+       group by 1 having count(distinct how -> 'area' ->> 'district_id') > 1) x`);
+  add('compounds that are the site of works naming different districts', cmpShared, 0, cmpShared === 0);
+  if ((await one(`select (to_regclass('gz.compound') is not null)::int`)) === 1) {
+    const cmpGone = await one(`select count(*) from ${S}.work_place wp left join gz.compound c on c.compound_id = wp.how -> 'compound' ->> 'id'
+       where wp.evidence = 'site_compound' and (c.compound_id is null or c.status <> 'accepted' or c.feature_id is distinct from wp.feature_id)`);
+    add('compound pins whose compound is gone from the gazetteer, rejected, or another feature now', cmpGone, 0, cmpGone === 0);
+  }
   // Method 7 (docs/LOCATE.md): every agent pin is a decision two readers agreed on, on the item's
   // current hash (37_loc_agent.sql reads the same etl.loc_decisions; independent check of L4).
   const agentReady = await one(`select (to_regclass('${S}.loc_candidate') is not null

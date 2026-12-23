@@ -9,7 +9,7 @@
 #   GZ_FORCE=1 etl/gz/run.sh      # swap even when a check fails (prints why; for a reviewed change)
 #
 # DeshMap's own typed pins (source deshmap_pin) are read from the live pub, so run this after a
-# build; it needs the rules of etl/build/00_rules.sql (etl.site_phrase, etl.inst_core) installed.
+# build; it needs the rules of etl/build/00_rules.sql (etl.site_phrase, etl.inst_core, etl.compound_*) installed.
 set -euo pipefail
 : "${DESHMAP_EXPORT_DIR:?DESHMAP_EXPORT_DIR is not set (source the settings file first)}"
 if [[ -z "${DESHMAP_LOCK_HELD:-}" ]]; then
@@ -44,9 +44,15 @@ zcat "$IN/osm_feature.csv.gz" | cp_in raw_osm
 zcat "$IN/lged_edu.csv.gz" | python3 -I -B "$HERE/bijoy.py" sch_b_addr | cp_in raw_lged_edu
 zcat "$IN/banbeis.csv.gz" | cp_in raw_banbeis
 zcat "$IN/dghs.csv.gz" | cp_in raw_dghs
+tsv_in() { dm -c "\\copy gz_next.$1 from stdin with (format csv, header, delimiter E'\\t')"; }
+tsv_in compound_named < "$HERE/compound_named.tsv"
+tsv_in compound_review < "$HERE/compound_review.tsv"
 
 step "build gz_next.source and gz_next.feature"
 dm -f - < "$HERE/build_feature.sql"
+
+step "build gz_next.compound (government compounds, method 10)"
+dm -f - < "$HERE/build_compound.sql"
 
 step "check"
 if [[ "${GZ_FORCE:-0}" == 1 ]]; then

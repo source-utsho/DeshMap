@@ -761,6 +761,43 @@ union all
 select 'tender office: the office id is the one of its name',
        (office_id = etl.office_id('Org A', 'Office One'))::text, 'true' from office_case where record_id = 'T-t1';
 
+-- method 10, government compounds (37_compound.sql, etl/gz/build_compound.sql)
+insert into check_case values
+  ('compound_feature_kind: a circuit house', etl.compound_feature_kind('Natore Circuit House', 'govt_office'), 'circuit_house'),
+  ('compound_feature_kind: its mosque is not it', etl.compound_feature_kind('Circuit House Jame Masjid', 'govt_office'), null),
+  ('compound_feature_kind: a proposed jail is not it', etl.compound_feature_kind('Barisal Central Jail(Proposed)', 'prison'), null),
+  ('compound_feature_kind: the deputy commissioner of taxes is not the DC', etl.compound_feature_kind('Deputy Commissioner of Taxes Office', 'govt_office'), null),
+  ('compound_feature_kind: a DC office', etl.compound_feature_kind('Natore DC Office', 'govt_office'), 'dc_office'),
+  ('compound_feature_kind: a judge court', etl.compound_feature_kind('District and Sessions Judge Court', 'courthouse'), 'judge_court'),
+  ('compound_feature_kind: a magistrate''s court is not the judge court', etl.compound_feature_kind('Chief Judicial Magistrate Court', 'courthouse'), null),
+  ('compound_feature_kind: a medical college hospital', etl.compound_feature_kind('Mymensingh Medical College Hospital', 'hospital'), 'medical_college'),
+  ('compound_feature_kind: an upazila health complex', etl.compound_feature_kind('Sonagazi Upazila Health Complex', 'hospital'), 'uhc'),
+  ('compound_feature_kind: a Bangla district hospital', etl.compound_feature_kind('মাদারীপুর সদর হাসপাতাল', 'hospital'), 'district_hospital'),
+  ('compound_feature_kind: not a compound kind of feature', etl.compound_feature_kind('Circuit House', 'school'), null),
+  ('compound_rest: only the place name is left', array_to_string(etl.compound_rest('Natore DC Office (New Building)'), ' '), 'natore'),
+  ('compound_rest: an upazila''s name is left too', array_to_string(etl.compound_rest('Kaliakair General Hospital'), ' '), 'kaliakair'),
+  ('compound_fold: quotes and spaces', etl.compound_fold('Circuit  House’s'), 'circuit house''s'),
+  ('compound_hits: a jail', (select kind || '|' || lead || '|' || coalesce(refused, '-') from etl.compound_hits('Renovation of District Jail, Natore')), 'jail|of|-'),
+  ('compound_hits: from the circuit house to the station is next to it',
+   (select refused from etl.compound_hits('Construction of road from Circuit House to Station')), 'next_to'),
+  ('compound_hits: Jail Road is named after it', (select refused from etl.compound_hits('Repair of Jail Road')), 'named_after'),
+  ('compound_hits: a new circuit house is being built', (select refused from etl.compound_hits('Construction of new Circuit House at Sherpur')), 'being_built'),
+  ('compound_hits: the health complex and its upazila',
+   (select kind || '|' || lead from etl.compound_hits('Repair of Sonagazi Upazila Health Complex')), 'uhc|sonagaji'),
+  ('compound_hits: a medical college keeps its name before it',
+   (select kind || '|' || trim(pre) from etl.compound_hits('Renovation of Rajshahi Medical College Hospital')), 'medical_college|renovation of rajshahi'),
+  ('compound_hits: an abbreviation is not read (a named compound''s)', (select count(*)::text from etl.compound_hits('Repair of DMCH')), '0'),
+  ('compound_hits: Bangla jail', (select kind from etl.compound_hits('জেলা কারাগার মেরামত')), 'jail'),
+  ('compound_hits: the deputy commissioner of taxes', (select refused from etl.compound_hits('Repair of Deputy Commissioner Office of Taxes')), 'other_office'),
+  ('compound_refusal: a DC''s residence', etl.compound_refusal('dc_office', 'repair of ', 'dc office', ' residence'), 'residence'),
+  ('compound_hits: an upazila parishad needs a building word', (select count(*)::text from etl.compound_hits('Upazila Parishad Chairman')), '0'),
+  ('compound_hits: an upazila parishad complex', (select kind from etl.compound_hits('Boundary wall of Upazila Parishad Complex')), 'upazila_parishad'),
+  ('compound_multi_site: different offices', etl.compound_multi_site('Repair of different govt offices of Natore')::text, 'true'),
+  ('compound_multi_site: one office', etl.compound_multi_site('Repair of DC Office, Natore')::text, 'false'),
+  ('compound_lead_ok: a plain word', etl.compound_lead_ok('repair', '{}')::text, 'true'),
+  ('compound_lead_ok: another place''s name', etl.compound_lead_ok('kaliakair', array['gajipur'])::text, 'false'),
+  ('compound_lead_ok: its own place''s name', etl.compound_lead_ok('gajipur', array['gajipur'])::text, 'true');
+
 do $$
 declare r record; bad int := 0;
 begin

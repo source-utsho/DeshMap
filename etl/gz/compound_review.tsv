@@ -1,0 +1,10 @@
+compound_id	feature_id	decision	reason
+cmp:district_hospital:D-18	osm:n6902633029	rejected	a private general hospital, not a district hospital (Dhaka has none; its hospitals are named)
+cmp:district_hospital:D-45	osm:n12949293872	rejected	a private hospital; Bogura's district hospital is Mohammad Ali Hospital
+cmp:jail:D-34	osm:w436839101	rejected	'Jail Area' is a neighbourhood name, not the jail's outline
+cmp:dc_office:D-51	osm:w528083988	accepted	its Bangla name is Rajshahi DC office; beside the judges' court
+cmp:medical_college:D-18:sahid_sohrawardi	osm:n6900269014	rejected	a second point of Shaheed Suhrawardi MCH (the outline is the other spelling)
+cmp:medical_college:D-18:holi_famili_red_crescent	osm:n11951688104	rejected	a second point of Holy Family Red Crescent MCH (the outline is the other spelling)
+cmp:medical_college:D-5:patuakhli	osm:n5723734480	rejected	a misspelt second point of Patuakhali MCH
+cmp:medical_college:D-11:mainamoti	osm:w1355134416	rejected	two spellings of Mainamoti MCH 3 km apart: which is the college is unclear
+cmp:medical_college:D-11:moinamoti	osm:w262527490	rejected	two spellings of Mainamoti MCH 3 km apart: which is the college is unclear

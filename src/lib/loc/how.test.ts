@@ -25,6 +25,7 @@ describe('basis of a pin or a line', () => {
     expect(basisOf(1, 'gps_text')).toBe('typed');
     expect(basisOf(2, 'road_cited')).toBe('typed');
     expect(basisOf(1, 'site_gazetteer')).toBe('matched');
+    expect(basisOf(1, 'site_compound')).toBe('compound');
     expect(basisOf(1, 'site_agent')).toBe('agent');
     expect(basisOf(1, 'site_confirmed')).toBe('confirmed');
     expect(basisOf(1, 'citizen_pin')).toBe('citizen');
@@ -308,6 +309,49 @@ describe('a matched institution (method 3)', () => {
   it('an unknown kind is a place, and with no upazila stored it says nearby', () => {
     const odd = parseHow({ ...gz, alike_place: null, feature: { ...gz.feature, kind: 'shrine' } });
     expect(howLine(place({ evidence: 'site_gazetteer', how: odd }), 'en', en)).toContain('no other place of that name nearby');
+  });
+});
+
+describe('a government compound (method 10)', () => {
+  const how = {
+    method: 'compound',
+    phrase: 'District Jail',
+    compound: { id: 'cmp:jail:D-1', kind: 'jail', name_en: 'Natore District Jail', name_bn: 'নাটোর জেলা কারাগার', feature_id: 'osm:w1', source: 'osm', outline: true },
+    area: { place_id: 'D-1', tier: 'district' },
+  };
+  const at = (h: unknown, precision = 1) => place({ precision, evidence: 'site_compound', source: 'gazetteer', method: 'compound', how: parseHow(h) });
+
+  it('reads the stored facts, and refuses a row without the compound', () => {
+    const h = parseHow(how);
+    expect(h).toMatchObject({ method: 'compound', phrase: 'District Jail', compound: { kind: 'jail', feature_id: 'osm:w1', outline: true } });
+    expect(parseHow({ ...how, compound: undefined })).toBeNull();
+    expect(parseHow({ ...how, phrase: '' })).toBeNull();
+    expect(parseHow({ ...how, compound: { ...how.compound, feature_id: null } })).toBeNull();
+    expect(parseHow({ ...how, compound: { ...how.compound, outline: 'yes' } })).toMatchObject({ compound: { outline: false } });
+  });
+  it('says the title names it, which compound it is, that the work is somewhere inside, and credits the map', () => {
+    const e = howLine(at(how), 'en', en)!;
+    expect(e).toBe('The title names “District Jail”, a jail. OpenStreetMap shows one such compound here: Natore District Jail. The work is somewhere inside it; the pin marks the compound, not a building (map data © OpenStreetMap contributors).');
+    const b = howLine(at(how), 'bn', bn)!;
+    expect(b).toContain('নাটোর জেলা কারাগার');
+    expect(b).toContain('কারাগার');
+    expect(b).toContain('ওপেনস্ট্রিটম্যাপ');
+  });
+  it('falls back to the other name, a generic kind and source, and says nothing for a row that is not a pin', () => {
+    const noBn = { ...how, compound: { ...how.compound, name_bn: null, kind: 'something_new', source: 'other_map' } };
+    expect(howLine(at(noBn), 'bn', bn)).toContain('Natore District Jail');
+    expect(howLine(at(noBn), 'en', en)).toContain('a government compound. An open dataset shows');
+    expect(howLine(at(how, 4), 'en', en)).toBeNull();
+  });
+  it('every kind the build writes has its words in both languages', () => {
+    const sql = readFileSync(new URL('../../../etl/build/00_rules.sql', import.meta.url), 'utf8');
+    const kinds = [...sql.matchAll(/when '([a-z_]+)' then/g)].map((m) => m[1]);
+    for (const k of ['dc_office', 'judge_court', 'jail', 'circuit_house', 'police_lines', 'district_hospital', 'uhc', 'upazila_parishad', 'medical_college']) {
+      expect(kinds).toContain(k);
+      const line = howLine(at({ ...how, compound: { ...how.compound, kind: k } }), 'en', en)!;
+      expect(line).not.toContain('compoundKind');
+      expect(howLine(at({ ...how, compound: { ...how.compound, kind: k } }), 'bn', bn)).not.toContain('compoundKind');
+    }
   });
 });
 

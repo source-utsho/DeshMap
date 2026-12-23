@@ -28,6 +28,17 @@ begin
   select count(*) into n from gz_next.source where source_id = 'osm' and geometry_publishable;
   if n > 0 then bad := bad || 'osm marked geometry_publishable; '; end if;
 
+  -- the compounds (build_compound.sql): each accepted one has its feature, point, source and licence,
+  -- and a reader's accept names the feature that was read
+  if to_regclass('gz_next.compound') is not null then
+    select count(*) into n from gz_next.compound
+     where status = 'accepted' and (feature_id is null or pt is null or source_id is null or coalesce(licence, '') = '');
+    if n > 0 then bad := bad || format('%s accepted compounds without feature, point, source or licence; ', n); end if;
+    select count(*) into n from gz_next.compound c join gz_next.compound_review r using (compound_id)
+     where r.decision = 'accepted' and c.checked_by = 'reader' and r.feature_id is distinct from c.feature_id;
+    if n > 0 then bad := bad || format('%s reader-accepted compounds on another feature; ', n); end if;
+  end if;
+
   -- the legacy Bangla decoder still reads the survey: decoded skeleton = English skeleton, or one
   -- inside the other, on at least 84% of the government primary schools that carry both names
   -- (86.2% on 12 Dec 2026; bijoy.py's looser test, a skeleton similarity of 0.8 or more with the

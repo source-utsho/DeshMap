@@ -63,8 +63,8 @@ export type EmitMapEvent = <K extends keyof MapEvents>(event: K, payload: MapEve
 export const ROAD_DASH: [number, number] = [2, 1];
 export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-selected', selectedChip: 'dm-selected-chip', here: 'dm-here' } as const;
 
-/** The bases (tiles' `bs`) whose pin has a dotted ring: not typed in the record, matched or chosen. */
-export const DOTTED_BASES: readonly string[] = ['matched', 'agent'];
+/** The bases (tiles' `bs`) whose pin has a dotted ring: not typed in the record, matched (an institution, a compound) or chosen. */
+export const DOTTED_BASES: readonly string[] = ['matched', 'compound', 'agent'];
 
 export const LAYERS = {
   fill: 'dm-place-fill',

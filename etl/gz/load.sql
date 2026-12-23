@@ -24,3 +24,10 @@ create table gz_next.raw_banbeis (eiin text, survey_year int, name text, institu
 
 create table gz_next.raw_dghs (facility_id int, code text, name text, name_bn text, facility_type text, division text,
   district text, city_corporation text, upazila text, paurasava text, union_name text);
+
+-- the government compounds' hand-kept lists (etl/gz/compound_named.tsv, compound_review.tsv; names,
+-- OpenStreetMap ids and decisions only, never coordinates), read by build_compound.sql
+create table gz_next.compound_named (key text primary key, name_en text not null, name_bn text not null,
+  district_id text not null, feature_re text not null, title_re text not null);
+create table gz_next.compound_review (compound_id text primary key, feature_id text,
+  decision text not null check (decision in ('accepted', 'rejected')), reason text not null);

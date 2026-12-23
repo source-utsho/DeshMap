@@ -15,12 +15,15 @@
 // needs the hand audit of 200 school matches (an app.loc_gate_eval row of gazetteer_b with test_set
 // 'audit_200_schools' that passed), because the typed pins are nearly all mosques.
 //
-// The gold path (docs/LOCATE.md "The gold set"): scores typed_coords, road_named, gazetteer_a and
-// gazetteer_b against app.loc_gold, the holdout half unless --split says dev or all. With --record it
+// The gold path (docs/LOCATE.md "The gold set"): scores typed_coords, road_named, gazetteer_a,
+// gazetteer_b and compound against app.loc_gold, the holdout half unless --split says dev or all. With --record it
 // writes one app.loc_gate_eval row per method (test_set 'gold:<split>', passed per the gate's bar)
 // and never opens or closes a gate: that stays a separate, deliberate step.
 //
 //   pnpm loc:eval --gold [--split holdout|dev|all] [--method <m>] [--record]
+//
+// The compound method's answers are read from <LOC_BLD_SCHEMA>.m10_judged (default bld; a private
+// copy's schema when 37_compound.sql was run outside the nightly build).
 
 import { execSync } from 'node:child_process';
 import { sql } from '../src/lib/db/index.ts';
@@ -69,7 +72,7 @@ interface GoldRow {
   error_m: number | null;
 }
 
-const GOLD_METHODS = ['typed_coords', 'road_named', 'gazetteer_a', 'gazetteer_b'] as const;
+const GOLD_METHODS = ['typed_coords', 'road_named', 'gazetteer_a', 'gazetteer_b', 'compound'] as const;
 
 // Each method's placement of a gold work, in metres from the gold geometry (null: placed nothing).
 // A line against a line is the Hausdorff distance in metres (EPSG 3106, Bangladesh TM); anything
@@ -90,6 +93,18 @@ async function goldErrors(method: (typeof GOLD_METHODS)[number], split: string):
                 from pub.record r join pub.work_road wr using (work_id) join pub.road rd using (road_code)
                where r.record_id = g.record_id and wr.basis = 'named' and wr.n_roads = 1) as error_m
         from app.loc_gold g where ${all} or g.split = ${split}`;
+  if (method === 'compound') {
+    const schema = process.env.LOC_BLD_SCHEMA || 'bld';
+    if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('LOC_BLD_SCHEMA is not a schema name');
+    const [has] = await sql<{ ok: boolean }[]>`select to_regclass(${schema + '.m10_judged'}) is not null as ok`;
+    if (!has.ok) throw new Error(`${schema}.m10_judged does not exist: method 10 (37_compound.sql) has not been run`);
+    // every accepted match, a work with a typed pin included (its text names the compound as well)
+    return sql<GoldRow[]>`
+      select g.record_id, g.asset_class, g.basis, g.tolerance_m,
+             (select min(st_distance(j.pt::geography, g.geom::geography)) from pub.record r join ${sql(schema + '.m10_judged')} j using (work_id)
+               where r.record_id = g.record_id and j.decision = 'accepted' and j.pt is not null) as error_m
+        from app.loc_gold g where ${all} or g.split = ${split}`;
+  }
   const [ok] = await sql<{ ok: boolean }[]>`select to_regclass('bld.m3_judged') is not null as ok`;
   if (!ok.ok) throw new Error('bld.m3_judged does not exist: the gazetteer has not been run by a build');
   const tier = method === 'gazetteer_a' ? 'A' : 'B';

@@ -50,6 +50,7 @@ back-test (**built · gates off**, see "Method 3 as built"). `etl/build/loc_gate
 | 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | built · gate off |
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
 | 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a candidate link in `pub.work_road`; never drawn | `work_road.basis` | 1a | built · gate off |
+| 10 | Government compound the title names (DC office, jail, health complex, Secretariat …) → its one mapped feature | `compound` | P1 | `site_compound` | K4 | built · gate off |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
 round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
@@ -1486,10 +1487,75 @@ road's ends), 2 unclear (a road with the same two ends by another way) = 94%. Of
 `n_roads > 1`, 3 name two roads rightly; most others are one right road plus sibling roads that share
 two of its ends, so a reader should prefer `n_roads = 1` or the link with the most ends.
 
+## Method 10 — compounds (`etl/gz/build_compound.sql`, `37_compound.sql`, card K4)
+
+Most of PWD's ~164k works are inside a government compound the title names: "Renovation of the
+District Jail", "Repair of Circuit House", "Boundary wall of Sonagazi Upazila Health Complex",
+"… at Bangladesh Secretariat". The compound is located once and every work naming it gets a P1 pin
+there (evidence `site_compound`, basis `compound`, badge "এই চত্বরের ভেতরে" / "Inside this compound";
+the pin has the dotted ring of a matched pin). The pin marks the compound, not a building in it, and
+the "how we know" line says so.
+
+**The compounds** (`gz.compound`, kind group `compound`; built by the gz runner after the features,
+checked by `check.sql`):
+- **Kinds.** Per district: `dc_office` (deputy commissioner's office, collectorate), `judge_court`,
+  `jail`, `circuit_house`, `police_lines`, `district_hospital` (district, sadar or general hospital).
+  Per upazila: `uhc` (health complex), `upazila_parishad` (the parishad complex). Per name:
+  `medical_college` (its own name is the words before "medical college"). `named`: the hand-kept
+  Dhaka compounds of `etl/gz/compound_named.tsv` (names and patterns only, no coordinates: the
+  Secretariat, the Parliament, the Supreme Court, DMCH, the national institutes of health, Rajarbagh Police Lines, Palashi Colony, …).
+- **Fits** (`etl.compound_feature_kind`, `etl.compound_rest`): an OpenStreetMap site whose name makes
+  it the kind, and whose name holds nothing but generic words and the names of the places it lies in
+  (a district compound: the district's, its sadar upazila's or city corporation's names, so
+  "Kaliakair General Hospital" is not Gazipur's district hospital). Never "proposed" or "old".
+- **Exactly one.** The fitting features of a kind in its district (upazila; for a medical college,
+  district and name) must form one cluster (members within ~300 m: an outline and its point). Two
+  clusters: `rejected`, "ambiguous", and nothing is placed there.
+- **Geometry**: the cluster's largest outline, else its point; the pin is the feature's own point, or a
+  point on the surface of an outline over gz's 5 ha site limit (up to 1 km²). Never an admin area.
+- **Reader.** `etl/gz/compound_review.tsv` (compound, feature, accepted | rejected, reason) holds the
+  reader's decisions; a reviewed compound has `checked_by = 'reader'`, the rest `rule`. An accept
+  holds only while the reviewed feature is the one the rule chooses.
+- **Licence**: `source_id = 'osm'`, `licence = 'ODbL-1.0'` on every row; shown on the site, left out
+  of open files by the licence rule (`src/lib/loc/licence.ts`).
+
+**The matcher** (step 37, before the agent step; `etl.compound_hits`, `compound_refusal`,
+`compound_multi_site`, `compound_lead_ok` in `00_rules.sql`, cases in `test_rules.sql`):
+- **Records**: no pin or line yet; a site work type (not road, bridge, embankment); not a purchase.
+  Read: the title and the three location texts (work location, the lot's location, the location as
+  printed).
+- **Phrase**: a kind's phrase, or a named compound's pattern (a kind phrase inside a named one's is
+  the named one's). Refused: next to it ("near", "opposite", "from … to"), named after it ("Jail
+  Road", "Circuit House Mosque"), being built ("construction of new circuit house": it may stand
+  elsewhere), a residence ("DC's bungalow"), another officer's office ("Deputy Commissioner of
+  Taxes").
+- **District**: the record's P3-P5 places (its text or lot), else its buying office's district; two
+  districts: nothing. In Dhaka (D-18) the area is the city (both corporations) unless the record
+  names an upazila — PWD's Dhaka divisions work in the city.
+- **Candidate**: an accepted compound of the phrase's kind in that district whose point lies in the
+  record's area (its upazilas plus ~500 m, else the city or the district). The word before the phrase
+  is a name of the compound's place or a plain word ("repair of"). An upazila's compound: the word
+  before is that upazila's name, or the record names exactly that upazila. A medical college: the
+  words before the phrase end with its name.
+- **Refused whole**: a title of several sites ("different offices"); a text naming another district,
+  or (for an upazila's compound) another upazila of the district.
+- **One compound only**: every live phrase has a candidate and all candidates are one place (within
+  ~300 m). Two places, or a phrase with no candidate, or a work whose records give two places:
+  nothing.
+- **Row**: P1 at the compound's point, `method = 'compound'`, `feature_id`, `licence`, `how`:
+  `{"method":"compound","phrase":"District Jail","compound":{"id":"cmp:jail:D-…","kind":"jail",
+  "name_en":…,"name_bn":…,"feature_id":"osm:w…","source":"osm","outline":true},
+  "area":{"place_id":…,"tier":"district","district_id":…}}`. Only while the gate `compound` is on.
+- **Back-test**: the same reading of records that have a typed pin, the pin left out; a compound more
+  than 500 m from the pin is a conflict (`bld.m10_conflict`). The tables `bld.m10_*` keep every
+  phrase, candidate and decision.
+
+<!-- K4 measured -->
+
 ## Gates
 
 `app.loc_gate` (one row per gate key above, seeded **closed** by migration 300; `method_no` is the
-method's number here, 0 to 9: migration 302 widened the check for method 9 `road_named`, and the
+method's number here, 0 to 10: migrations 302 and 304 widened the check for methods 9 `road_named` and 10 `compound`, and the
 column comment in migration 300, "0 … 8", predates it) and `app.loc_gate_eval` (every measurement: test set, `n_eval`, `n_hit`, precision, Wilson lower bound,
 median error, disagreement share, `passed`, the build measured). A gate row can be `enabled` only
 when its `last_eval_id` is a **passing measurement of that same method** — a trigger
@@ -1522,6 +1588,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
 | `road_named` | 50 named links with `n_roads = 1`, read by hand, ≥ 90% (unclear counted as no), ≥ 50 read (migration 302) |
+| `compound` | 100 random matches read by hand ≥ 95% (unclear counted as no), ≥ 100 read; and the back-test's conflicts with typed pins ≤ 5% (`detail.typed_conflict`, judged by `loc_gate_eval.sh`; migration 304) |
 
 **Disagreement checks** (a gate fails above 5%): typed pin and gazetteer match of one work more than
 500 m apart (`bld.loc_conflict`); one institution core in two works resolving to different features;
@@ -1601,6 +1668,7 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 | `bridge_on_map` | 5 | 1 | the one mapped bridge in that window |
 | `road_stretch_rhd` | 6 | 2 | the stated km chainage of an RHD road from OpenStreetMap |
 | `site_agent` | 7 | 1 | a candidate two separate machine readings chose |
+| `site_compound` | 10 | 1 | the government compound the title names, at its one mapped feature (`gz.compound`) |
 | (`how.confirm`) | 8 | 1/2 | a site two visitors confirmed (moderated): its own evidence stays, `how.confirm.state = confirmed` |
 | `site_disputed` | 8 | 6 | a pin or line two visitors said is wrong: hidden, the work falls back to its other places |
 
@@ -1617,6 +1685,7 @@ knows). In `src/lib/i18n/messages/{bn,en}/work.ts` and the glossary; `src/lib/lo
 |---|---|---|
 | typed | সঠিক স্থান — রেকর্ডে দেওয়া স্থানাঙ্ক | Exact place — coordinates in the record |
 | matched | প্রতিষ্ঠানের জায়গা — খোলা মানচিত্রে মেলানো | At the named institution — matched on an open map |
+| compound | এই চত্বরের ভেতরে — খোলা মানচিত্রে মেলানো | Inside this compound — matched on an open map |
 | agent | … — যন্ত্রে দুবার পড়ে বাছাই করা | … — chosen by two separate machine readings |
 | confirmed | … · ২ জন নিশ্চিত করেছেন | … · confirmed by 2 visitors |
 | stretch | এই রাস্তার এই অংশে | On this stretch of road |
@@ -1644,7 +1713,7 @@ by area" / "কেনাকাটা, এলাকার তালিকায�
 ("Somewhere in this district" hinted at a site). Not built yet: the dotted ring (`style.ts`), captions by
 method, `facts.ts`, `release.ts`.
 
-**Map:** `src/lib/map/server/tiles.ts` adds `basis` (typed | matched | agent | citizen | confirmed) to
+**Map:** `src/lib/map/server/tiles.ts` adds `basis` (typed | matched | compound | agent | citizen | confirmed) to
 P1 and P2 features; `src/lib/map/style.ts` gives a matched pin a dotted ring (docs/DESIGN.md "Live
 map"); stretches use the P2 dashed line. `WorkPlace` (`src/lib/data/works.ts`) gains `method`, `how`,
 `role`, `stretch`, `featureName`; `MiniMap.tsx` captions branch on `method`; `src/lib/ai/facts.ts`

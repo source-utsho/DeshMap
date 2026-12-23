@@ -2738,6 +2738,161 @@ language sql immutable parallel safe as $$
          + least(greatest(n, 1), 999999)::int $$;
 
 -- ------------------------------------------------------------------------------------------
+-- Method 10, government compounds (docs/LOCATE.md "Method 10 — compounds"). The gazetteer's
+-- compounds (gz.compound, etl/gz/build_compound.sql) are read with the first three; step 37
+-- (37_compound.sql) reads the titles with the rest.
+
+-- The compound kind a gazetteer feature's name makes it, or null. Per district: dc_office,
+-- judge_court, jail, circuit_house, police_lines, district_hospital; per upazila: uhc,
+-- upazila_parishad; by name: medical_college. A DC's residence, a magistrate's or an upazila's
+-- court, a school or mosque named after the compound, an old or proposed one are not the compound.
+create or replace function etl.compound_feature_kind(name text, feature_kind text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when feature_kind is null or feature_kind not in ('govt_office', 'courthouse', 'prison', 'hospital', 'police_station',
+                                                      'uhc', 'upazila_complex', 'medical_college', 'townhall') then null
+    when n ~ etl.bn_fold('(school|college|mosque|masjid|madras|club|market|bank|residence|bungalow|bunglow|বাসভবন|মসজিদ|বিদ্যালয়)')
+         and not (n ~ etl.bn_fold('(medical college|মেডিকেল কলেজ)') and n !~ etl.bn_fold('(school|mosque|masjid|residence|বাসভবন|মসজিদ)')) then null
+    when n ~ etl.bn_fold('(proposed|\mold\M|\mabandoned\M|প্রস্তাবিত|পুরাতন)') then null
+    when n ~ etl.bn_fold('(circuit house|সার্কিট হাউ)') then 'circuit_house'
+    when n ~ etl.bn_fold('(police lines?\M|পুলিশ লাইন)') and feature_kind in ('police_station', 'govt_office') then 'police_lines'
+    when n ~ etl.bn_fold('(deputy commissioner|\md\.? ?c\.?''?s? office|collectorate|জেলা প্রশাসক|ডিসি অফিস|কালেক্টরেট)')
+         and n !~ etl.bn_fold('(additional|taxes|\mtax\M|customs|police|\mland\M)') and feature_kind in ('govt_office', 'courthouse', 'townhall') then 'dc_office'
+    when feature_kind = 'courthouse' and n ~ etl.bn_fold('(judge|sessions|জজ|দায়রা)') and n !~ etl.bn_fold('(magistrate|chowki|chauki|চৌকি|upazila)') then 'judge_court'
+    when feature_kind = 'prison' and n ~ etl.bn_fold('(jail|prison|karagar|কারাগার|জেল)') then 'jail'
+    when n ~ etl.bn_fold('(medical college|মেডিকেল কলেজ)') and feature_kind in ('hospital', 'medical_college') then 'medical_college'
+    when feature_kind = 'uhc' or n ~ etl.bn_fold('(upazila|upozila|upazilla|উপজেলা) (health complex|স্বাস্থ্য কমপ্লেক্স)') then
+         case when feature_kind in ('uhc', 'hospital') then 'uhc' end
+    when feature_kind = 'hospital' and n ~ etl.bn_fold('((sadar|district|zilla|zila|general) hospital|জেলা সদর হাসপাতাল|সদর হাসপাতাল|জেনারেল হাসপাতাল)')
+         and n !~ etl.bn_fold('(upazila|upozila|উপজেলা|private|clinic|maternity|\meye\M|chest|\mtb\M|leprosy|infectious|railway|police|dental|mother|ma o shishu|matri)') then 'district_hospital'
+    when feature_kind = 'upazila_complex'
+      or (feature_kind = 'govt_office' and n ~ etl.bn_fold('((upazila|upozila|upazilla) (parishad|complex)|উপজেলা পরিষদ)')) then 'upazila_parishad'
+  end
+  from (select lower(etl.bn_fold(coalesce(name, ''))) as n) x
+$$;
+
+-- The words a compound's name or a title's phrase may carry besides a place name, dm_norm'd.
+create or replace function etl.compound_generic_words() returns text[]
+language sql immutable parallel safe as $$
+  select array_agg(distinct public.dm_norm(etl.bn_fold(w))) from unnest(array[
+    'the', 'of', 'and', 'at', 'in', 'office', 'offices', 'govt', 'government', 'gov', 'bangladesh', 'building', 'bhaban',
+    'bhabon', 'bhavan', 'main', 'complex', 'campus', 'compound', 'premises', 'area', 'district', 'dist', 'zila', 'zilla',
+    'jela', 'jila', 'sadar', 'central', 'kendrio', 'kendriya', 'court', 'courts', 'judge', 'judges', 's', 'sessions',
+    'session', 'judgeship', 'jail', 'prison', 'karagar', 'circuit', 'house', 'police', 'line', 'lines', 'hospital',
+    'general', 'bed', 'beded', 'bedded', 'health', 'upazila', 'upozila', 'upazilla', 'parishad', 'deputy',
+    'commissioner', 'commissioners', 'dc', 'collectorate', 'collector', 'medical', 'college', 'mch',
+    'জেলা', 'সদর', 'কেন্দ্রীয়', 'কারাগার', 'জেল', 'সরকারি', 'অফিস', 'কার্যালয়', 'ভবন', 'আদালত', 'জজ', 'কোর্ট', 'দায়রা',
+    'ও', 'এবং', 'সার্কিট', 'হাউজ', 'হাউস', 'পুলিশ', 'লাইন', 'লাইন্স', 'হাসপাতাল', 'জেনারেল', 'শয্যা', 'শয্যাবিশিষ্ট',
+    'বেড', 'উপজেলা', 'স্বাস্থ্য', 'কমপ্লেক্স', 'পরিষদ', 'প্রশাসকের', 'প্রশাসক', 'ডিসি', 'কালেক্টরেট', 'মেডিকেল', 'কলেজ',
+    'বাংলাদেশ']) w
+$$;
+
+-- The words of a compound's name (before its first comma, without brackets) that are neither
+-- generic nor a number, dm_norm'd and in order. A feature fits its kind when nothing is left but
+-- the names of the places it lies in (build_compound.sql); a medical college's are its name.
+create or replace function etl.compound_rest(name text) returns text[]
+language sql immutable parallel safe as $$
+  select coalesce(array_agg(w order by o), '{}')
+    from unnest(regexp_split_to_array(public.dm_norm(etl.bn_fold(regexp_replace(split_part(coalesce(name, ''), ',', 1), '\([^)]*\)', ' ', 'g'))), ' '))
+         with ordinality x(w, o)
+   where w <> '' and w !~ '^[0-9]+$' and w <> all (etl.compound_generic_words())
+$$;
+
+-- The phrase that names a compound of each kind in a title (lower case, etl.bn_fold'ed).
+create or replace function etl.compound_kind_re(kind text) returns text
+language sql immutable parallel safe as $$
+  select case kind
+    when 'dc_office' then '(office of the deputy commissioner|deputy commissioner(''?s)? (office|compound|premises|campus|building|bhaban)|district commissioner(''?s)? office|\md\.? ?c\.?(''?s)? (office|compound|premises|bhaban|building)|collectorate|জেলা প্রশাসকের কার্যালয়|জেলা প্রশাসক কার্যালয়|ডিসি অফিস|কালেক্টরেট)'
+    when 'judge_court' then '(district (and|&) sessions judge(''?s)?( court)?|district judge(''?s)? (court|office)|sessions judge(''?s)? court|judge(''?s)? court|judgeship|জেলা ও দায়রা জজ( আদালত)?|জজ আদালত|জজ কোর্ট|জজশীপ)'
+    when 'jail' then '((district|central|zilla|zila) (jail|prison)|jela karagar|\mjail\M|\mprison\M|কারাগার|জেলখানা)'
+    when 'circuit_house' then '(circuit house|সার্কিট হাউজ|সার্কিট হাউস)'
+    when 'police_lines' then '(police lines?\M|পুলিশ লাইন্স|পুলিশ লাইন)'
+    when 'district_hospital' then '((\d+[- ]?(bed|beded|bedded)\s+)?(district|zilla|zila|jela|sadar)\s+(sadar\s+)?hospital|(\d+[- ]?(bed|beded|bedded)\s+)?general hospital|জেলা সদর হাসপাতাল|সদর হাসপাতাল|জেনারেল হাসপাতাল)'
+    when 'uhc' then '((upazila|upozila|upazilla|thana)\s+health\s+complex|\muhc\M|\muzhc\M|উপজেলা স্বাস্থ্য কমপ্লেক্স)'
+    when 'upazila_parishad' then '((upazila|upozila|upazilla)\s+(parishad\s+(complex|campus|premises|compound|chattar|office|bhaban|bhabon|building|auditorium|hall)|complex)|উপজেলা পরিষদ (চত্বর|কমপ্লেক্স|ভবন|কার্যালয়|প্রাঙ্গণ|অডিটোরিয়াম|হলরুম))'
+    when 'medical_college' then '(medical college(\s*(&|and)\s*hospital|\s+hospital)?|মেডিকেল কলেজ( ও)?( হাসপাতাল)?)'
+  end
+$$;
+
+-- Why a phrase that names a compound does not place the work there, or null: a place next to it
+-- ("near", "opposite", "from … to"), a street or another site named after it ("Circuit House
+-- Road", "Jail Mosque", "Collectorate School"), a compound being built ("construction of a new
+-- circuit house": it may stand elsewhere), a DC's or judge's residence (not in the office's
+-- compound), another officer's office ("deputy commissioner of taxes").
+create or replace function etl.compound_refusal(kind text, pre text, phrase text, post text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when pre ~ etl.bn_fold('\m(near|nearby|adjacent|adjoining|beside|besides|opposite|opp|front|behind|backside|from|to|towards|via|connecting|link|upto)\M[^,;:()]{0,25}$')
+      or post ~ etl.bn_fold('^\S*\s*(পাশে|পার্শ্বে|সংলগ্ন|সামনে|নিকট|নিকটবর্তী|হতে|থেকে|পর্যন্ত|পিছনে)') then 'next_to'
+    when post ~ etl.bn_fold('^\s*([a-z]+\s+)?(road|rd|street|lane|more|mor|moor)\M')
+      or post ~ etl.bn_fold('^\s*(-\s*)?(feeder|bazar|market|ghat|bridge|culvert|mosque|masjid|jame|school|high school|college|para|sarak|link|crossing|intersection)\M')
+      or post ~ etl.bn_fold('^\S*\s*(রোড|সড়ক|মোড়|মসজিদ|স্কুল|বিদ্যালয়|বাজার|ফিডার)') then 'named_after'
+    when kind <> 'medical_college' and post ~ etl.bn_fold('^\s*(of\s+)?(taxes|tax|customs|excise|vat|rehabilitation)\M') then 'other_office'
+    when pre ~ etl.bn_fold('\m(new|newly|proposed)\s+((district|zilla|zila|sadar|govt\.?|government|central|\d+[- ]?(bed|beded|bedded|storied|storey)[a-z]*)\s+)*$')
+      or pre ~ etl.bn_fold('(নতুন|প্রস্তাবিত|নির্মিতব্য)\s*$')
+      or pre ~ etl.bn_fold('\m(construction|establishment|establishing|setting up)\s+(of\s+)?(the\s+|a\s+)?((district|zilla|zila|sadar|govt\.?|government|central|\d+[- ]?(bed|beded|bedded|storied|storey)[a-z]*)\s+)*$') then 'being_built'
+    when kind in ('dc_office', 'judge_court')
+     and (pre ~ etl.bn_fold('\m(residence|bungalow|bunglow)\s+(of\s+)?(the\s+)?$') or post ~ etl.bn_fold('^\s*(''?s\s+)?(residence|bungalow|bunglow|quarters?|বাসভবন)')) then 'residence'
+  end
+$$;
+
+-- A title (or a record's location text) read for compound phrases: each phrase, where it starts
+-- (in the lower-cased, folded text), up to 60 characters before it and 40 after, the last word before it (dm_norm'd; '' after punctuation or at
+-- the start) and the refusal, if any. Medical colleges keep the words before the phrase (their name);
+-- an abbreviation ("DMCH") is a named compound's (compound_named.tsv), never guessed from initials.
+create or replace function etl.compound_fold(t text) returns text
+language sql immutable parallel safe as $$
+  select lower(regexp_replace(regexp_replace(etl.bn_fold(coalesce(t, '')), '[’‘`]', '''', 'g'), '\s+', ' ', 'g'))
+$$;
+
+drop function if exists etl.compound_hits(text);
+create or replace function etl.compound_hits(t text)
+returns table(kind text, phrase text, pos int, pre text, post text, lead text, refused text)
+language plpgsql immutable parallel safe as $$
+declare l text; k text; re text; n int; i int; p int;
+begin
+  if t is null then return; end if;
+  l := etl.compound_fold(t);
+  foreach k in array array['dc_office', 'judge_court', 'jail', 'circuit_house', 'police_lines', 'district_hospital',
+                           'uhc', 'upazila_parishad', 'medical_college'] loop
+    re := etl.bn_fold(etl.compound_kind_re(k));
+    n := regexp_count(l, re);
+    for i in 1 .. n loop
+      p := regexp_instr(l, re, 1, i);
+      pos := p;
+      phrase := regexp_substr(l, re, 1, i);
+      pre := substr(l, greatest(1, p - 60), p - greatest(1, p - 60));
+      post := substr(l, p + length(phrase), 40);
+      kind := k;
+      lead := case when pre ~ '[\wঀ-৿]\s*$' then public.dm_norm(substring(pre from '([\wঀ-৿]+)\s*$')) else '' end;
+      refused := etl.compound_refusal(k, pre, phrase, post);
+      return next;
+    end loop;
+  end loop;
+end $$;
+
+-- A title that lists several places or offices ("and other offices", "different government
+-- buildings of the district") is not placed at one compound.
+create or replace function etl.compound_multi_site(t text) returns bool
+language sql immutable parallel safe as $$
+  select lower(coalesce(t, '')) ~ '\m(different|various|other|several|all|respective)\s+(govt\.?\s+|government\s+)?(offices|office buildings|establishments|institutions|places|sites|upazilas|districts|government buildings|govt\.? buildings|hospitals|courts|jails)\M'
+$$;
+
+-- The words that may stand right before a compound's phrase without naming another compound
+-- ("repair of District Jail", "inside the Circuit House"); any other word must be a name of the
+-- place the compound lies in.
+create or replace function etl.compound_lead_ok(lead text, place_words text[]) returns bool
+language sql immutable parallel safe as $$
+  select lead = '' or lead = any (place_words)
+      or lead = any (array(select public.dm_norm(etl.bn_fold(w)) from unnest(array[
+           'of', 'at', 'in', 'the', 'inside', 'within', 'for', 'under', 'into', 'on', 'and', 'with', 'including', 'to', 'existing',
+           'old', 'present', 'premises', 'campus', 'compound', 'whole', 'entire', 'main', 'building',
+           'buildings', 'part', 'side', 'gate', 'wall', 'boundary', 'renovation', 'repair', 'repairing', 'maintenance', 'work',
+           'works', 'painting', 'sanitary', 'electrical', 'civil', 'servicing', 'installation', 'supply', 'existing',
+           'এর', 'ও', 'এবং', 'সহ', 'অভ্যন্তরে', 'ভিতরে']) w))
+$$;
+
+-- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
 -- the live pub was built with, so a nightly build that installed new rules and then failed never
