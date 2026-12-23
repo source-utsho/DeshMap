@@ -25,6 +25,10 @@ create table gz_next.raw_banbeis (eiin text, survey_year int, name text, institu
 create table gz_next.raw_dghs (facility_id int, code text, name text, name_bn text, facility_type text, division text,
   district text, city_corporation text, upazila text, paurasava text, union_name text);
 
+-- Survey of Bangladesh NSDI named points (export.sh: no remarks, no election offices)
+create table gz_next.raw_nsdi (layer text, objectid bigint, f_type text, f_name text, name_is_generic bool, lon float8,
+  lat float8, source_portal_id text, source_version text, source_sha256 text, source_date date, licence text);
+
 -- the government compounds' hand-kept lists (etl/gz/compound_named.tsv, compound_review.tsv; names,
 -- OpenStreetMap ids and decisions only, never coordinates), read by build_compound.sql
 create table gz_next.compound_named (key text primary key, name_en text not null, name_bn text not null,

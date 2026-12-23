@@ -2692,6 +2692,23 @@ language sql immutable parallel safe as $$
       ('upazila_complex', 'townhall')) then 'compatible'
   end $$;
 
+-- Method 3's two-list rule (owner, 23 Dec 2026): a pin only when two independent lists put a
+-- fitting institution within 150 m. The list a gazetteer point belongs to, or null when the point
+-- is no witness at all: LGED's school survey is a name aid only (its points never place anything),
+-- so are OpenStreetMap points whose source tag says they were copied from LGED; an OpenStreetMap
+-- point copied from the Survey of Bangladesh counts as NSDI, not as a second list; DeshMap's own
+-- typed pins and the name-only lists (BANBEIS, DGHS registry) are no list. DGHS coordinates (W4)
+-- join as 'dghs_loc' once the warehouse lets DeshMap read them.
+create or replace function etl.m3_point_list(source_id text, ext_ids jsonb) returns text
+language sql immutable parallel safe as $$
+  select case
+    when source_id = 'osm' and coalesce(ext_ids ->> 'source', '') || ' ' || coalesce(ext_ids ->> 'source_name', '') ~* '\mlged\M' then null
+    when source_id = 'osm' and coalesce(ext_ids ->> 'source', '') || ' ' || coalesce(ext_ids ->> 'source_name', '') ~* 'nsdi|survey\s+of\s+bangladesh|\msob\M' then 'nsdi'
+    when source_id = 'osm' then 'osm'
+    when source_id = 'nsdi' then 'nsdi'
+    when source_id = 'dghs_loc' then 'dghs_loc'
+  end $$;
+
 -- Method 3: the words of an institution's name that tell two institutions of one place apart and that
 -- etl.inst_core leaves out as generic: girls / boys, technical, model, pilot, zilla, academy,
 -- moddho (middle), central, old, new, cadet … ("Phulpur Pilot Model Govt. High School" is not

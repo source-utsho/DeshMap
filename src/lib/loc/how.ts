@@ -111,7 +111,7 @@ export interface GazetteerHow {
     name_en: string | null;
     name_bn: string | null;
     kind: string;
-    /** Where the point comes from: osm | deshmap_pin | lged_edu. */
+    /** Where the point comes from: osm | nsdi (or, on rows built before card K2, deshmap_pin | lged_edu). */
     source: string;
     year: number | null;
   };
@@ -120,6 +120,11 @@ export interface GazetteerHow {
   n_alike_in_upazila: number | null;
   /** The sources that show the same place (the feature's cluster). */
   sources: string[];
+  /**
+   * The second, independent list that puts the same institution within 150 m (the two-list rule,
+   * card K2: every such pin has one) and how far its point is from the pin; null on older rows.
+   */
+  second: { source: string; m: number | null } | null;
   village_in_title: boolean;
   /** For a title naming several institutions: this one's number and how many there are (each has its own row). */
   part: number | null;
@@ -155,6 +160,12 @@ export type LocHow = TypedCoordsHow | RoadCitedHow | RoadNamedHow | GazetteerHow
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const secondOf = (v: unknown): { source: string; m: number | null } | null => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const source = str(o.source);
+  return source ? { source, m: num(o.m) } : null;
+};
 
 /** Reads `work_place.how` (jsonb, or its text) into a known shape; null when it is not one. */
 export function parseHow(value: unknown): LocHow | null {
@@ -224,6 +235,7 @@ export function parseHow(value: unknown): LocHow | null {
         : null,
       n_alike_in_upazila: num(o.n_alike_in_upazila),
       sources: Array.isArray(o.sources) ? o.sources.filter((x): x is string => typeof x === 'string') : [],
+      second: secondOf(o.second),
       village_in_title: o.village_in_title === true,
       part: num(o.part),
       parts: num(o.parts),
@@ -371,7 +383,11 @@ const GZ_KINDS = [
   'hospital', 'clinic', 'up_office', 'upazila_complex', 'townhall', 'govt_office',
 ] as const;
 type GzKind = (typeof GZ_KINDS)[number] | 'other';
-const GZ_SOURCES = ['osm', 'deshmap_pin', 'lged_edu'] as const;
+const GZ_SOURCES = ['osm', 'nsdi', 'deshmap_pin', 'lged_edu'] as const;
+/** The lists that can be the second witness of a pin (etl.m3_point_list). */
+const GZ_LISTS = ['osm', 'nsdi'] as const;
+type GzList = (typeof GZ_LISTS)[number];
+const isGzList = (v: string): v is GzList => (GZ_LISTS as readonly string[]).includes(v);
 type GzSource = (typeof GZ_SOURCES)[number] | 'other';
 const isGzKind = (v: string): v is (typeof GZ_KINDS)[number] => (GZ_KINDS as readonly string[]).includes(v);
 const isGzSource = (v: string): v is (typeof GZ_SOURCES)[number] => (GZ_SOURCES as readonly string[]).includes(v);
@@ -395,7 +411,13 @@ function gazetteerLine(h: GazetteerHow, lang: Lang, t: Translator): string {
     ? t('loc.how.matched.survey', { year: toDigits(h.feature.year, lang) })
     : t('loc.how.matched.surveyNoYear');
   const first = t(place ? `loc.how.matched.${source}` : `loc.how.matched.${source}NoPlace`, { phrase: h.phrase, name, kind, place: place ?? '', survey });
-  const more = h.sources.filter((s) => s !== h.feature.source && isGzSource(s)).length > 0
+  const second = h.second && isGzList(h.second.source) && h.second.source !== h.feature.source ? h.second : null;
+  const more = second
+    ? t(second.m != null ? 'loc.how.matched.also' : 'loc.how.matched.alsoNoDistance', {
+        list: t(`loc.how.matched.list.${second.source as GzList}`),
+        m: second.m != null ? toDigits(second.m, lang) : '',
+      })
+    : h.sources.filter((s) => s !== h.feature.source && isGzSource(s)).length > 0
     ? t('loc.how.matched.second')
     : h.village_in_title
       ? t('loc.how.matched.village')

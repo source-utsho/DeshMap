@@ -210,13 +210,14 @@ keep only their Latin name. Score: the decoded consonant skeleton agrees with th
 **Tables:**
 
 ```sql
-gz.source  (source_id pk,            -- osm | lged_edu | banbeis | dghs | deshmap_pin
+gz.source  (source_id pk,            -- osm | lged_edu | banbeis | dghs | deshmap_pin | nsdi
             title, url, licence, licence_url, attribution, snapshot_date, sha256, n_rows,
-            geometry_publishable bool, -- false: osm (ODbL), lged_edu (unclear)
+            geometry_publishable bool, -- false: osm (ODbL), lged_edu (unclear), nsdi (no licence stated)
             coords_gate text,          -- lged_edu: 'gazetteer_lged_coords' (a pin from it waits for that gate)
             independent_of text[], note)
 gz.feature (feature_id pk,           -- 'osm:n123' / 'osm:w…' / 'osm:r…', 'lged_edu:<row_no>', 'banbeis:<eiin>',
-                                     -- 'dghs:<facility_id>', 'deshmap_pin:<anchor record>-<seq>'
+                                     -- 'dghs:<facility_id>', 'deshmap_pin:<anchor record>-<seq>',
+                                     -- 'nsdi:<layer>:<objectid>'
             source_id, kind, kind_group, site_ok,
             name_en, name_bn, names text[], core_norm, core_skel, core_bn_skel,
             geom, pt,                  -- pt: a point; a compound's point on its surface when <= 5 ha; a line's middle
@@ -253,9 +254,35 @@ institution (`etl.site_phrase`, whole); its kind and name are the title's. Read 
 so the runner runs after a build. `ext_ids` keeps the work id and an md5 of the title, which the
 back-test uses to leave out a work's own pin and pins of identical titles.
 
+**`nsdi`** (card K2, 23 Dec 2026): the Survey of Bangladesh's NSDI geoportal named points (warehouse
+`nsdi_point`, W7; 177,367 rows with a position), copied by `export.sh` without `remarks` and without
+any row whose type or name is election-related (54; `gz_next.nsdi_election`, the same pattern in
+`export.sh`: election, electoral, নির্বাচন, ইলেকশন, voter, polling centre, ভোটকেন্দ্র). `kind_rules.sql` (installed in `gz_next`
+right after `load.sql`, so it moves to `gz` with the swap and never touches `etl`'s fingerprint, which
+holds the hourly update; cases in `test_kind_rules.sql`, run by `run.sh`) gives the kind from the
+layer's `f_type`, refined by the name: Primary School → `school_primary`; High School →
+`school_secondary` (`school_college`, `madrasa` by name); Madrasha / Madrasah / Madrasaha → `madrasa`;
+College/Institute → `college`, `school_college`, `medical_college` by name (polytechnics and
+training institutes: none); Community Clinic; Government Hospital → `fwc`, `uhc` or `hospital` by
+name; Market (`growth_centre` by name); Union Parishad → `up_office`; Upazila Office →
+`upazila_complex` or `govt_office`; Post Office; Police Station; Fire Service. Every other type
+(cyclone shelters, "Government Office", banks, towers, NGO schools …) is not loaded: no works title
+names it as a site, or it says too little. The core is `etl.inst_core(name, true)`, as for OSM.
+Loaded into the scratch build of 23 Dec 2026 (export of 16:27): **136,899 features** (education
+97,933 · market 15,179 · health 12,437 · council 10,257 · other 1,093); `generic_name` 9,603 (no
+core: "Govt. Primary School"; never a match), `duplicate_point` 465, `outside_bd` 283,
+`on_place_centre` 30. NSDI is a **list** for the two-list rule (method 3 below); its positions are
+licensed `nsdi-none` (site only, "Licences").
+**Clusters after NSDI:** 235,360, of them **4,105 with two or more sources** (176 before): NSDI + OSM
+3,189, LGED + NSDI 703, DeshMap pin + OSM 132, LGED + NSDI + OSM 35, DeshMap pin + NSDI 28,
+LGED + OSM 14, all three of pin, NSDI, OSM 4. (`duplicate_point` and the pairs step now run with the
+point index and nested loops only: with NSDI's points the planner otherwise hashed on the source and
+compared every pair.)
+
 **`check.sql`** fails the swap when: a source has no licence; a site feature lies outside Bangladesh;
 a settlement or waterway, or a name-list row, is `site_ok` or has a geometry; `lged_edu` has no
-coordinate gate; `osm` is marked publishable; the Bangla decoding falls under 84% (above); a
+coordinate gate; `osm` or `nsdi` is marked publishable, or `nsdi` lacks its licence code `nsdi-none`;
+an NSDI name is election-related; the Bangla decoding falls under 84% (above); a
 source × kind count moves more than 30% from the last load (at least 50 before). A feature named by a
 stored agent answer that has gone is reported (those answers become stale).
 
@@ -738,6 +765,10 @@ with enough cases; both gates stay off. See "Method 3 as built", g.)
 | C | best `rank ≥ 0.5` but not unique, up to 2 km outside the named union, district-only, or type only compatible | `pub_next.loc_candidate` for the agent (current works only); **shown as a hint, not placed** (`pub.place_hint`, below) |
 | — | anything else | nothing; the record keeps what it has |
 
+**Since card K2 (23 Dec 2026)** tiers A and B place a pin only under the two-list rule ("The two-list
+rule", after "Method 3 as built"); a tier A or B match from one list alone is treated like tier C:
+a hint, not placed.
+
 **After matching:** a typed P1 within 150 m wins and records `corroborated_by = feature_id`; more than
 500 m apart, the typed row stays, the match is dropped and logged in `bld.loc_conflict`. A feature
 matched by records whose cores differ or whose texts name different unions is dropped for all of them
@@ -998,6 +1029,74 @@ placed when unique in their upazila (up to about 173 more unique sites, some now
 spelling let through); step 36's four decisions became functions with cases in `test_rules.sql`
 (585 pass); recomputed on the 17 Dec tables in a rolled-back transaction, they give the same count
 in every tier.
+
+### The two-list rule (card K2, 23 Dec 2026)
+
+**Owner, 23 Dec 2026:** a P1 pin from method 3 only when **two independent lists** put a fitting
+institution within 150 m of each other; a match from one list alone is an "about here", never a
+pin. LGED's school layer is a name aid only (its points never place anything; `gazetteer_lged_coords`
+stays off). Generic names never count. The rule covers every method-3 match, including
+OpenStreetMap-only matches (none was live: both gates are off, so no live pin turned into a ring).
+
+**The lists** (`etl.m3_point_list(source_id, ext_ids)`, cases in `test_rules.sql`): `osm`; `nsdi`
+(the Survey of Bangladesh's points, gazetteer "nsdi" above), and an OpenStreetMap point whose source
+tag says it was copied from the Survey of Bangladesh counts as NSDI, not as a second list;
+`dghs_loc` is reserved for DGHS facility coordinates (W4), which the warehouse does not yet let
+DeshMap read. No list: LGED's survey and OpenStreetMap points copied from it, DeshMap's own typed
+pins (`deshmap_pin`: this database's own placements), and the name-only BANBEIS / DGHS registries.
+
+**How step 36 applies it.** After the tier is decided as before, a lateral join (`x`) looks in the
+best cluster's candidates for a point on a list that has, among all the query's candidates, a
+**witness** on another list within 150 m; both must fit the title's kind (they are candidates),
+score `s_name ≥ 0.75`, sit in the search area, and carry none of the flags `on_place_centre`,
+`duplicate_point`, `outside_bd`, `large_area`, `generic_name`. The pin is then the witness pair's own
+point (OpenStreetMap first), never a mean of the two. `bld.m3_judged` gains `two_list`, `lists`,
+`witness_id`, `witness_source`, `witness_m`; `bld.m3_accept` takes tier A or B **and** `two_list`;
+`how` gains `lists` (the two lists) and `second` (`{source, m}`: the witness's list and its distance).
+A part at tier A or B from one list alone becomes a reader item like tier C, and so the work page's
+"the title names this place" hint (step 51).
+
+**"About here" in precision terms.** No new precision grade exists, and none is added: the smallest
+honest form is the existing **place hint** (`pub.place_hint`, card PH). The work keeps its own
+P3/P4 place, shading and precision badge; the page names the institution, says it is not checked,
+and may draw its point as a hint, never as the work's place. CLAUDE.md's location-honesty rules
+stand unchanged: only P1/P2 is a pin or line.
+
+**Checks.** `etl/check/reconcile.ts`: "matched pins without two lists within 150 m" (every
+`site_gazetteer` row must have two different lists in `how.lists` and `how.second.m ≤ 150`) and
+"matched pins with an LGED-survey point (a name aid only)", both must be 0.
+
+**Measured (dry run, 24 Dec 2026 00:30, private schemas over the live pub and a scratch gazetteer
+with NSDI; gates forced on in the copy only).** Production parts (works):
+
+| tier | two lists | one list only |
+|---|---|---|
+| A | 5,380 (2,952) | 51,296 (27,074) |
+| B | 145 (79) | 6,119 (3,444) |
+| C | 113 (63) | 21,342 (11,948) |
+| not unique | 4,093 (2,462) | 33,300 (18,027) |
+
+- Every two-list A/B pair is OpenStreetMap + NSDI: 5,525 parts, mean 41 m apart, median 38 m.
+- One list only, A/B (hints, no pin): NSDI 42,516 parts (22,681 works), OSM 8,109 (4,445), LGED
+  survey 6,039 (2,986), DeshMap pins 751 (459).
+- Accepted (every part of the work, each its own feature): **3,812 parts, 3,810 records, 2,083
+  works** (tier A 2,039, B 44); **1,396** of them have no pin or line today. By kind: repair and
+  maintenance 1,087 works (602 new), school and college buildings 640 (640), health buildings 76
+  (7), water and sanitation 80 (50), electricity 76 (18), vehicles and equipment 59 (32), markets
+  23 (23), religious 19 (18), other buildings 11 (2), consultancy 7 (0), other 5 (4). By stage: under
+  way 1,521, planned 398, completed 131, tender closed 23, cancelled 8, open 2. By the institution
+  the title names: secondary schools 573, UHCs 528, colleges 429, hospitals 273, primary schools 125,
+  school-and-college 56, markets 44, madrasas 25.
+- **Hand read of 100 accepted pins** (seeded sample; about 80 institutions): 99 right, 1 wrong: a
+  numbered list with no space after its numbers ("1Ren.of … 2Ren. of …") read as one market; it is
+  the only title of that shape among the accepted. 99/100 is a Wilson lower bound of 94.5%: the
+  card's 95% for one list is not the bar here, and no gate opens on a hand read.
+- The back-test on typed pins can no longer measure method 3: of 20,983 back-test works only 1
+  reaches a two-list point (typed pins are almost all mosques; NSDI has no mosques).
+- Gold holdout (after the K2 re-base, aggregates only): `gazetteer_a` 15 placed, 15 right, Wilson
+  79.6%, recall 5.7%; `gazetteer_b` 0 placed. Neither meets its bar (n < 300); both gates stay off.
+- Live compound pins (method 10) with an NSDI point of the same kind group within 150 m: 10,555 of
+  33,596 works (any kind: 16,589). The two-list rule is not applied to compounds; see handoff 60.
 
 ## Method 4 — LGED chainage → a stretch of the road
 
@@ -1719,8 +1818,9 @@ with its own tolerance, drawn by seeded sampling (seed `dm-k5-20261223`, rank = 
 `<seed>:<class>:<record_id>`) per asset class: road, bridge, education, health, government,
 embankment, water, market, religious, other. The bases, strongest first:
 - `typed_and_feature`: a typed pin that passes every pin check, inside the union the title names, within
-  150 m of an independently mapped feature (OSM, the LGED survey; never a `deshmap_pin`) whose name the
-  title writes; the geometry is the feature's point, tolerance 150 m;
+  150 m of an independently mapped feature (OSM, NSDI since card K2; never a `deshmap_pin`, and never
+  LGED's school layer since the owner's ruling of 23 Dec 2026) whose name the title writes; the
+  geometry is the feature's point, tolerance 150 m;
 - `road_id_and_name`: the LGED road ID the title cites is the work's only road, the road is not
   scattered, and two rare ends of its name are in the title; the geometry is the road line, tolerance
   100 m (Hausdorff for a line placement);
@@ -1745,6 +1845,24 @@ government, health, other) and the circular pairs need field checks: a walk shee
 sheet --home-point lat,lon --walk-km R`) lists 100 gold works and 30 tier C candidates, nearby ones on
 foot, the rest by satellite, for the owner's walk area (kept outside the repo); answers become
 `checked_by = 'field'` rows. Gold coordinates never leave the database (OSM points are ODbL).
+
+**Re-based off LGED's school layer (card K2).** The owner ruled on 23 Dec 2026 that the LGED school
+layer is a name aid only, so a gold row may no longer stand on one of its points (K5 had put 23 there).
+`pnpm loc:gold rebase --out <dir> [--gz-schema gz] [--apply]` puts each such row through its own
+basis again with OSM and NSDI features only: a `typed_and_feature` row needs the typed pin within
+150 m of exactly one fitting feature the title names; a `reader` row needs exactly one fitting
+feature in its union and that feature must carry the very name the reader accepted (else the reading
+no longer holds). Found: the row moves to that feature's point (its cluster's OSM point first) and
+keeps the old id in `sources.rebased_from`. Not found: the row is set aside in
+`app.loc_gold.unusable` (migration 305) with the reason, kept for the record, and left out of every
+measurement and of the walk sheet. It prints dev rows one by one and the holdout half as counts only.
+Run it after the gazetteer that holds NSDI has been swapped in. Dry run of 24 Dec 2026 (a copy of
+the 538 rows, the scratch gazetteer): 23 rows, 13 dev (all `reader` rows on primary schools) and 10
+holdout (not read); dev 4 moved to
+an NSDI point (85, 206, 363 and 1,234 m from the LGED point; each the one NSDI school of that name in
+the union, no OSM school within 300 m), dev 9 and holdout 10 set aside. The gold set then has 528
+usable rows (holdout 263). The moved rows rest on one list (NSDI); a method-3 pin on them is partly
+measured against itself, as K5 already says of reader rows.
 
 **Build checks** (`etl/check/reconcile.ts`, each regular expression with `String.raw` and a self-test):
 every `site_*` / `road_*` / `gps_text` row has `method`, `licence`, `how`, and a `feature_id` where
@@ -1854,9 +1972,16 @@ non-publishable geometry.
   **unclear**. DeshMap loads, matches and measures the education layer, and lets it corroborate
   another source, but a pin whose point comes from it is not shown while the gate
   `gazetteer_lged_coords` is off (open decision 7), and its coordinates never go into the open files
-  (`gz.source.geometry_publishable = false`, licence code `hdx-other`).
+  (`gz.source.geometry_publishable = false`, licence code `hdx-other`). **Owner, 23 Dec 2026:** the
+  school layer is a **name aid only**; its points never place anything (not a pin, not a second list,
+  not a gold point) and the gate stays off.
+- **Survey of Bangladesh NSDI points** (card K2): the geoportal states no reuse licence. Licence code
+  `nsdi-none` (in `UNPUBLISHABLE_LICENCES`, test in `licence.test.ts`): shown on the site only, with
+  the credit "Survey of Bangladesh (NSDI)" (`loc.hint.nsdi`, `loc.how.matched.nsdi`), never in the
+  CC BY bulk / OCDS file or the API; `gz.source.geometry_publishable = false`, which `check.sql`
+  enforces. Nothing is traced from Google, Bing or Esri imagery.
 - **What stays out of the open files** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
-  geometry of a `work_place` row whose licence is `ODbL-1.0` or `hdx-other` is left out of the OCDS
+  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other` or `nsdi-none` is left out of the OCDS
   releases and bulk file (`src/lib/ocds/source.ts`) and the public API (`/api/v1/works/…`,
   `src/app/api/v1/_lib/shapes.ts`); the row's place (union, upazila) stays.
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:
@@ -1865,7 +1990,7 @@ non-publishable geometry.
 - Attribution: every map that draws the basemap (the home map and the pin picker) carries
   `src/components/map/MapAttribution.tsx` (© OpenStreetMap, Protomaps, and "other sources" →
   `/data#licences`, whose title names the boundary sources and LGED's road lines). A work page's place
-  hint from OSM carries its own credit (`loc.hint.osm`). `/data#licences` lists every source with its
+  hint from OSM carries its own credit (`loc.hint.osm`), one from NSDI the Survey's (`loc.hint.nsdi`). `/data#licences` lists every source with its
   terms, including the gazetteer's (OSM, BANBEIS, DGHS, the LGED school survey) and the ODbL notice;
   `/about` has a short credits part; `/terms` says the ODbL applies to OSM-derived data. Overture is
   not loaded, so it is not credited.

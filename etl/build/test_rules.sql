@@ -723,6 +723,18 @@ insert into check_case values
   ('m3_refused_xy: inside the record''s upazila only logged', etl.m3_refused_xy_drops(1728, true)::text, 'false'),
   ('m3_refused_xy: within 150 m stays', etl.m3_refused_xy_drops(120, false)::text, 'false');
 
+-- the two-list rule (card K2)
+insert into check_case values
+  ('m3_point_list: OpenStreetMap is a list', etl.m3_point_list('osm', '{"osm_type":"node"}'), 'osm'),
+  ('m3_point_list: NSDI is a list', etl.m3_point_list('nsdi', '{"layer":"Education"}'), 'nsdi'),
+  ('m3_point_list: LGED''s survey never places anything', coalesce(etl.m3_point_list('lged_edu', '{}'), 'null'), 'null'),
+  ('m3_point_list: an OpenStreetMap point copied from LGED is no list',
+   coalesce(etl.m3_point_list('osm', '{"source":"LGED"}'), 'null'), 'null'),
+  ('m3_point_list: an OpenStreetMap point copied from the Survey of Bangladesh is NSDI',
+   etl.m3_point_list('osm', '{"source":"Survey of Bangladesh"}'), 'nsdi'),
+  ('m3_point_list: DeshMap''s own pins are no list', coalesce(etl.m3_point_list('deshmap_pin', '{}'), 'null'), 'null'),
+  ('m3_point_list: a name-only list is no list', coalesce(etl.m3_point_list('banbeis', null), 'null'), 'null');
+
 -- method 7's items (card L4-c)
 insert into check_case values
   ('m3_item_version: a rules version, not a date', (etl.m3_item_version() !~ '^[0-9]{4}-')::text, 'true'),

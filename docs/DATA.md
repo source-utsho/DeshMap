@@ -893,6 +893,20 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   `bld.m3_accept`, `bld.m3_eval` keep every decision. A point from the LGED survey also waits for the
   gate `gazetteer_lged_coords` (its licence is unclear). The geometry of rows licensed `ODbL-1.0` or
   `hdx-other` stays out of the OCDS file and the API (`src/lib/loc/licence.ts`).
+  **Since card K2 (owner, 23 Dec 2026):** a match is a pin only when two independent lists
+  (OpenStreetMap, NSDI, later DGHS coordinates) put a fitting institution within 150 m; one list
+  alone gives an "about here" place hint (`pub.place_hint`), not a row here. LGED's school layer is
+  a name aid only: its points never place anything, whatever `gazetteer_lged_coords` says.
+- **NSDI named points** (`public.nsdi_point`, card K2; the Survey of Bangladesh's geoportal layers,
+  copied by `etl/gz/export.sh` into `gz.feature` as source `nsdi`): `layer`, `objectid`, `f_type`,
+  `f_name`, `name_is_generic`, `lon`, `lat`, `source_portal_id`, `source_version`, `source_sha256`,
+  `source_fetched_at` (as a date), `licence`; only rows with a position. **Left out:** `remarks` (a sample of 60 held no personal data, but
+  nothing uses it); every row whose type or name is election-related (`gz_next.nsdi_election`, the
+  same pattern in `export.sh`: election / electoral, nirbachon / nirvachan, নির্বাচন, ইলেকশন, voter /
+  ভোটার, polling centre / ভোটকেন্দ্র; never a bare "elect", so electricity offices stay): 54 rows on
+  24 Dec 2026. NSDI states no reuse licence: licence
+  code `nsdi-none` (`UNPUBLISHABLE_LICENCES`), so its positions are shown on the site only, never in
+  the OCDS / bulk file or the API, and `gz.source.geometry_publishable` is false.
 - **Method 0, typed coordinates the warehouse did not read** (`30_place.sql`, gate on): pairs read
   by `etl.typed_coords` from the title and description that the warehouse has no point for, inside
   Bangladesh, in an upazila outline, not swapped, and within about 2 km of an upazila the record's
@@ -1290,7 +1304,8 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   text names when it names no union;
   `work.site_kind` present, with the count per kind; method 3 (L2): every `site_gazetteer` row has its
   method, feature, licence and facts and is a point, lies within about 2 km of the place its record
-  names, is not from the LGED survey while `gazetteer_lged_coords` is closed, is never one feature for
+  names, is never from the LGED survey (a name aid only, owner 23 Dec 2026), has two lists within
+  150 m (`how.lists`, `how.second`: the two-list rule, card K2), is never one feature for
   works naming different institutions, and its feature is still a site in `gz`.
 
 ### Review rounds 2–8 (9–10 Dec 2026)

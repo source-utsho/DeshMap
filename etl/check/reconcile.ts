@@ -1507,7 +1507,7 @@ async function locationEngine() {
   add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
   // Method 3 (docs/LOCATE.md "Named institution"): a matched pin names its feature, its licence and
   // its facts; it is a point; it lies in the search area the record's own place gives; the feature
-  // is a site in the gazetteer; a point from the LGED survey only while its own gate is on; one
+  // is a site in the gazetteer; never a point from the LGED survey; two lists agree; one
   // feature is never the site of works that name different institutions.
   const gzBare = await one(`select count(*) from ${S}.work_place where evidence = 'site_gazetteer'
      and (method not in ('gazetteer_a', 'gazetteer_b') or feature_id is null or licence is null or how is null
@@ -1516,10 +1516,18 @@ async function locationEngine() {
   const gzFar = await one(`select count(*) from ${S}.work_place wp join ${S}.place p on p.place_id = wp.how -> 'area' ->> 'place_id'
      where wp.evidence = 'site_gazetteer' and p.geom is not null and not st_dwithin(wp.geom, p.geom, 0.025)`);
   add('matched pins more than about 2 km outside the place their record names', gzFar, 0, gzFar === 0);
-  const lgedOpen = await one(`select count(*) from app.loc_gate where method = 'gazetteer_lged_coords' and enabled`);
   const lgedPins = await one(`select count(*) from ${S}.work_place where evidence = 'site_gazetteer'
      and (licence = 'hdx-other' or feature_id like 'lged_edu:%')`);
-  add('matched pins with an LGED-survey point while its licence gate is closed', lgedPins, 0, lgedOpen > 0 || lgedPins === 0);
+  // (owner, 23 Dec 2026: LGED's school layer is a name aid only, so its points never place anything,
+  // whatever the gate; the gate stays for the record)
+  add('matched pins with an LGED-survey point (a name aid only)', lgedPins, 0, lgedPins === 0);
+  // the two-list rule (owner, 23 Dec 2026; card K2): a matched pin has two independent lists that put
+  // a fitting institution within 150 m of each other, and its point is one of theirs
+  const oneList = await one(`select count(*) from ${S}.work_place where evidence = 'site_gazetteer'
+     and not (jsonb_typeof(how -> 'lists') = 'array' and jsonb_array_length(how -> 'lists') = 2
+              and how -> 'lists' ->> 0 <> how -> 'lists' ->> 1
+              and (how -> 'second' ->> 'm')::numeric <= 150 and how -> 'second' ->> 'source' is not null)`);
+  add('matched pins without two lists within 150 m (the two-list rule)', oneList, 0, oneList === 0);
   const gzShared = await one(`select count(*) from (select feature_id from ${S}.work_place where evidence = 'site_gazetteer'
        group by feature_id having count(distinct etl.inst_core(how ->> 'phrase')) > 1) x`);
   add('gazetteer features matched by works naming different institutions', gzShared, 0, gzShared === 0);

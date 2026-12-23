@@ -2,10 +2,12 @@
 // an OpenStreetMap feature takes its coordinates from an ODbL database: shown on the site with
 // attribution, but left out of the CC BY bulk / OCDS file and the public API until the owner decides
 // (open decision 1; gz.source.geometry_publishable = false). The LGED survey's points (licence
-// unclear) are not shown at all until the owner rules, and never published.
+// unclear) are not shown at all until the owner rules, and never published. The Survey of
+// Bangladesh's NSDI points state no reuse licence ('nsdi-none', card K2): site-only on the private
+// preview, never in the open files.
 
 /** `work_place.licence` codes whose geometry stays out of the open files. */
-export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other'];
+export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other', 'nsdi-none'];
 
 export function geometryPublishable(licence: string | null | undefined): boolean {
   return !licence || !UNPUBLISHABLE_LICENCES.includes(licence);

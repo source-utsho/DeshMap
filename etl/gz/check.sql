@@ -28,6 +28,14 @@ begin
   select count(*) into n from gz_next.source where source_id = 'osm' and geometry_publishable;
   if n > 0 then bad := bad || 'osm marked geometry_publishable; '; end if;
 
+  -- the NSDI points state no reuse licence: never publishable, and nothing election-related loaded
+  -- (CLAUDE.md; export.sh and gz_next.nsdi_kind both leave those rows out)
+  select count(*) into n from gz_next.source where source_id = 'nsdi' and (geometry_publishable or licence <> 'nsdi-none');
+  if n > 0 then bad := bad || 'nsdi marked geometry_publishable or not nsdi-none; '; end if;
+  select count(*) into n from gz_next.feature
+   where source_id = 'nsdi' and gz_next.nsdi_election(null, concat_ws(' ', name_en, name_bn));
+  if n > 0 then bad := bad || format('%s election-related NSDI rows; ', n); end if;
+
   -- the compounds (build_compound.sql): each accepted one has its feature, point, source and licence,
   -- and a reader's accept names the feature that was read
   if to_regclass('gz_next.compound') is not null then

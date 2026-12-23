@@ -10,6 +10,13 @@
 //                                            # rule rows + the reader rows whose record ids <file> lists
 //   pnpm loc:gold sheet --out <dir> [--home-point <lat,lon> --walk-km 2.5]   # 100 gold works + 30 tier C
 //                                            #   candidates; the point is the owner's: never commit it
+//   pnpm loc:gold rebase --out <dir> [--gz-schema gz] [--apply]   # the rows on LGED school points (K2)
+//
+// Features that place a gold work: OpenStreetMap and the Survey of Bangladesh NSDI points. LGED's
+// school layer is a name aid only and never places anything (owner, 23 Dec 2026); the rows K5 took
+// from it are moved by `rebase` to the one OSM / NSDI point the same rules find, or marked unusable
+// (app.loc_gold.unusable, migration 305). `rebase` prints dev rows one by one and the holdout half as
+// counts only (rules are tuned on dev). LOC_GOLD_SCHEMA (default app) points it at a dry run's copy.
 //
 // Bases, strongest first (one per work): typed_and_feature (a typed pin that passed every pin check,
 // in the union the title names, within 150 m of one mapped feature of the right kind whose name the
@@ -23,6 +30,14 @@ import { parseArgs } from 'node:util';
 import { GOLD_CLASSES, GOLD_SEED, goldClass, goldRank, goldSplit, kindFits, parseHomePoint, titleNamesInstitution, walkMode, type GoldClass, type HomePoint } from '../src/lib/loc/gold.ts';
 import type { Sql } from '../src/lib/db/index.ts';
 import { openDb, run } from './loc-common.ts';
+
+const schemaOf = (name: string) => {
+  if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`${name} is not a schema name`);
+  return name;
+};
+const GOLD = schemaOf(process.env.LOC_GOLD_SCHEMA || 'app');
+// the features that may place a gold work (never LGED's school layer: a name aid only)
+const PLACING = ['osm', 'nsdi'];
 
 type Basis = 'typed_and_feature' | 'road_id_and_name' | 'reader';
 interface Proposal {
@@ -59,14 +74,14 @@ interface Pair {
 // A title listing several items names several sites: none of them is the work's one place.
 const LIST = /\(\s*(\d+|i{1,3}|iv|v|a|b)\s*\)|\b\d+\s*[.)]\s+\S|;|\band\b.*\b(school|masjid|mosque|madras+a|bazar|hat)\b.*\b(school|masjid|mosque|madras+a|bazar|hat)\b/i;
 
-async function typedPairs(db: Sql): Promise<Pair[]> {
+async function typedPairs(db: Sql, gz = 'gz', only?: string[]): Promise<Pair[]> {
   // typed pins (P1: they passed every pin check), one per work, in the union the title names
   return db<Pair[]>`
     with tp as (
       select w.anchor_record_id as record_id, w.work_type, coalesce(w.title_en, w.title_bn) as title, p.evidence, p.geom as pin,
              p.union_id, count(*) over (partition by w.work_id) as n_pins
         from pub.work w join pub.work_place p using (work_id)
-       where p.precision = 1 and w.site_kind = 'site'),
+       where p.precision = 1 and w.site_kind = 'site' and (${only == null} or w.anchor_record_id = any (${only ?? []}::text[]))),
     tu as (
       select tp.*, ' ' || public.dm_norm(tp.title) || ' ' as tn, pl.name_en as union_name
         from tp join pub.place pl on pl.place_id = tp.union_id
@@ -74,28 +89,28 @@ async function typedPairs(db: Sql): Promise<Pair[]> {
     select tu.record_id, tu.work_type, tu.title, tu.tn, f.core_norm, f.feature_id, f.kind_group, f.kind, f.name_en,
            coalesce(f.cluster_id::text, f.feature_id) as cl, round(st_distance(f.pt::geography, tu.pin::geography))::int as d,
            tu.evidence, tu.union_name
-      from tu join gz.feature f
-        on f.source_id in ('osm', 'lged_edu') and f.site_ok and f.kind_group <> 'settlement' and f.pt is not null
+      from tu join ${db(gz + '.feature')} f
+        on f.source_id = any (${PLACING}::text[]) and f.site_ok and f.kind_group <> 'settlement' and f.pt is not null
        and st_dwithin(f.pt, tu.pin, 0.0016) and st_dwithin(f.pt::geography, tu.pin::geography, 150)
        and length(f.core_norm) >= 5 and tu.tn like '% ' || f.core_norm || ' %'`;
 }
 
-async function readerPairs(db: Sql): Promise<Pair[]> {
+async function readerPairs(db: Sql, gz = 'gz', only?: string[]): Promise<Pair[]> {
   // works with no pin or line (best place P3 or coarser) whose union is known, and works of the
   // scarce classes whose upazila only is known, works of a city corporation; features of that union / upazila (independently
-  // mapped: OSM, LGED's survey; never a DeshMap pin) whose name the title writes
+  // mapped: OSM, NSDI; never a DeshMap pin, never LGED's school layer) whose name the title writes
   return db<Pair[]>`
     with gen as materialized (
       -- a core that many features share ("bridge", "central") or that is a place's own name ("Bhanga" in
       -- Bhanga upazila) does not say which feature the title means
-      select core_norm as core from gz.feature where core_norm is not null group by 1 having count(*) >= 15
+      select core_norm as core from ${db(gz + '.feature')} where core_norm is not null group by 1 having count(*) >= 15
        union select public.dm_norm(name_en) from pub.place where name_en is not null),
     w as materialized (
       select w.anchor_record_id as record_id, w.work_type, coalesce(w.title_en, w.title_bn) as title,
              case when w.union_id like 'UN-%' then w.union_id end as union_id, w.upazila_id,
              ' ' || public.dm_norm(coalesce(w.title_en, w.title_bn)) || ' ' as tn
         from pub.work w
-       where w.site_kind = 'site' and w.best_precision >= 3
+       where w.site_kind = 'site' and w.best_precision >= 3 and (${only == null} or w.anchor_record_id = any (${only ?? []}::text[]))
          and ((w.union_id like 'UN-%' and w.work_type in ('bridge_culvert', 'building_health', 'market_ghat', 'building_other',
                  'irrigation_embankment', 'water_sanitation', 'repair_maintenance', 'other', 'building_education', 'religious_community'))
            or (coalesce(w.union_id, '') not like 'UN-%' and w.upazila_id like 'U-%'
@@ -107,9 +122,9 @@ async function readerPairs(db: Sql): Promise<Pair[]> {
     select w.record_id, w.work_type, w.title, w.tn, f.core_norm, f.feature_id, f.kind_group, f.kind, f.name_en,
            coalesce(f.cluster_id::text, f.feature_id) as cl, null::int as d, null::text as evidence,
            concat_ws(' ', pl.name_en, pl.tier) as union_name
-      from w join gz.feature f
+      from w join ${db(gz + '.feature')} f
         on f.union_id = w.union_id
-       and f.source_id in ('osm', 'lged_edu') and f.kind_group <> 'settlement' and (f.site_ok or f.kind_group = 'water')
+       and f.source_id = any (${PLACING}::text[]) and f.kind_group <> 'settlement' and (f.site_ok or f.kind_group = 'water')
        and f.pt is not null and length(f.core_norm) >= 5 and w.tn like '% ' || f.core_norm || ' %'
        and f.core_norm not in (select core from gen)
       join pub.place pl on pl.place_id = w.union_id
@@ -117,9 +132,9 @@ async function readerPairs(db: Sql): Promise<Pair[]> {
     select w.record_id, w.work_type, w.title, w.tn, f.core_norm, f.feature_id, f.kind_group, f.kind, f.name_en,
            coalesce(f.cluster_id::text, f.feature_id) as cl, null::int as d, null::text as evidence,
            concat_ws(' ', pl.name_en, pl.tier) as union_name
-      from w join gz.feature f
+      from w join ${db(gz + '.feature')} f
         on w.union_id is null and f.upazila_id = w.upazila_id
-       and f.source_id in ('osm', 'lged_edu') and f.kind_group <> 'settlement' and (f.site_ok or f.kind_group = 'water')
+       and f.source_id = any (${PLACING}::text[]) and f.kind_group <> 'settlement' and (f.site_ok or f.kind_group = 'water')
        and f.pt is not null and length(f.core_norm) >= 5 and w.tn like '% ' || f.core_norm || ' %'
        and f.core_norm not in (select core from gen)
       join pub.place pl on pl.place_id = w.upazila_id`;
@@ -223,7 +238,7 @@ async function insert(db: Sql, out: string, acceptedFile: string | undefined, pe
     const r = rest[i % rest.length];
     if (r.length) chosen.push(r.shift()!);
   }
-  const existing = await db<{ record_id: string; asset_class: string; split: string }[]>`select record_id, asset_class, split from app.loc_gold`;
+  const existing = await db<{ record_id: string; asset_class: string; split: string }[]>`select record_id, asset_class, split from ${db(GOLD + '.loc_gold')}`;
   const known = new Set(existing.map((r) => r.record_id));
   const fresh = chosen.filter((p) => !known.has(p.recordId));
   // rows already stored keep their split; the new ones are halved per class among themselves
@@ -233,17 +248,17 @@ async function insert(db: Sql, out: string, acceptedFile: string | undefined, pe
     const checkedBy = p.basis === 'reader' ? 'reader' : 'rule';
     const sources = { ...p.sources, ...(p.basis === 'reader' ? { read: 'card K5 builder, 23 Dec 2026' } : {}) };
     const r = p.roadCode
-      ? await db`insert into app.loc_gold (record_id, asset_class, geom, tolerance_m, basis, sources, checked_by, seed, split)
+      ? await db`insert into ${db(GOLD + '.loc_gold')} (record_id, asset_class, geom, tolerance_m, basis, sources, checked_by, seed, split)
                  select ${p.recordId}, ${p.cls}, r.geom, ${p.toleranceM}, ${p.basis}, ${db.json(sources as never)}, ${checkedBy}, ${GOLD_SEED}, ${split.get(p.recordId)!}
                    from pub.road r where r.road_code = ${p.roadCode} on conflict (record_id) do nothing`
-      : await db`insert into app.loc_gold (record_id, asset_class, geom, tolerance_m, basis, sources, checked_by, seed, split)
+      : await db`insert into ${db(GOLD + '.loc_gold')} (record_id, asset_class, geom, tolerance_m, basis, sources, checked_by, seed, split)
                  select ${p.recordId}, ${p.cls}, f.pt, ${p.toleranceM}, ${p.basis}, ${db.json(sources as never)}, ${checkedBy}, ${GOLD_SEED}, ${split.get(p.recordId)!}
                    from gz.feature f where f.feature_id = ${p.featureId!} on conflict (record_id) do nothing`;
     n += r.count;
   }
   console.log(`inserted ${n} (${existing.length} were there)`);
   const counts = await db<{ asset_class: string; basis: string; split: string; n: number }[]>`
-    select asset_class, basis, split, count(*)::int as n from app.loc_gold group by 1, 2, 3 order by 1, 2, 3`;
+    select asset_class, basis, split, count(*)::int as n from ${db(GOLD + '.loc_gold')} where unusable is null group by 1, 2, 3 order by 1, 2, 3`;
   for (const c of counts) console.log(`  ${c.asset_class.padEnd(12)} ${c.basis.padEnd(18)} ${c.split.padEnd(8)} ${c.n}`);
 }
 
@@ -277,7 +292,7 @@ async function sheet(db: Sql, out: string, home: HomePoint | null, walkKm: numbe
       select g.*, case when ${pt}::text is null then null
                        else st_distance(g.geom::geography, st_geomfromtext(${pt}, 4326)::geography) / 1000 end as km,
              ${cityId}::text is not null and exists (select 1 from pub.place c where c.place_id = ${cityId} and st_intersects(c.geom, g.geom)) as in_city
-        from app.loc_gold g)
+        from ${db(GOLD + '.loc_gold')} g where g.unusable is null)
     select g.record_id, g.asset_class, g.basis, coalesce(w.title_en, w.title_bn, '') as title,
            concat_ws(', ', u.name_en, z.name_en) as place,
            st_y(st_pointonsurface(g.geom)) as lat, st_x(st_pointonsurface(g.geom)) as lon,
@@ -327,6 +342,81 @@ async function sheet(db: Sql, out: string, home: HomePoint | null, walkKm: numbe
     `${cityId ? `, city ${cityId}` : ''}${home ? '' : ' (no --home-point: all satellite)'}`);
 }
 
+interface GoldOnLged {
+  gold_id: string;
+  record_id: string;
+  asset_class: GoldClass;
+  basis: Basis;
+  split: string;
+  old_feature: string;
+  old_core: string | null;
+}
+
+/**
+ * K2: the gold rows whose point is an LGED school-layer point. Each is put through the gold set's own
+ * rule again with OSM and NSDI features only (typed_and_feature: the typed pin within 150 m of one
+ * fitting feature the title names; reader: exactly one fitting feature of the union the title names,
+ * and it must carry the very name the reader accepted, so the reading still holds). One fitting
+ * feature (one cluster; its OSM point first): the row moves to that point and keeps the old feature
+ * id in sources.rebased_from. Otherwise it is marked unusable. Without --apply nothing is written.
+ */
+async function rebase(db: Sql, gzSchema: string, apply: boolean): Promise<void> {
+  const gz = schemaOf(gzSchema);
+  const goldT = db(GOLD + '.loc_gold');
+  const rows = await db<GoldOnLged[]>`
+    select g.gold_id::text, g.record_id, g.asset_class, g.basis, g.split, g.sources ->> 'feature_id' as old_feature, f.core_norm as old_core
+      from ${goldT} g left join ${db(gz + '.feature')} f on f.feature_id = g.sources ->> 'feature_id'
+     where g.unusable is null and g.sources ->> 'feature_id' like 'lged_edu:%'
+     order by g.record_id`;
+  const typedIds = rows.filter((r) => r.basis === 'typed_and_feature').map((r) => r.record_id);
+  const readerIds = rows.filter((r) => r.basis === 'reader').map((r) => r.record_id);
+  const found = new Map<string, Proposal>();
+  for (const p of typedIds.length ? fromPairs(await typedPairs(db, gz, typedIds), 'typed_and_feature') : []) found.set(p.recordId, p);
+  for (const p of readerIds.length ? fromPairs(await readerPairs(db, gz, readerIds), 'reader') : []) found.set(p.recordId, p);
+  // fromPairs keeps one feature per work; prefer that cluster's OSM point when it has one
+  const featureOf = async (p: Proposal) => {
+    const [best] = await db<{ feature_id: string; core_norm: string | null }[]>`
+      select f.feature_id, f.core_norm from ${db(gz + '.feature')} f
+       where f.source_id = any (${PLACING}::text[]) and f.pt is not null
+         and coalesce(f.cluster_id::text, f.feature_id) = (select coalesce(cluster_id::text, feature_id) from ${db(gz + '.feature')} where feature_id = ${p.featureId!})
+       order by (f.source_id = 'osm') desc, f.feature_id = ${p.featureId!} desc, f.feature_id limit 1`;
+    return best;
+  };
+  const tally = new Map<string, number>();
+  const bump = (k: string) => tally.set(k, (tally.get(k) ?? 0) + 1);
+  for (const r of rows) {
+    const p = found.get(r.record_id);
+    let target: { feature_id: string; core_norm: string | null } | undefined;
+    let why = '';
+    if (!p) why = `its point was LGED's school layer (${r.old_feature}); no single OSM / NSDI feature fits by the gold rules`;
+    else {
+      target = await featureOf(p);
+      if (r.basis === 'reader' && (!r.old_core || target?.core_norm !== r.old_core)) {
+        why = `its point was LGED's school layer (${r.old_feature}); the one OSM / NSDI feature found carries another name than the one read`;
+        target = undefined;
+      }
+    }
+    const [moved] = target
+      ? await db<{ m: number }[]>`
+          select round(st_distance(g.geom::geography, f.pt::geography))::int as m
+            from ${goldT} g, ${db(gz + '.feature')} f where g.gold_id = ${r.gold_id} and f.feature_id = ${target.feature_id}`
+      : [];
+    bump(`${r.split} ${target ? 'moved' : 'unusable'}`);
+    // rules are tuned on dev: only dev rows are shown one by one
+    if (r.split === 'dev')
+      console.log(`  dev ${r.record_id} ${r.asset_class.padEnd(10)} ${r.basis.padEnd(17)} ${r.old_feature} -> ${target ? `${target.feature_id} (${moved.m} m)` : 'unusable'}`);
+    if (!apply) continue;
+    if (target)
+      await db`update ${goldT} g set geom = f.pt,
+                 sources = g.sources || jsonb_build_object('feature_id', f.feature_id, 'kind', f.kind, 'rebased_from', g.sources ->> 'feature_id',
+                                                           'rebased', 'card K2, LGED school layer is a name aid only (owner, 23 Dec 2026)')
+                 from ${db(gz + '.feature')} f where g.gold_id = ${r.gold_id} and f.feature_id = ${target.feature_id}`;
+    else await db`update ${goldT} set unusable = ${why.slice(0, 300)} where gold_id = ${r.gold_id}`;
+  }
+  console.log(`gold rows on LGED school points: ${rows.length}${apply ? '' : ' (dry run: --apply writes)'}`);
+  for (const [k, n] of [...tally.entries()].sort()) console.log(`  ${k.padEnd(18)} ${n}`);
+}
+
 run(async (holder) => {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -338,6 +428,8 @@ run(async (holder) => {
       total: { type: 'string', default: '500' },
       'home-point': { type: 'string' },
       'walk-km': { type: 'string', default: '2.5' },
+      'gz-schema': { type: 'string', default: 'gz' },
+      apply: { type: 'boolean', default: false },
     },
   });
   const cmd = positionals[0];
@@ -348,5 +440,6 @@ run(async (holder) => {
   if (cmd === 'propose') await propose(db, values.out);
   else if (cmd === 'insert') await insert(db, values.out, values.accepted, Number(values['per-class']), Number(values.total));
   else if (cmd === 'sheet') await sheet(db, values.out, parseHomePoint(values['home-point']), Number(values['walk-km']));
-  else throw new Error('usage: loc-gold propose|insert|sheet --out <dir>');
+  else if (cmd === 'rebase') await rebase(db, values['gz-schema']!, values.apply!);
+  else throw new Error('usage: loc-gold propose|insert|sheet|rebase --out <dir>');
 });

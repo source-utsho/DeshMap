@@ -497,20 +497,36 @@ select distinct on (cl.qid) cl.*, u.n_clusters, u.n_list_same, u.n_list_alike,
   from cl join uniq u using (qid)
  order by cl.qid, cl.s_name desc, cl.type_exact desc, cl.in_union desc, cl.in_upazila desc, cl.cl;
 
--- the decision and the point: the cluster's OpenStreetMap point, else a DeshMap pin, else LGED's
+-- the decision and the point. The two-list rule (owner, 23 Dec 2026; card K2): a pin only when two
+-- independent lists (etl.m3_point_list: OpenStreetMap, the Survey of Bangladesh's NSDI points;
+-- DGHS coordinates once readable) each put a fitting institution - a kind the title's fits, a name
+-- scoring 0.75 or more, no flag - within 150 m of each other, one of them in the best cluster
+-- (`x`, the witnesses). The point is then the witness's own (OpenStreetMap first), never a mean
+-- or a centroid. A match from one list alone (two_list false) is no pin, whatever its tier: it
+-- becomes a reader item and so the work page's "the title names this place" hint (step 51), the
+-- "about here" the ruling asks for. LGED's survey and DeshMap's typed pins are never a list: the
+-- survey is a name aid only, and the pins are this database's own placements.
+-- Without witnesses the point shown in the samples is the cluster's OpenStreetMap point, else a
+-- DeshMap pin, else NSDI's, else LGED's.
 create table bld.m3_judged as
 select q.qid, q.eval, q.record_id, q.work_id, q.part, q.n_parts, q.inst_name, q.inst_type, q.core, q.unions, q.upazilas,
        q.truth, q.truth_evidence,
        b.cl, b.s_name, b.type_exact, b.in_union, b.in_upazila, b.dist_out_m, b.village_in_title, b.n_sources, b.sources,
        b.u, b.n_clusters, b.n_list_same, b.n_list_alike, b.n_in_area,
-       p.feature_id, p.source_id as point_source, p.pt, p.flags, p.admin_conflict, p.kind as feature_kind,
+       coalesce(x.feature_id, p.feature_id) as feature_id, coalesce(x.source_id, p.source_id) as point_source,
+       coalesce(x.pt, p.pt) as pt, coalesce(x.flags, p.flags) as flags,
+       coalesce(x.admin_conflict, p.admin_conflict) as admin_conflict, coalesce(x.kind, p.kind) as feature_kind,
        (q.unions is not null and b.in_union) or (q.unions is null and b.in_upazila) as inside,
        b.n_sources >= 2 or b.village_in_title as corroborated,
+       x.feature_id is not null as two_list,
+       case when x.feature_id is not null then array[x.list, x.w_list] end as lists,
+       x.w_feature_id as witness_id, x.w_source as witness_source, x.w_m as witness_m,
        case
          when b.qid is null then 'no_candidate'
          when p.feature_id is null then 'no_point'
          -- (etl.m3_tier: A, B, C, none, or not_unique - also a weak name that another feature shares)
-         else etl.m3_tier(b.s_name, b.type_exact, q.unions is not null, b.in_union, b.in_upazila, p.blocked, p.admin_conflict,
+         else etl.m3_tier(b.s_name, b.type_exact, q.unions is not null, b.in_union, b.in_upazila,
+                          coalesce(x.blocked, p.blocked), coalesce(x.admin_conflict, p.admin_conflict),
                           b.u::int, b.n_sources::int, b.village_in_title, q.weak, w.weak_unique) end as tier
   from bld.m3_query q
   left join bld.m3_best b using (qid)
@@ -521,22 +537,40 @@ select q.qid, q.eval, q.record_id, q.work_id, q.part, q.n_parts, q.inst_name, q.
       from bld.m3_cand c
      where c.qid = q.qid and coalesce(c.cluster_id, etl.stable_id(c.feature_id)) = b.cl and c.pt is not null and c.site_ok
      order by (c.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name']),
-              case c.source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'lged_edu' then 3 else 4 end, c.s_name desc, c.feature_id
-     limit 1) p on true;
+              case c.source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'nsdi' then 3 when 'lged_edu' then 4 else 5 end,
+              c.s_name desc, c.feature_id
+     limit 1) p on true
+  left join lateral (
+    select c.feature_id, c.source_id, c.pt, c.flags, c.admin_conflict, c.kind, false as blocked,
+           etl.m3_point_list(c.source_id, c.ext_ids) as list,
+           o.feature_id as w_feature_id, o.source_id as w_source, etl.m3_point_list(o.source_id, o.ext_ids) as w_list,
+           round(st_distance(c.pt::geography, o.pt::geography)::numeric) as w_m
+      from bld.m3_cand c
+      join bld.m3_cand o on o.qid = c.qid and o.feature_id <> c.feature_id and o.pt is not null and o.site_ok and o.in_area
+       and o.s_name >= 0.75 and not (o.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name'])
+       and etl.m3_point_list(o.source_id, o.ext_ids) is not null
+       and etl.m3_point_list(o.source_id, o.ext_ids) <> etl.m3_point_list(c.source_id, c.ext_ids)
+       and st_dwithin(c.pt, o.pt, 0.0016) and st_dwithin(c.pt::geography, o.pt::geography, 150)
+     where c.qid = q.qid and coalesce(c.cluster_id, etl.stable_id(c.feature_id)) = b.cl and c.pt is not null and c.site_ok and c.in_area
+       and c.s_name >= 0.75 and not (c.flags && array['on_place_centre', 'duplicate_point', 'outside_bd', 'large_area', 'generic_name'])
+       and etl.m3_point_list(c.source_id, c.ext_ids) is not null
+     order by etl.m3_point_list(c.source_id, c.ext_ids) = 'osm' desc, c.s_name desc, st_distance(c.pt::geography, o.pt::geography),
+              c.feature_id, o.feature_id
+     limit 1) x on true;
 create index on bld.m3_judged (record_id);
 
 \if :loc_eval
 -- the back-test's outcome per work (scripts/loc-eval.ts scores it and records the gates)
 create table bld.m3_eval as
 select j.qid, j.record_id, j.work_id, j.inst_type, j.inst_name, j.tier, j.point_source, j.feature_id, j.truth_evidence,
-       j.s_name, j.u, j.inside, j.corroborated,
+       j.s_name, j.u, j.inside, j.corroborated, j.two_list,
        case when j.pt is not null then round(st_distance(j.pt::geography, j.truth::geography)::numeric, 1) end as error_m
   from bld.m3_judged j where j.eval;
 \endif
 
--- production: records whose every institution resolved at tier A or B, each to its own feature
+-- production: records whose every institution resolved at tier A or B on two lists, each to its own feature
 create table bld.m3_accept as
-with prod as (select * from bld.m3_judged where not eval and tier in ('A', 'B')),
+with prod as (select * from bld.m3_judged where not eval and tier in ('A', 'B') and two_list),
 whole as (
   select record_id from prod group by record_id, n_parts
   having count(distinct part) = n_parts and count(distinct cl) = n_parts
@@ -621,6 +655,8 @@ select a.record_id, 1, coalesce(a.f_union, a.f_upazila), a.pt, 'site_gazetteer',
                           where pl.place_id = a.upazilas[1] and cardinality(a.upazilas) = 1),
          'area', jsonb_build_object('place_id', coalesce(a.unions[1], a.upazilas[1]), 'tier', case when a.unions is not null then 'union' else 'upazila' end),
          'n_alike_in_upazila', a.u, 'sources', to_jsonb(a.sources), 'corroborated', a.corroborated,
+         -- (the two lists that agree, the other one's source and how far apart they are: the two-list rule)
+         'lists', to_jsonb(a.lists), 'second', jsonb_build_object('source', a.witness_source, 'm', a.witness_m),
          'village_in_title', a.village_in_title, 's_name', a.s_name))
   from bld.m3_accept a
   left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id)
@@ -656,7 +692,9 @@ with rec as (
    where not j.eval
      and j.n_parts <= 5   -- a list of more institutions is a programme, not sites a reader can weigh one by one
    group by j.record_id, j.work_id, j.n_parts
-  having count(distinct j.part) filter (where j.tier in ('A', 'B', 'C')) = j.n_parts and bool_or(j.tier = 'C')
+  -- (a part matched at A or B from one list alone is no pin - the two-list rule - so it is asked too)
+  having count(distinct j.part) filter (where j.tier in ('A', 'B', 'C')) = j.n_parts
+     and bool_or(j.tier = 'C' or (j.tier in ('A', 'B') and not j.two_list))
 ), one as (
   select distinct on (r.work_id) r.record_id
     from rec r join pub_next.record pr using (record_id)
@@ -686,7 +724,7 @@ with recursive a (place_id, anc_id, depth) as (
 select place_id, array_agg(anc_id order by depth) as ancestors from a group by place_id;
 
 -- the candidates: one feature per cluster (unflagged first; OpenStreetMap, then DeshMap pins, then
--- LGED's survey: method 3's choice of point), the cluster's best name score
+-- NSDI, then LGED's survey: method 3's choice of point), the cluster's best name score
 create table bld.m3_item_cand as
 with c as (
   select c.qid, coalesce(c.cluster_id, etl.stable_id(c.feature_id)) as cl, c.cluster_id, c.feature_id, c.source_id, c.kind,
@@ -698,7 +736,7 @@ with c as (
   select distinct on (qid, cl) qid, cl, cluster_id, feature_id, source_id, kind, type_match, in_area, pt, flags,
          max(s_name) over (partition by qid, cl) as s_name
     from c
-   order by qid, cl, blocked, case source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'lged_edu' then 3 else 4 end,
+   order by qid, cl, blocked, case source_id when 'osm' then 1 when 'deshmap_pin' then 2 when 'nsdi' then 3 when 'lged_edu' then 4 else 5 end,
             s_name desc, feature_id
 ), ranked as (
   select r.*, row_number() over (partition by r.qid order by r.s_name desc, r.in_area desc, r.type_match = 'exact' desc, r.feature_id) as n

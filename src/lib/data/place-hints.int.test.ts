@@ -39,7 +39,7 @@ describe('place hints, read', () => {
     const cols = await sql<{ column_name: string }[]>`select column_name from information_schema.columns where table_schema = ${schema} and table_name = ${name}`;
     expect(cols.map((c) => c.column_name).filter((c) => /truth|s_name|payload|description|input_hash/.test(c))).toEqual([]);
     const [bad] = await sql<{ lged: number; pin: number; rank: number }[]>`
-      select count(*) filter (where source <> 'osm' and geom is not null and source <> 'lged_edu')::int as pin,
+      select count(*) filter (where source not in ('osm', 'nsdi', 'lged_edu') and geom is not null)::int as pin,
              count(*) filter (where source = 'lged_edu' and geom is not null
                               and not coalesce((select enabled from app.loc_gate where method = 'gazetteer_lged_coords'), false))::int as lged,
              count(*) filter (where rank > 3)::int as rank
@@ -50,13 +50,13 @@ describe('place hints, read', () => {
       select count(*)::int as n from (select work_id, part, max(n_places) as said, count(*) as rows from ${sql(t)} group by 1, 2) p
        where p.rows <> least(p.said, 3)`;
     expect(off.n).toBe(0);
-    for (const source of ['osm', 'lged_edu', 'deshmap_pin']) {
+    for (const source of ['osm', 'nsdi', 'lged_edu', 'deshmap_pin']) {
       const [w] = await sql<{ work_id: string }[]>`select work_id from ${sql(t)} where source = ${source} and n_places <= 3 limit 1`;
       if (!w) continue;
       const rows = await getPlaceHintRows(w.work_id, sql, t);
       expect(rows.length).toBeGreaterThan(0);
       const place = placeHints(rows, 'en').flatMap((h) => h.places).find((p) => p.source === source)!;
-      if (source === 'osm') {
+      if (source === 'osm' || source === 'nsdi') {
         const [lon, lat] = place.point!;
         expect(lon).toBeGreaterThan(87.5);
         expect(lon).toBeLessThan(93);
