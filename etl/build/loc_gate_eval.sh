@@ -10,8 +10,20 @@
 # The bar: n_hit / n_eval >= threshold.precision (or parser_precision), and n_eval >= n_min when
 # the threshold names one. Other parts of a threshold (wilson_lo, disagreement, audits) are measured
 # by their own scripts (scripts/loc-eval.ts) and are not judged here: such a method must not use it.
+#
+# The gold set (docs/LOCATE.md "The gold set"): measured on its holdout half unless told otherwise,
+# recorded with test_set 'gold:<split>' and `passed` against the bar; it never opens or closes a gate.
+#   etl/build/loc_gate_eval.sh gold <method> [holdout|dev|all]
 set -euo pipefail
-[[ $# -ge 5 ]] || { sed -n 2,14p "$0"; exit 2; }
+if [[ "${1:-}" == gold ]]; then
+  [[ $# -ge 2 ]] || { sed -n 2,18p "$0"; exit 2; }
+  cd "$(dirname "$0")/../.."
+  split="${3:-holdout}"
+  # Only the holdout half is recorded: rules are tuned on dev (a recorded dev row could open a gate).
+  if [[ "$split" == holdout ]]; then exec pnpm -s loc:eval --gold --method "$2" --split holdout --record; fi
+  exec pnpm -s loc:eval --gold --method "$2" --split "$split"
+fi
+[[ $# -ge 5 ]] || { sed -n 2,18p "$0"; exit 2; }
 METHOD="$1"; TEST_SET="$2"; N_EVAL="$3"; N_HIT="$4"; NOTE="$5"; DETAIL="${6:-{\}}"
 [[ "$N_EVAL" =~ ^[0-9]+$ && "$N_HIT" =~ ^[0-9]+$ ]] || { echo "n_eval and n_hit must be whole numbers" >&2; exit 2; }
 BUILD_REF="$(git -C "$(dirname "$0")" rev-parse --short HEAD 2>/dev/null || echo unknown)"

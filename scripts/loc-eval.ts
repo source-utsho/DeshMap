@@ -14,10 +14,18 @@
 // not passed: that gate opens only on the owner's ruling about the survey's licence. Each gate also
 // needs the hand audit of 200 school matches (an app.loc_gate_eval row of gazetteer_b with test_set
 // 'audit_200_schools' that passed), because the typed pins are nearly all mosques.
+//
+// The gold path (docs/LOCATE.md "The gold set"): scores typed_coords, road_named, gazetteer_a and
+// gazetteer_b against app.loc_gold, the holdout half unless --split says dev or all. With --record it
+// writes one app.loc_gate_eval row per method (test_set 'gold:<split>', passed per the gate's bar)
+// and never opens or closes a gate: that stays a separate, deliberate step.
+//
+//   pnpm loc:eval --gold [--split holdout|dev|all] [--method <m>] [--record]
 
 import { execSync } from 'node:child_process';
 import { sql } from '../src/lib/db/index.ts';
 import { judge, score, type GazetteerBar, type Score } from '../src/lib/loc/eval.ts';
+import { GOLD_CLASSES, scoreGold, type GoldScore } from '../src/lib/loc/gold.ts';
 
 const record = process.argv.includes('--record');
 
@@ -48,7 +56,100 @@ const fmt = (s: Score) =>
   `Wilson ${(s.wilsonLo * 100).toFixed(1).padStart(5)}%  within 500 m ${(s.within500 * 100).toFixed(1).padStart(5)}%  ` +
   `median ${s.medianErrM == null ? '-' : Math.round(s.medianErrM) + ' m'}`;
 
+const argOf = (name: string) => {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+
+interface GoldRow {
+  record_id: string;
+  asset_class: string;
+  basis: string;
+  tolerance_m: number;
+  error_m: number | null;
+}
+
+const GOLD_METHODS = ['typed_coords', 'road_named', 'gazetteer_a', 'gazetteer_b'] as const;
+
+// Each method's placement of a gold work, in metres from the gold geometry (null: placed nothing).
+// A line against a line is the Hausdorff distance in metres (EPSG 3106, Bangladesh TM); anything
+// else the shortest distance. Works are found by the gold record id's work in pub.record.
+async function goldErrors(method: (typeof GOLD_METHODS)[number], split: string): Promise<GoldRow[]> {
+  const all = split === 'all';
+  if (method === 'typed_coords')
+    return sql<GoldRow[]>`
+      select g.record_id, g.asset_class, g.basis, g.tolerance_m,
+             (select min(st_distance(p.geom::geography, g.geom::geography)) from pub.record r join pub.work_place p using (work_id)
+               where r.record_id = g.record_id and p.method = 'typed_coords' and p.precision = 1 and p.geom is not null) as error_m
+        from app.loc_gold g where ${all} or g.split = ${split}`;
+  if (method === 'road_named')
+    return sql<GoldRow[]>`
+      select g.record_id, g.asset_class, g.basis, g.tolerance_m,
+             (select min(case when geometrytype(g.geom) = 'POINT' then st_distance(rd.geom::geography, g.geom::geography)
+                              else st_hausdorffdistance(st_transform(rd.geom, 3106), st_transform(g.geom, 3106)) end)
+                from pub.record r join pub.work_road wr using (work_id) join pub.road rd using (road_code)
+               where r.record_id = g.record_id and wr.basis = 'named' and wr.n_roads = 1) as error_m
+        from app.loc_gold g where ${all} or g.split = ${split}`;
+  const [ok] = await sql<{ ok: boolean }[]>`select to_regclass('bld.m3_judged') is not null as ok`;
+  if (!ok.ok) throw new Error('bld.m3_judged does not exist: the gazetteer has not been run by a build');
+  const tier = method === 'gazetteer_a' ? 'A' : 'B';
+  // the back-test's answer (typed coordinates removed from the text) when the work is in it, else
+  // the production answer (works with no pin); a work of several parts: its nearest part
+  return sql<GoldRow[]>`
+    select g.record_id, g.asset_class, g.basis, g.tolerance_m,
+           (select min(st_distance(j.pt::geography, g.geom::geography)) from pub.record r join bld.m3_judged j using (work_id)
+             where r.record_id = g.record_id and j.tier = ${tier} and j.pt is not null and j.point_source in ('osm', 'deshmap_pin')
+               and j.eval = exists (select 1 from bld.m3_judged e where e.work_id = r.work_id and e.eval)) as error_m
+      from app.loc_gold g where ${all} or g.split = ${split}`;
+}
+
+const fmtGold = (s: GoldScore) =>
+  `gold ${String(s.nGold).padStart(4)}  placed ${String(s.nPlaced).padStart(4)}  right ${String(s.hits).padStart(4)}  ` +
+  `precision ${(s.precision * 100).toFixed(1).padStart(5)}%  Wilson ${(s.wilsonLo * 100).toFixed(1).padStart(5)}%  ` +
+  `recall ${(s.recall * 100).toFixed(1).padStart(5)}%  median ${s.medianErrM == null ? '-' : Math.round(s.medianErrM) + ' m'}`;
+
+async function goldMain(): Promise<void> {
+  const split = argOf('--split') ?? 'holdout';
+  if (!['holdout', 'dev', 'all'].includes(split)) throw new Error('--split is holdout, dev or all');
+  // Holdout rule (LOCATE, "The gold set"): rules are tuned on dev, so only a holdout eval may be recorded.
+  // The gate guard trusts any passing row of the method, so a recorded dev or all row could open a gate.
+  if (record && split !== 'holdout') throw new Error('--record is only allowed with --split holdout (dev and all are for tuning)');
+  const only = argOf('--method');
+  const methods = GOLD_METHODS.filter((m) => !only || m === only);
+  if (!methods.length) throw new Error(`--method is one of ${GOLD_METHODS.join(', ')}`);
+  const buildRef = (() => {
+    try {
+      return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+    } catch {
+      return 'unknown';
+    }
+  })();
+  for (const m of methods) {
+    const rows = (await goldErrors(m, split)).map((r) => ({ ...r, error_m: r.error_m == null ? null : Number(r.error_m) }));
+    const sc = (xs: GoldRow[]) => scoreGold(xs.map((r) => ({ errorM: r.error_m, toleranceM: r.tolerance_m })));
+    const s = sc(rows);
+    console.log(`\n${m} on gold:${split}: ${fmtGold(s)}`);
+    const byClass = Object.fromEntries(GOLD_CLASSES.map((c) => [c, sc(rows.filter((r) => r.asset_class === c))]));
+    const byBasis = Object.fromEntries(['typed_and_feature', 'road_id_and_name', 'reader'].map((b) => [b, sc(rows.filter((r) => r.basis === b))]));
+    for (const [k, v] of [...Object.entries(byClass), ...Object.entries(byBasis)]) if (v.nPlaced) console.log(`  ${k.padEnd(18)} ${fmtGold(v)}`);
+    const [g] = await sql<{ threshold: GazetteerBar & { parser_precision?: number } }[]>`select threshold from app.loc_gate where method = ${m}`;
+    const bar: GazetteerBar = { precision: g.threshold.precision ?? g.threshold.parser_precision, wilson_lo: g.threshold.wilson_lo, n_min: g.threshold.n_min };
+    const v = judge({ n: s.nPlaced, hits: s.hits, precision: s.precision, wilsonLo: s.wilsonLo, within500: 0, medianErrM: s.medianErrM, apart500: 0 }, bar);
+    console.log(`  bar ${JSON.stringify(bar)}: ${v.passed ? 'met' : 'not met'}${v.reasons.length ? ' - ' + v.reasons.join('; ') : ''}`);
+    if (!record) continue;
+    const ins = await sql<{ eval_id: string }[]>`
+      insert into app.loc_gate_eval (method, test_set, n_eval, n_hit, precision, wilson_lo, median_err_m, passed, build_ref, detail, note)
+      values (${m}, ${'gold:' + split}, ${s.nPlaced}, ${s.hits}, ${s.precision.toFixed(5)}, ${s.wilsonLo.toFixed(5)},
+              ${s.medianErrM == null ? null : s.medianErrM.toFixed(1)}, ${v.passed}, ${buildRef},
+              ${sql.json({ n_gold: s.nGold, recall: s.recall, by_class: byClass, by_basis: byBasis, reasons: v.reasons } as never)},
+              ${`gold set (app.loc_gold, ${split}): placements within each row's tolerance; recorded only, the gate is not changed (scripts/loc-eval.ts --gold)`})
+      returning eval_id::text`;
+    console.log(`  recorded eval ${ins[0].eval_id} (gate unchanged)`);
+  }
+}
+
 async function main(): Promise<void> {
+  if (process.argv.includes('--gold')) return goldMain();
   const exists = await sql<{ ok: boolean }[]>`select to_regclass('bld.m3_eval') is not null as ok`;
   if (!exists[0].ok) throw new Error('bld.m3_eval does not exist: run LOC_EVAL=1 etl/build/build.sh --only 36 first');
   const rows = await sql<Row[]>`select tier, point_source, inst_type, error_m::text, record_id, inst_name, feature_id, truth_evidence from bld.m3_eval`;

@@ -1527,6 +1527,42 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 500 m apart (`bld.loc_conflict`); one institution core in two works resolving to different features;
 the two agent readers apart on more than 15% of items (the queue is too hard: tighten candidates).
 
+### The gold set
+
+Typed GPS pins agree with each other only 63–81% of the time, so a gate measured on typed pins alone
+cannot show 95%. `app.loc_gold` (migration 303, card K5; `scripts/loc-gold.ts`, rules in
+`src/lib/loc/gold.ts`) holds site works whose true place is known from more than one method, each
+with its own tolerance, drawn by seeded sampling (seed `dm-k5-20261223`, rank = md5 of
+`<seed>:<class>:<record_id>`) per asset class: road, bridge, education, health, government,
+embankment, water, market, religious, other. The bases, strongest first:
+- `typed_and_feature`: a typed pin that passes every pin check, inside the union the title names, within
+  150 m of an independently mapped feature (OSM, the LGED survey; never a `deshmap_pin`) whose name the
+  title writes; the geometry is the feature's point, tolerance 150 m;
+- `road_id_and_name`: the LGED road ID the title cites is the work's only road, the road is not
+  scattered, and two rare ends of its name are in the title; the geometry is the road line, tolerance
+  100 m (Hausdorff for a line placement);
+- `reader`: no pin; a reader read the record against the mapped features of its union (or upazila, or
+  city corporation) and exactly one fits: the title names it as an institution of the class, and its
+  name is neither a place's name nor shared by 15 or more features; tolerance 150 m.
+
+**Hold-out rule.** Each row has `split` `holdout` or `dev`, assigned by md5 of `<seed>:split:<record_id>`
+inside each class, half to each. **Gates are measured on the holdout half only.** Rule-tuning cards
+(K2, K4, K6–K8) may look at `dev` only and never read or quote holdout rows. A measurement:
+`etl/build/loc_gate_eval.sh gold <method> [holdout|dev|all]` (= `pnpm loc:eval --gold --method <m>
+--split holdout --record`): placed within tolerance / placed, Wilson lower bound, recall, median
+error, by class and basis, recorded in `app.loc_gate_eval` as `gold:<split>` with `passed` against
+the gate's bar. It never opens or closes a gate. Only a holdout run is recorded: `--record` with
+`--split dev` or `all` is refused, and the shell path prints dev and all without recording them.
+
+**What it cannot yet measure.** `typed_coords` on `typed_and_feature` rows and `road_named` on
+`road_id_and_name` rows agree by construction; `reader` rows use the same unique-feature idea as the
+gazetteer, so a gazetteer score on them is an upper bound; the gazetteer is scored on unplaced works
+only until a `LOC_EVAL=1` back-test build runs. Classes short of 40 (bridge, embankment, water,
+government, health, other) and the circular pairs need field checks: a walk sheet (`pnpm loc:gold
+sheet --home-point lat,lon --walk-km R`) lists 100 gold works and 30 tier C candidates, nearby ones on
+foot, the rest by satellite, for the owner's walk area (kept outside the repo); answers become
+`checked_by = 'field'` rows. Gold coordinates never leave the database (OSM points are ODbL).
+
 **Build checks** (`etl/check/reconcile.ts`, each regular expression with `String.raw` and a self-test):
 every `site_*` / `road_*` / `gps_text` row has `method`, `licence`, `how`, and a `feature_id` where
 relevant; its gate is on; no P1 from a feature with `site_ok = false`; the existing pin checks hold for
