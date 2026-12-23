@@ -1530,12 +1530,14 @@ async function locationEngine() {
                 and (how ->> 'k')::int between 1 and 60)`);
   add('renumbered road lines whose map road is not the cited code N+k (k 1-60, same prefix and class)', renumBad, 0, renumBad === 0);
   // (the rule lands in etl with the build that first gives such rows)
-  if ((await one(`select (to_regproc('etl.road_name_agrees_firmly') is not null)::int`)) === 1) {
+  if ((await one(`select (to_regproc('etl.road_item_clear') is not null)::int`)) === 1) {
     const renumName = await one(`select count(*) from ${S}.work_place wp join ${S}.road r using (road_code)
          join ${S}.record rec on rec.record_id = wp.record_id
+         cross join lateral (select concat_ws(' . ', rec.title_en, rec.title_bn, rec.description) as txt) x
        where wp.evidence = 'road_code_renumbered'
-         and etl.road_name_agrees_firmly(r.name, etl.road_item_text(concat_ws(' . ', rec.title_en, rec.title_bn, rec.description), wp.how ->> 'code')) is not true`);
-    add('renumbered road lines whose LGED name is not the road the record names (two ends)', renumName, 0, renumName === 0);
+         and (etl.road_item_clear(x.txt, wp.how ->> 'code') is not true
+              or etl.road_name_agrees_firmly(r.name, etl.road_item_text(x.txt, wp.how ->> 'code')) is not true)`);
+    add('renumbered road lines whose LGED name is not the road the record names (its own item, two ends)', renumName, 0, renumName === 0);
   }
   // Method 3 (docs/LOCATE.md "Named institution"): a matched pin names its feature, its licence and
   // its facts; it is a point; it lies in the search area the record's own place gives; the feature

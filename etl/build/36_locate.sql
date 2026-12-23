@@ -162,7 +162,8 @@ select j.record_id, 2, j.checked_upazila, j.geom, j.road_code, 'road_cited',
 -- when the code is not the title's own), and the line passes every check a cited line passes (not
 -- a network, a scattered code only by its pieces in the checked upazila, within about 2 km of that
 -- upazila and of the union the record names). Never a road the record itself cites, never class
--- digits 0 or 9 (not road classes). Zero or several agreeing roads: nothing is added and the
+-- digits 0 or 9 (not road classes), never when the title lists items and the one citing the code was
+-- not found (etl.road_item_clear: on the whole text another item's road agrees). Zero or several agreeing roads: nothing is added and the
 -- citation keeps what it had. bld.road_renum_cand holds every agreeing road, bld.road_renum every
 -- refused citation and its decision (the yields and the hand read come from there).
 create table bld.road_renum_cand as
@@ -191,7 +192,7 @@ with n as (
     from bld.road_renum_cand group by 1, 2
 ), one as (
   select j.record_id, j.seq, j.road_code, j.status as cited_status, j.stated_m, j.checked_by, j.checked_upazila, j.unions,
-         n.n_agree, n.n_firm, c.map_code, c.k, c.firm,
+         etl.road_item_clear(t.txt, j.road_code) as item_clear, n.n_agree, n.n_firm, c.map_code, c.k, c.firm,
          r.name as road_name, r.road_type, r.length_m, r.n_parts,
          case when r.road_code is null then null
               when r.scattered then (select st_multi(st_collect(d.geom))::geometry(MultiLineString, 4326)
@@ -199,6 +200,7 @@ with n as (
                                       where u.geom is not null and st_intersects(d.geom, u.geom))
               else r.geom end as geom
     from bld.road_cite_judged j
+    join bld.road_cite t using (record_id, seq)
     left join n using (record_id, seq)
     left join bld.road_renum_cand c on c.record_id = j.record_id and c.seq = j.seq and n.n_agree = 1
     left join pub_next.road r on r.road_code = c.map_code
@@ -207,9 +209,10 @@ with n as (
 select o.record_id, o.seq, o.road_code, o.cited_status, o.checked_by, o.checked_upazila, o.n_agree, o.n_firm,
        o.map_code, o.k, o.road_name, o.road_type, o.length_m, o.geom,
        case when substr(o.road_code, 6, 1) not between '1' and '5' then 'renum_not_a_road_class'
+            when not o.item_clear then 'renum_item_unclear'
             when o.n_agree is null then 'renum_none'
             when o.n_agree > 1 then 'renum_several'
-            when not o.firm then 'renum_one_end'
+            when not o.firm then 'renum_name_weak'
             when o.n_parts >= 10 or (o.length_m > 20000 and (o.stated_m is null or o.length_m > 10 * o.stated_m)) then 'road_network'
             when o.geom is null then 'road_code_scattered_outside_upazila'
             when not exists (select 1 from pub_next.place u where u.place_id = o.checked_upazila and u.geom is not null
