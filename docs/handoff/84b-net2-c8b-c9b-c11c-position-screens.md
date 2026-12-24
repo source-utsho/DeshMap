@@ -76,7 +76,31 @@ passkey; the new line under `area.helper` (`join.area.follows`) is in the sheet 
 - The words for the battery / Safari note say "some phones, such as iPhones".
 
 ## Checks
-CHECKS_PLACEHOLDER
+- `pnpm typecheck`, `pnpm lint`: pass (after merging `origin/net2-step`, which brought C12b).
+- `pnpm vitest run src/components/join src/components/follow src/components/contrib src/lib/follow
+  src/lib/auth src/lib/i18n`: 27 files, 304 tests pass (new: `position-client.test.ts`, 4 tests:
+  every line is a contrib key in both languages; no `watchPosition`, one `getCurrentPosition` in
+  all the position screens' code; no storage or console call in them).
+- Integration (`vitest.int.config.ts`) `area.int`, `delete.int`, `follow/store.int`: 38 pass
+  (3 new).
+- `E2E_NET2=1 E2E_PORT=3241 playwright test e2e/net2-position.spec.ts e2e/net2-area-passkey.spec.ts
+  e2e/net2-account.spec.ts`: 74 passed, phone and desktop. `net2-position.spec.ts` is new: 14
+  tests a project (the sheet's lines before any tap and no read on load; granted → upazila,
+  followed, union one tap away, the point only in one POST body and not in storage or the page;
+  refused → one line, the search still chooses; the switch on → place followed `auto`, off →
+  position deleted; /me none → chosen by search, changed by "Where I am now", stored row, delete;
+  the switch from the server's word, deleting the position turns it off; the sheet's two promises
+  kept on /me (area chosen, passkey added with Chrome's virtual authenticator); Add Facebook with
+  the fake → "Connected", bn and en; a visitor and a member with it off read and send nothing).
+  Network addresses 203.0.113.120–139 at random (the code limit is ten an hour per address: two
+  earlier runs met a 429 when the addresses were handed out in order).
+- `E2E_PORT=3241 playwright test e2e/net2-off.spec.ts`: 12 passed.
+- First-load JS (prod build, `next start`, every `<script src>`, gzip -9), after the merge:
+  `/` 173,579 B = 169.51 KB (handoff 86b: 173,421 B = 169.36 KB; none of these cards' components is
+  in its 11 files, so the +158 B came with the other merges); `/me` (member) 176,781 B = 172.64 KB
+  (handoff 87b: 166.1 KB; includes C12b's DeleteAccount, which shares a chunk with AreaRow and
+  PositionRow). The chooser and WhereIAm are not in `/me`'s first load (loaded on the press).
+- Screenshots of every state, 360 × 740, bn and en: scratch `net2/c8b/phone-*.png` (32), looked at.
 
 ## Reviewer: try first
 1. /me as a member: Change → "Where I am now" with a granted made-up position → the upazila, the
@@ -85,4 +109,4 @@ CHECKS_PLACEHOLDER
 3. `applyFollowOps` `byHand` and the AlertsCard path (`/api/push`): an auto follow must stay auto
    after a /following visit.
 
-Tokens: TOKENS_PLACEHOLDER
+Tokens: about 1.1 M tokens processed in all, over two context windows (an estimate: no meter in the session).
