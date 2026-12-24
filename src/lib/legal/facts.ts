@@ -6,12 +6,14 @@
 import 'server-only';
 import { ADMIN_COOKIE, ADMIN_SESSION_HOURS } from '../auth/admin';
 import { CHALLENGE_COOKIE, CHALLENGE_SECONDS } from '../auth/challenge';
+import { JOIN_COOKIE, JOIN_SECONDS } from '../auth/join-proof';
 import { SESSION_COOKIE, SESSION_DAYS } from '../auth/session';
 import { LIMITS } from '../contrib/limits';
 import { MAX_PENDING_PER_IDENTITY } from '../contrib/rules';
 import { LANG_COOKIE } from '../i18n/lang';
 import { IDENTITY_COOKIE, IDENTITY_MAX_AGE_SEC } from '../identity';
 import { PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE } from '../security/gate';
+import { netSignup } from '../switches';
 import { THEME_COOKIE } from '../theme';
 
 const DAY = 86_400;
@@ -20,7 +22,7 @@ const DAY = 86_400;
 export const LEGAL_CHECKED_ON = '2026-12-24';
 
 /** What each cookie is for; the words for each are in the pages' content. */
-export type CookieKey = 'preview' | 'lang' | 'theme' | 'identity' | 'session' | 'challenge' | 'admin';
+export type CookieKey = 'preview' | 'lang' | 'theme' | 'identity' | 'session' | 'challenge' | 'join' | 'admin';
 
 export interface CookieFact {
   key: CookieKey;
@@ -41,6 +43,16 @@ export const COOKIES: readonly CookieFact[] = [
   { key: 'challenge', name: CHALLENGE_COOKIE, maxAgeSec: CHALLENGE_SECONDS },
   { key: 'admin', name: ADMIN_COOKIE, maxAgeSec: ADMIN_SESSION_HOURS * 3_600 },
 ];
+
+/** The sign-up proof (network step 2, src/lib/auth/join-proof.ts): set only while sign-up is on. */
+export const JOIN_COOKIE_FACT: CookieFact = { key: 'join', name: JOIN_COOKIE, maxAgeSec: JOIN_SECONDS };
+
+/** The cookies /privacy lists: COOKIES, and the join proof after the passkey one while sign-up is on. */
+export function cookiesListed(signup: boolean = netSignup()): readonly CookieFact[] {
+  if (!signup) return COOKIES;
+  const at = COOKIES.findIndex((c) => c.key === 'challenge') + 1;
+  return [...COOKIES.slice(0, at), JOIN_COOKIE_FACT, ...COOKIES.slice(at)];
+}
 
 /** How long things are kept, in seconds. */
 export const KEPT = {
