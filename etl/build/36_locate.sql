@@ -740,6 +740,60 @@ select distinct on (record_id, feature_id) record_id, work_id, feature_id, typed
   from m3_own_xy where distance_m > 500 order by record_id, feature_id, distance_m;
 delete from bld.m3_accept a using m3_own_xy x
  where x.record_id = a.record_id and x.feature_id = a.feature_id and etl.m3_refused_xy_drops(x.distance_m, x.inside);
+
+-- A point outside the union its own text names is refused: "Nur Sonapur Community Clinic at 1 no
+-- Narottampur Union under Kabirhat Upazila", two lists agreeing on a point over 2 km outside
+-- Narottampur (refresh of 24-25 Dec 2026: 3 of the 222 matched points whose text names a union,
+-- failing two checks). Read as the check "pins more than 2 km from every union their text names,
+-- spelled within a letter" reads it (etl/check/reconcile.ts): the word beside "union", against the
+-- unions of the point's district and the office's, within a letter or with the same consonant
+-- skeleton; a text naming more than two such names is a list of sites and not read. Unlike a
+-- warehouse pin (30_place.sql: pin_union_from_text) the point is not moved under the named union
+-- when within 2 km: there nothing typed in the record vouches for the point, only the name match.
+create temporary table m3_named_out as
+with p as (
+  select a.record_id, a.work_id, a.feature_id, a.pt, a.f_union, a.f_district, od.office_district_id,
+         -- (words glued together split: "MosqueUnion X", "UnionX")
+         regexp_replace(regexp_replace(concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location'),
+           '([a-z])(Union|UNION)', '\1 \2', 'g'), '\m(Union|UNION)([A-Z])', '\1 \2', 'g') as txt
+    from bld.m3_accept a
+    join pub_next.record r using (record_id)
+    left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id)
+), w as (
+  select p.record_id, lower(m[1]) as w1, lower(coalesce(m[2], m[3])) as w2
+    from p, regexp_matches(p.txt, '(?:([A-Za-z]+)[\s-]+)?([A-Za-z]{4,})\s+(?:union|U\.?P)\M|\munion\s*[:\-]\s*([A-Za-z]{4,})\M(?!\s*(?:pou|pau|por|mun)\w*)', 'gi') m
+   where lower(coalesce(m[2], m[3])) !~ '^(under|this|each|same|that|from|with|different|various|other|parishad|sadar|pourashava|paurashava|municipality|latitude|mosque|graveyard|mondir|madrasha|eidgah|field|bazar|school|road|bari|para|pur|nagar|ganj|char|uttar|dakshin|purba|paschim)$'
+), n as (
+  select distinct record_id, x.nm from w,
+    lateral (values (public.dm_norm(w2)), (case when w1 is not null then public.dm_norm(w1 || ' ' || w2) end)) x(nm)
+   where x.nm is not null
+), multi as (
+  select record_id from n group by record_id having count(*) > 2
+), cand as materialized (
+  -- (the two districts' unions first: left to the planner, every name met every union alias of
+  -- the country through the skeleton function, 8.8M pairs and 4 minutes)
+  select p.record_id, p.feature_id, n.nm, u.place_id, a.alias_norm
+    from n join p using (record_id)
+    join pub_next.place u on u.tier = 'union' and u.status = 'current' and u.district_id in (p.f_district, p.office_district_id)
+    join pub_next.place_alias a on a.place_id = u.place_id
+   where length(n.nm) >= 4 and n.record_id not in (select record_id from multi)
+), m as (
+  select distinct a.record_id, a.feature_id, a.place_id
+    from cand a
+    cross join lateral (select regexp_replace(a.alias_norm, '^(purba|pascim|paschim|utar|uttar|daksin|dakhin|north|south|east|west)\s+|\s+(purba|pascim|paschim|utar|uttar|daksin|dakhin)$', '') as core) c
+   where (a.alias_norm = a.nm or (abs(length(a.alias_norm) - length(a.nm)) <= 1 and levenshtein(a.alias_norm, a.nm) <= 1)
+          or (length(public.dm_skel(a.nm)) >= 4 and public.dm_skel(a.alias_norm) = public.dm_skel(a.nm))
+          or (c.core <> a.alias_norm and length(c.core) >= 4 and abs(length(c.core) - length(a.nm)) <= 1 and levenshtein(c.core, a.nm) <= 1))
+)
+select p.record_id, p.work_id, p.feature_id,
+       round(min(st_distance(p.pt::geography, u.geom::geography)))::numeric as distance_m
+  from p join m using (record_id, feature_id) join pub_next.place u on u.place_id = m.place_id
+ group by p.record_id, p.work_id, p.feature_id, p.pt, p.f_union
+having bool_and(u.geom is not null) and not bool_or(st_intersects(p.pt, u.geom))
+   and not coalesce(bool_or(u.place_id = p.f_union), false);
+insert into bld.loc_conflict
+select record_id, work_id, feature_id, null, distance_m, 'refused_outside_union_text_names' from m3_named_out;
+delete from bld.m3_accept a using m3_named_out x where x.record_id = a.record_id and x.feature_id = a.feature_id;
 -- (a multi-site record that lost a part above is no longer whole)
 delete from bld.m3_accept a where (select count(*) from bld.m3_accept o where o.record_id = a.record_id) <> a.n_parts;
 
