@@ -16,6 +16,7 @@ import { formatAgo, formatDate, formatDateTime, formatNumber, toDigits } from '@
 import { placeName, type Precision } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { placePath, workPath } from '@/lib/ids';
+import { netSignup } from '@/lib/switches';
 import { ModerationActions, PhotoRemove } from './ModerationActions';
 
 function km(metres: number): number {
@@ -284,6 +285,12 @@ export async function QueueItemCard({ item, work, facts, mode }: { item: QueueIt
               )}
             </p>
             <p className="mt-1 text-caption text-muted">{t('admin.item.history', item.authorCounts)}</p>
+            {/* A deleted account's approved items move to an identity no device holds (card C12a). */}
+            {mode === 'published' && item.displayName === null && netSignup() && (
+              <p className="mt-1 text-caption text-muted" data-testid="author-deleted-note">
+                {t('admin.item.deletedNote')}
+              </p>
+            )}
             {mode === 'published' && item.moderatedAt && (
               <p className="mt-1 text-caption text-muted">{t('admin.item.decided', { who: item.moderatedBy ?? '—', when: formatAgo(item.moderatedAt, lang) })}</p>
             )}
