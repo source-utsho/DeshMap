@@ -133,8 +133,11 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
   const loadFold = (open: string) => (following ? fetchFollowingFold(targets, open) : fetchNowFold(open));
 
   const head = feed?.head ?? null;
-  const fallback = head?.thin && feed && feed.items.length === 0 && !feed.olderFrom ? (head.fallback ?? null) : null;
+  // The wider area stands in only while the place itself has nothing; its own older items replace it.
+  const fallback = head?.thin && feed && feed.items.length === 0 ? (head.fallback ?? null) : null;
   const shown = fallback ? fallback.items : (feed?.items ?? []);
+  // The Earlier heading only with something under it, and never inside the wider area's items.
+  const olderAt = !fallback && feed?.olderFrom != null && feed.olderFrom < shown.length ? feed.olderFrom : null;
   const queue = shown.filter((i): i is NowEventItem => i.type === 'event').map((i) => i.card.recordId);
   const open = (recordId: string, list: string[] = queue) => {
     rememberOpener(document.activeElement);
@@ -178,19 +181,19 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
 
   return (
     <div ref={scroller} className="dm-pane-scroll" data-testid="now-view" data-status={state.status} data-mode={following ? 'following' : 'place'}>
-      <header className="mx-auto flex max-w-[60rem] items-start gap-2 px-4 pt-3 pb-2">
+      <header className="mx-auto flex max-w-[60rem] items-start gap-2 px-4 pt-2 pb-1">
         <button type="button" onClick={onClose} className="pressable tap -ml-2 inline-flex flex-none items-center justify-center rounded-full text-fg hover:bg-surface-2" aria-label={t('now.back')} title={t('now.back')} data-testid="now-back">
           <ArrowLeft aria-hidden className="size-5" />
         </button>
-        <div className="min-w-0 flex-1 pt-1.5">
-          <h2 className="text-page font-bold text-fg" data-testid="now-heading">
+        <div className="min-w-0 flex-1 pt-2">
+          <h2 className="text-title font-bold text-fg" data-testid="now-heading">
             {heading}
           </h2>
-          <p className="mt-1 text-small text-muted">{t('now.intro')}</p>
+          <p className="mt-0.5 text-caption text-muted">{t('now.intro')}</p>
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[60rem] flex-col gap-4 px-4 pt-2 pb-6">
+      <div className="mx-auto flex max-w-[60rem] flex-col gap-3 px-4 pt-1 pb-6">
         <ReachRow
           options={options}
           value={following ? null : reach}
@@ -261,19 +264,20 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
               </p>
             )}
 
-            {feed.olderFrom === null ? (
+            {olderAt === null ? (
               list(shown)
             ) : (
               <>
-                {list(shown.slice(0, feed.olderFrom))}
+                {list(shown.slice(0, olderAt))}
                 <h3 className="text-title font-semibold text-fg" data-testid="now-older-heading">
                   {t('now.older.heading')}
                 </h3>
-                {list(shown.slice(feed.olderFrom), false)}
+                {list(shown.slice(olderAt), false)}
               </>
             )}
 
-            {!fallback &&
+            {/* Under the wider area's items, Older still asks for the place's own; once asked, it is done. */}
+            {(!fallback || !feed.older) &&
               (feed.ended ? (
                 <p className="text-small text-muted" data-testid="now-ended">
                   {t('now.ended')}
