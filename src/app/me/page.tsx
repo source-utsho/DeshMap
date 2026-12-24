@@ -11,6 +11,7 @@ import { AccountPanel } from '@/components/contrib/AccountPanel';
 import { ContributionCard } from '@/components/contrib/ContributionCard';
 import { WithdrawButton } from '@/components/contrib/WithdrawButton';
 import { AreaRow } from '@/components/join/AreaRow';
+import { DeleteAccount } from '@/components/join/DeleteAccount';
 import { PositionRow } from '@/components/join/PositionRow';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
@@ -144,9 +145,18 @@ export default async function MePage() {
       </section>
 
       {/*
-        Seam for card C12 part b (switch on, signed in): the "অ্যাকাউন্ট মুছুন / Delete account"
-        section (DeleteAccount) goes here, last on the page, after the settings.
+        Card C12 part b (switch on): "অ্যাকাউন্ট মুছুন / Delete account", last on the page. Signed
+        out, the same place says once that an account was just deleted (/me#account-deleted).
       */}
+      {netSignup() && (
+        <DeleteAccount
+          signedIn={Boolean(member)}
+          // The account's own block only: deleteAccount refuses the marks for joining again only
+          // when the account is blocked, not when this device is (fix round of C12b, point 2).
+          blocked={Boolean(member?.blocked)}
+          words={{ heading: t('join.delete.heading'), lead: t('join.delete.lead'), button: t('join.delete.button'), done: t('join.delete.done'), maybe: t('join.delete.done.maybe') }}
+        />
+      )}
     </PageFrame>
   );
 }
