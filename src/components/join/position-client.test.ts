@@ -55,3 +55,43 @@ describe('the position rule in the screens’ code (SPEC §7)', () => {
     }
   });
 });
+
+describe('what "Where I am now" alone keeps (C15 item 38)', () => {
+  const spec = readFileSync(new URL('../../../docs/specs/network-2-sign-up/SPEC.md', import.meta.url), 'utf8');
+  const row = spec.split('\n').find((l) => l.startsWith('| Where I am now, what is kept'));
+
+  it('is a row of SPEC §5, marked as the orchestrator’s wording, with both languages word for word', () => {
+    expect(row, 'SPEC §5 row').toBeDefined();
+    expect(row).toMatch(/orchestrator.s wording, owner-changeable/);
+    expect(row).toContain(`| ${CATALOG.bn.contrib['position.whereNow.kept']} | ${CATALOG.en.contrib['position.whereNow.kept']} |`);
+  });
+
+  it('names the account page by its own title in Bangla', () => {
+    expect(CATALOG.bn.contrib['position.whereNow.kept']).toContain(`“${CATALOG.bn.contrib['me.title']}”`);
+    expect(CATALOG.en.contrib['position.whereNow.kept']).toBe('Only your latest position is kept. You can delete it any time on your account page.');
+  });
+
+  it('the stored position’s lead says that deleting it turns “keep” off', () => {
+    for (const lang of ['bn', 'en'] as const) {
+      expect(CATALOG[lang].contrib['me.position.lead']).toContain(`“${CATALOG[lang].contrib['position.keepHere']}”`);
+    }
+  });
+});
+
+describe('words of the review of the position screens (C15 items 40, 41)', () => {
+  it('says by the union button that the upazila stays followed', () => {
+    expect(CATALOG.bn.contrib['position.union.stays']).toBe('{place} আপনার অনুসরণের তালিকায় থেকে যাবে।');
+    expect(CATALOG.en.contrib['position.union.stays']).toBe('{place} stays in what you follow.');
+  });
+
+  it('says a blocked account in plain Bangla', () => {
+    expect(CATALOG.bn.contrib['position.blocked']).toBe('আপনার অ্যাকাউন্ট বন্ধ করা আছে, তাই অবস্থান ব্যবহার করা যাবে না।');
+  });
+
+  it('gives each role its own element in both controls: no role chosen at run time', () => {
+    for (const name of ['WhereIAm.tsx', 'HereToggle.tsx']) {
+      const src = readFileSync(new URL(`./${name}`, import.meta.url), 'utf8');
+      expect(src, name).not.toMatch(/role=\{/);
+    }
+  });
+});

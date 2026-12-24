@@ -13,10 +13,11 @@
 import { KeyRound, Link2, Mail, Plus, Smartphone, Trash2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PasskeyRow } from '@/components/contrib/AccountPanel';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/components/ui/cn';
 import { partOr } from '@/components/ui/lazy-part';
 import { useToast } from '@/components/ui/Toast';
 import { call } from '@/lib/contrib/client';
@@ -24,7 +25,7 @@ import { formatDate } from '@/lib/format';
 import type { Line, Way } from './join-client';
 import { FacebookButton } from './FacebookButton';
 import { useSay } from './parts';
-import { canAddContact, canRemove, maskedFor, meBackOf, type WayKind } from './ways-client';
+import { canAddContact, canRemove, maskedFor, meBackOf, wayLabel, type WayKind } from './ways-client';
 
 const loadAdd = () => import('./WayAdd');
 const WayAdd = dynamic(partOr(() => loadAdd().then((m) => m.WayAdd)), { ssr: false });
@@ -62,6 +63,18 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
   const [busy, setBusy] = useState<string | null>(null);
   const [line, setLine] = useState<Line | null>(null);
   const [adding, setAdding] = useState<Way | null>(null);
+  // Where focus goes once the next render is on screen (C15 item 30): after a remove or an add the
+  // list heading, after a cancel the button that opened it. Never left to fall to the page's body.
+  const root = useRef<HTMLDivElement>(null);
+  const focusTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusTo.current) return;
+    const target = root.current?.querySelector<HTMLElement>(focusTo.current);
+    if (!target) return;
+    focusTo.current = null;
+    target.focus();
+  });
+  const HEADING = '[data-testid="ways-heading"]';
 
   // A return from Facebook's screen (C10b's button, `returnTo: '/me'`) says how it went. Read
   // after hydration: the server never sees a fragment. Removed so a reload says nothing again.
@@ -85,6 +98,7 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
     setBusy(null);
     setConfirm(null);
     if (result.ok) {
+      focusTo.current = HEADING;
       toast(t('contrib.me.way.removed'));
       router.refresh();
       return;
@@ -105,13 +119,25 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
     if (code === 'not_found' || code === 'last_way' || code === 'last_passkey') router.refresh();
   };
 
-  const rowConfirm = (key: string, question: string, url: string) => (
+  // `which` names the row (its shortened value and the date added), so two alike are told apart.
+  const rowConfirm = (key: string, which: string, question: string, url: string) => (
     <div className="flex w-full flex-wrap items-center justify-end gap-2" data-testid="way-confirm">
-      <p className="min-w-0 flex-1 basis-48 text-small text-fg">{question}</p>
+      <p className="min-w-0 flex-1 basis-48 text-small text-fg">
+        <span className="block font-semibold [overflow-wrap:anywhere]">{which}</span>
+        {question}
+      </p>
       <Button variant="outline" className="h-11" onClick={() => void remove(key, url)} busy={busy === key} data-testid={key.startsWith('p:') ? 'passkey-remove-confirm' : 'way-remove-confirm'}>
         {t('contrib.me.passkey.remove')}
       </Button>
-      <Button variant="ghost" className="h-11" onClick={() => setConfirm(null)} disabled={busy === key}>
+      <Button
+        variant="ghost"
+        className="h-11"
+        onClick={() => {
+          focusTo.current = `[data-remove-key="${key}"]`;
+          setConfirm(null);
+        }}
+        disabled={busy === key}
+      >
         {t('contrib.me.cancel')}
       </Button>
     </div>
@@ -126,7 +152,8 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
           setConfirm(key);
         }}
         disabled={busy !== null}
-        aria-label={`${t('contrib.me.passkey.remove')}: ${label}`}
+        aria-label={wayLabel(t('contrib.me.passkey.remove'), [label])}
+        data-remove-key={key}
         title={t('contrib.me.passkey.remove')}
         className="pressable flex size-11 flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg"
         data-testid={testId}
@@ -135,9 +162,10 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
       </button>
     );
 
+  const added = (createdAt: string) => t('contrib.me.passkey.created', { date: formatDate(createdAt, lang) });
   const dates = (createdAt: string, lastUsedAt: string | null) => (
     <p className="text-caption text-muted">
-      {t('contrib.me.passkey.created', { date: formatDate(createdAt, lang) })}
+      <span data-testid="way-added">{added(createdAt)}</span>
       {lastUsedAt && <> · {t('contrib.me.passkey.used', { date: formatDate(lastUsedAt, lang) })}</>}
     </p>
   );
@@ -145,16 +173,26 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
   const addable = (['email', 'mobile'] as const).filter((w) => setUp.includes(w));
 
   return (
-    <div data-testid="ways-panel">
-      <h3 className="text-small font-semibold text-muted">{t('contrib.me.ways')}</h3>
+    <div data-testid="ways-panel" ref={root}>
+      <h3 tabIndex={-1} className="text-small font-semibold text-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-accent" data-testid="ways-heading">
+        {t('contrib.me.ways')}
+      </h3>
       <p className="mt-1 text-caption text-muted">{t('contrib.me.ways.lead')}</p>
-      <ul className="mt-2 flex flex-col divide-y divide-line rounded-2xl border border-line" data-testid="ways">
+      <ul className="mt-2 flex flex-col divide-y divide-line overflow-hidden rounded-2xl border border-line" data-testid="ways">
         {ways.map((w) => {
           const Icon = ICON[w.way];
           const key = `w:${w.wayId}`;
           const name = t(w.way === 'email' ? 'contrib.me.way.email' : w.way === 'mobile' ? 'contrib.me.way.mobile' : 'contrib.me.way.facebook');
+          const value = w.way === 'facebook' ? t('contrib.me.way.connected') : maskedFor(w.way, w.masked, lang);
+          const confirming = confirm === key;
           return (
-            <li key={key} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="way" data-way={w.way}>
+            <li
+              key={key}
+              className={cn('flex flex-wrap items-center gap-3 px-3 py-2.5', confirming && 'bg-surface-2')}
+              data-testid="way"
+              data-way={w.way}
+              data-confirming={confirming ? 'true' : undefined}
+            >
               <Icon aria-hidden className="size-5 flex-none text-muted" />
               <div className="min-w-0 flex-1">
                 {/* Two lines, not "name · value": a shortened address is one word and must not break. */}
@@ -168,17 +206,23 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
                 )}
                 {dates(w.createdAt, w.lastUsedAt)}
               </div>
-              {confirm === key
-                ? rowConfirm(key, t(w.way === 'email' ? 'contrib.me.way.remove.email' : w.way === 'mobile' ? 'contrib.me.way.remove.mobile' : 'contrib.me.way.remove.facebook'), `/api/auth/way/${w.wayId}`)
-                : removeButton(key, name, 'way-remove')}
+              {confirming
+                ? rowConfirm(
+                    key,
+                    `${value} · ${added(w.createdAt)}`,
+                    t(w.way === 'email' ? 'contrib.me.way.remove.email' : w.way === 'mobile' ? 'contrib.me.way.remove.mobile' : 'contrib.me.way.remove.facebook'),
+                    `/api/auth/way/${w.wayId}`,
+                  )
+                : removeButton(key, `${name}, ${value}, ${added(w.createdAt)}`, 'way-remove')}
             </li>
           );
         })}
         {passkeys.map((p, i) => {
           const key = `p:${p.credentialId}`;
           const name = t('contrib.me.passkey.name', { n: i + 1 });
+          const confirming = confirm === key;
           return (
-            <li key={key} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="passkey">
+            <li key={key} className={cn('flex flex-wrap items-center gap-3 px-3 py-2.5', confirming && 'bg-surface-2')} data-testid="passkey" data-confirming={confirming ? 'true' : undefined}>
               <KeyRound aria-hidden className="size-5 flex-none text-muted" />
               <div className="min-w-0 flex-1">
                 <p className="text-small font-medium text-fg">
@@ -186,7 +230,9 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
                 </p>
                 {dates(p.createdAt, p.lastUsedAt)}
               </div>
-              {confirm === key ? rowConfirm(key, t('contrib.me.passkey.removeConfirm'), `/api/auth/passkeys/${encodeURIComponent(p.credentialId)}`) : removeButton(key, name, 'passkey-remove')}
+              {confirming
+                ? rowConfirm(key, `${name} · ${added(p.createdAt)}`, t('contrib.me.passkey.removeConfirm'), `/api/auth/passkeys/${encodeURIComponent(p.credentialId)}`)
+                : removeButton(key, `${name}, ${added(p.createdAt)}`, 'passkey-remove')}
             </li>
           );
         })}
@@ -217,8 +263,12 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
               setUp={addable}
               max={max}
               onOther={setAdding}
-              onCancel={() => setAdding(null)}
+              onCancel={() => {
+                focusTo.current = `[data-testid="add-${adding}"]`;
+                setAdding(null);
+              }}
               onDone={(way) => {
+                focusTo.current = HEADING;
                 setAdding(null);
                 toast(t(way === 'email' ? 'contrib.me.way.added.email' : 'contrib.me.way.added.mobile'));
                 router.refresh();

@@ -3,10 +3,12 @@
 import { forgetSavedPages } from '@/lib/offline/saved';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { Fingerprint, KeyRound, LogOut, Pencil, Plus, Trash2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
+import { broadcastHereStop } from '@/components/join/here-stop';
 import { JoinButton } from '@/components/join/JoinButton';
-import { WaysPanel, type WaysPanelProps } from '@/components/join/WaysPanel';
+import type { WaysPanelProps } from '@/components/join/WaysPanel';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -14,6 +16,11 @@ import { useToast } from '@/components/ui/Toast';
 import { call } from '@/lib/contrib/client';
 import { DISPLAY_NAME_MAX } from '@/lib/contrib/rules';
 import { formatDate } from '@/lib/format';
+
+// Its own chunk, loaded only where it is drawn: a member's /me with the sign-up switch on (C15
+// item 34). Rendered on the server like the rest of the panel, so the rows are in the HTML and
+// nothing flashes empty while the chunk arrives (hydration keeps the server's rows meanwhile).
+const WaysPanel = dynamic(() => import('@/components/join/WaysPanel').then((m) => m.WaysPanel));
 
 export interface PasskeyRow {
   credentialId: string;
@@ -81,6 +88,16 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
   const [newName, setNewName] = useState(account?.displayName ?? '');
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
 
+  // Signed out on /me#join=… (a return from Facebook) with no Join button to read it: the fragment
+  // goes, so it is not read again later (C15 item 33). A member's WaysPanel and the Join button read
+  // and remove it themselves.
+  const joinOffered = Boolean(join);
+  useEffect(() => {
+    if (account || joinOffered) return;
+    const { hash, pathname, search } = window.location;
+    if (hash.startsWith('#join=')) history.replaceState(history.state, '', pathname + search);
+  }, [account, joinOffered]);
+
   useEffect(() => {
     // Known only in the browser; the server rendered the usual buttons.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -122,6 +139,8 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
 
   const signOut = () =>
     run('signout', async () => {
+      // Every tab's "Keep my area" sender stops before this browser is signed out (C15 item 37).
+      broadcastHereStop();
       const result = await call('/api/auth/logout');
       if (result.ok) await forgetSavedPages();
       return result.ok ? null : result.code;

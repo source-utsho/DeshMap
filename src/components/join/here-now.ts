@@ -7,14 +7,22 @@
 // in the background or while the tab is hidden, starts no high-accuracy watch, and stops at once
 // when the toggle is turned off or the member signs out (the server answers 409 or 401).
 //
+// No tab sends after "keep" is off, after sign-out or after deletion (CLAUDE.md; card C15 item 37):
+// those say a bare "stop" to every tab (here-stop.ts), which this sender listens for; where the
+// browser has no BroadcastChannel, or the tab was hidden or asleep, the sender first asks the
+// switch's state (GET /api/auth/here, no position in it) and reads nothing unless it is still on.
+//
 // The toggle's screen (C9 part b) calls `turnHere`, `sendHere` and `stopHereNow`.
 
 import type { LastPlace } from '@/lib/map/last-place';
+import { broadcastHereStop, HERE_CHANNEL, HERE_STOP } from './here-stop';
 
 /** Metres the phone must move from the last point sent before the next one goes. */
 export const MOVE_M = 250;
 /** At most one position a minute, and one read of the phone's position a minute. */
 export const EVERY_MS = 60_000;
+/** More than this between two reads (a phone asleep: a hidden tab's timers do not run) = ask first. */
+export const STALE_MS = 3 * 60_000;
 /** The server refuses a fix coarser than this (src/lib/auth/position.ts). */
 export const COARSEST_M = 2_000;
 /** The event every change of state is announced with (`detail`: a HereEvent). */
@@ -133,6 +141,18 @@ function announce(detail: HereEvent): void {
   window.dispatchEvent(new CustomEvent<HereEvent>(HERE_EVENT, { detail }));
 }
 
+/**
+ * Whether "keep" is still on for the member signed in here (GET /api/auth/here): false when off,
+ * signed out, blocked or the address is gone; null when there was no answer (try at the next tick).
+ */
+async function stillOn(): Promise<boolean | null> {
+  const r = await fetch('/api/auth/here', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+  if (!r) return null;
+  if (!r.ok) return r.status >= 500 ? null : false;
+  const body = (await r.json().catch(() => null)) as { on?: unknown } | null;
+  return body ? body.on === true : null;
+}
+
 /** Whether the browser already lets DeshMap read the position. Never asks; unknown counts as no. */
 async function granted(): Promise<boolean> {
   try {
@@ -173,12 +193,29 @@ export function startHereNow(options: HereNowOptions): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let busy = false;
+  // A tab started hidden, or hidden since, asks the switch before its next read.
+  let wasHidden = document.hidden;
+  let lastEnd = Date.now();
+  let channel: BroadcastChannel | null = null;
+  try {
+    channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(HERE_CHANNEL) : null;
+  } catch {
+    channel = null;
+  }
+  if (channel) channel.onmessage = (event: MessageEvent) => void (event.data === HERE_STOP && stop());
 
   const tick = async () => {
     if (stopped || busy || document.hidden) return;
     busy = true;
     try {
       if (!(await granted())) return;
+      if (!channel || wasHidden || Date.now() - lastEnd > STALE_MS) {
+        const on = await stillOn();
+        if (stopped) return;
+        if (on === false) return stop();
+        if (on === null) return;
+        wasHidden = false;
+      }
       const position = await readFix();
       // Hidden or stopped while the phone was reading: a late fix is dropped.
       if (!position || stopped || document.hidden) return;
@@ -190,6 +227,7 @@ export function startHereNow(options: HereNowOptions): () => void {
       else if (answer.kind === 'off' || answer.kind === 'signed_out' || answer.kind === 'blocked') stop();
     } finally {
       busy = false;
+      lastEnd = Date.now();
     }
   };
 
@@ -207,13 +245,18 @@ export function startHereNow(options: HereNowOptions): () => void {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
-  const onVisibility = () => (document.hidden ? pause() : run());
+  const onVisibility = () => {
+    if (!document.hidden) return run();
+    wasHidden = true;
+    pause();
+  };
 
   function stop() {
     if (stopped) return;
     stopped = true;
     pause();
     document.removeEventListener('visibilitychange', onVisibility);
+    channel?.close();
     running.delete(stop);
     announce({ state: 'stopped' });
   }
@@ -224,7 +267,8 @@ export function startHereNow(options: HereNowOptions): () => void {
   return stop;
 }
 
-/** Stops every sender on the page (turning off, signing out). */
+/** Stops every sender on the page and in every other tab (turning off, deleting the position). */
 export function stopHereNow(): void {
+  broadcastHereStop();
   for (const stop of [...running]) stop();
 }

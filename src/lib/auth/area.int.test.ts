@@ -337,6 +337,18 @@ describe('"Keep my area where I am": the "here now" place (B31, B34)', () => {
     expect(await placeFollows(owner.accountId)).toEqual([]);
   });
 
+  it('a device that starts syncing again re-sends its list as re-sends: an automatic follow stays automatic (C15 item 39)', async () => {
+    const at = new Date().toISOString();
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    await setHere(owner, { placeId: places.upazila }, db);
+    // POST /api/follow passes byHand; the op itself says it is the list sent again.
+    await applyFollowOps(db, owner, [{ op: 'add', kind: 'place', id: places.upazila, at, resend: true }], { byHand: true });
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.upazila, auto: true }]);
+    await setHere(owner, { on: false }, db);
+    expect(await placeFollows(owner.accountId)).toEqual([]);
+  });
+
   it('refuses what cannot be an area', async () => {
     const owner = await account();
     await setHere(owner, { on: true }, db);

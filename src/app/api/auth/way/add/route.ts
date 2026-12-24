@@ -15,9 +15,10 @@ import { checkCode } from '@/lib/auth/code';
 import { senderFor } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
 import { addWay, waysOf } from '@/lib/auth/ways';
-import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
+import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
-import { json, notFound, problem, readJson } from '@/lib/http';
+import { json, notFound, problem, readJson, tooManyRequests } from '@/lib/http';
+import { giveBackHit, rateLimit } from '@/lib/http/rate-limit';
 import { netSignup } from '@/lib/switches';
 
 export const dynamic = 'force-dynamic';
@@ -38,20 +39,29 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!body.ok) return body.response;
   const account = await currentAccount();
   if (!account) return refuse(401, 'signed_out');
-  // Per account too: a member behind many networks still has one count (review of part a).
-  const limited = await limitByKey(account.accountId, LIMITS.wayAccount);
-  if (limited) return limited;
+  // Per account too: a member behind many networks still has one count (review of part a). Taken
+  // before the code is looked at, so a full count refuses before the code is used up; given back
+  // for every try that does not get past the code (wrong codes are counted on the code itself), so
+  // failed tries never stop a member removing a way (C15 item 32).
+  const rule = { ...LIMITS.wayAccount, key: account.accountId };
+  const at = new Date();
+  const limit = await rateLimit(rule, undefined, at);
+  if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+  const notCounted = async (response: Response) => {
+    await giveBackHit(rule, undefined, at);
+    return response;
+  };
   // Before the code is used up: a blocked member changes nothing (PLAN §2 o).
-  if (account.blocked) return refuse(403, 'blocked');
+  if (account.blocked) return notCounted(refuse(403, 'blocked'));
   const { way, to, code } = body.data;
-  if (!senderFor(way)) return refuse(409, 'not_set_up');
+  if (!senderFor(way)) return notCounted(refuse(409, 'not_set_up'));
 
   const checked = await checkCode(way, to, code);
   if (!checked.ok) {
-    if (checked.why === 'wrong_code') return problem(422, 'wrong_code', 'wrong code', undefined, { triesLeft: checked.triesLeft });
-    if (checked.why === 'code_gone') return refuse(410, 'code_gone');
-    if (checked.why === 'not_set_up') return refuse(409, 'not_set_up');
-    return refuse(422, 'invalid');
+    if (checked.why === 'wrong_code') return notCounted(problem(422, 'wrong_code', 'wrong code', undefined, { triesLeft: checked.triesLeft }));
+    if (checked.why === 'code_gone') return notCounted(refuse(410, 'code_gone'));
+    if (checked.why === 'not_set_up') return notCounted(refuse(409, 'not_set_up'));
+    return notCounted(refuse(422, 'invalid'));
   }
 
   const added = await addWay(account.accountId, checked.sealed);

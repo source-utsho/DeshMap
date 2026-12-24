@@ -301,22 +301,17 @@ test.describe('review of part a: a blocked passkey, limits per account', () => {
     return { ...own(baseURL), 'x-real-ip': ip, 'x-forwarded-for': ip };
   };
 
-  test(`adding a way: at most ${20} tries an hour per account, whatever the network address`, async ({ context, baseURL }) => {
+  test('adding a way: tries that never get past the code are not counted, so they never stop a remove (C15 item 32)', async ({ context, baseURL }) => {
     const account = await member();
     await context.addCookies([{ ...account.cookie, url: baseURL! }]);
     const to = detailOf('email');
-    for (let i = 0; i < 20; i++) {
-      // No code was asked for: each try is answered about the code, and counted.
+    for (let i = 0; i < 21; i++) {
+      // No code was asked for: each try is answered about the code, and not counted on the account.
       const response = await context.request.post(ADD, { headers: from(baseURL, i), data: { way: 'email', to, code: '123456' } });
       expect(response.status(), `try ${i + 1}`).toBe(410);
     }
-    const stopped = await context.request.post(ADD, { headers: from(baseURL, 20), data: { way: 'email', to, code: '123456' } });
-    expect(stopped.status()).toBe(429);
-    expect((await stopped.json()).type).toBe('rate_limited');
-    // Another account from the same address is not held back by it.
-    const other = await member();
-    await context.addCookies([{ ...other.cookie, url: baseURL! }]);
-    expect((await context.request.post(ADD, { headers: from(baseURL, 20), data: { way: 'email', to, code: '123456' } })).status()).toBe(410);
+    // The account's count is untouched: a remove is answered (here "not found"), not refused.
+    expect((await context.request.delete('/api/auth/way/999999999999', { headers: from(baseURL, 21) })).status()).toBe(404);
   });
 
   test(`removing a way: the same count per account`, async ({ context, baseURL }) => {

@@ -122,7 +122,8 @@ async function joinByNumber(page: Page, detail: string) {
   await page.getByTestId('join-address-input').fill(localNumber(detail));
   await page.getByTestId('join-send').click();
   await expect(page.getByTestId('join-preview')).toBeVisible({ timeout: 30_000 });
-  const code = /(\d{6})/.exec((await page.getByTestId('join-preview').textContent()) ?? '')![1];
+  // The preview code is drawn in the page's digits (C15 item 14): read it back in Latin ones.
+  const code = /(\d{6})/.exec(((await page.getByTestId('join-preview').textContent()) ?? '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))))![1];
   await page.getByTestId('join-code-input').fill(code);
 }
 
