@@ -190,7 +190,7 @@ export const contrib = {
   'me.ways.lead': 'এর যেকোনোটি দিয়ে DeshMap-এ ঢুকতে পারেন। পুরো ঠিকানা বা নম্বর কাউকে দেখানো হয় না।',
   'me.way.email': 'ইমেইল',
   'me.way.mobile': 'মোবাইল নম্বর',
-  'me.way.facebook': 'Facebook',
+  'me.way.facebook': 'Facebook অ্যাকাউন্ট',
   'me.way.connected': 'যুক্ত আছে',
   'me.way.remove.email': 'এই ইমেইল সরাবেন? এটি দিয়ে আর ঢোকা যাবে না, আর DeshMap যে ঠিকানাটি রেখেছিল তা মুছে ফেলবে।',
   'me.way.remove.mobile': 'এই নম্বর সরাবেন? এটি দিয়ে আর ঢোকা যাবে না, আর DeshMap যে নম্বরটি রেখেছিল তা মুছে ফেলবে।',

@@ -178,7 +178,7 @@ export const contrib: Translation<typeof source> = {
   'me.ways.lead': 'Any of these signs you in to DeshMap. The full address or number is shown to nobody.',
   'me.way.email': 'Email',
   'me.way.mobile': 'Mobile number',
-  'me.way.facebook': 'Facebook',
+  'me.way.facebook': 'Facebook account',
   'me.way.connected': 'Connected',
   'me.way.remove.email': 'Remove this email? It will no longer sign you in, and DeshMap deletes the address it kept.',
   'me.way.remove.mobile': 'Remove this number? It will no longer sign you in, and DeshMap deletes the number it kept.',
