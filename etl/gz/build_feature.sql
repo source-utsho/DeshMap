@@ -5,8 +5,8 @@
 \timing on
 
 -- ---------------------------------------------------------------------------------------------
--- sources and their licences. geometry_publishable: may the coordinates go into the CC BY bulk /
--- OCDS file (false for ODbL-derived until the owner decides, open decision 1). coords_gate: the
+-- sources and their licences. geometry_publishable: may the coordinates be handed on for reuse
+-- (false for ODbL-derived, open decision 1; no bulk file exists since card ND1, the flag is kept). coords_gate: the
 -- gate in app.loc_gate that must be on before a pin whose coordinate comes from this source is
 -- shown (the HDX LGED layer's licence is unclear: open owner decision 7).
 create table gz_next.source (
@@ -71,7 +71,7 @@ having count(*) > 0;
 insert into gz_next.source
 select 'dghs_loc', 'DGHS facility coordinates (Facility Registry profiles, public facilities)', null, 'dghs-site', null, 'DGHS',
        max(l.fetched_date), null, null, false, null, null,
-       'Site-only (owner, 24 Dec 2026): never in the CC BY file or the API. Points given on the profile, '
+       'Site-only (owner, 24 Dec 2026): shown on the site, never handed on. Points given on the profile, '
          || 'inside Bangladesh, of public facilities; the names and kinds are the registry''s (source dghs)'
   from gz_next.raw_dghs_loc l
 having count(*) > 0;

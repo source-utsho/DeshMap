@@ -1,20 +1,18 @@
 import { expect, fullPageScreenshot, PRODUCTION, SCREENSHOTS, test } from './fixtures';
 
-// /data (the open-data guide) and /about, as a visitor reads them: on a 360 px phone on slow 4G and
-// on a desktop, in Bangla and English, light and dark.
+// /data ("where this information comes from") and /about, as a visitor reads them: on a 360 px phone
+// on slow 4G and on a desktop, in Bangla and English, light and dark. Card ND1: no download, no API.
 
-const SECTIONS = ['download', 'api', 'ocds', 'locations', 'limits', 'licences'];
+const SECTIONS = ['sources', 'refresh', 'locations', 'limits', 'reuse'];
 
 test.describe('/data', () => {
-  test('explains the open data in Bangla, section by section, with live numbers', async ({ page }) => {
+  test('says where the information comes from, in Bangla, section by section, with live numbers', async ({ page }) => {
     const response = await page.goto('/data');
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('খোলা তথ্য');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('তথ্য কোথা থেকে আসে');
     const sections = await page.locator('[data-section]').evaluateAll((els) => els.map((el) => el.getAttribute('data-section')));
     expect(sections).toEqual(SECTIONS);
 
-    // Every endpoint of the API is listed.
-    await expect(page.getByTestId('endpoints').locator('li')).toHaveCount(10);
     // How precisely works are placed: six levels, shares that add up to the whole.
     const chart = page.getByTestId('precision-chart');
     await expect(chart.locator('[data-precision-row]')).toHaveCount(6);
@@ -23,40 +21,20 @@ test.describe('/data', () => {
     const total = shares.map((s) => Number(toAscii(s).replace('%', ''))).reduce((a, b) => a + b, 0);
     expect(total).toBeGreaterThan(99.6);
     expect(total).toBeLessThan(100.4);
-    // The ocid prefix is said to be provisional.
-    await expect(page.getByTestId('ocid-note')).toContainText('নিবন্ধিত নয়');
-    // Every source is credited with its terms.
-    await expect(page.getByTestId('sources').locator('li')).toHaveCount(14);
+    // Every source is credited with its terms, the ones that ask for a credit by name.
+    await expect(page.getByTestId('sources').locator('li')).toHaveCount(21);
     await expect(page.getByTestId('sources')).toContainText('CC BY-IGO');
     await expect(page.getByTestId('sources')).toContainText('ODbL');
+    await expect(page.getByTestId('odbl-notice')).toContainText('© OpenStreetMap');
+    // Nothing to download, no API, no reuse licence.
+    await expect(page.locator('a[href^="/data/download"], a[href*="/api/"]')).toHaveCount(0);
+    await expect(page.getByTestId('data-page')).not.toContainText('CC BY 4.0');
+    await expect(page.locator('#reuse')).toContainText('কোনো ফাইল বা এপিআই নেই');
   });
 
-  test('the sample answer is the API’s real answer', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name === 'phone', 'the same page on every device');
-    await page.goto('/data');
-    const details = page.locator('#api details');
-    await details.locator('summary').click();
-    const text = await details.locator('pre').textContent();
-    const sample = JSON.parse(text!) as { items: { id: string }[]; next: string | null };
-    expect(Array.isArray(sample.items)).toBe(true);
-    if (sample.next) {
-      const next = await page.request.get(sample.next.slice(sample.next.indexOf('/api/')));
-      expect(next.status()).toBe(200);
-    }
-  });
-
-  test('the bulk file can be downloaded from the page', async ({ page }) => {
-    await page.goto('/data');
-    const card = page.getByTestId('bulk-file');
-    test.skip((await card.count()) === 0, 'no bulk file has been written on this machine (pnpm export:ocds)');
-    const link = page.getByTestId('bulk-download');
-    await expect(link).toHaveAttribute('href', '/data/download');
-    await expect(link).toContainText('MB');
-    await expect(page.getByTestId('bulk-sha256')).toHaveText(/^[0-9a-f]{64}$/);
-    // The link leads to the file (followed by request: a real download would be half a gigabyte).
-    const head = await page.request.head('/data/download');
-    expect(head.status()).toBe(200);
-    expect(head.headers()['content-type']).toBe('application/gzip');
+  test('the old download address is gone', async ({ page }) => {
+    const r = await page.request.get('/data/download');
+    expect(r.status()).toBe(404);
   });
 
   test('the contents lead to each section', async ({ page }, testInfo) => {
@@ -69,30 +47,14 @@ test.describe('/data', () => {
     await expect(page.locator('#limits-h')).toBeInViewport();
   });
 
-  test('copies the base address', async ({ page, context }, testInfo) => {
-    test.skip(testInfo.project.name === 'phone', 'clipboard permissions are a desktop browser feature here');
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto('/data?lang=en');
-    const block = page.locator('#api figure').first();
-    await block.getByTestId('copy-button').click();
-    await expect(block.getByTestId('copy-button')).toContainText('Copied');
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copied).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/v1$/);
-  });
-
   test('reads fully in English', async ({ page }) => {
     await page.goto('/data?lang=en');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open data');
-    await expect(page.locator('#ocds-h')).toHaveText('OCDS: the same data in the international standard');
-    await expect(page.getByTestId('ocid-note')).toContainText('not registered');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Where this information comes from');
+    await expect(page.locator('#refresh-h')).toHaveText('How often it is refreshed');
+    await expect(page.locator('#reuse')).toContainText('There is no file and no API');
     await expect(page.getByTestId('precision-chart')).toContainText('Somewhere in this upazila');
     // No Bangla left in an English page.
-    const bangla = await page.locator('main').evaluate((el) => {
-      // The live sample answer is data, in both scripts: only the page's own words are checked.
-      const copy = el.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('pre').forEach((pre) => pre.remove());
-      return (copy.textContent ?? '').match(/[\u0980-\u09FF]+/g) ?? [];
-    });
+    const bangla = await page.locator('main').evaluate((el) => (el.textContent ?? '').match(/[ঀ-৿]+/g) ?? []);
     expect(bangla).toEqual([]);
   });
 });
@@ -118,9 +80,9 @@ test.describe('/about', () => {
     expect(bangla).toEqual([]);
   });
 
-  test('leads on to the open data and to corrections', async ({ page }) => {
+  test('leads on to the sources and to corrections', async ({ page }) => {
     await page.goto('/about');
-    await page.getByTestId('about-page').getByRole('link', { name: /খোলা তথ্য/ }).first().click();
+    await page.getByTestId('about-page').getByRole('link', { name: /তথ্য কোথা থেকে আসে/ }).first().click();
     await expect(page).toHaveURL(/\/data$/);
     await expect(page.getByTestId('data-page')).toBeVisible();
     await page.getByTestId('data-page').getByRole('link', { name: /দেশম্যাপ সম্পর্কে/ }).click();

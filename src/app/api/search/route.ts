@@ -1,6 +1,6 @@
 // Instant search for the overlay on the map (src/components/search/SearchOverlay.tsx), and the
-// /search page's data as JSON. Read-only. Not the public API (/api/v1/search, the open-data
-// session's): its shape follows the UI.
+// /search page's data as JSON. Read-only, for DeshMap's own pages only (src/proxy.ts, card ND1);
+// its shape follows the UI.
 //
 //   GET /api/search?q=kapasia%20ro            the word being typed is a prefix (default)
 //   GET /api/search?q=kapasia+road&mode=page&page=2
@@ -14,11 +14,12 @@ import { MAX_WORK_PAGES, search } from '@/lib/search/server';
 export const dynamic = 'force-dynamic';
 
 /**
- * Every keystroke is a request, and many phones share one address behind a carrier's NAT: a person
- * typing twenty searches of fifteen letters makes 300 requests. Generous, but it still stops a
- * script from walking the database through this door.
+ * Every keystroke is a request (fewer: the overlay waits for a pause in typing and remembers what
+ * it asked), so a person typing twenty searches of fifteen letters makes at most 300. 600 is twice
+ * that; it was 1,800 before card ND1. Many phones share one address behind a carrier's NAT, which
+ * is why it is not lower.
  */
-const LIMIT = { bucket: 'search:ip', limit: 1800, windowSec: 600 };
+const LIMIT = { bucket: 'search:ip', limit: 600, windowSec: 600 };
 
 const querySchema = z.object({
   q: z.string().max(400),

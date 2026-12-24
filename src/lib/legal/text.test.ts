@@ -15,7 +15,7 @@ describe('legalParts', () => {
       { kind: 'bold', text: 'Something else' },
       { kind: 'text', text: '.' },
     ]);
-    expect(legalParts('[খোলা তথ্য](/data#licences)')).toEqual([{ kind: 'link', text: 'খোলা তথ্য', href: '/data#licences' }]);
+    expect(legalParts('[খোলা তথ্য](/data#sources)')).toEqual([{ kind: 'link', text: 'খোলা তথ্য', href: '/data#sources' }]);
   });
 
   it('never makes a link out of another site’s address', () => {

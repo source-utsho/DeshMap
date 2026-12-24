@@ -10,7 +10,8 @@ export type FeedSource =
   | { kind: 'office'; officeId: string };
 
 export const FEED_PAGE_DEFAULT = 20;
-export const FEED_PAGE_MAX = 50;
+/** No bigger than a page the list asks for itself (card ND1: it was 50, a script's page size). */
+export const FEED_PAGE_MAX = 20;
 
 export function feedUrl(source: FeedSource, cursor: string | null, limit = FEED_PAGE_DEFAULT): string {
   const params = new URLSearchParams();

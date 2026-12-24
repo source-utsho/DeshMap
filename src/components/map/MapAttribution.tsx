@@ -4,7 +4,7 @@ import type { Lang, Translator } from '@/lib/i18n';
 /**
  * Credit for the basemap, as the licences ask: OpenStreetMap's data (ODbL), Protomaps' tiles — and for
  * what DeshMap draws on it (place outlines from OCHA's COD-AB, CC BY-IGO, and geoBoundaries, CC BY 3.0
- * IGO; LGED's road lines), which the open data page's sources list explains. Quiet, but on every map
+ * IGO; LGED's road lines), which the sources page (/data) lists. Quiet, but on every map
  * that draws the basemap. On the home map it never sits under the sheet (the CSS keeps it just above
  * the sheet's edge); `inset` is for a map in a box, such as the pin picker.
  *
@@ -23,7 +23,7 @@ export function MapAttribution({ lang, t, inset = false }: { lang: Lang; t: Tran
         {t('map.attribution.protomaps')}
       </a>
       {' · '}
-      <Link href="/data#licences" lang={lang} title={t('map.attribution.boundariesTitle')}>
+      <Link href="/data#sources" lang={lang} title={t('map.attribution.boundariesTitle')}>
         {t('map.attribution.boundaries')}
       </Link>
     </footer>

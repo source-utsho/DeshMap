@@ -120,7 +120,7 @@ describe('feed URLs', () => {
     expect(parseFeedQuery(new URLSearchParams('office=42')).ok).toBe(true);
   });
   it('refuses what is not a feed query', () => {
-    for (const bad of ['', 'place=U-166', 'place=U-166&section=nope', 'firm=1&office=2', 'firm=abc', 'place=x;drop&section=under_way', 'firm=1&limit=500', 'firm=1&cursor=a.b']) {
+    for (const bad of ['', 'place=U-166', 'place=U-166&section=nope', 'firm=1&office=2', 'firm=abc', 'place=x;drop&section=under_way', 'firm=1&limit=500', 'firm=1&limit=21', 'firm=1&cursor=a/b', `firm=1&cursor=${'a'.repeat(241)}`]) {
       expect(parseFeedQuery(new URLSearchParams(bad)).ok, bad).toBe(false);
     }
   });

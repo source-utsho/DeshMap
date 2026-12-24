@@ -14,7 +14,7 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/app/w/[recordId]`, `src/components/work/*` (not `WorkCard`) | work page | work (3242) |
 | `src/app/{place,firm,office}/…`, `src/components/{place,firm,office,charts}`, `src/lib/data/profiles.ts` | place, firm and office pages; the chart system | place/firm/office (3243) |
 | `src/app/search`, `src/app/api/search`, `src/components/search`, `src/lib/search` | search: the overlay, `/search`, `/api/search` ("Search" below) | search (3244) |
-| `src/app/data`, `src/app/api/v1`, `src/lib/ocds`, `scripts/export-ocds.ts` | open data, public API, OCDS, the nightly bulk file | open data (3245) |
+| `src/app/data` (`content.ts`: every source with its credit), `src/app/robots.ts` | where the information comes from; no open data since card ND1 ("No data giveaway" below) | open data (3245) |
 | `src/app/{contribute,me,admin,open-report}`, `src/components/{contrib,admin}` | contributions, sign-in, moderation, open reports (`/admin/corrections` reads the corrections form's requests) | contributions (3246) |
 | `src/app/following`, `src/app/api/{follow,push}`, `src/components/{follow,offline}`, `src/lib/{follow,push,offline}`, `public/sw.js`, `worker/index.ts`, `worker/jobs` (job loop, alerts) | follow, alerts, offline, install, read aloud ("Follow, alerts and offline" below) | follow/offline (3247) |
 | `src/components/ai`, `src/lib/ai`, `worker/ai`, `scripts/ai-*.ts` | "what this means": fact sheets, prompt, checks, queue, API worker, session export/import (docs/AI.md) | AI text (3248) |
@@ -125,7 +125,7 @@ to go on; `WorkList` continues by itself up to 4 empty pages, then shows "Show m
 | `getPlaceOutline(id, 'z6' \| 'z9' \| 'full')` | GeoJSON string or null |
 | `getFirm(id)`, `getFirmStats(id)` | firm with its debarment list; by year, offices, districts |
 | `getOffice(id)`, `getOfficeStats(id)` | office; by year, firms, districts |
-| `search(q, { limit })` | `{ exact, places, works, firms, offices }`: a record id or tender number → `exact`; places by prefix of any spelling (`dm_norm`); works by whole words, firms and offices by words with a prefix last word. The basic search the foundation started with; the product's search is `src/lib/search/server.ts` ("Search" below), and a new caller (the public `/api/v1/search`) should use that one |
+| `search(q, { limit })` | `{ exact, places, works, firms, offices }`: a record id or tender number → `exact`; places by prefix of any spelling (`dm_norm`); works by whole words, firms and offices by words with a prefix last word. The basic search the foundation started with; the product's search is `src/lib/search/server.ts` ("Search" below), and a new caller should use that one |
 
 `memo.ts` keeps slow aggregates in process memory keyed by `pub.build_info.built_at`.
 
@@ -185,8 +185,10 @@ one index scan; a rollup `place_firm` / `place_office` for the top lists of big 
 `GET /api/feed?place=<id>&section=<key>[&filters][&cursor][&limit≤50]`, `?firm=<id>`,
 `?office=<id>` → `{ items: WorkCardData[], nextCursor }` (`feed-source.ts` builds and parses the
 query; `400` problem JSON for a bad query, `404` for an unknown place or section). Rate limited
-(`feed:ip`, 600 per 10 min). `Cache-Control: private, max-age=60` — never shared while the preview
-gate is on. Not the public API (`/api/v1`, open-data session).
+(`feed:ip`, 200 per 10 min). `Cache-Control: private, max-age=60`. `limit` is at most 20; the
+cursor is sealed (`src/lib/data/cursor-seal.ts`: signed with `DESHMAP_SESSION_KEY`, carrying its
+depth), and after 10 pages (5 for a scope under `place:BD:`) `nextCursor` is null and `ended` true
+(card ND1). A forged or old cursor ends the list too.
 
 ## Search (`src/lib/search`, `/api/search`, `/search`, the overlay)
 
@@ -229,8 +231,8 @@ nothing else matched) and `words` (what to mark, `highlight.ts`).
   with `statement_timeout` 2 s, so a plan gone wrong costs one group, never a stuck shared pool;
   each group fails soft (comes back empty, logged).
 - **`GET /api/search?q=&mode=instant|page&page=`** → `SearchResponse`; `400` problem JSON for a bad
-  query; rate limited `search:ip` (1,800 per 10 min: every keystroke is a request, and many phones
-  share one address); `Cache-Control: private, max-age=60`; `Server-Timing: search;dur=`.
+  query; rate limited `search:ip` (600 per 10 min: every keystroke is a request, and many phones
+  share one address; was 1,800 before card ND1); works at most 5 pages (`MAX_WORK_PAGES`); `Cache-Control: private, max-age=60`; `Server-Timing: search;dur=`.
 - **The overlay** (`SearchOverlay`, the slot): full screen on a phone, a 34 rem panel dropping from
   the pill over a dimmed map from 1024 px. Its results panel (`SearchPanel.tsx`, 6.4 KB gzip) is
   loaded when the page is idle, never with the map. WAI-ARIA combobox (the input keeps focus,
@@ -279,43 +281,32 @@ Measured (9 Dec 2026, live `pub`, machine load average 40–160 on 16 cores from
   7.1 KB chunk fetched when the page is idle. `/search` loads 148.5 KB of JS (no client code of
   its own); its HTML 21.3 KB gzip. HTML of `/` grew by 1 KB (the search words in the messages).
 
-## Open data (`/api/v1`, OCDS, `/data`)
+## No data giveaway (card ND1, 24 Dec 2026)
 
-The public API and the OCDS output (docs/SPEC.md §12; the guide people read is `/data`).
+Owner: nobody gets the data from DeshMap in bulk (docs/SPEC.md §12). The public API (`/api/v1`),
+`src/lib/ocds`, `scripts/export-ocds.ts` (`pnpm export:ocds`, and its step in `etl/refresh.sh`) and
+`/data/download` were removed; `deploy/release.sh` smoke-tests `/` and `/search` instead. The old
+bulk file in `$DESHMAP_EXPORT_DIR/public/` is no longer served; it was left on disk for the owner.
 
-- **Routes** `src/app/api/v1/**`: `works` (`?place=` id or slug, default `BD`, with `stage`,
-  `type`, `fy`, `min`, `max`; or `?firm=` / `?office=`), `works/{recordId}`, `places`
-  (`?tier=&parent=`, id order, ≤ 1,000 a page), `places/{id}` (`?outline=z6|z9|full`),
-  `places/{id}/works`, `firms/{id}`, `offices/{id}`, `search?q=`, `ocds/releases`,
-  `ocds/releases/{ocid or record id}`, `ocds/bulk` (the file). `src/app/data/download` → 307 to
-  `/api/v1/ocds/bulk`: a download is opened like a page, and `public/sw.js` stores every page it
-  sees except under `/api`.
-- **Shared code** `src/app/api/v1/_lib`: `http.ts` `api()` wraps every handler (rate limit
-  `api:ip` 600 / 600 s, CORS `*` for GET/HEAD/OPTIONS, `RateLimit-*` and `X-Data-Built-At`
-  headers, 503 + `Retry-After` while `pub` is swapped, 500 without a stack); `cors.ts` (the pure
-  rules); `query.ts` (strict filters: an unknown value is a 400 naming the valid ones; cursors bound
-  to their list); `lists.ts` (a place's works = its stage sections read in turn through
-  `getFeedPage`, one list; firm and office lists; the places list — the one `pub` read of the API
-  outside `src/lib/data`, a few thousand rows of `pub.place`); `shapes.ts` (the public JSON:
-  amounts as numbers of taka, ids as strings, links to self, page and OCDS). Lists answer
-  `{ items, nextCursor, next }` plus a `Link` header; a filtered page may be short or empty while
-  `next` is set (the data layer's bounded scan). `Cache-Control`: public 5 min, private while the
-  preview key is set.
-- **OCDS** `src/lib/ocds`: `source.ts` reads works in batches (`readOcdsWorks(ids)`: 6 set-based
-  queries per batch on primary keys and `record (work_id)`) — a second reader of `pub` outside the
-  data layer, because the export needs every work and the data layer reads one at a time; it does
-  not import `server-only` so the export script runs it under plain Node. `release.ts` builds one
-  release per work (pure), `rules.ts` the mapping rules (tested), `validate.ts` checks against the
-  vendored OCDS 1.1.5 schema + Location extension v1.1.5 (`schema/`, Apache 2.0; a small draft-4
-  checker whose test fails if the schema ever uses a keyword it does not implement), `bulk.ts`
-  the bulk file's manifest and paths. The API and the bulk file use the same reader and builder.
-- **Bulk file**: `pnpm export:ocds` writes `$DESHMAP_EXPORT_DIR/public/deshmap-ocds-releases.jsonl.gz`
-  (one release per line) and `manifest.json`; temp file + rename, so a failed run keeps the old
-  file; restarts if `pub.build_info.built_at` changes under it; holds no long transaction (the
-  nightly swap is never kept waiting). Measured 9 Dec 2026: 1,249,259 releases, 571 MB, 271 s
-  (6 batches of 500 read in parallel, about 4,600 releases/s), 3,497 checked against the schema,
-  all valid. Run every night by `etl/refresh.sh full` right after the swap (review round 2); a
-  failed export is logged and keeps the previous file.
+- **Own pages only.** `isOwnPagesOnlyPath(path)` (`src/lib/http`): every path under `/api/` but
+  `/api/health` and `/api/card/` (a share card is fetched by chat apps, with no page behind them).
+  `isOwnPageRequest(request)`: `Sec-Fetch-Site: same-origin`; when a browser sends none, an Origin
+  or Referer of the site's own origin (Referrer-Policy `strict-origin-when-cross-origin` keeps the
+  origin in it). `src/proxy.ts` answers a GET, HEAD or OPTIONS that fails with 403 problem JSON,
+  after the preview gate and the undecodable-path check. The service worker's fetches are the
+  page's own (same-origin), so they pass. No CORS headers anywhere. Route handlers can also call
+  `requireOwnPage(request)`.
+- **Caching.** Every data answer is `Cache-Control: private` (feed, stories, search, findit 60 s,
+  near 120 s, tiles 300 s + `stale-while-revalidate` 3,600, outlines 1 h, roads, photos): a
+  browser may keep it, no shared cache may. Offline mode is unchanged: the service worker's Cache
+  API ignores `Cache-Control`.
+- **Caps.** Feed 20 a page, 10 pages deep per place, firm or office (5 for the country); search 5
+  pages; Find it 4 places. `WorkList` (`feed.ended`) and search (`search.works.ended`) say so at the end and suggest a smaller place or a filter.
+- **Limits** ("Server helpers" below): lowered so a person never meets them and a copier is slowed.
+- `src/app/robots.ts`: `Disallow: /api/` (`Allow: /api/card/`); pages stay indexable. Behind the
+  preview gate `/robots.txt` answers 404 like everything else.
+- Headers can be forged by a script; what an operator can add at the edge is in
+  `docs/handoff/64-no-data-giveaway.md`.
 
 ## Shared UI
 
@@ -328,7 +319,7 @@ The public API and the OCDS output (docs/SPEC.md §12; the guide people read is 
 | `feed/FeedSkeleton`, `FeedSectionSkeleton` | either | for Suspense fallbacks |
 | `legal/LegalDoc` | server | `{ testId, title, lead, checked, contentsLabel, sections: LegalSection[], slots?, more, moreLabel }` — a long page of rules: h1, lead, "checked on" line, a contents list, sections with anchors; a body block is a paragraph, `{ list }` or `{ slot }` (a server-drawn part such as the cookie list) |
 | `legal/LegalNote` | client | `{ className? }` — "By sending, you accept these rules: Terms of use · Privacy" under a photo or report send button (words in `common`) |
-| `map/MapAttribution` | shared (no hooks) | `{ lang, t, inset? }` — © OpenStreetMap, Protomaps, "other sources" → `/data#licences`; `inset` sits it lower in a map with no bottom controls (the pin picker). The home map's copy is rendered by `src/app/page.tsx` and handed to `HomeShell` as `attribution` (server HTML, no first-load JS); the pin picker renders it with its own words |
+| `map/MapAttribution` | shared (no hooks) | `{ lang, t, inset? }` — © OpenStreetMap, Protomaps, "other sources" → `/data#sources`; `inset` sits it lower in a map with no bottom controls (the pin picker). The home map's copy is rendered by `src/app/page.tsx` and handed to `HomeShell` as `attribution` (server HTML, no first-load JS); the pin picker renders it with its own words |
 | `shell/PageFrame` | server | `{ stub?, width?: 'page'\|'wide' }` — bar with the way back to the map, the following bell, language link, offline notice; a footer to `/about`, `/data`, `/corrections`, `/privacy`, `/terms` |
 
 The UI kit (`src/components/ui`) and all of the above are on `/styleguide`.
@@ -400,11 +391,11 @@ tier, name, bbox, ramp step per metric) + layer `labels` (`place.centre`, the ch
 formatted by `src/lib/format` on the server); `works` = layers `pins` (P1 only) and `roads` (P2
 only), from zoom 10, with the anchor record id, feed stage and work type. Query: the filters, `v`
 (data version) and, for places, `lang`. Tiles are cut by `ST_AsMVT`, kept in memory (48 MB LRU,
-`tile-cache.ts`), sent `private, max-age=300` while the preview gate is on (`public, …` otherwise),
+`tile-cache.ts`), sent `private, max-age=300, stale-while-revalidate=3600` (card ND1: never shared),
 204 when empty, with `Server-Timing`. `GET /api/tiles/outline/<placeId>` gives the selected place's
-outline (GeoJSON, `geom_z9`; `geom_z6` for a division). Rate limit bucket `tiles:ip` (6,000 per
-10 min, shared by both). Round 2 adds `cards` (the camera view's JSON tile, zoom 12 only; "The camera
-view" below), cached in the same LRU under `cards/x/y|version|day`.
+outline (GeoJSON, `geom_z9`; `geom_z6` for a division). Rate limit buckets `tiles:ip` (2,400 per
+10 min) and `outline:ip` (300). Round 2 adds `cards` (the camera view's JSON tile, zoom 12 only; "The camera
+view" below; bucket `cards:ip`, 180), cached in the same LRU under `cards/x/y|version|day`.
 
 **Browser side.** `src/components/map/engine.ts` (the controller; MapLibre chunk) +
 `src/lib/map/data-layers.ts` (sources, layers, click and hover, images painted on a canvas through
@@ -657,7 +648,7 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   compile without its values. `messages/index.ts` lists every namespace already: **add words only
   to your own namespace's two files**; nobody edits the index.
 - Namespaces and owners: `common` (foundation), `map` (map), `feed` (foundation), `work` (work),
-  `place`, `firm`, `office` (place/firm/office), `search` (search), `data` (open data), `contrib`,
+  `place`, `firm`, `office` (place/firm/office), `search` (search), `data` (the sources page), `contrib`,
   `admin` (contributions), `follow`, `offline` (follow/offline), `share` (share), `ai` (AI text),
   `about` (about/corrections).
 - The letter's words live in `work` (`work.letter.*`). `work` is not a client namespace: `Letter.tsx`
@@ -707,22 +698,25 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   title, detail)` and `badRequest` / `forbidden` / `notFound` / `tooManyRequests(retryAfter)`
   (RFC 9457), `isSameOrigin(request)` / `requireSameOrigin(request)` for every non-GET request
   (Origin against `DESHMAP_ORIGIN`, else the forwarded host; `Sec-Fetch-Site` when Origin is
-  missing; neither → refused), `clientIp(headers)` (`CF-Connecting-IP`, `X-Real-IP`, first
+  missing; neither → refused), `isOwnPagesOnlyPath(path)` / `isOwnPageRequest(request)` /
+  `requireOwnPage(request)` for reads that answer the site's own pages only (card ND1, "No data
+  giveaway"), `clientIp(headers)` (`CF-Connecting-IP`, `X-Real-IP`, first
   `X-Forwarded-For`; the app listens on 127.0.0.1 behind the tunnel, so these are the proxy's),
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
   hashes; `pruneRateLimits()` for the worker. Name new buckets `<feature>:<what>`. Buckets in use:
-  - `feed:ip` (600 / 600 s)
-  - `tiles:ip` (6,000 / 600 s: `/api/tiles/*`)
+  - card ND1 (24 Dec 2026) lowered the data buckets to a few times what one person uses, so a
+    copier is slowed and a visitor never sees a 429; many phones share one address (carrier NAT),
+    so they are not lower still:
+  - `feed:ip` (200 / 600 s, was 600: `/api/feed` and `/api/stories`; a scroll asks a page every few seconds)
+  - `tiles:ip` (2,400 / 600 s, was 6,000: `/api/tiles/*`; a map move asks 10–30 tiles)
+  - `outline:ip` (300 / 600 s: `/api/tiles/outline/*`), `cards:ip` (180 / 600 s: the camera view's tiles)
   - `card:ip` (60 / 600 s, counted only when a card has to be drawn)
   - `corrections:ip` (10 / 3600 s), `corrections:identity` (20 / 86400 s)
-  - `search:ip` (1,800 / 600 s)
-  - `near:ip` (600 / 600 s: `/api/near`), `roads:ip` (300 / 600 s: `/api/roads`, nine tiles a photo)
-  - `api:ip` (600 / 600 s, the public API `/api/v1`)
-  - `ocds-bulk-kb:ip` (kilobytes of the bulk OCDS file sent a day, however cut into ranges: three
-    whole files; `bulkAllowance`, review round 2) and `ocds-bulk-range:ip` (200 requests a day),
-    on top of `api:ip`
+  - `search:ip` (600 / 600 s, was 1,800: a keystroke is a request)
+  - `near:ip` (180 / 600 s, was 600: `/api/near`), `roads:ip` (180 / 600 s, was 300: `/api/roads`;
+    nine tiles a photo, so 20 photos in 10 minutes)
   - contributions, all in `src/lib/contrib/limits.ts`: `contrib:ip` 30/h, `contrib:identity` 12/h,
     `contrib:identity:day` 40/day, `media:upload:ip` 60/h, `media:upload:identity` 30/h, `media:ip`
     1,200/10 min (reading photos), `auth:ip` 40/10 min, `admin:signin:ip` 8/15 min, `admin:ip`
@@ -799,8 +793,8 @@ place. Shown on `/open-report/[id]` (server page, noindex), on the place page
 of `/api/roads` carries `reports` (the newest three: id, shows, date) and `reportsTotal` whatever
 the gate, so the phone shows the road's reports without naming the road; a tile with reports is
 cached five minutes, else an hour. The capture flow's side is `OpenReportWhere.tsx` with `keptRoad`
-in `road-snap.ts` and the area from `AreaFinder` (`src/components/live/area.ts`). Never in
-`/api/v1`, the OCDS file or any download; never a pin or a line; never in a work's figures.
+in `road-snap.ts` and the area from `AreaFinder` (`src/components/live/area.ts`). Shown only on the site's
+pages; never a pin or a line; never in a work's figures.
 
 **Answers (card 3b, 20 Dec 2026; docs/handoff/51-report-answers.md).** Kind `answer` in
 `app.contribution` (migration 145): `record_id` is the work it names (checked against `pub` like any
@@ -831,8 +825,8 @@ metadata at all. Files: `$DESHMAP_DATA_DIR/uploads/<2>/<32 random>.webp` (+ `.t.
 unrelated to the public 22-character media id; the original is never written. The page uploads
 one photo at a time (a new visitor's first request creates the identity; two at once would make
 two). `GET /api/media/<id>[?size=thumb]` (`mediaAccess` in rules.ts): approved and not taken
-down → everyone, `public, max-age=31536000, immutable` (`private, …` while the preview key is
-set); anything else → only its author and moderators, `private, no-store`; otherwise 404. Always
+down → everyone, `private, max-age=3600, must-revalidate` (so a takedown reaches browsers within
+the hour; never shared, card ND1); anything else → only its author and moderators, `private, no-store`; otherwise 404. Always
 `image/webp`, `nosniff`, a sandboxing CSP. The photo's GPS is shown to moderators only (as
 "inside the work's place" or "N km from it"); its capture day is public.
 
@@ -971,7 +965,8 @@ owner once a key and a spending cap are set.
 **Offline** (`public/sw.js`, `src/lib/offline`, `src/components/offline`):
 - Pages are saved as they load, stamped `x-dm-saved-at` and `x-dm-title`. A page reached by a link
   inside the app never loads as a page, so `OfflineSaver` (in `Providers`) asks the worker to save
-  it (`dm-save-page`). `/api/feed` answers are kept too (network first).
+  it (`dm-save-page`). `/api/feed` answers are kept too (network first). They are `Cache-Control: private` (card ND1),
+  which the Cache API ignores, so offline mode is unchanged.
 - A page never saved gets `/offline`, served **without scripts** and with the list of saved pages
   put into `SavedPages`' empty `<ul id="dm-saved-list">`.
 - The notice (`OfflineBanner`) reads the saved copy of the page on screen from the Cache API: "No
@@ -994,8 +989,8 @@ parallel branches never collide:
 | 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log`; `140_correction_request.sql` = `correction_request` (the corrections form, by agreement with the work session); `141_correction_review.sql` = the log action `correction` (integration) |
 | 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state`; `151_admin_push.sql` = `app.admin_push`, the browsers that get the moderators' daily queue alert (card 3b), **not yet applied to `deshmap`** |
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
-| 250–299 | open data |
-| 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload; `301_gazetteer_lged_gate.sql` (L2) = the gate `gazetteer_lged_coords`: a pin whose point comes from the LGED 2005 school survey (licence unclear) is shown only after the owner rules, recorded as a passing `owner_decision` eval; applied 12 Dec 2026 on `deshmap`; `303_loc_gold.sql` (K5) = `app.loc_gold`, the gold set with its `split` (docs/LOCATE.md "The gold set"; the first app table with a geometry, so it enables PostGIS where missing); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `304_compound_gate.sql` (K4) = the gate `compound` (method 10, closed; bar: 95% of 100 read and 5% or fewer conflicts with typed pins, `typed_conflict_max`); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `305_loc_gold_unusable.sql` (K2) = `app.loc_gold.unusable`: a gold row set aside with its reason (the rows whose point came from LGED's school layer and found no OSM / NSDI point), skipped by every measurement; not yet applied; `307_road_code_renumbered_gate.sql` (B5b) = the gate `road_code_renumbered` (method 1, closed; bar: a hand read of 100 or more would-draw rows at 95%); not yet applied; `308_rhd_package_gate.sql` (K7) = the gate `rhd_package` (method 6a, closed; bar: a hand read of every would-draw row, or a seeded 100, at 97%) and the new note of `rhd_stretch`; not yet applied; `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2); not yet applied to `deshmap` |
+| 250–299 | open data (none: card ND1 removed it) |
+| 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload; `301_gazetteer_lged_gate.sql` (L2) = the gate `gazetteer_lged_coords`: a pin whose point comes from the LGED 2005 school survey (licence unclear) is shown only after the owner rules, recorded as a passing `owner_decision` eval; applied 12 Dec 2026 on `deshmap`; `303_loc_gold.sql` (K5) = `app.loc_gold`, the gold set with its `split` (docs/LOCATE.md "The gold set"; the first app table with a geometry, so it enables PostGIS where missing); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `304_compound_gate.sql` (K4) = the gate `compound` (method 10, closed; bar: 95% of 100 read and 5% or fewer conflicts with typed pins, `typed_conflict_max`); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `305_loc_gold_unusable.sql` (K2) = `app.loc_gold.unusable`: a gold row set aside with its reason (the rows whose point came from LGED's school layer and found no OSM / NSDI point), skipped by every measurement; not yet applied; `307_road_code_renumbered_gate.sql` (B5b) = the gate `road_code_renumbered` (method 1, closed; bar: a hand read of 100 or more would-draw rows at 95%); not yet applied; `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2); not yet applied to `deshmap` |
 | 142–149 | **round 2:** contributions additions, inside the contributions range: `142_site_confirm.sql` = the `confirm` kind (`app.contribution.place_key`, `answer`, `input_hash`), `accuracy_m` on pins ("Pin it here"), `app.site_photo_vote`, the view `app.site_vote` and the functions `app.site_outcome`, `app.site_tally` (docs/LOCATE.md method 8), by the capture session (3258), applied; `143_photo_shows.sql` = `app.contribution.photo_shows` (the type tap, photo sets only, card 2); **143 not yet applied to `deshmap`** (the ship step applies it); `144_open_reports.sql` = the `open` kind (`record_id` nullable, `place_id`, `road_code`, the open report's position, their checks, two partial indexes for approved open reports by place and by road; card 3a); **144 not yet applied to `deshmap`**: the ship step runs `pnpm db:migrate` before the deploy, since `/api/roads` reads its columns; `145_report_answers.sql` = the `answer` kind (`open_report_id`, its check, the unique index `contribution_answer_once`, an index of a report's answers; card 3b); **145 not yet applied to `deshmap`** (the ship step applies it before the deploy) |
 | 350–399 | **round 2:** new record sources (track R): tables of their own in `app` only if people create something about them; mostly their `pub` side is the build's. New record-id prefixes are documented in docs/DATA.md first |
 

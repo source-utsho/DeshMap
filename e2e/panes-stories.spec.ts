@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from '@playwright/test';
-import { expect, mapReady, SCREENSHOTS, test } from './fixtures';
+import { expect, mapReady, OWN_PAGE, SCREENSHOTS, test } from './fixtures';
 
 // Round 2, X3: the three panes (stories ← map → camera) and stories (docs/DESIGN.md "The three
 // panes", "Stories"; src/components/shell/Panes.tsx, src/components/story). The camera view itself
@@ -523,7 +523,7 @@ test.describe('stories', () => {
     test.slow();
     const ids: string[] = [];
     for (const place of [PLACE, 'U-339']) {
-      const res = await page.request.get(`/api/stories?place=${place}`);
+      const res = await page.request.get(`/api/stories?place=${place}`, { headers: OWN_PAGE });
       const feed = (await res.json()) as { sections: { items: { recordId: string }[] }[] };
       ids.push(...feed.sections.flatMap((s) => s.items.map((w) => w.recordId)).slice(0, 12));
     }
@@ -583,7 +583,7 @@ test.describe('stories', () => {
   });
 
   test('a long official title is clamped to three lines, with a button that shows it whole', async ({ page }) => {
-    const res = await page.request.get(`/api/stories?place=U-339`);
+    const res = await page.request.get(`/api/stories?place=U-339`, { headers: OWN_PAGE });
     const feed = (await res.json()) as { sections: { items: { recordId: string; title: string | null }[] }[] };
     const long = feed.sections.flatMap((s) => s.items).find((w) => (w.title ?? '').length > 300);
     test.skip(!long, 'no work with a long title in Shibganj today');
@@ -676,7 +676,7 @@ test.describe('stories', () => {
   });
 
   test('a story from a link is a page of its own: Close goes to the map at the work’s place; an unknown work is 404', async ({ page }) => {
-    const res = await page.request.get(`/api/stories?place=${PLACE}`);
+    const res = await page.request.get(`/api/stories?place=${PLACE}`, { headers: OWN_PAGE });
     expect(res.ok()).toBe(true);
     const feed = (await res.json()) as { sections: { items: { recordId: string }[] }[] };
     const rid = feed.sections.flatMap((s) => s.items)[0].recordId;

@@ -31,18 +31,19 @@ upazila / city corporation → union / pourashava.
 | `/contribute/[recordId]` | Add a pin, a photo or a report to a work. |
 | `/open-report/[id]` | One open report: a citizen's photos that match no work (§8). Pending: its author and moderators only; never indexed. |
 | `/admin` | Moderation queue and audit log (admin key). |
-| `/data` | Open data: API guide, bulk downloads, licence, how the data is made, known limits. `/data/download` → the nightly OCDS file. |
+| `/data` | Where this information comes from: the sources and the credit each asks for, how often each is refreshed, how precisely works are placed, known limits, and that the compilation is not offered for reuse (§12). |
 | `/about`, `/corrections` | What DeshMap is; how to ask for a correction or reply to an indicator. |
 | `/privacy`, `/terms` | What DeshMap learns, keeps and for how long (every cookie with its lifetime); the rules for using it and for what a citizen sends (the licence they give, takedowns via `/corrections`). Linked from every page's footer, the home sheet, `/about`, and the line under each photo and report send button. Drafts for the owner's legal check. |
-| `/api/v1/*` | Public JSON API (see Open data). |
 | `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data; round 2 adds `cards` (JSON, zoom 12 only): the camera view's works with a pin or a road line and its union counts (docs/DESIGN.md "Camera view"). |
-| `/api/stories?place=` | The stories pane's first view: a place's feed (not the public API). |
+| `/api/stories?place=` | The stories pane's first view: a place's feed. |
 | `/api/card/[kind]/[id]` | Share-card image (1200×630 PNG). |
+
+Every GET under `/api/` except `/api/health` and `/api/card/` answers DeshMap's own pages only (§12).
 
 Language is a cookie (`lang`, default `bn`); `?lang=en` sets it. The request gate (`src/proxy.ts`)
 enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cookie every path answers
 404, `/?key=…` sets the cookie. Known exception (review rounds 2-3, accepted): an address with
-doubled slashes (`//api/v1`, `/api//v1`) is answered by Next.js itself with a 308 to the single-slash
+doubled slashes (`//api/feed`, `/api//feed`) is answered by Next.js itself with a 308 to the single-slash
 address before the gate runs (no configuration turns that normalisation off). The redirect stays on
 the site and leads to the gated 404, so nothing private is shown; it does tell a visitor without the
 key that a Next.js server is there. Closing it needs a URL-normalisation rule at the CDN (Cloudflare
@@ -239,7 +240,7 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   (`/open-report/[id]`: photos, what they show, road by name, area, date), on its union's (or
   pourashava's, city corporation's) page, and in the capture flow under the road it is on. It is
   never a pin or a line, is counted in no figure and changes no official record. A report whose
-  photos were all taken down is listed nowhere. **Not in the open data** (§12).
+  photos were all taken down is listed nowhere.
 - **Answers** (card 3b, 20 Dec 2026): on an approved open report anyone can say "this is work X"
   (kind `answer`). The chooser on the report's page lists the works on its road (by road code, and
   the works naming the road while `road_named` is open) and in its union, pourashava or city
@@ -300,32 +301,29 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
 - Accessible: keyboard reachable, visible focus, labels on every control, contrast AA, reduced motion
   respected, the feed is a complete alternative to the map.
 
-### 12. Open data
-- `/api/v1/works`, `/works/{recordId}`, `/places`, `/places/{id}`, `/places/{id}/works`, `/firms/{id}`,
-  `/offices/{id}`, `/search` — JSON, paginated, CORS open, rate-limited, documented on `/data`.
-- `/api/v1/ocds/releases` and per-work release packages in **OCDS 1.1** (planning, tender, award,
-  contract, with locations as gazetteer entries or points per the location extension); nightly bulk
-  file. Validated against the OCDS schema in tests.
-- Attribution and licences of the sources, and a plain page on how locations are derived and how
-  precise they are.
-- As built (docs/ARCHITECTURE.md "Open data"): also `/api/v1` (an index), `/api/v1/ocds/bulk` (the
-  file; `/data/download` sends people there) and `/api/v1/ocds/releases/{ocid or record id}`.
-  `/places/{id}/works` lists the works placed in the place and inside it, stage by stage — not
-  the coarser "also somewhere in …" works. Rate limit 600 requests / 10 min per visitor.
-  **OCDS: one release per work** (DeshMap keeps no history; the release id changes with the
-  content), ocid `ocds-deshmap-<root record id>` — **the prefix is provisional, not registered
-  with the Open Contracting Partnership**. Locations on `tender.items[].deliveryLocation`: P1
-  point(s), P2 line(s), P3–P5 gazetteer scheme `DESHMAP` with place ids, P6 none; work type as
-  item classification `DESHMAP-WORK-TYPE`. **Local council works and ADP projects are not in
-  OCDS** (budget lines, not contracting processes); they are in the JSON API. Round 2 (R1): neither
-  are ECNEC approvals, ERD aid projects, relief orders or agency lists; awards published outside
-  e-GP (World Bank, AIIB, IsDB, BPPA) are - beside an e-GP process as documents naming their
-  source, alone as a release of their own, valued in taka or in the currency the source prints
-  (US dollars, euros …, never converted) (docs/DATA.md "Other sources (round 2, R1)"). The bulk file is one
-  release per line (gzipped JSON Lines); the package fields are at `/api/v1`. Data licence
-  CC BY 4.0, **provisional** until the owner confirms it.
-- Citizens' contributions, open reports included (§8), are in neither the API nor the downloads: those
-  read only `pub`, never `app`.
+### 12. No data giveaway
+Owner, 24 Dec 2026: nobody gets the data from DeshMap in bulk; it is not to be scraped or collected.
+The site shows works to people, one place or one record at a time (card ND1).
+- **No open files, no API, no download.** The public API (`/api/v1`), the OCDS bulk file and
+  `/data/download` were removed. `/data` is "Where this information comes from": the sources with
+  the credit each requires (OpenStreetMap's ODbL notice, COD-AB's CC BY-IGO …), how often each is
+  refreshed, how precise the locations are, and the known limits. The compilation is not offered for
+  reuse; every record links to its official source, where it can be taken on that source's terms
+  (`/terms` "data").
+- **The site's JSON and tiles answer its own pages only.** A GET, HEAD or OPTIONS under `/api/`
+  (except `/api/health` and the share card `/api/card/`) is refused 403 by the gate (`src/proxy.ts`)
+  unless `Sec-Fetch-Site` is `same-origin`, or, when a browser sends no `Sec-Fetch-Site`, its
+  Origin or Referer is the site's own. No CORS. A script can forge these headers: this is a speed
+  bump, the per-visitor limits below are the next one, and an operator's edge rules
+  (docs/handoff/64-no-data-giveaway.md) the one after.
+- **Lists are capped.** A feed list is at most 10 pages of 20 per place, firm or office (5 for the
+  whole country); search at most 5 pages of works; Find it 4 places. The next-page cursor is sealed
+  (signed, and counts its depth), so it cannot be forged to reach further.
+- **Limits per visitor (IP) per 10 minutes:** feed and stories 200, search 600, near 180, roads 180,
+  tiles 2,400, camera cards 180, outlines 300 (docs/ARCHITECTURE.md "Rate limits").
+- `/robots.txt` keeps crawlers off `/api/` (the share card excepted); pages stay indexable.
+- Citizens' contributions, open reports included (§8), are shown only on the site's pages, under the
+  moderation rules.
 
 ### 13. AI text (worker)
 - Table `app.ai_text` (`record_id`, `source_hash`, `title_bn`, `summary_bn`, `summary_en`, `model`,

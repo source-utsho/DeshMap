@@ -138,10 +138,8 @@ describe('roadTile', () => {
 
 describe('roadsCacheControl', () => {
   it('keeps a tile five minutes while its links are sent (the gate can be closed in a hurry), an hour while not', () => {
-    expect(roadsCacheControl(true, false)).toBe('public, max-age=300');
-    expect(roadsCacheControl(false, false)).toBe('public, max-age=3600');
-    expect(roadsCacheControl(true, true)).toBe('private, max-age=300');
-    expect(roadsCacheControl(false, true)).toBe('private, max-age=3600');
+    expect(roadsCacheControl(true)).toBe('private, max-age=300');
+    expect(roadsCacheControl(false)).toBe('private, max-age=3600');
   });
 });
 

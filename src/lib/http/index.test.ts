@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { clientIp, ipKey, isSameOrigin, json, problem, readJson, siteOrigin, tooManyRequests } from './index';
+import { clientIp, ipKey, isOwnPageRequest, isOwnPagesOnlyPath, isRefusedApiPath, isSameOrigin, json, problem, readJson, readPath, requireOwnPage, siteOrigin, tooManyRequests } from './index';
 
 const req = (method: string, headers: Record<string, string> = {}, url = 'http://127.0.0.1:3220/api/x') => new Request(url, { method, headers });
 
@@ -45,6 +45,59 @@ describe('same origin', () => {
     expect(isSameOrigin(req('DELETE', {}), 'https://deshmap.example')).toBe(false);
     expect(isSameOrigin(req('POST', { 'sec-fetch-site': 'cross-site' }), 'https://deshmap.example')).toBe(false);
     expect(isSameOrigin(req('POST', { 'sec-fetch-site': 'same-origin' }), 'https://deshmap.example')).toBe(true);
+  });
+});
+
+describe('own pages only (card ND1)', () => {
+  const SITE = 'https://deshmap.example';
+  const get = (headers: Record<string, string>) => req('GET', headers, 'https://deshmap.example/api/feed?firm=1');
+  it('lets a fetch from the site itself through, by Sec-Fetch-Site', () => {
+    expect(isOwnPageRequest(get({ 'sec-fetch-site': 'same-origin' }), SITE)).toBe(true);
+  });
+  it('refuses another site, a sister subdomain, and an address typed into the bar', () => {
+    for (const site of ['cross-site', 'same-site', 'none']) expect(isOwnPageRequest(get({ 'sec-fetch-site': site }), SITE)).toBe(false);
+    // The header wins: a matching Referer does not lift a cross-site fetch.
+    expect(isOwnPageRequest(get({ 'sec-fetch-site': 'cross-site', referer: `${SITE}/` }), SITE)).toBe(false);
+  });
+  it('falls back to Origin, then Referer, when the browser sends no Sec-Fetch-Site', () => {
+    expect(isOwnPageRequest(get({ origin: SITE }), SITE)).toBe(true);
+    expect(isOwnPageRequest(get({ origin: 'https://evil.example' }), SITE)).toBe(false);
+    expect(isOwnPageRequest(get({ origin: 'https://evil.example', referer: `${SITE}/` }), SITE)).toBe(false);
+    expect(isOwnPageRequest(get({ referer: `${SITE}/place/gazipur?x=1` }), SITE)).toBe(true);
+    expect(isOwnPageRequest(get({ referer: 'https://deshmap.example.evil.example/' }), SITE)).toBe(false);
+    expect(isOwnPageRequest(get({ referer: 'not a url' }), SITE)).toBe(false);
+    expect(isOwnPageRequest(get({ origin: 'null' }), SITE)).toBe(false);
+  });
+  it('refuses a call with no headers at all (curl, a script)', () => {
+    expect(isOwnPageRequest(get({}), SITE)).toBe(false);
+  });
+  it('compares with the host the request came to when no origin is configured (local work)', () => {
+    expect(isOwnPageRequest(req('GET', { referer: 'http://127.0.0.1:3220/', host: '127.0.0.1:3220' }), '')).toBe(true);
+  });
+  it('answers 403 problem JSON, never cached', async () => {
+    const r = requireOwnPage(new Request('https://x.example/api/feed'))!;
+    expect(r.status).toBe(403);
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    expect((await r.json()).type).toBe('forbidden');
+  });
+  it('guards every /api/ address but the uptime check and the share card', () => {
+    for (const p of ['/api/feed', '/api/stories', '/api/search', '/api/near/12/1/2', '/api/roads/12/1/2', '/api/tiles/works/9/1/2', '/api/tiles/cards/12/1/2', '/api/tiles/outline/U-1', '/api/findit', '/api/capture/work', '/api/media/abc', '/api/follow', '/api/push', '/api/healthz', '/api/cardx']) {
+      expect(isOwnPagesOnlyPath(p)).toBe(true);
+    }
+    for (const p of ['/api/health', '/api/card/work/T-1', '/', '/place/gazipur', '/basemap/bd/1/2/3.mvt', '/robots.txt']) expect(isOwnPagesOnlyPath(p)).toBe(false);
+  });
+  it('reads escaped, doubled-slash and upper-case spellings of /api/ as /api/', () => {
+    for (const p of ['/%61pi/feed', '/api/%66eed', '//api/feed', '/api//feed', '/API/feed', '/%41PI/Feed', '/api%2ffeed', '/api/near/%ED%A0%80/1/2', '/api']) {
+      expect(isOwnPagesOnlyPath(p), p).toBe(true);
+    }
+    for (const p of ['/api/%68ealth', '//api/card/work/T-1', '/place/%E0%A6%97', '/apix/feed']) expect(isOwnPagesOnlyPath(p), p).toBe(false);
+    expect(readPath('/%61pi//%66eed')).toEqual({ path: '/api/feed', clean: true });
+  });
+  it('refuses an /api/ address with a broken escape or an escaped slash, the open ones too', () => {
+    for (const p of ['/api/near/%ED%A0%80/1/2', '/api/card/work/%C0%AF', '/%61pi/%C0%AF', '/api%2ffeed', '/api/card%2Fwork/T-1', '/api/feed%5cx']) {
+      expect(isRefusedApiPath(p), p).toBe(true);
+    }
+    for (const p of ['/api/feed', '/%61pi/feed', '/place/%E0%A4', '/w/a%2fb', '/api/card/work/T-1']) expect(isRefusedApiPath(p), p).toBe(false);
   });
 });
 

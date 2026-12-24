@@ -52,6 +52,8 @@ export interface WorkCardData {
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
+  /** The list goes on, but no deeper for anyone (src/lib/data/cursor-seal.ts): narrow it to see more. */
+  ended?: true;
 }
 
 /** A GeoJSON geometry as PostGIS writes it (ST_AsGeoJSON). */

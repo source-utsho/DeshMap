@@ -4,6 +4,12 @@ import { PREVIEW_KEY } from '../playwright.config';
 export { expect, PREVIEW_KEY };
 export const SCREENSHOTS = 'e2e/screenshots';
 
+/**
+ * What a browser adds to a request from one of the site's own pages. The site's JSON and tiles
+ * answer only such requests (card ND1); a test that asks them directly says it comes from a page.
+ */
+export const OWN_PAGE = { 'sec-fetch-site': 'same-origin' } as const;
+
 /** Chrome DevTools' "Slow 4G": 1.6 Mbit/s down, 750 kbit/s up, 150 ms latency. */
 const SLOW_4G = { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 };
 

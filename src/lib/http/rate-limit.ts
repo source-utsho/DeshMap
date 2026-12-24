@@ -7,6 +7,7 @@
 // Keys are stored as keyed hashes, never as the IP address or identity itself.
 
 import { createHmac } from 'node:crypto';
+import { hmacSecret } from '../security/hmac-secret';
 import { sql as defaultSql, type Sql } from '../db';
 
 export interface RateLimitRule {
@@ -32,7 +33,7 @@ export interface RateLimitResult {
 }
 
 function hashKey(bucket: string, key: string): string {
-  const secret = process.env.DESHMAP_SESSION_KEY ?? 'deshmap-dev-only';
+  const secret = hmacSecret();
   return createHmac('sha256', secret).update(`rate:${bucket}:${key}`).digest('base64url').slice(0, 32);
 }
 

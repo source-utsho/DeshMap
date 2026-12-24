@@ -58,5 +58,7 @@ export const search: Translation<typeof source> = {
   'works.more': 'More works',
   'works.prev': 'Earlier results',
   'works.page': 'Page {page}',
+  // Search shows five pages of works at most (card ND1).
+  'works.ended': 'There are more works. To see them, add a place or a kind of work to your search.',
   'title.matched': 'Official title',
 };

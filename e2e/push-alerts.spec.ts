@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { Page } from '@playwright/test';
 import postgres from 'postgres';
 import { decryptPush, makeTestSubscription, type TestSubscription } from '../src/lib/push/testing';
-import { expect, SCREENSHOTS, test } from './fixtures';
+import { expect, OWN_PAGE, SCREENSHOTS, test } from './fixtures';
 
 // docs/SPEC.md §9: Web Push for followed items. The browser's push service is played by this test:
 // the page's PushManager hands out a subscription whose endpoint is a small server here, and that
@@ -58,7 +58,7 @@ test.describe('alerts', () => {
 
   /** This test's push service, on the address the server accepts for this project. */
   async function startPushService(page: Page, project: string) {
-    const config = await (await page.request.get('/api/push')).json();
+    const config = await (await page.request.get('/api/push', { headers: OWN_PAGE })).json();
     test.skip(!config.enabled, 'the server has no VAPID keys (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)');
     const host = HOSTS[project === 'phone' ? 0 : 1];
     test.skip(!host, 'E2E_PUSH_HOSTS is not set (and the server’s DESHMAP_PUSH_TEST_HOSTS must name the same)');
@@ -112,7 +112,7 @@ test.describe('alerts', () => {
     await expect(page.getByTestId('following-status')).not.toContainText('শুধু এই ডিভাইসে');
 
     // The server now keeps this device's list, and nothing else about it.
-    const list = await (await page.request.get('/api/follow')).json();
+    const list = await (await page.request.get('/api/follow', { headers: OWN_PAGE })).json();
     expect(list).toMatchObject({ alerts: true, account: false });
     expect(list.items.map((i: { kind: string; id: string }) => `${i.kind}:${i.id}`)).toEqual(['place:U-166']);
 
@@ -137,7 +137,7 @@ test.describe('alerts', () => {
     await expect(page.getByTestId('follow-button')).toHaveAttribute('data-ready', '');
     await page.getByTestId('follow-button').click();
     await expect
-      .poll(async () => ((await (await page.request.get('/api/follow')).json()).items as unknown[]).length)
+      .poll(async () => ((await (await page.request.get('/api/follow', { headers: OWN_PAGE })).json()).items as unknown[]).length)
       .toBe(2);
 
     // A reload finds alerts still on; in English the card says so in English.
@@ -153,8 +153,8 @@ test.describe('alerts', () => {
     await page.getByTestId('alerts-off').click();
     await expect(card).toHaveAttribute('data-phase', 'off');
     await expect(page.getByRole('status').filter({ hasText: 'Alerts are off.' })).toBeVisible();
-    expect(await (await page.request.get('/api/follow')).json()).toEqual({ items: [], alerts: false, account: false });
-    expect((await (await page.request.get('/api/push')).json()).subscribed).toBe(false);
+    expect(await (await page.request.get('/api/follow', { headers: OWN_PAGE })).json()).toEqual({ items: [], alerts: false, account: false });
+    expect((await (await page.request.get('/api/push', { headers: OWN_PAGE })).json()).subscribed).toBe(false);
     // The device keeps its list.
     await expect(page.getByTestId('followed-place')).toHaveCount(1);
     await expect(page.getByTestId('followed-work')).toHaveCount(1);

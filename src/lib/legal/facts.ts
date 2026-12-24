@@ -17,7 +17,7 @@ import { THEME_COOKIE } from '../theme';
 const DAY = 86_400;
 
 /** The day the two pages were last checked against the code (shown on them). */
-export const LEGAL_CHECKED_ON = '2026-12-20';
+export const LEGAL_CHECKED_ON = '2026-12-24';
 
 /** What each cookie is for; the words for each are in the pages' content. */
 export type CookieKey = 'preview' | 'lang' | 'theme' | 'identity' | 'session' | 'challenge' | 'admin';

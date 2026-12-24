@@ -31,6 +31,8 @@ export const feed = {
   // (also for a busy or failing server: it does not blame the reader's connection; review round 5)
   'error': 'তালিকাটি এখন আনা যায়নি। একটু পরে আবার চেষ্টা করুন।',
   'end': 'এখানে আর কোনো কাজ নেই',
+  // A list stops after 10 pages (the whole country's after 5) so nobody can copy all of it (card ND1).
+  'ended': 'তালিকা এখানেই শেষ। আরও কাজ দেখতে ছোট কোনো জায়গা বা একটি ফিল্টার বেছে নিন।',
 
   'empty.noOpenTenders': 'এখানে এখন কোনো খোলা টেন্ডার নেই।',
   'empty.seeParentTenders': '{place} খোলা টেন্ডার দেখুন',
