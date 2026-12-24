@@ -78,6 +78,18 @@ No blocker, no major. Built after wave 5, when no other card is in `src/componen
 15. A failed load of the sheet's chunk: one line and a way to try again (today the shared
     stand-in shows a toast and closes); an e2e that aborts the chunk by its real name.
 
+From the review of part a (no blocker, no major):
+
+16. `SignupCounts.tsx` line 30: the not-known count goes through `formatCount` like the other
+    numbers on the card (Bangla digits in Bangla).
+17. `alphasms.ts` `alphaBalance`: a balance given as a JSON number below zero is "not known",
+    like the same value given as a string.
+18. `alphaBalance` asks by POST with the key in the form body; the provider's page documents GET
+    with the key in the query. Keep POST (the key stays out of every URL) and, when POST is
+    answered with anything but a balance or "not authorised", ask once by the documented GET;
+    a test that no log line and no error text ever carries the key or the URL. To confirm against
+    the real account when the owner supplies the key.
+
 For the release note (not a fix): with sign-up on, `/me` no longer offers the old "name plus
 passkey" way to make a new account; a new person joins by a code and may add a passkey after.
 Existing passkey members sign in from every entry point.
