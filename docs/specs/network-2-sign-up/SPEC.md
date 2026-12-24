@@ -155,7 +155,8 @@ are given, and stays hidden until then (B1).
 |---|---|---|
 | A sending token of an email service, and a sender address on the DeshMap domain | the email way | owner (an account with such a service already exists for another DeshLoop product; the owner says whether DeshMap may have its own token there) |
 | An account with a text-message provider that reaches all Bangladesh operators, with credit | the mobile way | owner signs up and pays; the plan names the provider the first adapter is built for |
-| A Facebook developer app (app id and secret), and Facebook's review before the public can use it | the Facebook way | owner makes it from their own Facebook account; until the review only the owner and named testers can sign in with it |
+| A Facebook developer app (app id and secret) | the Facebook way | owner makes it from their own Facebook account. While the app is in Facebook's development mode only the owner and the testers they name can sign in with it, which is enough for the private preview |
+| The Facebook app set to live, with its access for the basic profile raised | the Facebook way, for the public | owner, in Facebook's dashboard, when DeshMap opens. Facebook asks for no review of an app that reads only the basic profile, but it does ask for a Privacy page and a Terms page that anyone can open, so those two pages must be outside the preview gate by then (the owner's word is needed for that) |
 | The lawyer's review of the Privacy and Terms wording | opening to the public | owner |
 
 ## 9. Decided in this spec, not yet put to the owner
