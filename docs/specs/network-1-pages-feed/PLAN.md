@@ -343,4 +343,47 @@ migrations (160), "Performance budget" (the `/?pane=stories` figure). Mark the s
 | C4 | 80,370 | 80,245 | by the orchestrator | 23 min build, 3 min review; no blocker or major. Minors: empty Following text did not name offices (fixed on the step branch); the count does not look at closed accounts (none exist yet: for step 2); count of 5 or more never seen with real data. Not checked by anyone: Share, dark theme, wide screen |
 | C5 | 80,340 | 101,716 | at the join with C6 | 23 min build, 5 min review; no blocker or major. Script total of `/` and of `/?pane=stories`: 169.1 KB each on a production build (limit 170). Minors: with scripts off the tabs, chips, Follow, Share and Show more look tappable and do nothing; on a wide screen closing the dialog returns focus to the sheet heading, not the Feed button. `NowFirst` copies the live pane's classes by hand: any spacing change in C6 must be mirrored; the only guard is the position test in `net1-first.spec.ts` |
 | C6 | 88,340 | 114,822 | by the orchestrator | Review found three majors, all in "Pages to follow" (A22 did not hold in full): Escape in "See all" also closed the feed; the first Follow inside "See all" closed it (the row moved, was drawn afresh and took the dialog with it), and so did following the last page offered; one Follow moved the row from the top to under the second item. Fixed on the step branch, tests first (7 new e2e in `net1-suggest`): the row's place is settled when the feed opens for a place and no Follow moves it; "See all" is held by the feed view, claims Escape and gives the focus back; in "Following" a Follow keeps the list on screen until the new one is here and does not jump to the top; the waiting row and the loaded row are one height. Join with C5: the server's first page takes C6's spacing and keeps the row's room, so the hand-over still moves nothing; with scripts off, what only scripts can work is not drawn. A work's suggestion is named by the record's title (5,482 works under way share the headline "Government work"). Known limit: a visitor who already follows something and opens the feed's address directly sees the list move up once at load (the server cannot know what a device follows). After the fix: typecheck and lint clean, 1,329 unit tests pass, switch-on e2e 55 passed. The fix was then read by a separate reviewer (94,372 tokens): no blocker or major, eight minors. Taken: the row no longer disappears from a list that has only older items; "See all" closes on a change of place; "See all" shows names in full; one region named "Pages to follow", not two; in "Following" the row stays under the finger when the list is asked again (found by a test the review asked to be made stricter); two tests made stricter and one added (the row under the second item stays put). Left as they are: the row's place is not settled again when the pane is closed and opened without a change of place; in place mode the row is not drawn over a list error. |
-| C7 | | | | |
+| C7 | 85,343 | 90,009 | by the orchestrator (one line) | Docs only. Review: no blocker or major. Two minors: the hand-off said the standing docs use 0.86 s for the country query (they carry no figure; the line was corrected); SPEC and DESIGN both say the rail's word (left as it is). Checked against the code by the reviewer: 30 and 180 days, 50 per page, fold above 3, thin below 5, both rate limits, the count from 5, six suggestions, the switch's exact value. Not checked by the reviewer: the JS size (measured at the gate), pixel sizes in DESIGN. |
+
+Agent tokens for the step, all cards: about 1.64 million (ceiling told to the owner: 2.4 million).
+
+### Gates and walk (24–25 December 2026, step branch `net1-step`)
+
+| Check | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint` | both clean |
+| `pnpm test` | 129 files, 1,329 tests pass |
+| `pnpm test:int` | 34 files, 198 tests pass |
+| End-to-end, switch on, dev server (`E2E_NET1=1`, phone and desktop) | 80 pass, none fail |
+| End-to-end, switch on, production build (`E2E_PROD=1 E2E_NET1=1`) | 81 pass, none fail |
+| First-load JS, production build | 169.1 KB gzip on `/` and on the feed's address (limit 170) |
+| End-to-end, switch off, the whole older suite (A24) | 497 pass, 10 fail, 111 skipped; none of the ten comes from this step (below) |
+| Walk, 360×740, production build, switch on, Bangla and English, light and dark | no step fails; no console error; no sideways scroll |
+
+The ten failures of the switch-off run, each run again by itself:
+
+- Six are the test bench. The passkey tests (`auth-passkey.spec.ts` four times and once more at
+  line 138, `integration.spec.ts:46`) open the site as `http://localhost:<port>`, because a browser
+  refuses an IP address as a passkey's site. The run's server was started with
+  `DESHMAP_ORIGIN=http://127.0.0.1:<port>`, so the same-site check answered 403. Against a server
+  started with `DESHMAP_ORIGIN=http://localhost:<port>` all six pass. One run cannot serve both
+  spellings: run the passkey files against a second server.
+- Three fail the same way on `main` (`c2ce017`), which this step does not change there:
+  `contrib-api.spec.ts:75` (a made-up media address now answers 403 where the test expects 404),
+  `photo-shows.spec.ts:50` and `capture.spec.ts:188` (the works on the LGED road are not listed).
+  This step touches neither those tests nor the request gate, the media route, the roads or the
+  capture screen.
+- One is the clock: `language-theme.spec.ts:47` ran as a tender's closing time passed, so the
+  server wrote "closes" and the browser "closed" on an older work card. It passes when run again.
+  The older card has this at any closing minute; it is not part of this step.
+
+The test bench now gives every test its own visitor address (`e2e/fixtures.ts`, `x-real-ip`).
+Without it one full run on one machine reaches the feed's limit of 200 requests in ten minutes and
+later tests get 429.
+
+Two screenshots went into the branch by mistake (`s-en.png`, `s-bn.png`, pictures of the feed with
+public record data only) and were removed in the next commit; they stay in the branch's history.
+
+Walk notes, none a defect of this step: office names are in English in the Bangla pages (the record
+has only the English name); a suggestion card with a one-line name has empty room under it; on a
+place page the population line can wrap with its dot at the start of a line.

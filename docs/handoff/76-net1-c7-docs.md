@@ -26,7 +26,8 @@ at `90e6920` (C1–C6). No code, tests, server or database touched. The docs now
   a split is not a docs card's change to make inside a step.
 - README's sizes for `DATA.md` (now 145 KB) and `LOCATE.md` are stale; only the three docs changed here
   were updated.
-- `PLAN.md` gives the country Now query as 0.36 s; the code and C1 measured 0.86 s. The docs use 0.86.
+- `PLAN.md` gives the country Now query as 0.36 s; C1's hand-off measured 0.87 s. The standing docs
+  carry neither figure (corrected after the review).
 
 ## Not verified
 
