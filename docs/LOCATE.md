@@ -1297,7 +1297,9 @@ package with no drawn part or only some parts drawn (`rhd_package_not_drawn`,
 `rhd_package_partly_drawn`), one spanning several RHD divisions, one whose roads are not the road
 numbers the title gives (`rhd_package_road_differs`), one whose chainage runs more than 1 km outside
 the km the title gives, or whose title has km figures that cannot be read (`rhd_package_km_differs`:
-RHD's map of works has whole roads drawn for a work on a few km of them), one more than 5 km from the buying office's
+RHD's map of works has whole roads drawn for a work on a few km of them; since K7b also km in the title
+over 1.5 × the package's chainage + 2 km, so a garbled "km 0-999" cannot loosen the match), one drawn
+under half or over twice (+1 km) its own chainage length (`rhd_package_length_differs`, K7b), one more than 5 km from the buying office's
 district (`rhd_package_outside_division`), and one more than 2 km from the record's own union or
 upazila or 5 km from its district (`rhd_outside_place`). Gate: a hand read of every would-draw row
 (or a seeded 100), "the line is the road work the title names", ≥ 97%, unclear counted as no.
@@ -1310,18 +1312,30 @@ upazila or 5 km from its district (`rhd_outside_place`). Gate: a hand read of ev
 2. The title gives km (`etl.rhd_km_ranges`): "Km 12+500 to 14+000", "Ch 1200 m - 2400 m", "12th km",
    "12th & 13th km", "from 4.5 km to 6 km". An ordinal km N is the stretch (N−1 … N km). A reading that
    runs backwards or cannot be closed is `unclear` and refuses the record (`rhd_km_unclear`); a bare
-   length ("3.00 km portion"), a year or a brick size is no km.
+   length ("3.00 km portion"), a year or a brick size is no km. Since K7b **every range of a list is
+   read**: the ranges after a "ch" or "km" range, joined by "&", "and", a comma or a space, take its unit
+   ("Ch: 15.300 to 23.000 & 39.900 to 43.000 km", "km 12-15 and 22-25"); four unitless digits are metres
+   ("Ch. 0000 to 0500"). A list read only in part is `unclear`, never drawn as if it were the whole
+   work: a figure whose unit cannot be told ("Ch 41 900m"), a range left unread right after one read
+   ("… & 7+00 to 8+00"), two ends with a landmark between ("Ch.0000 Kajla to Ch. 7600"), ordinals
+   joined by "to" outside a km group. Road numbers: N1 is never N10; a lower-case letter takes a dash
+   or no gap ("z-1034", "n8"), never a space alone ("yea r 2025").
 3. The road's field segments, in chainage order, give the line. A segment wholly inside the stretch is
    taken whole; a cut uses `ST_LineSubstring` on the segment, **oriented from chainage**: the
    segment's end nearer the previous segment (or farther from the next) is its start km. No neighbour,
    ends that do not decide (less than 50 m apart in the two readings, or farther than 500 m from any
    neighbour): the cut is not made (`rhd_segment_unclear`). A segment whose drawn length differs from
-   its chainage length by more than 15% is not cut either.
+   its chainage length by more than 15% is not cut either. A segment drawn under half its chainage
+   length is a sketch, not the road (62 of 3,507): a work on it is refused, whole or cut
+   (`rhd_segment_short`, K7b). Every range of a list must give a piece of line (else `rhd_segment_unclear`).
 4. A band of `etl.rhd_band_m` = `max(300 m, 1.5% of the km)` each side, clamped to the road's ends.
    Refused: the km beyond the line (`chainage_beyond_line`, 50 m slack), a stretch over a gap in the
-   segments (`rhd_km_gap`), longer than 20 km with the band (`rhd_km_too_long`), more than 5 km from the
+   segments (`rhd_km_gap`), longer than 20 km with the band, summed over the ranges (`rhd_km_too_long`;
+   the nightly check sums the stated ranges the same way, with 100 m a range for the clamp), more than 5 km from the
    buying office's district (`rhd_stretch_outside_division`), outside the record's own place
-   (`rhd_outside_place`, as 6a). A record that 6a draws is not drawn again by 6b.
+   (`rhd_outside_place`, as 6a). **One work, one RHD line** (K7b): a work whose would-draw records of a
+   method give different lines (another package, another road or km list) is refused
+   (`rhd_records_differ`), and a work 6a draws is not drawn again by 6b, whichever record.
 5. Calibration, the gate's test (`bld.rhd_landmark`): accepted one-range stretches of at most 1 km
    whose title puts a place in brackets right after the km ("290th Km (Keranihat)") are matched to the
    one gazetteer market, bus station, ghat, settlement or village of that name nearby; the distance from
