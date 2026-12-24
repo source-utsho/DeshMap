@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { AccountPanel } from '@/components/contrib/AccountPanel';
 import { ContributionCard } from '@/components/contrib/ContributionCard';
 import { WithdrawButton } from '@/components/contrib/WithdrawButton';
+import { DeleteAccount } from '@/components/join/DeleteAccount';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { buttonClass } from '@/components/ui/Button';
@@ -118,9 +119,16 @@ export default async function MePage() {
       </section>
 
       {/*
-        Seam for card C12 part b (switch on, signed in): the "অ্যাকাউন্ট মুছুন / Delete account"
-        section (DeleteAccount) goes here, last on the page, after the settings.
+        Card C12 part b (switch on): "অ্যাকাউন্ট মুছুন / Delete account", last on the page. Signed
+        out, the same place says once that an account was just deleted (/me#account-deleted).
       */}
+      {netSignup() && (
+        <DeleteAccount
+          signedIn={Boolean(member)}
+          blocked={blocked}
+          words={{ heading: t('join.delete.heading'), lead: t('join.delete.lead'), button: t('join.delete.button'), done: t('join.delete.done') }}
+        />
+      )}
     </PageFrame>
   );
 }
