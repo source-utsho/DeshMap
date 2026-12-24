@@ -127,6 +127,7 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 | Area, helper | DeshMap খুললে এই এলাকার মানচিত্র ও ফিড আগে আসবে। | DeshMap will open on this area's map and feed. |
 | Where I am now, button | আমি এখন যেখানে আছি | Where I am now |
 | Where I am now, under it | আপনার ফোন DeshMap-কে আপনার সঠিক অবস্থান পাঠাবে। DeshMap তা তালাবদ্ধ করে রাখে এবং কাউকে দেখায় না। এ থেকে আপনার উপজেলা ও ইউনিয়ন ঠিক করা হয়। | Your phone will send DeshMap your exact position. DeshMap keeps it locked and shows it to nobody. Your upazila and union are found from it. |
+| Where I am now, what is kept (orchestrator's wording, owner-changeable) | শুধু সবশেষ অবস্থানটি জমা থাকে। “আমার পাতা” থেকে যেকোনো সময় মুছে ফেলতে পারবেন। | Only your latest position is kept. You can delete it any time on your account page. |
 | Keep my area where I am | আমি যেখানে যাই, এলাকা সেখানেই থাকুক | Keep my area where I am |
 | Keep my area, under it | DeshMap খোলা থাকলে আপনার ফোন আপনার সঠিক অবস্থান পাঠাবে। DeshMap সবশেষ অবস্থানটি তালাবদ্ধ করে রাখে, কাউকে দেখায় না, এবং আপনি তখন যে এলাকায় আছেন সেটি দেখায় ও অনুসরণ করে। আগের অবস্থান রাখা হয় না। বন্ধ করলে জমা অবস্থান মুছে যায়। | While DeshMap is open your phone sends your exact position. DeshMap keeps the latest one locked, shows it to nobody, and shows and follows the area you are in then. Earlier positions are not kept. Turning this off deletes the stored position. |
 | Preview sender | প্রিভিউ: কোনো বার্তা পাঠানো হয়নি। আপনার কোড {code} | Preview: no message was sent. Your code is {code} |

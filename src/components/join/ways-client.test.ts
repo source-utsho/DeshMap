@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BN, CATALOG } from '@/lib/i18n/messages';
-import { addLineFor, canAddContact, canRemove, maskedFor, meBackOf } from './ways-client';
+import { addLineFor, canAddContact, canRemove, maskedFor, meBackOf, wayLabel } from './ways-client';
 
 const EN = CATALOG.en;
 const keys = new Set([...Object.keys(BN.join).map((k) => `join.${k}`), ...Object.keys(BN.contrib).map((k) => `contrib.${k}`)]);
@@ -83,5 +83,17 @@ describe('meBackOf (the `#join=` a return from Facebook brings to /me)', () => {
       const line = 'toast' in back ? back.toast : back.line;
       expect(keys.has(line.key), v).toBe(true);
     }
+  });
+});
+
+describe('the review of C11 part b (C15 items 31, 35)', () => {
+  it('a remove button names the way, its shortened value and the date it was added', () => {
+    expect(wayLabel('Remove', ['Email', 'e•••@example.com', 'Added 25 Dec 2026'])).toBe('Remove: Email, e•••@example.com, Added 25 Dec 2026');
+    expect(wayLabel('Remove', ['Facebook account', '', 'Added 1 Dec 2026'])).toBe('Remove: Facebook account, Added 1 Dec 2026');
+  });
+
+  it('writes “DeshMap-এর” as one word', () => {
+    expect(CATALOG.bn.contrib['me.way.remove.facebook']).toContain('DeshMap-এর');
+    expect(CATALOG.bn.contrib['me.way.remove.facebook']).not.toContain('DeshMap এর');
   });
 });

@@ -214,6 +214,8 @@ for (const lang of ['bn', 'en'] as const) {
       // SPEC §5, said before any tap; and the area's new line (C11 c review).
       await expect(page.getByTestId('where-i-am')).toHaveText(c(lang, 'position.whereNow'));
       await expect(page.getByTestId('where-i-am-lead')).toHaveText(c(lang, 'position.whereNow.lead'));
+      // What "Where I am now" alone keeps, and where to delete it (C15 item 38; SPEC §5).
+      await expect(page.getByTestId('where-i-am-kept')).toHaveText(c(lang, 'position.whereNow.kept'));
       await expect(page.getByTestId('here-switch')).toContainText(c(lang, 'position.keepHere'));
       await expect(page.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false');
       await expect(page.getByTestId('here-toggle-lead')).toHaveText(c(lang, 'position.keepHere.lead'));
@@ -238,6 +240,10 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(placed).toHaveAttribute('data-place-id', p.upazilaId);
       await expect(page.getByTestId('where-i-am-union')).toHaveAttribute('data-place-id', p.unionId);
       await expect(page.getByTestId('where-i-am-union')).toContainText(lang === 'bn' ? p.unionBn : p.unionEn);
+      // Choosing the union leaves the upazila followed: said by the button (C15 item 40).
+      // The place's name as the screen writes it (with its tier word), then the line's own words.
+      await expect(page.getByTestId('where-i-am-union-stays')).toContainText(lang === 'bn' ? p.upazilaBn : p.upazilaEn);
+      await expect(page.getByTestId('where-i-am-union-stays')).toContainText(c(lang, 'position.union.stays').replace('{place} ', ''));
       expect(await reads(page)).toBe(1);
       await fits(page, 'join-sheet');
       await shot(page, `${lang}-03-sheet-where-placed`, 'where-i-am-placed');
@@ -264,14 +270,29 @@ for (const lang of ['bn', 'en'] as const) {
       await context.clearPermissions();
       const seen = watch(page);
       const name = await joinToArea(page, lang);
+      // One element per role, mounted before anything is said (C15 item 41): the alert is the same
+      // element before and after the problem, and the status beside it stays a status.
+      const whereBox = page.getByTestId('where-i-am-box');
+      const hereBox = page.getByTestId('here-toggle');
+      await expect(whereBox.locator('[role="alert"]')).toHaveCount(1);
+      await expect(whereBox.locator('[role="status"]')).toHaveCount(1);
+      await expect(hereBox.locator('[role="alert"]')).toHaveCount(1);
+      await expect(hereBox.locator('[role="status"]')).toHaveCount(2);
+      await whereBox.locator('[role="alert"]').evaluate((e) => ((e as HTMLElement & { __dmSame?: boolean }).__dmSame = true));
       await page.getByTestId('where-i-am').click();
       await expect(page.getByTestId('where-i-am-problem')).toHaveText(c(lang, 'position.denied'), { timeout: 30_000 });
+      await expect(page.getByTestId('where-i-am-problem')).toHaveAttribute('role', 'alert');
+      expect(await page.getByTestId('where-i-am-problem').evaluate((e) => (e as HTMLElement & { __dmSame?: boolean }).__dmSame === true)).toBe(true);
+      await expect(whereBox.locator('[role="status"]')).toHaveText('');
       expect(seen.positions()).toHaveLength(0);
       await shot(page, `${lang}-04-sheet-where-refused`, 'where-i-am-problem');
 
       // Keep my area: refused too, it stays off and nothing was asked of the server.
       await page.getByTestId('here-switch').click();
       await expect(page.getByTestId('here-toggle-problem')).toHaveText(c(lang, 'position.denied.here'), { timeout: 30_000 });
+      await expect(page.getByTestId('here-toggle-problem')).toHaveAttribute('role', 'alert');
+      await expect(hereBox.locator('[role="alert"]')).toHaveCount(1);
+      await expect(hereBox.locator('[role="status"]')).toHaveCount(2);
       await expect(page.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false');
       expect(seen.heres()).toHaveLength(0);
       await shot(page, `${lang}-05-sheet-here-refused`, 'here-toggle-problem');
@@ -316,6 +337,9 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(page.getByTestId('area-row')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('area-row-place')).toHaveText(c(lang, 'me.area.none'));
       await expect(page.getByTestId('position-state')).toHaveText(c(lang, 'me.position.none'));
+      // Before any tap: deleting it turns "Keep my area where I am" off (C15 item 38).
+      await expect(page.getByTestId('position-lead')).toHaveText(c(lang, 'me.position.lead'));
+      expect(c(lang, 'me.position.lead')).toContain(c(lang, 'position.keepHere'));
       await expect(page.getByTestId('position-delete')).toHaveCount(0);
       await expect(page.getByTestId('here-toggle-lead')).toHaveText(c(lang, 'position.keepHere.lead'));
       expect(await reads(page)).toBe(0);
@@ -326,6 +350,8 @@ for (const lang of ['bn', 'en'] as const) {
       await page.getByTestId('area-row-change').click();
       await expect(page.getByTestId('join-area-search')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('where-i-am-lead')).toHaveText(c(lang, 'position.whereNow.lead'));
+      // What "Where I am now" alone keeps, and where to delete it (C15 item 38; SPEC §5).
+      await expect(page.getByTestId('where-i-am-kept')).toHaveText(c(lang, 'position.whereNow.kept'));
       await page.getByTestId('join-area-search').fill(lang === 'bn' ? 'কাপাসিয়া' : 'Kapasia');
       await expect(page.getByTestId('join-area-results')).toBeVisible({ timeout: 30_000 });
       await shot(page, `${lang}-09-me-chooser-search`, 'join-area-search');
@@ -472,6 +498,82 @@ test.describe('"Add Facebook" on /me', () => {
       // Only the fake was visited off the site.
       expect(thirdParty.filter((u) => !u.startsWith(`${FAKE}/`))).toEqual([]);
       thirdParty.length = 0;
+    });
+  }
+});
+
+// Card C15 item 37: two tabs of one member. "Keep my area" turned off, signing out or deleting the
+// account in one tab stops the other tab's sender at once: it sends no further position (counted
+// POSTs), not even one the server would refuse. Without BroadcastChannel the other tab asks the
+// switch's state first (a GET with no position) and sends nothing either. These tests send their
+// own network addresses (198.51.100.100–119).
+test.describe('"keep" off in one tab stops the other tab (item 37)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1024, 'no layout involved: once is enough');
+
+  /** Metres north of a point (one degree of latitude is about 111,195 m). */
+  const north = (p: Point, m: number) => ({ longitude: p.lng, latitude: p.lat + m / 111_195, accuracy: 15 });
+
+  for (const how of ['switch', 'sign-out', 'delete', 'no-channel'] as const) {
+    test(`${how}: the other tab sends nothing more`, async ({ page, context, baseURL }) => {
+      const p = await point();
+      const me = await e2eAccount({});
+      made.push(me);
+      details.push({ way: me.way, detail: me.detail });
+      const ip = `198.51.100.${100 + Math.floor(Math.random() * 20)}`;
+      await context.setExtraHTTPHeaders({ 'x-real-ip': ip, 'x-forwarded-for': ip });
+      await context.addCookies([{ ...me.cookie, url: baseURL! }, { name: 'lang', value: 'en', url: baseURL! }]);
+      const on = await context.request.post('/api/auth/here', { headers: { 'sec-fetch-site': 'same-origin' }, data: { on: true } });
+      expect(on.status()).toBe(200);
+      await context.grantPermissions(['geolocation'], { origin: new URL(baseURL!).origin });
+      await context.setGeolocation(north(p, 0));
+      if (how === 'no-channel') await page.addInitScript(() => void delete (window as unknown as { BroadcastChannel?: unknown }).BroadcastChannel);
+      await page.clock.install({ time: Date.now() });
+
+      // The map tab: its sender sends the opening's position.
+      const sent: Request[] = [];
+      const asked: Request[] = [];
+      page.on('request', (r) => {
+        const path = new URL(r.url()).pathname;
+        if (path === POSITION && r.method() === 'POST') sent.push(r);
+        if (path === '/api/auth/here' && r.method() === 'GET') asked.push(r);
+      });
+      let answered = 0;
+      page.on('response', (r) => void (new URL(r.url()).pathname === POSITION && r.request().method() === 'POST' && answered++));
+      await page.goto('/');
+      await expect.poll(() => answered, { timeout: 30_000 }).toBe(1);
+      await page.waitForTimeout(500);
+
+      // The other tab: /me.
+      const other = await context.newPage();
+      await other.goto('/me');
+      if (how === 'switch' || how === 'no-channel') {
+        await expect(other.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+        await other.getByTestId('here-switch').click();
+        await expect(other.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 });
+      } else if (how === 'sign-out') {
+        await other.getByTestId('signout').click();
+        await expect(other.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+      } else {
+        await other.getByTestId('delete-open').click();
+        await other.getByTestId('delete-confirm').click();
+        await expect(other.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+      }
+      await other.close();
+
+      // The phone moves 300 m; two minutes pass on the map tab: nothing more is sent.
+      await context.setGeolocation(north(p, 300));
+      await page.clock.fastForward('01:05');
+      await page.waitForTimeout(1_000);
+      await page.clock.fastForward('01:05');
+      await page.waitForTimeout(1_500);
+      expect(sent).toHaveLength(1);
+      if (how === 'no-channel') {
+        expect(asked.length).toBeGreaterThan(0);
+        expect(asked.every((r) => r.postData() === null && !r.url().includes(String(p.lat).slice(0, 6)))).toBe(true);
+      }
+      const [{ positions }] = await e2eDb()<{ positions: number }[]>`select count(*)::int as positions from app.member_position where account_id = ${me.accountId}`;
+      // Off and deletion delete the stored position; signing out only stops the sending (the rule).
+      expect(positions).toBe(how === 'sign-out' ? 1 : 0);
     });
   }
 });

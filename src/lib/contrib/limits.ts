@@ -40,8 +40,10 @@ export const LIMITS = {
   posIp: { bucket: 'pos:ip', limit: 600, windowSec: 3600 },
   /**
    * Adding and removing a member's ways (B18), per account (key: the account id), on top of the
-   * per-address limit: one bucket for both, enough to add five ways with a few wrong codes and
-   * remove some, too few to walk addresses past an account from many networks.
+   * per-address limit: one bucket for both, enough to add five ways and remove some, too few to walk
+   * addresses past an account from many networks. Only adds that got past the code and removes are
+   * counted (POST /api/auth/way/add gives the hit back otherwise; wrong codes are capped per code),
+   * so failed tries never stop a member removing a way (C15 item 32).
    */
   wayAccount: { bucket: 'way:acct', limit: 20, windowSec: 3600 },
 } as const satisfies Record<string, Rule>;

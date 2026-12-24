@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { formatDateTime } from '@/lib/format';
+import { broadcastHereStop } from './here-stop';
 import type { Line } from './join-client';
 import { useSay } from './parts';
 import { positionProblemLine } from './position-client';
@@ -26,6 +27,8 @@ export function PositionRow({ sentAt }: { sentAt: string | null }) {
   const remove = async () => {
     setBusy(true);
     setLine(null);
+    // The senders of the other tabs stop first: deleting it turns "keep" off (C15 item 37).
+    broadcastHereStop();
     try {
       const r = await fetch('/api/auth/position', { method: 'DELETE', credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
       if (!r) return setLine({ key: 'contrib.position.offline' });
@@ -45,19 +48,26 @@ export function PositionRow({ sentAt }: { sentAt: string | null }) {
   const deleted = line?.key === 'contrib.me.position.deleted';
   return (
     <div className="flex flex-col gap-3" data-testid="position-row" data-stored={sentAt ? 'true' : 'false'}>
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-        <p className="min-w-0 flex-1 text-body text-fg" data-testid="position-state">
-          {sentAt ? t('contrib.me.position.stored', { when: formatDateTime(sentAt, lang) }) : t('contrib.me.position.none')}
-        </p>
-        {sentAt && (
-          <Button variant="outline" busy={busy} onClick={() => void remove()} icon={<Trash2 aria-hidden className="size-5" />} data-testid="position-delete">
+      <p className="text-body text-fg" data-testid="position-state">
+        {sentAt ? t('contrib.me.position.stored', { when: formatDateTime(sentAt, lang) }) : t('contrib.me.position.none')}
+      </p>
+      {/* Said before the tap: deleting it turns "Keep my area where I am" off too (C15 item 38). */}
+      <p id="position-lead" className="text-small text-muted" data-testid="position-lead">
+        {t('contrib.me.position.lead')}
+      </p>
+      {sentAt && (
+        <div>
+          <Button variant="outline" busy={busy} onClick={() => void remove()} icon={<Trash2 aria-hidden className="size-5" />} aria-describedby="position-lead" data-testid="position-delete">
             {t('contrib.me.position.delete')}
           </Button>
-        )}
-      </div>
-      <p className="text-small text-muted">{t('contrib.me.position.lead')}</p>
-      <p role={deleted ? 'status' : 'alert'} data-testid="position-line" className={deleted ? 'text-small text-fg empty:hidden' : 'text-small text-st-overdue empty:hidden'}>
-        {line ? say(line) : ''}
+        </div>
+      )}
+      {/* One element per role, both always there (as in WhereIAm and HereToggle, C15 item 41). */}
+      <p role="status" data-testid="position-line" className="text-small text-fg empty:hidden">
+        {deleted && line ? say(line) : ''}
+      </p>
+      <p role="alert" data-testid="position-problem" className="text-small text-st-overdue empty:hidden">
+        {!deleted && line ? say(line) : ''}
       </p>
     </div>
   );

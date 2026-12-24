@@ -25,6 +25,14 @@ export function maskedFor(way: WayKind, masked: string | null, lang: Lang): stri
 }
 
 /**
+ * The accessible name of a remove button: what it does, then the way's kind, its shortened value
+ * and the date it was added, so two ways that shorten alike are told apart (C15 item 31).
+ */
+export function wayLabel(action: string, parts: readonly string[]): string {
+  return `${action}: ${parts.filter(Boolean).join(', ')}`;
+}
+
+/**
  * The line an answer of POST /api/auth/way/add shows. Whose address it is comes only after the
  * right code (`way_taken`); every answer before that is about the code, in the sheet's own words.
  */
