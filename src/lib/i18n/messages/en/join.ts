@@ -43,13 +43,17 @@ export const join: Translation<typeof source> = {
   'facebook.no': 'You did not say yes on Facebook, so you are not signed in. Try again, or use another way.',
   'facebook.retry': 'Signing in with Facebook did not work. Try again.',
   'facebook.refused': 'This Facebook account cannot be used on DeshMap.',
-  'facebook.taken': 'An account already uses this. Sign in with it instead.',
-  'facebook.too.many': 'This account already has all the ways to sign in it can have. Remove one first.',
+  'facebook.taken': 'This Facebook is already used by another account. Sign in to that one.', // C15 item 25
+  'facebook.too.many': 'No more ways to sign in can be added to this account. Remove one first.', // C15 item 25
   'facebook.limited': 'Too many tries from here. Wait a while and try again.',
   'facebook.off': 'Signing in with Facebook is not open right now. Use another way.',
   or: 'or',
   passkey: 'Sign in with a passkey',
   'passkey.unknown': 'DeshMap does not know this passkey. Sign in with your number or email.',
+  'passkey.not.finished': 'Passkey sign-in did not finish. You can also use your mobile number or email.', // C15 item 43
+  'passkey.not.finished.mobile': 'Passkey sign-in did not finish. You can also use your mobile number.',
+  'passkey.not.finished.email': 'Passkey sign-in did not finish. You can also use your email.',
+  'passkey.not.finished.none': 'Passkey sign-in did not finish.',
 
   'mobile.title': 'Your mobile number',
   'mobile.label': 'Mobile number',
@@ -107,7 +111,7 @@ export const join: Translation<typeof source> = {
   'area.later': 'You can choose one later on your account page too.',
   'area.not.place': 'This place cannot be an area. Choose a district, upazila or union.',
   'area.blocked': 'An area cannot be chosen on this account now.',
-  'area.signed.out': 'You are no longer signed in. Sign in again later to choose an area.',
+  'area.signed.out': 'You are not signed in now. Sign in again to choose an area.', // C15 item 19
 
   // The passkey offer (B8; card C7): once, after a new account is made.
   'offer.title': 'Add a passkey?',

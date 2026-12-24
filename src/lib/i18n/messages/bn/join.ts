@@ -55,13 +55,18 @@ export const join = {
   'facebook.no': 'Facebook-এ আপনি অনুমতি দেননি, তাই ঢোকা হয়নি। আবার চেষ্টা করুন, বা অন্য উপায়ে ঢুকুন।',
   'facebook.retry': 'Facebook দিয়ে ঢোকা হয়নি। আবার চেষ্টা করুন।',
   'facebook.refused': 'এই Facebook অ্যাকাউন্ট দিয়ে DeshMap-এ ঢোকা যাবে না।',
-  'facebook.taken': 'এটি দিয়ে আগে থেকেই একটি অ্যাকাউন্ট আছে। সেটি দিয়ে ঢুকুন।',
-  'facebook.too.many': 'এই অ্যাকাউন্টে যতগুলো ঢোকার উপায় রাখা যায়, সবই আছে। আগে একটি সরিয়ে দিন।',
+  'facebook.taken': 'এই Facebook দিয়ে আগে থেকেই আরেকটি অ্যাকাউন্ট আছে। সেই অ্যাকাউন্টে ঢুকুন।', // C15 item 25
+  'facebook.too.many': 'এই অ্যাকাউন্টে আর নতুন ঢোকার উপায় যোগ করা যাবে না। আগে একটি সরিয়ে দিন।', // C15 item 25
   'facebook.limited': 'এখান থেকে অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
   'facebook.off': 'Facebook দিয়ে ঢোকা এখন খোলা নেই। অন্য উপায়ে ঢুকুন।',
   or: 'অথবা',
   passkey: 'পাসকি দিয়ে ঢুকুন',
   'passkey.unknown': 'এই পাসকি DeshMap চেনে না। নম্বর বা ইমেইল দিয়ে ঢুকুন।',
+  // The prompt ended (no passkey here, or closed): neutral, the code ways set up only (C15 item 43).
+  'passkey.not.finished': 'পাসকি দিয়ে ঢোকা হয়নি। মোবাইল নম্বর বা ইমেইল দিয়েও ঢুকতে পারেন।',
+  'passkey.not.finished.mobile': 'পাসকি দিয়ে ঢোকা হয়নি। মোবাইল নম্বর দিয়েও ঢুকতে পারেন।',
+  'passkey.not.finished.email': 'পাসকি দিয়ে ঢোকা হয়নি। ইমেইল দিয়েও ঢুকতে পারেন।',
+  'passkey.not.finished.none': 'পাসকি দিয়ে ঢোকা হয়নি।',
 
   // The address step (B3, B4).
   'mobile.title': 'আপনার মোবাইল নম্বর',
@@ -122,7 +127,7 @@ export const join = {
   'area.later': 'পরে আপনার অ্যাকাউন্ট পাতা থেকেও বেছে নিতে পারবেন।',
   'area.not.place': 'এই জায়গাটি এলাকা হিসেবে বেছে নেওয়া যায় না। একটি জেলা, উপজেলা বা ইউনিয়ন বেছে নিন।',
   'area.blocked': 'এই অ্যাকাউন্টে এখন এলাকা বেছে নেওয়া যাচ্ছে না।',
-  'area.signed.out': 'আপনি আর ঢুকে নেই। পরে আবার ঢুকে এলাকা বেছে নিন।',
+  'area.signed.out': 'আপনি এখন ঢোকা নেই। আবার ঢুকে এলাকা বেছে নিন।', // C15 item 19
 
   // The passkey offer (B8; card C7): once, after a new account is made.
   'offer.title': 'পাসকি যোগ করবেন?',
@@ -132,7 +137,7 @@ export const join = {
   'offer.later': 'পরে আপনার অ্যাকাউন্ট পাতা থেকেও যোগ করতে পারবেন।',
   'offer.cancelled': 'পাসকি যোগ হয়নি। আবার চেষ্টা করুন, অথবা “এখন নয়” বেছে নিন।',
   'offer.area': 'আপনার এলাকা {place}। আপনি এখন এটি অনুসরণ করছেন, “যা অনুসরণ করছেন” পাতায় দেখবেন।',
-  'offer.area.full': 'আপনার এলাকা {place}। অনুসরণের তালিকা ভরা, তাই এটি অনুসরণ করা হয়নি।',
+  'offer.area.full': 'আপনার এলাকা {place}। অনুসরণের তালিকা পূর্ণ, তাই এটি অনুসরণ করা হয়নি।', // C15 item 19
 
   // Done.
   'done.joined': 'DeshMap-এ স্বাগতম, {name}।',

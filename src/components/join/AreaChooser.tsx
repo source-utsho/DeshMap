@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { placeName } from '@/lib/i18n';
 import { readLastPlace } from '@/lib/map/last-place';
-import { areaLine, areaResults, offeredPlace, PLACE_BUTTON, type AreaChoice } from './area-client';
+import { areaLine, areaResults, enterChoice, offeredPlace, PLACE_BUTTON, type AreaChoice } from './area-client';
 import { Field } from './parts';
 
 export interface AreaChooserProps {
@@ -70,8 +70,10 @@ export function AreaChooser({ busy, onChoose, whereIAm, autoFocus = true }: Area
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          // Enter takes the first match, as a phone's "search" key would be expected to.
-          if (results[0] && !busy) choose(results[0]);
+          // Enter takes the first match, as a phone's "search" key would be expected to, but only of
+          // the list that answers the text now in the box (C15 item 21).
+          const first = enterChoice(state, results);
+          if (first && !busy) choose(first);
         }}
       >
         <Field

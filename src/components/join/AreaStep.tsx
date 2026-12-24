@@ -7,7 +7,7 @@
 // choice, "Keep my area where I am". It can be skipped: a member with no area keeps today's
 // opening of the map. Only the two position controls read the phone's position, only when pressed.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { AreaChooser } from './AreaChooser';
@@ -36,9 +36,15 @@ export function AreaStep({
 }) {
   const { t } = useI18n();
   const [placed, setPlaced] = useState<Placed | null>(null);
+  // The line sits under the results: on a phone, after a tap on one of eight, it was below the
+  // screen. It is brought into sight when it appears (C15 item 24).
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) root.current?.querySelector('[data-testid="join-error"]')?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
 
   return (
-    <div className="flex flex-col gap-4" data-testid="join-area">
+    <div ref={root} className="flex flex-col gap-4" data-testid="join-area">
       <div className="flex flex-col gap-1">
         <p className="text-body text-muted">{t('join.area.helper')}</p>
         <p className="text-small text-muted" data-testid="join-area-follows">

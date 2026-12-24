@@ -291,6 +291,17 @@ describe('alphaBalance: the documented GET, once', () => {
     }
   });
 
+  it('asks past every cache, both times (C15 item 45)', async () => {
+    const caches: (RequestCache | undefined)[] = [];
+    const fn = (async (_url: string | URL | Request, init?: RequestInit) => {
+      caches.push(init?.cache);
+      const body = init?.method === 'POST' ? { error: 0, data: {} } : { error: 0, data: { balance: '5' } };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    expect(await alphaBalance({ env, fetch: fn })).toEqual({ ok: true, balance: 5 });
+    expect(caches).toEqual(['no-store', 'no-store']);
+  });
+
   it('does not ask again after a balance, a refused key, no answer in time or no connection', async () => {
     const good = provider(balance('10'), balance('99'));
     expect(await alphaBalance({ env, fetch: good.fn })).toEqual({ ok: true, balance: 10 });

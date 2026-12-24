@@ -93,6 +93,13 @@ describe('backLine', () => {
   it('gives no line for a step, a tap, or a fragment it does not know', () => {
     for (const b of ['name', 'done', 'open', null] as const) expect(backLine(b)).toBeNull();
   });
+
+  it('says taken and too many in the review’s words (C15 item 25)', () => {
+    expect(CATALOG.bn.join['facebook.taken']).toBe('এই Facebook দিয়ে আগে থেকেই আরেকটি অ্যাকাউন্ট আছে। সেই অ্যাকাউন্টে ঢুকুন।');
+    expect(CATALOG.en.join['facebook.taken']).toBe('This Facebook is already used by another account. Sign in to that one.');
+    expect(CATALOG.bn.join['facebook.too.many']).toBe('এই অ্যাকাউন্টে আর নতুন ঢোকার উপায় যোগ করা যাবে না। আগে একটি সরিয়ে দিন।');
+    expect(CATALOG.en.join['facebook.too.many']).toBe('No more ways to sign in can be added to this account. Remove one first.');
+  });
 });
 
 describe('facebookStartLine', () => {
@@ -173,10 +180,28 @@ describe('passkeyLine', () => {
   it('says a passkey DeshMap does not know is not known', () => {
     expect(passkeyLine({ type: 'unknown_passkey' }, 'en')).toEqual({ key: 'join.passkey.unknown' });
   });
-  it('says nothing when the person closed the prompt: that was their choice', () => {
-    expect(passkeyLine({ type: 'cancelled' }, 'en')).toBeNull();
-    expect(passkeyLine(passkeyProblem(Object.assign(new Error('x'), { name: 'NotAllowedError' })), 'en')).toBeNull();
-    expect(passkeyLine(passkeyProblem(new DOMException('x', 'AbortError')), 'en')).toBeNull();
+  it('a prompt that ended (no passkey here, or closed) gets one neutral line naming the code ways set up (C15 item 43)', () => {
+    const both = { key: 'join.passkey.not.finished' };
+    expect(passkeyLine({ type: 'cancelled' }, 'en', ['mobile', 'email', 'facebook'])).toEqual(both);
+    expect(passkeyLine(passkeyProblem(Object.assign(new Error('x'), { name: 'NotAllowedError' })), 'en', ['mobile', 'email'])).toEqual(both);
+    expect(passkeyLine(passkeyProblem(new DOMException('x', 'AbortError')), 'bn', ['email', 'mobile'])).toEqual(both);
+    expect(passkeyLine({ type: 'cancelled' }, 'en', ['mobile', 'facebook'])).toEqual({ key: 'join.passkey.not.finished.mobile' });
+    expect(passkeyLine({ type: 'cancelled' }, 'en', ['email'])).toEqual({ key: 'join.passkey.not.finished.email' });
+    expect(passkeyLine({ type: 'cancelled' }, 'en', ['facebook'])).toEqual({ key: 'join.passkey.not.finished.none' });
+    expect(passkeyLine({ type: 'cancelled' }, 'en')).toEqual({ key: 'join.passkey.not.finished.none' });
+  });
+  it('says the neutral line in the review’s words, and nothing about any account', () => {
+    expect(CATALOG.bn.join['passkey.not.finished']).toBe('পাসকি দিয়ে ঢোকা হয়নি। মোবাইল নম্বর বা ইমেইল দিয়েও ঢুকতে পারেন।');
+    expect(CATALOG.en.join['passkey.not.finished']).toBe('Passkey sign-in did not finish. You can also use your mobile number or email.');
+    expect(CATALOG.bn.join['passkey.not.finished.mobile']).toBe('পাসকি দিয়ে ঢোকা হয়নি। মোবাইল নম্বর দিয়েও ঢুকতে পারেন।');
+    expect(CATALOG.en.join['passkey.not.finished.mobile']).toBe('Passkey sign-in did not finish. You can also use your mobile number.');
+    expect(CATALOG.bn.join['passkey.not.finished.email']).toBe('পাসকি দিয়ে ঢোকা হয়নি। ইমেইল দিয়েও ঢুকতে পারেন।');
+    expect(CATALOG.en.join['passkey.not.finished.email']).toBe('Passkey sign-in did not finish. You can also use your email.');
+    expect(CATALOG.bn.join['passkey.not.finished.none']).toBe('পাসকি দিয়ে ঢোকা হয়নি।');
+    expect(CATALOG.en.join['passkey.not.finished.none']).toBe('Passkey sign-in did not finish.');
+    for (const lang of ['bn', 'en'] as const) {
+      for (const [k, v] of Object.entries(CATALOG[lang].join)) if (k.startsWith('passkey.not.finished')) expect(v, k).not.toMatch(/account|অ্যাকাউন্ট|Facebook/);
+    }
   });
   it('gives the plain lines to every other answer', () => {
     expect(passkeyLine({ type: 'expired' }, 'en')?.key).toBe('join.try.again');

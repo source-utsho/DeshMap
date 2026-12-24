@@ -55,6 +55,15 @@ export function areaResults(data: SearchResponse | null): PlaceResult[] {
   return out;
 }
 
+/**
+ * What Enter in the search box chooses: the first result, only when the list on screen answers the
+ * text now in the box. While a newer request runs (or failed) the list is the last text's answer,
+ * kept so it does not blink, and Enter would choose a place the person did not ask for.
+ */
+export function enterChoice<T>(state: { status: 'idle' | 'loading' | 'done' | 'error' }, results: readonly T[]): T | null {
+  return state.status === 'done' ? (results[0] ?? null) : null;
+}
+
 /** Where a result lies, so two places of one name can be told apart: "কাপাসিয়া উপজেলা, গাজীপুর". */
 export function areaLine(place: PlaceResult, lang: Lang): string {
   if (!place.parent) return '';

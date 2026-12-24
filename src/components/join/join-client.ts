@@ -161,11 +161,17 @@ export function passkeyProblem(error: unknown): Problem {
 /**
  * The line for a passkey sign-in that did not work. /api/auth/login/verify answers 400
  * `unknown_passkey` for a passkey DeshMap does not hold, `expired` when the challenge is gone and
- * `not_verified` for a signature that does not check out. A closed prompt was the person's own
- * choice, so it has no line: null.
+ * `not_verified` for a signature that does not check out. A prompt that ended (the phone holds no
+ * passkey for this site and ends it at once, or the person closed it: the browser cannot tell them
+ * apart) gets one neutral line, so the tap does not look dead (C15 item 43). It says nothing about
+ * any account, and names only the code ways set up on this server (`ways`, GET /api/auth/ways).
  */
-export function passkeyLine(problem: Problem, lang: Lang): Line | null {
-  if (problem.type === 'cancelled') return null;
+export function passkeyLine(problem: Problem, lang: Lang, ways: readonly string[] = []): Line | null {
+  if (problem.type === 'cancelled') {
+    const mobile = ways.includes('mobile');
+    const email = ways.includes('email');
+    return { key: mobile && email ? 'join.passkey.not.finished' : mobile ? 'join.passkey.not.finished.mobile' : email ? 'join.passkey.not.finished.email' : 'join.passkey.not.finished.none' };
+  }
   return lineFor('passkey', problem, 'email', lang);
 }
 

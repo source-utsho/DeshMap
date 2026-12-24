@@ -18,6 +18,8 @@ import { again } from '@/components/ui/lazy-part';
 import type { JoinSheetProps } from './JoinSheet';
 
 const load = () => import('./JoinSheet');
+/** The sheet's own history entry (JoinSheet.tsx MARK): the stand-in takes the same one, so a sheet opened by "Try again" finds it and adds none. */
+const MARK = '__deshmapJoin';
 
 export const JoinSheetLazy = dynamic<JoinSheetProps>(
   () =>
@@ -51,9 +53,18 @@ function JoinSheetFailed(props: JoinSheetProps) {
     };
   }, []);
 
+  // Shown, it takes one history entry so the phone's back button closes it and stays on the page,
+  // as the sheet does (C15 item 44); closed any other way, the entry goes with it.
   useEffect(() => {
     const d = dialog.current;
-    if (failed && d && !d.open) d.showModal();
+    if (!failed || !d) return;
+    if (!d.open) d.showModal();
+    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '');
+    const onPop = () => {
+      if (history.state?.[MARK] !== true) d.close();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, [failed]);
 
   if (sheet) return <sheet.C {...props} />;
@@ -71,7 +82,10 @@ function JoinSheetFailed(props: JoinSheetProps) {
   return (
     <dialog
       ref={dialog}
-      onClose={props.onClose}
+      onClose={() => {
+        if (history.state?.[MARK] === true) history.back();
+        props.onClose();
+      }}
       // Escape is claimed, as the sheet does: Panes reads an unclaimed one as "back to the map".
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
