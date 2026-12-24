@@ -1529,9 +1529,12 @@ async function locationEngine() {
               and (how -> 'second' ->> 'm')::numeric <= 150 and how -> 'second' ->> 'source' is not null)`);
   add('matched pins without two lists within 150 m (the two-list rule)', oneList, 0, oneList === 0);
   const gzShared = await one(`select count(*) from (select feature_id from ${S}.work_place where evidence = 'site_gazetteer'
-       group by feature_id having count(distinct nullif(etl.inst_core(how ->> 'phrase'), '')) > 1) x`);
+       group by feature_id having count(distinct nullif(etl.inst_core(how ->> 'phrase'), '')) > 1
+          or (count(nullif(etl.inst_core(how ->> 'phrase'), '')) = 0
+              and count(distinct lower(regexp_replace(how ->> 'phrase', '[^[:alnum:]]', '', 'g'))) > 1)) x`);
   // (a phrase with no core, "Sadar Hospital" or "UHC" with the place written beside it, names no
-  // other institution: 24 Dec 2026 all 12 such pins were the same hospital or UHC as the named ones)
+  // other institution: 24 Dec 2026 all 12 such pins were the same hospital or UHC as the named ones.
+  // A feature matched only by such phrases still fails when the phrases differ: none on 24 Dec)
   add('gazetteer features matched by works naming different institutions', gzShared, 0, gzShared === 0);
   if ((await one(`select (to_regclass('gz.feature') is not null)::int`)) === 1) {
     const gzNotSite = await one(`select count(*) from ${S}.work_place wp left join gz.feature f using (feature_id)
