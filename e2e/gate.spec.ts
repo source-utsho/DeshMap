@@ -68,7 +68,7 @@ test.describe('preview gate', () => {
 
   // Review round 4 (10 Dec 2026): an escape that is not UTF-8 (a Bangla link cut short in an SMS)
   // gave a bare 500 "Internal Server Error" in English, without the site's headers.
-  test('an address with a broken escape gets the site’s own not-found page, or a 400 problem from the API', async ({ page, allowProblems }) => {
+  test('an address with a broken escape gets the site’s own not-found page, or a 403 problem from the API', async ({ page, allowProblems }) => {
     allowProblems.value = true; // the browser logs the 404 it was given
     for (const path of ['/place/%E0%A4', '/w/%C0%AF', '/firm/%ED%A0%80']) {
       const response = await page.goto(path);
@@ -79,9 +79,10 @@ test.describe('preview gate', () => {
     }
     for (const path of ['/api/near/%ED%A0%80/1/2', '/api/tiles/%C0%AF/6/46/27', '/api/card/work/%C0%AF']) {
       const response = await page.request.get(path);
-      expect(response.status(), path).toBe(400);
+      // Refused, not merely bad (card ND1): no page of ours sends it, and it must not slip past the own-page lock.
+      expect(response.status(), path).toBe(403);
       expect(response.headers()['content-type'], path).toContain('application/problem+json');
-      expect((await response.json()).type, path).toBe('bad_request');
+      expect((await response.json()).type, path).toBe('forbidden');
     }
   });
 

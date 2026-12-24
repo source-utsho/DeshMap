@@ -52,6 +52,8 @@ change; nothing deployed by this card.
 address hit 429s, raise the bucket rather than drop the check. Watch the `429` count in the logs
 for the first week.
 
+**After release:** watch the 429 count daily for the first week (Cloudflare Security → Analytics, by path); a jump on `/api/feed` or `/api/tiles` from one mobile carrier's addresses means a shared address, not a copier.
+
 ## What an operator can add outside the code (owner's Cloudflare account)
 
 The header check stops a casual script or another website; a determined copier can forge headers

@@ -123,9 +123,40 @@ export function isOwnPageRequest(request: Request, configured = process.env.DESH
  */
 const OPEN_API = /^\/api\/(?:health$|card\/)/;
 
+/**
+ * A path read the loosest way a router might read it, so the own-page lock cannot be stepped round
+ * with "/%61pi/feed", "/api/%66eed", "//api/feed" or "/API/feed" (review of card ND1; Next 16 sends
+ * none of these to the API today, but a later release or a proxy in front might). Each segment is
+ * decoded where it can be, runs of slashes become one, letters go to lower case. `clean` is false
+ * when a segment is not UTF-8 or the path holds an escaped "/" or "\", which nothing of ours sends.
+ */
+export function readPath(pathname: string): { path: string; clean: boolean } {
+  let clean = !/%(?:2f|5c)/i.test(pathname);
+  const segments = pathname.split('/').map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      clean = false;
+      return segment;
+    }
+  });
+  return { path: segments.join('/').replace(/\/{2,}/g, '/').toLowerCase(), clean };
+}
+
+function isApiPath(path: string): boolean {
+  return path === '/api' || path.startsWith('/api/');
+}
+
 /** True for an address only DeshMap's own pages may read: everything under /api/ but OPEN_API. */
 export function isOwnPagesOnlyPath(pathname: string): boolean {
-  return pathname.startsWith('/api/') && !OPEN_API.test(pathname);
+  const { path } = readPath(pathname);
+  return isApiPath(path) && !OPEN_API.test(path);
+}
+
+/** True for an /api/ address that holds a broken escape or an escaped slash: refused (403) for every caller, the open ones too. */
+export function isRefusedApiPath(pathname: string): boolean {
+  const { path, clean } = readPath(pathname);
+  return !clean && isApiPath(path);
 }
 
 /** `const refused = requireOwnPage(request); if (refused) return refused;` */

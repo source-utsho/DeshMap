@@ -6,6 +6,7 @@
 
 import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { hmacSecret } from '../security/hmac-secret';
 
 /** Pages of one list a visitor can scroll to (20 cards each: 200 works). The first view counts as page 1. */
 export const MAX_FEED_PAGES = 10;
@@ -19,7 +20,7 @@ export function maxFeedPages(scope: string): number {
 
 function signature(scope: string, depth: number, raw: string): string {
   // Its own label, so a cursor signature can never be passed off as another signed value of the site.
-  const key = process.env.DESHMAP_SESSION_KEY ?? 'deshmap-dev-only';
+  const key = hmacSecret();
   return createHmac('sha256', key).update(`feed-cursor\n${scope}\n${depth}\n${raw}`).digest('base64url').slice(0, 22);
 }
 

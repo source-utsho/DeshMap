@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { clientIp, ipKey, isOwnPageRequest, isOwnPagesOnlyPath, isSameOrigin, json, problem, readJson, requireOwnPage, siteOrigin, tooManyRequests } from './index';
+import { clientIp, ipKey, isOwnPageRequest, isOwnPagesOnlyPath, isRefusedApiPath, isSameOrigin, json, problem, readJson, readPath, requireOwnPage, siteOrigin, tooManyRequests } from './index';
 
 const req = (method: string, headers: Record<string, string> = {}, url = 'http://127.0.0.1:3220/api/x') => new Request(url, { method, headers });
 
@@ -85,6 +85,19 @@ describe('own pages only (card ND1)', () => {
       expect(isOwnPagesOnlyPath(p)).toBe(true);
     }
     for (const p of ['/api/health', '/api/card/work/T-1', '/', '/place/gazipur', '/basemap/bd/1/2/3.mvt', '/robots.txt']) expect(isOwnPagesOnlyPath(p)).toBe(false);
+  });
+  it('reads escaped, doubled-slash and upper-case spellings of /api/ as /api/', () => {
+    for (const p of ['/%61pi/feed', '/api/%66eed', '//api/feed', '/api//feed', '/API/feed', '/%41PI/Feed', '/api%2ffeed', '/api/near/%ED%A0%80/1/2', '/api']) {
+      expect(isOwnPagesOnlyPath(p), p).toBe(true);
+    }
+    for (const p of ['/api/%68ealth', '//api/card/work/T-1', '/place/%E0%A6%97', '/apix/feed']) expect(isOwnPagesOnlyPath(p), p).toBe(false);
+    expect(readPath('/%61pi//%66eed')).toEqual({ path: '/api/feed', clean: true });
+  });
+  it('refuses an /api/ address with a broken escape or an escaped slash, the open ones too', () => {
+    for (const p of ['/api/near/%ED%A0%80/1/2', '/api/card/work/%C0%AF', '/%61pi/%C0%AF', '/api%2ffeed', '/api/card%2Fwork/T-1', '/api/feed%5cx']) {
+      expect(isRefusedApiPath(p), p).toBe(true);
+    }
+    for (const p of ['/api/feed', '/%61pi/feed', '/place/%E0%A4', '/w/a%2fb', '/api/card/work/T-1']) expect(isRefusedApiPath(p), p).toBe(false);
   });
 });
 

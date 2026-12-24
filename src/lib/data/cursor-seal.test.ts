@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAX_FEED_PAGES, MAX_FEED_PAGES_COUNTRY, maxFeedPages, openCursor, sealCursor } from './cursor-seal';
 
 const RAW = 'WzAsIjIwMjYtMTItMDEiLCIxMjMiXQ';
@@ -33,5 +33,17 @@ describe('sealed feed cursors (card ND1)', () => {
     const sig = sealCursor(RAW, PLACE, 4)!.split('.')[2];
     expect(openCursor(`${RAW}.${MAX_FEED_PAGES}.${sig}`, PLACE)).toBeNull();
     expect(openCursor(`${RAW}.0.${sig}`, PLACE)).toBeNull();
+  });
+
+  it('refuses to seal or open in production without DESHMAP_SESSION_KEY (no public fallback key)', () => {
+    const c = sealCursor(RAW, PLACE, 1)!;
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('DESHMAP_SESSION_KEY', '');
+    try {
+      expect(() => sealCursor(RAW, PLACE, 1)).toThrow(/DESHMAP_SESSION_KEY/);
+      expect(() => openCursor(c, PLACE)).toThrow(/DESHMAP_SESSION_KEY/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

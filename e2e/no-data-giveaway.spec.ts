@@ -36,6 +36,20 @@ test.describe('no data giveaway', () => {
     expect(older.status()).toBe(200);
   });
 
+  // Review of ND1: the lock must not be stepped round by spelling /api/ another way. A full URL,
+  // because "//api/feed" alone is read as the host "api".
+  test('another spelling of an /api/ address is refused too', async ({ page, baseURL }) => {
+    for (const path of ['/%61pi/feed', '/api/%66eed', '//api/feed', '/API/feed', '/api%2ffeed', '/api/feed%2F..%2fsearch']) {
+      const response = await page.request.get(`${baseURL}${path}?place=U-166&section=under_way`);
+      expect(response.status(), path).toBe(403);
+      expect(response.headers()['content-type'], path).toContain('application/problem+json');
+      expect((await response.json()).type, path).toBe('forbidden');
+    }
+    // An escaped slash is refused even from the site's own page: nothing of ours sends one.
+    const own = await page.request.get(`${baseURL}/api%2ffeed?place=U-166&section=under_way`, { headers: OWN_PAGE });
+    expect(own.status()).toBe(403);
+  });
+
   test('the health check and the share card stay open; crawlers are kept off /api/', async ({ page }) => {
     expect((await page.request.get('/api/health')).status()).toBe(200);
     // The share card is a picture chat apps fetch with no page behind them.
