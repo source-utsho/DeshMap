@@ -29,4 +29,6 @@ export const LIMITS = {
   /** Codes sent to one address or number (key: its mark), in src/lib/auth/code.ts. */
   codeMark: { bucket: 'code:mark', limit: 3, windowSec: 900 },
   codeMarkDay: { bucket: 'code:mark:day', limit: 8, windowSec: 86_400 },
+  /** A Facebook sign-in's state is good for one return (a copied callback is refused); keyed by the state. */
+  facebookState: { bucket: 'facebook:state', limit: 1, windowSec: 86_400 },
 } as const satisfies Record<string, Rule>;

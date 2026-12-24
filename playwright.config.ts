@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
@@ -45,10 +45,16 @@ const NET1_TESTS = /net1-(?!off)[^/]*\.spec\.ts$/;
 // load this file again, use the same key as the server (src/lib/auth/testing/e2e.ts reads it).
 const NET2 = process.env.E2E_NET2 === '1';
 const NET2_TESTS = /net2-(?!off)[^/]*\.spec\.ts$/;
+// Facebook is a fake (e2e/fake-facebook.mjs) on 127.0.0.1, port E2E_FB_PORT or E2E_PORT + 500, with
+// an app id and secret made at random for the run: no test reaches facebook.com.
 if (NET2) {
   process.env.E2E_CONTACT_KEY ||= randomBytes(32).toString('hex');
   process.env.E2E_OUTBOX_DIR ||= join(process.cwd(), 'test-results', 'net2-outbox');
+  process.env.E2E_FB_PORT ||= String(PORT + 500);
+  process.env.E2E_FB_APP_ID ||= `9${randomInt(1e13, 1e14)}`;
+  process.env.E2E_FB_APP_SECRET ||= randomBytes(16).toString('hex');
 }
+const FAKE_FB = `http://127.0.0.1:${process.env.E2E_FB_PORT}`;
 const NET2_ENV: Record<string, string> = NET2
   ? {
       DESHMAP_NET_SIGNUP: 'on',
@@ -56,6 +62,10 @@ const NET2_ENV: Record<string, string> = NET2
       DESHMAP_EMAIL_TRANSPORT: 'file',
       DESHMAP_OUTBOX_DIR: process.env.E2E_OUTBOX_DIR!,
       DESHMAP_SMS_TRANSPORT: 'screen',
+      DESHMAP_FB_APP_ID: process.env.E2E_FB_APP_ID!,
+      DESHMAP_FB_APP_SECRET: process.env.E2E_FB_APP_SECRET!,
+      DESHMAP_FB_DIALOG_URL: FAKE_FB,
+      DESHMAP_FB_GRAPH_URL: FAKE_FB,
     }
   : { DESHMAP_NET_SIGNUP: 'off' };
 
@@ -125,5 +135,17 @@ export default defineConfig({
       // refused 403 (25 Dec 2026). Not BASE_URL: auth-passkey runs on localhost, not 127.0.0.1.
       env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 || NET2 ? 'on' : 'off', DESHMAP_ORIGIN: '', ...NET2_ENV },
     },
+    // Started fresh each run (never reused): it must hold this run's app secret.
+    ...(NET2
+      ? [
+          {
+            command: 'node e2e/fake-facebook.mjs',
+            url: `${FAKE_FB}/health`,
+            reuseExistingServer: false,
+            timeout: 15_000,
+            env: { FAKE_FB_PORT: process.env.E2E_FB_PORT!, FAKE_FB_APP_ID: process.env.E2E_FB_APP_ID!, FAKE_FB_APP_SECRET: process.env.E2E_FB_APP_SECRET! },
+          },
+        ]
+      : []),
   ],
 });
