@@ -2,18 +2,17 @@ import { randomInt } from 'node:crypto';
 import { cleanSignup, e2eAccount, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { adminSignIn, cleanUp, closeE2eDb, e2eDb } from '../src/lib/contrib/testing/e2e';
 import { maskEmail } from '../src/lib/auth/contact';
-import { formatCount } from '../src/lib/format';
 import { expect, SCREENSHOTS, test } from './fixtures';
 
 // Network step 2, card C13 (SPEC B23, B24), run with E2E_NET2=1: the console's sign-up counts and
-// the sign-up parts of /privacy and /terms. The server writes to the live `app` schema and other
-// sessions' tests count codes there today, so this spec counts under a sender word of its own
-// (letters only, as app.send_count allows) and asserts exact numbers only on that word; every row
-// it made it deletes, and no other.
+// the sign-up parts of /privacy and /terms. The server reads the live `app` schema, where no test
+// may write app.send_count or assert an exact total from it (cards/00-waves.md): the numbers are
+// proved in src/lib/auth/counts.int.test.ts (deshmap_test) and the card's rendering of them in
+// src/components/admin/SignupCounts.test.ts. Here: the card shows, holds numbers only, and says
+// first that the preview sender is on.
 
 const LANGS = ['bn', 'en'] as const;
 const letters = () => Array.from({ length: 8 }, () => String.fromCharCode(97 + randomInt(0, 26))).join('');
-const transport = `zzcon${letters()}`;
 const ip = `203.0.113.${randomInt(130, 140)}`;
 const moderators: string[] = [];
 let member: E2eAccount;
@@ -21,16 +20,12 @@ let secrets: string[] = [];
 
 test.beforeAll(async () => {
   const db = e2eDb();
-  // Today in Dhaka 3 texts, and 5 on a day long past, under this spec's own sender word.
-  await db`insert into app.send_count (day, way, transport, sent) values ((now() at time zone 'Asia/Dhaka')::date, 'mobile', ${transport}, 3)`;
-  await db`insert into app.send_count (day, way, transport, sent) values ('2013-03-03'::date, 'mobile', ${transport}, 5)`;
   member = await e2eAccount({ way: 'email' });
   const [w] = await db<{ mark: string; locked: string; masked: string }[]>`select mark, encode(locked, 'base64') as locked, masked from app.account_way where account_id = ${member.accountId}`;
   secrets = [member.detail, maskEmail(member.detail), w.mark, w.locked.slice(0, 24), w.masked];
 });
 
 test.afterAll(async () => {
-  await e2eDb()`delete from app.send_count where transport = ${transport}`;
   if (member) await cleanSignup({ accounts: [member.accountId], details: [{ way: 'email', detail: member.detail }] });
   await cleanUp({ moderators });
   await closeE2eDb();
@@ -48,16 +43,12 @@ for (const lang of LANGS) {
     await expect(card).toBeVisible();
     const bn = lang === 'bn';
 
-    // This spec's own sender: 3 today, 8 in all.
-    const own = card.locator(`tr[data-transport="${transport}"]`);
-    await expect(own.locator('[data-col="today"]')).toHaveText(formatCount(3, lang));
-    await expect(own.locator('[data-col="total"]')).toHaveText(formatCount(8, lang));
-    // Accounts made by email today: at least this spec's member.
-    const emailToday = await card.locator('[data-testid="signup-accounts"] tr[data-way="email"] [data-col="today"]').textContent();
-    expect(Number((emailToday ?? '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/\D/g, ''))).toBeGreaterThanOrEqual(1);
+    await expect(card.getByTestId('signup-accounts')).toBeVisible();
+    await expect(card.getByTestId('signup-deleted-note')).toHaveCount(1);
 
     // The server's texts go by the preview sender (playwright.config.ts): said first, plainly.
-    const preview = card.locator('[data-testid="signup-notices"] li[data-kind="preview"]');
+    const preview = card.locator('[data-testid="signup-notices"] li').first();
+    await expect(preview).toHaveAttribute('data-kind', 'preview');
     await expect(preview).toHaveAttribute('data-way', /mobile/);
     await expect(preview).toContainText(bn ? 'পর্দায় দেখানো হচ্ছে' : 'shown on the screen, not sent');
     await expect(card.locator('[data-testid="signup-codes"] li[data-way="mobile"]')).toContainText(bn ? '/' : 'of');
@@ -89,19 +80,37 @@ for (const lang of LANGS) {
     await expect(del).toContainText(bn ? 'অনুমোদিত ছবি ও রিপোর্ট থেকে যায়' : 'Approved photos and reports stay');
     await expect(del).toContainText(bn ? 'ভুল জানানোর অনুরোধ থেকে যায়' : 'Correction requests stay');
     await expect(del.locator('a[href="/me"]').first()).toBeVisible();
+    await expect(del).toContainText(bn ? 'যা থেকে যায়:' : 'What stays:');
     await expect(page.locator('#account')).toContainText(bn ? 'তালাবদ্ধ' : 'locked');
-    await expect(page.locator('#codes')).toContainText('Postmark');
-    await expect(page.locator('#codes')).toContainText('Alpha SMS');
-    await expect(page.locator('#facebook')).toContainText(bn ? 'কোনো ইমেইল চায় না' : 'asks Facebook for no email');
-    // Card C8's position paragraph is still there.
+    // This server sends no email (file sender) and no text (preview): the page says so, and names
+    // no sending service.
+    const codes = page.locator('#codes');
+    await expect(codes).toContainText(bn ? 'এই প্রিভিউতে মোবাইলের বার্তায় কোনো কোড পাঠানো হয় না' : 'In this preview no code is sent by text message');
+    await expect(codes).toContainText(bn ? 'এই পরীক্ষার সার্ভারে ই-মেইলে কোনো কোড পাঠানো হয় না' : 'On this test server no code is sent by email');
+    for (const name of ['Postmark', 'Alpha SMS']) await expect(page.locator('main')).not.toContainText(name);
+    // Facebook is set up here (the fake): its part is there.
+    await expect(page.locator('#facebook')).toContainText('public_profile');
+    // The draft notice, near the top.
+    await expect(page.getByTestId('legal-notice')).toContainText(bn ? 'আইনজীবীর পর্যালোচনা এখনো বাকি' : 'lawyer’s review is still to come');
+    // The member's position: both buttons named.
     await expect(page.locator('#position')).toContainText(bn ? 'আমি এখন যেখানে আছি' : 'Where I am now');
+    await expect(page.locator('#position')).toContainText(bn ? 'আমি যেখানে যাই, এলাকা সেখানেই থাকুক' : 'Keep my area where I am');
     expect(await page.evaluate(noSideways)).toBe(true);
     await page.screenshot({ path: `${SCREENSHOTS}/net2-privacy-delete-${info.project.name}-${lang}.png` });
+    // Each new or changed part, whole, for a person to look at (phone width).
+    for (const id of ['notice', 'position', 'sending', 'account', 'codes', 'facebook', 'device', 'kept', 'others', 'delete-account', 'remove']) {
+      const el = id === 'notice' ? page.locator('article header') : page.locator(`#${id}`);
+      await el.screenshot({ path: `${SCREENSHOTS}/net2-privacy-${id}-${info.project.name}-${lang}.png` });
+    }
 
     await page.goto('/terms');
     const account = page.locator('#account');
     await expect(account).toContainText(bn ? 'ফোন করে কোড চায় না' : 'never asks for a code by phone');
     await expect(account.locator('a[href="/privacy#delete-account"]')).toBeVisible();
+    await expect(account).toContainText(bn ? 'অ্যাডমিন' : 'moderator or admin');
+    await expect(page.getByTestId('legal-notice')).toBeVisible();
     expect(await page.evaluate(noSideways)).toBe(true);
+    await page.locator('article header').screenshot({ path: `${SCREENSHOTS}/net2-terms-notice-${info.project.name}-${lang}.png` });
+    await account.screenshot({ path: `${SCREENSHOTS}/net2-terms-account-${info.project.name}-${lang}.png` });
   });
 }
