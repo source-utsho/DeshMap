@@ -10,7 +10,8 @@ import { parsePlaceRef } from '@/lib/ids';
 
 export const dynamic = 'force-dynamic';
 
-const LIMIT = { bucket: 'tiles:ip', limit: 6000, windowSec: 600 };
+/** One outline per place a person selects: 300 in ten minutes is a new place every two seconds. */
+const LIMIT = { bucket: 'outline:ip', limit: 300, windowSec: 600 };
 
 export async function GET(request: NextRequest, ctx: { params: Promise<{ placeId: string }> }): Promise<Response> {
   const { placeId } = await ctx.params;
@@ -27,5 +28,6 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ placeId
       from pub.place where place_id = ${ref.placeId}`;
   if (!row) return notFound('No such place.');
   const feature = { type: 'Feature', properties: { id: ref.placeId }, geometry: row.g ? JSON.parse(row.g) : null };
-  return json(feature, { cache: process.env.DESHMAP_PREVIEW_KEY ? 'private, max-age=3600' : 'public, max-age=3600' });
+  // Private: a shared cache would hand it past the own-pages check (card ND1).
+  return json(feature, { cache: 'private, max-age=3600' });
 }

@@ -57,5 +57,7 @@ export const search = {
   'works.more': 'আরও কাজ দেখুন',
   'works.prev': 'আগের কাজগুলো',
   'works.page': 'পাতা {page}',
+  // Search shows five pages of works at most (card ND1).
+  'works.ended': 'আরও কাজ আছে। দেখতে খোঁজার কথায় একটি জায়গা বা কাজের ধরন যোগ করুন।',
   'title.matched': 'সরকারি শিরোনাম',
 } as const satisfies Record<string, string>;

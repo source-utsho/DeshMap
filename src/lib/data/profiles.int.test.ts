@@ -129,22 +129,3 @@ describe('shapes', () => {
     expect(await getShapes('U-999999')).toBeNull();
   });
 });
-
-// Review round 1 (9 Dec 2026): /api/v1/firms/{id} called every contract past its planned finish
-// "ongoing" (pub.firm.n_ongoing), while the firm page said "completion not published".
-describe('a firm’s contracts in the open API', () => {
-  it('count completion not published apart from ongoing, as the firm page does', async () => {
-    const { firmJson } = await import('@/app/api/v1/_lib/shapes');
-    const [row] = await sql<{ firm_id: string }[]>`
-      select r.firm_id::text as firm_id from pub.record r join pub.work w using (work_id)
-       where r.kind = 'contract' and r.firm_id is not null and w.stage = 'under_way' and not w.status_published
-         and w.planned_completion < current_date - 400 limit 1`;
-    const firm = await getFirm(row.firm_id);
-    const profile = await getFirmProfile(row.firm_id);
-    const json = firmJson(firm!, null, 'http://x', profile!.stages);
-    const page = Object.fromEntries(profile!.stages.map((s) => [s.stage, s.n]));
-    expect(json.completionUnpublished).toBe(page.completion_unpublished);
-    expect(json.completionUnpublished).toBeGreaterThan(0);
-    expect(json.ongoing).toBe(page.under_way ?? 0);
-  });
-});

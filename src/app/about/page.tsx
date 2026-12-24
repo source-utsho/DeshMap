@@ -132,7 +132,7 @@ export default async function AboutPage() {
           <Heading id="credits-h">{c.creditsTitle}</Heading>
           <p className="mt-3 text-body text-fg">{c.credits}</p>
           <p className="mt-3 text-small">
-            <Link href="/data#licences" className="font-medium">
+            <Link href="/data#sources" className="font-medium">
               {c.creditsMore}
               <ArrowRight aria-hidden className="ml-1 inline size-4 align-[-0.15em]" />
             </Link>

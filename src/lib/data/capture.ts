@@ -268,11 +268,11 @@ export async function roadLinks(codes: readonly string[], options: { db?: Sql; n
  * How long /api/roads may be kept. Its links come and go with the gate road_named: while it is open a
  * browser keeps a tile five minutes, so closing the gate in a hurry (wrong links) takes effect soon;
  * the same when the tile carries open reports, so one a moderator takes down soon goes from it too;
- * otherwise only the roads are sent, which change at the nightly build: an hour. Private while the
- * preview gate is on.
+ * otherwise only the roads are sent, which change at the nightly build: an hour. Always private: a
+ * shared cache would hand the tile to anyone, past the own-pages check (card ND1).
  */
-export function roadsCacheControl(changing: boolean, preview: boolean): string {
-  return `${preview ? 'private' : 'public'}, max-age=${changing ? 300 : 3600}`;
+export function roadsCacheControl(changing: boolean): string {
+  return `private, max-age=${changing ? 300 : 3600}`;
 }
 
 /**

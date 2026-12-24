@@ -3,8 +3,7 @@
 // flow (./capture.ts roadTile). The reports themselves are in `app` (src/lib/contrib/store.ts);
 // what is read here is what `pub` says of their place and road. Server only.
 //
-// They are never a pin or a line on the map, never part of a work, and never in /api/v1 or the
-// downloads (docs/DATA.md "Open data").
+// They are never a pin or a line on the map and never part of a work.
 //
 // Answers (src/lib/contrib/answer.ts): the works offered to choose from (on the report's road, in its
 // area), the approved answers with the works they name, and per work the reports answered for it.

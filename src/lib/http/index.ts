@@ -1,5 +1,5 @@
 // Small pieces every route handler needs: JSON and problem responses, the same-origin check for
-// requests that change something, the visitor's IP behind Cloudflare, and reading a JSON body
+// requests that change something, the own-pages check for reads (src/proxy.ts), the visitor's IP behind Cloudflare, and reading a JSON body
 // safely. The rate limiter is in ./rate-limit.ts (it needs the database).
 //
 // Pure functions over Web Request/Headers, so they run in route handlers, server actions and tests.
@@ -12,8 +12,8 @@ export interface JsonOptions {
   status?: number;
   headers?: HeadersInit;
   /**
-   * Cache-Control. Default "no-store": nothing is cached unless the route says so. Public data that
-   * may be shared between visitors can say e.g. "public, max-age=60, stale-while-revalidate=300".
+   * Cache-Control. Default "no-store": nothing is cached unless the route says so. Data says
+   * "private, max-age=…": never "public", or a shared cache would hand it past the own-pages check.
    */
   cache?: string;
 }
@@ -70,7 +70,7 @@ export function siteOrigin(request: Request, configured = process.env.DESHMAP_OR
  * True when a request that changes something comes from DeshMap's own pages. Browsers send
  * `Origin` on every cross-site and every non-GET request; where it is missing, `Sec-Fetch-Site` says
  * whether the page was ours. A request with neither (curl, a server) is refused: state-changing
- * endpoints are for the site's own pages, the public API is read-only.
+ * endpoints are for the site's own pages. Reads are checked by isOwnPageRequest.
  */
 export function isSameOrigin(request: Request, configured = process.env.DESHMAP_ORIGIN): boolean {
   if (SAFE_METHODS.has(request.method.toUpperCase())) return true;
@@ -83,6 +83,54 @@ export function isSameOrigin(request: Request, configured = process.env.DESHMAP_
 /** `const refused = requireSameOrigin(request); if (refused) return refused;` */
 export function requireSameOrigin(request: Request): Response | null {
   return isSameOrigin(request) ? null : forbidden('This request must come from the DeshMap site.');
+}
+
+/* ───────────── reads only for DeshMap's own pages (card ND1) ───────────── */
+
+/**
+ * True when a read comes from one of DeshMap's own pages (or its service worker). Owner, 24 Dec
+ * 2026: nobody may collect the data from DeshMap; the map shows works one place or one record at
+ * a time, to people using it. Browsers send `Sec-Fetch-Site` on every fetch to an https (or local)
+ * address, and only a fetch made by this site's own pages says `same-origin`; an address typed into
+ * the bar says `none`, another site `cross-site` or `same-site`. Where the header is missing (a
+ * browser too old to send it), `Origin`, else `Referer` (the site sends it within itself:
+ * Referrer-Policy strict-origin-when-cross-origin), must be the site's own origin. A call with
+ * none of them (curl, a script) is refused.
+ *
+ * Every header here can be forged by a script that knows to: this keeps casual scrapers, other
+ * sites and copy-paste API users out, and the rate limits slow the rest. Bot rules at Cloudflare
+ * are the next layer (docs/handoff/63-no-data-giveaway.md).
+ */
+export function isOwnPageRequest(request: Request, configured = process.env.DESHMAP_ORIGIN): boolean {
+  const site = request.headers.get('sec-fetch-site');
+  if (site) return site === 'same-origin';
+  const own = siteOrigin(request, configured);
+  const origin = request.headers.get('origin');
+  if (origin && origin !== 'null') return origin === own;
+  const referer = request.headers.get('referer');
+  if (!referer) return false;
+  try {
+    return new URL(referer).origin === own;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The /api/ paths any caller may read: the uptime check, and the share card (a picture of one
+ * record, fetched by chat apps and social sites to show a shared link; they send none of the
+ * headers above).
+ */
+const OPEN_API = /^\/api\/(?:health$|card\/)/;
+
+/** True for an address only DeshMap's own pages may read: everything under /api/ but OPEN_API. */
+export function isOwnPagesOnlyPath(pathname: string): boolean {
+  return pathname.startsWith('/api/') && !OPEN_API.test(pathname);
+}
+
+/** `const refused = requireOwnPage(request); if (refused) return refused;` */
+export function requireOwnPage(request: Request): Response | null {
+  return isOwnPageRequest(request) ? null : forbidden('This address answers DeshMap’s own pages only.');
 }
 
 /* ───────────── the visitor's IP ───────────── */

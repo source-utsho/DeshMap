@@ -195,14 +195,14 @@ export function mediaAccess(m: { contributionStatus: ContributionStatus | null; 
 }
 
 /**
- * How long a browser (and, once the site is public, a shared cache) may keep a photo. An approved
- * photo can still be taken down (a face, a house number: /api/admin/photo, moderation "remove"),
- * so it is kept an hour and then asked about again, never a year as "immutable" (review round 3).
- * While the preview key keeps the site private no shared cache may hold it.
+ * How long a browser may keep a photo. An approved photo can still be taken down (a face, a house
+ * number: /api/admin/photo, moderation "remove"), so it is kept an hour and then asked about again,
+ * never a year as "immutable" (review round 3). Never a shared cache: a copy at Cloudflare would be
+ * handed to anyone, past the check that a request comes from DeshMap's own pages (card ND1).
  */
-export function mediaCacheControl(access: MediaAccess, sitePrivate: boolean): string {
+export function mediaCacheControl(access: MediaAccess): string {
   if (access !== 'public') return 'private, no-store';
-  return `${sitePrivate ? 'private' : 'public'}, max-age=3600, must-revalidate`;
+  return 'private, max-age=3600, must-revalidate';
 }
 
 /** Reasons moderators pick from most often (each has words in the admin namespace); "other" means type one. */

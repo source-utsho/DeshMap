@@ -32,6 +32,8 @@ export const feed: Translation<typeof source> = {
   // (also for a busy or failing server: it does not blame the reader's connection; review round 5)
   'error': 'The list could not be loaded just now. Try again in a moment.',
   'end': 'No more works here',
+  // A list stops after 10 pages (the whole country's after 5) so nobody can copy all of it (card ND1).
+  'ended': 'The list stops here. To see more works, choose a smaller place or a filter.',
 
   'empty.noOpenTenders': 'No tenders are open here right now.',
   'empty.seeParentTenders': 'See the open tenders in {place}',

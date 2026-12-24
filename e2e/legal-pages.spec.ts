@@ -57,8 +57,8 @@ test.describe('/terms', () => {
     await expect(page.locator('#data')).toContainText('Open Database License (ODbL)');
     await expect(page.locator('#licence')).toContainText('You keep the copyright');
     expect(await banglaIn(page)).toEqual([]);
-    await page.locator('#data').getByRole('link', { name: 'open data page' }).click();
-    await expect(page).toHaveURL(/\/data#licences$/);
+    await page.locator('#data').getByRole('link', { name: /Where this information comes from/ }).click();
+    await expect(page).toHaveURL(/\/data#sources$/);
     await expect(page.getByTestId('odbl-notice')).toContainText('© OpenStreetMap contributors');
   });
 });
@@ -97,7 +97,7 @@ test.describe('links to them', () => {
     await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     const credit = map.getByTestId('map-attribution');
     await expect(credit.getByRole('link', { name: '© OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
-    await expect(credit.getByRole('link', { name: 'অন্য উৎস' })).toHaveAttribute('href', '/data#licences');
+    await expect(credit.getByRole('link', { name: 'অন্য উৎস' })).toHaveAttribute('href', '/data#sources');
     // Inside the map's box, not under it.
     const [box, inner] = await Promise.all([map.boundingBox(), credit.boundingBox()]);
     expect(inner!.y + inner!.height).toBeLessThanOrEqual(box!.y + box!.height);

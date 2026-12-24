@@ -1,6 +1,6 @@
 // The next page of any list of work cards (src/lib/data/feed-source.ts says the query). Used by
-// the client list's infinite scroll; read-only, same data as the pages. Not the public API
-// (/api/v1, the open-data session's): its shape may change with the UI.
+// the client list's infinite scroll; read-only, same data as the pages, for DeshMap's own pages
+// only (src/proxy.ts). A list goes ten pages deep at most (src/lib/data/cursor-seal.ts, card ND1).
 
 import type { NextRequest } from 'next/server';
 import { parseFeedQuery } from '@/lib/data/feed-source';
@@ -10,8 +10,11 @@ import { rateLimit } from '@/lib/http/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-/** Generous: a person scrolling fast loads a page every second or two. */
-const LIMIT = { bucket: 'feed:ip', limit: 600, windowSec: 600 };
+/**
+ * Shared with /api/stories. A list is ten pages at most, so 200 is twenty lists scrolled to their
+ * end in ten minutes; nobody reading the cards gets near it. It was 600 before card ND1.
+ */
+const LIMIT = { bucket: 'feed:ip', limit: 200, windowSec: 600 };
 
 export async function GET(request: NextRequest): Promise<Response> {
   const parsed = parseFeedQuery(request.nextUrl.searchParams);

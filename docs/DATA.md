@@ -84,8 +84,9 @@ Election Commission collection, `union_reps`, `mps`, `local_officials`, `respons
 `gov_projects.mp_name` and its citizen-report / RTI / ACC columns, `legacy_deshloop.record`,
 `acc_enforcement`, `ra_agency`. Exports name their columns one by one — never `select *`.
 
-What people send (the `app` schema: pins, photos, reports, site answers, open reports) is not in the
-open data: `/api/v1` and the downloads read only `pub`. Approved items are shown on the site, marked
+What people send (the `app` schema: pins, photos, reports, site answers, open reports) is shown only
+on the site's pages. (There is no open data since card ND1, 24 Dec 2026: no API, no download, no
+bulk file; docs/SPEC.md §12.) Approved items are shown on the site, marked
 as from a citizen; an **open report** (photos about no work, docs/SPEC.md §8) carries its union,
 pourashava or city corporation id and, when there is one, its LGED road code (`pub.road.road_code`),
 both checked against `pub` when sent; never a position on any public page.
@@ -126,7 +127,7 @@ it leaves out and why; the source's own published fields, never a person's priva
   Engineer, RHD Road Division, Munshiganj", is shown as the post and office only, and a label with
   a name, "Tender/Proposal : MD. …", is no office);
   the agency stays the
-  organisation, and such a record has no office (and no OCDS buyer). **Titles and descriptions** of these awards are not
+  organisation, and such a record has no office. **Titles and descriptions** of these awards are not
   shown when they name a person (`etl.names_person`: "Mr. …", "Contract with Md. … as Program
   Specialist", an individual consultant's post with a name; since the second check also with no
   honorific: "Contract between <body> and <person>", "… CONSULTANT, RHD(MOHAMMAD …)",
@@ -893,7 +894,8 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   `feature_id`, `how`). Nothing is added while the gates are off; `bld.m3_query`, `bld.m3_judged`,
   `bld.m3_accept`, `bld.m3_eval` keep every decision. A point from the LGED survey also waits for the
   gate `gazetteer_lged_coords` (its licence is unclear). The geometry of rows licensed `ODbL-1.0` or
-  `hdx-other` stays out of the OCDS file and the API (`src/lib/loc/licence.ts`).
+  `hdx-other` is marked unpublishable (`src/lib/loc/licence.ts`); it once kept them out of the OCDS
+  file and the API, which went with card ND1, and is kept for any file the owner may allow later.
   **Since card K2 (owner, 23 Dec 2026):** a match is a pin only when two independent lists
   (OpenStreetMap, NSDI, later DGHS coordinates) put a fitting institution within 150 m; one list
   alone gives an "about here" place hint (`pub.place_hint`), not a row here. LGED's school layer is
@@ -906,8 +908,10 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   same pattern in `export.sh`: election / electoral, nirbachon / nirvachan, নির্বাচন, ইলেকশন, voter /
   ভোটার, polling centre / ভোটকেন্দ্র; never a bare "elect", so electricity offices stay): 54 rows on
   24 Dec 2026. NSDI states no reuse licence: licence
-  code `nsdi-none` (`UNPUBLISHABLE_LICENCES`), so its positions are shown on the site only, never in
-  the OCDS / bulk file or the API, and `gz.source.geometry_publishable` is false.
+  code `nsdi-none` (`UNPUBLISHABLE_LICENCES`), so its positions are shown on the site only, and
+  `gz.source.geometry_publishable` is false. (`UNPUBLISHABLE_LICENCES` no longer gates a bulk file or
+  an API: both went with card ND1, 24 Dec 2026. It is kept, tested, so that any file the owner allows
+  later leaves these positions out.)
 - **Method 0, typed coordinates the warehouse did not read** (`30_place.sql`, gate on): pairs read
   by `etl.typed_coords` from the title and description that the warehouse has no point for, inside
   Bangladesh, in an upazila outline, not swapped, and within about 2 km of an upazila the record's
@@ -1463,7 +1467,7 @@ currencies are never converted: `detail.amount_usd` (World Bank contracts, AIIB,
 independent check of R1 BPPA reports, AIIB / IsDB notices, World Bank notices and BPPA notices
 printed in dollars), `detail.amount_foreign` with `detail.amount_currency` (euros, yen … as
 printed); shown as "US$ …" / "EUR …" in the page's header and money group
-(`printedAmount` in `src/components/work/fields.ts`), and in OCDS in that currency. A BPPA notice
+(`printedAmount` in `src/components/work/fields.ts`) (and, until card ND1 removed it, in OCDS in that currency). A BPPA notice
 whose amount was only read from its letter (`letter_value_as_read`: currency not stated, and 26 of
 the 34 that can be compared agree with the e-GP contract) is not a value; the header says "Printed
 only in the award letter (see the source)", never "Amount not published". Agency lists' amounts
@@ -1507,8 +1511,8 @@ record (`etl.relief_notice_kept`: it is not an allocation order, and the tender 
 Titles of relief orders, relief offices' notices, agency lists and ECNEC approvals are decoded of
 the HTML character references the collectors left in (`etl.html_text`: "&#39;ফণী&#39;"). A World Bank notice's winners that the
 source withheld (an individual's) are left out of `detail.winners` instead of standing as empty
-objects (third independent check of R1: 1,987 notices had `{}` there; now 0). The API's `records[]` carry `kind`, `detail.source` and `source` (the label).
-OCDS: an outside award beside an e-GP process is one more `awardNotice` document naming its
+objects (third independent check of R1: 1,987 notices had `{}` there; now 0). A work's `records[]` (`getWork`) carry `kind` and `detail.source`; the page names the source by `recordKindLabel`.
+OCDS (until card ND1, 24 Dec 2026, removed the export; the counts below are history): an outside award beside an e-GP process is one more `awardNotice` document naming its
 source; a work of outside awards only is a release of its own (awards and contracts from those
 records); ADP books, approvals, aid projects, relief orders and agency lists are not contracting
 processes and are not in OCDS (as council works and gov_projects). Feeds, search, place and

@@ -71,7 +71,8 @@ describe('query cost on busy cases (EXPLAIN ANALYZE, warm)', () => {
     const work = await pick(`select anchor_record_id as id from pub.work order by n_records desc limit 1`);
 
     let deepCursor: string | null = null;
-    for (let i = 0; i < 10; i++) deepCursor = (await data.getFeedPage(district, 'under_way', { cursor: deepCursor, limit: 20 }))?.nextCursor ?? null;
+    // The deepest page a list has (card ND1: ten).
+    for (let i = 0; i < 9; i++) deepCursor = (await data.getFeedPage(district, 'under_way', { cursor: deepCursor, limit: 20 }))?.nextCursor ?? null;
 
     const results = [];
     results.push(await explainAll(`feed, busiest district (${district})`, () => data.getPlaceFeed(district)));
@@ -80,7 +81,7 @@ describe('query cost on busy cases (EXPLAIN ANALYZE, warm)', () => {
     results.push(await explainAll(`feed, busiest union (${union})`, () => data.getPlaceFeed(union)));
     results.push(await explainAll('feed, Dhaka division', () => data.getPlaceFeed('DIV-3')));
     results.push(await explainAll('feed, Bangladesh', () => data.getPlaceFeed('BD')));
-    results.push(await explainAll(`feed page 11, district under way`, () => data.getFeedPage(district, 'under_way', { cursor: deepCursor, limit: 20 })));
+    results.push(await explainAll(`feed page 10, district under way`, () => data.getFeedPage(district, 'under_way', { cursor: deepCursor, limit: 20 })));
     results.push(await explainAll(`feed page, district, type=road`, () => data.getFeedPage(district, 'finished_recently', { filters: { workTypes: ['road'] } })));
     results.push(await explainAll(`feed page, district, rare type`, () => data.getFeedPage(district, 'finished_recently', { filters: { workTypes: ['food_relief'] } })));
     results.push(await explainAll(`feed page, Bangladesh, type=road`, () => data.getFeedPage('BD', 'under_way', { filters: { workTypes: ['road'] } })));

@@ -6,7 +6,7 @@ test.describe('preview gate', () => {
 
   test('answers 404 to everything without the key, except the health check', async ({ playwright, baseURL }) => {
     const stranger = await playwright.request.newContext({ baseURL });
-    for (const path of ['/', '/styleguide', '/manifest.webmanifest', '/icons/icon.svg', '/_next/static/chunks/main.js', '/basemap/bd-20261208/0/0/0.mvt', '/api/v1/works']) {
+    for (const path of ['/', '/styleguide', '/manifest.webmanifest', '/icons/icon.svg', '/_next/static/chunks/main.js', '/basemap/bd-20261208/0/0/0.mvt', '/api/feed?firm=1']) {
       const response = await stranger.get(path, { maxRedirects: 0 });
       expect(response.status(), path).toBe(404);
       expect(await response.text(), path).toBe('Not found');
@@ -77,7 +77,7 @@ test.describe('preview gate', () => {
       await expect(page.locator('html'), path).toHaveAttribute('lang', /^bn/);
       await expect(page.getByTestId('not-found-search'), path).toBeVisible();
     }
-    for (const path of ['/api/v1/offices/%ED%A0%80', '/api/tiles/%C0%AF/6/46/27', '/api/card/work/%C0%AF']) {
+    for (const path of ['/api/near/%ED%A0%80/1/2', '/api/tiles/%C0%AF/6/46/27', '/api/card/work/%C0%AF']) {
       const response = await page.request.get(path);
       expect(response.status(), path).toBe(400);
       expect(response.headers()['content-type'], path).toContain('application/problem+json');

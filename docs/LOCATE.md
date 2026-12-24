@@ -701,8 +701,8 @@ Status: **built · gate off** (`road_code_renumbered`, migration 307; its own ga
   itself does not move (276 citations in both; its gate is off), and nothing drawn today is removed
   by the new rule.
 - **Licence `lged-renum`**, not `lged`: the line is LGED's, but the match is DeshMap's reading of a
-  code the map gives another number, so (as the card asks) it stays out of the CC BY bulk / OCDS
-  file and the API until the owner rules; the owner may move these rows to `lged`. `road_named` and
+  code the map gives another number, so (as the card asks) it would stay out of any open file
+  until the owner rules (there is none since card ND1); the owner may move these rows to `lged`. `road_named` and
   `road_cited` lines stay `lged`.
 - **Not done here.** A rule against branch roads ("Road from <cited road> up to …", both hand-read
   misses) waits for a measurement on a full run. The RSDMS cross-check of the renumbering (LGED's road list against the 2014
@@ -1035,8 +1035,7 @@ page shows; a point only for a source without a coordinate gate (OpenStreetMap) 
 (`gazetteer_lged_coords` for the LGED survey: named, never drawn, while it is off); another work's
 typed pin (`deshmap_pin`) is a link to that work (`other_work`), never a point. The page says the
 place is not checked and the work is not placed there; the work keeps its shading, badge and
-geometry (`src/lib/loc/hint.ts`, `src/components/work/PlaceHint.tsx`). Nothing goes to the OCDS file
-or the API. Build of 17 Dec (pub_next): 2,746 works with a hint; OpenStreetMap 1,901 works (2,458
+geometry (`src/lib/loc/hint.ts`, `src/components/work/PlaceHint.tsx`). Nothing of it was ever in the OCDS file or the API (both gone since card ND1). Build of 17 Dec (pub_next): 2,746 works with a hint; OpenStreetMap 1,901 works (2,458
 places, all with a point), LGED survey 695 works (1,103 places, no point), DeshMap pins 250 works
 (307 places, all linked to a work).
 
@@ -1991,7 +1990,7 @@ new pins; no feature shared by works with different cores or named unions; every
 road line (1 m), is no longer than the stated length × 1.2 + two bands, has a direction, and is not on
 a `road_network` or `scattered` road; every agent row has two agreeing answers on the current hash; no
 purchase is drawn as P1/P2 from its office; no ODbL geometry in the OCDS bulk file while
-`geometry_publishable = false`; placement against the warehouse only becomes finer; every
+`geometry_publishable = false` (a check from before card ND1 removed the file); placement against the warehouse only becomes finer; every
 `road_named` row (method 9) has its method, licence, `how` (road and ends), a line and a road of this
 build, and it is never on a work that another method placed at P1/P2.
 
@@ -2082,8 +2081,8 @@ non-publishable geometry.
 ## Licences
 
 - **OpenStreetMap** data is ODbL. Coordinates taken from an OSM match make a derived database. Default
-  (**owner may change**): shown on the site with attribution, left out of the CC BY bulk/OCDS file and
-  the API (`gz.source.geometry_publishable = false`). Options: (a) that default; (b) publish those rows
+  (**owner may change**): shown on the site with attribution, never in a file or an API
+  (`gz.source.geometry_publishable = false`; since card ND1 there is none at all). Options: (a) that default; (b) publish those rows
   as a separate ODbL layer; (c) relicense.
 - **HDX layers** (LGED education, settlements, rivers) are listed as "Other" (legacy HR.info terms);
   each layer's licence is read and recorded in `gz.source` **before** loading. Redistribution rights
@@ -2097,21 +2096,22 @@ non-publishable geometry.
   not a gold point) and the gate stays off.
 - **Survey of Bangladesh NSDI points** (card K2): the geoportal states no reuse licence. Licence code
   `nsdi-none` (in `UNPUBLISHABLE_LICENCES`, test in `licence.test.ts`): shown on the site only, with
-  the credit "Survey of Bangladesh (NSDI)" (`loc.hint.nsdi`, `loc.how.matched.nsdi`), never in the
-  CC BY bulk / OCDS file or the API; `gz.source.geometry_publishable = false`, which `check.sql`
+  the credit "Survey of Bangladesh (NSDI)" (`loc.hint.nsdi`, `loc.how.matched.nsdi`), never in a file or
+  an API (since card ND1 there is none); `gz.source.geometry_publishable = false`, which `check.sql`
   enforces. Nothing is traced from Google, Bing or Esri imagery.
-- **What stays out of the open files** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
+- **What would stay out of any open file** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
   geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none` or `lged-renum` (a road line found through a
-  renumbered LGED code, method 1 "Renumbered codes", until the owner rules) is left out of the OCDS
-  releases and bulk file (`src/lib/ocds/source.ts`) and the public API (`/api/v1/works/…`,
-  `src/app/api/v1/_lib/shapes.ts`); the row's place (union, upazila) stays.
+  renumbered LGED code, method 1 "Renumbered codes", until the owner rules). Until card ND1 (24 Dec
+  2026) this kept them out of the OCDS releases, the bulk file and the public API; those are gone
+  (owner: no open data, docs/SPEC.md §12), so the list gates nothing today. It is kept, with its
+  test, for any file the owner may allow later.
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:
   CC BY 4.0. **Microsoft building footprints**: ODbL.
 - **ADB contract data** is non-commercial by ADB's terms and stays out until the owner rules.
 - Attribution: every map that draws the basemap (the home map and the pin picker) carries
   `src/components/map/MapAttribution.tsx` (© OpenStreetMap, Protomaps, and "other sources" →
-  `/data#licences`, whose title names the boundary sources and LGED's road lines). A work page's place
-  hint from OSM carries its own credit (`loc.hint.osm`), one from NSDI the Survey's (`loc.hint.nsdi`). `/data#licences` lists every source with its
+  `/data#sources`, whose title names the boundary sources and LGED's road lines). A work page's place
+  hint from OSM carries its own credit (`loc.hint.osm`), one from NSDI the Survey's (`loc.hint.nsdi`). `/data#sources` lists every source with its
   terms, including the gazetteer's (OSM, BANBEIS, DGHS, the LGED school survey) and the ODbL notice;
   `/about` has a short credits part; `/terms` says the ODbL applies to OSM-derived data. Overture is
   not loaded, so it is not credited.
@@ -2207,7 +2207,7 @@ hourly update are resolved at the next nightly build.
 ## Open owner decisions
 
 1. ODbL: keep OSM-derived coordinates out of the open bulk file (default), publish a separate ODbL
-   layer, or relicense.
+   layer, or relicense. (Moot since card ND1, 24 Dec 2026: there is no open file.)
 2. A matched institution is P1 with its basis shown (as designed), or a level of its own.
 3. Accept swapped latitude/longitude with confidence medium?
 4. Purchases in place feeds: keep their text places (as designed) or list office-only ones apart.

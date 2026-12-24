@@ -174,11 +174,10 @@ describe('the rules the pages share', () => {
 describe('mediaCacheControl', () => {
   // Review round 3: a year and "immutable" kept a taken-down photo in every browser that saw it.
   it('lets an approved photo be kept an hour, never for good', () => {
-    expect(mediaCacheControl('public', false)).toBe('public, max-age=3600, must-revalidate');
-    expect(mediaCacheControl('public', true)).toBe('private, max-age=3600, must-revalidate');
-    expect(mediaCacheControl('public', false)).not.toMatch(/immutable|31536000/);
+    expect(mediaCacheControl('public')).toBe('private, max-age=3600, must-revalidate');
+    expect(mediaCacheControl('public')).not.toMatch(/immutable|31536000|public/);
   });
   it('keeps a waiting photo out of every cache', () => {
-    expect(mediaCacheControl('private', false)).toBe('private, no-store');
+    expect(mediaCacheControl('private')).toBe('private, no-store');
   });
 });

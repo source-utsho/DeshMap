@@ -28,7 +28,7 @@ describe('service worker routing (public/sw.js)', () => {
   });
 
   it('never saves private pages: a phone is often shared', () => {
-    for (const path of ['/me', '/me/reports', '/admin', '/admin/queue', '/contribute/e-gp-1', '/api/v1/works']) {
+    for (const path of ['/me', '/me/reports', '/admin', '/admin/queue', '/contribute/e-gp-1', '/api/near/12/3000/1700']) {
       expect(route(req(path, { mode: 'navigate' }), ORIGIN), path).toBeNull();
     }
     expect(route(req('/media', { mode: 'navigate' }), ORIGIN)).toBe('pages');
@@ -43,14 +43,14 @@ describe('service worker routing (public/sw.js)', () => {
   });
 
   it('leaves everything else to the network, untouched', () => {
-    expect(route(req('/api/v1/works'), ORIGIN)).toBeNull();
+    expect(route(req('/api/near/12/3000/1700'), ORIGIN)).toBeNull();
     expect(route(req('/api/health'), ORIGIN)).toBeNull();
     expect(route(req('/sw.js'), ORIGIN)).toBeNull();
     // React Server Component data: the router has its own cache.
     expect(route(req('/?_rsc=1x2y', { headers: { RSC: '1' } }), ORIGIN)).toBeNull();
     expect(route(req('/place/1', { headers: { RSC: '1' } }), ORIGIN)).toBeNull();
     expect(route(req('/basemap/bd/1/1/1.mvt', { headers: { Range: 'bytes=0-99' } }), ORIGIN)).toBeNull();
-    expect(route(req('/api/v1/reports', { method: 'POST' }), ORIGIN)).toBeNull();
+    expect(route(req('/api/reports', { method: 'POST' }), ORIGIN)).toBeNull();
     expect(route(req('/', { method: 'POST', mode: 'navigate' }), ORIGIN)).toBeNull();
     expect(route(req('/_next/static/x.js', { origin: 'https://elsewhere.example' }), ORIGIN)).toBeNull();
   });

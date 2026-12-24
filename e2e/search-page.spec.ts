@@ -1,4 +1,4 @@
-import { expect, fullPageScreenshot, SCREENSHOTS, test } from './fixtures';
+import { expect, fullPageScreenshot, OWN_PAGE, SCREENSHOTS, test } from './fixtures';
 
 // The /search page (docs/SPEC.md §6): rendered on the server, places first, then works (paged),
 // firms and offices; one kind at a time; a tender number or record id goes straight to the work.
@@ -50,7 +50,7 @@ test.describe('search page', () => {
   });
 
   test('a record id goes straight to its work; a short number is only offered', async ({ page }) => {
-    const feed = await (await page.request.get('/api/feed?place=U-166&section=under_way&limit=1')).json();
+    const feed = await (await page.request.get('/api/feed?place=U-166&section=under_way&limit=1', { headers: OWN_PAGE })).json();
     const recordId: string = feed.items[0].recordId;
     await page.goto(`/search?q=${recordId.toLowerCase()}`);
     await expect(page).toHaveURL(new RegExp(`/w/${recordId}$`));
@@ -75,13 +75,13 @@ test.describe('search page', () => {
   });
 
   test('/api/search answers JSON and explains a bad query', async ({ page }) => {
-    const ok = await page.request.get('/api/search?q=kapasia');
+    const ok = await page.request.get('/api/search?q=kapasia', { headers: OWN_PAGE });
     expect(ok.status()).toBe(200);
     expect(ok.headers()['cache-control']).toContain('private');
     expect(ok.headers()['server-timing']).toMatch(/search;dur=/);
     const body = await ok.json();
     expect(body.places[0].placeId).toBe('U-166');
-    const bad = await page.request.get('/api/search?q=x&page=999');
+    const bad = await page.request.get('/api/search?q=x&page=999', { headers: OWN_PAGE });
     expect(bad.status()).toBe(400);
     expect(bad.headers()['content-type']).toContain('application/problem+json');
   });

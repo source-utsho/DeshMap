@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, SCREENSHOTS, test } from './fixtures';
+import { expect, OWN_PAGE, SCREENSHOTS, test } from './fixtures';
 
 // docs/SPEC.md §9: follow a place, a work and a firm from their pages; /following lists them with
 // what is new since the last visit; the list lives on the device.
@@ -223,7 +223,7 @@ test.describe('following', () => {
     const ops = await page.request.post('/api/follow', { headers: { origin: 'https://evil.example' }, data: { ops: [{ op: 'add', kind: 'place', id: 'U-166', at: '2026-12-01T00:00:00Z' }] } });
     expect(ops.status()).toBe(403);
     // Reading the server's list creates nothing: a visitor who never turned on alerts has none.
-    const list = await page.request.get('/api/follow');
+    const list = await page.request.get('/api/follow', { headers: OWN_PAGE });
     expect(await list.json()).toEqual({ items: [], alerts: false, account: false });
     const cookies = await page.context().cookies();
     expect(cookies.some((c) => c.name === 'dm_id')).toBe(false);

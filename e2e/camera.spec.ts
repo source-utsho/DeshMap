@@ -1,5 +1,5 @@
 import type { BrowserContext, Page, Request } from '@playwright/test';
-import { expect, mapReady, SCREENSHOTS, test } from './fixtures';
+import { expect, mapReady, OWN_PAGE, SCREENSHOTS, test } from './fixtures';
 
 // Round 2, X2: the camera view (docs/DESIGN.md "Camera view"; src/components/camera). Faked here:
 // the camera by Chromium's fake device (a moving test picture), the GPS by Playwright's geolocation,
@@ -40,7 +40,7 @@ function where(w: Work) {
 /** The works the camera should know of: from the same zoom-12 tile the phone fetches. */
 async function nearWorks(page: Page) {
   const [x, y] = tileAt(HERE.longitude, HERE.latitude);
-  const tile = (await (await page.request.get(`/api/tiles/cards/12/${x}/${y}`)).json()) as { works: Work[] };
+  const tile = (await (await page.request.get(`/api/tiles/cards/12/${x}/${y}`, { headers: OWN_PAGE })).json()) as { works: Work[] };
   return tile.works
     .map((w) => ({ ...w, ...where(w) }))
     .filter((w) => w.m <= 1000 && w.pts)

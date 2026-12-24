@@ -17,7 +17,8 @@ import { parseRecordId } from '../ids/record';
 import { basisOf, parseHow, parseStretch, type Basis, type LocHow } from '../loc/how';
 import { loadCards, loadCardsAligned, type ScanRow } from './card';
 import { decodeCursor, encodeCursor, type Cursor } from './cursor';
-import { hasWorkFilters, type FeedFilters } from './filters';
+import { openCursor, sealCursor } from './cursor-seal';
+import { feedFiltersToParams, hasWorkFilters, type FeedFilters } from './filters';
 import { headlineHere } from './headline-here';
 import { publishedDetail } from './record-detail';
 import { getPlace, getPlaceAncestors } from './places';
@@ -379,6 +380,30 @@ async function totalOf(plan: SectionPlan, filters: FeedFilters, summary: Record<
   return n > COUNT_CAP ? { total: COUNT_CAP, capped: true } : { total: n, capped: false };
 }
 
+/** Which list a sealed cursor belongs to (./cursor-seal.ts): a cursor of one list opens no other. */
+function sectionScope(placeId: string, section: FeedSectionKey, filters: FeedFilters): string {
+  return `place:${placeId}:${section}:${feedFiltersToParams(filters).toString()}`;
+}
+
+/**
+ * Where a list continues, and how many pages it has shown: none for the first page, null for a
+ * cursor that is not a live one of this list (forged, edited, past its depth: the list has ended).
+ */
+function continueFrom(cursor: string | null | undefined, scope: string): { after: Cursor | null; depth: number } | null {
+  if (!cursor) return { after: null, depth: 0 };
+  const opened = openCursor(cursor, scope);
+  const after = opened && decodeCursor(opened.raw);
+  return opened && after ? { after, depth: opened.depth } : null;
+}
+
+const NO_PAGE: Page<WorkCardData> = { items: [], nextCursor: null };
+
+/** A page after page `depth - 1`: its cursor sealed, or the list's end said when it is as deep as it goes. */
+function sealedPage(items: WorkCardData[], raw: string | null, scope: string, depth: number): Page<WorkCardData> {
+  const nextCursor = sealCursor(raw, scope, depth);
+  return raw && !nextCursor ? { items, nextCursor, ended: true } : { items, nextCursor };
+}
+
 function toScanRows(rows: KeyRow[], keepPlace: boolean): ScanRow[] {
   return rows.map((r) => ({ workId: r.work_id, placeId: keepPlace ? r.place_id : null, precision: keepPlace ? r.precision : null, stage: r.stage }));
 }
@@ -437,7 +462,8 @@ export async function getPlaceFeed(placeId: string, options: FeedOptions = {}): 
       key: plan.key,
       place: plan.place,
       items,
-      nextCursor: page.next ? encodeCursor(page.next) : null,
+      // The first view is page 1 of the section's list.
+      nextCursor: page.next ? sealCursor(encodeCursor(page.next), sectionScope(place.placeId, plan.key, filters), 1) : null,
       total: total.total,
       totalCapped: total.capped,
     });
@@ -459,9 +485,12 @@ export async function getFeedPage(
   if (!place) return null;
   const plan = (await planFeed(place, filters, clock)).find((p) => p.key === section);
   if (!plan) return null;
-  const page = await readSection(plan, filters, clock, decodeCursor(options.cursor), options.limit ?? 20);
+  const scope = sectionScope(place.placeId, section, filters);
+  const from = continueFrom(options.cursor, scope);
+  if (!from) return NO_PAGE;
+  const page = await readSection(plan, filters, clock, from.after, options.limit ?? 20);
   const items = (await loadCards(toScanRows(page.rows, plan.scope.kind === 'one' && !plan.unplacedDistrict), clock.today)).map((c) => inPlace(c, plan, place));
-  return { items, nextCursor: page.next ? encodeCursor(page.next) : null };
+  return sealedPage(items, page.next ? encodeCursor(page.next) : null, scope, from.depth + 1);
 }
 
 /**
@@ -482,7 +511,10 @@ export async function getWorksByFirm(firmId: string, options: { cursor?: string 
   const id = parseNumericId(firmId);
   if (!id) return { items: [], nextCursor: null };
   const limit = options.limit ?? 20;
-  const after = decodeCursor(options.cursor);
+  const scope = `firm:${id}`;
+  const from = continueFrom(options.cursor, scope);
+  if (!from) return NO_PAGE;
+  const after = from.after;
   const rows = await sql<{ work_id: string; d: string | null }[]>`
     select w.work_id::text as work_id, w.signed_at::text as d from pub.work w
      where w.firm_id = ${id} ${after?.d ? sql`and w.signed_at <= ${after.d} and (w.signed_at, w.work_id) < (${after.d}::date, ${after.w}::bigint)` : sql``}
@@ -491,7 +523,7 @@ export async function getWorksByFirm(firmId: string, options: { cursor?: string 
   const page = rows.slice(0, limit);
   const items = await loadCards(page.map((r) => ({ workId: r.work_id })), feedClock(options.now).today);
   const last = page[page.length - 1];
-  return { items, nextCursor: rows.length > limit && last ? encodeCursor({ p: 0, d: last.d, w: last.work_id }) : null };
+  return sealedPage(items, rows.length > limit && last ? encodeCursor({ p: 0, d: last.d, w: last.work_id }) : null, scope, from.depth + 1);
 }
 
 /** The works an office buys, newest stage first (undated last). `work (office_id, stage_at desc nulls last)`. */
@@ -500,12 +532,15 @@ export async function getWorksByOffice(officeId: string, options: { cursor?: str
   if (!id) return { items: [], nextCursor: null };
   const limit = options.limit ?? 20;
   const today = feedClock(options.now).today;
-  const after = decodeCursor(options.cursor);
+  const scope = `office:${id}`;
+  const from = continueFrom(options.cursor, scope);
+  if (!from) return NO_PAGE;
+  const after = from.after;
   const rows = await readByStageAt(sql`w.office_id = ${id}`, {}, today, after && after.w !== '0' ? { d: after.d, w: after.w } : null, limit + 1);
   const page = rows.slice(0, limit);
   const items = await loadCards(page.map((r) => ({ workId: r.work_id })), today);
   const last = page[page.length - 1];
-  return { items, nextCursor: rows.length > limit && last ? encodeCursor({ p: 0, d: last.d, w: last.work_id }) : null };
+  return sealedPage(items, rows.length > limit && last ? encodeCursor({ p: 0, d: last.d, w: last.work_id }) : null, scope, from.depth + 1);
 }
 
 /* ───────────────────────── one work, whole ───────────────────────── */

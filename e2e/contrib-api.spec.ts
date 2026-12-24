@@ -2,7 +2,7 @@ import type { APIRequestContext, Browser, BrowserContext } from '@playwright/tes
 import sharp from 'sharp';
 import { adminSignIn, cleanUp, closeE2eDb, e2eDb, identityOf, sameOrigin, sampleWork, testIp } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
-import { expect, PREVIEW_KEY, test } from './fixtures';
+import { expect, OWN_PAGE, PREVIEW_KEY, test } from './fixtures';
 
 // The security rules of contributions, through the HTTP API the pages use (docs/SPEC.md §8):
 // same-origin only, sizes and types checked by the server, no EXIF ever served, pending items
@@ -89,7 +89,7 @@ test('a photo must really be a photo of a sensible size; what is served has no m
   expect(up).toMatchObject({ width: 1600, height: 1200, capturedAt: '2026-11-20T04:15:00.000Z', hadGps: true });
 
   // Before it is sent and approved: its author sees it, nobody else does, and it is never cached for others.
-  const own = await v.req.get(`/api/media/${up.mediaId}`);
+  const own = await v.req.get(`/api/media/${up.mediaId}`, { headers: OWN_PAGE });
   expect(own.status()).toBe(200);
   expect(own.headers()['content-type']).toBe('image/webp');
   expect(own.headers()['cache-control']).toBe('private, no-store');
@@ -101,9 +101,9 @@ test('a photo must really be a photo of a sensible size; what is served has no m
   expect(meta.xmp).toBeUndefined();
   expect(bytes.toString('latin1')).not.toContain('E2ESecretMaker');
   expect(bytes.toString('latin1')).not.toContain('Exif');
-  expect((await stranger.req.get(`/api/media/${up.mediaId}`)).status()).toBe(404);
-  expect((await stranger.req.get(`/api/media/${up.mediaId}?size=thumb`)).status()).toBe(404);
-  expect((await stranger.req.get('/api/media/..%2F..%2Fetc%2Fpasswd')).status()).toBe(404);
+  expect((await stranger.req.get(`/api/media/${up.mediaId}`, { headers: OWN_PAGE })).status()).toBe(404);
+  expect((await stranger.req.get(`/api/media/${up.mediaId}?size=thumb`, { headers: OWN_PAGE })).status()).toBe(404);
+  expect((await stranger.req.get('/api/media/..%2F..%2Fetc%2Fpasswd', { headers: OWN_PAGE })).status()).toBe(404);
 
   // Sent as a set and approved: everyone may see it, and keep it.
   const { recordId } = await sampleWork();
@@ -116,17 +116,17 @@ test('a photo must really be a photo of a sensible size; what is served has no m
   expect(row.stored_name).not.toContain(up.mediaId);
 
   const mod = await moderator(browser, baseURL!);
-  expect((await mod.req.get(`/api/media/${up.mediaId}`)).status()).toBe(200);
+  expect((await mod.req.get(`/api/media/${up.mediaId}`, { headers: OWN_PAGE })).status()).toBe(200);
   expect((await mod.act('/api/admin/moderate', { contributionId: id, action: 'approve' })).status()).toBe(200);
-  const shared = await stranger.req.get(`/api/media/${up.mediaId}?size=thumb`);
+  const shared = await stranger.req.get(`/api/media/${up.mediaId}?size=thumb`, { headers: OWN_PAGE });
   expect(shared.status()).toBe(200);
   expect(shared.headers()['cache-control']).toMatch(/^(public|private), max-age=3600, must-revalidate$/);
   expect((await sharp(await shared.body()).metadata()).width).toBe(480);
 
   // One photo taken down: gone for everyone else; the rest of the set stays.
   expect((await mod.act('/api/admin/photo', { mediaId: up.mediaId, reason: 'shows_people' })).status()).toBe(200);
-  expect((await stranger.req.get(`/api/media/${up.mediaId}`)).status()).toBe(404);
-  expect((await stranger.req.get(`/api/media/${second.mediaId}`)).status()).toBe(200);
+  expect((await stranger.req.get(`/api/media/${up.mediaId}`, { headers: OWN_PAGE })).status()).toBe(404);
+  expect((await stranger.req.get(`/api/media/${second.mediaId}`, { headers: OWN_PAGE })).status()).toBe(200);
 });
 
 test('bad bodies are refused with a reason the page can show', async ({ browser, baseURL }) => {

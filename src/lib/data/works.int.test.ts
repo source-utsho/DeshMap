@@ -3,7 +3,8 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from '../db';
-import { decodeCursor } from './cursor';
+import { decodeCursor, encodeCursor } from './cursor';
+import { MAX_FEED_PAGES } from './cursor-seal';
 import { DEFAULT_SECTIONS } from './sections';
 import type { WorkCardData } from './types';
 import { getFeedPage, getPlaceFeed, getWork, getWorksByFirm, getWorksByOffice, workIdOfRecord } from './works';
@@ -120,13 +121,33 @@ describe('place feed', () => {
       all.push(...page!.items);
       cursor = page!.nextCursor;
       if (!cursor) break;
-      expect(decodeCursor(cursor)).not.toBeNull();
+      expect(decodeCursor(cursor.split('.')[0])).not.toBeNull();
     }
     expect(all.length).toBeGreaterThan(30);
     assertNoRepeats(all);
     // The same list read in one go is the same list.
     const once = await getFeedPage(busyDistrict, 'under_way', { limit: all.length });
     expect(once!.items.map((c) => c.workId)).toEqual(all.map((c) => c.workId));
+  });
+
+  // Card ND1: nobody walks a whole list. Ten pages, then the list ends for everyone; a cursor made
+  // by hand, or one of another list, is the end too.
+  it('ends a list after ten pages and opens no forged cursor', async () => {
+    let cursor: string | null = null;
+    let pages = 0;
+    let last = null;
+    for (let i = 0; i < MAX_FEED_PAGES + 2; i++) {
+      last = await getFeedPage(busyDistrict, 'finished_recently', { cursor, limit: 2 });
+      pages++;
+      cursor = last!.nextCursor;
+      if (!cursor) break;
+    }
+    expect(pages).toBe(MAX_FEED_PAGES);
+    expect(last!.ended).toBe(true);
+    const forged = encodeCursor({ p: 0, d: '2020-01-01', w: '1' });
+    expect(await getFeedPage(busyDistrict, 'finished_recently', { cursor: forged })).toEqual({ items: [], nextCursor: null });
+    const second = (await getFeedPage(busyDistrict, 'finished_recently', { limit: 2 }))!.nextCursor!;
+    expect((await getFeedPage(busyDistrict, 'under_way', { cursor: second }))!.items).toEqual([]);
   });
 
   it('applies filters: work type, value and stage', async () => {

@@ -48,12 +48,14 @@ release_preview_cookie() {
   printf 'dm_preview=%s' "$(printf 'deshmap-preview-v1:%s' "$DESHMAP_PREVIEW_KEY" | sha256sum | cut -d' ' -f1)"
 }
 
-# The new release renders: the map page and one open-data answer must be 200 (review round 4: the
-# health check alone, a database round trip exempt from the gate, kept a release whose pages threw).
+# The new release renders: the map page and the search page (it reads pub through the data layer)
+# must be 200 (review round 4: the health check alone, a database round trip exempt from the gate,
+# kept a release whose pages threw). Not an /api/ route: those refuse calls from outside the site's
+# own pages (card ND1).
 release_pages_ok() {
   local origin=$1 cookie code p
   cookie=$(release_preview_cookie)
-  for p in / /api/v1/places/BD; do
+  for p in / '/search?q=gazipur'; do
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 ${cookie:+-b "$cookie"} "$origin$p") || code=000
     [ "$code" = 200 ] || { echo "release check: $p answered $code"; return 1; }
   done

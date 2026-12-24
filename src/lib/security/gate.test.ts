@@ -11,7 +11,7 @@ describe('decideGate', () => {
   });
 
   it('answers 404 to everyone without the cookie — pages, assets and the API alike', () => {
-    for (const pathname of ['/', '/w/T-1', '/_next/static/chunks/a.js', '/api/v1/works', '/basemap/bd/5/23/13.mvt', '/manifest.webmanifest']) {
+    for (const pathname of ['/', '/w/T-1', '/_next/static/chunks/a.js', '/api/feed', '/basemap/bd/5/23/13.mvt', '/manifest.webmanifest']) {
       expect(decideGate({ key, pathname, search: '', cookie: undefined }), pathname).toEqual({ action: 'deny' });
     }
   });
@@ -65,7 +65,7 @@ describe('tidyPath', () => {
     const { tidyPath } = await import('./gate');
     expect(tidyPath('/w/C-520801/')).toBe('/w/C-520801');
     expect(tidyPath('/basemap/')).toBe('/basemap');
-    expect(tidyPath('//api/v1')).toBe('/api/v1');
+    expect(tidyPath('//api/feed')).toBe('/api/feed');
     expect(tidyPath('/')).toBeNull();
     expect(tidyPath('/w/C-520801')).toBeNull();
     expect(tidyPath('//')).toBe('/');

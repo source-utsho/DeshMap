@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import { expect, fullPageScreenshot, PRODUCTION, SCREENSHOTS, test } from './fixtures';
+import { expect, fullPageScreenshot, OWN_PAGE, PRODUCTION, SCREENSHOTS, test } from './fixtures';
 
 // The work page (docs/SPEC.md §3) on real data from `pub`. Record ids are e-GP's own and stable:
 // C-520801 is a classroom built in Kapasia (plan P-164451, a tender T-449328 cancelled, the
@@ -202,7 +202,7 @@ test.describe('work page', () => {
     // Works of every precision near Kapasia and its district, from the feed.
     const ids = new Set<string>();
     for (const section of ['finished_recently', 'under_way', 'also_district']) {
-      const res = await page.request.get(`/api/feed?place=U-166&section=${section}&limit=6`);
+      const res = await page.request.get(`/api/feed?place=U-166&section=${section}&limit=6`, { headers: OWN_PAGE });
       if (res.ok()) for (const item of (await res.json()).items as { recordId: string }[]) ids.add(item.recordId);
     }
     expect(ids.size).toBeGreaterThan(3);
@@ -262,7 +262,7 @@ test.describe('work page', () => {
     let found: string | null = null;
     for (const place of ['U-166', 'D-26', 'D-10']) {
       for (const section of ['under_way', 'overdue', 'finished_recently']) {
-        const res = await page.request.get(`/api/feed?place=${place}&section=${section}&limit=20`);
+        const res = await page.request.get(`/api/feed?place=${place}&section=${section}&limit=20`, { headers: OWN_PAGE });
         if (!res.ok()) continue;
         for (const item of (await res.json()).items as { recordId: string }[]) {
           await page.goto(`/w/${item.recordId}`);

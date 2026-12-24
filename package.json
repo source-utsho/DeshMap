@@ -17,7 +17,6 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "loc:eval": "tsx scripts/loc-eval.ts",
     "loc:gold": "tsx scripts/loc-gold.ts",
-    "export:ocds": "tsx scripts/export-ocds.ts",
     "worker": "tsx --import ./worker/ai/node-hooks.mjs worker/index.ts",
     "ai:export": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-export-queue.ts",
     "ai:import": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-import.ts",

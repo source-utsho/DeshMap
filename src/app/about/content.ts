@@ -42,7 +42,7 @@ const bn: AboutContent = {
     'সরকারের নিজের প্রকাশ করা তথ্য — এক জায়গায়, মানচিত্রে, সহজ ভাষায়।',
     'প্রতিটি তথ্যের পাশে মূল সরকারি পাতার লিংক, যাতে নিজে মিলিয়ে দেখতে পারেন।',
     'জায়গা কতটা নিশ্চিত, তা সব সময় বলা — নিশ্চিত না হলে মানচিত্রে পিন বসানো হয় না।',
-    'বিনা মূল্যে, কোনো অ্যাকাউন্ট ছাড়াই পড়া যায়; সব তথ্য যে কেউ নামিয়ে ব্যবহার করতে পারেন।',
+    'বিনা মূল্যে, কোনো অ্যাকাউন্ট ছাড়াই পড়া যায় — একবারে একটি জায়গা বা একটি কাজ। দেশম্যাপের সংকলন নামানো বা অন্য কাজে ব্যবহারের জন্য দেওয়া হয় না; প্রতিটি রেকর্ডে তার মূল সরকারি পাতার লিংক থাকে।',
   ],
   isNotTitle: 'দেশম্যাপ যা নয়',
   isNot: [
@@ -70,7 +70,7 @@ const bn: AboutContent = {
     { title: 'জায়গা খোঁজা', body: 'কাজটি কোথায় হচ্ছে, তা খোঁজা হয় জিপিএস, সড়ক নম্বর আর লেখার ভেতরের জায়গার নাম থেকে — কেনার অফিসের ঠিকানা থেকে নয়।' },
     { title: 'মিলিয়ে দেখা', body: 'সংখ্যাগুলো উৎসের সঙ্গে মিলিয়ে দেখা হয়। কোনো যাচাই ব্যর্থ হলে নতুন তথ্য দেখানো হয় না, আগের দিনেরটাই থাকে।' },
   ],
-  howMore: 'তথ্য কোথা থেকে আসে, জায়গা কতটা নিশ্চিত আর কী জানা নেই — বিস্তারিত খোলা তথ্যের পাতায়।',
+  howMore: 'তথ্য কোথা থেকে আসে, জায়গা কতটা নিশ্চিত আর কী জানা নেই — বিস্তারিত “তথ্য কোথা থেকে আসে” পাতায়।',
   privacyTitle: 'আপনার গোপনীয়তা',
   privacy: [
     'পড়ার জন্য কোনো অ্যাকাউন্ট লাগে না।',
@@ -81,12 +81,12 @@ const bn: AboutContent = {
   creditsTitle: 'কৃতজ্ঞতা',
   credits:
     'কাজের তথ্য সরকারের: ই-জিপি, ইউনিয়ন ও উপজেলার ওয়েবসাইট, বার্ষিক উন্নয়ন কর্মসূচি। সড়কের রেখা এলজিইডির। এলাকার সীমানা বাংলাদেশ পরিসংখ্যান ব্যুরো, OCHA আর geoBoundaries-এর। পটভূমির মানচিত্র © OpenStreetMap-এর অবদানকারীরা (ODbL), টাইল Protomaps-এর।',
-  creditsMore: 'সব উৎস ও লাইসেন্স',
+  creditsMore: 'সব উৎস ও তাদের শর্ত',
   more: {
     corrections: 'ভুল চোখে পড়েছে?',
     correctionsBody: 'কোনো তথ্য ভুল মনে হলে, বা কোনো নোটের জবাব দিতে চাইলে জানান।',
-    data: 'খোলা তথ্য',
-    dataBody: 'সব তথ্য নামান, বা নিজের অ্যাপে ব্যবহার করুন।',
+    data: 'তথ্য কোথা থেকে আসে',
+    dataBody: 'উৎস, কত দিন পরপর হালনাগাদ হয়, আর জায়গা কতটা নিশ্চিত।',
   },
 };
 
@@ -106,7 +106,7 @@ const en: AboutContent = {
     'The government’s own published information — in one place, on a map, in plain words.',
     'A link to the official source page beside every fact, so you can check it yourself.',
     'Always saying how sure the place is — no pin on the map unless the place is exact.',
-    'Free to read without an account; anyone can download all of its data and use it.',
+    'Free to read without an account — one place or one work at a time. DeshMap’s compilation is not offered for download or reuse; every record links to its official source page.',
   ],
   isNotTitle: 'What DeshMap is not',
   isNot: [
@@ -134,7 +134,7 @@ const en: AboutContent = {
     { title: 'Finding the place', body: 'Where the work happens is found from GPS, road codes and place names in the text — not from the buying office’s address.' },
     { title: 'Checking', body: 'The numbers are checked against the source. If a check fails, the new data is not shown and the previous day’s stays.' },
   ],
-  howMore: 'Where the data comes from, how sure the places are and what is not known — all on the open data page.',
+  howMore: 'Where the data comes from, how sure the places are and what is not known — all on the “Where this information comes from” page.',
   privacyTitle: 'Your privacy',
   privacy: [
     'You need no account to read anything.',
@@ -145,12 +145,12 @@ const en: AboutContent = {
   creditsTitle: 'Credits',
   credits:
     'The works come from the government: e-GP, union and upazila websites, the Annual Development Programme. Road lines are LGED’s. Place outlines are from the Bangladesh Bureau of Statistics, OCHA and geoBoundaries. The basemap is © OpenStreetMap contributors (ODbL), with tiles by Protomaps.',
-  creditsMore: 'All sources and licences',
+  creditsMore: 'All sources and their terms',
   more: {
     corrections: 'Spotted a mistake?',
     correctionsBody: 'If something looks wrong, or you want to reply to a note, tell us.',
-    data: 'Open data',
-    dataBody: 'Download all of the data, or use it in your own app.',
+    data: 'Where this information comes from',
+    dataBody: 'The sources, how often they are refreshed, and how sure the places are.',
   },
 };
 

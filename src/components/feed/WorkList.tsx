@@ -44,6 +44,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
   const [cursor, setCursor] = useState(nextCursor);
   const [status, setStatus] = useState<Status>('idle');
   const [emptyRun, setEmptyRun] = useState(0);
+  const [ended, setEnded] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   // The last card when "show more" or "try again" had focus as its page was asked for (handFocus, below).
@@ -60,6 +61,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
     setCursor(nextCursor);
     setStatus('idle');
     setEmptyRun(0);
+    setEnded(false);
   }
   // A page that arrives for the old source after the change is dropped.
   const currentKey = useRef(sourceKey);
@@ -110,6 +112,7 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
         return [...prev, ...page.items.filter((w) => !seen.has(w.workId))];
       });
       setCursor(page.nextCursor);
+      setEnded(page.ended === true);
       setEmptyRun((n) => (page.items.length === 0 ? n + 1 : 0));
       setStatus('idle');
     } catch (error) {
@@ -166,6 +169,12 @@ export function WorkList({ source, initial, nextCursor, pageSize = FEED_PAGE_DEF
             {t('common.action.retry')}
           </Button>
         </div>
+      )}
+
+      {ended && !cursor && (
+        <p className="text-small text-muted" data-testid="work-list-ended">
+          {t('feed.ended')}
+        </p>
       )}
 
       {/* Kept while the page loads (aria-disabled, not disabled): tabbing to it scrolls it into view and

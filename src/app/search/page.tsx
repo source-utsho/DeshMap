@@ -199,6 +199,11 @@ export default async function SearchPage({ searchParams }: Props) {
                   <span />
                 )}
                 {view === 'work' && page > 1 && <span className="text-small text-muted">{t('search.works.page', { page })}</span>}
+                {worksMore && view === 'work' && page >= MAX_WORK_PAGES && (
+                  <p className="text-small text-muted" data-testid="search-works-ended">
+                    {t('search.works.ended')}
+                  </p>
+                )}
                 {worksMore && page < MAX_WORK_PAGES && (
                   <Link href={href(q, 'work', view === 'work' ? page + 1 : 1)} className={buttonClass('outline', 'no-underline')} rel="next" data-testid="search-works-more">
                     {t('search.works.more')}

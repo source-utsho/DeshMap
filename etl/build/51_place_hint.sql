@@ -9,7 +9,7 @@
 --   (rank 1-3); for each its name, kind, union and upazila as the payload words them;
 --   n_places   the places that remain after the join to gz (not the payload's count)
 --   geom       the place's point, only for a source with no coordinate gate (OpenStreetMap: shown
---              with attribution, never in the OCDS file or the API, src/lib/loc/licence.ts) or
+--              with attribution, never handed on, src/lib/loc/licence.ts) or
 --              whose gate is on (LGED survey: gazetteer_lged_coords, owner decision 7); never for
 --              another work's typed pin, which the page links to instead
 --   other_work that work's anchor record id (deshmap_pin), when it is a work of this build.

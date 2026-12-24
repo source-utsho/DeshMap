@@ -40,7 +40,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   // An hour, then asked again: a photo taken down stops showing (mediaCacheControl). The stored
   // file under an id never changes, so the id and size make the validator.
-  const cacheControl = mediaCacheControl(access, Boolean(process.env.DESHMAP_PREVIEW_KEY));
+  const cacheControl = mediaCacheControl(access);
   const etag = `"${id}-${size}"`;
   if (access === 'public' && request.headers.get('if-none-match') === etag) {
     return new Response(null, { status: 304, headers: { etag, 'cache-control': cacheControl } });
