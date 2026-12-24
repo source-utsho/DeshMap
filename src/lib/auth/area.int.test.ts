@@ -7,7 +7,10 @@ import { testSql } from '../../test/db';
 import { sql as live, type Sql } from '../db';
 import { MAX_FOLLOWS } from '../follow/types';
 import { createIdentity } from '../identity';
-import { AREA_TIERS, areaOf, setArea, startPlaceOf } from './area';
+import { contactKeys } from './contact';
+import { AREA_TIERS, areaOf, hereOf, setArea, setHere, startPlaceOf } from './area';
+import { storePosition } from './position';
+import { columnsHolding } from './testing/in-clear';
 
 const db = testSql() as unknown as Sql;
 const accounts: string[] = [];
@@ -163,5 +166,148 @@ describe('the place DeshMap opens on', () => {
     }
     await db`update app.account set area_place_id = 'U-99999999' where account_id = ${owner.accountId}`;
     expect(await startPlaceOf(owner.accountId, db)).toBeNull();
+  });
+});
+
+describe('"Keep my area where I am": the "here now" place (B31, B34)', () => {
+  const keys = contactKeys(randomBytes(32).toString('hex'));
+  /** Made up, with digits nobody would write by chance. */
+  const ODD = { lat: 23.6789012345, lng: 90.5432109876, accuracy: 21.5, at: Date.now() };
+  async function here(accountId: string) {
+    const [row] = await db<{ here_on: boolean; here_place_id: string | null; here_set_at: Date | null }[]>`
+      select here_on, here_place_id, here_set_at from app.account where account_id = ${accountId}`;
+    return row;
+  }
+
+  it('is off until the member turns it on, and a place is refused while off', async () => {
+    const owner = await account();
+    expect(await hereOf(owner.accountId, db)).toEqual({ on: false, place: null, setAt: null });
+    expect(await setHere(owner, { placeId: places.upazila }, db)).toEqual({ ok: false, reason: 'here_off' });
+    expect(await placeFollows(owner.accountId)).toEqual([]);
+    expect(await setHere(owner, { on: true }, db)).toEqual({ ok: true, on: true, place: null, followed: false });
+    expect(await hereOf(owner.accountId, db)).toEqual({ on: true, place: null, setAt: null });
+  });
+
+  it('on: the place is stored with its time and followed `auto`; the area stays as it was', async () => {
+    const owner = await account();
+    await setArea(owner, places.district, db);
+    await setHere(owner, { on: true }, db);
+    const result = await setHere(owner, { placeId: places.upazila }, db);
+    expect(result).toMatchObject({ ok: true, on: true, followed: true, place: { placeId: places.upazila, tier: 'upazila' } });
+    const row = await here(owner.accountId);
+    expect(row.here_place_id).toBe(places.upazila);
+    expect(Date.now() - row.here_set_at!.getTime()).toBeLessThan(60_000);
+    expect(await hereOf(owner.accountId, db)).toMatchObject({ on: true, place: { placeId: places.upazila }, setAt: row.here_set_at!.toISOString() });
+    expect(await placeFollows(owner.accountId)).toEqual(
+      [
+        { target_id: places.district, auto: false },
+        { target_id: places.upazila, auto: true },
+      ].sort((a, b) => a.target_id.localeCompare(b.target_id)),
+    );
+    expect((await areaOf(owner.accountId, db))?.placeId).toBe(places.district);
+    expect((await startPlaceOf(owner.accountId, db))?.placeId).toBe(places.upazila);
+  });
+
+  it('a new place replaces it and the old `auto` follow is gone; the same place again changes nothing but the time', async () => {
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    await setHere(owner, { placeId: places.upazila }, db);
+    await setHere(owner, { placeId: places.union }, db);
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.union, auto: true }]);
+    expect((await here(owner.accountId)).here_place_id).toBe(places.union);
+    const before = (await here(owner.accountId)).here_set_at!;
+    expect(await setHere(owner, { placeId: places.union }, db)).toMatchObject({ ok: true, followed: true });
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.union, auto: true }]);
+    expect((await here(owner.accountId)).here_set_at!.getTime()).toBeGreaterThanOrEqual(before.getTime());
+  });
+
+  it('an old place followed by hand stays when the member moves on', async () => {
+    const owner = await account();
+    await db`insert into app.follow (identity_id, kind, target_id, account_id) values (${owner.identityId}, 'place', ${places.upazila}, ${owner.accountId})`;
+    await setHere(owner, { on: true }, db);
+    expect(await setHere(owner, { placeId: places.upazila }, db)).toMatchObject({ ok: true, followed: true });
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.upazila, auto: false }]);
+    await setHere(owner, { placeId: places.union }, db);
+    expect(await placeFollows(owner.accountId)).toEqual(
+      [
+        { target_id: places.union, auto: true },
+        { target_id: places.upazila, auto: false },
+      ].sort((a, b) => a.target_id.localeCompare(b.target_id)),
+    );
+  });
+
+  it('the hand-chosen area stays followed when it was also "here", whichever came first', async () => {
+    const first = await account();
+    await setArea(first, places.upazila, db);
+    await setHere(first, { on: true }, db);
+    await setHere(first, { placeId: places.upazila }, db);
+    await setHere(first, { placeId: places.union }, db);
+    expect((await placeFollows(first.accountId)).find((f) => f.target_id === places.upazila)).toEqual({ target_id: places.upazila, auto: false });
+
+    const second = await account();
+    await setHere(second, { on: true }, db);
+    await setHere(second, { placeId: places.upazila }, db);
+    await setArea(second, places.upazila, db);
+    await setHere(second, { placeId: places.union }, db);
+    expect((await placeFollows(second.accountId)).find((f) => f.target_id === places.upazila)).toEqual({ target_id: places.upazila, auto: false });
+    await setHere(second, { on: false }, db);
+    expect(await placeFollows(second.accountId)).toEqual([{ target_id: places.upazila, auto: false }]);
+  });
+
+  it('at the cap of follows the place is kept and not followed', async () => {
+    const owner = await account();
+    const filler = Array.from({ length: MAX_FOLLOWS }, (_, i) => `T-${910000000 + i}`);
+    await db`insert into app.follow (identity_id, kind, target_id, account_id)
+             select ${owner.identityId}, 'work', t, ${owner.accountId} from unnest(${filler}::text[]) t`;
+    await setHere(owner, { on: true }, db);
+    expect(await setHere(owner, { placeId: places.upazila }, db)).toMatchObject({ ok: true, followed: false, place: { placeId: places.upazila } });
+    expect(await placeFollows(owner.accountId)).toEqual([]);
+    expect((await here(owner.accountId)).here_place_id).toBe(places.upazila);
+  });
+
+  it('off clears the place, the `auto` follow and the stored position, in the same call; follows by hand stay', async () => {
+    const owner = await account();
+    await setArea(owner, places.district, db);
+    await setHere(owner, { on: true }, db);
+    await setHere(owner, { placeId: places.upazila }, db);
+    await storePosition(owner.accountId, ODD, { db, keys });
+    expect(await setHere(owner, { on: false }, db)).toEqual({ ok: true, on: false, place: null, followed: false, deleted: true });
+    expect(await here(owner.accountId)).toEqual({ here_on: false, here_place_id: null, here_set_at: null });
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.district, auto: false }]);
+    const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from app.member_position where account_id = ${owner.accountId}`;
+    expect(n).toBe(0);
+    // No position is left anywhere: not in clear, and not locked either (the row is gone).
+    for (const needle of [String(ODD.lat).slice(0, 9), String(ODD.lng).slice(0, 9)]) {
+      expect(await columnsHolding(db, needle)).toEqual([]);
+    }
+    expect(await columnsHolding(db, owner.accountId)).not.toContain('member_position.account_id');
+    expect((await startPlaceOf(owner.accountId, db))?.placeId).toBe(places.district);
+    // Off again: nothing to delete.
+    expect(await setHere(owner, { on: false }, db)).toMatchObject({ ok: true, on: false, deleted: false });
+  });
+
+  it('a blocked member cannot turn it on or move it, but can turn it off; a missing account is refused', async () => {
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    await setHere(owner, { placeId: places.upazila }, db);
+    await db`update app.account set blocked_at = now(), block_reason = 'e2e test' where account_id = ${owner.accountId}`;
+    expect(await setHere(owner, { on: true }, db)).toEqual({ ok: false, reason: 'blocked' });
+    expect(await setHere(owner, { placeId: places.union }, db)).toEqual({ ok: false, reason: 'blocked' });
+    expect((await here(owner.accountId)).here_place_id).toBe(places.upazila);
+    expect(await setHere(owner, { on: false }, db)).toMatchObject({ ok: true, on: false });
+    expect(await placeFollows(owner.accountId)).toEqual([]);
+
+    const ghost = { accountId: randomBytes(16).toString('base64url'), identityId: owner.identityId };
+    expect(await setHere(ghost, { on: true }, db)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await setHere(ghost, { on: false }, db)).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('refuses what cannot be an area', async () => {
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    for (const id of [places.division, 'BD', 'U-99999999', '<script>']) {
+      expect(await setHere(owner, { placeId: id }, db), id).toEqual({ ok: false, reason: 'not_a_place' });
+    }
+    expect((await here(owner.accountId)).here_place_id).toBeNull();
   });
 });

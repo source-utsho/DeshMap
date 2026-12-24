@@ -1,5 +1,5 @@
 // POST /api/auth/position — a signed-in member's exact position, sent when they press "Where I am
-// now" (network step 2, SPEC B30, B32; PLAN §2 m). DELETE — deletes the stored one and turns "Keep
+// now" (network step 2, SPEC B30, B32; PLAN §2 m), or while "Keep my area where I am" is on (B31). DELETE — deletes the stored one and turns "Keep
 // my area where I am" off. Behind the switch DESHMAP_NET_SIGNUP: off, the address does not exist.
 // Only DeshMap's own page may call it, only for the account signed in on this browser.
 //
@@ -39,8 +39,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (identity.blocked) return refuse(403, 'blocked');
 
   const result = await receivePosition({ accountId: account.accountId, identityId: identity.identityId }, body.data);
+  if (result.ok && result.use === 'here') return json({ ok: true, here: result.here, followed: result.followed });
   if (result.ok) return json({ ok: true, area: result.area, followed: result.followed, union: result.union });
   switch (result.reason) {
+    case 'here_off':
+      // "Keep my area where I am" was turned off (here, or on another device): the sender stops.
+      return refuse(409, 'here_off');
     case 'invalid':
       return refuse(400, 'invalid');
     case 'not_found':

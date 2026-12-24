@@ -8,6 +8,7 @@ import { testSql } from '../../test/db';
 import { sql as live, type Sql } from '../db';
 import { createIdentity } from '../identity';
 import { contactKeys, unlock } from './contact';
+import { setArea, setHere } from './area';
 import { deletePosition, placeOfPosition, positionInfo, receivePosition, storePosition, type Position } from './position';
 import { columnsHolding } from './testing/in-clear';
 
@@ -168,7 +169,9 @@ describe('receiving a position for the area (B30)', () => {
       [body(inland, { accuracy: 2_500 }), 'too_coarse'],
       [body(inland, { at: Date.now() - 60 * 60_000 }), 'stale'],
       [body(inland, { extra: true }), 'invalid'],
-      [body(inland, { use: 'here' }), 'invalid'],
+      [body(inland, { use: 'elsewhere' }), 'invalid'],
+      // "Keep my area where I am" is off.
+      [body(inland, { use: 'here' }), 'here_off'],
     ];
     for (const [input, reason] of cases) {
       expect(await receivePosition(owner, input, { db, keys }), reason).toEqual({ ok: false, reason });
@@ -186,5 +189,53 @@ describe('receiving a position for the area (B30)', () => {
     expect(await rows(owner.accountId)).toEqual([]);
     const ghost = { accountId: randomBytes(16).toString('base64url'), identityId: owner.identityId };
     expect(await receivePosition(ghost, body(inland), { db, keys })).toEqual({ ok: false, reason: 'not_found' });
+  });
+});
+
+describe('receiving a position for "here now" (B31)', () => {
+  it('while on: the upazila becomes the "here now" place, followed `auto`; the area stays; one locked row', async () => {
+    const owner = await account();
+    const [other] = await live<{ place_id: string }[]>`select place_id from pub.place where tier = 'district' and status = 'current' and place_id <> ${inland.districtId} order by place_id limit 1`;
+    await setArea(owner, other.place_id, db);
+    await setHere(owner, { on: true }, db);
+    const result = await receivePosition(owner, body(inland, { use: 'here' }), { db, keys });
+    expect(result).toMatchObject({ ok: true, use: 'here', followed: true, here: { placeId: inland.upazilaId, tier: 'upazila' } });
+    expect(JSON.stringify(result)).not.toContain(String(inland.lat).slice(0, 7));
+    expect(JSON.stringify(result)).not.toContain(String(inland.lng).slice(0, 7));
+    const [a] = await db<{ area_place_id: string; here_place_id: string }[]>`select area_place_id, here_place_id from app.account where account_id = ${owner.accountId}`;
+    expect(a).toEqual({ area_place_id: other.place_id, here_place_id: inland.upazilaId });
+    const follows = await db<{ target_id: string; auto: boolean }[]>`select target_id, auto from app.follow where account_id = ${owner.accountId} and kind = 'place' order by auto`;
+    expect(follows).toEqual([
+      { target_id: other.place_id, auto: false },
+      { target_id: inland.upazilaId, auto: true },
+    ]);
+    expect(await receivePosition(owner, body(inland, { use: 'here', accuracy: 40 }), { db, keys })).toMatchObject({ ok: true, use: 'here' });
+    expect(await rows(owner.accountId)).toHaveLength(1);
+  });
+
+  it('off deletes it, in the same call: no row, and no column holds the coordinates', async () => {
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    expect(await receivePosition(owner, body(inland, { use: 'here' }), { db, keys })).toMatchObject({ ok: true });
+    expect(await rows(owner.accountId)).toHaveLength(1);
+    expect(await setHere(owner, { on: false }, db)).toMatchObject({ ok: true, on: false, deleted: true });
+    expect(await rows(owner.accountId)).toEqual([]);
+    for (const needle of [String(inland.lat).slice(0, 8), String(inland.lng).slice(0, 8)]) {
+      expect(await columnsHolding(db, needle), needle).toEqual([]);
+    }
+    expect(await db`select 1 from app.follow where account_id = ${owner.accountId}`).toHaveLength(0);
+    // Off: the next one is refused and nothing is kept.
+    expect(await receivePosition(owner, body(inland, { use: 'here' }), { db, keys })).toEqual({ ok: false, reason: 'here_off' });
+    expect(await rows(owner.accountId)).toEqual([]);
+  });
+
+  it('the account page\'s delete also turns it off and clears the "here now" place', async () => {
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    await receivePosition(owner, body(inland, { use: 'here' }), { db, keys });
+    expect(await deletePosition(owner.accountId, db)).toBe(true);
+    const [a] = await db<{ here_on: boolean; here_place_id: string | null }[]>`select here_on, here_place_id from app.account where account_id = ${owner.accountId}`;
+    expect(a).toEqual({ here_on: false, here_place_id: null });
+    expect(await db`select 1 from app.follow where account_id = ${owner.accountId}`).toHaveLength(0);
   });
 });
