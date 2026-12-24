@@ -29,3 +29,17 @@ Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs after C11 (s
 - push after every commit; before pushing, grep your diff for private persons' names.
 
 **Yours:** branch `net2-c12-delete-block` (from `net2-step`) · worktree `.claude/worktrees/net2-c12` · dev and e2e port 3247 · scratch `/tmp/claude-1000/-home-deshloop/913c916b-7660-4e06-9825-7dcb95400d72/scratchpad/net2/c12` · handoff `docs/handoff/88-net2-c12-delete-block.md`.
+
+## From the review of part a (25 December 2026): part b does these first
+
+No blocker and no major. Four small things, in `src/lib/auth/delete.ts` and its test:
+
+1. A follow added at the same moment can outlive the account: the follow code serialises on the advisory lock
+   `follow:<accountId>` (`src/lib/follow/store.ts`) and `deleteAccount` does not take it. Take
+   `pg_advisory_xact_lock` on the same key before the follow delete, with a test.
+2. The delete of pending codes (`app.login_code`) has no test: insert one row for the account's mark and check
+   it is gone, and that another mark's row stays.
+3. `app.refused_mark.reason` copies the moderator's free text (up to 500 characters). Store a fixed word
+   (`blocked`) instead, so no name a moderator typed can end up there.
+4. Say in the handoff that after deletion the items sit on an identity no device holds, so "block this author"
+   on them reaches nobody; C13 says the same in the console notes.

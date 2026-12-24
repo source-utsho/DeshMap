@@ -29,3 +29,10 @@ Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs beside C11 a
 - push after every commit; before pushing, grep your diff for private persons' names.
 
 **Yours:** branch `net2-c13-console-legal` (from `net2-step`) · worktree `.claude/worktrees/net2-c13` · dev and e2e port 3248 · scratch `/tmp/claude-1000/-home-deshloop/913c916b-7660-4e06-9825-7dcb95400d72/scratchpad/net2/c13` · handoff `docs/handoff/89-net2-c13-console-legal.md`.
+
+## From the review of C12 part a (25 December 2026)
+
+After an account is deleted its approved items sit on an identity no device holds: "block this author" on such
+an item reaches nobody, and the console's "author blocked" mark reads false even when the person was blocked
+before deleting (their ways are refused through `app.refused_mark`). Say this in one line where the console
+shows the author of an item, in `bn` and `en`.
