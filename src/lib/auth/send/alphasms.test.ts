@@ -1,0 +1,210 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ALPHASMS_BALANCE_URL,
+  ALPHASMS_SEND_URL,
+  ALPHASMS_TIMEOUT_MS,
+  alphaBalance,
+  alphaNumber,
+  alphaReason,
+  alphasmsSender,
+} from './alphasms';
+import { senderFor, waysSetUp } from './index';
+import { codeMessage, oneSmsSegment } from './message';
+
+// Alpha SMS (api.sms.net.bd) is proved against a fake fetch only: nothing here reaches the real
+// service. The key and the number are made at random for each run.
+const key = `test-${randomBytes(12).toString('hex')}`;
+const local = `017${String(randomInt(0, 1e8)).padStart(8, '0')}`;
+const to = `+88${local}`;
+const code = String(randomInt(100000, 1000000));
+const env = { DESHMAP_ALPHASMS_KEY: key, DESHMAP_ORIGIN: 'https://deshmap.example.com' };
+const message = codeMessage('mobile', to, code, env);
+const deps = (fetch: typeof globalThis.fetch, e: Record<string, string | undefined> = env) => ({ env: e, now: new Date(), fetch });
+
+function fakeFetch(status: number, body: unknown) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fn = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} });
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    return new Response(text, { status, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  return { fn, calls };
+}
+
+/** Every line written to the console while a test runs, as one string per call. */
+let logged: string[] = [];
+beforeEach(() => {
+  logged = [];
+  for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+      logged.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a) ?? String(a))).join(' '));
+    });
+  }
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+function expectNothingPrivateLogged() {
+  for (const line of logged) {
+    expect(line).not.toContain(key);
+    expect(line).not.toContain(local.slice(1));
+    expect(line).not.toContain(code);
+    expect(line).not.toContain('DeshMap code');
+  }
+}
+
+describe('the alphasms sender: settings', () => {
+  it('serves the mobile way and is set up with its key only', () => {
+    expect(alphasmsSender.transport).toBe('alphasms');
+    expect(alphasmsSender.ways).toEqual(['mobile']);
+    expect(alphasmsSender.setUp(env)).toBe(true);
+    expect(alphasmsSender.setUp({ DESHMAP_ALPHASMS_KEY: '  ' })).toBe(false);
+    expect(alphasmsSender.setUp({ DESHMAP_ALPHASMS_SENDER: 'DeshMap' })).toBe(false);
+  });
+
+  it('waysSetUp counts the mobile way with this transport only when the key is there', () => {
+    const base = { DESHMAP_CONTACT_KEY: randomBytes(32).toString('hex'), DESHMAP_SMS_TRANSPORT: 'alphasms' };
+    expect(waysSetUp(base)).toEqual([]);
+    expect(waysSetUp({ ...base, DESHMAP_ALPHASMS_KEY: key })).toEqual(['mobile']);
+    expect(senderFor('mobile', { ...base, DESHMAP_ALPHASMS_KEY: key })).toBe(alphasmsSender);
+    expect(senderFor('email', { ...base, DESHMAP_EMAIL_TRANSPORT: 'alphasms', DESHMAP_ALPHASMS_KEY: key })).toBeNull();
+    expect(waysSetUp({ DESHMAP_SMS_TRANSPORT: 'alphasms', DESHMAP_ALPHASMS_KEY: key })).toEqual([]);
+  });
+
+  it('the number goes as 8801…; anything else is not a number it sends to', () => {
+    expect(alphaNumber(to)).toBe(`88${local}`);
+    expect(alphaNumber(local)).toBeNull();
+    expect(alphaNumber('+44171234567')).toBeNull();
+    expect(alphaNumber('')).toBeNull();
+  });
+
+  it('the text it sends is one segment', () => {
+    expect(oneSmsSegment(message.text)).toBe(true);
+  });
+});
+
+describe('the alphasms sender: sending', () => {
+  it('sends one POST with a form body; the key is in the body and in no address or header', async () => {
+    const fake = fakeFetch(200, { error: 0, msg: 'Request successfully submitted', data: { request_id: 1234 } });
+    expect(await alphasmsSender.send(message, deps(fake.fn))).toEqual({ ok: true, id: '1234' });
+    expect(fake.calls).toHaveLength(1);
+    const { url, init } = fake.calls[0];
+    expect(url).toBe(ALPHASMS_SEND_URL);
+    expect(url).toBe('https://api.sms.net.bd/sendsms');
+    expect(url).not.toContain(key);
+    expect(url).not.toContain('?');
+    expect(init.method).toBe('POST');
+    const headers = new Headers(init.headers);
+    expect(headers.get('content-type')).toBe('application/x-www-form-urlencoded');
+    for (const [, value] of headers) expect(value).not.toContain(key);
+    const form = new URLSearchParams(String(init.body));
+    expect(Object.fromEntries(form)).toEqual({ api_key: key, msg: message.text, to: `88${local}` });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(logged).toEqual([]);
+  });
+
+  it('adds sender_id only when the setting names one', async () => {
+    const fake = fakeFetch(200, { error: 0, msg: 'ok', data: { request_id: 77 } });
+    await alphasmsSender.send(message, deps(fake.fn, { ...env, DESHMAP_ALPHASMS_SENDER: ' DeshMap ' }));
+    expect(new URLSearchParams(String(fake.calls[0].init.body)).get('sender_id')).toBe('DeshMap');
+  });
+
+  it.each([
+    [400, 'failed', 'bad_request'],
+    [405, 'failed', 'not_authorised'],
+    [413, 'failed', 'bad_sender'],
+    [415, 'failed', 'too_long'],
+    [416, 'refused', 'bad_number'],
+    [417, 'failed', 'low_balance'],
+    [420, 'refused', 'blocked'],
+    [499, 'failed', 'provider_error'],
+  ] as const)('error %i is %s (%s) and logs only the error number', async (error, why, reason) => {
+    const fake = fakeFetch(200, { error, msg: `refused for ${local} with ${key}` });
+    expect(await alphasmsSender.send(message, deps(fake.fn))).toEqual({ ok: false, why, reason });
+    expect(alphaReason(error)).toBe(reason);
+    expect(logged).toEqual([`[alphasms] send ${why}: ${reason} (error ${error})`]);
+    expectNothingPrivateLogged();
+  });
+
+  it('an error code sent as a string is read the same', async () => {
+    expect(await alphasmsSender.send(message, deps(fakeFetch(200, { error: '417', msg: 'x' }).fn))).toEqual({ ok: false, why: 'failed', reason: 'low_balance' });
+  });
+
+  it('an answer it cannot read is failed', async () => {
+    const cases: [number, unknown, string][] = [
+      [200, { error: 0, msg: 'ok' }, 'bad_answer'],
+      [200, { error: 0, data: { request_id: '' } }, 'bad_answer'],
+      [200, 'not json', 'bad_answer'],
+      [200, { msg: 'no error field' }, 'bad_answer'],
+      [500, 'oops', 'provider_error'],
+      [503, { error: 0, data: { request_id: 5 } }, 'provider_error'],
+    ];
+    for (const [status, body, reason] of cases) {
+      expect(await alphasmsSender.send(message, deps(fakeFetch(status, body).fn))).toEqual({ ok: false, why: 'failed', reason });
+    }
+    expect(logged).toContain('[alphasms] send failed: provider_error (http 500)');
+    expectNothingPrivateLogged();
+  });
+
+  it('no network is failed', async () => {
+    const down = (async () => {
+      throw new TypeError(`fetch failed ${key}`);
+    }) as typeof fetch;
+    expect(await alphasmsSender.send(message, deps(down))).toEqual({ ok: false, why: 'failed', reason: 'unreachable' });
+    expect(logged).toEqual(['[alphasms] send failed: unreachable']);
+  });
+
+  it('no answer within 8 seconds is failed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const hang = ((_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    let settled = false;
+    const result = alphasmsSender.send(message, deps(hang)).finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(ALPHASMS_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual({ ok: false, why: 'failed', reason: 'timeout' });
+    expect(ALPHASMS_TIMEOUT_MS).toBe(8_000);
+    expect(logged).toEqual(['[alphasms] send failed: timeout']);
+  });
+
+  it('sends nothing without its key, for another way or to a number it cannot read', async () => {
+    const fake = fakeFetch(200, { error: 0, data: { request_id: 1 } });
+    expect(await alphasmsSender.send(message, deps(fake.fn, {}))).toEqual({ ok: false, why: 'refused', reason: 'not_set_up' });
+    expect(await alphasmsSender.send({ ...message, way: 'email' }, deps(fake.fn))).toEqual({ ok: false, why: 'refused', reason: 'not_set_up' });
+    expect(await alphasmsSender.send({ ...message, to: 'nonsense' }, deps(fake.fn))).toEqual({ ok: false, why: 'refused', reason: 'bad_number' });
+    expect(fake.calls).toHaveLength(0);
+    expectNothingPrivateLogged();
+  });
+});
+
+describe('alphaBalance', () => {
+  it('asks by POST with the key in the body and reads the balance in taka', async () => {
+    const fake = fakeFetch(200, { error: 0, msg: 'Success', data: { balance: '1520.4000' } });
+    expect(await alphaBalance({ env, fetch: fake.fn })).toEqual({ ok: true, balance: 1520.4 });
+    const { url, init } = fake.calls[0];
+    expect(url).toBe(ALPHASMS_BALANCE_URL);
+    expect(url).toBe('https://api.sms.net.bd/user/balance/');
+    expect(url).not.toContain(key);
+    expect(init.method).toBe('POST');
+    expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({ api_key: key });
+    expect(logged).toEqual([]);
+  });
+
+  it('tells a refused key from other failures, and logs no key', async () => {
+    expect(await alphaBalance({ env, fetch: fakeFetch(200, { error: 405, msg: key }).fn })).toEqual({ ok: false, reason: 'not_authorised' });
+    expect(await alphaBalance({ env, fetch: fakeFetch(200, { error: 0, data: { balance: 'lots' } }).fn })).toEqual({ ok: false, reason: 'bad_answer' });
+    expect(await alphaBalance({ env, fetch: fakeFetch(502, 'bad gateway').fn })).toEqual({ ok: false, reason: 'provider_error' });
+    const none = fakeFetch(200, {});
+    expect(await alphaBalance({ env: {}, fetch: none.fn })).toEqual({ ok: false, reason: 'not_set_up' });
+    expect(none.calls).toHaveLength(0);
+    expectNothingPrivateLogged();
+  });
+});

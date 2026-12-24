@@ -6,6 +6,7 @@
 import 'server-only';
 import { contactKeys, type Way } from '../contact';
 import { netSignup } from '../../switches';
+import { alphasmsSender } from './alphasms';
 import { fileSender } from './file';
 import { postmarkSender } from './postmark';
 import { screenSender } from './screen';
@@ -49,7 +50,7 @@ export interface Sender {
 }
 
 /** Every sender there is. Network step 2 card C5 adds the text sender here. */
-export const SENDERS: readonly Sender[] = [fileSender, screenSender, postmarkSender];
+export const SENDERS: readonly Sender[] = [fileSender, screenSender, postmarkSender, alphasmsSender];
 
 /** The order the Join sheet shows the ways in (SPEC B1). */
 const ORDER = ['mobile', 'email', 'facebook'] as const satisfies readonly Way[];
