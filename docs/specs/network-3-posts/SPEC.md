@@ -109,14 +109,14 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 
 | Id | Check |
 |---|---|
-| C9 | A photo is taken with the camera inside DeshMap, at that moment. No screen of the site offers a file or the gallery: today's "From the gallery" button goes. Where the camera cannot open (inside some other apps), one line says to open DeshMap in the phone's own browser. |
-| C10 | Before the camera opens, the sheet says that a photo needs the phone's position and what is done with it (section 5); then the phone asks. If the member says no, or the phone gives no position, or one rougher than 5 km, the camera does not open, one line says why, and the member can still post words. Today's line on the photo screen, "Your position stays on this phone", goes: with posts it is no longer true there. |
+| C9 | A photo is taken with the camera inside DeshMap, at that moment. No screen of the site offers a file or the gallery: today's two "From the gallery" buttons go, and so do the photo forms that hand over to the phone's own camera app or file chooser. Where the camera cannot open (inside some other apps), one line says to open DeshMap in the phone's own browser. |
+| C10 | Before the camera opens, the sheet says that a photo needs the phone's position and what is done with it (section 5); then the phone asks. If the member says no, or the phone gives no position, or one rougher than 5 km, the camera does not open, one line says why, and the member can still post words. Today's lines that say the position stays on the phone (there are several) go from every screen where a photo is taken for a post: with posts it is no longer true there. |
 | C11 | Each photo carries the time it was taken and the latest position the phone gave, not older than one minute. While the phone has no such position the shutter is off, and one line says why. Photos are stored as today: made anew at two sizes, with everything else stripped from the file. |
 | C12 | Under the photos everybody reads where they were taken: the union and upazila when the position is good to 1 km or better, the upazila alone when it is rougher. No public screen and no public answer of the site gives the spot itself: no pin, no map of it, no distance, no numbers. Two things are not this: the member sees their own position on their own screen while posting, and a site the member offered with "Pin it here" is drawn as the work's site once the moderator approves it (C16). |
 | C13 | On a post about a work that is drawn on the map, when a photo was taken within 300 m of the drawn site and the position is good to 100 m or better, the line reads "Taken at the work's site, by the phone's position". |
-| C14 | Only the moderator can see the exact spot, on the moderator's console. It is stored locked, like a member's number (B21), and is deleted with the post. It is a different thing from the member's area position of step 2 (B30 to B35): a photo post does not change the member's area, and the area position is never used for a post. |
+| C14 | Only the moderator can see the exact spot, on the moderator's console, drawn on DeshMap's own map: the console gives it to no other site (today it links a position to an outside map). It is stored locked, like a member's number (B21), and is deleted with the post. It is a different thing from the member's area position of step 2 (B30 to B35): a photo post does not change the member's area, and the area position is never used for a post. |
 | C15 | Today's camera flow, where the photo comes first, stays and now ends in a post: after the photo comes "Which work is this photo of?" with the works near the phone, a search, and "None of these". The post goes on the chosen work's page; with "None of these" it goes on the page of the union or upazila the phone is in. A member who starts from a page's "Post" button is not asked: the post is for that page. For a work the member can mark the photos as before, during or after the work, as today. |
-| C16 | "Pin it here" stays for a work whose site is not known: a member who ticks it offers the photo's position as the work's site. The offer waits for the moderator like every pin; approved, the work is drawn at that spot, and the screen says so before the member ticks (section 5). The post itself is public at once and puts no pin on the map. |
+| C16 | "Pin it here" stays for a work whose site is not known: a member who ticks it offers the photo's position as the work's site. As today, it is offered only when the position is good to 50 m or better. The offer waits for the moderator like every pin; approved, the work is drawn at that spot, and the screen says so before the member ticks (section 5). The post itself is public at once and puts no pin on the map. |
 | C17 | A member can blur any part of their own photo: before posting (blurred on the phone; the clear picture is never sent) and afterwards (the clear picture is destroyed). |
 
 ### Where posts are seen
@@ -224,7 +224,7 @@ The rules for posts, in substance. The lawyer settles the words (section 8).
 
 | Id | Check |
 |---|---|
-| C57 | The console works on a phone, at 360 px. It has one queue, the most pressing first: removal requests, each with the time left on its clock; blur requests; posts and comments hidden by reports; posts waiting under a hold; messages from authors; then suggestions of a work's site, as today. Posts reported once are listed below the queue. |
+| C57 | The console works on a phone, at 360 px. It has one queue, the most pressing first: removal requests, each with the time left on its clock; blur requests; posts and comments hidden by reports; posts waiting under a hold; messages from authors; then what today's queue holds, oldest first as today: suggestions of a work's site, and anything sent before this step that still waits. Posts reported once are listed below the queue. |
 | C58 | For each item the moderator sees the post with its page and strip, the reports and their reasons, the request, the author's message, and for a photo the spot it was taken at and, for a drawn work, how far that is from the drawn site. |
 | C59 | On a post or comment that was reported or asked about, the moderator can put it back, remove it (naming the rule) or blur a spot. One report is enough for the moderator to act, and the moderator's own report as a member counts. The moderator cannot hide, remove or blur a post that nobody reported or asked about (ruling 8: "Removal only after reports"). From such an item the moderator can block the account of its author, or of a member who reported it against rule 10 of the rules for posts, choosing whether everything that account posted is removed, and can block a device that misuses the forms. A blocked person cannot come back with the same email, number or Facebook identity (B20). |
 | C60 | Every such act is in the log: who, when, what and why. Each moderator signs in as themselves, so the log names the person. |
@@ -244,7 +244,7 @@ The rules for posts, in substance. The lawyer settles the words (section 8).
 | Id | Check |
 |---|---|
 | C66 | With the switch on, the old forms for photos, reports and open reports, and the answers to open reports, take nothing new from anybody: a photo or a few words about a work is a member's post. No screen says any more that photos and reports can be sent without an account. |
-| C67 | Still open to everybody, with no account, and still waiting for the moderator before anything shows, as today: "Help find" with its "I know where this is"; "Place" on a work's page, which is the same pin by another door; and "Site check" with "Is this the site? Yes / No". Nothing about the person is shown. The "Add a photo" button of "Help find" now leads to a member's photo post (C15). |
+| C67 | Still open to everybody, with no account, and still waiting for the moderator before anything shows, as today: "Help find" with its "I know where this is"; "Place" on a work's page, which is the same pin by another door; and "Site check" with "Is this the site? Yes / No". Nothing about the person is shown. The "Add a photo" button of "Help find" now leads to a member's photo post (C15). Today "I know where this is" takes the pin only after a photo; with this step it takes the pin with no photo, because a photo is a member's post. |
 | C68 | Still open to everybody, with no account: following; "Report a mistake or reply" about the record; asking for removal (C39); asking for a blur (C47). |
 
 ### For every card
@@ -387,7 +387,8 @@ posts:
 Rules this step must keep:
 
 - Location honesty. No post gives a work a place or puts a pin on the map. A work gets a place
-  only from a suggestion the moderator approved (C16, C67).
+  only from a suggestion the moderator approved (C16, C67). A photo in a post does not count as
+  an answer to "Is this the site?" (section 9, decision 36).
 - Indicators are not accusations. This holds for every word DeshMap itself says: the strip, the
   record's events, the lines on hidden and removed posts. DeshMap never sums up what posts claim
   (C29).
@@ -472,3 +473,5 @@ lawyer. They are a reading of public sources, not legal advice, and they decide 
 | 32 | The plan may build the step in two parts behind the one switch | 74 checks are more than one batch of cards | plan |
 | 33 | "Place" on a work's page (a pin on the site) stays open with no account, like "Help find" (C67) | question 8 named "Help find" and "Is this the site?"; "Place" is the same pin by another door, and the approved rule 1 speaks of a pin's "sender" | say so, and "Place" asks for an account |
 | 34 | A photo carries the latest position the phone gave, not older than one minute; without one the shutter is off (C11) | "No position, no photo" needs a rule for the moment the position is lost | a setting |
+| 35 | "I know where this is" in "Help find" takes a pin with no photo (C67) | today it asks for a photo first; with "Close it" a photo is a member's post, and the pick "Keep them open" keeps this helper open to everybody | say so, and it asks for an account |
+| 36 | A photo in a post is not counted as an answer to "Is this the site?"; only a person's own answer is. The moderator sees a photo's spot on DeshMap's own map, with no link to an outside map (C14) | today a photo near a pin counts as a "yes" only once the moderator has approved it, and nobody approves a post; an outside map link would hand a member's exact spot to another site | say so |
