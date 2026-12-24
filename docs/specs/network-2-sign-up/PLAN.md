@@ -3,8 +3,7 @@
 Plan for [SPEC.md](SPEC.md) as it stands after the owner's answers of 25 December 2026 (`010a77b`:
 contact details are kept locked, members' exact positions are received and kept, higher daily
 stops, a preview sender, outside accounts later). Written 25 December 2026 from the code on branch
-`net2-step`, cut from `main` at `9acdb6a`; `main` has since moved to `c3f1a92`, so the step branch
-is rebased before card C1. Facts about the outside services were read the same day: Facebook Login
+`net2-step`, cut from `main` at `9acdb6a`; `main` was merged into the step branch at `5ccda7d` before card C1. Facts about the outside services were read the same day: Facebook Login
 (Graph v27.0, manual flow), Alpha SMS (`api.sms.net.bd`), Postmark (`POST /email`), WebOTP (MDN),
 Next.js 16 docs for `cookies()`, route handlers and lazy loading. Nothing here is built yet.
 

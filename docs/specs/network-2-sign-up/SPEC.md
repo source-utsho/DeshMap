@@ -57,7 +57,7 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 | B1 | One sheet serves joining and signing in; nobody is asked which of the two they want. It offers the ways that are set up on this server, in this order: mobile number, email, Facebook. Under them, "Sign in with a passkey" as today. A way that is not set up is not shown. |
 | B2 | The sheet opens over the screen the person is on (the feed, the Following page, the account page) and returns them there, signed in, when it is done. |
 | B3 | **Email.** The person types an address; DeshMap sends a 6-digit code to it; the person types the code. A right code signs them in to the account of that address, or starts a new one. |
-| B4 | **Mobile number.** The same with a text message. Only Bangladesh mobile numbers are accepted (`01XXXXXXXXX`, with or without `+88`). On Android Chrome the code from the text fills in by itself. |
+| B4 | **Mobile number.** The same with a text message. Only Bangladesh mobile numbers are accepted (`01XXXXXXXXX`, with or without `+88`). On Android Chrome the code from the text is offered with one tap (Chrome asks "Allow" once; elsewhere the keyboard offers it). |
 | B5 | **Facebook.** "Continue with Facebook" goes to Facebook's own screen and comes back signed in. DeshMap asks Facebook for nothing but the person's identity for this app: no email, no friends, no posting right. A person who says no on Facebook's screen comes back to the sheet with one plain line, not an error page. |
 | B6 | A new account asks two things before it is done: the public name (B13) and the area (B15). The area can be skipped; the name cannot. |
 | B7 | A person signing in on another device with any way of their account finds the same name, area and follows. Follows made on the device before signing in become the account's (as today for passkeys). |
@@ -80,8 +80,8 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 | B14 | Until step 3 the name is seen only by the person and the moderator, as today. The sheet says the name will stand beside what they post. |
 | B15 | The area is a place the person chooses: the place on their map is offered first, and any district, upazila, union, city or municipality can be searched. Choosing an area follows it (it shows on the Following page and can be unfollowed). |
 | B16 | A signed-in person with an area who opens DeshMap without a place in the address sees the map on that area, and the feed for it. An address that names a place is always obeyed. "Whole country" stays one tap away. |
-| B30 | **Where I am now.** Beside the search, one button sets the area from the phone's location: the member's upazila and union are found from it and become the area. Before the phone asks for permission, the screen says in plain words that DeshMap receives the exact position and keeps it (wording in section 5). If location is refused or not available, the search stays and one plain line says so. |
-| B31 | **Keep my area where I am.** A member can turn this on (it is off until they do). Then, each time DeshMap is opened, and while it stays open and the member moves, the phone sends its position: the place it is in becomes the member's "here now" area, which is followed, and the map and the feed open on it. When the member moves on, the new place takes its place; the area chosen by hand stays followed throughout. |
+| B30 | **Where I am now.** Beside the search, one button sets the area from the phone's location: the member's upazila and union are found from it; the upazila becomes the area and the union is offered one tap away. Before the phone asks for permission, the screen says in plain words that DeshMap receives the exact position and keeps it (wording in section 5). If location is refused or not available, the search stays and one plain line says so. |
+| B31 | **Keep my area where I am.** A member can turn this on (it is off until they do). Then, each time DeshMap is opened, and while it stays open and the member moves, the phone sends its position (only where the phone already allows DeshMap its location; DeshMap never asks on opening, and a web page sends nothing while it is closed): the place it is in becomes the member's "here now" area, which is followed, and the map and the feed open on it. When the member moves on, the new place takes its place; the area chosen by hand stays followed throughout. |
 | B32 | DeshMap receives and keeps the member's exact position: where, how accurate, and when. It keeps the latest one for each member; a newer one replaces it, and no track of earlier positions is kept. It is stored locked, like the email and the number (B21), and no screen shows it to anybody else, the moderator's console included. |
 | B34 | Turning "Keep my area where I am" off stops the sending, deletes the stored position and removes the "here now" area. Deleting the account deletes it too. The account page shows whether a position is stored and when it was last sent, with one button to delete it. |
 | B35 | Only a signed-in member who has pressed "Where I am now" or turned "Keep my area where I am" on sends a position. For everybody else nothing changes: "Near me" and the live map still work on the phone alone, and a visitor's position is not sent. |
@@ -167,6 +167,13 @@ gains the member's case: a signed-in member who presses "Where I am now" or turn
 where I am" sends their exact position, and DeshMap keeps the latest one, locked and shown to
 nobody. For a visitor without an account the rule stands as it is. `docs/SPEC.md` and the Privacy
 page say the same.
+
+The sentence proposed for `CLAUDE.md`, to be added after the present one. The card that sends a
+position (C8 in the plan) does not start until the owner has said yes to these words:
+
+> One exception (owner, 25 December 2026): a signed-in member who presses "Where I am now" or turns
+> on "Keep my area where I am" sends their exact position. DeshMap keeps only the latest one,
+> locked, shows it to nobody, and deletes it when the member turns that off or deletes the account.
 
 Rules this step must keep:
 - The display name is seen by its owner and moderators only (changes in step 3, not here).
