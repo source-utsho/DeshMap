@@ -10,7 +10,9 @@ import Link from 'next/link';
 import { AccountPanel } from '@/components/contrib/AccountPanel';
 import { ContributionCard } from '@/components/contrib/ContributionCard';
 import { WithdrawButton } from '@/components/contrib/WithdrawButton';
+import { AreaRow } from '@/components/join/AreaRow';
 import { DeleteAccount } from '@/components/join/DeleteAccount';
+import { PositionRow } from '@/components/join/PositionRow';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { buttonClass } from '@/components/ui/Button';
@@ -18,6 +20,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { listPasskeys } from '@/lib/auth/accounts';
+import { areaOf, hereOf } from '@/lib/auth/area';
+import { positionInfo } from '@/lib/auth/position';
 import { signupLive, waysSetUp } from '@/lib/auth/send';
 import { authorOf, currentViewer } from '@/lib/auth/viewer';
 import { MAX_WAYS, waysOf } from '@/lib/auth/ways';
@@ -35,10 +39,15 @@ export default async function MePage() {
   const { t } = await getT();
   const viewer = await currentViewer();
   const member = viewer.account && netSignup() ? viewer.account : null;
-  const [passkeys, items, ways] = await Promise.all([
+  const [passkeys, items, ways, area, here, position] = await Promise.all([
     viewer.account ? listPasskeys(viewer.account.accountId) : Promise.resolve([]),
     listOwn(authorOf(viewer)),
     member ? waysOf(member.accountId) : Promise.resolve(null),
+    // The area and the position rows (C11 c): the area's names, whether "here" is on and its
+    // place, and only when the position was last sent, never the position itself.
+    member ? areaOf(member.accountId) : Promise.resolve(null),
+    member ? hereOf(member.accountId) : Promise.resolve(null),
+    member ? positionInfo(member.accountId) : Promise.resolve(null),
   ]);
   const works = await workSummaries(items.flatMap((i) => (i.recordId ? [i.recordId] : [])));
   const blocked = viewer.identityBlocked || Boolean(viewer.account?.blocked);
@@ -51,7 +60,8 @@ export default async function MePage() {
         <h2 id="account-h" className="mb-3 text-small font-semibold tracking-normal text-muted">
           {t('contrib.me.account')}
         </h2>
-        <ClientMessages namespaces={['contrib']}>
+        {/* The join words too for a member: WaysPanel's "Add Facebook" is the sheet's own button. */}
+        <ClientMessages namespaces={member ? ['contrib', 'join'] : ['contrib']}>
           <AccountPanel
             account={viewer.account ? { displayName: viewer.account.displayName } : null}
             passkeys={passkeys.map((p) => ({ credentialId: p.credentialId, deviceType: p.deviceType, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt }))}
@@ -71,11 +81,27 @@ export default async function MePage() {
         </ClientMessages>
       </section>
 
-      {/*
-        Seam for card C11 part c (switch on, signed in): the area row (AreaStep's chooser and the
-        "Keep my area" switch, HereToggle) and the "position stored, last sent …" row with its
-        delete button (PositionRow) go here, each its own <section> with an h2 like the account's.
-      */}
+      {member && here && (
+        // The area (the sheet's chooser, loaded on a press) with "Keep my area where I am", then the
+        // stored position: whether there is one and when it was sent, never where (B34).
+        <ClientMessages namespaces={['contrib', 'join']}>
+          <section aria-labelledby="area-h" className="mt-4 rounded-card border border-line bg-surface p-4 sm:p-5" data-testid="me-area">
+            <h2 id="area-h" className="mb-3 text-small font-semibold tracking-normal text-muted">
+              {t('contrib.me.area')}
+            </h2>
+            <AreaRow
+              area={area ? { placeId: area.placeId, tier: area.tier, nameBn: area.nameBn, nameEn: area.nameEn } : null}
+              here={{ on: here.on, place: here.place ? { placeId: here.place.placeId, tier: here.place.tier, nameBn: here.place.nameBn, nameEn: here.place.nameEn } : null }}
+            />
+          </section>
+          <section aria-labelledby="position-h" className="mt-4 rounded-card border border-line bg-surface p-4 sm:p-5" data-testid="me-position">
+            <h2 id="position-h" className="mb-3 text-small font-semibold tracking-normal text-muted">
+              {t('contrib.me.position')}
+            </h2>
+            <PositionRow sentAt={position?.sentAt ?? null} />
+          </section>
+        </ClientMessages>
+      )}
 
       {blocked && (
         <p className="mt-4 flex gap-2 rounded-card border border-line bg-surface-2 p-3 text-small text-fg" role="note">

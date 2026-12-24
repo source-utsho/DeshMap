@@ -41,6 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   const identity = await identityOrRefusal();
   if (identity instanceof Response) return identity;
   if (identity.blocked) return forbidden('This device may not change anything.');
-  const result = await applyFollowOps(sql, await followOwner(identity), body.data.ops);
+  // The member's own taps: an add of a place "here" follows makes it theirs (C9b; store.ts).
+  const result = await applyFollowOps(sql, await followOwner(identity), body.data.ops, { byHand: true });
   return json({ items: result.items, refused: result.refused } satisfies FollowOpsResponse);
 }
