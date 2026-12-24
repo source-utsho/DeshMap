@@ -1103,14 +1103,30 @@ it travels in the chunks that need it):
   asks `GET /api/auth/ways` when it opens; `#join=` in the address opens it on that outcome.
 - `JoinReturn` (Feed and `/following`, signed in): says "You are signed in." for a member back from
   Facebook and strips `#join=done`.
-- On `/me`, signed in: `WaysPanel` (first load; `WayAdd` is its own chunk, fetched on the tap) and
-  `DeleteAccount` (first load; `DeleteAccountPanel` with its words is its own chunk).
+- The position screens: `WhereIAm.tsx` ("Where I am now": one `getCurrentPosition` on the press,
+  high accuracy, 20 s, `maximumAge` 30 s, posted once with `use: 'area'`; `PlacedArea` offers the
+  union one tap away), `HereToggle.tsx` ("Keep my area where I am", `role="switch"`; on/off only from
+  the server's word, `hereOf` on the page or `turnHere`'s answer; imports `here-now.ts` on the first
+  press), shared helpers in `position-client.ts`. The labels are `contrib.position.*` keys (Privacy
+  names them), so inside the sheet `PositionWords.tsx` loads the `contrib` words in a chunk of their
+  own. `AreaChooser.tsx` is the chooser (offered place, search, results, a slot for WhereIAm) that
+  the sheet's `AreaStep` and `/me` both draw.
+- On `/me`, signed in: `WaysPanel` (first load; `WayAdd` is its own chunk, fetched on the tap; "Add
+  Facebook" is `FacebookButton purpose="add"`), the sections `me-area` (`AreaRow`: the area, Choose /
+  Change loading `AreaChooser` on the press, `HereToggle`) and `me-position` (`PositionRow`: "stored,
+  last sent …" or none, and "Delete it" → `DELETE /api/auth/position`), read with `areaOf`, `hereOf`
+  and `positionInfo` (the time only, never the point), and `DeleteAccount` (first load;
+  `DeleteAccountPanel` with its words is its own chunk).
 - `here-now.ts` (its own chunk, 1.4 KB): imported by `Panes` only when the page's `signup.here` is
   set; sends one low-power fix per opening and then after 250 m and a minute, only while the tab is
   visible and only where the position is already allowed (never a prompt on opening).
 - The map's start: `src/app/page.tsx`, only with the switch on, a session, an unblocked member and no
   place or work in the address, hands `startPlaceOf()` (the "here" place when on and set, else the
   area) to `HomeShell` as `signup.start`; it opens once per visit, so "Whole country" stays.
+- Follows made by "Keep my area" carry `app.follow.auto`. A member's own follow tap of that place
+  (`POST /api/follow`, `applyFollowOps(…, { byHand: true })`) clears `auto`, so moving on never
+  removes a place the member followed; the whole list re-sent by the alerts card (`POST /api/push`)
+  does not clear it. `setArea` also un-marks the area's follow.
 
 **Deleting an account** (`deleteAccount`, one transaction, after the follow lock): the account row
 goes, and with it (cascade) its ways, position, passkeys, sessions and challenges; its follows (the
@@ -1426,10 +1442,11 @@ offline words, the offline saver); `/following` 161.6 KB JS, 7.9 KB HTML; a plac
 189.1 KB JS (the follow button and the bell link). HTML of `/`: 58 KB, 11.2 KB gzip (the client
 messages are in it). A place
 page loads 189 KB gzip of JS (the feed's client components), HTML 21.8 KB gzip.
-Network step 2 (24–25 Dec 2026, prod build, every `<script src>`, gzip -9): `/` 169.3–169.4 KB of
-170 with the sign-up switch off and on (the Join button is in the lazy feed chunk, the sheet, the ways list's add
-form, the delete panel and the "here now" sender in chunks of their own); `/me` 163.4 → 166.1 KB
-with it on (`WaysPanel`, `ways-client`, the `DeleteAccount` stub). `e2e/map-budget.spec.ts` runs
+Network step 2 (24–25 Dec 2026, prod build, every `<script src>`, gzip -9): `/` 169.5 KB of 170
+(173,579 B after the position screens; 169.2–169.4 with the switch off and on, card by card; the Join button is in
+the lazy feed chunk, the sheet, the ways list's add form, the area chooser, the delete panel and the
+"here now" sender in chunks of their own); `/me` for a member 163.4 → 172.6 KB (`WaysPanel`,
+`ways-client`, `AreaRow`, `PositionRow`, the `DeleteAccount` stub). **`/` has 0.5 KB left.** `e2e/map-budget.spec.ts` runs
 unchanged with the switch on.
 
 After the map session (the feed now renders on `/`): **JS on `/` 167.9 KB gzip in 9 files** —

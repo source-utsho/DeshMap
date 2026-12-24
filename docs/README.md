@@ -22,7 +22,7 @@ parts your card names.
 | `DATA.md` | 137 KB | Where data comes from, what may be shown (§2 allow-list), the `pub` tables, build rules (ids, linking, stage, location, work type), checks, R1 sources | You touch `etl/`, `pub` or show a new field (§2 always, plus the rule you change) |
 | `SOURCE.md` | 61 KB | The `src` copy of the warehouse: running it, each source table, joins, traps | You change what is copied from the warehouse |
 | `LOCATE.md` | 109 KB | The location engine: rules, methods 0–8, `gz` gazetteer, tiers, gates, agent-session sheet, licences, open owner decisions | You work on where a work is shown (rules plus your method only) |
-| `ARCHITECTURE.md` | 133 KB | Module map, request flow, data layer, search, no data giveaway, map route, i18n, contributions, sign-up, migrations, backups, ports, performance budget | You need to find where code lives (module map first) |
+| `ARCHITECTURE.md` | 135 KB | Module map, request flow, data layer, search, no data giveaway, map route, i18n, contributions, sign-up, migrations, backups, ports, performance budget | You need to find where code lives (module map first) |
 | `AI.md` | 40 KB | Plain titles and explanations: session path, API path, the prompt | You work on AI text |
 | `handoff/NN-*.md` | 320 KB in all | What each past session built, measured and left open | You continue that session's work (read only that one, its last section first) |
 | `history/` | | Records moved out of the docs (review rounds) | Rarely: to learn why a rule exists |

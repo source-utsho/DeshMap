@@ -896,13 +896,21 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   - Code: the field is `inputmode=numeric autocomplete=one-time-code` and signs in at six digits
     (Bangla digits too); "Send a new code" counts down the minute. The preview code is drawn large
     and spaced under "Preview: no message was sent".
-  - Area: the helper line, the place on screen offered first as one focused tap, a search field with
-    results that say where each place lies ("কাপাসিয়া উপজেলা, গাজীপুর"), "Where I am now" with its line
-    under it, "Skip for now".
+  - Area (`AreaChooser`, the same on `/me`): the helper line, the place on screen offered first as
+    one focused tap, a search field with results that say where each place lies ("কাপাসিয়া উপজেলা,
+    গাজীপুর"), "Where I am now" beside the search inside its form (hidden while a search is typed)
+    with SPEC's line under it before any tap, "Skip for now". After "Where I am now": the upazila
+    found and followed, the union one tap away, then "Continue". Under the choice, "Keep my area
+    where I am" as a 48 px switch (`role="switch"`) with SPEC's line, the follow line and the
+    battery line under it.
+- Area and position on `/me` (two sections after the account, h2 like it): the area or "none" with
+  Choose / Change (opens the chooser in place) and the switch; the position row says only "Stored,
+  last sent <date, time>" or "No position stored", with "Delete it". Never the point.
 - Ways list on `/me` (`WaysPanel`): each way two lines (its kind, then the shortened value, `dir=ltr`,
   Bangla digits in Bangla), then the passkeys with their dates. Remove asks once inside the row (no
   browser `confirm()`); with one way left there is no remove button and one line says why. "Add an
-  email" / "Add a mobile number" open the sheet's address and code steps in the page.
+  email" / "Add a mobile number" open the sheet's address and code steps in the page; "Add
+  Facebook" is the sheet's Facebook button.
 - Delete account (`/me`, last section): a heading, one line, an outline "অ্যাকাউন্ট মুছুন / Delete
   account". The tap replaces it in place with SPEC's "what happens" sentence, what else goes, and
   "this cannot be undone"; then "Keep my account" (primary, focused) above "Yes, delete it now"

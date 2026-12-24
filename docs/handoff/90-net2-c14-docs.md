@@ -63,15 +63,17 @@ Card `docs/specs/network-2-sign-up/cards/14-docs.md` (PLAN "C14"). Branch `net2-
 
 ## What could not be written yet
 
-The two handoffs still being built had not landed on `origin/net2-step` when this card was done:
-`84b-net2-c8b-c9b-c11c-position-screens.md` and `91b-net2-c15b-sheet-sweep.md` (their branches
-exist, not merged). So:
-- `WhereIAm.tsx`, `HereToggle.tsx`, the area and stored-position rows and the "Add Facebook" button
-  on `/me` are not in the module map or DESIGN; SPEC §8 and §1 describe them as the spec says
-  ("Keep my area" on `/me` and in the area step; the position row with its delete button), unchecked.
-- C15b's branch says the Alpha SMS balance is now asked "once by the documented GET": the
-  ARCHITECTURE sender bullet still says the balance is asked by POST and that this is unconfirmed.
-- C9b's branch says a follow by hand of the "here" place clears `auto`: not in ARCHITECTURE yet.
+`84b-net2-c8b-c9b-c11c-position-screens.md` landed while this card waited and was merged in: the
+position screens (`WhereIAm`, `HereToggle`, `AreaChooser`, `AreaRow`, `PositionRow`,
+`PositionWords`), Add Facebook on `/me`, the `byHand` rule that clears `auto`, and its JS figures
+(`/` 169.5 KB of 170, `/me` 172.6 KB) are in ARCHITECTURE and DESIGN; SPEC §1 and §8 were checked
+against it and hold.
+
+`91b-net2-c15b-sheet-sweep.md` had **not** landed after a 25-minute wait (its branch exists, not
+merged). Its branch log says the Alpha SMS balance is now asked "once by the documented GET": the
+ARCHITECTURE sender bullet still says it is asked by POST and that this is unconfirmed. Its other
+items (sheet fit, passkey lines, kept preview code, WebOTP stop/restart, words per ways, a sheet
+whose chunk failed) may touch DESIGN "Join sheet"; not checked.
 
 ## Open points recorded ("Known, not built" in ARCHITECTURE)
 
@@ -90,7 +92,7 @@ exist, not merged). So:
 2. The bucket list against `src/lib/contrib/limits.ts` and `code.ts` `NOT_KNOWN`.
 3. The marks and locked values bullets against `src/lib/auth/contact.ts` (salt, info, AAD, layout).
 4. `.env.example` against the grep above.
-5. ARCHITECTURE is now 133 KB, past docs/README's 100 KB mark: not split here (not this card's
+5. ARCHITECTURE is now about 136 KB, past docs/README's 100 KB mark: not split here (not this card's
    files to move); the next session that touches it should split it (sign-up and contributions are
    the natural part to move out).
 
@@ -101,4 +103,4 @@ No docs test exists for these files (the tests that read docs read DATA.md and A
 
 ## Tokens
 
-About 230k (one context window).
+About 280k (one context window).
