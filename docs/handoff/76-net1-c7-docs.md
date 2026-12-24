@@ -27,7 +27,6 @@ at `90e6920` (C1–C6). No code, tests, server or database touched. The docs now
 - README's sizes for `DATA.md` (now 145 KB) and `LOCATE.md` are stale; only the three docs changed here
   were updated.
 - `PLAN.md` gives the country Now query as 0.36 s; the code and C1 measured 0.86 s. The docs use 0.86.
-- `s-bn.png` and `s-en.png` at the repo root (commit `c31a02c`) look like stray screenshots.
 
 ## Not verified
 
