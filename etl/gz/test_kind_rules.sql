@@ -87,7 +87,7 @@ insert into kind_case values
   ('dghs_kind: no type', gz_next.dghs_kind(null), 'health_other'),
   ('coord_decimals: the fewer of the two', gz_next.coord_decimals('24.22571,90.6435')::text, '4'),
   ('coord_decimals: spaces around the comma', gz_next.coord_decimals(' 22.883406 , 90.860795 ')::text, '6'),
-  ('coord_decimals: two decimals', gz_next.coord_decimals('23.81,90.41')::text, '2'),
+  ('coord_decimals: two decimals', gz_next.coord_decimals('22.36,91.78')::text, '2'),
   ('coord_decimals: an integer part has none', coalesce(gz_next.coord_decimals('24,90.6435')::text, 'null'), 'null'),
   ('coord_decimals: not a pair', coalesce(gz_next.coord_decimals('N/A')::text, 'null'), 'null'),
   ('dghs_point_flag: a site', coalesce(gz_next.dghs_point_flag(5, 0, 2500), 'null'), 'null'),
