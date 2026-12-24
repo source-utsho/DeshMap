@@ -156,16 +156,15 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
             <li key={key} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="way" data-way={w.way}>
               <Icon aria-hidden className="size-5 flex-none text-muted" />
               <div className="min-w-0 flex-1">
-                <p className="text-small font-medium text-fg">
-                  {name} ·{' '}
-                  {w.way === 'facebook' ? (
-                    <span className="font-normal text-muted">{t('contrib.me.way.connected')}</span>
-                  ) : (
-                    <span dir="ltr" className="num font-normal break-all text-fg" data-testid="way-masked">
-                      {maskedFor(w.way, w.masked, lang)}
-                    </span>
-                  )}
-                </p>
+                {/* Two lines, not "name · value": a shortened address is one word and must not break. */}
+                <p className="text-small font-medium text-fg">{name}</p>
+                {w.way === 'facebook' ? (
+                  <p className="text-small text-muted">{t('contrib.me.way.connected')}</p>
+                ) : (
+                  <p dir="ltr" className="num text-small [overflow-wrap:anywhere] text-fg" data-testid="way-masked">
+                    {maskedFor(w.way, w.masked, lang)}
+                  </p>
+                )}
                 {dates(w.createdAt, w.lastUsedAt)}
               </div>
               {confirm === key
