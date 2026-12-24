@@ -72,17 +72,13 @@ function readAnswer(json: unknown): Answer {
 
 type Posted = { ok: true; answer: Answer } | { ok: false; reason: AlphaReason; error?: number; status?: number };
 
-/** One form POST with a time limit (8 seconds for a send), the body's read included. */
-async function post(url: string, form: Record<string, string>, fetch: typeof globalThis.fetch, timeoutMs = ALPHASMS_TIMEOUT_MS): Promise<Posted> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+/**
+ * One ask with a time limit (8 seconds for a send), the body's read included. The caller may share
+ * one controller between asks so that together they keep to one limit.
+ */
+async function ask(url: string, init: RequestInit, fetch: typeof globalThis.fetch, controller: AbortController): Promise<Posted> {
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(form),
-      signal: controller.signal,
-    });
+    const response = await fetch(url, { ...init, signal: controller.signal });
     const answer = readAnswer(await response.json().catch(() => null));
     // The body did not come in time: the provider may have taken the request all the same.
     if (controller.signal.aborted) return { ok: false, reason: 'timeout' };
@@ -93,10 +89,28 @@ async function post(url: string, form: Record<string, string>, fetch: typeof glo
     if (answer.error !== 0) return { ok: false, reason: 'bad_answer' };
     return { ok: true, answer };
   } catch {
+    // The error's own text may name the address (undici's do), so only a reason word leaves here.
     return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'unreachable' };
+  }
+}
+
+/** One form POST: the key goes in the body, never in an address. */
+async function post(url: string, form: Record<string, string>, fetch: typeof globalThis.fetch, timeoutMs = ALPHASMS_TIMEOUT_MS): Promise<Posted> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await ask(url, formPost(form), fetch, controller);
   } finally {
     clearTimeout(timer);
   }
+}
+
+function formPost(form: Record<string, string>): RequestInit {
+  return {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(form),
+  };
 }
 
 async function send(message: OutMessage, { env, fetch }: SendDeps): Promise<AlphaSendResult> {
@@ -130,17 +144,34 @@ export const alphasmsSender: Sender = {
 
 /**
  * The account's credit in taka, for the console's "balance low" line. The documentation shows a
- * GET with the key in the address; this asks by POST with a form body, as sendsms takes, so the
- * key stays out of addresses here too (to be confirmed once the owner has the account). Since that
- * is unconfirmed, a failure here proves nothing about the account: the console reads every failure
- * but `not_authorised` as "balance not known" (counts.ts). `timeoutMs` defaults to the send's 8 s.
+ * GET with the key in the address; this asks by POST with a form body first, as sendsms takes, so
+ * the key stays out of addresses whenever the POST works (to be confirmed once the owner has the
+ * account). Only when the POST is answered with neither a balance nor "not authorised" does it ask
+ * once the documented way (card C15 item 18): the key is then in that one address, sent over TLS to
+ * the provider only, and never logged or returned. No answer in time, or no connection, is not asked
+ * again: the GET would meet the same. Both asks keep to one `timeoutMs` (the send's 8 s by default).
+ * Since the POST is unconfirmed, a failure here proves nothing about the account: the console reads
+ * every failure but `not_authorised` as "balance not known" (counts.ts).
  */
-export async function alphaBalance({ env, fetch, timeoutMs }: Pick<SendDeps, 'env' | 'fetch'> & { timeoutMs?: number }): Promise<AlphaBalance> {
+export async function alphaBalance({ env, fetch, timeoutMs = ALPHASMS_TIMEOUT_MS }: Pick<SendDeps, 'env' | 'fetch'> & { timeoutMs?: number }): Promise<AlphaBalance> {
   const s = settings(env);
   if (!s) return { ok: false, reason: 'not_set_up' };
-  const posted = await post(ALPHASMS_BALANCE_URL, { api_key: s.key }, fetch, timeoutMs);
-  if (!posted.ok) return { ok: false, reason: posted.reason };
-  const raw = posted.answer.data?.balance;
-  const balance = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw.trim()) ? Number(raw) : NaN;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const posted = balanceOf(await ask(ALPHASMS_BALANCE_URL, formPost({ api_key: s.key }), fetch, controller));
+    if (posted.ok || posted.reason === 'not_authorised' || posted.reason === 'timeout' || posted.reason === 'unreachable') return posted;
+    const url = `${ALPHASMS_BALANCE_URL}?${new URLSearchParams({ api_key: s.key })}`;
+    return balanceOf(await ask(url, { method: 'GET', headers: { accept: 'application/json' } }, fetch, controller));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A balance in taka from an answer: a number or a decimal string, never below zero. */
+function balanceOf(asked: Posted): AlphaBalance {
+  if (!asked.ok) return { ok: false, reason: asked.reason };
+  const raw = asked.answer.data?.balance;
+  const balance = typeof raw === 'number' && raw >= 0 ? raw : typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw.trim()) ? Number(raw) : NaN;
   return Number.isFinite(balance) ? { ok: true, balance } : { ok: false, reason: 'bad_answer' };
 }
