@@ -1,6 +1,8 @@
 // /me — sign in with a passkey (display name only), the passkeys of the account, and everything
 // this person has sent with where it stands (docs/SPEC.md §8: authors see their own pending items).
-// Language and colours too. Owner: the contributions session.
+// Language and colours too. Owner: the contributions session. With the sign-up switch on (network
+// step 2, B17, B18) the passkeys are shown with the account's emails, numbers and Facebook as one
+// list of ways to sign in: masked, the full address or number never reaches the page.
 
 import { BellRing, Inbox, ShieldAlert } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -15,11 +17,13 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { listPasskeys } from '@/lib/auth/accounts';
-import { signupLive } from '@/lib/auth/send';
+import { signupLive, waysSetUp } from '@/lib/auth/send';
 import { authorOf, currentViewer } from '@/lib/auth/viewer';
+import { MAX_WAYS, waysOf } from '@/lib/auth/ways';
 import { workSummaries } from '@/lib/contrib/places';
 import { listOwn } from '@/lib/contrib/store';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
+import { netSignup } from '@/lib/switches';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -29,7 +33,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MePage() {
   const { t } = await getT();
   const viewer = await currentViewer();
-  const [passkeys, items] = await Promise.all([viewer.account ? listPasskeys(viewer.account.accountId) : Promise.resolve([]), listOwn(authorOf(viewer))]);
+  const member = viewer.account && netSignup() ? viewer.account : null;
+  const [passkeys, items, ways] = await Promise.all([
+    viewer.account ? listPasskeys(viewer.account.accountId) : Promise.resolve([]),
+    listOwn(authorOf(viewer)),
+    member ? waysOf(member.accountId) : Promise.resolve(null),
+  ]);
   const works = await workSummaries(items.flatMap((i) => (i.recordId ? [i.recordId] : [])));
   const blocked = viewer.identityBlocked || Boolean(viewer.account?.blocked);
 
@@ -46,9 +55,26 @@ export default async function MePage() {
             account={viewer.account ? { displayName: viewer.account.displayName } : null}
             passkeys={passkeys.map((p) => ({ credentialId: p.credentialId, deviceType: p.deviceType, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt }))}
             join={!viewer.account && signupLive() ? { lead: t('join.entry.lead'), button: t('join.entry.button') } : undefined}
+            ways={
+              member && ways
+                ? {
+                    // The masked column only (B17): never the locked detail or the mark.
+                    ways: ways.map((w) => ({ wayId: w.wayId, way: w.way, masked: w.masked, createdAt: w.createdAt, lastUsedAt: w.lastUsedAt })),
+                    setUp: waysSetUp(),
+                    max: MAX_WAYS,
+                    blocked: member.blocked,
+                  }
+                : undefined
+            }
           />
         </ClientMessages>
       </section>
+
+      {/*
+        Seam for card C11 part c (switch on, signed in): the area row (AreaStep's chooser and the
+        "Keep my area" switch, HereToggle) and the "position stored, last sent …" row with its
+        delete button (PositionRow) go here, each its own <section> with an h2 like the account's.
+      */}
 
       {blocked && (
         <p className="mt-4 flex gap-2 rounded-card border border-line bg-surface-2 p-3 text-small text-fg" role="note">
@@ -90,6 +116,11 @@ export default async function MePage() {
           {t('follow.page.title')} · {t('follow.alerts.title')}
         </Link>
       </section>
+
+      {/*
+        Seam for card C12 part b (switch on, signed in): the "অ্যাকাউন্ট মুছুন / Delete account"
+        section (DeleteAccount) goes here, last on the page, after the settings.
+      */}
     </PageFrame>
   );
 }

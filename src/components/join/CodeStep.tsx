@@ -26,6 +26,7 @@ export function CodeStep({
   onCheck,
   onResend,
   onChange,
+  button,
 }: {
   way: Way;
   /** The address as the line names it (whereOf). */
@@ -42,6 +43,8 @@ export function CodeStep({
   onCheck: (code: string) => Promise<boolean | undefined>;
   onResend: () => void;
   onChange: () => void;
+  /** The main button's words where the code does something else than sign in (/me: "Add"). */
+  button?: string;
 }) {
   const { t } = useI18n();
   const [code, setCode] = useState('');
@@ -130,7 +133,7 @@ export function CodeStep({
         className="num h-14 text-center text-title tracking-[0.4em]"
       />
       <Button type="submit" busy={busy} className="w-full" data-testid="join-check">
-        {t('join.code.button')}
+        {button ?? t('join.code.button')}
       </Button>
       <p role="status" className="text-small text-muted empty:hidden" data-testid="join-note">
         {note ?? ''}
