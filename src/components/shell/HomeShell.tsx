@@ -24,6 +24,7 @@ import { activeFilterCount, type HomeView } from '@/lib/map/home-view';
 import { readLastPlace, saveLastPlace, takeRestore } from '@/lib/map/last-place';
 import type { Metric } from '@/lib/map/metric';
 import type { MapFonts } from '@/lib/map/style';
+import type { NowFirstData } from '@/lib/now/client';
 import { zoomTier, type ZoomTier } from '@/lib/map/tiers';
 import { HomeContext, type HomeActions, type NearMeFound, type PlaceChoice } from './home-context';
 import type { OpenStory } from './Panes';
@@ -43,6 +44,12 @@ export interface HomeShellProps {
   rail?: ReactNode;
   /** The map's credits (MapAttribution.tsx, server HTML). */
   attribution?: ReactNode;
+  /** DESHMAP_NET_PAGES_FEED is on (src/lib/switches.ts): Panes shows the feed pane. */
+  network?: boolean;
+  /** The feed's first page as server HTML (NowFirst.tsx), shown until the feed pane is on screen. */
+  feedFirst?: ReactNode;
+  /** The same page as data, handed to the feed pane so it starts from it. */
+  nowFirst?: NowFirstData;
 }
 
 // The panels load when first opened: they are not needed to read the map, and the first load of
@@ -102,13 +109,16 @@ interface Opening {
  * "near me" — each is a navigation the server renders the sheet for, while the map stays (it is
  * never rebuilt by a navigation) and moves at once.
  */
-export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, attribution }: HomeShellProps) {
+export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, attribution, network = false, feedFirst, nowFirst }: HomeShellProps) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const controller = useRef<MapController | null>(null);
   const [ready, setReady] = useState(false);
+  // The server's copy of the feed's first page stays up until Panes has the feed pane on screen.
+  const [firstUp, setFirstUp] = useState(true);
+  const firstGone = useCallback(() => setFirstUp(false), []);
   // The country starts at peek: the whole country on the map. Its first line names the round
   // near-me button at the top (review round 1: it named a button no one could see).
   const [stop, setStop] = useState<SheetStop>(view.kind === 'country' ? 'peek' : 'half');
@@ -520,7 +530,9 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
           />
         )}
 
-        <Panes view={view} setStop={setStop} storyRef={story} selectPlace={selectPlace} />
+        <Panes view={view} setStop={setStop} storyRef={story} selectPlace={selectPlace} network={network} first={nowFirst} onFirstGone={firstGone} />
+        {/* After the panes, so it is drawn over their still empty feed pane until Panes drops it. */}
+        {firstUp && feedFirst}
 
         <SearchOverlay
           open={searchOpen}

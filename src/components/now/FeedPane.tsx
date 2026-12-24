@@ -1,0 +1,105 @@
+'use client';
+
+// The feed pane (network step 1, SPEC A1–A2; PLAN §2d): with DESHMAP_NET_PAGES_FEED on, the
+// rail's first pane holds two views, "Now" first and "All works", which is the stories pane exactly
+// as it is with the switch off. Loaded lazily by Panes, with its own words: the `now` namespace is
+// not sent with the map's first load.
+//
+// The props are final for step 1: `first` (the first Now page the server already rendered, C5) is
+// taken now so that card need not change them.
+
+import { useState } from 'react';
+import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
+import { StoriesPane } from '@/components/story/StoriesPane';
+import { cn } from '@/components/ui/cn';
+import { now as nowBn } from '@/lib/i18n/messages/bn/now';
+import { now as nowEn } from '@/lib/i18n/messages/en/now';
+import type { HomeView } from '@/lib/map/home-view';
+import type { NowFirstData } from '@/lib/now/client';
+import { NowView } from './NowView';
+
+export interface FeedPaneProps {
+  view: HomeView;
+  first?: NowFirstData;
+  /** The pane is the one on screen. */
+  active: boolean;
+  onOpen: (recordId: string, queue: readonly string[]) => void;
+  onClose: () => void;
+}
+
+/** The id Panes names its section by, so the pane reads as "Feed". */
+export const FEED_LABEL_ID = 'feed-pane-label';
+
+export function FeedPane(props: FeedPaneProps) {
+  const { lang } = useI18n();
+  return (
+    <I18nProvider lang={lang} messages={{ now: lang === 'bn' ? nowBn : nowEn }}>
+      <Feed {...props} />
+    </I18nProvider>
+  );
+}
+
+type Tab = 'now' | 'all';
+
+function Feed({ view, first, active, onOpen, onClose }: FeedPaneProps) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState<Tab>('now');
+  // All works loads the first time it is chosen, then stays, with its scroll, while Now is shown.
+  const [seenAll, setSeenAll] = useState(false);
+  const choose = (next: Tab) => {
+    setTab(next);
+    if (next === 'all') setSeenAll(true);
+  };
+  const tabs: Tab[] = ['now', 'all'];
+
+  return (
+    <div className="flex h-full flex-col" data-testid="feed-pane" data-tab={tab}>
+      <span id={FEED_LABEL_ID} className="sr-only">
+        {t('now.rail')}
+      </span>
+      <div className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
+        <div
+          role="tablist"
+          aria-label={t('now.tab.label')}
+          className="mx-auto flex max-w-[60rem] gap-1 px-4"
+          data-testid="feed-tabs"
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            const next = tab === 'now' ? 'all' : 'now';
+            choose(next);
+            document.getElementById(`feed-tab-${next}`)?.focus();
+          }}
+        >
+          {tabs.map((id) => {
+            const on = tab === id;
+            return (
+              <button
+                key={id}
+                id={`feed-tab-${id}`}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-controls={`feed-panel-${id}`}
+                tabIndex={on ? 0 : -1}
+                onClick={() => choose(id)}
+                className={cn(
+                  'pressable relative inline-flex min-h-12 items-center px-3 text-body',
+                  on ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
+                )}
+              >
+                {t(`now.tab.${id}`)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div id="feed-panel-now" role="tabpanel" aria-labelledby="feed-tab-now" hidden={tab !== 'now'} className="min-h-0 flex-1">
+        <NowView view={view} first={first} onOpen={onOpen} onClose={onClose} />
+      </div>
+      <div id="feed-panel-all" role="tabpanel" aria-labelledby="feed-tab-all" hidden={tab !== 'all'} className="min-h-0 flex-1">
+        {seenAll && <StoriesPane view={view} active={active && tab === 'all'} onOpen={onOpen} onClose={onClose} />}
+      </div>
+    </div>
+  );
+}

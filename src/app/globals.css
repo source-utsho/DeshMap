@@ -904,6 +904,24 @@
     box-shadow: var(--float-shadow);
     overflow: hidden;
   }
+
+  /* The server's copy of the feed's first page (NowFirst.tsx) over Panes' own feed pane while its
+     code loads: one dim and one shadow, not two. */
+  .dm-panes ~ .dm-panes[data-now-first] {
+    background: transparent;
+  }
+
+  .dm-panes ~ .dm-panes[data-now-first] > .dm-pane {
+    box-shadow: none;
+  }
+}
+
+/* The server's copy of the feed's first page in a browser without scripts: what only scripts can
+   work is not drawn, so nothing looks tappable and does nothing (NowFirst.tsx). */
+@media (scripting: none) {
+  [data-now-first] [data-needs-script] {
+    display: none;
+  }
 }
 
 /* A story: full screen on a phone, a dialog from 1024 px. */

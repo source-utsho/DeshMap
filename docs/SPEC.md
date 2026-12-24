@@ -19,14 +19,14 @@ upazila / city corporation → union / pourashava.
 
 | Route | What |
 |---|---|
-| `/` | The map. Full-screen map + sheet with the feed for the current place. "Near me" button. Round 2: on a phone the first of three panes, `?pane=stories` (the place's works as stories) and `?pane=camera` (the camera view) beside it (docs/DESIGN.md "The three panes"). |
+| `/` | The map. Full-screen map + sheet with the feed for the current place. "Near me" button. Round 2: on a phone the first of three panes, `?pane=stories` (the place's works as stories) and `?pane=camera` (the camera view) beside it (docs/DESIGN.md "The three panes"). Network step 1 (switch on): that first pane is the **Feed**, with the tabs Now and All works (§2). |
 | `/s/[recordId]` | A work as a story, tapped through part by part (docs/DESIGN.md "Stories"). Opened from inside the app it is drawn over the page it came from (`src/app/@story`); from a link it is a page of its own. |
 | `/place/[placeId]` | Place page (also the sheet content when a place is selected on the map). |
 | `/w/[recordId]` | Work page: the whole story. Any member record id resolves to the same work. |
 | `/firm/[firmId]` | Firm page. |
 | `/office/[officeId]` | Office page. |
 | `/search?q=` | Search results; also the instant search overlay on the map. |
-| `/following` | Followed places, works and firms, with what is new since the last visit. |
+| `/following` | Followed places, works, firms and offices, with what is new since the last visit (an office can be followed only from screens the switch shows). |
 | `/me` | Sign in / passkey, my reports and photos, language, alerts. |
 | `/contribute/[recordId]` | Add a pin, a photo or a report to a work. |
 | `/open-report/[id]` | One open report: a citizen's photos that match no work (§8). Pending: its author and moderators only; never indexed. |
@@ -36,9 +36,17 @@ upazila / city corporation → union / pourashava.
 | `/privacy`, `/terms` | What DeshMap learns, keeps and for how long (every cookie with its lifetime); the rules for using it and for what a citizen sends (the licence they give, takedowns via `/corrections`). Linked from every page's footer, the home sheet, `/about`, and the line under each photo and report send button. Drafts for the owner's legal check. |
 | `/api/tiles/[layer]/[z]/[x]/[y]` | Vector tiles of DeshMap's own data; round 2 adds `cards` (JSON, zoom 12 only): the camera view's works with a pin or a road line and its union counts (docs/DESIGN.md "Camera view"). |
 | `/api/stories?place=` | The stories pane's first view: a place's feed. |
+| `/api/now?place=&reach=&older=&cursor=`, `/api/now?fold=` | Network step 1: a page of the Feed's Now view, or the works of one fold (§2). |
+| `POST /api/now/following` | Network step 1: Now for what the device follows; the list is read, not stored (§9). |
+| `/api/now/suggest?place=` | Network step 1: Pages to follow for the place on the map (§9). |
 | `/api/card/[kind]/[id]` | Share-card image (1200×630 PNG). |
 
 Every GET under `/api/` except `/api/health` and `/api/card/` answers DeshMap's own pages only (§12).
+
+**Network step 1** (pages and feed, `docs/specs/network-1-pages-feed/`) is behind the server switch
+`DESHMAP_NET_PAGES_FEED`, on only for the exact value `on`. Off, the site is as it was before the
+step: the rail says গল্প, the pages keep their old headers, and `/api/now*` answers 404. The parts of
+this spec marked "network step 1" describe the site with the switch on.
 
 Language is a cookie (`lang`, default `bn`); `?lang=en` sets it. The request gate (`src/proxy.ts`)
 enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cookie every path answers
@@ -98,6 +106,32 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   the works its offices buy whose place was not stated. Filtered by stage, the feed has one section per
   chosen stage (docs/ARCHITECTURE.md "Data layer").
 - Infinite scroll; server-rendered first page.
+- **The Feed pane (network step 1, switch on; off, the stories pane as before).** The foot rail's
+  first word is ফিড / Feed. The pane has two tabs: এখন / Now, shown first, and সব কাজ / All works
+  (the stories pane, unchanged). Back returns to the map.
+- **Now** lists three kinds of event, each written from the record, newest first: a new tender (the
+  Dhaka day it was published; never for a cancelled work), a contract signed (the day signed), and
+  an end date passed (only when DeshMap already counts the work as overdue, by the Overdue list's
+  rule). The last says the planned end date and that the record does not show the work as finished;
+  never late, delayed or why. Nothing dated after today. An item: the kind, that sentence, the
+  work's headline (a link to its story), place and precision badge, the amount and what it is, the
+  buying office, the firm once there is a contract, Follow and Share. It shows nothing the work's
+  own page does not.
+- **Reach.** The heading names the place on the map. Chips choose union (only when the map is on a
+  union or pourashava), upazila (the default), district or the whole country.
+- **Window.** The last 30 days; "আরও পুরোনো" / "Older" goes on back to 180 days. At most 50 items a
+  request, 10 pages deep (§12).
+- **Folds.** More than 3 events of one kind from one office on one day are one item that says how
+  many and opens their list in place.
+- **Thin feed.** Fewer than 5 events in 30 days: one line ("The record has little that is new here
+  in the last 30 days.") and a button for the next wider reach. A place with nothing at all shows the
+  wider area's items under a line naming that area, so the screen is never empty; nothing is invented.
+- **Following.** An item from a page the device follows (the work, its office, its firm, or its
+  union, upazila or district) carries "আপনি অনুসরণ করেন" / "You follow", decided on the device. The
+  chip "অনুসরণ" / "Following" shows only those items, from the whole country; with nothing followed
+  it shows Pages to follow (§9).
+- A full load of `/?pane=stories` sends the first Now page as HTML: its items are plain links that
+  work before the scripts arrive; controls only scripts can work are not drawn without them.
 
 ### 3. Work page
 - Headline (Bangla plain headline; original English title under it), stage, value, place with
@@ -161,6 +195,13 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   register. "Where it works" is a map of the 64 districts and a ranked list, with the contracts
   whose place is not stated counted apart. Both pages show the dominant-firm notes (SPEC §7) that
   concern them, next to the list they are about.
+- **One page header (network step 1, switch on; off, each page keeps its old title block).** Work,
+  place, firm and office pages open with the same header: what kind of page it is, the name, one
+  line of facts from the record, Follow, Share, and the follower count when there is one (§9).
+  Everything under it stays as before. Under it, the record line: on an office page "এই পাতা সরকারি
+  নথি থেকে তৈরি। এই অফিস এটি চালায় না।" / "This page is made from the public record. This office
+  does not run it."; on a firm page the same with "এই প্রতিষ্ঠান" / "This firm"; on place and work
+  pages only the first sentence. An office page gains a Follow button.
 
 ### 6. Search
 - One box: places (Bangla, English, old and new spellings), works (title words, tender id, package no),
@@ -261,7 +302,21 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
 
 ### 9. Follow and alerts
 - Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in
-  users. `/following` shows what is new.
+  users. `/following` shows what is new. Network step 1 (switch on) adds the office: its page has a
+  Follow button, `/following` lists it under Offices, and what is new for it is its tenders
+  published and contracts signed in the last 180 days. Office follows get no push yet (step 5).
+- **Follower count** (network step 1, switch on): the page header shows how many signed-in people
+  follow the page, only from 5 up. Below 5 nothing is shown, never "0 followers". Devices without an
+  account are not counted, and who follows is never shown.
+- **The Following chip** of the Feed's Now view (§2) sends the device's list with the request to
+  build that view; the server reads it and stores nothing, so the promise below holds.
+- **Pages to follow** (network step 1, switch on): a row in Now, at the top when the device follows
+  nothing when the feed opens for a place, else after the second item; a Follow does not move it.
+  It offers 6 pages for the feed's place, drawn from the upazila and its district, the offices that
+  buy most works there, the firms with most contracts there and the largest works under way there,
+  each with its reason as a number from the record ("এই উপজেলায় ৪২টি কাজ কেনে"). A page already
+  followed is not offered; one tap follows and the next takes its slot. "সব দেখুন" / "See all" opens
+  the full list grouped Places, Offices, Firms, Works under way.
 - Web Push for followed items: new tender in a followed place, a followed work changes stage, a
   followed firm wins a contract. Sent by the worker after each refresh; at most one digest notification
   per followed item per day.
@@ -318,9 +373,11 @@ The site shows works to people, one place or one record at a time (card ND1).
   (docs/handoff/64-no-data-giveaway.md) the one after.
 - **Lists are capped.** A feed list is at most 10 pages of 20 per place, firm or office (5 for the
   whole country); search at most 5 pages of works; Find it 4 places. The next-page cursor is sealed
-  (signed, and counts its depth), so it cannot be forged to reach further.
-- **Limits per visitor (IP) per 10 minutes:** feed and stories 200, search 600, near 180, roads 180,
-  tiles 2,400, camera cards 180, outlines 300 (docs/ARCHITECTURE.md "Rate limits").
+  (signed, and counts its depth), so it cannot be forged to reach further. The Feed's Now view
+  (network step 1) gives at most 50 items a request, 10 pages deep; Pages to follow, six of a kind.
+- **Limits per visitor (IP) per 10 minutes:** feed and stories 200 (Now and Pages to follow share
+  it), Now for what one follows 120, search 600, near 180, roads 180, tiles 2,400, camera cards 180,
+  outlines 300 (docs/ARCHITECTURE.md "Rate limits").
 - `/robots.txt` keeps crawlers off `/api/` (the share card excepted); pages stay indexable.
 - Citizens' contributions, open reports included (§8), are shown only on the site's pages, under the
   moderation rules.

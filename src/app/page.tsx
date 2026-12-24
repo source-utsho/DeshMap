@@ -2,14 +2,17 @@
 // place chosen — the whole country until one is. What is chosen and how it is filtered is in the
 // address (src/lib/map/home-url.ts), so the server renders the sheet and a link shows the same view.
 
+import { GalleryVerticalEnd } from 'lucide-react';
 import type { Metadata } from 'next';
 import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeader, type NowNumbers, type SheetPlace } from '@/components/shell/HomeSheet';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { MapAttribution } from '@/components/map/MapAttribution';
+import { NowFirst } from '@/components/now/NowFirst';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
-import { paneHref } from '@/components/shell/panes';
+import { paneHref, paneOf } from '@/components/shell/panes';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
+import { getNowPage } from '@/lib/data/now';
 import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
 import { basemapTileUrl } from '@/lib/map/config';
@@ -19,6 +22,8 @@ import { homeHref, parseHomeParams, type HomeState } from '@/lib/map/home-url';
 import type { HomePlace, HomeView } from '@/lib/map/home-view';
 import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
+import { defaultReach, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
+import { netPagesFeed } from '@/lib/switches';
 import { mapFontFamilies } from './fonts';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -41,7 +46,8 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
 }
 
 export default async function Home({ searchParams }: { searchParams: SearchParams }) {
-  const state = parseHomeParams(await searchParams);
+  const params = await searchParams;
+  const state = parseHomeParams(params);
   const { lang, t } = await getT();
   const themeChoice = await getThemeChoice();
   const { filters } = state;
@@ -118,18 +124,68 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   // The rail of the three panes (stories ← map → camera): plain links in the HTML, taken over by
   // src/components/shell/Panes.tsx once its code is here. The map's own choices stay in each address.
   const here = homeHref({ ...keep, place: place?.placeId ?? null, work: work?.recordId ?? null });
+  // Network step 1: with the switch on, the first pane is the feed (ফিড / Feed); off, nothing changes.
+  const network = netPagesFeed();
+  const pane = paneOf(new URLSearchParams(typeof params.pane === 'string' ? { pane: params.pane } : {}));
   const rail = (
     <PaneRail
       hrefs={{ stories: paneHref(here, 'stories'), map: here, camera: paneHref(here, 'camera') }}
-      labels={{ rail: t('story.rail.label'), stories: t('story.rail.stories'), map: t('story.rail.map'), camera: t('story.rail.camera') }}
+      labels={{ rail: t('story.rail.label'), stories: network ? t('now.rail') : t('story.rail.stories'), map: t('story.rail.map'), camera: t('story.rail.camera') }}
+      current={network ? pane : undefined}
     />
+  );
+
+  // The feed opened by its address (C5, SPEC A14, A25): its first page is in this HTML, the same
+  // answer /api/now gives NowView for the place at its default reach, and NowView takes it as its
+  // own (`first`) instead of asking again. Only on that address: the map's own visits pay nothing.
+  let feedFirst: React.ReactNode = null;
+  let nowFirst: NowFirstData | undefined;
+  if (network && pane === 'stories') {
+    const options = reachOptions(place?.tier ?? null);
+    const reach = defaultReach(options);
+    const page = await getNowPage(placeId, { reach });
+    if (page) {
+      nowFirst = { url: nowUrl({ place: placeId, reach }), page };
+      feedFirst = <NowFirst lang={lang} t={t} page={page} reach={reach} options={options} place={homePlace} mapHref={here} />;
+    }
+  }
+
+  // On a wide screen there is no rail: the sheet carries the way to the feed, a link that Panes takes
+  // over as the rail's tab (it opens the feed's dialog in place).
+  const sheetHeader = network ? (
+    <div className="relative">
+      {header}
+      <a
+        href={paneHref(here, 'stories')}
+        data-pane="stories"
+        data-pane-link=""
+        // Button.tsx's outline look, written out: its `inline-flex` would fight `hidden` here.
+        className="pressable tap absolute top-0 right-4 hidden items-center gap-2 rounded-full border border-line bg-surface px-4 text-small font-medium text-fg no-underline select-none hover:bg-surface-2 lg:inline-flex [&>svg]:shrink-0"
+        data-testid="sheet-feed-link"
+      >
+        <GalleryVerticalEnd aria-hidden className="size-4" />
+        {t('now.rail')}
+      </a>
+    </div>
+  ) : (
+    header
   );
 
   // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in
   // the map route's JavaScript budget.
   return (
     <ClientMessages namespaces={['live', 'capture']}>
-      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header} rail={rail} attribution={<MapAttribution lang={lang} t={t} />}>
+      <HomeShell
+        tiles={basemapTileUrl()}
+        fonts={mapFontFamilies}
+        view={view}
+        sheetHeader={sheetHeader}
+        rail={rail}
+        attribution={<MapAttribution lang={lang} t={t} />}
+        network={network}
+        feedFirst={feedFirst}
+        nowFirst={nowFirst}
+      >
         {body}
       </HomeShell>
     </ClientMessages>

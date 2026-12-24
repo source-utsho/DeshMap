@@ -28,6 +28,13 @@ if (PORT === 3220 && productionServiceRunning()) {
   throw new Error('deshmap-web.service (the deployed site) is running on port 3220: run the e2e tests with E2E_PORT=<another port>.');
 }
 
+// E2E_NET1=1 runs the network step 1 tests (e2e/net1-*.spec.ts but net1-off) against a server with
+// DESHMAP_NET_PAGES_FEED=on, and only those. Without it the switch is forced off, the net1 tests
+// are skipped and net1-off checks that nothing a visitor sees has changed. A server already running
+// is reused, so stop one started with the switch the other way first.
+const NET1 = process.env.E2E_NET1 === '1';
+const NET1_TESTS = /net1-(?!off)[^/]*\.spec\.ts$/;
+
 // The gate is always on in these tests, so that it is tested. Without settings, a throwaway key is used.
 export const PREVIEW_KEY = process.env.DESHMAP_PREVIEW_KEY || 'e2e-preview-key';
 
@@ -36,6 +43,7 @@ const WEBGL_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '-
 
 export default defineConfig({
   testDir: './e2e',
+  ...(NET1 ? { testMatch: NET1_TESTS } : { testIgnore: NET1_TESTS }),
   outputDir: './test-results',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -88,7 +96,7 @@ export default defineConfig({
       url: `${BASE_URL}/api/health`,
       reuseExistingServer: true,
       timeout: PRODUCTION ? 400_000 : 120_000,
-      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY },
+      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 ? 'on' : 'off' },
     },
   ],
 });

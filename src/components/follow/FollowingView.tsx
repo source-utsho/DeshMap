@@ -1,11 +1,11 @@
 'use client';
 
-// /following (docs/SPEC.md §9): the places, works and firms this device follows, and what is new
+// /following (docs/SPEC.md §9): the places, works, firms and offices this device follows, and what is new
 // in each since the last visit. The list is the device's; the server only answers "what is there
 // now" (POST /api/follow/updates) and keeps nothing of it. The last answer is kept on the device,
 // so offline the page still shows it, saying from when.
 
-import { Bell, Building2, HardHat, MapPin } from 'lucide-react';
+import { Bell, Building2, HardHat, Landmark, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -21,7 +21,7 @@ import { followKey, type FollowKind } from '@/lib/follow/types';
 import { newsCount, ordered, updatesRequest, visit, type DisplayItem } from '@/lib/follow/view';
 import { formatAgo, formatNumber } from '@/lib/format';
 import { AlertsCard } from './AlertsCard';
-import { FollowedFirm, FollowedMissing, FollowedPlace, FollowedSkeleton, FollowedWork } from './FollowedItems';
+import { FollowedFirm, FollowedMissing, FollowedOffice, FollowedPlace, FollowedSkeleton, FollowedWork } from './FollowedItems';
 import { InstallCard } from './InstallCard';
 
 const CACHE_KEY = 'dm-follow-view-v1';
@@ -82,6 +82,7 @@ const SECTIONS: { kind: FollowKind; icon: typeof MapPin }[] = [
   { kind: 'place', icon: MapPin },
   { kind: 'work', icon: Building2 },
   { kind: 'firm', icon: HardHat },
+  { kind: 'office', icon: Landmark },
 ];
 
 /** The device's list is known only once the page runs; until then, the shape of what is coming. */
@@ -239,6 +240,8 @@ function Following() {
                     <FollowedPlace item={item} onUnfollow={onUnfollow} />
                   ) : item.kind === 'work' ? (
                     <FollowedWork item={item} onUnfollow={onUnfollow} />
+                  ) : item.kind === 'office' ? (
+                    <FollowedOffice item={item} onUnfollow={onUnfollow} />
                   ) : (
                     <FollowedFirm item={item} onUnfollow={onUnfollow} />
                   )}

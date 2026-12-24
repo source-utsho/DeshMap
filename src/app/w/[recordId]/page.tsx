@@ -15,6 +15,7 @@ import { CitizenMedia } from '@/components/contrib/CitizenMedia';
 import { ContributeEntry } from '@/components/contrib/ContributeEntry';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { ReadAloud } from '@/components/offline/ReadAloud';
+import { PageHeader } from '@/components/page/PageHeader';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
@@ -49,6 +50,7 @@ import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, placePath, workPath } from '@/lib/ids';
 import { parseRecordId } from '@/lib/ids/record';
 import { workSpeechText } from '@/lib/offline/speech';
+import { netPagesFeed } from '@/lib/switches';
 
 type Props = {
   params: Promise<{ recordId: string }>;
@@ -153,6 +155,15 @@ export default async function WorkPage({ params, searchParams }: Props) {
   const keyDateShown = status?.key === 'status' && (status.outcome === 'overdue' || status.outcome === 'ongoing') && status.date ? status.date : card.keyDate;
   const keyDays = keyDateShown ? daysUntil(keyDateShown) : null;
   const citizenPin = work.places.some((p) => p.precision === 1 && p.source === 'citizen');
+  const net = netPagesFeed();
+  const originalTitle = original && original !== headline && (
+    <p className="mt-1.5 text-small text-muted">
+      <span className="sr-only">{t('work.title.original')}: </span>
+      <span lang={work.titleEn ? 'en' : 'bn'} className="break-words">
+        {original}
+      </span>
+    </p>
+  );
 
   return (
     <PageFrame>
@@ -161,21 +172,36 @@ export default async function WorkPage({ params, searchParams }: Props) {
           <PlaceBreadcrumb label={t('common.place.trail')} places={work.trail.map((p) => ({ name: placeCrumbName(p, lang), href: placePath(p) }))} />
         )}
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <StageChip stage={card.stage} lang={lang} planStale={card.planStale} />
-          <span className="inline-flex items-center gap-1.5 text-small text-muted">
-            <TypeIcon aria-hidden className="size-4 flex-none" />
-            {workTypeLabel(card.workType, lang)}
-          </span>
-        </div>
-        <h1 className="mt-2 text-page font-bold text-fg">{headline}</h1>
-        {original && original !== headline && (
-          <p className="mt-1.5 text-small text-muted">
-            <span className="sr-only">{t('work.title.original')}: </span>
-            <span lang={work.titleEn ? 'en' : 'bn'} className="break-words">
-              {original}
-            </span>
-          </p>
+        {net ? (
+          <div className="mt-3">
+            <PageHeader
+              kind="work"
+              id={work.recordId}
+              name={headline}
+              nameNote={originalTitle}
+              facts={
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <StageChip stage={card.stage} lang={lang} planStale={card.planStale} />
+                  <span className="inline-flex items-center gap-1.5">
+                    <TypeIcon aria-hidden className="size-4 flex-none" />
+                    {workTypeLabel(card.workType, lang)}
+                  </span>
+                </span>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <StageChip stage={card.stage} lang={lang} planStale={card.planStale} />
+              <span className="inline-flex items-center gap-1.5 text-small text-muted">
+                <TypeIcon aria-hidden className="size-4 flex-none" />
+                {workTypeLabel(card.workType, lang)}
+              </span>
+            </div>
+            <h1 className="mt-2 text-page font-bold text-fg">{headline}</h1>
+            {originalTitle}
+          </>
         )}
 
         <div className="mt-5 rounded-card border border-line bg-surface p-4">
@@ -239,8 +265,8 @@ export default async function WorkPage({ params, searchParams }: Props) {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label={t('work.actions.label')}>
-          <FollowButton kind="work" id={work.recordId} />
-          <ShareButton kind="work" id={work.recordId} title={headline} />
+          {!net && <FollowButton kind="work" id={work.recordId} />}
+          {!net && <ShareButton kind="work" id={work.recordId} title={headline} />}
           <ReadAloud text={workSpeechText(card, lang, headline)} />
         </div>
 

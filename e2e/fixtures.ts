@@ -1,5 +1,6 @@
 import { expect, test as base, type CDPSession, type Page } from '@playwright/test';
 import { PREVIEW_KEY } from '../playwright.config';
+import { testIp } from '../src/lib/contrib/testing/e2e';
 
 export { expect, PREVIEW_KEY };
 export const SCREENSHOTS = 'e2e/screenshots';
@@ -55,6 +56,9 @@ export const test = base.extend<Fixtures>({
   context: async ({ context, baseURL }, provide) => {
     const response = await context.request.get(`${baseURL}/?key=${encodeURIComponent(PREVIEW_KEY)}`, { maxRedirects: 0 });
     expect(response.status(), 'the preview key must be accepted (is DESHMAP_PREVIEW_KEY the running server’s key?)').toBe(303);
+    // Each test is its own visitor: every run on this machine would otherwise share one address, and
+    // the feed's limit (200 requests in ten minutes) is reached by one full run of the suite.
+    await context.setExtraHTTPHeaders({ 'x-real-ip': testIp() });
     await provide(context);
   },
 

@@ -59,6 +59,18 @@ describe('server-side follows of a device', () => {
     expect(await listFollows(db, b)).toHaveLength(MAX_FOLLOWS);
   });
 
+  it('stores an office follow (network step 1, migration 160) and removes it', async () => {
+    const owner = { identityId: await newIdentity(), accountId: null };
+    let r = await applyFollowOps(db, owner, [add('office', '900000000000001'), add('firm', '900000000000001')]);
+    expect(r.items.map((i) => `${i.kind}:${i.id}`).sort()).toEqual(['firm:900000000000001', 'office:900000000000001']);
+    const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from app.follow where identity_id = ${owner.identityId} and kind = 'office'`;
+    expect(n).toBe(1);
+    r = await applyFollowOps(db, owner, [remove('office', '900000000000001')]);
+    expect(r.items.map((i) => `${i.kind}:${i.id}`)).toEqual(['firm:900000000000001']);
+    // The kinds the check allows are exactly the four: anything else is still refused.
+    await expect(db`insert into app.follow (identity_id, kind, target_id) values (${owner.identityId}, 'person', '1')`).rejects.toThrow(/follow_kind_check/);
+  });
+
   it('forgets the device’s list when asked (alerts turned off)', async () => {
     const owner = { identityId: await newIdentity(), accountId: null };
     await applyFollowOps(db, owner, [add('place', 'U-1'), add('work', 'T-1')]);
