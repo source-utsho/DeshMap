@@ -11,6 +11,17 @@ export type DisplayItem =
   | { kind: 'place'; id: string; since: string; found: true; place: PlaceRef; openTenders: number; openCapped: boolean; newCount: number; news: NewsCard[] }
   | { kind: 'firm'; id: string; since: string; found: true; firm: { firmId: string; name: string; nContracts: number }; newCount: number; news: NewsCard[] }
   | { kind: 'work'; id: string; since: string; found: true; card: WorkCardData; stageNews: StageNews | null }
+  | {
+      kind: 'office';
+      id: string;
+      since: string;
+      found: true;
+      office: { officeId: string; name: string; nWorks: number };
+      newCount: number;
+      newTenders: number;
+      newContracts: number;
+      news: NewsCard[];
+    }
   | { kind: FollowKind; id: string; since: string; found: false };
 
 /** The request for /api/follow/updates: every item, with what was seen of it last time. */
@@ -48,8 +59,20 @@ export function visit(state: DeviceState, answer: UpdatesResponse, now: Date): {
     }
     if (now_.kind === 'place') {
       items.push({ kind: 'place', id: followed.id, since: followed.since, found: true, place: now_.place, openTenders: now_.openTenders, openCapped: now_.openCapped, newCount: now_.newIds.length, news: now_.news });
-    } else {
+    } else if (now_.kind === 'firm') {
       items.push({ kind: 'firm', id: followed.id, since: followed.since, found: true, firm: now_.firm, newCount: now_.newIds.length, news: now_.news });
+    } else {
+      items.push({
+        kind: 'office',
+        id: followed.id,
+        since: followed.since,
+        found: true,
+        office: now_.office,
+        newCount: now_.newIds.length,
+        newTenders: now_.newTenders,
+        newContracts: now_.newContracts,
+        news: now_.news,
+      });
     }
     seen[key] = afterVisit(previous, now, { ids: now_.ids, newIds: now_.newIds });
   }

@@ -1,9 +1,9 @@
 'use client';
 
-// One followed place, work or firm on /following, with what is new in it. Presentational: the
+// One followed place, work, firm or office on /following, with what is new in it. Presentational: the
 // data comes from FollowingView (src/lib/follow/view.ts).
 
-import { ArrowRight, BellOff, HardHat, MapPin, SearchX } from 'lucide-react';
+import { ArrowRight, BellOff, HardHat, Landmark, MapPin, SearchX } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -15,7 +15,7 @@ import type { NewsCard } from '@/lib/follow/api';
 import type { DisplayItem } from '@/lib/follow/view';
 import { formatDate, formatNumber } from '@/lib/format';
 import { isStageKey, placeName, stageLabel } from '@/lib/i18n';
-import { firmPath, placePath } from '@/lib/ids';
+import { firmPath, officePath, placePath } from '@/lib/ids';
 
 interface ItemProps {
   item: DisplayItem;
@@ -147,6 +147,34 @@ export function FollowedFirm({ item, onUnfollow }: ItemProps) {
       )}
       {item.newCount > 0 && <NewsCards news={item.news} more={item.newCount - item.news.length} />}
       <SeeAll href={href}>{t('follow.firm.see')}</SeeAll>
+    </Well>
+  );
+}
+
+/** A followed office: its new tenders and newly signed contracts of the last 180 days (A19). */
+export function FollowedOffice({ item, onUnfollow }: ItemProps) {
+  const { t } = useI18n();
+  if (item.kind !== 'office' || !item.found) return null;
+  const href = officePath(item.office.officeId);
+  const tenders = item.newTenders > 0 ? t('follow.news.tenders', { n: item.newTenders }) : null;
+  const contracts = item.newContracts > 0 ? t('follow.news.contracts', { n: item.newContracts }) : null;
+  return (
+    <Well testId="followed-office" kind="office" id={item.id} isNew={item.newCount > 0}>
+      <Header
+        icon={<Landmark aria-hidden className="size-5" />}
+        title={item.office.name}
+        href={href}
+        sub={t('follow.office.works', { n: item.office.nWorks })}
+        name={item.office.name}
+        onUnfollow={() => onUnfollow(item, item.office.name)}
+      />
+      {item.newCount > 0 && (
+        <div className="mt-3 px-1">
+          <NewsLine>{tenders && contracts ? t('follow.news.both', { tenders, contracts }) : (tenders ?? contracts)}</NewsLine>
+        </div>
+      )}
+      {item.newCount > 0 && <NewsCards news={item.news} more={item.newCount - item.news.length} />}
+      <SeeAll href={href}>{t('follow.office.see')}</SeeAll>
     </Well>
   );
 }
