@@ -22,7 +22,8 @@ describe('follow ids', () => {
 
   it('keys round-trip', () => {
     expect(parseFollowKey(followKey('work', 'T-5'))).toEqual({ kind: 'work', id: 'T-5' });
-    expect(parseFollowKey('office:1')).toBeNull();
+    expect(parseFollowKey('office:1')).toEqual({ kind: 'office', id: '1' });
+    expect(parseFollowKey('union:1')).toBeNull();
     expect(parseFollowKey('nonsense')).toBeNull();
   });
 });
@@ -96,7 +97,7 @@ describe('reading storage', () => {
       items: [
         { kind: 'place', id: 'U-166', since: '2026-12-01T00:00:00Z' },
         { kind: 'place', id: 'U-166', since: '2026-12-01T00:00:00Z' },
-        { kind: 'office', id: '5', since: '2026-12-01T00:00:00Z' },
+        { kind: 'union', id: '5', since: '2026-12-01T00:00:00Z' },
         { kind: 'work', id: 't-12', since: 'yesterday' },
         null,
       ],

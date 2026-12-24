@@ -32,7 +32,7 @@ export const follow = {
   'news.stage': 'ধাপ বদলেছে: {from} থেকে {to}',
   'news.stageNow': 'ধাপ বদলেছে — এখন {to}',
   'news.more': 'আরও {n}টি নতুন',
-  'news.both': '{tenders}, {contracts}',
+  'news.both': '{tenders} আর {contracts}',
   'place.open': 'এখন খোলা টেন্ডার: {n}টি',
   'place.see': 'খোলা টেন্ডারগুলো দেখুন',
   'firm.contracts': 'মোট চুক্তি: {n}টি',
