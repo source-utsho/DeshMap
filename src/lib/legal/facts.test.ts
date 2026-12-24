@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { themeCookie } from '../theme';
-import { COOKIES, KEPT, MAP_SQUARE_KM, SEND_LIMITS, cookieFactsValid } from './facts';
+import { COOKIES, KEPT, MAP_SQUARE_KM, SEND_LIMITS, cookieFactsValid, cookiesListed } from './facts';
 
 // /privacy states these numbers as rules. Where the enforcing code does not export them, the test
 // reads that code, so changing a rule there fails here until the page is updated with it.
@@ -26,8 +26,15 @@ describe('the cookies /privacy lists', () => {
     // Every cookie the app sets, found in its code: a new one fails here until the page lists it.
     const files = appFiles();
     const named = new Set(files.flatMap((f) => [...source(f).matchAll(/\.set\(\s*([A-Z_]+_COOKIE)\b/g)].map((m) => m[1])));
-    expect([...named].sort()).toEqual(['ADMIN_COOKIE', 'CHALLENGE_COOKIE', 'IDENTITY_COOKIE', 'LANG_COOKIE', 'PREVIEW_COOKIE', 'SESSION_COOKIE']);
+    expect([...named].sort()).toEqual(['ADMIN_COOKIE', 'CHALLENGE_COOKIE', 'IDENTITY_COOKIE', 'JOIN_COOKIE', 'LANG_COOKIE', 'PREVIEW_COOKIE', 'SESSION_COOKIE']);
     expect(files.filter((f) => /document\.cookie\s*=/.test(source(f)))).toEqual(['src/lib/theme/client.ts']);
+  });
+
+  it('list the sign-up proof only while sign-up is on (network step 2)', () => {
+    expect(cookiesListed(false)).toBe(COOKIES);
+    expect(cookiesListed(true).map((c) => c.name)).toEqual(['dm_preview', 'lang', 'theme', 'dm_id', 'dm_session', 'dm_webauthn', 'dm_join', 'dm_admin']);
+    expect(cookiesListed(true).find((c) => c.key === 'join')?.maxAgeSec).toBe(15 * 60);
+    expect(cookieFactsValid(cookiesListed(true))).toBe(true);
   });
 
   it('keep the lifetimes the code gives them', () => {

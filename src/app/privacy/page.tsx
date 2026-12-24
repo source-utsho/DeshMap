@@ -6,7 +6,7 @@ import { LegalDoc } from '@/components/legal/LegalDoc';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { formatDuration } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
-import { COOKIES } from '@/lib/legal/facts';
+import { cookiesListed } from '@/lib/legal/facts';
 import { privacyContent } from './content';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,7 +20,7 @@ export default async function PrivacyPage() {
   // A list, not a table: three columns do not fit 360 px with the Bangla words.
   const cookies = (
     <dl className="flex flex-col divide-y divide-line rounded-card border border-line bg-surface" data-testid="privacy-cookies">
-      {COOKIES.map((k) => (
+      {cookiesListed().map((k) => (
         <div key={k.key} className="px-4 py-3">
           <dt>
             <span className="sr-only">{c.cookies.name}: </span>

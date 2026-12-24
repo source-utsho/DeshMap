@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { LegalSection } from '@/components/legal/LegalDoc';
-import { COOKIES } from '@/lib/legal/facts';
+import { cookiesListed } from '@/lib/legal/facts';
 import { legalParts } from '@/lib/legal/text';
 import { termsContent } from '../terms/content';
 import { privacyContent } from './content';
@@ -41,7 +41,8 @@ describe('/privacy cookies', () => {
   it('has words for every cookie, in both languages', () => {
     for (const lang of ['bn', 'en'] as const) {
       const rows = privacyContent(lang).cookies.rows;
-      expect(Object.keys(rows).sort()).toEqual(COOKIES.map((c) => c.key).sort());
+      // Every cookie that can be listed: with sign-up on, the join proof too.
+      expect(Object.keys(rows).sort()).toEqual(cookiesListed(true).map((c) => c.key).sort());
       expect(Object.values(rows).every((w) => w.length > 10)).toBe(true);
     }
   });

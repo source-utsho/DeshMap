@@ -22,4 +22,11 @@ export const LIMITS = {
   adminSignInIp: { bucket: 'admin:signin:ip', limit: 8, windowSec: 900 },
   /** A signed-in moderator's actions. */
   adminIp: { bucket: 'admin:ip', limit: 600, windowSec: 600 },
+  /** Asking for a sign-up code (network step 2, SPEC B11): per network address, in the route. */
+  codeIp: { bucket: 'code:ip', limit: 10, windowSec: 3600 },
+  /** Checking a code, per network address; wrong codes are also counted on the code itself. */
+  codeCheckIp: { bucket: 'code:check:ip', limit: 30, windowSec: 600 },
+  /** Codes sent to one address or number (key: its mark), in src/lib/auth/code.ts. */
+  codeMark: { bucket: 'code:mark', limit: 3, windowSec: 900 },
+  codeMarkDay: { bucket: 'code:mark:day', limit: 8, windowSec: 86_400 },
 } as const satisfies Record<string, Rule>;
