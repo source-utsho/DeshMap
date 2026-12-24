@@ -15,7 +15,7 @@ import { checkCode } from '@/lib/auth/code';
 import { senderFor } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
 import { addWay, waysOf } from '@/lib/auth/ways';
-import { guardWrite, refuse } from '@/lib/contrib/http';
+import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { json, notFound, problem, readJson } from '@/lib/http';
 import { netSignup } from '@/lib/switches';
@@ -38,6 +38,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!body.ok) return body.response;
   const account = await currentAccount();
   if (!account) return refuse(401, 'signed_out');
+  // Per account too: a member behind many networks still has one count (review of part a).
+  const limited = await limitByKey(account.accountId, LIMITS.wayAccount);
+  if (limited) return limited;
   // Before the code is used up: a blocked member changes nothing (PLAN §2 o).
   if (account.blocked) return refuse(403, 'blocked');
   const { way, to, code } = body.data;

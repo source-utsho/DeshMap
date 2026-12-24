@@ -6,6 +6,7 @@ import { Fingerprint, KeyRound, LogOut, Pencil, Plus, Trash2 } from 'lucide-reac
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { JoinButton } from '@/components/join/JoinButton';
+import { WaysPanel, type WaysPanelProps } from '@/components/join/WaysPanel';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -29,6 +30,11 @@ export interface AccountPanelProps {
    * sheet (mobile, email, passkey) instead of the passkey-only form. The words come from the server.
    */
   join?: { lead: string; button: string };
+  /**
+   * Network step 2 (B17, B18, B29), switch on only: the account's emails, numbers and Facebook
+   * (masked), shown with the passkeys as one list of ways to sign in. Absent: step 1's passkey list.
+   */
+  ways?: Omit<WaysPanelProps, 'passkeys' | 'children'>;
 }
 
 type MessageKey =
@@ -36,6 +42,8 @@ type MessageKey =
   | 'contrib.me.error.unknown_passkey'
   | 'contrib.me.error.already_registered'
   | 'contrib.me.error.name'
+  | 'contrib.me.error.name_reserved'
+  | 'contrib.me.error.blocked'
   | 'contrib.me.error.generic'
   | 'contrib.error.rate_limited'
   | 'contrib.error.offline'
@@ -46,7 +54,9 @@ function problemKey(code: string): MessageKey {
   if (code === 'NotAllowedError' || code === 'AbortError' || code === 'expired') return 'contrib.me.error.cancelled';
   if (code === 'InvalidStateError' || code === 'already_registered') return 'contrib.me.error.already_registered';
   if (code === 'unknown_passkey') return 'contrib.me.error.unknown_passkey';
+  if (code === 'name_reserved') return 'contrib.me.error.name_reserved';
   if (code.startsWith('name_')) return 'contrib.me.error.name';
+  if (code === 'blocked') return 'contrib.me.error.blocked';
   if (code === 'rate_limited') return 'contrib.error.rate_limited';
   if (code === 'offline') return 'contrib.error.offline';
   if (code === 'last_passkey') return 'contrib.me.passkey.last';
@@ -58,7 +68,7 @@ function problemKey(code: string): MessageKey {
  * remove passkeys, change the name, sign out. Every ceremony is options → the phone's own prompt
  * → verify; a cancelled prompt is said plainly, not treated as an error.
  */
-export function AccountPanel({ account, passkeys, join }: AccountPanelProps) {
+export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProps) {
   const { lang, t } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -135,6 +145,15 @@ export function AccountPanel({ account, passkeys, join }: AccountPanelProps) {
     <p role="alert" className="text-small font-medium text-st-overdue" data-testid="account-problem">
       {t(problem)}
     </p>
+  );
+
+  const addPasskey = supported && (
+    <div>
+      <Button variant="soft" onClick={() => void register()} busy={busy === 'add'} disabled={busy !== null} icon={<Plus aria-hidden className="size-5" />} data-testid="add-passkey">
+        {t('contrib.me.passkey.add')}
+      </Button>
+      <p className="mt-1.5 text-caption text-muted">{t('contrib.me.passkey.addHint')}</p>
+    </div>
   );
 
   if (!account && join) {
@@ -249,55 +268,61 @@ export function AccountPanel({ account, passkeys, join }: AccountPanelProps) {
         )}
       </div>
 
-      <div>
-        <h3 className="text-small font-semibold text-muted">{t('contrib.me.passkeys')}</h3>
-        <ul className="mt-2 flex flex-col divide-y divide-line rounded-2xl border border-line" data-testid="passkeys">
-          {passkeys.map((p, i) => (
-            <li key={p.credentialId} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="passkey">
-              <KeyRound aria-hidden className="size-5 flex-none text-muted" />
-              <div className="min-w-0 flex-1">
-                <p className="text-small font-medium text-fg">
-                  {t('contrib.me.passkey.name', { n: i + 1 })} · <span className="font-normal text-muted">{t(p.deviceType === 'multiDevice' ? 'contrib.me.passkey.synced' : 'contrib.me.passkey.device')}</span>
-                </p>
-                <p className="text-caption text-muted">
-                  {t('contrib.me.passkey.created', { date: formatDate(p.createdAt, lang) })}
-                  {p.lastUsedAt && <> · {t('contrib.me.passkey.used', { date: formatDate(p.lastUsedAt, lang) })}</>}
-                </p>
-              </div>
-              {confirmRemove === p.credentialId ? (
-                <div className="flex w-full flex-wrap items-center justify-end gap-2">
-                  <p className="min-w-0 flex-1 text-small text-fg">{t('contrib.me.passkey.removeConfirm')}</p>
-                  <Button variant="outline" className="h-10" onClick={() => void remove(p.credentialId)} busy={busy === `remove:${p.credentialId}`} data-testid="passkey-remove-confirm">
-                    {t('contrib.me.passkey.remove')}
-                  </Button>
-                  <Button variant="ghost" className="h-10" onClick={() => setConfirmRemove(null)}>
-                    {t('contrib.me.cancel')}
-                  </Button>
+      {ways ? (
+        <WaysPanel {...ways} passkeys={passkeys}>
+          {addPasskey}
+        </WaysPanel>
+      ) : (
+        <div>
+          <h3 className="text-small font-semibold text-muted">{t('contrib.me.passkeys')}</h3>
+          <ul className="mt-2 flex flex-col divide-y divide-line rounded-2xl border border-line" data-testid="passkeys">
+            {passkeys.map((p, i) => (
+              <li key={p.credentialId} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="passkey">
+                <KeyRound aria-hidden className="size-5 flex-none text-muted" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-small font-medium text-fg">
+                    {t('contrib.me.passkey.name', { n: i + 1 })} · <span className="font-normal text-muted">{t(p.deviceType === 'multiDevice' ? 'contrib.me.passkey.synced' : 'contrib.me.passkey.device')}</span>
+                  </p>
+                  <p className="text-caption text-muted">
+                    {t('contrib.me.passkey.created', { date: formatDate(p.createdAt, lang) })}
+                    {p.lastUsedAt && <> · {t('contrib.me.passkey.used', { date: formatDate(p.lastUsedAt, lang) })}</>}
+                  </p>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => (passkeys.length > 1 ? setConfirmRemove(p.credentialId) : setProblem('contrib.me.passkey.last'))}
-                  aria-label={`${t('contrib.me.passkey.remove')}: ${t('contrib.me.passkey.name', { n: i + 1 })}`}
-                  title={t('contrib.me.passkey.remove')}
-                  className={cn('pressable flex size-11 flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg')}
-                  data-testid="passkey-remove"
-                >
-                  <Trash2 aria-hidden className="size-5" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {supported && (
-          <div className="mt-3">
-            <Button variant="soft" onClick={() => void register()} busy={busy === 'add'} disabled={busy !== null} icon={<Plus aria-hidden className="size-5" />} data-testid="add-passkey">
-              {t('contrib.me.passkey.add')}
-            </Button>
-            <p className="mt-1.5 text-caption text-muted">{t('contrib.me.passkey.addHint')}</p>
-          </div>
-        )}
-      </div>
+                {confirmRemove === p.credentialId ? (
+                  <div className="flex w-full flex-wrap items-center justify-end gap-2">
+                    <p className="min-w-0 flex-1 text-small text-fg">{t('contrib.me.passkey.removeConfirm')}</p>
+                    <Button variant="outline" className="h-10" onClick={() => void remove(p.credentialId)} busy={busy === `remove:${p.credentialId}`} data-testid="passkey-remove-confirm">
+                      {t('contrib.me.passkey.remove')}
+                    </Button>
+                    <Button variant="ghost" className="h-10" onClick={() => setConfirmRemove(null)}>
+                      {t('contrib.me.cancel')}
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => (passkeys.length > 1 ? setConfirmRemove(p.credentialId) : setProblem('contrib.me.passkey.last'))}
+                    aria-label={`${t('contrib.me.passkey.remove')}: ${t('contrib.me.passkey.name', { n: i + 1 })}`}
+                    title={t('contrib.me.passkey.remove')}
+                    className={cn('pressable flex size-11 flex-none items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg')}
+                    data-testid="passkey-remove"
+                  >
+                    <Trash2 aria-hidden className="size-5" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {supported && (
+            <div className="mt-3">
+              <Button variant="soft" onClick={() => void register()} busy={busy === 'add'} disabled={busy !== null} icon={<Plus aria-hidden className="size-5" />} data-testid="add-passkey">
+                {t('contrib.me.passkey.add')}
+              </Button>
+              <p className="mt-1.5 text-caption text-muted">{t('contrib.me.passkey.addHint')}</p>
+            </div>
+          )}
+        </div>
+      )}
 
       {problemLine}
 

@@ -12,7 +12,7 @@ import type { Sql } from '../db';
 import { addPasskey, createAccount, listPasskeys, removePasskey, type NewPasskey } from './accounts';
 import { CODE_TTL_SEC, checkCode, codeHash, newCode } from './code';
 import { contactKeys, markOf, normaliseMobile, sealDetail, type Way } from './contact';
-import { addWay, createAccountByWay, removeWay, waysOf } from './ways';
+import { addWay, createAccountByWay, MAX_WAYS, removeWay, waysOf } from './ways';
 import { newWebauthnUserId } from './webauthn';
 
 const db = testSql() as unknown as Sql;
@@ -118,6 +118,20 @@ describe('removing a passkey counts the ways too', () => {
     expect(await removePasskey('no-such-account-xxxxxx', a.credentials[0], db)).toBe('not_found');
     expect(await countOf(b.accountId)).toBe(2);
   });
+
+  it('a blocked account keeps its passkeys, as it keeps its ways (PLAN §2 o)', async () => {
+    const { accountId, credentials } = await passkeyAccount(2);
+    await addEmail(accountId);
+    await db`update app.account set blocked_at = now(), block_reason = 'test block' where account_id = ${accountId}`;
+    expect(await removePasskey(accountId, credentials[0], db)).toBe('blocked');
+    expect(await countOf(accountId)).toBe(3);
+    // Another account's passkey is still "not found" for a blocked account: nothing is told about it.
+    const other = await passkeyAccount(2);
+    expect(await removePasskey(accountId, other.credentials[0], db)).toBe('not_found');
+    // With the sign-up switch off the address keeps step 1's behaviour (blocked or not, it removes).
+    expect(await removePasskey(accountId, credentials[0], db, { allowBlocked: true })).toBe('removed');
+    expect(await countOf(accountId)).toBe(2);
+  });
 });
 
 describe('at the same moment', () => {
@@ -148,6 +162,44 @@ describe('at the same moment', () => {
       const results = await Promise.all([removeWay(accountId, wayId, wide), removeWay(accountId, second, wide)]);
       expect(results.sort()).toEqual(['last', 'removed']);
       expect(await countOf(accountId)).toBe(1);
+    }
+  });
+});
+
+describe('adding at the same moment', () => {
+  it(`several adds at once to an account with MAX_WAYS - 1 ways: exactly one is added`, async () => {
+    for (let i = 0; i < 4; i++) {
+      const { accountId } = await emailAccount();
+      for (let n = 1; n < MAX_WAYS - 1; n++) await addEmail(accountId);
+      expect(await waysOf(accountId, db)).toHaveLength(MAX_WAYS - 1);
+      const results = await Promise.all(Array.from({ length: 6 }, () => addWay(accountId, sealDetail('email', email(), keys), wide)));
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.filter((r) => !r.ok).map((r) => !r.ok && r.reason)).toEqual(Array(5).fill('too_many'));
+      expect(await waysOf(accountId, db)).toHaveLength(MAX_WAYS);
+    }
+  });
+
+  it('two accounts add the same address at once: exactly one gets it, the other hears "taken"', async () => {
+    for (let i = 0; i < 6; i++) {
+      const a = await passkeyAccount(1);
+      const b = await passkeyAccount(1);
+      const sealed = sealDetail('email', email(), keys);
+      const results = await Promise.all([addWay(a.accountId, sealed, wide), addWay(b.accountId, sealed, wide)]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.find((r) => !r.ok)).toEqual({ ok: false, reason: 'way_taken' });
+      const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from app.account_way where mark = ${sealed.mark}`;
+      expect(n).toBe(1);
+    }
+  });
+
+  it('one account adds the same address twice at once: one row, the other hears "already added"', async () => {
+    for (let i = 0; i < 6; i++) {
+      const { accountId } = await passkeyAccount(1);
+      const sealed = sealDetail('mobile', mobile(), keys);
+      const results = await Promise.all([addWay(accountId, sealed, wide), addWay(accountId, sealed, wide)]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.find((r) => !r.ok)).toEqual({ ok: false, reason: 'already_added' });
+      expect(await waysOf(accountId, db)).toHaveLength(1);
     }
   });
 });

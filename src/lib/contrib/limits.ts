@@ -38,4 +38,10 @@ export const LIMITS = {
    */
   posAccount: { bucket: 'pos:acct', limit: 90, windowSec: 3600 },
   posIp: { bucket: 'pos:ip', limit: 600, windowSec: 3600 },
+  /**
+   * Adding and removing a member's ways (B18), per account (key: the account id), on top of the
+   * per-address limit: one bucket for both, enough to add five ways with a few wrong codes and
+   * remove some, too few to walk addresses past an account from many networks.
+   */
+  wayAccount: { bucket: 'way:acct', limit: 20, windowSec: 3600 },
 } as const satisfies Record<string, Rule>;
