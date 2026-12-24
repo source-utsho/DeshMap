@@ -156,6 +156,25 @@ describe('how we know where', () => {
     const office = { ...p, how: { method: 'road_cited', code: '326384090', checked_by: 'office_district' } as const };
     expect(howLine(office, 'en', en)).toBe('The title gives LGED road ID 326384090; the line is that road in LGED’s road map. The ID’s first five digits are the code of Kapasia Upazila.');
   });
+  it('a renumbered code (method 1, card B5b): the cited ID, the 2014 map\'s ID and how far down the list', () => {
+    const how = parseHow({ method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 5,
+      road_name: 'Testpur-Demohat Road.', road_type: 'VR-B', length_m: 1980, checked_by: 'named_upazila', prefix: '16486' });
+    expect(how).toEqual({ method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 5,
+      road_name: 'Testpur-Demohat Road.', road_type: 'VR-B', length_m: 1980, checked_by: 'named_upazila', prefix: '16486' });
+    const p = place({ precision: 2, evidence: 'road_code_renumbered', source: 'title_text', method: 'road_code_renumbered', roadCode: '164864019', how });
+    expect(howLine(p, 'en', en)).toBe(
+      'The title gives LGED road ID 164864014. LGED’s road map is from 2014 and numbers the roads of the time: there this road is 164864019, 5 places later in the list. The line is that road, Testpur-Demohat Road, because its name is the road the title names.',
+    );
+    expect(howLine(p, 'bn', bn)).toBe(
+      'শিরোনামে এলজিইডির রাস্তার আইডি 164864014 দেওয়া আছে। এলজিইডির রাস্তার মানচিত্রটি ২০১৪ সালের, তাতে রাস্তার নম্বর তখনকার: সেখানে এই রাস্তা 164864019, তালিকায় ৫ ঘর পরে। রেখাটি সেই রাস্তা, Testpur-Demohat Road, কারণ এর নামই শিরোনামে লেখা রাস্তার নাম।',
+    );
+    // drawn by its name, so lighter like method 9's lines
+    expect(basisOf(2, 'road_code_renumbered')).toBe('named');
+    // not the map's code, no k, or no name: nothing to say
+    expect(parseHow({ method: 'road_code_renumbered', code: '164864014', k: 5 })).toBeNull();
+    expect(parseHow({ method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 0 })).toBeNull();
+    expect(howLine({ ...p, how: { method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 5 } }, 'en', en)).toBeNull();
+  });
   it('a road the title names by its ends (method 9): the ends, the road, the upazila it is drawn in', () => {
     const how = parseHow({ method: 'road_named', road_name: 'Dharla bridge-Awliarhat G.C. Rd.', road_type: 'UZR', length_m: 5210, n_ends: 2,
       ends: ['Dharla bridge', 'Awliarhat G.C. Rd.'] });

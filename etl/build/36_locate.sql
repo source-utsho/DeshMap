@@ -31,8 +31,8 @@
 -- upazila (P4, evidence road_id_upazila) to a record placed no finer than its district, when the
 -- prefix has one upazila.
 
-drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged;
-delete from bld.record_place where method = 'road_cited';
+drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged, bld.road_renum_cand, bld.road_renum;
+delete from bld.record_place where method in ('road_cited', 'road_code_renumbered');
 \timing on
 
 create table bld.road_prefix as
@@ -113,7 +113,7 @@ with have as (
     from checked c left join pub_next.road r on r.road_code = c.road_code
 )
 select d.record_id, d.seq, d.road_code, d.stated_m, d.best, d.checked_by, d.checked_upazila, d.prefix_upazila,
-       d.in_map, d.road_name, d.road_type, d.length_m, d.geom,
+       d.in_map, d.road_name, d.road_type, d.length_m, d.geom, d.unions,
        case when d.best <= 2 then 'record_has_pin_or_line'
             when d.prefix_upazilas is null then 'prefix_unknown'
             when d.checked_upazila is null then 'road_id_other_upazila'
@@ -148,6 +148,100 @@ select j.record_id, 2, j.checked_upazila, j.geom, j.road_code, 'road_cited',
  where j.status = 'road_cited'
    and coalesce((select enabled from app.loc_gate where method = 'road_cited'), false);
 
+-- Method 1, renumbered codes (card B5b, 24 Dec 2026; docs/LOCATE.md method 1 "Renumbered codes",
+-- gate road_code_renumbered). LGED's road map (pub_next.road, the 2014 file) numbers each upazila's
+-- roads as LGED did then; titles cite today's codes, and roads added since moved the serials: a
+-- road cited as serial N is often the map's N+k, k from 1 to about 60 (card B5a, LGED-ROAD-ID:
+-- 29.6% of a seeded 800 refused citations found that way). So a citation the name check or the
+-- map refused (road_name_differs, road_name_unchecked, not_in_map) is looked for again among the
+-- map's roads of the same prefix and class (the first six digits) whose serial is 1 to 60 higher.
+-- The name is the key, the code only says where to look (LGED's own road list, W5, shows the same):
+-- the road is drawn only when exactly one of them has a name that agrees with the citing item
+-- (etl.road_name_agrees on etl.road_item_text), two of that name's ends are in the item, at most
+-- one is missing and never the road's first or last end (etl.road_name_agrees_firmly: a one-end name
+-- such as "Kutakhali East Para Road" is too weak when the code is not the title's own; only a via or
+-- a bracket may be missing), and the line passes every check a cited line passes (not
+-- a network, a scattered code only by its pieces in the checked upazila, within about 2 km of that
+-- upazila and of the union the record names). Never a road the record itself cites, never class
+-- digits 0 or 9 (not road classes), never when the title lists items and the one citing the code was
+-- not found, nor when the whole text cites two codes or more (etl.road_item_clear: on the whole text
+-- another item's road agrees). Zero or several agreeing roads: nothing is added and the citation keeps
+-- what it had. bld.road_renum_cand holds every agreeing road, bld.road_renum every
+-- refused citation and its decision (the yields and the hand read come from there).
+create table bld.road_renum_cand as
+with refused as (
+  select j.record_id, j.seq, j.road_code, etl.road_item_text(c.txt, j.road_code) as item
+    from bld.road_cite_judged j join bld.road_cite c using (record_id, seq)
+   where j.status in ('road_name_differs', 'road_name_unchecked', 'not_in_map')
+     and substr(j.road_code, 6, 1) between '1' and '5'
+)
+select f.record_id, f.seq, f.road_code, r.road_code as map_code,
+       right(r.road_code, 3)::int - right(f.road_code, 3)::int as k,
+       etl.road_name_agrees_firmly(r.name, f.item) as firm
+  from refused f
+  -- (codes are nine digits, so a text range is the serial range, on the road map's key)
+  join pub_next.road r
+    on r.road_code > f.road_code
+   and r.road_code <= left(f.road_code, 6) || to_char(least(right(f.road_code, 3)::int + 60, 999), 'FM000')
+ where r.name is not null
+   and etl.road_name_agrees(r.name, f.item)
+   and not exists (select 1 from bld.road_cite o where o.record_id = f.record_id and o.road_code = r.road_code);
+create index on bld.road_renum_cand (record_id, seq);
+
+create table bld.road_renum as
+with n as (
+  select record_id, seq, count(*) as n_agree, count(*) filter (where firm) as n_firm
+    from bld.road_renum_cand group by 1, 2
+), one as (
+  select j.record_id, j.seq, j.road_code, j.status as cited_status, j.stated_m, j.checked_by, j.checked_upazila, j.unions,
+         etl.road_item_clear(t.txt, j.road_code) as item_clear, n.n_agree, n.n_firm, c.map_code, c.k, c.firm,
+         r.name as road_name, r.road_type, r.length_m, r.n_parts,
+         case when r.road_code is null then null
+              when r.scattered then (select st_multi(st_collect(d.geom))::geometry(MultiLineString, 4326)
+                                       from st_dump(r.geom) d join pub_next.place u on u.place_id = j.checked_upazila
+                                      where u.geom is not null and st_intersects(d.geom, u.geom))
+              else r.geom end as geom
+    from bld.road_cite_judged j
+    join bld.road_cite t using (record_id, seq)
+    left join n using (record_id, seq)
+    left join bld.road_renum_cand c on c.record_id = j.record_id and c.seq = j.seq and n.n_agree = 1
+    left join pub_next.road r on r.road_code = c.map_code
+   where j.status in ('road_name_differs', 'road_name_unchecked', 'not_in_map')
+)
+select o.record_id, o.seq, o.road_code, o.cited_status, o.checked_by, o.checked_upazila, o.n_agree, o.n_firm,
+       o.map_code, o.k, o.road_name, o.road_type, o.length_m, o.geom,
+       case when substr(o.road_code, 6, 1) not between '1' and '5' then 'renum_not_a_road_class'
+            when not o.item_clear then 'renum_item_unclear'
+            when o.n_agree is null then 'renum_none'
+            when o.n_agree > 1 then 'renum_several'
+            when not o.firm then 'renum_name_weak'
+            when o.n_parts >= 10 or (o.length_m > 20000 and (o.stated_m is null or o.length_m > 10 * o.stated_m)) then 'road_network'
+            when o.geom is null then 'road_code_scattered_outside_upazila'
+            when not exists (select 1 from pub_next.place u where u.place_id = o.checked_upazila and u.geom is not null
+                               and st_dwithin(o.geom, u.geom, 0.02)) then 'road_far_from_named_upazila'
+            when o.unions is not null and not exists (select 1 from pub_next.place u where u.place_id = any (o.unions)
+                                                        and (u.geom is null or st_dwithin(o.geom, u.geom, 0.02))) then 'road_far_from_named_union'
+            else 'road_code_renumbered' end as status
+  from one o;
+create index on bld.road_renum (record_id);
+
+-- the rows, while the gate is on (a record whose two citations lead to the same road gets it once)
+insert into bld.record_place (record_id, precision, place_id, geom, road_code, evidence, confidence, source,
+                              differs_from_office, office_district_id, method, licence, role, how)
+select distinct on (j.record_id, j.map_code) j.record_id, 2, j.checked_upazila, j.geom, j.map_code, 'road_code_renumbered',
+       'medium', 'title_text',
+       up.district_id is distinct from od.office_district_id, od.office_district_id,
+       'road_code_renumbered', 'lged-renum', 'site',
+       jsonb_build_object('method', 'road_code_renumbered', 'code', j.road_code, 'map_code', j.map_code, 'k', j.k,
+                          'road_name', j.road_name, 'road_type', j.road_type, 'length_m', round(j.length_m),
+                          'checked_by', j.checked_by, 'prefix', left(j.road_code, 5))
+  from bld.road_renum j
+  join bld.place_up up on up.place_id = j.checked_upazila
+  left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id)
+ where j.status = 'road_code_renumbered'
+   and coalesce((select enabled from app.loc_gate where method = 'road_code_renumbered'), false)
+ order by j.record_id, j.map_code, j.seq;
+
 insert into bld.record_place (record_id, precision, place_id, evidence, confidence, source,
                               differs_from_office, office_district_id, method, licence, how)
 select distinct on (j.record_id, j.prefix_upazila) j.record_id, 4, j.prefix_upazila, 'road_id_upazila', 'medium', 'title_text',
@@ -162,6 +256,7 @@ select distinct on (j.record_id, j.prefix_upazila) j.record_id, 4, j.prefix_upaz
    and j.best >= 5 and j.checked_upazila = j.prefix_upazila
    -- not beside a line the same record now has
    and not exists (select 1 from bld.road_cite_judged o where o.record_id = j.record_id and o.status = 'road_cited')
+   and not exists (select 1 from bld.record_place o where o.record_id = j.record_id and o.method = 'road_code_renumbered')
    and coalesce((select enabled from app.loc_gate where method = 'road_cited'), false)
  order by j.record_id, j.prefix_upazila, j.seq;
 
@@ -170,8 +265,13 @@ analyze bld.record_place;
 \echo step 36 location engine: method 1, road IDs cited in titles (rows added only while the gate is on)
 select status, count(*) as citations, count(distinct record_id) as records, count(distinct road_code) as codes
   from bld.road_cite_judged group by 1 order by 2 desc;
+\echo step 36: renumbered codes (gate road_code_renumbered; the would-draw rows are status road_code_renumbered)
+select status, count(*) as citations, count(distinct record_id) as records from bld.road_renum group by 1 order by 2 desc;
+select case when k <= 5 then k::text when k <= 10 then '6-10' when k <= 20 then '11-20' when k <= 40 then '21-40' else '41-60' end as k,
+       count(*) as citations
+  from bld.road_renum where status = 'road_code_renumbered' group by 1 order by min(k);
 select evidence, precision, count(*) as rows, count(distinct record_id) as records
-  from bld.record_place where method = 'road_cited' group by 1, 2 order by 1, 2;
+  from bld.record_place where method in ('road_cited', 'road_code_renumbered') group by 1, 2 order by 1, 2;
 
 -- =============================================================================================
 -- Method 3. A named institution matched to a gazetteer point (docs/LOCATE.md "Method 3", "Tiers").

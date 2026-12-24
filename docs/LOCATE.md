@@ -534,7 +534,7 @@ broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
 ## Method 1 — LGED road IDs cited in titles (`36_locate.sql`)
 
 Status: **built · gate off** (`road_cited`): the hand reading failed (below), so it produces no
-rows.
+rows. Renumbered codes (below) have their own gate `road_code_renumbered`, also off.
 
 - `etl/places/build_road.sql` builds a line for **every** 9-digit code in `src.lged_road_segments`
   (70,377 roads, 69 s), not only the 25,627 codes the warehouse matched; `etl/places/check.sql`
@@ -629,6 +629,86 @@ rows.
   prefix's upazila ("[Matlab Uttar]", "Matlab North", "Dakshin Surma"), 3 are two-road titles whose
   second item was cut off in the listing (the match is there by construction). The first
   version also took "District: Pabna" as Pabna Sadar (Ishwardi roads): district names are excluded.
+
+
+### Renumbered codes (`road_code_renumbered`, card B5b)
+
+Status: **built · gate off** (`road_code_renumbered`, migration 307; its own gate, apart from
+`road_cited`).
+
+- **Why.** LGED's road map in `pub.road` is the 2014 file: it numbers each upazila's roads as LGED did
+  then. Titles cite today's codes, and the roads added since moved the serials, so a road cited as
+  serial N is often the map's N+k (card B5a, LGED-ROAD-ID: of a seeded 800 refused citations, 29.6%
+  found their titled road that way, k from 1 to about 60). LGED's own road list (W5) shows the same:
+  the name is the key, the code only says where to look.
+- **The rule** (`36_locate.sql`, `bld.road_renum_cand`, `bld.road_renum`). A citation the name check
+  or the map refused (`road_name_differs`, `road_name_unchecked`, `not_in_map`, class digit 1-5) is
+  looked for again among the map's roads with the same first six digits (upazila prefix and class)
+  whose serial is 1 to 60 higher, never a code the record itself cites. It is drawn (P2, medium
+  confidence, licence `lged-renum` (site only, "Licences"), `how` = `{method, code, map_code, k, road_name, road_type, length_m,
+  checked_by, prefix}`, "LGED's 2014 map numbers this road X+k") only when
+  - the title's item that cites the code is clear (`etl.road_item_clear`): the items were cut, or the
+    text is one item citing one code. Not when the text lists items and the whole text came back (no
+    first item, the citing item names no road, "same road"), and not when the whole text cites two
+    codes or more (marks no rule reads, "A.i … ID No. 475074090 … E.i … ID No. 475075322", or glued
+    items, "…ID 110204065bMaintenance of …"): on the whole text another item's road agrees;
+  - exactly one candidate's name agrees with that item (`etl.road_name_agrees`), and firmly
+    (`etl.road_name_agrees_firmly`, `etl.road_name_ends_found`): two of the name's ends are in the
+    item, at most one is missing, and never the road's first or last end (the ends before any " via "
+    and outside brackets; only a via or a bracket may be missing). A one-end name is too weak when the
+    code is not the title's own ("Kutakhali East Para Road", "B.D.R road (East … road)" were other
+    roads); so are many-end names agreeing on two ("Zila Parishad(Baikhar)-Champata road" with "… via
+    Champatala bazar Road … Sadar Upazila"; "zila", "para", "office", "vill." are not ends), and a
+    missing terminus ("Tapamodupur GC-Annadanagar UP Office via Jamtalihat" against "Tapamodhupur GC
+    - Brammoni Kunda bazar via Jamtali hat");
+  - the line passes every check a cited line passes (not a network, a scattered code only by its
+    pieces in the checked upazila, within about 2 km of that upazila and of the union the record
+    names).
+
+  Zero or several firm candidates: nothing is added and the citation keeps what it had (P4 at its
+  upazila with `road_name_differs` / `road_name_unchecked`). The statuses: `renum_not_a_road_class`,
+  `renum_item_unclear`, `renum_none`, `renum_several`, `renum_name_weak`, then the line checks, then
+  `road_code_renumbered`. The P4 `road_id_upazila` row is never added beside a renumbered line.
+- **The item cut** (`etl.road_item_text`, also used by `bld.wl_road_name`; method 9's
+  `etl.road_ends_one_item` keeps the old marks, its numbers are measured with them): besides "(a)", "a)", "(iii)", "1.", it now cuts bare marks before a work word
+  (construction, improvement, rehabilitation, repair, maintenance, periodic, routine, emergency,
+  development, upgrading, widening, renovation, carpeting): "1 Improvement … 2 Improvement …", "a
+  Improvement … b …", "A. … B. …", "A)Periodic", "a. 287825162 - Improvement", "1.Construction",
+  "Part-1: … Part-2:", "Part- . A"; not after "&", not inside a word (B5a miss C-691469). Cases in
+  `test_rules.sql`.
+- **Measured** (dry run 24 Dec 2026 in private schemas `b5b_*` over copies of the live `pub`, main
+  559ad54): of 199,882 refused citations, 44,859 (43,519 records) would draw: 44,820 P2 rows, 22,181
+  works, 9,934 roads in 259 upazila prefixes; 10,209 of those works have no P1/P2 today (5,512 not
+  finished: 4,470 under way, 929 planned, 113 at tender). The rest: `renum_none` 116,639,
+  `renum_item_unclear` 20,914, `renum_name_weak` 8,670, `renum_several` 8,304, line checks 367,
+  `renum_not_a_road_class` 129. Drawn by cited status: `road_name_differs` 24,179, `not_in_map`
+  20,266, `road_name_unchecked` 414. k: 1 5,241; 2 2,954; 3 2,492; 4 1,985; 5 1,649; 6-10 6,944;
+  11-20 9,359; 21-40 10,398; 41-60 3,837.
+- **Hand read** (gate bar: 100 or more seeded would-draw rows, the line is the road the title names,
+  at least 95%, unclear counted as no): 100 rows of the full run, rank
+  `md5('b5b-gate-20261224:' || record_id || road_code)`, leaving out the rows read while tuning:
+  **98 right, 2 no**. P-1086386 "Improvement of Road from Shinga Muchipara-Jointa Rd. up to Baniargati
+  Ramzan Mollahs house road", drawn on "Shinga Muchipara-Jointa Rd." (a branch from it: wrong);
+  P-161779 "Improvement of Binerpota Bridge - Rajnagar Madrasa via Khejurdanga Binerpota R&H Rajnagar
+  Bazar road", drawn on "Binerpotha R&H to Rajnagar Bazar" (unclear). The tuning reads (three of 100
+  on a seeded 3,000-record run, 95 rows shared) ended at 99 right.
+- **Effect on the lines drawn today.** The new item cut changes the warehouse line name check
+  (`bld.wl_road_name`): of 19,086 agreeing rows, 97 (97 records) no longer agree, because their own
+  item names another road; 15 of them read (rank `md5('b5b-wl:' || record_id)`): 12 another road in
+  the citing item ("Part-1: Improvement of Dhamura-kangshi Road … [ID:506944039]", LGED "Senerhat to
+  kazira road"), 2 unclear (one end shared), 1 a culvert item read as naming a road ("… Upazila Tanore
+  Road ID. 181944008": the safe side); re-measured on the 24 Dec `pub`: 97 of 19,092. `road_cited`
+  itself does not move (276 citations in both; its gate is off), and nothing drawn today is removed
+  by the new rule.
+- **Licence `lged-renum`**, not `lged`: the line is LGED's, but the match is DeshMap's reading of a
+  code the map gives another number, so (as the card asks) it stays out of the CC BY bulk / OCDS
+  file and the API until the owner rules; the owner may move these rows to `lged`. `road_named` and
+  `road_cited` lines stay `lged`.
+- **Not done here.** A rule against branch roads ("Road from <cited road> up to …", both hand-read
+  misses) waits for a measurement on a full run. The RSDMS cross-check of the renumbering (LGED's road list against the 2014
+  map) is a later card. The gate opens, after migration 307 is
+  applied, only through `etl/build/loc_gate_eval.sh road_code_renumbered hand_read_100 <n> <hits>
+  "<note>"`.
 
 ## Method 2 — purchases (`50_work.sql`, `60_firm_office.sql`)
 
@@ -1831,6 +1911,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 |---|---|
 | `typed_coords` | parser precision ≥ 99% on `typed_gps_labels.tsv`; then the existing pin checks |
 | `road_cited` | 100 read by hand ≥ 97%; prefix is the named upazila (failed 10 Dec 2026: 4 of 14) |
+| `road_code_renumbered` | 100 or more seeded would-draw rows read by hand, the line is the road the title names, ≥ 95% (unclear counted as no; migration 307, card B5b) |
 | `purchase` | 200 read by hand ≥ 97% |
 | `gazetteer_a` | since 24 Dec 2026 (owner ruling, migration 306): a hand read of ≥ 100 accepted two-list pins, ≥ 97% at the institution the title names. Before: within 150 m ≥ 97%, Wilson lower bound ≥ 95%, ≥ 300 test matches, disagreement ≤ 5%, and the hand audit of 200 school matches ≥ 95%; the typed-pin back-test cannot measure two-list pins (typed pins are nearly all mosques) |
 | `gazetteer_b` | ≥ 95%, lower bound ≥ 92%; audit of 200 ≥ 95% |
@@ -2020,7 +2101,8 @@ non-publishable geometry.
   CC BY bulk / OCDS file or the API; `gz.source.geometry_publishable = false`, which `check.sql`
   enforces. Nothing is traced from Google, Bing or Esri imagery.
 - **What stays out of the open files** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
-  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other` or `nsdi-none` is left out of the OCDS
+  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none` or `lged-renum` (a road line found through a
+  renumbered LGED code, method 1 "Renumbered codes", until the owner rules) is left out of the OCDS
   releases and bulk file (`src/lib/ocds/source.ts`) and the public API (`/api/v1/works/…`,
   `src/app/api/v1/_lib/shapes.ts`); the row's place (union, upazila) stays.
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:

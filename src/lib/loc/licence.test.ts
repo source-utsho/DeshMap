@@ -10,6 +10,11 @@ describe('geometry in the open files', () => {
     expect(geometryPublishable('nsdi-none')).toBe(false);
     expect(PUBLISHABLE_SQL).toContain(`'nsdi-none'`);
   });
+  it('keeps renumbered-code road lines (card B5b) out until the owner rules, but not the other LGED lines', () => {
+    expect(geometryPublishable('lged-renum')).toBe(false);
+    expect(PUBLISHABLE_SQL).toContain(`'lged-renum'`);
+    expect(geometryPublishable('lged')).toBe(true);
+  });
   it('publishes the records’ own coordinates and older rows without a licence', () => {
     expect(geometryPublishable('public_record')).toBe(true);
     expect(geometryPublishable('lged')).toBe(true);
