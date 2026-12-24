@@ -15,12 +15,15 @@ import { cn } from '@/components/ui/cn';
 import { now as nowBn } from '@/lib/i18n/messages/bn/now';
 import { now as nowEn } from '@/lib/i18n/messages/en/now';
 import type { HomeView } from '@/lib/map/home-view';
+import type { Signup } from '@/lib/map/last-place';
 import type { NowFirstData } from '@/lib/now/client';
 import { NowView } from './NowView';
 
 export interface FeedPaneProps {
   view: HomeView;
   first?: NowFirstData;
+  /** Network step 2, only while DESHMAP_NET_SIGNUP is on (the Join button comes with C6). */
+  signup?: Signup;
   /** The pane is the one on screen. */
   active: boolean;
   onOpen: (recordId: string, queue: readonly string[]) => void;

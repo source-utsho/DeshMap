@@ -11,6 +11,8 @@ import { NowFirst } from '@/components/now/NowFirst';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref, paneOf } from '@/components/shell/panes';
+import { startPlaceOf } from '@/lib/auth/area';
+import { currentAccount } from '@/lib/auth/session';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
 import { getNowPage } from '@/lib/data/now';
 import { placeName } from '@/lib/i18n';
@@ -20,10 +22,11 @@ import { geometryBBox, unionBBox } from '@/lib/map/geometry';
 import { emptyFeed, withMapTotals } from '@/lib/map/home-feed';
 import { homeHref, parseHomeParams, type HomeState } from '@/lib/map/home-url';
 import type { HomePlace, HomeView } from '@/lib/map/home-view';
+import type { Signup } from '@/lib/map/last-place';
 import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
 import { defaultReach, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
-import { netPagesFeed } from '@/lib/switches';
+import { netPagesFeed, netSignup } from '@/lib/switches';
 import { mapFontFamilies } from './fonts';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -171,6 +174,17 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     header
   );
 
+  // Network step 2 (sign-up, PLAN §2 l): with its switch on, a signed-in member opens a bare
+  // address on their area (B16). Only the place goes to the browser, which opens it once per visit
+  // as it opens the device's last place, so an address naming a place wins and "Whole country"
+  // stays. Off, the session cookie is not even read here.
+  let signup: Signup | undefined;
+  if (netSignup()) {
+    const account = await currentAccount();
+    const bare = params.place === undefined && params.work === undefined;
+    signup = { join: !account, start: account && bare ? await startPlaceOf(account.accountId) : null };
+  }
+
   // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in
   // the map route's JavaScript budget.
   return (
@@ -185,6 +199,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
         network={network}
         feedFirst={feedFirst}
         nowFirst={nowFirst}
+        signup={signup}
       >
         {body}
       </HomeShell>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeFilterCount } from './home-view';
-import { markRestored, readLastPlace, saveLastPlace, shouldRestore, takeRestore, type LastPlace } from './last-place';
+import { markRestored, readLastPlace, saveLastPlace, shouldRestore, startPlace, takeRestore, type LastPlace } from './last-place';
 
 function memory() {
   const data = new Map<string, string>();
@@ -69,6 +69,23 @@ describe('the last place, on the device', () => {
     const fresh = memory();
     expect(takeRestore(new URLSearchParams(), fresh)).toBe(true);
     expect(takeRestore(new URLSearchParams(), fresh)).toBe(false);
+  });
+});
+
+// Network step 2, B16: a signed-in member's area (or "here now" place), handed in by the server,
+// is opened ahead of the place this device looked at last.
+describe('the start place of a visit', () => {
+  const area: LastPlace = { placeId: 'D-1', tier: 'district', nameBn: 'জেলা', nameEn: 'District', bbox: null };
+
+  it('is the member\'s place when the server gives one, ahead of the device\'s last place', () => {
+    expect(startPlace(area, kapasia)).toBe(area);
+    expect(startPlace(area, null)).toBe(area);
+  });
+
+  it('is the device\'s last place otherwise, as before', () => {
+    expect(startPlace(null, kapasia)).toBe(kapasia);
+    expect(startPlace(undefined, kapasia)).toBe(kapasia);
+    expect(startPlace(null, null)).toBeNull();
   });
 });
 
