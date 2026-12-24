@@ -173,10 +173,22 @@ async function openTenders() {
     `select count(*) from ${S}.record where kind = 'tender' and closes_at > now() and coalesce(status, '') <> 'Cancelled'`,
   );
   const dmAll = await one(`select count(*) from ${S}.record where kind = 'tender' and closes_at > now()`);
-  const w = whNumber(
-    "select count(*) from public.egp_tender_detail_dated where closes_at_local > (now() at time zone 'Asia/Dhaka')",
+  // Only the warehouse tenders published by the newest one this build copied: a daytime build takes
+  // two hours, and e-GP's hourly readers add new notices meanwhile (24 Dec 2026, the 10:08 hand
+  // build: 4,058 against 4,149, all of the gap published after the copy; 3,795 against 3,802 with
+  // the cutoff). The hourly top-up brings those in after the swap.
+  const cutoff = String(
+    Object.values(
+      (await sql.unsafe(`select to_char(max(published_at) at time zone 'Asia/Dhaka', 'YYYY-MM-DD HH24:MI:SS') from ${S}.record where kind = 'tender'`))[0] as Row,
+    )[0] ?? '',
   );
-  add('tenders closing in the future (incl. cancelled)', dmAll, w, closeEnough(dmAll, w, 0.02, 30));
+  const cutoffSql = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(cutoff) ? `'${cutoff}'::timestamp` : 'null';
+  const w = whNumber(
+    `select count(*) from public.egp_tender_detail_dated where closes_at_local > (now() at time zone 'Asia/Dhaka')
+        and (published_at_local is null or ${cutoffSql} is null or published_at_local <= ${cutoffSql})`,
+  );
+  add('tenders closing in the future (incl. cancelled)', dmAll, w, closeEnough(dmAll, w, 0.02, 30),
+    `warehouse tenders published by ${cutoff || '-'} (the newest this build copied)`);
   const works = await one(`select count(*) from ${S}.work where stage = 'tender_open'`);
   // Stages were set during the build: compare with the tenders open then (a tender that closed
   // between the build and this check made the check fail on a correct build until 9 Dec 2026).
