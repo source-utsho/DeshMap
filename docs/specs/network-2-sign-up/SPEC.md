@@ -23,6 +23,7 @@ the people who will post.
 | Go | "go for step 2 , dont worry about the cost, do whatever needed" (25 Dec 2026) |
 | Contact details | "store member's contact details too" (25 Dec 2026): DeshMap keeps the email and the number |
 | Area | "area chosen by hand, followed also with live gps of the users/members" (25 Dec 2026) |
+| Exact position | Told that keeping exact positions reverses the rule that a position stays on the phone, the owner ruled: "DeshMap should receive and keep members' exact positions too" (25 Dec 2026) |
 | Daily stops | "raise both" (25 Dec 2026): now 5,000 texts and 20,000 emails a day |
 | Outside accounts | "i will provide these later, keep these for later" (25 Dec 2026): the step is built and released without them |
 | Way of building | spec, plan, then cards by builder and reviewer (`docs/FACTORY.md`) |
@@ -79,9 +80,11 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 | B14 | Until step 3 the name is seen only by the person and the moderator, as today. The sheet says the name will stand beside what they post. |
 | B15 | The area is a place the person chooses: the place on their map is offered first, and any district, upazila, union, city or municipality can be searched. Choosing an area follows it (it shows on the Following page and can be unfollowed). |
 | B16 | A signed-in person with an area who opens DeshMap without a place in the address sees the map on that area, and the feed for it. An address that names a place is always obeyed. "Whole country" stays one tap away. |
-| B30 | **Where I am now.** Beside the search, one button sets the area from the phone's location. The phone works out which upazila and union it is in; only that place is saved, never the position itself. If location is refused or not available, the search stays and one plain line says so. |
-| B31 | **Keep my area where I am.** A member can turn this on (it is off until they do). Then, each time DeshMap is opened and the phone gives its location, the place the phone is in becomes the member's "here now" area: it is followed, and the map and the feed open on it. When the member moves on, the new place takes its place; the area chosen by hand stays followed throughout. Turning it off removes the "here now" area. |
-| B32 | For B30 and B31 the server receives the id of a place and nothing else: no coordinates, no accuracy, no track. It keeps the current "here now" place and when it was set, not where the member was before. |
+| B30 | **Where I am now.** Beside the search, one button sets the area from the phone's location: the member's upazila and union are found from it and become the area. Before the phone asks for permission, the screen says in plain words that DeshMap receives the exact position and keeps it (wording in section 5). If location is refused or not available, the search stays and one plain line says so. |
+| B31 | **Keep my area where I am.** A member can turn this on (it is off until they do). Then, each time DeshMap is opened, and while it stays open and the member moves, the phone sends its position: the place it is in becomes the member's "here now" area, which is followed, and the map and the feed open on it. When the member moves on, the new place takes its place; the area chosen by hand stays followed throughout. |
+| B32 | DeshMap receives and keeps the member's exact position: where, how accurate, and when. It keeps the latest one for each member; a newer one replaces it, and no track of earlier positions is kept. It is stored locked, like the email and the number (B21), and no screen shows it to anybody else, the moderator's console included. |
+| B34 | Turning "Keep my area where I am" off stops the sending, deletes the stored position and removes the "here now" area. Deleting the account deletes it too. The account page shows whether a position is stored and when it was last sent, with one button to delete it. |
+| B35 | Only a signed-in member who has pressed "Where I am now" or turned "Keep my area where I am" on sends a position. For everybody else nothing changes: "Near me" and the live map still work on the phone alone, and a visitor's position is not sent. |
 
 ### The account page
 
@@ -123,9 +126,9 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 | Name, helper | আপনার পোস্টের পাশে এই নাম থাকবে। পরে বদলানো যায়। | This name will stand beside what you post. You can change it later. |
 | Area, helper | DeshMap খুললে এই এলাকার মানচিত্র ও ফিড আগে আসবে। | DeshMap will open on this area's map and feed. |
 | Where I am now, button | আমি এখন যেখানে আছি | Where I am now |
-| Where I am now, under it | আপনার ফোন ঠিক করে আপনি কোন উপজেলা ও ইউনিয়নে আছেন। DeshMap শুধু সেই এলাকার নাম পায়, আপনার সঠিক অবস্থান নয়। | Your phone works out which upazila and union you are in. DeshMap gets only the name of that area, not your exact position. |
+| Where I am now, under it | আপনার ফোন DeshMap-কে আপনার সঠিক অবস্থান পাঠাবে। DeshMap তা তালাবদ্ধ করে রাখে এবং কাউকে দেখায় না। এ থেকে আপনার উপজেলা ও ইউনিয়ন ঠিক করা হয়। | Your phone will send DeshMap your exact position. DeshMap keeps it locked and shows it to nobody. Your upazila and union are found from it. |
 | Keep my area where I am | আমি যেখানে যাই, এলাকা সেখানেই থাকুক | Keep my area where I am |
-| Keep my area, under it | DeshMap খুললে আপনি তখন যে এলাকায় আছেন সেটি দেখাবে ও অনুসরণ করবে। আপনি আগে কোথায় ছিলেন তা রাখা হয় না। | When you open DeshMap it shows and follows the area you are in then. Where you were before is not kept. |
+| Keep my area, under it | DeshMap খোলা থাকলে আপনার ফোন আপনার সঠিক অবস্থান পাঠাবে। DeshMap সবশেষ অবস্থানটি তালাবদ্ধ করে রাখে, কাউকে দেখায় না, এবং আপনি তখন যে এলাকায় আছেন সেটি দেখায় ও অনুসরণ করে। আগের অবস্থান রাখা হয় না। বন্ধ করলে জমা অবস্থান মুছে যায়। | While DeshMap is open your phone sends your exact position. DeshMap keeps the latest one locked, shows it to nobody, and shows and follows the area you are in then. Earlier positions are not kept. Turning this off deletes the stored position. |
 | Preview sender | প্রিভিউ: কোনো বার্তা পাঠানো হয়নি। আপনার কোড {code} | Preview: no message was sent. Your code is {code} |
 | Text message | (English only) | DeshMap code: 123456. Valid for 10 minutes. DeshMap never asks for this code by phone. |
 | Way already used | এটি দিয়ে আগে থেকেই একটি অ্যাকাউন্ট আছে। সেটি দিয়ে ঢুকুন। | An account already uses this. Sign in with it instead. |
@@ -144,7 +147,9 @@ an answer to typing somebody else's address (B10).
 | Emails or texts from DeshMap other than the code (news, reminders) | possible now that the address is kept, but not built: it needs the owner's word and the lawyer's wording for consent |
 | A screen or a file where anybody reads members' emails and numbers | not built: nobody but the member's own sign-in uses them until the owner says who may |
 | Asking Facebook for the member's email | not in this step (B5); one setting and the owner's word |
-| Sending or keeping a member's exact position or a track of where they were | not planned (B32) |
+| A track of where a member was before (a history of positions) | not built: only the latest position is kept (B32); a history needs the owner's word |
+| Showing a member's position to other people, or using it for anything but the area | not built: needs the owner's word |
+| Sending a position while DeshMap is closed | not possible for a web page |
 | Joining two accounts into one | not planned |
 | A profile page, a profile picture, a list of followers | not planned in this step |
 | A minimum age or an age question | the lawyer's review decides |
@@ -156,12 +161,18 @@ passkey, display name only — no phone, no e-mail, no password" becomes: sign-i
 an email address or a Bangladesh mobile number, or by Facebook, or by a passkey; any one is enough;
 the email, number and Facebook identity are shown to nobody and are kept locked.
 
+**A hard rule changes, in the same pull request as the code that sends a position:** `CLAUDE.md`
+"A visitor's GPS position stays on their device unless they deliberately attach it to a report"
+gains the member's case: a signed-in member who presses "Where I am now" or turns on "Keep my area
+where I am" sends their exact position, and DeshMap keeps the latest one, locked and shown to
+nobody. For a visitor without an account the rule stands as it is. `docs/SPEC.md` and the Privacy
+page say the same.
+
 Rules this step must keep:
 - The display name is seen by its owner and moderators only (changes in step 3, not here).
 - User-submitted content stays invisible until approved (changes in step 3, not here).
-- A visitor's position stays on the device. "Where I am now" and "Keep my area where I am" use the
-  same on-phone lookup as today's "Near me": the phone finds the place, and only the place's id is
-  sent (B32).
+- A position is sent only by a signed-in member who asked for it, after a screen that says so
+  (B30, B35). Nobody else's position leaves the phone.
 - Contributing and following without an account stay possible, exactly as today.
 - DeshMap gives no data away in bulk; the new addresses are not part of any public API.
 - The repository is public: no key, no token, no real address or number in code, tests or docs.
@@ -187,8 +198,9 @@ sender (B33).
 |---|---|---|---|
 | 1 | The stored email, number and Facebook identity are locked with a secret kept outside the database | the owner ruled they are kept; this way a stolen copy of the database alone gives away nobody's number | say so |
 | 2 | Nobody reads the stored details yet: no screen, no file, no messages other than the code | the ruling says keep them, not who may see them or what is sent | say who and what |
-| 3 | "Live GPS" is read as B30–B32: the phone finds the place, DeshMap gets and follows the place, never the position | it does what was asked and keeps the rule that a position stays on the phone. Keeping exact positions on the server would reverse that rule and needs the owner's plain word | say so |
-| 4 | "Keep my area where I am" is off until the member turns it on | a phone asks permission for location; a member should know why | B31 |
+| 3 | Only the latest position of a member is kept, not a track; it is locked like the contact details; nobody else sees it | the owner ruled "receive and keep members' exact positions"; a track of where each member has been is a much heavier thing to hold and was not asked for | say so |
+| 4 | "Keep my area where I am" is off until the member turns it on, the screen says the exact position is sent and kept, and turning it off deletes it | a phone asks permission for location anyway; the member must be told the truth about what is kept | B30, B31, B34 |
+| 13 | The lawyer's review covers keeping contact details and exact positions | both are personal data under any data-protection reading | before opening to the public |
 | 5 | Bangladesh mobile numbers only | texts abroad cost many times more and invite fraud by paid numbers | a setting and a card |
 | 6 | Names are not unique; only names claiming to be DeshMap are refused | people share names; the owner ruled that nothing is blocked automatically in what people type | a list |
 | 7 | Choosing an area follows it, and DeshMap opens on it for a signed-in person | the area is asked for a reason the person can see at once | B15, B16 |
