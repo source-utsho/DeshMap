@@ -1444,7 +1444,8 @@ pnpm loc:gate --task site|stretch --backtest <table> [--record] ──► app.lo
   feature's licence, `how = {method: 'agent_site', task, part, parts, readers, prompt_version, feature:
   {id, name_en, name_bn, kind, source, source_title}}` (`37_loc_agent.sql`, only while `agent_site` is
   on, only for records with no pin or line, only for a feature still `site_ok` with a point and no
-  flag lying inside the record's best place: for a union (P3) in it or within 2 km of its outline, for
+  flag, never from LGED's school survey (`lged_edu`, nor an OpenStreetMap point whose source tag says
+  LGED; owner 23 Dec: a name aid only, card K11c), lying inside the record's best place: for a union (P3) in it or within 2 km of its outline, for
   an upazila (P4) in it; never a feature agreed for records whose best places differ (the shared-point
   pin check, run here since step 36 never sees these rows); a multi-site work whole or not at all;
   tested on mock tables in a rolled-back transaction by `loc.int.test.ts`, which also showed the
@@ -1453,15 +1454,23 @@ pnpm loc:gate --task site|stretch --backtest <table> [--record] ──► app.lo
 - **Validators** (`src/lib/loc/validate.ts` + test): the hash is in the current candidates (else
   **stale**, nothing else checked; drop the line); the pick is one of *this file's* candidate ids or a
   word; the picked candidate's type is not ruled out, it is `site_ok`, inside the search area,
-  unflagged, and has the institution's name (`s_name ≥ 0.5`, `PICK_NAME_FLOOR`) whatever reason is
+  unflagged, not from LGED's school survey (`lged_edu`, flagged or not: a name aid only), and has the
+  institution's name (`s_name ≥ 0.5`, `PICK_NAME_FLOOR`) whatever reason is
   given (before the fix round `two_sources_agree` carried a candidate of another name); a refusal
   names the rule broken but not a hidden score; `coarser_place_id` is one of the record's places or their ancestors and only with
   `coarser`; the reason goes with the pick (sheet rule 6) and holds on the facts:
   `only_candidate_in_union` exactly one candidate inside the named union and it is the pick;
   `village_matches` the pick's village as whole words in the work's texts; `two_sources_agree` another
-  source shows the pick; `name_and_type_match` `s_name ≥ 0.6` and kind exact; `type_mismatch` some
-  candidate's kind is not exact; `road_landmark_not_site` the text names a road; `names_differ` no
-  candidate of the exact kind with `s_name ≥ 0.95` inside the named place; `several_alike` two or more
+  source shows the pick; `name_and_type_match` kind exact and either `s_name ≥ 0.6` or one of the
+  pick's names is the phrase's whole name respelt (equal Latin consonant skeletons, the rules of
+  `public.dm_skel`: method 3 scores an equal core skeleton 0.9, but a generic word spelt two ways,
+  "Dakhil" / "Dhakhil", keeps the cores apart), and none of the pick's names is of another kind
+  (below); `type_mismatch` some candidate's kind is not exact, or some candidate's own names say
+  another kind (a school, college or madrasa word and none of the phrase's: "… Girls High School"
+  listed as a college, for a women's college); `road_landmark_not_site` the text names a road;
+  `names_differ` no candidate a reader could pick (`pickable()`: all the pick checks above but the
+  name) of the exact kind with `s_name ≥ 0.95` inside the named place, so an item whose only
+  same-name candidate is an LGED survey point can be answered (K11b); `several_alike` two or more
   candidates of a possible kind; `several_sites` the work names two or more institutions;
   `meets_higher_class_road` that end, and only that end, meets a higher class; `end_name_matches` the
   road's first-end name is at that end and not at the other (a feature whose name holds the whole

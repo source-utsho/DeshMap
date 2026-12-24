@@ -81,9 +81,9 @@ describe('answers, decisions and audits', () => {
     expect((await listCandidates(db, T, 'site', 10)).map((r) => r.recordId)).toEqual(['LT-1', 'LT-4']);
     expect((await listCandidates(db, T, 'multi', 1)).map((r) => `${r.recordId}/${r.part}`)).toEqual(['LT-2/1', 'LT-2/2']);
 
-    expect(await answer(site, 'q-a', (ids) => ids.get('lged_edu:aa11')!, 'village_matches')).toBe('saved');
-    expect(await answer(site, 'q-a', (ids) => ids.get('lged_edu:aa11')!, 'village_matches')).toBe('exists');
-    await answer(site, 'q-b', (ids) => ids.get('lged_edu:aa11')!, 'two_sources_agree');
+    expect(await answer(site, 'q-a', (ids) => ids.get('nsdi:aa11')!, 'village_matches')).toBe('saved');
+    expect(await answer(site, 'q-a', (ids) => ids.get('nsdi:aa11')!, 'village_matches')).toBe('exists');
+    await answer(site, 'q-b', (ids) => ids.get('nsdi:aa11')!, 'two_sources_agree');
     await answer(part1, 'q-a', (ids) => ids.get('osm:n100')!, 'name_and_type_match');
     await answer(part1, 'q-b', (ids) => ids.get('osm:n100')!, 'only_candidate_in_union');
     await answer(part2, 'q-a', (ids) => ids.get('osm:n200')!, 'name_and_type_match');

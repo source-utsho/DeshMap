@@ -4,7 +4,7 @@
 // one the line's facts support. A refused line goes back to the session with the rule it broke.
 
 import { z } from 'zod';
-import { candidateIds, HASH, looksLikeCoordinates, RECORD_ID, startIsEnd1, type CandidateRow, type End, type SitePayload, type StretchPayload } from './item';
+import { candidateIds, HASH, looksLikeCoordinates, RECORD_ID, startIsEnd1, type Candidate, type CandidateRow, type End, type SitePayload, type StretchPayload } from './item';
 
 export const SITE_WORDS = ['none', 'ambiguous', 'multi_site', 'coarser'] as const;
 export const STRETCH_PICKS = ['end1', 'end2', 'unknown'] as const;
@@ -61,6 +61,76 @@ export type Checked = { ok: true; answer: CheckedAnswer } | { ok: false; problem
  * another institution's (independent check of L4: a reader could switch reasons until one passed).
  */
 export const PICK_NAME_FLOOR = 0.5;
+
+/**
+ * LGED's school survey (2005-2006): its points lie 200-500 m off, so by the owner's ruling (23 Dec
+ * 2026) a reader may read its names but never pick it, flagged or not; step 37 drops it as well.
+ */
+export const NAME_AID_SOURCES: readonly string[] = ['lged_edu'];
+
+/** True when a reader may pick the candidate at all (every check of a pick but the name and the reason). */
+export function pickable(c: Candidate): boolean {
+  return c.type_match !== 'rejected' && c.site_ok && c.inside_area && c.flags.length === 0 && !NAME_AID_SOURCES.includes(c.source);
+}
+
+/**
+ * The Latin rules of public.dm_norm and public.dm_skel (etl/places/dm_norm.sql): a consonant
+ * skeleton that two romanisations of one Bangla name share ("Nolchira … Dhakhil" and "Nalchira …
+ * Dakhil"). Bangla letters and digits drop out, so a Bangla name gives '' (nothing to compare).
+ */
+export function latinSkeleton(t: string): string {
+  const norm = t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ​-‍⁠﻿­]/g, '').normalize('NFC')
+    .replace(/['’‘`ʼ]/g, '').replace(/z/g, 'j').replace(/q/g, 'k').replace(/v/g, 'b').replace(/y/g, 'i')
+    .replace(/[^a-z0-9ঀ-৿]+/g, ' ')
+    .replace(/ph/g, 'f').replace(/chh/g, 'ch').replace(/sh/g, 's').replace(/ee/g, 'i').replace(/oo/g, 'u')
+    .replace(/([a-z])\1+/g, '$1').trim();
+  return norm.replace(/rh\b/g, 'r').replace(/[^a-z]/g, '')
+    .replace(/x/g, 'ks').replace(/kh/g, 'k').replace(/gh/g, 'g').replace(/th/g, 't').replace(/dh/g, 'd').replace(/bh/g, 'b').replace(/jh/g, 'j')
+    .replace(/ch/g, 'C').replace(/c/g, 'k').replace(/C/g, 'c')
+    .replace(/[aeiouw]/g, '').replace(/([a-z])\1+/g, '$1');
+}
+
+/**
+ * True when one of the candidate's names is the phrase's whole name in another romanisation (equal
+ * skeletons of the whole names, kind words and all). Method 3 scores an equal core skeleton 0.9 when
+ * the trigram likeness is at least 0.5 (36_locate.sql); a generic word spelt two ways ("Dakhil"
+ * stripped from one core, "Dhakhil" kept in the other) leaves the cores apart and the score near
+ * 0.55, so this reads the whole names instead (C-351646).
+ */
+export function sameNameRespelt(phrase: string, c: Candidate): boolean {
+  const k = latinSkeleton(phrase);
+  return k.length >= 3 && c.names.some((n) => latinSkeleton(n) === k);
+}
+
+// The kinds a name spells out, for the kinds the lists mix up most (schools, colleges, madrasas):
+// whole words of wordText().
+const NAME_KIND: Record<string, RegExp> = {
+  school: new RegExp(' (?:school|gps|rngps|ngps|বিদ্যালয়) '.normalize('NFC'), 'u'),
+  college: new RegExp(' (?:college|কলেজ) '.normalize('NFC'), 'u'),
+  madrasa: new RegExp(' (?:madrasa|madrasha|madrasah|madrassa|madrsa|মাদ্রাসা|মাদরাসা) '.normalize('NFC'), 'u'),
+};
+const PHRASE_KIND: Record<string, readonly string[]> = {
+  school_primary: ['school'],
+  school_secondary: ['school'],
+  school: ['school'],
+  school_college: ['school', 'college'],
+  college: ['college'],
+  medical_college: ['college'],
+  madrasa: ['madrasa'],
+};
+
+/**
+ * True when the candidate's own names say it is another kind of institution than the phrase, whatever
+ * its list tags it as: "… Government Girls High School" tagged a college, for "… Govt. Women College"
+ * (C-103456). Only when some name has a kind word and none has a word of the phrase's kind, so
+ * "… School and College" may still be the college.
+ */
+export function namedAsOtherKind(instType: string, c: Candidate): boolean {
+  const want = PHRASE_KIND[instType];
+  if (!want) return false;
+  const said = Object.keys(NAME_KIND).filter((k) => c.names.some((n) => NAME_KIND[k].test(wordText(n))));
+  return said.length > 0 && !said.some((k) => want.includes(k));
+}
 
 const ROAD_WORD = /\b(?:road|rd|sarak|sharak|sorok|rasta|raasta|highway|path)\b|সড়ক|সড়ক|রাস্তা|রোড|পথ/i;
 // A link: a scheme, www., a name with a path ("maps.app.goo.gl/abc"), or a host on a common top-level domain.
@@ -127,6 +197,7 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
     if (!c.site_ok) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} is a ${c.kind}, which is never a site` });
     if (!c.inside_area) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} lies outside the area the record names` });
     if (c.flags.length) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} is flagged (${c.flags.join(', ')})` });
+    if (NAME_AID_SOURCES.includes(c.source)) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} is from LGED's school survey, a name aid only: its points are never a site` });
     if (c.s_name < PICK_NAME_FLOOR) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} does not have the name of "${p.phrase.text}" (sheet rule: same name), whatever the reason` });
     if (reason(REASONS_FOR.candidate, 'a candidate')) {
       if (a.reason === 'only_candidate_in_union') {
@@ -139,8 +210,12 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
         refute(c.village ? `the work's text does not have the village "${c.village}" as a word` : `${a.pick} has no village`);
       }
       if (a.reason === 'two_sources_agree' && c.same_place.length < 1) refute(`no second source shows ${a.pick}`);
-      if (a.reason === 'name_and_type_match' && !(c.s_name >= 0.6 && c.type_match === 'exact')) {
+      // (a respelt whole name carries it only above PICK_NAME_FLOOR, as method 3's 0.9 needs a likeness of 0.5)
+      if (a.reason === 'name_and_type_match' && !((c.s_name >= 0.6 || sameNameRespelt(p.phrase.text, c)) && c.type_match === 'exact')) {
         refute(c.type_match !== 'exact' ? `${a.pick} is a ${c.kind}, not the same kind as "${p.phrase.text}"` : 'the facts of this item do not support it');
+      } else if (a.reason === 'name_and_type_match' && namedAsOtherKind(p.phrase.inst_type, c)) {
+        // the twin of type_mismatch below: one candidate cannot carry both
+        refute(`${a.pick}'s name says it is another kind than "${p.phrase.text}"`);
       }
     }
     return { problems, featureId: c.feature_id, coarser: null };
@@ -150,9 +225,13 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
     case 'none':
     case 'coarser': {
       if (reason(REASONS_FOR[a.pick], `"${a.pick}"`)) {
-        if (a.reason === 'type_mismatch' && !p.candidates.some((x) => x.type_match !== 'exact')) refute('every candidate is of the kind the phrase names');
+        if (a.reason === 'type_mismatch' && !p.candidates.some((x) => x.type_match !== 'exact' || namedAsOtherKind(p.phrase.inst_type, x))) {
+          refute('every candidate is of the kind the phrase names, by its list and by its name');
+        }
         if (a.reason === 'road_landmark_not_site' && !ROAD_WORD.test(siteTexts(p))) refute('the text names no road');
-        if (a.reason === 'names_differ' && p.candidates.some((x) => x.s_name >= 0.95 && x.type_match === 'exact' && (x.outside_union_m ?? 0) === 0)) {
+        // a same-name candidate the reader may not pick (an LGED survey point, a flagged one) is no site
+        // either, so it cannot refute "no site": else such an item has no answer that loads (K11b)
+        if (a.reason === 'names_differ' && p.candidates.some((x) => pickable(x) && x.s_name >= 0.95 && x.type_match === 'exact' && (x.outside_union_m ?? 0) === 0)) {
           refute('a candidate of that kind has the same name in the named place');
         }
       }

@@ -13,9 +13,10 @@
 -- back-test items live in pub_next.loc_backtest, which this step never reads.
 --
 -- An agreed site becomes a row only when: the feature is still in gz with site_ok and a point and no
--- flag; the record has no pin or line (best place P3 or coarser); the feature lies inside the record's
--- best place (rule "only finer, only inside"): for a union (P3), in that union or within 2 km of its
--- outline (the search area of method 3 and of the sheet's rule 4); for an upazila (P4), in that
+-- flag, and is not from LGED's school survey (nor copied from it into OpenStreetMap); the record has
+-- no pin or line (best place P3 or coarser); the feature lies inside the record's best place (rule
+-- "only finer, only inside"): for a union (P3), in that union or within 2 km of its outline (the
+-- search area of method 3 and of the sheet's rule 4); for an upazila (P4), in that
 -- upazila; every part of a multi-site work is agreed, each on its own feature; and the pin checks
 -- hold (30_place.sql): no feature agreed for records whose best places are two different unions
 -- or upazilas (shared_point; a gazetteer feature is a site, so two works at one school are fine
@@ -65,6 +66,11 @@ begin
         join gz.feature f on f.feature_id = p.feature_id
         left join pub_next.place u on u.place_id = b.union_id
        where f.site_ok and f.pt is not null and coalesce(cardinality(f.flags), 0) = 0
+         -- never a point of LGED's school survey (200-500 m off; owner 23 Dec 2026: a name aid only),
+         -- nor an OpenStreetMap point copied from it (as 36 and 51 count it); validate.ts refuses the
+         -- pick, this holds for answers loaded before that check
+         and f.source_id <> 'lged_edu'
+         and not (f.source_id = 'osm' and coalesce(f.ext_ids ->> 'source', '') ~* 'lged')
          and not exists (select 1 from bld.record_place r where r.record_id = p.record_id and r.precision <= 2)
          and case when b.union_id is not null
                   then f.union_id = b.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
