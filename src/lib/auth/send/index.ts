@@ -6,7 +6,9 @@
 import 'server-only';
 import { contactKeys, type Way } from '../contact';
 import { netSignup } from '../../switches';
+import { alphasmsSender } from './alphasms';
 import { fileSender } from './file';
+import { smsOriginSetUp } from './message';
 import { postmarkSender } from './postmark';
 import { screenSender } from './screen';
 
@@ -49,7 +51,7 @@ export interface Sender {
 }
 
 /** Every sender there is. Network step 2 card C5 adds the text sender here. */
-export const SENDERS: readonly Sender[] = [fileSender, screenSender, postmarkSender];
+export const SENDERS: readonly Sender[] = [fileSender, screenSender, postmarkSender, alphasmsSender];
 
 /** The order the Join sheet shows the ways in (SPEC B1). */
 const ORDER = ['mobile', 'email', 'facebook'] as const satisfies readonly Way[];
@@ -60,6 +62,9 @@ export function transportOf(way: CodeWay, env: Env = process.env): string | unde
   const word = raw?.trim().toLowerCase();
   return word ? word : undefined;
 }
+
+/** The transports that send nothing to a phone: they need no site address for the text's last line. */
+const NO_PHONE = new Set(['file', 'screen']);
 
 function hasContactKey(env: Env): boolean {
   try {
@@ -72,14 +77,18 @@ function hasContactKey(env: Env): boolean {
 
 /**
  * The sender of a way when it is set up, else null. Without the contact key no way is: a code
- * could be sent but no account could store the detail it proves.
+ * could be sent but no account could store the detail it proves. Without a valid DESHMAP_ORIGIN the
+ * mobile way is not, but by `file` or `screen`.
  */
 export function senderFor(way: CodeWay, env: Env = process.env): Sender | null {
   if (!hasContactKey(env)) return null;
   const transport = transportOf(way, env);
   if (!transport) return null;
   const sender = SENDERS.find((s) => s.transport === transport && s.ways.includes(way));
-  return sender && sender.setUp(env) ? sender : null;
+  if (!sender || !sender.setUp(env)) return null;
+  // A real text needs the site's host for its last line (send/message.ts smsOriginSetUp).
+  if (way === 'mobile' && !NO_PHONE.has(sender.transport) && !smsOriginSetUp(env.DESHMAP_ORIGIN)) return null;
+  return sender;
 }
 
 function facebookSetUp(env: Env): boolean {

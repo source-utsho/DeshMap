@@ -65,6 +65,18 @@ export async function rateLimit(rule: RateLimitRule, db: Sql = defaultSql, now: 
   };
 }
 
+/**
+ * Takes back a hit rateLimit counted for an action that then did not happen (a code whose message
+ * did not go). Pass the same rule and instant as the hit, so it lands in the same window. Never
+ * below 0.
+ */
+export async function giveBackHit(rule: RateLimitRule, db: Sql = defaultSql, now: Date = new Date()): Promise<void> {
+  const cost = Math.max(1, Math.ceil(rule.cost ?? 1));
+  await db`
+    update app.rate_limit set hits = greatest(0, hits - ${cost})
+    where bucket = ${rule.bucket} and key_hash = ${hashKey(rule.bucket, rule.key)} and window_start = ${windowStart(now, rule.windowSec)}`;
+}
+
 /** Deletes windows that have ended. The worker runs it; nothing breaks if it never does, the table only grows. */
 export async function pruneRateLimits(db: Sql = defaultSql, now: Date = new Date()): Promise<number> {
   const result = await db`delete from app.rate_limit where window_start + make_interval(secs => window_sec) < ${now}`;

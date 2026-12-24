@@ -34,7 +34,7 @@ export type NearMeResult =
   | { kind: 'outside' };
 
 /** Bangladesh with a margin for the islands and the border rivers. */
-const COUNTRY: BBox = [87.95, 20.5, 92.75, 26.7];
+export const COUNTRY: BBox = [87.95, 20.5, 92.75, 26.7];
 /** A district whose coarse outline is this close is read in detail too. */
 const DISTRICT_NEAR_M = 2000;
 /** Nothing contains the point (a river on the border, a new char): the nearest place this close still counts. */

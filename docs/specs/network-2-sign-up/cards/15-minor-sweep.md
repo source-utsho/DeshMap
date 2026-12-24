@@ -1,0 +1,22 @@
+# C15 — minor sweep before the gates
+
+Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs last, after every other card is
+merged and before the whole-step gates. One builder, one reviewer.
+
+**Goal.** Fix the minor findings of the reviews that no later card picked up. Each is small; each gets
+a test first. Nothing here changes an exported name.
+
+Findings already given to a later card are not repeated here (C3's are in card 06, C12a's in cards 12
+and 13, C2's had their own fix round).
+
+## List (added to as reviews come in)
+
+### From the review of C5 (Alpha SMS sender)
+
+1. `src/lib/auth/send/alphasms.ts` about line 84: when the 8-second limit hits while the body is being
+   read, the answer is `failed: bad_answer`, not `timeout`. Make an abort during the body read answer
+   `timeout`. Test: a fake `fetch` whose body never ends.
+2. `alphaBalance()` sends a POST; the provider's page shows only a GET with the key in the address.
+   Leave the code, and make sure nothing shows "the account is broken" from this call alone: the
+   console must say "balance not known" when the call fails for any reason but `not_authorised`.
+   (Confirm the POST with the real account when the owner has one.)

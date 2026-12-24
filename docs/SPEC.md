@@ -70,7 +70,12 @@ visitors without the key.
 - **Near me:** asks for location once, finds the visitor's union/upazila **in the browser** (point in
   polygon on the place tiles or a small place-lookup file — the coordinates are not sent to the server),
   selects it and flies there. If permission is refused: a place picker (district → upazila) and search.
-  The last place is remembered on the device.
+  The last place is remembered on the device. Near me itself never sends the point. One exception
+  for signed-in members (network step 2, switch `DESHMAP_NET_SIGNUP`, owner 25 December 2026): a
+  member who presses **Where I am now** while choosing their area sends their exact position in the
+  body of `POST /api/auth/position`; the server finds the upazila and union itself, keeps only the
+  latest position, locked, shows it to nobody, and deletes it with `DELETE /api/auth/position` or the
+  account (docs/specs/network-2-sign-up, B30, B32).
 - Filters: stage, work type, fiscal year (slider), value range. Filters are in the URL.
 - Done when: on a 360×740 phone, from cold load to "works in my upazila" takes two taps; the feed and
   the map always agree; with location refused everything is still reachable.
@@ -239,7 +244,10 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   stored re-encoded (WebP, max 1600 px) with metadata stripped after capture time and GPS are read.
 - **Report:** a category (work not started, stopped, poor quality, finished well, wrong information,
   other) and up to 500 characters.
-- Sign-in: **passkey** (WebAuthn), display name only — no phone, no e-mail, no password. Contributing
+- Sign-in: **passkey** (WebAuthn), display name only — no phone, no e-mail, no password. With network
+  sign-up switched on (`DESHMAP_NET_SIGNUP`, network step 2): a code sent to an email address or a
+  Bangladesh mobile number, or Facebook, or a passkey; any one is enough. The email, the number and
+  the Facebook identity are kept locked and shown to nobody; no password ever. Contributing
   without an account is allowed from a device-bound anonymous identity, rate-limited.
 - Everything is **pending until a moderator approves or rejects** it (with a reason); authors see their
   own pending items. Rate limits per identity and per IP; file type and size checked on the server;

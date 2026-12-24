@@ -29,4 +29,11 @@ export const LIMITS = {
   /** Codes sent to one address or number (key: its mark), in src/lib/auth/code.ts. */
   codeMark: { bucket: 'code:mark', limit: 3, windowSec: 900 },
   codeMarkDay: { bucket: 'code:mark:day', limit: 8, windowSec: 86_400 },
+  /**
+   * A member's position (network step 2, B30-B32): per account (key: the account id, never a
+   * coordinate), a fix a minute at most with room to spare; per network address looser, because a
+   * mobile operator puts many phones behind one address.
+   */
+  posAccount: { bucket: 'pos:acct', limit: 90, windowSec: 3600 },
+  posIp: { bucket: 'pos:ip', limit: 600, windowSec: 3600 },
 } as const satisfies Record<string, Rule>;
