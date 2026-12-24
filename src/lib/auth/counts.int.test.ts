@@ -6,6 +6,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { testSql } from '../../test/db';
 import type { Sql } from '../db';
+import { rateLimit } from '../http/rate-limit';
 import { MADE_BY, signupCounts } from './counts';
 
 const db = testSql() as unknown as Sql;
@@ -35,6 +36,7 @@ async function sent(d: string, way: string, transport: string, n: number): Promi
 
 afterAll(async () => {
   await db`delete from app.send_count where transport in (${sms}, ${mail})`;
+  await db`delete from app.rate_limit where bucket = 'code:not_known' and window_start < now() - interval '2 days'`;
   if (accounts.length) await db`delete from app.account where account_id in ${db(accounts)}`;
 });
 
@@ -73,6 +75,32 @@ describe('signupCounts', () => {
     const c = await signupCounts({ db, now: day, env: { DESHMAP_SMS_TRANSPORT: 'screen' } });
     expect(c.preview).toEqual(['mobile']);
     expect(c.stops.find((s) => s.way === 'email')).toEqual({ way: 'email', transport: null, sentToday: 0, max: 20000, stopped: false });
+  });
+
+  // C15: the not-known sends of the way's sender today, and the text sender's balance when it is
+  // alphasms (a fake fetch; the real service is never called). The count is written as code.ts
+  // writes it: bucket code:not_known, the instant moved 6 hours on so the window is the Dhaka day.
+  it('shows today’s sends whose outcome was not known, and the text sender’s balance line first', async () => {
+    const rule = { bucket: 'code:not_known', limit: Number.MAX_SAFE_INTEGER, windowSec: 86_400 };
+    const ahead = new Date(day.getTime() + 6 * 3600_000);
+    for (let i = 0; i < 3; i++) await rateLimit({ ...rule, key: `email:${mail}` }, db, ahead);
+    const c = await signupCounts({ db, now: day, env: env() });
+    expect(c.troubles).toEqual([{ way: 'email', transport: mail, reason: 'not_known', count: 3 }]);
+    expect((await signupCounts({ db, now: new Date(day.getTime() + 86_400_000), env: env() })).troubles).toEqual([]);
+
+    await rateLimit({ ...rule, key: 'mobile:alphasms' }, db, ahead);
+    const calls: string[] = [];
+    const fetch = (async (url: string | URL | Request) => {
+      calls.push(String(url));
+      return new Response(JSON.stringify({ error: 0, data: { balance: '50.00' } }), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const alpha = await signupCounts({ db, now: day, env: env({ DESHMAP_SMS_TRANSPORT: 'alphasms', DESHMAP_ALPHASMS_KEY: 'test-key-not-real' }), fetch });
+    expect(alpha.troubles).toEqual([
+      { way: 'mobile', transport: 'alphasms', reason: 'balance_low', balance: 50, min: 200 },
+      { way: 'mobile', transport: 'alphasms', reason: 'not_known', count: 1 },
+      { way: 'email', transport: mail, reason: 'not_known', count: 3 },
+    ]);
+    expect(calls).toHaveLength(1);
   });
 
   it('returns numbers only: no address, number, mark or position anywhere in the answer', async () => {
