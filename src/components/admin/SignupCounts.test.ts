@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SignupCounts } from '@/lib/auth/counts';
-import { formatCount } from '@/lib/format';
+import { formatCount, formatTaka } from '@/lib/format';
 import { translator } from '@/lib/i18n/messages';
 import { SignupCountsView } from './SignupCounts';
 
@@ -52,6 +52,29 @@ describe.each(['bn', 'en'] as const)('the sign-up card (%s)', (lang) => {
     expect(notices).toEqual(['preview', 'stopped']);
     expect(stopped.indexOf('data-kind="preview"')).toBeLessThan(stopped.indexOf('data-testid="signup-accounts"'));
     expect(render(counts({ preview: [], sends: [] }), lang)).not.toContain('signup-notices');
+  });
+
+  it('says what the text sender reported, after the preview line: balance, key, and sends not known', () => {
+    const way = t('admin.signup.codeWay.mobile');
+    const troubled = render(
+      counts({
+        troubles: [
+          { way: 'mobile', transport: 'alphasms', reason: 'balance_low', balance: 150, min: 200 },
+          { way: 'mobile', transport: 'alphasms', reason: 'not_known', count: 4 },
+        ],
+      }),
+      lang,
+    );
+    expect([...troubled.matchAll(/<li[^>]*data-kind="(\w+)"/g)].map((m) => m[1])).toEqual(['preview', 'trouble', 'trouble']);
+    expect(troubled).toContain(t('admin.signup.trouble.balanceLow', { way, balance: formatTaka(150, lang), min: formatTaka(200, lang) }));
+    expect(troubled).toContain(t('admin.signup.trouble.notKnown', { way, n: 4 }));
+    expect(troubled).toContain('data-reason="balance_low"');
+    for (const reason of ['not_authorised', 'balance_not_known'] as const) {
+      const one = render(counts({ preview: [], troubles: [{ way: 'mobile', transport: 'alphasms', reason }] }), lang);
+      const key = reason === 'not_authorised' ? 'admin.signup.trouble.notAuthorised' : 'admin.signup.trouble.balanceNotKnown';
+      expect(one).toContain(t(key, { way }));
+      expect(one).toContain('border-st-overdue');
+    }
   });
 
   it('says once, on the card, how a deleted account’s items look', () => {

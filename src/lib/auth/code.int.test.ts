@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { testDatabaseUrl, testSql } from '../../test/db';
 import type { Sql } from '../db';
 import { contactKeys, markOf } from './contact';
-import { checkCode, pruneLoginCodes, requestCode, stoppedWays, type CodeContext } from './code';
+import { checkCode, notKnownToday, pruneLoginCodes, requestCode, stoppedWays, type CodeContext } from './code';
 
 const db = testSql() as unknown as Sql;
 // Its own client with room for parallel statements, for the parallel cases.
@@ -65,6 +65,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await db`delete from app.login_code where mark = any(${marks})`;
   await db`delete from app.send_count where day = any(${[...days]}::date[])`;
+  // Not-known counts of this file's made-up days, all long past (C15): nobody else's window.
+  await db`delete from app.rate_limit where bucket = 'code:not_known' and window_start < now() - interval '2 days'`;
   await rm(outbox, { recursive: true, force: true });
   await wide.end({ timeout: 5 });
   await db.end({ timeout: 5 });
@@ -431,6 +433,25 @@ describe('a send whose outcome is not known (C4 fix)', () => {
     return { fn, seen };
   }
 
+  it('Alpha SMS taking the text (error 0) with no request_id keeps it, counted as not known (C15)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const now = dayOf();
+      const number = mobile();
+      track('mobile', plus88(number));
+      const noId = (async () => new Response(JSON.stringify({ error: 0, msg: 'Success' }), { status: 200 })) as typeof fetch;
+      expect(await requestCode('mobile', number, { db, now, env: alphaEnv(), fetch: noId })).toEqual({ ok: true });
+      expect(await countOf(dhakaDay(now), 'mobile', 'alphasms')).toEqual([1]);
+      expect(await notKnownToday('mobile', 'alphasms', { db, now })).toBe(1);
+      // A Dhaka day of its own: the next day starts at none.
+      expect(await notKnownToday('mobile', 'alphasms', { db, now: later(now, 86_400) })).toBe(0);
+      const [row] = await db`select 1 from app.login_code where way = 'mobile' and mark = ${markOf('mobile', plus88(number), keys)}`;
+      expect(row).toBeDefined();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('failed (a refused connection) is undone: no code, no count', async () => {
     const to = email();
     track('email', to);
@@ -442,6 +463,7 @@ describe('a send whose outcome is not known (C4 fix)', () => {
     const [row] = await db`select 1 from app.login_code where way = 'email' and mark = ${markOf('email', to, keys)}`;
     expect(row).toBeUndefined();
     expect(await countOf(dhakaDay(now), 'email', 'postmark')).toEqual([0]);
+    expect(await notKnownToday('email', 'postmark', { db, now })).toBe(0);
   });
 
   it('no answer in time keeps the code and the counts, and the code checks out (Postmark and Alpha SMS)', async () => {
@@ -466,6 +488,9 @@ describe('a send whose outcome is not known (C4 fix)', () => {
       // Counted: the day's count, and the 60 seconds of the address.
       expect(await countOf(day, 'email', 'postmark')).toEqual([1]);
       expect(await countOf(day, 'mobile', 'alphasms')).toEqual([1]);
+      // And counted as not known, for the console's sender-trouble line (C15).
+      expect(await notKnownToday('email', 'postmark', { db, now: later(now, 1) })).toBe(1);
+      expect(await notKnownToday('mobile', 'alphasms', { db, now: later(now, 1) })).toBe(1);
       expect(await requestCode('email', to, { db, now: later(now, 20), env: pmEnv(), fetch: pm.fn })).toMatchObject({ ok: false, why: 'wait' });
       // The code the message carried works.
       expect(pm.seen).toHaveLength(1);

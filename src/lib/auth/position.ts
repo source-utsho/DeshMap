@@ -147,6 +147,7 @@ export async function receivePosition(
   const set = await setArea(owner, target, db);
   if (!set.ok) return { ok: false, reason: set.reason === 'not_a_place' ? 'outside' : set.reason };
   if (!set.area) return { ok: false, reason: 'outside' };
+  // Area, then position, in two transactions: if the store fails the area has changed and no position is kept, which errs toward keeping less.
   await storePosition(owner.accountId, checked.position, { db, keys });
   const union = place.unionId ? await areaPlace(place.unionId) : null;
   return { ok: true, use: 'area', area: set.area, followed: set.followed, union };

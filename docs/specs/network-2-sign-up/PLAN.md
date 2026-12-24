@@ -550,21 +550,27 @@ outlines `placeAtPoint` reads.
 
 ## 9. Measured
 
+Two numbers per session: the session's own count, then the harness count of its last context
+(`own / harness`). A dash means the session gave no count of its own.
+
 | Card | Builder tokens | Reviewer tokens | Fix tokens | Notes |
 |---|---|---|---|---|
-| C1 | | | | |
-| C2 | | | | |
-| C3 | | | | |
-| C4 | | | | |
-| C5 | | | | |
-| C6 | | | | |
+| C1 | 210k / 89k | – / 77k | 45k / 98k | |
+| C2 | 190k / 147k | – / 76k | 75k / 106k | |
+| C3 | 250k / 97k | – / 78k | | minors went into C6 |
+| C4 | 145k / 80k | – / 116k | 95k / 133k | fix round reviewed again: – / 73k |
+| C5 | 45k / 89k | – / 61k | | |
+| C6 | 210k / 129k | | | |
 | C7 | | | | |
-| C8 | | | | |
-| C9 | | | | |
-| C10 | | | | |
-| C11 | | | | |
-| C12 | | | | |
-| C13 | | | | |
+| C8 | a: 170k / 108k | a: – / 83k | | |
+| C9 | a: 3M / 83k | a: – / 74k | | the builder's own count is far above the others; one major went into part b |
+| C10 | a: 400k / 143k | a: – / 78k | | |
+| C11 | a: 120k / 164k | a: – / 69k | | |
+| C12 | a: 120k / 167k | a: – / 91k | | |
+| C13 | 230k / 73k | – / 105k | 450k / 154k | four wording majors |
 | C14 | | | | |
+| C15 | | | | |
+
+Before the cards: two research sessions (about 111k and 126k) and the planner (about 99k).
 
 Planned: about 4.3M tokens for the step. Planner: one session.
