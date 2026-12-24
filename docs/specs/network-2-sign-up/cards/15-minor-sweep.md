@@ -92,6 +92,26 @@ From the review of part a (no blocker, no major):
     a test that no log line and no error text ever carries the key or the URL. To confirm against
     the real account when the owner supplies the key.
 
+## Part b — the area step and passkey offer, from the review of C7 (25 December 2026)
+
+19. Words (bn): `join` `area.signed.out` → "আপনি এখন ঢোকা নেই। আবার ঢুকে এলাকা বেছে নিন।";
+    `offer.area.full` → "অনুসরণের তালিকা পূর্ণ, তাই এটি অনুসরণ করা হয়নি।" (English to match).
+20. `JoinSheet.tsx` `chooseArea`/`afterArea`: after a 401 `signed_out` on the area step, "Not now"
+    must not go on to the passkey offer. Close the sheet with the signed-out line (or go back to
+    the ways step).
+21. `AreaStep.tsx`: Enter in the search box chooses the first result only when the list on screen
+    answers the text now in the box (not while a newer request is running).
+22. When the server followed the place but the device list is full (`followItem` answers `full`),
+    the passkey offer must not say "you now follow it" before the device list agrees: say the
+    `offer.area.full` line, or bring the device list up to date first.
+23. A sign-in made on `/following` itself, with nothing pending on the device, shows the account's
+    list at once (one reconcile after sign-in), not on the next visit.
+24. e2e for the area step: 403 `blocked`, 401 `signed_out`, 429, a network failure,
+    `followed:false`, a tampered `deshmap.lastPlace` (an id that is no place, a record id, script
+    text, a very long string), and X, Escape, the back button and the backdrop on the area step
+    and on the passkey offer (signed in, same screen, no stray history entry). One 360×740 shot
+    with eight results in the list.
+
 For the release note (not a fix): with sign-up on, `/me` no longer offers the old "name plus
 passkey" way to make a new account; a new person joins by a code and may add a passkey after.
 Existing passkey members sign in from every entry point.
