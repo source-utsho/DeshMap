@@ -20,3 +20,11 @@ and 13, C2's had their own fix round).
    Leave the code, and make sure nothing shows "the account is broken" from this call alone: the
    console must say "balance not known" when the call fails for any reason but `not_authorised`.
    (Confirm the POST with the real account when the owner has one.)
+
+## From the review of C8 part a (25 December 2026)
+
+3. `src/lib/auth/position.ts`, `receivePosition`: the area is set in one transaction and the position
+   stored in the next. If the store fails the area has changed and no position is kept: harmless (it
+   fails toward keeping less). Say so in one comment line there; no code change.
+4. Gate note, not code: the Privacy line names the "Where I am now" button, which exists only once
+   C8 part b is merged. The sign-up switch never goes on in a build without part b.
