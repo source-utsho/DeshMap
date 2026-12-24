@@ -13,3 +13,12 @@ type Env = Record<string, string | undefined>;
 export function netPagesFeed(env: Env = process.env): boolean {
   return env.DESHMAP_NET_PAGES_FEED === 'on';
 }
+
+/**
+ * Network step 2, sign-up by email, mobile number or Facebook (docs/specs/network-2-sign-up): the
+ * new auth addresses, the Join sheet, the area, the member's position. On only for the exact word
+ * "on". Screens ask signupLive() (src/lib/auth/send), which also needs a way to be set up.
+ */
+export function netSignup(env: Env = process.env): boolean {
+  return env.DESHMAP_NET_SIGNUP === 'on';
+}

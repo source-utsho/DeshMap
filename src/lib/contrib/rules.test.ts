@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkDisplayName,
+  checkPublicName,
   checkReportText,
   cleanLine,
   cleanReason,
@@ -91,6 +92,59 @@ describe('checkDisplayName', () => {
     expect(checkDisplayName('x'.repeat(41))).toEqual({ ok: false, reason: 'too_long' });
     // 30 conjuncts are 30 letters but 90 code points: more than the column holds.
     expect(checkDisplayName('ক্ষ'.repeat(30))).toEqual({ ok: false, reason: 'too_long' });
+  });
+});
+
+describe('checkPublicName', () => {
+  it('takes an ordinary name as checkDisplayName does', () => {
+    expect(checkPublicName(' রহিম\nউদ্দিন ')).toEqual({ ok: true, text: 'রহিম উদ্দিন' });
+    expect(checkPublicName('Desh Rahman')).toEqual({ ok: true, text: 'Desh Rahman' });
+    expect(checkPublicName('Mapmaker')).toEqual({ ok: true, text: 'Mapmaker' });
+    expect(checkPublicName('দেশপ্রেমিক')).toEqual({ ok: true, text: 'দেশপ্রেমিক' });
+    // "admin" across two words is in many real names.
+    for (const real of ['Muhammad Mintu', 'Ahmad Minhaz', 'Mohammad Minhaj', 'মোহাম্মদ মিন্টু', 'আহমদ মিনহাজ', 'Ramesh Mapu']) {
+      expect(checkPublicName(real), real).toEqual({ ok: true, text: real });
+    }
+    expect(checkPublicName('a')).toEqual({ ok: false, reason: 'too_short' });
+    expect(checkPublicName('x'.repeat(41))).toEqual({ ok: false, reason: 'too_long' });
+  });
+
+  it('refuses a name that claims to be DeshMap or its moderators, in any close form', () => {
+    const reserved = [
+      'DeshMap',
+      'deshmap',
+      'DESHMAP',
+      'Desh Map',
+      'Desh-Map',
+      'D e s h m a p',
+      'DeshMap AI',
+      'Deshmap Official',
+      'D3shMap',
+      'De$hMap',
+      'Deeshmaap',
+      'Dеshмap', // Cyrillic е and м
+      'Ｄｅｓｈｍａｐ', // full-width
+      'Désh Máp',
+      'দেশম্যাপ',
+      'দেশ ম্যাপ',
+      'দেশম্যাপ এআই',
+      'দেসম্যাপ',
+      'ডেশম্যাপ',
+      'Moderator',
+      'MODERATOR',
+      'm0derat0r',
+      'DeshMap moderator',
+      'মডারেটর',
+      'মোডারেটর',
+      'Admin',
+      'অ্যাডমিন',
+      'এডমিন',
+    ];
+    for (const name of reserved) expect(checkPublicName(name), name).toEqual({ ok: false, reason: 'reserved' });
+  });
+
+  it('checks the length before the reserved words', () => {
+    expect(checkPublicName('')).toEqual({ ok: false, reason: 'empty' });
   });
 });
 
