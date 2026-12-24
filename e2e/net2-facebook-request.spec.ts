@@ -141,7 +141,6 @@ test.describe('sign-in with Facebook, at request level', () => {
     expect(r.status).toBe(303);
     expect(r.location).toBe(`${new URL(baseURL!).origin}/?place=U-166&pane=stories#join=name`);
     expect(r.response.headers()['cache-control']).toContain('no-store');
-    expect(r.response.headers()['referrer-policy']).toBe('no-referrer');
     expect(await cookie(context, 'dm_session')).toBeUndefined();
 
     const keys = e2eContactKeys();
@@ -243,8 +242,7 @@ test.describe('sign-in with Facebook, at request level', () => {
       const r = await back(context.request, yes);
       expect(r.status).toBe(400);
       expect(r.response.headers()['content-type']).toMatch(/^text\/html/);
-      expect(r.response.headers()['referrer-policy']).toBe('no-referrer');
-      expect(r.body).toContain('lang="bn"');
+        expect(r.body).toContain('lang="bn"');
       expect(r.body).toContain('lang="en"');
       expect(r.body).toContain('Facebook');
       expect(r.body).toContain('href="/#join=retry"');

@@ -41,7 +41,9 @@ export const dynamic = 'force-dynamic';
 
 type Outcome = 'name' | 'done' | 'no' | 'retry' | 'refused' | 'taken' | 'too_many' | 'limited';
 
-const HEADERS = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
+// The site's referrer policy (strict-origin-when-cross-origin, next.config) already keeps the code
+// out of any other site's Referer; the 303 leaves this address before anything is loaded from it.
+const HEADERS = { 'cache-control': 'no-store' };
 
 function back(request: NextRequest, flow: FacebookFlow, outcome: Outcome): Response {
   return new Response(null, { status: 303, headers: { ...HEADERS, location: `${siteOrigin(request)}${flow.returnTo}#join=${outcome}` } });
@@ -57,7 +59,7 @@ function retryPage(): Response {
 <p><a href="/#join=retry">${escape(t('contrib.facebook.retry.link'))}</a></p></section>`;
   };
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>DeshMap</title>
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>DeshMap</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:36rem;padding:16px;color:#1a1a1a;background:#fff}
 h1{font-size:1.25rem;margin:1.5rem 0 .5rem}a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:#0b6e4f;color:#fff;text-decoration:none}
 @media (prefers-color-scheme:dark){body{color:#eee;background:#111}}</style></head>
