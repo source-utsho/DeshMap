@@ -22,7 +22,7 @@ export const common: Translation<typeof source> = {
   'nav.backToMap': 'Back to the map',
   'nav.home': 'Go to the DeshMap map',
   'nav.about': 'About DeshMap',
-  'nav.data': 'Open data',
+  'nav.data': 'Sources',
   'nav.corrections': 'Report a mistake',
   'nav.more': 'More about DeshMap',
   'nav.privacy': 'Privacy',

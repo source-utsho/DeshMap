@@ -84,8 +84,9 @@ Election Commission collection, `union_reps`, `mps`, `local_officials`, `respons
 `gov_projects.mp_name` and its citizen-report / RTI / ACC columns, `legacy_deshloop.record`,
 `acc_enforcement`, `ra_agency`. Exports name their columns one by one — never `select *`.
 
-What people send (the `app` schema: pins, photos, reports, site answers, open reports) is not in the
-open data: `/api/v1` and the downloads read only `pub`. Approved items are shown on the site, marked
+What people send (the `app` schema: pins, photos, reports, site answers, open reports) is shown only
+on the site's pages. (There is no open data since card ND1, 24 Dec 2026: no API, no download, no
+bulk file; docs/SPEC.md §12.) Approved items are shown on the site, marked
 as from a citizen; an **open report** (photos about no work, docs/SPEC.md §8) carries its union,
 pourashava or city corporation id and, when there is one, its LGED road code (`pub.road.road_code`),
 both checked against `pub` when sent; never a position on any public page.
@@ -126,7 +127,7 @@ it leaves out and why; the source's own published fields, never a person's priva
   Engineer, RHD Road Division, Munshiganj", is shown as the post and office only, and a label with
   a name, "Tender/Proposal : MD. …", is no office);
   the agency stays the
-  organisation, and such a record has no office (and no OCDS buyer). **Titles and descriptions** of these awards are not
+  organisation, and such a record has no office. **Titles and descriptions** of these awards are not
   shown when they name a person (`etl.names_person`: "Mr. …", "Contract with Md. … as Program
   Specialist", an individual consultant's post with a name; since the second check also with no
   honorific: "Contract between <body> and <person>", "… CONSULTANT, RHD(MOHAMMAD …)",
@@ -737,7 +738,7 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 | `road` with `road_in_map` | 2 **only when LGED's road map names the road the record names** (`etl.road_name_agrees`, since the independent check of L1, 10 Dec 2026: the code-to-line link is unreliable; else P4 at the upazila, evidence `road_name_differs` or, for a map road with no name, `road_name_unchecked`; docs/LOCATE.md method 1) (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows; a road network → P4, `road_network`) |
 | (no warehouse row: DeshMap's step 52) `road_named` | 2: a work with no P1/P2 whose title names the two ends of one LGED road of its upazila (`pub.work_road`, `n_roads = 1`), drawn as that road's pieces inside the upazila; replaces the work's P4/P5 rows there, keeps its union rows; gate `road_named`; docs/LOCATE.md method 9 |
 | (no warehouse row: DeshMap's step 36) `road_code_renumbered` | 2: a record with no P1/P2 whose title cites an LGED road code that LGED's 2014 road map numbers N+k (same first six digits, k 1-60) and whose name there agrees with the citing item (two of its ends found, at most one missing, never its first or last), the only such road, and the item citing the code is clear; drawn as that road (`road_code` = the map's code, `how.code` the cited one, `how.k`), licence `lged-renum` (site only: out of the bulk / OCDS file and the API until the owner rules), basis `named`; gate `road_code_renumbered`; docs/LOCATE.md method 1 "Renumbered codes" |
-| (no warehouse row: DeshMap's step 37) `rhd_package`, `road_stretch_rhd` | 2: an RHD record (no award, order or project kind) with no P1/P2 in its work, drawn from RHD's own GIS (`src.rhd_work_package`, `src.rhd_road_line`): 6a the drawing of its own package number (`feature_id` `rhd_pkg:<key>`), 6b the km a title gives on the one RHD road number it gives, plus a band (`stretch_m`); within 5 km of the buying office's district and of the place its text names; licence `rhd-gis` (site only: out of the bulk / OCDS file and the API), basis `typed`; gates `rhd_package`, `rhd_stretch`; docs/LOCATE.md method 6 |
+| (no warehouse row: DeshMap's step 37) `rhd_package`, `road_stretch_rhd` | 2: an RHD record (no award, order or project kind) with no P1/P2 in its work, drawn from RHD's own GIS (`src.rhd_work_package`, `src.rhd_road_line`): 6a the drawing of its own package number (`feature_id` `rhd_pkg:<key>`), 6b the km a title gives on the one RHD road number it gives, plus a band (`stretch_m`); within 5 km of the buying office's district and of the place its text names; licence `rhd-gis` (site only, never handed on), basis `typed`; gates `rhd_package`, `rhd_stretch`; docs/LOCATE.md method 6 |
 | `union` | 3 |
 | `upazila`, `city_corporation` (all evidences incl. `office_upazila`, `office_territory`) | 4 |
 | `district` (all evidences incl. `office_district_in_text`, `office_territory_district`) | 5 |
@@ -894,7 +895,8 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   `feature_id`, `how`). Nothing is added while the gates are off; `bld.m3_query`, `bld.m3_judged`,
   `bld.m3_accept`, `bld.m3_eval` keep every decision. A point from the LGED survey also waits for the
   gate `gazetteer_lged_coords` (its licence is unclear). The geometry of rows licensed `ODbL-1.0` or
-  `hdx-other` stays out of the OCDS file and the API (`src/lib/loc/licence.ts`).
+  `hdx-other` is marked unpublishable (`src/lib/loc/licence.ts`); it once kept them out of the OCDS
+  file and the API, which went with card ND1, and is kept for any file the owner may allow later.
   **Since card K2 (owner, 23 Dec 2026):** a match is a pin only when two independent lists
   (OpenStreetMap, NSDI, DGHS facility coordinates) put a fitting institution within 150 m; one list
   alone gives an "about here" place hint (`pub.place_hint`), not a row here. LGED's school layer is
@@ -907,8 +909,10 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   same pattern in `export.sh`: election / electoral, nirbachon / nirvachan, নির্বাচন, ইলেকশন, voter /
   ভোটার, polling centre / ভোটকেন্দ্র; never a bare "elect", so electricity offices stay): 54 rows on
   24 Dec 2026. NSDI states no reuse licence: licence
-  code `nsdi-none` (`UNPUBLISHABLE_LICENCES`), so its positions are shown on the site only, never in
-  the OCDS / bulk file or the API, and `gz.source.geometry_publishable` is false.
+  code `nsdi-none` (`UNPUBLISHABLE_LICENCES`), so its positions are shown on the site only, and
+  `gz.source.geometry_publishable` is false. (`UNPUBLISHABLE_LICENCES` no longer gates a bulk file or
+  an API: both went with card ND1, 24 Dec 2026. It is kept, tested, so that any file the owner allows
+  later leaves these positions out.)
 - **DGHS facility coordinates** (`public.dghs_facility_location`, card K2d; owner 24 Dec 2026: "DGHS
   coordinates: yes, give read access"; copied by `etl/gz/export.sh` into `gz.feature` as source
   `dghs_loc`): `facility_id`, `code`, `coord_status`, `lat`, `lon`, `coord_text` (the coordinate as
@@ -921,7 +925,7 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   `point_upazila` (DeshMap places points on its own outlines), `http_status`, `page_sha256`,
   `raw_store_path`, `lake_file`, `listed_now`, `parser`, `load_id` (the warehouse's own bookkeeping).
   The profiles state no reuse terms for the positions: licence code `dghs-site`
-  (`UNPUBLISHABLE_LICENCES`), shown on the site only, never in the OCDS / bulk file or the API.
+  (`UNPUBLISHABLE_LICENCES`), shown on the site only (no file or API exists since card ND1).
 - **Method 0, typed coordinates the warehouse did not read** (`30_place.sql`, gate on): pairs read
   by `etl.typed_coords` from the title and description that the warehouse has no point for, inside
   Bangladesh, in an upazila outline, not swapped, and within about 2 km of an upazila the record's
@@ -1479,7 +1483,7 @@ currencies are never converted: `detail.amount_usd` (World Bank contracts, AIIB,
 independent check of R1 BPPA reports, AIIB / IsDB notices, World Bank notices and BPPA notices
 printed in dollars), `detail.amount_foreign` with `detail.amount_currency` (euros, yen … as
 printed); shown as "US$ …" / "EUR …" in the page's header and money group
-(`printedAmount` in `src/components/work/fields.ts`), and in OCDS in that currency. A BPPA notice
+(`printedAmount` in `src/components/work/fields.ts`) (and, until card ND1 removed it, in OCDS in that currency). A BPPA notice
 whose amount was only read from its letter (`letter_value_as_read`: currency not stated, and 26 of
 the 34 that can be compared agree with the e-GP contract) is not a value; the header says "Printed
 only in the award letter (see the source)", never "Amount not published". Agency lists' amounts
@@ -1523,8 +1527,8 @@ record (`etl.relief_notice_kept`: it is not an allocation order, and the tender 
 Titles of relief orders, relief offices' notices, agency lists and ECNEC approvals are decoded of
 the HTML character references the collectors left in (`etl.html_text`: "&#39;ফণী&#39;"). A World Bank notice's winners that the
 source withheld (an individual's) are left out of `detail.winners` instead of standing as empty
-objects (third independent check of R1: 1,987 notices had `{}` there; now 0). The API's `records[]` carry `kind`, `detail.source` and `source` (the label).
-OCDS: an outside award beside an e-GP process is one more `awardNotice` document naming its
+objects (third independent check of R1: 1,987 notices had `{}` there; now 0). A work's `records[]` (`getWork`) carry `kind` and `detail.source`; the page names the source by `recordKindLabel`.
+OCDS (until card ND1, 24 Dec 2026, removed the export; the counts below are history): an outside award beside an e-GP process is one more `awardNotice` document naming its
 source; a work of outside awards only is a release of its own (awards and contracts from those
 records); ADP books, approvals, aid projects, relief orders and agency lists are not contracting
 processes and are not in OCDS (as council works and gov_projects). Feeds, search, place and

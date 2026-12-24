@@ -30,7 +30,7 @@ function bn(): TermsContent {
         title: 'দেশম্যাপ কী',
         body: [
           'দেশম্যাপ একটি স্বাধীন ওয়েবসাইট। কোনো সরকারি অফিস এটি চালায় না, আর এটি কোনো সরকারি অফিসের হয়ে কথা বলে না।',
-          'এখানে যা দেখেন, তা সরকারের নিজের প্রকাশ করা তথ্যের কপি: ই-জিপি, ইউনিয়ন ও উপজেলার ওয়েবসাইট, বার্ষিক উন্নয়ন কর্মসূচি, এলজিইডি আর [খোলা তথ্যের পাতায়](/data#licences) লেখা অন্য উৎস।',
+          'এখানে যা দেখেন, তা সরকারের নিজের প্রকাশ করা তথ্যের কপি: ই-জিপি, ইউনিয়ন ও উপজেলার ওয়েবসাইট, বার্ষিক উন্নয়ন কর্মসূচি, এলজিইডি আর [“তথ্য কোথা থেকে আসে” পাতায়](/data#sources) লেখা অন্য উৎস।',
         ],
       },
       {
@@ -59,8 +59,9 @@ function bn(): TermsContent {
         id: 'data',
         title: 'তথ্য ব্যবহার',
         body: [
-          'দেশম্যাপের তথ্য Creative Commons Attribution 4.0 (CC BY 4.0) লাইসেন্সে দেওয়া: ব্যবহার, ভাগ আর বদল করা যায়, উৎস হিসেবে দেশম্যাপ আর মূল উৎসগুলোর নাম বললেই হলো। লাইসেন্সটি এখনো প্রাথমিক।',
-          'পটভূমির মানচিত্রের তথ্য আর কিছু জায়গার অবস্থান OpenStreetMap থেকে নেওয়া: © OpenStreetMap-এর অবদানকারীরা, Open Database License (ODbL) লাইসেন্সে। আবার ব্যবহার করলে এই নামটিও রাখুন। সব উৎস আর তাদের শর্ত [খোলা তথ্যের পাতায়](/data#licences)।',
+          'দেশম্যাপ পড়ার জন্য: একবারে একটি জায়গা বা একটি কাজ। দেশম্যাপের নিজের সংকলন — কোন কাজ কোথায় তা বের করা, রেকর্ড জোড়া লাগানো, সহজ শিরোনাম — নামানো বা অন্য কাজে ব্যবহারের জন্য দেওয়া হয় না। কোনো ফাইল বা এপিআই নেই।',
+          'যন্ত্র দিয়ে এই সাইট থেকে তথ্য তুলে নেওয়া (স্ক্র্যাপিং, একসঙ্গে অনেক নামানো) চলবে না। সাইট কত দ্রুত আর কত দূর পর্যন্ত পড়া যায় তা সীমিত রাখে, আর এমন চেষ্টা আটকে দিতে পারে।',
+          'প্রতিটি রেকর্ড সরকার বা দাতা সংস্থার প্রকাশ করা, আর প্রতিটি কাজের পাতায় মূল পাতার লিংক থাকে। কোনো রেকর্ড ব্যবহার করতে চাইলে সেই মূল উৎস থেকে নিন, তার শর্ত মেনে। পটভূমির মানচিত্রের তথ্য: © OpenStreetMap-এর অবদানকারীরা, Open Database License (ODbL)। সব উৎস আর তাদের শর্ত [“তথ্য কোথা থেকে আসে” পাতায়](/data#sources)।',
         ],
       },
       {
@@ -120,7 +121,7 @@ function en(): TermsContent {
         title: 'What DeshMap is',
         body: [
           'DeshMap is an independent website. No government office runs it, and it does not speak for any government office.',
-          'What you see here is a copy of information the government itself published: e-GP, union and upazila websites, the Annual Development Programme, LGED, and the other sources listed on the [open data page](/data#licences).',
+          'What you see here is a copy of information the government itself published: e-GP, union and upazila websites, the Annual Development Programme, LGED, and the other sources listed on the [“Where this information comes from” page](/data#sources).',
         ],
       },
       {
@@ -149,8 +150,9 @@ function en(): TermsContent {
         id: 'data',
         title: 'Using the data',
         body: [
-          'DeshMap’s data is offered under Creative Commons Attribution 4.0 (CC BY 4.0): use it, share it and change it, crediting DeshMap and the original sources. The licence is provisional.',
-          'The basemap data and some place positions come from OpenStreetMap: © OpenStreetMap contributors, under the Open Database License (ODbL). Keep that credit if you reuse them. All sources and their terms are on the [open data page](/data#licences).',
+          'DeshMap is for reading: one place or one work at a time. DeshMap’s own compilation — where each work is, which records belong together, the plain titles — is not offered for download or reuse. There is no file and no API.',
+          'Collecting information from this site by machine (scraping, bulk downloading) is not allowed. The site limits how fast and how far anyone can read it, and may block such attempts.',
+          'Every record was published by the Government or by a lender, and every work’s page links to the page it came from. To use a record, take it from that source, on its terms. Basemap data: © OpenStreetMap contributors, Open Database License (ODbL). All sources and their terms are on the [“Where this information comes from” page](/data#sources).',
         ],
       },
       {

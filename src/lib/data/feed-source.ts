@@ -21,7 +21,8 @@ const querySchema = z
     section: z.enum(FEED_SECTION_KEYS as [FeedSectionKey, ...FeedSectionKey[]]).optional(),
     firm: numericId.optional(),
     office: numericId.optional(),
-    cursor: z.string().max(200).regex(/^[A-Za-z0-9_-]+$/).optional(),
+    // A sealed cursor (./cursor-seal.ts): position, pages shown, signature.
+    cursor: z.string().max(240).regex(/^[A-Za-z0-9_.-]+$/).optional(),
     limit: z.coerce.number().int().min(1).max(FEED_PAGE_MAX).optional(),
   })
   .refine((q) => [q.place, q.firm, q.office].filter(Boolean).length === 1, { message: 'exactly one of place, firm, office' })

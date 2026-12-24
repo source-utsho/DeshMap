@@ -1,4 +1,4 @@
-import { expect, PRODUCTION, SCREENSHOTS, test } from './fixtures';
+import { expect, OWN_PAGE, PRODUCTION, SCREENSHOTS, test } from './fixtures';
 
 // The shared foundation: a place's feed with infinite scroll, a work page reached from a card,
 // firm and office lists, basic search, the route stubs and /api/feed. Real data from `pub`; ids are
@@ -239,7 +239,7 @@ test.describe('route stubs', () => {
       ['/following', 'যা অনুসরণ করছেন'],
       ['/me', 'আমার পাতা'],
       ['/admin', 'পর্যালোচনা'],
-      ['/data', 'খোলা তথ্য'],
+      ['/data', 'তথ্য কোথা থেকে আসে'],
       ['/about', 'দেশম্যাপ সম্পর্কে'],
       ['/corrections', 'ভুল জানান বা জবাব দিন'],
       ['/place/BD', 'বাংলাদেশ'],
@@ -255,18 +255,18 @@ test.describe('route stubs', () => {
   test('/api/feed pages a section and explains a bad query', async ({ page }) => {
     // The page's own request context carries the preview cookie.
     const request = page.request;
-    const ok = await request.get('/api/feed?place=U-166&section=under_way&limit=3');
+    const ok = await request.get('/api/feed?place=U-166&section=under_way&limit=3', { headers: OWN_PAGE });
     expect(ok.status()).toBe(200);
     const first = await ok.json();
     expect(first.items).toHaveLength(3);
     expect(first.items[0].recordId).toMatch(/^[TCPLG]-/);
     expect(typeof first.nextCursor).toBe('string');
-    const next = await (await request.get(`/api/feed?place=U-166&section=under_way&limit=3&cursor=${first.nextCursor}`)).json();
+    const next = await (await request.get(`/api/feed?place=U-166&section=under_way&limit=3&cursor=${first.nextCursor}`, { headers: OWN_PAGE })).json();
     expect(next.items.map((w: { workId: string }) => w.workId)).not.toContain(first.items[0].workId);
-    const bad = await request.get('/api/feed?place=U-166');
+    const bad = await request.get('/api/feed?place=U-166', { headers: OWN_PAGE });
     expect(bad.status()).toBe(400);
     expect(bad.headers()['content-type']).toContain('application/problem+json');
-    expect((await request.get('/api/feed?place=U-999999&section=under_way')).status()).toBe(404);
+    expect((await request.get('/api/feed?place=U-999999&section=under_way', { headers: OWN_PAGE })).status()).toBe(404);
   });
 });
 

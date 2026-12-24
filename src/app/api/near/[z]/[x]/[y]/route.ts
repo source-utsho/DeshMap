@@ -14,7 +14,13 @@ import { validTile } from '@/lib/map/tiers';
 
 export const dynamic = 'force-dynamic';
 
-const LIMIT = { bucket: 'near:ip', limit: 600, windowSec: 600 };
+/**
+ * One camera or capture opening asks the nine tiles of its 3×3 block, and the same nine again only
+ * when the phone moves into another 10 km square: 180 is twenty openings in ten minutes. Lower than
+ * before card ND1 (600): Bangladesh is about 4,600 such tiles, so one address now needs over four
+ * hours to ask for every one of them.
+ */
+const LIMIT = { bucket: 'near:ip', limit: 180, windowSec: 600 };
 
 export async function GET(request: NextRequest, ctx: { params: Promise<{ z: string; x: string; y: string }> }): Promise<Response> {
   const { z: zs, x: xs, y: ys } = await ctx.params;
@@ -24,8 +30,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ z: stri
   if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
   try {
     const works = await nearTile(x, y);
-    // Private while the preview gate is on, like the tiles. Approved citizen pins appear here at once.
-    return json({ z, x, y, works }, { cache: process.env.DESHMAP_PREVIEW_KEY ? 'private, max-age=120' : 'public, max-age=120' });
+    // Private: a shared cache would hand it past the own-pages check. Approved citizen pins appear here at once.
+    return json({ z, x, y, works }, { cache: 'private, max-age=120' });
   } catch (error) {
     console.warn('[near]', z, x, y, error instanceof Error ? error.message : error);
     return new Response(null, { status: 503, headers: { 'retry-after': '30', 'cache-control': 'no-store' } });

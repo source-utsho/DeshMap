@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { TYPING_PAUSE_MS } from '../src/components/search/useInstantSearch';
-import { expect, PRODUCTION, SCREENSHOTS, setOffline, test } from './fixtures';
+import { expect, OWN_PAGE, PRODUCTION, SCREENSHOTS, setOffline, test } from './fixtures';
 
 // The instant search overlay on the map (docs/SPEC.md §6): open from the pill, type, choose with
 // the keyboard or a tap, recent searches kept on the device, Bangla from phonetic keyboards, the
@@ -91,7 +91,7 @@ test.describe('search overlay', () => {
   });
 
   test('a tender number goes straight to its work', async ({ page }) => {
-    const feed = await (await page.request.get('/api/feed?place=BD&section=tender_open&limit=1')).json();
+    const feed = await (await page.request.get('/api/feed?place=BD&section=tender_open&limit=1', { headers: OWN_PAGE })).json();
     const recordId: string = feed.items[0].recordId;
     test.skip(!recordId.startsWith('T-'), 'the first open tender has no tender record id');
     const input = await openSearch(page);

@@ -2,14 +2,17 @@
 //   1. the preview key — while DESHMAP_PREVIEW_KEY is set, 404 for everyone without the key cookie;
 //   2. ?lang= — remembers the language and renders this very response in it;
 //   3. the Content-Security-Policy with its per-request nonce, for pages;
-//   4. an address whose escapes are not UTF-8: the not-found page (404), or a 400 problem for the API;
-//   5. a POST to anything but /api/ (a server action, on any path) from another site: 403; one
+//   4. an address whose escapes are not UTF-8: the not-found page (404) for a page, 403 for the API
+//      (an escaped "/" there too);
+//   5. a read of /api/ (all but the uptime check and the share card, under any spelling: "/%61pi/",
+//      "/API/") that does not come from DeshMap's own pages: 403 (card ND1, src/lib/http);
+//   6. a POST to anything but /api/ (a server action, on any path) from another site: 403; one
 //      whose body Next could not decode: 400, or 413 over the action limit.
 
 import { NextResponse, type NextRequest } from 'next/server';
 import { LANG_COOKIE, LANG_HEADER, parseLang } from '@/lib/i18n/lang';
 import { buildCsp } from '@/lib/security/csp';
-import { isSameOrigin, problem } from '@/lib/http';
+import { isOwnPageRequest, isOwnPagesOnlyPath, isRefusedApiPath, isSameOrigin, problem } from '@/lib/http';
 import {
   actionPostProblem,
   BAD_ADDRESS_PATH,
@@ -80,14 +83,31 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return redirect;
   }
 
+  // An API address no page of ours sends: a broken escape, or an escaped "/" that could be read as
+  // a path a check below never saw (review of card ND1). Refused before anything else reads it.
+  if (isRefusedApiPath(pathname)) {
+    const refused = problem(403, 'forbidden', 'Forbidden', 'This address answers DeshMap’s own pages only.');
+    const response = new NextResponse(refused.body, { status: refused.status, headers: refused.headers });
+    if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+    return response;
+  }
+
   // A broken escape ("/place/%E0%A4", a Bangla link cut short): Next would fail decoding it
   // after the gate and answer a bare 500 (review round 4).
   const undecodable = undecodablePath(pathname);
   if (undecodable && !isDocumentRequest(pathname)) {
-    const bad = pathname.startsWith('/api/')
-      ? problem(400, 'bad_request', 'Bad request', 'The address holds an escape that is not UTF-8.')
-      : new Response('Bad request', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    const bad = new Response('Bad request', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     const response = new NextResponse(bad.body, { status: bad.status, headers: bad.headers });
+    if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
+    return response;
+  }
+
+  // The data is for people using the site, one place or one record at a time; nobody may collect it
+  // (owner, 24 Dec 2026). Reads only: every write route checks its own origin (requireSameOrigin).
+  const method = request.method.toUpperCase();
+  if ((method === 'GET' || method === 'HEAD' || method === 'OPTIONS') && isOwnPagesOnlyPath(pathname) && !isOwnPageRequest(request)) {
+    const refused = problem(403, 'forbidden', 'Forbidden', 'This address answers DeshMap’s own pages only.');
+    const response = new NextResponse(refused.body, { status: refused.status, headers: refused.headers });
     if (previewKey) response.headers.set('x-robots-tag', 'noindex, nofollow');
     return response;
   }

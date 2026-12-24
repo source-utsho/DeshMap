@@ -20,8 +20,18 @@ import { validTile } from '@/lib/map/tiers';
 
 export const dynamic = 'force-dynamic';
 
-/** A map being panned around loads a few hundred tiles in a few minutes; this is far above that. */
-const LIMIT = { bucket: 'tiles:ip', limit: 6000, windowSec: 600 };
+/**
+ * A phone's map (360×740) shows about eight tiles of each of its two layers; panning and zooming
+ * busily for ten minutes asks for a few hundred, and the browser keeps each five minutes. 2,400 is
+ * far above that; it was 6,000 before card ND1, enough to walk every zoom-12 tile of the country
+ * (about 4,600 a layer) in ten minutes.
+ */
+const LIMIT = { bucket: 'tiles:ip', limit: 2400, windowSec: 600 };
+/**
+ * The camera view's cards: the nine tiles of its 3×3 block, once per 10 km the phone moves. Their
+ * own bucket, as tight as /api/near: they list works with their positions.
+ */
+const CARDS_LIMIT = { bucket: 'cards:ip', limit: 180, windowSec: 600 };
 
 export async function GET(request: NextRequest, ctx: { params: Promise<{ layer: string; z: string; x: string; y: string }> }): Promise<Response> {
   const { layer, z: zs, x: xs, y: ys } = await ctx.params;
@@ -30,7 +40,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ layer: 
   // The camera's tiles exist at one coarse zoom only: a phone can never ask for a finer square.
   if (!(cards ? z === CAMERA_ZOOM : isTileLayer(layer)) || !validTile(z, x, y)) return notFound('No such tile.');
 
-  const limit = await rateLimit({ ...LIMIT, key: ipKey(clientIp(request.headers)) });
+  const limit = await rateLimit({ ...(cards ? CARDS_LIMIT : LIMIT), key: ipKey(clientIp(request.headers)) });
   if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
 
   const filters = parseFeedFilters(request.nextUrl.searchParams);
@@ -44,8 +54,9 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ layer: 
       ? await cachedTile(`cards/${x}/${y}|${version}|${clock.today}`, async () => new TextEncoder().encode(JSON.stringify(await cameraTile(x, y, clock))))
       : await cachedTile(key, () => (layer === 'places' ? placesTile(z, x, y, filters, clock, lang) : worksTile(z, x, y, filters, clock)));
     const headers = new Headers({
-      // Private while the preview gate is on: a shared cache must not hand tiles to people without the key.
-      'cache-control': process.env.DESHMAP_PREVIEW_KEY ? 'private, max-age=300' : 'public, max-age=300, stale-while-revalidate=3600',
+      // The browser keeps a tile five minutes (and may show it an hour while it asks again), so panning
+      // back costs nothing; never a shared cache, which would hand tiles past the own-pages check.
+      'cache-control': 'private, max-age=300, stale-while-revalidate=3600',
       'server-timing': `tile;dur=${(performance.now() - started).toFixed(1)};desc="${hit ? 'hit' : 'cut'}"`,
     });
     if (cards) {

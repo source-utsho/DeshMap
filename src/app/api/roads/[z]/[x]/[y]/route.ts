@@ -13,8 +13,9 @@ import { validTile } from '@/lib/map/tiers';
 
 export const dynamic = 'force-dynamic';
 
-// Nine tiles a photo; a person photographing a road all afternoon stays well under this.
-const LIMIT = { bucket: 'roads:ip', limit: 300, windowSec: 600 };
+// Nine tiles a photo, asked again only when the phone moves 10 km: 180 is twenty in ten minutes,
+// the same as /api/near (card ND1; it was 300).
+const LIMIT = { bucket: 'roads:ip', limit: 180, windowSec: 600 };
 
 export async function GET(request: NextRequest, ctx: { params: Promise<{ z: string; x: string; y: string }> }): Promise<Response> {
   const { z: zs, x: xs, y: ys } = await ctx.params;
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ z: stri
     const open = await roadNamedOpen();
     const roads = await roadTile(x, y, { links: open });
     const changing = open || roads.some((r) => r.reportsTotal > 0);
-    return json({ z, x, y, roads }, { cache: roadsCacheControl(changing, Boolean(process.env.DESHMAP_PREVIEW_KEY)) });
+    return json({ z, x, y, roads }, { cache: roadsCacheControl(changing) });
   } catch (error) {
     console.warn('[roads]', z, x, y, error instanceof Error ? error.message : error);
     return new Response(null, { status: 503, headers: { 'retry-after': '30', 'cache-control': 'no-store' } });

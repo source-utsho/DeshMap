@@ -45,7 +45,8 @@ describe('rateLimit', () => {
     expect(Math.max(...results.map((r) => r.hits))).toBe(15);
   });
 
-  // Review round 2 (9 Dec 2026): the bulk file is limited by megabytes sent, not by requests.
+  // Review round 2 (9 Dec 2026): a hit may weigh more than one (the bulk file, gone with card ND1, was
+  // counted in megabytes sent); the rule stays for whatever is costly next.
   it('counts a hit by its cost when it has one', async () => {
     const now = new Date('2026-12-09T12:00:00Z');
     const rule = { bucket, key: 'bytes', limit: 1635, windowSec: 86_400 };

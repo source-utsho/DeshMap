@@ -51,8 +51,11 @@ export interface SearchOptions {
 
 /** Queries shorter than this (in characters) search nothing but an exact id. */
 export const MIN_QUERY = 2;
-/** Pages of works the /search page offers. */
-export const MAX_WORK_PAGES = 25;
+/**
+ * Pages of works the /search page offers. Five (card ND1; it was 25): a search is for finding a
+ * work, and a list longer than that wants a narrower search, not a way to page out the database.
+ */
+export const MAX_WORK_PAGES = 5;
 
 const EMPTY = (q: string): SearchResponse => ({ q, words: [], exact: null, intent: null, places: [], works: [], worksTotal: null, firms: [], offices: [], suggestions: [] });
 
