@@ -17,12 +17,12 @@ migration, no build, no gate change. Everything was dry-run in private schemas (
   never the road's first or last end.
 - **The rule** (`36_locate.sql`, `bld.road_renum_cand`, `bld.road_renum`): a refused citation looked
   for again on the 2014 map's N+k (k 1-60, same six digits, class 1-5); drawn P2 `road_code_renumbered`
-  (licence `lged`) only when exactly one firm candidate, the item clear, the line checks passed, and
+  (licence `lged-renum`, site only) only when exactly one firm candidate, the item clear, the line checks passed, and
   the gate open. docs/LOCATE.md method 1 "Renumbered codes".
 - **Gate** `road_code_renumbered` (`db/migrations/307_road_code_renumbered_gate.sql`, not applied):
   closed; bar a hand read of 100 or more at 95%.
 - **Checks** (`etl/check/reconcile.ts`): every renumbered line has a method and a prefix, is within
-  the cited-line distances, is a P2 `lged` row on the cited code's N+k (k 1-60, a road class), and its
+  the cited-line distances, is a P2 `lged-renum` row on the cited code's N+k (k 1-60, a road class), and its
   LGED name agrees firmly with its own clear item.
 - **Work page**: `how.method = road_code_renumbered` reads "LGED's 2014 map numbers this road X+k"
   (`src/lib/loc/how.ts`, test; `loc.how.road.renumbered` in bn and en), basis `named`.
@@ -53,8 +53,11 @@ run, the last 99 right.
 
 ## Open
 
-- Licence `lged` is publishable, so these lines would go into the bulk file like the warehouse's
-  LGED lines; the card said "not in the CC BY bulk file". Owner question.
+- Licence `lged-renum` (review fix): in `UNPUBLISHABLE_LICENCES` (`src/lib/loc/licence.ts`, test),
+  so these lines are on the site only, never in the CC BY bulk / OCDS file or the API, as the card
+  asks. The owner may move them to `lged`; `road_named` and `road_cited` stay `lged`.
+- Branch roads ("Road from <cited road> up to …", both hand-read misses): a refusing rule was not
+  measured (it needs a full dry run, which waited for K2d); not added.
 - To open the gate after merge: apply migration 307, then
   `etl/build/loc_gate_eval.sh road_code_renumbered hand_read_100 <n> <hits> "<note>"`.
 - The RSDMS cross-check (LGED's road list against the 2014 map) is a later card (not before 25 Dec).

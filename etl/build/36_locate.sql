@@ -231,7 +231,7 @@ insert into bld.record_place (record_id, precision, place_id, geom, road_code, e
 select distinct on (j.record_id, j.map_code) j.record_id, 2, j.checked_upazila, j.geom, j.map_code, 'road_code_renumbered',
        'medium', 'title_text',
        up.district_id is distinct from od.office_district_id, od.office_district_id,
-       'road_code_renumbered', 'lged', 'site',
+       'road_code_renumbered', 'lged-renum', 'site',
        jsonb_build_object('method', 'road_code_renumbered', 'code', j.road_code, 'map_code', j.map_code, 'k', j.k,
                           'road_name', j.road_name, 'road_type', j.road_type, 'length_m', round(j.length_m),
                           'checked_by', j.checked_by, 'prefix', left(j.road_code, 5))

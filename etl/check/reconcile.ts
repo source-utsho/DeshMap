@@ -1519,10 +1519,10 @@ async function locationEngine() {
   add('road lines whose LGED name is not the road the record names', roadName, 0, roadName === 0);
   // Renumbered codes (method 1, card B5b): the line is the map's road N+k of the code the title
   // cites (same first six digits, a road class, k 1-60, the how's code and k agree with the row's
-  // road), its LGED name has two ends both in the citing item, its licence is lged, it is a P2 line.
+  // road), its LGED name has two ends both in the citing item, its licence is lged-renum (out of the open files), it is a P2 line.
   const renumBad = await one(`select count(*) from ${S}.work_place
      where evidence = 'road_code_renumbered'
-       and not (precision = 2 and geom is not null and method = 'road_code_renumbered' and licence = 'lged'
+       and not (precision = 2 and geom is not null and method = 'road_code_renumbered' and licence = 'lged-renum'
                 and coalesce(how ->> 'code', '') ~ '^[0-9]{9}$' and coalesce(road_code, '') ~ '^[0-9]{9}$'
                 and how ->> 'map_code' = road_code
                 and left(how ->> 'code', 6) = left(road_code, 6) and substr(road_code, 6, 1) between '1' and '5'

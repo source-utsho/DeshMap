@@ -645,7 +645,7 @@ Status: **built · gate off** (`road_code_renumbered`, migration 307; its own ga
   or the map refused (`road_name_differs`, `road_name_unchecked`, `not_in_map`, class digit 1-5) is
   looked for again among the map's roads with the same first six digits (upazila prefix and class)
   whose serial is 1 to 60 higher, never a code the record itself cites. It is drawn (P2, medium
-  confidence, licence `lged`, `how` = `{method, code, map_code, k, road_name, road_type, length_m,
+  confidence, licence `lged-renum` (site only, "Licences"), `how` = `{method, code, map_code, k, road_name, road_type, length_m,
   checked_by, prefix}`, "LGED's 2014 map numbers this road X+k") only when
   - the title's item that cites the code is clear (`etl.road_item_clear`): the items were cut, or the
     text is one item citing one code. Not when the text lists items and the whole text came back (no
@@ -700,9 +700,12 @@ Status: **built · gate off** (`road_code_renumbered`, migration 307; its own ga
   Road ID. 181944008": the safe side); re-measured on the 24 Dec `pub`: 97 of 19,092. `road_cited`
   itself does not move (276 citations in both; its gate is off), and nothing drawn today is removed
   by the new rule.
-- **Not done here.** The licence is `lged` as for `road_cited` (publishable, so these lines would go
-  into the bulk file like the warehouse's LGED lines; the card asked for "not in the CC BY bulk file":
-  an owner question). The RSDMS cross-check of the renumbering (LGED's road list against the 2014
+- **Licence `lged-renum`**, not `lged`: the line is LGED's, but the match is DeshMap's reading of a
+  code the map gives another number, so (as the card asks) it stays out of the CC BY bulk / OCDS
+  file and the API until the owner rules; the owner may move these rows to `lged`. `road_named` and
+  `road_cited` lines stay `lged`.
+- **Not done here.** A rule against branch roads ("Road from <cited road> up to …", both hand-read
+  misses) waits for a measurement on a full run. The RSDMS cross-check of the renumbering (LGED's road list against the 2014
   map) is a later card. The gate opens, after migration 307 is
   applied, only through `etl/build/loc_gate_eval.sh road_code_renumbered hand_read_100 <n> <hits>
   "<note>"`.
@@ -2098,7 +2101,8 @@ non-publishable geometry.
   CC BY bulk / OCDS file or the API; `gz.source.geometry_publishable = false`, which `check.sql`
   enforces. Nothing is traced from Google, Bing or Esri imagery.
 - **What stays out of the open files** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
-  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other` or `nsdi-none` is left out of the OCDS
+  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none` or `lged-renum` (a road line found through a
+  renumbered LGED code, method 1 "Renumbered codes", until the owner rules) is left out of the OCDS
   releases and bulk file (`src/lib/ocds/source.ts`) and the public API (`/api/v1/works/…`,
   `src/app/api/v1/_lib/shapes.ts`); the row's place (union, upazila) stays.
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:
