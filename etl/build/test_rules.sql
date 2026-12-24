@@ -932,10 +932,19 @@ insert into check_case values
   ('rhd_chainage_m: a decimal is km', etl.rhd_chainage_m('5.900', 'km')::text, '5900'),
   ('rhd_chainage_m: a big whole number is metres', etl.rhd_chainage_m('7000', 'km')::text, '7000'),
   ('rhd_chainage_m: a small whole number needs its unit', coalesce(etl.rhd_chainage_m('500', null)::text, 'null'), 'null'),
+  ('rhd_chainage_m: a figure no road has is no chainage (no overflow)', coalesce(etl.rhd_chainage_m('2500034850', 'm')::text, 'null'), 'null'),
+  ('rhd_km_ranges: a huge km figure is unclear, not an error',
+   (select string_agg(coalesce(from_m::text, '') || ':' || form, ' ' order by seq) from etl.rhd_km_ranges('Road from km 5 to km 2500034')), ':unclear'),
   ('rhd_km_ranges: plus chainage',
    (select string_agg(from_m || '-' || to_m || ':' || form, ' ' order by seq) from etl.rhd_km_ranges('Repair at Ch.58+000 to 76+000 km of (R-170) Road')), '58000-76000:plus'),
   ('rhd_km_ranges: plus chainage inside an ordinal',
    (select string_agg(from_m || '-' || to_m || ':' || form, ' ' order by seq) from etl.rhd_km_ranges('Emergency Repair at 8th Km. (P) (Ch. 07+100m to 07+410m) of Road (Z-3003)')), '7100-7410:plus'),
+  ('rhd_km_ranges: the far end repeats ch with a colon',
+   (select string_agg(from_m || '-' || to_m || ':' || form, ' ' order by seq) from etl.rhd_km_ranges('Seal Coat Work at Ch: 56+235 km to Ch: 56+735 km = 500m of Road (Z-7506)')), '56235-56735:plus'),
+  ('rhd_km_ranges: two plus ranges with colons',
+   (select string_agg(from_m || '-' || to_m || ':' || form, ' ' order by seq) from etl.rhd_km_ranges('Rigid Pavement at 4th(P) KM (Ch: 03+449 to Ch: 03+500 & 03+602 to Ch: 03+653) of Road (Z-5855)')), '3449-3500:plus 3602-3653:plus'),
+  ('rhd_km_ranges: road-point labels between the ends',
+   (select string_agg(from_m || '-' || to_m || ':' || form, ' ' order by seq) from etl.rhd_km_ranges('Overlay from LRP 014a Ch. 14+000 (Gouachittra) to LRP 022a Ch. 22+300 (Banaripara) of Road (Z-8033)')), '14000-22300:plus'),
   ('rhd_km_ranges: chainage with units, two ranges',
    (select string_agg(from_m || '-' || to_m || ':' || form, ' ' order by seq) from etl.rhd_km_ranges('Kalipur Road R-282 Ch 5.900 Km to 16.300 Km and Ch 16.300 Km to 17.300 km')), '5900-16300:ch 16300-17300:ch'),
   ('rhd_km_ranges: metres before a small unit',
@@ -955,6 +964,12 @@ insert into check_case values
   ('rhd_km_ranges: an ordinal the chainage does not reach is unclear',
    (select string_agg(form, ' ') from etl.rhd_km_ranges('Repair at Ch 2+100 to 2+400 and at 9th km')), 'unclear'),
   ('rhd_band_m: at least 300 m', etl.rhd_band_m(5)::text, '300'),
+  -- (points on the equator, no real place: 0.03 degree is 3.3 km, 0.06 is 6.7 km)
+  ('rhd_near: 3.3 km is within 5 km', etl.rhd_near(st_setsrid(st_makepoint(0, 0.03), 4326), st_setsrid(st_makepoint(0, 0), 4326), 5000)::text, 'true'),
+  ('rhd_near: 6.7 km is not within 5 km', etl.rhd_near(st_setsrid(st_makepoint(0, 0.06), 4326), st_setsrid(st_makepoint(0, 0), 4326), 5000)::text, 'false'),
+  ('rhd_near: inside is near', etl.rhd_near(st_setsrid(st_makepoint(0.5, 0.5), 4326), st_makeenvelope(0, 0, 1, 1, 4326), 10)::text, 'true'),
+  ('rhd_near: two overlapping outlines are no error', etl.rhd_near(st_setsrid(st_makepoint(3, 3), 4326), st_collect(st_makeenvelope(0, 0, 2, 2, 4326), st_makeenvelope(1, 1, 3, 3, 4326)), 10)::text, 'true'),
+  ('rhd_near: 5.2 km, measured on the sphere, is not within 5 km', etl.rhd_near(st_setsrid(st_makepoint(0, 0.047), 4326), st_setsrid(st_makepoint(0, 0), 4326), 5000)::text, 'false'),
   ('rhd_band_m: 1.5% far out', etl.rhd_band_m(100)::text, '1500');
 
 do $$

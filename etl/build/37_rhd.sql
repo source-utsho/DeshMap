@@ -8,7 +8,8 @@
 --                  not a purchase; a record whose work has a pin or a line already is only counted
 --   6a package     the record's package number (etl.rhd_package_key) is a package RHD draws: the
 --                  line is that drawing, every part of it. Refused: a part with no drawing, parts in
---                  two divisions, a title road number none of the package's roads is
+--                  two divisions, title road numbers other than the package's, package chainage
+--                  more than 1 km outside the km the title gives (or km in the title it cannot read)
 --                  (gate rhd_package, migration 308: a hand read of 97%)
 --   6b km          the title gives exactly one RHD road number (etl.rhd_road_nos) and km figures
 --                  (etl.rhd_km_ranges, never 'unclear'); each range, widened by etl.rhd_band_m at
@@ -90,6 +91,8 @@ create table :b.rhd_pkg as
 select package_key, min(package_no) as package_no, count(*) as n_parts, count(geom) as n_drawn,
        coalesce(array_agg(distinct road_no order by road_no) filter (where road_no is not null), '{}') as roads,
        coalesce(array_agg(distinct division order by division) filter (where division is not null), '{}') as divisions,
+       round(min(least(start_chainage_km, end_chainage_km)) * 1000)::int as lo_m,
+       round(max(greatest(start_chainage_km, end_chainage_km)) * 1000)::int as hi_m,
        st_multi(st_union(geom)) as geom
   from :sx.rhd_work_package group by 1;
 create index on :b.rhd_pkg (package_key);
@@ -102,15 +105,22 @@ select m.record_id, m.work_id, m.title, m.package_no, k.package_key, k.n_parts, 
             when k.n_drawn = 0 then 'rhd_package_not_drawn'
             when k.n_drawn < k.n_parts then 'rhd_package_partly_drawn'
             when cardinality(k.divisions) > 1 then 'rhd_package_several_divisions'
-            when cardinality(m.roads) > 0 and not (m.roads && k.roads) then 'rhd_package_road_differs'
-            when d.geom is not null and not st_dwithin(k.geom::geography, d.geom::geography, 5000) then 'rhd_package_outside_division'
-            when pl.fine is not null and not st_dwithin(k.geom::geography, pl.fine::geography, 2000) then 'rhd_outside_place'
-            when pl.fine is null and pl.coarse is not null and not st_dwithin(k.geom::geography, pl.coarse::geography, 5000) then 'rhd_outside_place'
+            -- the title and the package name the same roads, and the package's chainage lies within
+            -- the km the title gives (1 km either side): RHD's map of works has whole roads drawn
+            -- for a work on a few km of them, and roads a title never names
+            when cardinality(m.roads) > 0 and not (m.roads @> k.roads and k.roads @> m.roads) then 'rhd_package_road_differs'
+            when t.lo is not null and (k.lo_m < t.lo - 1000 or k.hi_m > t.hi + 1000) then 'rhd_package_km_differs'
+            when m.km @> '[{"form": "unclear"}]' then 'rhd_package_km_differs'
+            when d.geom is not null and not etl.rhd_near(k.geom, d.geom, 5000) then 'rhd_package_outside_division'
+            when pl.fine is not null and not etl.rhd_near(k.geom, pl.fine, 2000) then 'rhd_outside_place'
+            when pl.fine is null and pl.coarse is not null and not etl.rhd_near(k.geom, pl.coarse, 5000) then 'rhd_outside_place'
             else 'rhd_package' end as status
   from :b.rhd_rec m
   join :b.rhd_pkg k on k.package_key = m.pkey
   left join :pn.place d on d.place_id = m.office_district_id and d.tier = 'district'
-  left join :b.rhd_place pl on pl.record_id = m.record_id;
+  left join :b.rhd_place pl on pl.record_id = m.record_id
+  left join lateral (select min((x ->> 'from_m')::int) as lo, max((x ->> 'to_m')::int) as hi
+                       from jsonb_array_elements(m.km) x where x ->> 'form' <> 'unclear') t on true;
 create index on :b.rhd_pkg_judged (record_id);
 
 -- 6b: the road's segments, in metres of chainage, with their direction
@@ -172,7 +182,8 @@ create index on :b.rhd_piece (record_id);
 create table :b.rhd_km_judged as
 with gaps as (
   -- what the road's segments (each 50 m wider at both ends) leave uncovered of a stated range
-  select g.record_id, bool_or(not isempty(
+  -- (a band clamped past a road's end runs backwards: that range is 'beyond', not a gap)
+  select g.record_id, bool_or(g.lo <= g.hi and not isempty(
            int4multirange(int4range(g.lo, g.hi, '[]'))
            - coalesce((select range_agg(int4range(s.a_m - 50, s.b_m + 50, '[]')) from :b.rhd_seg s
                         join :b.rhd_rec m on m.record_id = g.record_id where s.road_no = m.roads[1]), '{}'::int4multirange))) as gap,
@@ -202,9 +213,9 @@ select m.record_id, m.work_id, m.title, m.roads, m.km, m.office_district_id,
             when gp.gap then 'rhd_km_gap'
             when gp.band_len_m > 20000 then 'rhd_km_too_long'
             when l.record_id is null or l.unclear_piece or l.geom is null or st_isempty(l.geom) then 'rhd_segment_unclear'
-            when d.geom is not null and not st_dwithin(l.geom::geography, d.geom::geography, 5000) then 'rhd_stretch_outside_division'
-            when pl.fine is not null and not st_dwithin(l.geom::geography, pl.fine::geography, 2000) then 'rhd_outside_place'
-            when pl.fine is null and pl.coarse is not null and not st_dwithin(l.geom::geography, pl.coarse::geography, 5000) then 'rhd_outside_place'
+            when d.geom is not null and not etl.rhd_near(l.geom, d.geom, 5000) then 'rhd_stretch_outside_division'
+            when pl.fine is not null and not etl.rhd_near(l.geom, pl.fine, 2000) then 'rhd_outside_place'
+            when pl.fine is null and pl.coarse is not null and not etl.rhd_near(l.geom, pl.coarse, 5000) then 'rhd_outside_place'
             else 'rhd_stretch' end as status
   from :b.rhd_rec m
   left join gaps gp using (record_id)

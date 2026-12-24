@@ -3196,14 +3196,15 @@ $$;
 -- ("Ch. 7000 km to 133000km" is km 7 to 133); a smaller whole number needs its unit ("Ch 0-500m").
 create or replace function etl.rhd_chainage_m(v text, unit text) returns int
 language sql immutable parallel safe as $$
-  select case
+  -- (a figure past 1,000,000 km is no chainage: null, never an integer overflow; "2500034850")
+  select case when x > 1000000000 then null else x::int end from (select case
     when v is null or v !~ '^\d+(\.\d+)?$' then null
-    when v ~ '\.' then case when coalesce(unit, '') ~ '^(m|mtrs?|meters?|metres?)$' then round(v::numeric)::int
-                            else round(v::numeric * 1000)::int end
-    when v::numeric >= 1000 then v::int
-    when unit = 'km' then v::int * 1000
-    when coalesce(unit, '') ~ '^(m|mtrs?|meters?|metres?)$' then v::int
-  end
+    when v ~ '\.' then case when coalesce(unit, '') ~ '^(m|mtrs?|meters?|metres?)$' then round(v::numeric)
+                            else round(v::numeric * 1000) end
+    when v::numeric >= 1000 then v::numeric
+    when unit = 'km' then v::numeric * 1000
+    when coalesce(unit, '') ~ '^(m|mtrs?|meters?|metres?)$' then v::numeric
+  end as x) s
 $$;
 
 -- The km ranges a title gives, in metres from the road's start (from_m = to_m for a point), in the
@@ -3226,7 +3227,9 @@ declare
   a int; b int; prev_from int; prev_to int; joined bool; n int; i int; hit bool;
   plus text := '(\d{1,3})\s*\+\s*(\d{3}(?:\.\d+)?)';
   unit text := '\s*(km|mtrs?|meters?|metres?|m)?(?![a-z])';
-  sep text := '\s*(?:k?m(?![a-z]))?\.?\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*\.?\s*)?';
+  -- (the far end may repeat "ch" with a colon, or a road-point label: "56+235 km to ch: 56+735",
+  -- "lrp 014a ch 14+000 (gouachittra) to lrp 022a ch 22+300")
+  sep text := '\s*(?:k?m(?![a-z]))?\.?\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:lrp\s*\w{1,6}\s*)?(?:ch\s*[.:#-]?\s*)?';
 begin
   l0 := lower(coalesce(t, ''));
   l0 := translate(l0, '–—', '--');
@@ -3250,12 +3253,12 @@ begin
   l := regexp_replace(l, plus, ' # ', 'g');
 
   -- chainage with a unit ("ch" first), ranges then points
-  for m in select regexp_matches(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit || '\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*)?(\d+(?:\.\d+)?)' || unit, 'g') loop
+  for m in select regexp_matches(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit || '\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*[.:#-]?\s*)?(\d+(?:\.\d+)?)' || unit, 'g') loop
     a := etl.rhd_chainage_m(m[1], coalesce(m[2], m[4]));
     b := etl.rhd_chainage_m(m[3], coalesce(m[4], m[2]));
     if a is not null and b is not null then f := f || a; tt := tt || b; fm := fm || 'ch'::text; end if;
   end loop;
-  l := regexp_replace(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit || '\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*)?(\d+(?:\.\d+)?)' || unit, ' # ', 'g');
+  l := regexp_replace(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit || '\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*[.:#-]?\s*)?(\d+(?:\.\d+)?)' || unit, ' # ', 'g');
   for m in select regexp_matches(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit, 'g') loop
     a := etl.rhd_chainage_m(m[1], m[2]);
     if a is not null then f := f || a; tt := tt || a; fm := fm || 'ch'::text; end if;
@@ -3264,11 +3267,11 @@ begin
 
   -- "km 5 to km 9", "5.9 km to 16.3 km" (the far end may be an ordinal: "0 km to 16th km")
   for m in select regexp_matches(l, 'km\s*(\d+(?:\.\d+)?)\s*(?:to|-)\s*km\s*(\d+(?:\.\d+)?)(?![\d.])', 'g') loop
-    f := f || round(m[1]::numeric * 1000)::int; tt := tt || round(m[2]::numeric * 1000)::int; fm := fm || 'km'::text;
+    f := f || least(round(m[1]::numeric * 1000), 1000000000)::int; tt := tt || least(round(m[2]::numeric * 1000), 1000000000)::int; fm := fm || 'km'::text;
   end loop;
   l := regexp_replace(l, 'km\s*(\d+(?:\.\d+)?)\s*(?:to|-)\s*km\s*(\d+(?:\.\d+)?)(?![\d.])', ' # ', 'g');
   for m in select regexp_matches(l, '(?<![\d.])(\d+(?:\.\d+)?)\s*km\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(\d+(?:\.\d+)?)(?:st|nd|rd|th)?\s*km', 'g') loop
-    f := f || round(m[1]::numeric * 1000)::int; tt := tt || round(m[2]::numeric * 1000)::int; fm := fm || 'km'::text;
+    f := f || least(round(m[1]::numeric * 1000), 1000000000)::int; tt := tt || least(round(m[2]::numeric * 1000), 1000000000)::int; fm := fm || 'km'::text;
   end loop;
   l := regexp_replace(l, '(?<![\d.])(\d+(?:\.\d+)?)\s*km\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(\d+(?:\.\d+)?)(?:st|nd|rd|th)?\s*km', ' # ', 'g');
 
@@ -3336,6 +3339,17 @@ end $$;
 create or replace function etl.rhd_band_m(km numeric) returns int
 language sql immutable parallel safe as $$
   select greatest(300, round(coalesce(km, 0) * 15))::int
+$$;
+
+-- Whether line a lies within m metres of area b, fast: nearer than m / 111.32 km in degrees is
+-- near (a degree is at most 111.32 km); farther than m / 95 km is far (a degree is at least 99 km
+-- anywhere in Bangladesh, which lies below 27 N); only what is left is measured on the sphere.
+-- (Step 37 ran out of time measuring every line against whole upazila and district outlines; and
+-- st_intersects throws on a collection of overlapping outlines, st_dwithin does not.)
+create or replace function etl.rhd_near(a geometry, b geometry, m float8) returns bool
+language sql immutable parallel safe as $$
+  select st_dwithin(a, b, m / 111320.0)
+      or (st_dwithin(a, b, m / 95000.0) and st_dwithin(a::geography, b::geography, m))
 $$;
 
 -- ------------------------------------------------------------------------------------------

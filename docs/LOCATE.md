@@ -46,7 +46,7 @@ back-test (**built**; `gazetteer_a` opens on the recorded 100-pin hand read of t
 | 3 | Named institution → gazetteer point (tiers A, B) | `gazetteer_a`, `gazetteer_b`, `gazetteer_lged_coords` | P1 | `site_gazetteer` | L2 | built · `gazetteer_a` on from 24 Dec 2026 (two-list pins, hand read; migration 306) · `gazetteer_b` off |
 | 4 | LGED chainage → stretch of a road line | `chainage_stretch`, `chainage_direction` | P2 stretch | `road_stretch` | L3 | planned · gate off |
 | 5 | Bridge or culvert at a chainage | `bridge_on_map` | P2 window; P1 when one mapped bridge is in it | `road_point_window`, `bridge_on_map` | L3 | planned · gate off |
-| 6 | RHD N/R/Z roads from OpenStreetMap `ref` + km chainage | `rhd_stretch` | P2 stretch | `road_stretch_rhd` | L3 | planned · gate off |
+| 6 | RHD works on RHD's own map: the package's drawing (6a), or the km of an N/R/Z road (6b) | `rhd_package`, `rhd_stretch` | P2 line | `rhd_package`, `road_stretch_rhd` | K7 | built · gates off |
 | 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | built · gate off |
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
 | 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a link in `pub.work_road`; P2 line (the road inside the upazila) when the link is the work's only road | `work_road.basis`, `road_named` | 1a, K1 | built · gate on (drawn since K1) |
@@ -1251,23 +1251,60 @@ that road (or a road crossing the waterway the title names) lies in the window, 
 `site_ok`, and the title says bridge or culvert (`bridge_on_map`, confidence medium). A computed
 crossing with no mapped bridge stays a ±100 m window ("near where the road crosses X khal").
 
-## Method 6 — RHD roads (N/R/Z) from OpenStreetMap `ref`
+## Method 6 — RHD roads on RHD's own map (card K7)
 
-Status: **planned · gate off** (`rhd_stretch`). There is no RHD road geometry in the warehouse; the
-LGED table has 8,769 National, 4,947 Regional and 18,979 Zila Highway segments without numbers.
+Status: **built · gates off** (`rhd_package`, migration 308; `rhd_stretch`, migration 300). Since W8 the
+warehouse copies RHD's own GIS, so the OpenStreetMap `ref` plan is dropped. Two copied tables
+(`src.rhd_work_package`, layer PMP_All, with a package number; `src.rhd_road_line`, the 2025 field road
+layer, N/R/Z road number with start and end km chainage). Step `etl/build/37_rhd.sql` judges RHD
+records (organisation "Roads & Highways", no award or order family, no project kind) into
+`bld.rhd_pkg_judged` and `bld.rhd_km_judged`; a row reaches `bld.record_place` only through an open
+gate. Both are P2 lines, confidence medium, source `rhd_gis`, licence `rhd-gis` ("Licences").
 
-1. `gz.road_ref`: OSM ways with `highway` trunk/primary/secondary/tertiary and a normalised `ref`
-   (`N1`, `R140`, `Z1001`; `N1;N2` split). Oriented by the first place in the road's printed name
-   (the round-8 road-ends parser, `project_title_road_ends`), which must lie at one end. Dual
-   carriageways: two-way ways plus one-way ways running start to end, merged; gaps over 1 km and an
-   order check that fails (later named places not passed in order) make the ref unusable.
-2. Km chainage gives a sub-line with a band of `max(300 m, 1.5% of km)` (`road_stretch_rhd`); not drawn
-   when the band makes it longer than 20 km.
-3. The stretch must touch the district of the buying RHD road division or lie within 5 km of it, else
-   dropped (`rhd_stretch_outside_division`).
-4. Calibration: titles pairing a km with a landmark ("290th Km (Keranihat)") give the distance from the
-   computed point to the matched landmark; that distribution sets the band. RHD works without chainage
-   get no line.
+**6a, package stretches** (`rhd_package`, evidence `rhd_package`). The record's package number,
+normalised by `etl.rhd_package_key` (lower case, spaces dropped), equals a
+`package_key` RHD draws. The line is the union of that package's drawn parts; `feature_id` is
+`rhd_pkg:<key>`. Refused: a purchase, a record of a work already drawn (`record_has_pin_or_line`), a
+package with no drawn part or only some parts drawn (`rhd_package_not_drawn`,
+`rhd_package_partly_drawn`), one spanning several RHD divisions, one whose roads are not the road
+numbers the title gives (`rhd_package_road_differs`), one whose chainage runs more than 1 km outside
+the km the title gives, or whose title has km figures that cannot be read (`rhd_package_km_differs`:
+RHD's map of works has whole roads drawn for a work on a few km of them), one more than 5 km from the buying office's
+district (`rhd_package_outside_division`), and one more than 2 km from the record's own union or
+upazila or 5 km from its district (`rhd_outside_place`). Gate: a hand read of every would-draw row
+(or a seeded 100), "the line is the road work the title names", ≥ 97%, unclear counted as no.
+
+**6b, km stretches** (`rhd_stretch`, evidence `road_stretch_rhd`).
+
+1. The title names exactly one RHD road number (`etl.rhd_road_nos`: N, R or Z and digits, "N-3",
+   "R 211", "Z1047"; not "Tower-2"). Several numbers: `rhd_several_roads`. A road by name only gets
+   nothing (left open).
+2. The title gives km (`etl.rhd_km_ranges`): "Km 12+500 to 14+000", "Ch 1200 m - 2400 m", "12th km",
+   "12th & 13th km", "from 4.5 km to 6 km". An ordinal km N is the stretch (N−1 … N km). A reading that
+   runs backwards or cannot be closed is `unclear` and refuses the record (`rhd_km_unclear`); a bare
+   length ("3.00 km portion"), a year or a brick size is no km.
+3. The road's field segments, in chainage order, give the line. A segment wholly inside the stretch is
+   taken whole; a cut uses `ST_LineSubstring` on the segment, **oriented from chainage**: the
+   segment's end nearer the previous segment (or farther from the next) is its start km. No neighbour,
+   ends that do not decide (less than 50 m apart in the two readings, or farther than 500 m from any
+   neighbour): the cut is not made (`rhd_segment_unclear`). A segment whose drawn length differs from
+   its chainage length by more than 15% is not cut either.
+4. A band of `etl.rhd_band_m` = `max(300 m, 1.5% of the km)` each side, clamped to the road's ends.
+   Refused: the km beyond the line (`chainage_beyond_line`, 50 m slack), a stretch over a gap in the
+   segments (`rhd_km_gap`), longer than 20 km with the band (`rhd_km_too_long`), more than 5 km from the
+   buying office's district (`rhd_stretch_outside_division`), outside the record's own place
+   (`rhd_outside_place`, as 6a). A record that 6a draws is not drawn again by 6b.
+5. Calibration, the gate's test (`bld.rhd_landmark`): accepted one-range stretches of at most 1 km
+   whose title puts a place in brackets right after the km ("290th Km (Keranihat)") are matched to the
+   one gazetteer market, bus station, ghat, settlement or village of that name nearby; the distance from
+   the stretch (without the band) to it gives the median and the share within the band. Gate:
+   landmark median < 1 km and a hand read of 200 (or of all, if fewer) ≥ 95%.
+
+`place_id` of both is the upazila, city corporation or district under the middle of the longest piece
+(none: `rhd_outside_bangladesh`). In `work_place` an RHD line is its own `same_key` row (the package
+or the km range), so two stretches of one road in one upazila stay two lines. `how` = `{method,
+package_no, roads, n_parts, division}` (6a) or `{method, road_no, road_name, ranges, band_m}` (6b),
+shown by `src/lib/loc/how.ts` (`loc.how.rhd.*`).
 
 ## Method 7 — agent sessions for unclear cases
 
@@ -1919,7 +1956,8 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `chainage_stretch` | on stretch works that also have a typed pin, the pin within the stretch + 100 m in ≥ 95% |
 | `chainage_direction` | on roads whose direction a typed pin + chainage shows, ≥ 95% right |
 | `bridge_on_map` | audit of 200 ≥ 95% |
-| `rhd_stretch` | landmark calibration median < 1 km; audit of 200 ≥ 95% |
+| `rhd_package` | a hand read of every would-draw row, or a seeded 100, ≥ 97% "the line is the road work the title names", unclear counted as no (migration 308) |
+| `rhd_stretch` | landmark calibration median < 1 km (`bld.rhd_landmark`); audit of 200 (or all, if fewer) ≥ 95% |
 | `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
 | `road_named` | 50 named links with `n_roads = 1`, read by hand, ≥ 90% (unclear counted as no), ≥ 50 read (migration 302) |
@@ -2022,7 +2060,8 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 | `road_stretch` | 4 | 2 | the stated chainage of an LGED road line |
 | `road_point_window` | 5 | 2 | a window of road around one stated chainage |
 | `bridge_on_map` | 5 | 1 | the one mapped bridge in that window |
-| `road_stretch_rhd` | 6 | 2 | the stated km chainage of an RHD road from OpenStreetMap |
+| `rhd_package` | 6 | 2 | the drawing of the record's own package number in RHD's map of works (6a) |
+| `road_stretch_rhd` | 6 | 2 | the stated km chainage of an RHD road on RHD's field road layer, plus a band (6b) |
 | `site_agent` | 7 | 1 | a candidate two separate machine readings chose |
 | `site_compound` | 10 | 1 | the government compound the title names, at its one mapped feature (`gz.compound`) |
 | (`how.confirm`) | 8 | 1/2 | a site two visitors confirmed (moderated): its own evidence stays, `how.confirm.state = confirmed` |
@@ -2030,7 +2069,7 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 | `road_named` | 9 | 2 | the one LGED road whose two ends the title names, inside the work's upazila (card K1) |
 
 **Reasons a row is dropped** (recorded in the build, not drawn): `road_id_other_upazila`,
-`chainage_beyond_line`, `rhd_stretch_outside_division`, the gazetteer conflict (`bld.loc_conflict`),
+`chainage_beyond_line`, `rhd_stretch_outside_division` and the other method-6 refusals (`bld.rhd_pkg_judged`, `bld.rhd_km_judged`), the gazetteer conflict (`bld.loc_conflict`),
 and the existing pin checks (`shared_point`, `point_on_place_centre`, `point_far_from_named_place`,
 `coarse_point`).
 
@@ -2101,8 +2140,9 @@ non-publishable geometry.
   CC BY bulk / OCDS file or the API; `gz.source.geometry_publishable = false`, which `check.sql`
   enforces. Nothing is traced from Google, Bing or Esri imagery.
 - **What stays out of the open files** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
-  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none` or `lged-renum` (a road line found through a
-  renumbered LGED code, method 1 "Renumbered codes", until the owner rules) is left out of the OCDS
+  geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none`, `lged-renum` (a road line found through a
+  renumbered LGED code, method 1 "Renumbered codes", until the owner rules) or `rhd-gis` (RHD's own
+  GIS lines, method 6: RHD states no reuse licence; site only, credited to RHD) is left out of the OCDS
   releases and bulk file (`src/lib/ocds/source.ts`) and the public API (`/api/v1/works/…`,
   `src/app/api/v1/_lib/shapes.ts`); the row's place (union, upazila) stays.
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:

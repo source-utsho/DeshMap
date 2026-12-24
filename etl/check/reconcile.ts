@@ -1771,7 +1771,7 @@ async function otherSources() {
   // (the export's own filter, rows fetched after the copy allowed)
   const rhdCopies: [string, string][] = [
     ['rhd_work_package', "public.rhd_work_package where layer_name = 'PMP_All' and package_key is not null"],
-    ['rhd_road_line', "public.rhd_road_line where layer_name = 'Highway_info_from_field_2025'"],
+    ['rhd_road_line', "public.rhd_road_line where layer_name = 'Highway_info_from_field_2025' and road_no is not null"],
   ];
   for (const [table, from] of rhdCopies) {
     if ((await one(`select (to_regclass('src.${table}') is not null)::int`)) !== 1) {
