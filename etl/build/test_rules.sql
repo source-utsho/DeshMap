@@ -789,13 +789,18 @@ insert into check_case values
 insert into check_case values
   ('m3_point_list: OpenStreetMap is a list', etl.m3_point_list('osm', '{"osm_type":"node"}'), 'osm'),
   ('m3_point_list: NSDI is a list', etl.m3_point_list('nsdi', '{"layer":"Education"}'), 'nsdi'),
+  ('m3_point_list: DGHS''s facility coordinates are a list (card K2d)', etl.m3_point_list('dghs_loc', '{"facility_id":1}'), 'dghs_loc'),
   ('m3_point_list: LGED''s survey never places anything', coalesce(etl.m3_point_list('lged_edu', '{}'), 'null'), 'null'),
   ('m3_point_list: an OpenStreetMap point copied from LGED is no list',
    coalesce(etl.m3_point_list('osm', '{"source":"LGED"}'), 'null'), 'null'),
   ('m3_point_list: an OpenStreetMap point copied from the Survey of Bangladesh is NSDI',
    etl.m3_point_list('osm', '{"source":"Survey of Bangladesh"}'), 'nsdi'),
   ('m3_point_list: DeshMap''s own pins are no list', coalesce(etl.m3_point_list('deshmap_pin', '{}'), 'null'), 'null'),
-  ('m3_point_list: a name-only list is no list', coalesce(etl.m3_point_list('banbeis', null), 'null'), 'null');
+  ('m3_point_list: a name-only list is no list', coalesce(etl.m3_point_list('banbeis', null), 'null'), 'null'),
+  ('hint_source_ok: DGHS''s coordinates alone give no hint (card K2d)', etl.hint_source_ok('dghs_loc')::text, 'false'),
+  ('hint_source_ok: the DGHS registry''s names do', etl.hint_source_ok('dghs')::text, 'true'),
+  ('hint_source_ok: OpenStreetMap does', etl.hint_source_ok('osm')::text, 'true'),
+  ('hint_source_ok: NSDI does', etl.hint_source_ok('nsdi')::text, 'true');
 
 -- method 7's items (card L4-c)
 insert into check_case values

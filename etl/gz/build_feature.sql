@@ -65,6 +65,16 @@ select 'nsdi', 'Survey of Bangladesh NSDI named points (geoportal)', null, 'nsdi
          || count(distinct n.source_sha256) || ' layer file(s); remarks and election offices not copied'
   from gz_next.raw_nsdi n
 having count(*) > 0;
+-- DGHS's coordinates of its public facilities (W4; card K2d, owner 24 Dec 2026): a third list for
+-- health. The registry's profiles state no reuse terms for the positions and the owner gave them for
+-- the site, so they are site-only like NSDI's (licence dghs-site, src/lib/loc/licence.ts), no gate.
+insert into gz_next.source
+select 'dghs_loc', 'DGHS facility coordinates (Facility Registry profiles, public facilities)', null, 'dghs-site', null, 'DGHS',
+       max(l.fetched_date), null, null, false, null, null,
+       'Site-only (owner, 24 Dec 2026): never in the CC BY file or the API. Points given on the profile, '
+         || 'inside Bangladesh, of public facilities; the names and kinds are the registry''s (source dghs)'
+  from gz_next.raw_dghs_loc l
+having count(*) > 0;
 
 -- ---------------------------------------------------------------------------------------------
 -- the place spine: current unions / pourashavas, upazilas / city corporations, districts with outlines
@@ -251,16 +261,27 @@ select 'banbeis:' || b.eiin, 'banbeis',
 
 insert into gz_next.feature (feature_id, source_id, kind, kind_group, site_ok, name_en, name_bn, names, ext_ids, claimed_admin)
 select 'dghs:' || d.facility_id, 'dghs',
-       case when d.facility_type ~* 'community clinic' then 'community_clinic'
-            when d.facility_type ~* 'upazila health complex' then 'uhc'
-            when d.facility_type ~* 'family welfare|uh&fwc|union health' then 'fwc'
-            when d.facility_type ~* 'hospital|medical college hospital' then 'hospital'
-            when d.facility_type ~* 'medical college' then 'medical_college'
-            else 'health_other' end,
-       'health', false, d.name, nullif(d.name_bn, ''), array_remove(array[d.name, nullif(d.name_bn, '')], null),
+       gz_next.dghs_kind(d.facility_type), 'health', false, d.name, nullif(d.name_bn, ''), array_remove(array[d.name, nullif(d.name_bn, '')], null),
        jsonb_build_object('dghs_code', d.code, 'type', d.facility_type),
        jsonb_strip_nulls(jsonb_build_object('district', d.district, 'upazila', d.upazila, 'union', d.union_name, 'paurasava', d.paurasava))
   from gz_next.raw_dghs d;
+
+-- DGHS's points: one per public facility with a point (a private one has no registry row here, so
+-- it stays out), its kind and names from the registry. A point typed with fewer than three decimals
+-- (a grid of about 1 km) is never a site (gz_next.dghs_point_flag below).
+insert into gz_next.feature (feature_id, source_id, kind, kind_group, site_ok, name_en, name_bn, names, geom,
+                             ext_ids, claimed_admin, source_date)
+select 'dghs_loc:' || d.facility_id, 'dghs_loc', k.kind, 'health', k.kind <> 'health_other',
+       d.name, nullif(d.name_bn, ''), array_remove(array[d.name, nullif(d.name_bn, '')], null),
+       st_setsrid(st_makepoint(l.lon, l.lat), 4326),
+       jsonb_strip_nulls(jsonb_build_object('facility_id', d.facility_id, 'dghs_code', d.code, 'type', d.facility_type,
+         'decimals', gz_next.coord_decimals(l.coord_text), 'point_facilities', l.point_facilities)),
+       jsonb_strip_nulls(jsonb_build_object('district', d.district, 'upazila', d.upazila, 'union', d.union_name, 'paurasava', d.paurasava)),
+       case when l.updated_date ~ '^\d{4}-\d\d-\d\d$' then l.updated_date::date end
+  from gz_next.raw_dghs_loc l
+  join gz_next.raw_dghs d using (facility_id)
+ cross join lateral (select gz_next.dghs_kind(d.facility_type) as kind) k
+ where l.coord_status = 'given' and l.lat is not null and l.lon is not null;
 
 -- DeshMap's own pins: a P1 point whose coordinates were typed in a record (the warehouse's
 -- gps_confirmed and pin_union_from_text, DeshMap's gps_text; not gps_only of low confidence) that
@@ -353,6 +374,14 @@ update gz_next.feature f set admin_conflict = true
                       and left(public.dm_skel(regexp_replace(a.alias_norm, '\m(sadar|sador)\M', '', 'g')), 5)
                         = left(public.dm_skel(regexp_replace(f.claimed_admin ->> 'upazila', '([- ]S|[- ]?SADAR)$', '', 'i')), 5));
 
+-- a DGHS point in another upazila than its registry row names (as for the LGED survey: the point or
+-- the row is wrong; 124 of the 337 DGHS points more than 5 km from their OpenStreetMap or NSDI
+-- namesake, 1 of the 2,608 within 150 m, card K2d)
+update gz_next.feature f set admin_conflict = true
+  from gz_next.feature d
+ where f.source_id = 'dghs_loc' and d.feature_id = 'dghs:' || (f.ext_ids ->> 'facility_id')
+   and f.upazila_id is not null and d.upazila_id is not null and f.upazila_id <> d.upazila_id;
+
 -- ---------------------------------------------------------------------------------------------
 -- names normalised: the core is the name without its kind and generic words (etl.inst_core;
 -- the LGED survey's Latin names carry no kind word, so nothing is cut from their end)
@@ -389,6 +418,32 @@ update gz_next.feature f set flags = array_append(f.flags, 'duplicate_point')
                  -- rows under different names on one spot still mark each other.)
                  and not (coalesce(o.ext_ids->>'f_type', '') ~* '^\s*cyc?lone?\s+(shel+ter|cent)'
                           and coalesce(f.ext_ids->>'f_type', '') !~* '^\s*cyc?lone?\s+(shel+ter|cent)'));
+
+-- DGHS's points (card K2d; gz_next.dghs_point_flag): a coordinate typed coarsely is no site; one given
+-- to two facilities of different names is a default, not either (duplicate_point; 789 on 24 Dec
+-- 2026, mostly union offices' points); one on the centroid of the union, upazila or district outline
+-- it lies in is a place typed as a site (on_place_centre, as the pin rule docs/DATA.md
+-- "point_on_place_centre"; the label points are pub.place.centre, above)
+-- (each outline's centroid once, not once per point)
+create temp table gz_centroid as
+select place_id, st_centroid(geom)::geography as c from gz_union
+union all select place_id, st_centroid(geom)::geography from gz_upazila
+union all select place_id, st_centroid(geom)::geography from gz_district;
+create index on gz_centroid (place_id);
+create temp table gz_dghs_pt as
+select f.feature_id,
+       gz_next.dghs_point_flag((f.ext_ids ->> 'decimals')::int,
+         (select count(*) from gz_next.feature o
+           where o.source_id = 'dghs_loc' and o.feature_id <> f.feature_id
+             and o.pt is not null and st_dwithin(o.pt, f.pt, 0.00001) and o.core_norm is distinct from f.core_norm)::int,
+         (select min(st_distance(g.c, f.pt::geography)) from gz_centroid g
+           where g.place_id in (f.union_id, f.upazila_id, f.district_id))) as flag
+  from gz_next.feature f where f.source_id = 'dghs_loc' and f.pt is not null;
+update gz_next.feature f set site_ok = false
+  from gz_dghs_pt x where x.feature_id = f.feature_id and x.flag = 'coarse_point';
+update gz_next.feature f set flags = array_append(f.flags, x.flag)
+  from gz_dghs_pt x where x.feature_id = f.feature_id and x.flag in ('duplicate_point', 'on_place_centre')
+   and not x.flag = any (f.flags);
 
 create index on gz_next.feature (upazila_id, kind_group);
 create index on gz_next.feature (union_id);
