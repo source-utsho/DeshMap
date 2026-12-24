@@ -293,6 +293,15 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
   (or the country's) heading in the sheet. The accent ring round a pane or a tab that was given the
   focus shows only when the last thing done was a key (`data-keyed` on `<html>`): after a swipe or
   on a page that opens on a pane it was a stray green frame round the screen (X3 second check).
+- **Network step 1, the Feed** (only with `DESHMAP_NET_PAGES_FEED=on`; off, everything above stands).
+  The left pane is the Feed: its rail word is "ফিড" / "Feed" (icon unchanged) and it holds two tabs,
+  "এখন" / "Now" first and "সব কাজ" / "All works" (the stories pane, Stories). The pane id stays
+  `stories`, so its addresses and Back are as above. A full load of `/?pane=stories` draws the
+  first Now page on the server, laid out exactly as the live pane, which takes over without a
+  move (known limit: it keeps the room of Pages to follow at the top, so for a device that already
+  follows something the list moves up once at load; the server cannot know what it follows).
+  Without scripts the tabs, chips and buttons are not drawn, only the links. On a wide screen a
+  "Feed" pill in the sheet panel's header (from 1024 px) opens the same dialog over the map.
 
 ### Live map
 
@@ -524,7 +533,8 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
 
 - **The stories pane** is the feed of the place on the map (the same sections and order as the sheet:
   open tenders, under way, …) as a list of tall cards (headline, place and precision badge, money,
-  stage), two per row from 600 px. A tap opens that work's **story** over the panes.
+  stage), two per row from 600 px. A tap opens that work's **story** over the panes. With the
+  network step 1 switch on it is the Feed's "All works" tab, beside "Now" (The three panes).
 - **A story** is full-screen and shown in parts, with thin progress marks at the top (one per part,
   `--line` with the current one `--fg`): (1) what and where — headline, the official title, the place
   with its precision badge and the mini-map; (2) the money — value with what it is, estimate and
@@ -786,7 +796,8 @@ that no longer exists (lists reload) draws nothing. The story sheet shows one li
 
 Card (work), stage chip, precision badge, money, date (relative + absolute), place breadcrumb, stat
 block, comparison bar, mini-map, timeline (the story), indicator note, photo strip, empty state, skeleton,
-toast, sheet, search overlay, filter panel, follow button, share button, language switch, offline banner, letter.
+toast, sheet, search overlay, filter panel, follow button, share button, language switch, offline banner, letter
+(with the network step 1 switch on: the page header, the Now item and fold, the Pages to follow row).
 
 - Cards: `--surface`, 16 px radius, hairline border, no drop shadow at rest; 12–16 px padding; a 3 px
   stage-coloured bar on the leading edge. The work card (`src/components/work/WorkCard.tsx`): headline
@@ -850,7 +861,26 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   card, then places, works and firms, each in a quiet well (`--surface-2`) with its own unfollow
   button; what is new gets an accent "নতুন" mark, the new tenders or contracts as work cards, and a
   faint accent border, and comes first. Alerts card: one primary action ("নোটিফিকেশন চালু করুন");
-  where alerts are impossible it says why instead of what they would do.
+  where alerts are impossible it says why instead of what they would do. Offices (network step 1)
+  are a fourth group, after firms.
+- Page header (network step 1, switch on; `src/components/page/PageHeader.tsx`): one for work,
+  place, firm and office pages, in place of each page's title block. A muted kind word ("সরকারি
+  কাজ", "এলাকা", "ঠিকাদার প্রতিষ্ঠান", "সরকারি ক্রয়কারী অফিস"), the h1, one muted line of facts
+  joined by middle dots (a dot stays with the fact after it, so a wrapped line never ends on one),
+  then Follow and Share in one row with the follower count beside them (shown from 5 only), and the
+  record line in caption size under it all. A place's key map sits beside the name.
+- Now item (network step 1, `NowItemCard`): the stories pane's card, shorter. The work-type glyph in
+  a 32 px circle of its stage colour, the kind in small bold ("নতুন টেন্ডার"), the accent-soft "আপনি
+  অনুসরণ করেন" mark on the trailing side when it applies; the plain sentence with the date; the
+  headline (the link to the story, three lines) and the official title muted; place and precision
+  badge; the money with what it is; the office (building) and the firm (hard hat); Follow and Share
+  at 44 px. A fold is the office with one sentence and the count, and "See the works" opens them in
+  place.
+- Pages to follow (network step 1, `Suggestions`): a heading with "সব দেখুন" / "See all" on the
+  trailing side, then a row of 15 rem cards of one fixed height that scrolls sideways on its own
+  (snapping; the pane never scrolls sideways). A card: kind with its icon, the name (the link), the
+  reason as a muted number line, a full-width Follow. "See all" is a full-screen dialog on a phone,
+  grouped Places, Offices, Firms, Works under way; Esc closes it and the focus goes back.
 - Offline notice: says only what is true — "ইন্টারনেট নেই — ৩ ঘণ্টা আগে সংরক্ষিত তথ্য দেখানো হচ্ছে"
   for a saved copy, else just "ইন্টারনেট নেই". The page for a page never saved lists what is saved.
 - Read aloud: an outline button "পড়ে শোনান" / "থামান" beside follow and share; absent when the device
@@ -874,6 +904,11 @@ DeshMap could not tell, never that the records are silent (they often name an of
 Glossary (stage, precision, work-type, indicator names in both languages) lives in `src/lib/i18n`.
 A person who sent something is "a citizen" / "একজন নাগরিক" (never "user" or "visitor"), and what they
 say is said as theirs: "a citizen says this is", never "this is".
+Network step 1: the left pane is "ফিড" / "Feed" (with the switch off, "গল্প"); its tabs "এখন" / "Now"
+and "সব কাজ" / "All works". An end date passed says the date and "নথিতে কাজ শেষ হওয়ার খবর নেই" / "The
+record does not show the work as finished", never late or delayed. Pages say they are "made from the
+public record" and that the office or firm "does not run it". A count of people is "অনুসরণকারী {n} জন"
+/ "{n} followers", from 5 only; a reason for a suggestion is a number from the record, never people.
 
 ## Performance budget
 
