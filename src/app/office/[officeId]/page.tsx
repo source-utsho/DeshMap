@@ -18,6 +18,7 @@ import { DominantNotes } from '@/components/firm/DominantNotes';
 import { JumpNav, type JumpLink } from '@/components/place/PlaceKeyNumbers';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
+import { NextFact, PageHeader } from '@/components/page/PageHeader';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { Money } from '@/components/ui/Money';
 import { StatBlock } from '@/components/ui/StatBlock';
@@ -27,6 +28,7 @@ import { formatCount, formatDate, formatTaka } from '@/lib/format';
 import { placeName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, placePath } from '@/lib/ids';
+import { netPagesFeed } from '@/lib/switches';
 
 type Props = { params: Promise<{ officeId: string }> };
 
@@ -52,6 +54,8 @@ export default async function OfficePage({ params }: Props) {
     pubBuiltAt(),
   ]);
   const count = (n: number) => t('common.count.works', { n });
+  const name = officeNameFor(office.name, lang);
+  const districtLink = office.district && <Link href={placePath(office.district)}>{placeName(office.district, lang)}</Link>;
 
   const links: JumpLink[] = [{ id: 'works', label: t('place.nav.works') }];
   if (profile?.stages.length) links.push({ id: 'stages', label: t('place.nav.stages') });
@@ -63,21 +67,46 @@ export default async function OfficePage({ params }: Props) {
     <PageFrame>
       <article data-testid="office-page" data-office={office.officeId} className="flex flex-col gap-8">
         <div className="flex flex-col gap-5">
-          <header className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <p className="text-small text-muted">{t('office.kind')}</p>
-              <h1 className="text-page font-bold break-words text-fg">{officeNameFor(office.name, lang)}</h1>
-            </div>
-            <dl className="flex flex-col gap-1 text-small">
-              {office.organization && <Row label={t('office.organization')} value={office.organization} />}
-              {office.ministry && <Row label={t('office.ministry')} value={office.ministry} />}
-              {office.district && <Row label={t('office.district')} value={<Link href={placePath(office.district)}>{placeName(office.district, lang)}</Link>} />}
-              {office.address && <Row label={t('office.address')} value={office.address} />}
-            </dl>
-            <div className="flex flex-wrap gap-3">
-              <ShareButton kind="office" id={office.officeId} title={office.name} />
-            </div>
-          </header>
+          {netPagesFeed() ? (
+            <>
+              <PageHeader
+                kind="office"
+                id={office.officeId}
+                name={name}
+                shareTitle={office.name}
+                facts={
+                  (office.organization || districtLink) && (
+                    <>
+                      {office.organization}
+                      {office.organization && districtLink ? <NextFact>{districtLink}</NextFact> : districtLink}
+                    </>
+                  )
+                }
+              />
+              {(office.ministry || office.address) && (
+                <dl className="flex flex-col gap-1 text-small">
+                  {office.ministry && <Row label={t('office.ministry')} value={office.ministry} />}
+                  {office.address && <Row label={t('office.address')} value={office.address} />}
+                </dl>
+              )}
+            </>
+          ) : (
+            <header className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <p className="text-small text-muted">{t('office.kind')}</p>
+                <h1 className="text-page font-bold break-words text-fg">{name}</h1>
+              </div>
+              <dl className="flex flex-col gap-1 text-small">
+                {office.organization && <Row label={t('office.organization')} value={office.organization} />}
+                {office.ministry && <Row label={t('office.ministry')} value={office.ministry} />}
+                {office.district && <Row label={t('office.district')} value={districtLink} />}
+                {office.address && <Row label={t('office.address')} value={office.address} />}
+              </dl>
+              <div className="flex flex-wrap gap-3">
+                <ShareButton kind="office" id={office.officeId} title={office.name} />
+              </div>
+            </header>
+          )}
 
           <div className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-card border border-line bg-surface p-4" data-testid="office-key-numbers">
             <StatBlock label={t('office.stats.works')} value={formatCount(office.nWorks, lang)} />

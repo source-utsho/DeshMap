@@ -10,7 +10,7 @@ export const follow: Translation<typeof source> = {
   'link.label': { one: 'Following: {n} item', other: 'Following: {n} items' },
 
   'page.title': 'Following',
-  'page.intro': 'The places, works and firms you follow — what is new since you last looked.',
+  'page.intro': 'The places, works, firms and offices you follow — what is new since you last looked.',
   'page.empty': 'You are not following anything yet. Tap “Follow” on the page of a place, a work or a firm.',
   'page.emptyAction': 'Find your area on the map',
   'page.onDevice': 'This list is kept on this device only.',

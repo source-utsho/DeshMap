@@ -15,6 +15,7 @@ import { DebarmentStatus } from '@/components/firm/DebarmentStatus';
 import { DominantNotes } from '@/components/firm/DominantNotes';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { JumpNav, type JumpLink } from '@/components/place/PlaceKeyNumbers';
+import { PageHeader } from '@/components/page/PageHeader';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
@@ -25,6 +26,7 @@ import { getFirmProfile, getShapes } from '@/lib/data/profiles';
 import { dhakaParts, formatCount, formatDate, formatTaka, toDigits } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath } from '@/lib/ids';
+import { netPagesFeed } from '@/lib/switches';
 
 type Props = { params: Promise<{ firmId: string }> };
 
@@ -65,27 +67,50 @@ export default async function FirmPage({ params }: Props) {
     <PageFrame>
       <article data-testid="firm-page" data-firm={firm.firmId} className="flex flex-col gap-8">
         <div className="flex flex-col gap-5">
-          <header className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <p className="text-small text-muted">{t('firm.kind')}</p>
-              <h1 className="text-page font-bold break-words text-fg">{firm.name}</h1>
-              {firm.address && (
-                <p className="text-small text-muted">
-                  <span className="sr-only">{t('firm.address')}: </span>
-                  {firm.address}
-                </p>
-              )}
+          {netPagesFeed() ? (
+            <>
+              <PageHeader
+                kind="firm"
+                id={firm.firmId}
+                name={firm.name}
+                facts={
+                  firm.address && (
+                    <p className="min-w-0 break-words">
+                      <span className="sr-only">{t('firm.address')}: </span>
+                      {firm.address}
+                    </p>
+                  )
+                }
+              />
               {firm.tendererId && (
                 <p className="text-caption text-muted">
                   {t('firm.account')}: <span className="font-mono">{firm.tendererId}</span>
                 </p>
               )}
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <FollowButton kind="firm" id={firm.firmId} />
-              <ShareButton kind="firm" id={firm.firmId} title={firm.name} />
-            </div>
-          </header>
+            </>
+          ) : (
+            <header className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <p className="text-small text-muted">{t('firm.kind')}</p>
+                <h1 className="text-page font-bold break-words text-fg">{firm.name}</h1>
+                {firm.address && (
+                  <p className="text-small text-muted">
+                    <span className="sr-only">{t('firm.address')}: </span>
+                    {firm.address}
+                  </p>
+                )}
+                {firm.tendererId && (
+                  <p className="text-caption text-muted">
+                    {t('firm.account')}: <span className="font-mono">{firm.tendererId}</span>
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <FollowButton kind="firm" id={firm.firmId} />
+                <ShareButton kind="firm" id={firm.firmId} title={firm.name} />
+              </div>
+            </header>
+          )}
 
           <DebarmentStatus firm={firm} lang={lang} t={t} today={clock.today} />
 
