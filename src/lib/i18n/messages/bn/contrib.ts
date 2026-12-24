@@ -194,7 +194,7 @@ export const contrib = {
   'me.way.connected': 'যুক্ত আছে',
   'me.way.remove.email': 'এই ইমেইল সরাবেন? এটি দিয়ে আর ঢোকা যাবে না, আর DeshMap যে ঠিকানাটি রেখেছিল তা মুছে ফেলবে।',
   'me.way.remove.mobile': 'এই নম্বর সরাবেন? এটি দিয়ে আর ঢোকা যাবে না, আর DeshMap যে নম্বরটি রেখেছিল তা মুছে ফেলবে।',
-  'me.way.remove.facebook': 'Facebook সরাবেন? এটি দিয়ে আর ঢোকা যাবে না, আর DeshMap এর যা রেখেছিল তা মুছে ফেলবে।',
+  'me.way.remove.facebook': 'Facebook সরাবেন? এটি দিয়ে আর ঢোকা যাবে না, আর DeshMap-এর যা রেখেছিল তা মুছে ফেলবে।',
   'me.way.removed': 'সরানো হয়েছে। এটি দিয়ে আর ঢোকা যাবে না।',
   'me.way.add.email': 'ইমেইল যোগ করুন',
   'me.way.add.mobile': 'মোবাইল নম্বর যোগ করুন',

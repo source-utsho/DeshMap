@@ -295,3 +295,122 @@ for (const lang of ['bn', 'en'] as const) {
     });
   });
 }
+
+// Card C15 part c, from the review of C11 part b: focus, telling two ways apart, the fragment when
+// signed out, WaysPanel as its own chunk, and what /me sends. These tests use their own network
+// addresses (198.51.100.100–119).
+test.describe('/me ways: the review of C11 part b (C15 items 30–36)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1024, 'no layout involved: once is enough');
+  const ownIp = async (context: BrowserContext) => {
+    const ip = `198.51.100.${100 + Math.floor(Math.random() * 20)}`;
+    await context.setExtraHTTPHeaders({ 'x-real-ip': ip, 'x-forwarded-for': ip });
+  };
+  const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid ?? document.activeElement?.tagName ?? null);
+
+  test('focus: after cancelling an add, back on its button; after cancelling a remove, back on its button; after a remove, the list heading', async ({ page, context, baseURL }) => {
+    const account = await member(context, baseURL!, 'en');
+    await ownIp(context);
+    await plantWay(account.accountId, 'email');
+    await openMe(page);
+    await page.getByTestId('add-email').click();
+    await page.getByTestId('way-add-cancel').click({ timeout: 30_000 });
+    await expect.poll(() => focused(page)).toBe('add-email');
+
+    await page.getByTestId('way-remove').nth(1).click();
+    await page.getByTestId('way-confirm').getByRole('button', { name: say('en', 'me.cancel') }).click();
+    await expect.poll(() => page.evaluate(() => document.activeElement === document.querySelectorAll('[data-testid="way-remove"]')[1])).toBe(true);
+
+    await page.getByTestId('way-remove').nth(1).click();
+    await page.getByTestId('way-remove-confirm').click();
+    await expect(page.getByTestId('way')).toHaveCount(1, { timeout: 30_000 });
+    await expect.poll(() => focused(page)).toBe('ways-heading');
+  });
+
+  test('focus after an add: the list heading, the new row in the list', async ({ page, context, baseURL }) => {
+    await member(context, baseURL!, 'en');
+    await ownIp(context);
+    await openMe(page);
+    await page.getByTestId('add-email').click();
+    const to = detailOf('email');
+    const since = Date.now() - 1000;
+    await sendCode(page, to);
+    const mail = await readOutbox(to, { since });
+    await page.getByTestId('join-code-input').fill(mail.code!);
+    await expect(page.getByTestId('way')).toHaveCount(2, { timeout: 30_000 });
+    await expect.poll(() => focused(page)).toBe('ways-heading');
+  });
+
+  for (const lang of ['bn', 'en'] as const) {
+    test(`two ways with the same shortened form are told apart by value and date (${lang})`, async ({ page, context, baseURL }) => {
+      const account = await member(context, baseURL!, lang);
+      await ownIp(context);
+      await plantWay(account.accountId, 'email');
+      await e2eDb()`update app.account_way set created_at = now() - interval '40 days' where account_id = ${account.accountId} and way_id = (select min(way_id) from app.account_way where account_id = ${account.accountId})`;
+      await openMe(page);
+      const labels = await page.getByTestId('way-remove').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+      expect(labels).toHaveLength(2);
+      expect(labels[0]).not.toBe(labels[1]);
+      const masked = await page.getByTestId('way-masked').allInnerTexts();
+      labels.forEach((l, i) => expect(l).toContain(masked[i]));
+      const dates = await page.locator('[data-testid="way"] [data-testid="way-added"]').allInnerTexts();
+      labels.forEach((l, i) => expect(l).toContain(dates[i]));
+      await page.getByTestId('way-remove').nth(1).click();
+      await expect(page.locator('[data-testid="way"][data-confirming="true"]')).toHaveCount(1);
+      await expect(page.getByTestId('way').nth(1)).toHaveAttribute('data-confirming', 'true');
+      await expect(page.getByTestId('way-confirm')).toContainText(masked[1]);
+      await expect(page.getByTestId('way-confirm')).toContainText(dates[1]);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/phone-like-${lang}-c15-confirm-marked.png` });
+    });
+  }
+
+  test('signed out on /me#join=…: the fragment is removed', async ({ page, context, baseURL }) => {
+    await ownIp(context);
+    await context.addCookies([{ name: 'lang', value: 'en', url: baseURL! }]);
+    for (const hash of ['#join=no', '#join=taken', '#join=done']) {
+      await page.goto(`/me?x=${hash.slice(6)}${hash}`);
+      await expect(page.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => new URL(page.url()).hash).toBe('');
+    }
+  });
+
+  test('WaysPanel is its own chunk: not in a signed-out /me; a member gets its rows in the server HTML (no empty flash)', async ({ page, context, baseURL }) => {
+    await ownIp(context);
+    const bodies: Promise<string>[] = [];
+    page.on('response', (r) => void (r.url().includes('.js') && bodies.push(r.text().catch(() => ''))));
+    await page.goto('/me');
+    await expect(page.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    expect((await Promise.all(bodies)).some((b) => b.includes('ways-panel'))).toBe(false);
+
+    const account = await member(context, baseURL!, 'en');
+    const html = await (await context.request.get('/me')).text();
+    expect(html).toContain('data-testid="ways-panel"');
+    expect(html).toContain(maskEmail(account.detail));
+    bodies.length = 0;
+    await page.goto('/me');
+    await expect(page.getByTestId('ways-panel')).toBeVisible({ timeout: 30_000 });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    expect((await Promise.all(bodies)).some((b) => b.includes('ways-panel'))).toBe(true);
+  });
+
+  for (const way of ['email', 'mobile'] as const) {
+    test(`/me for a member (${way}): the RSC payload holds no full address or number; not cached`, async ({ context, baseURL }) => {
+      const account = await member(context, baseURL!, 'en', { way });
+      await ownIp(context);
+      const page = await context.request.get('/me');
+      const cache = page.headers()['cache-control'] ?? '';
+      expect(cache).toContain('no-store');
+      expect(cache).not.toContain('s-maxage');
+      const rsc = await context.request.get('/me', { headers: { RSC: '1' } });
+      expect(rsc.headers()['content-type'] ?? '').toContain('text/x-component');
+      const flight = await rsc.text();
+      expect(flight).toContain(way === 'email' ? maskEmail(account.detail) : maskMobile(account.detail));
+      const local = way === 'email' ? account.detail.split('@')[0] : account.detail.slice(-8);
+      for (const body of [flight, await page.text()]) {
+        expect(body).not.toContain(account.detail);
+        expect(body).not.toContain(local);
+      }
+      expect(rsc.headers()['cache-control'] ?? '').not.toContain('s-maxage');
+    });
+  }
+});
