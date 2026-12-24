@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BN } from '@/lib/i18n/messages';
-import { backOf, codeFrom, lineFor, looksLikeEmail, looksLikeMobile, post, roundedWait, whereOf } from './join-client';
+import { backLine, backOf, codeFrom, facebookStartLine, lineFor, looksLikeEmail, looksLikeMobile, post, returnCandidates, roundedWait, whereOf } from './join-client';
 
 describe('codeFrom', () => {
   it('keeps the digits, Bangla ones as Latin, at most six', () => {
@@ -54,6 +54,47 @@ describe('backOf', () => {
     expect(backOf('#join=evil')).toBe('open');
     expect(backOf('#other')).toBeNull();
     expect(backOf('')).toBeNull();
+  });
+
+  it('knows every outcome the callback sends (handoff 86)', () => {
+    for (const value of ['name', 'done', 'no', 'retry', 'refused', 'taken', 'too_many', 'limited'] as const) expect(backOf(`#join=${value}`)).toBe(value);
+  });
+});
+
+describe('backLine', () => {
+  const keys = new Set(Object.keys(BN.join).map((k) => `join.${k}`));
+  it('gives each way back from Facebook that is not a step its own plain line (B5)', () => {
+    const lines = (['no', 'retry', 'refused', 'taken', 'too_many', 'limited'] as const).map((b) => backLine(b));
+    for (const line of lines) {
+      expect(line).not.toBeNull();
+      expect(keys.has(line!.key), line!.key).toBe(true);
+    }
+    expect(new Set(lines.map((l) => l!.key)).size).toBe(lines.length);
+  });
+
+  it('gives no line for a step, a tap, or a fragment it does not know', () => {
+    for (const b of ['name', 'done', 'open', null] as const) expect(backLine(b)).toBeNull();
+  });
+});
+
+describe('facebookStartLine', () => {
+  const keys = new Set(Object.keys(BN.join).map((k) => `join.${k}`));
+  it('words every answer of the start address', () => {
+    for (const problem of [{ type: 'offline' }, { type: 'network' }, { type: 'rate_limited', retryAfter: 90 }, { type: 'not_own_page' }, { type: 'bad_return' }, { type: 'signed_out' }, { type: 'http_500' }]) {
+      const line = facebookStartLine(problem, 'en');
+      expect(keys.has(line.key), `${problem.type} → ${line.key}`).toBe(true);
+    }
+    expect(facebookStartLine({ type: 'rate_limited', retryAfter: 90 }, 'en')).toEqual({ key: 'join.rate.limited', values: { time: '2 minutes' } });
+    expect(facebookStartLine({ type: 'http_500' }, 'en').key).toBe('join.facebook.retry');
+  });
+});
+
+describe('returnCandidates', () => {
+  it('asks to come back to this screen, then to its path, then to the map', () => {
+    expect(returnCandidates('/following', '')).toEqual(['/following', '/']);
+    expect(returnCandidates('/', '?pane=stories')).toEqual(['/?pane=stories', '/']);
+    expect(returnCandidates('/w/abc', '?x=1')).toEqual(['/w/abc?x=1', '/w/abc', '/']);
+    expect(returnCandidates('/', '')).toEqual(['/']);
   });
 });
 

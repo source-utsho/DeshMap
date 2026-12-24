@@ -56,7 +56,7 @@ function retryPage(): Response {
   const part = (lang: 'bn' | 'en') => {
     const t = translator(lang);
     return `<section lang="${lang}"><h1>${escape(t('contrib.facebook.retry.title'))}</h1><p>${escape(t('contrib.facebook.retry.body'))}</p>
-<p><a href="/#join=retry">${escape(t('contrib.facebook.retry.link'))}</a></p></section>`;
+<p><a href="/?pane=stories#join=retry">${escape(t('contrib.facebook.retry.link'))}</a></p></section>`;
   };
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>DeshMap</title>

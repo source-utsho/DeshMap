@@ -6,6 +6,7 @@
 import type { Metadata } from 'next';
 import { FollowingView } from '@/components/follow/FollowingView';
 import { JoinButton } from '@/components/join/JoinButton';
+import { JoinReturn } from '@/components/join/JoinReturn';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { signupLive } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
@@ -20,7 +21,8 @@ export default async function FollowingPage() {
   const { t } = await getT();
   // Network step 2 (B2): a visitor may join from here, and the follows become the account's. With
   // the switch off (or no way set up) the session cookie is not read and the page is as before.
-  const join = signupLive() && !(await currentAccount());
+  const live = signupLive();
+  const join = live && !(await currentAccount());
   return (
     <PageFrame>
       <h1 className="text-page font-bold text-fg">{t('follow.page.title')}</h1>
@@ -31,6 +33,8 @@ export default async function FollowingPage() {
           <JoinButton label={t('join.entry.button')} className="flex-none px-4" />
         </div>
       )}
+      {/* A member back from Facebook (#join=done) is told so here too (card C10b). */}
+      {live && !join && <JoinReturn done={t('join.done.signed.in')} />}
       <FollowingView />
     </PageFrame>
   );

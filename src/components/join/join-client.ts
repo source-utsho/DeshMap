@@ -53,13 +53,57 @@ export function roundedWait(seconds: number, lang: Lang): string {
   return formatDuration(rounded, lang);
 }
 
-export type Back = 'name' | 'done' | 'no' | 'retry' | 'taken' | 'open';
+/** What the callback (src/app/auth/facebook/callback) says in the `#join=` fragment (handoff 86). */
+const BACKS = ['name', 'done', 'no', 'retry', 'refused', 'taken', 'too_many', 'limited'] as const;
+
+export type Back = (typeof BACKS)[number] | 'open';
 
 /** The `#join=` fragment a return from Facebook carries (PLAN §2 j, card C10b); "open" for any other value. */
 export function backOf(hash: string): Back | null {
   if (!hash.startsWith('#join=')) return null;
   const value = hash.slice('#join='.length);
-  return value === 'name' || value === 'done' || value === 'no' || value === 'retry' || value === 'taken' ? value : 'open';
+  return (BACKS as readonly string[]).includes(value) ? (value as Back) : 'open';
+}
+
+/**
+ * The one plain line the ways step shows for a way back from Facebook that is not a step of its
+ * own (B5: "no" is a line on the sheet, not an error page). `name` and `done` are steps; a tap or
+ * an unknown fragment has no line.
+ */
+export function backLine(back: Back | null): Line | null {
+  switch (back) {
+    case 'no':
+      return { key: 'join.facebook.no' };
+    case 'retry':
+      return { key: 'join.facebook.retry' };
+    case 'refused':
+      return { key: 'join.facebook.refused' };
+    case 'taken':
+      return { key: 'join.facebook.taken' };
+    case 'too_many':
+      return { key: 'join.facebook.too.many' };
+    case 'limited':
+      return { key: 'join.facebook.limited' };
+    default:
+      return null;
+  }
+}
+
+/** The line for an answer of POST /api/auth/facebook/start that is not Facebook's address (404 hides the button instead). */
+export function facebookStartLine(problem: Problem, lang: Lang): Line {
+  if (problem.type === 'offline') return { key: 'join.offline' };
+  if (problem.type === 'network') return { key: 'join.network' };
+  if (problem.type === 'rate_limited') return { key: 'join.rate.limited', values: { time: roundedWait(problem.retryAfter ?? 60, lang) } };
+  return { key: 'join.facebook.retry' };
+}
+
+/**
+ * The screens to ask Facebook to bring the person back to, best first: this one with its query, its
+ * path alone, the map. The start address refuses a query it cannot be sure of (`bad_return`), and
+ * then the next is asked; the fragment is never sent (the callback adds its own).
+ */
+export function returnCandidates(pathname: string, search: string): string[] {
+  return [...new Set([pathname + search, pathname, '/'])];
 }
 
 /**

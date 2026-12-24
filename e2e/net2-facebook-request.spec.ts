@@ -252,7 +252,7 @@ test.describe('sign-in with Facebook, at request level', () => {
         expect(r.body).toContain('lang="bn"');
       expect(r.body).toContain('lang="en"');
       expect(r.body).toContain('Facebook');
-      expect(r.body).toContain('href="/#join=retry"');
+      expect(r.body).toContain('href="/?pane=stories#join=retry"');
       expect(r.body).not.toContain('<script');
       expect(r.body).not.toMatch(/at \w+ \(|Error:|E2Ecode|node_modules/);
       expect(await cookie(context, 'dm_session')).toBeUndefined();

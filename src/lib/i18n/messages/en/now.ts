@@ -86,4 +86,5 @@ export const now: Translation<typeof source> = {
 
   'join.lead': 'Join, and your area and what you follow go with you to any phone.',
   'join.button': 'Join',
+  'join.done': 'You are signed in.',
 };
