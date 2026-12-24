@@ -77,14 +77,21 @@ export async function passkeyIdsOf(accountId: string, db: Sql = defaultSql): Pro
 }
 
 /**
- * Removes one passkey of an account. The last one stays: without it nobody could ever sign in to
- * the account again, and its contributions would have no owner who can see them.
+ * Removes one passkey of an account. The last way in stays: without it nobody could ever sign in
+ * to the account again, and its contributions would have no owner who can see them. "The last
+ * way" is one rule over passkeys and contact ways (network step 2, PLAN §2 o): a passkey goes only
+ * while passkeys + ways is at least 2. The account row is locked first, as `removeWay` does
+ * (./ways.ts), so a passkey and a way removed at the same moment cannot both go. An account with
+ * no way rows (every account made before step 2) is answered as before.
  */
 export async function removePasskey(accountId: string, credentialId: string, db: Sql = defaultSql): Promise<'removed' | 'last' | 'not_found'> {
   return db.begin(async (tx) => {
-    const rows = await tx<{ credential_id: string }[]>`select credential_id from app.passkey where account_id = ${accountId} for update`;
+    const [account] = await tx`select 1 from app.account where account_id = ${accountId} for update`;
+    if (!account) return 'not_found' as const;
+    const rows = await tx<{ credential_id: string }[]>`select credential_id from app.passkey where account_id = ${accountId}`;
     if (!rows.some((r) => r.credential_id === credentialId)) return 'not_found' as const;
-    if (rows.length <= 1) return 'last' as const;
+    const [{ ways }] = await tx<{ ways: number }[]>`select count(*)::int as ways from app.account_way where account_id = ${accountId}`;
+    if (rows.length + ways < 2) return 'last' as const;
     await tx`delete from app.passkey where account_id = ${accountId} and credential_id = ${credentialId}`;
     return 'removed' as const;
   });
