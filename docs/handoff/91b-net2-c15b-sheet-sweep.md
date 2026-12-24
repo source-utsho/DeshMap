@@ -103,7 +103,7 @@ allows 10 an hour per address (`LIMITS.codeIp`). After five full runs inside the
   281 tests passed (after the merge of `origin/net2-step`).
 - No integration test was touched.
 - `E2E_NET2=1 E2E_PORT=3245 playwright test e2e/net2-join.spec.ts e2e/net2-facebook.spec.ts`:
-  E2E_FINAL.
+  66 passed (after the merge, phone and desktop).
 - `E2E_PORT=3245 playwright test e2e/net2-off.spec.ts`: E2E_OFF.
 - Seen failing first: the unit tests for items 9, 11, 14 and 17–18 (10 failed in `join-client`, 4 in
   `alphasms`), and the e2e for items 12, 13 and 15 (5 failed on the code before the fix). Item 16's
