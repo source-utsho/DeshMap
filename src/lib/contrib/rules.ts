@@ -148,6 +148,70 @@ export function checkDisplayName(input: string): TextCheck {
   return { ok: true, text };
 }
 
+export type PublicNameCheck = TextCheck | { ok: false; reason: 'reserved' };
+
+// Latin look-alikes a name can hide "DeshMap" or "moderator" behind: Cyrillic and Greek letters,
+// digits and signs. Applied after NFKD (full-width forms, accents) and lower-casing.
+const LATIN_LOOKALIKES: Record<string, string> = {
+  а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', ѕ: 's', і: 'i', ј: 'j', һ: 'h', ԁ: 'd',
+  α: 'a', ε: 'e', η: 'n', ι: 'i', κ: 'k', μ: 'm', ν: 'v', ο: 'o', ρ: 'p', τ: 't',
+  '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', $: 's', '|': 'i', '!': 'i',
+};
+// Looked for across the whole name ("Desh Map"), except "admin", looked for inside one word only:
+// across words it is in many real names ("Muhammad Mintu").
+const LATIN_RESERVED = ['deshmap', 'moderator'];
+const LATIN_RESERVED_WORD = ['admin'];
+
+// Bangla spellings fold to a skeleton of consonants: vowel signs, hasanta and ya-phala dropped,
+// letters that sound alike made one, every independent vowel made অ. "দেশম্যাপ", "দেস ম্যাপ" and
+// "ডেশম্যাপ" are all দসমপ; "মডারেটর" and "মোডারেটর" are মদরতর; "অ্যাডমিন" and "এডমিন" are অদমন.
+const BANGLA_ALIKE: [RegExp, string][] = [
+  [/্য/g, ''],
+  [/[্ািীুূৃৄেৈোৌৗঁ়]/g, ''],
+  [/[অআইঈউঊঋএঐওঔ]/g, 'অ'],
+  [/[দডঢধ]/g, 'দ'],
+  [/[শষস]/g, 'স'],
+  [/[তটঠথৎ]/g, 'ত'],
+  [/[পফ]/g, 'প'],
+  [/[রড়ঢ়]/g, 'র'],
+  [/[নণ]/g, 'ন'],
+];
+const BANGLA_RESERVED = ['দসমপ', 'মদরতর'];
+const BANGLA_RESERVED_WORD = ['অদমন'];
+
+function latinSkeleton(text: string): string {
+  return [...text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()]
+    .map((c) => LATIN_LOOKALIKES[c] ?? c)
+    .join('')
+    .replace(/[^a-z]/g, '')
+    .replace(/(.)\1+/g, '$1');
+}
+
+function banglaSkeleton(text: string): string {
+  let s = text.normalize('NFC');
+  for (const [from, to] of BANGLA_ALIKE) s = s.replace(from, to);
+  return s.replace(/[^ঀ-৿]/g, '');
+}
+
+/**
+ * The public name of a member (network step 2, B13): checkDisplayName's rules, and no name that
+ * claims to be DeshMap itself or its moderators ("DeshMap", "দেশম্যাপ", "DeshMap AI", "moderator"
+ * and close forms: case, spaces, accents, Bangla spellings and Latin look-alikes). Two people may
+ * have the same name; this is not a uniqueness rule.
+ */
+export function checkPublicName(input: string): PublicNameCheck {
+  const name = checkDisplayName(input);
+  if (!name.ok) return name;
+  const claims = (text: string, latinForms: string[], banglaForms: string[]) => {
+    const latin = latinSkeleton(text);
+    const bangla = banglaSkeleton(text);
+    return latinForms.some((r) => latin.includes(r)) || banglaForms.some((r) => bangla.includes(r));
+  };
+  if (claims(name.text, LATIN_RESERVED, BANGLA_RESERVED)) return { ok: false, reason: 'reserved' };
+  if (name.text.split(/[\s\p{P}]+/u).some((word) => claims(word, LATIN_RESERVED_WORD, BANGLA_RESERVED_WORD))) return { ok: false, reason: 'reserved' };
+  return name;
+}
+
 /* ───────────── pins ───────────── */
 
 /** A pin must be in Bangladesh (the country's box: islands included). */
