@@ -1560,13 +1560,25 @@ async function locationEngine() {
          and (wp.feature_id is distinct from 'rhd_pkg:' || etl.rhd_package_key(r.package_no)
               or not exists (select 1 from src.rhd_work_package k where k.package_key = etl.rhd_package_key(r.package_no)))`);
     add('RHD package lines whose package is not the record\'s own package number in RHD\'s map of works', pkgBad, 0, pkgBad === 0);
+    // The build caps the sum of the ranges with their band (a list of ranges may span more than
+    // 20 km end to end), so the check sums the ranges the title gives, read again, and allows the
+    // 100 m a range can lose where its band is clamped at the road's ends (card K7b).
     const kmBad = await one(`select count(*) from ${S}.work_place wp join ${S}.record r using (record_id)
+       cross join lateral (select count(*) as n, coalesce(sum(k.to_m - k.from_m), 0) as len,
+                                  count(*) filter (where k.form = 'unclear') as unclear
+                             from etl.rhd_km_ranges(coalesce(r.title_en, r.title_bn)) k) t
        where wp.method = 'rhd_stretch'
-         and not (wp.stretch_m is not null and upper(wp.stretch_m) - lower(wp.stretch_m) <= 20001
+         and not (wp.stretch_m is not null and t.n > 0 and t.unclear = 0 and t.len <= 20000 + 100 * t.n
+                  and jsonb_array_length(wp.how -> 'ranges') = t.n
                   and etl.rhd_road_nos(coalesce(r.title_en, r.title_bn)) = array[wp.road_code]
                   and exists (select 1 from src.rhd_road_line l where l.road_no = wp.road_code))`);
-    add('RHD km stretches not on the one road number the title gives, or over 20 km as stated', kmBad, 0, kmBad === 0);
+    add('RHD km stretches not on the one road number the title gives, or over 20 km in all as stated', kmBad, 0, kmBad === 0);
   }
+  // one work, one RHD line: its records agree, and a package line is never beside a km stretch
+  const rhdTwice = await one(`select count(*) from (select r.work_id from ${S}.work_place wp join ${S}.record r using (record_id)
+       where wp.method in ('rhd_package', 'rhd_stretch') group by 1
+      having count(distinct wp.method) > 1 or count(distinct coalesce(wp.feature_id, '') || ':' || coalesce(wp.road_code, '') || ':' || coalesce(wp.how ->> 'ranges', '')) > 1) x`);
+  add('works with more than one RHD line (method 6)', rhdTwice, 0, rhdTwice === 0);
   // Method 3 (docs/LOCATE.md "Named institution"): a matched pin names its feature, its licence and
   // its facts; it is a point; it lies in the search area the record's own place gives; the feature
   // is a site in the gazetteer; never a point from the LGED survey; two lists agree; one
