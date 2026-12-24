@@ -3165,6 +3165,180 @@ language sql immutable parallel safe as $$
 $$;
 
 -- ------------------------------------------------------------------------------------------
+-- Method 6, RHD roads (docs/LOCATE.md "Method 6 — RHD roads", card K7): RHD's own GIS. 6a draws a
+-- record whose package number RHD's map of works (src.rhd_work_package, layer PMP_All) carries;
+-- 6b cuts the km range a title gives out of the road line of the RHD road number it gives
+-- (src.rhd_road_line, layer Highway_info_from_field_2025, chainage on every row).
+
+-- A package number as the warehouse keys it (public.rhd_work_package.package_key: lower case, no
+-- white space): e-GP writes "e-GP/01/PMP-RoadMajor/ACE/SZ/SYL/ 2022-2023" with stray spaces.
+create or replace function etl.rhd_package_key(t text) returns text
+language sql immutable parallel safe as $$
+  select nullif(lower(regexp_replace(coalesce(t, ''), '\s', '', 'g')), '')
+$$;
+
+-- The RHD road numbers a text writes, as RHD's layer writes them: "N-03", "(R- 773)", "Z 1047",
+-- "R-881_" → N3, R773, Z1047, R881. The letter stands alone ("Tower-2" is no road), except a capital
+-- glued to a lower-case word with a dash ("KatiadiR-211", how e-GP titles lose a space).
+create or replace function etl.rhd_road_nos(t text) returns text[]
+language sql immutable parallel safe as $$
+  select coalesce(array_agg(distinct n order by n), '{}') from (
+    select upper(m[1]) || m[2] as n
+      from regexp_matches(coalesce(t, ''), '(?<![A-Za-z0-9])([NRZnrz])\s?[-_]?\s?0*([1-9][0-9]{0,3})(?![0-9])', 'g') m
+    union all
+    select m[1] || m[2]
+      from regexp_matches(coalesce(t, ''), '(?<=[a-z])([NRZ])[-_]\s?0*([1-9][0-9]{0,3})(?![0-9])', 'g') m
+  ) x
+$$;
+
+-- A chainage figure in metres, or null when it cannot be told: a decimal is km unless metres follow
+-- ("Ch 5.900 Km", "Ch 0.5 m"); a whole number of 1000 or more is metres even when "km" follows
+-- ("Ch. 7000 km to 133000km" is km 7 to 133); a smaller whole number needs its unit ("Ch 0-500m").
+create or replace function etl.rhd_chainage_m(v text, unit text) returns int
+language sql immutable parallel safe as $$
+  select case
+    when v is null or v !~ '^\d+(\.\d+)?$' then null
+    when v ~ '\.' then case when coalesce(unit, '') ~ '^(m|mtrs?|meters?|metres?)$' then round(v::numeric)::int
+                            else round(v::numeric * 1000)::int end
+    when v::numeric >= 1000 then v::int
+    when unit = 'km' then v::int * 1000
+    when coalesce(unit, '') ~ '^(m|mtrs?|meters?|metres?)$' then v::int
+  end
+$$;
+
+-- The km ranges a title gives, in metres from the road's start (from_m = to_m for a point), in the
+-- order read. Forms, in order: plus chainage "Ch. 26+700 to 33+100", "07+100m"; chainage with its
+-- unit "Ch.270-802m", "Ch 5.900 Km to 16.300 Km", "Ch. 22350m to 56500m"; "km 5 to km 9" and
+-- "5.9 km to 16.3 km"; a range of metres with no unit "16000 to 17000" (not years). Only when these
+-- find nothing: the km ordinals of RHD's estimates, "8th Km p to 18th Km P", "3rd p 4th p & 6th p km",
+-- "12th (P) km (Savar Gate) to 23rd (P) km": the Nth km is km N-1 to N, "to" joins two into one
+-- range. An ordinal must have "km" in its group ("1st class bricks" is no km). A bare length is
+-- never read ("3.00 KM portion", "7.5km connecting road"). One row ('unclear') refuses the whole
+-- title: a range that runs backwards, a figure beyond 1000 km, or ordinal km the chainage read does
+-- not reach (so a partly read list is never drawn as if it were the whole work).
+create or replace function etl.rhd_km_ranges(t text)
+returns table (seq int, from_m int, to_m int, form text)
+language plpgsql immutable parallel safe as $$
+declare
+  l0 text; l text; o text; g text; m text[]; tok text[];
+  f int[] := '{}'; tt int[] := '{}'; fm text[] := '{}';
+  of_ int[] := '{}'; ot int[] := '{}';
+  a int; b int; prev_from int; prev_to int; joined bool; n int; i int; hit bool;
+  plus text := '(\d{1,3})\s*\+\s*(\d{3}(?:\.\d+)?)';
+  unit text := '\s*(km|mtrs?|meters?|metres?|m)?(?![a-z])';
+  sep text := '\s*(?:k?m(?![a-z]))?\.?\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*\.?\s*)?';
+begin
+  l0 := lower(coalesce(t, ''));
+  l0 := translate(l0, '–—', '--');
+  -- "16thKm(p)", "25thp", "16thCh." : the ordinal apart from the word after it
+  l0 := regexp_replace(l0, '(\d)(st|nd|rd|th)(?=[a-z])', '\1\2 ', 'g');
+  l0 := regexp_replace(l0, '(?<![a-z])k\.\s?m\.?(?![a-z])|kilomet(?:er|re)s?|(?<![a-z])kms\.?', ' km ', 'g');
+  l0 := regexp_replace(l0, 'km\.?(?![a-z])', ' km ', 'g');
+  l0 := regexp_replace(l0, '(?<![a-z])(?:chainage|ch)(?![a-z])\.?', ' ch ', 'g');
+  l := l0;
+
+  -- plus chainage, ranges then points
+  for m in select regexp_matches(l, plus || sep || plus, 'g') loop
+    f := f || ((m[1]::int * 1000) + round(m[2]::numeric)::int);
+    tt := tt || ((m[3]::int * 1000) + round(m[4]::numeric)::int); fm := fm || 'plus'::text;
+  end loop;
+  l := regexp_replace(l, plus || sep || plus, ' # ', 'g');
+  for m in select regexp_matches(l, plus, 'g') loop
+    a := (m[1]::int * 1000) + round(m[2]::numeric)::int;
+    f := f || a; tt := tt || a; fm := fm || 'plus'::text;
+  end loop;
+  l := regexp_replace(l, plus, ' # ', 'g');
+
+  -- chainage with a unit ("ch" first), ranges then points
+  for m in select regexp_matches(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit || '\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*)?(\d+(?:\.\d+)?)' || unit, 'g') loop
+    a := etl.rhd_chainage_m(m[1], coalesce(m[2], m[4]));
+    b := etl.rhd_chainage_m(m[3], coalesce(m[4], m[2]));
+    if a is not null and b is not null then f := f || a; tt := tt || b; fm := fm || 'ch'::text; end if;
+  end loop;
+  l := regexp_replace(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit || '\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(?:ch\s*)?(\d+(?:\.\d+)?)' || unit, ' # ', 'g');
+  for m in select regexp_matches(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit, 'g') loop
+    a := etl.rhd_chainage_m(m[1], m[2]);
+    if a is not null then f := f || a; tt := tt || a; fm := fm || 'ch'::text; end if;
+  end loop;
+  l := regexp_replace(l, 'ch\s*[:#-]?\s*(\d+(?:\.\d+)?)' || unit, ' # ', 'g');
+
+  -- "km 5 to km 9", "5.9 km to 16.3 km" (the far end may be an ordinal: "0 km to 16th km")
+  for m in select regexp_matches(l, 'km\s*(\d+(?:\.\d+)?)\s*(?:to|-)\s*km\s*(\d+(?:\.\d+)?)(?![\d.])', 'g') loop
+    f := f || round(m[1]::numeric * 1000)::int; tt := tt || round(m[2]::numeric * 1000)::int; fm := fm || 'km'::text;
+  end loop;
+  l := regexp_replace(l, 'km\s*(\d+(?:\.\d+)?)\s*(?:to|-)\s*km\s*(\d+(?:\.\d+)?)(?![\d.])', ' # ', 'g');
+  for m in select regexp_matches(l, '(?<![\d.])(\d+(?:\.\d+)?)\s*km\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(\d+(?:\.\d+)?)(?:st|nd|rd|th)?\s*km', 'g') loop
+    f := f || round(m[1]::numeric * 1000)::int; tt := tt || round(m[2]::numeric * 1000)::int; fm := fm || 'km'::text;
+  end loop;
+  l := regexp_replace(l, '(?<![\d.])(\d+(?:\.\d+)?)\s*km\s*(?:\([^)]{0,60}\)\s*)?(?:to|-)\s*(\d+(?:\.\d+)?)(?:st|nd|rd|th)?\s*km', ' # ', 'g');
+
+  -- a metre range with no unit or "ch" ("17th16000 to 17000"), not two years ("2019-2020")
+  for m in select regexp_matches(l, '(?<![\d.])(\d{4,6})\s*(?:m(?![a-z]))?\s*(?:to|-)\s*(?:ch\s*)?(\d{4,6})(?![\d.])', 'g') loop
+    if not (m[1] ~ '^(19|20)\d\d$' and m[2] ~ '^(19|20)\d\d$') then
+      f := f || m[1]::int; tt := tt || m[2]::int; fm := fm || 'm'::text;
+    end if;
+  end loop;
+
+  -- the km ordinals, read on the whole text: <N> an ordinal, {N} a whole number before "km"
+  o := regexp_replace(l0, '(\d{1,3})\s*(?:st|nd|rd|th)(?![a-z])(?:\s*\(\s*p(?:art)?\s*\)|\s*p(?:art)?(?![a-z]))?', ' <\1> ', 'g');
+  o := regexp_replace(o, '\(\s*p(?:art)?\s*\)|(?<![a-z])p(?:art)?(?![a-z])', ' ', 'g');
+  o := regexp_replace(o, '(?<![\d.<{])(\d{1,3})\s+km', ' {\1} km', 'g');
+  for m in select regexp_matches(o,
+      '((?:<\d+>|\{\d+\})(?:(?:\s|[,&.;()/-]|km|and|to|\([^)<>{}]{0,60}\))*(?:<\d+>|\{\d+\}))*(?:\s*\)?\s*km)?)', 'g') loop
+    g := m[1];
+    continue when g !~ 'km' or g !~ '<\d+>';
+    -- (a landmark in brackets joins nothing: "12th km (Bus-stand) 13th km")
+    g := regexp_replace(g, '\([^)]*\)', ' ', 'g');
+    prev_from := null; joined := false;
+    for tok in select regexp_matches(g, '[<{](\d+)[>}]|(to|-)', 'g') loop
+      if tok[2] is not null then
+        joined := prev_from is not null;
+      else
+        n := tok[1]::int;
+        if joined then
+          ot[array_length(ot, 1)] := n * 1000;
+        else
+          of_ := of_ || (greatest(n - 1, 0) * 1000); ot := ot || (n * 1000);
+        end if;
+        prev_from := n; joined := false;
+      end if;
+    end loop;
+  end loop;
+
+  if coalesce(array_length(f, 1), 0) = 0 then
+    f := of_; tt := ot; fm := array_fill('ordinal'::text, array[coalesce(array_length(of_, 1), 0)]);
+  else
+    -- every ordinal km must overlap a range read (within 1 km), or the read is partial
+    for i in 1 .. coalesce(array_length(of_, 1), 0) loop
+      hit := false;
+      for k in 1 .. array_length(f, 1) loop
+        if of_[i] <= tt[k] + 1000 and ot[i] >= f[k] - 1000 then hit := true; end if;
+      end loop;
+      if not hit then
+        seq := 1; from_m := null; to_m := null; form := 'unclear'; return next; return;
+      end if;
+    end loop;
+  end if;
+
+  for i in 1 .. coalesce(array_length(f, 1), 0) loop
+    if f[i] > tt[i] or tt[i] > 1000000 then
+      seq := 1; from_m := null; to_m := null; form := 'unclear'; return next; return;
+    end if;
+  end loop;
+  for i in 1 .. coalesce(array_length(f, 1), 0) loop
+    seq := i; from_m := f[i]; to_m := tt[i]; form := fm[i]; return next;
+  end loop;
+end $$;
+
+-- How far a km figure on an RHD road can be off, each way, in metres: 300 m, or 1.5% of the km
+-- (the posts drift along a long road). docs/LOCATE.md method 6; the gate's landmark calibration
+-- measures it.
+create or replace function etl.rhd_band_m(km numeric) returns int
+language sql immutable parallel safe as $$
+  select greatest(300, round(coalesce(km, 0) * 15))::int
+$$;
+
+-- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
 -- the live pub was built with, so a nightly build that installed new rules and then failed never

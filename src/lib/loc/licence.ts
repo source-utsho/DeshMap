@@ -6,10 +6,12 @@
 // Bangladesh's NSDI points state no reuse licence ('nsdi-none', card K2): site-only on the private
 // preview, never in the open files. A road line found through a renumbered LGED code
 // ('lged-renum', card B5b) is LGED's own line, but the match is DeshMap's reading of a code the
-// map gives to another number: site-only until the owner moves it to 'lged'.
+// map gives to another number: site-only until the owner moves it to 'lged'. RHD's own GIS lines
+// ('rhd-gis', card K7: a package's stretch, or a km range cut from a road line) are read from RHD's
+// public map service, which states no reuse licence: site-only, never in the open files.
 
 /** `work_place.licence` codes whose geometry stays out of the open files. */
-export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other', 'nsdi-none', 'lged-renum'];
+export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other', 'nsdi-none', 'lged-renum', 'rhd-gis'];
 
 export function geometryPublishable(licence: string | null | undefined): boolean {
   return !licence || !UNPUBLISHABLE_LICENCES.includes(licence);

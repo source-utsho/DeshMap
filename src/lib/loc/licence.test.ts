@@ -15,6 +15,10 @@ describe('geometry in the open files', () => {
     expect(PUBLISHABLE_SQL).toContain(`'lged-renum'`);
     expect(geometryPublishable('lged')).toBe(true);
   });
+  it('keeps RHD GIS lines (card K7, no reuse licence stated) out of the bulk file and the API', () => {
+    expect(geometryPublishable('rhd-gis')).toBe(false);
+    expect(PUBLISHABLE_SQL).toContain(`'rhd-gis'`);
+  });
   it('publishes the records’ own coordinates and older rows without a licence', () => {
     expect(geometryPublishable('public_record')).toBe(true);
     expect(geometryPublishable('lged')).toBe(true);

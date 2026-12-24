@@ -17,7 +17,10 @@ select r.work_id, rp.record_id, rp.precision, rp.place_id, up.district_id, up.up
        rp.geom, rp.road_code, rp.evidence, rp.confidence, rp.source, rp.differs_from_office,
        rp.office_district_id,
        case when rp.precision = 1 then st_astext(rp.geom)
-            when rp.precision = 2 then 'road:' || rp.road_code || ':' || coalesce(rp.place_id, '')
+            -- (an RHD package or km stretch, method 6, is its own line: two stretches of one road
+            -- in one place are two rows, and a package of several roads has no road_code)
+            when rp.precision = 2 then 'road:' || coalesce(rp.road_code, '') || ':' || coalesce(rp.place_id, '')
+                                       || coalesce(':' || coalesce(rp.feature_id, rp.stretch_m::text), '')
             else coalesce(rp.place_id, '') end as same_key,
        -- round 2 (docs/LOCATE.md "What is stored and shown"); after same_key, so the rows the
        -- steps below insert by position leave them empty

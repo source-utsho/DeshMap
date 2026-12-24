@@ -10,6 +10,7 @@ import {
   money,
   ocdsDateTime,
   ocidFor,
+  RHD_ROAD_NO,
   parseOcid,
   procurementCategory,
   procurementMethod,
@@ -211,6 +212,15 @@ describe('locations', () => {
       row(2, 2, kapasia, { type: 'MultiLineString', coordinates: [line, line] }, '2'),
     ]);
     expect(two?.geometry).toEqual({ type: 'MultiLineString', coordinates: [line, line, line] });
+  });
+
+  it('names an RHD road number as RHD’s, not LGED’s (card K7; its line stays out of the file)', () => {
+    const loc = locationOf([row(1, 2, kapasia, null, 'N3')]);
+    expect(loc?.geometry).toBeUndefined();
+    expect(loc?.description).toBe('On this road (DeshMap precision P2): RHD road N3, in Kapasia Upazila, Gazipur District');
+    expect(RHD_ROAD_NO.test('Z1412')).toBe(true);
+    expect(RHD_ROAD_NO.test('N03')).toBe(false);
+    expect(RHD_ROAD_NO.test('333325073')).toBe(false);
   });
 });
 

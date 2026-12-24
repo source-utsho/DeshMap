@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
-import { basisOf, BASIS_BY_EVIDENCE, BASIS_SQL, howLine, howLines, parseHow, parseStretch, purchaseLines, type HowPlace } from './how';
+import { basisOf, BASIS_BY_EVIDENCE, BASIS_SQL, howLine, howLines, kmText, parseHow, parseStretch, purchaseLines, type HowPlace } from './how';
 
 const bn = translator('bn');
 const en = translator('en');
@@ -174,6 +174,46 @@ describe('how we know where', () => {
     expect(parseHow({ method: 'road_code_renumbered', code: '164864014', k: 5 })).toBeNull();
     expect(parseHow({ method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 0 })).toBeNull();
     expect(howLine({ ...p, how: { method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 5 } }, 'en', en)).toBeNull();
+  });
+  it('an RHD package (method 6a, card K7): the package number and the road, credited to RHD', () => {
+    const how = parseHow({ method: 'rhd_package', package_no: 'e-GP/01/PMP/Test/2022-23', roads: ['N3', 'bad'], n_parts: 2, division: 'Testpur' });
+    expect(how).toEqual({ method: 'rhd_package', package_no: 'e-GP/01/PMP/Test/2022-23', roads: ['N3'], n_parts: 2, division: 'Testpur' });
+    const p = place({ precision: 2, evidence: 'rhd_package', source: 'rhd_gis', method: 'rhd_package', roadCode: 'N3', how });
+    expect(howLine(p, 'en', en)).toBe(
+      'The record’s package number e-GP/01/PMP/Test/2022-23 is a package the Roads and Highways Department (RHD) draws on its own map of works; the line is that drawing, on RHD road N3.',
+    );
+    expect(howLine({ ...p, how: { method: 'rhd_package', package_no: 'P1', roads: ['N3', 'R281'], n_parts: 2 } }, 'bn', bn)).toBe(
+      'রেকর্ডের প্যাকেজ নম্বর P1 সড়ক ও জনপথ অধিদপ্তর (সওজ) তাদের নিজেদের কাজের মানচিত্রে এঁকেছে; রেখাটি সেই আঁকা অংশ।',
+    );
+    // the record's own package: typed, drawn full
+    expect(basisOf(2, 'rhd_package')).toBe('typed');
+    expect(parseHow({ method: 'rhd_package', package_no: 'P1', n_parts: 0 })).toBeNull();
+    // not a line: nothing to say
+    expect(howLine({ ...p, precision: 4 }, 'en', en)).toBeNull();
+  });
+  it('an RHD km stretch (method 6b, card K7): the road, the km and the band', () => {
+    const how = parseHow({ method: 'rhd_stretch', road_no: 'Z1412', road_name: 'Testpur-Demohat Road', band_m: 300,
+      ranges: [{ from_km: 7.1, to_km: 7.41 }, { from_km: 12, to_km: 12 }] });
+    expect(how).toEqual({ method: 'rhd_stretch', road_no: 'Z1412', road_name: 'Testpur-Demohat Road', band_m: 300,
+      ranges: [{ from_km: 7.1, to_km: 7.41 }, { from_km: 12, to_km: 12 }] });
+    const p = place({ precision: 2, evidence: 'road_stretch_rhd', source: 'rhd_gis', method: 'rhd_stretch', roadCode: 'Z1412', how });
+    expect(howLine(p, 'en', en)).toBe(
+      'The title gives RHD road Z1412 and km 7.1–7.41, 12; the line is that part of the road on RHD’s own road map, 300 m longer at each end because a km figure is not exact.',
+    );
+    expect(howLine(p, 'bn', bn)).toBe(
+      'শিরোনামে সওজের সড়ক Z1412 ও কিলোমিটার ৭.১–৭.৪১, ১২ দেওয়া আছে; রেখাটি সওজের নিজের সড়ক মানচিত্রে সড়কের সেই অংশ, দুই প্রান্তে ৩০০ মিটার করে বাড়ানো, কারণ কিলোমিটারের হিসাব হুবহু নয়।',
+    );
+    expect(basisOf(2, 'road_stretch_rhd')).toBe('typed');
+    // a range that runs backwards, no range, or not an RHD number: not a known shape
+    expect(parseHow({ method: 'rhd_stretch', road_no: 'Z1412', band_m: 300, ranges: [{ from_km: 9, to_km: 8 }] })).toBeNull();
+    expect(parseHow({ method: 'rhd_stretch', road_no: 'Z1412', band_m: 300, ranges: [] })).toBeNull();
+    expect(parseHow({ method: 'rhd_stretch', road_no: '333325073', band_m: 300, ranges: [{ from_km: 1, to_km: 2 }] })).toBeNull();
+    // the fallback for a P2 code says nothing of LGED for an RHD number
+    expect(howLine({ ...p, how: null, method: null }, 'en', en)).toBeNull();
+  });
+  it('km text: three decimals at most, a point once, the page’s digits', () => {
+    expect(kmText([{ from_km: 0.3, to_km: 1.23456 }], 'en')).toBe('0.3–1.235');
+    expect(kmText([{ from_km: 5, to_km: 5 }], 'bn')).toBe('৫');
   });
   it('a road the title names by its ends (method 9): the ends, the road, the upazila it is drawn in', () => {
     const how = parseHow({ method: 'road_named', road_name: 'Dharla bridge-Awliarhat G.C. Rd.', road_type: 'UZR', length_m: 5210, n_ends: 2,
