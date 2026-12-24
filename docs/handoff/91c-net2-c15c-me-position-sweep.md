@@ -67,7 +67,10 @@ No migration, no new dependency. Items 37 and 38 were done first, tests first.
 `src/app/api/auth/here/route.ts` (+ test: the GET), `src/components/join/DeleteAccountPanel.tsx`
 (one call), `src/lib/follow/types.ts`, `schemas.ts`, `store.ts` (item 39's flag),
 `src/lib/auth/area.int.test.ts`, `src/app/api/auth/way/add/route.test.ts` (new),
-`e2e/net2-ways-request.spec.ts` (the old count test), `docs/specs/network-2-sign-up/SPEC.md` (§5 row).
+`e2e/net2-ways-request.spec.ts` (the old count test), `docs/specs/network-2-sign-up/SPEC.md` (§5 row),
+`e2e/net2-delete.spec.ts` (one line: after merging C15b, whose item 14 draws the bn preview code in
+Bangla digits, its bn joins failed reading `\d{6}`; it now reads them back as C15b did in
+`net2-area-passkey`).
 
 ## Checks
 - `pnpm typecheck`, `pnpm lint`: clean after the merge.
@@ -76,7 +79,10 @@ No migration, no new dependency. Items 37 and 38 were done first, tests first.
   358 passed. New: here-now 13 (sender stop/ask, source walk), here route 5, way/add route 6,
   position-client 6, ways-client 2, state 2.
 - Integration: `area.int`, `follow/store.int`, `delete.int`: 39 passed (1 new).
-- e2e: see the reply / the run below. New: item 37 two-tab test × 4 (off, sign-out, delete, no
+- e2e, after the merge, port 3241: `E2E_NET2=1 … net2-position net2-account net2-ways-request
+  net2-delete`: 120 passed, 12 skipped (desktop-only tests on phone), 4 failed, all in net2-delete
+  (the bn preview digits above); after the one-line fix `net2-delete` alone: 24 passed.
+  `E2E_PORT=3241 … net2-off`: 12 passed. New: item 37 two-tab test × 4 (off, sign-out, delete, no
   BroadcastChannel; failed on the old code: 2 POSTs, passes: 1), /me block × 8, extra checks in the
   position sheet and /me tests (items 38, 40, 41).
 - First load of `/`: no new import in it. `here-stop.ts` is imported only by /me's AccountPanel,
