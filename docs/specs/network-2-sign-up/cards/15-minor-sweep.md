@@ -56,7 +56,8 @@ No blocker, no major. Built after wave 5, when no other card is in `src/componen
    (a cross-site 403) get the plain try-again line. Check what `login/verify` really answers for
    an unknown passkey and a cancelled prompt, and map those to `join.passkey.unknown` and to
    silence; a test per answer.
-10. `JoinSheet.tsx` `#join=done`: say "you are signed in" only when `GET /api/auth/ways` answers
+10. (C10 part b reports this done: the unconditional branch is gone. Check it and add the test if
+    it is missing.) `JoinSheet.tsx` `#join=done`: say "you are signed in" only when `GET /api/auth/ways` answers
     `signedIn`; otherwise open the ways step. A crafted link must not make the screen say
     something false.
 11. The preview sender: a person who goes back and sends again inside the 60 seconds sees "wait"
@@ -73,7 +74,8 @@ No blocker, no major. Built after wave 5, when no other card is in `src/componen
       start again."
     - `refused`: "এই নম্বর বা ইমেইল দিয়ে DeshMap ব্যবহার করা যাবে না।" / the same meaning in English.
     - The preview code is drawn in the page's digits (`toDigits`), like the number beside it.
-    - The `under` and `promise` lines name only the ways that are really set up on this server
+    - (C10 part b reports this done for Facebook: `join.under.no.facebook`,
+      `join.promise.no.facebook`.) The `under` and `promise` lines name only the ways that are really set up on this server
       (no "Facebook" while there is no Facebook app), built from `GET /api/auth/ways`.
 15. A failed load of the sheet's chunk: one line and a way to try again (today the shared
     stand-in shows a toast and closes); an e2e that aborts the chunk by its real name.
