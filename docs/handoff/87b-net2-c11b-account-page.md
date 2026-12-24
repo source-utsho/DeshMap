@@ -51,9 +51,13 @@ No migration, no new dependency.
 
 ## Marked places for later cards
 
-- **C10b** (`WaysPanel.tsx`, comment "Seam for card C10b"): drop in
-  `<FacebookButton purpose="add" returnTo="/me" variant="soft" className="w-full" />`, shown when
-  `setUp.includes('facebook') && roomForMore && !ways.some((w) => w.way === 'facebook')`. The return
+- **Add Facebook** (`WaysPanel.tsx`, comment "Seam for the \"Add Facebook\""; C10b merged into net2-step
+  after this card started, the brief kept the drop-in for the next card): drop in
+  `<FacebookButton purpose="add" returnTo="/me" label={t('contrib.me.way.add.facebook')}
+  onLine={setLine} onSignedOut={() => setLine({ key: 'contrib.me.way.signedOut' })} className="w-full" />`,
+  shown when `setUp.includes('facebook') && roomForMore && !ways.some((w) => w.way === 'facebook')`,
+  with a new key `contrib.me.way.add.facebook` and the `join` words on /me (its start lines are
+  `join.*` keys). The return
   `/me#join=<outcome>` is already read: done → toast; taken, too_many, no, refused, limited → a line;
   anything else → "did not finish, try again". The callback's add path also answers `refused` and
   `limited`, so both have words.
@@ -64,7 +68,8 @@ No migration, no new dependency.
 
 ## Checks, and how known
 
-All after `git merge origin/net2-step` (cc2d45c: C7 and C15a; no conflicts).
+All after `git merge origin/net2-step` (cc2d45c: C7 and C15a; no conflicts). A second merge (4f7c766:
+C10b) also had no conflicts; typecheck, lint, the unit tests and the two net2 e2e specs were run again.
 
 - `pnpm typecheck`, `pnpm lint`: clean.
 - `pnpm vitest run src/components/join src/lib/i18n src/lib/contrib`: 230 passed (17 files), with

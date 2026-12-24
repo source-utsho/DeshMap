@@ -253,12 +253,17 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
             </p>
           )}
           {/*
-            Seam for card C10b (Facebook on /me): when setUp includes 'facebook', roomForMore is true
-            and no row of `ways` is a 'facebook' one, C10b's reusable button goes here, as
-              <FacebookButton purpose="add" returnTo="/me" variant="soft" className="w-full" />
-            Its start POSTs { purpose: 'add', returnTo: '/me' } to /api/auth/facebook/start; the
-            callback comes back to /me#join=<outcome>, which the effect above already reads
-            (meBackOf: done | taken | too_many | no | retry | refused | limited).
+            Seam for the "Add Facebook" on /me (C10b's FacebookButton, merged; dropping it in is the
+            next card's): when setUp includes 'facebook', roomForMore is true and no row of `ways`
+            is a 'facebook' one, put here
+              <FacebookButton purpose="add" returnTo="/me" label={t('contrib.me.way.add.facebook')}
+                onLine={setLine} onSignedOut={() => setLine({ key: 'contrib.me.way.signedOut' })}
+                className="w-full" />
+            and add the key `contrib.me.way.add.facebook` (bn "Facebook যোগ করুন", en "Add Facebook").
+            Its start lines (facebookStartLine) are `join.*` keys: /me's ClientMessages must then
+            also carry 'join' (or the lines be mapped to contrib words). The callback comes back to
+            /me#join=<outcome>, which the effect above already reads (meBackOf: done | taken |
+            too_many | no | retry | refused | limited); /me has no JoinReturn, so "done" toasts once.
           */}
           {!adding && children}
         </div>
