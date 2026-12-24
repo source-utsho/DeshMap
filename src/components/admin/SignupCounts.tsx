@@ -27,7 +27,9 @@ export function SignupCountsView({ counts: c, t, lang }: { counts: Counts; t: Tr
     if (x.reason === 'balance_low') return t('admin.signup.trouble.balanceLow', { way, balance: formatTaka(x.balance, lang), min: formatTaka(x.min, lang) });
     if (x.reason === 'not_authorised') return t('admin.signup.trouble.notAuthorised', { way });
     if (x.reason === 'balance_not_known') return t('admin.signup.trouble.balanceNotKnown', { way });
-    return t('admin.signup.trouble.notKnown', { way, n: x.count });
+    // The count is written by formatCount like every number on the card; the English one/other
+    // choice is made on the number itself, since a written "1" is a string to the translator.
+    return t('admin.signup.trouble.notKnown', { way, n: x.count === 1 ? 1 : n(x.count) });
   };
   const notices = signupNotices(c);
   const cell = 'px-2 py-1.5 text-right tabular-nums';

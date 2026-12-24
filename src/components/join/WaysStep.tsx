@@ -9,7 +9,7 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { FacebookButton } from './FacebookButton';
-import type { Line, Way } from './join-client';
+import { waysWords, type Line, type Way } from './join-client';
 import { ErrorLine } from './parts';
 
 export interface WaysState {
@@ -47,10 +47,17 @@ export function WaysStep({
   const open = codeWays.filter((w) => !state?.stopped.includes(w));
   const stopped = codeWays.filter((w) => state?.stopped.includes(w));
   const facebook = state?.ways.includes('facebook') ?? false;
+  // The words name only the ways really set up (C15 item 14). While the answer is on its way they
+  // name the two code ways, as before; with no way at all there is nothing to promise.
+  const words = waysWords(state?.ways ?? ['mobile', 'email']);
 
   return (
     <div className="flex flex-col gap-4" data-testid="join-ways">
-      <p className="text-body text-muted">{t(facebook ? 'join.under' : 'join.under.no.facebook')}</p>
+      {words.under && (
+        <p className="text-body text-muted" data-testid="join-under">
+          {t(words.under)}
+        </p>
+      )}
 
       <div className="flex flex-col gap-2.5">
         {state === null ? (
@@ -112,10 +119,12 @@ export function WaysStep({
       )}
       <ErrorLine text={error} />
 
-      <p className="flex items-start gap-3 rounded-card bg-surface-2 p-3 text-small text-muted" data-testid="join-promise">
-        <Lock aria-hidden className="mt-0.5 size-4 flex-none text-accent" />
-        <span>{t(facebook ? 'join.promise' : 'join.promise.no.facebook')}</span>
-      </p>
+      {words.promise && (
+        <p className="flex items-start gap-3 rounded-card bg-surface-2 p-3 text-small text-muted" data-testid="join-promise">
+          <Lock aria-hidden className="mt-0.5 size-4 flex-none text-accent" />
+          <span>{t(words.promise)}</span>
+        </p>
+      )}
     </div>
   );
 }

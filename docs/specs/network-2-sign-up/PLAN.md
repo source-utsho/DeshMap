@@ -568,8 +568,8 @@ Two numbers per session: the session's own count, then the harness count of its 
 | C11 | a: 120k / 164k; b: 1.1M / 166k | a: – / 69k; b: – / 110k | | seven minors of part b went into C15 part c |
 | C12 | a: 120k / 167k; b: 190k / 204k | a: – / 91k; b: – / 85k | b: 75k / 107k | part b: two majors, one fix round (not reviewed again; the walk looks at it) |
 | C13 | 230k / 73k | – / 105k | 450k / 154k | four wording majors |
-| C14 | | | | |
-| C15 | a: 150k / 144k | a: – / 76k | | |
+| C14 | 280k / 248k | – / 95k | | started before the last cards landed; two majors (one wrong sentence, the file size) go into a second pass after them |
+| C15 | a: 150k / 144k; b: 0.9M / 224k | a: – / 76k; b: – / 109k | | part b found a browser test already failing on the step branch (a new Facebook member now meets the area step) and fixed it |
 
 Before the cards: two research sessions (about 111k and 126k) and the planner (about 99k).
 

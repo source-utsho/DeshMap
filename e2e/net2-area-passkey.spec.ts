@@ -278,7 +278,8 @@ for (const lang of ['bn', 'en'] as const) {
       await second.page.getByTestId('join-way-mobile').click();
       await second.page.getByTestId('join-address-input').fill(`0${account.detail.slice(4)}`);
       await second.page.getByTestId('join-send').click();
-      const shown = /(\d{6})/.exec((await second.page.getByTestId('join-preview').textContent()) ?? '')![1];
+      // The preview code is drawn in the page's digits (C15 item 14): read it back in Latin ones.
+      const shown = /(\d{6})/.exec(((await second.page.getByTestId('join-preview').textContent()) ?? '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))))![1];
       await second.page.getByTestId('join-code-input').fill(shown);
       // A returning member: no area step, no passkey offer.
       await expect(second.page.getByTestId('join-sheet')).toHaveCount(0, { timeout: 30_000 });

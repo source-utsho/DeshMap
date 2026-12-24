@@ -22,6 +22,22 @@ export const join = {
   'under.no.facebook': 'মোবাইল নম্বর বা ইমেইল। যেকোনো একটি দিয়েই হবে।',
   'promise.no.facebook':
     'আপনার নম্বর বা ইমেইল কাউকে দেখানো হয় না। DeshMap এগুলো তালাবদ্ধ করে রাখে, আপনাকে আবার ঢুকতে দিতে এবং আপনার অ্যাকাউন্ট নিয়ে আপনার সাথে যোগাযোগ করতে।',
+  // The same for every other set of ways a server may have set up (card C15 item 14).
+  'under.mobile.facebook': 'মোবাইল নম্বর বা Facebook। যেকোনো একটি দিয়েই হবে।',
+  'under.email.facebook': 'ইমেইল বা Facebook। যেকোনো একটি দিয়েই হবে।',
+  'under.mobile': 'মোবাইল নম্বর দিয়েই হবে।',
+  'under.email': 'ইমেইল দিয়েই হবে।',
+  'under.facebook': 'Facebook দিয়েই হবে।',
+  'promise.mobile.facebook':
+    'আপনার নম্বর বা Facebook কাউকে দেখানো হয় না। DeshMap এগুলো তালাবদ্ধ করে রাখে, আপনাকে আবার ঢুকতে দিতে এবং আপনার অ্যাকাউন্ট নিয়ে আপনার সাথে যোগাযোগ করতে।',
+  'promise.email.facebook':
+    'আপনার ইমেইল বা Facebook কাউকে দেখানো হয় না। DeshMap এগুলো তালাবদ্ধ করে রাখে, আপনাকে আবার ঢুকতে দিতে এবং আপনার অ্যাকাউন্ট নিয়ে আপনার সাথে যোগাযোগ করতে।',
+  'promise.mobile':
+    'আপনার নম্বর কাউকে দেখানো হয় না। DeshMap এটি তালাবদ্ধ করে রাখে, আপনাকে আবার ঢুকতে দিতে এবং আপনার অ্যাকাউন্ট নিয়ে আপনার সাথে যোগাযোগ করতে।',
+  'promise.email':
+    'আপনার ইমেইল কাউকে দেখানো হয় না। DeshMap এটি তালাবদ্ধ করে রাখে, আপনাকে আবার ঢুকতে দিতে এবং আপনার অ্যাকাউন্ট নিয়ে আপনার সাথে যোগাযোগ করতে।',
+  // Facebook alone gives DeshMap no way to write to the person, so it promises no more than signing in.
+  'promise.facebook': 'আপনার Facebook কাউকে দেখানো হয় না। DeshMap এটি তালাবদ্ধ করে রাখে, আপনাকে আবার ঢুকতে দিতে।',
   close: 'বন্ধ করুন',
   back: 'পেছনে',
   loading: 'খুলছে…',
@@ -45,7 +61,6 @@ export const join = {
   'facebook.off': 'Facebook দিয়ে ঢোকা এখন খোলা নেই। অন্য উপায়ে ঢুকুন।',
   or: 'অথবা',
   passkey: 'পাসকি দিয়ে ঢুকুন',
-  'passkey.cancelled': 'পাসকি দিয়ে ঢোকা হয়নি। আবার চেষ্টা করুন।',
   'passkey.unknown': 'এই পাসকি DeshMap চেনে না। নম্বর বা ইমেইল দিয়ে ঢুকুন।',
 
   // The address step (B3, B4).
@@ -58,7 +73,7 @@ export const join = {
   'email.hint': 'যেমন name@example.com',
   'email.invalid': 'ইমেইল ঠিকানাটি ঠিক মনে হচ্ছে না। আবার দেখে লিখুন।',
   'send.button': 'কোড পাঠান',
-  'send.limited': 'এই ঠিকানায় আজ অনেক কোড পাঠানো হয়েছে। {time} পরে আবার চেষ্টা করুন।',
+  'send.limited': 'এই ঠিকানায় অনেকবার কোড পাঠানো হয়েছে। {time} পরে আবার চেষ্টা করুন।',
   'send.failed': 'কোড পাঠানো যায়নি। আবার চেষ্টা করুন, বা অন্য উপায়ে।',
   'send.stopped': '{way} আজকের মতো বন্ধ।',
   'send.try.other': '{way} দিয়ে চেষ্টা করুন',
@@ -88,7 +103,7 @@ export const join = {
   'name.short': 'নামে অন্তত ২টি অক্ষর লিখুন।',
   'name.long': 'নাম ৪০ অক্ষরের মধ্যে রাখুন।',
   'name.reserved': 'এই নাম DeshMap নিজের জন্য রেখেছে। অন্য একটি নাম লিখুন।',
-  'name.no.proof': 'অনেকক্ষণ হয়ে গেছে। আবার প্রথম থেকে শুরু করুন।',
+  'name.no.proof': 'সময় শেষ হয়ে গেছে। আবার প্রথম থেকে শুরু করুন।',
 
   // The area step (B6, B15; card C7): after the name, skippable.
   'area.title': 'আপনার এলাকা',
@@ -148,7 +163,7 @@ export const join = {
   'delete.error.unknown': 'অ্যাকাউন্টটি মুছেছে কি না জানা যায়নি: আগের একটি চেষ্টার পরিষ্কার উত্তর আসেনি। সংযোগ থাকলে পাতাটি আবার লোড করে দেখুন: তখনও ঢোকা অবস্থায় থাকলে মোছা হয়নি।',
 
   // Answers any step can get.
-  refused: 'এই ঠিকানা দিয়ে DeshMap ব্যবহার করা যাবে না।',
+  refused: 'এই নম্বর বা ইমেইল দিয়ে DeshMap ব্যবহার করা যাবে না।',
   'rate.limited': 'অনেকবার চেষ্টা হয়েছে। {time} পরে আবার চেষ্টা করুন।',
   offline: 'ইন্টারনেট সংযোগ নেই। সংযোগ পেলে আবার চেষ্টা করুন।',
   network: 'সংযোগে সমস্যা হলো। আবার চেষ্টা করুন।',

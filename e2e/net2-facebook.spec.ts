@@ -161,6 +161,9 @@ for (const lang of ['bn', 'en'] as const) {
       await shot(page, `${lang}-2-name-after-facebook`);
       await page.getByTestId('join-name-input').fill(`e2e ${lang === 'bn' ? 'রহিমা' : 'Rahima'}`);
       await page.getByTestId('join-finish').click();
+      // A new account goes on to the area step and the passkey offer (card C7): both passed by here.
+      await page.getByTestId('join-area-skip').click();
+      await page.getByTestId('join-passkey-skip').click();
       await expect(page.getByTestId('join-sheet')).toHaveCount(0, { timeout: 30_000 });
       await expect(page.getByTestId('feed-join')).toHaveCount(0, { timeout: 30_000 });
       const made = await e2eDb()<{ account_id: string; made_by: string }[]>`
@@ -245,6 +248,9 @@ for (const lang of ['bn', 'en'] as const) {
       await page.goto('/?pane=stories#join=done');
       await expect(page.getByTestId('join-facebook')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('join-error')).toHaveCount(0);
+      // Nowhere on the screen does it say "you are signed in" (C15 item 10): the sheet stays open on its ways.
+      await expect(page.getByTestId('join-sheet')).toHaveAttribute('data-step', 'ways');
+      await expect(page.getByText(w.signedIn)).toHaveCount(0);
     });
 
     test('the start’s own refusals: too many tries, and Facebook switched off meanwhile', async ({ page, context, baseURL, allowProblems }) => {
