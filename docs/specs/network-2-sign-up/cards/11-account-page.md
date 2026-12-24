@@ -47,3 +47,26 @@ Part a was reviewed with no blocker and no major. Part b does these first, tests
 4. Reword `contrib.me.passkey.last` (bn and en) to mean "this is your only way to sign in", and put
    into `docs/SPEC.md` §8 the sentence handoff 87 gives in place of "The last passkey of an account
    cannot be removed."
+
+## From the review of C7, the area step (25 December 2026): part c does these first
+
+Two majors. Both are fixed by the builder of part c (the same builder as C8 part b and C9 part b),
+tests first.
+
+1. The area step and the passkey offer promise "later on your account page" (`join` words
+   `area.later`, `offer.later`). Today `/me` has no area chooser. Part c makes both lines true:
+   - the area row on `/me` lets a member choose an area when there is none and change it when there
+     is one (the same search and the same five kinds of place as the area step; one shared
+     component, loaded lazily, not a copy);
+   - a signed-in member with no passkey can add one from `/me`. If part b (C11b) already left that
+     in place, add an e2e that proves it; if it did not, build it here.
+   An e2e proves each promise: skip the area in the sheet, open `/me`, choose it there; skip the
+   passkey, open `/me`, the add button is there. If one of the two cannot be built in this card,
+   remove that sentence from the words instead and say so in the handoff. The sign-up switch never
+   goes on with a line that nothing keeps.
+2. The area step never says that choosing an area also follows it; a person learns it only after
+   choosing. One more line under `area.helper`, in both languages:
+   bn "বেছে নিলে এলাকাটি আপনার অনুসরণের তালিকাতেও যোগ হবে।" /
+   en "Choosing it also adds it to what you follow."
+   It must still fit at 360×740 with the search list open (the skip button reachable by scrolling
+   the panel is acceptable; nothing cut).

@@ -88,4 +88,5 @@ export const now = {
   // words come with the sheet (namespace join); these two ship with the feed.
   'join.lead': 'যোগ দিলে আপনার এলাকা আর যা অনুসরণ করেন, সব যেকোনো ফোনে আপনার সাথে থাকবে।',
   'join.button': 'যোগ দিন',
+  'join.done': 'আপনি ঢুকেছেন।',
 } as const satisfies Record<string, string>;

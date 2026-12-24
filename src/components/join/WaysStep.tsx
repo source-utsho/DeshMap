@@ -8,7 +8,8 @@ import { KeyRound, Lock, Mail, Smartphone } from 'lucide-react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
-import type { Way } from './join-client';
+import { FacebookButton } from './FacebookButton';
+import type { Line, Way } from './join-client';
 import { ErrorLine } from './parts';
 
 export interface WaysState {
@@ -25,6 +26,8 @@ export function WaysStep({
   error,
   onWay,
   onPasskey,
+  onLine,
+  onFacebookOff,
 }: {
   /** null while GET /api/auth/ways is on its way. */
   state: WaysState | null;
@@ -34,15 +37,20 @@ export function WaysStep({
   error: string | null;
   onWay: (way: Way) => void;
   onPasskey: () => void;
+  /** The line under the ways, set by the Facebook button (card C10b). */
+  onLine: (line: Line | null) => void;
+  /** The start address answered 404: Facebook is not set up after all. */
+  onFacebookOff: () => void;
 }) {
   const { t } = useI18n();
   const codeWays = (['mobile', 'email'] as const).filter((w) => state?.ways.includes(w));
   const open = codeWays.filter((w) => !state?.stopped.includes(w));
   const stopped = codeWays.filter((w) => state?.stopped.includes(w));
+  const facebook = state?.ways.includes('facebook') ?? false;
 
   return (
     <div className="flex flex-col gap-4" data-testid="join-ways">
-      <p className="text-body text-muted">{t('join.under')}</p>
+      <p className="text-body text-muted">{t(facebook ? 'join.under' : 'join.under.no.facebook')}</p>
 
       <div className="flex flex-col gap-2.5">
         {state === null ? (
@@ -78,10 +86,10 @@ export function WaysStep({
             );
           })
         )}
-        {/* Seam for card C10b: "Continue with Facebook" goes here, third, when state.ways has 'facebook'. */}
+        {facebook && <FacebookButton purpose="join" disabled={busy} onLine={onLine} onOff={onFacebookOff} />}
       </div>
 
-      {state !== null && codeWays.length === 0 && <p className="text-small text-muted">{t('join.way.none')}</p>}
+      {state !== null && codeWays.length === 0 && !facebook && <p className="text-small text-muted">{t('join.way.none')}</p>}
       {stopped.length > 0 && (
         <p className="text-small text-muted" data-testid="join-stopped">
           {open.length > 0
@@ -106,7 +114,7 @@ export function WaysStep({
 
       <p className="flex items-start gap-3 rounded-card bg-surface-2 p-3 text-small text-muted" data-testid="join-promise">
         <Lock aria-hidden className="mt-0.5 size-4 flex-none text-accent" />
-        <span>{t('join.promise')}</span>
+        <span>{t(facebook ? 'join.promise' : 'join.promise.no.facebook')}</span>
       </p>
     </div>
   );

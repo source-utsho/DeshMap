@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { JoinButton } from '@/components/join/JoinButton';
+import { JoinReturn } from '@/components/join/JoinReturn';
 import { StoriesPane } from '@/components/story/StoriesPane';
 import { cn } from '@/components/ui/cn';
 import { now as nowBn } from '@/lib/i18n/messages/bn/now';
@@ -98,6 +99,8 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
         </div>
       </div>
 
+      {/* A member back from Facebook (#join=done): no Join button here to read it (card C10b). */}
+      {signup && !signup.join && <JoinReturn done={t('now.join.done')} />}
       {signup?.join && (
         <div className="flex-none border-b border-line bg-surface" data-testid="feed-join">
           <div className="mx-auto flex max-w-[60rem] items-center gap-3 px-4 py-2.5">
