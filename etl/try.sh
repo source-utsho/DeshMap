@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# Runs one build step on private schemas, so a rule change can be tried in minutes instead of a
+# refresh. The live pub, bld and etl are never written.
+#
+#   set -a; . ~/services/deshmap/deshmap.env; set +a
+#   etl/try.sh 36                 # step 36_locate.sql
+#   etl/try.sh 37_rhd --keep      # keep the private schemas afterwards, to look at the rows
+#   etl/try.sh 36 --wait          # wait for the refresh lock instead of refusing
+#   etl/try.sh 50 --tag me2       # another set of private schemas (default tag: your user name)
+#
+# What it does (docs/ARCHITECTURE.md "Trying one build step"):
+#   1. takes the refresh lock, or refuses while a refresh or another hand run holds it;
+#   2. makes try_<tag>_pub (stands for pub_next), try_<tag>_bld and try_<tag>_etl, and loads the
+#      rules of this working copy into try_<tag>_etl (00_rules.sql, the hooks, test_rules.sql, views.sql);
+#   3. rewrites the step's SQL so pub_next, bld and etl name the private schemas (etl/lib/try-plan.ts);
+#      it refuses a step that would still write a live schema;
+#   4. seeds the private schemas from the live pub and bld: every table the step reads or changes
+#      is copied (plain tables: nothing private may refer to pub or bld, or it would block the swap
+#      and the next build); a table the step makes itself is left out;
+#   5. runs the step (it prints its own counts), then the rows of every table it wrote against the
+#      live table of the same name;
+#   6. drops the private schemas, unless --keep (views over src are dropped even then: they would
+#      block the next copy into src).
+#
+# The live tables are what the whole of the last build left, so a step sees rows the steps after it
+# added too (its own earlier rows it deletes first, as every step does on a re-run). Counts are a
+# guide to what a change does, not a rebuild. LOC_EVAL=1 runs step 36 with its back-test, as build.sh.
+set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
+usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+STEP="" KEEP=0 WAIT=0 TAG="$(id -un | tr -cd 'a-z0-9')"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --keep) KEEP=1; shift ;;
+    --wait) WAIT=1; shift ;;
+    --tag) TAG="$2"; shift 2 ;;
+    -h|--help) usage ;;
+    -*) echo "try.sh: unknown option $1" >&2; usage ;;
+    *) [[ -z "$STEP" ]] || usage; STEP="$1"; shift ;;
+  esac
+done
+[[ -n "$STEP" ]] || usage
+[[ "$TAG" =~ ^[a-z][a-z0-9]{0,20}$ ]] || die "the tag must be lower-case letters and digits, starting with a letter (got '$TAG')"
+
+BUILD="$ETL_DIR/build"
+ROOT="$(cd "$ETL_DIR/.." && pwd)"
+shopt -s nullglob
+files=("$BUILD/${STEP}"*.sql)
+shopt -u nullglob
+steps=()
+for f in "${files[@]}"; do [[ "$(basename "$f")" =~ ^[0-9][0-9]_[a-z0-9_]+\.sql$ ]] && steps+=("$f"); done
+(( ${#steps[@]} == 1 )) || die "step '$STEP' names ${#steps[@]} build steps ($(cd "$BUILD" && ls [0-9][0-9]_*.sql | tr '\n' ' '))"
+STEP_FILE="${steps[0]}"
+STEP_NAME="$(basename "$STEP_FILE" .sql)"
+[[ "$STEP_NAME" != 00_rules ]] || die "00_rules.sql is loaded into try_${TAG}_etl for every step; name the step to run with it"
+
+P="try_${TAG}_pub" B="try_${TAG}_bld" E="try_${TAG}_etl"
+# the rules of this working copy, in build.sh's order (views.sql last: the views over src)
+RULES=("$BUILD/00_rules.sql" "$BUILD/loc_agent_rules.sql" "$BUILD/hooks/site_place_key.sql" "$BUILD/hooks/site_confirm.sql")
+plan() { "$ROOT/node_modules/.bin/tsx" "$ETL_DIR/lib/try-plan.ts" "$@"; }
+# As build.sh: no parallel hash joins (the container's 1 GB of shared memory).
+dm() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning -c enable_parallel_hash=off" "$DM_CONTAINER" \
+         psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U "$DM_USER" -d "$DM_DB" "$@"; }
+
+# One heavy job at a time: never beside a refresh, an hourly update or another hand run.
+if [[ -z "${DESHMAP_LOCK_HELD:-}" ]]; then
+  exec 9>"$DESHMAP_EXPORT_DIR/.refresh.lock"
+  if (( WAIT )); then
+    flock -w 7200 9 || die "the refresh lock was held for two hours"
+  else
+    flock -n 9 || die "a refresh or another hand run holds the refresh lock; try again later, or pass --wait"
+  fi
+  export DESHMAP_LOCK_HELD=1
+fi
+
+unsafe="$(plan unsafe "$TAG" "$STEP_FILE" "${RULES[@]}" "$BUILD/views.sql" "$BUILD/test_rules.sql")"
+[[ -z "$unsafe" ]] || die "$STEP_NAME would still write a live schema after the rewrite; not run:
+$unsafe"
+
+cleanup() {
+  if (( KEEP )); then
+    # a view over src, pub or bld would block the next copy into src or the swap
+    dm -At -c "select format('drop %s if exists %I.%I cascade', case c.relkind when 'm' then 'materialized view' else 'view' end, n.nspname, c.relname)
+                 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                where n.nspname in ('$P', '$B', '$E') and c.relkind in ('v', 'm')
+                  and exists (select 1 from pg_rewrite w join pg_depend d on d.objid = w.oid
+                                join pg_class t on t.oid = d.refobjid join pg_namespace tn on tn.oid = t.relnamespace
+                               where w.ev_class = c.oid and tn.nspname in ('src', 'src_next', 'src_incr', 'pub', 'pub_next', 'bld'))" \
+      | dm -f - >/dev/null 2>&1 || log "try: could not drop the private views over src, pub or bld; drop them before the next refresh"
+    log "try: kept $P, $B and $E (drop them with: drop schema $P, $B, $E cascade)"
+  else
+    dm -c "drop schema if exists $P, $B, $E cascade" >/dev/null 2>&1 || log "try: could not drop $P, $B, $E"
+  fi
+}
+trap cleanup EXIT
+
+T0=$SECONDS
+log "try $STEP_NAME: private schemas $P, $B, $E"
+dm -c "drop schema if exists $P, $B, $E cascade" -c "create schema $P" -c "create schema $B" -c "create schema $E" >/dev/null
+# Into an empty schema a function may be created before one it calls (the live etl already has
+# them all), so bodies are checked when called, as pg_dump loads them; test_rules.sql calls them all.
+for f in "${RULES[@]}"; do
+  { echo 'set check_function_bodies = off;'; plan rewrite "$TAG" "$f"; } | dm -f - >/dev/null
+done
+for f in "$BUILD/test_rules.sql" "$BUILD/views.sql"; do
+  plan rewrite "$TAG" "$f" | dm -f - >/dev/null
+done
+log "try: rules of this working copy loaded into $E and tested ($((SECONDS - T0)) s)"
+
+# A plain copy, never a view: an object that refers to pub or bld would stop swap.sh (which renames
+# pub) and 10_links.sql (which drops bld), as a scratch view on pub did on 24 Dec 2026.
+dm -f - >/dev/null <<SQL
+create function $E.try_seed(live_schema text, try_schema text, t text, how text) returns text language plpgsql as \$f\$
+declare
+  kind "char"; cols text; n bigint; r record;
+begin
+  select c.relkind into kind from pg_class c join pg_namespace s on s.oid = c.relnamespace
+   where s.nspname = live_schema and c.relname = t;
+  if kind is null then return 'not in ' || live_schema; end if;
+  if kind <> 'r' then
+    execute format('create table %I.%I as select * from %I.%I', try_schema, t, live_schema, t);
+    get diagnostics n = row_count;
+    execute format('analyze %I.%I', try_schema, t);
+    return 'copy of a view, ' || n || ' rows';
+  end if;
+  execute format('create table %I.%I (like %I.%I including all)', try_schema, t, live_schema, t);
+  select string_agg(quote_ident(attname), ', ' order by attnum) into cols from pg_attribute
+   where attrelid = format('%I.%I', live_schema, t)::regclass and attnum > 0 and not attisdropped and attgenerated = '';
+  execute format('insert into %I.%I (%s) overriding system value select %s from %I.%I', try_schema, t, cols, cols, live_schema, t);
+  get diagnostics n = row_count;
+  -- a serial column of the copy would draw from the live sequence: it gets its own
+  for r in select a.attname from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+            where a.attrelid = format('%I.%I', try_schema, t)::regclass and pg_get_expr(d.adbin, d.adrelid) like 'nextval(%' loop
+    execute format('create sequence %I.%I', try_schema, t || '_' || r.attname || '_seq');
+    execute format('select setval(%L, coalesce((select max(%I) from %I.%I), 0) + 1, false)',
+                   format('%I.%I', try_schema, t || '_' || r.attname || '_seq'), r.attname, try_schema, t);
+    execute format('alter table %I.%I alter column %I set default nextval(%L)', try_schema, t, r.attname,
+                   format('%I.%I', try_schema, t || '_' || r.attname || '_seq'));
+  end loop;
+  execute format('analyze %I.%I', try_schema, t);
+  return how || ', ' || n || ' rows';
+end \$f\$;
+SQL
+
+t0=$SECONDS
+n_seed=0
+seeds="$(plan tables "$TAG" "$STEP_FILE" "${RULES[@]}")"
+while IFS=$'\t' read -r schema table how; do
+  [[ -z "$schema" || "$how" == none ]] && continue
+  [[ "$table" =~ ^[a-z_][a-z0-9_]*$ ]] || die "odd table name $table"
+  if [[ "$schema" == pub ]]; then live=pub; mine=$P; else live=bld; mine=$B; fi
+  t1=$SECONDS
+  got="$(dm -At -c "select $E.try_seed('$live', '$mine', '$table', '$how')")"
+  log "try: seed $mine.$table: $got ($((SECONDS - t1)) s)"
+  n_seed=$((n_seed + 1))
+done <<< "$seeds"
+log "try: $n_seed tables seeded from live pub and bld in $((SECONDS - t0)) s"
+
+# Rows written into a live build schema while this runs (the lock keeps every other job out) mean
+# the step reached one: say so loudly.
+live_writes() {
+  dm -At -c "select coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0) from pg_stat_user_tables
+              where schemaname in ('pub', 'pub_next', 'bld', 'src', 'gz')"
+}
+w0="$(live_writes)"
+t0=$SECONDS
+log "try: $STEP_NAME"
+plan rewrite "$TAG" "$STEP_FILE" | dm -v loc_eval="${LOC_EVAL:-0}" -v b="$B" -v pn="$P" -f -
+STEP_S=$((SECONDS - t0))
+log "try: $STEP_NAME done in $STEP_S s"
+
+echo
+echo "tables $STEP_NAME wrote, rows against the live table of the same name:"
+dm -f - <<SQL
+create function pg_temp.n(s text, t text) returns bigint language plpgsql as \$f\$
+declare n bigint;
+begin
+  if to_regclass(format('%I.%I', s, t)) is null then return null; end if;
+  execute format('select count(*) from %I.%I', s, t) into n;
+  return n;
+end \$f\$;
+select x.try_table, x.live, x.try, x.try - x.live as difference
+  from (select format('%s.%s', n.nspname, c.relname) as try_table,
+               pg_temp.n(case n.nspname when '$P' then 'pub' else 'bld' end, c.relname) as live,
+               pg_temp.n(n.nspname, c.relname) as try
+          from pg_class c join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname in ('$P', '$B') and c.relkind = 'r') x
+ order by (x.try is distinct from x.live) desc, x.try_table;
+SQL
+w1="$(live_writes)"
+if [[ "$w0" != "$w1" ]]; then
+  log "try: WARNING: $((w1 - w0)) rows of live pub / pub_next / bld / src / gz changed while $STEP_NAME ran; check what wrote them"
+  exit 1
+fi
+log "try: $STEP_NAME: step $STEP_S s, all $((SECONDS - T0)) s; no live table changed"

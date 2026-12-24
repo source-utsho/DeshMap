@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { liveWrites, rewriteSchemas, rulesCalled, tableUses, trySchemas } from './try-plan';
+
+const s = trySchemas('r1');
+
+describe('trySchemas', () => {
+  it('names the three private schemas', () => {
+    expect(s).toEqual({ pub: 'try_r1_pub', bld: 'try_r1_bld', etl: 'try_r1_etl' });
+  });
+  it('refuses a tag that is not a plain lower-case word', () => {
+    for (const bad of ['', 'R1', 'a-b', '1a', 'pub;drop', 'x'.repeat(30)]) expect(() => trySchemas(bad)).toThrow();
+  });
+});
+
+describe('rewriteSchemas', () => {
+  it('moves pub_next, bld and etl wherever they are named, and leaves pub, src and gz alone', () => {
+    const sql = `drop schema if exists bld cascade; create schema bld;
+      create table bld.x as select etl.fy(r.d) from pub_next.record r join pub.work w using (work_id) join src.t using (id);
+      select to_regclass('pub_next.loc_backtest'), n.nspname = 'etl', gz.feature;`;
+    expect(rewriteSchemas(sql, s)).toBe(`drop schema if exists try_r1_bld cascade; create schema try_r1_bld;
+      create table try_r1_bld.x as select try_r1_etl.fy(r.d) from try_r1_pub.record r join pub.work w using (work_id) join src.t using (id);
+      select to_regclass('try_r1_pub.loc_backtest'), n.nspname = 'try_r1_etl', gz.feature;`);
+  });
+
+  it('spells out the psql schema variables of 37_rhd / 37_compound, but not a cast or a longer name', () => {
+    expect(rewriteSchemas('delete from :b.record_place; select :pn.work, x::b.y, :bx.z', s)).toBe(
+      'delete from try_r1_bld.record_place; select try_r1_pub.work, x::b.y, :bx.z',
+    );
+  });
+
+  it('does not touch names that only contain the words', () => {
+    expect(rewriteSchemas('select bld_x.a, my_etl.b, pub_next_old.c, etl_fixture', s)).toBe('select bld_x.a, my_etl.b, pub_next_old.c, etl_fixture');
+  });
+});
+
+describe('tableUses', () => {
+  const uses = (sql: string) => tableUses([rewriteSchemas(sql, s)], s);
+
+  it('tells a table only read from one changed, and from one the step makes itself (no live copy needed)', () => {
+    expect(
+      uses(`
+        drop table if exists bld.m3_rec;
+        create table bld.m3_rec as select * from pub_next.record r join bld.place_up u using (place_id);
+        update bld.record_place set precision = 1 from bld.m3_rec m where m.record_id = record_place.record_id;
+      `),
+    ).toEqual([
+      { schema: 'bld', table: 'm3_rec', written: true, made: true },
+      { schema: 'bld', table: 'place_up', written: false, made: false },
+      { schema: 'bld', table: 'record_place', written: true, made: false },
+      { schema: 'pub', table: 'record', written: false, made: false },
+    ]);
+  });
+
+  it('reads lists of tables in drop, truncate and analyze, and the psql variables', () => {
+    const got = uses(`drop table if exists :b.rhd_rec, :b.rhd_place,
+        :b.rhd_seg; analyze pub_next.work, pub_next.firm; truncate bld.a, bld.b;`);
+    expect(got.filter((u) => u.written).map((u) => `${u.schema}.${u.table}`)).toEqual([
+      'bld.a', 'bld.b', 'bld.rhd_place', 'bld.rhd_rec', 'bld.rhd_seg', 'pub.firm', 'pub.work',
+    ]);
+    expect(got.find((u) => u.table === 'rhd_seg')?.made).toBe(true);
+    expect(got.find((u) => u.table === 'work')?.made).toBe(false);
+  });
+
+  it('counts every way of changing a table as a write', () => {
+    const forms = [
+      'insert into bld.t select 1',
+      'update only bld.t set a = 1',
+      'delete from bld.t',
+      'alter table if exists bld.t add column z int',
+      'create unique index if not exists t_a on bld.t (a)',
+      'create index on only bld.t (a)',
+      "comment on table bld.t is 'x'",
+      'vacuum analyze bld.t',
+      'merge into bld.t using x on true when matched then delete',
+      'copy bld.t from stdin',
+    ];
+    for (const f of forms) expect(uses(`${f};`)).toEqual([{ schema: 'bld', table: 't', written: true, made: false }]);
+  });
+
+  it('an upsert\'s "do update set" and a plpgsql "select … into" are not writes of another table', () => {
+    expect(uses('insert into bld.t select * from pub_next.record on conflict (id) do update set a = excluded.a;'))
+      .toEqual([
+        { schema: 'bld', table: 't', written: true, made: false },
+        { schema: 'pub', table: 'record', written: false, made: false },
+      ]);
+    expect(uses('select count(*) into n from bld.t;')).toEqual([{ schema: 'bld', table: 't', written: false, made: false }]);
+  });
+
+  it('a psql command line ends a statement, so the drop after it is still the first mention', () => {
+    const got = uses(String.raw`\set ON_ERROR_STOP on
+\if :{?b}
+\else
+\set b bld
+\endif
+drop table if exists :b.rhd_rec;
+select to_regclass('src.x') is not null as have \gset
+create table :b.rhd_rec as select 1;`);
+    expect(got).toEqual([{ schema: 'bld', table: 'rhd_rec', written: true, made: true }]);
+  });
+
+  it('a table created "if not exists" may exist already: it is copied, not made', () => {
+    expect(uses('create table if not exists bld.t (a int); insert into bld.t values (1);'))
+      .toEqual([{ schema: 'bld', table: 't', written: true, made: false }]);
+  });
+
+  it('ignores names in comments, and notices names inside strings (to_regclass)', () => {
+    expect(uses("-- update bld.gone\nselect to_regclass('pub_next.loc_backtest') is null;"))
+      .toEqual([{ schema: 'pub', table: 'loc_backtest', written: false, made: false }]);
+  });
+});
+
+describe('liveWrites', () => {
+  it('finds a write into a live schema the rewrite does not move', () => {
+    const sql = rewriteSchemas(`
+      create table pub_next.loc_backtest (like pub.loc_backtest including all);
+      insert into pub_next.loc_backtest select * from pub.loc_backtest;
+      update pub.work set stage = 'x';
+      delete from src.egp_tender_lot;
+      create index on gz.feature (kind);
+      drop schema if exists pub cascade;`, s);
+    expect(liveWrites([sql])).toEqual([
+      "update pub.work set stage = 'x'",
+      'delete from src.egp_tender_lot',
+      'create index on gz.feature (kind)',
+      'drop schema if exists pub cascade',
+    ]);
+  });
+
+  it('none in a step that only reads the live schemas', () => {
+    expect(liveWrites([rewriteSchemas('create table bld.x as select * from pub.work join src.t using (id) join gz.feature f on true;', s)])).toEqual([]);
+  });
+});
+
+describe('rulesCalled', () => {
+  it('counts a rule file only when the step calls one of its functions', () => {
+    const hook = rewriteSchemas('create or replace function etl.apply_site_confirm() returns void as $$ update bld.record_place set x = 1 $$;', s);
+    const rules = rewriteSchemas('create or replace function etl.fy(d date) returns text as $$ select 1 $$;', s);
+    expect(rulesCalled(rewriteSchemas('select * from etl.apply_site_confirm();', s), [hook, rules], s)).toEqual([hook]);
+    expect(rulesCalled(rewriteSchemas('select etl.fy(now()::date);', s), [hook, rules], s)).toEqual([rules]);
+    expect(rulesCalled(rewriteSchemas('select 1;', s), [hook, rules], s)).toEqual([]);
+  });
+});
