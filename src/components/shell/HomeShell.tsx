@@ -43,6 +43,8 @@ export interface HomeShellProps {
   rail?: ReactNode;
   /** The map's credits (MapAttribution.tsx, server HTML). */
   attribution?: ReactNode;
+  /** DESHMAP_NET_PAGES_FEED is on (src/lib/switches.ts): Panes shows the feed pane. */
+  network?: boolean;
 }
 
 // The panels load when first opened: they are not needed to read the map, and the first load of
@@ -102,7 +104,7 @@ interface Opening {
  * "near me" — each is a navigation the server renders the sheet for, while the map stays (it is
  * never rebuilt by a navigation) and moves at once.
  */
-export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, attribution }: HomeShellProps) {
+export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, attribution, network = false }: HomeShellProps) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const router = useRouter();
@@ -520,7 +522,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
           />
         )}
 
-        <Panes view={view} setStop={setStop} storyRef={story} selectPlace={selectPlace} />
+        <Panes view={view} setStop={setStop} storyRef={story} selectPlace={selectPlace} network={network} />
 
         <SearchOverlay
           open={searchOpen}
