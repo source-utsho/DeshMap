@@ -41,6 +41,10 @@ A split card keeps its brief: part **a** is everything with no screen, part **b*
 - Browser tests of all sessions share the live `app` schema and the address 127.0.0.1. Limits are
   kept per network address, so every spec sends its own made-up `x-forwarded-for` (from
   `203.0.113.0/24` or `198.51.100.0/24`) and cleans only its own rows.
+- **No test ever writes, resets or deletes a row of `app.send_count` in the live database, and no
+  test asserts an exact total or an exact `stopped` list from it.** Its rows count real messages once
+  the preview is on; a test may send codes (one more each, as a real send), never set the row. The
+  daily stop is proved against `deshmap_test` (`code.int.test.ts`) and in unit tests with the engine mocked.
 - A dev server and a browser cost memory on a shared machine: stop them as soon as a run ends.
 - Two cards of one wave that changed the same file: the first to finish is merged; the other merges
   `net2-step` into its branch and settles the conflict itself, keeping both sides' work.

@@ -124,28 +124,42 @@ No cookies (but `dm_id` if the device had none).
   sign-in, it belongs in C1's refused marks, not here.
 - **Invalid detail or code → 422 `invalid`** in both send and check (not 400), so the screen can tell
   "check what you typed" from a bug.
-- **Tests run on the desktop project only**: they are requests, share one made-up network address
-  (203.0.113.144) and one test holds today's preview-sender count at its stop for a moment; two
-  projects at once raced on that row.
+- **Tests run on the desktop project only**: they are requests and share one made-up network
+  address (203.0.113.144).
+- **A send whose outcome is not known** (fix round): the senders answer `{ ok: false, why:
+  'not_known' }` (`SendResult` in `send/index.ts`; Alpha SMS adds `reason: 'timeout'`) when their
+  time ran out after the request left, also when a 200's body did not come in time; a refused
+  connection or an error answer stays `failed`. `requestCode` keeps that code and its counts and
+  answers `{ ok: true }`, since the message may still arrive; whoever gets nothing asks again after
+  the 60 seconds.
 - **Timing class**: same code path for known/unknown/refused in send (no account read); the e2e test
   checks body, status, content type, cache header and cookie names, not timing.
 
 ## Checks, and how known
 
 - `E2E_NET2=1 E2E_PORT=3244 pnpm test:e2e e2e/net2-codes.spec.ts`: 13 passed, 13 skipped (phone).
-  Seen failing first with the routes moved aside (HTML 404 instead of JSON).
+  Seen failing first with the routes moved aside (HTML 404 instead of JSON). Fix round (port 3243,
+  `--project=desktop`): 14 passed (daily-stop test removed; parallel finishes and a proof whose
+  address was taken after the check added).
+- Fix round: `pnpm vitest run src/lib/auth src/app/api/auth` 123 passed; `code.int.test.ts` 33
+  passed (not known kept and checked out, by Postmark and Alpha SMS; failed undone; undo never
+  touches a newer code, seen failing with the `code_hash` condition removed).
 - `E2E_PORT=3244 pnpm test:e2e e2e/net2-off.spec.ts` (switch off): 12 passed — every new address 404.
 - `pnpm typecheck`, `pnpm lint`: clean.
 - After the runs: no `e2e joiner` accounts, no `e2e refused` marks, no `login_code` rows left.
 
 ## Not done / to know
 
-- **Live `app.send_count` touched**: an early run with both projects raced and left today's
-  (25 Dec) `mobile/screen` count at the stop value; I set it back by hand to 42, a guess (the true
-  count of preview texts that day is not known; it is only the preview sender's counter, used for the
-  daily stop). The test now restores it in `finally` and runs once.
+- **Live `app.send_count`**: no test writes it any more (fix round; rule in `cards/00-waves.md`).
+  Its rows of 25 December hold test counts only (one early run had set the `mobile/screen` row by
+  hand; it was left as it is). The stop is proved in `code.int.test.ts` (test database) and the
+  answers in `src/app/api/auth/code/send/route.test.ts` and `ways/route.test.ts`, engine mocked.
 - No migration, no schema change needed.
 - No screen (C6). No Facebook addresses (C10a).
+- **For the next cards (accepted):** (a) a signed-in member who checks a code for a new address and
+  finishes makes a second account and is switched to it: allowed, as the join sheet is not offered
+  to a signed-in member (`ways.signedIn`). (b) `wrong_code` against `code_gone` tells whether a code
+  was recently asked for an address, not whether an account exists.
 
 ## Reviewer, try first
 
