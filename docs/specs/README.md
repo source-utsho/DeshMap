@@ -1,0 +1,42 @@
+# Specs: one folder per step
+
+A step is a piece of work the owner would name: "pages and feed", "sign-up", "village-level places".
+How a step moves from spec to release is in `docs/FACTORY.md` section 0.
+
+```
+docs/specs/<step>/
+  SPEC.md      what a person can do after it, and why        (orchestrator, from the owner's answers)
+  PLAN.md      how: data, routes, files, switch, cards, tests (planner, from the code)
+  cards/NN-<name>.md   one page per card                       (orchestrator)
+```
+
+## SPEC.md holds
+
+1. **Goal** in two sentences.
+2. **Rulings it rests on**: the owner's words or picks, with the date.
+3. **What a person can do**: short stories, each from a person's side.
+4. **Acceptance checks** `A1…An`: "when …, a person sees / can …". Each one can be tested on a phone.
+5. **Words on screen** that matter (Bangla and English), where the wording is part of a rule.
+6. **What is out**, and which later step holds it.
+7. **Rules**: which written rules it touches, which it changes, and which stay.
+8. **Open questions** for the owner, each with the default that is built if no answer comes.
+
+No file names and no code in a spec. A reader who has never seen the repo must be able to follow it.
+
+## PLAN.md holds
+
+1. **What exists and is reused** (file and function names).
+2. **Decisions**: each with the choice, the one other option weighed, and why.
+3. **Data**: tables, migrations (numbers), what is read from `pub`.
+4. **Routes and screens**: new and changed, with the server / client split.
+5. **The switch**: its name, where it is read, what is hidden while it is off.
+6. **Cards**: order, which may run side by side (different files only), the checks each makes true.
+7. **Tests**: for each acceptance check, the test that proves it (unit, integration or e2e spec).
+8. **Risks** and what would make the plan wrong.
+9. **Measured**: tokens per card, filled in as cards finish.
+
+## Steps
+
+| Step | Folder | State |
+|---|---|---|
+| Network step 1: pages and feed | `network-1-pages-feed/` | spec written 24 Dec 2026 |

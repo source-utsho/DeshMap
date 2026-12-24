@@ -10,6 +10,8 @@ grep -n 'site_kind' docs/*.md              # where a term is explained
 ```
 
 `CLAUDE.md` (always loaded) holds the hard rules. `docs/FACTORY.md` holds the rules for how sessions work.
+A step being built has its spec, plan and cards in `docs/specs/<step>/` (`docs/specs/README.md`); read only the
+parts your card names.
 
 ## The docs
 

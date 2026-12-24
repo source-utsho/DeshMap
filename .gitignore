@@ -17,4 +17,5 @@ next-env.d.ts
 /e2e/.auth/
 .DS_Store
 /e2e/screenshots/
-/.claude/
+/.claude/*
+!/.claude/agents/
