@@ -5,14 +5,19 @@
 
 import { UserPlus } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import { MADE_BY, signupCounts, signupNotices, type SignupNotice } from '@/lib/auth/counts';
+import { MADE_BY, signupCounts, signupNotices, type SignupCounts as Counts, type SignupNotice } from '@/lib/auth/counts';
 import type { CodeWay } from '@/lib/auth/send';
 import { formatCount } from '@/lib/format';
+import type { Lang, Translator } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 
 export async function SignupCounts() {
   const { t, lang } = await getT();
-  const c = await signupCounts();
+  return <SignupCountsView counts={await signupCounts()} t={t} lang={lang} />;
+}
+
+/** The card from counts already read: no database, so a unit test can feed it made-up numbers. */
+export function SignupCountsView({ counts: c, t, lang }: { counts: Counts; t: Translator; lang: Lang }) {
   const n = (x: number) => formatCount(x, lang);
   const wayWord = (w: CodeWay) => t(`admin.signup.codeWay.${w}`);
   const notice = (x: SignupNotice) => {
@@ -129,6 +134,12 @@ export async function SignupCounts() {
           </table>
         )}
       </div>
+
+      {/* Card C12a moves a deleted account's approved items to an identity no device holds; nothing on
+          an item tells it from one sent without an account, so this is said once, here. */}
+      <p className="mt-4 text-caption text-muted" data-testid="signup-deleted-note">
+        {t('admin.signup.deletedNote')}
+      </p>
     </section>
   );
 }

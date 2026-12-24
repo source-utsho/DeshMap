@@ -8,7 +8,8 @@ import { ADMIN_COOKIE, ADMIN_SESSION_HOURS } from '../auth/admin';
 import { CHALLENGE_COOKIE, CHALLENGE_SECONDS } from '../auth/challenge';
 import { CODE_DIGITS, CODE_MAX_TRIES, CODE_TTL_SEC } from '../auth/code';
 import { JOIN_COOKIE, JOIN_SECONDS } from '../auth/join-proof';
-import type { CodeWay } from '../auth/send';
+import type { Way } from '../auth/contact';
+import { transportOf, waysSetUp, type CodeWay, type Env } from '../auth/send';
 import { SESSION_COOKIE, SESSION_DAYS } from '../auth/session';
 import { LIMITS } from '../contrib/limits';
 import { MAX_PENDING_PER_IDENTITY } from '../contrib/rules';
@@ -115,6 +116,39 @@ export const SENDING_SERVICES: Readonly<Record<string, { name: string; way: Code
 
 /** The senders that keep a code on the server and send nothing out. */
 export const LOCAL_TRANSPORTS: readonly string[] = ['file', 'screen'];
+
+/**
+ * How a code reaches a person by one way, on this server: a company named on /privacy (`service`),
+ * the preview sender that shows the code on the screen and sends nothing (`screen`), or the test
+ * sender that writes it to a file on the server (`file`). /privacy states only the one in use.
+ */
+export type Delivery = { kind: 'service'; name: string } | { kind: 'screen' } | { kind: 'file' };
+
+/** What /privacy says about signing up depends on: the delivery of each code way, and Facebook. */
+export interface SignupSetup {
+  /** null: the way is not set up, so it is not offered. */
+  email: Delivery | null;
+  mobile: Delivery | null;
+  facebook: boolean;
+}
+
+/** The delivery a sender's transport word stands for; null for a word no sender has. */
+export function deliveryOf(transport: string | undefined): Delivery | null {
+  if (transport === 'screen' || transport === 'file') return { kind: transport };
+  const service = transport ? SENDING_SERVICES[transport] : undefined;
+  return service ? { kind: 'service', name: service.name } : null;
+}
+
+/** The setup from the ways set up and each code way's transport word (pure; see signupSetup). */
+export function setupFrom(ways: readonly Way[], transports: Partial<Record<CodeWay, string | undefined>>): SignupSetup {
+  const code = (way: CodeWay) => (ways.includes(way) ? deliveryOf(transports[way]) : null);
+  return { email: code('email'), mobile: code('mobile'), facebook: ways.includes('facebook') };
+}
+
+/** This server's setup, from the settings the senders read (src/lib/auth/send). */
+export function signupSetup(env: Env = process.env): SignupSetup {
+  return setupFrom(waysSetUp(env), { email: transportOf('email', env), mobile: transportOf('mobile', env) });
+}
 
 /** The names of the companies that may carry a code by one way, in a stable order. */
 export function sendingServices(way: CodeWay): string[] {
