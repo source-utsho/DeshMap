@@ -66,7 +66,7 @@ describe('the alphasms sender: settings', () => {
   });
 
   it('waysSetUp counts the mobile way with this transport only when the key is there', () => {
-    const base = { DESHMAP_CONTACT_KEY: randomBytes(32).toString('hex'), DESHMAP_SMS_TRANSPORT: 'alphasms' };
+    const base = { DESHMAP_CONTACT_KEY: randomBytes(32).toString('hex'), DESHMAP_SMS_TRANSPORT: 'alphasms', DESHMAP_ORIGIN: env.DESHMAP_ORIGIN };
     expect(waysSetUp(base)).toEqual([]);
     expect(waysSetUp({ ...base, DESHMAP_ALPHASMS_KEY: key })).toEqual(['mobile']);
     expect(senderFor('mobile', { ...base, DESHMAP_ALPHASMS_KEY: key })).toBe(alphasmsSender);
@@ -157,7 +157,8 @@ describe('the alphasms sender: sending', () => {
     expect(logged).toEqual(['[alphasms] send failed: unreachable']);
   });
 
-  it('no answer within 8 seconds is failed', async () => {
+  // The text may still arrive after the 8 seconds: not known, so the engine keeps the code (C4 fix).
+  it('no answer within 8 seconds is not known, not failed', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const hang = ((_url: string | URL | Request, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
@@ -170,9 +171,24 @@ describe('the alphasms sender: sending', () => {
     await vi.advanceTimersByTimeAsync(ALPHASMS_TIMEOUT_MS - 1);
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    expect(await result).toEqual({ ok: false, why: 'failed', reason: 'timeout' });
+    expect(await result).toEqual({ ok: false, why: 'not_known', reason: 'timeout' });
     expect(ALPHASMS_TIMEOUT_MS).toBe(8_000);
-    expect(logged).toEqual(['[alphasms] send failed: timeout']);
+    expect(logged).toEqual(['[alphasms] send not_known: timeout']);
+  });
+
+  it('an answer whose body does not come within 8 seconds is not known either', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const slowBody = ((_url: string | URL | Request, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
+    }) as typeof fetch;
+    const result = alphasmsSender.send(message, deps(slowBody));
+    await vi.advanceTimersByTimeAsync(ALPHASMS_TIMEOUT_MS);
+    expect(await result).toEqual({ ok: false, why: 'not_known', reason: 'timeout' });
   });
 
   it('sends nothing without its key, for another way or to a number it cannot read', async () => {

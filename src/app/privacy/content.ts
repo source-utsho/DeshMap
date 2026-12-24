@@ -7,12 +7,28 @@ import 'server-only';
 import type { LegalSection } from '@/components/legal/LegalDoc';
 import { formatDate, formatDuration, formatNumber } from '@/lib/format';
 import type { Lang } from '@/lib/i18n';
+import { t } from '@/lib/i18n/messages';
+import {
+  CODE_FACTS,
+  KEPT,
+  LEGAL_CHECKED_ON,
+  MAP_SQUARE_KM,
+  ON_DELETE,
+  SEND_LIMITS,
+  signupSetup,
+  type SignupSetup,
+  type CookieKey,
+  type DeletedKey,
+  type StaysKey,
+  type WithdrawnKey,
+} from '@/lib/legal/facts';
 import { netSignup } from '@/lib/switches';
-import { KEPT, LEGAL_CHECKED_ON, MAP_SQUARE_KM, SEND_LIMITS, type CookieKey } from '@/lib/legal/facts';
 
 export interface PrivacyContent {
   meta: { description: string };
   lead: string;
+  /** Only while sign-up is on: these words are not final, a lawyer's review is still to come. */
+  notice?: string;
   checked: string;
   contents: string;
   sections: LegalSection[];
@@ -20,9 +36,15 @@ export interface PrivacyContent {
   more: { label: string; terms: string; termsBody: string; corrections: string; correctionsBody: string };
 }
 
+/** The two buttons that send a member's position, by the very words the screens show (contrib.position.*). */
+function positionButtons(lang: Lang): { now: string; keep: string } {
+  return { now: t(lang, 'contrib.position.whereNow'), keep: t(lang, 'contrib.position.keepHere') };
+}
+
 function bn(signup: boolean): PrivacyContent {
   const d = (sec: number) => formatDuration(sec, 'bn');
   const n = (x: number) => formatNumber(x, 'bn');
+  const here = positionButtons('bn');
   return {
     meta: { description: 'দেশম্যাপ আপনার সম্পর্কে কী জানে, কী রাখে, কত দিন রাখে, আর কে দেখে — সহজ ভাষায়।' },
     lead: 'দেশম্যাপ আপনার সম্পর্কে কী জানে, কী রাখে, কত দিন রাখে, আর কে তা দেখে। এই পাতায় লেখা আছে সাইটটি আজ যা করে; কাজ বদলালে পাতাও বদলাবে।',
@@ -57,7 +79,8 @@ function bn(signup: boolean): PrivacyContent {
               // A member's position (network step 2, B32), only while sign-up is switched on.
               ...(signup
                 ? [
-                    'দেশম্যাপে যোগ দেওয়ার পর এলাকা বাছার সময় **আমি এখন যেখানে আছি** চাপলে ফোন আপনার ঠিক অবস্থান পাঠায়: আপনি কোথায়, ফোন তা কত নিখুঁতভাবে জানে, আর কখন। সার্ভার তা থেকে আপনার উপজেলা ও ইউনিয়ন বের করে। দেশম্যাপ রাখে শুধু সর্বশেষটি, তালাবদ্ধ করে, আর কাউকে দেখায় না, মডারেটরদেরও না। নতুনটি এলে আগেরটি মুছে যায়, তাই আপনি কোথায় কোথায় ছিলেন তার কোনো হিসাব থাকে না। অ্যাকাউন্ট মুছে দিলে এটিও মুছে যায়।',
+                    `দেশম্যাপে যোগ দিয়ে সাইন ইন করা অবস্থায় **${here.now}** চাপলে, বা **${here.keep}** চালু করলে, ফোন আপনার ঠিক অবস্থান পাঠায়: আপনি কোথায়, ফোন তা কত নিখুঁতভাবে জানে, আর কখন। সার্ভার তা থেকে আপনার উপজেলা ও ইউনিয়ন বের করে। দেশম্যাপ রাখে শুধু সর্বশেষটি, তালাবদ্ধ করে, আর কাউকে দেখায় না, মডারেটরদেরও না। নতুনটি এলে আগেরটি মুছে যায়, তাই আপনি কোথায় কোথায় ছিলেন তার কোনো হিসাব থাকে না। **${here.keep}** বন্ধ করলে, নিজে মুছে দিলে, বা অ্যাকাউন্ট মুছে দিলে এটি মুছে যায়।`,
+                    'সাইন ইন না করে থাকলে এর কিছুই আপনার বেলায় খাটে না: আপনার অবস্থান যায় শুধু ওপরে লেখা ক্ষেত্রগুলোতে, যখন আপনি নিজে বেছে নেন।',
                   ]
                 : []),
             ],
@@ -191,7 +214,7 @@ function bn(signup: boolean): PrivacyContent {
         identity: 'ফোনের এলোমেলো পরিচয়, প্রথম কিছু পাঠানোর পর। ব্যবহার হলে মেয়াদ আবার শুরু হয়।',
         session: 'পাসকি দিয়ে সাইন ইন রাখে। সার্ভার রাখে শুধু তার ঘুলিয়ে ফেলা কপি।',
         challenge: 'পাসকি যাচাইয়ের সময় এক বারের একটি কোড।',
-        join: 'সঠিক কোড দেওয়ার পর, নাম দিয়ে অ্যাকাউন্ট খোলা পর্যন্ত মনে রাখে কোন ইমেইল বা নম্বর যাচাই হয়েছে। সেটি তালাবদ্ধ থাকে, খোলা লেখায় নয়।',
+        join: 'সঠিক কোড দেওয়ার পর, নাম দিয়ে অ্যাকাউন্ট খোলা পর্যন্ত মনে রাখে কোন ই-মেইল বা নম্বর যাচাই হয়েছে। সেটি তালাবদ্ধ থাকে, খোলা লেখায় নয়।',
         admin: 'মডারেটরকে সাইন ইন রাখে।',
       },
     },
@@ -208,6 +231,7 @@ function bn(signup: boolean): PrivacyContent {
 function en(signup: boolean): PrivacyContent {
   const d = (sec: number) => formatDuration(sec, 'en');
   const n = (x: number) => formatNumber(x, 'en');
+  const here = positionButtons('en');
   return {
     meta: { description: 'What DeshMap learns about you, what it keeps, for how long and who sees it — in plain words.' },
     lead: 'What DeshMap learns about you, what it keeps, for how long, and who sees it. This page says what the site does today; if that changes, the page changes with it.',
@@ -242,7 +266,8 @@ function en(signup: boolean): PrivacyContent {
               // A member's position (network step 2, B32), only while sign-up is switched on.
               ...(signup
                 ? [
-                    'If you have joined DeshMap and press **Where I am now** while choosing your area, your phone sends your exact position: where you are, how accurately the phone knows it, and when. The server finds your upazila and union from it. DeshMap keeps only the latest one, locked, and shows it to nobody, not even the moderators. A newer one replaces it, so no record of where you have been is kept. It is deleted when you delete your account.',
+                    `If you have joined DeshMap and are signed in, and you press **${here.now}** or turn on **${here.keep}**, your phone sends your exact position: where you are, how accurately the phone knows it, and when. The server finds your upazila and union from it. DeshMap keeps only the latest one, locked, and shows it to nobody, not even the moderators. A newer one replaces it, so no record of where you have been is kept. It is deleted when you turn **${here.keep}** off, when you delete it yourself, and when you delete your account.`,
+                    'If you are not signed in, none of this applies to you: your position is sent only in the cases above, when you choose it yourself.',
                   ]
                 : []),
             ],
@@ -390,7 +415,369 @@ function en(signup: boolean): PrivacyContent {
   };
 }
 
-/** `signup`: whether network sign-up is switched on (DESHMAP_NET_SIGNUP), which adds what members send. */
-export function privacyContent(lang: Lang, signup: boolean = netSignup()): PrivacyContent {
-  return lang === 'bn' ? bn(signup) : en(signup);
+/**
+ * The page; with sign-up on (network step 2) it also says what an account keeps and how to delete it.
+ * What it says about codes and Facebook follows `setup`: the sender really set for each way, and
+ * whether Facebook is set up (src/lib/legal/facts.ts signupSetup).
+ */
+export function privacyContent(lang: Lang, signup: boolean = netSignup(), setup: SignupSetup = signupSetup()): PrivacyContent {
+  const base = lang === 'bn' ? bn(signup) : en(signup);
+  return signup ? withSignup(base, lang === 'bn' ? signupBn(setup) : signupEn(setup)) : base;
+}
+
+/* ───────────── network step 2: sign-up (card C13, SPEC B21–B24) ─────────────
+ * Kept apart from the page above so that, with the switch off, the page is word for word as before.
+ * `swap` replaces a sentence that sign-up makes untrue; it names the old sentence exactly, so a
+ * change to that sentence fails the tests instead of leaving two answers on the page. The member's
+ * position (B32) is card C8's, in the position part above: nothing here speaks for it. */
+
+interface SignupWords {
+  /** Said near the top while sign-up is on: these words are not final (owner, 25 Dec 2026). */
+  notice: string;
+  /** New parts, put in after the part named by `after`. */
+  parts: { after: string; section: LegalSection }[];
+  /** Sentences sign-up makes untrue: [part id, old sentence, new sentence]. */
+  swap: [string, string, string][];
+  /** Lines added to a part's list: at its end, or before its last line (a closing "no one else"). */
+  add: [string, string[], 'end' | 'beforeLast'][];
+  sessionRow: string;
+}
+
+type DeleteWords = Record<DeletedKey | WithdrawnKey | StaysKey, string>;
+
+function withSignup(base: PrivacyContent, w: SignupWords): PrivacyContent {
+  let sections = base.sections.map((s) => ({ ...s, body: [...s.body] }));
+  for (const [id, old, now] of w.swap) {
+    const s = sections.find((x) => x.id === id);
+    const at = s ? s.body.findIndex((b) => b === old || (typeof b === 'object' && 'list' in b && b.list.includes(old))) : -1;
+    if (!s || at < 0) throw new Error(`privacy: no sentence to replace in ${id}`);
+    const b = s.body[at];
+    s.body[at] = typeof b === 'string' ? now : 'list' in b ? { list: b.list.map((x) => (x === old ? now : x)) } : b;
+  }
+  for (const [id, lines, where] of w.add) {
+    const s = sections.find((x) => x.id === id);
+    const at = s ? s.body.findIndex((b) => typeof b === 'object' && 'list' in b) : -1;
+    if (!s || at < 0) throw new Error(`privacy: no list in ${id}`);
+    const { list } = s.body[at] as { list: string[] };
+    s.body[at] = { list: where === 'end' ? [...list, ...lines] : [...list.slice(0, -1), ...lines, ...list.slice(-1)] };
+  }
+  for (const { after, section } of w.parts) {
+    const at = sections.findIndex((x) => x.id === after);
+    if (at < 0) throw new Error(`privacy: no part ${after}`);
+    sections = [...sections.slice(0, at + 1), section, ...sections.slice(at + 1)];
+  }
+  return { ...base, notice: w.notice, sections, cookies: { ...base.cookies, rows: { ...base.cookies.rows, session: w.sessionRow } } };
+}
+
+/** What deletion does at once, then a lead-in line, then what stays; one line each, in ON_DELETE's order. */
+function deleteLists(words: DeleteWords, staysLead: string): LegalSection['body'] {
+  return [{ list: [...ON_DELETE.deleted, ...ON_DELETE.withdrawn].map((k) => words[k]) }, staysLead, { list: ON_DELETE.stays.map((k) => words[k]) }];
+}
+
+/** The ways an account can be made with, in the sheet's order; all three when none is set up (nothing is offered then). */
+function waysOffered(setup: SignupSetup): ('mobile' | 'email' | 'facebook')[] {
+  const ways = (['mobile', 'email', 'facebook'] as const).filter((w) => (w === 'facebook' ? setup.facebook : setup[w] !== null));
+  return ways.length ? ways : ['mobile', 'email', 'facebook'];
+}
+
+/** "a, b or c" in the page's language. */
+function anyOf(items: string[], or: string): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${or} ${items[items.length - 1]}`;
+}
+
+function signupBn(setup: SignupSetup): SignupWords {
+  const d = (sec: number) => formatDuration(sec, 'bn');
+  const n = (x: number) => formatNumber(x, 'bn');
+  const wayWords = { mobile: 'বাংলাদেশের একটি মোবাইল নম্বর', email: 'একটি ই-মেইল ঠিকানা', facebook: 'Facebook দিয়ে সাইন ইন' };
+  const offered = waysOffered(setup);
+  const opener =
+    offered.length > 1
+      ? `অ্যাকাউন্ট খুলতে এর যেকোনো একটি লাগে: ${anyOf(offered.map((w) => wayWords[w]), 'বা')}। যেকোনো একটিই যথেষ্ট।`
+      : `অ্যাকাউন্ট খুলতে লাগে ${wayWords[offered[0]]}।`;
+  // How a code reaches a person by one way: only the sender really set for it is named.
+  const how = { email: { by: 'ই-মেইলে', what: 'আপনার ই-মেইল ঠিকানা' }, mobile: { by: 'মোবাইলের বার্তায়', what: 'আপনার নম্বর' } };
+  const delivery = (way: 'email' | 'mobile'): string => {
+    const dv = setup[way];
+    const h = how[way];
+    if (!dv) return `${h.by} কোড এখন দেওয়া হচ্ছে না।`;
+    if (dv.kind === 'screen') return `এই প্রিভিউতে ${h.by} কোনো কোড পাঠানো হয় না: কোডটি পর্দাতেই দেখানো হয়। তাই ${h.what} দেশম্যাপের বাইরে কেউ দেখে না।`;
+    if (dv.kind === 'file') return `এই পরীক্ষার সার্ভারে ${h.by} কোনো কোড পাঠানো হয় না: কোডটি সার্ভারের একটি ফাইলে লেখা হয়। তাই ${h.what} দেশম্যাপের বাইরে কেউ দেখে না।`;
+    return `${h.by} কোড পৌঁছে দেয় ${dv.name}। শুধু সেই একটি বার্তার জন্য ${dv.name} ${h.what} আর বার্তাটি দেখে, আর নিজের নিয়মে নিজের ঠিক করা সময় পর্যন্ত রাখে। দেশম্যাপ ${dv.name}-কে আর কিছু দেয় না।`;
+  };
+  const services = (['email', 'mobile'] as const).flatMap((way) => {
+    const dv = setup[way];
+    return dv?.kind === 'service' ? [`${how[way].by} সাইন ইনের কোড পৌঁছে দেয় ${dv.name}। [সাইন ইনের কোড](/privacy#codes) দেখুন।`] : [];
+  });
+  return {
+    notice: 'অ্যাকাউন্ট আর সাইন ইন নিয়ে এই পাতার অংশগুলো নতুন। এই লেখা চূড়ান্ত নয়; একজন আইনজীবীর পর্যালোচনা এখনো বাকি।',
+    parts: [
+      {
+        after: 'sending',
+        section: {
+          id: 'account',
+          title: 'আপনার অ্যাকাউন্ট',
+          body: [
+            `${opener} পাসকি দিয়েও অ্যাকাউন্ট খোলা যায়। তারপর চাওয়া হয় একটি নাম, যা আপনি নিজে বাছেন, আর চাইলে একটি এলাকা, যা আপনি নিজে খুঁজে বেছে নেন।`,
+            {
+              list: [
+                'নম্বর, ই-মেইল বা Facebook পরিচয় রাখা হয় **তালাবদ্ধ** করে: ডেটাবেস থেকে আলাদা রাখা একটি গোপন চাবি ছাড়া তা পড়া যায় না, তাই শুধু ডেটাবেসের একটি কপি দিয়ে কারও নম্বর বা ই-মেইল জানা যায় না। পাশে থাকে একটি গোপন চাবিতে বানানো চিহ্ন, যা দিয়ে সাইন ইনের সময় অ্যাকাউন্টটি খুঁজে পাওয়া যায়।',
+                'এগুলো রাখা হয় আপনাকে সাইন ইনের কোড পাঠাতে, যাতে আপনি আবার সাইন ইন করতে পারেন। সাইন ইনের কোড ছাড়া দেশম্যাপ এগুলোতে আর কিছু পাঠায় না।',
+                'আপনার নম্বর, ই-মেইল বা Facebook পরিচয় আর কাউকে দেখানো হয় না — কোনো পাতায় নয়, মডারেটরদের কাছেও নয়। [আমার পাতায়](/me) শুধু আপনি দেখেন নম্বর বা ই-মেইলের ছোট করা রূপ, যেমন r•••@example.com বা 01•••••••89; Facebook-এর এমন কোনো রূপ নেই। এই ছোট রূপটি তালাবদ্ধ নয়, যেমন আছে তেমনই রাখা হয়। পুরো নম্বর বা ই-মেইল আর কখনো কোনো পর্দায় দেখানো হয় না।',
+                'আপনার নাম, যত দিন না সদস্যদের পাতা খোলে, শুধু আপনি আর মডারেটররা দেখেন। যে এলাকা বাছেন, তা অনুসরণ করা হয়, অন্য যেকোনো অনুসরণ করা জায়গার মতো, আর শুধু আপনাকে দেখানো হয়।',
+                'আপনার অবস্থান নিয়ে দেশম্যাপ কী রাখে, তা লেখা আছে [আপনার অবস্থান](/privacy#position) অংশে।',
+              ],
+            },
+          ],
+        },
+      },
+      {
+        after: 'account',
+        section: {
+          id: 'codes',
+          title: 'সাইন ইনের কোড',
+          body: [
+            {
+              list: [
+                `ই-মেইল বা নম্বর দিয়ে সাইন ইন করলে দেশম্যাপ তার জন্য ${n(CODE_FACTS.digits)} অঙ্কের একটি কোড বানায়। কোডটি চলে ${d(CODE_FACTS.validSec)}, আর ${n(CODE_FACTS.tries)} বারের বেশি চেষ্টা করা যায় না। সার্ভার কোডটি নিজে রাখে না, রাখে শুধু তার এমন একটি গোপন চিহ্ন, যা থেকে কোডটি ফেরানো যায় না; কোড ব্যবহার হলে, বা ফুরোনোর ${d(CODE_FACTS.keptAfterEndSec)} পরে, তা মুছে যায়।`,
+                delivery('email'),
+                delivery('mobile'),
+                'দেশম্যাপ কখনো ফোন করে কোড চায় না। কোড কাউকে বলবেন না।',
+              ],
+            },
+          ],
+        },
+      },
+      // Only when signing in with Facebook is set up; #delete-account below does not depend on it.
+      ...(setup.facebook
+        ? [
+            {
+              after: 'codes',
+              section: {
+                id: 'facebook',
+                title: 'Facebook দিয়ে সাইন ইন',
+                body: [
+                  {
+                    list: [
+                      'দেশম্যাপ Facebook-এর কাছে চায় শুধু সাধারণ প্রোফাইলের অনুমতি (public_profile), আর কোনো ই-মেইল চায় না। তাই Facebook-এর নিজের পর্দায় লেখা থাকতে পারে যে দেশম্যাপ আপনার সাধারণ প্রোফাইল পাবে; কিন্তু দেশম্যাপ আপনার নাম, ছবি বা বন্ধুদের তালিকা পড়ে না, রাখেও না।',
+                      'আপনি রাজি হলে Facebook দেশম্যাপকে একটি চাবি (অ্যাকসেস টোকেন) দেয়। দেশম্যাপ তা একবারই ব্যবহার করে: শুধু Facebook-কে জিজ্ঞেস করতে, কোন Facebook অ্যাকাউন্ট সাইন ইন করল আর চাবিটি দেশম্যাপের জন্যই বানানো কি না। তারপর চাবিটি ফেলে দেওয়া হয়; তা কোথাও রাখা হয় না।',
+                      'দেশম্যাপ রাখে শুধু সেই নম্বরটি, যা Facebook আপনাকে শুধু দেশম্যাপের জন্য দেয়, দুই রূপে: একটি গোপন চাবিতে বানানো চিহ্ন, যা দিয়ে সাইন ইনের সময় আপনার অ্যাকাউন্ট খুঁজে পাওয়া যায়, আর একটি তালাবদ্ধ কপি।',
+                      'Facebook জানে যে আপনি Facebook দিয়ে দেশম্যাপে সাইন ইন করেছেন।',
+                      'Facebook-এর সেটিংস থেকে দেশম্যাপ সরালে দেশম্যাপের অ্যাকাউন্ট বা তার রাখা কিছু মোছে না। মুছতে চাইলে [অ্যাকাউন্ট মোছা](/privacy#delete-account) দেখুন।',
+                    ],
+                  },
+                ],
+              },
+            },
+          ]
+        : []),
+      {
+        after: 'others',
+        section: {
+          id: 'delete-account',
+          title: 'অ্যাকাউন্ট মোছা',
+          body: [
+            'নিজের অ্যাকাউন্ট আপনি নিজেই মুছতে পারেন: সাইন ইন করুন, [আমার পাতা](/me) খুলুন, **অ্যাকাউন্ট মুছুন** চাপুন, আর কী হবে তা পড়ে নিশ্চিত করুন। সঙ্গে সঙ্গে যা হয়:',
+            ...deleteLists(
+              {
+                account: 'অ্যাকাউন্ট আর তার নাম মুছে যায়।',
+                ways: 'সাইন ইনের সব উপায় মুছে যায়: তালাবদ্ধ নম্বর, ই-মেইল আর Facebook পরিচয়।',
+                passkeys: 'এই অ্যাকাউন্টের পাসকি মুছে যায়।',
+                position: 'অ্যাকাউন্টের সঙ্গে রাখা অবস্থান মুছে যায়।',
+                follows: 'অ্যাকাউন্টের অনুসরণ আর বেছে নেওয়া এলাকা মুছে যায়।',
+                sessions: 'সব ব্রাউজারে সাইন ইন শেষ হয়।',
+                codes: 'এর জন্য পাঠানো যে কোড বাকি ছিল, তা মুছে যায়।',
+                waiting: 'যা পাঠিয়েছিলেন আর এখনো অপেক্ষায় আছে, তা ফিরিয়ে নেওয়া হয়, যেমন আপনি নিজে [আমার পাতা](/me) থেকে ফেরাতে পারতেন।',
+                approved: 'অনুমোদিত ছবি ও রিপোর্ট থেকে যায়, কারণ সেগুলো কাজটি নিয়ে সবার জন্য খোলা তথ্যের অংশ; আপনার সঙ্গে সেগুলোর কোনো যোগ আর থাকে না।',
+                decisions: 'মডারেটরদের সিদ্ধান্তের খাতা থেকে যায়, অ্যাকাউন্ট ছাড়া।',
+                device: 'এই ব্রাউজারের ফোনের পরিচয় অ্যাকাউন্ট নয়, তাই থেকে যায় (আর কোনো মডারেটর সেটি আটকে দিয়ে থাকলে সেই আটকও থাকে); সাইন আউট করলে তা মুছে যায়।',
+                corrections: 'ভুল জানানোর অনুরোধ থেকে যায়, যেমন সবসময় থাকে।',
+                alerts: 'এই ফোনে সতর্কবার্তা চালু থাকলে তা আসতে থাকে, যত দিন না আপনি বন্ধ করেন।',
+                refused: 'কোনো মডারেটর আপনাকে আটকে দিয়ে থাকলে আপনার নম্বর, ই-মেইল বা Facebook পরিচয়ের শুধু চিহ্নটুকু রাখা হয়, যাতে সেগুলো দিয়ে আবার অ্যাকাউন্ট খোলা না যায়। নম্বর বা ই-মেইল নিজে রাখা হয় না।',
+                backups: `তালা দেওয়া ব্যাকআপে আগের কপি থাকে সবচেয়ে বেশি ${d(KEPT.backupSec)}, তারপর মুছে যায়।`,
+              },
+              'যা থেকে যায়:',
+            ),
+          ],
+        },
+      },
+    ],
+    swap: [
+      [
+        'sending',
+        'মডারেটর দেশম্যাপ দলের একজন মানুষ। তিনি দেখেন আপনি কী পাঠিয়েছেন, আর আপনি সাইন ইন করে থাকলে আপনার বেছে নেওয়া নাম। আপনার ফোন নম্বর, ই-মেইল বা ইন্টারনেট ঠিকানা তিনি দেখেন না — দেশম্যাপ এগুলো চায়ও না।',
+        'মডারেটর দেশম্যাপ দলের একজন মানুষ। তিনি দেখেন আপনি কী পাঠিয়েছেন, আর আপনি সাইন ইন করে থাকলে আপনার বেছে নেওয়া নাম। আপনার ফোন নম্বর, ই-মেইল, Facebook পরিচয় বা ইন্টারনেট ঠিকানা তিনি দেখেন না।',
+      ],
+      [
+        'device',
+        'অ্যাকাউন্টে থাকে শুধু আপনার বেছে নেওয়া একটি নাম। ফোন নম্বর বা ই-মেইল চাওয়া হয় না।',
+        'পাসকি দিয়ে খোলা অ্যাকাউন্টে থাকে শুধু আপনার বেছে নেওয়া একটি নাম। নম্বর, ই-মেইল বা Facebook দিয়ে খোলা অ্যাকাউন্টে কী থাকে, তা লেখা আছে [আপনার অ্যাকাউন্ট](/privacy#account) অংশে।',
+      ],
+      [
+        'remove',
+        'যা এখনো অপেক্ষায়, তা আপনি নিজেই [আমার পাতা](/me) থেকে ফিরিয়ে নিতে পারেন। অনুমোদিত ছবি বা রিপোর্ট সরাতে, অ্যাকাউন্ট মুছতে, বা আপনার সম্পর্কে অন্য কিছু মুছতে [ভুল জানানোর পাতায়](/corrections) **অন্য কিছু** বেছে নিন, আর কোন জিনিস, তা লিখুন। দেশম্যাপ যোগাযোগের কোনো ঠিকানা রাখে না, তাই উত্তর দেখবেন একই ফোন থেকে সেই পাতাতেই।',
+        'যা এখনো অপেক্ষায়, তা আপনি নিজেই [আমার পাতা](/me) থেকে ফিরিয়ে নিতে পারেন। অ্যাকাউন্ট মুছতে [অ্যাকাউন্ট মোছা](/privacy#delete-account) দেখুন। অনুমোদিত ছবি বা রিপোর্ট সরাতে, বা আপনার সম্পর্কে অন্য কিছু মুছতে [ভুল জানানোর পাতায়](/corrections) **অন্য কিছু** বেছে নিন, আর কোন জিনিস, তা লিখুন। উত্তর দেখবেন একই ফোন থেকে সেই পাতাতেই।',
+      ],
+    ],
+    add: [
+      [
+        'kept',
+        [
+          'অ্যাকাউন্ট, তার তালাবদ্ধ নম্বর, ই-মেইল বা Facebook পরিচয়, নাম আর এলাকা: আপনি অ্যাকাউন্ট না মোছা পর্যন্ত।',
+          `সাইন ইনের কোডের গোপন চিহ্ন: কোড ব্যবহার হলে, বা ফুরোনোর ${d(CODE_FACTS.keptAfterEndSec)} পরে, মুছে যায়। একটি ই-মেইল বা নম্বরে কোডের সীমাও ওপরের সীমার মতোই গোনা হয়, তার গোপন চিহ্নের নামে।`,
+          'প্রতিদিন কতগুলো কোড ই-মেইলে আর কতগুলো মোবাইলের বার্তায় গেল, আর প্রতিটি উপায়ে কতগুলো অ্যাকাউন্ট খোলা হলো: শুধু সংখ্যা, কোনো ঠিকানা বা নম্বর ছাড়া; এগুলো রেখে দেওয়া হয়।',
+        ],
+        'end',
+      ],
+      ['others', [...services, ...(setup.facebook ? ['Facebook দিয়ে সাইন ইন করলে Facebook। [Facebook দিয়ে সাইন ইন](/privacy#facebook) দেখুন।'] : [])], 'beforeLast'],
+    ],
+    sessionRow: 'আপনাকে সাইন ইন রাখে — পাসকি, কোড বা Facebook, যেভাবেই ঢোকেন। সার্ভার রাখে শুধু তার এমন একটি চিহ্ন, যা থেকে কুকিটি ফেরানো যায় না।',
+  };
+}
+
+function signupEn(setup: SignupSetup): SignupWords {
+  const d = (sec: number) => formatDuration(sec, 'en');
+  const n = (x: number) => formatNumber(x, 'en');
+  const wayWords = { mobile: 'a Bangladesh mobile number', email: 'an email address', facebook: 'signing in with Facebook' };
+  const offered = waysOffered(setup);
+  const opener =
+    offered.length > 1
+      ? `To make an account DeshMap asks for one of these: ${anyOf(offered.map((w) => wayWords[w]), 'or')}. Any one is enough.`
+      : `To make an account DeshMap asks for ${wayWords[offered[0]]}.`;
+  const how = { email: { by: 'by email', what: 'your email address' }, mobile: { by: 'by text message', what: 'your number' } };
+  const delivery = (way: 'email' | 'mobile'): string => {
+    const dv = setup[way];
+    const h = how[way];
+    if (!dv) return `Codes ${h.by} are not offered at present.`;
+    if (dv.kind === 'screen') return `In this preview no code is sent ${h.by}: the code is shown on the screen instead, so nobody outside DeshMap sees ${h.what}.`;
+    if (dv.kind === 'file') return `On this test server no code is sent ${h.by}: the code is written to a file on the server, so nobody outside DeshMap sees ${h.what}.`;
+    return `Codes ${h.by} are delivered by ${dv.name}. ${dv.name} sees ${h.what} and the message, for that one message, and keeps them for its own time under its own rules. DeshMap gives ${dv.name} nothing else.`;
+  };
+  const services = (['email', 'mobile'] as const).flatMap((way) => {
+    const dv = setup[way];
+    return dv?.kind === 'service' ? [`${dv.name} delivers sign-in codes ${how[way].by}. See [Sign-in codes](/privacy#codes).`] : [];
+  });
+  return {
+    notice: 'The parts of this page about accounts and signing in are new. This wording is not final; a lawyer’s review is still to come.',
+    parts: [
+      {
+        after: 'sending',
+        section: {
+          id: 'account',
+          title: 'Your account',
+          body: [
+            `${opener} An account can also be made with a passkey. Then it asks for a name you choose yourself and, if you like, an area you look up and choose yourself.`,
+            {
+              list: [
+                'The number, email address or Facebook identity is kept **locked**: it cannot be read without a secret key that is kept apart from the database, so a copy of the database alone shows nobody’s number or email. Beside it is a mark made with a secret key, which finds the account when you sign in.',
+                'They are kept to send you sign-in codes, so that you can sign in again. DeshMap sends nothing to them but sign-in codes.',
+                'Nobody else is shown your number, email address or Facebook identity — not on any page, and not the moderators. On [My page](/me) only you see a shortened form of a number or email address, such as r•••@example.com or 01•••••••89; Facebook has none. That shortened form is kept as it is, not locked. The whole number or email address is never shown on any screen again.',
+                'Until members’ pages open, your name is seen only by you and the moderators. The area you choose is followed for you, like any place you follow, and is shown only to you.',
+                'What DeshMap keeps about your position is under [Your position](/privacy#position).',
+              ],
+            },
+          ],
+        },
+      },
+      {
+        after: 'account',
+        section: {
+          id: 'codes',
+          title: 'Sign-in codes',
+          body: [
+            {
+              list: [
+                `When you sign in with an email address or a number, DeshMap makes a code of ${n(CODE_FACTS.digits)} digits for it. The code works for ${d(CODE_FACTS.validSec)}, with ${n(CODE_FACTS.tries)} tries at most. The server does not keep the code itself, only a secret mark of it from which the code cannot be worked out; that is deleted once the code is used, or ${d(CODE_FACTS.keptAfterEndSec)} after it runs out.`,
+                delivery('email'),
+                delivery('mobile'),
+                'DeshMap never phones you to ask for a code. Do not tell your code to anyone.',
+              ],
+            },
+          ],
+        },
+      },
+      // Only when signing in with Facebook is set up; #delete-account below does not depend on it.
+      ...(setup.facebook
+        ? [
+            {
+              after: 'codes',
+              section: {
+                id: 'facebook',
+                title: 'Signing in with Facebook',
+                body: [
+                  {
+                    list: [
+                      'DeshMap asks Facebook only for the basic public profile permission (public_profile), and for no email. So Facebook’s own screen may say that DeshMap will get your public profile; but DeshMap does not read or keep your name, picture or friends.',
+                      'When you say yes, Facebook gives DeshMap a key (an access token). DeshMap uses it once, only to ask Facebook which Facebook account signed in and whether the key was made for DeshMap. Then the key is dropped; it is stored nowhere.',
+                      'DeshMap keeps only the number Facebook gives you for DeshMap alone, in two forms: a mark made with a secret key, which finds your account when you sign in, and a locked copy.',
+                      'Facebook knows that you signed in to DeshMap with Facebook.',
+                      'Removing DeshMap in your Facebook settings does not delete your DeshMap account or anything it keeps. To delete them, see [Deleting your account](/privacy#delete-account).',
+                    ],
+                  },
+                ],
+              },
+            },
+          ]
+        : []),
+      {
+        after: 'others',
+        section: {
+          id: 'delete-account',
+          title: 'Deleting your account',
+          body: [
+            'You can delete your account yourself: sign in, open [My page](/me), press **Delete account**, read what will happen and confirm. At once:',
+            ...deleteLists(
+              {
+                account: 'The account and its name are deleted.',
+                ways: 'Every way to sign in is deleted: the locked number, email address and Facebook identity.',
+                passkeys: 'The account’s passkeys are deleted.',
+                position: 'The position kept with the account is deleted.',
+                follows: 'The account’s follows and its chosen area are deleted.',
+                sessions: 'Every browser is signed out.',
+                codes: 'Any sign-in code still open for it is deleted.',
+                waiting: 'What you sent that is still waiting is withdrawn, as you could do yourself from [My page](/me).',
+                approved: 'Approved photos and reports stay, because they are part of the public picture of a work; nothing links them to you any more.',
+                decisions: 'The moderators’ record of decisions stays, without the account.',
+                device: 'This browser’s device identity is not the account, so it stays (and so does a moderator’s block on it, if there is one); signing out removes it.',
+                corrections: 'Correction requests stay, as they always do.',
+                alerts: 'Alerts turned on on this phone keep coming until you turn them off.',
+                refused: 'If a moderator blocked you, only the marks of your number, email address or Facebook identity are kept, so that they cannot make a new account. The number or email address itself is not kept.',
+                backups: `Older copies stay in the locked backups for ${d(KEPT.backupSec)} at most, then they are deleted.`,
+              },
+              'What stays:',
+            ),
+          ],
+        },
+      },
+    ],
+    swap: [
+      [
+        'sending',
+        'A moderator is a person on the DeshMap team. They see what you sent and, if you signed in, the name you chose. They do not see your phone number, e-mail or internet address — DeshMap does not ask for them.',
+        'A moderator is a person on the DeshMap team. They see what you sent and, if you signed in, the name you chose. They do not see your phone number, email address, Facebook identity or internet address.',
+      ],
+      [
+        'device',
+        'An account holds only a name you choose. No phone number or e-mail is asked for.',
+        'An account made with a passkey holds only a name you choose. What an account made with a number, an email address or Facebook holds is under [Your account](/privacy#account).',
+      ],
+      [
+        'remove',
+        'Anything still waiting you can withdraw yourself, from [My page](/me). To have an approved photo or report taken down, an account deleted, or anything else about you removed, choose **Something else** on the [corrections page](/corrections) and say which item it is. DeshMap keeps no contact details, so you will see the answer on that page, from the same phone.',
+        'Anything still waiting you can withdraw yourself, from [My page](/me). To delete your account, see [Deleting your account](/privacy#delete-account). To have an approved photo or report taken down, or anything else about you removed, choose **Something else** on the [corrections page](/corrections) and say which item it is. You will see the answer on that page, from the same phone.',
+      ],
+    ],
+    add: [
+      [
+        'kept',
+        [
+          'An account, its locked number, email address or Facebook identity, its name and area: until you delete the account.',
+          `The secret mark of a sign-in code: deleted once the code is used, or ${d(CODE_FACTS.keptAfterEndSec)} after it runs out. The limits on codes for one email address or number are counted like the limits above, under its secret mark.`,
+          'How many codes went by email and by text each day, and how many accounts were made each way: numbers only, with no address or number; these are kept.',
+        ],
+        'end',
+      ],
+      ['others', [...services, ...(setup.facebook ? ['Facebook, if you sign in with Facebook. See [Signing in with Facebook](/privacy#facebook).'] : [])], 'beforeLast'],
+    ],
+    sessionRow: 'Keeps you signed in — after a passkey, a code or Facebook. The server keeps only a mark of it, from which the cookie cannot be worked out.',
+  };
 }

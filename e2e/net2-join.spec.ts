@@ -322,7 +322,7 @@ test.describe('every answer has its line', () => {
 
       const sendAs = async (status: number, json: object, name: string, text: { bn: string; en: string }) => {
         send = { status, json };
-        await field.fill('01712345678');
+        await field.fill('01700000000');
         await page.getByTestId('join-send').click();
         await expect(error).toContainText(text[lang]);
         await shot(page, `${lang}-${name}`);
@@ -334,7 +334,7 @@ test.describe('every answer has its line', () => {
       await sendAs(503, { type: 'stopped', open: [] }, '9-all-stopped', { bn: 'কাল আবার', en: 'tomorrow' });
 
       send = { status: 200, json: { ok: true, shown: '482913' } };
-      await field.fill('01712345678');
+      await field.fill('01700000000');
       await page.getByTestId('join-send').click();
       await expect(page.getByTestId('join-preview')).toContainText('482913');
       await shot(page, `${lang}-10-code-preview`);

@@ -12,10 +12,10 @@ describe('codeFrom', () => {
 
 describe('looksLikeMobile', () => {
   it('takes a Bangladesh mobile number in the forms people type, Bangla digits too', () => {
-    for (const ok of ['01712345678', '+8801712345678', '8801712345678', '০১৭১২৩৪৫৬৭৮', '017-1234 5678', '(017) 12345678']) expect(looksLikeMobile(ok), ok).toBe(true);
+    for (const ok of ['01700000000', '+8801700000000', '8801700000000', '০১৭০০০০০০০০', '017-0000 0000', '(017) 00000000']) expect(looksLikeMobile(ok), ok).toBe(true);
   });
   it('refuses what the server would refuse', () => {
-    for (const bad of ['', '0171234567', '017123456789', '01212345678', '+4471234567', 'abc']) expect(looksLikeMobile(bad), bad).toBe(false);
+    for (const bad of ['', '0171234567', '017000000009', '01212345678', '+4471234567', 'abc']) expect(looksLikeMobile(bad), bad).toBe(false);
   });
 });
 
@@ -28,8 +28,8 @@ describe('looksLikeEmail', () => {
 
 describe('whereOf', () => {
   it('writes a number the local way, in the language’s digits', () => {
-    expect(whereOf('mobile', '+880 1712-345678', 'bn')).toBe('০১৭১২৩৪৫৬৭৮');
-    expect(whereOf('mobile', '০১৭১২৩৪৫৬৭৮', 'en')).toBe('01712345678');
+    expect(whereOf('mobile', '+880 1700-000000', 'bn')).toBe('০১৭০০০০০০০০');
+    expect(whereOf('mobile', '০১৭০০০০০০০০', 'en')).toBe('01700000000');
   });
   it('leaves an email as typed, trimmed', () => {
     expect(whereOf('email', '  Ab1@Example.com ', 'bn')).toBe('Ab1@Example.com');

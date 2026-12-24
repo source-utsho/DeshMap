@@ -13,7 +13,10 @@ import { expect, OWN_PAGE, test } from './fixtures';
 // at random (emails at example.com), names "e2e…", refused marks of those details, and one made-up
 // network address (203.0.113.144), whose limit windows the spec empties before each test. The
 // tests run one after another and on one project only (they are requests, no screen): they share
-// that address, and one of them holds today's count of the preview sender at its stop for a moment.
+// that address. No test here writes app.send_count or asserts a number or a `stopped` list from it
+// (cards/00-waves.md): a send adds one, as a real one does. The daily stop is proved against the
+// test database (src/lib/auth/code.int.test.ts) and its answers with the engine mocked
+// (src/app/api/auth/code/send/route.test.ts, ways/route.test.ts).
 
 test.describe.configure({ mode: 'serial' });
 
@@ -187,6 +190,8 @@ test.describe('joining by code (PLAN §2 d)', () => {
     const listed = (await ways0.json()) as { ways: string[]; stopped: string[]; signedIn: boolean };
     expect(Object.keys(listed).sort()).toEqual(['signedIn', 'stopped', 'ways']);
     expect(listed.ways.slice(0, 2)).toEqual(['mobile', 'email']);
+    // Which ways are at today's stop depends on every session's sends: only its shape is checked.
+    expect(Array.isArray(listed.stopped) && listed.stopped.every((w) => listed.ways.includes(w))).toBe(true);
     expect(listed.signedIn).toBe(false);
 
     // No proof yet.
@@ -267,6 +272,46 @@ test.describe('joining by code (PLAN §2 d)', () => {
     const twice = await post(context.request, CHECK, { way: 'mobile', to: local, code: shown });
     expect(twice.status()).toBe(410);
     expect((await twice.json()).type).toBe('code_gone');
+  });
+
+  /** A dm_join proof for a new email address: send, read the outbox, check. */
+  async function proofFor(context: BrowserContext, email: string): Promise<void> {
+    const since = Date.now() - 1000;
+    expect((await post(context.request, SEND, { way: 'email', to: email })).status()).toBe(200);
+    const { code } = await readOutbox(email, { since });
+    const checked = await post(context.request, CHECK, { way: 'email', to: email, code: code! });
+    expect(await checked.json()).toEqual({ ok: true, next: 'name' });
+  }
+
+  test('parallel finishes with one proof make one account with one way: one 201, the rest 200', async ({ context }) => {
+    const email = fresh('email');
+    await proofFor(context, email);
+    const name = `e2e parallel ${Date.now() % 100000}`;
+    const answers = await Promise.all(Array.from({ length: 5 }, () => post(context.request, FINISH, { name })));
+    const bodies = await Promise.all(answers.map(async (r) => ({ status: r.status(), body: await r.json() })));
+    expect(bodies.filter((b) => b.status === 201)).toEqual([{ status: 201, body: { ok: true, created: true, displayName: name } }]);
+    expect(bodies.filter((b) => b.status !== 201)).toEqual(Array(4).fill({ status: 200, body: { ok: true, created: false, displayName: name } }));
+    const mark = markOf('email', email, e2eContactKeys());
+    const rows = await e2eDb()<{ account_id: string }[]>`select account_id from app.account_way where way = 'email' and mark = ${mark}`;
+    expect(rows).toHaveLength(1);
+    const [{ n }] = await e2eDb()<{ n: number }[]>`select count(*)::int as n from app.account where display_name = ${name}`;
+    expect(n).toBe(1);
+    expect(await sessionsOf(rows[0].account_id)).toBe(5);
+  });
+
+  test('a proof whose address another account took after the check signs in to that account', async ({ context }) => {
+    const email = fresh('email');
+    await proofFor(context, email);
+    // Between check and finish, another account adds the same address (its own right code).
+    const other = await e2eAccount({ way: 'email', detail: email });
+    made.push(other);
+    const finished = await post(context.request, FINISH, { name: 'e2e late joiner' });
+    expect(finished.status()).toBe(200);
+    expect(await finished.json()).toEqual({ ok: true, created: false, displayName: other.displayName });
+    expect(cookiesSet(finished).get('dm_session')).toMatch(/httponly/i);
+    const [{ n }] = await e2eDb()<{ n: number }[]>`select count(*)::int as n from app.account where display_name = 'e2e late joiner'`;
+    expect(n).toBe(0);
+    expect(await sessionsOf(other.accountId)).toBe(2);
   });
 
   test('the area needs a signed-in member', async ({ context }) => {
@@ -359,31 +404,6 @@ test.describe('refusals and limits (B11, B28)', () => {
     expect(sixth.status()).toBe(410);
     expect((await sixth.json()).type).toBe('code_gone');
     expect(cookiesSet(sixth).has('dm_join')).toBe(false);
-  });
-
-  test('a way at its daily stop says so and names the ways still open', async ({ context }) => {
-    const db = e2eDb();
-    const [{ day }] = await db<{ day: string }[]>`select ((now() at time zone 'Asia/Dhaka')::date)::text as day`;
-    const [before] = await db<{ sent: number }[]>`select sent from app.send_count where day = ${day}::date and way = 'mobile' and transport = 'screen'`;
-    // Only the preview sender's count of today, and only for the moment of this test (no other
-    // session sends a text by `screen` in this wave); put back as it was.
-    await db`insert into app.send_count (day, way, transport, sent) values (${day}::date, 'mobile', 'screen', 2000000000)
-             on conflict (day, way, transport) do update set sent = 2000000000`;
-    try {
-      const stopped = await post(context.request, SEND, { way: 'mobile', to: fresh('mobile') });
-      const ways = (await (await context.request.get(WAYS, { headers: OWN_PAGE })).json()) as { stopped: string[] };
-      expect(stopped.status()).toBe(503);
-      const body = (await stopped.json()) as { type: string; open: string[] };
-      expect(body.type).toBe('stopped');
-      expect(body.open).toContain('email');
-      expect(body.open).not.toContain('mobile');
-      expect(ways.stopped).toEqual(['mobile']);
-      // The other way still works.
-      expect((await post(context.request, SEND, { way: 'email', to: fresh('email') })).status()).toBe(200);
-    } finally {
-      if (before) await db`update app.send_count set sent = ${before.sent} where day = ${day}::date and way = 'mobile' and transport = 'screen'`;
-      else await db`delete from app.send_count where day = ${day}::date and way = 'mobile' and transport = 'screen'`;
-    }
   });
 
   test('a body of the wrong shape is refused', async ({ context }) => {

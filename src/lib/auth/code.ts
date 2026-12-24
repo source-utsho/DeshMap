@@ -140,7 +140,9 @@ async function undoRequest(
  * limits per address, the daily stop; then the send, outside the transaction. A refusal (`wait`,
  * `limited`, `stopped`) rolls that transaction back, so it changes nothing.
  *
- * A send that fails or that the sender refuses answers `failed` and changes nothing either: a
+ * A send whose outcome is not known (the sender's time ran out after the request left) is kept as
+ * a sent one: code, counts and answer. A send that fails or that the sender refuses answers
+ * `failed` and changes nothing either: a
  * second transaction puts back the code this one replaced (its hash, end and 60 seconds as they
  * were; its tries plus any made in between) or, when there was none, deletes the new one, and
  * gives back the hit on both per-address limits and the one on the day's count. So the code sent
@@ -208,11 +210,12 @@ export async function requestCode(way: CodeWay, to: string, ctx: CodeContext = {
   }
 
   const sent = await sender.send(codeMessage(way, normalised, code, env), { env, now, fetch: ctx.fetch ?? fetch });
-  if (!sent.ok) {
-    await undoRequest(db, { way, mark, hash, replaced, transport: sender.transport, now });
-    return { ok: false, why: 'failed' };
-  }
-  return sent.shown === undefined ? { ok: true } : { ok: true, shown: sent.shown };
+  if (sent.ok) return sent.shown === undefined ? { ok: true } : { ok: true, shown: sent.shown };
+  // Not known (no answer in time): the message may still arrive, so its code must work. It stays,
+  // counted, and the answer is a sent one's; whoever gets nothing asks again after the 60 seconds.
+  if (sent.why === 'not_known') return { ok: true };
+  await undoRequest(db, { way, mark, hash, replaced, transport: sender.transport, now });
+  return { ok: false, why: 'failed' };
 }
 
 /**

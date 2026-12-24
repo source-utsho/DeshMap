@@ -22,7 +22,7 @@ import type { PlaceChoice } from './home-context';
 import { story as storyBn } from '@/lib/i18n/messages/bn/story';
 import { story as storyEn } from '@/lib/i18n/messages/en/story';
 import type { HomeView } from '@/lib/map/home-view';
-import type { Signup } from '@/lib/map/last-place';
+import type { LastPlace, Signup } from '@/lib/map/last-place';
 import type { NowFirstData } from '@/lib/now/client';
 import type { FeedPaneProps } from '@/components/now/FeedPane';
 import { feedOrder, fetchStories, keptList, queueAround, storiesUrl } from '@/components/story/place-feed';
@@ -113,6 +113,52 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirst
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
+
+  // "Keep my area where I am" (C9, SPEC B31): its sender is loaded only for a member who turned it
+  // on, never in a visitor's load. A new "here now" place moves the map only while the map still
+  // shows the place DeshMap opened on (the member has not moved it, the live map does not hold the
+  // camera); else it is kept on the account for the next opening. Before the opening place has
+  // shown, a new one waits for it.
+  const hereNow = useRef({ own: signup?.start?.placeId ?? null, seen: false, touched: false, pending: null as LastPlace | null });
+  const selectRef = useRef(selectPlace);
+  useEffect(() => {
+    selectRef.current = selectPlace;
+  }, [selectPlace]);
+  const hereMove = useCallback((place: LastPlace) => {
+    hereNow.current.own = place.placeId;
+    selectRef.current?.(place);
+  }, []);
+  useEffect(() => {
+    const h = hereNow.current;
+    if (viewAt(view) !== h.own) {
+      if (h.seen) h.touched = true;
+      return;
+    }
+    h.seen = true;
+    const next = h.pending;
+    h.pending = null;
+    if (next) hereMove(next);
+  }, [view, hereMove]);
+  useEffect(() => {
+    if (!signup?.here) return;
+    let stop: (() => void) | null = null;
+    let gone = false;
+    const onPlace = (place: LastPlace) => {
+      const h = hereNow.current;
+      const live = document.querySelector('[data-live]')?.getAttribute('data-live');
+      if (live && live !== 'off') h.touched = true;
+      if (h.touched || place.placeId === h.own) return;
+      if (h.seen && viewAt(viewRef.current) === h.own) hereMove(place);
+      else h.pending = place;
+    };
+    void import('@/components/join/here-now').then((m) => {
+      if (!gone) stop = m.startHereNow({ onPlace });
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, [signup?.here, hereMove]);
 
   useEffect(() => {
     const query = window.matchMedia(WIDE);
@@ -533,4 +579,9 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirst
       </section>
     </div>
   );
+}
+
+/** Where the map is, for "here now": a place's id, a work, or null for the country. */
+function viewAt(view: HomeView): string | null {
+  return view.kind === 'work' ? `work:${view.work?.recordId ?? ''}` : (view.place?.placeId ?? null);
 }
