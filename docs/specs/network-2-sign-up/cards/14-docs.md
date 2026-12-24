@@ -28,3 +28,34 @@ Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Last card. No cod
 - push after every commit; before pushing, grep your diff for private persons' names.
 
 **Yours:** branch `net2-c14-docs` (from `net2-step`) · worktree `.claude/worktrees/net2-c14` · scratch `/tmp/claude-1000/-home-deshloop/913c916b-7660-4e06-9825-7dcb95400d72/scratchpad/net2/c14` · handoff `docs/handoff/90-net2-c14-docs.md`.
+
+## Second pass, from the review of the first (25 December 2026)
+
+Done after the last code cards (C15 parts b and c) are merged, by one builder, checked against the
+code.
+
+1. Major. ARCHITECTURE "Sign-up", the Addresses intro: "Every POST runs: switch → same origin +
+   limit → own page → strict body" is not true of `way/add`, `way/<id>` (no `isOwnPageRequest`,
+   never `not_own_page`) and `facebook/start` (the 404 comes before `guardWrite`). Say what each
+   group really does.
+2. Major (size). `docs/ARCHITECTURE.md` is about 138 KB against the 100 KB mark in
+   `docs/README.md`. Move the sign-up detail into a new `docs/SIGNUP.md` (files, the address table,
+   data and keys, codes, senders, the tests, the operator steps, "Known, not built"), leave in
+   ARCHITECTURE a short section that points to it, and add it to the map in `docs/README.md`.
+   `CLAUDE.md` is not changed (it sends every session to `docs/README.md` first). Correct the
+   sizes in `docs/README.md`.
+3. The table: `code/check` also answers 400 `not_set_up`; `position` also answers 400 `invalid`;
+   `code/check`, `join/finish`, `area`, `position`, `way/add` can answer the 429 of a refused new
+   device identity (`identityOrRefusal`).
+4. The buckets sentence "in `limits.ts` but the last" → say which are keyed by mark in `code.ts`.
+5. Facebook row and `.env.example`: the redirect address is built from `siteOrigin(request)`;
+   say that `DESHMAP_ORIGIN` must be set.
+6. `docs/SPEC.md` §1: the owner's paragraph keeps its lines untouched; the "Keep my area" sentence
+   goes on its own new line after it. Upazila "or city corporation" worded the same everywhere,
+   as `position.ts` really answers.
+7. "Known, not built" also says: `/me` has its own budget test since C15 part c (or none, if that
+   item was not built); what remains of the stale-tab point after C15 part c.
+8. Everything handoffs `91b` and `91c` (and `91d` if there is one) changed: the Alpha SMS balance
+   ask, the join sheet fixes, the cross-tab stop, the new line in SPEC §5, the `/me` budget.
+9. A short plain explanation at first use of each term a new session may not know (HKDF, WebOTP,
+   `debug_token`, associated data).
