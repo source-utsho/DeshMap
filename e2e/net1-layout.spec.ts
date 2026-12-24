@@ -107,6 +107,12 @@ test.describe('network step 1: every screen at 360 px', () => {
       const bottom = Math.min(page.viewportSize()!.height, rail && rail.y > 0 ? rail.y : Infinity);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${TAG}-feed-followed-${lang}.png` });
       expect(second!.y, 'the second item starts on the first screen').toBeLessThan(bottom - 24);
+      // Pages to follow, after the second item; the cards past the first slot, scrolled to.
+      const row = page.getByTestId('suggest-row');
+      await row.scrollIntoViewIfNeeded();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${TAG}-row-followed-${lang}.png` });
+      await row.getByTestId('suggest-card').nth(3).scrollIntoViewIfNeeded();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${TAG}-row-followed-scrolled-${lang}.png` });
     });
 
     for (const { kind, path } of PAGES) {
