@@ -566,7 +566,7 @@ Two numbers per session: the session's own count, then the harness count of its 
 | C9 | a: 3M / 83k | a: – / 74k | | the builder's own count is far above the others; one major went into part b |
 | C10 | a: 400k / 143k; b: 190k / 157k | a: – / 78k; b: – / 105k | | four minors of part b went into C15 part c |
 | C11 | a: 120k / 164k; b: 1.1M / 166k | a: – / 69k; b: – / 110k | | seven minors of part b went into C15 part c |
-| C12 | a: 120k / 167k | a: – / 91k | | |
+| C12 | a: 120k / 167k; b: 190k / 204k | a: – / 91k | | |
 | C13 | 230k / 73k | – / 105k | 450k / 154k | four wording majors |
 | C14 | | | | |
 | C15 | a: 150k / 144k | a: – / 76k | | |
