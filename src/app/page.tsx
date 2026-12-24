@@ -11,7 +11,7 @@ import { NowFirst } from '@/components/now/NowFirst';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref, paneOf } from '@/components/shell/panes';
-import { startPlaceOf } from '@/lib/auth/area';
+import { hereOf, startPlaceOf } from '@/lib/auth/area';
 import { currentAccount } from '@/lib/auth/session';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
 import { getNowPage } from '@/lib/data/now';
@@ -183,6 +183,8 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const account = await currentAccount();
     const bare = params.place === undefined && params.work === undefined;
     signup = { join: !account, start: account && bare ? await startPlaceOf(account.accountId) : null };
+    // "Keep my area where I am" (B31): its sender is loaded only while the member has it on.
+    if (account && !account.blocked && (await hereOf(account.accountId)).on) signup.here = true;
   }
 
   // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in

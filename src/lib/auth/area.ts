@@ -97,3 +97,74 @@ export async function setArea(owner: FollowOwner & { accountId: string }, placeI
     return { ok: true, area, followed: true } as const;
   });
 }
+
+/** "Keep my area where I am" (B31): whether it is on, the "here now" place and when it was set. */
+export interface Here {
+  on: boolean;
+  place: LastPlace | null;
+  setAt: string | null;
+}
+
+/** The member's "here now" state; off and empty for an account that is not there. */
+export async function hereOf(accountId: string, db: Sql = defaultSql): Promise<Here> {
+  const [row] = await db<{ here_on: boolean; here_place_id: string | null; here_set_at: Date | null }[]>`
+    select here_on, here_place_id, here_set_at from app.account where account_id = ${accountId}`;
+  if (!row?.here_on) return { on: false, place: null, setAt: null };
+  return { on: true, place: await areaPlace(row.here_place_id), setAt: row.here_set_at?.toISOString() ?? null };
+}
+
+export type SetHere =
+  | { ok: true; on: boolean; place: LastPlace | null; followed: boolean; deleted?: boolean }
+  | { ok: false; reason: 'not_a_place' | 'not_found' | 'blocked' | 'here_off' };
+
+/**
+ * "Keep my area where I am" (B31, B34; PLAN §2 n), in one transaction each:
+ * - `{ on: true }`: turned on by the member. Nothing else changes until a position comes.
+ * - `{ placeId }`: the place a position sent for it lies in (refused unless it is on). It becomes
+ *   the "here now" place and is followed, marked `auto`; every other `auto` follow of the account
+ *   goes, so they never pile up. A place already followed is left as it is (a follow made by hand,
+ *   or the area's, is never marked and so never removed). At the cap the place is kept, not followed.
+ * - `{ on: false }`: turned off. The stored position is deleted, the place cleared and the `auto`
+ *   follows deleted, in the same transaction; allowed when blocked (deleting is never refused).
+ * The account row is locked first, so a position arriving while it is turned off is either kept and
+ * then deleted, or refused: never kept after "off".
+ */
+export async function setHere(owner: { accountId: string; identityId?: string }, change: { on: boolean } | { placeId: string }, db: Sql = defaultSql): Promise<SetHere> {
+  const { accountId, identityId } = owner;
+  // A follow row needs the device it is written under; on and off write none.
+  if ('placeId' in change && !identityId) throw new Error('setHere: a place needs the device (identityId)');
+  const place = 'placeId' in change ? await areaPlace(change.placeId) : null;
+  if ('placeId' in change && !place) return { ok: false, reason: 'not_a_place' };
+  return atomically(db, async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${`follow:${accountId}`}))`;
+    const [account] = await tx<{ blocked: boolean; here_on: boolean }[]>`
+      select blocked_at is not null as blocked, here_on from app.account where account_id = ${accountId} for update`;
+    if (!account) return { ok: false, reason: 'not_found' } as const;
+
+    if ('on' in change && !change.on) {
+      const [{ deleted }] = await tx<{ deleted: number }[]>`
+        with gone as (delete from app.member_position where account_id = ${accountId} returning 1)
+        select count(*)::int as deleted from gone`;
+      await tx`delete from app.follow where account_id = ${accountId} and kind = 'place' and auto`;
+      await tx`update app.account set here_on = false, here_place_id = null, here_set_at = null where account_id = ${accountId}`;
+      return { ok: true, on: false, place: null, followed: false, deleted: deleted > 0 } as const;
+    }
+    if (account.blocked) return { ok: false, reason: 'blocked' } as const;
+    if ('on' in change) {
+      await tx`update app.account set here_on = true where account_id = ${accountId}`;
+      return { ok: true, on: true, place: null, followed: false } as const;
+    }
+    if (!account.here_on) return { ok: false, reason: 'here_off' } as const;
+
+    const here = place!;
+    await tx`delete from app.follow where account_id = ${accountId} and kind = 'place' and auto and target_id <> ${here.placeId}`;
+    await tx`update app.account set here_place_id = ${here.placeId}, here_set_at = now() where account_id = ${accountId}`;
+    const [{ n, has }] = await tx<{ n: number; has: boolean }[]>`
+      select count(*)::int as n, coalesce(bool_or(kind = 'place' and target_id = ${here.placeId}), false) as has from app.follow
+       where account_id = ${accountId} or (identity_id = ${identityId!} and account_id is null)`;
+    if (has) return { ok: true, on: true, place: here, followed: true } as const;
+    if (n >= MAX_FOLLOWS) return { ok: true, on: true, place: here, followed: false } as const;
+    await tx`insert into app.follow (identity_id, kind, target_id, account_id, auto) values (${identityId!}, 'place', ${here.placeId}, ${accountId}, true) on conflict do nothing`;
+    return { ok: true, on: true, place: here, followed: true } as const;
+  });
+}

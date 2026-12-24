@@ -1,5 +1,6 @@
 // A member's exact position (network step 2, SPEC B30, B32; PLAN §2 m). Sent by a signed-in member
-// who pressed "Where I am now" (use 'area'); C9 adds 'here' ("Keep my area where I am"). The
+// who pressed "Where I am now" (use 'area'), or sent while "Keep my area where I am" is on (use
+// 'here', C9: src/components/join/here-now.ts). The
 // server checks it, finds the place itself (the phone's own answer is neither trusted nor used),
 // and keeps only the latest one per member, locked like an email or a number: one row of
 // app.member_position, replaced, never added to. Nobody is shown it; nothing in step 2 unlocks it.
@@ -17,11 +18,11 @@ import type { PlaceOfPoint } from '../contrib/store';
 import { sql as defaultSql, type Sql } from '../db';
 import type { LastPlace } from '../map/last-place';
 import { COUNTRY } from '../map/nearme';
-import { areaPlace, setArea } from './area';
+import { areaPlace, setArea, setHere } from './area';
 import { contactKeys, lock, type ContactKeys } from './contact';
 
-/** What a position is sent for. C9 adds 'here' ("Keep my area where I am", refused unless it is on). */
-export const POSITION_USES = ['area'] as const;
+/** What a position is sent for: the area ("Where I am now"), or "here now" (refused unless "Keep my area where I am" is on). */
+export const POSITION_USES = ['area', 'here'] as const;
 export type PositionUse = (typeof POSITION_USES)[number];
 
 /** Coarser than this says too little about where the member is (PLAN §2 m). */
@@ -102,27 +103,26 @@ export async function positionInfo(accountId: string, db: Sql = defaultSql): Pro
 }
 
 /**
- * Deletes the stored position and turns "Keep my area where I am" off in one statement, or the
- * next fix would store a new one (PLAN §4). True when there was one. C9's "off" also clears the
- * "here now" place and its follow.
+ * Deletes the stored position and turns "Keep my area where I am" off (the account page's delete
+ * button, B34: else the next fix would store a new one), which also clears the "here now" place and
+ * its `auto` follow: the same transaction as turning it off (setHere). True when there was one.
  */
 export async function deletePosition(accountId: string, db: Sql = defaultSql): Promise<boolean> {
-  const [row] = await db<{ deleted: number }[]>`
-    with gone as (delete from app.member_position where account_id = ${accountId} returning 1),
-         off as (update app.account set here_on = false where account_id = ${accountId} and here_on returning 1)
-    select (select count(*)::int from gone) as deleted`;
-  return row.deleted > 0;
+  const off = await setHere({ accountId }, { on: false }, db);
+  return off.ok && off.deleted === true;
 }
 
 export type ReceivedPosition =
   | { ok: true; use: 'area'; area: LastPlace; followed: boolean; union: LastPlace | null }
-  | { ok: false; reason: PositionRefusal | 'not_found' | 'blocked' };
+  | { ok: true; use: 'here'; here: LastPlace; followed: boolean }
+  | { ok: false; reason: PositionRefusal | 'not_found' | 'blocked' | 'here_off' };
 
 /**
  * A position sent by a signed-in member: checked, placed, used, then kept. Refused (abroad, at sea,
  * too coarse, too old, malformed): nothing is stored and nothing changes. For 'area' the upazila
- * becomes the area (and is followed); the union is answered, to be offered one tap away. Writes go
- * to `db`; places are read from the live pub.
+ * becomes the area (and is followed); the union is answered, to be offered one tap away. For 'here'
+ * (only while "Keep my area where I am" is on, else `here_off`) the upazila becomes the "here now"
+ * place (setHere) and the area stays as it is. Writes go to `db`; places are read from the live pub.
  */
 export async function receivePosition(
   owner: { accountId: string; identityId: string },
@@ -134,7 +134,16 @@ export async function receivePosition(
   const place = await placeOfPosition(checked.position);
   const target = areaTargetOf(place);
   if (!target) return { ok: false, reason: 'outside' };
-  // Only 'area' exists so far; C9 branches here for 'here'.
+  if (checked.use === 'here') {
+    // The place and the position in one transaction, after setHere has locked the account row: a
+    // position that races "off" is refused or deleted by it, never kept after it.
+    return (await db.begin(async (tx) => {
+      const set = await setHere(owner, { placeId: target }, tx as unknown as Sql);
+      if (!set.ok) return { ok: false, reason: set.reason === 'not_a_place' ? 'outside' : set.reason };
+      await storePosition(owner.accountId, checked.position, { db: tx as unknown as Sql, keys });
+      return { ok: true, use: 'here', here: set.place!, followed: set.followed };
+    })) as ReceivedPosition;
+  }
   const set = await setArea(owner, target, db);
   if (!set.ok) return { ok: false, reason: set.reason === 'not_a_place' ? 'outside' : set.reason };
   if (!set.area) return { ok: false, reason: 'outside' };

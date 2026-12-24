@@ -79,9 +79,9 @@ describe('checkPosition', () => {
     for (const input of bad) expect(checkPosition(input, NOW), JSON.stringify(input)).toEqual({ ok: false, reason: 'invalid' });
   });
 
-  it('takes only the uses built so far ("here" comes with "Keep my area where I am")', () => {
-    expect([...POSITION_USES]).toEqual(['area']);
-    expect(checkPosition({ ...ok, use: 'here' }, NOW)).toEqual({ ok: false, reason: 'invalid' });
+  it('takes the two uses: the area, and "here now" ("Keep my area where I am"), and nothing else', () => {
+    expect([...POSITION_USES]).toEqual(['area', 'here']);
+    expect(checkPosition({ ...ok, use: 'here' }, NOW)).toMatchObject({ ok: true, use: 'here' });
     expect(checkPosition({ ...ok, use: 'track' }, NOW)).toEqual({ ok: false, reason: 'invalid' });
   });
 });

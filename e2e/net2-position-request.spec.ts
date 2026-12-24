@@ -130,7 +130,8 @@ test.describe('a member’s position, the address', () => {
       [send(p, { accuracy: 2_500 }), 422, 'too_coarse'],
       [send(p, { at: Date.now() - 60 * 60_000 }), 422, 'stale'],
       [send(p, { extra: 1 }), 400, 'bad_request'],
-      [send(p, { use: 'here' }), 400, 'bad_request'],
+      // "Keep my area where I am" is off for this member (C9).
+      [send(p, { use: 'here' }), 409, 'here_off'],
       [{ lat: p.lat, lng: p.lng }, 400, 'bad_request'],
     ];
     for (const [data, status, type] of cases) {
