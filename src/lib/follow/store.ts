@@ -52,6 +52,11 @@ export async function applyFollowOps(db: Sql, owner: FollowOwner, ops: readonly 
   return db.begin(async (tx) => {
     // One device's requests one after the other: two tabs flushing at once cannot both pass the cap.
     await tx`select pg_advisory_xact_lock(hashtext(${`follow:${owner.accountId ?? owner.identityId}`}))`;
+    // An account deleted a moment ago (deleteAccount takes the same lock): write nothing for it.
+    if (owner.accountId) {
+      const [alive] = await tx`select 1 from app.account where account_id = ${owner.accountId}`;
+      if (!alive) return { items: [], refused: 0 };
+    }
     let refused = 0;
     for (const op of ops) {
       if (op.op === 'remove') {

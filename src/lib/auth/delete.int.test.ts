@@ -12,6 +12,7 @@ import { storeUpload } from '../contrib/media';
 import { createContribution, listForRecords, moderate, setBlocked } from '../contrib/store';
 import { makeJpeg } from '../contrib/testing/images';
 import type { Sql } from '../db';
+import { applyFollowOps } from '../follow/store';
 import { createIdentity } from '../identity';
 import { addPasskey, type NewPasskey } from './accounts';
 import { insertChallenge } from './challenge';
@@ -261,11 +262,13 @@ describe('a blocked person (B20)', () => {
     // app.refused_mark holds the marks only: way, mark, key version, the moderator's reason.
     const refused = await db<Record<string, unknown>[]>`select * from app.refused_mark where mark = any(${Object.values(ways).map((w) => w.seal.mark)})`;
     expect(refused).toHaveLength(3);
+    // The reason is a fixed word: the moderator's own text (which may name somebody) is not copied.
     for (const row of refused) {
       expect(Object.keys(row).sort()).toEqual(['created_at', 'key_version', 'mark', 'reason', 'way']);
       expect(row.key_version).toBe(KEY_VERSION);
-      expect(row.reason).toBe(reason);
+      expect(row.reason).toBe('blocked');
     }
+    expect(await holders(reason)).not.toContain('refused_mark.reason');
     for (const { locked } of lockedWays) expect(await holders(locked)).toEqual([]);
     for (const w of Object.values(ways)) expect(await holders(w.seal.mark), w.seal.way).toEqual(['refused_mark.mark']);
     // The device stays blocked: deleting the account does not undo the block.
@@ -290,5 +293,53 @@ describe('a blocked person (B20)', () => {
     await db`update app.account set blocked_at = now(), block_reason = 'test' where account_id = ${accountId}`;
     expect(await deleteAccount(accountId, db)).toMatchObject({ ok: true, refused: 2 });
     expect(await count(db`select count(*)::int as n from app.refused_mark where mark = any(${Object.values(ways).map((w) => w.seal.mark)})`)).toBe(3);
+  });
+});
+
+describe('from the review of part a', () => {
+  it('a follow added at the same moment cannot outlive the account', async () => {
+    // The follow code holds the lock follow:<account> while it writes (applyFollowOps). A deletion
+    // that starts meanwhile waits for it, then deletes the row it wrote.
+    const { accountId } = await member();
+    const phone = await newIdentity();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let written!: () => void;
+    const wrote = new Promise<void>((r) => (written = r));
+    const follow = db.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${`follow:${accountId}`}))`;
+      await tx`insert into app.follow (identity_id, kind, target_id, account_id) values (${phone}, 'work', ${RECORD}, ${accountId})`;
+      written();
+      await held;
+    });
+    await wrote;
+    let settled = false;
+    const deleting = deleteAccount(accountId, db).then((r) => ((settled = true), r));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(settled).toBe(false);
+    release();
+    await follow;
+    expect(await deleting).toMatchObject({ ok: true });
+    expect(await count(db`select count(*)::int as n from app.follow where account_id = ${accountId}`)).toBe(0);
+
+    // The other order: a follow that took the lock after the deletion finds no account and writes
+    // nothing for it.
+    const after = await applyFollowOps(db, { identityId: phone, accountId }, [{ op: 'add', kind: 'place', id: PLACE, at: new Date().toISOString() }]);
+    expect(after).toEqual({ items: [], refused: 0 });
+    expect(await count(db`select count(*)::int as n from app.follow where account_id = ${accountId} or identity_id = ${phone}`)).toBe(0);
+  });
+
+  it('deletes the codes on their way to its ways, and nobody else\'s', async () => {
+    const { accountId, ways } = await member();
+    const other = sealed('email');
+    const code = (mark: string, way: 'email' | 'mobile') =>
+      db`insert into app.login_code (way, mark, code_hash, expires_at) values (${way}, ${mark}, ${randomBytes(32).toString('hex')}, now() + interval '10 minutes')`;
+    await code(ways.email.seal.mark, 'email');
+    await code(ways.mobile.seal.mark, 'mobile');
+    await code(other.seal.mark, 'email');
+    expect(await deleteAccount(accountId, db)).toMatchObject({ ok: true });
+    expect(await count(db`select count(*)::int as n from app.login_code where mark = any(${[ways.email.seal.mark, ways.mobile.seal.mark]})`)).toBe(0);
+    expect(await count(db`select count(*)::int as n from app.login_code where mark = ${other.seal.mark}`)).toBe(1);
+    await db`delete from app.login_code where mark = ${other.seal.mark}`;
   });
 });
