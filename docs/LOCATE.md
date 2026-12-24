@@ -676,15 +676,30 @@ Status: **built · gate off** (`road_code_renumbered`, migration 307; its own ga
   Improvement … b …", "A. … B. …", "A)Periodic", "a. 287825162 - Improvement", "1.Construction",
   "Part-1: … Part-2:", "Part- . A"; not after "&", not inside a word (B5a miss C-691469). Cases in
   `test_rules.sql`.
-- **Measured** (dry run TBD_DATE in private schemas `b5b_*` over the live `pub`): TBD_FULL.
+- **Measured** (dry run 24 Dec 2026 in private schemas `b5b_*` over copies of the live `pub`, main
+  559ad54): of 199,882 refused citations, 44,859 (43,519 records) would draw: 44,820 P2 rows, 22,181
+  works, 9,934 roads in 259 upazila prefixes; 10,209 of those works have no P1/P2 today (5,512 not
+  finished: 4,470 under way, 929 planned, 113 at tender). The rest: `renum_none` 116,639,
+  `renum_item_unclear` 20,914, `renum_name_weak` 8,670, `renum_several` 8,304, line checks 367,
+  `renum_not_a_road_class` 129. Drawn by cited status: `road_name_differs` 24,179, `not_in_map`
+  20,266, `road_name_unchecked` 414. k: 1 5,241; 2 2,954; 3 2,492; 4 1,985; 5 1,649; 6-10 6,944;
+  11-20 9,359; 21-40 10,398; 41-60 3,837.
 - **Hand read** (gate bar: 100 or more seeded would-draw rows, the line is the road the title names,
-  at least 95%, unclear counted as no): TBD_READ.
+  at least 95%, unclear counted as no): 100 rows of the full run, rank
+  `md5('b5b-gate-20261224:' || record_id || road_code)`, leaving out the rows read while tuning:
+  **98 right, 2 no**. P-1086386 "Improvement of Road from Shinga Muchipara-Jointa Rd. up to Baniargati
+  Ramzan Mollahs house road", drawn on "Shinga Muchipara-Jointa Rd." (a branch from it: wrong);
+  P-161779 "Improvement of Binerpota Bridge - Rajnagar Madrasa via Khejurdanga Binerpota R&H Rajnagar
+  Bazar road", drawn on "Binerpotha R&H to Rajnagar Bazar" (unclear). The tuning reads (three of 100
+  on a seeded 3,000-record run, 95 rows shared) ended at 99 right.
 - **Effect on the lines drawn today.** The new item cut changes the warehouse line name check
   (`bld.wl_road_name`): of 19,086 agreeing rows, 97 (97 records) no longer agree, because their own
   item names another road; 15 of them read (rank `md5('b5b-wl:' || record_id)`): 12 another road in
   the citing item ("Part-1: Improvement of Dhamura-kangshi Road … [ID:506944039]", LGED "Senerhat to
   kazira road"), 2 unclear (one end shared), 1 a culvert item read as naming a road ("… Upazila Tanore
-  Road ID. 181944008": the safe side). TBD_CITED
+  Road ID. 181944008": the safe side); re-measured on the 24 Dec `pub`: 97 of 19,092. `road_cited`
+  itself does not move (276 citations in both; its gate is off), and nothing drawn today is removed
+  by the new rule.
 - **Not done here.** The licence is `lged` as for `road_cited` (publishable, so these lines would go
   into the bulk file like the warehouse's LGED lines; the card asked for "not in the CC BY bulk file":
   an owner question). The RSDMS cross-check of the renumbering (LGED's road list against the 2014

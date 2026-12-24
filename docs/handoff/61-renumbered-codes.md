@@ -1,6 +1,6 @@
 # 61 — Card B5b: LGED renumbered road codes (`road_code_renumbered`)
 
-Branch `b5b-lged-renumbered`, from `main` 02f0e8c. Nothing applied to the live database: no
+Branch `b5b-lged-renumbered`, rebased on `main` 559ad54. Nothing applied to the live database: no
 migration, no build, no gate change. Everything was dry-run in private schemas (`b5b_etl`,
 `b5b_bld`, `b5b_pub`, `b5b_app`, dropped afterwards) over the live `pub`. The warehouse was not read.
 
@@ -31,11 +31,25 @@ migration, no build, no gate change. Everything was dry-run in private schemas (
 
 ## Measured
 
-TBD_MEASURED
+Dry run 24 Dec 2026 (method 1 of `36_locate.sql`, schemas `b5b_*` over copies of `pub`; 13 min):
+
+- would draw: 44,859 citations, 43,519 records, 44,820 P2 rows, **22,181 works**, of which **10,209
+  have no P1/P2 today** (5,512 not finished); 9,934 roads, 259 upazila prefixes;
+- refused: `renum_none` 116,639, `renum_item_unclear` 20,914, `renum_name_weak` 8,670,
+  `renum_several` 8,304, line checks 367, `renum_not_a_road_class` 129;
+- k: 1 5,241 · 2 2,954 · 3 2,492 · 4 1,985 · 5 1,649 · 6-10 6,944 · 11-20 9,359 · 21-40 10,398 ·
+  41-60 3,837;
+- warehouse lines: 97 of 19,092 agreeing rows no longer agree (the new item cut; 15 read, see
+  LOCATE.md); `road_cited` unchanged (276).
 
 ## Hand read
 
-TBD_READ
+100 seeded rows of the full run (rank `md5('b5b-gate-20261224:' || record_id || road_code)`), the
+rows read while tuning left out: **98 right, 2 no** (98%, bar 95%). The two: P-1086386 (a branch
+"from Shinga Muchipara-Jointa Rd. up to Baniargati …" drawn on Shinga Muchipara-Jointa Rd.) and
+P-161779 ("Binerpota Bridge - Rajnagar Madrasa via Khejurdanga Binerpota R&H Rajnagar Bazar road" on
+"Binerpotha R&H to Rajnagar Bazar", unclear). Tuning: three reads of 100 on a seeded 3,000-record
+run, the last 99 right.
 
 ## Open
 
