@@ -5,6 +5,7 @@ import { browserSupportsWebAuthn, startAuthentication, startRegistration } from 
 import { Fingerprint, KeyRound, LogOut, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
+import { broadcastHereStop } from '@/components/join/here-stop';
 import { JoinButton } from '@/components/join/JoinButton';
 import { WaysPanel, type WaysPanelProps } from '@/components/join/WaysPanel';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -122,6 +123,8 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
 
   const signOut = () =>
     run('signout', async () => {
+      // Every tab's "Keep my area" sender stops before this browser is signed out (C15 item 37).
+      broadcastHereStop();
       const result = await call('/api/auth/logout');
       if (result.ok) await forgetSavedPages();
       return result.ok ? null : result.code;

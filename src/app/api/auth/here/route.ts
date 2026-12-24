@@ -4,10 +4,15 @@
 // "here now" place cleared and its automatic follow removed, in this same request, also for a
 // blocked member (deleting what is kept of you is never refused). Behind DESHMAP_NET_SIGNUP: off,
 // the address does not exist. Only DeshMap's own page may call it, for the account signed in here.
+//
+// GET → `{ on }` only (card C15 item 37): whether it is still on for the member signed in here. A
+// tab's sender asks before it reads a position after the tab was hidden or asleep, and before every
+// read where the browser cannot hear the other tabs' "stop". No place, no time, no position; not
+// cached. Like every read of /api/, only DeshMap's own pages may read it (src/proxy.ts).
 
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { setHere } from '@/lib/auth/area';
+import { hereOf, setHere } from '@/lib/auth/area';
 import { currentAccount } from '@/lib/auth/session';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
@@ -17,6 +22,15 @@ import { netSignup } from '@/lib/switches';
 export const dynamic = 'force-dynamic';
 
 const HereBody = z.object({ on: z.boolean() }).strict();
+
+export async function GET(): Promise<Response> {
+  if (!netSignup()) return notFound();
+  const account = await currentAccount();
+  if (!account) return refuse(401, 'signed_out');
+  // A blocked member's positions are refused: the sender stops.
+  if (account.blocked) return json({ on: false });
+  return json({ on: (await hereOf(account.accountId)).on });
+}
 
 export async function POST(request: NextRequest): Promise<Response> {
   if (!netSignup()) return notFound();

@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { formatDateTime } from '@/lib/format';
+import { broadcastHereStop } from './here-stop';
 import type { Line } from './join-client';
 import { useSay } from './parts';
 import { positionProblemLine } from './position-client';
@@ -26,6 +27,8 @@ export function PositionRow({ sentAt }: { sentAt: string | null }) {
   const remove = async () => {
     setBusy(true);
     setLine(null);
+    // The senders of the other tabs stop first: deleting it turns "keep" off (C15 item 37).
+    broadcastHereStop();
     try {
       const r = await fetch('/api/auth/position', { method: 'DELETE', credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
       if (!r) return setLine({ key: 'contrib.position.offline' });

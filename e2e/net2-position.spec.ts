@@ -475,3 +475,79 @@ test.describe('"Add Facebook" on /me', () => {
     });
   }
 });
+
+// Card C15 item 37: two tabs of one member. "Keep my area" turned off, signing out or deleting the
+// account in one tab stops the other tab's sender at once: it sends no further position (counted
+// POSTs), not even one the server would refuse. Without BroadcastChannel the other tab asks the
+// switch's state first (a GET with no position) and sends nothing either. These tests send their
+// own network addresses (198.51.100.100–119).
+test.describe('"keep" off in one tab stops the other tab (item 37)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1024, 'no layout involved: once is enough');
+
+  /** Metres north of a point (one degree of latitude is about 111,195 m). */
+  const north = (p: Point, m: number) => ({ longitude: p.lng, latitude: p.lat + m / 111_195, accuracy: 15 });
+
+  for (const how of ['switch', 'sign-out', 'delete', 'no-channel'] as const) {
+    test(`${how}: the other tab sends nothing more`, async ({ page, context, baseURL }) => {
+      const p = await point();
+      const me = await e2eAccount({});
+      made.push(me);
+      details.push({ way: me.way, detail: me.detail });
+      const ip = `198.51.100.${100 + Math.floor(Math.random() * 20)}`;
+      await context.setExtraHTTPHeaders({ 'x-real-ip': ip, 'x-forwarded-for': ip });
+      await context.addCookies([{ ...me.cookie, url: baseURL! }, { name: 'lang', value: 'en', url: baseURL! }]);
+      const on = await context.request.post('/api/auth/here', { headers: { 'sec-fetch-site': 'same-origin' }, data: { on: true } });
+      expect(on.status()).toBe(200);
+      await context.grantPermissions(['geolocation'], { origin: new URL(baseURL!).origin });
+      await context.setGeolocation(north(p, 0));
+      if (how === 'no-channel') await page.addInitScript(() => void delete (window as unknown as { BroadcastChannel?: unknown }).BroadcastChannel);
+      await page.clock.install({ time: Date.now() });
+
+      // The map tab: its sender sends the opening's position.
+      const sent: Request[] = [];
+      const asked: Request[] = [];
+      page.on('request', (r) => {
+        const path = new URL(r.url()).pathname;
+        if (path === POSITION && r.method() === 'POST') sent.push(r);
+        if (path === '/api/auth/here' && r.method() === 'GET') asked.push(r);
+      });
+      let answered = 0;
+      page.on('response', (r) => void (new URL(r.url()).pathname === POSITION && r.request().method() === 'POST' && answered++));
+      await page.goto('/');
+      await expect.poll(() => answered, { timeout: 30_000 }).toBe(1);
+      await page.waitForTimeout(500);
+
+      // The other tab: /me.
+      const other = await context.newPage();
+      await other.goto('/me');
+      if (how === 'switch' || how === 'no-channel') {
+        await expect(other.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+        await other.getByTestId('here-switch').click();
+        await expect(other.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 });
+      } else if (how === 'sign-out') {
+        await other.getByTestId('signout').click();
+        await expect(other.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+      } else {
+        await other.getByTestId('delete-open').click();
+        await other.getByTestId('delete-confirm').click();
+        await expect(other.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+      }
+      await other.close();
+
+      // The phone moves 300 m; two minutes pass on the map tab: nothing more is sent.
+      await context.setGeolocation(north(p, 300));
+      await page.clock.fastForward('01:05');
+      await page.waitForTimeout(1_000);
+      await page.clock.fastForward('01:05');
+      await page.waitForTimeout(1_500);
+      expect(sent).toHaveLength(1);
+      if (how === 'no-channel') {
+        expect(asked.length).toBeGreaterThan(0);
+        expect(asked.every((r) => r.postData() === null && !r.url().includes(String(p.lat).slice(0, 6)))).toBe(true);
+      }
+      const [{ positions }] = await e2eDb()<{ positions: number }[]>`select count(*)::int as positions from app.member_position where account_id = ${me.accountId}`;
+      // Off and deletion delete the stored position; signing out only stops the sending (the rule).
+      expect(positions).toBe(how === 'sign-out' ? 1 : 0);
+    });
+  }
+});
