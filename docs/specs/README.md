@@ -39,4 +39,4 @@ No file names and no code in a spec. A reader who has never seen the repo must b
 
 | Step | Folder | State |
 |---|---|---|
-| Network step 1: pages and feed | `network-1-pages-feed/` | spec written 24 Dec 2026 |
+| Network step 1: pages and feed | `network-1-pages-feed/` | plan written 24 Dec 2026; cards C1 and C2 being built |
