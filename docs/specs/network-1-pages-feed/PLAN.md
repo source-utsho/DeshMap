@@ -337,8 +337,8 @@ migrations (160), "Performance budget" (the `/?pane=stories` figure). Mark the s
 
 | Card | Builder tokens | Reviewer tokens | Fix tokens | Notes |
 |---|---|---|---|---|
-| C1 | | | | |
-| C2 | | | | |
+| C1 | 135,409 | | | 20 min. Planner (before the cards): 108,424. Country query 0.87 s, not 0.36 s as planned; query flattened |
+| C2 | 89,221 | 82,266 | none | 12 min build, 2.5 min review; no blocker or major. Minors: Following subtitle does not name offices; counts cut at the 300 cap |
 | C3 | | | | |
 | C4 | | | | |
 | C5 | | | | |
