@@ -62,7 +62,7 @@ create index on pub_next.load_log (source, finished_at desc);
 -- which rules built this pub (etl.rules_md5; checked by the hourly update, tenders.sh)
 drop table if exists pub_next.build_info;
 create table pub_next.build_info as
-select now() as built_at, etl.rules_md5() as rules_md5,
+select now() as built_at, (select today from bld.build_day) as build_day, etl.rules_md5() as rules_md5,
        (select max(finished_at) from src.load_log where mode = 'full') as src_loaded_at;
 
 comment on table pub_next.record is 'One row per source record (T- tender, C- contract, P- plan package, L- portal work, G- ADP project). Built by etl/build; see docs/DATA.md.';

@@ -20,6 +20,11 @@ drop table if exists bld.work_fact, bld.work_best, bld.work_office_district;
 select coalesce(min((cancelled_at at time zone 'Asia/Dhaka')::date), current_date) as first_seen
   from src.egp_tender_status \gset
 select (now() at time zone 'Asia/Dhaka')::date as today \gset
+-- The day the stages were judged on, kept for build_info (step 90): a build that crosses midnight
+-- wrote 25 Dec there while these stages were judged on 24 Dec, and the checks that compare the two
+-- failed on every work due that day (refresh of 24-25 Dec 2026: 436 works).
+drop table if exists bld.build_day;
+create table bld.build_day as select :'today'::date as today;
 
 create table bld.work_fact as
 select r.work_id,

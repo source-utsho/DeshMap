@@ -930,7 +930,7 @@ async function stages() {
   const asUnderWay = await one(
     `select count(*) from ${S}.work_place wp join ${S}.work w using (work_id)
       where wp.stage = 'under_way' and not w.status_published
-        and w.planned_completion < (select (built_at at time zone 'Asia/Dhaka')::date from ${S}.build_info)`,
+        and w.planned_completion < (select build_day from ${S}.build_info)`,
   );
   add('works past completion with no status shown as under way in the feed', asUnderWay, 0, asUnderWay === 0);
   const bd = (await sql.unsafe(
@@ -945,7 +945,7 @@ async function stages() {
                             and column_name in ('status_published', 'plan_stale')`);
   add('work.status_published and work.plan_stale present', cols, 2, cols === 2);
   const staleWrong = await one(String.raw`
-    select count(*) from ${S}.work w, (select left(etl.fy((select (built_at at time zone 'Asia/Dhaka')::date from ${S}.build_info)), 4)::int as fy_now) f
+    select count(*) from ${S}.work w, (select left(etl.fy((select build_day from ${S}.build_info)), 4)::int as fy_now) f
      where (w.plan_stale and (w.stage <> 'planned' or w.n_tenders > 0 or w.n_contracts > 0
                               or (w.n_plans = 0 and w.anchor_record_id !~ '^(L|E|R|DL)-')))
         or (not w.plan_stale and w.stage = 'planned' and w.n_plans > 0 and w.n_tenders = 0 and w.n_contracts = 0
@@ -961,7 +961,7 @@ async function stages() {
   // A council's line years old or past its own end, with no status: "no later news", not live
   // "Planned" (13,734 before)
   const councilStale = await one(String.raw`
-    select count(*) from ${S}.work w, (select (built_at at time zone 'Asia/Dhaka')::date as today from ${S}.build_info) b
+    select count(*) from ${S}.work w, (select build_day as today from ${S}.build_info) b
      where w.stage = 'planned' and not w.plan_stale and w.anchor_record_id like 'L-%'
        and w.n_plans = 0 and w.n_tenders = 0 and w.n_contracts = 0
        and ((w.fiscal_year ~ '^\d{4}' and left(w.fiscal_year, 4)::int + 2 < left(etl.fy(b.today), 4)::int)
@@ -988,7 +988,7 @@ async function stages() {
      where w.stage = 'under_way' and w.status_published and w.n_contracts > 1
        and not exists (select 1 from ${S}.record r where r.work_id = w.work_id and r.kind = 'contract' and r.status = 'Ongoing'
                          and etl.status_unfinished_current((r.detail #>> '{ecms,end}')::date,
-                               (select (built_at at time zone 'Asia/Dhaka')::date from ${S}.build_info)))`);
+                               (select build_day from ${S}.build_info)))`);
   add('works of several contracts whose status comes from a completed one', multiStatus, 0, multiStatus === 0);
   // far_from_estimate compares a package total with its estimate; a unit rate, a month's hire or a
   // framework call-off is not a total (80_indicator.sql)

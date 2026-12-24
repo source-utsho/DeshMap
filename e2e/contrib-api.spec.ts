@@ -103,7 +103,8 @@ test('a photo must really be a photo of a sensible size; what is served has no m
   expect(bytes.toString('latin1')).not.toContain('Exif');
   expect((await stranger.req.get(`/api/media/${up.mediaId}`, { headers: OWN_PAGE })).status()).toBe(404);
   expect((await stranger.req.get(`/api/media/${up.mediaId}?size=thumb`, { headers: OWN_PAGE })).status()).toBe(404);
-  expect((await stranger.req.get('/api/media/..%2F..%2Fetc%2Fpasswd', { headers: OWN_PAGE })).status()).toBe(404);
+  // (an escaped "/" in an API address is refused before anything reads it: 403, card ND1)
+  expect((await stranger.req.get('/api/media/..%2F..%2Fetc%2Fpasswd', { headers: OWN_PAGE })).status()).toBe(403);
 
   // Sent as a set and approved: everyone may see it, and keep it.
   const { recordId } = await sampleWork();
