@@ -895,7 +895,11 @@ rule", after "Method 3 as built"); a tier A or B match from one list alone is tr
 a hint, not placed.
 
 **After matching:** a typed P1 within 150 m wins and records `corroborated_by = feature_id`; more than
-500 m apart, the typed row stays, the match is dropped and logged in `bld.loc_conflict`. A feature
+500 m apart, the typed row stays, the match is dropped and logged in `bld.loc_conflict`. A match
+outside the union its own text names ("… Clinic at Narottampur Union", the point 13.6 km out) is
+dropped and logged (`refused_outside_union_text_names`), read as the check "pins more than 2 km from
+every union their text names" reads it; it is not moved under the named union as a warehouse pin
+within 2 km is (refresh of 25 Dec 2026: 3 of 222 matched points whose text names a union). A feature
 matched by records whose cores differ or whose texts name different unions is dropped for all of them
 (`shared_point` for features). A feature matched by more than 5 works of different years is listed
 for a person to read.
