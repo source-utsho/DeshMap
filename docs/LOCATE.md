@@ -534,7 +534,7 @@ broken title refused). Fixture: `etl/build/fixtures/typed_gps_labels.tsv`.
 ## Method 1 — LGED road IDs cited in titles (`36_locate.sql`)
 
 Status: **built · gate off** (`road_cited`): the hand reading failed (below), so it produces no
-rows.
+rows. Renumbered codes (below) have their own gate `road_code_renumbered`, also off.
 
 - `etl/places/build_road.sql` builds a line for **every** 9-digit code in `src.lged_road_segments`
   (70,377 roads, 69 s), not only the 25,627 codes the warehouse matched; `etl/places/check.sql`
@@ -629,6 +629,68 @@ rows.
   prefix's upazila ("[Matlab Uttar]", "Matlab North", "Dakshin Surma"), 3 are two-road titles whose
   second item was cut off in the listing (the match is there by construction). The first
   version also took "District: Pabna" as Pabna Sadar (Ishwardi roads): district names are excluded.
+
+
+### Renumbered codes (`road_code_renumbered`, card B5b)
+
+Status: **built · gate off** (`road_code_renumbered`, migration 307; its own gate, apart from
+`road_cited`).
+
+- **Why.** LGED's road map in `pub.road` is the 2014 file: it numbers each upazila's roads as LGED did
+  then. Titles cite today's codes, and the roads added since moved the serials, so a road cited as
+  serial N is often the map's N+k (card B5a, LGED-ROAD-ID: of a seeded 800 refused citations, 29.6%
+  found their titled road that way, k from 1 to about 60). LGED's own road list (W5) shows the same:
+  the name is the key, the code only says where to look.
+- **The rule** (`36_locate.sql`, `bld.road_renum_cand`, `bld.road_renum`). A citation the name check
+  or the map refused (`road_name_differs`, `road_name_unchecked`, `not_in_map`, class digit 1-5) is
+  looked for again among the map's roads with the same first six digits (upazila prefix and class)
+  whose serial is 1 to 60 higher, never a code the record itself cites. It is drawn (P2, medium
+  confidence, licence `lged`, `how` = `{method, code, map_code, k, road_name, road_type, length_m,
+  checked_by, prefix}`, "LGED's 2014 map numbers this road X+k") only when
+  - the title's item that cites the code is clear (`etl.road_item_clear`): the items were cut, or the
+    text is one item citing one code. Not when the text lists items and the whole text came back (no
+    first item, the citing item names no road, "same road"), and not when the whole text cites two
+    codes or more (marks no rule reads, "A.i … ID No. 475074090 … E.i … ID No. 475075322", or glued
+    items, "…ID 110204065bMaintenance of …"): on the whole text another item's road agrees;
+  - exactly one candidate's name agrees with that item (`etl.road_name_agrees`), and firmly
+    (`etl.road_name_agrees_firmly`, `etl.road_name_ends_found`): two of the name's ends are in the
+    item, at most one is missing, and never the road's first or last end (the ends before any " via "
+    and outside brackets; only a via or a bracket may be missing). A one-end name is too weak when the
+    code is not the title's own ("Kutakhali East Para Road", "B.D.R road (East … road)" were other
+    roads); so are many-end names agreeing on two ("Zila Parishad(Baikhar)-Champata road" with "… via
+    Champatala bazar Road … Sadar Upazila"; "zila", "para", "office", "vill." are not ends), and a
+    missing terminus ("Tapamodupur GC-Annadanagar UP Office via Jamtalihat" against "Tapamodhupur GC
+    - Brammoni Kunda bazar via Jamtali hat");
+  - the line passes every check a cited line passes (not a network, a scattered code only by its
+    pieces in the checked upazila, within about 2 km of that upazila and of the union the record
+    names).
+
+  Zero or several firm candidates: nothing is added and the citation keeps what it had (P4 at its
+  upazila with `road_name_differs` / `road_name_unchecked`). The statuses: `renum_not_a_road_class`,
+  `renum_item_unclear`, `renum_none`, `renum_several`, `renum_name_weak`, then the line checks, then
+  `road_code_renumbered`. The P4 `road_id_upazila` row is never added beside a renumbered line.
+- **The item cut** (`etl.road_item_text`, also used by `bld.wl_road_name`; method 9's
+  `etl.road_ends_one_item` keeps the old marks, its numbers are measured with them): besides "(a)", "a)", "(iii)", "1.", it now cuts bare marks before a work word
+  (construction, improvement, rehabilitation, repair, maintenance, periodic, routine, emergency,
+  development, upgrading, widening, renovation, carpeting): "1 Improvement … 2 Improvement …", "a
+  Improvement … b …", "A. … B. …", "A)Periodic", "a. 287825162 - Improvement", "1.Construction",
+  "Part-1: … Part-2:", "Part- . A"; not after "&", not inside a word (B5a miss C-691469). Cases in
+  `test_rules.sql`.
+- **Measured** (dry run TBD_DATE in private schemas `b5b_*` over the live `pub`): TBD_FULL.
+- **Hand read** (gate bar: 100 or more seeded would-draw rows, the line is the road the title names,
+  at least 95%, unclear counted as no): TBD_READ.
+- **Effect on the lines drawn today.** The new item cut changes the warehouse line name check
+  (`bld.wl_road_name`): of 19,086 agreeing rows, 97 (97 records) no longer agree, because their own
+  item names another road; 15 of them read (rank `md5('b5b-wl:' || record_id)`): 12 another road in
+  the citing item ("Part-1: Improvement of Dhamura-kangshi Road … [ID:506944039]", LGED "Senerhat to
+  kazira road"), 2 unclear (one end shared), 1 a culvert item read as naming a road ("… Upazila Tanore
+  Road ID. 181944008": the safe side). TBD_CITED
+- **Not done here.** The licence is `lged` as for `road_cited` (publishable, so these lines would go
+  into the bulk file like the warehouse's LGED lines; the card asked for "not in the CC BY bulk file":
+  an owner question). The RSDMS cross-check of the renumbering (LGED's road list against the 2014
+  map) is a later card. The gate opens, after migration 307 is
+  applied, only through `etl/build/loc_gate_eval.sh road_code_renumbered hand_read_100 <n> <hits>
+  "<note>"`.
 
 ## Method 2 — purchases (`50_work.sql`, `60_firm_office.sql`)
 
