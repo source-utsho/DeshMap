@@ -39,4 +39,4 @@ No file names and no code in a spec. A reader who has never seen the repo must b
 
 | Step | Folder | State |
 |---|---|---|
-| Network step 1: pages and feed | `network-1-pages-feed/` | C1–C7 built and reviewed; gates and walk passed (PLAN §9); switch off until it is set in the private preview |
+| Network step 1: pages and feed | `network-1-pages-feed/` | Released 25 December 2026 (`a8cd235`, migration 160 applied); the switch is on in the private preview. To switch off: delete `DESHMAP_NET_PAGES_FEED=on` from the settings file and restart `deshmap-web` |
