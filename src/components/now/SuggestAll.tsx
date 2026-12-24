@@ -3,7 +3,9 @@
 // "See all" of Pages to follow (SPEC A22, card C6): the whole answer the row draws from, grouped
 // Places, Offices, Firms, Works, from the same answer (no second request). What was followed before
 // it opened is left out; what is followed while it is open stays, pressed, so a tap can be undone.
-// The browser's own <dialog>: Escape closes it and focus goes back to "See all".
+// The browser's own <dialog>. Escape closes it and nothing behind it, and the focus goes back to
+// "See all". NowView holds it, not the row: a Follow in here may draw the row afresh, or leave it
+// with nothing to offer, and this must stay open under the finger.
 
 import { X } from 'lucide-react';
 import Link from 'next/link';
@@ -23,13 +25,32 @@ export function SuggestAll({ answer, onClose }: { answer: SuggestAnswer; onClose
 
   useEffect(() => {
     const d = dialog.current;
-    if (d && !d.open) d.showModal();
+    if (!d) return;
+    if (!d.open) d.showModal();
+    // Claimed here: Panes reads an Escape nobody claimed as "back to the map" (Panes.tsx).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      d.close();
+    };
+    d.addEventListener('keydown', onKey);
+    return () => d.removeEventListener('keydown', onKey);
   }, []);
+
+  const closed = () => {
+    onClose();
+    // The browser gives the focus back to "See all" when it is still the same button. When the row
+    // was drawn afresh meanwhile, or is gone, the new button or the feed pane takes it.
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      (document.querySelector<HTMLElement>('[data-testid="suggest-all-open"]') ?? document.getElementById('pane-stories'))?.focus({ preventScroll: true });
+    });
+  };
 
   return (
     <dialog
       ref={dialog}
-      onClose={onClose}
+      onClose={closed}
       onClick={(e) => {
         if (e.target === e.currentTarget) dialog.current?.close();
       }}

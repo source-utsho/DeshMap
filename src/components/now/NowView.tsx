@@ -23,7 +23,8 @@ import type { Reach } from '@/lib/now/rules';
 import { NowFold } from './NowFold';
 import { NowItemCard } from './NowItemCard';
 import { chipClass, ReachRow } from './ReachRow';
-import { Suggestions } from './Suggestions';
+import { SuggestAll } from './SuggestAll';
+import { suggestAnswerOf, Suggestions } from './Suggestions';
 
 export interface NowViewProps {
   view: HomeView;
@@ -69,6 +70,8 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
   const [choice, setChoice] = useState<{ placeId: string; reach: Reach } | null>(null);
   const reach = choice?.placeId === placeId && options.includes(choice.reach) ? choice.reach : defaultReach(options);
   const [following, setFollowing] = useState(false);
+  // "Following" was opened with nothing followed: its box of pages stays while the visitor is in it.
+  const [fromEmpty, setFromEmpty] = useState(false);
 
   const follows = useFollowState().items;
   const targets = useMemo(() => followTargets(follows), [follows]);
@@ -83,17 +86,31 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
     first && first.url === url ? { key: `${url}#0`, state: { status: 'ready', feed: fromList(first.page, first.page) } } : null,
   );
   const nothingFollowed = following && targets.length === 0;
-  const state: State = nothingFollowed ? { status: 'ready', feed: fromList(null, { items: [], nextCursor: null }) } : fetched?.key === key ? fetched.state : { status: 'loading' };
+  const mine = fetched?.key === key ? fetched.state : null;
+  // A Follow while "Following" is open asks for the list again. The list on screen stays until the
+  // new one is here, so the row a finger is on is not taken away and the pane does not jump.
+  const kept = !mine && following && fetched?.key.startsWith('following:') && fetched.state.status === 'ready' ? fetched.state : null;
+  const state: State = nothingFollowed ? { status: 'ready', feed: fromList(null, { items: [], nextCursor: null }) } : (mine ?? kept ?? { status: 'loading' });
   const scroller = useRef<HTMLDivElement>(null);
+
+  // Where "Pages to follow" sits is settled when the feed opens for a place (SPEC A20): at the top
+  // when nothing is followed then, after the second item otherwise. A Follow does not move it (A22).
+  const [opened, setOpened] = useState(() => ({ placeId, top: targets.length === 0 }));
+  if (opened.placeId !== placeId) setOpened({ placeId, top: targets.length === 0 });
+  const rowAtTop = following ? nothingFollowed || fromEmpty : opened.placeId === placeId ? opened.top : targets.length === 0;
+  // "See all" of the row, by place. Held here: the row can be drawn afresh while it is open.
+  const [seeAll, setSeeAll] = useState<string | null>(null);
+  const allAnswer = seeAll === placeId ? suggestAnswerOf(placeId) : null;
 
   useEffect(() => {
     if (nothingFollowed || fetched?.key === key) return;
     const abort = new AbortController();
+    const refresh = !!kept;
     const request = following ? fetchFollowing(targets, {}, abort.signal).then((list) => fromList(null, list)) : fetchNowPage(url, abort.signal).then((page) => fromList(page, page));
     request.then(
       (feed) => {
         setFetched({ key, state: { status: 'ready', feed } });
-        scroller.current?.scrollTo({ top: 0 });
+        if (!refresh) scroller.current?.scrollTo({ top: 0 });
       },
       () => {
         if (!abort.signal.aborted) setFetched({ key, state: { status: 'error' } });
@@ -109,7 +126,7 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
 
   // "Show more" in the same window while there is a cursor; then "Older" (31 to 180 days back).
   const more = async () => {
-    if (!feed || feed.busy) return;
+    if (!feed || feed.busy || kept) return;
     const older = feed.cursor ? feed.older : true;
     const cursor = feed.cursor;
     update((f) => ({ ...f, busy: true, failed: false }));
@@ -155,7 +172,10 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
     <button
       type="button"
       aria-pressed={following}
-      onClick={() => setFollowing((f) => !f)}
+      onClick={() => {
+        setFromEmpty(!following && targets.length === 0);
+        setFollowing(!following);
+      }}
       className={chipClass(following)}
       data-testid="now-following-chip"
     >
@@ -163,21 +183,25 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
     </button>
   );
 
-  const suggestions = <Suggestions placeId={placeId} />;
-  const list = (items: NowItem[], withSuggestions = true): ReactNode => (
-    <ul className="flex flex-col gap-3">
-      {items.map((item, i) => (
-        <li key={item.key} className="flex flex-col gap-3">
-          {item.type === 'event' ? (
-            <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />
-          ) : (
-            <NowFold fold={item} marked={mark(item)} load={loadFold} markOf={mark} onOpen={open} />
-          )}
-          {withSuggestions && targets.length > 0 && i === 1 && suggestions}
-        </li>
-      ))}
-    </ul>
-  );
+  const suggestions = <Suggestions placeId={placeId} onSeeAll={() => setSeeAll(placeId)} />;
+  const list = (items: NowItem[], withSuggestions = true): ReactNode => {
+    // After the second item; after the only one when there is no second.
+    const rowAfter = withSuggestions && !rowAtTop ? Math.min(1, items.length - 1) : -1;
+    return (
+      <ul className="flex flex-col gap-3">
+        {items.map((item, i) => (
+          <li key={item.key} className="flex flex-col gap-3">
+            {item.type === 'event' ? (
+              <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />
+            ) : (
+              <NowFold fold={item} marked={mark(item)} load={loadFold} markOf={mark} onOpen={open} />
+            )}
+            {i === rowAfter && suggestions}
+          </li>
+        ))}
+      </ul>
+    );
+  };
 
   return (
     <div ref={scroller} className="dm-pane-scroll" data-testid="now-view" data-status={state.status} data-mode={following ? 'following' : 'place'}>
@@ -204,6 +228,23 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
         >
           {chip}
         </ReachRow>
+
+        {/* The row at the top is outside the list's own states: the list may be asked again under it. */}
+        {rowAtTop && following && (
+          <section aria-labelledby="now-pages-to-follow" className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4" data-testid="now-following-empty">
+            <h3 id="now-pages-to-follow" className="text-title font-semibold text-fg">
+              {t('now.following.pages')}
+            </h3>
+            {suggestions}
+            {/* Under the row, so the first Follow, which takes this line away, does not move the row. */}
+            {nothingFollowed && (
+              <p className="text-small text-muted" data-testid="now-following-empty-text">
+                {t('now.following.empty')}
+              </p>
+            )}
+          </section>
+        )}
+        {rowAtTop && !following && state.status !== 'error' && suggestions}
 
         {state.status === 'loading' && (
           <div aria-busy="true" aria-label={t('now.loading')} className="flex flex-col gap-3">
@@ -232,19 +273,8 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
           />
         )}
 
-        {feed && nothingFollowed && (
-          <section aria-labelledby="now-pages-to-follow" className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4" data-testid="now-following-empty">
-            <h3 id="now-pages-to-follow" className="text-title font-semibold text-fg">
-              {t('now.following.pages')}
-            </h3>
-            <p className="text-small text-muted">{t('now.following.empty')}</p>
-            {suggestions}
-          </section>
-        )}
-
         {feed && !nothingFollowed && (
           <>
-            {!following && targets.length === 0 && suggestions}
             {head?.thin && (
               <div className="flex flex-col items-start gap-2">
                 <p className="text-body text-fg" data-testid="now-thin">
@@ -264,6 +294,7 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
               </p>
             )}
 
+            {shown.length === 0 && !rowAtTop && suggestions}
             {olderAt === null ? (
               list(shown)
             ) : (
@@ -294,6 +325,7 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
           </>
         )}
       </div>
+      {allAnswer && <SuggestAll answer={allAnswer} onClose={() => setSeeAll(null)} />}
     </div>
   );
 }

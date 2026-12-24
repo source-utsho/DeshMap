@@ -916,6 +916,14 @@
   }
 }
 
+/* The server's copy of the feed's first page in a browser without scripts: what only scripts can
+   work is not drawn, so nothing looks tappable and does nothing (NowFirst.tsx). */
+@media (scripting: none) {
+  [data-now-first] [data-needs-script] {
+    display: none;
+  }
+}
+
 /* A story: full screen on a phone, a dialog from 1024 px. */
 .dm-story {
   position: fixed;

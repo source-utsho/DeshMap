@@ -39,4 +39,4 @@ No file names and no code in a spec. A reader who has never seen the repo must b
 
 | Step | Folder | State |
 |---|---|---|
-| Network step 1: pages and feed | `network-1-pages-feed/` | C1–C4 built and reviewed (step branch `net1-step`); C5 and C6 being built |
+| Network step 1: pages and feed | `network-1-pages-feed/` | C1–C6 built and reviewed (step branch `net1-step`); gates and walk next; switch off |

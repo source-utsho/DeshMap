@@ -71,6 +71,11 @@ test.describe('network step 1: the first page from the server', () => {
         await expect(link).toHaveAttribute('href', `/s/${order[0]}`);
         await expect(items.first().getByTestId('now-item-kind')).toHaveText(lang === 'bn' ? /নতুন টেন্ডার|চুক্তি সই|শেষের তারিখ পার/ : /New tender|Contract signed|End date passed/);
         await expect(page.getByTestId('rail-stories')).toHaveAttribute('aria-selected', 'true');
+        // What only scripts can work is not drawn: nothing here looks tappable and does nothing.
+        const dead = first.locator('[data-needs-script]');
+        expect(await dead.count()).toBeGreaterThan(0);
+        expect(await dead.evaluateAll((els) => els.filter((el) => getComputedStyle(el).display !== 'none').length)).toBe(0);
+        await expect(first.getByRole('button')).toHaveCount(0);
         await page.screenshot({ path: `${SHOTS}/net1-first-noscript-${lang}.png` });
         // A link opens the work's story, without any script.
         await link.click();
@@ -83,29 +88,26 @@ test.describe('network step 1: the first page from the server', () => {
 
   test('scripts on: the live list takes over in place, with no jump, flash or second copy', async ({ page, browser, baseURL, viewport }) => {
     phoneOnly(viewport);
-    // Where the first items sit without scripts: the live list must put them in the same place.
     const context = await noScripts(browser, baseURL, viewport);
-    let still: number[];
     try {
       test.skip((await apiOrder(context.request)).length === 0, 'Kapasia has no Now events in the record today');
-      const bare = await context.newPage();
-      await bare.goto(FIRST);
-      still = await firstTops(bare, 'now-first');
     } finally {
       await context.close();
     }
-    expect(still.length).toBeGreaterThan(0);
 
     // Every frame from the first paint: is the server's copy up, does the live list have items, and
-    // where is the first item on screen.
+    // where are the first items on screen. The server's copy with scripts on is the reference: it
+    // keeps the room of the controls and of "Pages to follow" that the live feed then fills (a
+    // browser without scripts does not draw them, so its items sit higher: not this hand-over).
     await page.addInitScript(() => {
-      const frames: { first: boolean; live: number; top: number | null; fonts?: string }[] = [];
+      const frames: { first: boolean; live: number; top: number | null; tops: number[]; fonts?: string }[] = [];
       (window as unknown as { __frames: typeof frames }).__frames = frames;
       const sample = () => {
         const slot = document.querySelector('[data-testid="now-first"]');
         const live = document.querySelectorAll('[data-testid="now-view"] [data-testid="now-item"]').length;
-        const top = (slot ?? document.querySelector('[data-testid="now-view"]'))?.querySelector('[data-testid="now-item"]');
-        frames.push({ first: !!slot, live, top: top ? Math.round(top.getBoundingClientRect().top) : null, fonts: document.fonts.status });
+        const items = [...((slot ?? document.querySelector('[data-testid="now-view"]'))?.querySelectorAll('[data-testid="now-item"]') ?? [])].slice(0, 3);
+        const tops = items.map((el) => Math.round(el.getBoundingClientRect().top));
+        frames.push({ first: !!slot, live, top: tops.length ? tops[0] : null, tops, fonts: document.fonts.status });
         if (frames.length < 4000) requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
@@ -120,11 +122,13 @@ test.describe('network step 1: the first page from the server', () => {
     await page.screenshot({ path: `${SHOTS}/net1-first-js-early.png` });
     await expect(page.getByTestId('now-view')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
     await expect(page.getByTestId('now-first')).toHaveCount(0);
+    // "Pages to follow" arrives into the room kept for it: that must not move the list either.
+    await expect(page.getByTestId('suggest-card').first()).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOTS}/net1-first-js-late.png` });
     console.log(`server copy up at hydration: ${early ? 'yes' : 'no'}`);
 
-    const frames = await page.evaluate(() => (window as unknown as { __frames: { first: boolean; live: number; top: number | null; fonts?: string }[] }).__frames);
+    const frames = await page.evaluate(() => (window as unknown as { __frames: { first: boolean; live: number; top: number | null; tops: number[]; fonts?: string }[] }).__frames);
     const shown = frames.filter((f) => f.top !== null);
     console.log(`frames where something changed: ${JSON.stringify(shown.filter((f, i) => i === 0 || f.top !== shown[i - 1].top || f.first !== shown[i - 1].first))}`);
     expect(shown.length).toBeGreaterThan(0);
@@ -134,12 +138,15 @@ test.describe('network step 1: the first page from the server', () => {
     expect(frames.slice(from).filter((f) => f.top === null)).toEqual([]);
     // Where the first item sits once the page's fonts are in (before, the fallback font's line
     // heights move every text on the map route alike, the sheet's too: not this card's hand-over).
-    expect([...new Set(shown.filter((f) => f.fonts === 'loaded').map((f) => f.top))]).toEqual([still[0]]);
-    // And the hand-over itself: the frame before it and the frame after it agree.
+    // One place only, in the server's copy and in the live list alike.
+    const settled = shown.filter((f) => f.fonts === 'loaded');
+    expect(settled.some((f) => f.first)).toBe(true);
+    expect([...new Set(settled.map((f) => f.top))]).toHaveLength(1);
+    // And the hand-over itself: the frame before it and the frame after it agree, item by item.
     const over = frames.findIndex((f) => !f.first && f.top !== null);
     expect(over).toBeGreaterThan(0);
-    expect(frames[over].top).toBe(frames[over - 1].top);
-    expect(await firstTops(page, 'now-view')).toEqual(still);
+    expect(frames[over].tops).toEqual(frames[over - 1].tops);
+    expect(await firstTops(page, 'now-view')).toEqual(frames[over - 1].tops);
     // The live list took the server's page: it did not ask for it again.
     expect(asked).toEqual([]);
   });

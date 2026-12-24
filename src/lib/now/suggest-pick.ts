@@ -109,6 +109,18 @@ export function groupAll(answer: SuggestAnswer, followed: ReadonlySet<string>): 
   return GROUPS.map(([kind, field]) => ({ kind, items: (answer[field] as Suggestion[]).filter((s) => !followed.has(suggestionKey(s))) })).filter((g) => g.items.length > 0);
 }
 
+/**
+ * The name a work goes by as a page to follow: the record's own title when it has one, because the
+ * plain headline is often the same for several works of a place ("Road work in Kapasia") or says
+ * nothing ("Government work"), and two cards that read alike cannot be told apart. Null when the
+ * record has neither; the caller then says so in the visitor's language.
+ */
+export function workPageName(work: Pick<WorkSuggestion, 'headlineBn' | 'headlineEn' | 'title'>, lang: 'bn' | 'en'): string | null {
+  const own = lang === 'bn' ? work.headlineBn : work.headlineEn;
+  const other = lang === 'bn' ? work.headlineEn : work.headlineBn;
+  return work.title?.trim() || own?.trim() || other?.trim() || null;
+}
+
 export interface SuggestReason {
   key: string;
   values: Record<string, number | string>;

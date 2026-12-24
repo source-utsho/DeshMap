@@ -117,3 +117,141 @@ test.describe('Pages to follow in the Now feed', () => {
     });
   }
 });
+
+// The row and "See all" stay where the finger is (A22; card C6's review, fixed on the step branch).
+test.describe('Pages to follow stays put while it is used', () => {
+  test('a Follow leaves the row where it is, also the first one', async ({ page }) => {
+    await openFeed(page);
+    const rowY = await top(page, 'suggest-row');
+    const cards = page.getByTestId('suggest-row').getByTestId('suggest-card');
+    const before = await cards.nth(0).getAttribute('data-key');
+    await cards.nth(0).getByTestId('follow-button').click();
+    await expect(cards.nth(0)).not.toHaveAttribute('data-key', before!);
+    expect(await top(page, 'suggest-row')).toBe(rowY);
+    await cards.nth(2).getByTestId('follow-button').click();
+    await expect.poll(async () => (await followedKeys(page)).length).toBe(2);
+    expect(await top(page, 'suggest-row')).toBe(rowY);
+  });
+
+  test('the list does not move when the row’s pages arrive', async ({ page }) => {
+    await page.route('**/api/now/suggest?*', async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.continue();
+    });
+    await page.goto(`/?lang=en&place=${PLACE}`);
+    await mapReady(page);
+    await expect(page.getByTestId('panes')).toBeAttached({ timeout: 30_000 });
+    await page.getByTestId('rail-stories').click();
+    await expect(page.getByTestId('now-view')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+    test.skip((await page.getByTestId('now-item').count()) === 0, 'Kapasia has no items today');
+    await expect(page.getByTestId('suggest-skeleton')).toBeVisible();
+    const waiting = await top(page, 'now-item');
+    await expect(page.getByTestId('suggest-card').first()).toBeVisible({ timeout: 30_000 });
+    expect(await top(page, 'now-item')).toBe(waiting);
+  });
+
+  test('Escape in See all closes it and nothing else; the focus goes back to See all', async ({ page }) => {
+    await openFeed(page);
+    await page.getByTestId('suggest-all-open').click();
+    const all = page.getByTestId('suggest-all');
+    await expect(all).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(all).toBeHidden();
+    await expect(page.getByTestId('now-view')).toBeVisible();
+    await expect(page).toHaveURL(/pane=stories/);
+    await expect(page.getByTestId('suggest-all-open')).toBeFocused();
+    // The next Escape is the feed's own: back to the map.
+    await page.keyboard.press('Escape');
+    await expect(page).not.toHaveURL(/pane=stories/);
+  });
+
+  test('a Follow inside See all keeps it open, also the first one', async ({ page }) => {
+    await openFeed(page);
+    await page.getByTestId('suggest-all-open').click();
+    const all = page.getByTestId('suggest-all');
+    await expect(all).toBeVisible();
+    const buttons = all.getByTestId('follow-button');
+    const n = await buttons.count();
+    await buttons.nth(0).click();
+    await expect(buttons.nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(all).toBeVisible();
+    await buttons.nth(1).click();
+    await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(all).toBeVisible();
+    // What was followed in here stays listed, pressed, so a tap can be undone.
+    await expect(buttons).toHaveCount(n);
+    expect(await followedKeys(page)).toHaveLength(2);
+    await all.getByTestId('suggest-all-close').click();
+    await expect(all).toBeHidden();
+    await expect(page.getByTestId('suggest-all-open')).toBeFocused();
+  });
+
+  test('following the last page offered keeps See all open', async ({ page }) => {
+    const res = await page.request.get(`/api/now/suggest?place=${PLACE}`, { headers: { ...OWN_PAGE, 'x-real-ip': testIp() } });
+    const body = (await res.json()) as Record<'places' | 'offices' | 'firms' | 'works', { kind: string; id: string }[]>;
+    const every = [...body.places, ...body.offices, ...body.firms, ...body.works].map((s) => ({ kind: s.kind, id: s.id }));
+    test.skip(every.length < 2, 'Kapasia has fewer than two pages to offer today');
+    await follow(page, every.slice(1));
+    await openFeed(page);
+    await expect(page.getByTestId('suggest-row').getByTestId('suggest-card')).toHaveCount(1);
+    await page.getByTestId('suggest-all-open').click();
+    const all = page.getByTestId('suggest-all');
+    await expect(all.getByTestId('follow-button')).toHaveCount(1);
+    await all.getByTestId('follow-button').click();
+    await expect(all.getByTestId('follow-button')).toHaveAttribute('aria-pressed', 'true');
+    await expect(all).toBeVisible();
+    await all.getByTestId('suggest-all-close').click();
+    await expect(all).toBeHidden();
+    await expect(page.getByTestId('now-view')).toBeVisible();
+    await expect(page).toHaveURL(/pane=stories/);
+  });
+
+  test('Following with nothing followed: the first Follow leaves the row in place and the list comes under it', async ({ page }) => {
+    await openFeed(page);
+    await page.getByTestId('now-following-chip').click();
+    const box = page.getByTestId('now-following-empty');
+    await expect(box).toBeVisible();
+    const cards = box.getByTestId('suggest-card');
+    await expect(cards.first()).toBeVisible();
+    const rowY = await top(page, 'suggest-row');
+    const before = await cards.nth(0).getAttribute('data-key');
+    await cards.nth(0).getByTestId('follow-button').click();
+    await expect(cards.nth(0)).not.toHaveAttribute('data-key', before!);
+    await expect(page.getByTestId('now-view')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+    await expect(box).toBeVisible();
+    expect(await top(page, 'suggest-row')).toBe(rowY);
+    await expect(page.getByTestId('now-following-empty-text')).toHaveCount(0);
+  });
+
+  test('Following with pages followed: a Follow in the row does not empty the list or jump to the top', async ({ page }) => {
+    await follow(page, [{ kind: 'place', id: PLACE }]);
+    await openFeed(page);
+    await page.getByTestId('now-following-chip').click();
+    await expect(page.getByTestId('now-view')).toHaveAttribute('data-mode', 'following');
+    await expect(page.getByTestId('now-item').first()).toBeVisible({ timeout: 30_000 });
+    const card = page.getByTestId('suggest-row').getByTestId('suggest-card').first();
+    await card.scrollIntoViewIfNeeded();
+    const scrolled = await page.getByTestId('now-view').evaluate((el) => el.scrollTop);
+    // Every frame from the tap until the new list is in: the list is never taken away.
+    await page.evaluate(() => {
+      const w = window as unknown as { __least: number; __stop?: boolean };
+      w.__least = Infinity;
+      const sample = () => {
+        w.__least = Math.min(w.__least, document.querySelectorAll('[data-testid="now-view"] [data-testid="now-item"], [data-testid="now-view"] [data-testid="now-fold"]').length);
+        if (!w.__stop) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    const asked = page.waitForResponse((r) => r.url().includes('/api/now/following'));
+    await card.getByTestId('follow-button').click();
+    await asked;
+    await page.waitForTimeout(300);
+    const least = await page.evaluate(() => {
+      const w = window as unknown as { __least: number; __stop?: boolean };
+      w.__stop = true;
+      return w.__least;
+    });
+    expect(least).toBeGreaterThan(0);
+    if (scrolled > 0) expect(await page.getByTestId('now-view').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
+});

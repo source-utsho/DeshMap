@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupAll, pickRow, reasonOf, rowOrder, suggestionKey, SUGGEST_ROW, type FirmSuggestion, type OfficeSuggestion, type PlaceSuggestion, type SuggestAnswer, type Suggestion, type WorkSuggestion } from './suggest-pick';
+import { groupAll, pickRow, reasonOf, rowOrder, suggestionKey, workPageName, SUGGEST_ROW, type FirmSuggestion, type OfficeSuggestion, type PlaceSuggestion, type SuggestAnswer, type Suggestion, type WorkSuggestion } from './suggest-pick';
 
 const place = (id: string, tier: 'upazila' | 'district', nWorks: number): PlaceSuggestion => ({ kind: 'place', id, tier, nameBn: id, nameEn: id, nWorks });
 const office = (id: string, nWorks: number): OfficeSuggestion => ({ kind: 'office', id, name: `Office ${id}`, nWorks });
@@ -72,5 +72,21 @@ describe('reasonOf', () => {
     expect(reasonOf(work('C-31', '120000000'), 'upazila')).toEqual({ key: 'now.suggest.why.work.contract', values: { taka: '120000000' } });
     const estimate: WorkSuggestion = { ...work('C-32', '5'), valueKind: 'estimate' };
     expect(reasonOf(estimate, 'upazila').key).toBe('now.suggest.why.work.estimate');
+  });
+});
+
+describe('workPageName', () => {
+  it('is the record’s own title when it has one, so two works of a place do not read alike', () => {
+    expect(workPageName({ headlineBn: 'সরকারি কাজ', headlineEn: 'Government work', title: 'পদ্মা ব্যারেজ (১ম পর্যায়)' }, 'en')).toBe('পদ্মা ব্যারেজ (১ম পর্যায়)');
+    expect(workPageName({ headlineBn: 'সরকারি কাজ', headlineEn: 'Government work', title: ' Rooppur Nuclear Power Plant ' }, 'bn')).toBe('Rooppur Nuclear Power Plant');
+  });
+
+  it('falls back to the plain headline, in the visitor’s language first', () => {
+    expect(workPageName({ headlineBn: 'কাপাসিয়ায় রাস্তার কাজ', headlineEn: 'Road work in Kapasia', title: null }, 'bn')).toBe('কাপাসিয়ায় রাস্তার কাজ');
+    expect(workPageName({ headlineBn: null, headlineEn: 'Road work in Kapasia', title: '  ' }, 'bn')).toBe('Road work in Kapasia');
+  });
+
+  it('is null when the record has no name at all', () => {
+    expect(workPageName({ headlineBn: null, headlineEn: null, title: null }, 'en')).toBeNull();
   });
 });

@@ -5,14 +5,14 @@
 // each with the number from the record that is its reason. NowView places it: at the top when
 // nothing is followed, after the second item otherwise. What the device already follows is left
 // out; one tap follows a page and the next suggestion takes its slot. "See all" opens the whole
-// answer grouped (SuggestAll). A row that scrolls on its own: the pane never scrolls sideways.
+// answer grouped (SuggestAll, which NowView holds so that it outlives a row drawn afresh). A row
+// that scrolls on its own: the pane never scrolls sideways.
 
 import { Building, Hammer, HardHat, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { useI18n } from '@/components/providers/I18nProvider';
-import { Skeleton } from '@/components/ui/Skeleton';
 import { workHeadline } from '@/components/work/WorkCard';
 import { useFollowState } from '@/lib/follow/client';
 import { normaliseFollowId } from '@/lib/follow/types';
@@ -21,20 +21,27 @@ import { isPlaceTier } from '@/lib/i18n/glossary';
 import type { Lang } from '@/lib/i18n/lang';
 import { placeName } from '@/lib/i18n/place-name';
 import type { MessageKey, MessageValues, Translator } from '@/lib/i18n';
-import { pickRow, reasonOf, rowOrder, suggestionKey, type SuggestAnswer, type SuggestArea, type Suggestion } from '@/lib/now/suggest-pick';
-import { SuggestAll } from './SuggestAll';
+import { pickRow, reasonOf, rowOrder, suggestionKey, workPageName, type SuggestAnswer, type SuggestArea, type Suggestion } from '@/lib/now/suggest-pick';
+import { SUGGEST_CARD_HEIGHT, SuggestionsSkeleton } from './SuggestionsSkeleton';
 
 export interface SuggestionsProps {
   /** The map's place ("BD" for the country). */
   placeId: string;
+  /** "See all" was tapped: NowView opens the whole answer (suggestAnswerOf). */
+  onSeeAll: () => void;
 }
 
 const KIND_ICON = { place: MapPin, office: Building, firm: HardHat, work: Hammer } as const;
 
-// Kept for the tab's life, by place: the first follow moves the row from the top to after the
-// second item (NowView), which mounts it afresh; it must come back with the same answer and slots.
+// Kept for the tab's life, by place: a list asked again (another reach, a Follow in "Following")
+// mounts the row afresh; it must come back with the same answer and the same slots.
 const answers = new Map<string, SuggestAnswer | null>();
 const slots = new Map<string, string[]>();
+
+/** The answer the row for a place draws from, once it is here: what "See all" lists. */
+export function suggestAnswerOf(placeId: string): SuggestAnswer | null {
+  return answers.get(placeId) ?? null;
+}
 
 /** The page a suggestion links to. */
 export function suggestionHref(s: Suggestion): string {
@@ -46,7 +53,7 @@ export function suggestionHref(s: Suggestion): string {
 
 export function suggestionName(s: Suggestion, lang: Lang): string {
   if (s.kind === 'place') return isPlaceTier(s.tier) ? placeName({ tier: s.tier, nameBn: s.nameBn, nameEn: s.nameEn }, lang) : lang === 'bn' ? s.nameBn : s.nameEn;
-  if (s.kind === 'work') return workHeadline(s, lang);
+  if (s.kind === 'work') return workPageName(s, lang) ?? workHeadline(s, lang);
   return s.name;
 }
 
@@ -67,11 +74,10 @@ export function useFollowedKeys(): Set<string> {
   return useMemo(() => new Set(state.items.map((i) => `${i.kind}:${i.id}`)), [state.items]);
 }
 
-export function Suggestions({ placeId }: SuggestionsProps) {
+export function Suggestions({ placeId, onSeeAll }: SuggestionsProps) {
   const { t, lang } = useI18n();
   const [got, setGot] = useState<{ placeId: string; answer: SuggestAnswer | null } | null>(null);
   const [shown, setShown] = useState<{ placeId: string; keys: string[] }>(() => ({ placeId, keys: slots.get(placeId) ?? [] }));
-  const [all, setAll] = useState(false);
   const followed = useFollowedKeys();
 
   useEffect(() => {
@@ -102,29 +108,19 @@ export function Suggestions({ placeId }: SuggestionsProps) {
     if (rowKey) slots.set(placeId, rowKey.split(','));
   }, [placeId, rowKey]);
 
-  if (!loaded) {
-    return (
-      <div aria-hidden className="flex flex-col gap-2">
-        <Skeleton className="h-6 w-40 rounded" />
-        <div className="flex gap-3 overflow-hidden">
-          <Skeleton className="h-40 w-60 flex-none rounded-card" />
-          <Skeleton className="h-40 w-60 flex-none rounded-card" />
-        </div>
-      </div>
-    );
-  }
+  if (!loaded) return <SuggestionsSkeleton />;
   if (!answer || row.length === 0) return null;
 
   return (
     <section aria-labelledby="suggest-heading" className="flex min-w-0 flex-col gap-1" data-testid="suggest-row">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-11 items-center justify-between gap-2">
         {/* Inside "You follow nothing yet" the box has this heading already. */}
         <h3 id="suggest-heading" className="text-card font-semibold text-fg [[data-testid=now-following-empty]_&]:hidden">
           {t('now.following.pages')}
         </h3>
         <button
           type="button"
-          onClick={() => setAll(true)}
+          onClick={onSeeAll}
           className="pressable tap -mr-2 ml-auto inline-flex flex-none items-center rounded-full px-3 text-small font-medium text-accent"
           aria-haspopup="dialog"
           data-testid="suggest-all-open"
@@ -136,13 +132,12 @@ export function Suggestions({ placeId }: SuggestionsProps) {
         {row.map((key) => {
           const s = byKey.get(key);
           return s ? (
-            <li key={key} className="flex w-60 flex-none snap-start">
+            <li key={key} className={`flex ${SUGGEST_CARD_HEIGHT} w-60 flex-none snap-start`}>
               <SuggestCard suggestion={s} area={answer.area} t={t} lang={lang} />
             </li>
           ) : null;
         })}
       </ul>
-      {all && <SuggestAll answer={answer} onClose={() => setAll(false)} />}
     </section>
   );
 }
@@ -160,7 +155,7 @@ function SuggestCard({ suggestion: s, area, t, lang }: { suggestion: Suggestion;
           {suggestionName(s, lang)}
         </Link>
       </p>
-      <p className="num mt-1 text-caption text-muted" data-testid="suggest-why">
+      <p className="num clamp-2 mt-1 text-caption text-muted" data-testid="suggest-why">
         {suggestionWhy(s, area, t, lang)}
       </p>
       {/* Above the card's link box, so a tap on it follows instead of opening the page. */}

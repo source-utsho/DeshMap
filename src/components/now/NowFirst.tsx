@@ -10,6 +10,13 @@
 // FeedPane's frame, NowView's header and list, ReachRow, NowItemCard and a closed NowFold class for
 // class, because those are client modules a server component cannot call into. e2e/net1-first.spec.ts
 // holds the two copies to the same places on screen; a change to one of them changes this file too.
+//
+// "Pages to follow" has its room here too (SuggestionsSkeleton), at the top, where the live feed
+// puts the row for a visitor who follows nothing: the server cannot know what a device follows, so
+// a visitor who does follow something sees the list move up once when the scripts take over.
+// What only scripts can work (tabs, chips, Follow, Share, "Show more", the room for the row) is
+// marked `data-needs-script` and is not drawn in a browser without scripts (globals.css), so
+// nothing there looks tappable and does nothing.
 
 import { ArrowLeft, Building, HardHat } from 'lucide-react';
 import { FollowButton, ShareButton } from '@/components/shell/HomeSheetLazy';
@@ -27,6 +34,7 @@ import { stageVar } from '@/lib/design/tokens';
 import { formatDate } from '@/lib/format';
 import { placeName, uiWord, workTypeLabel, type Lang, type Translator } from '@/lib/i18n';
 import type { Reach } from '@/lib/now/rules';
+import { SuggestionsSkeleton } from './SuggestionsSkeleton';
 
 interface Words {
   lang: Lang;
@@ -47,7 +55,7 @@ export interface NowFirstProps extends Words {
 /** ReachRow's chipClass (a client module's export, which a server component cannot call). */
 const chipClass = (on: boolean) =>
   cn(
-    'pressable inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-small whitespace-nowrap',
+    'pressable inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-small whitespace-nowrap',
     on ? 'border-accent bg-accent-soft font-medium text-fg' : 'border-line bg-surface text-fg hover:bg-surface-2',
   );
 
@@ -67,7 +75,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
           <span id="now-first-label" className="sr-only">
             {t('now.rail')}
           </span>
-          <div className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
+          <div data-needs-script="" className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
             <div role="tablist" aria-label={t('now.tab.label')} className="mx-auto flex max-w-[60rem] gap-1 px-4">
               {(['now', 'all'] as const).map((id) => (
                 <button
@@ -89,7 +97,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
 
           <div role="tabpanel" aria-label={t('now.tab.now')} className="min-h-0 flex-1">
             <div className="dm-pane-scroll">
-              <header className="mx-auto flex max-w-[60rem] items-start gap-2 px-4 pt-3 pb-2">
+              <header className="mx-auto flex max-w-[60rem] items-start gap-2 px-4 pt-2 pb-1">
                 {/* A link before the scripts come; Panes then takes it as a tap on the map's tab. */}
                 <a
                   href={mapHref}
@@ -101,14 +109,14 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                 >
                   <ArrowLeft aria-hidden className="size-5" />
                 </a>
-                <div className="min-w-0 flex-1 pt-1.5">
-                  <h2 className="text-page font-bold text-fg">{heading}</h2>
-                  <p className="mt-1 text-small text-muted">{t('now.intro')}</p>
+                <div className="min-w-0 flex-1 pt-2">
+                  <h2 className="text-title font-bold text-fg">{heading}</h2>
+                  <p className="mt-0.5 text-caption text-muted">{t('now.intro')}</p>
                 </div>
               </header>
 
-              <div className="mx-auto flex max-w-[60rem] flex-col gap-4 px-4 pt-2 pb-6">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="mx-auto flex max-w-[60rem] flex-col gap-3 px-4 pt-1 pb-6">
+                <div data-needs-script="" className="flex flex-wrap items-center gap-2">
                   <div role="radiogroup" aria-label={t('now.reach.label')} className="flex flex-wrap gap-2">
                     {options.map((r) => (
                       <button key={r} type="button" role="radio" aria-checked={r === reach} className={chipClass(r === reach)}>
@@ -121,11 +129,15 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                   </button>
                 </div>
 
+                <div data-needs-script="">
+                  <SuggestionsSkeleton />
+                </div>
+
                 {page.thin && (
                   <div className="flex flex-col items-start gap-2">
                     <p className="text-body text-fg">{t('now.thin')}</p>
                     {page.wider && (
-                      <button type="button" className={buttonClass('outline')}>
+                      <button type="button" data-needs-script="" className={buttonClass('outline')}>
                         {t(`now.wider.${page.wider as Exclude<Reach, 'union'>}`)}
                       </button>
                     )}
@@ -145,7 +157,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                   (page.ended ? (
                     <p className="text-small text-muted">{t('now.ended')}</p>
                   ) : (
-                    <button type="button" className={buttonClass('outline', 'self-center')}>
+                    <button type="button" data-needs-script="" className={buttonClass('outline', 'self-center')}>
                       {page.nextCursor ? t('now.more') : t('now.older')}
                     </button>
                   ))}
@@ -166,24 +178,24 @@ function FirstCard({ item, lang, t }: Words & { item: NowEventItem }) {
   const title = cardTitleLine(work, headline);
   return (
     <article
-      className="relative flex flex-col overflow-hidden rounded-card border border-line bg-surface py-4 pr-4 pl-5"
+      className="relative flex flex-col overflow-hidden rounded-card border border-line bg-surface py-3 pr-4 pl-5"
       data-testid="now-item"
       data-event={item.event}
       data-record-id={work.recordId}
     >
       <span aria-hidden className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: stageVar(work.stage) }} />
       <div className="flex flex-wrap items-center gap-2">
-        <span aria-hidden className="flex size-9 flex-none items-center justify-center rounded-full" style={{ backgroundColor: stageVar(work.stage), color: 'var(--surface)' }}>
-          <TypeIcon className="size-5" />
+        <span aria-hidden className="flex size-8 flex-none items-center justify-center rounded-full" style={{ backgroundColor: stageVar(work.stage), color: 'var(--surface)' }}>
+          <TypeIcon className="size-4" />
         </span>
         <span className="text-small font-semibold text-fg" data-testid="now-item-kind">
           {t(`now.kind.${item.event}`)}
         </span>
       </div>
 
-      <p className="mt-3 text-body text-fg">{t(`now.say.${item.event}`, { date: formatDate(item.date, lang) })}</p>
+      <p className="mt-2 text-body text-fg">{t(`now.say.${item.event}`, { date: formatDate(item.date, lang) })}</p>
 
-      <h3 className="mt-2 text-card font-semibold text-fg">
+      <h3 className="mt-1 text-card font-semibold text-fg">
         <a href={storyPath(work.recordId)} data-testid="now-item-link" className="clamp-3 text-fg no-underline after:absolute after:inset-0 after:content-['']">
           {headline}
           <span className="sr-only">
@@ -194,22 +206,22 @@ function FirstCard({ item, lang, t }: Words & { item: NowEventItem }) {
         </a>
       </h3>
       {title && (
-        <p aria-hidden className="clamp-2 mt-1 text-small break-words text-muted">
+        <p aria-hidden className="line-clamp-1 mt-0.5 text-small break-words text-muted">
           {title}
         </p>
       )}
 
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted">
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted">
         {work.place && <span className="min-w-0 break-words">{placeName(work.place, lang)}</span>}
         <PrecisionBadge precision={work.precision} lang={lang} />
       </p>
 
-      <div className="mt-2.5">
+      <div className="mt-2">
         <Money taka={work.valueTaka} kind={work.valueKind ?? undefined} lang={lang} />
       </div>
 
       {(work.office || work.firm) && (
-        <div className="mt-2.5 flex flex-col gap-1 text-small text-muted">
+        <div className="mt-2 flex flex-col gap-1 text-small text-muted">
           {work.office && (
             <p className="flex min-w-0 items-start gap-1.5">
               <Building aria-hidden className="mt-[0.1875rem] size-4 flex-none" />
@@ -227,7 +239,7 @@ function FirstCard({ item, lang, t }: Words & { item: NowEventItem }) {
         </div>
       )}
 
-      <div className="relative z-[1] mt-3 flex items-center gap-2">
+      <div data-needs-script="" className="relative z-[1] mt-2.5 flex items-center gap-2">
         <FollowButton kind="work" id={work.recordId} className="min-h-11 px-4 text-small" />
         <ShareButton kind="work" id={work.recordId} title={headline} iconOnly />
       </div>
@@ -248,7 +260,7 @@ function FirstFold({ fold, lang, t }: Words & { fold: NowFoldItem }) {
         <span className="clamp-2 min-w-0 break-words">{fold.officeName}</span>
       </p>
       <p className="mt-2 text-body text-fg">{t(`now.fold.${fold.event}`, { n: fold.n, date: formatDate(fold.date, lang) })}</p>
-      <button type="button" className={buttonClass('outline', 'mt-3 self-start')}>
+      <button type="button" data-needs-script="" className={buttonClass('outline', 'mt-3 self-start')}>
         {t('now.fold.open', { n: fold.n })}
       </button>
     </article>
