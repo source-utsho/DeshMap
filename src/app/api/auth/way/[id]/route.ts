@@ -6,7 +6,7 @@
 import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
 import { removeWay } from '@/lib/auth/ways';
-import { guardWrite, refuse } from '@/lib/contrib/http';
+import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { notFound } from '@/lib/http';
 import { netSignup } from '@/lib/switches';
@@ -19,6 +19,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (refused) return refused;
   const account = await currentAccount();
   if (!account) return refuse(401, 'signed_out');
+  const limited = await limitByKey(account.accountId, LIMITS.wayAccount);
+  if (limited) return limited;
   const { id } = await params;
   // way_id is a bigint identity; anything else is no way of this account.
   if (!/^[1-9]\d{0,14}$/.test(id)) return notFound();

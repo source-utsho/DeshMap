@@ -156,7 +156,7 @@ export const contrib: Translation<typeof source> = {
   'me.passkey.added': 'The new passkey has been added.',
   'me.passkey.remove': 'Remove',
   'me.passkey.removeConfirm': 'Remove this passkey? It will no longer sign you in.',
-  'me.passkey.last': 'This is your only passkey; add another before removing it.',
+  'me.passkey.last': 'This is your only way to sign in; add another before removing it.',
   'me.noWebauthn': 'This browser cannot use passkeys. You can still send contributions without an account.',
   'me.error.cancelled': 'The passkey was cancelled or timed out.',
   'me.error.unknown_passkey': 'We no longer know this passkey; it may have been removed.',

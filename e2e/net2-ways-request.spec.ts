@@ -282,6 +282,56 @@ test.describe('removing a way, and the last way', () => {
   });
 });
 
+test.describe('review of part a: a blocked passkey, limits per account', () => {
+  test('a blocked account cannot remove a passkey either (403 blocked), and keeps it', async ({ context, baseURL }) => {
+    const { account, passkeys } = await passkeyMember(2);
+    await context.addCookies([{ ...account.cookie, url: baseURL! }]);
+    await e2eDb()`update app.account set blocked_at = now(), block_reason = 'e2e block' where account_id = ${account.accountId}`;
+    const blocked = await context.request.delete(`/api/auth/passkeys/${passkeys[0]}`, { headers: own(baseURL) });
+    expect(blocked.status()).toBe(403);
+    expect((await blocked.json()).type).toBe('blocked');
+    const [{ n }] = await e2eDb()<{ n: number }[]>`select count(*)::int as n from app.passkey where account_id = ${account.accountId}`;
+    expect(n).toBe(2);
+  });
+
+  // Each try from another network address (this card's own, 203.0.113.80–99), so only the
+  // account's own count can stop the last one.
+  const from = (baseURL: string | undefined, i: number) => {
+    const ip = `203.0.113.${80 + (i % 20)}`;
+    return { ...own(baseURL), 'x-real-ip': ip, 'x-forwarded-for': ip };
+  };
+
+  test(`adding a way: at most ${20} tries an hour per account, whatever the network address`, async ({ context, baseURL }) => {
+    const account = await member();
+    await context.addCookies([{ ...account.cookie, url: baseURL! }]);
+    const to = detailOf('email');
+    for (let i = 0; i < 20; i++) {
+      // No code was asked for: each try is answered about the code, and counted.
+      const response = await context.request.post(ADD, { headers: from(baseURL, i), data: { way: 'email', to, code: '123456' } });
+      expect(response.status(), `try ${i + 1}`).toBe(410);
+    }
+    const stopped = await context.request.post(ADD, { headers: from(baseURL, 20), data: { way: 'email', to, code: '123456' } });
+    expect(stopped.status()).toBe(429);
+    expect((await stopped.json()).type).toBe('rate_limited');
+    // Another account from the same address is not held back by it.
+    const other = await member();
+    await context.addCookies([{ ...other.cookie, url: baseURL! }]);
+    expect((await context.request.post(ADD, { headers: from(baseURL, 20), data: { way: 'email', to, code: '123456' } })).status()).toBe(410);
+  });
+
+  test(`removing a way: the same count per account`, async ({ context, baseURL }) => {
+    const account = await member();
+    await context.addCookies([{ ...account.cookie, url: baseURL! }]);
+    for (let i = 0; i < 20; i++) {
+      const response = await context.request.delete('/api/auth/way/999999999999', { headers: from(baseURL, i) });
+      expect(response.status(), `try ${i + 1}`).toBe(404);
+    }
+    const stopped = await context.request.delete('/api/auth/way/999999999999', { headers: from(baseURL, 20) });
+    expect(stopped.status()).toBe(429);
+    expect((await stopped.json()).type).toBe('rate_limited');
+  });
+});
+
 test.describe('the public name on the account address (B13)', () => {
   test('a name that claims to be DeshMap is refused; an ordinary one is kept', async ({ context, baseURL }) => {
     const account = await member();

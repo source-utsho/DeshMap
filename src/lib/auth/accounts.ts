@@ -82,14 +82,22 @@ export async function passkeyIdsOf(accountId: string, db: Sql = defaultSql): Pro
  * way" is one rule over passkeys and contact ways (network step 2, PLAN §2 o): a passkey goes only
  * while passkeys + ways is at least 2. The account row is locked first, as `removeWay` does
  * (./ways.ts), so a passkey and a way removed at the same moment cannot both go. An account with
- * no way rows (every account made before step 2) is answered as before.
+ * no way rows (every account made before step 2) is answered as before. A blocked account changes
+ * none of its ways (PLAN §2 o), passkeys included; `allowBlocked` keeps step 1's behaviour for the
+ * address while the sign-up switch is off.
  */
-export async function removePasskey(accountId: string, credentialId: string, db: Sql = defaultSql): Promise<'removed' | 'last' | 'not_found'> {
+export async function removePasskey(
+  accountId: string,
+  credentialId: string,
+  db: Sql = defaultSql,
+  { allowBlocked = false }: { allowBlocked?: boolean } = {},
+): Promise<'removed' | 'last' | 'not_found' | 'blocked'> {
   return db.begin(async (tx) => {
-    const [account] = await tx`select 1 from app.account where account_id = ${accountId} for update`;
+    const [account] = await tx<{ blocked: boolean }[]>`select blocked_at is not null as blocked from app.account where account_id = ${accountId} for update`;
     if (!account) return 'not_found' as const;
     const rows = await tx<{ credential_id: string }[]>`select credential_id from app.passkey where account_id = ${accountId}`;
     if (!rows.some((r) => r.credential_id === credentialId)) return 'not_found' as const;
+    if (account.blocked && !allowBlocked) return 'blocked' as const;
     const [{ ways }] = await tx<{ ways: number }[]>`select count(*)::int as ways from app.account_way where account_id = ${accountId}`;
     if (rows.length + ways < 2) return 'last' as const;
     await tx`delete from app.passkey where account_id = ${accountId} and credential_id = ${credentialId}`;

@@ -265,8 +265,11 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   moderators only, as its distance from the work's place. The display name is seen by its owner
   and moderators only — contributions appear as "a citizen". Authors can take back an item that is
   still waiting; at most 20 wait per author. Blocking a sender also blocks the accounts it used
-  and rejects what it has waiting. Signing out also forgets the device identity. The last passkey
-  of an account cannot be removed.
+  and rejects what it has waiting. Signing out also forgets the device identity. The last way in
+  of an account cannot be removed: its passkeys and its email addresses, mobile numbers and
+  Facebook identity are counted together. A way is added only after a code sent to it (or
+  Facebook's screen), and one that belongs to another account is refused with "sign in with it
+  instead", said only after that proof.
 - **The road you are on** (photo flow, 20 Dec 2026): on a good position (± 50 m or better) the phone
   asks for the LGED road lines of the nine zoom-12 tiles around it and works out itself which road it
   is on; it says the road's name and lists the works whose title names that road (while the gate
