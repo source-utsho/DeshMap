@@ -881,6 +881,40 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   (snapping; the pane never scrolls sideways). A card: kind with its icon, the name (the link), the
   reason as a muted number line, a full-width Follow. "See all" is a full-screen dialog on a phone,
   grouped Places, Offices, Firms, Works under way; Esc closes it and the focus goes back.
+- Join sheet (network step 2, switch on; `src/components/join/JoinSheet.tsx`): a native `<dialog>`
+  over a 40% black backdrop; on a phone a bottom sheet (top corners 1.25 rem, at most 92% of the
+  visible height, lifted above the keyboard by `visualViewport`), from 640 px a centred card, both
+  at most 28 rem wide. Header: back arrow (address and code steps), the title (focused on open,
+  read aloud on each step), close. One step at a time: ways → address → code → name (new person) →
+  area → passkey offer. Escape and the phone's back button close it (it pushes its own history
+  entry); focus returns to the button that opened it. Fields 48 px with label, hint and the error
+  under them; every button at least 44 px; one red answer line (`role=alert`) under the step.
+  - Ways: full-width buttons in the order mobile, email, "Continue with Facebook" (the blue "f",
+    drawn inline), then "or" and "Sign in with a passkey" as a ghost button, then the promise in
+    muted text. A way not set up is absent; a way at its daily stop is shut with "closed today"
+    under its label.
+  - Code: the field is `inputmode=numeric autocomplete=one-time-code` and signs in at six digits
+    (Bangla digits too); "Send a new code" counts down the minute. The preview code is drawn large
+    and spaced under "Preview: no message was sent".
+  - Area (`AreaChooser`, the same on `/me`): the helper line, the place on screen offered first as
+    one focused tap, a search field with results that say where each place lies ("কাপাসিয়া উপজেলা,
+    গাজীপুর"), "Where I am now" beside the search inside its form (hidden while a search is typed)
+    with SPEC's line under it before any tap, "Skip for now". After "Where I am now": the upazila
+    found and followed, the union one tap away, then "Continue". Under the choice, "Keep my area
+    where I am" as a 48 px switch (`role="switch"`) with SPEC's line, the follow line and the
+    battery line under it.
+- Area and position on `/me` (two sections after the account, h2 like it): the area or "none" with
+  Choose / Change (opens the chooser in place) and the switch; the position row says only "Stored,
+  last sent <date, time>" or "No position stored", with "Delete it". Never the point.
+- Ways list on `/me` (`WaysPanel`): each way two lines (its kind, then the shortened value, `dir=ltr`,
+  Bangla digits in Bangla), then the passkeys with their dates. Remove asks once inside the row (no
+  browser `confirm()`); with one way left there is no remove button and one line says why. "Add an
+  email" / "Add a mobile number" open the sheet's address and code steps in the page; "Add
+  Facebook" is the sheet's Facebook button.
+- Delete account (`/me`, last section): a heading, one line, an outline "অ্যাকাউন্ট মুছুন / Delete
+  account". The tap replaces it in place with SPEC's "what happens" sentence, what else goes, and
+  "this cannot be undone"; then "Keep my account" (primary, focused) above "Yes, delete it now"
+  (outline). Escape keeps the account. After deleting, `/me` reloads signed out with one line, once.
 - Offline notice: says only what is true — "ইন্টারনেট নেই — ৩ ঘণ্টা আগে সংরক্ষিত তথ্য দেখানো হচ্ছে"
   for a saved copy, else just "ইন্টারনেট নেই". The page for a page never saved lists what is saved.
 - Read aloud: an outline button "পড়ে শোনান" / "থামান" beside follow and share; absent when the device
@@ -909,6 +943,14 @@ and "সব কাজ" / "All works". An end date passed says the date and "ন�
 record does not show the work as finished", never late or delayed. Pages say they are "made from the
 public record" and that the office or firm "does not run it". A count of people is "অনুসরণকারী {n} জন"
 / "{n} followers", from 5 only; a reason for a suggestion is a number from the record, never people.
+Network step 2: the sheet's words are the `join` namespace (`src/lib/i18n/messages/{bn,en}/join.ts`,
+sent only with the sheet's chunk), the Feed's join line `now.join.*`, `/me`'s ways `contrib.me.way*`,
+the console's `admin.signup.*`. The words that are part of a rule are SPEC "Words on screen" of
+`docs/specs/network-2-sign-up/SPEC.md` §5, used as written. The two position buttons are
+`contrib.position.whereNow` and `contrib.position.keepHere`, which Privacy also names: change them
+together. The sheet and `/me` spell ইমেইল (as SPEC §5), Privacy and Terms ই-মেইল: not yet one
+spelling. An answer that has an account is never told apart from
+one that has none until the code is right.
 
 ## Performance budget
 
