@@ -178,10 +178,8 @@ test.describe('On an LGED road', () => {
   const ON_ROAD = { longitude: 89.068871, latitude: 26.370819, accuracy: 10 };
   const ROAD = '152703068';
   // Works whose title names it (pub.work_road, built nightly), added to the real tile the way
-  // /api/roads sends them for a road whose works have no line yet. Since the gate road_named opened
-  // (20 Dec 2026) these works and a dozen more are drawn on this road, so /api/near would list them
-  // as works near the phone and the nearest would be chosen: the near tiles are stubbed empty, which
-  // is what a road whose works are not drawn looks like.
+  // /api/roads sends them for a road whose works have no line yet. These are drawn on it now
+  // (road_named), so /api/near would list them and choose the nearest: the near tiles are stubbed empty.
   const LINKS = [
     { rid: 'P-808933', headlineBn: 'পাটগ্রাম উপজেলায় সেতু বা কালভার্টের কাজ', headlineEn: 'Bridge or culvert work in Patgram Upazila', stage: 'planned', workType: 'bridge', date: '2026-07-01' },
     { rid: 'C-883747', headlineBn: 'পাটগ্রাম উপজেলায় রাস্তার কাজ', headlineEn: 'Road work in Patgram Upazila', stage: 'completion_unpublished', workType: 'road', date: '2025-06-30' },
