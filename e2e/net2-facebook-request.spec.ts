@@ -14,7 +14,8 @@ import { expect, OWN_PAGE, test } from './fixtures';
 //
 // The server writes to the live `app` schema: every Facebook id here is made up at random, every
 // account is this spec's own (names "e2e…") and removed by it, and each test sends a made-up
-// network address of this spec's own (198.51.100.140–147).
+// network address of this spec's own (198.51.100.140–159). The sign-in limit (40 in ten minutes per
+// address) holds one run in a ten-minute window, not three: run again later, not at once.
 
 const START = '/api/auth/facebook/start';
 const CALLBACK = '/auth/facebook/callback';
@@ -39,7 +40,7 @@ function facebookId(): string {
 }
 
 test.beforeEach(async ({ context }) => {
-  const ip = `198.51.100.${randomInt(140, 148)}`;
+  const ip = `198.51.100.${randomInt(140, 160)}`;
   await context.setExtraHTTPHeaders({ 'x-real-ip': ip, 'x-forwarded-for': ip });
 });
 
