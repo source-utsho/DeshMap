@@ -130,6 +130,24 @@ No blocker, no major.
     Facebook button starts once.
 29. `facebook.ts`: under `DESHMAP_E2E=1` the test addresses are honoured only for a loopback host.
 
+## Part c — the ways on `/me`, from the review of C11 part b (25 December 2026)
+
+No blocker, no major.
+
+30. `WaysPanel.tsx`: focus after remove (the list heading or the next row), after an add (the new
+    row or the heading) and after cancel (the button that opened it); today it falls to the body.
+31. Two ways with the same shortened form cannot be told apart: each remove button's `aria-label`
+    and the confirmation question name the shortened value and the date added; the row being
+    confirmed is marked.
+32. `LIMITS.wayAccount` counts only adds that got past the code and removes, not wrong codes (wrong
+    codes are capped per code already), so failed tries never stop a member removing a way.
+33. Signed out on `/me#join=…`: the fragment is removed (the join sheet's own return reader may say
+    the line).
+34. `AccountPanel.tsx`: `WaysPanel` loads as its own chunk only for a member with the switch on.
+35. Words (bn): `contrib` `me.way.remove.facebook` "DeshMap এর" → "DeshMap-এর".
+36. e2e: the `/me` RSC payload (not only the HTML) holds no full address or number; `/me` for a
+    member answers `Cache-Control` with `no-store` and no `s-maxage` on a production build.
+
 For the owner when the Facebook app is set up (not a fix): compare the "f" mark with Meta's brand
 file.
 
