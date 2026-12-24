@@ -47,6 +47,8 @@ const remove = () =>
 
 beforeEach(() => {
   vi.stubEnv('DESHMAP_NET_SIGNUP', 'on');
+  // The requests below come from this test's own origin, whatever the settings loaded say.
+  vi.stubEnv('DESHMAP_ORIGIN', 'http://127.0.0.1');
   hits.clear();
   rateLimit.mockClear();
   giveBackHit.mockClear();
