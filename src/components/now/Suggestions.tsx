@@ -119,13 +119,13 @@ export function Suggestions({ placeId }: SuggestionsProps) {
     <section aria-labelledby="suggest-heading" className="flex min-w-0 flex-col gap-1" data-testid="suggest-row">
       <div className="flex items-center justify-between gap-2">
         {/* Inside "You follow nothing yet" the box has this heading already. */}
-        <h3 id="suggest-heading" className="text-card font-semibold text-fg [[data-testid=now-following-empty]_&]:sr-only">
+        <h3 id="suggest-heading" className="text-card font-semibold text-fg [[data-testid=now-following-empty]_&]:hidden">
           {t('now.following.pages')}
         </h3>
         <button
           type="button"
           onClick={() => setAll(true)}
-          className="pressable tap -mr-2 inline-flex flex-none items-center rounded-full px-3 text-small font-medium text-accent"
+          className="pressable tap -mr-2 ml-auto inline-flex flex-none items-center rounded-full px-3 text-small font-medium text-accent"
           aria-haspopup="dialog"
           data-testid="suggest-all-open"
         >
@@ -155,11 +155,11 @@ function SuggestCard({ suggestion: s, area, t, lang }: { suggestion: Suggestion;
         <Icon aria-hidden className="size-4 flex-none" />
         {t(`now.suggest.kind.${s.kind}`)}
       </p>
-      <h4 className="mt-1 text-small font-semibold text-fg">
+      <p className="mt-1 text-small font-semibold text-fg">
         <Link href={suggestionHref(s)} className="clamp-2 break-words text-fg no-underline after:absolute after:inset-0 after:content-['']">
           {suggestionName(s, lang)}
         </Link>
-      </h4>
+      </p>
       <p className="num mt-1 text-caption text-muted" data-testid="suggest-why">
         {suggestionWhy(s, area, t, lang)}
       </p>
