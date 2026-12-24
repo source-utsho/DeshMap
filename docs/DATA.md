@@ -304,6 +304,9 @@ sharpened row never lowers precision already established, records `source = 'awa
 - `etl/refresh.sh full` — nightly 07:10 Asia/Dhaka: export → load `src` → build staging → checks → swap.
 - `etl/refresh.sh tenders` — hourly: tenders published or changed since the last high-water mark, their
   lots, notice extras and plan links; upserted into `pub` in place.
+- `etl/refresh.sh from NN` — by hand, after a change to step NN: steps NN on, checks, swap, with the
+  earlier steps' tables taken from the live build; refuses unless they are that build's and nothing
+  they read has changed (docs/ARCHITECTURE.md "ETL: rebuilding from one step").
 - A refresh that fails any check in §7 leaves the previous `pub` in place and exits non-zero.
 
 ## 7. Checks (`pnpm test:data`)
@@ -459,6 +462,7 @@ set -a; . ~/services/deshmap/deshmap.env; set +a
 etl/refresh.sh full                    # copy -> build (incl. places) -> checks -> swap (19 min on 9 Dec)
 etl/build/build.sh                     # build pub_next only (about 16 min)
 etl/build/build.sh --from 40           # re-run steps 40.. on an existing pub_next (development)
+etl/refresh.sh from 36                 # steps 36.. + checks + swap, earlier steps from the live build
 BUILD_PLACES=copy etl/build/build.sh   # take place/place_alias/road from pub instead of rebuilding
 etl/check/run.sh [schema]              # checks of §7 (default pub_next); pnpm test:data checks pub
 etl/build/swap.sh                      # pub_next -> pub

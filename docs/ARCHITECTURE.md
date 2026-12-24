@@ -1043,6 +1043,72 @@ parallel branches never collide:
 `app` tables refer to works by `record_id` (stable), never by a `pub` key, and never with a
 foreign key into `pub` (the nightly swap refuses to run then).
 
+## ETL: rebuilding from one step (`etl/refresh.sh from NN`, card R2)
+
+A full refresh copies the warehouse, then runs every build step (`etl/build/NN_*.sql`), the checks
+and the swap. After a change to one step's rules, `etl/refresh.sh from NN` does the same from step
+NN on: no copy, the steps before NN are not run, and what they made comes from the live build.
+Steps NN on, the checks and the swap then run exactly as in `full`.
+
+```
+etl/refresh.sh from 36                          # steps 36.., checks, swap (refuses unless safe)
+etl/refresh.sh from 36 --build-only             # steps 36.. only: no checks, no swap, pub_next stays
+etl/refresh.sh from 36 --build-only --unverified  # the same past the refusals (to measure; never swaps)
+etl/build/from.sh check 36                      # would `from 36` run now? every reason it would not
+etl/build/from.sh starts                        # the steps it can start at: 30 35 36 37 40 50
+pnpm exec tsx etl/build/steps.ts                # the table below, as the SQL says it
+```
+
+**Where the earlier steps' tables come from.** `etl/build/from.sh` holds a table, step by step, of
+the tables each step reads as earlier steps left them (`needs`), changes in place (`changes`), and
+reads from outside the build (`outside`: `src`, `gz`, `app` tables, the gates it reads). For each
+start it says how each earlier table comes back:
+
+- `copy`: copied from the live `pub` into a fresh `pub_next` (`like … including all`, the rows, then
+  the keys, indexes, comments and foreign keys), when no step from NN on changes it;
+- `keep`: a step from NN on changes it (for most starts `bld.record_place`, which steps 30 to 38
+  all add to; `pub_next.loc_candidate`, which 37 and 50 change). `build.sh` copies it just before
+  step NN into `bld.keepNN_<schema>_<table>`, but only when the same run has just run the step
+  before NN; `from NN` puts that copy back;
+- `reuse`: used as the earlier steps left it in `bld` (step 10 drops and makes `bld` again, so
+  after a full build `bld` is that build's).
+
+`etl/build/steps.ts` reads every step's SQL (the tables it names after `from`, `join`, `update`,
+`insert into`, `create table`, the gates it reads) and `steps.test.ts` fails while the table in
+`from.sh` says otherwise. After changing which tables a step reads or writes, paste the table that
+`pnpm exec tsx etl/build/steps.ts` prints. Starts 51 and later are not offered: they would need a
+kept copy of `pub_next.work` and `work_place`, about as large as the steps they save.
+
+**How a reused table is known to be the live build's.** After each step, `build.sh` notes which
+run made it in `bld.step_run` (run id, mode, the md5 of the step's file) and, once per run, what the
+run read from outside the build in `bld.build_run.marks`: the last `src` load (any mode, so an
+hourly top-up counts), the applied migrations, `gz` (its tables and their write counters), the
+gates, the rows of each `app` table a step reads, and the md5 of every function and view in schema
+`etl`. Step 90 publishes the map step → run into `pub.build_info` (`build_id`, `steps`), so after a
+swap `bld` and `pub` name the same runs. `from NN` refuses, with every reason, when:
+
+- NN is not a start in the table;
+- no build has recorded its steps (a `pub` built before this code: **the first `etl/refresh.sh
+  full` after this is deployed records them**; until then `from` always refuses);
+- a step before NN has no note, was last run by hand (`build.sh --from` / `--only`) or by an
+  `--unverified` run, or `bld` names a different run for it than `pub.build_info.steps` (a failed
+  build or failed checks leave exactly that);
+- a step before NN changed (its file's md5), or a rule it calls, directly or through other rules
+  or views (the working copy's rules are installed in a transaction that is rolled back, and
+  compared with the marks), or the migrations;
+- something a step before NN read from outside changed since: `src` (so after any hourly tender
+  top-up `from` refuses until the next full refresh), `gz`, an `app` table, a gate it reads by
+  name, or any gate when it reads gates by a computed name. What step NN or later read may change:
+  that is why one runs `from NN`;
+- a kept copy is missing, has another row count than when it was kept, or was kept with a
+  different map of runs.
+
+`--build-only` stops after the build and logs `NOT CHECKED AND NOT SWAPPED`; `--unverified` only
+goes with it, logs every reason it would have refused, and marks the steps it ran `unverified`, so
+no later `from` builds on them. `build.sh --resume NN` is the part `refresh.sh` calls after it has
+prepared `pub_next`; by hand it refuses. Tests: `etl/build/steps.test.ts` (in `pnpm test`) and
+`bash etl/build/from.test.sh` (every refusal, on a scratch database it makes and drops).
+
 ## Backups and restore
 
 What cannot be rebuilt is backed up every night: the whole `app` schema (every table, its
