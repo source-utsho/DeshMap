@@ -185,24 +185,30 @@ test.describe('sign-in with Facebook, at request level', () => {
     expect(await cookie(context, 'dm_join')).toBeUndefined();
   });
 
-  test('a wrong or missing state signs nobody in', async ({ context, baseURL }) => {
+  test('a wrong or missing state signs nobody in, and leaves the real sign-in alive', async ({ context, baseURL }) => {
     const origin = new URL(baseURL!).origin;
     const member = await e2eAccount({ way: 'facebook', detail: facebookId() });
     accounts.push(member);
+    const { yes } = await dialog(context.request, await start(context.request, baseURL!), { fake_user: member.detail });
+    const flow = (await cookie(context, 'dm_join'))!;
     for (const spoil of [(u: URL) => u.searchParams.set('state', newState()), (u: URL) => u.searchParams.delete('state'), (u: URL) => u.searchParams.set('state', '')]) {
-      const { yes } = await dialog(context.request, await start(context.request, baseURL!), { fake_user: member.detail });
       const href = new URL(yes);
       spoil(href);
       const r = await back(context.request, href.href);
       expect(r.status).toBe(303);
       expect(r.location).toBe(`${origin}/following#join=retry`);
       expect(await cookie(context, 'dm_session')).toBeUndefined();
-      expect(await cookie(context, 'dm_join')).toBeUndefined();
+      // A forged link does not end the person's own sign-in (review of C10a, 4): the flow stays.
+      expect((await cookie(context, 'dm_join'))?.value).toBe(flow.value);
       // The code was never offered to Facebook.
       const tries = (await (await context.request.get(`${FAKE}/fake/code?code=${href.searchParams.get('code')}`)).json()) as { tries: number };
       expect(tries.tries).toBe(0);
     }
     expect(await sessionsOf(member.accountId)).toBe(1);
+    // Facebook's real answer, after the forged ones: signed in, and only then the flow is cleared.
+    expect((await back(context.request, yes)).location).toBe(`${origin}/following#join=done`);
+    expect(await cookie(context, 'dm_join')).toBeUndefined();
+    expect(await sessionsOf(member.accountId)).toBe(2);
   });
 
   test('a state used once, or a code replayed, signs nobody in again', async ({ context, baseURL }) => {

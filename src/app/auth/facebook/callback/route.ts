@@ -76,11 +76,14 @@ export async function GET(request: NextRequest): Promise<Response> {
   // address can be opened from anywhere.
   const flow = readFlow(request.cookies.get(JOIN_COOKIE)?.value, { key: sessionKey(), now: new Date() });
   if (!flow) return retryPage();
-  await clearJoinProof();
-  if (await limitByIp(request, LIMITS.authIp)) return back(request, flow, 'limited');
 
+  // The state first, and the flow left alone when it does not match: a forged or stale link (which
+  // any site can make the browser open) must not end the person's own sign-in on Facebook's screen.
   const query = request.nextUrl.searchParams;
   if (!stateMatches(query.get('state'), flow.state)) return back(request, flow, 'retry');
+  // This is the flow's own return: it is used up whatever happens next.
+  await clearJoinProof();
+  if (await limitByIp(request, LIMITS.authIp)) return back(request, flow, 'limited');
   // One return per state: a copied callback, cookie and all, is refused before Facebook is asked.
   if (await limitByKey(flow.state, LIMITS.facebookState)) return back(request, flow, 'retry');
   const error = query.get('error');
