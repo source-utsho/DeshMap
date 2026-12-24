@@ -378,7 +378,9 @@ at start (so no test mark can equal a real person's), and the fake Facebook addr
 | C13 | Console counts, Privacy and Terms | B23, B24 | C11, C12 | M |
 | C14 | Docs for the switch going on | — | — | S |
 
-Order: C1 → (C2 ∥ C3) → (C4 ∥ C5) → C6 → C7 → C8 → C9 → C10 → (C11 ∥ C13) → C12 → C14. Cards
+Order as planned: C1 → (C2 ∥ C3) → (C4 ∥ C5) → C6 → C7 → C8 → C9 → C10 → (C11 ∥ C13) → C12 → C14.
+Order as built: six waves, on the owner's word of 25 December 2026 to build in parallel; see
+[cards/00-waves.md](cards/00-waves.md). Cards
 side by side touch different files (lists below). C6–C12 all write the `join` word files, so they
 run one after another. Fourteen cards, about 4.3M tokens at step 1's measured sizes (S 0.15M,
 M 0.3M, L 0.5M).
