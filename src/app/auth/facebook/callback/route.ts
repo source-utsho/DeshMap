@@ -102,13 +102,14 @@ export async function GET(request: NextRequest): Promise<Response> {
     return back(request, flow, outcome[added.reason]);
   }
 
+  // In the order of /api/auth/code/check (C4): a refused id first, then a member, then a new person.
+  if (await isRefusedMark('facebook', sealed.mark)) return back(request, flow, 'refused');
   const member = await accountByMark('facebook', sealed.mark);
   if (member) {
     if (member.blocked) return back(request, flow, 'refused');
     const refused = await finishSignIn(member.accountId, { wayId: member.wayId });
     return back(request, flow, refused ? 'limited' : 'done');
   }
-  if (await isRefusedMark('facebook', sealed.mark)) return back(request, flow, 'refused');
   // A new person: the screen asks for a name, then join/finish (C4) makes the account from this proof.
   await setJoinProof(sealed);
   return back(request, flow, 'name');

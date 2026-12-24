@@ -61,6 +61,8 @@ const NET2_ENV: Record<string, string> = NET2
       DESHMAP_CONTACT_KEY: process.env.E2E_CONTACT_KEY!,
       DESHMAP_EMAIL_TRANSPORT: 'file',
       DESHMAP_OUTBOX_DIR: process.env.E2E_OUTBOX_DIR!,
+      // The file sender works in a production build (E2E_PROD=1) only with this marker.
+      DESHMAP_E2E: '1',
       DESHMAP_SMS_TRANSPORT: 'screen',
       DESHMAP_FB_APP_ID: process.env.E2E_FB_APP_ID!,
       DESHMAP_FB_APP_SECRET: process.env.E2E_FB_APP_SECRET!,

@@ -31,4 +31,11 @@ export const LIMITS = {
   codeMarkDay: { bucket: 'code:mark:day', limit: 8, windowSec: 86_400 },
   /** A Facebook sign-in's state is good for one return (a copied callback is refused); keyed by the state. */
   facebookState: { bucket: 'facebook:state', limit: 1, windowSec: 86_400 },
+  /**
+   * A member's position (network step 2, B30-B32): per account (key: the account id, never a
+   * coordinate), a fix a minute at most with room to spare; per network address looser, because a
+   * mobile operator puts many phones behind one address.
+   */
+  posAccount: { bucket: 'pos:acct', limit: 90, windowSec: 3600 },
+  posIp: { bucket: 'pos:ip', limit: 600, windowSec: 3600 },
 } as const satisfies Record<string, Rule>;

@@ -52,3 +52,14 @@ describe('/privacy cookies', () => {
     expect(part?.body).toContainEqual({ slot: 'cookies' });
   });
 });
+
+describe('/privacy, a member’s position (network step 2, B32)', () => {
+  const positionLines = (lang: 'bn' | 'en', signup: boolean) => texts(privacyContent(lang, signup).sections.filter((s) => s.id === 'position'));
+  it('says what is kept only while sign-up is switched on', () => {
+    expect(positionLines('en', true).some((l) => l.includes('**Where I am now**') && l.includes('only the latest one, locked'))).toBe(true);
+    expect(positionLines('bn', true).some((l) => l.includes('**আমি এখন যেখানে আছি**'))).toBe(true);
+    expect(positionLines('en', false).some((l) => l.includes('Where I am now'))).toBe(false);
+    expect(positionLines('bn', false).some((l) => l.includes('আমি এখন যেখানে আছি'))).toBe(false);
+    for (const lang of ['bn', 'en'] as const) expect(positionLines(lang, true)).toHaveLength(positionLines(lang, false).length + 1);
+  });
+});

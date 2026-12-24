@@ -1,0 +1,190 @@
+// A member's position (network step 2, B30, B32; PLAN §2 m): stored locked in deshmap_test
+// (src/test/db.ts), its place found in the live `pub`. Accounts are made up here; every point is
+// made up (a point on the surface of a union's outline, computed at run time, or plainly in the sea).
+
+import { randomBytes } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { testSql } from '../../test/db';
+import { sql as live, type Sql } from '../db';
+import { createIdentity } from '../identity';
+import { contactKeys, unlock } from './contact';
+import { deletePosition, placeOfPosition, positionInfo, receivePosition, storePosition, type Position } from './position';
+import { columnsHolding } from './testing/in-clear';
+
+const db = testSql() as unknown as Sql;
+const keys = contactKeys(randomBytes(32).toString('hex'));
+const accounts: string[] = [];
+const identities: string[] = [];
+
+/** Made up, with digits nobody would write by chance; inside Bangladesh's box. */
+const ODD: Position = { lat: 23.4567891234, lng: 90.1234567891, accuracy: 17.25, at: Date.now() };
+/** The Bay of Bengal, inside the box but in no place. */
+const SEA = { lat: 21.0, lng: 90.0 };
+
+let inland: { lng: number; lat: number; unionId: string; upazilaId: string; districtId: string };
+
+async function account(): Promise<{ accountId: string; identityId: string }> {
+  const accountId = randomBytes(16).toString('base64url');
+  await db`insert into app.account (account_id, display_name, webauthn_user_id) values (${accountId}, ${`e2e position ${randomBytes(3).toString('hex')}`}, ${randomBytes(32).toString('base64url')})`;
+  accounts.push(accountId);
+  const identity = await createIdentity(db);
+  identities.push(identity.identityId);
+  return { accountId, identityId: identity.identityId };
+}
+
+async function rows(accountId: string): Promise<{ locked: Buffer; sent_at: Date }[]> {
+  return db<{ locked: Buffer; sent_at: Date }[]>`select locked, sent_at from app.member_position where account_id = ${accountId}`;
+}
+
+const body = (p: { lat: number; lng: number }, extra: Record<string, unknown> = {}) => ({ lat: p.lat, lng: p.lng, accuracy: 12, at: Date.now(), use: 'area', ...extra });
+
+beforeAll(async () => {
+  // A point inside exactly one union (or pourashava) and one upazila (or city corporation).
+  const [p] = await live<{ union_id: string; upazila_id: string; district_id: string; lng: number; lat: number }[]>`
+    select u.place_id as union_id, z.place_id as upazila_id, z.district_id, st_x(x.pt) as lng, st_y(x.pt) as lat
+      from pub.place u join pub.place z on z.place_id = u.parent_id
+      cross join lateral (select st_pointonsurface(st_intersection(u.geom, z.geom)) as pt) x
+     where u.tier = 'union' and u.status = 'current' and u.geom is not null
+       and z.tier = 'upazila' and z.status = 'current' and z.geom is not null
+       and (select count(*) from pub.place o where o.status = 'current' and o.geom is not null
+               and o.tier in ('union', 'pourashava', 'upazila', 'city_corporation') and st_intersects(o.geom, x.pt)) = 2
+     order by u.place_id limit 1`;
+  if (!p) throw new Error('no union in pub to place a made-up point in');
+  inland = { lng: p.lng, lat: p.lat, unionId: p.union_id, upazilaId: p.upazila_id, districtId: p.district_id };
+  const [sea] = await live<{ n: number }[]>`select count(*)::int as n from pub.place where geom is not null and st_intersects(geom, st_setsrid(st_makepoint(${SEA.lng}, ${SEA.lat}), 4326))`;
+  if (sea.n !== 0) throw new Error('the sea point lies in a place: choose another');
+});
+
+afterAll(async () => {
+  await db`delete from app.follow where account_id = any(${accounts}::text[])`;
+  await db`delete from app.account where account_id = any(${accounts}::text[])`;
+  await db`delete from app.identity where identity_id = any(${identities}::text[])`;
+  await db.end({ timeout: 5 });
+});
+
+describe('the stored position (B32)', () => {
+  it('unlocks to what was sent, and only as a position', async () => {
+    const { accountId } = await account();
+    await storePosition(accountId, ODD, { db, keys });
+    const [row] = await rows(accountId);
+    expect(row.locked[0]).toBe(keys.version);
+    expect(JSON.parse(unlock('position', row.locked, keys))).toEqual(ODD);
+    expect(() => unlock('email', row.locked, keys)).toThrow();
+    expect(await positionInfo(accountId, db)).toEqual({ sentAt: row.sent_at.toISOString() });
+  });
+
+  it('a newer one replaces it: one row, no track', async () => {
+    const { accountId } = await account();
+    await storePosition(accountId, ODD, { db, keys });
+    const [first] = await rows(accountId);
+    const later: Position = { lat: 24.1, lng: 89.9, accuracy: 40, at: Date.now() + 1_000 };
+    await storePosition(accountId, later, { db, keys });
+    const after = await rows(accountId);
+    expect(after).toHaveLength(1);
+    expect(JSON.parse(unlock('position', after[0].locked, keys))).toEqual(later);
+    expect(after[0].sent_at.getTime()).toBeGreaterThanOrEqual(first.sent_at.getTime());
+    expect(after[0].locked.equals(first.locked)).toBe(false);
+  });
+
+  it('no column holds the coordinates in clear', async () => {
+    const owner = await account();
+    await storePosition(owner.accountId, ODD, { db, keys });
+    // The search finds what is there: the account id as text, the locked bytes as bytes.
+    expect(await columnsHolding(db, owner.accountId)).toContain('member_position.account_id');
+    const [{ locked }] = await rows(owner.accountId);
+    expect(await columnsHolding(db, locked.subarray(1, 13))).toEqual(['member_position.locked']);
+
+    for (const needle of ['23.4567891', '90.1234567', '4567891234', '1234567891', '23.45678', '90.12345']) {
+      expect(await columnsHolding(db, needle), needle).toEqual([]);
+      expect(await columnsHolding(db, Buffer.from(needle)), `${needle} as bytes`).toEqual([]);
+    }
+
+    // And through the whole receive, with the made-up inland point: area, follow, position.
+    const other = await account();
+    expect(await receivePosition(other, body(inland), { db, keys })).toMatchObject({ ok: true });
+    for (const value of [inland.lat, inland.lng]) {
+      const needle = String(value).slice(0, String(value).indexOf('.') + 7);
+      expect(await columnsHolding(db, needle), needle).toEqual([]);
+      expect(await columnsHolding(db, Buffer.from(needle)), `${needle} as bytes`).toEqual([]);
+    }
+  });
+
+  it('deleting it leaves no row, and turns "keep my area where I am" off', async () => {
+    const { accountId } = await account();
+    await db`update app.account set here_on = true where account_id = ${accountId}`;
+    await storePosition(accountId, ODD, { db, keys });
+    expect(await deletePosition(accountId, db)).toBe(true);
+    expect(await rows(accountId)).toEqual([]);
+    expect(await positionInfo(accountId, db)).toBeNull();
+    const [a] = await db<{ here_on: boolean }[]>`select here_on from app.account where account_id = ${accountId}`;
+    expect(a.here_on).toBe(false);
+    expect(await deletePosition(accountId, db)).toBe(false);
+  });
+
+  it('goes with the account', async () => {
+    const { accountId } = await account();
+    await storePosition(accountId, ODD, { db, keys });
+    await db`delete from app.account where account_id = ${accountId}`;
+    expect(await rows(accountId)).toEqual([]);
+  });
+});
+
+describe('receiving a position for the area (B30)', () => {
+  it('finds the place on the server', async () => {
+    expect(await placeOfPosition({ ...inland, accuracy: 10, at: Date.now() })).toEqual({
+      unionId: inland.unionId,
+      upazilaId: inland.upazilaId,
+      districtId: inland.districtId,
+    });
+    expect(await placeOfPosition({ ...SEA, accuracy: 10, at: Date.now() })).toEqual({ unionId: null, upazilaId: null, districtId: null });
+  });
+
+  it('sets the upazila as the area, follows it, offers the union and keeps the position', async () => {
+    const owner = await account();
+    const result = await receivePosition(owner, body(inland), { db, keys });
+    expect(result).toMatchObject({
+      ok: true,
+      use: 'area',
+      followed: true,
+      area: { placeId: inland.upazilaId, tier: 'upazila' },
+      union: { placeId: inland.unionId, tier: 'union' },
+    });
+    const [a] = await db<{ area_place_id: string }[]>`select area_place_id from app.account where account_id = ${owner.accountId}`;
+    expect(a.area_place_id).toBe(inland.upazilaId);
+    const follows = await db<{ target_id: string }[]>`select target_id from app.follow where account_id = ${owner.accountId} and kind = 'place'`;
+    expect(follows.map((f) => f.target_id)).toEqual([inland.upazilaId]);
+    const [row] = await rows(owner.accountId);
+    expect(JSON.parse(unlock('position', row.locked, keys))).toMatchObject({ lat: inland.lat, lng: inland.lng, accuracy: 12 });
+    // The answer carries places, never the point.
+    expect(JSON.stringify(result)).not.toContain(String(inland.lat).slice(0, 7));
+    expect(JSON.stringify(result)).not.toContain(String(inland.lng).slice(0, 7));
+  });
+
+  it('abroad, at sea, too coarse, too old or malformed: nothing stored, nothing changed', async () => {
+    const owner = await account();
+    const cases: [unknown, string][] = [
+      [body(SEA), 'outside'],
+      [body({ lat: 22.5, lng: 80.0 }), 'outside'],
+      [body(inland, { accuracy: 2_500 }), 'too_coarse'],
+      [body(inland, { at: Date.now() - 60 * 60_000 }), 'stale'],
+      [body(inland, { extra: true }), 'invalid'],
+      [body(inland, { use: 'here' }), 'invalid'],
+    ];
+    for (const [input, reason] of cases) {
+      expect(await receivePosition(owner, input, { db, keys }), reason).toEqual({ ok: false, reason });
+    }
+    expect(await rows(owner.accountId)).toEqual([]);
+    const [a] = await db<{ area_place_id: string | null }[]>`select area_place_id from app.account where account_id = ${owner.accountId}`;
+    expect(a.area_place_id).toBeNull();
+    expect(await db`select 1 from app.follow where account_id = ${owner.accountId}`).toHaveLength(0);
+  });
+
+  it('a blocked or missing account changes nothing', async () => {
+    const owner = await account();
+    await db`update app.account set blocked_at = now(), block_reason = 'test' where account_id = ${owner.accountId}`;
+    expect(await receivePosition(owner, body(inland), { db, keys })).toEqual({ ok: false, reason: 'blocked' });
+    expect(await rows(owner.accountId)).toEqual([]);
+    const ghost = { accountId: randomBytes(16).toString('base64url'), identityId: owner.identityId };
+    expect(await receivePosition(ghost, body(inland), { db, keys })).toEqual({ ok: false, reason: 'not_found' });
+  });
+});
