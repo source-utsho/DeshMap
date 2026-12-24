@@ -1,7 +1,7 @@
 // "Keep my area where I am" in the browser (network step 2, SPEC B31, B34, B35; PLAN §2 n). Loaded
 // only for a signed-in member whose toggle is on (Panes imports it on demand, so not a byte of it is
 // in a visitor's first load). While the page is open and visible it reads the phone's position once
-// a minute, low power and from the browser's recent fix when it has one, and sends it to
+// a minute, low power, and sends it to
 // /api/auth/position (use 'here') once the phone has moved 250 m from the last point sent. It never
 // asks for permission (a fix is read only when the browser says it is already granted), never runs
 // in the background or while the tab is hidden, starts no high-accuracy watch, and stops at once
@@ -143,13 +143,16 @@ async function granted(): Promise<boolean> {
   }
 }
 
-/** One low-power read; null when there is none (no accuracy asked for, a fix up to 30 s old will do). */
+/**
+ * One low-power read a minute (no high accuracy asked for); null when there is none. A fresh one:
+ * a fix the browser kept from before could be from where the phone was a minute ago.
+ */
 function readFix(): Promise<GeolocationPosition | null> {
   return new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
       enableHighAccuracy: false,
-      maximumAge: 30_000,
+      maximumAge: 0,
       timeout: 20_000,
     });
   });
@@ -168,7 +171,7 @@ export interface HereNowOptions {
  */
 export function startHereNow(options: HereNowOptions): () => void {
   let stopped = false;
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
   let busy = false;
 
   const tick = async () => {
@@ -190,12 +193,18 @@ export function startHereNow(options: HereNowOptions): () => void {
     }
   };
 
+  // The next read is a minute after the last one ended (not on a fixed beat): a position sent at the
+  // end of one read is then always a full minute old at the next, so moving never waits two minutes.
+  const loop = async () => {
+    timer = null;
+    await tick();
+    if (!stopped && !document.hidden && timer === null) timer = setTimeout(() => void loop(), EVERY_MS);
+  };
   const run = () => {
-    if (timer === null) timer = setInterval(() => void tick(), EVERY_MS);
-    void tick();
+    if (timer === null && !busy) void loop();
   };
   const pause = () => {
-    if (timer !== null) clearInterval(timer);
+    if (timer !== null) clearTimeout(timer);
     timer = null;
   };
   const onVisibility = () => (document.hidden ? pause() : run());
