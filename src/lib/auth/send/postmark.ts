@@ -1,13 +1,14 @@
 // Email by Postmark (PLAN §2 g): one POST per code, plain text, no open or link tracking (a code
 // email is not a newsletter, and tracking would rewrite nothing but still reports reads).
 // Answers: 200 with a MessageID is sent; 422 with ErrorCode 406 (inactive recipient) or 300 (invalid
-// email request) means Postmark will not send to this address, `refused`; anything else, including
-// no answer within 10 seconds, is `failed`. Nothing here logs the address, the code or the token.
+// email request) means Postmark will not send to this address, `refused`; no answer (or no whole
+// body of a 200) within 10 seconds is `not_known`, as the email may still go; anything else, a
+// refused connection included, is `failed`. Nothing here logs the address, the code or the token.
 
 import type { Env, Sender } from './index';
 
 export const POSTMARK_URL = 'https://api.postmarkapp.com/email';
-const TIMEOUT_MS = 10_000;
+export const POSTMARK_TIMEOUT_MS = 10_000;
 const REFUSED_CODES = new Set([300, 406]);
 
 function settings(env: Env): { token: string; from: string } | null {
@@ -23,14 +24,17 @@ export const postmarkSender: Sender = {
   async send(message, { env, fetch }) {
     const s = settings(env);
     if (!s || message.way !== 'email') return { ok: false, why: 'refused' };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), POSTMARK_TIMEOUT_MS);
     try {
       const response = await fetch(POSTMARK_URL, {
         method: 'POST',
         headers: { accept: 'application/json', 'content-type': 'application/json', 'x-postmark-server-token': s.token },
         body: JSON.stringify({ From: s.from, To: message.to, Subject: message.subject ?? '', TextBody: message.text, TrackOpens: false, TrackLinks: 'None' }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: controller.signal,
       });
       const answer = (await response.json().catch(() => null)) as { ErrorCode?: unknown; MessageID?: unknown } | null;
+      if (controller.signal.aborted && response.ok) return { ok: false, why: 'not_known' };
       if (response.ok && answer?.ErrorCode === 0 && typeof answer.MessageID === 'string' && answer.MessageID) {
         return { ok: true, id: answer.MessageID };
       }
@@ -39,7 +43,9 @@ export const postmarkSender: Sender = {
       }
       return { ok: false, why: 'failed' };
     } catch {
-      return { ok: false, why: 'failed' };
+      return { ok: false, why: controller.signal.aborted ? 'not_known' : 'failed' };
+    } finally {
+      clearTimeout(timer);
     }
   },
 };

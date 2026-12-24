@@ -2,8 +2,8 @@
 // body, because the provider takes its key as a parameter: in the body it is never in an address,
 // so never in a proxy's or the provider's access log. Answers: `error: 0` with `data.request_id` is
 // sent; 416 (no valid number) and 420 (content blocked) mean it will not send this message,
-// `refused`; every other code, an answer that cannot be read and no answer within 8 seconds are
-// `failed`. A failure writes one log line with a reason word and the provider's error number only:
+// `refused`; every other code, an answer that cannot be read and no connection are `failed`; no
+// answer (or no whole body) within 8 seconds is `not_known`: the text may still arrive. A failure writes one log line with a reason word and the provider's error number only:
 // never the number sent to, the message or the key. Proved against a fake fetch only.
 
 import type { Env, OutMessage, SendDeps, Sender } from './index';
@@ -27,7 +27,7 @@ export type AlphaReason =
   | 'unreachable'
   | 'not_set_up';
 
-export type AlphaSendResult = { ok: true; id: string } | { ok: false; why: 'refused' | 'failed'; reason: AlphaReason };
+export type AlphaSendResult = { ok: true; id: string } | { ok: false; why: 'refused' | 'failed' | 'not_known'; reason: AlphaReason };
 export type AlphaBalance = { ok: true; balance: number } | { ok: false; reason: AlphaReason };
 
 const REASONS: Record<number, AlphaReason> = {
@@ -82,6 +82,8 @@ async function post(url: string, form: Record<string, string>, fetch: typeof glo
       signal: controller.signal,
     });
     const answer = readAnswer(await response.json().catch(() => null));
+    // The body did not come in time: the provider may have taken the request all the same.
+    if (controller.signal.aborted) return { ok: false, reason: 'timeout' };
     if (answer.error !== null && answer.error !== 0) {
       return { ok: false, reason: alphaReason(answer.error), error: answer.error };
     }
@@ -109,7 +111,7 @@ async function send(message: OutMessage, { env, fetch }: SendDeps): Promise<Alph
     console.warn('[alphasms] send failed: bad_answer');
     return { ok: false, why: 'failed', reason: 'bad_answer' };
   }
-  const why = posted.error !== undefined && REFUSED.has(posted.error) ? 'refused' : 'failed';
+  const why = posted.error !== undefined && REFUSED.has(posted.error) ? 'refused' : posted.reason === 'timeout' ? 'not_known' : 'failed';
   // Only numbers the provider or HTTP gave, never anything from the message or the settings.
   const detail = posted.error !== undefined ? ` (error ${posted.error})` : posted.status !== undefined ? ` (http ${posted.status})` : '';
   console.warn(`[alphasms] send ${why}: ${posted.reason}${detail}`);
