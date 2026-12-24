@@ -19,6 +19,7 @@ import { homeHref, parseHomeParams, type HomeState } from '@/lib/map/home-url';
 import type { HomePlace, HomeView } from '@/lib/map/home-view';
 import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
+import { netPagesFeed } from '@/lib/switches';
 import { mapFontFamilies } from './fonts';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -118,10 +119,12 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   // The rail of the three panes (stories ← map → camera): plain links in the HTML, taken over by
   // src/components/shell/Panes.tsx once its code is here. The map's own choices stay in each address.
   const here = homeHref({ ...keep, place: place?.placeId ?? null, work: work?.recordId ?? null });
+  // Network step 1: with the switch on, the first pane is the feed (ফিড / Feed); off, nothing changes.
+  const network = netPagesFeed();
   const rail = (
     <PaneRail
       hrefs={{ stories: paneHref(here, 'stories'), map: here, camera: paneHref(here, 'camera') }}
-      labels={{ rail: t('story.rail.label'), stories: t('story.rail.stories'), map: t('story.rail.map'), camera: t('story.rail.camera') }}
+      labels={{ rail: t('story.rail.label'), stories: network ? t('now.rail') : t('story.rail.stories'), map: t('story.rail.map'), camera: t('story.rail.camera') }}
     />
   );
 
@@ -129,7 +132,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   // the map route's JavaScript budget.
   return (
     <ClientMessages namespaces={['live', 'capture']}>
-      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header} rail={rail} attribution={<MapAttribution lang={lang} t={t} />}>
+      <HomeShell tiles={basemapTileUrl()} fonts={mapFontFamilies} view={view} sheetHeader={header} rail={rail} attribution={<MapAttribution lang={lang} t={t} />} network={network}>
         {body}
       </HomeShell>
     </ClientMessages>

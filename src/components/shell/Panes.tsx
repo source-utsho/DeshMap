@@ -28,6 +28,10 @@ import { storyPath } from '@/components/story/story-nav';
 import { besidePane, dragOffset, paneHref, paneOf, paneRest, settlePane, swipeAxis, type Pane } from './panes';
 
 const StoriesPane = dynamic(partOr(() => import('@/components/story/StoriesPane').then((m) => m.StoriesPane)), { ssr: false });
+// With the network switch on, the first pane is the feed (Now, All works); its code and words load only then.
+const FeedPane = dynamic(partOr(() => import('@/components/now/FeedPane').then((m) => m.FeedPane)), { ssr: false });
+/** FeedPane's FEED_LABEL_ID (not imported: that would bring its code into this file's). */
+const FEED_LABEL_ID = 'feed-pane-label';
 // The camera view (X2; src/components/camera): its own chunk, loaded when the pane is first shown.
 const CameraPane = dynamic(partOr(() => import('@/components/camera/CameraPane').then((m) => m.CameraPane)), { ssr: false });
 
@@ -41,6 +45,8 @@ export interface PanesProps {
   storyRef: MutableRefObject<OpenStory | null>;
   /** The shell's place choice (the camera tray's "List": the union's sheet). */
   selectPlace?: (choice: PlaceChoice, options?: { stop?: SheetStop; fly?: boolean }) => void;
+  /** DESHMAP_NET_PAGES_FEED is on: the first pane is the feed (FeedPane) instead of the stories. */
+  network?: boolean;
 }
 
 const WIDE = '(min-width: 1024px)';
@@ -73,7 +79,7 @@ export function Panes(props: PanesProps) {
   );
 }
 
-function PaneSet({ view, setStop, storyRef, selectPlace }: PanesProps) {
+function PaneSet({ view, setStop, storyRef, selectPlace, network }: PanesProps) {
   const { t } = useI18n();
   const router = useRouter();
   const [pane, setPaneState] = useState<Pane>(() => paneOf(window.location.search));
@@ -456,13 +462,19 @@ function PaneSet({ view, setStop, storyRef, selectPlace }: PanesProps) {
         data-side="stories"
         role={wide ? 'dialog' : 'tabpanel'}
         aria-modal={(wide && pane === 'stories') || undefined}
-        aria-label={t('story.rail.stories')}
+        aria-label={network ? undefined : t('story.rail.stories')}
+        aria-labelledby={network ? FEED_LABEL_ID : undefined}
         aria-hidden={pane !== 'stories' && !moving}
         inert={pane !== 'stories'}
         tabIndex={-1}
         data-testid="pane-stories"
       >
-        {seen.stories && <StoriesPane view={view} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} />}
+        {seen.stories &&
+          (network ? (
+            <FeedPane view={view} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} />
+          ) : (
+            <StoriesPane view={view} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} />
+          ))}
       </section>
       <section
         id="pane-camera"
