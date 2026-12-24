@@ -181,6 +181,20 @@ sign-up switch does not go on without them.
 42. A first-load budget test for `/me` (signed out and for a member with the switch on), at the
     numbers measured on the production build at the gate plus 2 KB, so growth is seen.
 
+## Part d — from the review of part b (25 December 2026)
+
+No blocker, no major. Built by the builder of items 19–29.
+
+43. `JoinSheet.tsx`, the passkey sign-in: when the prompt ends at once with NotAllowedError (the
+    phone has no passkey for this site, or the person closed it), the tap must not look dead. Show
+    one neutral line that says nothing about any account:
+    bn "পাসকি দিয়ে ঢোকা হয়নি। মোবাইল নম্বর বা ইমেইল দিয়েও ঢুকতে পারেন।" /
+    en "Passkey sign-in did not finish. You can also use your mobile number or email."
+    (name only the ways really set up, as `waysWords()` does).
+44. `JoinSheetLazy.tsx` `JoinSheetFailed`: the browser's Back button closes the dialog and stays on
+    the page, as the sheet itself does (one history entry, removed on close). e2e for Back.
+45. `alphasms.ts` `alphaBalance`: both asks send `cache: 'no-store'`.
+
 For the owner when the Facebook app is set up (not a fix): compare the "f" mark with Meta's brand
 file.
 
