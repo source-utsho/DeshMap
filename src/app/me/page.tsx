@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { listPasskeys } from '@/lib/auth/accounts';
+import { signupLive } from '@/lib/auth/send';
 import { authorOf, currentViewer } from '@/lib/auth/viewer';
 import { workSummaries } from '@/lib/contrib/places';
 import { listOwn } from '@/lib/contrib/store';
@@ -44,6 +45,7 @@ export default async function MePage() {
           <AccountPanel
             account={viewer.account ? { displayName: viewer.account.displayName } : null}
             passkeys={passkeys.map((p) => ({ credentialId: p.credentialId, deviceType: p.deviceType, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt }))}
+            join={!viewer.account && signupLive() ? { lead: t('join.entry.lead'), button: t('join.entry.button') } : undefined}
           />
         </ClientMessages>
       </section>
