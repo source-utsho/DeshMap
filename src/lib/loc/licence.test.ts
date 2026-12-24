@@ -19,6 +19,10 @@ describe('geometry in the open files', () => {
     expect(geometryPublishable('rhd-gis')).toBe(false);
     expect(PUBLISHABLE_SQL).toContain(`'rhd-gis'`);
   });
+  it('keeps DGHS facility coordinates (site-only, owner 24 Dec 2026) out', () => {
+    expect(geometryPublishable('dghs-site')).toBe(false);
+    expect(PUBLISHABLE_SQL).toContain(`'dghs-site'`);
+  });
   it('publishes the records’ own coordinates and older rows without a licence', () => {
     expect(geometryPublishable('public_record')).toBe(true);
     expect(geometryPublishable('lged')).toBe(true);

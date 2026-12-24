@@ -56,6 +56,8 @@ type Props = {
 };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+/** The credit line under a marked place, by whose position it is (placeCredit). */
+const CREDIT_KEY = { osm: 'loc.hint.osm', nsdi: 'loc.hint.nsdi', dghs_loc: 'loc.hint.dghs_loc' } as const;
 
 function safeDecode(s: string): string {
   try {
@@ -121,6 +123,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
   const chosen = chosenPlace(hints, one(query.place));
   const chosenAt = chosen && drawable.has(chosen.featureId) ? markAt(drawing?.fit, chosen.point) : null;
   const mark = chosen && chosenAt ? { ...chosenAt, name: chosen.name, label: t('loc.hint.mark', { name: chosen.name }) } : null;
+  const credit = placeCredit(chosen);
   const hintHref = (featureId: string | null) => {
     const next = new URLSearchParams();
     for (const key of ['from', 'lang']) {
@@ -257,7 +260,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
             placeSource={projectPlaceSource(work.places)}
             purchase={work.siteKind === 'purchase'}
             mark={mark}
-            markCredit={mark && placeCredit(chosen) ? t(placeCredit(chosen) === 'nsdi' ? 'loc.hint.nsdi' : 'loc.hint.osm') : null}
+            markCredit={mark && credit ? t(CREDIT_KEY[credit]) : null}
             lang={lang}
             t={t}
             className="mt-3"

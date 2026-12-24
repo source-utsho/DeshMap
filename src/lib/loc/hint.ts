@@ -92,11 +92,12 @@ export function chosenPlace(hints: PlaceHint[], featureId: string | null | undef
 /**
  * The credit a shown place's position carries, by its source: OpenStreetMap's (ODbL), or the Survey
  * of Bangladesh's for an NSDI point (no reuse licence stated: shown on the site only, with its maker
- * named). Null: nothing marked, or a source whose point is not drawn.
+ * named), DGHS's for a health facility's own coordinates (site-only, card K2d). Null: nothing
+ * marked, or a source whose point is not drawn.
  */
-export function placeCredit(place: HintPlace | null): 'osm' | 'nsdi' | null {
+export function placeCredit(place: HintPlace | null): 'osm' | 'nsdi' | 'dghs_loc' | null {
   if (!place?.point) return null;
-  return place.source === 'osm' || place.source === 'nsdi' ? place.source : null;
+  return place.source === 'osm' || place.source === 'nsdi' || place.source === 'dghs_loc' ? place.source : null;
 }
 
 /** Which sentence leads the hint: one place, a short list, or only a count. */

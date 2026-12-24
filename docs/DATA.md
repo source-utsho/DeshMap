@@ -896,7 +896,7 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   gate `gazetteer_lged_coords` (its licence is unclear). The geometry of rows licensed `ODbL-1.0` or
   `hdx-other` stays out of the OCDS file and the API (`src/lib/loc/licence.ts`).
   **Since card K2 (owner, 23 Dec 2026):** a match is a pin only when two independent lists
-  (OpenStreetMap, NSDI, later DGHS coordinates) put a fitting institution within 150 m; one list
+  (OpenStreetMap, NSDI, DGHS facility coordinates) put a fitting institution within 150 m; one list
   alone gives an "about here" place hint (`pub.place_hint`), not a row here. LGED's school layer is
   a name aid only: its points never place anything, whatever `gazetteer_lged_coords` says.
 - **NSDI named points** (`public.nsdi_point`, card K2; the Survey of Bangladesh's geoportal layers,
@@ -909,6 +909,19 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
   24 Dec 2026. NSDI states no reuse licence: licence
   code `nsdi-none` (`UNPUBLISHABLE_LICENCES`), so its positions are shown on the site only, never in
   the OCDS / bulk file or the API, and `gz.source.geometry_publishable` is false.
+- **DGHS facility coordinates** (`public.dghs_facility_location`, card K2d; owner 24 Dec 2026: "DGHS
+  coordinates: yes, give read access"; copied by `etl/gz/export.sh` into `gz.feature` as source
+  `dghs_loc`): `facility_id`, `code`, `coord_status`, `lat`, `lon`, `coord_text` (the coordinate as
+  typed, read only for its decimals), `shared_point`, `point_facilities`, `in_own_district`,
+  `in_own_upazila`, `updated_text` (its first 10 characters, the date) and `fetched_at` (as a date);
+  only rows with `coord_status` 'given' inside a box around Bangladesh (15,226 on 24 Dec 2026); only
+  those of facilities in the registry export (not private) become features. The table's comment and
+  columns hold no phones, e-mails, staff names or anything about patients. **Left out:** `name`,
+  `division`, `district`, `upazila` (the registry export has them), `swapped_fits`, `point_district`,
+  `point_upazila` (DeshMap places points on its own outlines), `http_status`, `page_sha256`,
+  `raw_store_path`, `lake_file`, `listed_now`, `parser`, `load_id` (the warehouse's own bookkeeping).
+  The profiles state no reuse terms for the positions: licence code `dghs-site`
+  (`UNPUBLISHABLE_LICENCES`), shown on the site only, never in the OCDS / bulk file or the API.
 - **Method 0, typed coordinates the warehouse did not read** (`30_place.sql`, gate on): pairs read
   by `etl.typed_coords` from the title and description that the warehouse has no point for, inside
   Bangladesh, in an upazila outline, not swapped, and within about 2 km of an upazila the record's

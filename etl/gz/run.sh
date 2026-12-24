@@ -27,7 +27,7 @@ if [[ "${1:-}" != --skip-export ]]; then
   "$HERE/export.sh"
 fi
 IN="$DESHMAP_EXPORT_DIR/gz/current"
-for f in open_geodata_snapshot osm_feature lged_edu banbeis dghs nsdi; do
+for f in open_geodata_snapshot osm_feature lged_edu banbeis dghs dghs_loc nsdi; do
   [[ -s "$IN/$f.csv.gz" ]] || { echo "gz/run.sh: missing $IN/$f.csv.gz" >&2; exit 1; }
 done
 [[ "$(dm -At -c "select to_regprocedure('etl.site_phrase(text)') is not null and to_regprocedure('etl.inst_core(text,boolean)') is not null")" == t ]] \
@@ -46,6 +46,7 @@ zcat "$IN/osm_feature.csv.gz" | cp_in raw_osm
 zcat "$IN/lged_edu.csv.gz" | python3 -I -B "$HERE/bijoy.py" sch_b_addr | cp_in raw_lged_edu
 zcat "$IN/banbeis.csv.gz" | cp_in raw_banbeis
 zcat "$IN/dghs.csv.gz" | cp_in raw_dghs
+zcat "$IN/dghs_loc.csv.gz" | cp_in raw_dghs_loc
 zcat "$IN/nsdi.csv.gz" | cp_in raw_nsdi
 tsv_in() { dm -c "\\copy gz_next.$1 from stdin with (format csv, header, delimiter E'\\t')"; }
 tsv_in compound_named < "$HERE/compound_named.tsv"
