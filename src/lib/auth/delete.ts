@@ -29,13 +29,14 @@ export type DeleteAccount =
 
 /**
  * Copies a blocked account's marks to app.refused_mark: way, mark, the key version that made it
- * (the first byte of the locked form, sealed together with the mark) and the moderator's reason.
+ * (the first byte of the locked form, sealed together with the mark) and a fixed reason. The
+ * moderator's own block reason is free text that may name somebody, so it is not copied.
  * A mark already refused stays as it was.
  */
-async function refuseMarksOf(accountId: string, reason: string | null, tx: Sql): Promise<number> {
+async function refuseMarksOf(accountId: string, tx: Sql): Promise<number> {
   const rows = await tx`
     insert into app.refused_mark (way, mark, key_version, reason)
-    select way, mark, get_byte(locked, 0), left(${reason}::text, 500) from app.account_way where account_id = ${accountId}
+    select way, mark, get_byte(locked, 0), 'blocked' from app.account_way where account_id = ${accountId}
     on conflict (way, mark) do nothing`;
   return rows.count;
 }
@@ -47,11 +48,16 @@ async function refuseMarksOf(accountId: string, reason: string | null, tx: Sql):
 export async function deleteAccount(accountId: string, db: Sql = defaultSql): Promise<DeleteAccount> {
   return db.begin(async (txRaw) => {
     const tx = txRaw as unknown as Sql;
-    const [account] = await tx<{ blocked: boolean; block_reason: string | null }[]>`
-      select blocked_at is not null as blocked, block_reason from app.account where account_id = ${accountId} for update`;
+    // The follow code writes an account's follows under this lock (applyFollowOps): a follow being
+    // added now is finished before the follow rows are deleted below, and one that comes after the
+    // deletion finds no account. Taken first, before the account row, so the two never wait on
+    // each other in the opposite order.
+    await tx`select pg_advisory_xact_lock(hashtext(${`follow:${accountId}`}))`;
+    const [account] = await tx<{ blocked: boolean }[]>`
+      select blocked_at is not null as blocked from app.account where account_id = ${accountId} for update`;
     if (!account) return { ok: false, reason: 'not_found' } as const;
 
-    const refused = account.blocked ? await refuseMarksOf(accountId, account.block_reason, tx) : 0;
+    const refused = account.blocked ? await refuseMarksOf(accountId, tx) : 0;
 
     // A code on its way to one of these ways is keyed by its mark: it goes too.
     await tx`delete from app.login_code c using app.account_way w where w.account_id = ${accountId} and c.way = w.way and c.mark = w.mark`;
