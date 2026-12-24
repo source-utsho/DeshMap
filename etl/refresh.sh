@@ -3,6 +3,12 @@
 #
 #   etl/refresh.sh full      nightly: copy every source object into schema src, then run the
 #                            later stages (places, build, checks, swap of pub)
+#   etl/refresh.sh from NN   after a rule change in step NN: no copy, steps before NN not run (their
+#                            tables taken from the live build), then steps NN on, the checks and
+#                            the swap as in `full`; refuses unless that build made what it reuses
+#                            and nothing it read has changed since (etl/build/from.sh)
+#     … from NN --build-only               stop after the build: no checks, no swap (pub_next stays)
+#     … from NN --build-only --unverified  the same past the refusals (measuring; never swaps)
 #   etl/refresh.sh copy      only the copy stage of `full` (export + load src); nothing after it
 #   etl/refresh.sh tenders   hourly: tenders captured since the last high-water mark, their
 #                            lots, notice extras, status and plan packages, upserted into src
@@ -206,6 +212,50 @@ later_stages() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# from NN: the later stages from one step on (etl/build/from.sh holds what each step leaves)
+
+from_run() {
+  local n="${1:-}" build_only=0 unverified=0 run_id reasons
+  [[ "$n" =~ ^[0-9][0-9]$ ]] || die "usage: etl/refresh.sh from NN [--build-only [--unverified]]"
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --build-only) build_only=1 ;;
+      --unverified) unverified=1 ;;
+      *) die "from: unknown argument $1" ;;
+    esac
+    shift
+  done
+  # A build past the refusals may mix two builds' tables: it is for measuring, never for the site.
+  (( unverified && ! build_only )) && die "from: --unverified only goes with --build-only (an unverified build is never checked or swapped)"
+  take_lock wait
+  run_id="from$n-$(stamp)"
+  log "from $n $run_id: start"
+  # shellcheck source=build/from.sh
+  . "$ETL_DIR/build/from.sh"
+  reasons="$(from_check "$n")"
+  if [[ -n "$reasons" ]]; then
+    printf '%s\n' "$reasons" | sed 's/^/  /' >&2
+    if (( unverified )); then
+      log "from $n: UNVERIFIED: going on past the refusals above (--unverified); this pub_next is not checked and never swapped"
+    else
+      die "from $n refused (above); nothing was changed. 'etl/refresh.sh full' rebuilds everything"
+    fi
+  fi
+  from_prepare "$n"
+  export DESHMAP_RUN_ID="$run_id" DESHMAP_FROM_PREPARED="$run_id"
+  (( unverified )) && export DESHMAP_FROM_UNVERIFIED=1
+  run_hook "build" "$ETL_DIR/build/build.sh" --resume "$n"
+  if (( build_only )); then
+    log "from $n $run_id: built; NOT CHECKED AND NOT SWAPPED (--build-only): pub is unchanged, pub_next is left as built"
+    return
+  fi
+  run_hook "checks" "$ETL_DIR/check/run.sh" pub_next
+  run_hook "swap" "$ETL_DIR/build/swap.sh"
+  log "from $n $run_id: finished"
+}
+
+# ---------------------------------------------------------------------------------------------
 # hourly tenders
 
 # stage_incr NAME FILE: FILE -> src_incr.NAME (same columns and generated columns as src.NAME)
@@ -359,6 +409,9 @@ case "${1:-}" in
     later_stages "$run_id"
     log "full $run_id: finished"
     ;;
+  from)
+    from_run "${@:2}"
+    ;;
   copy)
     take_lock wait
     copy_stage "full-$(stamp)"
@@ -376,7 +429,7 @@ case "${1:-}" in
     echo "$ETL_DIR"
     ;;
   *)
-    sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

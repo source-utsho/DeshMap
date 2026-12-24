@@ -59,11 +59,14 @@ select run_id, mode, object as source, started_at, finished_at, rows_exported as
   from src.load_log;
 create index on pub_next.load_log (source, finished_at desc);
 
--- which rules built this pub (etl.rules_md5; checked by the hourly update, tenders.sh)
+-- which rules built this pub (etl.rules_md5; checked by the hourly update, tenders.sh); build_id
+-- and steps (which run made each step) are filled in by build.sh after this step, and read by
+-- `etl/refresh.sh from` (etl/build/from.sh)
 drop table if exists pub_next.build_info;
 create table pub_next.build_info as
 select now() as built_at, (select today from bld.build_day) as build_day, etl.rules_md5() as rules_md5,
-       (select max(finished_at) from src.load_log where mode = 'full') as src_loaded_at;
+       (select max(finished_at) from src.load_log where mode = 'full') as src_loaded_at,
+       null::text as build_id, null::jsonb as steps;
 
 comment on table pub_next.record is 'One row per source record (T- tender, C- contract, P- plan package, L- portal work, G- ADP project). Built by etl/build; see docs/DATA.md.';
 comment on table pub_next.work is 'One piece of work: plan package + tenders + contracts linked. Built by etl/build; see docs/DATA.md.';
