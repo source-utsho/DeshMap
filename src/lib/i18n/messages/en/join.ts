@@ -14,6 +14,19 @@ export const join: Translation<typeof source> = {
   'under.no.facebook': 'Mobile number or email. Either one is enough.',
   'promise.no.facebook':
     'Your number or email is shown to nobody. DeshMap keeps them locked, to let you sign in again and to reach you about your account.',
+  // The same for every other set of ways a server may have set up (card C15 item 14).
+  'under.mobile.facebook': 'Mobile number or Facebook. Either one is enough.',
+  'under.email.facebook': 'Email or Facebook. Either one is enough.',
+  'under.mobile': 'Your mobile number is enough.',
+  'under.email': 'Your email is enough.',
+  'under.facebook': 'Your Facebook is enough.',
+  'promise.mobile.facebook':
+    'Your number or Facebook is shown to nobody. DeshMap keeps them locked, to let you sign in again and to reach you about your account.',
+  'promise.email.facebook':
+    'Your email or Facebook is shown to nobody. DeshMap keeps them locked, to let you sign in again and to reach you about your account.',
+  'promise.mobile': 'Your number is shown to nobody. DeshMap keeps it locked, to let you sign in again and to reach you about your account.',
+  'promise.email': 'Your email is shown to nobody. DeshMap keeps it locked, to let you sign in again and to reach you about your account.',
+  'promise.facebook': 'Your Facebook is shown to nobody. DeshMap keeps it locked, to let you sign in again.',
   close: 'Close',
   back: 'Back',
   loading: 'Opening…',
@@ -36,7 +49,6 @@ export const join: Translation<typeof source> = {
   'facebook.off': 'Signing in with Facebook is not open right now. Use another way.',
   or: 'or',
   passkey: 'Sign in with a passkey',
-  'passkey.cancelled': 'You were not signed in with a passkey. Try again.',
   'passkey.unknown': 'DeshMap does not know this passkey. Sign in with your number or email.',
 
   'mobile.title': 'Your mobile number',
@@ -48,7 +60,7 @@ export const join: Translation<typeof source> = {
   'email.hint': 'Like name@example.com',
   'email.invalid': 'This email address does not look right. Check it and type it again.',
   'send.button': 'Send code',
-  'send.limited': 'Many codes went to this address today. Try again in {time}.',
+  'send.limited': 'Too many codes were sent to this address. Try again in {time}.',
   'send.failed': 'The code could not be sent. Try again, or use another way.',
   'send.stopped': '{way} is closed for today.',
   'send.try.other': 'Try with {way}',
@@ -76,7 +88,7 @@ export const join: Translation<typeof source> = {
   'name.short': 'Type at least 2 letters.',
   'name.long': 'Keep the name within 40 letters.',
   'name.reserved': 'DeshMap keeps this name for itself. Type another name.',
-  'name.no.proof': 'That took a while. Please start again.',
+  'name.no.proof': 'This took too long. Please start again.',
 
   // The area step (B6, B15; card C7): after the name, skippable.
   'area.title': 'Your area',
@@ -109,7 +121,7 @@ export const join: Translation<typeof source> = {
   'done.joined': 'Welcome to DeshMap, {name}.',
   'done.signed.in': 'You are signed in.',
 
-  refused: 'This address cannot be used on DeshMap.',
+  refused: 'This number or email cannot be used on DeshMap.',
   'rate.limited': 'Too many tries. Try again in {time}.',
   offline: 'No internet connection. Try again when you are connected.',
   network: 'The connection had a problem. Try again.',

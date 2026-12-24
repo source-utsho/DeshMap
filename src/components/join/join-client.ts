@@ -120,9 +120,10 @@ export function lineFor(step: 'send' | 'check' | 'finish' | 'passkey', problem: 
     case 'rate_limited':
       return { key: 'join.rate.limited', values: { time: roundedWait(wait, lang) } };
     case 'refused':
-    case 'forbidden':
       return { key: 'join.refused' };
   }
+  // `forbidden` and `not_own_page` (a 403 for a request not from DeshMap's own page) fall through to
+  // the plain try-again line: the address itself was not refused, so "cannot be used" would be false.
   if (step === 'send') {
     if (problem.type === 'invalid') return { key: way === 'mobile' ? 'join.mobile.invalid' : 'join.email.invalid' };
     if (problem.type === 'wait') return { key: 'join.code.wait', values: { n: Math.max(1, Math.ceil(wait)) } };
@@ -145,8 +146,85 @@ export function lineFor(step: 'send' | 'check' | 'finish' | 'passkey', problem: 
     if (problem.type === 'no_proof') return { key: 'join.name.no.proof' };
   }
   if (step === 'passkey' && problem.type === 'unknown_passkey') return { key: 'join.passkey.unknown' };
-  if (step === 'passkey' && problem.type === 'cancelled') return { key: 'join.passkey.cancelled' };
   return { key: 'join.try.again' };
+}
+
+/**
+ * What a sign-in with a passkey failed on, from what the browser threw: the person closed its prompt
+ * (NotAllowedError; AbortError when the page stopped it), or something else.
+ */
+export function passkeyProblem(error: unknown): Problem {
+  const name = error && typeof error === 'object' && 'name' in error ? String((error as { name: unknown }).name) : '';
+  return { type: name === 'NotAllowedError' || name === 'AbortError' ? 'cancelled' : 'failed' };
+}
+
+/**
+ * The line for a passkey sign-in that did not work. /api/auth/login/verify answers 400
+ * `unknown_passkey` for a passkey DeshMap does not hold, `expired` when the challenge is gone and
+ * `not_verified` for a signature that does not check out. A closed prompt was the person's own
+ * choice, so it has no line: null.
+ */
+export function passkeyLine(problem: Problem, lang: Lang): Line | null {
+  if (problem.type === 'cancelled') return null;
+  return lineFor('passkey', problem, 'email', lang);
+}
+
+/** One address however it is typed: a number as 01XXXXXXXXX, an email trimmed and in small letters. */
+export function addressKey(way: Way, to: string): string {
+  if (way === 'email') return `email:${to.trim().toLowerCase()}`;
+  const match = MOBILE.exec(toAsciiDigits(to).replace(/[\s().-]/g, ''));
+  return `mobile:${match ? `0${match[1]}` : to.trim()}`;
+}
+
+/** A code lives 10 minutes (SPEC §5 "Code sent"); a preview code is not shown again after that. */
+const CODE_LIVES_MS = 10 * 60_000;
+
+/** The preview codes shown in this sheet, by address. Held in memory only: never in storage. */
+export type KeptCodes = Map<string, { code: string; until: number }>;
+
+/** Keeps the code the preview sender showed for an address, so a "wait" answer can show it again. */
+export function keepShown(kept: KeptCodes, address: string, shown: string | undefined, now: number): void {
+  if (shown) kept.set(address, { code: shown, until: now + CODE_LIVES_MS });
+}
+
+/** The code shown for this address while it still lives; else undefined. */
+export function shownFor(kept: KeptCodes, address: string, now: number): string | undefined {
+  const entry = kept.get(address);
+  if (!entry) return undefined;
+  if (now >= entry.until) {
+    kept.delete(address);
+    return undefined;
+  }
+  return entry.code;
+}
+
+type WaysKey = 'mobile.email.facebook' | 'mobile.email' | 'mobile.facebook' | 'email.facebook' | 'mobile' | 'email' | 'facebook';
+const UNDER = {
+  'mobile.email.facebook': 'join.under',
+  'mobile.email': 'join.under.no.facebook',
+  'mobile.facebook': 'join.under.mobile.facebook',
+  'email.facebook': 'join.under.email.facebook',
+  mobile: 'join.under.mobile',
+  email: 'join.under.email',
+  facebook: 'join.under.facebook',
+} as const satisfies Record<WaysKey, string>;
+const PROMISE = {
+  'mobile.email.facebook': 'join.promise',
+  'mobile.email': 'join.promise.no.facebook',
+  'mobile.facebook': 'join.promise.mobile.facebook',
+  'email.facebook': 'join.promise.email.facebook',
+  mobile: 'join.promise.mobile',
+  email: 'join.promise.email',
+  facebook: 'join.promise.facebook',
+} as const satisfies Record<WaysKey, string>;
+
+/**
+ * The line under the title and the promise, naming only the ways set up on this server (from
+ * GET /api/auth/ways), in the spec's order. No way at all: nothing to promise, both null.
+ */
+export function waysWords(ways: readonly string[]): { under: (typeof UNDER)[WaysKey] | null; promise: (typeof PROMISE)[WaysKey] | null } {
+  const key = (['mobile', 'email', 'facebook'] as const).filter((w) => ways.includes(w)).join('.') as WaysKey | '';
+  return key ? { under: UNDER[key], promise: PROMISE[key] } : { under: null, promise: null };
 }
 
 /** A JSON request to an auth address. POST by default; GET without a body. */

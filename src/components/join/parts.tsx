@@ -52,10 +52,14 @@ export function Field({ id, label, hint, error, className, ...input }: FieldProp
   );
 }
 
-/** An answer's line. Always in the page (empty when there is none), so a screen reader hears each new one. */
+/**
+ * An answer's line. Always in the page and laid out (empty when there is none), so a screen reader
+ * hears each new one: a live region under `display: none` is not watched. Empty, it is taken out of
+ * the flow instead (`absolute`), so it adds no gap to the column it sits in.
+ */
 export function ErrorLine({ id, text, className }: { id?: string; text?: string | null; className?: string }) {
   return (
-    <p id={id} role="alert" data-testid={text ? 'join-error' : undefined} className={cn('text-small text-st-overdue empty:hidden', className)}>
+    <p id={id} role="alert" data-testid={text ? 'join-error' : undefined} className={cn('text-small text-st-overdue empty:absolute', className)}>
       {text ?? ''}
     </p>
   );

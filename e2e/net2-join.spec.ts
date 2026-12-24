@@ -1,3 +1,4 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';
 import { cleanSignup, e2eAccount, randomDetail, readOutbox, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { closeE2eDb, e2eDb } from '../src/lib/contrib/testing/e2e';
@@ -42,6 +43,15 @@ async function openSheet(page: Page) {
 }
 
 const bnDigits = (s: string) => s.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+const latinDigits = (s: string) => s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+
+/** The preview code, read in Latin digits from the line that draws it in the page's digits (C15 item 14). */
+async function previewCode(page: Page, lang: 'bn' | 'en'): Promise<string> {
+  const text = (await page.getByTestId('join-preview').textContent()) ?? '';
+  const shown = /(\d{6})/.exec(latinDigits(text))![1];
+  expect(text).toContain(lang === 'bn' ? bnDigits(shown) : shown);
+  return shown;
+}
 const localNumber = (detail: string) => `0${detail.slice(4)}`;
 
 async function shot(page: Page, name: string) {
@@ -51,8 +61,14 @@ async function shot(page: Page, name: string) {
 }
 
 /** Every visible button in the sheet is at least 44 px each way, and nothing scrolls sideways (B25). */
-async function fits(page: Page) {
-  const small = await page.getByTestId('join-sheet').evaluate((sheet) =>
+async function fits(page: Page, sheetId = 'join-sheet') {
+  // Measured once the sheet's rise has ended: mid-animation a 44 px button read 43.99997 px (C15
+  // item 8). Endless animations (the loading shimmer) are not waited for.
+  await page.getByTestId(sheetId).evaluate(async (sheet) => {
+    const finite = sheet.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+  });
+  const small = await page.getByTestId(sheetId).evaluate((sheet) =>
     [...sheet.querySelectorAll('button')]
       .filter((b) => b.getClientRects().length > 0)
       .map((b) => ({ id: b.dataset.testid ?? b.textContent, ...b.getBoundingClientRect().toJSON() }))
@@ -60,6 +76,15 @@ async function fits(page: Page) {
   );
   expect(small).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+
+/** The sheet's answer lines are laid out even while empty, so a screen reader hears each new one (C15 item 12). */
+async function linesLaidOut(page: Page) {
+  const lines = await page.getByTestId('join-sheet').evaluate((sheet) =>
+    [...sheet.querySelectorAll('[role="alert"], [role="status"]')].map((el) => ({ empty: el.textContent === '', display: getComputedStyle(el).display })),
+  );
+  expect(lines.filter((l) => l.empty).length).toBeGreaterThan(0);
+  expect(lines.filter((l) => l.display === 'none')).toEqual([]);
 }
 
 async function finishName(page: Page, lang: 'bn' | 'en') {
@@ -155,8 +180,11 @@ for (const lang of ['bn', 'en'] as const) {
           navigator.credentials.get = ((options?: { otp?: unknown; signal?: AbortSignal }) => {
             if (!options?.otp) return Promise.reject(new Error('not otp'));
             (window as unknown as { __otpAsked: number }).__otpAsked++;
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
+              // As Chrome does: a stopped wait ends with an AbortError and never hands a code over.
+              options.signal?.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError')));
               const look = () => {
+                if (options.signal?.aborted) return;
                 const text = document.querySelector('[data-testid="join-preview"]')?.textContent ?? '';
                 const found = /(\d{6})/.exec(text);
                 // The test says when: the text "arrives" once the preview line was read.
@@ -185,7 +213,15 @@ for (const lang of ['bn', 'en'] as const) {
       await page.getByTestId('join-send').click();
       await expect(page.getByTestId('join-preview')).toContainText(lang === 'bn' ? 'প্রিভিউ: কোনো বার্তা পাঠানো হয়নি' : 'Preview: no message was sent');
       await expect(page.getByTestId('join-code-sent')).toContainText(lang === 'bn' ? bnDigits(localNumber(number)) : localNumber(number));
-      const shown = /(\d{6})/.exec((await page.getByTestId('join-preview').textContent()) ?? '')![1];
+      const shown = await previewCode(page, lang);
+      // Back, and the same number sent again inside the minute: the server says "wait" and sends
+      // nothing, and the code shown a moment ago is shown again (C15 item 11).
+      await page.getByTestId('join-back').click();
+      await expect(page.getByTestId('join-address-input')).toBeVisible();
+      await page.getByTestId('join-send').click();
+      await expect(page.getByTestId('join-error')).toContainText(lang === 'bn' ? 'নতুন কোড চাইতে পারবেন' : 'ask for a new code in');
+      expect(await previewCode(page, lang)).toBe(shown);
+      await shot(page, `${lang}-3b-code-again`);
       if (lang === 'bn') {
         // A wrong code first: the line says how many tries are left.
         await page.getByTestId('join-code-input').fill(shown === '000000' ? '111111' : '000000');
@@ -251,6 +287,14 @@ for (const lang of ['bn', 'en'] as const) {
       await openSheet(page);
       await expect(page.getByTestId('join-way-mobile')).toHaveCount(0);
       await expect(page.getByTestId('join-way-email')).toBeVisible();
+      // The words name only email (C15 item 14): no number, no Facebook.
+      await expect(page.getByTestId('join-under')).toHaveText(lang === 'bn' ? 'ইমেইল দিয়েই হবে।' : 'Your email is enough.');
+      await expect(page.getByTestId('join-promise')).toContainText(lang === 'bn' ? 'আপনার ইমেইল কাউকে দেখানো হয় না' : 'Your email is shown to nobody');
+      for (const word of lang === 'bn' ? ['নম্বর', 'মোবাইল', 'Facebook'] : ['number', 'Mobile', 'Facebook']) {
+        await expect(page.getByTestId('join-under')).not.toContainText(word);
+        await expect(page.getByTestId('join-promise')).not.toContainText(word);
+      }
+      await shot(page, `${lang}-2a-ways-email-only`);
       await page.getByTestId('join-close').click();
 
       answer = { ways: ['mobile', 'email'], stopped: ['mobile'], signedIn: false };
@@ -320,7 +364,9 @@ test.describe('every answer has its line', () => {
       await page.route('**/api/auth/join/finish', (route) => route.fulfill(finish));
       await page.goto('/me');
       await openSheet(page);
+      await linesLaidOut(page);
       await page.getByTestId('join-way-mobile').click();
+      await linesLaidOut(page);
       await shot(page, `${lang}-5-mobile`);
       const field = page.getByTestId('join-address-input');
       const error = page.getByTestId('join-error');
@@ -341,7 +387,9 @@ test.describe('every answer has its line', () => {
       send = { status: 200, json: { ok: true, shown: '482913' } };
       await field.fill('01700000000');
       await page.getByTestId('join-send').click();
-      await expect(page.getByTestId('join-preview')).toContainText('482913');
+      // Drawn in the page's digits, like the number beside it (C15 item 14).
+      await expect(page.getByTestId('join-preview')).toContainText(lang === 'bn' ? '৪৮২৯১৩' : '482913');
+      await linesLaidOut(page);
       await shot(page, `${lang}-10-code-preview`);
       const code = page.getByTestId('join-code-input');
       await code.fill('111111');
@@ -388,6 +436,176 @@ test.describe('every answer has its line', () => {
       await shot(page, `${lang}-17-offline`);
       await context.setOffline(false);
       expect(problems.filter((p) => !p.includes('Failed to load resource') && !p.includes('ERR_INTERNET_DISCONNECTED'))).toEqual([]);
+    });
+  }
+});
+
+// C15 item 13: the WebOTP wait (Chrome on Android hands the text's code over) stops when the person
+// types a digit by hand, and starts again after a wrong code and after a new code. The stand-in
+// counts the waits that are running; every answer is given in the browser, so nothing is sent.
+test('the WebOTP wait stops on a typed digit and starts again after a wrong code and a new code', async ({ page, context, baseURL, allowProblems }) => {
+  allowProblems.value = true; // the 400 of the wrong code
+  await visitor(context, baseURL!, 'en');
+  await context.addInitScript(() => {
+    const w = window as unknown as { OTPCredential: unknown; __otpLive: number; __otpAsked: number };
+    w.OTPCredential = function OTPCredential() {};
+    w.__otpLive = 0;
+    w.__otpAsked = 0;
+    navigator.credentials.get = ((options?: { otp?: unknown; signal?: AbortSignal }) => {
+      if (!options?.otp) return Promise.reject(new Error('not otp'));
+      w.__otpAsked++;
+      w.__otpLive++;
+      return new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () => {
+          w.__otpLive--;
+          reject(new DOMException('stopped', 'AbortError'));
+        });
+      });
+    }) as typeof navigator.credentials.get;
+  });
+  await page.clock.install();
+  await page.route('**/api/auth/ways', (route) => route.fulfill({ json: { ways: ['mobile', 'email'], stopped: [], signedIn: false } }));
+  await page.route('**/api/auth/code/send', (route) => route.fulfill({ json: { ok: true, shown: '482913' } }));
+  await page.route('**/api/auth/code/check', (route) => route.fulfill({ status: 400, json: { type: 'wrong_code', triesLeft: 3 } }));
+  await page.goto('/me');
+  await openSheet(page);
+  await page.getByTestId('join-way-mobile').click();
+  await page.getByTestId('join-address-input').fill('01700000000');
+  await page.getByTestId('join-send').click();
+  const code = page.getByTestId('join-code-input');
+  await expect(code).toBeVisible();
+  const live = () => page.evaluate(() => (window as unknown as { __otpLive: number }).__otpLive);
+  const asked = () => page.evaluate(() => (window as unknown as { __otpAsked: number }).__otpAsked);
+  await expect.poll(live).toBe(1);
+
+  await code.pressSequentially('1');
+  await expect.poll(live).toBe(0);
+
+  const before = await asked();
+  await code.fill('111111');
+  await expect(page.getByTestId('join-error')).toContainText('3 more times');
+  await expect(code).toHaveValue('');
+  await expect.poll(live).toBe(1);
+  expect(await asked()).toBeGreaterThan(before);
+
+  await code.pressSequentially('2');
+  await expect.poll(live).toBe(0);
+  await page.clock.fastForward(61_000);
+  await expect(page.getByTestId('join-resend')).toBeEnabled();
+  await page.getByTestId('join-resend').click();
+  await expect(page.getByTestId('join-note')).not.toBeEmpty();
+  await expect.poll(live).toBe(1);
+});
+
+// C15 item 15: the sheet's code does not come. The chunk is found by what it holds (the sheet's
+// own test id), so the test aborts the real file in a dev server and in a production build alike.
+test.describe('the sheet’s code does not come', () => {
+  test.use({ serviceWorkers: 'block' });
+  for (const lang of ['bn', 'en'] as const) {
+    test(`one line and a way to try again (${lang})`, async ({ page, context, baseURL, allowProblems }) => {
+      allowProblems.value = true; // the aborted file
+      await visitor(context, baseURL!, lang);
+      let blocking = true;
+      const aborted: string[] = [];
+      await page.route('**/_next/static/**/*.js', async (route) => {
+        if (!blocking) return route.continue();
+        const response = await route.fetch();
+        const body = await response.text();
+        if (/["']join-sheet["']/.test(body)) {
+          aborted.push(new URL(route.request().url()).pathname);
+          return route.abort('internetdisconnected');
+        }
+        return route.fulfill({ response, body });
+      });
+      await page.goto('/me');
+      await expect(page.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+      const button = page.getByTestId('join-button');
+      await button.click();
+      const failed = page.getByTestId('join-failed');
+      await expect(failed).toBeVisible({ timeout: 30_000 });
+      expect(aborted.length).toBeGreaterThan(0);
+      test.info().annotations.push({ type: 'join chunk', description: [...new Set(aborted)].join(' ') });
+      await expect(failed).toContainText(lang === 'bn' ? 'এটি খোলা যায়নি' : 'This could not be opened');
+      await expect(page.getByTestId('join-sheet')).toHaveCount(0);
+      await fits(page, 'join-failed');
+      await shot(page, `${lang}-30-chunk-failed`);
+
+      // Closed, it gives the focus back; opened again, it tries again and fails again.
+      await page.getByTestId('join-failed-close').click();
+      await expect(failed).toHaveCount(0);
+      await expect(button).toBeFocused();
+      expect(new URL(page.url()).pathname).toBe('/me');
+      await button.click();
+      await expect(failed).toBeVisible({ timeout: 30_000 });
+
+      // The connection is back: "Try again" opens the sheet itself.
+      blocking = false;
+      await page.getByTestId('join-failed-retry').click();
+      await expect(page.getByTestId('join-sheet')).toBeVisible({ timeout: 30_000 });
+      await expect(failed).toHaveCount(0);
+      await expect(page.getByTestId('join-ways').locator('[data-testid^="join-way-"]').first()).toBeVisible({ timeout: 30_000 });
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('join-sheet')).toHaveCount(0);
+      expect(new URL(page.url()).pathname).toBe('/me');
+    });
+  }
+});
+
+// C15 item 9: what the sheet says for the passkey answers, against the real server. Chrome's virtual
+// authenticator stands in for the phone; browsers refuse an IP as a passkey's domain, so localhost.
+test.describe('signing in with a passkey', () => {
+  test.use({ baseURL: `http://localhost:${Number(process.env.E2E_PORT || 3220)}` });
+  for (const lang of ['bn', 'en'] as const) {
+    test(`a closed prompt says nothing; a passkey DeshMap does not know says so (${lang})`, async ({ page, context, baseURL, allowProblems }) => {
+      allowProblems.value = true; // the 400 of the unknown passkey
+      await visitor(context, baseURL!, lang);
+      await context.addInitScript(() => {
+        const w = window as unknown as { __getDone: string[] };
+        w.__getDone = [];
+        const get = navigator.credentials.get.bind(navigator.credentials);
+        navigator.credentials.get = (options) =>
+          get(options).then(
+            (credential) => (w.__getDone.push('ok'), credential),
+            (error: Error) => {
+              w.__getDone.push(error.name);
+              throw error;
+            },
+          );
+      });
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('WebAuthn.enable', { enableUI: false });
+      const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+      });
+      const done = () => page.evaluate(() => (window as unknown as { __getDone: string[] }).__getDone);
+      await page.goto('/me');
+      await openSheet(page);
+
+      // No passkey on this phone: the browser ends the prompt as if it was closed. Nothing is said.
+      await page.getByTestId('join-passkey').click();
+      await expect.poll(done).toEqual(['NotAllowedError']);
+      await expect(page.getByTestId('join-passkey')).toBeEnabled();
+      await expect(page.getByTestId('join-error')).toHaveCount(0);
+      await expect(page.getByTestId('join-sheet')).toHaveAttribute('data-step', 'ways');
+
+      // A passkey for this site that DeshMap never made: /api/auth/login/verify answers unknown_passkey.
+      const key = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'der' });
+      await cdp.send('WebAuthn.addCredential', {
+        authenticatorId,
+        credential: {
+          credentialId: randomBytes(16).toString('base64'),
+          isResidentCredential: true,
+          rpId: 'localhost',
+          privateKey: key.toString('base64'),
+          userHandle: randomBytes(16).toString('base64'),
+          signCount: 0,
+        },
+      });
+      const verify = page.waitForResponse((r) => r.url().endsWith('/api/auth/login/verify'));
+      await page.getByTestId('join-passkey').click();
+      expect((await verify).status()).toBe(400);
+      await expect(page.getByTestId('join-error')).toContainText(lang === 'bn' ? 'এই পাসকি DeshMap চেনে না' : 'DeshMap does not know this passkey');
+      await shot(page, `${lang}-31-passkey-unknown`);
     });
   }
 });
