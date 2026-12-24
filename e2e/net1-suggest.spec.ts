@@ -133,6 +133,24 @@ test.describe('Pages to follow stays put while it is used', () => {
     expect(await top(page, 'suggest-row')).toBe(rowY);
   });
 
+  test('something followed: a Follow leaves the row under the second item', async ({ page }) => {
+    await follow(page, [{ kind: 'place', id: PLACE }]);
+    await openFeed(page);
+    test.skip((await page.getByTestId('now-item').count()) < 3, 'Kapasia has fewer than three items today');
+    const cards = page.getByTestId('suggest-row').getByTestId('suggest-card');
+    await cards.first().scrollIntoViewIfNeeded();
+    const place = async () => ({
+      row: (await top(page, 'suggest-row')) + (await page.getByTestId('now-view').evaluate((el) => el.scrollTop)),
+      above: await page.getByTestId('now-item').evaluateAll((els, y) => els.filter((el) => el.getBoundingClientRect().top < y).length, await top(page, 'suggest-row')),
+    });
+    const was = await place();
+    expect(was.above).toBe(2);
+    const before = await cards.nth(0).getAttribute('data-key');
+    await cards.nth(0).getByTestId('follow-button').click();
+    await expect(cards.nth(0)).not.toHaveAttribute('data-key', before!);
+    expect(await place()).toEqual(was);
+  });
+
   test('the list does not move when the row’s pages arrive', async ({ page }) => {
     await page.route('**/api/now/suggest?*', async (route) => {
       await new Promise((done) => setTimeout(done, 1500));
@@ -232,6 +250,8 @@ test.describe('Pages to follow stays put while it is used', () => {
     const card = page.getByTestId('suggest-row').getByTestId('suggest-card').first();
     await card.scrollIntoViewIfNeeded();
     const scrolled = await page.getByTestId('now-view').evaluate((el) => el.scrollTop);
+    test.skip(scrolled === 0, 'the row is on the first screen: nothing to scroll back from');
+    const rowY = await top(page, 'suggest-row');
     // Every frame from the tap until the new list is in: the list is never taken away.
     await page.evaluate(() => {
       const w = window as unknown as { __least: number; __stop?: boolean };
@@ -252,6 +272,8 @@ test.describe('Pages to follow stays put while it is used', () => {
       return w.__least;
     });
     expect(least).toBeGreaterThan(0);
-    if (scrolled > 0) expect(await page.getByTestId('now-view').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    // The new list may be longer or shorter above the row; the row itself stays under the finger.
+    expect(Math.abs((await top(page, 'suggest-row')) - rowY)).toBeLessThanOrEqual(1);
+    expect(await page.getByTestId('now-view').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   });
 });

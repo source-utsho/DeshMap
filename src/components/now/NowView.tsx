@@ -7,7 +7,7 @@
 // Which items carry "You follow" is decided here, on the device (follow-mark.ts).
 
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { rememberOpener } from '@/components/story/queue';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -96,11 +96,24 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
   // Where "Pages to follow" sits is settled when the feed opens for a place (SPEC A20): at the top
   // when nothing is followed then, after the second item otherwise. A Follow does not move it (A22).
   const [opened, setOpened] = useState(() => ({ placeId, top: targets.length === 0 }));
-  if (opened.placeId !== placeId) setOpened({ placeId, top: targets.length === 0 });
-  const rowAtTop = following ? nothingFollowed || fromEmpty : opened.placeId === placeId ? opened.top : targets.length === 0;
   // "See all" of the row, by place. Held here: the row can be drawn afresh while it is open.
   const [seeAll, setSeeAll] = useState<string | null>(null);
+  if (opened.placeId !== placeId) {
+    setOpened({ placeId, top: targets.length === 0 });
+    setSeeAll(null);
+  }
+  const rowAtTop = following ? nothingFollowed || fromEmpty : opened.placeId === placeId ? opened.top : targets.length === 0;
   const allAnswer = seeAll === placeId ? suggestAnswerOf(placeId) : null;
+
+  // Where the row was on screen before a list asked again came in, and back there once it is drawn.
+  const rowWas = useRef<number | null>(null);
+  const rowTop = () => scroller.current?.querySelector('[data-testid="suggest-row"]')?.getBoundingClientRect().top ?? null;
+  useLayoutEffect(() => {
+    const was = rowWas.current;
+    rowWas.current = null;
+    const now = rowTop();
+    if (was !== null && now !== null && scroller.current) scroller.current.scrollTop += now - was;
+  }, [fetched]);
 
   useEffect(() => {
     if (nothingFollowed || fetched?.key === key) return;
@@ -109,6 +122,8 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
     const request = following ? fetchFollowing(targets, {}, abort.signal).then((list) => fromList(null, list)) : fetchNowPage(url, abort.signal).then((page) => fromList(page, page));
     request.then(
       (feed) => {
+        // The new list can be longer or shorter above the row a finger is on: remember where the row is.
+        if (refresh) rowWas.current = rowTop();
         setFetched({ key, state: { status: 'ready', feed } });
         if (!refresh) scroller.current?.scrollTo({ top: 0 });
       },
@@ -231,7 +246,8 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
 
         {/* The row at the top is outside the list's own states: the list may be asked again under it. */}
         {rowAtTop && following && (
-          <section aria-labelledby="now-pages-to-follow" className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4" data-testid="now-following-empty">
+          // A plain box: the row inside is the one region named "Pages to follow".
+          <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4" data-testid="now-following-empty">
             <h3 id="now-pages-to-follow" className="text-title font-semibold text-fg">
               {t('now.following.pages')}
             </h3>
@@ -242,7 +258,7 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
                 {t('now.following.empty')}
               </p>
             )}
-          </section>
+          </div>
         )}
         {rowAtTop && !following && state.status !== 'error' && suggestions}
 
@@ -294,7 +310,8 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
               </p>
             )}
 
-            {shown.length === 0 && !rowAtTop && suggestions}
+            {/* No newer item to hang the row under: it goes first, also once Older has brought its list. */}
+            {(shown.length === 0 || olderAt === 0) && !rowAtTop && suggestions}
             {olderAt === null ? (
               list(shown)
             ) : (

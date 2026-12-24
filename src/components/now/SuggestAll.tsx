@@ -84,7 +84,7 @@ export function SuggestAll({ answer, onClose }: { answer: SuggestAnswer; onClose
                 {g.items.map((s) => (
                   <li key={followedKey(s)} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <Link href={suggestionHref(s)} className="clamp-2 text-small font-semibold break-words text-fg no-underline">
+                      <Link href={suggestionHref(s)} className="text-small font-semibold break-words text-fg no-underline">
                         {suggestionName(s, lang)}
                       </Link>
                       <p className="num mt-0.5 text-caption text-muted" data-testid="suggest-why">
