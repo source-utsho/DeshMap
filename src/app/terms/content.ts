@@ -8,6 +8,7 @@ import type { LegalSection } from '@/components/legal/LegalDoc';
 import { formatDate } from '@/lib/format';
 import type { Lang } from '@/lib/i18n';
 import { LEGAL_CHECKED_ON } from '@/lib/legal/facts';
+import { netSignup } from '@/lib/switches';
 
 export interface TermsContent {
   meta: { description: string };
@@ -200,6 +201,48 @@ function en(): TermsContent {
   };
 }
 
-export function termsContent(lang: Lang): TermsContent {
-  return lang === 'bn' ? bn() : en();
+/** The rules; with sign-up on (network step 2) also the rules for an account, after what you may send. */
+export function termsContent(lang: Lang, signup: boolean = netSignup()): TermsContent {
+  const base = lang === 'bn' ? bn() : en();
+  if (!signup) return base;
+  const at = base.sections.findIndex((s) => s.id === 'sending');
+  return { ...base, sections: [...base.sections.slice(0, at + 1), lang === 'bn' ? accountBn() : accountEn(), ...base.sections.slice(at + 1)] };
+}
+
+/* ───────────── network step 2: sign-up (card C13, SPEC B24) ───────────── */
+
+function accountBn(): LegalSection {
+  return {
+    id: 'account',
+    title: 'আপনার অ্যাকাউন্ট',
+    body: [
+      {
+        list: [
+          'অ্যাকাউন্ট খুলতে হয় নিজের মোবাইল নম্বর, নিজের ইমেইল ঠিকানা, নিজের Facebook বা পাসকি দিয়ে। অন্য কারও নম্বর বা ইমেইল দিয়ে অ্যাকাউন্ট খুলবেন না।',
+          'সাইন ইনের কোড শুধু আপনার জন্য। দেশম্যাপ কখনো ফোন করে কোড চায় না; কেউ কোড চাইলে দেবেন না।',
+          'যে নাম বাছেন, তা যেন অন্য কেউ সেজে না হয়।',
+          'নিয়ম না মানলে মডারেটর অ্যাকাউন্ট আটকে দিতে পারেন। আটকে দেওয়া অ্যাকাউন্টের নম্বর, ইমেইল বা Facebook দিয়ে আবার অ্যাকাউন্ট খোলা যায় না, অ্যাকাউন্ট মুছে ফেলার পরেও।',
+          'যেকোনো সময় নিজের অ্যাকাউন্ট নিজে মুছতে পারেন; কী মোছে আর কী থাকে, তা [অ্যাকাউন্ট মোছা](/privacy#delete-account) অংশে লেখা আছে।',
+        ],
+      },
+    ],
+  };
+}
+
+function accountEn(): LegalSection {
+  return {
+    id: 'account',
+    title: 'Your account',
+    body: [
+      {
+        list: [
+          'Make an account with your own mobile number, your own email address, your own Facebook, or a passkey. Do not make one with somebody else’s number or email.',
+          'A sign-in code is for you alone. DeshMap never asks for a code by phone; if anyone asks you for one, do not give it.',
+          'The name you choose must not pretend to be somebody else.',
+          'A moderator may block an account that breaks these rules. A blocked account’s number, email address or Facebook cannot make a new account, also after the account is deleted.',
+          'You can delete your account yourself at any time; what is deleted and what stays is under [Deleting your account](/privacy#delete-account).',
+        ],
+      },
+    ],
+  };
 }
