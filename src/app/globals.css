@@ -904,6 +904,16 @@
     box-shadow: var(--float-shadow);
     overflow: hidden;
   }
+
+  /* The server's copy of the feed's first page (NowFirst.tsx) over Panes' own feed pane while its
+     code loads: one dim and one shadow, not two. */
+  .dm-panes ~ .dm-panes[data-now-first] {
+    background: transparent;
+  }
+
+  .dm-panes ~ .dm-panes[data-now-first] > .dm-pane {
+    box-shadow: none;
+  }
 }
 
 /* A story: full screen on a phone, a dialog from 1024 px. */

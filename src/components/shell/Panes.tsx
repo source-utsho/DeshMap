@@ -22,6 +22,8 @@ import type { PlaceChoice } from './home-context';
 import { story as storyBn } from '@/lib/i18n/messages/bn/story';
 import { story as storyEn } from '@/lib/i18n/messages/en/story';
 import type { HomeView } from '@/lib/map/home-view';
+import type { NowFirstData } from '@/lib/now/client';
+import type { FeedPaneProps } from '@/components/now/FeedPane';
 import { feedOrder, fetchStories, keptList, queueAround, storiesUrl } from '@/components/story/place-feed';
 import { rememberOpener, setStoryGoingTo, setStoryQueue, storyQueue } from '@/components/story/queue';
 import { storyPath } from '@/components/story/story-nav';
@@ -29,7 +31,20 @@ import { besidePane, dragOffset, paneHref, paneOf, paneRest, settlePane, swipeAx
 
 const StoriesPane = dynamic(partOr(() => import('@/components/story/StoriesPane').then((m) => m.StoriesPane)), { ssr: false });
 // With the network switch on, the first pane is the feed (Now, All works); its code and words load only then.
-const FeedPane = dynamic(partOr(() => import('@/components/now/FeedPane').then((m) => m.FeedPane)), { ssr: false });
+// `onShown` runs in the commit that first puts it on screen: the server's copy of its first page
+// (NowFirst, C5) goes in that same commit, so no frame shows both copies or neither.
+const FeedPane = dynamic(
+  partOr(() =>
+    import('@/components/now/FeedPane').then(
+      (m) =>
+        function FeedPaneShown({ onShown, ...props }: FeedPaneProps & { onShown?: () => void }) {
+          useLayoutEffect(() => onShown?.(), [onShown]);
+          return <m.FeedPane {...props} />;
+        },
+    ),
+  ),
+  { ssr: false },
+);
 /** FeedPane's FEED_LABEL_ID (not imported: that would bring its code into this file's). */
 const FEED_LABEL_ID = 'feed-pane-label';
 // The camera view (X2; src/components/camera): its own chunk, loaded when the pane is first shown.
@@ -47,6 +62,10 @@ export interface PanesProps {
   selectPlace?: (choice: PlaceChoice, options?: { stop?: SheetStop; fly?: boolean }) => void;
   /** DESHMAP_NET_PAGES_FEED is on: the first pane is the feed (FeedPane) instead of the stories. */
   network?: boolean;
+  /** The feed's first page as the server rendered it (C5), for FeedPane to start from. */
+  first?: NowFirstData;
+  /** The server's copy of that page (HomeShell's) is no longer needed: the feed is on screen, or another pane is. */
+  onFirstGone?: () => void;
 }
 
 const WIDE = '(min-width: 1024px)';
@@ -79,7 +98,7 @@ export function Panes(props: PanesProps) {
   );
 }
 
-function PaneSet({ view, setStop, storyRef, selectPlace, network }: PanesProps) {
+function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirstGone }: PanesProps) {
   const { t } = useI18n();
   const router = useRouter();
   const [pane, setPaneState] = useState<Pane>(() => paneOf(window.location.search));
@@ -248,6 +267,21 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network }: PanesProps) 
 
   useEffect(() => () => void delete document.documentElement.dataset.pane, []);
 
+  // The server's copy of the feed's first page (NowFirst) goes when another pane is chosen, or when
+  // the live feed is on screen; then the live list takes its scroll and, if it had it, the focus.
+  useEffect(() => {
+    if (pane !== 'stories') onFirstGone?.();
+  }, [pane, onFirstGone]);
+  const feedShown = useCallback(() => {
+    const copy = document.querySelector<HTMLElement>('[data-now-first]');
+    if (!copy) return;
+    const live = root.current?.querySelector<HTMLElement>('[data-testid="now-view"]');
+    const from = copy.querySelector<HTMLElement>('.dm-pane-scroll');
+    if (live && from) live.scrollTop = from.scrollTop;
+    if (copy.contains(document.activeElement)) document.getElementById('pane-stories')?.focus({ preventScroll: true });
+    onFirstGone?.();
+  }, [onFirstGone]);
+
   // Whether the last thing the visitor did was a key (`data-keyed` on <html>): only then does a pane
   // that took the focus show its ring (globals.css). Chromium shows it after a swipe and on a page
   // that opens on a pane, where to a finger it was a stray green frame (X3 second check).
@@ -269,7 +303,9 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network }: PanesProps) 
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
-      const tab = (event.target as Element | null)?.closest<HTMLAnchorElement>('[data-pane-rail] a[data-pane]');
+      // The rail's tabs, and the links that stand for them where there is no rail (the sheet's Feed
+      // button on a wide screen, the server feed's Back: data-pane-link).
+      const tab = (event.target as Element | null)?.closest<HTMLAnchorElement>('[data-pane-rail] a[data-pane], a[data-pane-link][data-pane]');
       if (!tab) return;
       event.preventDefault();
       if (swallowClick.current) return;
@@ -471,7 +507,7 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network }: PanesProps) 
       >
         {seen.stories &&
           (network ? (
-            <FeedPane view={view} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} />
+            <FeedPane view={view} first={first} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} onShown={feedShown} />
           ) : (
             <StoriesPane view={view} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} />
           ))}

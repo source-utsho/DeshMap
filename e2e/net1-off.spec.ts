@@ -25,6 +25,14 @@ test.describe('network step 1, switched off', () => {
     await expect(rail.getByText('এখন')).toHaveCount(0);
   });
 
+  test('the map has no Feed button and its feed address no first page from the server (C5)', async ({ page }) => {
+    const html = await (await page.request.get(`/?place=${PLACE}&pane=stories`)).text();
+    expect(html).not.toContain('data-now-first');
+    expect(html).not.toContain('sheet-feed-link');
+    await page.goto(`/?place=${PLACE}`);
+    await expect(page.getByTestId('sheet-feed-link')).toHaveCount(0);
+  });
+
   for (const path of PAGES) {
     test(`${path} has its old header and, for an office, no Follow button`, async ({ page }) => {
       await page.goto(path);
