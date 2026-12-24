@@ -762,6 +762,8 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   - `ai:ip` (120 / 600 s, the AI-text request of a work page view)
   - `identity:new:ip` (30 / h: new device identities, inside `ensureIdentity`; route handlers use
     `identityOrRefusal()` to answer 429)
+  - `code:not_known` (a count, never a limit: sign-up sends whose outcome was not known, by way and
+    sender, one window per Dhaka day; `notKnownToday()` in `src/lib/auth/code.ts`, card C15)
 - `src/lib/ids`: `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef` (id vs slug),
   `isPlaceId`, `slugify`, `workPath` / `placePath` / `firmPath` / `officePath`.
   `src/lib/ids/record.ts`: `parseRecordId` (every source's prefix and key shape: T/C/P numeric, L 12

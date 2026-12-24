@@ -7,7 +7,7 @@ import { UserPlus } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import { MADE_BY, signupCounts, signupNotices, type SignupCounts as Counts, type SignupNotice } from '@/lib/auth/counts';
 import type { CodeWay } from '@/lib/auth/send';
-import { formatCount } from '@/lib/format';
+import { formatCount, formatTaka } from '@/lib/format';
 import type { Lang, Translator } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 
@@ -23,7 +23,11 @@ export function SignupCountsView({ counts: c, t, lang }: { counts: Counts; t: Tr
   const notice = (x: SignupNotice) => {
     if (x.kind === 'preview') return t('admin.signup.preview', { ways: x.ways.map(wayWord).join(lang === 'bn' ? ' ও ' : ' and ') });
     if (x.kind === 'stopped') return x.max <= 0 ? t('admin.signup.stoppedOff', { way: wayWord(x.way) }) : t('admin.signup.stopped', { way: wayWord(x.way), max: n(x.max) });
-    return t('admin.signup.trouble', { way: wayWord(x.way), n: x.count, reason: x.reason });
+    const way = wayWord(x.way);
+    if (x.reason === 'balance_low') return t('admin.signup.trouble.balanceLow', { way, balance: formatTaka(x.balance, lang), min: formatTaka(x.min, lang) });
+    if (x.reason === 'not_authorised') return t('admin.signup.trouble.notAuthorised', { way });
+    if (x.reason === 'balance_not_known') return t('admin.signup.trouble.balanceNotKnown', { way });
+    return t('admin.signup.trouble.notKnown', { way, n: x.count });
   };
   const notices = signupNotices(c);
   const cell = 'px-2 py-1.5 text-right tabular-nums';
@@ -44,7 +48,7 @@ export function SignupCountsView({ counts: c, t, lang }: { counts: Counts; t: Tr
       {notices.length > 0 && (
         <ul className="mt-3 flex flex-col gap-1.5" role="alert" data-testid="signup-notices">
           {notices.map((x, i) => (
-            <li key={i} className="text-small font-medium text-st-overdue" data-kind={x.kind} data-way={'way' in x ? x.way : x.ways.join(' ')}>
+            <li key={i} className="text-small font-medium text-st-overdue" data-kind={x.kind} data-way={'way' in x ? x.way : x.ways.join(' ')} data-reason={x.kind === 'trouble' ? x.reason : undefined}>
               {notice(x)}
             </li>
           ))}
