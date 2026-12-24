@@ -47,6 +47,16 @@ export const common: Translation<typeof source> = {
   'place.trail': 'Place',
   'recordId': 'Record id',
 
+  'page.kind.work': 'Government work',
+  'page.kind.place': 'Place',
+  'page.kind.firm': 'Contractor',
+  'page.kind.office': 'Government buying office',
+  'page.record': 'This page is made from the public record.',
+  'page.record.office': 'This page is made from the public record. This office does not run it.',
+  'page.record.firm': 'This page is made from the public record. This firm does not run it.',
+  'page.followers': { one: '{n} follower', other: '{n} followers' },
+  'page.actions': 'Follow or share this page',
+
   'stub.title': 'This page is being built',
   'stub.body': 'The full page is coming soon. What is ready now is shown below.',
 

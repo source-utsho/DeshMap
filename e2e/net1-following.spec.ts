@@ -1,9 +1,9 @@
 import { expect, SCREENSHOTS, test } from './fixtures';
 
 // Network step 1, A19 (docs/specs/network-1-pages-feed/SPEC.md §4): an office can be followed, and
-// the Following page lists it with its new tenders and newly signed contracts. No screen offers an
-// office Follow button yet (card C4 adds it to the office page), so the follow is put in the device
-// store directly, as a Follow tap would leave it. Runs with the network switch off or on.
+// the Following page lists it with its new tenders and newly signed contracts. The follow is put in
+// the device store directly, as a Follow tap would leave it (the office page's button exists only
+// with the switch on: card C4, e2e/net1-pages.spec.ts). Runs with the network switch off or on.
 
 const STORE = 'dm-follow-v1';
 const KAPASIA = '/place/gazipur-kapasia';
@@ -18,7 +18,7 @@ interface OfficeAnswer {
 }
 
 test.describe('network step 1: a followed office', () => {
-  test('shows in the Offices group with what is new, and no screen offers to follow it', async ({ page, baseURL }, info) => {
+  test('shows in the Offices group with what is new', async ({ page, baseURL }, info) => {
     test.slow();
     // Offices that buy works in Kapasia, from its page; the first with something in the last 180 days.
     await page.goto(KAPASIA);
@@ -86,9 +86,10 @@ test.describe('network step 1: a followed office', () => {
     await expect(item.getByTestId('news-line')).toHaveText(newest.startsWith('tender:') ? 'New1 new tender' : 'New1 new contract');
     await expect(item).toContainText(/\d[\d,]* works? in all/);
 
-    // The office page has no Follow button for the office yet (C4 adds it).
+    // The office page offers to follow the office only in the switched-on header (card C4).
     await page.goto(`/office/${id}`);
     await expect(page.locator('main')).toBeVisible();
-    await expect(page.locator('[data-testid=follow-button][data-follow-kind=office]')).toHaveCount(0);
+    const on = (await page.getByTestId('page-header').count()) > 0;
+    await expect(page.locator('[data-testid=follow-button][data-follow-kind=office]')).toHaveCount(on ? 1 : 0);
   });
 });

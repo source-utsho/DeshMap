@@ -45,6 +45,18 @@ export const common = {
   'place.trail': 'এলাকা',
   'recordId': 'রেকর্ড নম্বর',
 
+  // One page header (network step 1, docs/specs/network-1-pages-feed): what kind of page it is,
+  // the line under it (SPEC §5; exact words), the follower count from 5 up.
+  'page.kind.work': 'সরকারি কাজ',
+  'page.kind.place': 'এলাকা',
+  'page.kind.firm': 'ঠিকাদার প্রতিষ্ঠান',
+  'page.kind.office': 'সরকারি ক্রয়কারী অফিস',
+  'page.record': 'এই পাতা সরকারি নথি থেকে তৈরি।',
+  'page.record.office': 'এই পাতা সরকারি নথি থেকে তৈরি। এই অফিস এটি চালায় না।',
+  'page.record.firm': 'এই পাতা সরকারি নথি থেকে তৈরি। এই প্রতিষ্ঠান এটি চালায় না।',
+  'page.followers': 'অনুসরণকারী {n} জন',
+  'page.actions': 'এই পাতা অনুসরণ বা শেয়ার করুন',
+
   'stub.title': 'এই পাতাটি তৈরি হচ্ছে',
   'stub.body': 'পুরো পাতাটি শিগগিরই আসছে। এখন যতটুকু তৈরি, তা নিচে দেখানো হলো।',
 
