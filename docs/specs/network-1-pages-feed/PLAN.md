@@ -337,7 +337,7 @@ migrations (160), "Performance budget" (the `/?pane=stories` figure). Mark the s
 
 | Card | Builder tokens | Reviewer tokens | Fix tokens | Notes |
 |---|---|---|---|---|
-| C1 | 135,409 | 97,211 | none | 20 min build, 3 min review; no blocker or major. Minors: forged cursor answers 200 with an empty list; following-fold token not bound to the list; country list goes 10 pages deep (feed gives 5). Planner (before the cards): 108,424. Country query 0.87 s, not 0.36 s as planned; query flattened |
+| C1 | 135,409 | 97,211 (+100,843: the review ran a second time when the session was restarted; same result) | none | 20 min build, 3 min review; no blocker or major. Minors: forged cursor answers 200 with an empty list; following-fold token not bound to the list; country list goes 10 pages deep (feed gives 5). Planner (before the cards): 108,424. Country query 0.87 s, not 0.36 s as planned; query flattened |
 | C2 | 89,221 | 82,266 | none | 12 min build, 2.5 min review; no blocker or major. Minors: Following subtitle does not name offices; counts cut at the 300 cap |
 | C3 | | | | |
 | C4 | | | | |
