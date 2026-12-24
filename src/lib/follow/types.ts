@@ -4,10 +4,10 @@
 import { isPlaceId, parseNumericId } from '../ids';
 import { parseRecordId } from '../ids/record';
 
-export const FOLLOW_KINDS = ['place', 'work', 'firm'] as const;
+export const FOLLOW_KINDS = ['place', 'work', 'firm', 'office'] as const;
 export type FollowKind = (typeof FOLLOW_KINDS)[number];
 
-/** One thing followed: a place id ("U-166"), the work's record id ("T-1048576"), a firm id. */
+/** One thing followed: a place id ("U-166"), the work's record id ("T-1048576"), a firm or office id. */
 export interface FollowItem {
   kind: FollowKind;
   id: string;
@@ -34,6 +34,7 @@ export function normaliseFollowId(kind: FollowKind, id: unknown): string | null 
     case 'work':
       return parseRecordId(id)?.id ?? null;
     case 'firm':
+    case 'office':
       return parseNumericId(id);
   }
 }

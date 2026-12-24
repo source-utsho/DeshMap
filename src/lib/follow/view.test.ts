@@ -96,3 +96,36 @@ describe('a visit', () => {
     expect(ordered([...quiet].reverse(), 'place').map((i) => i.id)).toEqual(['U-1', 'U-166']);
   });
 });
+
+describe('a followed office (network step 1)', () => {
+  const office: DeviceState = { ...EMPTY_STATE, items: [{ kind: 'office', id: '42', since: '2026-12-01T00:00:00.000Z' }], seen: { 'office:42': { at: '2026-12-08T00:00:00.000Z', ids: ['signed:1'] } } };
+
+  it('is asked about with what was seen, shown with its new tenders and contracts, and remembered', () => {
+    expect(updatesRequest(office, NOW)).toEqual([{ kind: 'office', id: '42', since: '2026-12-01T00:00:00.000Z', seen: ['signed:1'] }]);
+    const { items, seen } = visit(
+      office,
+      {
+        at: NOW.toISOString(),
+        items: [
+          {
+            kind: 'office',
+            id: '42',
+            found: true,
+            office: { officeId: '42', name: 'Office', nWorks: 9 },
+            ids: ['tender:3', 'signed:2', 'signed:1'],
+            newIds: ['tender:3', 'signed:2'],
+            newTenders: 1,
+            newContracts: 1,
+            news: [{ itemId: 'tender:3', card: card('3', 'T-3') }, { itemId: 'signed:2', card: card('2', 'C-2') }],
+          },
+        ],
+      },
+      NOW,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'office', found: true, newTenders: 1, newContracts: 1 });
+    expect(newsCount(items[0])).toBe(2);
+    expect(ordered(items, 'office').map((i) => i.id)).toEqual(['42']);
+    expect(seen['office:42']).toMatchObject({ ids: ['tender:3', 'signed:2', 'signed:1'], fresh: ['tender:3', 'signed:2'] });
+  });
+});

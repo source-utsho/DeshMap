@@ -68,6 +68,8 @@ function stageWord(stage: string | null | undefined, lang: Lang): string | null 
  * in them is worth telling (an unknown kind of event, a stage that ended where it began).
  */
 export function buildDigest(target: DigestTarget, all: readonly AlertEvent[], lang: Lang): PushMessage | null {
+  // Offices can be followed (network step 1) but have no alerts until a later step.
+  if (target.kind === 'office') return null;
   const name = lang === 'bn' ? target.nameBn || target.nameEn : target.nameEn || target.nameBn;
   // A tender or contract is counted once, however many events named it (a stage may change often).
   const counted = new Set<string>();

@@ -28,7 +28,7 @@ export interface UpdatesRequestItem {
   kind: FollowKind;
   id: string;
   since: string;
-  /** Places and firms: the ids shown at the last visit (src/lib/follow/news.ts seenForRequest). */
+  /** Places, firms and offices: the ids shown at the last visit (src/lib/follow/news.ts seenForRequest). */
   seen?: string[] | null;
 }
 export interface UpdatesRequest {
@@ -63,6 +63,19 @@ export type FollowedNow =
       firm: { firmId: string; name: string; nContracts: number };
       ids: string[];
       newIds: string[];
+      news: NewsCard[];
+    }
+  | {
+      kind: 'office';
+      id: string;
+      found: true;
+      office: { officeId: string; name: string; nWorks: number };
+      /** Its tenders and signings of the last 180 days ("tender:<work id>", "signed:<work id>"), newest first. */
+      ids: string[];
+      newIds: string[];
+      /** How many of `newIds` are tenders, and how many signed contracts. */
+      newTenders: number;
+      newContracts: number;
       news: NewsCard[];
     }
   | {

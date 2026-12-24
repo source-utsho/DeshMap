@@ -1,5 +1,6 @@
-// What a followed place, work or firm looks like now, read from `pub` (docs/DATA.md §3): the open
-// tenders of a place, the stage of a work, the recent contracts of a firm. Used by /following
+// What a followed place, work, firm or office looks like now, read from `pub` (docs/DATA.md §3): the
+// open tenders of a place, the stage of a work, the recent contracts of a firm, the new tenders and
+// contracts of an office. Used by /following
 // (src/lib/follow/updates.ts) and by the alerts worker (worker/jobs/alerts.ts), so it takes the
 // database as an argument and is not tied to Next.js ('server-only' is not imported: the worker
 // runs under plain Node). Every query is parameterised and reads by an index the build makes:
@@ -169,6 +170,45 @@ export async function recentContractsOf(db: ISql, firmId: string, now: Date = ne
   return rows
     .filter((r) => r.work_id)
     .map((r) => ({ itemId: r.item_id, workId: r.work_id!, signedAt: r.signed_at, valueTaka: r.value_taka, headlineBn: r.headline_bn, headlineEn: r.headline_en }));
+}
+
+/** A tender an office published or a contract it signed: one event of one of its works. */
+export interface OfficeNews {
+  /** "tender:<work id>" or "signed:<work id>": a work has at most one of each, so the ids are unique. */
+  itemId: string;
+  event: 'tender' | 'signed';
+  workId: string;
+  /** Publication (ISO timestamp) or signing ("YYYY-MM-DD"). */
+  at: string;
+}
+
+/**
+ * An office's new tenders (published in the last CONTRACT_WINDOW_DAYS, not cancelled) and newly
+ * signed contracts (signed in the same window), newest first, at most MAX_TRACKED. Read from the
+ * works by `work_office`, the events the feed uses (network step 1 PLAN §2 b): never a date after
+ * today.
+ */
+export async function recentOfficeNewsOf(db: ISql, officeId: string, now: Date = new Date()): Promise<OfficeNews[]> {
+  const today = dhakaToday(now);
+  const from = dhakaToday(new Date(now.getTime() - CONTRACT_WINDOW_DAYS * 86_400_000));
+  // A signing date is a Dhaka day: as an instant it is that day's midnight in Dhaka, so it sorts
+  // against publication times the way a reader would.
+  const rows = await db<{ work_id: string; event: 'tender' | 'signed'; at: Date; signed_day: string | null }[]>`
+    select w.work_id::text as work_id, e.event, e.at, w.signed_at::text as signed_day
+      from pub.work w
+     cross join lateral (values ('tender', case when w.stage <> 'cancelled' then w.published_at end),
+                               ('signed', w.signed_at::timestamp at time zone 'Asia/Dhaka')) e(event, at)
+     where w.office_id = ${officeId}::bigint and e.at is not null
+       and (e.at at time zone 'Asia/Dhaka')::date between ${from}::date and ${today}::date
+       and e.at <= ${now}
+     order by e.at desc, w.work_id desc, e.event desc
+     limit ${MAX_TRACKED}`;
+  return rows.map((r) => ({
+    itemId: `${r.event}:${r.work_id}`,
+    event: r.event,
+    workId: r.work_id,
+    at: r.event === 'signed' ? r.signed_day! : r.at.toISOString(),
+  }));
 }
 
 /** A followed work as it is now. */

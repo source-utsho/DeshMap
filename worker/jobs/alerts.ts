@@ -7,6 +7,9 @@
 //   3. One digest per follower and item: the events after their last digest, at most one in any 24
 //      hours (and one per Dhaka day, enforced by a unique index in app.push_log).
 //
+// Office follows (network step 1) are skipped: push for offices is out of that step (its SPEC §6),
+// and app.watch_target, follow_event and push_log still allow only the three kinds below.
+//
 // `app` and `pub` are passed separately: one database in production, but the tests keep their
 // writes in deshmap_test while reading the live pub. No query joins the two schemas.
 
@@ -44,12 +47,31 @@ export const STALE_AFTER_MS = 7 * DAY_MS;
 /** At most this many events per target and run: a flood is still one digest, but the table stays small. */
 const MAX_EVENTS_PER_RUN = 50;
 
+/** The kinds of follow the worker watches and sends alerts for. */
+export const ALERT_KINDS = ['place', 'work', 'firm'] as const satisfies readonly FollowKind[];
+export type AlertKind = (typeof ALERT_KINDS)[number];
+
+function isAlertKind(kind: string): kind is AlertKind {
+  return (ALERT_KINDS as readonly string[]).includes(kind);
+}
+
+/** The targets to look at: each followed item of an alert kind once, in the order first seen. */
+export function alertTargets(follows: readonly { kind: string; target_id: string }[]): { kind: AlertKind; targetId: string }[] {
+  const targets = new Map<string, { kind: AlertKind; targetId: string }>();
+  for (const f of follows) {
+    if (!isAlertKind(f.kind)) continue;
+    const key = `${f.kind}:${f.target_id}`;
+    if (!targets.has(key)) targets.set(key, { kind: f.kind, targetId: f.target_id });
+  }
+  return [...targets.values()];
+}
+
 /**
  * Each follower of a target with alerts on, and since when they follow it. A follow made on another
  * device of the same account counts for every device of that account that has alerts on.
  */
 function followers(app: ISql) {
-  return app`
+  return app<{ identity_id: string; kind: string; target_id: string; followed_at: Date }[]>`
     select identity_id, kind, target_id, min(created_at) as followed_at from (
       select s.identity_id, f.kind, f.target_id, f.created_at
         from app.follow f join app.push_subscription s on s.identity_id = f.identity_id
@@ -59,10 +81,10 @@ function followers(app: ISql) {
         join app.follow mine on mine.account_id = f.account_id
         join app.push_subscription s on s.identity_id = mine.identity_id
        where f.account_id is not null
-    ) x group by identity_id, kind, target_id`;
+    ) x where kind = any(${[...ALERT_KINDS]}::text[]) group by identity_id, kind, target_id`;
 }
 
-interface Current {
+export interface Current {
   places: Map<string, WatchedPlace>;
   firms: Map<string, WatchedFirm>;
   works: Map<string, WatchedWork>;
@@ -84,7 +106,7 @@ async function currentItems(pub: ISql, kind: 'place' | 'firm', target: WatchedPl
 }
 
 /** Looks at one target; returns how many events it found (null: only remembered it). */
-async function checkTarget(deps: Required<Pick<AlertsDeps, 'app' | 'pub'>>, kind: FollowKind, targetId: string, current: Current, now: Date): Promise<number | null | 'missing'> {
+async function checkTarget(deps: Required<Pick<AlertsDeps, 'app' | 'pub'>>, kind: AlertKind, targetId: string, current: Current, now: Date): Promise<number | null | 'missing'> {
   const { app, pub } = deps;
   // Read pub before the transaction: nothing in app waits on it.
   let items: NewItem[] | null = null;
@@ -148,7 +170,9 @@ async function checkTarget(deps: Required<Pick<AlertsDeps, 'app' | 'pub'>>, kind
   });
 }
 
-function digestTarget(kind: FollowKind, targetId: string, current: Current): DigestTarget | null {
+/** How the digest names a followed item; null for one that is gone, or of a kind without alerts. */
+export function digestTarget(kind: FollowKind, targetId: string, current: Current): DigestTarget | null {
+  if (!isAlertKind(kind)) return null;
   if (kind === 'place') {
     const p = current.places.get(targetId);
     return p ? { kind, targetId, tier: p.tier, nameBn: p.nameBn, nameEn: p.nameEn, path: `/place/${p.slug || encodeURIComponent(p.placeId)}?stage=tender_open` } : null;
@@ -171,13 +195,10 @@ export async function runAlerts(deps: AlertsDeps): Promise<AlertsReport> {
   await app`update app.push_log set status = 'failed' where status = 'sending' and sent_at < ${new Date(now.getTime() - 3_600_000)}`;
 
   // 1. What to watch.
-  const follows = await followers(app);
-  const targets = new Map<string, { kind: FollowKind; targetId: string }>();
-  for (const f of follows) targets.set(`${f.kind}:${f.target_id}`, { kind: f.kind as FollowKind, targetId: f.target_id });
-  const list = [...targets.values()];
+  const list = alertTargets(await followers(app));
   report.targets = list.length;
 
-  const idsOf = (kind: FollowKind) => list.filter((t) => t.kind === kind).map((t) => t.targetId);
+  const idsOf = (kind: AlertKind) => list.filter((t) => t.kind === kind).map((t) => t.targetId);
   const current: Current = {
     places: await placesNow(pub, idsOf('place')),
     firms: await firmsNow(pub, idsOf('firm')),
