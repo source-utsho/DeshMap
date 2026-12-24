@@ -11,13 +11,15 @@ import { testSql } from '../../test/db';
 import { storeUpload } from '../contrib/media';
 import { createContribution, listForRecords, moderate, setBlocked } from '../contrib/store';
 import { makeJpeg } from '../contrib/testing/images';
-import type { Sql } from '../db';
+import { sql as live, type Sql } from '../db';
 import { applyFollowOps } from '../follow/store';
 import { createIdentity } from '../identity';
 import { addPasskey, type NewPasskey } from './accounts';
+import { setHere } from './area';
 import { insertChallenge } from './challenge';
 import { contactKeys, KEY_VERSION, lock, normaliseMobile, sealDetail, type SealedDetail, type Way } from './contact';
 import { deleteAccount } from './delete';
+import { storePosition } from './position';
 import { createSessionRow } from './session';
 import { hashToken } from './tokens';
 import { addWay, createAccountByWay, isRefusedMark, removeWay } from './ways';
@@ -232,6 +234,30 @@ describe('deleting an account (B19, PLAN §2 p)', () => {
     const result = await deleteAccount(accountId, db);
     expect(result).toEqual({ ok: true, withdrawn: 0, refused: 0, detachedTo: null });
     expect(await deleteAccount(accountId, db)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await holders(accountId)).toEqual([]);
+  });
+});
+
+describe('"Keep my area where I am" on, then the account deleted (C9b)', () => {
+  it('leaves no stored position and no `auto` follow', async () => {
+    const { accountId } = await member();
+    const identityId = await newIdentity();
+    const [{ place_id: upazila }] = await live<{ place_id: string }[]>`
+      select place_id from pub.place where status = 'current' and tier = 'upazila' order by place_id limit 1`;
+    expect(await setHere({ accountId }, { on: true }, db)).toMatchObject({ ok: true, on: true });
+    expect(await setHere({ accountId, identityId }, { placeId: upazila }, db)).toMatchObject({ ok: true, followed: true });
+    await storePosition(accountId, { ...randomPoint(), accuracy: 30, at: Date.now() }, { db, keys });
+    const before = await db<{ n: number }[]>`
+      select (select count(*)::int from app.member_position where account_id = ${accountId})
+           + (select count(*)::int from app.follow where account_id = ${accountId} and auto) as n`;
+    expect(before[0].n).toBe(2);
+
+    expect(await deleteAccount(accountId, db)).toMatchObject({ ok: true });
+    const [{ positions }] = await db<{ positions: number }[]>`select count(*)::int as positions from app.member_position where account_id = ${accountId}`;
+    expect(positions).toBe(0);
+    const [{ follows }] = await db<{ follows: number }[]>`
+      select count(*)::int as follows from app.follow where account_id = ${accountId} or (identity_id = ${identityId} and kind = 'place' and target_id = ${upazila})`;
+    expect(follows).toBe(0);
     expect(await holders(accountId)).toEqual([]);
   });
 });

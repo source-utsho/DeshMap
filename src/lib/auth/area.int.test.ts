@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testSql } from '../../test/db';
 import { sql as live, type Sql } from '../db';
+import { applyFollowOps } from '../follow/store';
 import { MAX_FOLLOWS } from '../follow/types';
 import { createIdentity } from '../identity';
 import { contactKeys } from './contact';
@@ -300,6 +301,40 @@ describe('"Keep my area where I am": the "here now" place (B31, B34)', () => {
     const ghost = { accountId: randomBytes(16).toString('base64url'), identityId: owner.identityId };
     expect(await setHere(ghost, { on: true }, db)).toEqual({ ok: false, reason: 'not_found' });
     expect(await setHere(ghost, { on: false }, db)).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('a follow by hand of the place "here" follows makes it the member\'s own: off and moving on leave it (C9b)', async () => {
+    const at = new Date().toISOString();
+    // Off.
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    await setHere(owner, { placeId: places.upazila }, db);
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.upazila, auto: true }]);
+    await applyFollowOps(db, owner, [{ op: 'add', kind: 'place', id: places.upazila, at }], { byHand: true });
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.upazila, auto: false }]);
+    await setHere(owner, { on: false }, db);
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.upazila, auto: false }]);
+
+    // Moving on to another place.
+    const mover = await account();
+    await setHere(mover, { on: true }, db);
+    await setHere(mover, { placeId: places.upazila }, db);
+    await applyFollowOps(db, mover, [{ op: 'add', kind: 'place', id: places.upazila, at }], { byHand: true });
+    await setHere(mover, { placeId: places.union }, db);
+    expect(await placeFollows(mover.accountId)).toEqual(
+      [{ target_id: places.upazila, auto: false }, { target_id: places.union, auto: true }].sort((a, b) => a.target_id.localeCompare(b.target_id)),
+    );
+  });
+
+  it('the whole list sent again (alerts, a device syncing) is not a follow by hand: the `auto` mark stays', async () => {
+    const at = new Date().toISOString();
+    const owner = await account();
+    await setHere(owner, { on: true }, db);
+    await setHere(owner, { placeId: places.upazila }, db);
+    await applyFollowOps(db, owner, [{ op: 'add', kind: 'place', id: places.upazila, at }]);
+    expect(await placeFollows(owner.accountId)).toEqual([{ target_id: places.upazila, auto: true }]);
+    await setHere(owner, { on: false }, db);
+    expect(await placeFollows(owner.accountId)).toEqual([]);
   });
 
   it('refuses what cannot be an area', async () => {

@@ -2,7 +2,10 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { markOf, normaliseDetail } from '../src/lib/auth/contact';
 import { cleanSignup, e2eAccount, e2eContactKeys, randomDetail, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { closeE2eDb, e2eDb } from '../src/lib/contrib/testing/e2e';
+import { newIdentityId, sessionKey, signedValue } from '../src/lib/identity/token';
+import { contrib as contribBn } from '../src/lib/i18n/messages/bn/contrib';
 import { join as joinBn } from '../src/lib/i18n/messages/bn/join';
+import { contrib as contribEn } from '../src/lib/i18n/messages/en/contrib';
 import { join as joinEn } from '../src/lib/i18n/messages/en/join';
 import { expect, setOffline, test } from './fixtures';
 
@@ -21,11 +24,14 @@ const say = (lang: 'bn' | 'en', key: keyof typeof joinEn) => WORDS[lang][key] as
 
 const made: E2eAccount[] = [];
 const details: { way: 'email' | 'mobile'; detail: string }[] = [];
+const identities: string[] = [];
 
 test.afterEach(async () => {
   await cleanSignup({ accounts: made.map((a) => a.accountId), details: [...details] });
+  if (identities.length) await e2eDb()`delete from app.identity where identity_id = any(${identities})`;
   made.length = 0;
   details.length = 0;
+  identities.length = 0;
 });
 test.afterAll(async () => {
   await closeE2eDb();
@@ -91,6 +97,23 @@ async function openPanel(page: Page) {
   await expect(page.getByTestId('delete-panel')).toBeVisible({ timeout: 30_000 });
 }
 
+/** A device identity of this test, blocked by a moderator, held by the browser (its own row). */
+async function blockedDevice(context: BrowserContext, baseURL: string) {
+  const identityId = newIdentityId();
+  identities.push(identityId);
+  await e2eDb()`insert into app.identity (identity_id, blocked_at, block_reason) values (${identityId}, now(), 'e2e block')`;
+  await context.addCookies([{ name: 'dm_id', value: signedValue(identityId, sessionKey(), 'identity:v1'), url: baseURL }]);
+}
+
+/** Taps "Yes, delete it now" and waits for the line, which then has the focus (fix round, point 4). */
+async function tryDelete(page: Page, line: string) {
+  await page.getByTestId('delete-confirm').click();
+  await expect(page.getByTestId('delete-line')).toHaveText(line);
+  await expect(page.getByTestId('delete-line')).toBeFocused();
+  await expect(page.getByTestId('delete-done')).toHaveCount(0);
+  await expect(page.getByTestId('delete-confirm')).toBeEnabled();
+}
+
 /** Joins (or tries to) on /me by number with the code the preview line shows. */
 async function joinByNumber(page: Page, detail: string) {
   await page.getByTestId('join-button').click();
@@ -149,6 +172,7 @@ for (const lang of ['bn', 'en'] as const) {
       await openPanel(page);
       expect((await scripts()).filter((s) => !before.has(s)).length).toBeGreaterThan(0);
 
+      await expect(page.getByRole('group', { name: say(lang, 'delete.title') })).toBeVisible();
       await expect(page.getByTestId('delete-what')).toHaveText(say(lang, 'delete.what'));
       await expect(page.getByTestId('delete-panel')).toContainText(say(lang, 'delete.final'));
       await expect(page.getByTestId('delete-keep')).toHaveText(say(lang, 'delete.keep'));
@@ -235,52 +259,82 @@ for (const lang of ['bn', 'en'] as const) {
     test('every refusal has a plain line and the account is never shown as deleted', async ({ page, context, baseURL, allowProblems }) => {
       allowProblems.value = true; // the browser logs the refused requests
       const account = await member(context, baseURL!, lang);
+      const answer = (status: number, type: string) =>
+        page.route('**/api/auth/account/delete', (route) => route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ type }) }));
       await openMe(page);
       await openPanel(page);
+
+      // Refused before deleting: each says nothing was deleted.
+      await setOffline(page, true);
+      await tryDelete(page, say(lang, 'delete.error.offline'));
+      await shot(page, `${lang}-6-offline`);
+      await setOffline(page, false);
       const answers: [string, number, string, keyof typeof joinEn][] = [
         ['forbidden', 403, 'not_own_page', 'delete.error.forbidden'],
         ['limited', 429, 'rate_limited', 'delete.error.rate_limited'],
         ['server', 500, 'server_error', 'delete.error.generic'],
       ];
       for (const [name, status, type, key] of answers) {
-        await page.route('**/api/auth/account/delete', (route) => route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ type }) }));
-        await page.getByTestId('delete-confirm').click();
-        await expect(page.getByTestId('delete-line')).toHaveText(say(lang, key));
-        await expect(page.getByTestId('delete-done')).toHaveCount(0);
-        await expect(page.getByTestId('delete-confirm')).toBeEnabled();
+        await answer(status, type);
+        await tryDelete(page, say(lang, key));
         await shot(page, `${lang}-6-${name}`);
         await page.unroute('**/api/auth/account/delete');
       }
 
-      // The connection breaks on the way: not known; then a 401 says it was most probably deleted.
+      // A fresh panel. The connection breaks on the way: not known. From then on no answer in this
+      // panel says nothing was deleted: offline, 429 and 403 say it is not known (fix round, point 1),
+      // and a 401 says it was most probably deleted.
+      await openMe(page);
+      await openPanel(page);
       await page.route('**/api/auth/account/delete', (route) => route.abort('connectionreset'));
-      await page.getByTestId('delete-confirm').click();
-      await expect(page.getByTestId('delete-line')).toHaveText(say(lang, 'delete.error.network'));
+      await tryDelete(page, say(lang, 'delete.error.network'));
       await shot(page, `${lang}-6-network`);
       await page.unroute('**/api/auth/account/delete');
-      await page.route('**/api/auth/account/delete', (route) => route.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ type: 'signed_out' }) }));
-      await page.getByTestId('delete-confirm').click();
-      await expect(page.getByTestId('delete-line')).toHaveText(say(lang, 'delete.error.signed_out.after'));
+      await setOffline(page, true);
+      await tryDelete(page, say(lang, 'delete.error.unknown'));
+      await shot(page, `${lang}-6-unknown`);
+      await setOffline(page, false);
+      await answer(429, 'rate_limited');
+      await tryDelete(page, say(lang, 'delete.error.unknown'));
+      await page.unroute('**/api/auth/account/delete');
+      await answer(403, 'not_own_page');
+      await tryDelete(page, say(lang, 'delete.error.unknown'));
+      await page.unroute('**/api/auth/account/delete');
+      await answer(401, 'signed_out');
+      await tryDelete(page, say(lang, 'delete.error.signed_out.after'));
       await shot(page, `${lang}-6-signed-out-after`);
       await page.unroute('**/api/auth/account/delete');
       expect(await exists(account.accountId)).toBe(true);
-
-      // No connection at all.
-      await setOffline(page, true);
-      await page.getByTestId('delete-confirm').click();
-      await expect(page.getByTestId('delete-line')).toHaveText(say(lang, 'delete.error.offline'));
-      await shot(page, `${lang}-6-offline`);
-      await setOffline(page, false);
 
       // Signed out for real (the session ended elsewhere): the server answers 401, nothing goes.
       await openMe(page);
       await openPanel(page);
       await e2eDb()`delete from app.session where account_id = ${account.accountId}`;
-      await page.getByTestId('delete-confirm').click();
-      await expect(page.getByTestId('delete-line')).toHaveText(say(lang, 'delete.error.signed_out'));
+      await tryDelete(page, say(lang, 'delete.error.signed_out'));
       await shot(page, `${lang}-6-signed-out`);
       expect(await exists(account.accountId)).toBe(true);
       await fits(page);
+    });
+
+    test('a blocked device with an account that is not blocked is not told the ways stay refused', async ({ page, context, baseURL }) => {
+      await member(context, baseURL!, lang);
+      await blockedDevice(context, baseURL!);
+      await openMe(page);
+      // The device's block is still shown where it applies (sending from this phone).
+      await expect(page.locator('main')).toContainText((lang === 'bn' ? contribBn : contribEn)['me.blocked'] as string);
+      await openPanel(page);
+      await expect(page.getByTestId('delete-panel')).toContainText(say(lang, 'delete.final'));
+      await expect(page.getByTestId('delete-panel')).not.toContainText(say(lang, 'delete.final.blocked'));
+    });
+
+    test('a crafted #account-deleted tells a visitor nothing about an account', async ({ page, context, baseURL }) => {
+      await visitor(context, baseURL!, lang);
+      await page.goto('/me#account-deleted');
+      await expect(page.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(500); // the stub reads the fragment after hydration
+      await expect(page.getByTestId('delete-done')).toHaveCount(0);
+      await expect(page.locator('main')).not.toContainText(say(lang, 'delete.done'));
+      await expect(page.locator('main')).not.toContainText(say(lang, 'delete.done.maybe'));
     });
   });
 }

@@ -6,14 +6,16 @@
 // already on pointer-down).
 //
 // After a deletion the panel reopens /me with #account-deleted on a fresh load: the page is then
-// signed out and this stub, rendered signed out, says once that the account was deleted.
+// signed out and this stub, rendered signed out, says once that the account was deleted. Only when
+// the panel's one-time flag is there too (a crafted link tells a visitor nothing); with storage
+// unavailable it says only "if you had an account here, it has been deleted".
 
 import { CircleCheck, Trash2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { partOr } from '@/components/ui/lazy-part';
-import { deletedBack } from './delete-client';
+import { deletedBack, doneLineFor, takeJustDeleted } from './delete-client';
 
 const loadPanel = () => import('./DeleteAccountPanel');
 const DeleteAccountPanel = dynamic(partOr(() => loadPanel().then((m) => m.DeleteAccountPanel)), { ssr: false });
@@ -23,13 +25,13 @@ export interface DeleteAccountProps {
   /** A member is signed in on this browser (and the sign-up switch is on). */
   signedIn: boolean;
   blocked: boolean;
-  /** Read on the server from the `join` words: delete.heading, delete.lead, delete.button, delete.done. */
-  words: { heading: string; lead: string; button: string; done: string };
+  /** Read on the server from the `join` words: delete.heading, delete.lead, delete.button, delete.done, delete.done.maybe. */
+  words: { heading: string; lead: string; button: string; done: string; maybe: string };
 }
 
 export function DeleteAccount({ signedIn, blocked, words }: DeleteAccountProps) {
   const [open, setOpen] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<'done' | 'maybe' | null>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
 
@@ -38,10 +40,10 @@ export function DeleteAccount({ signedIn, blocked, words }: DeleteAccountProps) 
   useEffect(() => {
     if (signedIn) return;
     const { hash, pathname, search } = window.location;
-    if (!deletedBack(hash)) return;
-    history.replaceState(history.state, '', pathname + search);
+    const shown = doneLineFor(hash, takeJustDeleted());
+    if (deletedBack(hash)) history.replaceState(history.state, '', pathname + search);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDone(true);
+    if (shown) setDone(shown);
   }, [signedIn]);
 
   useEffect(() => {
@@ -65,7 +67,7 @@ export function DeleteAccount({ signedIn, blocked, words }: DeleteAccountProps) 
         data-testid="delete-done"
       >
         <CircleCheck aria-hidden className="mt-0.5 size-5 flex-none text-accent" />
-        <span>{words.done}</span>
+        <span>{done === 'done' ? words.done : words.maybe}</span>
       </p>
     ) : null;
   }

@@ -21,6 +21,10 @@ export interface AreaChoice {
   nameEn: string;
 }
 
+/** A place to tap in the chooser and after "Where I am now": one look for both. */
+export const PLACE_BUTTON =
+  'pressable tap flex min-h-12 w-full items-center gap-3 rounded-card border px-4 py-2.5 text-left text-fg disabled:pointer-events-none disabled:opacity-60';
+
 /** Results shown under the search box: a phone screen's worth. */
 const MAX_RESULTS = 8;
 
