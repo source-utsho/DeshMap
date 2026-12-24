@@ -6,7 +6,9 @@
 import 'server-only';
 import { ADMIN_COOKIE, ADMIN_SESSION_HOURS } from '../auth/admin';
 import { CHALLENGE_COOKIE, CHALLENGE_SECONDS } from '../auth/challenge';
+import { CODE_DIGITS, CODE_MAX_TRIES, CODE_TTL_SEC } from '../auth/code';
 import { JOIN_COOKIE, JOIN_SECONDS } from '../auth/join-proof';
+import type { CodeWay } from '../auth/send';
 import { SESSION_COOKIE, SESSION_DAYS } from '../auth/session';
 import { LIMITS } from '../contrib/limits';
 import { MAX_PENDING_PER_IDENTITY } from '../contrib/rules';
@@ -88,3 +90,52 @@ export function cookieFactsValid(cookies: readonly CookieFact[] = COOKIES): bool
   const keys = new Set(cookies.map((c) => c.key));
   return keys.size === cookies.length && cookies.every((c) => /^[a-z_]+$/.test(c.name) && c.maxAgeSec > 0);
 }
+
+/* ───────────── network step 2: sign-up (card C13) ───────────── */
+
+/** A sign-in code (src/lib/auth/code.ts), as /privacy and /terms state it. */
+export const CODE_FACTS = {
+  digits: CODE_DIGITS,
+  validSec: CODE_TTL_SEC,
+  tries: CODE_MAX_TRIES,
+  /** A code row is deleted a day after it ends (pruneLoginCodes); held to the code by the test. */
+  keptAfterEndSec: 1 * DAY,
+} as const;
+
+/**
+ * The companies that carry a code to a person, by their sender's transport word (src/lib/auth/send).
+ * `file` and `screen` send nothing out of the server (tests and the private preview), so they are
+ * not listed. The test holds this list to SENDERS: a new sender fails it until it is named here.
+ */
+export const SENDING_SERVICES: Readonly<Record<string, { name: string; way: CodeWay }>> = {
+  postmark: { name: 'Postmark', way: 'email' },
+  // Network step 2 card C5 (sms.net.bd).
+  alphasms: { name: 'Alpha SMS', way: 'mobile' },
+};
+
+/** The senders that keep a code on the server and send nothing out. */
+export const LOCAL_TRANSPORTS: readonly string[] = ['file', 'screen'];
+
+/** The names of the companies that may carry a code by one way, in a stable order. */
+export function sendingServices(way: CodeWay): string[] {
+  return Object.values(SENDING_SERVICES)
+    .filter((s) => s.way === way)
+    .map((s) => s.name);
+}
+
+/**
+ * What deleting an account does (src/lib/auth/delete.ts, PLAN §2 p; held to that code by the
+ * test). /privacy#delete-account says one line for each key, in this order.
+ */
+export const ON_DELETE = {
+  /** Gone at once. */
+  deleted: ['account', 'ways', 'passkeys', 'position', 'follows', 'sessions', 'codes'],
+  /** Still waiting: withdrawn, as the person could do themselves. */
+  withdrawn: ['waiting'],
+  /** Stays. */
+  stays: ['approved', 'decisions', 'device', 'corrections', 'alerts', 'refused', 'backups'],
+} as const;
+
+export type DeletedKey = (typeof ON_DELETE.deleted)[number];
+export type WithdrawnKey = (typeof ON_DELETE.withdrawn)[number];
+export type StaysKey = (typeof ON_DELETE.stays)[number];
