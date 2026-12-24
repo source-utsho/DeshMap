@@ -125,8 +125,10 @@ export default async function MePage() {
       {netSignup() && (
         <DeleteAccount
           signedIn={Boolean(member)}
-          blocked={blocked}
-          words={{ heading: t('join.delete.heading'), lead: t('join.delete.lead'), button: t('join.delete.button'), done: t('join.delete.done') }}
+          // The account's own block only: deleteAccount refuses the marks for joining again only
+          // when the account is blocked, not when this device is (fix round of C12b, point 2).
+          blocked={Boolean(member?.blocked)}
+          words={{ heading: t('join.delete.heading'), lead: t('join.delete.lead'), button: t('join.delete.button'), done: t('join.delete.done'), maybe: t('join.delete.done.maybe') }}
         />
       )}
     </PageFrame>
