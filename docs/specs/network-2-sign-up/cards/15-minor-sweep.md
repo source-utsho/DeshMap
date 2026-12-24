@@ -148,6 +148,39 @@ No blocker, no major.
 36. e2e: the `/me` RSC payload (not only the HTML) holds no full address or number; `/me` for a
     member answers `Cache-Control` with `no-store` and no `s-maxage` on a production build.
 
+## Part c — the position screens, from the review of C8b, C9b and C11c (25 December 2026)
+
+No blocker, no major. Items 37 and 38 touch the position rule and are done FIRST, tests first; the
+sign-up switch does not go on without them.
+
+37. `src/components/join/here-now.ts`: a tab left open keeps reading the phone each minute after
+    "keep" was turned off in another tab, after sign-out, or after the account was deleted, and
+    posts one more exact position before the server's refusal stops it (the server stores nothing).
+    The rule allows no such send. Stop the sender in every tab at once when "keep" is turned off,
+    on sign-out and on account deletion (a `BroadcastChannel` message that carries no position;
+    never browser storage), AND, where `BroadcastChannel` is missing or the tab was asleep, ask the
+    switch's state (a cheap GET that carries no position) before a position is read and sent after
+    the tab was hidden or more than a few minutes passed. Tests: unit (the sender stops on the
+    message; no read after stop) and an e2e with two pages of one member: off in one, the other
+    sends nothing more (count the POSTs).
+38. The words must say what is kept after "Where I am now" alone. Under the button's lead, in the
+    sheet and on `/me`, one more line (bn / en), and SPEC §5 gets the same line in the same commit,
+    marked as the orchestrator's wording (owner-changeable):
+    bn "শুধু সবশেষ অবস্থানটি জমা থাকে। “আমার অ্যাকাউন্ট” পাতা থেকে যেকোনো সময় মুছে ফেলতে পারবেন।"
+    en "Only your latest position is kept. You can delete it any time on your account page."
+    The stored-position row's lead on `/me` also says before the tap that deleting it turns
+    "Keep my area where I am" off.
+39. `src/lib/follow/state.ts` `startSync` re-sends the whole device list as adds by hand, so a
+    device that signs out and in again turns an automatic follow into a permanent one. The re-send
+    on sync start does not pass `byHand`.
+40. Choosing the union after "Where I am now" leaves the upazila followed too: say so in one short
+    line by the union button ("the upazila stays in what you follow"), bn and en.
+41. `WhereIAm.tsx` and `HereToggle.tsx`: one element flips between `role="status"` and
+    `role="alert"`; give each role its own always-mounted element. Words (bn): `contrib`
+    `position.blocked` → "আপনার অ্যাকাউন্ট বন্ধ করা আছে, তাই অবস্থান ব্যবহার করা যাবে না।"
+42. A first-load budget test for `/me` (signed out and for a member with the switch on), at the
+    numbers measured on the production build at the gate plus 2 KB, so growth is seen.
+
 For the owner when the Facebook app is set up (not a fix): compare the "f" mark with Meta's brand
 file.
 

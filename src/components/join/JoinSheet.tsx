@@ -477,7 +477,13 @@ function Sheet({ back, onClose }: JoinSheetProps) {
               />
             )}
             {step.at === 'area' && (
-              <AreaStep busy={busy} error={error} onChoose={(place) => chooseArea(step.welcome, place)} onSkip={() => afterArea(step.welcome, null)} />
+              <AreaStep
+                busy={busy}
+                error={error}
+                onChoose={(place) => chooseArea(step.welcome, place)}
+                onPlaced={(area) => afterArea(step.welcome, area)}
+                onSkip={() => afterArea(step.welcome, null)}
+              />
             )}
             {step.at === 'passkey' && (
               <PasskeyOffer area={step.area} busy={busy} error={error} onAdd={() => addPasskey(step.welcome)} onSkip={() => finish(step.welcome)} />

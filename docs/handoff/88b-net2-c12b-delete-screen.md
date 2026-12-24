@@ -101,6 +101,49 @@ All after `git merge origin/net2-step` (docs only came in; no conflicts).
 - DevTools offline after opening the panel; then block the request (network failure) and retry.
 - The follow race: `delete.int.test.ts`, "a follow added at the same moment".
 
+## Fix round (after review)
+
+Each point: test written, seen failing, then passing.
+
+1. **"Nothing was deleted" after an unclear try.** `leftUnclear(code)` (new, `delete-client.ts`):
+   every answer but the five refusals given before `deleteAccount` runs (401, 403 both kinds, 429,
+   offline). The panel marks the try as broken on any such answer, so a 5xx counts as well as a
+   broken connection (a 500 may come after the commit too). Then `deleteLineFor(code, true)` gives
+   offline, 429 and 403 the new line `join.delete.error.unknown` ("It is not known whether the
+   account was deleted… When you are connected, reload the page to see: if you are still signed in,
+   it was not deleted."), and 401 the reworded `signed_out.after` (no longer names the connection,
+   since a 500 can lead to it). Unit tests: every (answer × afterBreak) pair, and no after-break line
+   says "nothing was deleted" in either language. e2e: offline before any break still says nothing
+   was deleted; then in a fresh panel the request is aborted, then offline, 429 and 403 each give
+   the not-known line, then 401 the "most probably deleted" line.
+2. **Device block vs account block.** `/me` passes `Boolean(member?.blocked)` to the delete section
+   only; the combined `blocked` value is left as it was for everything else. `join.delete.final.blocked`
+   (bn, en) now says only that the same number, email or Facebook cannot be used to join again.
+   e2e: a made-up member with a blocked device identity of the test's own (`app.identity` row,
+   signed `dm_id` cookie, removed after) sees the device's block line on /me, and the panel says
+   `delete.final`, not `delete.final.blocked`. Unit test for the new wording.
+3. **A crafted `/me#account-deleted`.** The panel sets a one-time `sessionStorage` flag
+   (`dm-account-deleted`) just before the reload; the stub reads and removes it
+   (`takeJustDeleted`, try/catch) and shows `doneLineFor(hash, flag)`: the plain line with the flag,
+   nothing without it, and, with storage unavailable, `join.delete.done.maybe` ("If you had an
+   account here, it has been deleted." / bn the same). Unit tests for the flag and the choice;
+   e2e: a visitor opening the crafted address sees no "deleted" line; the real deletion still shows
+   `delete.done`.
+4. **Focus after a failed try.** The panel is `role="group"` with `aria-labelledby` on its title
+   (e2e finds it by role and name). The error line has `tabIndex={-1}` and gets the focus whenever a
+   new line is shown (the pressed button was disabled while busy, which dropped focus to the body).
+   Every refusal step in the e2e checks that the line has the focus.
+
+Touched: `delete-client.ts` (+ test), `DeleteAccount.tsx`, `DeleteAccountPanel.tsx`, the `delete.*`
+lines of `join.ts` (bn, en; new keys `delete.error.unknown`, `delete.done.maybe`), and in
+`src/app/me/page.tsx` only the `<DeleteAccount>` props.
+
+Checks (after `git merge origin/net2-step`): `pnpm typecheck`, `pnpm lint` clean; `pnpm vitest run
+src/components/join src/lib/i18n` 121 passed (9 files; `delete-client.test.ts` 28);
+`E2E_NET2=1 E2E_PORT=3244 … e2e/net2-delete.spec.ts` 24 passed (12 × phone, desktop);
+`E2E_PORT=3244 … e2e/net2-off.spec.ts` 12 passed. No `e2e first|second` account and no test
+identity left in `app`; the server on 3244 is stopped.
+
 ## Tokens
 
 Roughly 190k for this part (builder).
