@@ -41,9 +41,9 @@ code.
 2. Major (size). `docs/ARCHITECTURE.md` is about 138 KB against the 100 KB mark in
    `docs/README.md`. Move the sign-up detail into a new `docs/SIGNUP.md` (files, the address table,
    data and keys, codes, senders, the tests, the operator steps, "Known, not built"), leave in
-   ARCHITECTURE a short section that points to it, and add it to the map in `docs/README.md` and
-   `CLAUDE.md`'s docs line only if that line lists every doc (it does: add SIGNUP there in the same
-   words style; no other change to `CLAUDE.md`). Correct the sizes in `docs/README.md`.
+   ARCHITECTURE a short section that points to it, and add it to the map in `docs/README.md`.
+   `CLAUDE.md` is not changed (it sends every session to `docs/README.md` first). Correct the
+   sizes in `docs/README.md`.
 3. The table: `code/check` also answers 400 `not_set_up`; `position` also answers 400 `invalid`;
    `code/check`, `join/finish`, `area`, `position`, `way/add` can answer the 429 of a refused new
    device identity (`identityOrRefusal`).
