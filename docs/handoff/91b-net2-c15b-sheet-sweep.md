@@ -100,7 +100,7 @@ allows 10 an hour per address (`LIMITS.codeIp`). After five full runs inside the
 
 - `pnpm typecheck`, `pnpm lint`: clean.
 - `pnpm vitest run src/components/join src/components/admin src/lib/auth src/lib/i18n`: 22 files,
-  281 tests passed (after the merge of `origin/net2-step`).
+  304 tests passed (after the second merge of `origin/net2-step`, 23 files).
 - No integration test was touched.
 - `E2E_NET2=1 E2E_PORT=3245 playwright test e2e/net2-join.spec.ts e2e/net2-facebook.spec.ts`:
   66 passed (after the merge, phone and desktop).
