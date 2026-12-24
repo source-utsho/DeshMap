@@ -214,6 +214,8 @@ for (const lang of ['bn', 'en'] as const) {
       // SPEC §5, said before any tap; and the area's new line (C11 c review).
       await expect(page.getByTestId('where-i-am')).toHaveText(c(lang, 'position.whereNow'));
       await expect(page.getByTestId('where-i-am-lead')).toHaveText(c(lang, 'position.whereNow.lead'));
+      // What "Where I am now" alone keeps, and where to delete it (C15 item 38; SPEC §5).
+      await expect(page.getByTestId('where-i-am-kept')).toHaveText(c(lang, 'position.whereNow.kept'));
       await expect(page.getByTestId('here-switch')).toContainText(c(lang, 'position.keepHere'));
       await expect(page.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false');
       await expect(page.getByTestId('here-toggle-lead')).toHaveText(c(lang, 'position.keepHere.lead'));
@@ -238,6 +240,10 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(placed).toHaveAttribute('data-place-id', p.upazilaId);
       await expect(page.getByTestId('where-i-am-union')).toHaveAttribute('data-place-id', p.unionId);
       await expect(page.getByTestId('where-i-am-union')).toContainText(lang === 'bn' ? p.unionBn : p.unionEn);
+      // Choosing the union leaves the upazila followed: said by the button (C15 item 40).
+      // The place's name as the screen writes it (with its tier word), then the line's own words.
+      await expect(page.getByTestId('where-i-am-union-stays')).toContainText(lang === 'bn' ? p.upazilaBn : p.upazilaEn);
+      await expect(page.getByTestId('where-i-am-union-stays')).toContainText(c(lang, 'position.union.stays').replace('{place} ', ''));
       expect(await reads(page)).toBe(1);
       await fits(page, 'join-sheet');
       await shot(page, `${lang}-03-sheet-where-placed`, 'where-i-am-placed');
@@ -264,14 +270,29 @@ for (const lang of ['bn', 'en'] as const) {
       await context.clearPermissions();
       const seen = watch(page);
       const name = await joinToArea(page, lang);
+      // One element per role, mounted before anything is said (C15 item 41): the alert is the same
+      // element before and after the problem, and the status beside it stays a status.
+      const whereBox = page.getByTestId('where-i-am-box');
+      const hereBox = page.getByTestId('here-toggle');
+      await expect(whereBox.locator('[role="alert"]')).toHaveCount(1);
+      await expect(whereBox.locator('[role="status"]')).toHaveCount(1);
+      await expect(hereBox.locator('[role="alert"]')).toHaveCount(1);
+      await expect(hereBox.locator('[role="status"]')).toHaveCount(2);
+      await whereBox.locator('[role="alert"]').evaluate((e) => ((e as HTMLElement & { __dmSame?: boolean }).__dmSame = true));
       await page.getByTestId('where-i-am').click();
       await expect(page.getByTestId('where-i-am-problem')).toHaveText(c(lang, 'position.denied'), { timeout: 30_000 });
+      await expect(page.getByTestId('where-i-am-problem')).toHaveAttribute('role', 'alert');
+      expect(await page.getByTestId('where-i-am-problem').evaluate((e) => (e as HTMLElement & { __dmSame?: boolean }).__dmSame === true)).toBe(true);
+      await expect(whereBox.locator('[role="status"]')).toHaveText('');
       expect(seen.positions()).toHaveLength(0);
       await shot(page, `${lang}-04-sheet-where-refused`, 'where-i-am-problem');
 
       // Keep my area: refused too, it stays off and nothing was asked of the server.
       await page.getByTestId('here-switch').click();
       await expect(page.getByTestId('here-toggle-problem')).toHaveText(c(lang, 'position.denied.here'), { timeout: 30_000 });
+      await expect(page.getByTestId('here-toggle-problem')).toHaveAttribute('role', 'alert');
+      await expect(hereBox.locator('[role="alert"]')).toHaveCount(1);
+      await expect(hereBox.locator('[role="status"]')).toHaveCount(2);
       await expect(page.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false');
       expect(seen.heres()).toHaveLength(0);
       await shot(page, `${lang}-05-sheet-here-refused`, 'here-toggle-problem');
@@ -316,6 +337,9 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(page.getByTestId('area-row')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('area-row-place')).toHaveText(c(lang, 'me.area.none'));
       await expect(page.getByTestId('position-state')).toHaveText(c(lang, 'me.position.none'));
+      // Before any tap: deleting it turns "Keep my area where I am" off (C15 item 38).
+      await expect(page.getByTestId('position-lead')).toHaveText(c(lang, 'me.position.lead'));
+      expect(c(lang, 'me.position.lead')).toContain(c(lang, 'position.keepHere'));
       await expect(page.getByTestId('position-delete')).toHaveCount(0);
       await expect(page.getByTestId('here-toggle-lead')).toHaveText(c(lang, 'position.keepHere.lead'));
       expect(await reads(page)).toBe(0);
@@ -326,6 +350,8 @@ for (const lang of ['bn', 'en'] as const) {
       await page.getByTestId('area-row-change').click();
       await expect(page.getByTestId('join-area-search')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('where-i-am-lead')).toHaveText(c(lang, 'position.whereNow.lead'));
+      // What "Where I am now" alone keeps, and where to delete it (C15 item 38; SPEC §5).
+      await expect(page.getByTestId('where-i-am-kept')).toHaveText(c(lang, 'position.whereNow.kept'));
       await page.getByTestId('join-area-search').fill(lang === 'bn' ? 'কাপাসিয়া' : 'Kapasia');
       await expect(page.getByTestId('join-area-results')).toBeVisible({ timeout: 30_000 });
       await shot(page, `${lang}-09-me-chooser-search`, 'join-area-search');

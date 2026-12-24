@@ -118,7 +118,6 @@ export function HereToggle({ initial, refresh = true }: { initial: HereState; /*
         ? t('contrib.position.here.waiting')
         : ''
     : '';
-  const problem = lines.some((l) => l.key !== 'contrib.position.locating' && !l.key.startsWith('contrib.position.here.'));
 
   return (
     <div className="flex flex-col gap-2" data-testid="here-toggle" data-on={on ? 'true' : 'false'}>
@@ -147,20 +146,32 @@ export function HereToggle({ initial, refresh = true }: { initial: HereState; /*
       <p className="text-small text-muted" data-testid="here-toggle-help">
         {t('contrib.position.keepHere.follows')} {t('contrib.position.keepHere.battery')}
       </p>
-      {status && (
-        <p role="status" className="text-small font-medium text-fg" data-testid="here-toggle-place">
-          {status}
-        </p>
-      )}
-      <div role={problem ? 'alert' : 'status'} data-testid={problem ? 'here-toggle-problem' : 'here-toggle-line'} className="flex flex-col gap-1 empty:hidden">
-        {lines.map((l) => (
-          <p key={l.key} className={cn('text-small', problem && !l.key.startsWith('contrib.position.here.') ? 'text-st-overdue' : 'text-muted')}>
+      {/* Each role its own element, always there (C15 item 41): the place and the plain lines are
+          statuses, what went wrong is the alert. */}
+      <p role="status" className="text-small font-medium text-fg empty:hidden" data-testid="here-toggle-place">
+        {status}
+      </p>
+      <div role="status" data-testid="here-toggle-line" className="flex flex-col gap-1 empty:hidden">
+        {lines.filter((l) => !isProblem(l)).map((l) => (
+          <p key={l.key} className="text-small text-muted">
+            {say(l)}
+          </p>
+        ))}
+      </div>
+      <div role="alert" data-testid="here-toggle-problem" className="flex flex-col gap-1 empty:hidden">
+        {lines.filter(isProblem).map((l) => (
+          <p key={l.key} className="text-small text-st-overdue">
             {say(l)}
           </p>
         ))}
       </div>
     </div>
   );
+}
+
+/** A line that says something went wrong (not "locating", not the switch's own state). */
+function isProblem(l: Line): boolean {
+  return l.key !== 'contrib.position.locating' && !l.key.startsWith('contrib.position.here.');
 }
 
 function turnLine(kind: 'off' | 'signed_out' | 'blocked' | 'refused' | 'network' | 'on'): Line {

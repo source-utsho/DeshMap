@@ -83,19 +83,23 @@ export function WhereIAm({ disabled = false, onPlaced }: { disabled?: boolean; o
         icon={<LocateFixed aria-hidden className="size-5" />}
         onClick={() => void locate()}
         data-testid="where-i-am"
-        aria-describedby="where-i-am-lead"
+        aria-describedby="where-i-am-lead where-i-am-kept"
       >
         {t('contrib.position.whereNow')}
       </Button>
       <p id="where-i-am-lead" className="text-small text-muted" data-testid="where-i-am-lead">
         {t('contrib.position.whereNow.lead')}
       </p>
-      <p
-        role={problem ? 'alert' : 'status'}
-        data-testid={problem ? 'where-i-am-problem' : undefined}
-        className={cn('text-small empty:hidden', problem ? 'text-st-overdue' : 'text-muted')}
-      >
-        {said}
+      {/* What this press alone keeps, and where to delete it (SPEC §5; C15 item 38). */}
+      <p id="where-i-am-kept" className="text-small text-muted" data-testid="where-i-am-kept">
+        {t('contrib.position.whereNow.kept')}
+      </p>
+      {/* One element per role, both always there, so a reader hears each change (C15 item 41). */}
+      <p role="status" className="text-small text-muted empty:hidden" data-testid="where-i-am-status">
+        {problem ? '' : said}
+      </p>
+      <p role="alert" className="text-small text-st-overdue empty:hidden" data-testid="where-i-am-problem">
+        {problem ? said : ''}
       </p>
     </div>
   );
@@ -143,6 +147,12 @@ export function PlacedArea({
             <span className="text-small text-muted">{t('contrib.position.union.hint')}</span>
           </span>
         </button>
+      )}
+      {/* Choosing the union does not unfollow the upazila (setArea never unfollows): said here (C15 item 40). */}
+      {placed.union && placed.followed && (
+        <p className="-mt-2 text-small text-muted" data-testid="where-i-am-union-stays">
+          {t('contrib.position.union.stays', { place: name })}
+        </p>
       )}
       <Button className="w-full" disabled={busy} onClick={onDone} data-testid="where-i-am-done">
         {t(done === 'continue' ? 'contrib.position.continue' : 'contrib.position.done')}
