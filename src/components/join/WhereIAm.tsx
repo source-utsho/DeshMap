@@ -35,12 +35,13 @@ export function WhereIAm({ disabled = false, onPlaced }: { disabled?: boolean; o
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
   const live = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Set again on every mount: React's development double mount runs the cleanup once in between.
+    live.current = true;
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const locate = async () => {
     setBusy(true);

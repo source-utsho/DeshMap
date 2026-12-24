@@ -45,7 +45,7 @@ export function PositionRow({ sentAt }: { sentAt: string | null }) {
   const deleted = line?.key === 'contrib.me.position.deleted';
   return (
     <div className="flex flex-col gap-3" data-testid="position-row" data-stored={sentAt ? 'true' : 'false'}>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
         <p className="min-w-0 flex-1 text-body text-fg" data-testid="position-state">
           {sentAt ? t('contrib.me.position.stored', { when: formatDateTime(sentAt, lang) }) : t('contrib.me.position.none')}
         </p>

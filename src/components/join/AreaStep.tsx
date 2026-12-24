@@ -71,7 +71,7 @@ export function AreaStep({
       <ErrorLine text={error} />
 
       <PositionWords>
-        <HereToggle initial={OFF} />
+        <HereToggle initial={OFF} refresh={false} />
       </PositionWords>
 
       {!placed && (

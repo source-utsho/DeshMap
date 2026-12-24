@@ -38,7 +38,7 @@ export interface HereState {
 
 type Shown = { place: AreaChoice | LastPlace; followed: boolean | null } | null;
 
-export function HereToggle({ initial }: { initial: HereState }) {
+export function HereToggle({ initial, refresh = true }: { initial: HereState; /** The sheet reads the page again only when it closes: a refresh now would drop it. */ refresh?: boolean }) {
   const { t, lang } = useI18n();
   const say = useSay();
   const router = useRouter();
@@ -86,7 +86,7 @@ export function HereToggle({ initial }: { initial: HereState }) {
       setLines([{ key: 'contrib.position.here.none' }, turnLine(sent.kind)]);
     }
     // The page learns it is on (Panes starts the sender; /me shows the stored position).
-    router.refresh();
+    if (refresh) router.refresh();
   };
 
   const turnOff = async () => {
@@ -96,7 +96,7 @@ export function HereToggle({ initial }: { initial: HereState }) {
     setOn(false);
     setShown(null);
     setLines([{ key: turned.deleted ? 'contrib.position.here.off.deleted' : 'contrib.position.here.off' }]);
-    router.refresh();
+    if (refresh) router.refresh();
   };
 
   const press = async () => {
