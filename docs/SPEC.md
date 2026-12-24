@@ -239,7 +239,11 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   stored re-encoded (WebP, max 1600 px) with metadata stripped after capture time and GPS are read.
 - **Report:** a category (work not started, stopped, poor quality, finished well, wrong information,
   other) and up to 500 characters.
-- Sign-in: **passkey** (WebAuthn), display name only — no phone, no e-mail, no password. Contributing
+- Sign-in (network step 2, owner ruling 17; while `DESHMAP_NET_SIGNUP` is off, passkey only, as
+  before): by a **code** sent to an email address or a Bangladesh mobile number, or by **Facebook**,
+  or by a **passkey** (WebAuthn); any one is enough, and a passkey can be added as an extra. No
+  password. The email, number and Facebook identity are shown to nobody and are kept locked
+  (docs/specs/network-2-sign-up/SPEC.md B10, B17, B21). Contributing
   without an account is allowed from a device-bound anonymous identity, rate-limited.
 - Everything is **pending until a moderator approves or rejects** it (with a reason); authors see their
   own pending items. Rate limits per identity and per IP; file type and size checked on the server;
