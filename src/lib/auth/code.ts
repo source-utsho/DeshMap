@@ -98,11 +98,57 @@ class Refused {
   constructor(readonly result: RequestResult) {}
 }
 
+/** The row a new code replaces, kept to put back if its message does not go. */
+interface OldCode {
+  code_hash: string;
+  tries: number;
+  created_at: Date;
+  expires_at: Date;
+}
+
+/**
+ * After a send that did not go: the code before it back (or none), and the hits on the address's
+ * limits and the day's count given back, in one transaction. Only this request's code is touched:
+ * one asked for since is another's to keep.
+ */
+async function undoRequest(
+  db: Sql,
+  r: { way: CodeWay; mark: string; hash: string; replaced: OldCode | undefined; transport: string; now: Date },
+): Promise<void> {
+  const { giveBackHit } = await import('../http/rate-limit');
+  await db.begin(async (t) => {
+    const tx = t as unknown as Sql;
+    if (r.replaced) {
+      await tx`
+        update app.login_code
+          set code_hash = ${r.replaced.code_hash}, tries = ${r.replaced.tries} + app.login_code.tries,
+              created_at = ${r.replaced.created_at}, expires_at = ${r.replaced.expires_at}
+          where way = ${r.way} and mark = ${r.mark} and code_hash = ${r.hash}`;
+    } else {
+      await tx`delete from app.login_code where way = ${r.way} and mark = ${r.mark} and code_hash = ${r.hash}`;
+    }
+    for (const rule of [LIMITS.codeMark, LIMITS.codeMarkDay]) await giveBackHit({ ...rule, key: `${r.way}:${r.mark}` }, tx, r.now);
+    await tx`
+      update app.send_count set sent = sent - 1
+      where day = (${r.now}::timestamptz at time zone 'Asia/Dhaka')::date and way = ${r.way} and transport = ${r.transport} and sent > 0`;
+  });
+}
+
 /**
  * Makes a code for an address or number and sends it. The order: the way must be set up; the
  * address must be one; then in one transaction the 60 seconds (read from the row there is), the
- * limits per address, the daily stop; then the send, outside the transaction. A refusal changes
- * nothing, so the code already sent keeps working. A send that fails deletes the code it made.
+ * limits per address, the daily stop; then the send, outside the transaction. A refusal (`wait`,
+ * `limited`, `stopped`) rolls that transaction back, so it changes nothing.
+ *
+ * A send that fails or that the sender refuses answers `failed` and changes nothing either: a
+ * second transaction puts back the code this one replaced (its hash, end and 60 seconds as they
+ * were; its tries plus any made in between) or, when there was none, deletes the new one, and
+ * gives back the hit on both per-address limits and the one on the day's count. So the code sent
+ * before keeps working and asking again needs no wait. If a newer code (asked for after 60
+ * seconds) has replaced this one meanwhile, that code is left as it is; the counts are given back
+ * all the same. The send is not made inside the first transaction because a provider call there
+ * would hold the day's count row, which every send of the way that day takes, and a pooled
+ * connection, for up to the sender's timeout.
  */
 export async function requestCode(way: CodeWay, to: string, ctx: CodeContext = {}): Promise<RequestResult> {
   const env = ctx.env ?? process.env;
@@ -119,9 +165,12 @@ export async function requestCode(way: CodeWay, to: string, ctx: CodeContext = {
   const max = dailyMax(way, env);
 
   const { rateLimit } = await import('../http/rate-limit');
+  let replaced: OldCode | undefined;
   try {
     await db.begin(async (t) => {
       const tx = t as unknown as Sql;
+      [replaced] = await tx<OldCode[]>`
+        select code_hash, tries, created_at, expires_at from app.login_code where way = ${way} and mark = ${mark} for update`;
       const made = await tx`
         insert into app.login_code (way, mark, code_hash, tries, created_at, expires_at)
         values (${way}, ${mark}, ${hash}, 0, ${now}, ${new Date(now.getTime() + CODE_TTL_SEC * 1000)})
@@ -160,8 +209,7 @@ export async function requestCode(way: CodeWay, to: string, ctx: CodeContext = {
 
   const sent = await sender.send(codeMessage(way, normalised, code, env), { env, now, fetch: ctx.fetch ?? fetch });
   if (!sent.ok) {
-    // Only this code: one asked for since (after 60 seconds) is another's to keep.
-    await db`delete from app.login_code where way = ${way} and mark = ${mark} and code_hash = ${hash}`;
+    await undoRequest(db, { way, mark, hash, replaced, transport: sender.transport, now });
     return { ok: false, why: 'failed' };
   }
   return sent.shown === undefined ? { ok: true } : { ok: true, shown: sent.shown };

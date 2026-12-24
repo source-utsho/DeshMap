@@ -15,8 +15,34 @@ export function smsHost(origin: string | undefined): string {
   }
 }
 
+/**
+ * True when DESHMAP_ORIGIN is an address with a host. Without one the last line would read
+ * "@localhost", which no phone fills in, so a transport that really sends texts is then not set up
+ * (send/index.ts senderFor); `file` and `screen` send nothing to a phone and go on.
+ */
+export function smsOriginSetUp(origin: string | undefined): boolean {
+  if (!origin?.trim()) return false;
+  try {
+    return new URL(origin.trim()).hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The text, in the longest wording that keeps it one segment with the last line whole: the full
+ * one fits a host of up to 63 letters, the shorter up to 92, the shortest up to 129. A longer host
+ * still gets the shortest wording, in more than one segment.
+ */
 export function codeText(code: string, host: string): string {
-  return `DeshMap code: ${code}. Valid for 10 minutes. DeshMap never asks for this code by phone.\n\n@${host} #${code}`;
+  const last = `\n\n@${host} #${code}`;
+  const wordings = [
+    `DeshMap code: ${code}. Valid for 10 minutes. DeshMap never asks for this code by phone.`,
+    `DeshMap code: ${code}. DeshMap never asks for it by phone.`,
+    `DeshMap code: ${code}`,
+  ];
+  const first = wordings.find((w) => oneSmsSegment(w + last)) ?? wordings[wordings.length - 1];
+  return first + last;
 }
 
 export function codeEmail(code: string): { subject: string; text: string } {

@@ -45,6 +45,38 @@ describe('the text message', () => {
   });
 });
 
+describe('the text message and the length of the host', () => {
+  const hostOf = (n: number) => `${'a'.repeat(n - '.example.org'.length)}.example.org`;
+
+  it('is one segment, in the full wording, for any host of up to 40 letters', () => {
+    for (let n = 12; n <= 40; n++) {
+      const text = codeText(code, hostOf(n));
+      expect(oneSmsSegment(text), `host of ${n}`).toBe(true);
+      expect(text.split('\n')[0]).toBe(`DeshMap code: ${code}. Valid for 10 minutes. DeshMap never asks for this code by phone.`);
+    }
+  });
+
+  it('with a longer host drops to shorter wording, and the last line stays whole', () => {
+    for (const n of [64, 80, 92, 93, 100, 120, 129]) {
+      const h = hostOf(n);
+      const text = codeText(code, h);
+      expect(oneSmsSegment(text), `host of ${n}`).toBe(true);
+      expect(text.split('\n').at(-1)).toBe(`@${h} #${code}`);
+      expect(text.split('\n').at(-2)).toBe('');
+      expect(text).toContain(`DeshMap code: ${code}`);
+    }
+    // Shorter wording only when the full one does not fit.
+    expect(codeText(code, hostOf(63)).split('\n')[0]).toMatch(/Valid for 10 minutes/);
+    expect(codeText(code, hostOf(64)).split('\n')[0]).not.toMatch(/Valid for 10 minutes/);
+  });
+
+  it('with a host too long for any wording is still a message with the line Chrome reads', () => {
+    const h = hostOf(200);
+    const text = codeText(code, h);
+    expect(text).toBe(`DeshMap code: ${code}\n\n@${h} #${code}`);
+  });
+});
+
 describe('the host on the last line', () => {
   it('is the host of the site address, with no scheme, port or path', () => {
     expect(smsHost('https://deshmap.example.org')).toBe('deshmap.example.org');
