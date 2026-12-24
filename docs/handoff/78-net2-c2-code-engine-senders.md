@@ -187,6 +187,49 @@ Also:
    before any row is written.
 4. `readJoinProof`: tampering, another key, expiry and length.
 
+## Fix round after review
+
+The review found no blocker or major; its four minors are fixed, tests first (each new case seen
+failing before the fix).
+
+1. **A failed or refused send changes nothing.** I kept the send outside the transaction. A
+   provider call inside it would hold the day's `app.send_count` row, which every send of the way
+   that day takes, and a pooled connection, for up to the sender's timeout: one slow Postmark call
+   would queue all sign-ups and could drain the pool. Instead the first transaction reads the row
+   the new code replaces (`for update`), and on a failed or refused send a second transaction
+   (`undoRequest`) puts it back (hash, end, `created_at` as they were; tries = its tries plus any
+   made in between, so guesses in that window still count) or deletes the new code when there was
+   none, gives back the hit on `code:mark` and `code:mark:day`, and takes 1 off the day's count
+   (never below 0). A newer code asked for meanwhile is left alone. Giving back a rate-limit hit
+   needs the hashed key, which only `src/lib/http/rate-limit.ts` knows, so I added one export there,
+   `giveBackHit(rule, db, now)` (outside the Touch list; nothing existing changed). The limits per
+   network address are untouched. New integration tests: the old code still checks right with
+   the try it had used; no wait after a failure; four failures then three codes in one quarter
+   hour and eight in the day; the day's count stays 0, stays 7, and the last one left is still
+   there after a failure; a refused send (an open outbox folder) leaves the old code working.
+2. **`file` never on the live site.** It is set up and sends only when `NODE_ENV !== 'production'`
+   or `DESHMAP_E2E=1`. The e2e server with `E2E_PROD=1` runs `next start`, so `playwright.config.ts`
+   now passes `DESHMAP_E2E: '1'` in the `E2E_NET2` block, and `.env.example` names it. A folder that
+   group or others can read is refused (`refused`, plus one `console.warn` naming the mode, never
+   the address or code), not tightened. A folder it makes is still 0700.
+3. **The text and the site address.** `senderFor('mobile')` is null without a valid
+   `DESHMAP_ORIGIN` (missing, empty, not a URL, or one without a host) for every transport but
+   `file` and `screen` (new export `smsOriginSetUp` in `send/message.ts`). The test adds a fake
+   texting transport to `SENDERS` for its run, since C5's comes later. `codeText` now picks the
+   longest of three wordings that keeps one segment with the last line whole: the full one fits a
+   host of up to 63 letters, the shorter (`DeshMap code: N. DeshMap never asks for it by phone.`)
+   up to 92, the shortest (`DeshMap code: N`) up to 129; beyond that the shortest goes in more than
+   one segment. Unit tests: every host of 12 to 40 letters gets the full wording in one segment;
+   64 to 129 drop wording, keep one segment and the last line; 200 still sends.
+4. The doc comment of `requestCode` says exactly what a failed send does.
+
+No exported name or signature changed; `giveBackHit` and `smsOriginSetUp` are new exports.
+
+Checks: `pnpm vitest run src/lib/auth src/lib/http` 10 files, 105 tests passed;
+`pnpm vitest run --config vitest.int.config.ts src/lib/auth src/lib/http/rate-limit.int.test.ts`:
+`code.int.test.ts` 29 tests (24 before, parallel cases included), all auth int files 47 passed;
+`pnpm typecheck` and `pnpm lint` clean. No e2e run (no screen changed).
+
 ## Tokens
 
 About 190k in all (two context windows).

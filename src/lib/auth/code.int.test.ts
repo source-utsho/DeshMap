@@ -319,6 +319,98 @@ describe('the senders', () => {
     const ok = (async () => new Response('{"ErrorCode":0,"MessageID":"m-1"}', { status: 200 })) as typeof fetch;
     expect(await requestCode('email', to, { db, now: later(now, 1), env: pm, fetch: ok })).toEqual({ ok: true });
   });
+
+  // A failed or refused send changes nothing: the code sent before keeps working, and neither the
+  // address's counts nor the day's count are used up.
+  const failing = (async () => new Response('{}', { status: 500 })) as typeof fetch;
+  const pmEnv = (extra: Record<string, string> = {}) =>
+    env({ DESHMAP_EMAIL_TRANSPORT: 'postmark', DESHMAP_POSTMARK_TOKEN: 'test-token-not-real', DESHMAP_EMAIL_FROM: 'codes@example.com', ...extra });
+  const codeInOutbox = async (to: string) => {
+    const { readdir, readFile } = await import('node:fs/promises');
+    const messages = await Promise.all((await readdir(outbox)).map(async (f) => JSON.parse(await readFile(join(outbox, f), 'utf8'))));
+    const mine = messages.filter((m) => m.to === to);
+    return /\b(\d{6})\b/.exec(mine.at(-1).text)![1];
+  };
+
+  it('a send that fails leaves the code sent before working', async () => {
+    const to = email();
+    track('email', to);
+    const now = dayOf();
+    expect(await requestCode('email', to, ctx(now))).toEqual({ ok: true });
+    const code = await codeInOutbox(to);
+    const wrong = code === '000000' ? '111111' : '000000';
+    expect(await checkCode('email', to, wrong, ctx(later(now, 5)))).toEqual({ ok: false, why: 'wrong_code', triesLeft: 4 });
+    expect(await requestCode('email', to, { db, now: later(now, 61), env: pmEnv(), fetch: failing })).toEqual({ ok: false, why: 'failed' });
+    // The old code, with the try it had used.
+    expect(await checkCode('email', to, wrong, ctx(later(now, 62)))).toEqual({ ok: false, why: 'wrong_code', triesLeft: 3 });
+    expect((await checkCode('email', to, code, ctx(later(now, 63)))).ok).toBe(true);
+  });
+
+  it('a send that fails keeps the wait of the code sent before', async () => {
+    const to = email();
+    track('email', to);
+    const now = dayOf();
+    expect(await requestCode('email', to, ctx(now))).toEqual({ ok: true });
+    expect(await requestCode('email', to, { db, now: later(now, 61), env: pmEnv(), fetch: failing })).toEqual({ ok: false, why: 'failed' });
+    // Asking again right away is not a wait: the failed ask made no code.
+    expect(await requestCode('email', to, ctx(later(now, 62)))).toEqual({ ok: true });
+  });
+
+  it('a send that fails uses up none of the address\'s counts', async () => {
+    const to = email();
+    track('email', to);
+    const now = dayOf();
+    // Four failures in one quarter hour: counted, they would leave no room for three codes.
+    for (let i = 0; i < 4; i++) expect(await requestCode('email', to, { db, now: later(now, i), env: pmEnv(), fetch: failing })).toEqual({ ok: false, why: 'failed' });
+    for (let i = 0; i < 3; i++) expect(await requestCode('email', to, ctx(later(now, 10 + i * 61))), `code ${i + 1}`).toEqual({ ok: true });
+    expect(await requestCode('email', to, ctx(later(now, 10 + 3 * 61)))).toMatchObject({ ok: false, why: 'limited' });
+    // And none of the day's eight: five more, each in its own quarter hour, then the stop.
+    for (let i = 1; i <= 5; i++) expect(await requestCode('email', to, ctx(later(now, i * 901))), `code ${i + 3}`).toEqual({ ok: true });
+    expect(await requestCode('email', to, ctx(later(now, 6 * 901)))).toMatchObject({ ok: false, why: 'limited' });
+  });
+
+  it('a send that fails is not counted in the day\'s count', async () => {
+    const now = dayOf();
+    const day = new Date(now.getTime() + 6 * 3600_000).toISOString().slice(0, 10);
+    const count = async () =>
+      (await db<{ sent: number }[]>`select sent from app.send_count where day = ${day} and way = 'email' and transport = 'postmark'`).map((r) => Number(r.sent));
+    const first = email();
+    track('email', first);
+    expect(await requestCode('email', first, { db, now, env: pmEnv(), fetch: failing })).toEqual({ ok: false, why: 'failed' });
+    expect(await count()).toEqual([0]);
+    await db`update app.send_count set sent = 7 where day = ${day} and way = 'email' and transport = 'postmark'`;
+    const second = email();
+    track('email', second);
+    expect(await requestCode('email', second, { db, now, env: pmEnv(), fetch: failing })).toEqual({ ok: false, why: 'failed' });
+    expect(await count()).toEqual([7]);
+    // At the last one left, a failure leaves it for the next ask.
+    const small = pmEnv({ DESHMAP_EMAIL_DAILY_MAX: '8' });
+    const third = email();
+    track('email', third);
+    expect(await requestCode('email', third, { db, now, env: small, fetch: failing })).toEqual({ ok: false, why: 'failed' });
+    const ok = (async () => new Response('{"ErrorCode":0,"MessageID":"m-2"}', { status: 200 })) as typeof fetch;
+    expect(await requestCode('email', third, { db, now: later(now, 1), env: small, fetch: ok })).toEqual({ ok: true });
+    expect(await count()).toEqual([8]);
+  });
+
+  it('a refused send (the folder is open to others) changes nothing either', async () => {
+    const { chmod, mkdtemp: temp } = await import('node:fs/promises');
+    const open = await temp(join(tmpdir(), 'deshmap-c2-open-'));
+    await chmod(open, 0o755);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const to = email();
+      track('email', to);
+      const now = dayOf();
+      expect(await requestCode('email', to, ctx(now))).toEqual({ ok: true });
+      const code = await codeInOutbox(to);
+      expect(await requestCode('email', to, { db, now: later(now, 61), env: env({ DESHMAP_OUTBOX_DIR: open }) })).toEqual({ ok: false, why: 'failed' });
+      expect((await checkCode('email', to, code, ctx(later(now, 62)))).ok).toBe(true);
+    } finally {
+      warn.mockRestore();
+      await rm(open, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('no enumeration (B10)', () => {
