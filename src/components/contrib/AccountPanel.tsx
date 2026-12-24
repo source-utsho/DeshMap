@@ -5,6 +5,7 @@ import { browserSupportsWebAuthn, startAuthentication, startRegistration } from 
 import { Fingerprint, KeyRound, LogOut, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
+import { JoinButton } from '@/components/join/JoinButton';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -23,6 +24,11 @@ export interface PasskeyRow {
 export interface AccountPanelProps {
   account: { displayName: string } | null;
   passkeys: PasskeyRow[];
+  /**
+   * Network step 2 (B1, B2): with a way to join set up, a visitor gets the Join button and its
+   * sheet (mobile, email, passkey) instead of the passkey-only form. The words come from the server.
+   */
+  join?: { lead: string; button: string };
 }
 
 type MessageKey =
@@ -52,7 +58,7 @@ function problemKey(code: string): MessageKey {
  * remove passkeys, change the name, sign out. Every ceremony is options → the phone's own prompt
  * → verify; a cancelled prompt is said plainly, not treated as an error.
  */
-export function AccountPanel({ account, passkeys }: AccountPanelProps) {
+export function AccountPanel({ account, passkeys, join }: AccountPanelProps) {
   const { lang, t } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -130,6 +136,15 @@ export function AccountPanel({ account, passkeys }: AccountPanelProps) {
       {t(problem)}
     </p>
   );
+
+  if (!account && join) {
+    return (
+      <div className="flex flex-col gap-4" data-testid="account-signed-out">
+        <p className="text-body text-fg">{join.lead}</p>
+        <JoinButton label={join.button} className="w-full" />
+      </div>
+    );
+  }
 
   if (!account) {
     return (

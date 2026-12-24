@@ -1,0 +1,134 @@
+// The join sheet's plain logic, apart from React so it can be tested: the light checks the sheet
+// makes before asking the server (the server decides again: src/lib/auth/contact.ts), the line each
+// answer of the address contract shows (docs/handoff/80-net2-c4-code-join-routes.md), and one fetch
+// that keeps the whole problem body (call() in src/lib/contrib/client.ts keeps only its type, and the
+// sheet needs retryAfter, triesLeft and open). Ships only in the sheet's chunk.
+
+import { formatDuration, toAsciiDigits, toDigits } from '@/lib/format';
+import type { Lang } from '@/lib/i18n/lang';
+
+export type Way = 'mobile' | 'email';
+
+export interface Problem {
+  type: string;
+  retryAfter?: number;
+  triesLeft?: number;
+  open?: Way[];
+}
+
+export type Answer<T> = { ok: true; status: number; data: T } | { ok: false; status: number; problem: Problem };
+
+export interface Line {
+  key: string;
+  values?: Record<string, string | number>;
+}
+
+const MOBILE = /^(?:\+?880|0)(1[3-9]\d{8})$/;
+
+/** The digits of a code, Bangla ones as Latin, at most six: what the code field keeps. */
+export function codeFrom(input: string): string {
+  return toAsciiDigits(input).replace(/\D/g, '').slice(0, 6);
+}
+
+/** The same test as normaliseMobile, so the sheet does not ask the server about "0171". */
+export function looksLikeMobile(input: string): boolean {
+  return MOBILE.test(toAsciiDigits(input).replace(/[\s().-]/g, ''));
+}
+
+export function looksLikeEmail(input: string): boolean {
+  return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(input.trim());
+}
+
+/** The address as the "code sent" line names it: a number the local way (01…), an email as typed. */
+export function whereOf(way: Way, to: string, lang: Lang): string {
+  if (way === 'email') return to.trim();
+  const match = MOBILE.exec(toAsciiDigits(to).replace(/[\s().-]/g, ''));
+  return toDigits(match ? `0${match[1]}` : to.trim(), lang);
+}
+
+/** "45 seconds", "2 minutes", "2 hours": a wait in its unit, rounded up so nobody comes back too early. */
+export function roundedWait(seconds: number, lang: Lang): string {
+  const s = Math.max(1, Math.ceil(seconds));
+  const rounded = s < 60 ? s : s <= 3600 ? Math.ceil(s / 60) * 60 : Math.ceil(s / 3600) * 3600;
+  return formatDuration(rounded, lang);
+}
+
+export type Back = 'name' | 'done' | 'no' | 'retry' | 'taken' | 'open';
+
+/** The `#join=` fragment a return from Facebook carries (PLAN §2 j, card C10b); "open" for any other value. */
+export function backOf(hash: string): Back | null {
+  if (!hash.startsWith('#join=')) return null;
+  const value = hash.slice('#join='.length);
+  return value === 'name' || value === 'done' || value === 'no' || value === 'retry' || value === 'taken' ? value : 'open';
+}
+
+/**
+ * The line an answer shows. `stopped`, `not_set_up` and the good answers are not lines: the sheet
+ * changes step for them. A send answer is the same for a known and an unknown address (B10).
+ */
+export function lineFor(step: 'send' | 'check' | 'finish' | 'passkey', problem: Problem, way: Way, lang: Lang): Line {
+  const wait = problem.retryAfter ?? 60;
+  switch (problem.type) {
+    case 'offline':
+      return { key: 'join.offline' };
+    case 'network':
+      return { key: 'join.network' };
+    case 'rate_limited':
+      return { key: 'join.rate.limited', values: { time: roundedWait(wait, lang) } };
+    case 'refused':
+    case 'forbidden':
+      return { key: 'join.refused' };
+  }
+  if (step === 'send') {
+    if (problem.type === 'invalid') return { key: way === 'mobile' ? 'join.mobile.invalid' : 'join.email.invalid' };
+    if (problem.type === 'wait') return { key: 'join.code.wait', values: { n: Math.max(1, Math.ceil(wait)) } };
+    if (problem.type === 'limited') return { key: 'join.send.limited', values: { time: roundedWait(wait, lang) } };
+    if (problem.type === 'failed') return { key: 'join.send.failed' };
+  }
+  if (step === 'check') {
+    if (problem.type === 'wrong_code') {
+      const left = problem.triesLeft ?? 0;
+      return left > 0 ? { key: 'join.code.wrong', values: { n: left } } : { key: 'join.code.wrong.last' };
+    }
+    if (problem.type === 'code_gone') return { key: 'join.code.gone' };
+    if (problem.type === 'invalid') return { key: 'join.code.invalid' };
+  }
+  if (step === 'finish') {
+    if (problem.type === 'name_empty') return { key: 'join.name.empty' };
+    if (problem.type === 'name_too_short') return { key: 'join.name.short' };
+    if (problem.type === 'name_too_long') return { key: 'join.name.long' };
+    if (problem.type === 'name_reserved') return { key: 'join.name.reserved' };
+    if (problem.type === 'no_proof') return { key: 'join.name.no.proof' };
+  }
+  if (step === 'passkey' && problem.type === 'unknown_passkey') return { key: 'join.passkey.unknown' };
+  if (step === 'passkey' && problem.type === 'cancelled') return { key: 'join.passkey.cancelled' };
+  return { key: 'join.try.again' };
+}
+
+/** A JSON request to an auth address. POST by default; GET without a body. */
+export async function post<T = unknown>(url: string, body?: unknown, method: 'POST' | 'GET' = 'POST'): Promise<Answer<T>> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, status: 0, problem: { type: 'offline' } };
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (response.ok) return { ok: true, status: response.status, data: (await response.json()) as T };
+    let problem: Problem | null = null;
+    try {
+      const parsed = (await response.json()) as Partial<Problem>;
+      if (typeof parsed.type === 'string') problem = parsed as Problem;
+    } catch {
+      // not JSON
+    }
+    problem ??= { type: response.status === 429 ? 'rate_limited' : `http_${response.status}` };
+    const header = Number(response.headers.get('retry-after'));
+    if (problem.retryAfter === undefined && Number.isFinite(header) && header > 0) problem = { ...problem, retryAfter: header };
+    return { ok: false, status: response.status, problem };
+  } catch {
+    return { ok: false, status: 0, problem: { type: 'network' } };
+  }
+}
