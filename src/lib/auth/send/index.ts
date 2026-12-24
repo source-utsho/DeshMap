@@ -30,9 +30,11 @@ export interface OutMessage {
 
 /**
  * `refused`: this sender will not send this message (not set up, or the address is one it will not
- * send to); `failed`: it tried and the message did not go. `shown` is the code, from `screen` only.
+ * send to); `failed`: it tried and the message did not go (no connection, or an error answer);
+ * `not_known`: the request left and no answer came in time, so the message may still arrive (the
+ * engine then keeps the code, as for a sent one). `shown` is the code, from `screen` only.
  */
-export type SendResult = { ok: true; id: string; shown?: string } | { ok: false; why: 'refused' | 'failed' };
+export type SendResult = { ok: true; id: string; shown?: string } | { ok: false; why: 'refused' | 'failed' | 'not_known' };
 
 export interface SendDeps {
   env: Env;

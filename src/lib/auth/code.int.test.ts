@@ -413,6 +413,126 @@ describe('the senders', () => {
   });
 });
 
+describe('a send whose outcome is not known (C4 fix)', () => {
+  const pmEnv = (extra: Record<string, string> = {}) =>
+    env({ DESHMAP_EMAIL_TRANSPORT: 'postmark', DESHMAP_POSTMARK_TOKEN: 'test-token-not-real', DESHMAP_EMAIL_FROM: 'codes@example.com', ...extra });
+  const alphaEnv = () => env({ DESHMAP_SMS_TRANSPORT: 'alphasms', DESHMAP_ALPHASMS_KEY: 'test-key-not-real' });
+  const countOf = async (day: string, way: string, transport: string) =>
+    (await db<{ sent: number }[]>`select sent from app.send_count where day = ${day} and way = ${way} and transport = ${transport}`).map((r) => Number(r.sent));
+  const dhakaDay = (now: Date) => new Date(now.getTime() + 6 * 3600_000).toISOString().slice(0, 10);
+  /** A fetch that never answers (the sender's own limit ends it) and keeps the code the message carried. */
+  function hanging(read: (init: RequestInit) => string) {
+    const seen: string[] = [];
+    const fn = ((_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        seen.push(/\b(\d{6})\b/.exec(read(init ?? {}))![1]);
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    return { fn, seen };
+  }
+
+  it('failed (a refused connection) is undone: no code, no count', async () => {
+    const to = email();
+    track('email', to);
+    const now = dayOf();
+    const down = (async () => {
+      throw new TypeError('fetch failed');
+    }) as typeof fetch;
+    expect(await requestCode('email', to, { db, now, env: pmEnv(), fetch: down })).toEqual({ ok: false, why: 'failed' });
+    const [row] = await db`select 1 from app.login_code where way = 'email' and mark = ${markOf('email', to, keys)}`;
+    expect(row).toBeUndefined();
+    expect(await countOf(dhakaDay(now), 'email', 'postmark')).toEqual([0]);
+  });
+
+  it('no answer in time keeps the code and the counts, and the code checks out (Postmark and Alpha SMS)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const now = dayOf();
+      const day = dhakaDay(now);
+      const to = email();
+      const number = mobile();
+      track('email', to);
+      track('mobile', plus88(number));
+      const pm = hanging((init) => JSON.parse(String(init.body)).TextBody);
+      const sms = hanging((init) => new URLSearchParams(String(init.body)).get('msg') ?? '');
+      // Both in parallel: each waits for its sender's own limit (10 s, 8 s).
+      const [byEmail, byText] = await Promise.all([
+        requestCode('email', to, { db, now, env: pmEnv(), fetch: pm.fn }),
+        requestCode('mobile', number, { db, now, env: alphaEnv(), fetch: sms.fn }),
+      ]);
+      // Answered as a sent code.
+      expect(byEmail).toEqual({ ok: true });
+      expect(byText).toEqual({ ok: true });
+      // Counted: the day's count, and the 60 seconds of the address.
+      expect(await countOf(day, 'email', 'postmark')).toEqual([1]);
+      expect(await countOf(day, 'mobile', 'alphasms')).toEqual([1]);
+      expect(await requestCode('email', to, { db, now: later(now, 20), env: pmEnv(), fetch: pm.fn })).toMatchObject({ ok: false, why: 'wait' });
+      // The code the message carried works.
+      expect(pm.seen).toHaveLength(1);
+      expect(sms.seen).toHaveLength(1);
+      expect((await checkCode('email', to, pm.seen[0], ctx(later(now, 21)))).ok).toBe(true);
+      expect((await checkCode('mobile', number, sms.seen[0], ctx(later(now, 21)))).ok).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
+  }, 20_000);
+});
+
+describe('undoing a failed send (C4 fix)', () => {
+  const pmEnv = () => env({ DESHMAP_EMAIL_TRANSPORT: 'postmark', DESHMAP_POSTMARK_TOKEN: 'test-token-not-real', DESHMAP_EMAIL_FROM: 'codes@example.com' });
+  /** A failing fetch held until released, so a newer code can be asked for while it hangs. */
+  function held() {
+    let release!: () => void;
+    let called!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const reached = new Promise<void>((r) => (called = r));
+    const fn = (async () => {
+      called();
+      await gate;
+      return new Response('{}', { status: 500 });
+    }) as typeof fetch;
+    return { fn, release, reached };
+  }
+  /** The code of the one email to this address in the outbox, which is then emptied of it. */
+  const takeCode = async (to: string) => {
+    const { readdir, readFile, rm: remove } = await import('node:fs/promises');
+    const mine: string[] = [];
+    for (const f of await readdir(outbox)) {
+      const m = JSON.parse(await readFile(join(outbox, f), 'utf8'));
+      if (m.to !== to) continue;
+      mine.push(/\b(\d{6})\b/.exec(m.text)![1]);
+      await remove(join(outbox, f));
+    }
+    expect(mine).toHaveLength(1);
+    return mine[0];
+  };
+
+  for (const before of [false, true]) {
+    it(`never removes or overwrites a newer code for the address (${before ? 'a code before it' : 'no code before it'})`, async () => {
+      const to = email();
+      track('email', to);
+      const t0 = dayOf();
+      let old: string | undefined;
+      if (before) {
+        expect(await requestCode('email', to, ctx(t0))).toEqual({ ok: true });
+        old = await takeCode(to);
+      }
+      const t1 = later(t0, 61);
+      const slow = held();
+      const failing = requestCode('email', to, { db, now: t1, env: pmEnv(), fetch: slow.fn });
+      await slow.reached;
+      // A newer code, asked for once the 60 seconds of the failing one have passed.
+      expect(await requestCode('email', to, ctx(later(t1, 61)))).toEqual({ ok: true });
+      const newer = await takeCode(to);
+      slow.release();
+      expect(await failing).toEqual({ ok: false, why: 'failed' });
+      // The newer code is there and works; the one before it does not come back.
+      if (old && old !== newer) expect(await checkCode('email', to, old, ctx(later(t1, 62)))).toEqual({ ok: false, why: 'wrong_code', triesLeft: 4 });
+      expect((await checkCode('email', to, newer, ctx(later(t1, 63)))).ok).toBe(true);
+    });
+  }
+});
+
 describe('no enumeration (B10)', () => {
   it('sending a code never reads an account or its ways', async () => {
     const queries: string[] = [];

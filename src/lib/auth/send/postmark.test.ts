@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { codeMessage } from './message';
-import { POSTMARK_URL, postmarkSender } from './postmark';
+import { POSTMARK_TIMEOUT_MS, POSTMARK_URL, postmarkSender } from './postmark';
 
 // Postmark is proved against a fake fetch only: nothing here reaches the real service.
 const token = 'test-token-not-real';
@@ -17,6 +17,10 @@ function fakeFetch(status: number, body: unknown) {
 }
 
 describe('the postmark sender', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('is set up with its token and a sender address only', () => {
     expect(postmarkSender.ways).toEqual(['email']);
     expect(postmarkSender.setUp(env)).toBe(true);
@@ -58,6 +62,43 @@ describe('the postmark sender', () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch;
     expect(await postmarkSender.send(message, { env, now: new Date(), fetch: down })).toEqual({ ok: false, why: 'failed' });
+  });
+
+  // The email may still arrive after the 10 seconds: not known, so the engine keeps the code (C4 fix).
+  // A refused connection or an error answer is known not to have gone: failed (above).
+  it('no answer within 10 seconds is not known, not failed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const hang = ((_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    let settled = false;
+    const result = postmarkSender.send(message, { env, now: new Date(), fetch: hang }).finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(POSTMARK_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual({ ok: false, why: 'not_known' });
+    expect(POSTMARK_TIMEOUT_MS).toBe(10_000);
+  });
+
+  it('a 200 whose body does not come within 10 seconds is not known; an error status stays failed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const slowBody = (status: number) =>
+      ((_url: string | URL | Request, init?: RequestInit) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+          },
+        });
+        return Promise.resolve(new Response(body, { status, headers: { 'content-type': 'application/json' } }));
+      }) as typeof fetch;
+    const ok = postmarkSender.send(message, { env, now: new Date(), fetch: slowBody(200) });
+    const bad = postmarkSender.send(message, { env, now: new Date(), fetch: slowBody(500) });
+    await vi.advanceTimersByTimeAsync(POSTMARK_TIMEOUT_MS);
+    expect(await ok).toEqual({ ok: false, why: 'not_known' });
+    expect(await bad).toEqual({ ok: false, why: 'failed' });
   });
 
   it('sends nothing without its settings', async () => {
