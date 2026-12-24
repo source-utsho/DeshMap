@@ -11,7 +11,7 @@ import type { Reach } from '@/lib/now/rules';
 
 export const chipClass = (on: boolean) =>
   cn(
-    'pressable inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-small whitespace-nowrap',
+    'pressable inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-small whitespace-nowrap',
     on ? 'border-accent bg-accent-soft font-medium text-fg' : 'border-line bg-surface text-fg hover:bg-surface-2',
   );
 

@@ -39,7 +39,7 @@ export function NowItemCard({ item, marked, onOpen }: { item: NowEventItem; mark
   const date = formatDate(item.date, lang);
   return (
     <article
-      className="relative flex flex-col overflow-hidden rounded-card border border-line bg-surface py-4 pr-4 pl-5"
+      className="relative flex flex-col overflow-hidden rounded-card border border-line bg-surface py-3 pr-4 pl-5"
       data-testid="now-item"
       data-event={item.event}
       data-record-id={work.recordId}
@@ -48,8 +48,8 @@ export function NowItemCard({ item, marked, onOpen }: { item: NowEventItem; mark
     >
       <span aria-hidden className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: stageVar(work.stage) }} />
       <div className="flex flex-wrap items-center gap-2">
-        <span aria-hidden className="flex size-9 flex-none items-center justify-center rounded-full" style={{ backgroundColor: stageVar(work.stage), color: 'var(--surface)' }}>
-          <TypeIcon className="size-5" />
+        <span aria-hidden className="flex size-8 flex-none items-center justify-center rounded-full" style={{ backgroundColor: stageVar(work.stage), color: 'var(--surface)' }}>
+          <TypeIcon className="size-4" />
         </span>
         <span className="text-small font-semibold text-fg" data-testid="now-item-kind">
           {t(`now.kind.${item.event}`)}
@@ -61,11 +61,11 @@ export function NowItemCard({ item, marked, onOpen }: { item: NowEventItem; mark
         )}
       </div>
 
-      <p className="mt-3 text-body text-fg" data-testid="now-item-say">
+      <p className="mt-2 text-body text-fg" data-testid="now-item-say">
         {t(`now.say.${item.event}`, { date })}
       </p>
 
-      <h3 className="mt-2 text-card font-semibold text-fg">
+      <h3 className="mt-1 text-card font-semibold text-fg">
         <a
           href={storyPath(work.recordId)}
           data-testid="now-item-link"
@@ -85,22 +85,22 @@ export function NowItemCard({ item, marked, onOpen }: { item: NowEventItem; mark
         </a>
       </h3>
       {title && (
-        <p aria-hidden className="clamp-2 mt-1 text-small break-words text-muted">
+        <p aria-hidden className="line-clamp-1 mt-0.5 text-small break-words text-muted">
           {title}
         </p>
       )}
 
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted" data-testid="now-item-place">
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted" data-testid="now-item-place">
         {work.place && <span className="min-w-0 break-words">{placeName(work.place, lang)}</span>}
         <PrecisionBadge precision={work.precision} lang={lang} />
       </p>
 
-      <div className="mt-2.5" data-testid="now-item-money">
+      <div className="mt-2" data-testid="now-item-money">
         <Money taka={work.valueTaka} kind={work.valueKind ?? undefined} lang={lang} />
       </div>
 
       {(work.office || work.firm) && (
-        <div className="mt-2.5 flex flex-col gap-1 text-small text-muted">
+        <div className="mt-2 flex flex-col gap-1 text-small text-muted">
           {work.office && (
             <p className="flex min-w-0 items-start gap-1.5" data-testid="now-item-office">
               <Building aria-hidden className="mt-[0.1875rem] size-4 flex-none" />
@@ -119,7 +119,7 @@ export function NowItemCard({ item, marked, onOpen }: { item: NowEventItem; mark
       )}
 
       {/* Above the card's link box, so a tap on them follows or shares instead of opening the story. */}
-      <div className="relative z-[1] mt-3 flex items-center gap-2">
+      <div className="relative z-[1] mt-2.5 flex items-center gap-2">
         <FollowButton kind="work" id={work.recordId} className="min-h-11 px-4 text-small" />
         <ShareButton kind="work" id={work.recordId} title={headline} iconOnly />
       </div>
