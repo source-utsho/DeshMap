@@ -1577,7 +1577,7 @@ async function locationEngine() {
   // one work, one RHD line: its records agree, and a package line is never beside a km stretch
   const rhdTwice = await one(`select count(*) from (select r.work_id from ${S}.work_place wp join ${S}.record r using (record_id)
        where wp.method in ('rhd_package', 'rhd_stretch') group by 1
-      having count(distinct wp.method) > 1 or count(distinct coalesce(wp.feature_id, '') || ':' || wp.road_code || ':' || coalesce(wp.how ->> 'ranges', '')) > 1) x`);
+      having count(distinct wp.method) > 1 or count(distinct coalesce(wp.feature_id, '') || ':' || coalesce(wp.road_code, '') || ':' || coalesce(wp.how ->> 'ranges', '')) > 1) x`);
   add('works with more than one RHD line (method 6)', rhdTwice, 0, rhdTwice === 0);
   // Method 3 (docs/LOCATE.md "Named institution"): a matched pin names its feature, its licence and
   // its facts; it is a point; it lies in the search area the record's own place gives; the feature
