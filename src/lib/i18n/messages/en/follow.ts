@@ -11,7 +11,7 @@ export const follow: Translation<typeof source> = {
 
   'page.title': 'Following',
   'page.intro': 'The places, works, firms and offices you follow — what is new since you last looked.',
-  'page.empty': 'You are not following anything yet. Tap “Follow” on the page of a place, a work or a firm.',
+  'page.empty': 'You are not following anything yet. Tap “Follow” on the page of a place, a work, a firm or an office.',
   'page.emptyAction': 'Find your area on the map',
   'page.onDevice': 'This list is kept on this device only.',
   'page.lastVisit': 'Last looked {when}',
