@@ -1,0 +1,104 @@
+# 90 — Network step 2, card C14: the docs for the switch going on
+
+Card `docs/specs/network-2-sign-up/cards/14-docs.md` (PLAN "C14"). Branch `net2-c14-docs`, cut from
+`net2-step`. No code. Every name, number and answer below was checked in the code on the branch
+(the file opened), not taken from the plan or the handoffs alone.
+
+## What was written
+
+- `docs/ARCHITECTURE.md`
+  - Module map: one row for sign-up (the `src/lib/auth` files, `send/`, the `/api/auth` addresses,
+    the callback, `src/components/join`, `SignupCounts`); the switches row names `netSignup()`.
+  - "Server helpers": `netSignup()` / `signupLive()`; every sign-up rate-limit bucket with its
+    number and key (`code:ip`, `code:check:ip`, `code:mark`, `code:mark:day`, `facebook:state`,
+    `pos:acct`, `pos:ip`, `way:acct`; `auth:ip` for join, area, delete, Facebook; `code:not_known`).
+  - "Contributions, accounts and moderation": the account is no longer "no phone or e-mail" with the
+    switch on; "the last passkey" became the last-way rule as `removePasskey`/`removeWay` hold it.
+  - New section **"Sign-up (network step 2)"** after it: files, every address with its body, answers
+    and limit, migration 161 table by table, marks and locked values (one secret, HKDF salt and info,
+    what is a keyed hash, what is encrypted, what is in clear, the version byte, the warning that
+    changing the key locks members out), codes, the join proof, daily stops, the four senders and
+    when `screen` is allowed, the screens and which are lazy chunks, the map's start, deleting, the
+    console, the e2e set-up and the `app.send_count` rule.
+  - Its sub-sections **"Switching sign-up on and off (operator)"** (what must be true first, on and
+    off, what the owner supplies and which setting it goes in, Facebook's needs, "proved against
+    fakes only") and **"Known, not built"**.
+  - "`app` schema and migrations": 161 in the 150–199 row; 151, 160, 161 marked applied to `deshmap`
+    (checked read-only in `app.schema_migration`: 151 on 20 Dec, 160 and 161 on 24 Dec).
+  - "Backups and restore": the contact key is not in the backup, and why it must be kept apart.
+  - "Development": the `E2E_NET2=1` paragraph (points to the section). "Performance budget": the step's figures.
+- `docs/SPEC.md`: Routes (`/me` row, `/auth/facebook/callback`, a "Network step 2" switch paragraph
+  saying what off is); §1 a "Keep my area where I am" sentence added **after** the owner's
+  position paragraph (that paragraph untouched); §8 a new "Accounts" bullet (joining, name, area,
+  `/me`, delete, block, switch off); §9 the area and "here" follows; "Not in this build" no longer
+  lists phone sign-in (it lists sign-up by a number outside Bangladesh, SPEC §6).
+- `docs/DESIGN.md`: "Components": Join sheet (with ways, code, area), Ways list on `/me`, Delete
+  account. "Words": where the step's words live, the rule words, the two position keys.
+- `docs/specs/README.md`: step 2's state. `docs/README.md`: a task row for sign-up; sizes updated.
+- `.env.example`: every setting sign-up reads, one note each, made-up values only. The full list from
+  `grep -rhoE "DESHMAP_[A-Z0-9_]+"` over `src/lib/auth`, the auth routes, the callback, `switches.ts`,
+  `gate.ts` and `src/components/join`: nothing new invented, nothing missing.
+- PLAN §9 not touched.
+
+## Where the code differs from the plan or the spec (the docs follow the code)
+
+1. `wrong_code` is **400** on `code/check` and **422** on `way/add`; `not_set_up` is **400** on
+   `code/send` and **409** on `way/add` (handoff 87 asked the orchestrator to align them; not done).
+2. More Facebook outcomes than PLAN §2 j: `refused`, `too_many`, `limited` as well; no flow cookie
+   answers a 400 page, not a redirect.
+3. `finishSignIn` is not in the account's transaction (account + way are one; the session follows).
+4. Limits the plan did not name: `pos:ip` 600/h (plan left it open), `way:acct` 20/h, `facebook:state`;
+   `way/add` uses `code:check:ip`; `here` uses `pos:ip`.
+5. `POST /api/auth/account/delete` needs the body `{ confirm: true }` (plan: no body).
+6. `refused_mark.reason` is the fixed word `blocked`, not the moderator's text.
+7. `deleteAccount` also deletes the account's pending `login_code` rows and takes the follow lock.
+8. `here-now.ts` reads its own low-power fix a minute after the last; it does not listen to the live
+   map's watch (PLAN §2 n).
+9. The `file` sender works only outside a production build or with `DESHMAP_E2E=1`; the fake
+   Facebook addresses likewise.
+10. Postmark's "will not send" and Alpha SMS 416/420 are `refused`; a timeout is `not_known` (the code
+    is kept), which the plan did not have.
+11. Bangla spelling: the sheet and `/me` use ইমেইল (SPEC §5), Privacy and Terms ই-মেইল (C13's
+    sweep): two spellings on the site. Written as is in DESIGN "Words".
+
+## What could not be written yet
+
+The two handoffs still being built had not landed on `origin/net2-step` when this card was done:
+`84b-net2-c8b-c9b-c11c-position-screens.md` and `91b-net2-c15b-sheet-sweep.md` (their branches
+exist, not merged). So:
+- `WhereIAm.tsx`, `HereToggle.tsx`, the area and stored-position rows and the "Add Facebook" button
+  on `/me` are not in the module map or DESIGN; SPEC §8 and §1 describe them as the spec says
+  ("Keep my area" on `/me` and in the area step; the position row with its delete button), unchecked.
+- C15b's branch says the Alpha SMS balance is now asked "once by the documented GET": the
+  ARCHITECTURE sender bullet still says the balance is asked by POST and that this is unconfirmed.
+- C9b's branch says a follow by hand of the "here" place clears `auto`: not in ARCHITECTURE yet.
+
+## Open points recorded ("Known, not built" in ARCHITECTURE)
+
+- A sign-in on `/following` itself shows the account's list there on the next visit: still true
+  (`FollowingView` takes the server's list only on mount; the sheet's `shareFollows` sends waiting
+  changes, which are answered with the list, but with none waiting nothing is pulled).
+- With sign-up on, `/me` offers a new person only the Join sheet (no name-plus-passkey account).
+- Terms and `checkPublicName` do not reserve offices or officials.
+- A signed-in member can make a second account through the join addresses.
+- Added: Alpha SMS reasons are not stored by day; a blocked account whose marks are not refused
+  still signs in by a code.
+
+## For the reviewer: check against the code first
+
+1. The address table in ARCHITECTURE against each `route.ts` (statuses and types).
+2. The bucket list against `src/lib/contrib/limits.ts` and `code.ts` `NOT_KNOWN`.
+3. The marks and locked values bullets against `src/lib/auth/contact.ts` (salt, info, AAD, layout).
+4. `.env.example` against the grep above.
+5. ARCHITECTURE is now 133 KB, past docs/README's 100 KB mark: not split here (not this card's
+   files to move); the next session that touches it should split it (sign-up and contributions are
+   the natural part to move out).
+
+## Checks
+
+No docs test exists for these files (the tests that read docs read DATA.md and AI.md). Nothing that
+`pnpm typecheck` or `pnpm lint` reads was touched, so they were not run. No server, build or e2e.
+
+## Tokens
+
+About 230k (one context window).
