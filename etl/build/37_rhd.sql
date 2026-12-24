@@ -71,13 +71,17 @@ select r.*, etl.rhd_road_nos(r.title) as roads,
  where r.pkey in (select package_key from :sx.rhd_work_package)
     or r.title ~* '(\mk\.?\s?m|\mch\M|chainage|\d(st|nd|rd|th)\s*(\(?p(art)?\)?\s*)?k\.?m)';
 delete from :b.rhd_rec where km is null and (pkey is null or pkey not in (select package_key from :sx.rhd_work_package));
+-- (the index before the update: built after it, it is marked indcheckxmin and no query may use it
+-- while any older transaction is open, e.g. a gazetteer build; the gap check then scans rhd_rec once
+-- a range and step 37 runs over ten minutes instead of seconds; K7b dry run)
+create index on :b.rhd_rec (record_id);
 alter table :b.rhd_rec add column purchase bool, add column drawn bool, add column office_district_id text;
 update :b.rhd_rec m set purchase = etl.is_purchase(m.nature, etl.work_type(m.title, m.nature), m.title),
        office_district_id = (select max(rp.office_district_id) from :b.record_place rp where rp.record_id = m.record_id),
        -- a work is one place on the map: one already drawn (any of its records) is left as it is
        drawn = exists (select 1 from :b.record_place rp join :pn.record o using (record_id)
                         where o.work_id = m.work_id and rp.precision <= 2);
-create index on :b.rhd_rec (record_id);
+analyze :b.rhd_rec;
 
 -- the unions, upazilas and districts the record's text names (not the office's territory)
 create table :b.rhd_place as

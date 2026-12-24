@@ -57,8 +57,78 @@ about twice as slow (30,959 titles in about 4 minutes in `pg_temp`, one pass in 
 
 ## Dry run
 
-DRY_RUN_RESULTS
+Run 24 Dec after the 21:00 swap, on plain copies in scratch schemas `k7b_*` (`src.rhd_work_package`
+677 rows, `src.rhd_road_line` 3,639, `pub.record`, `pub.place`, `record_place`, 26,915 gazetteer
+landmarks), rules in `pg_temp`, step 37 with gates closed (rows added 0). All `k7b_*` schemas dropped
+after; the `pg_depend` check finds nothing outside `pub`/`pub_next` that depends on `pub`.
+
+| 6a `rhd_package` | records | works | | 6b `rhd_stretch` | records | works |
+|---|---|---|---|---|---|---|
+| **would draw** | **157** | **68** | | **would draw** | **18,184** | **9,140** |
+| outside_division | 64 | 32 | | segment_unclear | 14,512 | 7,261 |
+| km_differs | 21 | 8 | | no_road_no | 7,158 | 3,998 |
+| road_differs | 20 | 10 | | km_too_long | 2,376 | 1,246 |
+| not_drawn | 15 | 7 | | km_gap | 2,357 | 1,242 |
+| outside_place | 13 | 6 | | outside_place | 2,312 | 1,180 |
+| partly_drawn | 2 | 2 | | several_roads | 2,131 | 1,104 |
+| length_differs (new) | 2 | 1 | | km_unclear | 1,746 | 961 |
+| | | | | outside_division | 1,706 | 1,040 |
+| | | | | road_not_in_layer | 1,647 | 888 |
+| | | | | chainage_beyond_line | 875 | 457 |
+| | | | | segment_short (new) | 752 | 374 |
+| | | | | purchase | 260 | 130 |
+| | | | | records_differ (new) | 16 | 6 |
+| | | | | record_has_pin_or_line | 6 | 3 |
+
+K7 (handoff 63) had `rhd_stretch` 18,348 records / 9,218 works and `segment_unclear` 15,380.
+`works_both_methods` 29 (now drawn by 6a only).
+
+**6a hand read, every would-draw row.** 157 records, 156 hits, 1 miss. The miss is T-1006875 (Z-6855):
+the title lists parts of km 1–26, and RHD's package gives 0–26 as one range, so the line covers
+about 10 km of gaps. **All 157 rows are K7 tuning rows** (84 round 1, 73 fresh read). No other
+package row would draw, so this is no held-out test of the 97% bar.
+
+**6b hand read**, 200 records by `md5('k7b-km-20261224:' || record_id)`. It leaves out all 375 K7
+rows (round-1 seeds `k7-km-20261224`, `k7-pkg-20261224`; fresh-read seeds `k7-km2-20261224`,
+`k7-pkg2-20261224`). Result: 197 hits, 3 misses.
+- C-883092, N-2 25th km, Narayanganj division: drawn in Narsingdi Sadar, 480 m past Araihazar (the
+  band is 375 m).
+- P-984580, N-2 40th km, Madhabdi bus stand: drawn 1.6 km from Narsingdi Sadar (the band is 600 m).
+- T-882164: km 0.3–0.8 of R-812's Mawa link road, drawn at the Fatullah end of R-812.
+
+How a row was judged: is it the road the title names, is every km range read right, and does the
+drawn upazila agree with the places in the title and the office district. For 9 doubtful rows I
+measured the distance to the named upazila. A hand read cannot place a line within a km.
+
+**Landmarks** (LOCATE.md calibration): 154 landmarks, median 424 m, **64.3% within band** (K7:
+159 landmarks, median 427 m).
+
+**6a thresholds.** On would-draw rows, drawn length ÷ RHD's chainage length is 0.74 at the lowest,
+0.92 at the 5th percentile, 1.00 at the median and 1.03 at the highest. That is far from the 0.5 and
+2× bounds.
+- `length_differs` refuses only Z-1441, which is drawn 8 m long for 7.5 km of chainage. That is a
+  right refusal.
+- `km_differs` refuses 8 works. 6 are right refusals: the package covers the whole road, or its km
+  fall outside the title's.
+- 2 works are refused although their lines look right:
+  - N-705: "0+00 km (p) to 09+454" is read as `unclear`, so refusing it is the safe outcome.
+  - N-6: the title gives km 158 to 189, partly, a 31 km envelope; the package's 7 km of parts lie
+    inside it. The 1.5 × + 2 km rule refuses it.
+- Cost: 6 records. No wrong line gets through.
+
+**Step 37 speed fix** (`37_rhd.sql`). The `rhd_rec (record_id)` index is now built before the update
+and analysed after it. Built after the update, it was marked `indcheckxmin`, and no query could use
+it while an older transaction stayed open (here, a gazetteer build). The gap check then scanned
+`rhd_rec` once per range, and step 37 hit a 600 s timeout. With the fix, the km judge takes 2 minutes.
 
 ## Open
 
-DRY_RUN_OPEN
+- Gates stay closed. The gate run (`loc_gate_eval.sh`) is the coordinator's job.
+- 6a has no held-out rows: every would-draw package row was read in K7. The 156 of 157 above is not
+  independent of the tuning.
+- 6b positions: only 64% of landmarks fall within band. The hand read checks road, km and upazila,
+  not the metres. 2 of the 3 misses are on N-2 in Narsingdi, which looks like a chainage offset on
+  that road in RHD's layer.
+- A title on a link or old-section road of a numbered road ("R-812 Mawa link road") is drawn on the
+  main road. Not handled.
+- Reader: "0+00 km" (two-digit metres) reads `unclear`, and "4.4930 to 4951" is misread.
