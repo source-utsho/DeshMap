@@ -28,3 +28,10 @@ and 13, C2's had their own fix round).
    fails toward keeping less). Say so in one comment line there; no code change.
 4. Gate note, not code: the Privacy line names the "Where I am now" button, which exists only once
    C8 part b is merged. The sign-up switch never goes on in a build without part b.
+
+## From the review of C13 (25 December 2026)
+
+5. `senderTroubles()` in `src/lib/auth/counts.ts` returns nothing, so the console's "sender trouble"
+   line never shows. Before a real sender is switched on: when the text sender is `alphasms`, the
+   console calls `alphaBalance()` (short timeout, never blocking the page) and says "balance low",
+   "not authorised" or "balance not known". Keep it out of the page's first paint if it is slow.
