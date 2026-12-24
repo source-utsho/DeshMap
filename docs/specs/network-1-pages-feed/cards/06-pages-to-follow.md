@@ -30,6 +30,16 @@ PLAN §4; PLAN "C6"; the handoffs of C3 and C4; ARCHITECTURE "Lists and `/api/fe
   sideways scroll and every control is at least 44 px; screenshots are in your scratch folder;
 - `bn` and `en` have the same keys in every namespace this step added.
 
+**Also in this card (from the review of C3):**
+- at 360×740 the feed's heading, sub-line and reach chips take the top 40% and one item fills the
+  rest. Tighten the heading block and the item card (spacing and type steps that exist already, no
+  new tokens) so that two items are at least partly on the first screen, every control stays 44 px
+  and the card still reads as a sentence. Screenshot before and after, bn and en;
+- `NowView`: a place whose first answer has no items. After "Older" the wider-area fallback must
+  go when older items arrive, and the "Earlier news" heading must not show with nothing under it.
+  Write the failing e2e (or unit) case first. Touch only that logic in `NowView`: C5 is changing
+  how `NowView` gets its first page at the same time, so keep your edit small and local.
+
 **Mind:**
 - a suggested office or firm page is offered because of its records near the place. Nothing about
   a firm reads as praise or blame;

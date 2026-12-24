@@ -339,7 +339,7 @@ migrations (160), "Performance budget" (the `/?pane=stories` figure). Mark the s
 |---|---|---|---|---|
 | C1 | 135,409 | 97,211 (+100,843: the review ran a second time when the session was restarted; same result) | none | 20 min build, 3 min review; no blocker or major. Minors: forged cursor answers 200 with an empty list; following-fold token not bound to the list; country list goes 10 pages deep (feed gives 5). Planner (before the cards): 108,424. Country query 0.87 s, not 0.36 s as planned; query flattened |
 | C2 | 89,221 | 82,266 | by the orchestrator | 12 min build, 2.5 min review; no blocker or major. Minors: Following subtitle does not name offices; counts cut at the 300 cap. Three unit tests were left failing (two expected the office kind to be refused, one Bangla string had no Bangla letter): the builder and the reviewer ran a subset; fixed on the step branch |
-| C3 | | | | |
+| C3 | 94,155 | 115,043 | none (two edge cases go to C6) | 27 min build, 6 min review; no blocker or major. Minors, for C6: a place whose first answer is empty can show the Older heading with nothing under it; the heading and one item fill a 360×740 screen. Not checked by anyone yet: Show more on a place with a second page, an office followed from its page, wide screen, the script budget |
 | C4 | 80,370 | 80,245 | by the orchestrator | 23 min build, 3 min review; no blocker or major. Minors: empty Following text did not name offices (fixed on the step branch); the count does not look at closed accounts (none exist yet: for step 2); count of 5 or more never seen with real data. Not checked by anyone: Share, dark theme, wide screen |
 | C5 | | | | |
 | C6 | | | | |
