@@ -23,7 +23,7 @@ query with the read-only command. The repository holds no coordinates.
   clusters, a cluster of DGHS's point alone comes last** (added after the first dry run: 25 works
   whose OpenStreetMap + NSDI pair lost to a lone DGHS point of the same UHC, e.g. Nandail, DGHS's point
   2.1 km from the OSM + NSDI pair).
-- UI: licence `dghs-site` unpublishable, credit "DGHS" under hints and in "how this was placed"
+- UI: licence `dghs-site` unpublishable, credit "DGHS" in "how this was placed" (and under a hint, which step 51 no longer makes from DGHS)
   (bn + en), `/data` sources list.
 
 ## Measured (dry run, 24 Dec 2026)
@@ -81,12 +81,12 @@ Rangasree union, Bakerganj, 10 m from DGHS's — right.
 
 ## Open
 
-- **Daulatkhan**: two spellings of one UHC drop its cluster (10 works lost). A spelling-tolerant
-  "different institutions" test (e.g. name similarity ≥ 0.75 instead of exact `dm_norm`) would keep
-  them; not changed here (it touches every source).
-- **Coordinates lost at gross misses**: 337 DGHS points are more than 5 km from a same-name OSM/NSDI
-  point. They cannot pin alone (one list), but a one-list match becomes a step-51 hint (one-list A/B
-  works +343), and a hint may draw its point. Not checked here whether step 51 should draw DGHS-only
-  hint points; worth a ruling (and a list of the far points for DGHS later).
+- **Daulatkhan (follow-up, accepted for now)**: two spellings of one UHC drop its cluster (10 works
+  lost). A spelling-tolerant "different institutions" test (name similarity instead of exact
+  `dm_norm`) would keep them; not changed here (it touches every source).
+- **Hints (ruled 24 Dec)**: DGHS's points give no step-51 hint (`etl.hint_source_ok`, cases in
+  `test_rules.sql`): 337 of them lie more than 5 km from a same-name OSM / NSDI point, so they count
+  only inside a two-list pair. The 396 new pins do not depend on step 51; the hint count was not
+  re-measured.
 - 454 points with 3 decimals (about 100 m) are allowed; they can only pin when a second list agrees
   within 150 m.

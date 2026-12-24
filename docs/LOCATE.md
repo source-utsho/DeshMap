@@ -1059,7 +1059,10 @@ yes on its cost), and no back-test can certify tier C (typed pins of one institu
 places per institution by name (`n_places` says how many share the name), with only the words the
 page shows; a point only for a source without a coordinate gate (OpenStreetMap) or with its gate on
 (`gazetteer_lged_coords` for the LGED survey: named, never drawn, while it is off); another work's
-typed pin (`deshmap_pin`) is a link to that work (`other_work`), never a point. The page says the
+typed pin (`deshmap_pin`) is a link to that work (`other_work`), never a point. DGHS's facility
+coordinates (`dghs_loc`) give no hint at all (`etl.hint_source_ok`, card K2d, coordinator ruling 24 Dec
+2026): 9% lie more than 5 km from a same-name OpenStreetMap / NSDI point, so they count only as half of
+a two-list pair; the DGHS registry's name (`dghs`) still names the facility. The page says the
 place is not checked and the work is not placed there; the work keeps its shading, badge and
 geometry (`src/lib/loc/hint.ts`, `src/components/work/PlaceHint.tsx`). Nothing goes to the OCDS file
 or the API. Build of 17 Dec (pub_next): 2,746 works with a hint; OpenStreetMap 1,901 works (2,458
