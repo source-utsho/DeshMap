@@ -177,22 +177,28 @@ describe('step 37 (37_loc_agent.sql)', () => {
                                                  ('z-sadar', 'upazila', null, 'z-sadar', 'd-x')`;
       await tx`create table bld.record_place (record_id text, precision smallint, place_id text, geom geometry, evidence text, confidence text, source text,
                  differs_from_office boolean, office_district_id text, method text, feature_id text, licence text, role text, how jsonb)`;
-      // LS-1..LS-3 and LS-5 name union Rampur (P3); LS-4 names Kashipur; LS-6 is placed at the upazila only (P4)
+      // LS-1..LS-3, LS-5 and LS-7..LS-9 name union Rampur (P3); LS-4 names Kashipur; LS-6 is placed at the upazila only (P4)
       await tx`insert into bld.record_place (record_id, precision, place_id, office_district_id) values
         ('LS-1', 3, 'u-rampur', 'd-x'), ('LS-2', 3, 'u-rampur', 'd-x'), ('LS-3', 3, 'u-rampur', 'd-x'), ('LS-4', 3, 'u-kashipur', 'd-x'),
-        ('LS-5', 3, 'u-rampur', 'd-x'), ('LS-5', 4, 'z-sadar', 'd-x'), ('LS-6', 4, 'z-sadar', 'd-x')`;
+        ('LS-5', 3, 'u-rampur', 'd-x'), ('LS-5', 4, 'z-sadar', 'd-x'), ('LS-6', 4, 'z-sadar', 'd-x'),
+        ('LS-7', 3, 'u-rampur', 'd-x'), ('LS-8', 3, 'u-rampur', 'd-x'), ('LS-9', 3, 'u-rampur', 'd-x')`;
       await tx`create table gz.source (source_id text primary key, licence text, title text)`;
-      await tx`insert into gz.source values ('osm', 'ODbL-1.0', 'OpenStreetMap')`;
+      await tx`insert into gz.source values ('osm', 'ODbL-1.0', 'OpenStreetMap'), ('lged_edu', 'unknown', 'LGED education facilities')`;
       await tx`create table gz.feature (feature_id text primary key, site_ok boolean, pt geometry, flags text[], union_id text, upazila_id text,
-                 district_id text, name_en text, name_bn text, kind text, source_id text)`;
+                 district_id text, name_en text, name_bn text, kind text, source_id text, ext_ids jsonb)`;
+      // the last three are LGED's survey points (one of it, two copied into OpenStreetMap), unflagged, inside Rampur
       await tx`insert into gz.feature values
-        ('osm:in', true, st_point(90.005, 23.005, 4326), '{}', 'u-rampur', 'z-sadar', 'd-x', 'In School', null, 'school_secondary', 'osm'),
-        ('osm:near', true, st_point(90.025, 23.005, 4326), '{}', null, 'z-sadar', 'd-x', 'Near School', null, 'school_secondary', 'osm'),
-        ('osm:far', true, st_point(90.060, 23.005, 4326), '{}', null, 'z-sadar', 'd-x', 'Far School', null, 'school_secondary', 'osm'),
-        ('osm:shared', true, st_point(90.009, 23.005, 4326), '{}', 'u-rampur', 'z-sadar', 'd-x', 'Shared School', null, 'school_secondary', 'osm')`;
+        ('osm:in', true, st_point(90.005, 23.005, 4326), '{}', 'u-rampur', 'z-sadar', 'd-x', 'In School', null, 'school_secondary', 'osm', null),
+        ('osm:near', true, st_point(90.025, 23.005, 4326), '{}', null, 'z-sadar', 'd-x', 'Near School', null, 'school_secondary', 'osm', null),
+        ('osm:far', true, st_point(90.060, 23.005, 4326), '{}', null, 'z-sadar', 'd-x', 'Far School', null, 'school_secondary', 'osm', null),
+        ('osm:shared', true, st_point(90.009, 23.005, 4326), '{}', 'u-rampur', 'z-sadar', 'd-x', 'Shared School', null, 'school_secondary', 'osm', null),
+        ('lged_edu:in', true, st_point(90.004, 23.004, 4326), '{}', 'u-rampur', 'z-sadar', 'd-x', 'Survey School', null, 'school_secondary', 'lged_edu', null),
+        ('osm:lged', true, st_point(90.003, 23.003, 4326), '{}', 'u-rampur', 'z-sadar', 'd-x', 'Copied School', null, 'school_secondary', 'osm', '{"source": "LGED"}'),
+        ('osm:lgedname', true, st_point(90.002, 23.002, 4326), '{}', 'u-rampur', 'z-sadar', 'd-x', 'Named School', null, 'school_secondary', 'osm', '{"source_name": "LGED school survey"}')`;
       // the candidates' table is made by step 37 itself; fill it the way step 36 would, then let 37 hash it
       await tx.unsafe(step37.slice(0, step37.indexOf('select etl.loc_hash_candidates')));
-      const picks: [string, string][] = [['LS-1', 'osm:in'], ['LS-2', 'osm:near'], ['LS-3', 'osm:far'], ['LS-4', 'osm:shared'], ['LS-5', 'osm:shared'], ['LS-6', 'osm:far']];
+      const picks: [string, string][] = [['LS-1', 'osm:in'], ['LS-2', 'osm:near'], ['LS-3', 'osm:far'], ['LS-4', 'osm:shared'], ['LS-5', 'osm:shared'], ['LS-6', 'osm:far'],
+        ['LS-7', 'lged_edu:in'], ['LS-8', 'osm:lged'], ['LS-9', 'osm:lgedname']];
       for (const [id, f] of picks) {
         const payload = { ...SITE, candidates: [{ ...SITE.candidates[0], feature_id: f }] };
         const h = inputHash(id, 0, payload);
@@ -231,6 +237,8 @@ describe('step 37 (37_loc_agent.sql)', () => {
       // LS-4 and LS-5 agreed on one feature but name Kashipur and Rampur: shared_point, neither placed.
       // LS-6 is placed at the upazila only: a feature in that upazila stands
       { record_id: 'LS-6', feature_id: 'osm:far', place_id: 'z-sadar' },
+      // LS-7..LS-9, agreed by two readers on LGED survey points (written straight to app.loc_answer,
+      // past validate.ts): never a row, by the source or by the source tags of the OSM copy
     ]);
     // nothing was left behind
     const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from pg_namespace where nspname in ('pub_next', 'bld', 'gz')`;

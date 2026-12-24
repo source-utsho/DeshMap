@@ -67,10 +67,12 @@ begin
         left join pub_next.place u on u.place_id = b.union_id
        where f.site_ok and f.pt is not null and coalesce(cardinality(f.flags), 0) = 0
          -- never a point of LGED's school survey (200-500 m off; owner 23 Dec 2026: a name aid only),
-         -- nor an OpenStreetMap point copied from it (as 36 and 51 count it); validate.ts refuses the
-         -- pick, this holds for answers loaded before that check
+         -- nor an OpenStreetMap point copied from it, by its source or source_name tag (as
+         -- etl.m3_point_list reads them, but any 'lged' in them: fail closed); validate.ts refuses
+         -- the pick, this holds for answers loaded before that check
          and f.source_id <> 'lged_edu'
-         and not (f.source_id = 'osm' and coalesce(f.ext_ids ->> 'source', '') ~* 'lged')
+         and not (f.source_id = 'osm'
+                  and coalesce(f.ext_ids ->> 'source', '') || ' ' || coalesce(f.ext_ids ->> 'source_name', '') ~* 'lged')
          and not exists (select 1 from bld.record_place r where r.record_id = p.record_id and r.precision <= 2)
          and case when b.union_id is not null
                   then f.union_id = b.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))

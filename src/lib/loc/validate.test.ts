@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { candidateIds, startIsEnd1, type Candidate, type SitePayload } from './item';
 import { row, MULTI_PARTS, SITE, STRETCH } from './test-fixtures';
-import { freeTextProblems, hasWords, latinSkeleton, modelProblems, namedAsOtherKind, pickable, sameNameRespelt, validateAnswer, type Checked } from './validate';
+import { freeTextProblems, hasWords, latinSkeleton, modelProblems, namedAsOtherKind, numbersOf, pickable, sameNameRespelt, shortWords, validateAnswer, type Checked } from './validate';
 
 const SALT = 'loc-queue-site-20261211-1405-001-a';
 const r = row('C-1', SITE);
@@ -179,13 +179,18 @@ describe('the K11b import faults', () => {
     candidates: [{ ...base, feature_id: 'osm:w904', names: ['Rampur Government Girls High School'], kind: 'college', source: 'osm', outside_union_m: null, village: null, same_place: [], between_m: {} }],
   };
 
-  it('takes "type mismatch" when a candidate\'s own name is another kind, and then no name-and-type pick', () => {
+  it('takes "type mismatch" when a candidate\'s own name is another kind, and then no pick of it, whatever the reason', () => {
     const { id, ask } = at(college);
     expect(ask('none', 'type_mismatch')).toEqual([]);
     expect(ask('coarser', 'type_mismatch', { coarser_place_id: 'z-sadar' })).toEqual([]);
     // exactly one honest answer: the full-score name still refutes "names differ"
     expect(ask('none', 'names_differ')[0]).toMatch(/same name in the named place/);
-    expect(ask(id('osm:w904'), 'name_and_type_match')).toEqual([`reason: "name_and_type_match" does not hold: ${id('osm:w904')}'s name says it is another kind than "Rampur Govt. Women College"`]);
+    const said = `candidate: ${id('osm:w904')}'s name says it is another kind than "Rampur Govt. Women College"`;
+    expect(ask(id('osm:w904'), 'name_and_type_match')).toEqual([said]);
+    // the reasons that do not test the kind used to carry it
+    const carried = { ...college, work: { ...college.work, title_en: `${college.work.title_en}, village Kharkhari` },
+      candidates: [{ ...college.candidates[0], village: 'Kharkhari', same_place: ['Survey of Bangladesh NSDI named points'] }] };
+    for (const reason of ['two_sources_agree', 'village_matches']) expect(at(carried).ask(id('osm:w904'), reason), reason).toEqual([said]);
   });
 
   it('keeps refusing "type mismatch" for a candidate whose name has the phrase\'s kind', () => {
@@ -208,7 +213,7 @@ describe('the K11b import faults', () => {
     expect(ask(id('nsdi:905'), 'name_and_type_match')).toEqual([]);
     const variants: [string, Partial<Candidate>][] = [
       ['another name', { names: ['Kalapara Abdur Rahim Dakhil Madrasha'] }],
-      ['another kind word', { names: ['Kalapara Abdul Karim Dakhil School'] }],
+      ['a word after', { names: ['Kalapara Abdul Karim Dakhil Madrasha Bazar'] }],
       ['a word more', { names: ['Kalapara Abdul Karim Girls Dakhil Madrasha'] }],
       ['a compatible kind', { type_match: 'compatible' }],
     ];
@@ -218,6 +223,44 @@ describe('the K11b import faults', () => {
     }
     const low = { ...respelt, candidates: [{ ...respelt.candidates[0], s_name: 0.45 }] };
     expect(at(low).ask(id('nsdi:905'), 'name_and_type_match').join()).toMatch(/does not have the name of/);
+    // a vowel more in a word: "Pilot" and "Poilot"
+    const pilot = { ...respelt, phrase: { ...respelt.phrase, text: 'Kolapara Poilot High School', inst_type: 'school_secondary', core: 'Kolapara Poilot' },
+      candidates: [{ ...respelt.candidates[0], names: ['Kalapara Pilot High School'], kind: 'school_secondary' }] };
+    expect(at(pilot).ask(id('nsdi:905'), 'name_and_type_match')).toEqual([]);
+  });
+
+  // review of K11c: a respelt whole name must be the same institution, not a sibling or a namesake
+  const school = (text: string, core: string, name: string, s = 0.55): SitePayload => ({
+    ...respelt,
+    phrase: { ...respelt.phrase, text, core, inst_type: 'school_primary' },
+    candidates: [{ ...respelt.candidates[0], names: [name], kind: 'school_primary', s_name: s }],
+  });
+  const refusedAsRespelt = (pl: SitePayload) => at(pl).ask(at(pl).id('nsdi:905'), 'name_and_type_match');
+  const NO = ['reason: "name_and_type_match" does not hold: the facts of this item do not support it'];
+
+  it('refuses a respelt name whose core is under three consonants ("Aralia" / "Aral", C-744018)', () => {
+    expect(refusedAsRespelt(school('Aralia High School', 'Aralia', 'Aral High School', 0.5))).toEqual(NO);
+  });
+
+  it('refuses a numbered sibling ("Kodalpur-2" / "Kodalpur-5"), and takes the same number written another way', () => {
+    expect(refusedAsRespelt(school('Kodalpur-2 Govt. Primary School', 'Kodalpur 2', 'Kodalpur-5 Govt. Primary School', 0.563))).toEqual(NO);
+    expect(refusedAsRespelt(school('Kodalpur-2 Govt. Primary School', 'Kodalpur 2', 'Kodalpur 02 Govt Primary School'))).toEqual([]);
+    expect(refusedAsRespelt(school('Kodalpur Govt. Primary School', 'Kodalpur', 'Kodalpur-1 Govt. Primary School'))).toEqual(NO);
+  });
+
+  it('refuses a sibling told apart by a short word ("(Ka)" / "(Kha)")', () => {
+    expect(refusedAsRespelt(school('Rampur (Ka) Govt. Primary School', 'Rampur Ka', 'Rampur (Kha) Govt. Primary School'))).toEqual(NO);
+    expect(refusedAsRespelt(school('Rampur (Ka) Govt. Primary School', 'Rampur Ka', 'Rampoor (Ka) Govt Primary School'))).toEqual([]);
+  });
+
+  it('refuses a respelt pick when another candidate of the exact kind has a near-perfect name (C-260033)', () => {
+    const one = school('Kolapara Poilot Govt. Primary School', 'Kolapara Poilot', 'Kalapara Pilot Govt. Primary School');
+    const better = { ...one, candidates: [...one.candidates, { ...one.candidates[0], feature_id: 'osm:n906', names: ['Kolapara Poilot Govt. Primary School'], source: 'osm', s_name: 0.9 }] };
+    expect(refusedAsRespelt(one)).toEqual([]);
+    expect(refusedAsRespelt(better)).toEqual(NO);
+    // only of the exact kind: a near-perfect name of another kind does not stand in the way
+    const otherKind = { ...better, candidates: better.candidates.map((x) => (x.feature_id === 'osm:n906' ? { ...x, type_match: 'compatible' as const } : x)) };
+    expect(refusedAsRespelt(otherKind)).toEqual([]);
   });
 });
 
@@ -234,9 +277,23 @@ describe('the name rules', () => {
   });
 
   it('sameNameRespelt compares whole names and never an empty skeleton', () => {
-    expect(sameNameRespelt('Kolapara Dhakhil Madrasha', c(['x', 'Kalapara Dakhil Madrasha']))).toBe(true);
-    expect(sameNameRespelt('Kolapara Dhakhil Madrasha', c(['Kalapara Dakhil Madrasha Bazar']))).toBe(false);
-    expect(sameNameRespelt('খড়খড়ী উচ্চ বিদ্যালয়', c(['খড়খড়ী উচ্চ বিদ্যালয়']))).toBe(false);
+    const at = (text: string, core: string, cand: Candidate) => ({ ...SITE, phrase: { ...SITE.phrase, text, core }, candidates: [cand] });
+    const k = c(['x', 'Kalapara Dakhil Madrasha']);
+    expect(sameNameRespelt(at('Kolapara Dhakhil Madrasha', 'Kolapara Dhakhil', k), k)).toBe(true);
+    const bazar = c(['Kalapara Dakhil Madrasha Bazar']);
+    expect(sameNameRespelt(at('Kolapara Dhakhil Madrasha', 'Kolapara Dhakhil', bazar), bazar)).toBe(false);
+    const bn = c(['খড়খড়ী উচ্চ বিদ্যালয়']);
+    expect(sameNameRespelt(at('খড়খড়ী উচ্চ বিদ্যালয়', 'খড়খড়ী', bn), bn)).toBe(false);
+  });
+
+  it('numbersOf reads numbers as numbers, Bangla digits too; shortWords keeps Ka and Kha apart', () => {
+    expect(numbersOf('Kodalpur No-02 GPS')).toEqual([2]);
+    expect(numbersOf('Kodalpur No. 2 GPS')).toEqual([2]);
+    expect(numbersOf('কোদালপুর ০২ নং')).toEqual([2]);
+    expect(numbersOf('Rampur GPS')).toEqual([]);
+    expect(shortWords('Rampur (Ka) GPS')).toEqual(['gps', 'ka']);
+    expect(shortWords('Rampur (Kha) GPS')).not.toEqual(shortWords('Rampur (Ka) GPS'));
+    expect(shortWords('Rampur Primary School')).toEqual([]);
   });
 
   it('namedAsOtherKind reads school, college and madrasa words only', () => {
@@ -249,6 +306,19 @@ describe('the name rules', () => {
     expect(namedAsOtherKind('madrasa', c(['Rampur Govt. Primary School']))).toBe(true);
     expect(namedAsOtherKind('school_secondary', c(['Rampur']))).toBe(false); // no kind word: nothing said
     expect(namedAsOtherKind('mosque', c(['Rampur High School']))).toBe(false); // a kind it does not read
+    // Bangla, other spellings and glued words
+    expect(namedAsOtherKind('college', c(['রামপুর স্কুল']))).toBe(true);
+    expect(namedAsOtherKind('college', c(['রামপুর উচ্চবিদ্যালয়']))).toBe(true);
+    expect(namedAsOtherKind('school_secondary', c(['Rampur Degreecollege']))).toBe(true);
+    expect(namedAsOtherKind('school_secondary', c(['Rampur Madrassah']))).toBe(true);
+    expect(namedAsOtherKind('school_secondary', c(['রামপুর দাখিল মাদ্রাছা']))).toBe(true);
+    expect(namedAsOtherKind('madrasa', c(['রামপুর আলিম মাদরাসা']))).toBe(false);
+    // a school and college is both
+    expect(namedAsOtherKind('college', c(['রামপুর স্কুল এন্ড কলেজ']))).toBe(false);
+    expect(namedAsOtherKind('school_primary', c(['রামপুর স্কুল এন্ড কলেজ']))).toBe(false);
+    expect(namedAsOtherKind('madrasa', c(['রামপুর স্কুল এন্ড কলেজ']))).toBe(true);
+    // a place named after a school is no school ("Schoolpara")
+    expect(namedAsOtherKind('college', c(['Schoolpara']))).toBe(false);
   });
 
   it('pickable is every pick check but the name and the reason', () => {

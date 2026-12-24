@@ -90,24 +90,46 @@ export function latinSkeleton(t: string): string {
     .replace(/[aeiouw]/g, '').replace(/([a-z])\1+/g, '$1');
 }
 
+/** The numbers a name has, as numbers ("No-02" and "No. 2" both give [2]); Bangla digits too. */
+export function numbersOf(t: string): number[] {
+  const ascii = t.normalize('NFKC').replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6));
+  return (ascii.match(/[0-9]+/g) ?? []).map(Number);
+}
+
 /**
- * True when one of the candidate's names is the phrase's whole name in another romanisation (equal
- * skeletons of the whole names, kind words and all). Method 3 scores an equal core skeleton 0.9 when
- * the trigram likeness is at least 0.5 (36_locate.sql); a generic word spelt two ways ("Dakhil"
- * stripped from one core, "Dhakhil" kept in the other) leaves the cores apart and the score near
- * 0.55, so this reads the whole names instead (C-351646).
+ * The Latin words of three letters or fewer, unfolded: the skeleton folds "Ka" and "Kha" together,
+ * yet "Rampur (Ka)" and "Rampur (Kha)" are two schools side by side.
  */
-export function sameNameRespelt(phrase: string, c: Candidate): boolean {
-  const k = latinSkeleton(phrase);
-  return k.length >= 3 && c.names.some((n) => latinSkeleton(n) === k);
+export function shortWords(t: string): string[] {
+  return t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^a-z]+/).filter((w) => w.length > 0 && w.length <= 3).sort();
+}
+
+/**
+ * True when one of the candidate's names is the phrase's whole name in another romanisation, the
+ * same name and not a sibling: equal skeletons of the whole names, equal numbers ("Kodalpur-2" is not
+ * "Kodalpur-5"), equal short words ((Ka) is not (Kha)), a core of at least three consonants (as
+ * method 3 asks of the core skeleton, 36_locate.sql), and no other candidate of the exact kind with a
+ * near-perfect name (then that one is the school, and this a namesake elsewhere). Method 3 scores an
+ * equal core skeleton 0.9 when the trigram likeness is at least 0.5; a generic word spelt two ways
+ * ("Dakhil" stripped from one core, "Dhakhil" kept in the other) leaves the cores apart and the score
+ * near 0.55 (C-351646), so this compares the whole names.
+ */
+export function sameNameRespelt(p: SitePayload, c: Candidate): boolean {
+  const k = latinSkeleton(p.phrase.text);
+  if (latinSkeleton(p.phrase.core).length < 3 || k.length < 3) return false;
+  if (p.candidates.some((x) => x.feature_id !== c.feature_id && x.type_match === 'exact' && x.s_name >= 0.9)) return false;
+  const nums = numbersOf(p.phrase.text).join(' ');
+  const shorts = shortWords(p.phrase.text).join(' ');
+  return c.names.some((n) => latinSkeleton(n) === k && numbersOf(n).join(' ') === nums && shortWords(n).join(' ') === shorts);
 }
 
 // The kinds a name spells out, for the kinds the lists mix up most (schools, colleges, madrasas):
-// whole words of wordText().
+// words of wordText(), also glued to the word before ("Degreecollege", "উচ্চবিদ্যালয়").
+const kindWord = (words: string) => new RegExp(` [\\p{L}\\p{M}\\p{N}]*(?:${words}) `.normalize('NFC'), 'u');
 const NAME_KIND: Record<string, RegExp> = {
-  school: new RegExp(' (?:school|gps|rngps|ngps|বিদ্যালয়) '.normalize('NFC'), 'u'),
-  college: new RegExp(' (?:college|কলেজ) '.normalize('NFC'), 'u'),
-  madrasa: new RegExp(' (?:madrasa|madrasha|madrasah|madrassa|madrsa|মাদ্রাসা|মাদরাসা) '.normalize('NFC'), 'u'),
+  school: kindWord('school|gps|বিদ্যালয়|স্কুল'), // (rngps, ngps: glued)
+  college: kindWord('college|কলেজ'),
+  madrasa: kindWord('madrasa|madrasha|madrasah|madrassa|madrassah|madrsa|মাদ্রাসা|মাদরাসা|মাদ্রাছা'),
 };
 const PHRASE_KIND: Record<string, readonly string[]> = {
   school_primary: ['school'],
@@ -198,6 +220,8 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
     if (!c.inside_area) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} lies outside the area the record names` });
     if (c.flags.length) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} is flagged (${c.flags.join(', ')})` });
     if (NAME_AID_SOURCES.includes(c.source)) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} is from LGED's school survey, a name aid only: its points are never a site` });
+    // (sheet rule 2, whatever the reason: the twin of type_mismatch below, so one candidate never carries both)
+    if (namedAsOtherKind(p.phrase.inst_type, c)) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick}'s name says it is another kind than "${p.phrase.text}"` });
     if (c.s_name < PICK_NAME_FLOOR) problems.push({ rule: 'candidate', field: 'pick', message: `${a.pick} does not have the name of "${p.phrase.text}" (sheet rule: same name), whatever the reason` });
     if (reason(REASONS_FOR.candidate, 'a candidate')) {
       if (a.reason === 'only_candidate_in_union') {
@@ -211,11 +235,8 @@ function checkSite(a: AnswerLine, row: CandidateRow, p: SitePayload, salt: strin
       }
       if (a.reason === 'two_sources_agree' && c.same_place.length < 1) refute(`no second source shows ${a.pick}`);
       // (a respelt whole name carries it only above PICK_NAME_FLOOR, as method 3's 0.9 needs a likeness of 0.5)
-      if (a.reason === 'name_and_type_match' && !((c.s_name >= 0.6 || sameNameRespelt(p.phrase.text, c)) && c.type_match === 'exact')) {
+      if (a.reason === 'name_and_type_match' && !((c.s_name >= 0.6 || sameNameRespelt(p, c)) && c.type_match === 'exact')) {
         refute(c.type_match !== 'exact' ? `${a.pick} is a ${c.kind}, not the same kind as "${p.phrase.text}"` : 'the facts of this item do not support it');
-      } else if (a.reason === 'name_and_type_match' && namedAsOtherKind(p.phrase.inst_type, c)) {
-        // the twin of type_mismatch below: one candidate cannot carry both
-        refute(`${a.pick}'s name says it is another kind than "${p.phrase.text}"`);
       }
     }
     return { problems, featureId: c.feature_id, coarser: null };
