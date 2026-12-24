@@ -8,7 +8,7 @@ import { expect, mapReady, test } from './fixtures';
 // B6, B13, B14, B25, B27, B33). Run with E2E_NET2=1: the server sends email codes to the file
 // outbox and text codes to the screen (the preview line). The addresses are made up
 // (@example.com, random numbers) and removed after; the network addresses are this file's own
-// (203.0.113.180–199). The day's stop of a way is shown by answering the address in the browser
+// (203.0.113.100–119 and 180–199). The day's stop of a way is shown by answering the address in the browser
 // (page.route), never by touching the live day's row.
 //
 // JOIN_SHOTS=<dir> also writes a screenshot of every step and every answer's line into <dir>.
@@ -22,7 +22,9 @@ test.afterAll(async () => {
   await closeE2eDb();
 });
 
-const ownNet = () => `203.0.113.${180 + Math.floor(Math.random() * 20)}`;
+// Two ranges of 20: each by-number join now sends twice (C15 item 11), and the code send allows 10
+// an hour per network address, so back-to-back runs ran out with one range.
+const ownNet = () => `203.0.113.${(Math.random() < 0.5 ? 100 : 180) + Math.floor(Math.random() * 20)}`;
 
 async function visitor(context: BrowserContext, baseURL: string, lang: 'bn' | 'en') {
   await context.addCookies([{ name: 'lang', value: lang, url: baseURL }]);
