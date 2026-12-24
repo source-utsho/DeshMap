@@ -7,6 +7,7 @@ import 'server-only';
 import type { LegalSection } from '@/components/legal/LegalDoc';
 import { formatDate, formatDuration, formatNumber } from '@/lib/format';
 import type { Lang } from '@/lib/i18n';
+import { netSignup } from '@/lib/switches';
 import { KEPT, LEGAL_CHECKED_ON, MAP_SQUARE_KM, SEND_LIMITS, type CookieKey } from '@/lib/legal/facts';
 
 export interface PrivacyContent {
@@ -19,7 +20,7 @@ export interface PrivacyContent {
   more: { label: string; terms: string; termsBody: string; corrections: string; correctionsBody: string };
 }
 
-function bn(): PrivacyContent {
+function bn(signup: boolean): PrivacyContent {
   const d = (sec: number) => formatDuration(sec, 'bn');
   const n = (x: number) => formatNumber(x, 'bn');
   return {
@@ -53,6 +54,12 @@ function bn(): PrivacyContent {
               'কাজের পাতায় “কাজটি কি নিজের চোখে দেখেছেন?” অংশের **ছবি** ফর্মে ছবির ফাইলটিই পাঠানো হয়। তাতে জায়গা রাখা থাকলে মডারেটররা শুধু দেখেন কাজটি থেকে ছবিটি কত দূরে তোলা; সিদ্ধান্ত হলেই জায়গাটি মুছে ফেলা হয়।',
               'রিপোর্টের সঙ্গে পাঠানো আপনার অবস্থান শুধু মডারেটররা দেখেন। মডারেটর সিদ্ধান্ত নিলে, বা আপনি রিপোর্ট ফিরিয়ে নিলে, তা মুছে ফেলা হয়।',
               'কাজের জায়গা দেখাতে বসানো পিন মডারেটর অনুমোদন করলে সবাই দেখতে পান, কারণ সেটি কাজের জায়গা, আপনার নয়।',
+              // A member's position (network step 2, B32), only while sign-up is switched on.
+              ...(signup
+                ? [
+                    'দেশম্যাপে যোগ দেওয়ার পর এলাকা বাছার সময় **আমি এখন যেখানে আছি** চাপলে ফোন আপনার ঠিক অবস্থান পাঠায়: আপনি কোথায়, ফোন তা কত নিখুঁতভাবে জানে, আর কখন। সার্ভার তা থেকে আপনার উপজেলা ও ইউনিয়ন বের করে। দেশম্যাপ রাখে শুধু সর্বশেষটি, তালাবদ্ধ করে, আর কাউকে দেখায় না, মডারেটরদেরও না। নতুনটি এলে আগেরটি মুছে যায়, তাই আপনি কোথায় কোথায় ছিলেন তার কোনো হিসাব থাকে না। অ্যাকাউন্ট মুছে দিলে এটিও মুছে যায়।',
+                  ]
+                : []),
             ],
           },
         ],
@@ -198,7 +205,7 @@ function bn(): PrivacyContent {
   };
 }
 
-function en(): PrivacyContent {
+function en(signup: boolean): PrivacyContent {
   const d = (sec: number) => formatDuration(sec, 'en');
   const n = (x: number) => formatNumber(x, 'en');
   return {
@@ -232,6 +239,12 @@ function en(): PrivacyContent {
               'The **Photos** form under “Have you seen this work yourself?” on a work’s page sends the photo file itself. If it has a place stored in it, the moderators see only how far from the work it was taken, and the place is deleted as soon as they decide.',
               'A position you send with a report is seen only by the moderators. It is deleted when a moderator decides, or when you withdraw the report.',
               'A pin placed to show where a work is becomes visible to everyone once a moderator approves it, because it is the place of the work, not yours.',
+              // A member's position (network step 2, B32), only while sign-up is switched on.
+              ...(signup
+                ? [
+                    'If you have joined DeshMap and press **Where I am now** while choosing your area, your phone sends your exact position: where you are, how accurately the phone knows it, and when. The server finds your upazila and union from it. DeshMap keeps only the latest one, locked, and shows it to nobody, not even the moderators. A newer one replaces it, so no record of where you have been is kept. It is deleted when you delete your account.',
+                  ]
+                : []),
             ],
           },
         ],
@@ -377,6 +390,7 @@ function en(): PrivacyContent {
   };
 }
 
-export function privacyContent(lang: Lang): PrivacyContent {
-  return lang === 'bn' ? bn() : en();
+/** `signup`: whether network sign-up is switched on (DESHMAP_NET_SIGNUP), which adds what members send. */
+export function privacyContent(lang: Lang, signup: boolean = netSignup()): PrivacyContent {
+  return lang === 'bn' ? bn(signup) : en(signup);
 }
