@@ -117,6 +117,35 @@ Card `docs/specs/network-2-sign-up/cards/01-data-marks-switch.md` (PLAN "C1"). B
 - `OutboxMessage`, `readOutbox(to, { since, timeoutMs })` — the newest message to `to` and its six-digit code.
 - `cleanSignup({ accounts, details })` — removes a spec's accounts, follows, codes, refused marks and outbox files.
 
+## Fix round after review
+
+The reviewer found no blocker or major; the four minors are fixed, tests first.
+
+1. `checkPublicName` no longer folds the whole name with its spaces removed (that refused
+   "Rajdesh Mapa", "Sadesh Mapan", "Nodesh Mapi", "সুদেশ মপা", "আদমনগর"). The name is folded into
+   words (case, accents, full-width, look-alikes; camelCase split; digits as look-alikes and, in a
+   second pass, as separators; runs of single letters joined) and the reserved forms are matched on
+   whole words: Latin with its vowels ("desmap", "moderator", "admin"), Bangla as consonants
+   ("dsmp", "mdrtr", "admn"). "DeshMap" may also be two adjacent words; two Latin words may make
+   any form ("Mode-rator"), with Bangla in them only "Desh Map" (consonants alone across two words
+   match too much: "মধুর তারা" would be "mdrtr"). "deshmap" and "moderator" are also refused inside
+   one Latin word ("deshmapofficial"). New: 45 ordinary names that pass (the reviewer's five
+   included), 22 more refused forms.
+2. Mixed scripts fold to one skeleton: the Bangla letters of the reserved forms are written in
+   Latin, so "ডেশ Map", "Desh ম্যাপ" and "দেশMap" are refused. Look-alikes added: ɛ, ı, l (as i);
+   the comment says the list is a floor, not a wall.
+3. `normaliseEmail` lower-cases, then NFC; an idempotence test over odd inputs ("A@Ǆ.com",
+   "İ@example.com", decomposed accents, ǅ, Σ, ẞ). Comment: international domain names are not
+   folded to punycode (two marks possible), accepted for now.
+4. `normaliseFacebookId` refuses a leading zero.
+
+Not done: no Bangla look-alike catalogue beyond the reserved forms' letters (reports and moderators
+catch the rest); a Bangla word containing দসমপ inside a longer word is not refused, because
+"দশমীপুর" (a place-like name) folds that way.
+
+Checks: `rules.test.ts` + `contact.test.ts` 96 passed; `ways.int.test.ts` 13 passed; typecheck and
+lint clean.
+
 ## Tokens
 
-Roughly 210k for this card (builder).
+Roughly 210k for this card (builder); the fix round about 45k more.

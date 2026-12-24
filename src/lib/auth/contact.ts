@@ -49,11 +49,14 @@ export function contactKeys(raw = process.env.DESHMAP_CONTACT_KEY): ContactKeys 
 /* ───────────── normal forms ───────────── */
 
 /**
- * An email address as it is marked and locked: trimmed, NFC, lower-cased. Dots and plus-tags stay
- * (PLAN Risks 18). Null for what is not an address, or one longer than 254 bytes.
+ * An email address as it is marked and locked: trimmed, lower-cased, then NFC (lower-casing can
+ * leave a string out of NFC, so NFC comes last and a second pass changes nothing). Dots and
+ * plus-tags stay (PLAN Risks 18). Null for what is not an address, or one longer than 254 bytes.
+ * International domain names are not folded to punycode, so "bücher.example" and its xn-- form
+ * would be two marks: accepted for now.
  */
 export function normaliseEmail(input: string): string | null {
-  const email = input.trim().normalize('NFC').toLowerCase();
+  const email = input.trim().toLowerCase().normalize('NFC');
   if (Buffer.byteLength(email) > 254) return null;
   const at = email.indexOf('@');
   if (at < 1 || at !== email.lastIndexOf('@')) return null;
@@ -79,9 +82,12 @@ export function normaliseMobile(input: string): string | null {
   return m ? `+880${m[1]}` : null;
 }
 
-/** Facebook's app-scoped user id, as Facebook gives it: digits only. */
+/**
+ * Facebook's app-scoped user id, as Facebook gives it: digits only, no leading zero (real ids have
+ * none, and "0123" beside "123" would be two marks for one person).
+ */
 export function normaliseFacebookId(input: string): string | null {
-  return /^\d{1,64}$/.test(input) ? input : null;
+  return /^[1-9]\d{0,63}$/.test(input) ? input : null;
 }
 
 export function normaliseDetail(way: Way, input: string): string | null {
