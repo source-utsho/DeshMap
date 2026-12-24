@@ -17,12 +17,12 @@ parts your card names.
 
 | Doc | Size | What it holds | Read it when |
 |---|---|---|---|
-| `SPEC.md` | 34 KB | What the product does: routes, features and what "done" means | You add or change a feature (read that feature's part) |
-| `DESIGN.md` | 89 KB | Look and behaviour: tokens, map, the round-2 phone app (live map, camera, stories, capture), components, words | You change anything people see (the part for that screen) |
+| `SPEC.md` | 37 KB | What the product does: routes, features and what "done" means | You add or change a feature (read that feature's part) |
+| `DESIGN.md` | 90 KB | Look and behaviour: tokens, map, the round-2 phone app (live map, camera, stories, capture), components, words | You change anything people see (the part for that screen) |
 | `DATA.md` | 137 KB | Where data comes from, what may be shown (§2 allow-list), the `pub` tables, build rules (ids, linking, stage, location, work type), checks, R1 sources | You touch `etl/`, `pub` or show a new field (§2 always, plus the rule you change) |
 | `SOURCE.md` | 61 KB | The `src` copy of the warehouse: running it, each source table, joins, traps | You change what is copied from the warehouse |
 | `LOCATE.md` | 109 KB | The location engine: rules, methods 0–8, `gz` gazetteer, tiers, gates, agent-session sheet, licences, open owner decisions | You work on where a work is shown (rules plus your method only) |
-| `ARCHITECTURE.md` | 113 KB | Module map, request flow, data layer, search, no data giveaway, map route, i18n, contributions, migrations, ports, performance budget | You need to find where code lives (module map first) |
+| `ARCHITECTURE.md` | 133 KB | Module map, request flow, data layer, search, no data giveaway, map route, i18n, contributions, sign-up, migrations, backups, ports, performance budget | You need to find where code lives (module map first) |
 | `AI.md` | 40 KB | Plain titles and explanations: session path, API path, the prompt | You work on AI text |
 | `handoff/NN-*.md` | 320 KB in all | What each past session built, measured and left open | You continue that session's work (read only that one, its last section first) |
 | `history/` | | Records moved out of the docs (review rounds) | Rarely: to learn why a rule exists |
@@ -37,6 +37,7 @@ parts your card names.
 | The map | DESIGN "The map", ARCHITECTURE "The map route" and "Performance budget" |
 | The Feed, Now, page headers, Pages to follow, office follows (network step 1, behind `DESHMAP_NET_PAGES_FEED`) | SPEC §2, §5, §9; DESIGN "The three panes", "Components", "Words"; ARCHITECTURE "Lists and `/api/feed`", "Follow, alerts and offline"; `docs/specs/network-1-pages-feed/` |
 | Contributions, accounts, moderation | SPEC's feature part, ARCHITECTURE "Contributions, accounts and moderation" |
+| Sign-up, `/me`, a member's area and position, deleting an account (network step 2, behind `DESHMAP_NET_SIGNUP`) | SPEC §8 "Accounts"; DESIGN "Components" (Join sheet, Ways list, Delete account) and "Words"; ARCHITECTURE "Sign-up (network step 2)" (its operator part to switch it on; "Backups and restore" for the contact key); `docs/specs/network-2-sign-up/` |
 | Warehouse work (another repo) | That repo's own docs and the memory notes; never DeshMap's docs |
 
 ## Keeping the docs small

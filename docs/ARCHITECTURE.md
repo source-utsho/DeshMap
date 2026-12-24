@@ -23,7 +23,8 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/components/camera`, `src/lib/map/camera-tile.ts`, `src/lib/map/server/camera.ts` (the `cards` layer of `/api/tiles`) | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view"; "The camera view" below) | camera (3256) |
 | `src/components/story`, `src/app/s`, `src/app/@story`, `src/app/api/stories`, the three panes in `src/components/shell/{PaneRail,Panes,panes}.ts(x)` | round 2, the swipe shell (stories ← live map → camera) and stories (DESIGN.md "The three panes", "Stories"; "The three panes and stories" below) | shell/story (3257) |
 | `src/components/now`, `src/lib/now` (rules, follow mark, suggestion picks), `src/lib/data/{now,suggest}.ts`, `src/app/api/now` | network step 1: the Feed pane's Now view, Pages to follow and their API; `src/components/page/PageHeader.tsx` and `src/lib/follow/count.ts`: one header and the follower count for work, place, firm and office pages ("Lists and `/api/feed`", "Follow, alerts and offline" below; `docs/specs/network-1-pages-feed/`) | network step 1 |
-| `src/lib/switches.ts` | server switches for a step that ships in several cards: `netPagesFeed()` ("Server helpers") | foundation |
+| `src/lib/switches.ts` | server switches for a step that ships in several cards: `netPagesFeed()`, `netSignup()` ("Server helpers") | foundation |
+| `src/lib/auth/{contact,ways,code,join-proof,finish,area,position,facebook,delete,counts}.ts`, `src/lib/auth/send/`, `src/app/api/auth/{ways,code,join,area,position,here,way,account/delete,facebook}`, `src/app/auth/facebook/callback`, `src/components/join`, `src/components/admin/SignupCounts.tsx` | network step 2: sign-up by a code to an email or a mobile number, by Facebook or by a passkey; the area, a member's position, the ways on `/me`, deleting an account, the console's counts ("Sign-up (network step 2)" below; `docs/specs/network-2-sign-up/`) | network step 2 |
 | `src/components/contrib/SiteConfirm.tsx`, the "Find it" list, the shutter's capture flow | round 2, capture, "Find it" and the `confirm` contribution (DESIGN.md "Capture and Find it", LOCATE.md method 8) | capture (3258) |
 | `etl/export`, `etl/load`, `etl/build/12_sources.sql` (records and links), `etl/build/32_place_sources.sql` (places), the R1 kinds in `src/lib/ids/record.ts`, `src/lib/i18n/glossary.ts` (`RECORD_KINDS`, labels naming the source), `src/lib/i18n/record-fields.ts`, the R1 check step `otherSources` in `etl/check/reconcile.ts` | round 2, more records (track R): R1 = ADP books, ECNEC, World Bank, AIIB/IsDB, BPPA, ERD aid projects, DDM relief, agency lists (docs/DATA.md "Other sources (round 2, R1)"; handoff 22); R2 council schemes and agency works | records (3259; R1 ran on 3252) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
@@ -737,6 +738,8 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   change and a restart, not a build. `netPagesFeed()` is on only for `DESHMAP_NET_PAGES_FEED=on`
   exactly (in `deshmap.env`); it is read by `src/app/page.tsx`, the work, place (`PlaceHeader`),
   firm and office pages and the `/api/now*` routes. Off is the site as before network step 1.
+  `netSignup()` is on only for `DESHMAP_NET_SIGNUP=on` exactly; screens ask `signupLive()`
+  (`src/lib/auth/send`), which also needs one way set up ("Sign-up (network step 2)" below).
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
   hashes; `pruneRateLimits()` for the worker. Name new buckets `<feature>:<what>`. Buckets in use:
@@ -762,6 +765,13 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   - `ai:ip` (120 / 600 s, the AI-text request of a work page view)
   - `identity:new:ip` (30 / h: new device identities, inside `ensureIdentity`; route handlers use
     `identityOrRefusal()` to answer 429)
+  - sign-up (network step 2), in `src/lib/contrib/limits.ts` but the last: `code:ip` 10/h (asking
+    for a code), `code:check:ip` 30/10 min (checking one, and `POST /api/auth/way/add`), `code:mark`
+    3/15 min and `code:mark:day` 8/day (codes to one address, key = its mark, in `requestCode`),
+    `facebook:state` 1/day (key = the state: one return per Facebook sign-in), `pos:acct` 90/h (key
+    = the account id, never a coordinate) and `pos:ip` 600/h (`/api/auth/position`, `/api/auth/here`;
+    loose because of carrier NAT), `way:acct` 20/h (adding and removing ways, one bucket for both);
+    the join, area, delete and Facebook addresses use `auth:ip`
   - `code:not_known` (a count, never a limit: sign-up sends whose outcome was not known, by way and
     sender, one window per Dhaka day; `notKnownToday()` in `src/lib/auth/code.ts`, card C15)
 - `src/lib/ids`: `parseNumericId` (firm/office/work ids as strings), `parsePlaceRef` (id vs slug),
@@ -786,8 +796,9 @@ docs/SPEC.md §8. Code: `src/lib/auth` (passkeys, sessions, the console's key), 
 the `contrib` and `admin` namespaces.
 
 **Who someone is.** The device identity (`dm_id`, foundation) is the author of everything sent,
-signed in or not. An account (`app.account`: display name + passkeys, no phone, e-mail or
-password) is recorded beside it on each contribution; signing in adopts the device's earlier
+signed in or not. An account (`app.account`: display name + passkeys; no password; with the
+sign-up switch on also email addresses, mobile numbers and a Facebook identity, kept only as marks
+and locked values, "Sign-up (network step 2)" below) is recorded beside it on each contribution; signing in adopts the device's earlier
 contributions. `dm_session` = signed random token, only its SHA-256 is stored (`app.session`, 180
 days, with the device identity it was started on); signing out deletes the row **and the device cookie**, so a passed-on phone stops showing
 the last owner's items. Passkeys (`@simplewebauthn/server` 14): discoverable (`residentKey:
@@ -795,7 +806,9 @@ required`), user verification preferred, attestation none; relying party = `DESH
 (else the request's host: develop on `http://localhost:<port>`, browsers refuse an IP as a
 passkey domain). A challenge lives five minutes in `app.auth_challenge`, its id in a signed
 `dm_webauthn` cookie (path `/api/auth`, SameSite Strict) and is deleted on first use. The last
-passkey of an account cannot be removed.
+way in of an account cannot be removed: `removePasskey` and `removeWay` lock the account row and
+count passkeys + ways, and remove one only while that is ≥ 2 (an account with no ways is answered
+as before: its last passkey stays).
 
 **What can be sent** (`src/lib/contrib/rules.ts`, unit-tested): one kind per submission —
 `pin` (lng/lat inside Bangladesh, put down or looked at from zoom ≥ 15), `photos` (1–4 uploads of
@@ -945,6 +958,240 @@ integration): `purgeMedia()` (uploads never sent after a day; files of withdrawn
 items and taken-down photos after 30 days; rows of sent items stay), `pruneSessions()` (expired
 sessions, console sessions, challenges).
 
+## Sign-up (network step 2)
+
+docs/SPEC.md §8 ("Accounts"); why each choice was made: `docs/specs/network-2-sign-up/PLAN.md` §2.
+Everything here is behind `DESHMAP_NET_SIGNUP` ("Switching sign-up on and off" below). With the
+switch off every address below answers 404 (POST-only addresses answer a GET with Next's 405),
+`/me` and `/following` render as before, `page.tsx` does not read the session, and `/privacy`,
+`/terms` and `/admin` are as before.
+
+**Files** (`src/lib/auth`, server only unless said):
+- `contact.ts` (pure, `node:crypto`): normal forms, masks, the two keys, `markOf`, `lock`, `unlock`,
+  `sealDetail` (mark + locked + masked in one call). `ways.ts`: the store of ways (`waysOf`,
+  `accountByMark`, `createAccountByWay`, `addWay`, `removeWay`, `isRefusedMark`, `MAX_WAYS` 5).
+- `code.ts`: the code engine (`requestCode`, `checkCode`, `stoppedWays`, `dailyMax`,
+  `notKnownToday`, `pruneLoginCodes`). `send/`: the senders and `senderFor`, `waysSetUp`,
+  `signupLive` (`index.ts`); `message.ts` the text and the email.
+- `join-proof.ts`: the `dm_join` cookie. `finish.ts`: `finishSignIn` (session, adopt the device's
+  follows and items). `facebook.ts` (pure): config, dialog address, state, return path, the flow
+  cookie, `facebookIdentity`.
+- `area.ts`: `setArea`, `areaOf`, `startPlaceOf`, `setHere`, `hereOf`. `position.ts`:
+  `receivePosition`, `storePosition`, `positionInfo`, `deletePosition`.
+- `delete.ts`: `deleteAccount`. `counts.ts`: the console's numbers and notices.
+- `testing/` (tests only): `e2e.ts` (`e2eAccount`, `readOutbox`, `cleanSignup`, `randomDetail`),
+  `in-clear.ts` (`columnsHolding`: searches every `app` column for a value).
+- Elsewhere: `src/lib/switches.ts` `netSignup()`; `src/lib/security/gate.ts` `previewGateOn()`;
+  `src/lib/contrib/rules.ts` `checkPublicName` (refuses DeshMap, moderator, admin and look-alikes;
+  not offices or officials); `src/lib/legal/facts.ts` (what Privacy says, tied to the code by
+  `facts.test.ts`); `worker/jobs/housekeeping.ts` (deletes codes a day past their end).
+
+**Addresses.** Every POST runs: switch → same origin + the per-address limit (`guardWrite`) → own
+page (`isOwnPageRequest`, 403 `not_own_page`) → strict zod body (400 `bad_request`) → the work.
+Refusals are problem JSON whose `type` the screens map to words (`lineFor` in
+`src/components/join/join-client.ts`); 429 carries `retryAfter` and a `retry-after` header.
+
+| Address | Body | Answers | Limit |
+|---|---|---|---|
+| `GET /api/auth/ways` | — | `{ ways, stopped, signedIn }`: ways set up in the sheet's order (mobile, email, facebook), code ways at today's stop | own pages only (proxy) |
+| `POST /api/auth/code/send` | `{ way: email\|mobile, to }` | 200 `{ ok }` (`shown` = the code, `screen` sender only); 422 `invalid`, 400 `not_set_up`, 429 `wait` (60 s) / `limited` (per address), 503 `stopped` `{ open }`, 502 `failed`. Same answer whether an account exists or not: it never reads one | `code:ip` |
+| `POST /api/auth/code/check` | `{ way, to, code }` | 200 `{ next: signed_in }` + `dm_session`, or `{ next: name }` + `dm_join`; 400 `wrong_code` `{ triesLeft }`, 410 `code_gone`, 422 `invalid`, 403 `refused` (a refused mark, told only after the right code) | `code:check:ip` |
+| `POST /api/auth/join/finish` | `{ name }` + `dm_join` | 201 `{ created: true, displayName }` + `dm_session`; 200 `created: false` (the proof's account exists: signed in to it); 401 `no_proof`, 422 `name_empty\|name_too_short\|name_too_long\|name_reserved`, 403 `refused`, 409 `try_again` | `auth:ip` |
+| `POST /api/auth/area` | `{ placeId \| null }` | 200 `{ area, followed }` (`followed: false` at the 200 cap); 422 `not_a_place`, 401 `signed_out`, 403 `blocked` | `auth:ip` |
+| `POST /api/auth/position` | `{ lat, lng, accuracy, at, use: area\|here }` | `area`: 200 `{ area, followed, union }`; `here`: 200 `{ here, followed }`; 422 `outside\|too_coarse\|stale`, 409 `here_off`, 401, 403 `blocked`. Never answers the point | `pos:ip`, `pos:acct` |
+| `DELETE /api/auth/position` | — | 200 `{ ok, deleted }` (also turns "keep" off; allowed when blocked) | `pos:ip` |
+| `POST /api/auth/here` | `{ on }` | 200 `{ on: true }` or `{ on: false, deleted }`; 401, 403 `blocked` (on only) | `pos:ip` |
+| `POST /api/auth/way/add` | `{ way: email\|mobile, to, code }` (code asked with `code/send`) | 201 `{ way }` (masked); 422 `wrong_code` `{ triesLeft }`, 410 `code_gone`, 422 `invalid`, 409 `not_set_up\|way_taken\|already_added\|too_many_ways`, 401, 403 `blocked`. A refused mark answers `way_taken` | `code:check:ip`, `way:acct` |
+| `DELETE /api/auth/way/<id>` | — | 204; 404 `not_found`, 409 `last_way`, 401, 403 `blocked` | `auth:ip`, `way:acct` |
+| `POST /api/auth/account/delete` | exactly `{ confirm: true }` | 200 `{ ok }`, session and `dm_id` cleared; 401, 400 | `auth:ip` |
+| `POST /api/auth/facebook/start` | `{ purpose: join\|add, returnTo }` | 200 `{ url }` (the browser goes there with `location.assign`); 404 when Facebook is not set up, 400 `bad_return`, 401 `signed_out` (add) | `auth:ip` |
+| `GET /auth/facebook/callback` | Facebook's `state`, `code` | 303 to `returnTo` with `#join=name\|done\|no\|retry\|refused\|taken\|too_many\|limited`; no readable flow cookie → its own 400 page in bn and en, linking `/?pane=stories#join=retry` | `auth:ip`, `facebook:state` |
+
+Changed with the switch on: `PATCH /api/auth/account` uses `checkPublicName` (422 `name_reserved`);
+`DELETE /api/auth/passkeys/<id>` answers 409 `last_passkey` only when no other passkey and no way is
+left, and 403 `blocked` for a blocked account. The callback is outside `/api/` because the proxy
+refuses every cross-site read of `/api/` and a return from Facebook is one. It checks the state
+before it clears `dm_join` (a forged return leaves the person's own sign-in working), asks Facebook
+for the token and `debug_token` (our app id, `is_valid`, `type: USER`, `user_id` as a string), keeps
+only the app-scoped id, and never logs. Graph v27.0, scope `public_profile`, `redirect: 'manual'`,
+bodies cut at 64 KB.
+
+**Data: migration 161** (`161_signup.sql`, applied to `deshmap` and `deshmap_test` 24 Dec 2026).
+`app.account` gains `made_by` (`passkey` default, `email`, `mobile`, `facebook`), `area_place_id`,
+`here_on`, `here_place_id`, `here_set_at`; `app.follow` gains `auto` (the follow "Keep my area"
+made; only such a follow is ever deleted by moving on). New tables:
+- `app.account_way`: one way of an account: `way`, `mark` (unique per way), `locked`, `masked`
+  (null for Facebook), `created_at`, `last_used_at`; cascade with the account.
+- `app.member_position`: one row per member, replaced on every send: `locked` (JSON of lat, lng,
+  accuracy, at) and `sent_at` in clear; cascade with the account. No history.
+- `app.login_code`: one pending code per `(way, mark)`: `code_hash`, `tries`, `expires_at`. No
+  address, locked or clear.
+- `app.refused_mark`: `way`, `mark`, `key_version`, `reason` (the fixed word `blocked`): written when
+  a blocked account is deleted; it outlives the account and refuses that way at join and add.
+- `app.send_count`: codes sent per `(day in Dhaka, way, transport)`: the daily stop and the console.
+
+**Marks and locked values** (`contact.ts`). One secret, `DESHMAP_CONTACT_KEY` (64 hex), and two keys
+made from it with HKDF-SHA256 (salt `deshmap-contact`, info `mark:v1` and `lock:v1`):
+- **Keyed hashes** (cannot be turned back): the mark, `HMAC-SHA256(mark key, way + ':' + normal
+  form)`, base64url, 43 letters, in `account_way.mark`, `login_code.mark` and `refused_mark.mark`;
+  the stored code, `HMAC(mark key, mark + ':' + code)`, in `login_code.code_hash`.
+- **Encrypted** (AES-256-GCM under the lock key): the email, the number and the Facebook id in
+  `account_way.locked`, the position in `member_position.locked`. One `bytea`: the key-version byte
+  (`KEY_VERSION`, 1 now), a fresh 12-byte nonce, the ciphertext, the 16-byte tag; the kind is bound in
+  as associated data (`deshmap-lock:v1:<kind>`), so a locked email never opens as a position.
+  `unlock()` exists and is tested, and nothing outside tests calls it: no screen, file or message
+  reads a stored detail or position.
+- **In clear**: only the masked form (`r•••@example.com`, `01•••••••89`) the member sees on `/me`,
+  `made_by`, the area and "here" place ids, and times.
+- Normal forms: an email trimmed, lower-cased, NFC (dots and plus-tags kept); a number as
+  `+8801XXXXXXXXX` from `01…`, `8801…`, `+8801…`, Bangla or Latin digits; Facebook's app-scoped id as
+  given (digits, no leading zero).
+- The version byte is what lets the secret change later: a second secret would be version 2 and a
+  script would re-make each row under it (not built). Until then **changing the key locks every
+  member out of their email, number and Facebook ways** (no mark matches) and makes every locked
+  value unreadable.
+
+**Codes** (`code.ts`): six digits, ten minutes, five tries, a new one after 60 seconds. A new code
+replaces the row. `requestCode` runs: sender set up → address valid → one transaction (the 60
+seconds, `code:mark` and `code:mark:day`, then the day's count `… where sent < max returning`) →
+the send, outside the transaction. A failed or refused send puts the previous code back and gives
+back the counts; a send whose outcome is not known (a timeout after the request left) keeps the code
+and its counts and answers `{ ok: true }`, and is counted in `code:not_known`. `requestCode` never
+reads `app.account`, `account_way` or `refused_mark`. `checkCode` is one `update … tries = tries + 1
+… where tries < 5 returning`, a constant-time compare, then `delete … returning`, so five tries hold
+under parallel guesses and a right code works once.
+
+**The join proof.** A right code (or Facebook's yes) for an unknown mark sets `dm_join` (httpOnly,
+SameSite Lax, 900 s, signed with `DESHMAP_SESSION_KEY` under `join:v1`): way, mark, masked form and
+the locked detail, never the detail in clear. `join/finish` makes the account and its way in one
+transaction (no account without a name), then signs in. The Facebook flow rides in the same cookie
+under its own purpose (`join:facebook:v1`, 600 s: state, purpose, return path, the account for
+"add"). `/privacy` lists `dm_join` only while the switch is on.
+
+**Daily stops.** `DESHMAP_SMS_DAILY_MAX` (5,000 when not set) and `DESHMAP_EMAIL_DAILY_MAX`
+(20,000); `0` stops the way, a value that is not a number falls back to the default. The count is
+kept per transport, so `file` and `screen` sends never count against a real sender, and moving a
+way to another sender starts a new count that day. `GET /api/auth/ways` lists a stopped way under
+`stopped`; the sheet shuts it and offers the others.
+
+**Senders** (`send/`; one file each plus one line in `SENDERS`; chosen by `DESHMAP_EMAIL_TRANSPORT`
+and `DESHMAP_SMS_TRANSPORT`). A way is set up only when the contact key is valid and its sender's
+own settings hold; a mobile sender that reaches a phone also needs a valid `DESHMAP_ORIGIN` (the
+text's last line is `@<host> #<code>`, for Chrome's WebOTP). Facebook is set up when
+`facebookConfig()` accepts `DESHMAP_FB_APP_ID` (digits) and `DESHMAP_FB_APP_SECRET`.
+- `file`: one JSON file per message in `DESHMAP_OUTBOX_DIR` (absolute; mode 600, the folder 0700;
+  refused when group or others can read it). Only when `NODE_ENV` is not `production` or
+  `DESHMAP_E2E=1`: never on the live site.
+- `screen`: sends nothing and hands the code back (`shown`); the sheet prints it under "Preview: no
+  message was sent". Set up, and sending, only while `previewGateOn()` (`DESHMAP_PREVIEW_KEY` not
+  empty), whatever the transport setting says.
+- `postmark`: `POST https://api.postmarkapp.com/email` with `DESHMAP_POSTMARK_TOKEN` (header) and
+  `DESHMAP_EMAIL_FROM`, plain text, no tracking, 10 s. 422 with 300 or 406 = refused.
+- `alphasms`: `POST https://api.sms.net.bd/sendsms`, form body with `DESHMAP_ALPHASMS_KEY` (never in
+  an address or a header), `DESHMAP_ALPHASMS_SENDER` when set, 8 s. 416 and 420 = refused. A failure
+  logs one line with a reason word (`low_balance`, `not_authorised`, …), never the number or code.
+  `alphaBalance()` feeds the console (asked at most once a minute, 2 s; low under 200 taka,
+  `LOW_BALANCE_TAKA` in `counts.ts`). That the balance address takes POST is not yet confirmed.
+
+**Screens** (`src/components/join`, words in the `join` namespace, which is not a client namespace:
+it travels in the chunks that need it):
+- `JoinButton` sits in three places, each only when `signupLive()` and nobody is signed in: the
+  Feed (`feed-join` in `FeedPane`, words `now.join.*`), `/following` (`following-join`) and `/me`
+  (in place of the passkey form). A tap imports `JoinSheetLazy` → `JoinSheet`, **one lazy chunk**
+  with every step (`WaysStep`, `AddressStep`, `CodeStep`, `NameStep`, `AreaStep`, `PasskeyOffer`,
+  `FacebookButton`), the `join` words in both languages and `@simplewebauthn/browser`. The sheet
+  asks `GET /api/auth/ways` when it opens; `#join=` in the address opens it on that outcome.
+- `JoinReturn` (Feed and `/following`, signed in): says "You are signed in." for a member back from
+  Facebook and strips `#join=done`.
+- On `/me`, signed in: `WaysPanel` (first load; `WayAdd` is its own chunk, fetched on the tap) and
+  `DeleteAccount` (first load; `DeleteAccountPanel` with its words is its own chunk).
+- `here-now.ts` (its own chunk, 1.4 KB): imported by `Panes` only when the page's `signup.here` is
+  set; sends one low-power fix per opening and then after 250 m and a minute, only while the tab is
+  visible and only where the position is already allowed (never a prompt on opening).
+- The map's start: `src/app/page.tsx`, only with the switch on, a session, an unblocked member and no
+  place or work in the address, hands `startPlaceOf()` (the "here" place when on and set, else the
+  area) to `HomeShell` as `signup.start`; it opens once per visit, so "Whole country" stays.
+
+**Deleting an account** (`deleteAccount`, one transaction, after the follow lock): the account row
+goes, and with it (cascade) its ways, position, passkeys, sessions and challenges; its follows (the
+`auto` one too) and the codes on their way to its marks are deleted; its waiting items are withdrawn;
+its other items, their media and the moderation log rows about them move to one new identity that no
+cookie holds (made only when there is something to move); a blocked account's marks are first copied
+to `app.refused_mark`. Correction requests, push subscriptions and the device's own block stay with
+the device. The screen then clears the device's follow list and reloads `/me#account-deleted`.
+
+**Console.** `/admin`, switch on: `SignupCounts` (accounts by way today and in all, codes per way
+against its stop, codes per sender, the preview notice, stopped ways, sender trouble). Numbers only;
+no address, number, mark or coordinate on the page.
+
+**Tests.** `pnpm test:e2e` runs `e2e/net2-off.spec.ts` with `DESHMAP_NET_SIGNUP=off` (every address
+404, no Join button) and skips the other `net2-*`. `E2E_NET2=1` turns both network switches on and
+runs only `e2e/net2-*.spec.ts` but `net2-off`, against a server with: a contact key made at random
+per run, email by `file` (outbox `test-results/net2-outbox`, `DESHMAP_E2E=1` so it works under
+`E2E_PROD=1`), mobile by `screen` (the e2e server always has a preview key), and a fake Facebook
+(`e2e/fake-facebook.mjs`, 127.0.0.1, port `E2E_FB_PORT`, default `E2E_PORT + 500`, random app id and
+secret) behind `DESHMAP_FB_DIALOG_URL` / `DESHMAP_FB_GRAPH_URL` (read only outside production or with
+`DESHMAP_E2E=1`). Specs share the live `app` schema: each sends its own `x-real-ip` and
+`x-forwarded-for` from 203.0.113.0/24 or 198.51.100.0/24, makes `e2e…` accounts with `@example.com`
+addresses and random numbers, and removes only its own rows (`cleanSignup`). **No test writes,
+resets or deletes a row of `app.send_count`, and none asserts a total from it**: a send through the
+e2e server adds one under `file` or `screen`, as a real send would. The daily stop is proved in
+`src/lib/auth/code.int.test.ts` on `deshmap_test`. A server already on the port is reused with
+whatever settings it had: stop it between normal and `E2E_NET2=1` runs.
+
+### Switching sign-up on and off (operator)
+
+Before turning it on:
+1. `DESHMAP_CONTACT_KEY` is set (64 hex: `openssl rand -hex 32`) and **a copy is kept off the
+   server, apart from the database backups**. The nightly backup holds the `app` schema and the
+   photos, not the settings file. A dump without the key shows nobody's email, number, Facebook id
+   or position and cannot sign anyone in by those ways; a dump with the key can be read. Never store
+   them together, and never change the key once members exist (see "Marks and locked values").
+2. Migration 161 is applied (it is, on `deshmap`).
+3. At least one way is set up, else the switch shows nothing (`signupLive()` is false) and `/me`
+   keeps the passkey form. Until the owner's accounts exist, the private preview uses the `screen`
+   sender for both ways (`DESHMAP_EMAIL_TRANSPORT=screen`, `DESHMAP_SMS_TRANSPORT=screen`). It works
+   only while `DESHMAP_PREVIEW_KEY` is set: when the gate comes off, a way left on `screen` is simply
+   not set up. Never `file` on the live site (it refuses in a production build anyway).
+4. The build has the position screens ("Where I am now", "Keep my area where I am"): Privacy names
+   those buttons, so the switch must never go on in a build without them.
+
+On: add `DESHMAP_NET_SIGNUP=on` to the settings file and restart `deshmap-web` (the switch is read
+per request; no build). Off: delete the line and restart. Off hides every address and screen;
+accounts, ways and positions already stored stay in `app`, and members who also have a passkey can
+still sign in with it.
+
+What the owner supplies later, and where it goes (the settings file, then a restart; each way lights
+up by itself):
+
+| Value | Setting | Notes |
+|---|---|---|
+| Postmark server token, sender address on the DeshMap domain | `DESHMAP_POSTMARK_TOKEN`, `DESHMAP_EMAIL_FROM`, `DESHMAP_EMAIL_TRANSPORT=postmark` | the sender address must be confirmed in Postmark |
+| Alpha SMS key (sms.net.bd), sender id if one is granted | `DESHMAP_ALPHASMS_KEY`, `DESHMAP_ALPHASMS_SENDER`, `DESHMAP_SMS_TRANSPORT=alphasms` | needs a valid `DESHMAP_ORIGIN`; check the balance call and delivery to all four operators first |
+| Facebook app id and secret | `DESHMAP_FB_APP_ID`, `DESHMAP_FB_APP_SECRET` | in Facebook's app settings: the one valid OAuth redirect URI `<DESHMAP_ORIGIN>/auth/facebook/callback`, exactly; a Privacy address (`/privacy`), a Terms address (`/terms`) and a data-deletion instructions address (`/privacy#delete-account`), all of which anyone must be able to open, so outside the preview gate (the owner's word) before the app goes live |
+| Daily stops, if not the defaults | `DESHMAP_SMS_DAILY_MAX`, `DESHMAP_EMAIL_DAILY_MAX` | |
+
+**Proved against fakes only.** Postmark and Alpha SMS were tested with a fake `fetch` and Facebook
+with the fake server; none of the three real services has been called. Each way must be tried once
+on a real phone and account before it is trusted.
+
+### Known, not built
+
+- A sign-in made in the sheet on `/following` itself shows the account's list there only on the next
+  visit (the page takes the server's list when it mounts; changes waiting on the device are sent and
+  answered at once).
+- With sign-up on, `/me` offers a new person the Join sheet only: making an account by a name plus a
+  passkey is no longer offered (signing in with an existing passkey is the sheet's last option, and
+  a member can add a passkey).
+- The Terms and `checkPublicName` reserve DeshMap, moderator and admin, not the names of offices or
+  officials.
+- A signed-in member can make a second account through the join addresses (the sheet is not offered
+  to a signed-in member, but the addresses do not refuse); the browser is then switched to the
+  account of the address proved.
+- Alpha SMS reasons are not stored by day; the console shows only the balance and the sends not known.
+- A blocked account whose marks are not refused still signs in by a code and reads, as a passkey
+  sign-in does; only deleting it refuses its ways.
+
 ## Follow, alerts and offline
 
 **Follows live on the device.** `src/lib/follow/device.ts` keeps them in `localStorage`
@@ -1035,7 +1282,7 @@ parallel branches never collide:
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
 | 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log`; `140_correction_request.sql` = `correction_request` (the corrections form, by agreement with the work session); `141_correction_review.sql` = the log action `correction` (integration) |
-| 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state`; `151_admin_push.sql` = `app.admin_push`, the browsers that get the moderators' daily queue alert (card 3b), **not yet applied to `deshmap`**; `160_follow_office.sql` = `follow_kind_check` allows `office` (network step 1; `watch_target`, `follow_event`, `push_log` keep three kinds), applied to `deshmap_test`, **not yet to `deshmap`** (the ship step applies it) |
+| 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state`; `151_admin_push.sql` = `app.admin_push`, the browsers that get the moderators' daily queue alert (card 3b); `160_follow_office.sql` = `follow_kind_check` allows `office` (network step 1; `watch_target`, `follow_event`, `push_log` keep three kinds); 161–199 are the network's: `161_signup.sql` = network step 2's whole schema ("Sign-up (network step 2)" above); 151, 160 and 161 applied to `deshmap` |
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data (none: card ND1 removed it) |
 | 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload; `301_gazetteer_lged_gate.sql` (L2) = the gate `gazetteer_lged_coords`: a pin whose point comes from the LGED 2005 school survey (licence unclear) is shown only after the owner rules, recorded as a passing `owner_decision` eval; applied 12 Dec 2026 on `deshmap`; `303_loc_gold.sql` (K5) = `app.loc_gold`, the gold set with its `split` (docs/LOCATE.md "The gold set"; the first app table with a geometry, so it enables PostGIS where missing); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `304_compound_gate.sql` (K4) = the gate `compound` (method 10, closed; bar: 95% of 100 read and 5% or fewer conflicts with typed pins, `typed_conflict_max`); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `305_loc_gold_unusable.sql` (K2) = `app.loc_gold.unusable`: a gold row set aside with its reason (the rows whose point came from LGED's school layer and found no OSM / NSDI point), skipped by every measurement; not yet applied; `307_road_code_renumbered_gate.sql` (B5b) = the gate `road_code_renumbered` (method 1, closed; bar: a hand read of 100 or more would-draw rows at 95%); not yet applied; `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2); not yet applied to `deshmap` |
@@ -1076,6 +1323,13 @@ sequences, functions and views) and the photo files in `$DESHMAP_DATA_DIR/upload
 - **Off-site:** none yet (an outside service is the owner's decision). `backup.sh` copies and checks
   with `rclone` when `DESHMAP_BACKUP_REMOTE` is set; `deploy.sh` warns while it is not. Until then
   the backups, the database and the key share one disk: keep a copy of the key file off the server.
+- **The contact key is not in the backup.** `DESHMAP_CONTACT_KEY` (network step 2) lives in the
+  settings file, which the nightly backup does not copy. Members' emails, numbers, Facebook ids and
+  positions are in the dump only locked, and their marks are made with it: a restored dump without
+  the key cannot be read and signs nobody in by those ways; with the key it can be read. Keep a copy
+  of the key off the server (if it is lost, those ways are lost for every member), and not beside the
+  backup folders or their off-site copy: whoever holds a dump, its age key and the contact key can
+  read every member's details.
 
 **Restore drill** (rehearsal; touches nothing live): `deploy/restore-drill.sh [night folder]`
 (default: the newest good one) checks `SHA256SUMS`, restores the dump into a new database
@@ -1153,6 +1407,11 @@ sees has changed. Use an `E2E_PORT` of its own: a reused server may have the oth
 test context sends its own `x-real-ip` (`e2e/fixtures.ts`, `testIp()`), so one full run does not
 use up a rate limit (`feed:ip` is 200 in 10 minutes) for the next.
 
+Network step 2's e2e: `E2E_NET2=1` turns both network switches on and runs only `e2e/net2-*.spec.ts`
+but `net2-off`, with a random contact key, the `file` and `screen` senders and a fake Facebook; without
+it `net2-off.spec.ts` runs with the sign-up switch off. Details and the rule about `app.send_count`:
+"Sign-up (network step 2)", "Tests".
+
 Integration tests write only to `deshmap_test` (`src/test/db.ts` `testSql()`), which
 `src/test/int-setup.ts` migrates before they run. `pub` may be swapped by a nightly build while
 you work: a "relation does not exist" error goes away after a minute.
@@ -1167,6 +1426,11 @@ offline words, the offline saver); `/following` 161.6 KB JS, 7.9 KB HTML; a plac
 189.1 KB JS (the follow button and the bell link). HTML of `/`: 58 KB, 11.2 KB gzip (the client
 messages are in it). A place
 page loads 189 KB gzip of JS (the feed's client components), HTML 21.8 KB gzip.
+Network step 2 (24–25 Dec 2026, prod build, every `<script src>`, gzip -9): `/` 169.3–169.4 KB of
+170 with the sign-up switch off and on (the Join button is in the lazy feed chunk, the sheet, the ways list's add
+form, the delete panel and the "here now" sender in chunks of their own); `/me` 163.4 → 166.1 KB
+with it on (`WaysPanel`, `ways-client`, the `DeleteAccount` stub). `e2e/map-budget.spec.ts` runs
+unchanged with the switch on.
 
 After the map session (the feed now renders on `/`): **JS on `/` 167.9 KB gzip in 9 files** —
 200.6 KB before zod was kept out of the browser (`filter-params.ts`, `feed-url.ts`) and the layers
