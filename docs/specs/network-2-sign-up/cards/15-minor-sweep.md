@@ -112,6 +112,27 @@ From the review of part a (no blocker, no major):
     and on the passkey offer (signed in, same screen, no stray history entry). One 360×740 shot
     with eight results in the list.
 
+## Part c — the Facebook button, from the review of C10 part b (25 December 2026)
+
+No blocker, no major.
+
+25. Words: `join` `facebook.taken` → bn "এই Facebook দিয়ে আগে থেকেই আরেকটি অ্যাকাউন্ট আছে। সেই
+    অ্যাকাউন্টে ঢুকুন।" / en "This Facebook is already used by another account. Sign in to that
+    one."; `facebook.too.many` bn → "এই অ্যাকাউন্টে আর নতুন ঢোকার উপায় যোগ করা যাবে না। আগে একটি
+    সরিয়ে দিন।" (English to match).
+26. `JoinReturn.tsx`: on a signed-in screen every `#join=` value is removed from the address bar,
+    not only `done`.
+27. A crafted `#join=name` with no proof behind it (signed out): the sheet opens on the ways step,
+    not on a name form that cannot work (ask `GET /api/auth/ways`, or let the first refusal send
+    the person back with the "start again" line).
+28. Tests: a real email-code `dm_join` proof cookie survives a Facebook return with a wrong state
+    (request spec) and `readFlow` returns null for a proof cookie (unit); a double click on the
+    Facebook button starts once.
+29. `facebook.ts`: under `DESHMAP_E2E=1` the test addresses are honoured only for a loopback host.
+
+For the owner when the Facebook app is set up (not a fix): compare the "f" mark with Meta's brand
+file.
+
 For the release note (not a fix): with sign-up on, `/me` no longer offers the old "name plus
 passkey" way to make a new account; a new person joins by a code and may add a passkey after.
 Existing passkey members sign in from every entry point.
