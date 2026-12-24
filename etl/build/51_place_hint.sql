@@ -55,6 +55,7 @@ with item as (
     cross join lateral jsonb_array_elements(i.payload -> 'candidates') with ordinality as x(c, ord)
     join gz.feature f on f.feature_id = x.c ->> 'feature_id'
     join gz.source s on s.source_id = f.source_id
+   where etl.hint_source_ok(f.source_id)   -- DGHS's points only ever count with a second list (K2d)
 ), cand as (
   select j.*, count(*) over (partition by j.work_id, j.part) as n_places,
          row_number() over (partition by j.work_id, j.part order by (j.c ->> 's_name')::numeric desc, j.ord, j.c ->> 'feature_id') as rank

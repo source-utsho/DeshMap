@@ -2882,8 +2882,8 @@ language sql immutable parallel safe as $$
 -- is no witness at all: LGED's school survey is a name aid only (its points never place anything),
 -- so are OpenStreetMap points whose source tag says they were copied from LGED; an OpenStreetMap
 -- point copied from the Survey of Bangladesh counts as NSDI, not as a second list; DeshMap's own
--- typed pins and the name-only lists (BANBEIS, DGHS registry) are no list. DGHS coordinates (W4)
--- join as 'dghs_loc' once the warehouse lets DeshMap read them.
+-- typed pins and the name-only lists (BANBEIS, DGHS registry) are no list. DGHS's facility
+-- coordinates (W4, source dghs_loc, card K2d) are a third list.
 create or replace function etl.m3_point_list(source_id text, ext_ids jsonb) returns text
 language sql immutable parallel safe as $$
   select case
@@ -2893,6 +2893,16 @@ language sql immutable parallel safe as $$
     when source_id = 'nsdi' then 'nsdi'
     when source_id = 'dghs_loc' then 'dghs_loc'
   end $$;
+
+-- Step 51's "the title names this place" hints draw from one list: a source may give a hint only if
+-- one list alone is trusted enough to name a place. DGHS's facility coordinates (dghs_loc) are not:
+-- 9% of them lie more than 5 km from a same-name OpenStreetMap / NSDI point (card K2d), so they count
+-- only as half of a two-list pair (coordinator ruling, 24 Dec 2026). The DGHS registry's names
+-- (source dghs) still name the facility.
+create or replace function etl.hint_source_ok(source_id text) returns boolean
+language sql immutable parallel safe as $$
+  select source_id is distinct from 'dghs_loc'
+$$;
 
 -- Method 3: the words of an institution's name that tell two institutions of one place apart and that
 -- etl.inst_core leaves out as generic: girls / boys, technical, model, pilot, zilla, academy,

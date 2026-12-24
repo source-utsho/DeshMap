@@ -93,3 +93,37 @@ language sql immutable parallel safe as $$
     when kind = 'ghat' then 'crossing'
     when kind in ('police_station', 'fire_station', 'cyclone_shelter') then 'other'
     else 'council' end $$;
+
+-- The kind of a DGHS facility from the registry's facility_type (dghs_facility_registry; the name
+-- list `dghs` and the coordinates `dghs_loc`, card K2d, both read it). Offices, municipalities,
+-- training schools and the like are health_other: no kind a works title names, never a candidate.
+create or replace function gz_next.dghs_kind(facility_type text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when facility_type ~* 'community clinic' then 'community_clinic'
+    when facility_type ~* 'upazila health complex' then 'uhc'
+    when facility_type ~* 'family welfare|uh&fwc|union health' then 'fwc'
+    when facility_type ~* 'hospital|medical college hospital' then 'hospital'
+    when facility_type ~* 'medical college' then 'medical_college'
+    else 'health_other' end $$;
+
+-- The decimals of a coordinate pair as typed ("24.22571,90.6435" -> 4): the fewer of the two, null
+-- when either part has no decimal point. Two decimals are a grid of about 1 km.
+create or replace function gz_next.coord_decimals(coord_text text) returns int
+language sql immutable parallel safe as $$
+  select case when coord_text ~ '^\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+\s*$' then
+    least(length(substring(split_part(coord_text, ',', 1) from '\.(\d+)')), length(substring(split_part(coord_text, ',', 2) from '\.(\d+)')))
+  end $$;
+
+-- Whether a DGHS facility point can stand for the facility (card K2d), first that applies:
+-- coarse_point (typed with fewer than three decimals or unreadably: never a site), duplicate_point
+-- (the same point given to another facility of a different name: an office's default), on_place_centre
+-- (within 30 m of the centroid of the union, upazila or district outline it lies in: a place typed as
+-- a site, as the pin rule "point_on_place_centre"), else null (a site).
+create or replace function gz_next.dghs_point_flag(decimals int, others_on_point int, centroid_m float8) returns text
+language sql immutable parallel safe as $$
+  select case
+    when coalesce(decimals, 0) < 3 then 'coarse_point'
+    when coalesce(others_on_point, 0) > 0 then 'duplicate_point'
+    when centroid_m <= 30 then 'on_place_centre'
+  end $$;

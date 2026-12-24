@@ -36,6 +36,16 @@ begin
    where source_id = 'nsdi' and gz_next.nsdi_election(null, concat_ws(' ', name_en, name_bn));
   if n > 0 then bad := bad || format('%s election-related NSDI rows; ', n); end if;
 
+  -- DGHS's facility coordinates (card K2d): site-only, never publishable; only public facilities
+  -- of the registry (a coordinate without a registry row is a private or unknown facility); every
+  -- one inside Bangladesh
+  select count(*) into n from gz_next.source where source_id = 'dghs_loc' and (geometry_publishable or licence <> 'dghs-site');
+  if n > 0 then bad := bad || 'dghs_loc marked geometry_publishable or not dghs-site; '; end if;
+  select count(*) into n from gz_next.feature f
+   where f.source_id = 'dghs_loc'
+     and (f.pt is null or not exists (select 1 from gz_next.feature d where d.feature_id = 'dghs:' || (f.ext_ids ->> 'facility_id')));
+  if n > 0 then bad := bad || format('%s DGHS points without a point or a public registry row; ', n); end if;
+
   -- the compounds (build_compound.sql): each accepted one has its feature, point, source and licence,
   -- and a reader's accept names the feature that was read
   if to_regclass('gz_next.compound') is not null then

@@ -22,9 +22,20 @@
 #                                Not copied: remarks (market days and road widths, nothing a page
 #                                needs), the grid easting / northing, sheet ids, and every row whose
 #                                name is an election office (CLAUDE.md: nothing election-related).
-# Not copied: dghs_facility_location (W4's DGHS coordinates: not readable to planning_reader on
-# 23 Dec 2026; a third list for health once it is), hdx_lged_settlement and hdx_lged_river (no names,
-# so they cannot narrow anything by name), dghs_hsm_facility (private clinics' registrations).
+#   dghs_facility_location       DGHS's coordinates of its facilities (W4, card K2d; owner 24 Dec 2026:
+#                                read access given): a third list for health, site-only. Only rows
+#                                whose profile gives a point (coord_status 'given') inside Bangladesh;
+#                                build_feature.sql keeps those of public facilities (the registry
+#                                export above). Copied: facility_id, code, coord_status, lat, lon, the
+#                                coordinate as typed (coord_text, for its decimals), shared_point,
+#                                point_facilities, in_own_district, in_own_upazila, the profile's
+#                                update date and the fetch date. Not copied: name, division, district,
+#                                upazila (the registry has them), swapped_fits, point_district and
+#                                point_upazila (DeshMap places points on its own outlines), http_status,
+#                                page_sha256, raw_store_path, lake_file, listed_now, parser, load_id.
+#                                The table holds no phones, e-mails, staff names or patient data.
+# Not copied: hdx_lged_settlement and hdx_lged_river (no names, so they cannot narrow anything by
+# name), dghs_hsm_facility (private clinics' registrations).
 set -euo pipefail
 
 : "${DESHMAP_EXPORT_DIR:?DESHMAP_EXPORT_DIR is not set (source the settings file first)}"
@@ -68,6 +79,10 @@ export_one lged_edu "select row_no, gps_id, mark, sch_type, sch_name, sch_b_addr
 export_one banbeis "select eiin, survey_year, name, institute_type, education_level, division, district, thana, management from banbeis_institution"
 
 export_one dghs "select facility_id, code, name, name_bn, facility_type, division, district, city_corporation, upazila, paurasava, union_name from dghs_facility_registry where is_private is not true"
+
+# (a box around Bangladesh: the warehouse marks points outside as out_of_bangladesh already, so this
+# only guards a change there; build_feature.sql flags anything outside the district outlines)
+export_one dghs_loc "select facility_id, code, coord_status, lat, lon, coord_text, shared_point, point_facilities, in_own_district, in_own_upazila, left(updated_text, 10) as updated_date, fetched_at::date as fetched_date from dghs_facility_location where coord_status = 'given' and lat between 20.5 and 26.7 and lon between 88.0 and 92.7"
 
 # (the filter is the election rule, on the type and the name: election / electoral, nirbachon /
 # nirvachan, নির্বাচন, ইলেকশন, voter / ভোটার, polling centre / ভোটকেন্দ্র, and the layer's own spellings

@@ -25,6 +25,10 @@ create table gz_next.raw_banbeis (eiin text, survey_year int, name text, institu
 create table gz_next.raw_dghs (facility_id int, code text, name text, name_bn text, facility_type text, division text,
   district text, city_corporation text, upazila text, paurasava text, union_name text);
 
+-- DGHS's coordinates of its facilities (card K2d; export.sh: points given and inside Bangladesh only)
+create table gz_next.raw_dghs_loc (facility_id int, code text, coord_status text, lat float8, lon float8, coord_text text,
+  shared_point bool, point_facilities int, in_own_district bool, in_own_upazila bool, updated_date text, fetched_date date);
+
 -- Survey of Bangladesh NSDI named points (export.sh: no remarks, no election offices)
 create table gz_next.raw_nsdi (layer text, objectid bigint, f_type text, f_name text, name_is_generic bool, lon float8,
   lat float8, source_portal_id text, source_version text, source_sha256 text, source_date date, licence text);
