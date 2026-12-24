@@ -240,7 +240,7 @@ describe('a blocked person (B20)', () => {
     const { accountId, ways } = await member();
     const phone = await newIdentity();
     const fresh = await member();
-    await createContribution({ identityId: phone, accountId, recordId: RECORD, item: { kind: 'report', category: 'stopped', text: 'একটা খবর পাঠালাম' } }, db);
+    const sent = await createContribution({ identityId: phone, accountId, recordId: RECORD, item: { kind: 'report', category: 'stopped', text: 'একটা খবর পাঠালাম' } }, db);
     const reason = `test block ${tag()}`;
     expect(await setBlocked({ identityId: phone, block: true, reason, actor: ACTOR }, db)).toBe(1);
 
@@ -253,6 +253,10 @@ describe('a blocked person (B20)', () => {
     const result = await deleteAccount(accountId, db);
     expect(result).toMatchObject({ ok: true, withdrawn: 0, refused: 3 });
     if (result.ok && result.detachedTo) identities.push(result.detachedTo);
+    // The rejection the block wrote named only the device: it moves to the new identity too.
+    const rejected = await db<{ action: string; identity_id: string | null; account_id: string | null }[]>`
+      select action, identity_id, account_id from app.moderation_log where contribution_id = ${sent}`;
+    expect(rejected).toEqual([{ action: 'reject', identity_id: result.ok ? result.detachedTo : null, account_id: null }]);
 
     // app.refused_mark holds the marks only: way, mark, key version, the moderator's reason.
     const refused = await db<Record<string, unknown>[]>`select * from app.refused_mark where mark = any(${Object.values(ways).map((w) => w.seal.mark)})`;
