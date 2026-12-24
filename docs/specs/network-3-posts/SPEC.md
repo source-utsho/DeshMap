@@ -55,6 +55,9 @@ Twelve questions were put to the owner. Each pick is the label of the option the
 | 11 | The phone's position on a photo post | "Required for every photo" | No position, no photo: the member can post words only |
 | 12 | A brake for a bad day | "Yes, a hold" | The moderator can put a page, a place or the whole site on hold. New posts and comments there then wait for approval |
 
+After the interview, the same day, the words of the position rule (section 7, rule 3) were put to
+the owner word for word. The owner answered: "yes to the sentence".
+
 Where the owner had not ruled, section 9 lists what this spec decided. Each can be changed.
 
 ## 3. What a person can do after this step
@@ -345,9 +348,9 @@ are the warehouse's lists of union representatives and members of parliament.
 
 **Rule 3, the position.** Today: "A visitor's GPS position stays on their device unless they
 deliberately attach it to a report." The owner ruled the substance on 25 December 2026: "Required
-for every photo". The words below are this spec's. They have **not** been put to the owner word for
-word (section 9, decision 1) and are confirmed before the card that carries them out is built. The
-sentence step 2 adds about a member's area stays as it is.
+for every photo". The words below were put to the owner word for word the same day, after the
+interview, and the owner answered: "yes to the sentence". The sentence step 2 adds about a
+member's area stays as it is.
 
 > A visitor's GPS position stays on their device unless they deliberately attach it to a report or
 > a post. A photo in a member's post always carries the position of the phone at the moment it is
@@ -435,7 +438,7 @@ lawyer. They are a reading of public sources, not legal advice, and they decide 
 
 | # | Decision | Why | To change it |
 |---|---|---|---|
-| 1 | The words of rule 3 in section 7 | the owner picked the ruling ("Required for every photo"), not a sentence | confirm or change the words before that card is built |
+| 1 | The words of rule 3 in section 7. No longer open: the owner approved them on 25 December 2026 | the owner had picked the ruling ("Required for every photo"), not a sentence; the words were then put to the owner, who answered "yes to the sentence" | the owner's word |
 | 2 | Everybody sees the union or upazila a photo was taken in, and "at the work's site" within 300 m; nobody but the moderator sees the exact spot; it is kept locked and deleted with the post (C12 to C14) | the pick says every photo is provably taken there, so the position must be kept and somebody must be able to check it; 300 m is the distance today's photo form already uses | C12 to C14 |
 | 3 | A position rougher than 5 km does not count as a position (C10) | it cannot tell which upazila the phone is in | a setting |
 | 4 | "Pin it here" stays the way a photo offers a site for a work (C16) | nine works in ten have no exact site; location honesty is untouched because the moderator approves | drop C16 |
