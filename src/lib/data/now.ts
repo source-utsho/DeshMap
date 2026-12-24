@@ -195,15 +195,16 @@ function groupKeyOf(v: unknown[], from = 0): GroupKey | null {
 }
 
 async function readGroups(where: Fragment, window: { from: string; to: string }, today: string, after: GroupKey | null, limit: number): Promise<GroupRow[]> {
+  // One flat grouped query, the cursor in WHERE (it is on the group keys): wrapped in a subquery
+  // the planner gave up its parallel scan and the country took 2.0 s instead of 0.87 s.
   return sql<GroupRow[]>`
-    select g.d::text as d, g.k, g.o::text as o, g.n, g.ids from (
-      select e.d, e.kind as k, ${OKEY} as o, count(*)::int as n,
-             (array_agg(w.work_id::text order by w.work_id desc))[1:3] as ids
-        from pub.work w ${EVENTS}
-       where ${where} and e.d between ${window.from}::date and ${window.to}::date and (e.kind <> 2 or e.d < ${today}::date)
-       group by 1, 2, 3) g
-     ${after ? sql`where g.d < ${after.d}::date or (g.d = ${after.d}::date and (g.k > ${after.k} or (g.k = ${after.k} and g.o > ${after.o}::bigint)))` : sql``}
-     order by g.d desc, g.k, g.o
+    select e.d::text as d, e.kind as k, (${OKEY})::text as o, count(*)::int as n,
+           (array_agg(w.work_id::text order by w.work_id desc))[1:3] as ids
+      from pub.work w ${EVENTS}
+     where ${where} and e.d between ${window.from}::date and ${window.to}::date and (e.kind <> 2 or e.d < ${today}::date)
+       ${after ? sql`and (e.d < ${after.d}::date or (e.d = ${after.d}::date and (e.kind > ${after.k} or (e.kind = ${after.k} and ${OKEY} > ${after.o}::bigint))))` : sql``}
+     group by e.d, e.kind, ${OKEY}
+     order by e.d desc, e.kind, ${OKEY}
      limit ${limit}`;
 }
 
