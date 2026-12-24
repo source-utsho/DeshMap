@@ -2882,8 +2882,8 @@ language sql immutable parallel safe as $$
 -- is no witness at all: LGED's school survey is a name aid only (its points never place anything),
 -- so are OpenStreetMap points whose source tag says they were copied from LGED; an OpenStreetMap
 -- point copied from the Survey of Bangladesh counts as NSDI, not as a second list; DeshMap's own
--- typed pins and the name-only lists (BANBEIS, DGHS registry) are no list. DGHS coordinates (W4)
--- join as 'dghs_loc' once the warehouse lets DeshMap read them.
+-- typed pins and the name-only lists (BANBEIS, DGHS registry) are no list. DGHS's facility
+-- coordinates (W4, source dghs_loc, card K2d) are a third list.
 create or replace function etl.m3_point_list(source_id text, ext_ids jsonb) returns text
 language sql immutable parallel safe as $$
   select case

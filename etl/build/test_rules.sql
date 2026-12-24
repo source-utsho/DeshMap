@@ -789,6 +789,7 @@ insert into check_case values
 insert into check_case values
   ('m3_point_list: OpenStreetMap is a list', etl.m3_point_list('osm', '{"osm_type":"node"}'), 'osm'),
   ('m3_point_list: NSDI is a list', etl.m3_point_list('nsdi', '{"layer":"Education"}'), 'nsdi'),
+  ('m3_point_list: DGHS''s facility coordinates are a list (card K2d)', etl.m3_point_list('dghs_loc', '{"facility_id":1}'), 'dghs_loc'),
   ('m3_point_list: LGED''s survey never places anything', coalesce(etl.m3_point_list('lged_edu', '{}'), 'null'), 'null'),
   ('m3_point_list: an OpenStreetMap point copied from LGED is no list',
    coalesce(etl.m3_point_list('osm', '{"source":"LGED"}'), 'null'), 'null'),

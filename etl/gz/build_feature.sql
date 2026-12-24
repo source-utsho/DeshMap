@@ -424,16 +424,20 @@ update gz_next.feature f set flags = array_append(f.flags, 'duplicate_point')
 -- 2026, mostly union offices' points); one on the centroid of the union, upazila or district outline
 -- it lies in is a place typed as a site (on_place_centre, as the pin rule docs/DATA.md
 -- "point_on_place_centre"; the label points are pub.place.centre, above)
+-- (each outline's centroid once, not once per point)
+create temp table gz_centroid as
+select place_id, st_centroid(geom)::geography as c from gz_union
+union all select place_id, st_centroid(geom)::geography from gz_upazila
+union all select place_id, st_centroid(geom)::geography from gz_district;
+create index on gz_centroid (place_id);
 create temp table gz_dghs_pt as
 select f.feature_id,
        gz_next.dghs_point_flag((f.ext_ids ->> 'decimals')::int,
          (select count(*) from gz_next.feature o
            where o.source_id = 'dghs_loc' and o.feature_id <> f.feature_id
              and o.pt is not null and st_dwithin(o.pt, f.pt, 0.00001) and o.core_norm is distinct from f.core_norm)::int,
-         (select min(st_distance(st_centroid(a.geom)::geography, f.pt::geography))
-            from (select geom from gz_union u where u.place_id = f.union_id
-                  union all select geom from gz_upazila z where z.place_id = f.upazila_id
-                  union all select geom from gz_district d where d.place_id = f.district_id) a)) as flag
+         (select min(st_distance(g.c, f.pt::geography)) from gz_centroid g
+           where g.place_id in (f.union_id, f.upazila_id, f.district_id))) as flag
   from gz_next.feature f where f.source_id = 'dghs_loc' and f.pt is not null;
 update gz_next.feature f set site_ok = false
   from gz_dghs_pt x where x.feature_id = f.feature_id and x.flag = 'coarse_point';
