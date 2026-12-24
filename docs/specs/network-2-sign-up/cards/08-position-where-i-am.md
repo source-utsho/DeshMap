@@ -1,6 +1,6 @@
 # C8 — A member's position; "Where I am now"; the rule change
 
-Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs alone. **Starts only when the orchestrator says the owner has said yes to the sentence in SPEC §7.**
+Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs alone. The owner said yes to the sentence in SPEC §7 on 25 December 2026.
 
 **Goal.** The position store and its address, the button in the area step, and in the same pull request the changed hard rule in `CLAUDE.md`, `docs/SPEC.md` and Privacy.
 

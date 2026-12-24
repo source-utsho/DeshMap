@@ -168,8 +168,8 @@ where I am" sends their exact position, and DeshMap keeps the latest one, locked
 nobody. For a visitor without an account the rule stands as it is. `docs/SPEC.md` and the Privacy
 page say the same.
 
-The sentence proposed for `CLAUDE.md`, to be added after the present one. The card that sends a
-position (C8 in the plan) does not start until the owner has said yes to these words:
+The sentence for `CLAUDE.md`, added after the present one. It was put to the owner word for word on
+25 December 2026 and the owner answered: "yes to the sentence, go ahead".
 
 > One exception (owner, 25 December 2026): a signed-in member who presses "Where I am now" or turns
 > on "Keep my area where I am" sends their exact position. DeshMap keeps only the latest one,
