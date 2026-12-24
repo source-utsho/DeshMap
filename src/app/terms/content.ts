@@ -13,6 +13,8 @@ import { netSignup } from '@/lib/switches';
 export interface TermsContent {
   meta: { description: string };
   lead: string;
+  /** Only while sign-up is on: these words are not final, a lawyer's review is still to come. */
+  notice?: string;
   checked: string;
   contents: string;
   sections: LegalSection[];
@@ -206,10 +208,16 @@ export function termsContent(lang: Lang, signup: boolean = netSignup()): TermsCo
   const base = lang === 'bn' ? bn() : en();
   if (!signup) return base;
   const at = base.sections.findIndex((s) => s.id === 'sending');
-  return { ...base, sections: [...base.sections.slice(0, at + 1), lang === 'bn' ? accountBn() : accountEn(), ...base.sections.slice(at + 1)] };
+  return { ...base, notice: SIGNUP_NOTICE[lang], sections: [...base.sections.slice(0, at + 1), lang === 'bn' ? accountBn() : accountEn(), ...base.sections.slice(at + 1)] };
 }
 
 /* ───────────── network step 2: sign-up (card C13, SPEC B24) ───────────── */
+
+/** Said near the top while sign-up is on (owner, 25 Dec 2026): these words are not final. */
+const SIGNUP_NOTICE: Record<Lang, string> = {
+  bn: 'অ্যাকাউন্ট নিয়ে এই পাতার অংশটি নতুন। এই লেখা চূড়ান্ত নয়; একজন আইনজীবীর পর্যালোচনা এখনো বাকি।',
+  en: 'The part of this page about accounts is new. This wording is not final; a lawyer’s review is still to come.',
+};
 
 function accountBn(): LegalSection {
   return {
@@ -218,10 +226,11 @@ function accountBn(): LegalSection {
     body: [
       {
         list: [
-          'অ্যাকাউন্ট খুলতে হয় নিজের মোবাইল নম্বর, নিজের ইমেইল ঠিকানা, নিজের Facebook বা পাসকি দিয়ে। অন্য কারও নম্বর বা ইমেইল দিয়ে অ্যাকাউন্ট খুলবেন না।',
+          'অ্যাকাউন্ট খুলতে হয় নিজের মোবাইল নম্বর, নিজের ই-মেইল ঠিকানা, নিজের Facebook বা পাসকি দিয়ে। অন্য কারও নম্বর বা ই-মেইল দিয়ে অ্যাকাউন্ট খুলবেন না।',
           'সাইন ইনের কোড শুধু আপনার জন্য। দেশম্যাপ কখনো ফোন করে কোড চায় না; কেউ কোড চাইলে দেবেন না।',
           'যে নাম বাছেন, তা যেন অন্য কেউ সেজে না হয়।',
-          'নিয়ম না মানলে মডারেটর অ্যাকাউন্ট আটকে দিতে পারেন। আটকে দেওয়া অ্যাকাউন্টের নম্বর, ইমেইল বা Facebook দিয়ে আবার অ্যাকাউন্ট খোলা যায় না, অ্যাকাউন্ট মুছে ফেলার পরেও।',
+          'যে নাম দেশম্যাপ (DeshMap), মডারেটর বা অ্যাডমিন বলে পড়া যায়, তা নেওয়া হয় না, যাতে কেউ নিজেকে দেশম্যাপ দলের লোক বলে দেখাতে না পারে।',
+          'নিয়ম না মানলে মডারেটর অ্যাকাউন্ট আটকে দিতে পারেন। আটকে দেওয়া অ্যাকাউন্টের নম্বর, ই-মেইল বা Facebook দিয়ে আবার অ্যাকাউন্ট খোলা যায় না, অ্যাকাউন্ট মুছে ফেলার পরেও।',
           'যেকোনো সময় নিজের অ্যাকাউন্ট নিজে মুছতে পারেন; কী মোছে আর কী থাকে, তা [অ্যাকাউন্ট মোছা](/privacy#delete-account) অংশে লেখা আছে।',
         ],
       },
@@ -239,6 +248,7 @@ function accountEn(): LegalSection {
           'Make an account with your own mobile number, your own email address, your own Facebook, or a passkey. Do not make one with somebody else’s number or email.',
           'A sign-in code is for you alone. DeshMap never asks for a code by phone; if anyone asks you for one, do not give it.',
           'The name you choose must not pretend to be somebody else.',
+          'A name that reads as DeshMap, moderator or admin is not accepted, so that nobody can pass for the DeshMap team.',
           'A moderator may block an account that breaks these rules. A blocked account’s number, email address or Facebook cannot make a new account, also after the account is deleted.',
           'You can delete your account yourself at any time; what is deleted and what stays is under [Deleting your account](/privacy#delete-account).',
         ],

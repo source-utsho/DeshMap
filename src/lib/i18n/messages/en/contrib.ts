@@ -247,4 +247,8 @@ export const contrib: Translation<typeof source> = {
   'facebook.retry.title': 'Signing in with Facebook did not finish',
   'facebook.retry.body': 'The sign-in started in this browser could not be found, or it took too long. This happens when DeshMap is opened inside the Facebook app. Open DeshMap in your phone’s browser and try again.',
   'facebook.retry.link': 'Try again',
+  // The two buttons that send a member's position (SPEC §5; cards C8 b and C9 b use these keys, and
+  // /privacy#position reads them, so the page names the buttons exactly as the screens do).
+  'position.whereNow': 'Where I am now',
+  'position.keepHere': 'Keep my area where I am',
 };

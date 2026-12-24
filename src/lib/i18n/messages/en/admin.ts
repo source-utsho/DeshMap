@@ -197,5 +197,5 @@ export const admin: Translation<typeof source> = {
   'signup.kind.preview': 'preview: shown on screen',
   'signup.kind.test': 'test: kept on the server',
   'signup.noCodes': 'No codes sent yet.',
-  'item.deletedNote': 'If the author deleted their account, this sits on an identity no device holds: a block here reaches nobody, and “Blocked” does not show even if they were blocked before deleting — their email, number or Facebook stay refused all the same.',
+  'signup.deletedNote': 'Approved items of a deleted account show no name, just like items sent without an account, and blocking from such an item blocks nobody. A member who was blocked before deleting stays blocked by their email, number or Facebook.',
 };

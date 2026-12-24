@@ -45,6 +45,7 @@ export default async function PrivacyPage() {
         testId="privacy-page"
         title={t('about.privacy.title')}
         lead={c.lead}
+        notice={c.notice}
         checked={c.checked}
         contentsLabel={c.contents}
         sections={c.sections}

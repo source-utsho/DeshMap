@@ -48,6 +48,45 @@ routes). Checks: B23, B24. No migration.
 - Tests seen failing first: the content tests (8 failed) and counts (module missing). The facts tests
   passed at once because the facts were written from the code before the tests; said honestly.
 
+## Fix round after review (25 Dec)
+
+- **M1** `facts.ts`: `deliveryOf(transport)`, `setupFrom`, `signupSetup(env)` (from `waysSetUp` and
+  `transportOf`). `privacyContent(lang, signup, setup = signupSetup())`: `#codes` and `#others` name
+  only the sender really set per way; `screen` says "in this preview no code is sent … shown on the
+  screen", `file` says "on this test server … written to a file", no sender says the way is not
+  offered. The account opener lists only the ways set up. First code line says DeshMap *makes* a code.
+- **M2** Facebook facts test un-skipped and rewritten: scope is exactly `public_profile`; Graph calls
+  are only `oauth/access_token` and `debug_token`; `facebookIdentity` returns the id and no token; no
+  token column; the callback seals the app-scoped id once and hands it to `addWay`/`setJoinProof`
+  (mark + locked, masked null). Words now say exactly that; the untrue "removing DeshMap in Facebook
+  stops signing in" is gone. `#facebook` (and its line in `#others`) shows only when `waysSetUp()`
+  has facebook; `#delete-account` does not depend on it.
+- **M3** `notice` on both content objects, rendered by `LegalDoc` under the lead
+  (`data-testid="legal-notice"`), only with sign-up on. Extra files: `LegalDoc.tsx`,
+  `src/app/{privacy,terms}/page.tsx` (one prop each); needed to put a sentence near the top.
+  Sign-up off: pinned by sha256 of each page's content (privacy: the parts and the cookie rows listed
+  when off) as on main before C13.
+- **M4** Position line names both buttons from **`contrib.position.whereNow`** ("আমি এখন যেখানে আছি" /
+  "Where I am now") and **`contrib.position.keepHere`** ("আমি যেখানে যাই, এলাকা সেখানেই থাকুক" / "Keep my
+  area where I am"), labels from SPEC §5. **C8 part b and C9 part b screens must use these keys**, so
+  the page and the buttons stay the same words. Deleted when Keep-my-area is turned off, when the
+  member deletes it, and with the account; a second line says a visitor not signed in is untouched.
+- **m1** "What stays:" / "যা থেকে যায়:" between the two delete lists.
+- **m2** Bangla fixes as listed; one spelling ই-মেইল in all new text (and C2's join cookie row, shown
+  only with sign-up on); ঘুলিয়ে ফেলা replaced in new text only (older lines keep it: off page unchanged).
+- **m3** No reliable signal tells a deleted account's items from never-signed-in ones (C12a moves them
+  to a fresh identity with `account_id` null), so the note left `QueueItemCard.tsx` (file back to as
+  before C13) and is one line on the sign-up card: `admin.signup.deletedNote` (two sentences, "আটকে
+  দেওয়া" as in Terms).
+- **m4** Terms line tied to `checkPublicName`: DeshMap, moderator, admin. **Difference:** the review
+  mentioned offices/"official"; the code does not reserve them (test proves "Upazila Office" and
+  "Official" pass), so the line does not claim it.
+- **m6** `#account`: the shortened form is seen only by the member on /me and kept as it is, not
+  locked; Facebook has none.
+- **m7** e2e writes no `app.send_count` and asserts no total; numbers stay in `counts.int.test.ts`,
+  the card's rendering in `src/components/admin/SignupCounts.test.ts` (made-up counts through a pure
+  `SignupCountsView`). Live `zzcon%` rows listed read-only: 0, so nothing deleted.
+
 ## Not done, left for later
 
 - **Alpha SMS reason words (seam).** Reasons (`low_balance`, `not_authorised`, …) live only on
@@ -55,8 +94,6 @@ routes). Checks: B23, B24. No migration.
   `senderTroubles()` in `counts.ts` returns `[]`, with a comment; the notice, the words
   (`signup.trouble`) and the type `SenderTrouble` are ready. A later card should count reasons by day
   (a table or a column) or have the console call `alphaBalance()`.
-- **Reserved names (B13)** are not stated in Terms: the rule was not in the code when written; add one
-  line when it is.
 - The deletion steps name the button **অ্যাকাউন্ট মুছুন / Delete account** on [My page](/me). That
   button is C12b's; it must use this label (or the privacy words change with it).
 
