@@ -6,11 +6,19 @@
 //
 // Warehouse numbers are taken in the same run, one cheap single-table query at a time, through the
 // read-only command of docs/DATA.md. Prints one table; exits 1 when any check fails.
+//
+// The DeshMap-side checks run side by side, DESHMAP_CHECK_POOL units at a time (default 6; 1 is the
+// old one-at-a-time run); warehouse queries still go one at a time through one queue. The table is
+// printed in the same order and with the same verdicts as a one-at-a-time run (./schedule.ts). The
+// seconds each check took go to stderr as it finishes, and the slowest are listed under the table.
 
-import { spawnSync } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { spawn } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
 import postgres from 'postgres';
 import { FS, RS, splitRows } from './psql-rows';
 import { NO_OFFICE_OLD_DAYS, noOfficeBar, noOfficeOk, noOfficeText } from './no-office';
+import { joinInOrder, runLimited, serialQueue, slowest, type UnitResult } from './schedule';
 
 type Row = Record<string, unknown>;
 
@@ -36,7 +44,9 @@ const L1_LOOSE_ALLOWED = 9;
 // (measured on the build, listed in the handoff; 0 is the aim)
 const L1_POU_ALLOWED = 1; // C-364056, "Tetulia Union" pinned in Tentulia (a letter apart): the build reads it, this check does not
 const L1_TWIN_ALLOWED = 0;
-type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string };
+// seconds: since the unit's previous check (or its start); whSeconds: of those, spent waiting for
+// the warehouse queue while another unit's warehouse query ran
+type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string; seconds: number; whSeconds: number; step: string };
 
 const args = process.argv.slice(2);
 const schemaArg = args.includes('--schema') ? args[args.indexOf('--schema') + 1] : 'pub';
@@ -46,51 +56,120 @@ const SAMPLE = Number(process.env.DESHMAP_CHECK_SAMPLE ?? 200);
 // --only <step>[,<step>]: run some steps only (development; the nightly run runs them all)
 const ONLY = args.includes('--only') ? String(args[args.indexOf('--only') + 1]).split(',') : null;
 
+const POOL = Number(process.env.DESHMAP_CHECK_POOL ?? 6);
+if (!Number.isInteger(POOL) || POOL < 1 || POOL > 12) throw new Error('DESHMAP_CHECK_POOL must be a whole number from 1 to 12');
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is not set (source the settings file first)');
-const sql = postgres(url, { max: 2, onnotice: () => {} });
+// No parallel hash joins when checks run side by side: several at once outgrow the container's 1 GB
+// of shared memory, as the build's big joins did (etl/build/build.sh). Workers still scan in parallel.
+const sql = postgres(url, {
+  max: Math.max(2, POOL),
+  onnotice: () => {},
+  connection: { application_name: 'deshmap-check', ...(POOL > 1 ? { enable_parallel_hash: 'off' } : {}) },
+});
 const checks: Check[] = [];
+
+// The unit (a step or a part of one) whose code is running: add() files a check under it, and
+// times it, whichever other units are running meanwhile.
+type UnitState = { checks: Check[]; step: string; last: number; whWait: number };
+const unitNow = new AsyncLocalStorage<UnitState>();
 
 // ------------------------------------------------------------------------------------------------
 // warehouse: the read-only command of docs/DATA.md, one query at a time
 
-function wh(query: string): string[][] {
+const whQueue = serialQueue();
+const whStats = { queries: 0, seconds: 0 };
+
+type Ran = { status: number | null; stdout: string; stderr: string };
+function run(cmd: string, argv: string[], maxBuffer: number): Promise<Ran> {
+  return new Promise((resolve) => {
+    const p = spawn(cmd, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    let tooBig = false;
+    p.stdout.on('data', (b: Buffer) => {
+      size += b.length;
+      if (size > maxBuffer) {
+        tooBig = true;
+        p.kill();
+      } else out.push(b);
+    });
+    p.stderr.on('data', (b: Buffer) => err.push(b));
+    p.on('error', (e) => resolve({ status: null, stdout: '', stderr: e.message }));
+    p.on('close', (code) => resolve({
+      status: tooBig ? null : code,
+      // decoded once whole: a chunk may end inside a multi-byte letter
+      stdout: Buffer.concat(out).toString('utf8'),
+      stderr: (tooBig ? 'output larger than the buffer; ' : '') + Buffer.concat(err).toString('utf8'),
+    }));
+  });
+}
+
+async function wh(query: string): Promise<string[][]> {
   const container = process.env.DESHMAP_WH_CONTAINER ?? 'deshloop-collections-pg16';
   const db = process.env.DESHMAP_WH_DB ?? 'deshloop_source';
   const user = process.env.DESHMAP_WH_USER ?? 'planning_reader';
   const opts = '-c default_transaction_read_only=on -c statement_timeout=5min -c lock_timeout=20s';
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const r = spawnSync(
-      'docker',
-      // Fields on US and rows on RS, never on tab or newline (./psql-rows.ts says why).
-      ['exec', '-e', `PGOPTIONS=${opts}`, container, 'psql', '-X', '-q', '-At', '-F', FS, '-R', RS, '-v', 'ON_ERROR_STOP=1',
-        '-U', user, '-d', db, '-c', query],
-      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-    );
-    if (r.status === 0) return splitRows(r.stdout);
-    // A warehouse rebuild (04:00-06:00 Dhaka) can hold a lock: wait and try again, never hammer.
-    if (attempt < 3) {
-      process.stderr.write(`warehouse query failed (attempt ${attempt}), retrying in 60 s: ${r.stderr.trim()}\n`);
-      spawnSync('sleep', ['60']);
-    } else {
-      throw new Error(`warehouse query failed: ${r.stderr.trim()}`);
+  const unit = unitNow.getStore();
+  const asked = performance.now();
+  // The queue, not the caller, decides when this runs: never two warehouse queries at once, from
+  // however many units.
+  return whQueue(async () => {
+    const started = performance.now();
+    if (unit) unit.whWait += (started - asked) / 1000;
+    try {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const r = await run(
+          'docker',
+          // Fields on US and rows on RS, never on tab or newline (./psql-rows.ts says why).
+          ['exec', '-e', `PGOPTIONS=${opts}`, container, 'psql', '-X', '-q', '-At', '-F', FS, '-R', RS, '-v', 'ON_ERROR_STOP=1',
+            '-U', user, '-d', db, '-c', query],
+          64 * 1024 * 1024,
+        );
+        if (r.status === 0) return splitRows(r.stdout);
+        // A warehouse rebuild (04:00-06:00 Dhaka) can hold a lock: wait and try again, never hammer
+        // (the queue stays held meanwhile, so no other warehouse query slips in).
+        if (attempt < 3) {
+          process.stderr.write(`warehouse query failed (attempt ${attempt}), retrying in 60 s: ${r.stderr.trim()}\n`);
+          await new Promise((res) => setTimeout(res, 60_000));
+        } else {
+          throw new Error(`warehouse query failed: ${r.stderr.trim()}`);
+        }
+      }
+      return [];
+    } finally {
+      whStats.queries++;
+      whStats.seconds += (performance.now() - started) / 1000;
     }
-  }
-  return [];
+  });
 }
-const whNumber = (q: string): number => Number(wh(q)[0]?.[0] ?? NaN);
+const whNumber = async (q: string): Promise<number> => Number((await wh(q))[0]?.[0] ?? NaN);
 
 // ------------------------------------------------------------------------------------------------
 
 const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(n));
 function add(name: string, deshmap: number | string, warehouse: number | string, ok: boolean, note?: string) {
-  checks.push({
+  const unit = unitNow.getStore();
+  const now = performance.now();
+  const c: Check = {
     name,
     deshmap: typeof deshmap === 'number' ? fmt(deshmap) : deshmap,
     warehouse: typeof warehouse === 'number' ? fmt(warehouse) : warehouse,
     ok,
     note,
-  });
+    seconds: unit ? (now - unit.last) / 1000 : 0,
+    whSeconds: unit?.whWait ?? 0,
+    step: unit?.step ?? '-',
+  };
+  if (unit) {
+    unit.last = now;
+    unit.whWait = 0;
+    unit.checks.push(c);
+    process.stderr.write(`check ${c.seconds.toFixed(1).padStart(7)} s  ${c.step}: ${name}\n`);
+  } else {
+    checks.push(c);
+  }
 }
 // The warehouse keeps collecting while DeshMap builds: new rows since the copy are allowed, a few.
 const closeEnough = (dm: number, w: number, share = 0.002, floor = 50) => Math.abs(dm - w) <= Math.max(floor, w * share);
@@ -125,7 +204,7 @@ async function counts() {
   for (const [label, kind, table, col, local, anyMode] of sets) {
     const dm = await one(`select count(*) from ${S}.record where kind = '${kind}'`);
     const hw = await highWater(srcObject[kind], anyMode, local);
-    const [w, since] = (wh(`select count(*), count(*) filter (where ${col} > '${hw}') from ${table}`)[0] ?? []).map(Number);
+    const [w, since] = ((await wh(`select count(*), count(*) filter (where ${col} > '${hw}') from ${table}`))[0] ?? []).map(Number);
     const slack = Math.max(10, Math.round(w * 0.0001));
     const ok = dm <= w + slack && dm >= w - since - slack;
     add(`number of ${label}`, dm, w, ok,
@@ -134,7 +213,7 @@ async function counts() {
   // gov_projects: 40 seed rows without data_source are not copied (docs/DATA.md "Source copy as built")
   const g = await one(`select count(*) from ${S}.record where kind = 'project'`);
   // nor the 217 e-GP rows: copies of contracts already shown (review round 3, 10_links.sql)
-  const gw = whNumber("select count(*) from public.gov_projects where data_source is not null and data_source not in ('', 'egp')");
+  const gw = await whNumber("select count(*) from public.gov_projects where data_source is not null and data_source not in ('', 'egp')");
   // nor the Election Commission's voting projects (etl.election_work; independent check of R1)
   const gElection = await one(`select count(*) from src.gov_projects where coalesce(data_source, '') not in ('', 'egp')
      and etl.election_work(concat_ws(' ', title, title_bn))`);
@@ -146,9 +225,9 @@ async function contractValue() {
     `select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'contract' and detail ->> 'value_source' = 'award_page'`,
   );
   const hw = await highWater('egp_award_detail', false, false);
-  const [w, since] = (wh(`select coalesce(sum(contract_value_taka), 0),
+  const [w, since] = ((await wh(`select coalesce(sum(contract_value_taka), 0),
                                  coalesce(sum(abs(contract_value_taka)) filter (where captured_at > '${hw}'), 0)
-                            from public.egp_award_detail`)[0] ?? []).map(Number);
+                            from public.egp_award_detail`))[0] ?? []).map(Number);
   // values read again after the copy may differ by their whole amount; otherwise Tk 1 crore of slack
   add('sum of contract value (award pages), taka', dm, w, Math.abs(dm - w) <= since + 1e7,
     `allowed: Tk ${fmt(since)} of awards read after the copy, plus Tk 1 crore`);
@@ -156,7 +235,7 @@ async function contractValue() {
   // list), against the contract list's own total: that list rounds to Tk 10,000 and is one taka
   // low on 5.8% of rows, so the two agree to a small share, not exactly.
   const dmAll = await one(`select coalesce(sum(value_taka), 0) from ${S}.record where kind = 'contract'`);
-  const wAll = whNumber(
+  const wAll = await whNumber(
     "select coalesce(sum(value_taka), 0) from public.egp_contracts where value_confidence is distinct from 'none'",
   );
   add('sum of contract value (all contracts) vs contract list, taka', dmAll, wAll, closeEnough(dmAll, wAll, 0.005, 1e6),
@@ -183,7 +262,7 @@ async function openTenders() {
     )[0] ?? '',
   );
   const cutoffSql = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(cutoff) ? `'${cutoff}'::timestamp` : 'null';
-  const w = whNumber(
+  const w = await whNumber(
     `select count(*) from public.egp_tender_detail_dated where closes_at_local > (now() at time zone 'Asia/Dhaka')
         and (published_at_local is null or ${cutoffSql} is null or published_at_local <= ${cutoffSql})`,
   );
@@ -215,7 +294,7 @@ async function openTenders() {
 async function placement() {
   // cumulative share of records placed at least at each level, per kind; DeshMap >= warehouse
   const levels = ['point', 'road', 'union', 'upazila', 'district'];
-  const w = wh(`
+  const w = await wh(`
     select kind, best, count(*) from (
       select kind, record_id, min(case precision when 'point' then 1
                                    when 'road' then case when road_in_map then 2 else 4 end
@@ -498,13 +577,15 @@ async function placeHonesty() {
     )
     select count(*) from (select x, y from per_record group by x, y having count(distinct union_id) >= 2) z`);
   add('pin coordinates shared by works whose texts name different unions', shared, 0, shared === 0);
-  // A pin more than ~2 km outside the one union its text names ("X union" / "union: X"), where that
-  // name is one union of the pin's district or of the buying office's (30_place.sql:
-  // point_far_from_named_place; the office's district since the second check of L1, 10 Dec 2026:
-  // "Pakutia Union … Nagarpur, Tangail" was drawn 18 km away across the district line).
-  // (the same reading serves three checks; the pins within 2 km are listed under the named union
-  // only for a union of the pin's district)
-  const namedUnionCte = (officeDistrict: boolean) => String.raw`
+}
+
+// A pin more than ~2 km outside the one union its text names ("X union" / "union: X"), where that
+// name is one union of the pin's district or of the buying office's (30_place.sql:
+// point_far_from_named_place; the office's district since the second check of L1, 10 Dec 2026:
+// "Pakutia Union … Nagarpur, Tangail" was drawn 18 km away across the district line).
+// (the same reading serves three checks; the pins within 2 km are listed under the named union
+// only for a union of the pin's district)
+const namedUnionCte = (officeDistrict: boolean) => String.raw`
     with p as (
       select wp.work_id, wp.geom, wp.district_id, wp.office_district_id, wp.method, wp.union_id as listed_union, r.record_id,
              concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location') as txt
@@ -546,6 +627,8 @@ async function placeHonesty() {
        group by o.record_id, o.work_id, o.geom, o.listed_union having count(distinct a.place_id) = 1
     )
 `;
+
+async function placeHonestyFarPins() {
   const farPins = await one(namedUnionCte(true) + String.raw`
     -- (a pin inside a union of another upazila spelled within one letter of the name - or with its
     -- consonant skeleton - is in the namesake the text means: "Sonaray Union … Nilphamari" pinned
@@ -558,6 +641,9 @@ async function placeHonesty() {
                           and (levenshtein(a.alias_norm, u.nm) <= 1
                                or (length(public.dm_skel(u.nm)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(u.nm))))`);
   add('pins more than 2 km outside the union their text names', farPins, 0, farPins === 0);
+}
+
+async function placeHonestyFarTypedUpz() {
   // A pin DeshMap read itself (method 0) whose text names no union but one upazila ("X Upazila",
   // "Upazila: X") of the pin's or the office's district lies within ~2 km of it (30_place.sql:
   // point_far_from_named_upazila; second check of L1: "… Harinakundu Upazila jhenaidah" was drawn
@@ -569,6 +655,9 @@ async function placeHonesty() {
        and p.txt !~* '\m(union|unoin|uinon|up)\M|ইউনিয়ন'
        and pl.geom is not null and not st_dwithin(p.geom, pl.geom, 0.0201)`);
   add('typed-coordinate pins more than 2 km outside the upazila their text names', farTypedUpz, 0, farTypedUpz === 0);
+}
+
+async function placeHonestyUnionRows() {
   // Third independent check of L1 (11 Dec 2026): the checks above read union names with DeshMap's
   // own spellings, so a pin far from a union whose spelling DeshMap does not read ("Lowkati",
   // "Bodorpur") passed them while the same record had a P3 row for that union (the warehouse's
@@ -714,6 +803,9 @@ async function placeHonesty() {
      order by 1`)) as Row[];
   add('works drawn more than 2 km from the place another of their records refused its pin for', twinDrawn.length, `≤ ${L1_TWIN_ALLOWED}`,
     twinDrawn.length <= L1_TWIN_ALLOWED, twinDrawn.slice(0, 8).map((r) => String(r.work_id)).join(', ') || undefined);
+}
+
+async function placeHonestyOtherUnion() {
   // Within that 2 km a pin is listed under the union its text names, not the one whose (older)
   // outline it falls in (30_place.sql: pin_union_from_text; review round 1, 9 Dec 2026: 2,186 works),
   // unless the pin lies in a namesake of the name, a union or a pourashava ("Boda Union" pinned in
@@ -727,6 +819,9 @@ async function placeHonesty() {
                           and (levenshtein(a.alias_norm, u.nm) <= 1
                                or (length(public.dm_skel(u.nm)) >= 3 and public.dm_skel(a.alias_norm) = public.dm_skel(u.nm))))`);
   add('pins within 2 km of the union their text names listed under another union', otherUnion, 0, otherUnion === 0);
+}
+
+async function placeHonestyRest() {
   // A pin on the centre of a place is a centroid typed as a site (CLAUDE.md: never a pin on a centroid).
   // (driven by the ~16,000 centres, each probing the pin index work_place_geom)
   const onCentre = await one(`
@@ -1293,7 +1388,7 @@ async function sampleRecords() {
            to_char(closes_at at time zone 'Asia/Dhaka', 'DD-Mon-YYYY HH24:MI') as closes
       from ${S}.record where kind = 'tender' order by random() limit ${per}`)) as Row[];
   if (t.length) {
-    const rows = wh(`select tender_id, ministry, organization, procurement_method, package, publication_date, closing_date
+    const rows = await wh(`select tender_id, ministry, organization, procurement_method, package, publication_date, closing_date
                        from public.egp_tender_detail where tender_id in (${t.map((r) => Number(r.id)).join(',')})`);
     const byId = new Map(rows.map((r) => [r[0], r]));
     for (const r of t) {
@@ -1316,16 +1411,16 @@ async function sampleRecords() {
       from ${S}.record where kind = 'contract' order by random() limit ${per}`)) as Row[];
   if (c.length) {
     // status: an eCMS line saying Completed makes the record Completed; any eCMS line gives a status
-    const cms = wh(`select tender_id, status from public.egp_cms_contract
+    const cms = await wh(`select tender_id, status from public.egp_cms_contract
                      where tender_id in (${c.map((r) => Number(r.tid)).join(',')})`);
     for (const r of c) {
       const lines = cms.filter((x) => x[0] === String(r.tid)).map((x) => x[1]);
       if (lines.includes('Completed') && r.status !== 'Completed') mismatches.push(`C-${r.id}.status: ${r.status} ≠ Completed (eCMS)`);
       if (lines.length && !r.status) mismatches.push(`C-${r.id}.status: none, eCMS has ${lines.join('/')}`);
     }
-    const rows = wh(`select id, tender_id, signing_date, contractor, value_taka from public.egp_contracts
+    const rows = await wh(`select id, tender_id, signing_date, contractor, value_taka from public.egp_contracts
                       where id in (${c.map((r) => Number(r.id)).join(',')})`);
-    const aw = wh(`select tender_id, contract_value_taka from public.egp_award_detail
+    const aw = await wh(`select tender_id, contract_value_taka from public.egp_award_detail
                     where tender_id in (${c.map((r) => Number(r.tid)).join(',')})`);
     const byId = new Map(rows.map((r) => [r[0], r]));
     const award = new Map(aw.map((r) => [r[0], r[1]]));
@@ -1347,7 +1442,7 @@ async function sampleRecords() {
       from ${S}.record where kind = 'plan' order by random() limit ${per}`)) as Row[];
   if (p.length) {
     // the base table, not the view (the view's office lookup scans an unindexed table)
-    const rows = wh(`select id, package_description, case when est_cost_taka >= 1000 then est_cost_taka end,
+    const rows = await wh(`select id, package_description, case when est_cost_taka >= 1000 then est_cost_taka end,
                             financial_year, package_no
                        from public.egp_app_package where id in (${p.map((r) => Number(r.id)).join(',')})`);
     const byId = new Map(rows.map((r) => [r[0], r]));
@@ -1373,7 +1468,7 @@ async function sampleRecords() {
     select source_key::text as id, value_taka::text as value from ${S}.record
      where kind = 'contract' and detail ->> 'value_source' = 'contract_list' order by random() limit 30`)) as Row[];
   if (cl.length) {
-    const rows = wh(`select id, value_taka from public.egp_contracts where id in (${cl.map((r) => Number(r.id)).join(',')})`);
+    const rows = await wh(`select id, value_taka from public.egp_contracts where id in (${cl.map((r) => Number(r.id)).join(',')})`);
     const byId = new Map(rows.map((r) => [r[0], r[1]]));
     for (const r of cl) {
       compared++;
@@ -1389,7 +1484,7 @@ async function sampleRecords() {
     const hosts = [...new Set(lw.map((r) => String(r.host)))].filter((h) => /^[a-z0-9.-]+$/.test(h));
     // whitespace folded on the warehouse side too, so a title compares word for word with norm() below
     // (a host collected with trailing underscores is published without them: 10_links.sql)
-    const rows = wh(`select regexp_replace(host, '_+$', ''), regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka, regexp_replace(description, '\\s+', ' ', 'g')
+    const rows = await wh(`select regexp_replace(host, '_+$', ''), regexp_replace(title, '\\s+', ' ', 'g'), allocation_taka, regexp_replace(description, '\\s+', ' ', 'g')
                        from public.portal_local_work where regexp_replace(host, '_+$', '') in (${hosts.map((h) => `'${h}'`).join(',')})`);
     const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
     for (const r of lw) {
@@ -1408,7 +1503,7 @@ async function sampleRecords() {
       from ${S}.record where kind = 'project' order by random() limit 20`)) as Row[];
   if (g.length) {
     const ids = g.map((r) => String(r.record_id).slice(2)).filter((id) => /^[0-9a-f-]+$/.test(id));
-    const rows = wh(`select id, regexp_replace(title, '\\s+', ' ', 'g'), regexp_replace(title_bn, '\\s+', ' ', 'g'),
+    const rows = await wh(`select id, regexp_replace(title, '\\s+', ' ', 'g'), regexp_replace(title_bn, '\\s+', ' ', 'g'),
                             allocated_amount, ministry_name from public.gov_projects
                       where id::text in (${ids.map((id) => `'${id}'`).join(',')})`);
     const fold = (t: unknown) => (t == null ? '' : String(t).replace(/\s+/g, ' ').trim());
@@ -1445,7 +1540,7 @@ async function sampleRecords() {
   let placeCompared = 0;
   for (const [kind, prefix, ids] of sampled) {
     if (!ids.length) continue;
-    const wrows = wh(`select record_id, precision, road_in_map, district_area_id, upazila_area_id, union_area_id, area_id
+    const wrows = await wh(`select record_id, precision, road_in_map, district_area_id, upazila_area_id, union_area_id, area_id
                         from public.work_location where kind = '${kind}' and record_id in (${ids.map((i) => `'${i}'`).join(',')})`);
     const drows = (await sql.unsafe(
       `select record_id, precision, place_id, evidence from ${S}.record_place
@@ -1769,11 +1864,11 @@ async function otherSources() {
       const hw = await highWater(table, false, false);
       // (a row not yet parsed has no parsed_at: it counts as collected after the copy)
       const after = col === 'parsed_at' ? `(${col} > '${hw}' or ${col} is null)` : `${col} > '${hw}'`;
-      const [w, since] = (wh(`select count(*), count(*) filter (where ${after}) from ${from}`)[0] ?? []).map(Number);
+      const [w, since] = ((await wh(`select count(*), count(*) filter (where ${after}) from ${from}`))[0] ?? []).map(Number);
       add(`R1 copy: rows of src.${table}`, dm, w, dm <= w + 10 && dm >= w - since - 10,
         `allowed: ${fmt(since)} rows collected after the copy (${col} > ${hw}), 10 deleted since`);
     } else {
-      const w = whNumber(`select count(*) from ${from}`);
+      const w = await whNumber(`select count(*) from ${from}`);
       const slack = Math.max(10, Math.round(w * 0.005));
       add(`R1 copy: rows of src.${table}`, dm, w, Math.abs(dm - w) <= slack, `allowed: ${fmt(slack)} (a derived table with no time column, rebuilt by the warehouse)`);
     }
@@ -1792,7 +1887,7 @@ async function otherSources() {
     }
     const dm = await one(`select count(*) from src.${table}`);
     const hw = await highWater(table, false, false);
-    const [w, since] = (wh(`select count(*), count(*) filter (where fetched_at > '${hw}') from ${from}`)[0] ?? []).map(Number);
+    const [w, since] = ((await wh(`select count(*), count(*) filter (where fetched_at > '${hw}') from ${from}`))[0] ?? []).map(Number);
     add(`RHD GIS copy: rows of src.${table}`, dm, w, dm <= w + 10 && dm >= w - since - 10,
       `allowed: ${fmt(since)} rows fetched after the copy (fetched_at > ${hw}), 10 deleted since`);
   }
@@ -1836,7 +1931,7 @@ async function otherSources() {
              where not exists (select 1 from ${S}.record r where r.record_id = 'A-' || a.project_code))::numeric as total,
            (select coalesce(sum(allocation_total_taka), 0) from src.adp_project_allocation a
              where not exists (select 1 from ${S}.record r where r.record_id = 'A-' || a.project_code))::numeric as left_out`)) as Row[];
-  const wAdp = whNumber('select coalesce(sum(allocation_total_taka), 0) from public.adp_project_allocation');
+  const wAdp = await whNumber('select coalesce(sum(allocation_total_taka), 0) from public.adp_project_allocation');
   add('R1 ADP 2026-27 allocations shown + left out (no readable name, or about elections), taka', Number(adp[0].total), wAdp,
     Math.abs(Number(adp[0].total) - wAdp) < 1, `left out: Tk ${fmt(Number(adp[0].left_out))}`);
   // [label, shown in DeshMap, the copy's rows with their record id, warehouse total]. Second
@@ -1867,7 +1962,7 @@ async function otherSources() {
         from (${cq}) c`)) as Row[]).map((r) => [Number(r.copy), Number(r.left_out), Number(r.n)])[0];
     add(`R1 total: ${label}, shown + left out = the copy`, dm + leftOut, copy, Math.abs(dm + leftOut - copy) < 1,
       `left out: ${fmt(leftOut)} in ${fmt(nLeft)} records (docs/DATA.md: about elections)`);
-    const w = whNumber(wq);
+    const w = await whNumber(wq);
     add(`R1 total: ${label}, the copy against the warehouse`, copy, w, Math.abs(copy - w) <= Math.max(1, Math.abs(w) * 0.02),
       'allowed: 2% (live sources collect and re-read between copy and check)');
   }
@@ -2281,19 +2376,59 @@ async function otherSources() {
   add('R1 works of their own by best precision (P3..P6)', places.map((r) => `P${r.p} ${fmt(Number(r.n))}`).join(', '), '-', true);
 }
 
+// The steps in printed order (--only takes these names). A step of several parts runs them side by
+// side; its checks still print in the order the parts are listed.
+const STEPS: [string, (() => Promise<void>)[]][] = [
+  ['counts', [counts]],
+  ['contractValue', [contractValue]],
+  ['openTenders', [openTenders]],
+  ['placement', [placement]],
+  ['integrity', [integrity]],
+  ['placeHonesty', [placeHonesty, placeHonestyFarPins, placeHonestyFarTypedUpz, placeHonestyUnionRows, placeHonestyOtherUnion, placeHonestyRest]],
+  ['locationEngine', [locationEngine]],
+  ['otherSources', [otherSources]],
+  ['stages', [stages]],
+  ['linking', [linking]],
+  ['excludedNames', [excludedNames]],
+  ['publishedText', [publishedText]],
+  ['sampleRecords', [sampleRecords]],
+];
+// Parts started before the others, longest first, so that no long part is left running alone at the
+// end; the rest start in printed order. Measured one at a time on 25 Dec 2026 (3,660 s in all):
+// "pins more than 2 km outside the union their text names" 2,162 s, the loose union spelling 335 s,
+// the agent site items 250 s, the R1 duplicate awards 215 s, road or project names 162 s.
+const START_FIRST: string[] = ['placeHonestyFarPins', 'placeHonestyUnionRows', 'locationEngine', 'otherSources', 'placeHonestyRest',
+  'sampleRecords'];
+
 async function main() {
   const t0 = Date.now();
   const exists = await one(`select count(*) from information_schema.schemata where schema_name = '${S}'`);
   if (!exists) throw new Error(`schema ${S} does not exist`);
-  for (const step of [counts, contractValue, openTenders, placement, integrity, placeHonesty, locationEngine, otherSources, stages, linking,
-    excludedNames, publishedText, sampleRecords]) {
-    if (ONLY && !ONLY.includes(step.name)) continue;
-    try {
-      await step();
-    } catch (e) {
-      add(step.name, 'error', '-', false, (e as Error).message.slice(0, 300));
-    }
-  }
+  const known = new Set(STEPS.flatMap(([, parts]) => parts.map((f) => f.name)));
+  for (const n of START_FIRST) if (!known.has(n)) throw new Error(`START_FIRST names no part: ${n}`);
+  const units = STEPS.filter(([step]) => !ONLY || ONLY.includes(step)).flatMap(([step, parts]) => parts.map((fn) => ({ step, fn })));
+  const rank = (i: number) => {
+    const r = START_FIRST.indexOf(units[i]?.fn.name ?? '');
+    return r < 0 ? START_FIRST.length : r;
+  };
+  const startOrder = units.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b);
+  const results = await runLimited(
+    units.map(({ step, fn }) => async (): Promise<UnitResult<Check>> => {
+      const state: UnitState = { checks: [], step, last: performance.now(), whWait: 0 };
+      return unitNow.run(state, async () => {
+        try {
+          await fn();
+          return { step, checks: state.checks, failed: false };
+        } catch (e) {
+          add(step, 'error', '-', false, (e as Error).message.slice(0, 300));
+          return { step, checks: state.checks, failed: true };
+        }
+      });
+    }),
+    POOL,
+    startOrder,
+  );
+  checks.push(...joinInOrder(results));
   await sql.end();
 
   const w0 = Math.max(...checks.map((c) => c.name.length), 5);
@@ -2308,6 +2443,13 @@ async function main() {
     console.log(line(c.name, c.deshmap, c.warehouse, c.ok ? 'ok' : 'FAIL'));
     if (c.note && (!c.ok || c.note.length < 400)) console.log(`${''.padEnd(w0)}   ${c.note}`);
   }
+  // Seconds are wall time while other units ran beside it, so they add up to more than the run.
+  console.log(`\nslowest checks (seconds since the previous check of the same step part; "wh" = of those, waiting for the warehouse queue), ${POOL} at a time:`);
+  for (const c of slowest(checks, 15)) {
+    const wait = c.whSeconds >= 0.5 ? `, wh ${c.whSeconds.toFixed(0)}` : '';
+    console.log(`${c.seconds.toFixed(1).padStart(8)} s${wait.padEnd(8)}  ${c.step}: ${c.name}`);
+  }
+  console.log(`warehouse: ${whStats.queries} queries one at a time, ${whStats.seconds.toFixed(1)} s`);
   const failed = checks.filter((c) => !c.ok).length;
   console.log(`\n${checks.length - failed} passed, ${failed} failed, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   process.exit(failed ? 1 : 0);
