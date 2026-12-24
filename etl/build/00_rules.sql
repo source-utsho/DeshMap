@@ -2894,6 +2894,16 @@ language sql immutable parallel safe as $$
     when source_id = 'dghs_loc' then 'dghs_loc'
   end $$;
 
+-- Step 51's "the title names this place" hints draw from one list: a source may give a hint only if
+-- one list alone is trusted enough to name a place. DGHS's facility coordinates (dghs_loc) are not:
+-- 9% of them lie more than 5 km from a same-name OpenStreetMap / NSDI point (card K2d), so they count
+-- only as half of a two-list pair (coordinator ruling, 24 Dec 2026). The DGHS registry's names
+-- (source dghs) still name the facility.
+create or replace function etl.hint_source_ok(source_id text) returns boolean
+language sql immutable parallel safe as $$
+  select source_id is distinct from 'dghs_loc'
+$$;
+
 -- Method 3: the words of an institution's name that tell two institutions of one place apart and that
 -- etl.inst_core leaves out as generic: girls / boys, technical, model, pilot, zilla, academy,
 -- moddho (middle), central, old, new, cadet … ("Phulpur Pilot Model Govt. High School" is not
