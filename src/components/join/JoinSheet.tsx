@@ -5,7 +5,7 @@
 // done, refreshes that screen signed in (B2).
 //
 //   ways ──► address ──► code ──► (signed in: done)
-//                                 └► name (a new account) ──► done   [C7 puts the area step after name]
+//                                 └► name (a new account) ──► area ──► passkey offer ──► done
 //   ways ──► passkey ──► done
 //
 // Its own chunk (JoinSheetLazy) brings both languages' `join` words, so nothing of it is in any
@@ -17,26 +17,39 @@
 // sits at the bottom and rises above the keyboard (visualViewport), so the field and its button
 // stay in sight.
 
-import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser';
+import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ArrowLeft, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { useToast } from '@/components/ui/Toast';
+import { flushFollows, followItem } from '@/lib/follow/client';
+import { updateFollowState } from '@/lib/follow/device';
+import { startSync } from '@/lib/follow/state';
 import { join as joinBn } from '@/lib/i18n/messages/bn/join';
 import { join as joinEn } from '@/lib/i18n/messages/en/join';
 import { AddressStep } from './AddressStep';
+import { areaProblemLine, offerProblemLine, registrationProblem, type AreaChoice } from './area-client';
+import { AreaStep } from './AreaStep';
 import { CodeStep } from './CodeStep';
 import { backOf, lineFor, looksLikeEmail, looksLikeMobile, post, whereOf, type Line, type Problem, type Way } from './join-client';
 import { NameStep } from './NameStep';
 import { useSay } from './parts';
+import { PasskeyOffer, type ChosenArea } from './PasskeyOffer';
 import { WaysStep, type WaysState } from './WaysStep';
 
 const MARK = '__deshmapJoin';
 /** The server lets a new code be asked for a minute after the last (handoff 80, `wait`). */
 const RESEND_MS = 60_000;
 
-type Step = { at: 'ways' } | { at: 'address'; way: Way } | { at: 'code'; way: Way; shown?: string } | { at: 'name' };
+type Step =
+  | { at: 'ways' }
+  | { at: 'address'; way: Way }
+  | { at: 'code'; way: Way; shown?: string }
+  | { at: 'name' }
+  // A new account only (card C7): both can be passed by, and the account is made before either.
+  | { at: 'area'; welcome: string }
+  | { at: 'passkey'; welcome: string; area: ChosenArea | null };
 
 export interface JoinSheetProps {
   /** The `#join=…` fragment the address came with ("" for a tap). Card C10b fills the Facebook ones. */
@@ -78,16 +91,27 @@ function Sheet({ back, onClose }: JoinSheetProps) {
 
   const close = useCallback(() => dialog.current?.close(), []);
 
+  /**
+   * Signed in, this device's follows are kept with the account from now on (B7), as FollowingView
+   * would start on its next visit: what was followed here goes up, and the account's list comes
+   * down, so a follow or unfollow made right after joining reaches the server.
+   */
+  const shareFollows = useCallback(() => {
+    updateFollowState((state) => startSync(state, new Date()));
+    void flushFollows();
+  }, []);
+
   /** Signed in: close, then refresh the screen under the sheet so it shows the member. */
   const finish = useCallback(
     (message: string) => {
+      shareFollows();
       done.current = () => {
         toast(message);
         router.refresh();
       };
       close();
     },
-    [close, router, toast],
+    [close, router, shareFollows, toast],
   );
 
   const readWays = useCallback(async () => {
@@ -268,12 +292,53 @@ function Sheet({ back, onClose }: JoinSheetProps) {
       }
       const answer = await post<{ ok: true; created: boolean; displayName: string }>('/api/auth/join/finish', { name: name.trim() });
       if (answer.ok) {
-        // Seam for card C7: a new account goes on to the area step here (B6, B15) before it is done.
-        finish(answer.data.created ? t('join.done.joined', { name: answer.data.displayName }) : t('join.done.signed.in'));
+        if (!answer.data.created) return finish(t('join.done.signed.in'));
+        const welcome = t('join.done.joined', { name: answer.data.displayName });
+        // The account is made and signed in: closing the sheet from here on still shows the member.
+        shareFollows();
+        done.current = () => {
+          toast(welcome);
+          router.refresh();
+        };
+        go({ at: 'area', welcome });
         return;
       }
       if (answer.problem.type === 'no_proof') setAgain(true);
       setLine(lineFor('finish', answer.problem, 'email', lang));
+    });
+
+  /** Past the area (chosen or not): the passkey offer where a passkey can be made, else done. */
+  const afterArea = (welcome: string, area: ChosenArea | null) => {
+    if (passkey) go({ at: 'passkey', welcome, area });
+    else finish(welcome);
+  };
+
+  const chooseArea = (welcome: string, place: AreaChoice) =>
+    run(async () => {
+      setLine(null);
+      const answer = await post<{ ok: true; followed: boolean }>('/api/auth/area', { placeId: place.placeId });
+      if (!answer.ok) return setLine(areaProblemLine(answer.problem, lang));
+      // The server follows the area with the account (B7); the device's list shows it at once too.
+      if (answer.data.followed) followItem('place', place.placeId);
+      afterArea(welcome, { place, followed: answer.data.followed });
+    });
+
+  const addPasskey = (welcome: string) =>
+    run(async () => {
+      setLine(null);
+      try {
+        const options = await post<Parameters<typeof startRegistration>[0]['optionsJSON']>('/api/auth/register/options', {});
+        if (!options.ok) return setLine(offerProblemLine(options.problem, lang));
+        const response = await startRegistration({ optionsJSON: options.data });
+        const verified = await post('/api/auth/register/verify', { response });
+        if (verified.ok) return finish(welcome);
+        setLine(offerProblemLine(verified.problem, lang));
+      } catch (error) {
+        const problem = registrationProblem(error);
+        // This phone already has one for this account: nothing is missing, so the sheet is done.
+        if (problem.type === 'already_registered') return finish(welcome);
+        setLine(offerProblemLine(problem, lang));
+      }
     });
 
   const signInWithPasskey = () =>
@@ -293,13 +358,24 @@ function Sheet({ back, onClose }: JoinSheetProps) {
     });
 
   const title =
-    step.at === 'address' ? t(step.way === 'mobile' ? 'join.mobile.title' : 'join.email.title') : step.at === 'code' ? t('join.code.title') : step.at === 'name' ? t('join.name.title') : t('join.title');
+    step.at === 'address'
+      ? t(step.way === 'mobile' ? 'join.mobile.title' : 'join.email.title')
+      : step.at === 'code'
+        ? t('join.code.title')
+        : step.at === 'name'
+          ? t('join.name.title')
+          : step.at === 'area'
+            ? t('join.area.title')
+            : step.at === 'passkey'
+              ? t('join.offer.title')
+              : t('join.title');
   const error = line ? say(line) : null;
   const canGoBack = step.at === 'address' || step.at === 'code';
 
   // A new step: its title is read out, and the focus goes to its field (autoFocus) or the heading.
   useEffect(() => {
-    if (step.at === 'ways') heading.current?.focus({ preventScroll: true });
+    // The area step focuses its search only when no place is offered; the offer has no field.
+    if (step.at === 'ways' || step.at === 'passkey') heading.current?.focus({ preventScroll: true });
   }, [step.at]);
 
   return (
@@ -394,6 +470,12 @@ function Sheet({ back, onClose }: JoinSheetProps) {
                 onFinish={finishName}
                 onStartAgain={() => go({ at: 'ways' })}
               />
+            )}
+            {step.at === 'area' && (
+              <AreaStep busy={busy} error={error} onChoose={(place) => chooseArea(step.welcome, place)} onSkip={() => afterArea(step.welcome, null)} />
+            )}
+            {step.at === 'passkey' && (
+              <PasskeyOffer area={step.area} busy={busy} error={error} onAdd={() => addPasskey(step.welcome)} onSkip={() => finish(step.welcome)} />
             )}
           </div>
         </div>

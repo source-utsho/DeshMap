@@ -66,6 +66,34 @@ export const join: Translation<typeof source> = {
   'name.reserved': 'DeshMap keeps this name for itself. Type another name.',
   'name.no.proof': 'That took a while. Please start again.',
 
+  // The area step (B6, B15; card C7): after the name, skippable.
+  'area.title': 'Your area',
+  'area.helper': 'DeshMap will open on this area’s map and feed.', // SPEC §5
+  'area.offered': 'The place you were looking at on the map',
+  'area.search.label': 'Or search for another place',
+  'area.search.first': 'Search for your area',
+  'area.search.hint': 'Type the name of a district, upazila, union, city or pourashava',
+  'area.results': 'Places that match',
+  'area.searching': 'Searching…',
+  'area.none': 'No district, upazila, union, city or pourashava has that name. Check the spelling.',
+  'area.search.failed': 'The search did not work.',
+  'area.search.again': 'Search again',
+  'area.skip': 'Skip for now',
+  'area.later': 'You can choose one later on your account page too.',
+  'area.not.place': 'This place cannot be an area. Choose a district, upazila or union.',
+  'area.blocked': 'An area cannot be chosen on this account now.',
+  'area.signed.out': 'You are no longer signed in. Sign in again later to choose an area.',
+
+  // The passkey offer (B8; card C7): once, after a new account is made.
+  'offer.title': 'Add a passkey?',
+  'offer.lead': 'The fastest way back in next time: your phone’s fingerprint, face or screen lock. No code needed.',
+  'offer.add': 'Add a passkey',
+  'offer.skip': 'Not now',
+  'offer.later': 'You can add one later on your account page too.',
+  'offer.cancelled': 'No passkey was added. Try again, or choose “Not now”.',
+  'offer.area': 'Your area is {place}. You now follow it: it is on your Following page.',
+  'offer.area.full': 'Your area is {place}. Your list of follows is full, so it was not followed.',
+
   'done.joined': 'Welcome to DeshMap, {name}.',
   'done.signed.in': 'You are signed in.',
 

@@ -1,0 +1,85 @@
+// The area step's rules in the browser (network step 2, B15; card C7). Pure, so the step itself only
+// draws. The server decides in the end (setArea in src/lib/auth/area.ts, server-only): this list is
+// its AREA_TIERS again, kept equal by area-client.test.ts, so the step never offers a place the
+// server would refuse with `not_a_place`.
+
+import { placeName, type Lang } from '@/lib/i18n';
+import type { AnyPlaceTier } from '@/lib/i18n/glossary';
+import type { LastPlace } from '@/lib/map/last-place';
+import type { PlaceResult, SearchResponse } from '@/lib/search/types';
+import { lineFor, type Line, type Problem } from './join-client';
+
+/** What an area can be (B15): a district, upazila, union, city corporation or municipality. */
+export const AREA_CHOICE_TIERS = ['district', 'upazila', 'union', 'city_corporation', 'pourashava'] as const;
+export type AreaChoiceTier = (typeof AREA_CHOICE_TIERS)[number];
+
+/** A place the step can show and send. */
+export interface AreaChoice {
+  placeId: string;
+  tier: AnyPlaceTier;
+  nameBn: string;
+  nameEn: string;
+}
+
+/** Results shown under the search box: a phone screen's worth. */
+const MAX_RESULTS = 8;
+
+export function isAreaChoice(tier: unknown): tier is AreaChoiceTier {
+  return typeof tier === 'string' && (AREA_CHOICE_TIERS as readonly string[]).includes(tier);
+}
+
+/**
+ * The place offered first: the one the map shows (HomeShell keeps it in `deshmap.lastPlace` on every
+ * change), when it can be an area. A division or the whole country is too wide to be one.
+ */
+export function offeredPlace(last: LastPlace | null): AreaChoice | null {
+  if (!last || !isAreaChoice(last.tier) || (!last.nameBn && !last.nameEn)) return null;
+  return { placeId: last.placeId, tier: last.tier, nameBn: last.nameBn, nameEn: last.nameEn };
+}
+
+/** The search answer's places that can be an area: places first, then near spellings, each once. */
+export function areaResults(data: SearchResponse | null): PlaceResult[] {
+  if (!data) return [];
+  const seen = new Set<string>();
+  const out: PlaceResult[] = [];
+  for (const place of [...data.places, ...(data.suggestions ?? [])]) {
+    if (!isAreaChoice(place.tier) || seen.has(place.placeId)) continue;
+    seen.add(place.placeId);
+    out.push(place);
+    if (out.length === MAX_RESULTS) break;
+  }
+  return out;
+}
+
+/** Where a result lies, so two places of one name can be told apart: "কাপাসিয়া উপজেলা, গাজীপুর". */
+export function areaLine(place: PlaceResult, lang: Lang): string {
+  if (!place.parent) return '';
+  const parent = placeName(place.parent, lang);
+  return place.district ? `${parent}, ${lang === 'bn' ? place.district.nameBn : place.district.nameEn}` : parent;
+}
+
+/** The line an answer of POST /api/auth/area shows; the answers every step can get read as there. */
+export function areaProblemLine(problem: Problem, lang: Lang): Line {
+  if (problem.type === 'not_a_place') return { key: 'join.area.not.place' };
+  if (problem.type === 'blocked') return { key: 'join.area.blocked' };
+  if (problem.type === 'signed_out') return { key: 'join.area.signed.out' };
+  return lineFor('finish', problem, 'email', lang);
+}
+
+/**
+ * The line of the passkey offer when adding did not work: the person closed the phone's prompt
+ * (NotAllowedError, AbortError), or an answer of the register addresses.
+ */
+export function offerProblemLine(problem: Problem, lang: Lang): Line {
+  if (problem.type === 'cancelled') return { key: 'join.offer.cancelled' };
+  return lineFor('finish', problem, 'email', lang);
+}
+
+/** The browser's error from startRegistration as an answer: closing the prompt is not a fault. */
+export function registrationProblem(error: unknown): Problem {
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'NotAllowedError' || name === 'AbortError') return { type: 'cancelled' };
+  // This phone already holds a passkey of this account (excludeCredentials): there is nothing to add.
+  if (name === 'InvalidStateError') return { type: 'already_registered' };
+  return { type: 'try_again' };
+}
