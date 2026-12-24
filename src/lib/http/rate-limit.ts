@@ -77,6 +77,14 @@ export async function giveBackHit(rule: RateLimitRule, db: Sql = defaultSql, now
     where bucket = ${rule.bucket} and key_hash = ${hashKey(rule.bucket, rule.key)} and window_start = ${windowStart(now, rule.windowSec)}`;
 }
 
+/** The hits counted so far in the window `now` falls in, 0 when none: to show a count, not to limit. */
+export async function hitsNow(rule: Pick<RateLimitRule, 'bucket' | 'key' | 'windowSec'>, db: Sql = defaultSql, now: Date = new Date()): Promise<number> {
+  const [row] = await db<{ hits: number }[]>`
+    select hits from app.rate_limit
+    where bucket = ${rule.bucket} and key_hash = ${hashKey(rule.bucket, rule.key)} and window_start = ${windowStart(now, rule.windowSec)}`;
+  return row ? Number(row.hits) : 0;
+}
+
 /** Deletes windows that have ended. The worker runs it; nothing breaks if it never does, the table only grows. */
 export async function pruneRateLimits(db: Sql = defaultSql, now: Date = new Date()): Promise<number> {
   const result = await db`delete from app.rate_limit where window_start + make_interval(secs => window_sec) < ${now}`;

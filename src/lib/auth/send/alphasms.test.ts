@@ -135,8 +135,6 @@ describe('the alphasms sender: sending', () => {
 
   it('an answer it cannot read is failed', async () => {
     const cases: [number, unknown, string][] = [
-      [200, { error: 0, msg: 'ok' }, 'bad_answer'],
-      [200, { error: 0, data: { request_id: '' } }, 'bad_answer'],
       [200, 'not json', 'bad_answer'],
       [200, { msg: 'no error field' }, 'bad_answer'],
       [500, 'oops', 'provider_error'],
@@ -146,6 +144,16 @@ describe('the alphasms sender: sending', () => {
       expect(await alphasmsSender.send(message, deps(fakeFetch(status, body).fn))).toEqual({ ok: false, why: 'failed', reason });
     }
     expect(logged).toContain('[alphasms] send failed: provider_error (http 500)');
+    expectNothingPrivateLogged();
+  });
+
+  // The provider said it took the text (error 0) but gave no id to say which: it may well go, so
+  // the code is kept and counted like one whose answer did not come (C15 item 7).
+  it('a 200 with error 0 and no request_id is not known, not failed', async () => {
+    for (const body of [{ error: 0, msg: 'ok' }, { error: 0, data: { request_id: '' } }, { error: '0', data: {} }]) {
+      expect(await alphasmsSender.send(message, deps(fakeFetch(200, body).fn))).toEqual({ ok: false, why: 'not_known', reason: 'bad_answer' });
+    }
+    expect(logged).toEqual(Array(3).fill('[alphasms] send not_known: bad_answer'));
     expectNothingPrivateLogged();
   });
 
@@ -212,6 +220,26 @@ describe('alphaBalance', () => {
     expect(init.method).toBe('POST');
     expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({ api_key: key });
     expect(logged).toEqual([]);
+  });
+
+  it('gives up after the time it is given, also while the body is being read (the console gives it 2 seconds)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const slowBody = ((_url: string | URL | Request, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
+    }) as typeof fetch;
+    let settled = false;
+    const result = alphaBalance({ env, fetch: slowBody, timeoutMs: 2_000 }).finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual({ ok: false, reason: 'timeout' });
   });
 
   it('tells a refused key from other failures, and logs no key', async () => {
