@@ -257,4 +257,7 @@ export const contrib = {
   'answer.yours': 'একটি খোলা খবর নিয়ে আপনার উত্তর: এটি এই কাজ।',
   'error.no_such_report': 'এই খবরটি আর পাওয়া যাচ্ছে না।',
   'error.report_answered': 'এই খবর নিয়ে আপনি আগেই উত্তর দিয়েছেন।',
+  'facebook.retry.title': 'Facebook দিয়ে ঢোকা শেষ হয়নি',
+  'facebook.retry.body': 'এই ব্রাউজারে শুরু করা ঢোকার খোঁজ পাওয়া যায়নি, বা সময় পেরিয়ে গেছে। Facebook-এর ভেতরের ব্রাউজারে খুললে এমন হয়। DeshMap আপনার ফোনের ব্রাউজারে খুলে আবার চেষ্টা করুন।',
+  'facebook.retry.link': 'আবার চেষ্টা করুন',
 } as const satisfies Record<string, string>;

@@ -244,4 +244,7 @@ export const contrib: Translation<typeof source> = {
   'answer.yours': 'Your answer about an open report: it is this work.',
   'error.no_such_report': 'This report can no longer be found.',
   'error.report_answered': 'You have already answered about this report.',
+  'facebook.retry.title': 'Signing in with Facebook did not finish',
+  'facebook.retry.body': 'The sign-in started in this browser could not be found, or it took too long. This happens when DeshMap is opened inside the Facebook app. Open DeshMap in your phone’s browser and try again.',
+  'facebook.retry.link': 'Try again',
 };
