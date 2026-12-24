@@ -36,6 +36,17 @@ describe('normaliseEmail', () => {
     expect(normaliseEmail('josé@example.com')).toBe('josé@example.com');
   });
 
+  it('lower-cases before NFC, so a second pass changes nothing', () => {
+    // "İ" lower-cases to i + a combining dot; "Ǆ" to "ǆ"; the decomposed "é" and "Å" compose.
+    for (const odd of ['A@Ǆ.com', 'İ@example.com', 'JOSÉ@example.com', 'Å@example.com', 'ǅ@ǅ.com', 'Σ@example.com', 'ẞ@example.com']) {
+      const once = normaliseEmail(odd);
+      expect(once, odd).not.toBeNull();
+      expect(normaliseEmail(once!), odd).toBe(once);
+      expect(once, odd).toBe(once!.normalize('NFC'));
+    }
+    expect(normaliseEmail('JOSÉ@Example.com')).toBe('josé@example.com');
+  });
+
   it('refuses what is not an address', () => {
     for (const bad of ['', 'someone', 'someone@', '@example.com', 'a b@example.com', 'a@b', 'a@@example.com', `${'x'.repeat(250)}@example.com`]) {
       expect(normaliseEmail(bad), bad).toBeNull();
@@ -70,6 +81,13 @@ describe('normaliseFacebookId', () => {
     expect(normaliseFacebookId(' 12345 ')).toBeNull();
     expect(normaliseFacebookId('12a45')).toBeNull();
     expect(normaliseFacebookId('')).toBeNull();
+  });
+
+  it('refuses a leading zero: real ids have none, and "0123" and "123" would be two marks', () => {
+    expect(normaliseFacebookId('0123')).toBeNull();
+    expect(normaliseFacebookId('0')).toBeNull();
+    expect(normaliseFacebookId('123')).toBe('123');
+    expect(normaliseFacebookId('1000000000')).toBe('1000000000');
   });
 
   it('is what normaliseDetail picks per way', () => {

@@ -109,6 +109,61 @@ describe('checkPublicName', () => {
     expect(checkPublicName('x'.repeat(41))).toEqual({ ok: false, reason: 'too_long' });
   });
 
+  // Review of C1: a word boundary hid a match when the whole name was folded with spaces removed.
+  it.each([
+    // the reviewer's five
+    'Rajdesh Mapa',
+    'Sadesh Mapan',
+    'Nodesh Mapi',
+    'সুদেশ মপা',
+    'আদমনগর',
+    // made-up combinations of common given names and surnames, Latin
+    'Rahim Uddin',
+    'Karim Mia',
+    'Nasrin Akter',
+    'Shahida Begum',
+    'Fatema Khatun',
+    'Mizanur Rahman',
+    'Sumon Das',
+    'Dipankar Das',
+    'Debashish Mondal',
+    'Madhuri Roy',
+    'Adnan Mahmud',
+    'Ahmed Minhaz',
+    'Mridul Dey',
+    'Moushumi Akter',
+    'Tanvir Hasan',
+    'Desh Mapu',
+    'Edmund Gomes',
+    'A. K. M. Rahman',
+    // the same in Bangla
+    'রহিম উদ্দিন',
+    'করিম মিয়া',
+    'নাসরিন আক্তার',
+    'শাহিদা বেগম',
+    'মিজানুর রহমান',
+    'সুমন দাস',
+    'দীপঙ্কর দাস',
+    'দেবাশীষ মণ্ডল',
+    'মাধুরী রায়',
+    'আদনান মাহমুদ',
+    'মৌসুমী আক্তার',
+    'এডমন্ড গোমেজ',
+    // place-like names
+    'Adamdighi',
+    'Modhupur',
+    'Deshbandhu',
+    'Madaripur',
+    'Dinajpur',
+    'আদমদীঘি',
+    'মধুপুর',
+    'দেশবন্ধু',
+    'মাদারীপুর',
+    'দশমীপুর',
+  ])('passes the ordinary name %s', (real) => {
+    expect(checkPublicName(real)).toEqual({ ok: true, text: real });
+  });
+
   it('refuses a name that claims to be DeshMap or its moderators, in any close form', () => {
     const reserved = [
       'DeshMap',
@@ -139,6 +194,29 @@ describe('checkPublicName', () => {
       'Admin',
       'অ্যাডমিন',
       'এডমিন',
+      'D e s h M a p',
+      'DeshMap Team',
+      'DeshMapOfficial',
+      'deshmapofficial',
+      'deshmap_support',
+      'TheDeshMap',
+      'Site admin',
+      'admin123',
+      'AdmIn',
+      'Adm1n',
+      'Admln',
+      '@dmin',
+      'M0derat0r',
+      'Moderators',
+      'Mode-rator',
+      // mixed scripts and the obvious look-alikes
+      'ডেশ Map',
+      'Desh ম্যাপ',
+      'দেশMap',
+      'DɛshMap',
+      'De5h Map',
+      'D3sh M@p',
+      'দেশ মাপ',
     ];
     for (const name of reserved) expect(checkPublicName(name), name).toEqual({ ok: false, reason: 'reserved' });
   });
