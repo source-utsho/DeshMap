@@ -323,8 +323,8 @@ migrations (160), "Performance budget" (the `/?pane=stories` figure). Mark the s
 
 | Risk | What it does | Handling |
 |---|---|---|
-| A3 read literally | "not shown as finished" also matches about 15,100 works a month (80,800 in 180 days) whose completion the source never publishes | plan uses `overdue = true` (202 a month, = SPEC §8); owner to confirm |
-| SPEC §8 future count | 431 future-published not reproduced: 0 by Dhaka date, 1 signed | rule A7 holds either way; §8 figure to be rechecked in C7 |
+| A3 read literally | "not shown as finished" also matches about 15,100 works a month (80,800 in 180 days) whose completion the source never publishes | plan uses `overdue = true` (202 a month, = SPEC §8); SPEC A3 now says so |
+| SPEC §8 future count | 431 future-published not reproduced: 0 by Dhaka date, 1 signed | SPEC §8 corrected (the first count compared a time with a date) |
 | A25 | the only server HTML must sit outside the ssr:false `Panes`; JS has 0.9 KB to spare | `NowFirst` has no new client code; budget measured on two URLs |
 | District and country cost | first visitor after a load waits 0.4–0.7 s | `memoLive`; `pub.work_event` in `etl/` is the fallback option |
 | Hourly load | `memo` keys on the build only, so Now would miss hourly news | `memoLive` adds `load_log.finished_at` |

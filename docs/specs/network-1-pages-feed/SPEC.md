@@ -44,7 +44,7 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 |---|---|
 | A1 | The map is still the first screen. From the map, one tap on the first button of the foot rail opens the feed; the phone's Back returns to the map. |
 | A2 | The first button of the rail reads "ফিড" / "Feed". The feed has two views: "এখন" / "Now" (new, shown first) and "সব কাজ" / "All works" (today's list of the place by stage, unchanged). |
-| A3 | "Now" lists events of three kinds only, each written from the record: **new tender** (date published), **contract signed** (date signed), **end date passed** (the planned end date has passed and the record does not show the work as finished). |
+| A3 | "Now" lists events of three kinds only, each written from the record: **new tender** (date published), **contract signed** (date signed), **end date passed** (the planned end date has passed and DeshMap already counts the work as overdue, by the same rule as today's Overdue list). A work whose end date has passed but whose completion the source simply never publishes is not announced. |
 | A4 | Each item shows: the kind, a plain sentence, the date of the event, the place with its precision badge, the amount and what it is (estimate or contract), the buying office, and the firm when there is a contract. A tap opens the work (its story on a phone). Follow and Share for the work are on the item. |
 | A5 | An item never shows anything the work's own page does not show. No official's name, phone or email appears in the feed. |
 | A6 | The wording of "end date passed" is neutral: it gives the planned end date and says the record does not show the work as finished. It does not say late, delayed, failed or abandoned, and it names no cause. |
@@ -132,16 +132,20 @@ are, in the last card of the step.
 | Works whose end date passed in the last 30 days and are not shown finished | 202 |
 | Upazilas with at least one such event in 30 days | 510 of 514 |
 | Unions with at least one in 30 days / in 180 days | 446 / 1,131 of 4,606 |
-| Records dated in the future (left out, A7) | 431 published, 1 signed |
+| Works whose end date passed in 30 days but whose completion the source never publishes (not announced, A3) | about 15,100 |
+| Records dated in the future (left out, A7) | 0 published, 1 signed |
 
 This is why the default reach is the upazila and not the union (A8), and why folding is needed (A10).
 
-## 9. Open questions for the owner
+## 9. Questions put to the owner
 
-Each has a default that is built if no answer comes.
+Answered on 24 Dec 2026, verbatim: "yes to all three defaults, go ahead".
 
-| # | Question | Default |
+| # | Question | Answer |
 |---|---|---|
 | 1 | The rail's first word changes from "গল্প" to "ফিড". | yes |
 | 2 | Follower counts: signed-in followers only, shown from 5. | as written |
 | 3 | When the step has passed its walk, the switch goes on in the private preview and the owner is told, with the release to roll back to. | yes |
+
+Not yet put to the owner: A3 announces only works DeshMap counts as overdue (202 in 30 days), not
+every work with a passed end date (about 15,100). Built that way unless the owner says otherwise.
