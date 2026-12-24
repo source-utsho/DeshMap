@@ -69,7 +69,7 @@ export const join: Translation<typeof source> = {
   // The area step (B6, B15; card C7): after the name, skippable.
   'area.title': 'Your area',
   'area.helper': 'DeshMap will open on this area’s map and feed.', // SPEC §5
-  'area.offered': 'The place on your map now',
+  'area.offered': 'The place you were looking at on the map',
   'area.search.label': 'Or search for another place',
   'area.search.first': 'Search for your area',
   'area.search.hint': 'Type the name of a district, upazila, union, city or pourashava',

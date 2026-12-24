@@ -72,6 +72,11 @@ async function finishName(page: Page, lang: 'bn' | 'en') {
   await shot(page, `${lang}-21-name-reserved`);
   await page.getByTestId('join-name-input').fill(`e2e ${lang === 'bn' ? 'রহিমা' : 'Rahima'}`);
   await page.getByTestId('join-finish').click();
+  // A new account goes on to the area step and the passkey offer (card C7; net2-area-passkey.spec.ts):
+  // both are passed by here.
+  await page.getByTestId('join-area-skip').click();
+  // Chromium can make a passkey, so the offer is always shown here.
+  await page.getByTestId('join-passkey-skip').click();
   await expect(page.getByTestId('join-sheet')).toHaveCount(0, { timeout: 30_000 });
 }
 
