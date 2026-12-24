@@ -44,3 +44,52 @@ and 13, C2's had their own fix round).
 7. `src/lib/auth/send/alphasms.ts`: an answer of 200 with `error: 0` and no `request_id` is treated as
    failed and undone, although the text may have gone. Treat it as "outcome not known" (kept and
    counted), with a test.
+
+## Part b — the join sheet, from the review of C6 (25 December 2026)
+
+No blocker, no major. Built after wave 5, when no other card is in `src/components/join/`. Tests first.
+
+8. `e2e/net2-join.spec.ts` `fits()` (lines 61, 103): wait for the sheet's rise animation to end
+   before measuring (a button read 43.99997 px mid-animation on desktop). No tolerance on the
+   44 px rule itself.
+9. `join-client.ts` `lineFor`: only `refused` gets `join.refused`; `forbidden` and `not_own_page`
+   (a cross-site 403) get the plain try-again line. Check what `login/verify` really answers for
+   an unknown passkey and a cancelled prompt, and map those to `join.passkey.unknown` and to
+   silence; a test per answer.
+10. `JoinSheet.tsx` `#join=done`: say "you are signed in" only when `GET /api/auth/ways` answers
+    `signedIn`; otherwise open the ways step. A crafted link must not make the screen say
+    something false.
+11. The preview sender: a person who goes back and sends again inside the 60 seconds sees "wait"
+    and no code. Keep the shown code of the running wait for that address in the sheet's state
+    (memory only, never storage) and show it again.
+12. `parts.tsx` `ErrorLine`: keep the alert's element laid out when empty (no `display: none`),
+    so a screen reader announces the line when it appears.
+13. `CodeStep.tsx`: stop the WebOTP wait when the person types a digit by hand; start it again
+    after a wrong code and after a resend.
+14. Words, `bn` and `en`:
+    - `send.limited` must not say "today": "এই ঠিকানায় অনেকবার কোড পাঠানো হয়েছে। {time} পরে আবার
+      চেষ্টা করুন।" / "Too many codes were sent to this address. Try again in {time}."
+    - `name.no.proof`: "সময় শেষ হয়ে গেছে। আবার প্রথম থেকে শুরু করুন।" / "This took too long. Please
+      start again."
+    - `refused`: "এই নম্বর বা ইমেইল দিয়ে DeshMap ব্যবহার করা যাবে না।" / the same meaning in English.
+    - The preview code is drawn in the page's digits (`toDigits`), like the number beside it.
+    - The `under` and `promise` lines name only the ways that are really set up on this server
+      (no "Facebook" while there is no Facebook app), built from `GET /api/auth/ways`.
+15. A failed load of the sheet's chunk: one line and a way to try again (today the shared
+    stand-in shows a toast and closes); an e2e that aborts the chunk by its real name.
+
+From the review of part a (no blocker, no major):
+
+16. `SignupCounts.tsx` line 30: the not-known count goes through `formatCount` like the other
+    numbers on the card (Bangla digits in Bangla).
+17. `alphasms.ts` `alphaBalance`: a balance given as a JSON number below zero is "not known",
+    like the same value given as a string.
+18. `alphaBalance` asks by POST with the key in the form body; the provider's page documents GET
+    with the key in the query. Keep POST (the key stays out of every URL) and, when POST is
+    answered with anything but a balance or "not authorised", ask once by the documented GET;
+    a test that no log line and no error text ever carries the key or the URL. To confirm against
+    the real account when the owner supplies the key.
+
+For the release note (not a fix): with sign-up on, `/me` no longer offers the old "name plus
+passkey" way to make a new account; a new person joins by a code and may add a passkey after.
+Existing passkey members sign in from every entry point.

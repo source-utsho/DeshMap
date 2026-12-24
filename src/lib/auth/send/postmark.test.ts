@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { codeMessage } from './message';
 import { POSTMARK_TIMEOUT_MS, POSTMARK_URL, postmarkSender } from './postmark';
 
@@ -16,8 +16,20 @@ function fakeFetch(status: number, body: unknown) {
   return { fn, calls };
 }
 
+/** Every line written to the console while a test runs. */
+let logged: string[] = [];
+
 describe('the postmark sender', () => {
+  beforeEach(() => {
+    logged = [];
+    for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        logged.push(args.map((a) => (typeof a === 'string' ? a : (JSON.stringify(a) ?? String(a)))).join(' '));
+      });
+    }
+  });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -81,6 +93,8 @@ describe('the postmark sender', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(await result).toEqual({ ok: false, why: 'not_known' });
     expect(POSTMARK_TIMEOUT_MS).toBe(10_000);
+    // One line, so a provider that always times out shows in the journal; nothing of the message in it.
+    expect(logged).toEqual(['[postmark] send not_known: timeout']);
   });
 
   it('a 200 whose body does not come within 10 seconds is not known; an error status stays failed', async () => {
@@ -99,6 +113,12 @@ describe('the postmark sender', () => {
     await vi.advanceTimersByTimeAsync(POSTMARK_TIMEOUT_MS);
     expect(await ok).toEqual({ ok: false, why: 'not_known' });
     expect(await bad).toEqual({ ok: false, why: 'failed' });
+    expect(logged).toEqual(['[postmark] send not_known: timeout']);
+    for (const line of logged) {
+      expect(line).not.toContain('e2e-pm');
+      expect(line).not.toContain('654321');
+      expect(line).not.toContain(token);
+    }
   });
 
   it('sends nothing without its settings', async () => {

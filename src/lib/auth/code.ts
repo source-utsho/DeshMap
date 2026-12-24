@@ -213,7 +213,10 @@ export async function requestCode(way: CodeWay, to: string, ctx: CodeContext = {
   if (sent.ok) return sent.shown === undefined ? { ok: true } : { ok: true, shown: sent.shown };
   // Not known (no answer in time): the message may still arrive, so its code must work. It stays,
   // counted, and the answer is a sent one's; whoever gets nothing asks again after the 60 seconds.
-  if (sent.why === 'not_known') return { ok: true };
+  if (sent.why === 'not_known') {
+    await countNotKnown(db, way, sender.transport, now).catch(() => console.warn('[code] not-known count not kept'));
+    return { ok: true };
+  }
   await undoRequest(db, { way, mark, hash, replaced, transport: sender.transport, now });
   return { ok: false, why: 'failed' };
 }
@@ -247,6 +250,29 @@ export async function checkCode(way: CodeWay, to: string, typed: string, ctx: Co
   const used = await db`delete from app.login_code where way = ${way} and mark = ${mark} and code_hash = ${row.code_hash} returning 1`;
   if (used.length === 0) return { ok: false, why: 'code_gone' };
   return { ok: true, sealed: sealDetail(way, normalised, keys) };
+}
+
+/**
+ * Sends whose outcome was not known, by way, sender and Dhaka day, for the console's sender-trouble
+ * line (card C15). Kept in app.rate_limit, bucket `code:not_known`, key `<way>:<transport>`:
+ * app.send_count's one number is the daily stop's count, and a console number needs no migration.
+ * Those windows start at UTC midnight, so the instant is moved 6 hours on (Dhaka is UTC+6, with no
+ * summer time since 2009) to make each window one Dhaka day; pruneRateLimits() drops it after.
+ */
+const NOT_KNOWN = { bucket: 'code:not_known', limit: Number.MAX_SAFE_INTEGER, windowSec: 86_400 } as const;
+const DHAKA_AHEAD_MS = 6 * 3600_000;
+
+async function countNotKnown(db: Sql, way: CodeWay, transport: string, now: Date): Promise<void> {
+  const { rateLimit } = await import('../http/rate-limit');
+  await rateLimit({ ...NOT_KNOWN, key: `${way}:${transport}` }, db, new Date(now.getTime() + DHAKA_AHEAD_MS));
+}
+
+/** How many of today's (Dhaka) sends by a way and sender had an outcome not known. */
+export async function notKnownToday(way: CodeWay, transport: string, ctx: Pick<CodeContext, 'db' | 'now'> = {}): Promise<number> {
+  const db = ctx.db ?? (await appDb());
+  const now = ctx.now ?? new Date();
+  const { hitsNow } = await import('../http/rate-limit');
+  return hitsNow({ ...NOT_KNOWN, key: `${way}:${transport}` }, db, new Date(now.getTime() + DHAKA_AHEAD_MS));
 }
 
 /** The code ways whose daily stop is reached today in Dhaka, for their transport now (GET /api/auth/ways). */

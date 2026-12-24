@@ -151,7 +151,9 @@ function Following() {
       if (server.account && !s.sync) updateFollowState((x) => startSync(x, new Date()));
       if (readFollowState().pending.length > 0) {
         await flushFollows();
-      } else if (s.sync && (server.alerts || server.account)) {
+      } else if (readFollowState().sync && (server.alerts || server.account)) {
+        // Read again, not `s`: a device that has just started to sync (a first sign-in with nothing
+        // followed here) must take the server's list now, not on its next visit.
         updateFollowState((x) => reconcile(x, server.items, 0, new Date()));
       }
     })();
