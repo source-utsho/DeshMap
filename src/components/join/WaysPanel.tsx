@@ -22,6 +22,7 @@ import { useToast } from '@/components/ui/Toast';
 import { call } from '@/lib/contrib/client';
 import { formatDate } from '@/lib/format';
 import type { Line, Way } from './join-client';
+import { FacebookButton } from './FacebookButton';
 import { useSay } from './parts';
 import { canAddContact, canRemove, maskedFor, meBackOf, type WayKind } from './ways-client';
 
@@ -252,19 +253,17 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
               {t('contrib.me.way.tooMany', { n: max })}
             </p>
           )}
-          {/*
-            Seam for the "Add Facebook" on /me (C10b's FacebookButton, merged; dropping it in is the
-            next card's): when setUp includes 'facebook', roomForMore is true and no row of `ways`
-            is a 'facebook' one, put here
-              <FacebookButton purpose="add" returnTo="/me" label={t('contrib.me.way.add.facebook')}
-                onLine={setLine} onSignedOut={() => setLine({ key: 'contrib.me.way.signedOut' })}
-                className="w-full" />
-            and add the key `contrib.me.way.add.facebook` (bn "Facebook যোগ করুন", en "Add Facebook").
-            Its start lines (facebookStartLine) are `join.*` keys: /me's ClientMessages must then
-            also carry 'join' (or the lines be mapped to contrib words). The callback comes back to
-            /me#join=<outcome>, which the effect above already reads (meBackOf: done | taken |
-            too_many | no | retry | refused | limited); /me has no JoinReturn, so "done" toasts once.
-          */}
+          {/* Facebook is added by leaving for Facebook and coming back to /me#join=<outcome> (the effect above). */}
+          {!adding && roomForMore && setUp.includes('facebook') && !ways.some((w) => w.way === 'facebook') && (
+            <FacebookButton
+              purpose="add"
+              returnTo="/me"
+              label={t('contrib.me.way.add.facebook')}
+              onLine={setLine}
+              onSignedOut={() => setLine({ key: 'contrib.me.way.signedOut' })}
+              className="w-full"
+            />
+          )}
           {!adding && children}
         </div>
       )}

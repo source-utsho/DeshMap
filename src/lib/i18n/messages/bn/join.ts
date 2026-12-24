@@ -93,6 +93,7 @@ export const join = {
   // The area step (B6, B15; card C7): after the name, skippable.
   'area.title': 'আপনার এলাকা',
   'area.helper': 'DeshMap খুললে এই এলাকার মানচিত্র ও ফিড আগে আসবে।', // SPEC §5
+  'area.follows': 'বেছে নিলে এলাকাটি আপনার অনুসরণের তালিকাতেও যোগ হবে।', // C11c
   'area.offered': 'মানচিত্রে আপনি যে এলাকা দেখছিলেন',
   'area.search.label': 'অথবা অন্য এলাকা খুঁজুন',
   'area.search.first': 'আপনার এলাকা খুঁজুন',
