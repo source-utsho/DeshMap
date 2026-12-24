@@ -1,5 +1,6 @@
-// DELETE /api/auth/passkeys/<credential id> — removes one passkey of the signed-in account (never
-// the last one: the account could not be signed in to again).
+// DELETE /api/auth/passkeys/<credential id> — removes one passkey of the signed-in account, never
+// its last way in: passkeys and contact ways are counted together (network step 2, PLAN §2 o), so
+// `last_passkey` is answered only when no other passkey and no way is left.
 
 import type { NextRequest } from 'next/server';
 import { removePasskey } from '@/lib/auth/accounts';
