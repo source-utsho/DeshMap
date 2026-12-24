@@ -22,6 +22,7 @@ import type { PlaceChoice } from './home-context';
 import { story as storyBn } from '@/lib/i18n/messages/bn/story';
 import { story as storyEn } from '@/lib/i18n/messages/en/story';
 import type { HomeView } from '@/lib/map/home-view';
+import type { Signup } from '@/lib/map/last-place';
 import type { NowFirstData } from '@/lib/now/client';
 import type { FeedPaneProps } from '@/components/now/FeedPane';
 import { feedOrder, fetchStories, keptList, queueAround, storiesUrl } from '@/components/story/place-feed';
@@ -66,6 +67,8 @@ export interface PanesProps {
   first?: NowFirstData;
   /** The server's copy of that page (HomeShell's) is no longer needed: the feed is on screen, or another pane is. */
   onFirstGone?: () => void;
+  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: handed on to FeedPane (its Join button, C6). */
+  signup?: Signup;
 }
 
 const WIDE = '(min-width: 1024px)';
@@ -98,7 +101,7 @@ export function Panes(props: PanesProps) {
   );
 }
 
-function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirstGone }: PanesProps) {
+function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirstGone, signup }: PanesProps) {
   const { t } = useI18n();
   const router = useRouter();
   const [pane, setPaneState] = useState<Pane>(() => paneOf(window.location.search));
@@ -507,7 +510,7 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirst
       >
         {seen.stories &&
           (network ? (
-            <FeedPane view={view} first={first} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} onShown={feedShown} />
+            <FeedPane view={view} first={first} signup={signup} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} onShown={feedShown} />
           ) : (
             <StoriesPane view={view} active={pane === 'stories'} onOpen={openStory} onClose={() => toMap()} />
           ))}
