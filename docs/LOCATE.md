@@ -806,6 +806,10 @@ cases in test_rules.sql); the matcher in `36_locate.sql` after method 1; the bac
 `src/lib/loc/eval.ts`); the page's words `src/lib/loc/how.ts` (`gazetteerLine`); the dotted ring
 `src/lib/map/images.ts`.
 
+**Records.** Never an R1 kind (an award, order or project of the sources that give no site), as for
+method 10: `bld.m3_rec` leaves them out, so they are neither pinned nor sent to the readers (24 Dec
+2026: the first nightly with `gazetteer_a` on pinned six World Bank contracts and failed its R1 check).
+
 **a. `etl.site_phrase(t)`** returns `(seq, inst_name, inst_type, core, core_norm, village,
 union_name, ward, all_items)`, one row per distinct institution (kind + core). As designed, with
 these decisions (measured on `site_phrase_labels.tsv`):

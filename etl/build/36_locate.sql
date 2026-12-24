@@ -178,7 +178,7 @@ select evidence, precision, count(*) as rows, count(distinct record_id) as recor
 -- Reads gz (etl/gz/run.sh; nothing happens while it is not loaded) and app.loc_gate; writes
 -- bld.m3_* (every query, candidate and decision: the yields and the samples come from there) and,
 -- only while gazetteer_a / gazetteer_b are on, P1 rows (evidence site_gazetteer) to bld.record_place.
---   which records  no pin or line yet; a site work type (not road, bridge, embankment); not a
+--   which records  not an R1 kind; no pin or line yet; a site work type (not road, bridge, embankment); not a
 --                  purchase (etl.is_purchase); every institution its title names read
 --                  (etl.site_phrase, all_items): a multi-site title is placed whole or not at all
 --   search area    the unions it is placed in (P3) plus 2 km, else its upazilas (P4) plus 1 km;
@@ -234,7 +234,10 @@ create table bld.m3_rec as
 select r.record_id, r.work_id, coalesce(r.title_en, r.title_bn) as title, r.procurement_nature as nature,
        not exists (select 1 from bld.record_place rp where rp.record_id = r.record_id and rp.precision <= 2) as unplaced
   from pub_next.record r
- where coalesce(r.title_en, r.title_bn) ~* '\m(school|college|madras|madrsa|mosque|masjid|mosjid|moszid|eid|idgah|grave|goro|kabar|kobor|mandir|mondir|temple|church|pagoda|kyang|bazar|bazaar|hat|haat|ghat|market|growth|health|clinic|hospital|parishad|complex|uzhc|uhc|fwc|gps|bidyal|biddyal|bidyapith|academy|cyc|syc|chayc|shel+ter|sel+ter|shal+ter|kendr)|বিদ্যালয়|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|কবরস্থান|মন্দির|বাজার|হাট|ঘাট|ক্লিনিক|হাসপাতাল|পরিষদ|কেন্দ্র|সাইক্লোন|শেল্টার|সেল্টার';
+ -- R1: an award, order or project of these sources is never drawn (none of them gives a site; the
+ -- 24 Dec 2026 nightly failed on six World Bank contracts pinned here once gazetteer_a was on)
+ where not (etl.kind_family(r.kind) in ('award', 'order') or r.kind in ('adp_project', 'aid_project', 'agency_project'))
+   and coalesce(r.title_en, r.title_bn) ~* '\m(school|college|madras|madrsa|mosque|masjid|mosjid|moszid|eid|idgah|grave|goro|kabar|kobor|mandir|mondir|temple|church|pagoda|kyang|bazar|bazaar|hat|haat|ghat|market|growth|health|clinic|hospital|parishad|complex|uzhc|uhc|fwc|gps|bidyal|biddyal|bidyapith|academy|cyc|syc|chayc|shel+ter|sel+ter|shal+ter|kendr)|বিদ্যালয়|কলেজ|মাদ্রাসা|মাদরাসা|মসজিদ|ঈদগাহ|কবরস্থান|মন্দির|বাজার|হাট|ঘাট|ক্লিনিক|হাসপাতাল|পরিষদ|কেন্দ্র|সাইক্লোন|শেল্টার|সেল্টার';
 -- (the back-test reads the records that have a typed pin; production only the ones without a pin or line)
 delete from bld.m3_rec where not unplaced and not :loc_eval::bool;
 create index on bld.m3_rec (record_id);
