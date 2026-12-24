@@ -99,7 +99,9 @@ export function WorkCard({ work, lang, headingLevel = 'h3', feedPlaceId, now, cl
           <div className="mt-2.5 flex flex-col gap-0.5 text-small text-muted">
             {work.keyDate && (
               <p>
-                {stageDateLabel(work.stage, lang, past, { recordId: work.recordId })} <DateText date={work.keyDate} lang={lang} now={now} className="text-fg" />
+                {/* "Closes" or "Closed" is read from the clock: around midnight (when a tender closes) the
+                    server's render and the browser's can differ, as DateText's "today" can */}
+                <span suppressHydrationWarning>{stageDateLabel(work.stage, lang, past, { recordId: work.recordId })}</span> <DateText date={work.keyDate} lang={lang} now={now} className="text-fg" />
               </p>
             )}
             {party && (

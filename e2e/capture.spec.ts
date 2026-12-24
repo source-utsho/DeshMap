@@ -177,8 +177,11 @@ test.describe('On an LGED road', () => {
   // On Patgram GC-Ververirhat Via Munshirhat (Lalmonirhat, LGED road 152703068), tile 12/3061/1736.
   const ON_ROAD = { longitude: 89.068871, latitude: 26.370819, accuracy: 10 };
   const ROAD = '152703068';
-  // Works whose title names it (pub.work_road, built nightly; its gate road_named is still closed, so
-  // the test adds them to the real tile the way /api/roads sends them once it is open).
+  // Works whose title names it (pub.work_road, built nightly), added to the real tile the way
+  // /api/roads sends them for a road whose works have no line yet. Since the gate road_named opened
+  // (20 Dec 2026) these works and a dozen more are drawn on this road, so /api/near would list them
+  // as works near the phone and the nearest would be chosen: the near tiles are stubbed empty, which
+  // is what a road whose works are not drawn looks like.
   const LINKS = [
     { rid: 'P-808933', headlineBn: 'পাটগ্রাম উপজেলায় সেতু বা কালভার্টের কাজ', headlineEn: 'Bridge or culvert work in Patgram Upazila', stage: 'planned', workType: 'bridge', date: '2026-07-01' },
     { rid: 'C-883747', headlineBn: 'পাটগ্রাম উপজেলায় রাস্তার কাজ', headlineEn: 'Road work in Patgram Upazila', stage: 'completion_unpublished', workType: 'road', date: '2025-06-30' },
@@ -197,6 +200,7 @@ test.describe('On an LGED road', () => {
       for (const r of body.roads) if (r.code === ROAD) Object.assign(r, { links: LINKS, total: 9 });
       await route.fulfill({ response, json: body });
     });
+    await page.route('**/api/near/12/**', (route) => route.fulfill({ json: { works: [] } }));
 
     await page.goto('/capture');
     await page.getByTestId('capture-input').setInputFiles({ name: 'road.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(1200, 900) });

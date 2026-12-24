@@ -96,7 +96,10 @@ export default defineConfig({
       url: `${BASE_URL}/api/health`,
       reuseExistingServer: true,
       timeout: PRODUCTION ? 400_000 : 120_000,
-      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 ? 'on' : 'off' },
+      // DESHMAP_ORIGIN: the test server's own. With the settings loaded it is the deployed site's,
+      // and a browser's POST from the test server (Origin http://127.0.0.1:<port>) was refused 403
+      // by requireSameOrigin: every photo upload in capture, photo-shows and contrib-api (25 Dec 2026).
+      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 ? 'on' : 'off', DESHMAP_ORIGIN: BASE_URL },
     },
   ],
 });

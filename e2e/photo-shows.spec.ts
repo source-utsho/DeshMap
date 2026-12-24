@@ -14,7 +14,8 @@ import { expect, PREVIEW_KEY, SCREENSHOTS, test } from './fixtures';
 test.skip(({ isMobile }) => !isMobile, 'phone only (360×740)');
 
 // On Patgram GC-Ververirhat Via Munshirhat (Lalmonirhat, LGED road 152703068), tile 12/3061/1736, as
-// in e2e/capture.spec.ts; the works naming it are added to the real tile the way /api/roads sends them.
+// in e2e/capture.spec.ts; the works naming it are added to the real tile the way /api/roads sends them,
+// and the near tiles are stubbed empty (those works are drawn on the road now: see capture.spec.ts).
 const ON_ROAD = { longitude: 89.068871, latitude: 26.370819, accuracy: 10 };
 const ROAD = '152703068';
 const BRIDGE = 'P-808933';
@@ -44,6 +45,7 @@ async function stubRoadsAndSearch(page: Page): Promise<void> {
     for (const r of body.roads) if (r.code === ROAD) Object.assign(r, { links: LINKS, total: 3 });
     await route.fulfill({ response, json: body });
   });
+  await page.route('**/api/near/12/**', (route) => route.fulfill({ json: { works: [] } }));
   await page.route(/\/api\/search\?/, (route) => route.fulfill({ json: { works: FOUND } }));
 }
 
