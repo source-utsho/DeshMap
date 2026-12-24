@@ -30,3 +30,20 @@ Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs alone (C6–
 - push after every commit; before pushing, grep your diff for private persons' names.
 
 **Yours:** branch `net2-c6-join-sheet` (from `net2-step`) · worktree `.claude/worktrees/net2-c6` · dev and e2e port 3241 · scratch `/tmp/claude-1000/-home-deshloop/913c916b-7660-4e06-9825-7dcb95400d72/scratchpad/net2/c6` · handoff `docs/handoff/82-net2-c6-join-sheet.md`.
+
+## From the review of C3 (25 December 2026)
+
+C3 was reviewed with no blocker and no major. These points are in `src/app/page.tsx`, which this card
+changes anyway, so they are done here, tests first:
+
+1. `signup.join` as C3 left it means only "signed out". AND it with `signupLive()` (handoff 78), so the
+   join button never shows on a site where no way of signing up is set up. PLAN §4's comment on `join`
+   still reads the old way: the handoff of C3 (79) is right.
+2. `currentAccount()` can answer `blocked`. Treat a blocked account as signed out on `/`: no `start`
+   from its area, and no join button either (a blocked member is told on `/me`, not offered sign-up).
+   Test: a blocked account that has an area opens `/` on the whole country.
+3. Add the missing test for the page path of `startPlaceOf`: an area id that is gone from `pub.place`
+   opens the whole country and throws nothing.
+
+For the gate before release (not this card): on the production build, `/` for a signed-in member must
+answer `Cache-Control: private, no-store` with no `s-maxage`, because the member's area is in the HTML.
