@@ -316,9 +316,11 @@ decimals is no site (`coarse_point`; none on 24 Dec 2026, 454 have three); a poi
 facility of another name shares (within 1 m) is `duplicate_point` (an office's default; 789 public
 points); a point within 30 m of the centroid of the union, upazila or district outline it lies in is
 `on_place_centre` (5 union, 0 upazila centroids within 30 m). A point in another upazila than the
-registry row names is `admin_conflict` (2,591; it blocks tier A). DGHS's points never count in
+registry row names is `admin_conflict` (2,028 of the 13,708 public points; it blocks tier A). DGHS's points never count in
 uniqueness (the name list `dghs` already counts each facility once), and a pin falls on
-OpenStreetMap's point first, then NSDI's, then DGHS's. Licence `dghs-site`: site only, never in the
+OpenStreetMap's point first, then NSDI's, then DGHS's. Between clusters that tie on every score, a
+cluster of DGHS's point alone comes last, so an OpenStreetMap + NSDI pair is never lost to a lone DGHS
+point of the same facility elsewhere (card K2d's first dry run: 25 works). Licence `dghs-site`: site only, never in the
 CC BY file or the API ("Licences").
 
 **`check.sql`** fails the swap when: a source has no licence; a site feature lies outside Bangladesh;

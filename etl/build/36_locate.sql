@@ -603,7 +603,10 @@ select distinct on (cl.qid) cl.*, u.n_clusters, u.n_list_same, u.n_list_alike,
        greatest(u.n_clusters, 1) + greatest(u.n_list_same - 1, 0) + u.n_list_alike as u,
        count(*) over (partition by cl.qid) as n_in_area
   from cl join uniq u using (qid)
- order by cl.qid, cl.s_name desc, cl.type_exact desc, cl.in_union desc, cl.in_upazila desc, cl.cl;
+-- (at a tie, a cluster of DGHS's point alone comes last: card K2d's dry run found 34 works whose
+-- OpenStreetMap + NSDI pair lost to the same UHC's lone DGHS point 2 km away on the cluster id alone)
+ order by cl.qid, cl.s_name desc, cl.type_exact desc, cl.in_union desc, cl.in_upazila desc,
+          cl.sources = array['dghs_loc'], cl.cl;
 
 -- the decision and the point. The two-list rule (owner, 23 Dec 2026; card K2): a pin only when two
 -- independent lists (etl.m3_point_list: OpenStreetMap, the Survey of Bangladesh's NSDI points,
