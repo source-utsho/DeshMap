@@ -8,8 +8,8 @@ import { expect, OWN_PAGE, test } from './fixtures';
 const PLACE = 'U-166'; // Kapasia upazila
 
 /**
- * A POST from one of the site's pages. Sec-Fetch-Site, not Origin: with the settings loaded,
- * DESHMAP_ORIGIN is the deployed site's origin, which a test server on 127.0.0.1 never is.
+ * A POST from one of the site's pages, by Sec-Fetch-Site (what a browser sends on every fetch),
+ * so it holds whatever origin the test server is configured with.
  */
 const fromPage = (ip: string) => ({ ...OWN_PAGE, 'x-real-ip': ip });
 
