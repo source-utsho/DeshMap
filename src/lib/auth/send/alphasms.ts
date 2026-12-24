@@ -3,8 +3,10 @@
 // so never in a proxy's or the provider's access log. Answers: `error: 0` with `data.request_id` is
 // sent; 416 (no valid number) and 420 (content blocked) mean it will not send this message,
 // `refused`; every other code, an answer that cannot be read and no connection are `failed`; no
-// answer (or no whole body) within 8 seconds is `not_known`: the text may still arrive. A failure writes one log line with a reason word and the provider's error number only:
-// never the number sent to, the message or the key. Proved against a fake fetch only.
+// answer (or no whole body) within 8 seconds is `not_known`: the text may still arrive. So is
+// `error: 0` with no `request_id`: the provider took it but gave no id. A failure writes one log
+// line with a reason word and the provider's error number only: never the number sent to, the
+// message or the key. Proved against a fake fetch only.
 
 import type { Env, OutMessage, SendDeps, Sender } from './index';
 
@@ -70,10 +72,10 @@ function readAnswer(json: unknown): Answer {
 
 type Posted = { ok: true; answer: Answer } | { ok: false; reason: AlphaReason; error?: number; status?: number };
 
-/** One form POST with the 8-second limit. */
-async function post(url: string, form: Record<string, string>, fetch: typeof globalThis.fetch): Promise<Posted> {
+/** One form POST with a time limit (8 seconds for a send), the body's read included. */
+async function post(url: string, form: Record<string, string>, fetch: typeof globalThis.fetch, timeoutMs = ALPHASMS_TIMEOUT_MS): Promise<Posted> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ALPHASMS_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -108,8 +110,9 @@ async function send(message: OutMessage, { env, fetch }: SendDeps): Promise<Alph
   if (posted.ok) {
     const id = posted.answer.data?.request_id;
     if ((typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id)) return { ok: true, id: String(id) };
-    console.warn('[alphasms] send failed: bad_answer');
-    return { ok: false, why: 'failed', reason: 'bad_answer' };
+    // `error: 0` says the provider took the text; without an id it cannot be told it did not go.
+    console.warn('[alphasms] send not_known: bad_answer');
+    return { ok: false, why: 'not_known', reason: 'bad_answer' };
   }
   const why = posted.error !== undefined && REFUSED.has(posted.error) ? 'refused' : posted.reason === 'timeout' ? 'not_known' : 'failed';
   // Only numbers the provider or HTTP gave, never anything from the message or the settings.
@@ -126,14 +129,16 @@ export const alphasmsSender: Sender = {
 };
 
 /**
- * The account's credit in taka, for the console's "credit is low" line. The documentation shows a
+ * The account's credit in taka, for the console's "balance low" line. The documentation shows a
  * GET with the key in the address; this asks by POST with a form body, as sendsms takes, so the
- * key stays out of addresses here too (to be confirmed once the owner has the account).
+ * key stays out of addresses here too (to be confirmed once the owner has the account). Since that
+ * is unconfirmed, a failure here proves nothing about the account: the console reads every failure
+ * but `not_authorised` as "balance not known" (counts.ts). `timeoutMs` defaults to the send's 8 s.
  */
-export async function alphaBalance({ env, fetch }: Pick<SendDeps, 'env' | 'fetch'>): Promise<AlphaBalance> {
+export async function alphaBalance({ env, fetch, timeoutMs }: Pick<SendDeps, 'env' | 'fetch'> & { timeoutMs?: number }): Promise<AlphaBalance> {
   const s = settings(env);
   if (!s) return { ok: false, reason: 'not_set_up' };
-  const posted = await post(ALPHASMS_BALANCE_URL, { api_key: s.key }, fetch);
+  const posted = await post(ALPHASMS_BALANCE_URL, { api_key: s.key }, fetch, timeoutMs);
   if (!posted.ok) return { ok: false, reason: posted.reason };
   const raw = posted.answer.data?.balance;
   const balance = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw.trim()) ? Number(raw) : NaN;
