@@ -22,6 +22,8 @@ same time without editing each other's files. Read with `docs/SPEC.md` (what), `
 | `src/components/live` | round 2, the live map: follow, heading-up, heading cone, boundary notice, "Find it" chip (DESIGN.md "Live map") | live (3255) |
 | `src/components/camera`, `src/lib/map/camera-tile.ts`, `src/lib/map/server/camera.ts` (the `cards` layer of `/api/tiles`) | round 2, the camera view: cards by bearing and distance, calibration, shutter (DESIGN.md "Camera view"; "The camera view" below) | camera (3256) |
 | `src/components/story`, `src/app/s`, `src/app/@story`, `src/app/api/stories`, the three panes in `src/components/shell/{PaneRail,Panes,panes}.ts(x)` | round 2, the swipe shell (stories ← live map → camera) and stories (DESIGN.md "The three panes", "Stories"; "The three panes and stories" below) | shell/story (3257) |
+| `src/components/now`, `src/lib/now` (rules, follow mark, suggestion picks), `src/lib/data/{now,suggest}.ts`, `src/app/api/now` | network step 1: the Feed pane's Now view, Pages to follow and their API; `src/components/page/PageHeader.tsx` and `src/lib/follow/count.ts`: one header and the follower count for work, place, firm and office pages ("Lists and `/api/feed`", "Follow, alerts and offline" below; `docs/specs/network-1-pages-feed/`) | network step 1 |
+| `src/lib/switches.ts` | server switches for a step that ships in several cards: `netPagesFeed()` ("Server helpers") | foundation |
 | `src/components/contrib/SiteConfirm.tsx`, the "Find it" list, the shutter's capture flow | round 2, capture, "Find it" and the `confirm` contribution (DESIGN.md "Capture and Find it", LOCATE.md method 8) | capture (3258) |
 | `etl/export`, `etl/load`, `etl/build/12_sources.sql` (records and links), `etl/build/32_place_sources.sql` (places), the R1 kinds in `src/lib/ids/record.ts`, `src/lib/i18n/glossary.ts` (`RECORD_KINDS`, labels naming the source), `src/lib/i18n/record-fields.ts`, the R1 check step `otherSources` in `etl/check/reconcile.ts` | round 2, more records (track R): R1 = ADP books, ECNEC, World Bank, AIIB/IsDB, BPPA, ERD aid projects, DDM relief, agency lists (docs/DATA.md "Other sources (round 2, R1)"; handoff 22); R2 council schemes and agency works | records (3259; R1 ran on 3252) |
 | `src/components/share`, `src/app/api/card` | share button and menu, Open Graph helper, share cards | work (3242) |
@@ -189,6 +191,27 @@ query; `400` problem JSON for a bad query, `404` for an unknown place or section
 cursor is sealed (`src/lib/data/cursor-seal.ts`: signed with `DESHMAP_SESSION_KEY`, carrying its
 depth), and after 10 pages (5 for a scope under `place:BD:`) `nextCursor` is null and `ended` true
 (card ND1). A forged or old cursor ends the list too.
+
+**Now (network step 1; each answers 404 while `DESHMAP_NET_PAGES_FEED` is not `on`).**
+`src/lib/data/now.ts` carries the rules of `src/lib/now/rules.ts` (pure, tested; the int test checks
+the two agree) in one SQL query per page: the scope's works by its feed index (`work_place`,
+`work_office`, `work_firm`), a lateral VALUES of the three events, the window, grouped by (day,
+kind, office) for folding, after the cursor. Window 30 days (`NOW_DAYS`); older = days 31–180
+(`NOW_OLDER_DAYS`); at most 50 items (`NOW_PAGE`), a group never split; a fold above 3
+(`FOLD_ABOVE`); thin below 5 (`THIN_BELOW`), with the next wider reach and, when empty, the first
+wider reach that has items as `fallback`. Districts and wider are memoised by `memoLive`
+(`memo.ts`: the build, the latest `pub.load_log`, re-read once a minute, and the Dhaka day).
+Cursors are sealed with the scope `now:<place>:<reach>` (10 pages, the country too).
+
+| Route | Does |
+|---|---|
+| `GET /api/now?place=&reach=&older=1&cursor=` | a page of a place's Now: `{ items, nextCursor, place, reach, older, thin?, wider?, fallback? }`; `feed:ip`, `private, max-age=60` |
+| `GET /api/now?fold=<sealed>` | the works of one fold, at most 50; same limit and cache |
+| `POST /api/now/following` `{ items: [{kind, id}], older?, cursor?, fold? }` | Now for what the device follows; same-origin, `now:following:ip` (120 / 600 s), body ≤ 256 KB, `private, no-store`; the list is read, never stored (SPEC §9) |
+| `GET /api/now/suggest?place=` | Pages to follow (`src/lib/data/suggest.ts` `suggestFor`, `memo` by place and day): the upazila and its district, six offices, six firms, six works under way, each with its number; `feed:ip`, `private, max-age=300` |
+
+The "You follow" mark is decided on the device (`src/lib/now/follow-mark.ts`); the row shows 6 and
+refills a freed slot (`src/lib/now/suggest-pick.ts`). All four are own-pages only (`src/proxy.ts`).
 
 ## Search (`src/lib/search`, `/api/search`, `/search`, the overlay)
 
@@ -511,7 +534,14 @@ so Back restores without a request) and follows `popstate`. Rules in `panes.ts` 
 pane of an address, the address of a pane, the swipe's axis, where a release settles, the drag offset.
 It draws the stories pane (`src/components/story/StoriesPane.tsx`) and the camera pane
 (`src/components/camera/CameraPane.tsx`, X2's) on demand, each its own chunk, and brings the `story`
-words with it (both languages imported, ~1 KB).
+words with it (both languages imported, ~1 KB). With the network step 1 switch on, `page.tsx` passes
+`network` through `HomeShell` and `Panes` draws `src/components/now/FeedPane.tsx` in the stories
+pane's place (tabs Now and All works = `StoriesPane`), which brings the `now` words itself (not in
+`CLIENT_NAMESPACES`). On a full load of `?pane=stories`, `page.tsx` reads the first Now page and
+renders `NowFirst` (a server component, links only) as `HomeShell`'s `feedFirst`; it is shown over
+`Panes` until `FeedPane` is on screen with the same page (`nowFirst`), then dropped in that commit.
+`NowFirst` copies the live markup class for class (client modules cannot be called from it);
+`e2e/net1-first.spec.ts` holds the two to the same pixels, so change both together.
 
 A story is a route: **`/s/[recordId]`** (`src/app/s/[recordId]/page.tsx`, a page of its own) and,
 for soft navigations, **the intercepting route `src/app/@story/(.)s/[recordId]`** in the root
@@ -703,13 +733,18 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
   giveaway"), `clientIp(headers)` (`CF-Connecting-IP`, `X-Real-IP`, first
   `X-Forwarded-For`; the app listens on 127.0.0.1 behind the tunnel, so these are the proxy's),
   `ipKey(ip)` (IPv6 by /64), `readJson(request, zodSchema, maxBytes = 16 KB)`.
+- `src/lib/switches.ts` (`server-only`): switches read per request, so turning one on is a settings
+  change and a restart, not a build. `netPagesFeed()` is on only for `DESHMAP_NET_PAGES_FEED=on`
+  exactly (in `deshmap.env`); it is read by `src/app/page.tsx`, the work, place (`PlaceHeader`),
+  firm and office pages and the `/api/now*` routes. Off is the site as before network step 1.
 - `src/lib/http/rate-limit.ts`: `rateLimit({ bucket, key, limit, windowSec }, db?)` → `{ allowed,
   remaining, resetAt, retryAfterSec }`, fixed windows in `app.rate_limit`, keys stored as keyed
   hashes; `pruneRateLimits()` for the worker. Name new buckets `<feature>:<what>`. Buckets in use:
   - card ND1 (24 Dec 2026) lowered the data buckets to a few times what one person uses, so a
     copier is slowed and a visitor never sees a 429; many phones share one address (carrier NAT),
     so they are not lower still:
-  - `feed:ip` (200 / 600 s, was 600: `/api/feed` and `/api/stories`; a scroll asks a page every few seconds)
+  - `feed:ip` (200 / 600 s, was 600: `/api/feed`, `/api/stories`, `/api/now`, `/api/now/suggest`; a scroll
+    asks a page every few seconds)
   - `tiles:ip` (2,400 / 600 s, was 6,000: `/api/tiles/*`; a map move asks 10–30 tiles)
   - `outline:ip` (300 / 600 s: `/api/tiles/outline/*`), `cards:ip` (180 / 600 s: the camera view's tiles)
   - `card:ip` (60 / 600 s, counted only when a card has to be drawn)
@@ -721,7 +756,8 @@ Route stubs: the foundation's stubs (`/w/[recordId]`, `/place/[placeId]`, `/firm
     `contrib:identity:day` 40/day, `media:upload:ip` 60/h, `media:upload:identity` 30/h, `media:ip`
     1,200/10 min (reading photos), `auth:ip` 40/10 min, `admin:signin:ip` 8/15 min, `admin:ip`
     600/10 min
-  - follow and push: `follow:ip` (300 / 600 s), `follow:updates:ip` (120 / 600 s), `push:ip` (30 / h),
+  - follow and push: `follow:ip` (300 / 600 s), `follow:updates:ip` (120 / 600 s), `now:following:ip`
+    (120 / 600 s, network step 1), `push:ip` (30 / h),
     `push:test:ip` (20 / h), `push:test:identity` (5 / h)
   - `ai:ip` (120 / 600 s, the AI-text request of a work page view)
   - `identity:new:ip` (30 / h: new device identities, inside `ensureIdentity`; route handlers use
@@ -913,7 +949,9 @@ sessions, console sessions, challenges).
 (`dm-follow-v1`: items newest first, what was seen of each at the last visit, a queue of changes
 for the server); every tab sees a change at once. Rules are pure functions with tests
 (`state.ts`, `news.ts`, `view.ts`, `types.ts`). Ids are canonical (`normaliseFollowId`): a place
-id (never a slug), a record id, a firm id. At most 200 per device.
+id (never a slug), a record id, a firm id, an office id (`parseNumericId`, like a firm's). At most
+200 per device. The kind `office` (`FOLLOW_KINDS`, migration 160) is accepted everywhere the shared
+zod schemas are; only screens behind the network step 1 switch offer it.
 
 **The server keeps a list only when it must**: a device that turned on alerts (the worker needs to
 know what to watch), or a signed-in person. `app.follow` is keyed by `identity_id` with a nullable
@@ -939,7 +977,14 @@ record id (`src/lib/follow/watch.ts`, also used by the worker); the device sends
 last time and the server answers which are new, with up to 5 cards each. A tender DeshMap learns of
 late is still news. A work's change of stage is compared on the device. Something found new stays
 marked for an hour, so a reload does not lose it. The last answer is kept (`dm-follow-view-v1`) and
-shown offline with its time.
+shown offline with its time. An office's news (`recentOfficeNewsOf`) is its tenders published (not
+cancelled) and contracts signed in the last 180 days, by `work_office`, ids `tender:<work_id>` and
+`signed:<work_id>`; `/following` shows it in an Offices group (`FollowedOffice`).
+
+**Follower count** (network step 1, `src/lib/follow/count.ts`): `followerCount(db, kind, id)` =
+distinct `account_id` in `app.follow` for that target (index `follow_target`), so devices without
+an account never count; `followerCountShown(n)` is null below `FOLLOWER_COUNT_FROM` (5). Read per
+page view by `PageHeader`; a failed read leaves the count out. Who follows is never read.
 
 **Push.** VAPID keys come from `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (optional `VAPID_SUBJECT`,
 else `DESHMAP_ORIGIN`); without them push is off everywhere and says so. Endpoints are accepted
@@ -955,7 +1000,8 @@ each refresh of `pub` (`pub.build_info.built_at` or a new `pub.load_log` row): i
 target a device with alerts follows (`app.watch_target`, `app.watch_seen`; a first look or a look
 after 7 days only remembers), writes what is new to `app.follow_event`, and sends each follower one
 digest per item, at most one in 24 hours (`app.push_log`, whose unique index also allows only one
-per Dhaka day). `housekeeping` prunes rate limits, events (30 days), the push log (180 days) and
+per Dhaka day). Office follows are skipped (`ALERT_KINDS`, and `buildDigest` gives null): no push
+for offices yet. `housekeeping` prunes rate limits, events (30 days), the push log (180 days) and
 seen items (30 days after they leave the current set). `contributions` (hourly) purges photo files
 and ends old sessions (see "Contributions"). `queue-alert` sends the moderators' daily queue
 alert (see "Contributions": "The daily queue alert"). Other features add their job to `JOBS`. The AI text
@@ -987,7 +1033,7 @@ parallel branches never collide:
 |---|---|
 | 010–099 | shared base (foundation): `010_app_base.sql` = `app.identity`, `app.rate_limit` |
 | 100–149 | contributions and accounts: `100_accounts.sql` = `account`, `passkey`, `session`, `auth_challenge`, `admin_session`; `101_session_identity.sql` = `session.identity_id`; `110_contributions.sql` = `contribution`, `media`, `citizen_place`, `moderation_log`; `140_correction_request.sql` = `correction_request` (the corrections form, by agreement with the work session); `141_correction_review.sql` = the log action `correction` (integration) |
-| 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state`; `151_admin_push.sql` = `app.admin_push`, the browsers that get the moderators' daily queue alert (card 3b), **not yet applied to `deshmap`** |
+| 150–199 | follow and push: `150_follow_push.sql` = `app.follow`, `app.push_subscription`, `app.watch_target`, `app.watch_seen`, `app.follow_event`, `app.push_log`, `app.job_state`; `151_admin_push.sql` = `app.admin_push`, the browsers that get the moderators' daily queue alert (card 3b), **not yet applied to `deshmap`**; `160_follow_office.sql` = `follow_kind_check` allows `office` (network step 1; `watch_target`, `follow_event`, `push_log` keep three kinds), applied to `deshmap_test`, **not yet to `deshmap`** (the ship step applies it) |
 | 200–249 | AI text: `200_ai_text.sql` = `app.ai_text`, `ai_spend`, `ai_request`, `ai_batch` (docs/AI.md) |
 | 250–299 | open data (none: card ND1 removed it) |
 | 300–349 | **round 2:** location answers and gates (docs/LOCATE.md): `300_location_gates.sql` = `app.loc_answer`, `app.loc_audit`, `app.loc_gate`, `app.loc_gate_eval` and the guard `app.loc_gate_guard` (a gate opens only on a passing measurement); applied 10 Dec 2026 on `deshmap` and `deshmap_test`. Gates live in `app` because `pub` is rebuilt nightly and `gz` is swapped whole at every reload; `301_gazetteer_lged_gate.sql` (L2) = the gate `gazetteer_lged_coords`: a pin whose point comes from the LGED 2005 school survey (licence unclear) is shown only after the owner rules, recorded as a passing `owner_decision` eval; applied 12 Dec 2026 on `deshmap`; `303_loc_gold.sql` (K5) = `app.loc_gold`, the gold set with its `split` (docs/LOCATE.md "The gold set"; the first app table with a geometry, so it enables PostGIS where missing); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `304_compound_gate.sql` (K4) = the gate `compound` (method 10, closed; bar: 95% of 100 read and 5% or fewer conflicts with typed pins, `typed_conflict_max`); applied 23 Dec 2026 on `deshmap` and `deshmap_test`; `305_loc_gold_unusable.sql` (K2) = `app.loc_gold.unusable`: a gold row set aside with its reason (the rows whose point came from LGED's school layer and found no OSM / NSDI point), skipped by every measurement; not yet applied; `307_road_code_renumbered_gate.sql` (B5b) = the gate `road_code_renumbered` (method 1, closed; bar: a hand read of 100 or more would-draw rows at 95%); not yet applied; `349_loc_answer_several_sites.sql` (L4) = the reason `several_sites` for the pick `multi_site` (instruction sheet dm-loc-2); not yet applied to `deshmap` |
@@ -1098,6 +1144,13 @@ agent sessions), `pnpm ai:worker [--dry-run]` (API path; needs `ANTHROPIC_API_KE
 `DESHMAP_AI_CAP_USD`). A script run with `tsx` that imports `src/lib/data` (whose `server-only`
 marker only Next.js and vitest resolve) loads `--import ./worker/ai/node-hooks.mjs`, as these do.
 
+Network step 1's e2e (`playwright.config.ts`): with `E2E_NET1=1` the dev server gets
+`DESHMAP_NET_PAGES_FEED=on` and only `e2e/net1-*.spec.ts` runs (not `net1-off`); without it the
+switch is forced off, those are skipped, and `e2e/net1-off.spec.ts` checks that nothing a visitor
+sees has changed. Use an `E2E_PORT` of its own: a reused server may have the other setting. Each
+test context sends its own `x-real-ip` (`e2e/fixtures.ts`, `testIp()`), so one full run does not
+use up a rate limit (`feed:ip` is 200 in 10 minutes) for the next.
+
 Integration tests write only to `deshmap_test` (`src/test/db.ts` `testSql()`), which
 `src/test/int-setup.ts` migrates before they run. `pub` may be swapped by a nightly build while
 you work: a "relation does not exist" error goes away after a minute.
@@ -1200,3 +1253,9 @@ After: **169.1 KB in 11 files** on `/`. Turbopack's `minChunkSize` (30000 or 500
 under the budget but duplicated shared code across routes (+18–20 KB over a six-page visit), so the
 default stays.
 
+**Network step 1 (24 Dec 2026, a production build at `c31a02c`, the step's switch on).** First-load
+JS of `/` **169.1 KB gzip** and of `/?place=U-166&pane=stories` **169.1 KB**: budget 170, so about
+**0.9 KB to spare**. The Feed pane, Now, Pages to follow and their words load with the pane
+(`FeedPane` inside `Panes`, `now` not in `CLIENT_NAMESPACES`); the server's first Now page
+(`NowFirst`) is HTML with the sheet's lazy Follow and Share buttons, so it adds no first-load
+script. The next thing on the map route must still load on demand or find bytes first.
