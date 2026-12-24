@@ -737,6 +737,7 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 | `road` with `road_in_map` | 2 **only when LGED's road map names the road the record names** (`etl.road_name_agrees`, since the independent check of L1, 10 Dec 2026: the code-to-line link is unreliable; else P4 at the upazila, evidence `road_name_differs` or, for a map road with no name, `road_name_unchecked`; docs/LOCATE.md method 1) (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows; a road network → P4, `road_network`) |
 | (no warehouse row: DeshMap's step 52) `road_named` | 2: a work with no P1/P2 whose title names the two ends of one LGED road of its upazila (`pub.work_road`, `n_roads = 1`), drawn as that road's pieces inside the upazila; replaces the work's P4/P5 rows there, keeps its union rows; gate `road_named`; docs/LOCATE.md method 9 |
 | (no warehouse row: DeshMap's step 36) `road_code_renumbered` | 2: a record with no P1/P2 whose title cites an LGED road code that LGED's 2014 road map numbers N+k (same first six digits, k 1-60) and whose name there agrees with the citing item (two of its ends found, at most one missing, never its first or last), the only such road, and the item citing the code is clear; drawn as that road (`road_code` = the map's code, `how.code` the cited one, `how.k`), licence `lged-renum` (site only: out of the bulk / OCDS file and the API until the owner rules), basis `named`; gate `road_code_renumbered`; docs/LOCATE.md method 1 "Renumbered codes" |
+| (no warehouse row: DeshMap's step 37) `rhd_package`, `road_stretch_rhd` | 2: an RHD record (no award, order or project kind) with no P1/P2 in its work, drawn from RHD's own GIS (`src.rhd_work_package`, `src.rhd_road_line`): 6a the drawing of its own package number (`feature_id` `rhd_pkg:<key>`), 6b the km a title gives on the one RHD road number it gives, plus a band (`stretch_m`); within 5 km of the buying office's district and of the place its text names; licence `rhd-gis` (site only: out of the bulk / OCDS file and the API), basis `typed`; gates `rhd_package`, `rhd_stretch`; docs/LOCATE.md method 6 |
 | `union` | 3 |
 | `upazila`, `city_corporation` (all evidences incl. `office_upazila`, `office_territory`) | 4 |
 | `district` (all evidences incl. `office_district_in_text`, `office_territory_district`) | 5 |
@@ -1307,13 +1308,13 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
   projects (title, allocation, ministry); an empty plan title passes only when the plan's
   description has no words.
 - the location engine (round 2, step `locationEngine`): the columns exist; every row a method gave has
-  `licence` and `how`; every `gps_text` / `road_cited` / `road_code_renumbered` / `road_id_upazila` row has a method; no row of
+  `licence` and `how`; every `gps_text` / `road_cited` / `road_code_renumbered` / `road_id_upazila` / `rhd_package` / `road_stretch_rhd` row has a method; no row of
   a method whose gate in `app.loc_gate` is closed; no `how` holding a number shaped like a coordinate
   (with a self-test of the pattern); every `gps_text` row a P1 point; a cited road's first five digits
   an upazila its roads lie in and the one it is listed under; no cited line more than 2 km from its
   upazila; no purchase drawn as a pin or line (replaced "no office place drawn", which could not
   fail); no `road_code_mapped` or `road_cited` line whose LGED name disagrees with the record
-  (`etl.road_name_agrees`); every `road_code_renumbered` line a P2 `lged-renum` row on the cited code's
+  (`etl.road_name_agrees`); every RHD line (method 6) a P2 `rhd-gis` row of an RHD record that is no award, order or project, a package line on the record's own package number in `src.rhd_work_package`, a km stretch on the one road number its title gives and 20 km or less; every `road_code_renumbered` line a P2 `lged-renum` row on the cited code's
   N+k (same first six digits, a road class, `how.k` 1-60) whose LGED name agrees with its own item (`etl.road_item_clear`,
   `etl.road_name_agrees_firmly`: two ends found, at most one missing, never the first or last); no pin more than 2 km outside the one union its text names in the pin's
   or the office's district, and no typed pin (method 0) more than 2 km outside the one upazila its
@@ -1338,6 +1339,8 @@ into records by `etl/build/12_sources.sql`, placed by `etl/build/32_place_source
 project-title reader of step 30, the sharpening of step 35) and joined into works by the usual
 steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner), and the tables
 §2 names as unusable.
+
+**RHD's GIS (card K7)** is copied too, but makes no records: `rhd_work_package` (layer PMP_All, rows with a package number) and `rhd_road_line` (the 2025 field layer, rows with a road number) only give lines to RHD records (docs/LOCATE.md method 6). Columns left out: `contractor` (a firm's name, not needed to place a work), the raw `attributes`, and the bookkeeping columns (`etl/export/rhd_*.sql`). RHD states no reuse licence, so the geometry carries licence `rhd-gis` and never leaves the site (`UNPUBLISHABLE_LICENCES`). Copy counts: reconcile "RHD GIS copy".
 
 **One work, never two.** A record about a work DeshMap already has joins it (`bld.member.link`):
 

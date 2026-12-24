@@ -251,6 +251,9 @@ function partsOf(g: OcdsWorkPlace['geometry']): { points: unknown[]; lines: unkn
  * honesty"); every group names its places as gazetteer entries (DeshMap place ids), and the
  * description says in words how precise it is.
  */
+/** An RHD road number as DeshMap stores it (`N3`, `R281`, `Z1412`). */
+export const RHD_ROAD_NO = /^[NRZ][1-9]\d{0,3}$/;
+
 export function locationOf(group: readonly OcdsWorkPlace[]): OcdsLocation | null {
   if (group.length === 0) return null;
   const precision = group[0].precision;
@@ -267,7 +270,16 @@ export function locationOf(group: readonly OcdsWorkPlace[]): OcdsLocation | null
   }
   if (!geometry && ids.length === 0) return null;
 
-  const where = [roads.length ? `LGED road ${roads.join(', ')}` : null, names.length ? (precision <= 2 ? `in ${names.join('; ')}` : names.join('; ')) : null]
+  // A 9-digit code is LGED's; N/R/Z numbers are RHD's (card K7). Anything else is named plainly.
+  const lged = roads.filter((c) => /^\d{9}$/.test(c));
+  const rhd = roads.filter((c) => RHD_ROAD_NO.test(c));
+  const other = roads.filter((c) => !lged.includes(c) && !rhd.includes(c));
+  const roadWords = [
+    lged.length ? `LGED road ${lged.join(', ')}` : null,
+    rhd.length ? `RHD road ${rhd.join(', ')}` : null,
+    other.length ? `road ${other.join(', ')}` : null,
+  ].filter(Boolean);
+  const where = [roadWords.length ? roadWords.join(', ') : null, names.length ? (precision <= 2 ? `in ${names.join('; ')}` : names.join('; ')) : null]
     .filter(Boolean)
     .join(', ');
   const description = `${precisionBadge(precision, 'en')} (DeshMap precision P${precision})${where ? `: ${where}` : ''}`;

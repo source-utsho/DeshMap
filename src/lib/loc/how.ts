@@ -168,13 +168,54 @@ export interface CompoundHow {
   };
 }
 
+/** A stretch of road in kilometres from the road's start (km 7.1 to km 7.41; a point when equal). */
+export interface KmRange {
+  from_km: number;
+  to_km: number;
+}
+
+/**
+ * `work_place.how` of a row method 6a gave (37_rhd.sql): the record's package number is a package RHD
+ * draws on its own map of works (RHD GIS, layer PMP_All); the line is that drawing.
+ */
+export interface RhdPackageHow {
+  method: 'rhd_package';
+  package_no: string;
+  /** The RHD road numbers the package's drawn rows carry (`N3`). */
+  roads: string[];
+  /** Drawn rows (stretches) of the package. */
+  n_parts: number;
+  division: string | null;
+}
+
+/**
+ * `work_place.how` of a row method 6b gave (37_rhd.sql): the title gives an RHD road number and km;
+ * the line is that km range cut out of RHD's road line, `band_m` longer at each end.
+ */
+export interface RhdStretchHow {
+  method: 'rhd_stretch';
+  road_no: string;
+  road_name: string | null;
+  ranges: KmRange[];
+  band_m: number;
+}
+
 /** Any other method's facts (4-8 add theirs); kept so the page can ignore what it cannot say yet. */
 export interface OtherHow {
   method: string;
   [key: string]: unknown;
 }
 
-export type LocHow = TypedCoordsHow | RoadCitedHow | RoadRenumberedHow | RoadNamedHow | GazetteerHow | CompoundHow | OtherHow;
+export type LocHow =
+  | TypedCoordsHow
+  | RoadCitedHow
+  | RoadRenumberedHow
+  | RoadNamedHow
+  | GazetteerHow
+  | CompoundHow
+  | RhdPackageHow
+  | RhdStretchHow
+  | OtherHow;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -295,7 +336,41 @@ export function parseHow(value: unknown): LocHow | null {
       },
     };
   }
+  if (method === 'rhd_package') {
+    const pkg = str(o.package_no);
+    const n = num(o.n_parts);
+    if (!pkg || n == null || n < 1) return null;
+    return {
+      method,
+      package_no: pkg,
+      roads: Array.isArray(o.roads) ? o.roads.filter((x): x is string => typeof x === 'string' && RHD_ROAD.test(x)) : [],
+      n_parts: n,
+      division: str(o.division),
+    };
+  }
+  if (method === 'rhd_stretch') {
+    const road = str(o.road_no);
+    const band = num(o.band_m);
+    const ranges = Array.isArray(o.ranges) ? o.ranges.map(kmRange) : [];
+    if (!road || !RHD_ROAD.test(road) || band == null || ranges.length === 0 || ranges.some((r) => r == null)) return null;
+    return { method, road_no: road, road_name: str(o.road_name), ranges: ranges as KmRange[], band_m: band };
+  }
   return { ...o, method };
+}
+
+const RHD_ROAD = /^[NRZ][1-9]\d{0,3}$/;
+const kmRange = (v: unknown): KmRange | null => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const from = num(o.from_km);
+  const to = num(o.to_km);
+  return from != null && to != null && from >= 0 && from <= to ? { from_km: from, to_km: to } : null;
+};
+
+/** "7.1–7.41, 12": km ranges (at most three decimals; a point once) in the page's digits. */
+export function kmText(ranges: readonly KmRange[], lang: Lang): string {
+  const km = (v: number) => toDigits(String(Math.round(v * 1000) / 1000), lang);
+  return ranges.map((r) => (r.from_km === r.to_km ? km(r.from_km) : `${km(r.from_km)}–${km(r.to_km)}`)).join(', ');
 }
 
 /** `work_place.stretch_m` (int4range, as its JSON text "[100,2200)") → [100, 2199] metres; null otherwise. */
@@ -385,6 +460,22 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     return h.ends.length >= 2
       ? t('loc.how.road.named', { ends: andList(h.ends, t), road, place })
       : t('loc.how.road.namedNoEnds', { road, place });
+  }
+
+  // method 6 (card K7): RHD's own lines, credited to RHD (they stay out of the open files)
+  if (how?.method === 'rhd_package' && p.precision === 2) {
+    const h = parseHow(how);
+    if (h?.method !== 'rhd_package') return null;
+    const r = h as RhdPackageHow;
+    return r.roads.length === 1
+      ? t('loc.how.rhd.package', { pkg: r.package_no, road: r.roads[0] })
+      : t('loc.how.rhd.packageNoRoad', { pkg: r.package_no });
+  }
+  if (how?.method === 'rhd_stretch' && p.precision === 2) {
+    const h = parseHow(how);
+    if (h?.method !== 'rhd_stretch') return null;
+    const r = h as RhdStretchHow;
+    return t('loc.how.rhd.stretch', { road: r.road_no, km: kmText(r.ranges, lang), band: toDigits(r.band_m, lang) });
   }
 
   if (how?.method === 'gazetteer') {

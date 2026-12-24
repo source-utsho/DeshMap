@@ -8,10 +8,12 @@
 // ('lged-renum', card B5b) is LGED's own line, but the match is DeshMap's reading of a code the
 // map gives to another number: site-only until the owner moves it to 'lged'. DGHS's facility
 // coordinates ('dghs-site', card K2d) are site-only too, by the owner's ruling of 24 Dec 2026: drawn on
-// the work's page, never in the bulk file.
+// the work's page, never in the bulk file. RHD's own GIS lines ('rhd-gis', card K7: a package's
+// stretch, or a km range cut from a road line) are read from RHD's public map service, which states
+// no reuse licence: site-only, never in the open files.
 
 /** `work_place.licence` codes whose geometry stays out of the open files. */
-export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other', 'nsdi-none', 'lged-renum', 'dghs-site'];
+export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other', 'nsdi-none', 'lged-renum', 'dghs-site', 'rhd-gis'];
 
 export function geometryPublishable(licence: string | null | undefined): boolean {
   return !licence || !UNPUBLISHABLE_LICENCES.includes(licence);

@@ -826,6 +826,8 @@ Found by the second independent check of R1 (11 Dec 2026):
 - **The Election Commission's purchases mention it by name** in the title ("… for Bangladesh
   Election Commission"); the name alone is not about elections.
 
+- **RHD's GIS (W8, card K7).** `rhd_work_package` (layer PMP_All: one row per drawn part of a package, `package_key` the package number in lower case without spaces; 677 rows with a key, 269 keys, 24 Dec 2026, some parts with no geometry) and `rhd_road_line` (layer Highway_info_from_field_2025: one row per stretch of an N/R/Z road from `start_chainage_km` to `end_chainage_km`, the stretches following each other; 3,639 rows, 999 roads, 132 with no geometry). One field row has no road number (a bypass by name only) and is not copied. The geometry is GeoJSON text in the export, a PostGIS geometry after the copy (`etl/load/rhd_*.sql`): the warehouse cannot parse GeoJSON itself. Licence `rhd-gis`.
+
 ## 3. Joins (measured in DeshMap's database)
 
 | join | on | result |

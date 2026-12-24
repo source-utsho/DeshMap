@@ -1539,6 +1539,34 @@ async function locationEngine() {
               or etl.road_name_agrees_firmly(r.name, etl.road_item_text(x.txt, wp.how ->> 'code')) is not true)`);
     add('renumbered road lines whose LGED name is not the road the record names (its own item, two ends)', renumName, 0, renumName === 0);
   }
+  // Method 6, RHD roads on RHD's own map (card K7): a P2 line from RHD's GIS, licence rhd-gis (so
+  // never in the open files or the API), an RHD record that is no award, order or project. A
+  // package line is a package of src.rhd_work_package, the record's own package number; a km
+  // stretch is on the one RHD road number its title gives, 20 km or less as stated.
+  const rhdBad = await one(`select count(*) from ${S}.work_place wp join ${S}.record r using (record_id)
+     where wp.method in ('rhd_package', 'rhd_stretch')
+       and not (wp.precision = 2 and wp.geom is not null and wp.licence = 'rhd-gis' and wp.source = 'rhd_gis'
+                and wp.evidence = case wp.method when 'rhd_package' then 'rhd_package' else 'road_stretch_rhd' end
+                and wp.how ->> 'method' = wp.method
+                and r.organization ~* 'roads\\s*(&|and)\\s*highways'
+                and not (etl.kind_family(r.kind) in ('award', 'order') or r.kind in ('adp_project', 'aid_project', 'agency_project')))`);
+  add('RHD lines (method 6) that are not a P2 rhd-gis line of an RHD record (no award, order or project)', rhdBad, 0, rhdBad === 0);
+  const rhdEvidence = await one(`select count(*) from ${S}.work_place where evidence in ('rhd_package', 'road_stretch_rhd')
+     and (method is null or method not in ('rhd_package', 'rhd_stretch'))`);
+  add('rhd_package / road_stretch_rhd rows without their method', rhdEvidence, 0, rhdEvidence === 0);
+  if ((await one(`select (to_regclass('src.rhd_work_package') is not null and to_regproc('etl.rhd_package_key') is not null)::int`)) === 1) {
+    const pkgBad = await one(`select count(*) from ${S}.work_place wp join ${S}.record r using (record_id)
+       where wp.method = 'rhd_package'
+         and (wp.feature_id is distinct from 'rhd_pkg:' || etl.rhd_package_key(r.package_no)
+              or not exists (select 1 from src.rhd_work_package k where k.package_key = etl.rhd_package_key(r.package_no)))`);
+    add('RHD package lines whose package is not the record\'s own package number in RHD\'s map of works', pkgBad, 0, pkgBad === 0);
+    const kmBad = await one(`select count(*) from ${S}.work_place wp join ${S}.record r using (record_id)
+       where wp.method = 'rhd_stretch'
+         and not (wp.stretch_m is not null and upper(wp.stretch_m) - lower(wp.stretch_m) <= 20001
+                  and etl.rhd_road_nos(coalesce(r.title_en, r.title_bn)) = array[wp.road_code]
+                  and exists (select 1 from src.rhd_road_line l where l.road_no = wp.road_code))`);
+    add('RHD km stretches not on the one road number the title gives, or over 20 km as stated', kmBad, 0, kmBad === 0);
+  }
   // Method 3 (docs/LOCATE.md "Named institution"): a matched pin names its feature, its licence and
   // its facts; it is a point; it lies in the search area the record's own place gives; the feature
   // is a site in the gazetteer; never a point from the LGED survey; two lists agree; one
@@ -1737,6 +1765,24 @@ async function otherSources() {
       const slack = Math.max(10, Math.round(w * 0.005));
       add(`R1 copy: rows of src.${table}`, dm, w, Math.abs(dm - w) <= slack, `allowed: ${fmt(slack)} (a derived table with no time column, rebuilt by the warehouse)`);
     }
+  }
+
+  // RHD's GIS (location method 6, card K7): not records, only lines; the same count rule as above
+  // (the export's own filter, rows fetched after the copy allowed)
+  const rhdCopies: [string, string][] = [
+    ['rhd_work_package', "public.rhd_work_package where layer_name = 'PMP_All' and package_key is not null"],
+    ['rhd_road_line', "public.rhd_road_line where layer_name = 'Highway_info_from_field_2025' and road_no is not null"],
+  ];
+  for (const [table, from] of rhdCopies) {
+    if ((await one(`select (to_regclass('src.${table}') is not null)::int`)) !== 1) {
+      add(`RHD GIS copy: rows of src.${table}`, 0, 1, false, 'not copied (etl/lib/objects.tsv)');
+      continue;
+    }
+    const dm = await one(`select count(*) from src.${table}`);
+    const hw = await highWater(table, false, false);
+    const [w, since] = (wh(`select count(*), count(*) filter (where fetched_at > '${hw}') from ${from}`)[0] ?? []).map(Number);
+    add(`RHD GIS copy: rows of src.${table}`, dm, w, dm <= w + 10 && dm >= w - since - 10,
+      `allowed: ${fmt(since)} rows fetched after the copy (fetched_at > ${hw}), 10 deleted since`);
   }
 
   // [kind, records expected from src after the documented exclusions]
