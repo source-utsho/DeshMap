@@ -56,7 +56,7 @@ function retryPage(): Response {
   const part = (lang: 'bn' | 'en') => {
     const t = translator(lang);
     return `<section lang="${lang}"><h1>${escape(t('contrib.facebook.retry.title'))}</h1><p>${escape(t('contrib.facebook.retry.body'))}</p>
-<p><a href="/#join=retry">${escape(t('contrib.facebook.retry.link'))}</a></p></section>`;
+<p><a href="/?pane=stories#join=retry">${escape(t('contrib.facebook.retry.link'))}</a></p></section>`;
   };
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>DeshMap</title>
@@ -76,11 +76,14 @@ export async function GET(request: NextRequest): Promise<Response> {
   // address can be opened from anywhere.
   const flow = readFlow(request.cookies.get(JOIN_COOKIE)?.value, { key: sessionKey(), now: new Date() });
   if (!flow) return retryPage();
-  await clearJoinProof();
-  if (await limitByIp(request, LIMITS.authIp)) return back(request, flow, 'limited');
 
+  // The state first, and the flow left alone when it does not match: a forged or stale link (which
+  // any site can make the browser open) must not end the person's own sign-in on Facebook's screen.
   const query = request.nextUrl.searchParams;
   if (!stateMatches(query.get('state'), flow.state)) return back(request, flow, 'retry');
+  // This is the flow's own return: it is used up whatever happens next.
+  await clearJoinProof();
+  if (await limitByIp(request, LIMITS.authIp)) return back(request, flow, 'limited');
   // One return per state: a copied callback, cookie and all, is refused before Facebook is asked.
   if (await limitByKey(flow.state, LIMITS.facebookState)) return back(request, flow, 'retry');
   const error = query.get('error');

@@ -16,6 +16,7 @@ import {
   stateMatches,
   type FacebookConfig,
 } from './facebook';
+import { waysSetUp } from './send';
 
 // Facebook is proved against a fake fetch only: nothing here reaches facebook.com.
 const APP_ID = '900000000000001';
@@ -24,16 +25,19 @@ const config: FacebookConfig = { appId: APP_ID, appSecret: SECRET, dialogBase: '
 const REDIRECT = 'https://deshmap.example.com/auth/facebook/callback';
 const USER = '100000000000042';
 
-type Answer = { status: number; body: unknown } | 'throw';
+type Answer = { status: number; body: unknown; headers?: Record<string, string> } | 'throw';
 function fakeFetch(...answers: Answer[]) {
   const calls: URL[] = [];
-  const fn = (async (url: string | URL | Request) => {
+  const inits: (RequestInit | undefined)[] = [];
+  const fn = (async (url: string | URL | Request, init?: RequestInit) => {
     calls.push(new URL(String(url)));
+    inits.push(init);
     const answer = answers.shift();
     if (!answer || answer === 'throw') throw new TypeError(`fetch failed ${String(url)}`);
-    return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } });
+    const body = typeof answer.body === 'string' && answer.body.startsWith('RAW:') ? answer.body.slice(4) : JSON.stringify(answer.body);
+    return new Response(body, { status: answer.status, headers: { 'content-type': 'application/json', ...answer.headers } });
   }) as typeof fetch;
-  return { fn, calls };
+  return { fn, calls, inits };
 }
 const tokenAnswer = (token = 'E2EFAKEFBTOKEN-unit'): Answer => ({ status: 200, body: { access_token: token, token_type: 'bearer', expires_in: 5000 } });
 const debugAnswer = (data: Record<string, unknown>): Answer => ({
@@ -76,6 +80,34 @@ describe('facebookConfig', () => {
       expect(facebookConfig({ ...base, DESHMAP_FB_GRAPH_URL: bad }), bad).toBeNull();
       expect(facebookConfig({ ...base, DESHMAP_FB_DIALOG_URL: bad }), bad).toBeNull();
     }
+  });
+
+  it('uses Facebook’s own addresses on the live site, whatever the test settings say', () => {
+    // A wrong setting on the live site must not send the app secret to another host (review of C10a, 1).
+    const base = { DESHMAP_FB_APP_ID: APP_ID, DESHMAP_FB_APP_SECRET: SECRET, NODE_ENV: 'production' };
+    for (const other of ['https://fb.example.com', 'http://127.0.0.1:3746', 'not a url']) {
+      const live = facebookConfig({ ...base, DESHMAP_FB_DIALOG_URL: other, DESHMAP_FB_GRAPH_URL: other });
+      expect(live, other).toMatchObject({ dialogBase: DIALOG_DEFAULT, graphBase: GRAPH_DEFAULT });
+      expect(facebookConfig({ ...base, DESHMAP_E2E: '0', DESHMAP_FB_GRAPH_URL: other }), other).toMatchObject({ graphBase: GRAPH_DEFAULT });
+    }
+    // The e2e server (a production build with DESHMAP_E2E=1) and a developer's machine take the fake.
+    expect(facebookConfig({ ...base, DESHMAP_E2E: '1', DESHMAP_FB_GRAPH_URL: 'http://127.0.0.1:3746' })).toMatchObject({ graphBase: 'http://127.0.0.1:3746' });
+    expect(facebookConfig({ ...base, NODE_ENV: 'development', DESHMAP_FB_DIALOG_URL: 'http://127.0.0.1:3746' })).toMatchObject({ dialogBase: 'http://127.0.0.1:3746' });
+  });
+
+  it('is the one test of "set up": GET /api/auth/ways lists Facebook only when start and callback would answer', () => {
+    // Review of C10a, 2: a badly formed app id listed the way while both addresses answered 404.
+    const base = { DESHMAP_CONTACT_KEY: 'ab'.repeat(32), DESHMAP_FB_APP_SECRET: SECRET };
+    expect(waysSetUp({ ...base, DESHMAP_FB_APP_ID: APP_ID })).toContain('facebook');
+    for (const [id, secret] of [['not-digits', SECRET], ['12 34', SECRET], [APP_ID, 'short'], [APP_ID, 'has space in it']]) {
+      const env = { ...base, DESHMAP_FB_APP_ID: id, DESHMAP_FB_APP_SECRET: secret };
+      expect(facebookConfig(env), `${id} / ${secret}`).toBeNull();
+      expect(waysSetUp(env), `${id} / ${secret}`).not.toContain('facebook');
+    }
+    // A bad test address: no config, so not listed either.
+    expect(waysSetUp({ ...base, DESHMAP_FB_APP_ID: APP_ID, DESHMAP_FB_GRAPH_URL: 'http://fb.example.com' })).not.toContain('facebook');
+    // Without the contact key nothing can be locked, so no way is set up.
+    expect(waysSetUp({ DESHMAP_FB_APP_ID: APP_ID, DESHMAP_FB_APP_SECRET: SECRET })).not.toContain('facebook');
   });
 });
 
@@ -235,6 +267,50 @@ describe('facebookIdentity', () => {
       expect(JSON.stringify(result)).not.toContain(SECRET);
     }
     for (const spy of [log, warn, error]) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('follows no redirect: any 3xx from the Graph API is a failure (review of C10a, 3)', async () => {
+    const ok = fakeFetch(tokenAnswer(), debugAnswer({}));
+    await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: ok.fn });
+    expect(ok.inits.map((i) => i?.redirect)).toEqual(['manual', 'manual']);
+    const moved = (location: string): Answer => ({ status: 302, body: { access_token: 'E2EFAKEFBTOKEN-moved', data: {} }, headers: { location } });
+    for (const status of [301, 302, 303, 307, 308]) {
+      const first = fakeFetch({ ...(moved('https://fb.example.com/') as { status: number; body: unknown }), status }, debugAnswer({}));
+      expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: first.fn }), String(status)).toEqual({ ok: false, why: 'exchange' });
+      expect(first.calls).toHaveLength(1);
+      const second = fakeFetch(tokenAnswer(), { ...(moved('https://fb.example.com/') as { status: number; body: unknown }), status, body: { data: { app_id: APP_ID, is_valid: true, type: 'USER', user_id: USER } } });
+      expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: second.fn }), String(status)).toEqual({ ok: false, why: 'check' });
+    }
+    // What a browser-style fetch answers for redirect: 'manual' (status 0, opaqueredirect).
+    const opaqueRedirect = (async () => {
+      const r = new Response('{"access_token":"E2EFAKEFBTOKEN-x"}', { status: 200 });
+      Object.defineProperty(r, 'type', { value: 'opaqueredirect' });
+      return r;
+    }) as typeof fetch;
+    expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: opaqueRedirect })).toEqual({ ok: false, why: 'exchange' });
+  });
+
+  it('reads at most a small body from the Graph API', async () => {
+    const pad = 'x'.repeat(70_000);
+    const big = fakeFetch({ status: 200, body: { access_token: 'E2EFAKEFBTOKEN-big', pad } }, debugAnswer({}));
+    expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: big.fn })).toEqual({ ok: false, why: 'exchange' });
+    expect(big.calls).toHaveLength(1);
+    const bigCheck = fakeFetch(tokenAnswer(), { status: 200, body: { data: { app_id: APP_ID, is_valid: true, type: 'USER', user_id: USER }, pad } });
+    expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: bigCheck.fn })).toEqual({ ok: false, why: 'check' });
+    // A length header that claims too much is refused before anything is read.
+    const claimed = fakeFetch({ status: 200, body: { access_token: 'E2EFAKEFBTOKEN-c' }, headers: { 'content-length': '10000000' } }, debugAnswer({}));
+    expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: claimed.fn })).toEqual({ ok: false, why: 'exchange' });
+    // An ordinary answer with some padding still passes.
+    const fine = fakeFetch({ status: 200, body: { access_token: 'E2EFAKEFBTOKEN-ok', pad: 'y'.repeat(2000) } }, debugAnswer({}));
+    expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: fine.fn })).toEqual({ ok: true, userId: USER });
+  });
+
+  it('takes the id only as a string of digits, never a JSON number (review of C10a, 5)', async () => {
+    // A number above 2^53 loses its last digits in JSON.parse: it would name another person.
+    for (const raw of [`{"data":{"app_id":"${APP_ID}","is_valid":true,"type":"USER","user_id":100000000000042}}`, `{"data":{"app_id":"${APP_ID}","is_valid":true,"type":"USER","user_id":12345678901234567890}}`]) {
+      const fake = fakeFetch(tokenAnswer(), { status: 200, body: `RAW:${raw}` });
+      expect(await facebookIdentity('c', { config, redirectUri: REDIRECT, fetch: fake.fn })).toEqual({ ok: false, why: 'bad_id' });
+    }
   });
 
   it('does not call Facebook for a code in no sane shape', async () => {

@@ -32,7 +32,7 @@ import { AddressStep } from './AddressStep';
 import { areaProblemLine, offerProblemLine, registrationProblem, type AreaChoice } from './area-client';
 import { AreaStep } from './AreaStep';
 import { CodeStep } from './CodeStep';
-import { backOf, lineFor, looksLikeEmail, looksLikeMobile, post, whereOf, type Line, type Problem, type Way } from './join-client';
+import { backLine, backOf, lineFor, looksLikeEmail, looksLikeMobile, post, whereOf, type Line, type Problem, type Way } from './join-client';
 import { NameStep } from './NameStep';
 import { useSay } from './parts';
 import { PasskeyOffer, type ChosenArea } from './PasskeyOffer';
@@ -81,7 +81,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
   // The sheet renders only in the browser (ssr: false), so this is read once, at once.
   const [passkey] = useState(() => browserSupportsWebAuthn());
   const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<Line | null>(null);
+  // Back from Facebook with no for an answer (#join=no, refused, …): its line waits on the ways step.
+  const [line, setLine] = useState<Line | null>(() => backLine(backOf(back)));
   const [note, setNote] = useState<string | null>(null);
   const [other, setOther] = useState<Way | null>(null);
   const [address, setAddress] = useState<Record<Way, string>>({ mobile: '', email: '' });
@@ -121,9 +122,13 @@ function Sheet({ back, onClose }: JoinSheetProps) {
       setLine(lineFor('send', answer.problem, 'email', lang));
       return;
     }
-    if (answer.data.signedIn && backOf(back) !== 'name') return finish(t('join.done.signed.in'));
+    if (answer.data.signedIn && backOf(back) !== 'name') {
+      // Signed in already, back from adding Facebook with a no (taken, too_many, …): say that, not "signed in".
+      const said = backLine(backOf(back));
+      return finish(said ? say(said) : t('join.done.signed.in'));
+    }
     setWays({ ways: answer.data.ways, stopped: answer.data.stopped });
-  }, [back, finish, lang, t]);
+  }, [back, finish, lang, say, t]);
 
   // Open as a modal, claim Escape (Panes reads an unclaimed one as "back to the map"), and take one
   // history entry so the phone's back button closes the sheet instead of leaving the screen.
@@ -170,10 +175,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
   }, []);
 
   useEffect(() => {
-    if (backOf(back) === 'done') {
-      finish(t('join.done.signed.in'));
-      return;
-    }
+    // #join=done needs no branch of its own: the ways answer says signedIn, and the sheet closes
+    // with "signed in". A stale #join=done on a signed-out screen opens the ways instead of a false toast.
     // The state is set when the server answers, not in this effect's body.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void readWays();
@@ -431,6 +434,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
                 error={error}
                 onWay={(way) => go({ at: 'address', way })}
                 onPasskey={signInWithPasskey}
+                onLine={setLine}
+                onFacebookOff={() => setWays((w) => (w ? { ...w, ways: w.ways.filter((x) => x !== 'facebook') } : w))}
               />
             )}
             {step.at === 'address' && (

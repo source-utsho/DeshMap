@@ -10,6 +10,10 @@ export const join: Translation<typeof source> = {
   under: 'Mobile number, email or Facebook. Any one is enough.',
   promise:
     'Your number, email or Facebook is shown to nobody. DeshMap keeps them locked, to let you sign in again and to reach you about your account.',
+  // The same without Facebook, when no Facebook app is set up (card C10b).
+  'under.no.facebook': 'Mobile number or email. Either one is enough.',
+  'promise.no.facebook':
+    'Your number or email is shown to nobody. DeshMap keeps them locked, to let you sign in again and to reach you about your account.',
   close: 'Close',
   back: 'Back',
   loading: 'Opening…',
@@ -22,6 +26,14 @@ export const join: Translation<typeof source> = {
   'way.name.mobile': 'Mobile number',
   'way.name.email': 'Email',
   'way.none': 'Joining with a code is not open right now. If you have a passkey, sign in with it.',
+  'way.facebook': 'Continue with Facebook',
+  'facebook.no': 'You did not say yes on Facebook, so you are not signed in. Try again, or use another way.',
+  'facebook.retry': 'Signing in with Facebook did not work. Try again.',
+  'facebook.refused': 'This Facebook account cannot be used on DeshMap.',
+  'facebook.taken': 'An account already uses this. Sign in with it instead.',
+  'facebook.too.many': 'This account already has all the ways to sign in it can have. Remove one first.',
+  'facebook.limited': 'Too many tries from here. Wait a while and try again.',
+  'facebook.off': 'Signing in with Facebook is not open right now. Use another way.',
   or: 'or',
   passkey: 'Sign in with a passkey',
   'passkey.cancelled': 'You were not signed in with a passkey. Try again.',

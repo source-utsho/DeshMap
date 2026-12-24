@@ -38,12 +38,22 @@ export interface FacebookConfig {
 }
 
 /**
+ * The test settings (DESHMAP_FB_DIALOG_URL, DESHMAP_FB_GRAPH_URL) are honoured only off the live
+ * site: outside a production build, or on the e2e server (DESHMAP_E2E=1, the guard of the file
+ * sender in send/file.ts). On the live site Facebook's own hosts are used whatever they say, so a
+ * wrong setting there cannot send the app secret to another host.
+ */
+function testAddressesAllowed(env: Env): boolean {
+  return env.NODE_ENV !== 'production' || env.DESHMAP_E2E?.trim() === '1';
+}
+
+/**
  * An address in the settings for the fake Facebook: taken only as a bare origin, over https or on
  * this machine, so a mistyped setting cannot send the app secret to some other host.
  */
-function baseOf(raw: string | undefined, fallback: string): string | null {
+function baseOf(raw: string | undefined, fallback: string, env: Env): string | null {
   const value = raw?.trim();
-  if (!value) return fallback;
+  if (!value || !testAddressesAllowed(env)) return fallback;
   let url: URL;
   try {
     url = new URL(value);
@@ -56,14 +66,18 @@ function baseOf(raw: string | undefined, fallback: string): string | null {
   return url.origin;
 }
 
-/** The app's settings, or null when Facebook is not set up on this server. */
+/**
+ * The app's settings, or null when Facebook is not set up on this server. The one test of "set up":
+ * waysSetUp (send/index.ts) lists Facebook only when this answers, so the button never shows for
+ * addresses that would answer 404.
+ */
 export function facebookConfig(env: Env = process.env): FacebookConfig | null {
   const appId = env.DESHMAP_FB_APP_ID?.trim();
   const appSecret = env.DESHMAP_FB_APP_SECRET?.trim();
   if (!appId || !/^\d{1,32}$/.test(appId)) return null;
   if (!appSecret || !/^[\x21-\x7e]{8,256}$/.test(appSecret)) return null;
-  const dialogBase = baseOf(env.DESHMAP_FB_DIALOG_URL, DIALOG_DEFAULT);
-  const graphBase = baseOf(env.DESHMAP_FB_GRAPH_URL, GRAPH_DEFAULT);
+  const dialogBase = baseOf(env.DESHMAP_FB_DIALOG_URL, DIALOG_DEFAULT, env);
+  const graphBase = baseOf(env.DESHMAP_FB_GRAPH_URL, GRAPH_DEFAULT, env);
   if (!dialogBase || !graphBase) return null;
   return { appId, appSecret, dialogBase, graphBase };
 }
@@ -184,11 +198,45 @@ export type IdentityResult = { ok: true; userId: string } | { ok: false; why: Id
 
 const CODE = /^[\x21-\x7e]{1,2048}$/;
 
+/** Facebook's answers are a few hundred bytes; anything far larger is not one of them. */
+const MAX_BODY = 64 * 1024;
+
+/** The body as text, or null past MAX_BODY: read piece by piece, so a huge answer is never held whole. */
+async function cappedText(response: Response): Promise<string | null> {
+  const claimed = Number(response.headers.get('content-length'));
+  if (Number.isFinite(claimed) && claimed > MAX_BODY) return null;
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  return Buffer.concat(parts).toString('utf8');
+}
+
+/**
+ * One GET to the Graph API. Redirects are not followed (the secret is in the address, so a 3xx must
+ * not carry it anywhere else): any 3xx, or a browser-style opaque redirect, is a failure.
+ */
 async function getJson(url: URL, fetchFn: typeof fetch, timeoutMs: number): Promise<{ ok: boolean; body: unknown }> {
-  const response = await fetchFn(url, { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+  const response = await fetchFn(url, { method: 'GET', redirect: 'manual', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+    await response.body?.cancel().catch(() => {});
+    return { ok: false, body: null };
+  }
+  const text = await cappedText(response);
+  if (text === null) return { ok: false, body: null };
   let body: unknown = null;
   try {
-    body = await response.json();
+    body = JSON.parse(text);
   } catch {
     body = null;
   }
@@ -224,7 +272,8 @@ export async function facebookIdentity(
     if (!data) return { ok: false, why: 'check' };
     if (String(data.app_id ?? '') !== config.appId) return { ok: false, why: 'other_app' };
     if (data.is_valid !== true || data.type !== 'USER') return { ok: false, why: 'not_valid' };
-    const userId = typeof data.user_id === 'string' || typeof data.user_id === 'number' ? normaliseFacebookId(String(data.user_id)) : null;
+    // A string of digits only: a JSON number above 2^53 has already lost digits, and would name another person.
+    const userId = typeof data.user_id === 'string' ? normaliseFacebookId(data.user_id) : null;
     if (!userId) return { ok: false, why: 'bad_id' };
     return { ok: true, userId };
   } catch {

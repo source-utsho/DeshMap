@@ -246,7 +246,9 @@ describe('how a code reaches a person, as /privacy states it', () => {
     expect(signupSetup(base)).toEqual({ email: null, mobile: null, facebook: false });
     const env = { ...base, DESHMAP_EMAIL_TRANSPORT: 'postmark', DESHMAP_POSTMARK_TOKEN: 'made-up', DESHMAP_EMAIL_FROM: 'codes@example.org', DESHMAP_SMS_TRANSPORT: 'screen', DESHMAP_PREVIEW_KEY: 'made-up' };
     expect(signupSetup(env)).toEqual({ email: { kind: 'service', name: 'Postmark' }, mobile: { kind: 'screen' }, facebook: false });
-    expect(signupSetup({ ...env, DESHMAP_FB_APP_ID: '912345678901234', DESHMAP_FB_APP_SECRET: 'made-up' }).facebook).toBe(true);
+    expect(signupSetup({ ...env, DESHMAP_FB_APP_ID: '912345678901234', DESHMAP_FB_APP_SECRET: 'made-up-secret' }).facebook).toBe(true);
+    // Settings Facebook would not take (an app id that is not digits): not offered, so not named.
+    expect(signupSetup({ ...env, DESHMAP_FB_APP_ID: 'not-an-id', DESHMAP_FB_APP_SECRET: 'made-up-secret' }).facebook).toBe(false);
     // Postmark named but not set up (no token): not offered, so not named.
     expect(signupSetup({ ...env, DESHMAP_POSTMARK_TOKEN: '' }).email).toBeNull();
   });

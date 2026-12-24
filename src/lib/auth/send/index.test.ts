@@ -34,7 +34,7 @@ describe('waysSetUp', () => {
       DESHMAP_OUTBOX_DIR: '/tmp/deshmap-outbox',
       DESHMAP_PREVIEW_KEY: 'k',
       DESHMAP_FB_APP_ID: '1234',
-      DESHMAP_FB_APP_SECRET: 'not a real secret',
+      DESHMAP_FB_APP_SECRET: 'not-a-real-secret',
     };
     expect(waysSetUp(all)).toEqual([]);
     expect(waysSetUp({ ...all, DESHMAP_CONTACT_KEY: 'too short' })).toEqual([]);
@@ -56,7 +56,7 @@ describe('waysSetUp', () => {
 
   it('facebook needs the app id and its secret', () => {
     expect(waysSetUp({ ...base(), DESHMAP_FB_APP_ID: '1234' })).toEqual([]);
-    expect(waysSetUp({ ...base(), DESHMAP_FB_APP_ID: '1234', DESHMAP_FB_APP_SECRET: 'not a real secret' })).toEqual(['facebook']);
+    expect(waysSetUp({ ...base(), DESHMAP_FB_APP_ID: '1234', DESHMAP_FB_APP_SECRET: 'not-a-real-secret' })).toEqual(['facebook']);
   });
 });
 

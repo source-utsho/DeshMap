@@ -5,6 +5,7 @@
 
 import 'server-only';
 import { contactKeys, type Way } from '../contact';
+import { facebookConfig } from '../facebook';
 import { netSignup } from '../../switches';
 import { alphasmsSender } from './alphasms';
 import { fileSender } from './file';
@@ -93,8 +94,10 @@ export function senderFor(way: CodeWay, env: Env = process.env): Sender | null {
   return sender;
 }
 
+// facebookConfig is the one test of the app's settings, so the way is listed only where
+// /api/auth/facebook/start and the callback answer (review of C10a, 2).
 function facebookSetUp(env: Env): boolean {
-  return hasContactKey(env) && !!env.DESHMAP_FB_APP_ID?.trim() && !!env.DESHMAP_FB_APP_SECRET?.trim();
+  return hasContactKey(env) && facebookConfig(env) !== null;
 }
 
 /** The ways set up on this server, in the sheet's order. */
