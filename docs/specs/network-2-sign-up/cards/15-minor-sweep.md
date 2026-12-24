@@ -35,3 +35,12 @@ and 13, C2's had their own fix round).
    line never shows. Before a real sender is switched on: when the text sender is `alphasms`, the
    console calls `alphaBalance()` (short timeout, never blocking the page) and says "balance low",
    "not authorised" or "balance not known". Keep it out of the page's first paint if it is slow.
+
+## From the review of the C4 fix round (25 December 2026)
+
+6. `src/lib/auth/send/postmark.ts` logs nothing when a send's outcome is not known, so an email
+   provider that always times out is invisible. One log line, as `alphasms.ts` has (no address in it).
+   The console's "sender trouble" line (item 5) should also count sends whose outcome was not known.
+7. `src/lib/auth/send/alphasms.ts`: an answer of 200 with `error: 0` and no `request_id` is treated as
+   failed and undone, although the text may have gone. Treat it as "outcome not known" (kept and
+   counted), with a test.
