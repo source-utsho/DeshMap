@@ -29,3 +29,21 @@ Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs beside C13 (
 - push after every commit; before pushing, grep your diff for private persons' names.
 
 **Yours:** branch `net2-c11-account-page` (from `net2-step`) · worktree `.claude/worktrees/net2-c11` · dev and e2e port 3246 · scratch `/tmp/claude-1000/-home-deshloop/913c916b-7660-4e06-9825-7dcb95400d72/scratchpad/net2/c11` · handoff `docs/handoff/87-net2-c11-account-page.md`.
+
+## From the review of part a (25 December 2026)
+
+Part a was reviewed with no blocker and no major. Part b does these first, tests first:
+
+1. `removePasskey` in `src/lib/auth/accounts.ts` does not refuse a blocked account, while `removeWay`
+   and `addWay` do. Read `blocked_at` in the query that locks the account and answer `blocked`;
+   `src/app/api/auth/passkeys/[id]/route.ts` answers 403 `blocked` for it, only while the sign-up switch
+   is on (with the switch off the address stays exactly as step 1 left it).
+2. `POST /api/auth/way/add` and `DELETE /api/auth/way/[id]` are limited per network address only. Add a
+   limit per account to each (one small rule in `src/lib/contrib/limits.ts`; pick the numbers from the
+   neighbours and say them in the handoff).
+3. `src/lib/auth/last-way.int.test.ts` has no parallel test for adding: add one where several
+   connections add ways at once to an account that has `MAX_WAYS - 1`, and one where two add the same
+   address (exactly one succeeds).
+4. Reword `contrib.me.passkey.last` (bn and en) to mean "this is your only way to sign in", and put
+   into `docs/SPEC.md` §8 the sentence handoff 87 gives in place of "The last passkey of an account
+   cannot be removed."
