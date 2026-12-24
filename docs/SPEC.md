@@ -315,7 +315,7 @@ The site shows works to people, one place or one record at a time (card ND1).
   unless `Sec-Fetch-Site` is `same-origin`, or, when a browser sends no `Sec-Fetch-Site`, its
   Origin or Referer is the site's own. No CORS. A script can forge these headers: this is a speed
   bump, the per-visitor limits below are the next one, and an operator's edge rules
-  (docs/handoff/63-no-data-giveaway.md) the one after.
+  (docs/handoff/64-no-data-giveaway.md) the one after.
 - **Lists are capped.** A feed list is at most 10 pages of 20 per place, firm or office (5 for the
   whole country); search at most 5 pages of works; Find it 4 places. The next-page cursor is sealed
   (signed, and counts its depth), so it cannot be forged to reach further.

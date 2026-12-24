@@ -15,6 +15,10 @@ describe('geometry in the open files', () => {
     expect(PUBLISHABLE_SQL).toContain(`'lged-renum'`);
     expect(geometryPublishable('lged')).toBe(true);
   });
+  it('keeps RHD GIS lines (card K7, no reuse licence stated) out of the bulk file and the API', () => {
+    expect(geometryPublishable('rhd-gis')).toBe(false);
+    expect(PUBLISHABLE_SQL).toContain(`'rhd-gis'`);
+  });
   it('keeps DGHS facility coordinates (site-only, owner 24 Dec 2026) out', () => {
     expect(geometryPublishable('dghs-site')).toBe(false);
     expect(PUBLISHABLE_SQL).toContain(`'dghs-site'`);

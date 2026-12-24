@@ -99,7 +99,7 @@ export function requireSameOrigin(request: Request): Response | null {
  *
  * Every header here can be forged by a script that knows to: this keeps casual scrapers, other
  * sites and copy-paste API users out, and the rate limits slow the rest. Bot rules at Cloudflare
- * are the next layer (docs/handoff/63-no-data-giveaway.md).
+ * are the next layer (docs/handoff/64-no-data-giveaway.md).
  */
 export function isOwnPageRequest(request: Request, configured = process.env.DESHMAP_ORIGIN): boolean {
   const site = request.headers.get('sec-fetch-site');

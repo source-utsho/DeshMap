@@ -306,7 +306,7 @@ bulk file in `$DESHMAP_EXPORT_DIR/public/` is no longer served; it was left on d
 - `src/app/robots.ts`: `Disallow: /api/` (`Allow: /api/card/`); pages stay indexable. Behind the
   preview gate `/robots.txt` answers 404 like everything else.
 - Headers can be forged by a script; what an operator can add at the edge is in
-  `docs/handoff/63-no-data-giveaway.md`.
+  `docs/handoff/64-no-data-giveaway.md`.
 
 ## Shared UI
 
