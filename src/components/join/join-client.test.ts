@@ -1,0 +1,138 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BN } from '@/lib/i18n/messages';
+import { backOf, codeFrom, lineFor, looksLikeEmail, looksLikeMobile, post, roundedWait, whereOf } from './join-client';
+
+describe('codeFrom', () => {
+  it('keeps the digits, Bangla ones as Latin, at most six', () => {
+    expect(codeFrom('১২৩ ৪৫৬')).toBe('123456');
+    expect(codeFrom('12-34-56-78')).toBe('123456');
+    expect(codeFrom('abc')).toBe('');
+  });
+});
+
+describe('looksLikeMobile', () => {
+  it('takes a Bangladesh mobile number in the forms people type, Bangla digits too', () => {
+    for (const ok of ['01712345678', '+8801712345678', '8801712345678', '০১৭১২৩৪৫৬৭৮', '017-1234 5678', '(017) 12345678']) expect(looksLikeMobile(ok), ok).toBe(true);
+  });
+  it('refuses what the server would refuse', () => {
+    for (const bad of ['', '0171234567', '017123456789', '01212345678', '+4471234567', 'abc']) expect(looksLikeMobile(bad), bad).toBe(false);
+  });
+});
+
+describe('looksLikeEmail', () => {
+  it('wants something@something.something, no spaces', () => {
+    expect(looksLikeEmail(' a@b.co ')).toBe(true);
+    for (const bad of ['', 'a@b', 'a b@c.d', '@b.co', 'a@.co']) expect(looksLikeEmail(bad), bad).toBe(false);
+  });
+});
+
+describe('whereOf', () => {
+  it('writes a number the local way, in the language’s digits', () => {
+    expect(whereOf('mobile', '+880 1712-345678', 'bn')).toBe('০১৭১২৩৪৫৬৭৮');
+    expect(whereOf('mobile', '০১৭১২৩৪৫৬৭৮', 'en')).toBe('01712345678');
+  });
+  it('leaves an email as typed, trimmed', () => {
+    expect(whereOf('email', '  Ab1@Example.com ', 'bn')).toBe('Ab1@Example.com');
+  });
+});
+
+describe('roundedWait', () => {
+  it('states seconds under a minute, else whole minutes or hours rounded up', () => {
+    expect(roundedWait(45, 'en')).toBe('45 seconds');
+    expect(roundedWait(61, 'en')).toBe('2 minutes');
+    expect(roundedWait(3599, 'en')).toBe('1 hour');
+    expect(roundedWait(3601, 'bn')).toBe('২ ঘণ্টা');
+    expect(roundedWait(0, 'en')).toBe('1 second');
+  });
+});
+
+describe('backOf', () => {
+  it('reads the fragment Facebook returns with, and nothing else', () => {
+    expect(backOf('#join=name')).toBe('name');
+    expect(backOf('#join=done')).toBe('done');
+    expect(backOf('#join=')).toBe('open');
+    expect(backOf('#join=evil')).toBe('open');
+    expect(backOf('#other')).toBeNull();
+    expect(backOf('')).toBeNull();
+  });
+});
+
+describe('lineFor', () => {
+  const keys = new Set(Object.keys(BN.join).map((k) => `join.${k}`));
+  const all: Array<[Parameters<typeof lineFor>[0], Parameters<typeof lineFor>[1]]> = [
+    ['send', { type: 'invalid' }],
+    ['send', { type: 'wait', retryAfter: 30 }],
+    ['send', { type: 'limited', retryAfter: 4000 }],
+    ['send', { type: 'failed' }],
+    ['send', { type: 'rate_limited', retryAfter: 100 }],
+    ['send', { type: 'offline' }],
+    ['send', { type: 'network' }],
+    ['send', { type: 'http_500' }],
+    ['check', { type: 'wrong_code', triesLeft: 3 }],
+    ['check', { type: 'wrong_code', triesLeft: 0 }],
+    ['check', { type: 'code_gone' }],
+    ['check', { type: 'invalid' }],
+    ['check', { type: 'refused' }],
+    ['finish', { type: 'name_empty' }],
+    ['finish', { type: 'name_too_short' }],
+    ['finish', { type: 'name_too_long' }],
+    ['finish', { type: 'name_reserved' }],
+    ['finish', { type: 'no_proof' }],
+    ['finish', { type: 'refused' }],
+    ['finish', { type: 'try_again' }],
+  ];
+  it('gives every answer a line that exists in the words', () => {
+    for (const [step, problem] of all) expect(keys.has(lineFor(step, problem, 'mobile', 'en').key), `${step} ${problem.type}`).toBe(true);
+  });
+  it('says how many tries are left, and that none are', () => {
+    expect(lineFor('check', { type: 'wrong_code', triesLeft: 2 }, 'email', 'en')).toEqual({ key: 'join.code.wrong', values: { n: 2 } });
+    expect(lineFor('check', { type: 'wrong_code', triesLeft: 0 }, 'email', 'en').key).toBe('join.code.wrong.last');
+  });
+  it('names the field for a wrong address', () => {
+    expect(lineFor('send', { type: 'invalid' }, 'mobile', 'en').key).toBe('join.mobile.invalid');
+    expect(lineFor('send', { type: 'invalid' }, 'email', 'en').key).toBe('join.email.invalid');
+  });
+  it('says how long to wait', () => {
+    expect(lineFor('send', { type: 'wait', retryAfter: 42 }, 'email', 'en')).toEqual({ key: 'join.code.wait', values: { n: 42 } });
+    expect(lineFor('send', { type: 'limited', retryAfter: 1800 }, 'email', 'en')).toEqual({ key: 'join.send.limited', values: { time: '30 minutes' } });
+    expect(lineFor('check', { type: 'rate_limited', retryAfter: 90 }, 'email', 'bn')).toEqual({ key: 'join.rate.limited', values: { time: '২ মিনিট' } });
+  });
+  it('never tells whether an address has an account', () => {
+    // The same send answer for a known and an unknown address: the words have no "account" line before the code.
+    expect(lineFor('send', { type: 'failed' }, 'email', 'en').key).toBe('join.send.failed');
+  });
+});
+
+describe('post', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the whole problem body, retryAfter from the header when the body has none', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ type: 'wrong_code', triesLeft: 3 }), { status: 400, headers: { 'content-type': 'application/problem+json' } })),
+    );
+    expect(await post('/api/auth/code/check', { code: '1' })).toEqual({ ok: false, status: 400, problem: { type: 'wrong_code', triesLeft: 3 } });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('busy', { status: 429, headers: { 'retry-after': '12' } })));
+    expect(await post('/x', {})).toEqual({ ok: false, status: 429, problem: { type: 'rate_limited', retryAfter: 12 } });
+  });
+
+  it('answers offline without asking, network when the request fails', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    expect(await post('/x', {})).toEqual({ ok: false, status: 0, problem: { type: 'offline' } });
+    expect(fetch).not.toHaveBeenCalled();
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('failed'))));
+    expect(await post('/x', {})).toEqual({ ok: false, status: 0, problem: { type: 'network' } });
+  });
+
+  it('returns the data of a good answer, GET without a body', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ ways: ['email'] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await post('/api/auth/ways', undefined, 'GET')).toEqual({ ok: true, status: 200, data: { ways: ['email'] } });
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', body: undefined });
+  });
+});

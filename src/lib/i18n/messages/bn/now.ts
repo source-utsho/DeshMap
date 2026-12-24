@@ -83,4 +83,9 @@ export const now = {
   'suggest.why.work.estimate': 'চলমান · আনুমানিক খরচ {taka}',
   'suggest.why.work.allocation': 'চলমান · বরাদ্দ {taka}',
   'suggest.why.work.value': 'চলমান · {taka}',
+
+  // The join line at the top of the feed for a visitor (network step 2, card C6). The sheet's own
+  // words come with the sheet (namespace join); these two ship with the feed.
+  'join.lead': 'যোগ দিলে আপনার এলাকা আর যা অনুসরণ করেন, সব যেকোনো ফোনে আপনার সাথে থাকবে।',
+  'join.button': 'যোগ দিন',
 } as const satisfies Record<string, string>;

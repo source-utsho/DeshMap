@@ -32,6 +32,7 @@ import { story as bnStory } from './bn/story';
 import { loc as bnLoc } from './bn/loc';
 import { capture as bnCapture } from './bn/capture';
 import { now as bnNow } from './bn/now';
+import { join as bnJoin } from './bn/join';
 
 import { about as enAbout } from './en/about';
 import { admin as enAdmin } from './en/admin';
@@ -55,6 +56,7 @@ import { story as enStory } from './en/story';
 import { loc as enLoc } from './en/loc';
 import { capture as enCapture } from './en/capture';
 import { now as enNow } from './en/now';
+import { join as enJoin } from './en/join';
 
 export { NAMESPACES };
 export type { MessageKey, Namespace, ValuesFor };
@@ -83,6 +85,7 @@ export const BN = {
   loc: bnLoc,
   capture: bnCapture,
   now: bnNow,
+  join: bnJoin,
 } as const satisfies Record<Namespace, Record<string, string>>;
 
 const EN = {
@@ -108,6 +111,7 @@ const EN = {
   loc: enLoc,
   capture: enCapture,
   now: enNow,
+  join: enJoin,
 } satisfies Record<Namespace, Record<string, Message>>;
 
 export const CATALOG: Record<Lang, Record<Namespace, Record<string, Message>>> = { bn: BN, en: EN };

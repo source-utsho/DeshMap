@@ -83,4 +83,7 @@ export const now: Translation<typeof source> = {
   'suggest.why.work.estimate': 'Under way · estimated cost {taka}',
   'suggest.why.work.allocation': 'Under way · allocated {taka}',
   'suggest.why.work.value': 'Under way · {taka}',
+
+  'join.lead': 'Join, and your area and what you follow go with you to any phone.',
+  'join.button': 'Join',
 };

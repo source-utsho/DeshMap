@@ -12,6 +12,7 @@ import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref, paneOf } from '@/components/shell/panes';
 import { startPlaceOf } from '@/lib/auth/area';
+import { signupLive } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
 import { getNowPage } from '@/lib/data/now';
@@ -182,7 +183,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   if (netSignup()) {
     const account = await currentAccount();
     const bare = params.place === undefined && params.work === undefined;
-    signup = { join: !account, start: account && bare ? await startPlaceOf(account.accountId) : null };
+    // A blocked account opens like a visitor's screen without the Join button (review of C3): no
+    // area of its own, and nothing to join. Join only when a way is set up (decision q).
+    const member = account && !account.blocked ? account : null;
+    signup = {
+      join: !account && signupLive(),
+      start: member && bare ? await startPlaceOf(member.accountId) : null,
+    };
   }
 
   // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in

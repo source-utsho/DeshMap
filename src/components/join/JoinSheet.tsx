@@ -1,0 +1,403 @@
+'use client';
+
+// The join sheet (network step 2, B1–B6, B13, B14, B33; PLAN §2 k; card C6). One sheet for joining
+// and signing in: nobody is asked which. It opens over the screen the person is on and, when it is
+// done, refreshes that screen signed in (B2).
+//
+//   ways ──► address ──► code ──► (signed in: done)
+//                                 └► name (a new account) ──► done   [C7 puts the area step after name]
+//   ways ──► passkey ──► done
+//
+// Its own chunk (JoinSheetLazy) brings both languages' `join` words, so nothing of it is in any
+// page's first load (B27). Nothing it shows tells whether an address has an account before its code
+// is right (B10): the address and code steps read the same for everyone.
+//
+// The browser's <dialog>: focus moves in on open and back to the Join button on close; Escape and
+// the phone's back button close it (one history entry of its own, as SearchOverlay). On a phone it
+// sits at the bottom and rises above the keyboard (visualViewport), so the field and its button
+// stay in sight.
+
+import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser';
+import { ArrowLeft, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
+import { useToast } from '@/components/ui/Toast';
+import { join as joinBn } from '@/lib/i18n/messages/bn/join';
+import { join as joinEn } from '@/lib/i18n/messages/en/join';
+import { AddressStep } from './AddressStep';
+import { CodeStep } from './CodeStep';
+import { backOf, lineFor, looksLikeEmail, looksLikeMobile, post, whereOf, type Line, type Problem, type Way } from './join-client';
+import { NameStep } from './NameStep';
+import { useSay } from './parts';
+import { WaysStep, type WaysState } from './WaysStep';
+
+const MARK = '__deshmapJoin';
+/** The server lets a new code be asked for a minute after the last (handoff 80, `wait`). */
+const RESEND_MS = 60_000;
+
+type Step = { at: 'ways' } | { at: 'address'; way: Way } | { at: 'code'; way: Way; shown?: string } | { at: 'name' };
+
+export interface JoinSheetProps {
+  /** The `#join=…` fragment the address came with ("" for a tap). Card C10b fills the Facebook ones. */
+  back: string;
+  open?: boolean;
+  onClose: () => void;
+}
+
+export function JoinSheet(props: JoinSheetProps) {
+  const { lang } = useI18n();
+  return (
+    <I18nProvider lang={lang} messages={{ join: lang === 'bn' ? joinBn : joinEn }}>
+      <Sheet {...props} />
+    </I18nProvider>
+  );
+}
+
+function Sheet({ back, onClose }: JoinSheetProps) {
+  const { t, lang } = useI18n();
+  const say = useSay();
+  const toast = useToast();
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const done = useRef<(() => void) | null>(null);
+
+  const [step, setStep] = useState<Step>(() => (backOf(back) === 'name' ? { at: 'name' } : { at: 'ways' }));
+  const [ways, setWays] = useState<WaysState | null>(null);
+  // The sheet renders only in the browser (ssr: false), so this is read once, at once.
+  const [passkey] = useState(() => browserSupportsWebAuthn());
+  const [busy, setBusy] = useState(false);
+  const [line, setLine] = useState<Line | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [other, setOther] = useState<Way | null>(null);
+  const [address, setAddress] = useState<Record<Way, string>>({ mobile: '', email: '' });
+  const [name, setName] = useState('');
+  const [again, setAgain] = useState(false);
+  const [waitUntil, setWaitUntil] = useState(0);
+
+  const close = useCallback(() => dialog.current?.close(), []);
+
+  /** Signed in: close, then refresh the screen under the sheet so it shows the member. */
+  const finish = useCallback(
+    (message: string) => {
+      done.current = () => {
+        toast(message);
+        router.refresh();
+      };
+      close();
+    },
+    [close, router, toast],
+  );
+
+  const readWays = useCallback(async () => {
+    const answer = await post<{ ways: string[]; stopped: string[]; signedIn: boolean }>('/api/auth/ways', undefined, 'GET');
+    if (!answer.ok) {
+      setWays({ ways: [], stopped: [] });
+      setLine(lineFor('send', answer.problem, 'email', lang));
+      return;
+    }
+    if (answer.data.signedIn && backOf(back) !== 'name') return finish(t('join.done.signed.in'));
+    setWays({ ways: answer.data.ways, stopped: answer.data.stopped });
+  }, [back, finish, lang, t]);
+
+  // Open as a modal, claim Escape (Panes reads an unclaimed one as "back to the map"), and take one
+  // history entry so the phone's back button closes the sheet instead of leaving the screen.
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (!d.open) d.showModal();
+    heading.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      d.close();
+    };
+    d.addEventListener('keydown', onKey);
+    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '');
+    const onPop = () => {
+      if (history.state?.[MARK] !== true) d.close();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      d.removeEventListener('keydown', onKey);
+      window.removeEventListener('popstate', onPop);
+    };
+  }, []);
+
+  // The keyboard covers the bottom of the screen without resizing the page (Android Chrome's
+  // default): lift the sheet by what the visible part lost.
+  useEffect(() => {
+    const view = window.visualViewport;
+    const d = dialog.current;
+    if (!view || !d) return;
+    const fit = () => {
+      const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+      d.style.setProperty('--join-kb', `${Math.round(covered)}px`);
+      d.style.setProperty('--join-vh', `${Math.round(view.height)}px`);
+    };
+    fit();
+    view.addEventListener('resize', fit);
+    view.addEventListener('scroll', fit);
+    return () => {
+      view.removeEventListener('resize', fit);
+      view.removeEventListener('scroll', fit);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (backOf(back) === 'done') {
+      finish(t('join.done.signed.in'));
+      return;
+    }
+    // The state is set when the server answers, not in this effect's body.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void readWays();
+    // Once, when the sheet opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const closed = () => {
+    const after = done.current;
+    done.current = null;
+    // Our own history entry is still on top when the sheet was closed by X, Escape or the backdrop.
+    if (history.state?.[MARK] === true) {
+      if (after) window.addEventListener('popstate', after, { once: true });
+      history.back();
+    } else {
+      after?.();
+    }
+    onClose();
+  };
+
+  const go = (next: Step) => {
+    setLine(null);
+    setNote(null);
+    setOther(null);
+    setAgain(false);
+    setStep(next);
+  };
+
+  const run = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+    if (busy) return undefined;
+    setBusy(true);
+    try {
+      return await work();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** An answer that is not a line: the way is not set up after all, or is stopped for today. */
+  const otherAnswer = (problem: Problem, way: Way): boolean => {
+    if (problem.type === 'not_set_up') {
+      void readWays();
+      go({ at: 'ways' });
+      return true;
+    }
+    if (problem.type === 'stopped') {
+      setWays((w) => (w ? { ...w, stopped: [...new Set([...w.stopped, way])] } : w));
+      const open = (problem.open ?? []).filter((w) => w !== way && ways?.ways.includes(w));
+      setOther(open[0] ?? null);
+      setLine({ key: open.length > 0 ? 'join.send.stopped' : 'join.way.stopped.all', values: { way: t(way === 'mobile' ? 'join.way.name.mobile' : 'join.way.name.email') } });
+      return true;
+    }
+    return false;
+  };
+
+  const send = (way: Way, resend: boolean) =>
+    run(async () => {
+      const to = address[way].trim();
+      if (!(way === 'mobile' ? looksLikeMobile(to) : looksLikeEmail(to))) {
+        setLine({ key: way === 'mobile' ? 'join.mobile.invalid' : 'join.email.invalid' });
+        return;
+      }
+      setLine(null);
+      setNote(null);
+      const answer = await post<{ ok: true; shown?: string }>('/api/auth/code/send', { way, to });
+      if (answer.ok) {
+        setWaitUntil(Date.now() + RESEND_MS);
+        if (resend) {
+          setStep({ at: 'code', way, shown: answer.data.shown });
+          setNote(t('join.code.resent'));
+        } else go({ at: 'code', way, shown: answer.data.shown });
+        return;
+      }
+      const { problem } = answer;
+      if (problem.type === 'wait') {
+        // A code went to this address within the minute: it is still good, so the code step is right.
+        setWaitUntil(Date.now() + (problem.retryAfter ?? 60) * 1000);
+        if (!resend) go({ at: 'code', way });
+        setLine(lineFor('send', problem, way, lang));
+        return;
+      }
+      if (otherAnswer(problem, way)) {
+        if (resend) setStep({ at: 'address', way });
+        return;
+      }
+      if (problem.type === 'failed') {
+        const alt = (['mobile', 'email'] as const).find((w) => w !== way && ways?.ways.includes(w) && !ways.stopped.includes(w));
+        setOther(alt ?? null);
+      }
+      setLine(lineFor('send', problem, way, lang));
+    });
+
+  /** False when the code was not taken, so the field is emptied for the next try. */
+  const check = (way: Way, code: string) =>
+    run(async () => {
+      if (code.length !== 6) {
+        setLine({ key: 'join.code.invalid' });
+        return false;
+      }
+      setNote(null);
+      const answer = await post<{ ok: true; next: 'signed_in' | 'name' }>('/api/auth/code/check', { way, to: address[way].trim(), code });
+      if (answer.ok) {
+        if (answer.data.next === 'name') go({ at: 'name' });
+        else finish(t('join.done.signed.in'));
+        return true;
+      }
+      if (!otherAnswer(answer.problem, way)) setLine(lineFor('check', answer.problem, way, lang));
+      return false;
+    });
+
+  const finishName = () =>
+    run(async () => {
+      if (!name.trim()) {
+        setLine({ key: 'join.name.empty' });
+        return;
+      }
+      const answer = await post<{ ok: true; created: boolean; displayName: string }>('/api/auth/join/finish', { name: name.trim() });
+      if (answer.ok) {
+        // Seam for card C7: a new account goes on to the area step here (B6, B15) before it is done.
+        finish(answer.data.created ? t('join.done.joined', { name: answer.data.displayName }) : t('join.done.signed.in'));
+        return;
+      }
+      if (answer.problem.type === 'no_proof') setAgain(true);
+      setLine(lineFor('finish', answer.problem, 'email', lang));
+    });
+
+  const signInWithPasskey = () =>
+    run(async () => {
+      setLine(null);
+      try {
+        const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/login/options');
+        if (!options.ok) return setLine(lineFor('passkey', options.problem, 'email', lang));
+        const response = await startAuthentication({ optionsJSON: options.data });
+        const verified = await post('/api/auth/login/verify', { response });
+        if (verified.ok) return finish(t('join.done.signed.in'));
+        setLine(lineFor('passkey', verified.problem, 'email', lang));
+      } catch (error) {
+        const type = error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError') ? 'cancelled' : 'try_again';
+        setLine(lineFor('passkey', { type }, 'email', lang));
+      }
+    });
+
+  const title =
+    step.at === 'address' ? t(step.way === 'mobile' ? 'join.mobile.title' : 'join.email.title') : step.at === 'code' ? t('join.code.title') : step.at === 'name' ? t('join.name.title') : t('join.title');
+  const error = line ? say(line) : null;
+  const canGoBack = step.at === 'address' || step.at === 'code';
+
+  // A new step: its title is read out, and the focus goes to its field (autoFocus) or the heading.
+  useEffect(() => {
+    if (step.at === 'ways') heading.current?.focus({ preventScroll: true });
+  }, [step.at]);
+
+  return (
+    <dialog
+      ref={dialog}
+      onClose={closed}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+      aria-labelledby="join-heading"
+      data-testid="join-sheet"
+      data-step={step.at}
+      className="m-0 h-[100dvh] max-h-none w-full max-w-none bg-transparent p-0 pb-[var(--join-kb,0px)] backdrop:bg-black/40 sm:pb-0"
+    >
+      <div className="pointer-events-none flex h-full items-end justify-center sm:items-center sm:p-6">
+        <div
+          className="pointer-events-auto flex max-h-[min(92dvh,calc(var(--join-vh,100dvh)-1rem))] w-full max-w-[28rem] animate-[dm-toast-in_260ms_var(--ease-settle)] flex-col overflow-hidden rounded-t-[1.25rem] bg-bg shadow-sheet sm:rounded-card"
+          data-testid="join-panel"
+        >
+          <header className="flex flex-none items-center gap-1 py-1 pr-1 pl-1">
+            {canGoBack ? (
+              <button
+                type="button"
+                aria-label={t('join.back')}
+                data-testid="join-back"
+                onClick={() => go(step.at === 'code' ? { at: 'address', way: step.way } : { at: 'ways' })}
+                className="pressable tap inline-flex items-center justify-center rounded-full text-fg hover:bg-surface-2"
+              >
+                <ArrowLeft aria-hidden className="size-5" />
+              </button>
+            ) : (
+              <span aria-hidden className="w-3" />
+            )}
+            <h2 id="join-heading" ref={heading} tabIndex={-1} aria-live="polite" className="min-w-0 flex-1 text-title font-bold text-fg outline-none" data-testid="join-title">
+              {title}
+            </h2>
+            <button
+              type="button"
+              aria-label={t('join.close')}
+              data-testid="join-close"
+              onClick={close}
+              className="pressable tap inline-flex items-center justify-center rounded-full text-fg hover:bg-surface-2"
+            >
+              <X aria-hidden className="size-5" />
+            </button>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+            {step.at === 'ways' && (
+              <WaysStep
+                state={ways}
+                passkey={passkey}
+                busy={busy}
+                error={error}
+                onWay={(way) => go({ at: 'address', way })}
+                onPasskey={signInWithPasskey}
+              />
+            )}
+            {step.at === 'address' && (
+              <AddressStep
+                key={step.way}
+                way={step.way}
+                value={address[step.way]}
+                busy={busy}
+                error={error}
+                other={other}
+                onChange={(value) => setAddress((a) => ({ ...a, [step.way]: value }))}
+                onSend={() => send(step.way, false)}
+                onOther={(way) => go({ at: 'address', way })}
+              />
+            )}
+            {step.at === 'code' && (
+              <CodeStep
+                way={step.way}
+                where={whereOf(step.way, address[step.way], lang)}
+                shown={step.shown}
+                busy={busy}
+                error={error}
+                note={note}
+                waitUntil={waitUntil}
+                onCheck={(code) => check(step.way, code)}
+                onResend={() => send(step.way, true)}
+                onChange={() => go({ at: 'address', way: step.way })}
+              />
+            )}
+            {step.at === 'name' && (
+              <NameStep
+                value={name}
+                busy={busy}
+                error={error}
+                again={again}
+                onChange={setName}
+                onFinish={finishName}
+                onStartAgain={() => go({ at: 'ways' })}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </dialog>
+  );
+}
