@@ -1,0 +1,31 @@
+# C11 — Account page: ways, area, stored position
+
+Step: network step 2 ([SPEC](../SPEC.md), [PLAN](../PLAN.md)). Runs beside C13 (different files).
+
+**Goal.** `/me` for a member: ways masked, add and remove, the area and the toggle, "position stored, last sent …" with its delete button.
+
+**Checks to make true:** B17, B18, B29, B34 (SPEC §4).
+
+**Read (and only this):** `CLAUDE.md`; `docs/FACTORY.md` §1–5; SPEC §4 (those checks), §5, §6, §7; PLAN §2 o; "C11"; PLAN "C11" and the files it lists under Read; ARCHITECTURE "Development"; the handoffs of the cards before yours for the names they export.
+
+**Touch:** the files PLAN "C11" lists under Touch. Nothing else without a reason in the handoff.
+
+**Tests first:** the tests PLAN "C11" and PLAN §7 name for B17, B18, B29, B34: written first, seen to fail, then made to pass.
+
+**Done means:**
+- those tests pass; `pnpm typecheck` and `pnpm lint` pass;
+- the page source holds no full address and no coordinate; the last way cannot be removed; an address of another account says "sign in with it instead" only after the right code;
+- the delete button removes the stored position and turns "keep" off; an old passkey account signs in from the sheet and adds a number;
+- the handoff says what was built, what was not, every decision you took, and the tokens you used.
+
+**Mind:**
+- delete account is C12;
+- the look meets the owner's bar; screenshots at 360×740 in bn and en into your scratch folder;
+- never apply a migration to the live database and never edit `~/services/deshmap/deshmap.env`: the orchestrator does both. Never edit an applied migration file;
+- the test database and the live `app` schema are shared with sessions running now: use ids, names (`e2e…`) and addresses (`@example.com`, numbers made at random) of your own, and clean up only your own rows;
+- no real address, number or position in code, tests, fixtures or the handoff; never print or commit a secret; the contact key in tests is made at random;
+- words in `bn` and `en`; 360 px wide, buttons 44 px; no new dependency;
+- do not run the full e2e suite or a build: the orchestrator does that at merge. Run your own spec files and the unit and integration tests you touched;
+- push after every commit; before pushing, grep your diff for private persons' names.
+
+**Yours:** branch `net2-c11-account-page` (from `net2-step`) · worktree `.claude/worktrees/net2-c11` · dev and e2e port 3246 · scratch `/tmp/claude-1000/-home-deshloop/913c916b-7660-4e06-9825-7dcb95400d72/scratchpad/net2/c11` · handoff `docs/handoff/87-net2-c11-account-page.md`.
