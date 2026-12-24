@@ -1,6 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BN } from '@/lib/i18n/messages';
-import { backLine, backOf, codeFrom, facebookStartLine, lineFor, looksLikeEmail, looksLikeMobile, post, returnCandidates, roundedWait, whereOf } from './join-client';
+import { BN, CATALOG } from '@/lib/i18n/messages';
+import {
+  addressKey,
+  backLine,
+  backOf,
+  codeFrom,
+  facebookStartLine,
+  keepShown,
+  lineFor,
+  looksLikeEmail,
+  looksLikeMobile,
+  passkeyLine,
+  passkeyProblem,
+  post,
+  returnCandidates,
+  roundedWait,
+  shownFor,
+  waysWords,
+  whereOf,
+} from './join-client';
 
 describe('codeFrom', () => {
   it('keeps the digits, Bangla ones as Latin, at most six', () => {
@@ -138,9 +156,99 @@ describe('lineFor', () => {
     expect(lineFor('send', { type: 'limited', retryAfter: 1800 }, 'email', 'en')).toEqual({ key: 'join.send.limited', values: { time: '30 minutes' } });
     expect(lineFor('check', { type: 'rate_limited', retryAfter: 90 }, 'email', 'bn')).toEqual({ key: 'join.rate.limited', values: { time: '২ মিনিট' } });
   });
+  it('gives the refused line to a refused address only; a page that is not DeshMap’s own gets the plain try-again line', () => {
+    for (const step of ['send', 'check', 'finish'] as const) expect(lineFor(step, { type: 'refused' }, 'email', 'en').key).toBe('join.refused');
+    for (const type of ['forbidden', 'not_own_page'])
+      for (const step of ['send', 'check', 'finish', 'passkey'] as const) expect(lineFor(step, { type }, 'email', 'en').key, `${step} ${type}`).toBe('join.try.again');
+  });
   it('never tells whether an address has an account', () => {
     // The same send answer for a known and an unknown address: the words have no "account" line before the code.
     expect(lineFor('send', { type: 'failed' }, 'email', 'en').key).toBe('join.send.failed');
+  });
+});
+
+describe('passkeyLine', () => {
+  // What /api/auth/login/options and /login/verify answer (src/app/api/auth/login), and what the
+  // browser throws when the person closes its prompt.
+  it('says a passkey DeshMap does not know is not known', () => {
+    expect(passkeyLine({ type: 'unknown_passkey' }, 'en')).toEqual({ key: 'join.passkey.unknown' });
+  });
+  it('says nothing when the person closed the prompt: that was their choice', () => {
+    expect(passkeyLine({ type: 'cancelled' }, 'en')).toBeNull();
+    expect(passkeyLine(passkeyProblem(Object.assign(new Error('x'), { name: 'NotAllowedError' })), 'en')).toBeNull();
+    expect(passkeyLine(passkeyProblem(new DOMException('x', 'AbortError')), 'en')).toBeNull();
+  });
+  it('gives the plain lines to every other answer', () => {
+    expect(passkeyLine({ type: 'expired' }, 'en')?.key).toBe('join.try.again');
+    expect(passkeyLine({ type: 'not_verified' }, 'en')?.key).toBe('join.try.again');
+    expect(passkeyLine({ type: 'forbidden' }, 'en')?.key).toBe('join.try.again');
+    expect(passkeyLine(passkeyProblem(new TypeError('boom')), 'en')?.key).toBe('join.try.again');
+    expect(passkeyLine({ type: 'rate_limited', retryAfter: 120 }, 'en')).toEqual({ key: 'join.rate.limited', values: { time: '2 minutes' } });
+    expect(passkeyLine({ type: 'network' }, 'en')?.key).toBe('join.network');
+  });
+});
+
+describe('the preview code kept for an address', () => {
+  it('is one address however it is typed', () => {
+    expect(addressKey('mobile', '+880 1700-000000')).toBe(addressKey('mobile', '০১৭০০০০০০০০'));
+    expect(addressKey('email', ' A@Example.com ')).toBe(addressKey('email', 'a@example.com'));
+    expect(addressKey('email', 'a@example.com')).not.toBe(addressKey('mobile', 'a@example.com'));
+  });
+  it('is shown again while the code lives, for that address only', () => {
+    const kept = new Map();
+    const now = 1_000_000;
+    keepShown(kept, addressKey('mobile', '01700000000'), '482913', now);
+    expect(shownFor(kept, addressKey('mobile', '+8801700000000'), now + 30_000)).toBe('482913');
+    expect(shownFor(kept, addressKey('mobile', '01700000001'), now + 30_000)).toBeUndefined();
+    // A code lives 10 minutes (SPEC §5 "Code sent").
+    expect(shownFor(kept, addressKey('mobile', '01700000000'), now + 10 * 60_000)).toBeUndefined();
+    keepShown(kept, addressKey('mobile', '01700000000'), '111222', now + 61_000);
+    expect(shownFor(kept, addressKey('mobile', '01700000000'), now + 62_000)).toBe('111222');
+  });
+  it('is not kept for a send that showed nothing (a real text or mail)', () => {
+    const kept = new Map();
+    keepShown(kept, addressKey('email', 'a@example.com'), undefined, 0);
+    expect(shownFor(kept, addressKey('email', 'a@example.com'), 1)).toBeUndefined();
+  });
+});
+
+describe('waysWords', () => {
+  const NAMES = {
+    mobile: { bn: ['মোবাইল', 'নম্বর'], en: ['Mobile', 'number'] },
+    email: { bn: ['ইমেইল'], en: ['email', 'Email'] },
+    facebook: { bn: ['Facebook'], en: ['Facebook'] },
+  } as const;
+  const all = ['mobile', 'email', 'facebook'] as const;
+  const subsets = [1, 2, 3, 4, 5, 6, 7].map((bits) => all.filter((_, i) => bits & (1 << i)));
+  const text = (lang: 'bn' | 'en', key: string) => {
+    const message = CATALOG[lang].join[key.slice('join.'.length)];
+    return typeof message === 'string' ? message : '';
+  };
+
+  it('keeps the spec’s words when every way is set up', () => {
+    expect(waysWords(['mobile', 'email', 'facebook'])).toEqual({ under: 'join.under', promise: 'join.promise' });
+    expect(waysWords(['facebook', 'email', 'mobile'])).toEqual({ under: 'join.under', promise: 'join.promise' });
+  });
+
+  it('names only the ways set up, in both languages', () => {
+    for (const ways of subsets) {
+      const words = waysWords(ways);
+      for (const lang of ['bn', 'en'] as const) {
+        for (const key of [words.under, words.promise]) {
+          expect(key, ways.join('+')).not.toBeNull();
+          const line = text(lang, key!);
+          expect(line, `${lang} ${key}`).not.toBe('');
+          for (const way of all) {
+            if (!ways.includes(way)) for (const word of NAMES[way][lang]) expect(line, `${lang} ${key} names ${way}`).not.toContain(word);
+          }
+        }
+      }
+    }
+  });
+
+  it('has nothing to promise when no way is set up', () => {
+    expect(waysWords([])).toEqual({ under: null, promise: null });
+    expect(waysWords(['passkey'])).toEqual({ under: null, promise: null });
   });
 });
 

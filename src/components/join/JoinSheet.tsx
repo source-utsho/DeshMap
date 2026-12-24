@@ -32,7 +32,24 @@ import { AddressStep } from './AddressStep';
 import { areaProblemLine, offerProblemLine, registrationProblem, type AreaChoice } from './area-client';
 import { AreaStep } from './AreaStep';
 import { CodeStep } from './CodeStep';
-import { backLine, backOf, lineFor, looksLikeEmail, looksLikeMobile, post, whereOf, type Line, type Problem, type Way } from './join-client';
+import {
+  addressKey,
+  backLine,
+  backOf,
+  keepShown,
+  lineFor,
+  looksLikeEmail,
+  looksLikeMobile,
+  passkeyLine,
+  passkeyProblem,
+  post,
+  shownFor,
+  whereOf,
+  type KeptCodes,
+  type Line,
+  type Problem,
+  type Way,
+} from './join-client';
 import { NameStep } from './NameStep';
 import { useSay } from './parts';
 import { PasskeyOffer, type ChosenArea } from './PasskeyOffer';
@@ -75,6 +92,9 @@ function Sheet({ back, onClose }: JoinSheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef<(() => void) | null>(null);
+  // Preview codes shown in this sheet by address, so a send again inside the minute still shows one.
+  // Memory only: gone when the sheet closes, never in storage.
+  const keptCodes = useRef<KeptCodes>(new Map());
 
   const [step, setStep] = useState<Step>(() => (backOf(back) === 'name' ? { at: 'name' } : { at: 'ways' }));
   const [ways, setWays] = useState<WaysState | null>(null);
@@ -243,6 +263,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
       setNote(null);
       const answer = await post<{ ok: true; shown?: string }>('/api/auth/code/send', { way, to });
       if (answer.ok) {
+        keepShown(keptCodes.current, addressKey(way, to), answer.data.shown, Date.now());
         setWaitUntil(Date.now() + RESEND_MS);
         if (resend) {
           setStep({ at: 'code', way, shown: answer.data.shown });
@@ -254,7 +275,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
       if (problem.type === 'wait') {
         // A code went to this address within the minute: it is still good, so the code step is right.
         setWaitUntil(Date.now() + (problem.retryAfter ?? 60) * 1000);
-        if (!resend) go({ at: 'code', way });
+        // The preview sender showed its code on the first send; it is shown again, not lost (C15 item 11).
+        if (!resend) go({ at: 'code', way, shown: shownFor(keptCodes.current, addressKey(way, to), Date.now()) });
         setLine(lineFor('send', problem, way, lang));
         return;
       }
@@ -353,10 +375,10 @@ function Sheet({ back, onClose }: JoinSheetProps) {
         const response = await startAuthentication({ optionsJSON: options.data });
         const verified = await post('/api/auth/login/verify', { response });
         if (verified.ok) return finish(t('join.done.signed.in'));
-        setLine(lineFor('passkey', verified.problem, 'email', lang));
+        setLine(passkeyLine(verified.problem, lang));
       } catch (error) {
-        const type = error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError') ? 'cancelled' : 'try_again';
-        setLine(lineFor('passkey', { type }, 'email', lang));
+        // A closed prompt says nothing (passkeyLine): the person chose to close it.
+        setLine(passkeyLine(passkeyProblem(error), lang));
       }
     });
 

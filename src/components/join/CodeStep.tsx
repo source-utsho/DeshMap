@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
+import { toDigits } from '@/lib/format';
 import { codeFrom, type Way } from './join-client';
 import { Field } from './parts';
 
@@ -46,8 +47,12 @@ export function CodeStep({
   /** The main button's words where the code does something else than sign in (/me: "Add"). */
   button?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [code, setCode] = useState('');
+  // The WebOTP wait that is running, so a digit typed by hand can stop it; `round` starts a new one
+  // after a wrong code (a new code starts one through `waitUntil`).
+  const otp = useRef<AbortController | null>(null);
+  const [round, setRound] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const input = useRef<HTMLInputElement>(null);
   const check = useRef(onCheck);
@@ -67,15 +72,18 @@ export function CodeStep({
     if ((await check.current(value)) !== false) return;
     setCode('');
     input.current?.focus();
+    setRound((r) => r + 1);
   };
 
   useEffect(() => {
     if (way !== 'mobile' || typeof window === 'undefined' || !('OTPCredential' in window)) return;
     const abort = new AbortController();
-    const otp = { otp: { transport: ['sms'] }, signal: abort.signal } as CredentialRequestOptions;
+    otp.current = abort;
+    const options = { otp: { transport: ['sms'] }, signal: abort.signal } as CredentialRequestOptions;
     navigator.credentials
-      .get(otp)
+      .get(options)
       .then((credential) => {
+        if (abort.signal.aborted) return;
         const got = codeFrom((credential as OtpCredential | null)?.code ?? '');
         if (got.length !== 6) return;
         setCode(got);
@@ -83,7 +91,7 @@ export function CodeStep({
       })
       .catch(() => {});
     return () => abort.abort();
-  }, [way, waitUntil]);
+  }, [way, waitUntil, round]);
 
   return (
     <form
@@ -106,7 +114,7 @@ export function CodeStep({
               part
             ) : (
               <span key={i}>
-                <strong className="num text-title tracking-[0.2em]">{shown}</strong>
+                <strong className="num text-title tracking-[0.2em]">{toDigits(shown, lang)}</strong>
                 {part}
               </span>
             ),
@@ -121,6 +129,8 @@ export function CodeStep({
         error={error}
         value={code}
         onChange={(event) => {
+          // Typing by hand: the text's code is no longer waited for (it would overwrite the field).
+          otp.current?.abort();
           const next = codeFrom(event.target.value);
           setCode(next);
           if (next.length === 6 && !busy) void submit(next);
@@ -135,7 +145,8 @@ export function CodeStep({
       <Button type="submit" busy={busy} className="w-full" data-testid="join-check">
         {button ?? t('join.code.button')}
       </Button>
-      <p role="status" className="text-small text-muted empty:hidden" data-testid="join-note">
+      {/* Laid out while empty, like ErrorLine, so the new line is read out when it appears. */}
+      <p role="status" className="text-small text-muted empty:absolute" data-testid="join-note">
         {note ?? ''}
       </p>
       <div className="flex flex-col items-stretch gap-1">

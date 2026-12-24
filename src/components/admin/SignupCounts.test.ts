@@ -77,6 +77,16 @@ describe.each(['bn', 'en'] as const)('the sign-up card (%s)', (lang) => {
     }
   });
 
+  it('writes the not-known count in the page’s digits, through formatCount, one and many in their own words (C15 item 16)', () => {
+    for (const count of [1, 2, 12345]) {
+      const html = render(counts({ preview: [], troubles: [{ way: 'email', transport: 'postmark', reason: 'not_known', count }] }), lang);
+      const line = html.match(/<li[^>]*data-kind="trouble"[^>]*>([\s\S]*?)<\/li>/)?.[1] ?? '';
+      expect(line, String(count)).toContain(formatCount(count, lang));
+      if (lang === 'bn') expect(line).not.toMatch(/[0-9]/);
+      if (lang === 'en') expect(line).toContain(count === 1 ? `${formatCount(count, lang)} code today` : `${formatCount(count, lang)} codes today`);
+    }
+  });
+
   it('says once, on the card, how a deleted account’s items look', () => {
     expect(html.split(t('admin.signup.deletedNote')).length).toBe(2);
   });
