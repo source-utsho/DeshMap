@@ -951,8 +951,10 @@ insert into check_case values
      pg_temp.about_item('Other Name', '{"Kolapara High School"}', '{}'), 'nsdi:1')::text, 'false'),
   ('about_alike_fits_better: no look-alike, no refusal', etl.about_alike_fits_better(
      pg_temp.about_item('Kolapara Dr Habib', '{"Dr. Habib High School"}', '{}'), 'nsdi:1')::text, 'false'),
-  ('about_alike_fits_better: a phrase of generic words only is never refused', etl.about_alike_fits_better(
+  ('about_alike_fits_better: a phrase of generic words only, the look-alike with a word more', etl.about_alike_fits_better(
      pg_temp.about_item('', '{"Dr. Habib High School"}', '{"Kolapara Dr. Hobib High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: a phrase of generic words only, the look-alike with a word fewer, is refused by (b)', etl.about_alike_fits_better(
+     pg_temp.about_item('', '{"Rimpa Dr. Habib High School"}', '{"Dr. Habib High School"}'), 'nsdi:1')::text, 'true'),
   ('about_alike_fits_better: a pick not among the candidates is refused (fail closed)', etl.about_alike_fits_better(
      pg_temp.about_item('Kolapara', '{"Kolapara High School"}', '{"Kolapara Bazar High School"}'), 'nsdi:9')::text, 'true');
 
@@ -961,6 +963,9 @@ insert into check_case values
   ('about_names_found: whole words only, as dm_norm writes them', array_to_string(etl.about_names_found('Rampur-Sadar, KOLAGANJ', '{rampur,kolaganj,ram}'), ' '), 'kolaganj rampur'),
   ('about_names_found: not inside a word', array_to_string(etl.about_names_found('Rampurhat', '{rampur}'), ' '), ''),
   ('about_names_found: no text', array_to_string(etl.about_names_found(null, '{rampur}'), ' '), ''),
+  ('about_names_found: each once, in order', array_to_string(etl.about_names_found('Rampur, Kolaganj; RAMPUR', '{rampur,kolaganj}'), ' '), 'kolaganj rampur'),
+  ('about_names_found: no names', array_to_string(etl.about_names_found('Rampur', null), ' '), ''),
+  ('about_names_found: a name of two words', array_to_string(etl.about_names_found('Kola Ganj Sadar', '{kola ganj,ganj}'), ' '), 'ganj kola ganj'),
   ('about_district_elsewhere: another district only', etl.about_district_elsewhere('{kolaganj}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{}')::text, 'true'),
   ('about_district_elsewhere: the own district too', etl.about_district_elsewhere('{kolaganj,rampur}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{}')::text, 'false'),
   ('about_district_elsewhere: the own district only', etl.about_district_elsewhere('{rampur}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{}')::text, 'false'),

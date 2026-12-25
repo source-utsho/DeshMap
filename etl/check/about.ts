@@ -128,7 +128,8 @@ export const ABOUT_CHECKS: AboutCheck[] = [
   },
   {
     // Rule 12 (card AH2c): the item's location words name a district, none of them the marker's own, and not
-    // as the name of one of the work's own unions or upazilas; the names again from the schema's place_alias
+    // as the name of one of the work's own unions or upazilas; the names again from the schema's place_alias.
+    // With no district names the rule cannot be judged, so every marker counts (card AH2d).
     label: "about-here markers whose location words name another district",
     needs: ['loc_candidate', 'district_rule'],
     sql: (s, t) => `with dname as materialized (
@@ -139,7 +140,7 @@ export const ABOUT_CHECKS: AboutCheck[] = [
       select a.work_id from ${t} a
         join ${s}.loc_candidate c on c.record_id = a.record_id and c.task = 'site' and c.part = a.part
         cross join dname
-       where etl.about_district_elsewhere(
+       where dname.names is null or etl.about_district_elsewhere(
                etl.about_names_found((select string_agg(x, ' ') from jsonb_array_elements_text(c.payload -> 'work' -> 'location_words') x),
                                      coalesce(dname.names, '{}')),
                dname.districts, a.district_id,

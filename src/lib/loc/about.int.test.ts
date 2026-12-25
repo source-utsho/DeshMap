@@ -338,6 +338,14 @@ describe('step 65 (65_about_here.sql)', () => {
     })).rejects.toThrow(/bld\.place_centre is empty/);
   });
 
+  it('stops when no district has a name of its own (rule 12 cannot be judged)', async () => {
+    await expect(inWorld(async (tx) => {
+      // (left: only a name two districts share)
+      await tx`delete from pub_next.place_alias where tier = 'district' and alias_norm <> 'twinpur'`;
+      await tx.unsafe(step('65_about_here.sql'));
+    })).rejects.toThrow(/no district names, so rule 12/);
+  });
+
   it('makes both tables, empty, when the gazetteer is not loaded', async () => {
     await inWorld(async (tx) => {
       await openGate(tx, 'agent_site_about');
@@ -646,6 +654,8 @@ describe('the nightly checks (etl/check/about.ts)', () => {
     // rule 12: the item's location words name another district; the work's union loses the name it shares with one
     [DISTRICT, `update pub_next.loc_candidate set payload = jsonb_set(payload, '{work,location_words}', '["Rampur, Baliadanga"]') where record_id = 'A-1'`],
     [DISTRICT, `delete from pub_next.place_alias where place_id = 'u-dighi'`],
+    // (no district names: the rule cannot be judged, every marker counts)
+    [DISTRICT, `delete from pub_next.place_alias where tier = 'district'`],
   ];
 
   it('each fails, alone, on data broken for it', async () => {
