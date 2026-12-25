@@ -71,7 +71,7 @@ export const ABOUT_CHECKS: AboutCheck[] = [
         union all
         select centre from ${s}.place
          where centre is not null and status = 'current' and tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district')),
-      cell as (
+      cell as materialized (
         select c.c, x, y from c, generate_series(floor((st_x(c.c) - 0.0004) * 1000)::int, floor((st_x(c.c) + 0.0004) * 1000)::int) x,
                                  generate_series(floor((st_y(c.c) - 0.0004) * 1000)::int, floor((st_y(c.c) + 0.0004) * 1000)::int) y)
       select count(distinct (a.work_id, a.part)) from ${t} a
@@ -124,10 +124,11 @@ export const ABOUT_CHECKS: AboutCheck[] = [
         select d.feature_id, 'r' as via, (select rp.place_id from ${s}.record_place rp
                                  where rp.record_id = d.record_id and rp.precision between 1 and 4
                                  order by rp.precision <= 2, rp.precision, rp.place_id limit 1) as place_id
-          from agreed d where d.feature_id in (select feature_id from ${t})
+          from agreed d
         union all
         select feature_id, 'w', place_id from ${t})
-      select count(distinct feature_id) from (select feature_id from places group by feature_id, via having count(distinct place_id) > 1) x`,
+      select count(*) from (select feature_id from places group by feature_id
+        having bool_or(via = 'w') and (count(distinct place_id) filter (where via = 'r') > 1 or count(distinct place_id) filter (where via = 'w') > 1)) x`,
   },
   {
     label: 'about-here works with only some of their parts',

@@ -1287,6 +1287,13 @@ the table.
   was allowed: about 2,270 plans, 1,800 contracts or Tk 15 bn could have gone missing silently.)
 - placement against the warehouse allows each documented demotion only at the levels it can
   lower (a dropped text reading at upazila / district, a demoted pin at point and road …);
+- **the "about here" markers** (`etl/check/about.ts`, step part `aboutHere`; docs/specs/about-here/): the gate,
+  two agreeing readers, the lists, no pin or line on the work or on any of its records, no purchase,
+  no place centre, the list's own point, a live unflagged feature, no landmark, inside the work's place,
+  no feature shared by records of different places, all parts or none, no coordinate or id in the facts.
+  While the gate is closed `work_about` is empty, so one more check runs the same rules on
+  `bld.about_would` (`pub_next` only) and names those that fail; the counts by list are printed.
+  2.7 s with 15,405 markers (25 Dec 2026);
 - place honesty, independent of the warehouse: every pin inside the place it is listed under;
   every `work_place` district / upazila / union id a place; no pin with a coordinate typed to 2 decimals; no pin
   coordinate shared by works whose texts name different unions of the pin's district, no pin more
