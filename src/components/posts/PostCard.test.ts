@@ -149,7 +149,7 @@ it('each photo has a size, says what is known of it, and leads to the post’s a
 });
 
 it('the two slots take the place of nothing and of the plain counts', () => {
-  expect(text(draw(post()))).toMatch(/এখনো মন্তব্য নেই$/);
+  expect(text(draw(post()))).toMatch(/রাস্তা এখনো মন্তব্য নেই$/); // no likes are not counted (C32)
   expect(draw(post())).not.toMatch(/<button|<a [^>]*href="\/p\//);
   const filled = text(draw(post({ likes: 5 }), 'bn', { menu: 'MENU', actions: 'ACTIONS' }));
   expect(filled).toContain('MENU');

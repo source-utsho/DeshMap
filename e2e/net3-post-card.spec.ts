@@ -103,7 +103,7 @@ for (const lang of LANGS) {
     await seed(null, { kind: 'place', id: PLACE.id }, 4);
 
     const section = await open(page, { kind: 'place', id: PLACE.id }, lang);
-    const post = card(section, 'প্রথম লাইন');
+    const post = card(section, `${RUN} প্রথম লাইন`);
     await expect(post).toHaveAccessibleName(lang === 'bn' ? 'পোস্ট করেছেন e2e রিনা' : 'Post by e2e রিনা');
     await expect(post.getByRole('heading', { name: 'e2e রিনা' })).toBeVisible();
     await expect(post.getByRole('link', { name: /রিনা$/ })).toHaveCount(0); // a name leads nowhere (C21)
@@ -140,6 +140,11 @@ for (const lang of LANGS) {
     }
     expect(colours[0]).toMatch(/^rgb\(/);
     expect(colours[0]).not.toBe(colours[1]);
+
+    // Between two facts of a line stands a dot; where the line breaks there, none does.
+    const dots = await page.locator('.fact-dot').evaluateAll((all) => all.map((el) => ({ width: el.getBoundingClientRect().width, breaks: el.nextElementSibling!.getBoundingClientRect().left < el.getBoundingClientRect().left - 1 })));
+    expect(dots.length).toBeGreaterThan(2); // the page's header and the strips of the posts about the place
+    for (const dot of dots) expect(dot.width > 0, JSON.stringify(dot)).toBe(!dot.breaks);
 
     // Someone who has left their posts without their name (C64).
     const left = card(section, `${RUN} 4`);
@@ -322,8 +327,11 @@ for (const lang of LANGS) {
     await expect(line).toHaveText(w.olderFailed);
     await expect(cards).toHaveCount(20);
 
+    let asked = 0;
+    page.on('request', (request) => void (request.url().includes('/api/posts/page?') && asked++));
     await button.dblclick();
     await expect(cards).toHaveCount(23);
+    expect(asked, 'a double tap asks once').toBe(1);
     await expect(cards.nth(20)).toBeFocused();
     await expect(cards.nth(20)).toBeInViewport();
     await expect(cards.getByTestId('post-body')).toHaveText(Array.from({ length: 23 }, (_, i) => `${RUN} no. ${i + 1};`));
@@ -348,6 +356,23 @@ for (const lang of LANGS) {
     await expect(section.getByTestId('posts-older')).toHaveCount(0);
   });
 }
+
+test('on a strip a long address is cut to three lines for the eye alone, and the chip has an edge', async ({ page }) => {
+  const [firm] = await e2eDb()<{ id: string; address: string }[]>`select firm_id::text as id, address from pub.firm where length(address) > 150 order by length(address) desc, firm_id limit 1`;
+  const [work] = await e2eDb()<{ id: string }[]>`select anchor_record_id as id from pub.work where stage = 'tender_closed' order by work_id desc limit 1`;
+  const author = await member();
+  await seed(author, { kind: 'firm', id: firm!.id }, 1);
+  await seed(author, { kind: 'work', id: work!.id }, 1);
+
+  const strip = card(await open(page, { kind: 'firm', id: firm!.id }, 'bn'), RUN).getByTestId('record-strip');
+  await expect(strip).toContainText(firm!.address.replace(/\s+/g, ' ').trim());
+  const { shown, whole, line } = await strip.locator('div').evaluate((el) => ({ shown: el.clientHeight, whole: el.scrollHeight, line: parseFloat(getComputedStyle(el).lineHeight) }));
+  expect(Math.round(shown / line)).toBe(3);
+  expect(whole).toBeGreaterThan(shown);
+
+  const chip = card(await open(page, { kind: 'work', id: work!.id }, 'bn'), RUN).locator('[data-stage=tender_closed]');
+  await expect(chip).toHaveCSS('box-shadow', /inset/);
+});
 
 test('posts deleted while older ones are on their way stay away, and the list keeps what was loaded', async ({ page }) => {
   const at = await firmPage(14);
