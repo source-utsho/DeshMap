@@ -13,7 +13,7 @@
 
 import 'server-only';
 import { z } from 'zod';
-import { placeAtPoint } from '../contrib/places';
+import { nearestPlace, placeAtPoint } from '../contrib/places';
 import type { PlaceOfPoint } from '../contrib/store';
 import { sql as defaultSql, type Sql } from '../db';
 import type { LastPlace } from '../map/last-place';
@@ -71,17 +71,29 @@ export function areaTargetOf(place: PlaceOfPoint): string | null {
 }
 
 /**
- * The union, upazila and district the position lies in, from the live pub. The only statement that
- * carries the point in clear: its transaction sets parameter logging to nothing, so a server later
- * set to log slow or failed statements writes "$1, $2" and not the numbers. A failure is reported
- * without the database's error, which carries the statement's parameters.
+ * From here to the end of this transaction the server logs a slow or a failed statement without its
+ * values: "$1, $2" and not the numbers. For the statements that carry a point in clear.
  */
-export async function placeOfPosition(position: Position, db: Sql = defaultSql): Promise<PlaceOfPoint> {
+export async function logNoValues(tx: Sql): Promise<void> {
+  await tx`set local log_parameter_max_length = 0`;
+  await tx`set local log_parameter_max_length_on_error = 0`;
+}
+
+/**
+ * The union, upazila and district the position lies in, from the live pub. The only statements that
+ * carry the point in clear: their transaction logs no values. A failure is reported without the
+ * database's error, which carries them. `nearM` (network step 3, C12): a point that no outline holds
+ * has the nearest upazila within so many metres, because embankments and chars lie at the edge of the
+ * outlines and phones are off by metres. A member's area does without it.
+ */
+export async function placeOfPosition(position: Pick<Position, 'lat' | 'lng'>, db: Sql = defaultSql, { nearM = 0 }: { nearM?: number } = {}): Promise<PlaceOfPoint> {
   try {
-    return (await db.begin(async (tx) => {
-      await tx`set local log_parameter_max_length = 0`;
-      await tx`set local log_parameter_max_length_on_error = 0`;
-      return placeAtPoint(position.lng, position.lat, tx as unknown as Sql);
+    return (await db.begin(async (raw) => {
+      const tx = raw as unknown as Sql;
+      await logNoValues(tx);
+      const place = await placeAtPoint(position.lng, position.lat, tx);
+      const found = place.unionId ?? place.upazilaId ?? place.districtId;
+      return found || !(nearM > 0) ? place : nearestPlace(position.lng, position.lat, nearM, tx);
     })) as PlaceOfPoint;
   } catch {
     throw new Error('position: the place lookup failed');

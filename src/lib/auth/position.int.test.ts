@@ -134,6 +134,46 @@ describe('the stored position (B32)', () => {
   });
 });
 
+describe('a point just outside every outline (network step 3, C12)', () => {
+  /** 300 m south of the southernmost point of an outline on the coast or the border, where no outline is. */
+  let edge: { lng: number; lat: number };
+  /** The upazila or city corporation nearest to it, looked for in another way than the code does. */
+  let nearest: { place_id: string; district_id: string; metres: number };
+  beforeAll(async () => {
+    const [p] = await live<{ lng: number; lat: number }[]>`
+      select st_x(x.pt) as lng, st_y(x.pt) as lat
+        from (select geom from pub.place where tier = 'upazila' and status = 'current' and st_ymin(geom) > 20.7 order by st_ymin(geom) limit 12) z
+        cross join lateral (select st_translate(d.geom, 0, -300 / 110600.0) as pt from st_dumppoints(z.geom) d order by st_y(d.geom) limit 1) x
+       where not exists (select 1 from pub.place o where o.geom is not null and st_intersects(o.geom, x.pt))
+       limit 1`;
+    if (!p) throw new Error('no edge in pub to place a made-up point at');
+    edge = p;
+    [nearest] = await live<{ place_id: string; district_id: string; metres: number }[]>`
+      select place_id, district_id, st_distance(geom::geography, st_setsrid(st_makepoint(${p.lng}, ${p.lat}), 4326)::geography) as metres
+        from pub.place where tier in ('upazila', 'city_corporation') and status = 'current' and geom is not null order by metres limit 1`;
+  });
+  const placed = (point: { lng: number; lat: number }, nearM?: number) => placeOfPosition({ ...point, accuracy: 10, at: Date.now() }, live, nearM === undefined ? {} : { nearM });
+  const nowhere = { unionId: null, upazilaId: null, districtId: null };
+
+  it('has the nearest upazila within the distance asked for, and no union', async () => {
+    expect(nearest.metres).toBeGreaterThan(20);
+    expect(nearest.metres).toBeLessThan(310);
+    const found = { unionId: null, upazilaId: nearest.place_id, districtId: nearest.district_id };
+    expect(await placed(edge, nearest.metres + 2)).toEqual(found);
+    expect(await placed(edge, nearest.metres - 2)).toEqual(nowhere);
+    expect(await placed(edge, 5_000)).toEqual(found);
+    expect(await placed(SEA, 5_000)).toEqual(nowhere);
+  });
+
+  it('has none when nobody asked for the nearest: a member’s area stays as it was (B30)', async () => {
+    expect(await placed(edge)).toEqual(nowhere);
+  });
+
+  it('changes nothing for a point that an outline holds', async () => {
+    expect(await placed(inland, 5_000)).toEqual({ unionId: inland.unionId, upazilaId: inland.upazilaId, districtId: inland.districtId });
+  });
+});
+
 describe('receiving a position for the area (B30)', () => {
   it('finds the place on the server', async () => {
     expect(await placeOfPosition({ ...inland, accuracy: 10, at: Date.now() })).toEqual({
