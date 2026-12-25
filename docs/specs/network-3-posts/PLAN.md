@@ -184,14 +184,13 @@ the member marks rectangles, and each is pixelated in place (drawn down to a few
 with smoothing off, then a box blur), so the clear picture is never sent; no dependency, and it
 works in every browser that runs the camera (the canvas `filter` property is not used because some
 phone browsers lack it). On the server, afterwards and on request: `blurRegions(file, rects)` in
-`src/lib/posts/blur.ts`, with sharp, in passes, because one sharp pipeline runs its operations in
-a fixed order with one resize: for each rectangle `sharp(full).extract(rect).resize(cells)` to a
-buffer, then `sharp(small).resize(rect, { kernel: 'nearest' }).blur(sigma)` to a buffer, and at
-the end `sharp(full).composite([{ input, left, top }, …])`, encoded as today (the builder reads
-sharp's page on `resize` before writing it); the thumb is made again from the blurred full photo.
+`src/lib/posts/blur.ts`: each rectangle in turn, on the same decoded pixels, is replaced by the
+averages of its cells, computed in our own code (sharp's reduction also weighs the pixels around a
+cell) and then softened with sharp; encoded as today, the thumb made again from the blurred photo.
 How coarse is one rule for the phone and the server, `blurCells` in `src/lib/posts/blur-cells.ts`: at
 most 12 cells along the rectangle's longer side, and no cell smaller than one fiftieth of the
-photo's longer side. (This plan first said one eighth and one sixteenth of the size: in a large
+photo's longer side. A mark smaller than such a cell grows to one, by `markBox` in the same file, or
+many tiny marks would leave a face readable (found by card 8a's review). (This plan first said one eighth and one sixteenth of the size: in a large
 rectangle that leaves a face 100 pixels wide, which a reader would still know.)
 The member's own blur has no limit of size or number (C17, "any part"); afterwards it replaces
 both files and destroys the clear ones at once (`photo_trash`). A blur asked by
@@ -1363,23 +1362,30 @@ release.
 
 ## 9. Measured
 
-Filled in as cards finish (tokens in millions; builder, reviewer, fix rounds).
+Filled in as cards finish, from the sessions' own usage records, in millions of tokens. In front: new
+tokens (written to the cache, output, plain input), the unit of every figure in this plan. In brackets:
+re-reads from the cache, which cost about a tenth each. `a` and `b` are the two parts of a card.
 
 | # | Builder | Reviewer | Fix | Total |
 |---|---|---|---|---|
 | 1 | | | | |
 | 2 | | | | |
+| 3a | | | | |
 | 3 | | | | |
 | 4 | | | | |
-| 5 | | | | |
+| 5a | | | | |
+| 5b | | | | |
 | 6 | | | | |
 | 7 | | | | |
+| 8a | 0.14 (1.16) | 0.11 (0.65) | none | 0.25 (1.81) |
 | 8 | | | | |
-| 9 | | | | |
+| 9a | | | | |
+| 9b | | | | |
 | 10 | | | | |
 | 11 | | | | |
 | 12 | | | | |
-| 13 | | | | |
+| 13a | | | | |
+| 13b | | | | |
 | 14 | | | | |
 | 15 | | | | |
 | 16 | | | | |
