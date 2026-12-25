@@ -142,8 +142,9 @@ inline. Card 3 pulls them out into `src/components/page/facts.tsx`: `WorkFacts` 
 work type, as the work page's header at `w/[recordId]/page.tsx:162-178`), `PlaceFacts` ("{tier} in
 {parent}" and population, out of `PlaceHeader`), `OfficeFacts` (organisation and district),
 `FirmFacts` (address). The page headers then use them, so the strip and the header cannot differ.
-`src/lib/posts/strip.ts` loads the data of many posts at once with `loadCardsAligned`, `placesNow`,
-`officesNow` and `firmsNow`. A work's post keeps `stage_then` (the `StageKey` of the work card on
+`src/lib/posts/strip.ts` loads the data of many posts at once: works through `loadCardsAligned`;
+places, offices and firms through one batch query each over the header's own columns (`placesNow`,
+`officesNow` and `firmsNow` of the follow code do not hold them). A work's post keeps `stage_then` (the `StageKey` of the work card on
 the day of posting) and `plan_stale_then`; the strip adds "that day: {stage}" when `stage_then`
 differs from today's card stage. Nothing else is kept: there is no stage history in `pub`.
 Alternative weighed: `cardModel` of the share cards. Not chosen: its facts differ from the header's,
@@ -361,9 +362,9 @@ ids only, with no foreign key into `pub`.
 
 | Table | Columns (checks) | Why |
 |---|---|---|
-| `app.post` | `post_id` text pk; `account_id` text → `app.account` on delete set null (null = "A citizen"); `page_kind` (`work, place, office, firm`); `page_id` text (record id, place id, office id, firm id; checked by kind); `title_bn`, `title_en` (1–300); `stage_then` (a `StageKey`, work only), `plan_stale_then` bool; `body` text (0–500 letters, checked again in code by `letterCount`); `state` (`public, waiting, hidden, removed`); `removed_at`, `removed_rule`, `removed_note`; `report_round` int 0; `clock_due_at` timestamptz; `like_count`, `photo_count` int ≥ 0 (comments are counted when read, through the visibility rule: the clock can hide one with no write); `created_at`. Check: body or at least one photo (enforced in code, since photos are other rows). Indexes `(state, created_at desc, post_id)`, `(page_kind, page_id, created_at desc)`, `(account_id, created_at desc)` | posts are public at once and hidden by reports, unlike `app.contribution` |
+| `app.post` | `post_id` text pk; `account_id` text → `app.account` on delete set null (null = "A citizen"); `page_kind` (`work, place, office, firm`); `page_id` text (record id, place id, office id, firm id; checked by kind); `title_bn`, `title_en` (1–300); `stage_then` (a `StageKey`, work only), `plan_stale_then` bool; `body` text (0–500 letters, checked again in code by `letterCount`); `state` (`public, waiting, hidden, removed`); `removed_at`, `removed_rule`, `removed_note`; `report_round` int 0; `clock_due_at` timestamptz; `like_count`, `photo_count` int ≥ 0 (comments are counted when read, through the visibility rule: the clock can hide one with no write); `client_key` (22 characters, null; unique with `account_id`: a second try after a lost answer finds the first post, C6); `created_at`. Check: body or at least one photo (enforced in code, since photos are other rows). Indexes `(state, created_at desc, post_id)`, `(page_kind, page_id, created_at desc)`, `(account_id, created_at desc)` | posts are public at once and hidden by reports, unlike `app.contribution` |
 | `app.post_photo` | `photo_id` text pk; `account_id` text → account on delete set null (a photo of a post left up must outlive its member; `deleteAccount` deletes the member's unattached uploads itself); `post_id` text → `app.post` on delete cascade, null while unattached; `seq` 1–4; `tag` (`before, during, after`, null); `stored_name` unique; `clear_name` (a clear copy kept for the moderator, decision g); `width`, `height`, `bytes`, `thumb_width`, `thumb_height`, `thumb_bytes`; `taken_at`; `place_id` text (union or upazila), `rough` bool (upazila only); `at_site` bool; `spot` bytea (locked, 30–199 bytes as `member_position.locked`, null after "keep" on leaving); `created_at`. Checks: `(post_id is null) = (seq is null)`; unique `(post_id, seq)` | a photo's spot must outlive the hourly clearing of `app.media` and be locked |
-| `app.post_comment` | `comment_id` text pk; `post_id` → post on delete cascade; `account_id` → account on delete set null; `body` (1–300 letters); `state` (`public, waiting, hidden, removed`); `removed_at`, `removed_rule`; `report_round`; `clock_due_at`; `created_at`. Index `(post_id, created_at, comment_id)` | comments follow posts in everything (decision 7) |
+| `app.post_comment` | `comment_id` text pk; `post_id` → post on delete cascade; `account_id` → account on delete set null; `body` (1–300 letters); `client_key` as on the post; `state` (`public, waiting, hidden, removed`); `removed_at`, `removed_rule`; `report_round`; `clock_due_at`; `created_at`. Index `(post_id, created_at, comment_id)` | comments follow posts in everything (decision 7) |
 | `app.post_like` | `post_id` → post cascade, `account_id` → account cascade, `created_at`; pk `(post_id, account_id)`. No read of it lists accounts | one like per member, nobody sees who (C32) |
 | `app.member_notice` | `notice_id` bigint identity; `account_id` → account cascade; `kind` (`hidden, removed, blurred, removal_asked, put_back, report_decided, let_through, refused`); `post_id`, `comment_id` text (no foreign key: a notice may outlive a removed post's 30 days); `rule` text; `note` text (≤ 500); `created_at`, `seen_at`. Index `(account_id, created_at desc)` | "My page" is where a member is told (decision 26), and its mark is "a notice not seen" |
 | `app.post_tally` | `day` date, `what` text, `n` int; pk `(day, what)` | the 30-day numbers (decision t) |
@@ -627,9 +628,9 @@ spec §7 and no others):
 - Touch: new `src/lib/posts/text.ts` (+ test: `checkPostText` 500, `checkCommentText` 300,
   `checkAskText` 1,000, plain text, a web address stays text); new `src/lib/posts/member.ts`
   (`requireMember(request)`: same origin, signed in, not blocked); new `src/lib/posts/store.ts`
-  (`createPost` with the page check by kind, the title in both languages and the stage of the day
-  from card 3's loader interface `stageOfToday(recordId)` — a stub here if card 3 has not landed,
-  replaced when it does — `deletePost`, `tally('made')`; + `store.int.test.ts`); new
+  (`createPost`, `deletePost`, `tally('made')`; + `store.int.test.ts`); new `src/lib/posts/page.ts`
+  (`resolvePage(ref)`: the page check by kind, the title in both languages and the stage of the day,
+  read through `loadCardsAligned` as card 3's strip reads it; + `page.int.test.ts`); new
   `src/app/api/posts/route.ts` (POST); new `src/app/api/posts/[postId]/route.ts` (DELETE);
   `e2e/net3-requests.spec.ts` (its addresses: a POST from another origin is refused; over the
   per-address limit answers 429).
@@ -651,7 +652,7 @@ spec §7 and no others):
   `FirmFacts`); `src/app/w/[recordId]/page.tsx`, `src/app/office/[officeId]/page.tsx`,
   `src/app/firm/[firmId]/page.tsx`, `src/components/place/PlaceHeader.tsx` (use them; the header
   must not change by a byte: `e2e/net1-pages.spec.ts` passes); new `src/lib/posts/strip.ts`
-  (`stripsOf(posts)`, batched; `stageOfToday(recordId)`; + `strip.test.ts`, `strip.int.test.ts`);
+  (`stripsOf(posts)`, batched; + `strip.test.ts`, `strip.int.test.ts`);
   new `src/components/posts/RecordStrip.tsx`; `posts` words (the strip line, "that day").
 - Tests first: `strip.int.test.ts` — for a sample work, place, office and firm the strip's facts
   equal the header's; a post whose `stage_then` differs from today's stage says the stage of that
@@ -672,8 +673,9 @@ spec §7 and no others):
 - Tests first: `read.int.test.ts` — newest first, 20 a page, the cursor seals and ends after ten
   pages (200 posts), five for a country-wide list; a work's post is listed on its union's,
   upazila's, district's, office's and firm's pages with its work's name (sample work from `pub`);
-  a place page's post is not on its office's page; hidden, waiting and removed posts are not listed
-  except to their author; a post whose record id no longer resolves is on no page and is read at
+  a place page's post is not on its office's page; hidden, waiting and removed posts are listed for
+  nobody, their author included (C36: the author sees them on "My page"; a waiting or hidden one
+  also at its own address); a post whose record id no longer resolves is on no page and is read at
   its address with `recordGone`. `net3-no-bulk.spec.ts` — a cursor from another page or a forged
   one is refused; the eleventh page answers `ended`; the list's answer holds no account id and no
   coordinates; `/api/posts/page` from another site is refused by the proxy.
