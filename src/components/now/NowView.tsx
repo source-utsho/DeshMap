@@ -204,7 +204,7 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
     const rowAfter = withSuggestions && !rowAtTop ? Math.min(1, items.length - 1) : -1;
     return (
       <ul className="flex flex-col gap-3">
-        {items.map((item, i) => (
+        {items.map((item, i) => item.type !== 'post' && ( // a post is drawn from card 13a of step 3 on
           <li key={item.key} className="flex flex-col gap-3">
             {item.type === 'event' ? (
               <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />

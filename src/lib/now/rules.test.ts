@@ -6,6 +6,8 @@ import {
   eventsOf,
   foldGroups,
   isThin,
+  mergeDays,
+  NOW_PAGE,
   nowWindow,
   widerReach,
   type EventGroup,
@@ -156,5 +158,67 @@ describe('thin and wider', () => {
     expect(widerReach('upazila')).toBe('district');
     expect(widerReach('district')).toBe('country');
     expect(widerReach('country')).toBeNull();
+  });
+});
+
+describe('posts and events in one list', () => {
+  /** The posts of a day, newest first. */
+  const posts = (date: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${date} post ${i + 1}`, date }));
+  const event = (date: string, n = 1, over: Partial<EventGroup> = {}) => group(n, { date, ...over });
+  const names = (merged: ReturnType<typeof mergeDays<{ id: string; date: string }>>) =>
+    merged.items.map((i) => (i.kind === 'post' ? i.post.id : `${i.group.date} ${i.kind} ${i.group.event}`));
+
+  it('newest day first; in a day its posts, newest first, then its events in their order', () => {
+    const groups = [event('2026-12-22'), event('2026-12-22', 1, { event: 'signed' }), event('2026-12-21', 9), event('2026-12-19')];
+    const merged = mergeDays(groups, [...posts('2026-12-22', 2), ...posts('2026-12-20', 1), ...posts('2026-12-19', 1)]);
+    expect(names(merged)).toEqual([
+      '2026-12-22 post 1',
+      '2026-12-22 post 2',
+      '2026-12-22 event tender',
+      '2026-12-22 event signed',
+      '2026-12-21 fold tender',
+      '2026-12-20 post 1',
+      '2026-12-19 post 1',
+      '2026-12-19 event tender',
+    ]);
+    expect(merged.used).toEqual({ groups: 4, posts: 4 });
+  });
+
+  it('a day of 60 posts fills the page: the other ten and that day’s events wait', () => {
+    const groups = [event('2026-12-22'), event('2026-12-21')];
+    const day = posts('2026-12-21', 60);
+    const first = mergeDays(groups, day);
+    expect(names(first)).toEqual(['2026-12-22 event tender', ...day.slice(0, 49).map((p) => p.id)]);
+    expect(first.used).toEqual({ groups: 1, posts: 49 });
+    const second = mergeDays(groups.slice(1), day.slice(49));
+    expect(names(second)).toEqual([...day.slice(49).map((p) => p.id), '2026-12-21 event tender']);
+  });
+
+  it('a page that takes nothing of one of the two says so', () => {
+    expect(mergeDays([event('2026-12-20')], posts('2026-12-21', 50)).used).toEqual({ groups: 0, posts: 50 });
+    expect(mergeDays(Array(50).fill(event('2026-12-21')), posts('2026-12-20', 1)).used).toEqual({ groups: 50, posts: 0 });
+  });
+
+  it('a group of three that does not fit ends the page: it is not split, and nothing below it goes first', () => {
+    const groups = [event('2026-12-22', 3), event('2026-12-21')];
+    const merged = mergeDays(groups, [...posts('2026-12-22', 48), ...posts('2026-12-21', 1)]);
+    expect(merged.items).toHaveLength(48);
+    expect(merged.used).toEqual({ groups: 0, posts: 48 });
+    expect(mergeDays(groups, posts('2026-12-22', 47)).items, 'one post less and it fits').toHaveLength(NOW_PAGE);
+  });
+
+  it('one of the two used up, the other goes on; without posts it is the list of events', () => {
+    expect(mergeDays([], posts('2026-12-22', 3)).used).toEqual({ groups: 0, posts: 3 });
+    expect(mergeDays<{ date: string }>([], [])).toEqual({ items: [], used: { groups: 0, posts: 0 } });
+    const groups = [...Array(48).fill(event('2026-12-22')), event('2026-12-21', 3), event('2026-12-21')];
+    const alone = foldGroups(groups);
+    expect(alone.used).toBe(48);
+    expect(mergeDays(groups, [])).toEqual({ items: alone.items, used: { groups: 48, posts: 0 } });
+  });
+
+  it('never more than 50 items, however many there are of each', () => {
+    const merged = mergeDays(Array(51).fill(event('2026-12-22')), [...posts('2026-12-22', 30), ...posts('2026-12-21', 21)]);
+    expect(merged.items).toHaveLength(NOW_PAGE);
+    expect(merged.used).toEqual({ groups: 20, posts: 30 });
   });
 });

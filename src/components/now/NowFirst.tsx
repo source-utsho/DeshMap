@@ -146,7 +146,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                 {fallback && <p className="text-small text-muted">{t('now.fallback', { place: placeName(fallback.place, lang) })}</p>}
 
                 <ul className="flex flex-col gap-3">
-                  {shown.map((item: NowItem) => (
+                  {shown.map((item: NowItem) => item.type !== 'post' && ( // a post is drawn from card 13a of step 3 on
                     <li key={item.key} className="flex flex-col gap-3">
                       {item.type === 'event' ? <FirstCard item={item} lang={lang} t={t} /> : <FirstFold fold={item} lang={lang} t={t} />}
                     </li>
