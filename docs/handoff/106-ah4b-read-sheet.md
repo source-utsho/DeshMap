@@ -106,3 +106,18 @@ paragraph:
   differ from the place names).
 - For the reader of a result: the payload gives at most 6 look-alikes, distinct by name and list, so
   two name-only entries of one name show as one.
+
+## Four more rules from the reader session (the lead, 25 Dec, before any draw)
+
+- I: a union only inside the institution's own name does not by itself make question 2 yes.
+- J: status words do not distinguish; level words of one stream are the same institution when the
+  rest of the name and the place agree and no other entry fits as well; kinds stay different.
+- K: the same-name rule holds for place names; a renamed or carved-out upazila is the same place when
+  the reader is sure, otherwise unsure.
+- L: a work on the institution's own ground is at the institution; a road to it, or a bank, drain or
+  bridge beside it, is the landmark case.
+- I and J loosen the literal words; SPEC section 9 gives the reason (what the marker promises).
+- After the reviewer's check: a status-word variant counts against the institution only when it is a
+  rival in `others`; in another list or among the look-alikes it is the institution listed twice
+  (the name-only lists very often write "Govt.", and the payload keeps the drawn institution's own
+  entry among the look-alikes).
