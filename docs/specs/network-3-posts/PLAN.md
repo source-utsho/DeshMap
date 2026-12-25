@@ -923,7 +923,7 @@ spec §7 and no others):
 ### Card 17 — Part 2 data; reports and the two-report rule
 - Goal: migration 171; reports; two members hide a post or a comment until the moderator looks.
 - Read: migration 141 (how the log's check was replaced); `src/lib/contrib/store.ts` `logAction`,
-  `LogAction`.
+  `LogAction`; card 2's `requireMember`, `countAct` and `limitReached`, which a report uses.
 - Touch: new `db/migrations/171_posts_safety.sql`; new `src/lib/posts/rule-keys.ts` (the reasons, one
   per rule of the rules page); new `src/lib/posts/reports.ts` (`report`, the count per round, the
   hide, `tally('hidden')`, a `mod_alert` row; + `reports.int.test.ts`); new `src/lib/posts/alerts.ts`
@@ -1050,7 +1050,8 @@ spec §7 and no others):
   hold, block an account (with or without removing all), block a device; only on what was reported
   or asked about; both sides told.
 - Read: `src/lib/contrib/store.ts` `moderate`, `setBlocked`; `src/lib/auth/delete.ts`
-  (`refuseMarksOf`); card 17, 19, 21's modules.
+  (`refuseMarksOf`); card 17, 19, 21's modules; card 2's `createPost`, which holds the account's row: a
+  block changes that row first and takes the posts away after it, or a post made at that moment stays.
 - Touch: new `src/lib/posts/moderate.ts` (+ `moderate.int.test.ts`: every act, the refusal
   `not_reported`, the round, the notices to the author and to every reporter, the ask's decision
   and answer, `tally`); new `src/lib/posts/block.ts` (`blockAccount`); new
@@ -1110,7 +1111,8 @@ spec §7 and no others):
 ### Card 29 — The hold
 - Goal: a hold on a page, a place or the site; new posts and comments there wait; the lines; rule 1
   of `CLAUDE.md`.
-- Read: `store.ts` and `comments.ts` (create); `PostSheet.tsx`; `CommentBox.tsx`; `queue.ts`.
+- Read: `store.ts` and `comments.ts` (create: the state `waiting` is set in the insert itself);
+  `PostSheet.tsx`; `CommentBox.tsx`; `queue.ts`.
 - Touch: new `src/lib/posts/holds.ts` (`holdOver(page)`, `startHold`, `liftHold`; + `holds.int.test.ts`);
   new `src/app/api/admin/hold/route.ts`; new `src/components/admin/HoldForm.tsx`;
   `src/app/admin/page.tsx` (holds on now); `src/lib/posts/store.ts`, `comments.ts` (`waiting` under a
@@ -1138,7 +1140,8 @@ spec §7 and no others):
 ### Card 32 — Leaving: the member's choice
 - Goal: "Delete my account" asks what happens to posts and comments, with neither choice marked.
 - Read: `src/lib/auth/delete.ts`; `src/app/api/auth/account/delete/route.ts`; `DeleteAccountPanel.tsx`;
-  `delete-client.ts`; `src/lib/auth/delete.int.test.ts`.
+  `delete-client.ts`; `src/lib/auth/delete.int.test.ts`. The account's row is locked before its posts
+  are touched, as `createPost` does (card 2).
 - Touch: `src/lib/auth/delete.ts` (`posts` option; uploads that are in no post yet are deleted with the
   account, either way); the delete route (strict body with `posts` while
   on); `DeleteAccountPanel.tsx`, `delete-client.ts` (the two choices, none marked; the section 5

@@ -3,7 +3,8 @@ import { LIMITS } from '../src/lib/contrib/limits';
 import { cleanUp, e2eDb, identityOf, sameOrigin, testIp } from '../src/lib/contrib/testing/e2e';
 import { ipKey } from '../src/lib/http';
 import { rateLimit, windowStart, type RateLimitRule } from '../src/lib/http/rate-limit';
-import { cleanPosts } from '../src/lib/posts/testing';
+import { newIdentityId } from '../src/lib/identity/token';
+import { cleanPosts, seedPost } from '../src/lib/posts/testing';
 import { expect, OWN_PAGE, test } from './fixtures';
 
 // Network step 3, check C72: every address that writes takes a request from DeshMap's own pages
@@ -23,6 +24,8 @@ interface Write {
   address: string;
   /** Who may: a signed-in member who is not blocked, or anybody. */
   who: 'member' | 'anybody';
+  /** With `member`: also one who is blocked. Taking back what is one's own is never refused (C7). */
+  blockedToo?: true;
   /** Its limits in app.rate_limit, by what they count: the network address, the account id, the device's identity. */
   limits: { address: Rule; member?: Rule; device?: Rule };
   /**
@@ -44,6 +47,23 @@ const WRITES: Write[] = [
   },
 
   // — card 2: posting: words, delete, limits —
+  {
+    method: 'POST',
+    address: '/api/posts',
+    who: 'member',
+    // One member's limit is the owner's setting (DESHMAP_POSTS_PER_HOUR): more than any setting would allow.
+    limits: { address: LIMITS.postsIp, member: { bucket: 'posts:acct', limit: 1_000, windowSec: 3600 } },
+    // Khansama: its page is in no other test.
+    make: async () => ({ path: '/api/posts', data: { key: newIdentityId(), page: { kind: 'place', id: 'U-402' }, body: 'e2e net3-requests <b>x</b>' } }),
+  },
+  {
+    method: 'DELETE',
+    address: '/api/posts/[postId]',
+    who: 'member',
+    blockedToo: true,
+    limits: { address: LIMITS.postsIp, member: LIMITS.postsDeleteAccount },
+    make: async ({ member }) => ({ path: `/api/posts/${(await seedPost({ accountId: member.accountId })).postId}` }),
+  },
 
   // — card 3: the strip and the page facts —
 
@@ -161,7 +181,7 @@ test.describe('network step 3: every address that writes', () => {
 
         if (write.who === 'member') {
           await e2eDb()`update app.account set blocked_at = now(), block_reason = 'e2e block' where account_id = ${member.accountId}`;
-          expect.soft(await ask(), 'a blocked member').toMatchObject({ status: 403, type: 'blocked' });
+          expect.soft(await ask(), 'a blocked member').toMatchObject(write.blockedToo ? { type: null } : { status: 403, type: 'blocked' });
           await e2eDb()`update app.account set blocked_at = null, block_reason = null where account_id = ${member.accountId}`;
         }
 

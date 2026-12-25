@@ -53,6 +53,11 @@ export const LIMITS = {
    * `contribIp` (C45), and a moderator's acts `adminIp`.
    */
   postsIp: { bucket: 'posts:ip', limit: 60, windowSec: 3600 },
+  /**
+   * Posts deleted by one member (key: the account id): as many as one network address may send. A
+   * bucket of its own, so a member at the limit of posting can still delete.
+   */
+  postsDeleteAccount: { bucket: 'posts:acct:delete', limit: 60, windowSec: 3600 },
   /** Uploading a photo for a post, as today's upload. */
   postPhotoIp: { bucket: 'posts:photo:ip', limit: 60, windowSec: 3600 },
   commentsIp: { bucket: 'comments:ip', limit: 200, windowSec: 3600 },

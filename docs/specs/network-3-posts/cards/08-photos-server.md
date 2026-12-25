@@ -57,7 +57,9 @@ covered by tiny marks: no cell is finer than the rule.
 - A new file is written before the row that names it, and removed again when the row fails.
 - The trash is emptied also while posts are switched off: a deleted photo's file must go. Look first
   whether the table is there: the worker may run before the migration.
-- The post, its photos and the pin offer are written together or not at all. The tally stays last.
+- The post, its photos and the pin offer are written together or not at all, inside `createPost` of card 2:
+  its transaction locks the account, counts the limits, writes the post; the photos come next, the tally
+  stays last. `checkPostText` answers `empty` for no words: that is allowed when there are photos.
 
 **Tests first:** those of the PLAN block that 8a has not covered, and: a photo of another member, one used
 twice, five photos; a refused position leaves no post; a point 300 m outside the coast's outline; `here`; the
