@@ -775,6 +775,10 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 | `district` (all evidences incl. `office_district_in_text`, `office_territory_district`) | 5 |
 | `national`, `not_stated`, no row yet | 6 |
 
+- **A road zone or circle serves several districts, and its own district is not the work's** (card PM2,
+  25 Dec 2026, `40_work_place.sql`): where the title names the road division ("under Natore Road
+  Division", `etl.named_office_divisions`), the work is in that division's district (P5, evidence
+  `office_division_in_title`) and the office's rows elsewhere go. Counts: docs/handoff/103.
 - A pin's union / upazila is recomputed by point-in-outline on DeshMap's own outlines, so a pin
   always lies in the place it is listed under — **except** within the 2 km band of outline noise
   around the one union its own text names (review round 1, 9 Dec 2026): there the pin is listed

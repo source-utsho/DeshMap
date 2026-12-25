@@ -4,7 +4,8 @@
 --     rebuilt by the same view as the nightly build (etl.v_tender_record);
 --   * a new tender joins the work of its plan package (same rule, etl.v_tender_plan) or of its
 --     contract; otherwise it starts a new work, placed in the upazila its title names ("Under
---     Upazila: Charghat", "Zajira Upazila"; the nightly build's title_upazila reading) or else
+--     Upazila: Charghat", "Zajira Upazila"; the nightly build's title_upazila reading), or in the
+--     district of the road division its title names when a road zone or circle buys it, or else
 --     not placed until the nightly build reads the warehouse's places for it (its page says so);
 --   * the tender fields and stage of every touched work are recomputed with etl.work_stage;
 --   * works whose tender closed since the last run move from tender_open to tender_closed.
@@ -147,6 +148,47 @@ update pub.work w
           from new_place np join pub.place p using (place_id)) x
  where x.new_work_id = w.work_id and x.place_id = x.first_id;
 
+-- The road division in the title of a road zone's or circle's tender ("under Natore Road Division")
+-- gives the district, as at night (40_work_place.sql, evidence office_division_in_title; card PM2):
+-- a new work not placed above stands there at once and does not move at the nightly build. The two
+-- are held together by etl/build/test_tenders_division.sh. (Until the first nightly build after the
+-- deploy installs the rule, the functions are not there and nothing is placed by it.)
+create temp table new_division (new_work_id bigint, record_id text, office_district_id text, district_id text) on commit drop;
+select to_regprocedure('etl.named_office_divisions(text,text[])') is not null
+   and to_regprocedure('etl.office_area_kind(text,text)') is not null as has_division_rule \gset
+\if :has_division_rule
+insert into new_division
+with name as (
+  select a.alias_norm as name, min(a.place_id) as district_id from pub.place_alias a
+   where a.tier = 'district' and length(a.alias_norm) >= 3 and coalesce(a.source, '') <> 'acronym'
+   group by 1 having count(distinct a.place_id) = 1
+), names as (select array_agg(name) as names from name)
+select distinct nw.new_work_id, nw.record_id, nw.office_district_id, name.district_id
+  from new_work nw
+  join pub.record r on r.record_id = nw.record_id
+  cross join names
+  cross join lateral unnest(etl.named_office_divisions(r.title_en, names.names)) d(name)
+  join name on name.name = d.name
+ where r.organization ~* 'roads?\s*(&|and)\s*highways'
+   and etl.office_area_kind(r.office_name, r.organization) in ('zone', 'circle')
+   and nw.new_work_id not in (select new_work_id from new_place);
+\endif
+
+delete from pub.work_place wp where wp.work_id in (select new_work_id from new_division);
+insert into pub.work_place (work_id, seq, precision, place_id, district_id, upazila_id, union_id, geom, road_code,
+       evidence, confidence, source, differs_from_office, office_district_id, record_id, stage, sort_date)
+select nd.new_work_id, row_number() over (partition by nd.new_work_id order by nd.district_id), 5, nd.district_id, nd.district_id,
+       null, null, null, null, 'office_division_in_title', 'medium', 'warehouse', nd.district_id is distinct from nd.office_district_id,
+       nd.office_district_id, nd.record_id, 'planned', null
+  from new_division nd;
+update pub.work w
+   set best_precision = 5, district_id = x.district_id,   -- (the first of several, as 50_work.sql)
+       headline_bn = etl.headline(w.work_type, w.nature, 'district', p.name_bn, p.name_en, x.n - 1, 'bn'),
+       headline_en = etl.headline(w.work_type, w.nature, 'district', p.name_bn, p.name_en, x.n - 1, 'en')
+  from (select new_work_id, count(*)::int as n, min(district_id) as district_id from new_division group by 1) x
+  join pub.place p on p.place_id = x.district_id
+ where x.new_work_id = w.work_id;
+
 -- tender fields and stage of every touched work (stage computed by the same rule as at night)
 create temp table touched on commit drop as
 select distinct work_id from nt_work;
@@ -200,6 +242,7 @@ update pub.work_place wp
 
 select (select count(*) from chg) as tenders_changed, (select count(*) from new_work) as new_works,
        (select count(distinct new_work_id) from new_place) as new_works_placed,
+       (select count(distinct new_work_id) from new_division) as new_works_in_a_division,
        (select count(*) from touched) as works_updated,
        (select count(*) from pub.work where stage = 'tender_open') as works_tender_open;
 commit;
