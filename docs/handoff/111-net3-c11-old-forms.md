@@ -31,9 +31,9 @@ behind `postsLive()`; with posts off every address, screen and word is as before
   posts off, where those forms are, and gives the refusal itself.
 - Three screens in `net3-layout`. Fourteen deliberate breaks, one or more in each part of the card, each found by a test of
   its own.
-- With posts off, unchanged and passing: `contrib-screens`, `contrib-journeys`, `contrib-api` (desktop), `open-report`,
-  `photo-shows`, `camera`, `net3-off`, `capture` but for its LGED road. `report-answer` passes with a union that this
-  scratch database has works for: it holds none in the spec’s own (UN-848), nor that road.
+- With posts off, unchanged and passing: `contrib-screens`, `contrib-journeys`, `contrib-api` (desktop), `camera`, `net3-off`,
+  `capture` but for its LGED road. `open-report`, `photo-shows` and `report-answer` passed once this scratch database was lent
+  what it lacks: LGED road 152703068 and, for the last, a union that has works in place of the spec’s own (UN-848).
 
 ## What I decided
 1. "I know where this is" keeps its address `/capture?work=…&know=1`, and that page sends the reader on. So the button on the map
