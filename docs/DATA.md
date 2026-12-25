@@ -1011,7 +1011,9 @@ a river, the "East" part of a split place, a pourashava without the word pourash
 neighbourhood that shares a rural union's name are not used; at most three places; the result must
 be finer than and inside what the record already had; a text that names two or more districts (a
 corridor or a list) gives districts only; "Sundarban" is the forest, not the union; a single-digit
-national highway ("N 6") marks a road text. 77,623 records sharpened (68,366 contracts,
+national highway ("N 6") marks a road text; "Rooppur" in a record that names the nuclear power plant or
+its Green City (`etl.names_rooppur_plant`) is the plant's place, Ishwardi upazila, never Ruppur union of
+Bera. 77,623 records sharpened (68,366 contracts,
 9,257 tenders). **Measured:** 300 random sharpened rows read by hand, 291 judged right (97.0%); the
 9 wrong ones (railway-area names in Chattogram city, a road named after its ends, a transmission
 line route) were then excluded by the last three rules (re-checked: all 9 no longer sharpen wrongly).
