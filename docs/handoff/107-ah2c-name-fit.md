@@ -96,7 +96,9 @@ is on the tuning set: read 2 is the test.
   wrong item of that kind had its upazila's name as the extra word too, so an exception for place words would lose
   it.
 
-Run time: rule 11 under 1 s over 15,359 markers in the throwaway database (machine load about 40); rule 12 well under.
+Run time: rule 11 under 1 s over 15,359 markers in the throwaway database (machine load about 40). Rule 12 was not
+"well under", as first written here: it took about 42 s, all of it in `etl.about_names_found` as one SQL query over
+`unnest(names)` (about 2 ms a call). Card AH2d made it plpgsql with the same test, each name once: 0.85 s.
 
 ## Tests
 
@@ -116,3 +118,19 @@ Run time: rule 11 under 1 s over 15,359 markers in the throwaway database (machi
 - The real build with these rules has not run (the build lock was held), and `reconcile.ts` was not run.
 - Rule 12 is blunt on purpose; a reader of named places that tells upazila, district and division names apart (and an
   old district from a new one) would be new work.
+
+## AH2d follow-up (25 Dec 2026, branch `ah2d-about-guards` from main 0a29e2c)
+
+No change in which markers are drawn or refused. Proof: the merged functions and the AH2d functions were each run in
+the throwaway database over the same export of today's 15,359 would-draw payloads (with the live district names and
+the works' own place names, exported read-only), writing rule 11 and rule 12 per marker: both runs give 467 / 17 /
+484 and byte-identical outputs (one md5 for both).
+
+- Fail closed: `etl.about_rows` stops ("rule 12 … cannot be judged") when `pub_next.place_alias` has no district name
+  of one district only, as it does for an empty `bld.place_centre`; the nightly rule 12 check counts every marker bad
+  when the schema has none.
+- `etl.about_alike_fits_better`'s comment on an empty phrase corrected: (b) refuses it when a look-alike has fewer
+  words; a rule case pins that.
+- `etl.about_names_found` in plpgsql (above). SPEC section 5: rule 11's other allowances, the 22 markers they let
+  through (the review's count), and that rules 11 and 12 judge the marker's own record (no work has two items today,
+  checked read-only).

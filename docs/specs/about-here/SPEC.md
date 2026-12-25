@@ -179,9 +179,14 @@ at every nightly build and the tile reads it live (A8).
     word the texts put first, a kind word misspelt or kept in a name ("Grils", "Dakil", "Mohila") and a title before a
     person's name (Dr., Md., Alhaj, Begum …) do not count on either side. Spelling does not count either:
     the words are compared by their consonants (one consonant more or less, h left out, two words written
-    as one, a run of initials as one word, the usual spellings of the four directions). One consonant for
-    another does count ("Dhalipur" is not "Dhanipur"). With rule 10, a work loses all its markers when one
-    of its institutions is refused; rule 7 still counts the pick.
+    as one, a run of initials as one word, the usual spellings of the four directions). A word of the
+    texts of four letters or more also matches a word of a name that begins with it ("Rimpa" in
+    "RimpaGrils"). Two runs of initials are compared after their letters c, n and s are dropped, and a
+    lone initial, or a shorter run, stands for a longer run that begins with it ("K." for "K.C."). One
+    consonant for another does count ("Dhalipur" is not "Dhanipur"). These allowances let a few markers through that the plain
+    sentence above would refuse: the review of 25 Dec 2026 counted 22 allowed markers with a look-alike
+    that differs from every picked name even with them. With rule 10, a work loses all its markers when
+    one of its institutions is refused; rule 7 still counts the pick.
 12. **No other district named.** (added 25 Dec 2026 after read 1, card AH2c, the coordinator's ruling) When
     the work's location words name one or more districts (a district's name as DeshMap's place names
     write it, of one district only, four letters or more, compared as whole words after the usual
@@ -190,6 +195,11 @@ at every nightly build and the tile reads it live (A8).
     about 17 markers (44 without that exception), many of them probably right, because the texts cannot
     tell an upazila or a division named like a district from the district, nor a district's name inside
     an institution's or a union's name from the district.
+    With no district names to read, the build stops (card AH2d): the rule cannot be judged.
+
+Rules 11 and 12 judge the item of the record the marker was read from (its phrase, look-alikes and
+location words), not every record of the work. On 25 Dec 2026 no marker's work had more than one record
+with an item, so the two are the same today; a later card may judge them by work.
 
 **Where it sits.** At the list's own point, never moved, never snapped, never averaged with another
 list, never a centroid. Where the list gives an outline and no point, there is no marker.

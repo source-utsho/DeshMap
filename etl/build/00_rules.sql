@@ -3215,8 +3215,10 @@ end $$;
 -- words are etl.inst_core's (kind, level and status words - Govt., Registered, Model, Pilot, High, Degree - do
 -- not count: rules D and J) and the phrase's own core; a look-alike of the picked institution's own name fits
 -- no better and is ignored. Only the payload is read; nothing in it changes. A pick missing from the item's
--- candidates is refused (fail closed); an item with no look-alike, or a phrase of generic words only, is
--- never refused.
+-- candidates is refused (fail closed); an item with no look-alike is never refused. A phrase of generic words
+-- only (an empty core) has no word to lack, so (a) never refuses it, but (b) does when a look-alike has fewer
+-- words than every name of the picked institution ("Rimpa Dr. Habib High School" picked, BANBEIS "Dr. Habib
+-- High School").
 create or replace function etl.about_alike_fits_better(payload jsonb, pick text) returns boolean
 language sql immutable parallel safe as $$
   select case when coalesce(jsonb_array_length(payload -> 'alikes'), 0) = 0 then false else coalesce((
@@ -3236,13 +3238,20 @@ language sql immutable parallel safe as $$
       from q), true) end $$;
 
 -- "About here" rule 12 (card AH2c): the names among `names` (each as public.dm_norm writes it) that the text t
--- has as whole words, by public.dm_norm.
+-- has as whole words, by public.dm_norm, each once and in order.
 create or replace function etl.about_names_found(t text, names text[]) returns text[]
-language sql immutable parallel safe as $$
-  select coalesce(array_agg(distinct n order by n), '{}')
-    from (select ' ' || public.dm_norm(coalesce(t, '')) || ' ' as x) v, unnest(names) n
-   where v.x like '% ' || n || ' %'
-$$;
+language plpgsql immutable parallel safe as $$
+declare
+  x text := ' ' || public.dm_norm(coalesce(t, '')) || ' ';
+  found text[] := '{}';
+  n text;
+begin
+  -- (plpgsql: as one SQL query over unnest(names) it took about 2 ms a call, 34 s over 15,359 markers)
+  foreach n in array coalesce(names, '{}') loop
+    if x like '% ' || n || ' %' and not n = any (found) then found := found || n; end if;
+  end loop;
+  return (select coalesce(array_agg(y order by y), '{}') from unnest(found) y);
+end $$;
 
 -- "About here" rule 12 (card AH2c, the coordinator's ruling of 25 Dec 2026 after read 1): the location words
 -- name a district and not the marker's own. `found` are the district names they have (etl.about_names_found),
@@ -3309,6 +3318,11 @@ begin
   -- an empty table would let every centroid through rule 4
   if not exists (select 1 from bld.place_centre pc where pc.c is not null) then
     raise exception 'about here: bld.place_centre is empty, so rule 4 (no marker on a place centre) cannot be judged';
+  end if;
+  -- and an empty list of district names would let every marker through rule 12 (card AH2d)
+  if not exists (select 1 from pub_next.place_alias a where a.tier = 'district' and length(a.alias_norm) >= 4
+                  group by a.alias_norm having count(distinct a.place_id) = 1) then
+    raise exception 'about here: pub_next.place_alias has no district names, so rule 12 (no other district named) cannot be judged';
   end if;
   select g.threshold -> 'lists' into v_lists from app.loc_gate g where g.method = 'agent_site_about';
 
