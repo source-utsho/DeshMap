@@ -155,8 +155,8 @@ function shape(photo: PostPhotoView, i: number, of: number): number {
 }
 
 /**
- * The small copies, never drawn wider than they are; each opens the post's own address, where they
- * are large. One line says where all of them were taken, or each has its own.
+ * The small copies (480 px at most, so the box is no wider); each opens the post's own address, where
+ * they are large. One line says where all of them were taken, or each has its own.
  */
 function Photos({ post, name, lang, t }: { post: PostItem; name: string; lang: Lang; t: Translator }) {
   const { photos } = post;
