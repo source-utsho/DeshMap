@@ -384,7 +384,7 @@ first refusal:
   paura, mohammad), the town's own name in another spelling, or a sibling on the same road (a drain
   on "the same road", a drain beside the road item). Below the bar of 15; 22 and 196 are not even
   flagged (22's nearby names also match its own words; 196's match no sibling word as copied). It
-  would also have flagged 16 right pairs of the two samples.
+  would also have flagged 15 right pairs of the two samples (read 1: 37, 73, 94, 136, 177, 183; read 2: 74, 120, 121, 134, 136, 165, 187, 197, 198).
 - Pair 74's title agreement 0: the round-3 squeezed-text match had already fixed it (1 of 1 now);
   sample 2 was built just before that fix.
 
