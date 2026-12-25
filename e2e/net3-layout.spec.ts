@@ -15,8 +15,9 @@ interface Screen {
   name: string;
   /**
    * Opens it and answers the part to measure: the new section, the sheet, or the whole `main` of a
-   * page of this step. The language is chosen already. `after` takes what removes the rows made
-   * here; the last one given runs first, whatever happens.
+   * page of this step. Not the whole of a page that was there before: its tables hold smaller links.
+   * The language is chosen already. `after` takes what removes the rows made here; the last one
+   * given runs first, whatever happens.
    */
   open(page: Page, at: { lang: Lang; baseURL: string; after: (clean: () => Promise<unknown>) => void }): Promise<Locator>;
 }

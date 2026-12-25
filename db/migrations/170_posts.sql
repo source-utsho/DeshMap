@@ -99,10 +99,10 @@ create table app.post_photo (
   thumb_width      integer not null check (thumb_width > 0),
   thumb_height     integer not null check (thumb_height > 0),
   thumb_bytes      integer not null check (thumb_bytes > 0),
-  -- When the phone took it, and where, as everybody reads it (C12, C13): a union, or the upazila
-  -- alone (rough); and whether that was at the work's drawn site.
+  -- When the phone took it, and where, as everybody reads it (C12, C13): a union or pourashava, or
+  -- the upazila or city corporation alone (rough); and whether that was at the work's drawn site.
   taken_at         timestamptz,
-  place_id         text check (place_id ~ '^(BD|(DIV|D|U|UN|CC|PS)-[A-Za-z0-9_-]{1,60})$'),
+  place_id         text check (place_id ~ '^(U|UN|CC|PS)-[A-Za-z0-9_-]{1,60}$'),
   rough            boolean not null default false,
   at_site          boolean not null default false,
   -- The phone's exact position, locked (src/lib/auth/contact.ts, kind `photo`): opened by the

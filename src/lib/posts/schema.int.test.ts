@@ -217,13 +217,15 @@ describe('files follow rows', () => {
     await db`delete from app.photo_trash where stored_name = any(${[first, second, third, fourth]})`;
   });
 
-  it('a photo is where its post is: a place in it, a time it was taken', async () => {
+  it('a photo is in its post by a number, with the time it was taken and a place no wider than an upazila', async () => {
     const { postId, photos } = await post({ photos: [{}] });
     const { photoId } = photos[0];
     await expect(db`update app.post_photo set post_id = null where photo_id = ${photoId}`).rejects.toThrow(/post_photo_in_a_post/);
     await expect(db`update app.post_photo set seq = 5 where photo_id = ${photoId}`).rejects.toThrow(/post_photo_seq_check/);
     await expect(db`update app.post_photo set taken_at = null where photo_id = ${photoId}`).rejects.toThrow(/post_photo_taken/);
     await expect(db`update app.post_photo set spot = ${Buffer.from('23.7,90.4')} where photo_id = ${photoId}`).rejects.toThrow(/post_photo_spot_check/);
+    for (const placeId of ['UN-3483', 'PS-BD10040999', 'U-166', 'CC-dhaka_north']) await db`update app.post_photo set place_id = ${placeId} where photo_id = ${photoId}`;
+    for (const placeId of ['D-1', 'DIV-3', 'BD', '166']) await expect(db`update app.post_photo set place_id = ${placeId} where photo_id = ${photoId}`, placeId).rejects.toThrow(/post_photo_place_id_check/);
     await expect(db`update app.post_photo set clear_name = stored_name where photo_id = ${photoId}`).rejects.toThrow(/post_photo_two_files/);
     // Two photos cannot stand in one place of a post.
     await expect(

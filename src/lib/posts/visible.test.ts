@@ -1,7 +1,7 @@
 // The rule of ./visible.ts holds only where it is used. This test reads the code, not the database:
 // every query under src and worker that reads a post, a comment or a photo carries shownWhere() or
-// commentShownWhere() itself, or its file stands in MAY_READ with the reason (docs/specs/network-3-posts,
-// C36, C74; cards/00-build.md, item 17).
+// commentShownWhere() itself, or stands in MAY_READ with the reason (docs/specs/network-3-posts, C36,
+// C74; cards/00-build.md, item 17).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
@@ -10,13 +10,15 @@ import { describe, expect, it } from 'vitest';
 const ROOT = new URL('../../../', import.meta.url);
 
 /**
- * Files whose queries read posts without the rule, and why that shows nobody a post they may not
- * see. Keep it short: a file that no longer needs its line fails the last test below.
+ * Queries that read posts without the rule, and why that shows nobody a post they may not see. Each
+ * is named by a piece of its own text, so that the other queries of its file are still checked;
+ * without one, every query of a file that no request runs. Keep it short: a line that is no longer
+ * needed fails the last test below.
  */
-const MAY_READ: Record<string, string> = {
-  'src/lib/posts/visible.ts': 'the rule itself',
-  'src/lib/posts/testing.ts': 'test helpers: they find what a test made, to remove it',
-};
+const MAY_READ: { file: string; query?: string; why: string }[] = [
+  { file: 'src/lib/posts/visible.ts', query: 'post_of_comment', why: 'the rule itself' },
+  { file: 'src/lib/posts/testing.ts', why: 'test helpers: they find what a test made, to remove it' },
+];
 
 /** Files that build a table's name at run time, which this test cannot follow. */
 const MAY_NAME_ANY_TABLE: Record<string, string> = {
@@ -45,6 +47,7 @@ function strings(file: string, text: string): { line: number; text: string }[] {
 
 /** The queries of a file that read posts and do not carry the rule. */
 const without = (file: string, text: string) => strings(file, text).filter((s) => READS.test(s.text) && !RULE.test(s.text));
+const allowed = (file: string, query: string) => MAY_READ.some((e) => e.file === file && query.includes(e.query ?? ''));
 
 const FILES = ['src', 'worker'].flatMap((dir) =>
   (readdirSync(new URL(`${dir}/`, ROOT), { recursive: true }) as string[])
@@ -54,8 +57,12 @@ const FILES = ['src', 'worker'].flatMap((dir) =>
 
 describe('who may see a post is decided in one place', () => {
   it('every query that reads posts, comments or photos carries the rule', () => {
-    const wrong = FILES.filter(({ file, text }) => !(file in MAY_READ) && text.includes('app.post')).flatMap(({ file, text }) => without(file, text).map((q) => `${file}:${q.line}`));
-    expect(wrong, 'put ${shownWhere(…)} or ${commentShownWhere(…)} in the same query, or name the file in MAY_READ with the reason').toEqual([]);
+    const wrong = FILES.filter(({ text }) => text.includes('app.post')).flatMap(({ file, text }) =>
+      without(file, text)
+        .filter((q) => !allowed(file, q.text))
+        .map((q) => `${file}:${q.line}`),
+    );
+    expect(wrong, 'put ${shownWhere(…)} or ${commentShownWhere(…)} in the same query, or name it in MAY_READ with the reason').toEqual([]);
   });
 
   it('no query builds the name of an app table, but where it is said why', () => {
@@ -65,7 +72,7 @@ describe('who may see a post is decided in one place', () => {
 
   it('every exception is still needed', () => {
     const textOf = (file: string) => FILES.find((f) => f.file === file)?.text ?? '';
-    expect(Object.keys(MAY_READ).filter((file) => without(file, textOf(file)).length === 0)).toEqual([]);
+    expect(MAY_READ.filter(({ file, query = '' }) => !without(file, textOf(file)).some((q) => q.text.includes(query)))).toEqual([]);
     expect(Object.keys(MAY_NAME_ANY_TABLE).filter((file) => !ANY_TABLE.test(textOf(file)))).toEqual([]);
   });
 });
