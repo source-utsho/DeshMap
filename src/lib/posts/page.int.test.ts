@@ -35,8 +35,9 @@ describe('a work', () => {
   });
 
   it('has the stage and the stale plan its page shows today', async () => {
+    // By its date as well: past it, with nothing published since, a work is not shown as under way (feedStage).
     const samples = await sql<{ id: string }[]>`
-      select min(anchor_record_id) as id from pub.work group by stage, coalesce(overdue, false), coalesce(plan_stale, false)`;
+      select min(anchor_record_id) as id from pub.work group by stage, coalesce(overdue, false), coalesce(plan_stale, false), planned_completion < current_date`;
     const seen = new Set<string>();
     for (const { id } of samples) {
       const work = await getWork(id);
