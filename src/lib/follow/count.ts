@@ -14,11 +14,15 @@ export function followerCountShown(n: number): number | null {
   return Number.isSafeInteger(n) && n >= FOLLOWER_COUNT_FROM ? n : null;
 }
 
-/** Accounts that follow this page; read per page view (index follow_target). */
+/**
+ * Accounts that follow this page; read per page view (index follow_target). A follow "Keep my area
+ * where I am" made (`auto`) is not counted: it moves with the member, and a number that moves with
+ * a member shows where they are (network step 2, C16 A2).
+ */
 export async function followerCount(db: Sql, kind: FollowKind, targetId: string): Promise<number> {
   const [row] = await db<{ n: number }[]>`
     select count(distinct account_id)::int as n
     from app.follow
-    where kind = ${kind} and target_id = ${targetId} and account_id is not null`;
+    where kind = ${kind} and target_id = ${targetId} and account_id is not null and not auto`;
   return row?.n ?? 0;
 }
