@@ -6,7 +6,7 @@
 // each close this sheet alone. Not ui/Sheet, the map's: that one follows the finger, which marks here.
 
 import { X } from 'lucide-react';
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, type ReactNode, type SyntheticEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 
 interface Frame {
@@ -24,6 +24,8 @@ export interface PhotoDialogProps {
   title: string;
   /** Something is under way whose answer belongs in the sheet: X, Escape and the backdrop wait for it. */
   held?: boolean;
+  /** Something is being made that goes into the sheet under this one: whoever closes it meanwhile is out once that is there. */
+  making?: boolean;
   /** What it was open for is over: it closes. */
   leave?: boolean;
   /** At once when it closes, however that is done. */
@@ -34,7 +36,7 @@ export interface PhotoDialogProps {
   'data-mode'?: string;
 }
 
-export function PhotoDialog({ name, title, held = false, leave = false, onShut, onClose, children, ...rest }: PhotoDialogProps) {
+export function PhotoDialog({ name, title, held = false, making = false, leave = false, onShut, onClose, children, ...rest }: PhotoDialogProps) {
   const { t } = useI18n();
   const id = useId();
   const mark = `__deshmap-${name}`;
@@ -42,7 +44,8 @@ export function PhotoDialog({ name, title, held = false, leave = false, onShut, 
   const heading = useRef<HTMLHeadingElement>(null);
   /** The sheet's own history entry is still there. */
   const entry = useRef(false);
-  const close = useCallback(() => dialog.current?.close(), []);
+  const [leaving, setLeaving] = useState(false);
+  const close = useCallback(() => (making ? setLeaving(true) : dialog.current?.close()), [making]);
   const frame = useMemo<Frame>(() => ({ close, toTitle: () => heading.current?.focus() }), [close]);
 
   useEffect(() => {
@@ -63,8 +66,8 @@ export function PhotoDialog({ name, title, held = false, leave = false, onShut, 
   }, [mark]);
 
   useEffect(() => {
-    if (leave) close();
-  }, [leave, close]);
+    if (leave || (leaving && !making)) dialog.current?.close();
+  }, [leave, leaving, making]);
 
   // Said once the entry is gone: what comes after may draw the page again, and the step back would throw that away.
   const closed = (event: SyntheticEvent) => {
@@ -83,7 +86,8 @@ export function PhotoDialog({ name, title, held = false, leave = false, onShut, 
       // Android's Back asks the open dialog first.
       onCancel={(event) => {
         event.stopPropagation();
-        if (held) event.preventDefault();
+        if (held || making) event.preventDefault();
+        if (making) close();
       }}
       // Claimed: Panes reads an unclaimed Escape as "back to the map", and the sheet under this one stays.
       onKeyDown={(event) => {

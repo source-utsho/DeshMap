@@ -40,6 +40,8 @@ export function PostCamera({ draft, photos, limits, off, stillIn, onClose }: Pos
   const now = useNow(state.at !== 'off');
   /** The camera's own sheet stands until it has closed, also when the camera went off by itself. */
   const [view, setView] = useState(false);
+  /** A photo is being made; on a slow phone that takes a second or two. */
+  const [taking, setTaking] = useState(false);
   if (state.shown && !view) setView(true);
   const byMember = useRef(false);
   useEffect(() => () => cam.stop(), [cam]);
@@ -84,6 +86,7 @@ export function PostCamera({ draft, photos, limits, off, stillIn, onClose }: Pos
         <PhotoDialog
           name="cam"
           title={t('compose.camera.title')}
+          making={taking}
           leave={!state.shown}
           onShut={() => {
             byMember.current = cam.get().shown;
@@ -94,7 +97,7 @@ export function PostCamera({ draft, photos, limits, off, stillIn, onClose }: Pos
             if (byMember.current) onClose();
           }}
         >
-          <Live cam={cam} state={state} now={now} draft={draft} photos={photos} limits={limits} />
+          <Live cam={cam} state={state} now={now} draft={draft} photos={photos} limits={limits} taking={taking} onTaking={setTaking} />
         </PhotoDialog>
       )}
     </div>
@@ -126,18 +129,14 @@ interface LiveProps extends Pick<PostCameraProps, 'draft' | 'photos' | 'limits'>
   cam: PostCam;
   state: CamState;
   now: number;
+  taking: boolean;
+  onTaking: (taking: boolean) => void;
 }
 
-function Live({ cam, state, now, draft, photos, limits }: LiveProps) {
+function Live({ cam, state, now, draft, photos, limits, taking, onTaking }: LiveProps) {
   const { t, lang } = useI18n();
   const { close } = useFrame();
   const video = useRef<HTMLVideoElement>(null);
-  const [taking, setTaking] = useState(false);
-  /** "Done" was tapped. A slow phone may still be making the last photo: it closes with that one in the post. */
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    if (done && !taking) close();
-  }, [done, taking, close]);
   /** The picture of which something is to be seen already. */
   const [seen, setSeen] = useState<MediaStream | null>(null);
   const { picture } = state;
@@ -164,10 +163,13 @@ function Live({ cam, state, now, draft, photos, limits }: LiveProps) {
     const { position } = cam.get();
     const takenAt = Date.now();
     if (!ready || !position || waitsFor(position, takenAt, limits) !== null) return;
-    setTaking(true);
-    const shot = await grabFrame(video.current!);
-    if (shot) draft.add({ picture: shot, position, takenAt });
-    setTaking(false);
+    onTaking(true);
+    try {
+      const shot = await grabFrame(video.current!);
+      if (shot) draft.add({ picture: shot, position, takenAt });
+    } finally {
+      onTaking(false);
+    }
   };
 
   const last = photos.at(-1);
@@ -207,7 +209,7 @@ function Live({ cam, state, now, draft, photos, limits }: LiveProps) {
           >
             <span aria-hidden className="block size-full rounded-full bg-accent" />
           </button>
-          <button type="button" aria-busy={done || undefined} onClick={() => setDone(true)} className={buttonClass(full ? 'primary' : 'soft', 'justify-self-end')} data-testid="cam-done">
+          <button type="button" onClick={close} className={buttonClass(full ? 'primary' : 'soft', 'justify-self-end')} data-testid="cam-done">
             {t('compose.camera.done')}
           </button>
         </div>

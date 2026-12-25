@@ -192,12 +192,12 @@ async function shoot(page: Page, lang: Lang) {
   await expect(whichLine(page)).not.toHaveText(say(lang, 'which.looking'), { timeout: 30_000 });
 }
 /** The post camera on /capture, or from the sheet's "Add a photo": one photo, and back to the sheet. */
-async function photoOnPage(page: Page, phone: MadeUpPhone, at: Given) {
+async function photoOnPage(page: Page, phone: MadeUpPhone, at: Given, leave = () => page.getByTestId('cam-done').click()) {
   await page.getByTestId('cam-open').last().click({ timeout: 30_000 }); // The page's own lies under the sheet.
   await phone.give(at); // The camera opens once there is one.
   await expect(page.getByTestId('cam-shutter')).not.toHaveAttribute('aria-disabled');
   await page.getByTestId('cam-shutter').click();
-  await page.getByTestId('cam-done').click();
+  await leave();
   await expect(sheet(page)).toBeVisible({ timeout: 30_000 });
 }
 async function posted(page: Page, lang: Lang) {
@@ -556,29 +556,36 @@ test('“Help find”, “Add a photo”: the live camera, for that work, and no
   expect(await postsOf(who)).toMatchObject([{ page: `work:${rid}`, photos: 1 }]);
 });
 
-test('“Done” before the phone has made the photo: the camera waits for it, and it is in the post', async ({ page }) => {
-  // On a slow phone a picture takes a second or two.
-  await page.addInitScript(() => {
-    const { toBlob } = HTMLCanvasElement.prototype;
-    HTMLCanvasElement.prototype.toBlob = function (made, ...how) {
-      toBlob.call(this, (picture) => setTimeout(() => made(picture), 1500), ...how);
-    };
-  });
-  await memberOn(page, 'bn');
-  const phone = await madeUpPhone(page);
-  const site = alone.pop()!;
-  await page.goto(`/capture?work=${site.id}`);
-  await photoOnPage(page, phone, beside(site, 10));
-  await expect(rows(page)).toHaveCount(1);
+for (const [way, leave] of [
+  ['“Done”', (page: Page) => page.getByTestId('cam-done').click()],
+  ['X', (page: Page) => page.getByTestId('cam-close').click()],
+  ['Escape', (page: Page) => page.keyboard.press('Escape')],
+  ['Android’s Back', (page: Page) => page.getByTestId('cam-sheet').dispatchEvent('cancel')],
+] as const) {
+  test(`${way} before the phone has made the photo: the camera closes with it in the post`, async ({ page }) => {
+    // On a slow phone a picture takes a second or two.
+    await page.addInitScript(() => {
+      const { toBlob } = HTMLCanvasElement.prototype;
+      HTMLCanvasElement.prototype.toBlob = function (made, ...how) {
+        toBlob.call(this, (picture) => setTimeout(() => made(picture), 1500), ...how);
+      };
+    });
+    await memberOn(page, 'bn');
+    const phone = await madeUpPhone(page);
+    const site = alone.pop()!;
+    await page.goto(`/capture?work=${site.id}`);
+    await photoOnPage(page, phone, beside(site, 10), () => leave(page));
+    await expect(rows(page)).toHaveCount(1);
 
-  // In the sheet: "Post" is under the finger as soon as the camera has gone.
-  await page.goto(`/w/${site.id}`);
-  await page.getByTestId('post-button').first().click();
-  await page.getByTestId('photo-add').click({ timeout: 30_000 });
-  await photoOnPage(page, phone, beside(site, 10));
-  await expect(page.getByTestId('cam-sheet')).toHaveCount(0);
-  expect(await rows(page).count()).toBe(1);
-});
+    // In the sheet: "Post" is under the finger as soon as the camera has gone.
+    await page.goto(`/w/${site.id}`);
+    await page.getByTestId('post-button').first().click();
+    await page.getByTestId('photo-add').click({ timeout: 30_000 });
+    await photoOnPage(page, phone, beside(site, 10), () => leave(page));
+    await expect(page.getByTestId('cam-sheet')).toHaveCount(0);
+    expect(await rows(page).count()).toBe(1);
+  });
+}
 
 /* ───────────── the pin and the answer ───────────── */
 
