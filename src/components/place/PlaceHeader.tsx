@@ -1,12 +1,12 @@
 import { LocatorMap } from '@/components/charts/LocatorMap';
 import { FollowButton } from '@/components/follow/FollowButton';
-import { NextFact, PageHeader } from '@/components/page/PageHeader';
+import { PlaceFacts, placeWords } from '@/components/page/facts';
+import { PageHeader } from '@/components/page/PageHeader';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PlaceBreadcrumb } from '@/components/ui/PlaceBreadcrumb';
 import type { PlaceDetail, PlaceRef } from '@/lib/data';
 import type { ShapeSet } from '@/lib/data/profiles';
-import { formatCount } from '@/lib/format';
-import { placeCrumbName, placeName, placeShortName, placeTierLabel } from '@/lib/i18n';
+import { placeCrumbName, placeName, placeShortName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { placePath } from '@/lib/ids';
 import { netPagesFeed } from '@/lib/switches';
@@ -30,13 +30,7 @@ export async function PlaceHeader({ place, trail, parent, siblings }: PlaceHeade
   const title = placeName(place, lang);
   // The country opens a short trail (a division's or a district's); a long one wraps on a phone without it.
   const crumbs = trail.filter((p) => p.tier !== 'national').length <= 1 ? trail : trail.filter((p) => p.tier !== 'national');
-  const subtitle =
-    place.tier === 'national'
-      ? t('place.subtitle.national')
-      : parent && parent.tier !== 'national'
-        ? t('place.subtitle.in', { parent: placeName(parent, lang, 'of'), tier: placeTierLabel(place.tier, lang) })
-        : placeTierLabel(place.tier, lang);
-  const population = place.population !== null && place.population > 0 ? t('place.population', { n: formatCount(place.population, lang) }) : null;
+  const words = placeWords(place, parent, lang, t);
   const breadcrumb = crumbs.length > 0 && (
     <PlaceBreadcrumb
       label={t('common.place.trail')}
@@ -53,12 +47,7 @@ export async function PlaceHeader({ place, trail, parent, siblings }: PlaceHeade
           id={place.placeId}
           name={title}
           aside={locator}
-          facts={
-            <>
-              {subtitle}
-              {population && <NextFact>{population}</NextFact>}
-            </>
-          }
+          facts={<PlaceFacts {...words} />}
         />
       </div>
     );
@@ -69,8 +58,8 @@ export async function PlaceHeader({ place, trail, parent, siblings }: PlaceHeade
       <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 className="text-page font-bold text-fg">{title}</h1>
-          <p className="text-small text-muted">{subtitle}</p>
-          {population && <p className="text-small text-muted">{population}</p>}
+          <p className="text-small text-muted">{words.where}</p>
+          {words.population && <p className="text-small text-muted">{words.population}</p>}
         </div>
         {locator}
       </div>

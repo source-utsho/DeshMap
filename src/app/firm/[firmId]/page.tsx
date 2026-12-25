@@ -15,6 +15,7 @@ import { DebarmentStatus } from '@/components/firm/DebarmentStatus';
 import { DominantNotes } from '@/components/firm/DominantNotes';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { JumpNav, type JumpLink } from '@/components/place/PlaceKeyNumbers';
+import { FirmFacts, firmWords } from '@/components/page/facts';
 import { PageHeader } from '@/components/page/PageHeader';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
@@ -52,6 +53,7 @@ export default async function FirmPage({ params }: Props) {
     getShapes('BD', { districts: true }),
     pubBuiltAt(),
   ]);
+  const facts = firmWords(firm, t);
   const contracts = (n: number) => t('place.parties.contracts', { n });
   const year = (d: string | null) => (d ? toDigits(dhakaParts(d)?.year ?? '', lang) : null);
   const first = year(firm.firstSigned);
@@ -73,14 +75,7 @@ export default async function FirmPage({ params }: Props) {
                 kind="firm"
                 id={firm.firmId}
                 name={firm.name}
-                facts={
-                  firm.address && (
-                    <p className="min-w-0 break-words">
-                      <span className="sr-only">{t('firm.address')}: </span>
-                      {firm.address}
-                    </p>
-                  )
-                }
+                facts={facts && <FirmFacts {...facts} />}
               />
               {firm.tendererId && (
                 <p className="text-caption text-muted">
