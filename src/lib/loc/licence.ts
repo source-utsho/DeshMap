@@ -11,10 +11,13 @@
 // coordinates ('dghs-site', card K2d) are site-only too, by the owner's ruling of 24 Dec 2026: drawn on
 // the work's page, never handed on. RHD's own GIS lines ('rhd-gis', card K7: a package's
 // stretch, or a km range cut from a road line) are read from RHD's public map service, which states
-// no reuse licence: site-only, never handed on.
+// no reuse licence: site-only, never handed on. LGED's urban programme drawings ('lgcrrp-mis', card
+// LG1: a town engineer's line or point for a scheme, copied once on 25 Dec 2026 before the programme's
+// website closed) come from a site that states no licence; by the owner's rule they are a private
+// matching aid whose rows never leave DeshMap: drawn on the site, never handed on.
 
 /** `work_place.licence` codes whose geometry may be shown on the site but never handed on. */
-export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other', 'nsdi-none', 'lged-renum', 'dghs-site', 'rhd-gis'];
+export const UNPUBLISHABLE_LICENCES: readonly string[] = ['ODbL-1.0', 'hdx-other', 'nsdi-none', 'lged-renum', 'dghs-site', 'rhd-gis', 'lgcrrp-mis'];
 
 export function geometryPublishable(licence: string | null | undefined): boolean {
   return !licence || !UNPUBLISHABLE_LICENCES.includes(licence);

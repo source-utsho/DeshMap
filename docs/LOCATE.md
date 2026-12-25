@@ -51,6 +51,7 @@ back-test (**built**; `gazetteer_a` opens on the recorded 100-pin hand read of t
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
 | 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named`; `road_named_uncoded` for the uncoded upazilas' roads (card RD1) | a link in `pub.work_road`; P2 line (the road inside the upazila) when the link is the work's only road | `work_road.basis`, `road_named` | 1a, K1, RD1 | built · `road_named` on (drawn since K1), `road_named_uncoded` off |
 | 10 | Government compound the title names (DC office, jail, health complex, Secretariat …) → its one mapped feature | `compound` | P1 | `site_compound` | K4 | built · gate on |
+| 11 | LGED urban programme (LGCRRP): each scheme the town's engineer drew for the record's own package, passing a three-part check | `lgcrrp_scheme` | P2 line (P1 for a lone marker) | `lgcrrp_scheme` | LG1 | built · gate off |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
 round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
@@ -2105,10 +2106,243 @@ the fix round):
   7 placed, 7 right (of 273), recorded as eval `gold:holdout`. Too few to judge the gate.
 - Gate `compound`: opened on 96/100, closed on 92/100, open on the 98/100 read of the final rules.
 
+## Method 11 — LGED urban schemes (`37_lgcrrp.sql`, card LG1)
+
+Status: **built · gate off** (`lgcrrp_scheme`, migration 310). LGED's urban programme (LGCRRP, 339
+pourashavas and city corporations) shows, for every scheme of every package, the line or marker the
+town's engineer drew. The site closes on 31 Dec 2026; the warehouse copied it once, on 25
+Dec 2026, into `public.lgcrrp_scheme`, and DeshMap copies that frozen table to `src.lgcrrp_scheme`
+(docs/SOURCE.md). Owner's ruling (decision 12, 25 Dec 2026): match by package number, draw a scheme
+only when it passes the three-part check. Licence `lgcrrp-mis` ("Licences"); source `lgcrrp_mis`;
+confidence medium; basis `typed` (the source's own drawing of the record's own package, as RHD's).
+
+1. **Records.** e-GP records (not an R1 kind) whose package number `etl.lgcrrp_key` reads (prefix,
+   town, year, kind, number, suffix: "LGCRRP/ Testpur Pourashava/2022-2023/W-05" is
+   LGCRRP|TESTPUR|2022-23|W|5) with a prefix two letters or fewer from LGCRRP (`etl.lgcrrp_prefix_ok`).
+2. **The match** (`bld.lgcrrp_key_match`): the record's key equals a copied package's (`exact`); or
+   e-GP wrote no kind and the copy has one package of that town, year and number (`kind_missing`);
+   or the town is spelt one or two letters apart (5 letters or more), the one such e-GP key, and the
+   copied schemes' contracted amounts add up to an e-GP contract value of the key within 1%
+   (`town_spelling`; without that amount check it is not used). A work's records that match two
+   copied packages refuse the work (`lgcrrp_records_differ`).
+3. **The check**, per scheme drawing (`etl.lgcrrp_verdict`, in order): the engineer ticked it correct
+   (`lgcrrp_not_marked_correct`) and every point is in Bangladesh's box (`lgcrrp_outside_bangladesh`);
+   the whole drawing, every line (`st_covers`, not a few vertices: since the review of LG1) and
+   every marker, lies inside one upazila or city corporation of the work's P3/P4 rows (not the
+   office's territory; the upazila may be the buying office's own, evidence `office_upazila`, for
+   114 of the works it would draw; none: `lgcrrp_no_upazila`, none holding it all:
+   `lgcrrp_outside_upazila`); where a length is stated and a line drawn, the drawn length is 0.8 to
+   1.25 of it (`etl.lgcrrp_length_ok`; `lgcrrp_length_differs`). Then the site's district for the
+   scheme agrees with that upazila's district (`etl.lgcrrp_district_agrees`, BBS spellings;
+   `lgcrrp_district_differs`): six town names stand in two districts and the key has none.
+4. **Then the rules every drawn place keeps**: a work already drawn by any of its records (a P1/P2
+   row from steps 30-37 before this one) is left as it is (`record_has_pin_or_line`); a purchase is
+   not drawn (`purchase`: 20 works, mostly street-light extensions, whose type says goods); a marker
+   is a pin only alone (`lgcrrp_several_markers`), never for an item that is not a site
+   (`lgcrrp_marker_not_site`, `etl.lgcrrp_marker_not_site`: E&S safeguard items, a subproject's
+   mechanical or electrical works, site facilities and signboards) and never within 30 m of a
+   place's centre (`point_on_place_centre`, rule 3); a line of repeated points with no length is no line
+   (`lgcrrp_line_empty`). Method 9 (step 52) does not draw over these rows: it draws only
+   works with no P1/P2.
+5. **Rows.** Each passing scheme is its own row under the work, never one merged shape: a line is P2
+   (`st_multi` of the engineer's lines, `place_id` the upazila that held it), a lone marker P1
+   (`place_id` its union or pourashava in that upazila, else the upazila); `feature_id`
+   `lgcrrp:<scheme_id>`, so step 40 keeps one row per work and scheme whichever record gave it.
+6. **Photo tier** (`etl.lgcrrp_photo_tier`, a second, independent signal): the distance from the
+   drawing to the engineer's nearest photo position: A within 100 m, B no photo position, C 100 to
+   500 m, D farther. The gate's `threshold.tiers` names the tiers drawn: `["A"]` (migration 310);
+   B, C and D are measured in `bld.lgcrrp_judged` and need a read of their own before a migration
+   names them.
+7. **What the scheme's own name says** (rules a to e since the first read failed, g and h since
+   the second, j to m since the third, when a line is drawn only on positive agreement; each fails
+   closed and has its own status, after `point_on_place_centre`, in the order j, a, d, g, k, h, l,
+   m, e):
+   a. *Length in the name* (`etl.lgcrrp_name_m`, `etl.lgcrrp_read_m`, `etl.lgcrrp_name_length_ok`;
+      `lgcrrp_name_length_differs`): the length the name states, read from its chainages from zero
+      (the copy has lost every dash and plus: "Ch. 0.00300.00m" is 0+000 to 0+300), its totals
+      ("Total Length 147.00m", "L 25.00 m"), its links and branches ("Link 90m", "Branch 0.0060.0,
+      0.0030.00"), several parts summed; since the second read (a2) also sections not from zero,
+      end − start, where the dash-less run splits one way only (`etl.lgcrrp_read_section`: "Ch.
+      250420m" is 250–420, 170 m; "Ch 10.00 to 50.00", "Ch550Ch700"), and a lone "Ch 300m" (three
+      digits at most, the name's only chainage, no "at", "from", "upto", "starting" around it);
+      since the third, a bracket after the word ("Ch. (0.00621.00 m)", "ch(00170m)"), a plain
+      "Length 372.00 m" (twice or more only for a name of as many pieces), and "(Road Safety Work)"
+      names no road beside a drain. A line is refused when its drawn length disagrees
+      (`etl.lgcrrp_length_agrees`, since the third read: outside 0.85 to 1.15 of it, the readers'
+      15%, or for a length under 40 m more than 5 m and more than half of it off; it was 0.8 to
+      1.25 or 10 m), and when its chainages and its total differ and neither agrees with the drawing
+      (`etl.lgcrrp_name_lengths`, `etl.lgcrrp_name_split_ok`). A name whose length cannot be read
+      reliably refuses nothing here (but see rule l): a position ("at Ch 140.00m"),
+      a run that splits more ways than one or is itself one number ("Ch 1250.00", "Ch.2090"), a
+      total that does not restate its chainages, a road and a drain each with a length (they run
+      side by side and the drawing may follow either), any number not read.
+   b. *Unit* (`etl.lgcrrp_unit_is_length`; `lgcrrp_marker_count_unit`): a stated length whose unit
+      is not metres or kilometres is no length (`stated_m` empty), and a lone marker whose unit is
+      a count is not one site. Part 3 still compares the figure as stated, whatever its unit, so a
+      count unit never turns a length that differs into "not stated". Today's units: Meter, Kilometer or none, so it refuses nothing yet.
+      (Rule f, a marker outside its town's polygon, was measured and not built: no clean cut.)
+   c. *A marker with no single place* (`etl.lgcrrp_marker_not_site`, extended;
+      `lgcrrp_marker_not_site`): "different / various / several / multiple places, locations,
+      areas, spots, points, sites, wards, roads, mohallas", "as per (the) (site) list", two or more
+      wards (`etl.lgcrrp_name_wards`), "all wards", "N nos ward", "ward a to b", and a plural item
+      (markets, drains, roads, lights, meters, tube wells, toilets, culverts, dustbins, poles,
+      lamps) with no site word (at, near, beside, in front, opposite, adjacent, behind, inside);
+      since the second read, any name of two pieces or more (rule g); since the third, a count of
+      two items or more at two chainages or more ("Box culvert work 02nos … at ch.460.0m
+      ch,1790.0m"). Since the third, `etl.lgcrrp_name_wards` reads a ward pair that lost its dash
+      ("Ward No 0103") as two wards.
+   d. *Scattered parts* (`lgcrrp_scattered_parts`): a line whose pieces fall in clusters more than
+      300 m apart, or whose name lists two or more wards, is drawn only when an engineer's photo
+      lies within 100 m of each cluster (of each piece, for the ward trigger; since the third read,
+      for the ward trigger each separate part also needs a photo of its own, as in rule g).
+   g. *Several pieces, not enough lines* (`etl.lgcrrp_name_pieces`, `etl.lgcrrp_pieces_ok`;
+      `lgcrrp_pieces_not_drawn`): the pieces the name lists, counted conservatively (when in doubt,
+      several): lettered or numbered sub-items ("(a)", "A)", "A. … B.", "(i)", "(1)"; one alone is
+      the scheme's own number), stretches "… to …" (not a number to a number, not "up to", "next
+      to" and the like), chainages from zero (each separate piece has its own zero; a section not
+      from zero goes on along the same road), lengths "L 25 m", two places "in front of" or
+      "opposite", or one such (or "near", "at") naming "X and Y". A link, branch or connecting road
+      joins the road it serves and adds no separate piece; a road and its drain with one length
+      each run side by side: one piece. A line of p ≥ 2 pieces is drawn only when the drawing has
+      at least p separate parts (pieces that touch, within 2 m, are one part) and an engineer's
+      photo within 100 m of each part (the name's length is rule a); a lone marker of p ≥ 2 is
+      refused by rule c. Since the third read each part needs a photo of its own: every photo
+      position counts for the one part it lies nearest, so one photo at the joint of two roads
+      places one of them (two roads in wards 2 and 6, one photo).
+   h. *The title's own length* (`etl.lgcrrp_title_items`, `etl.lgcrrp_text_m`,
+      `etl.lgcrrp_title_item_m`, `etl.lgcrrp_title_length_ok`; `lgcrrp_title_length_differs`): the
+      work's complete texts are cut into items at their own marks; the item holding most of the
+      scheme's distinctive words (two at least, half of them, and two more than any other item;
+      items tied for most must state the same length; from texts of two items or more, or any
+      text when the package has one scheme) gives the length it states, read with its dashes
+      ("Ch 0+00-1+550 m" is 1,550 m; ranges, links, "Length = 785m", "(93m)"; not read when a
+      figure or chainage is left over, a range goes on with "+", or a link has no length of its
+      own); since the third read only items of the scheme's own work (`etl.lgcrrp_work_word`: a
+      drain's items, not the road's along the same lane) or of none are weighed, and "(Ward 6)" broken across a line is
+      no item mark. A line of one piece is refused when its drawn length disagrees
+      (`etl.lgcrrp_length_agrees`).
+   (Rule i, a sibling check on the names near the drawing, was measured and not built: 3 of 20
+   seeded flags looked like real confusion; docs/handoff/81.)
+   j. *An item that is no site* (`etl.lgcrrp_line_not_site`; `lgcrrp_line_not_site`), for lines as
+      rule c's first part is for markers: the "E&S Safeguard" sector or sub-sector, environmental
+      or social management works, general site facilities, signboards, safeguards, mechanical and
+      electrical works. Also when the name ties the item to one road ("… road (Ch 0.00500)
+      (Environmental Management Work)"): the road's own item draws the road.
+   k. *Separate pieces* (`etl.lgcrrp_separate_ok`; `lgcrrp_separate_pieces`): a line drawn in more
+      separate parts than its name lists pieces (one named road in six separate bits) is refused.
+   l. *No length witness* (`etl.lgcrrp_witness`; `lgcrrp_no_length_witness`): a line is drawn only
+      when a length independent of the drawing is read, the name's (rule a) or, for a scheme of one
+      piece, its title item's (rule h), and every one read agrees (rules a and h). The stated
+      length is no witness: the site fills it from the drawing.
+   m. *A sibling's length* (`etl.lgcrrp_witness_m`, `etl.lgcrrp_sibling_length_ok`;
+      `lgcrrp_sibling_length`): when another scheme of the package (its name's or stated length)
+      or another item of the work's complete texts gives a length nearer the drawn one than the
+      scheme's own nearest witness, and that witness is more than 5% off, the drawing may be the
+      sibling's: refused. (Siblings of the same length, a road and its drain or two lanes of one
+      locality, cannot be told apart by length: measured, not built; docs/handoff/81.)
+   e. *Not in the work's text* (`etl.lgcrrp_name_words`, `etl.lgcrrp_words_found`,
+      `etl.lgcrrp_text_lists_items`, `etl.lgcrrp_not_in_title`; `lgcrrp_not_in_title`): the name's
+      distinctive words (four letters or more, not generic work, place or unit words, not the
+      town's) are looked for in all the work's titles and descriptions (the same word, one letter
+      apart, or inside the text with spaces and marks taken out). A name with three or more such
+      words and none found is refused when the work has a complete text that names its items: a
+      title under e-GP's 500 letters or a description under its 2,000, with three distinctive words
+      of its own and no count of unnamed items ("14 Nos RCC road").
+
+`how` = `{method, scheme_id, scheme_name, town, package_no, sector, drawing (line | marker),
+stated_m, drawn_m, length (agrees | not_stated), photo_tier, photo_m, parts, parts_drawn, copied}`,
+shown by `src/lib/loc/how.ts` (`loc.how.lgcrrp.*`): who drew it, where, the day DeshMap copied it
+(the site is gone, so no link), the three checks ("it lies inside {place}": the place the row is
+listed under, which holds the whole drawing), the nearest photo ("on it" under 10 m), and, when the
+package lists schemes not drawn for this work, how many (`parts` the package's schemes,
+`parts_drawn` this work's drawn ones). `scheme_name` is left out (`etl.lgcrrp_name_shown`) when it
+holds a number shaped like a coordinate (two digits, a point, four or more: the site's chainages
+lose their dash, "Ch 00.0019.50m"; the nightly check refuses any such `how`) or a cut-out phone
+number ("[removed]"); the line then names the package only. Tables: `bld.lgcrrp_sch` (schemes with key
+and photo distances), `bld.lgcrrp_pkg`, `bld.lgcrrp_rec`, `bld.lgcrrp_key_match`, `bld.lgcrrp_pair`,
+`bld.lgcrrp_work`, `bld.lgcrrp_judged` (every (work, scheme) pair with a drawing: `verdict`, the
+three-part result, and `status`, what became of it).
+
+**Gate** `lgcrrp_scheme`: a fresh read of 200 would-draw (work, scheme) pairs, seeded
+(`etl/build/lgcrrp_sample.sql`: seed string in the file, order `md5(seed:anchor_record_id:scheme_id)`,
+kept as `bld.lgcrrp_sample`), "the drawing is this work's site", unclear counted as no: precision
+≥ 95% and Wilson lower bound ≥ 92% (192 or more of 200), recorded with
+`etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_200 200 <hits> "…"`, which judges `wilson_lo`
+since card LG1. The sample shows the reader the work's title, office and value, the scheme's name,
+town, sector, stated and drawn length, the checks, the photo distances, the package's scheme count
+and how many are drawn, the nearest LGED road (500 m), gazetteer place (1 km) and village (3 km)
+by name and metres, and the union or pourashava holding it; never a coordinate. (DeshMap holds no
+OpenStreetMap road lines.)
+
+**First read: 188 of 200, failed** (25 Dec 2026, seed `lg1-lgcrrp-read-20261225`, two blind agent
+readers, a pair right only when both say so; the bar is 192). Not recorded; the gate stays closed.
+The twelve not-right pairs: a stated length the name contradicts (4), a lone marker for work with no
+single place (2), one scheme bundling scattered lanes (3), a scheme not in the work's complete
+title (1), and two singletons. Rules a to e (part 7) came from it; they refuse 8 of the 12 and 5 of
+the 188 right pairs (docs/handoff/81). The second read is a fresh sample out of the first:
+`-v seed=lg1-lgcrrp-read2-20261225 -v tbl=lgcrrp_sample2 -v exclude=bld.lgcrrp_sample`, with the
+name's length, the line's parts and widest gap, the photo-per-part result, the title agreement and
+completeness, and the metres outside the town's pourashava or city polygon.
+
+**Second read: 190 of 200, failed** (25 Dec 2026, seed `lg1-lgcrrp-read2-20261225`, two new blind
+agent readers, a fresh sample out of the first; no pair called wrong, 10 unclear). Not recorded.
+Its causes: one drawing for a name of several pieces (5), lengths that disagree inside the record
+(2: a section not from zero, the title's own chainage), sibling confusion (3). Rules a2, g and h
+came from it; they and a to e refuse 7 of the 10 and 8 of the 190 right pairs, and 9 of read 1's
+12 and 14 of its 188 right (docs/handoff/81). The third read is a fresh sample out of both:
+`-v seed=lg1-lgcrrp-read3-20261225 -v tbl=lgcrrp_sample3 -v exclude='(select anchor_record_id,
+scheme_id from bld.lgcrrp_sample union all select anchor_record_id, scheme_id from
+bld.lgcrrp_sample2)'`, with the name's piece count, the separate parts and the title item's length.
+
+**Third read: 184 of 200, failed** (25 Dec 2026, seed `lg1-lgcrrp-read3-20261225`, two new blind
+agent readers, out of samples 1 and 2; 2 called wrong by both, 14 unclear). Not recorded. Refusing
+on a contradiction the parser happens to read was not enough: each fresh sample found lengths it
+did not read, and the readers' 15% was tighter than the 0.8–1.25 band. Rules j to m and the
+changes to a, d, g and h came from it: a line is drawn only on positive agreement. With a second
+review's fixes, and together with the earlier rules, they refuse 13 of read 3's 16, 11 of read 1's
+12 and 8 of read 2's 10, and 29, 60 and 49 of the right pairs (184, 188, 190); kept: read 1 128
+right and 1 not, read 2 141 and 2, read 3 155 and 3 (docs/handoff/81). Left: a name that mixes two title items, and nearby names of a
+sibling's locality (no rule).
+
+**Fourth read, the last (pre-registered before the read, 25 Dec 2026).** Three reads failed: 188,
+190 and 184 of 200. The fourth is the last: **400** pairs, seed `lg1-lgcrrp-read4-20261225`, out of
+the would-draw set after rules j to m, excluding every pair of samples 1 to 3 (`-v n=400 -v
+seed=lg1-lgcrrp-read4-20261225 -v tbl=lgcrrp_sample4 -v exclude='(… bld.lgcrrp_sample union all …
+bld.lgcrrp_sample2 union all … bld.lgcrrp_sample3)'`, kept as `bld.lgcrrp_sample4`, with the length
+witness, its length and the nearest sibling length). Two blind readers; a pair is right only when
+both say right. The bar is the same rule, precision ≥ 0.95 and Wilson lower bound ≥ 0.92: **380 of
+400**, recorded as `etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_400 400 <hits> "…"`. The
+reading standard: *a line is right when the scheme is an item of this work, nothing contradicts its
+position, and every length the title or the name gives for it is within 15% of the drawing*. If
+read 4 fails, method 11 ships with its gate closed, and the gate stays closed.
+
+**Read 4 failed (25 Dec 2026): 376 of 400** right by both readers (0.940, Wilson lower bound 0.912;
+the two readers alone 385 and 378). No pair was called wrong and no length contradiction was found;
+the 24 not-right pairs are doubts: every nearby name belongs to a sibling item of the same package
+and nothing of the scheme's own is near (12), a link road in the scheme's name is not drawn (3), a
+marker whose item is not in the title, differs in kind or covers two places (3), a road-safety
+section row of an item (2), the ward differs between the scheme and the title (2), a chainage
+position drawn as a length (1), a main road and its links under one chainage (1). Nothing was
+recorded. **Method 11 is parked: the gate `lgcrrp_scheme` is closed and stays closed; there is no
+fifth read on this evidence.** Half of the doubts are about which of two neighbouring items a
+drawing belongs to, which text rules cannot settle; opening the method again needs another kind of
+proof (for example a second source for the item's position) and the owner's word.
+
+**Dry run** (25 Dec 2026, private schemas against the pub of 25 Dec, gate closed; card LG1's
+handoff, docs/handoff/81): 2,637 of 2,880 copied packages match a record (2,620 strongly); 2,770
+works; 7,244 drawings; 6,305 pass the three parts in 2,435 works (2,434 not drawn today); photo tier
+A 4,802 drawings in 2,028 works; with the gate open (tier A, after rule 4) it would draw 4,714
+(4,473 lines, 241 lone markers) in 1,997 works; after rules a to e, 4,323 (4,102 lines, 221
+markers) in 1,889 works; after a2, g and h, 3,983 (3,767 lines, 216 markers) in 1,790 works;
+after j to m (positive agreement), 3,041 (2,826 lines, 215 markers) in 1,549 works, 2,611 of them
+outside samples 1 to 3. 137 drawings of 46 works
+fail part 2 only because step 40 moves those works out of a Sadar upazila after this step runs
+(their records name the Sadar; the pourashava lies in another upazila): open.
+
 ## Gates
 
 `app.loc_gate` (one row per gate key above, seeded **closed** by migration 300; `method_no` is the
-method's number here, 0 to 10: migrations 302 and 304 widened the check for methods 9 `road_named` and 10 `compound`, and the
+method's number here, 0 to 11: migrations 302, 304 and 310 widened the check for methods 9 `road_named`, 10 `compound` and 11 `lgcrrp_scheme`, and the
 column comment in migration 300, "0 … 8", predates it) and `app.loc_gate_eval` (every measurement: test set, `n_eval`, `n_hit`, precision, Wilson lower bound,
 median error, disagreement share, `passed`, the build measured). A gate row can be `enabled` only
 when its `last_eval_id` is a **passing measurement of that same method** — a trigger
@@ -2140,6 +2374,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `bridge_on_map` | audit of 200 ≥ 95% |
 | `rhd_package` | a hand read of every would-draw row, or a seeded 100, ≥ 97% "the line is the road work the title names", unclear counted as no (migration 308) |
 | `rhd_stretch` | landmark calibration median < 1 km (`bld.rhd_landmark`); audit of 200 (or all, if fewer) ≥ 95% |
+| `lgcrrp_scheme` | a fresh seeded read of 200 would-draw (work, scheme) pairs (`etl/build/lgcrrp_sample.sql`), the drawing is the work's site, ≥ 95% and Wilson lower bound ≥ 92%, unclear counted as no; draws photo tiers `["A"]` (migration 310) |
 | `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
 | `road_named` | 50 named links with `n_roads = 1`, read by hand, ≥ 90% (unclear counted as no), ≥ 50 read (migration 302) |
@@ -2247,6 +2482,7 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 | `road_stretch_rhd` | 6 | 2 | the stated km chainage of an RHD road on RHD's field road layer, plus a band (6b) |
 | `site_agent` | 7 | 1 | a candidate two separate machine readings chose |
 | `site_compound` | 10 | 1 | the government compound the title names, at its one mapped feature (`gz.compound`) |
+| `lgcrrp_scheme` | 11 | 2 / 1 | a scheme line (or lone marker) the town's engineer drew in LGED's urban programme for the record's own package, passing the three-part check |
 | (`how.confirm`) | 8 | 1/2 | a site two visitors confirmed (moderated): its own evidence stays, `how.confirm.state = confirmed` |
 | `site_disputed` | 8 | 6 | a pin or line two visitors said is wrong: hidden, the work falls back to its other places |
 | `road_named` | 9 | 2 | the one LGED road whose two ends the title names, inside the work's upazila (card K1) |
@@ -2329,11 +2565,16 @@ non-publishable geometry.
   which `check.sql` enforces.
 - **What would stay out of any open file** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
   geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none`, `dghs-site`, `lged-renum` (a road line found through a
-  renumbered LGED code, method 1 "Renumbered codes", until the owner rules) or `rhd-gis` (RHD's own
-  GIS lines, method 6: RHD states no reuse licence; site only, credited to RHD). Until card ND1 (24 Dec
+  renumbered LGED code, method 1 "Renumbered codes", until the owner rules), `rhd-gis` (RHD's own
+  GIS lines, method 6: RHD states no reuse licence; site only, credited to RHD) or `lgcrrp-mis`
+  (LGED's urban programme drawings, method 11: a private matching aid). Until card ND1 (24 Dec
   2026) this kept them out of the OCDS releases, the bulk file and the public API; those are gone
   (owner: no open data, docs/SPEC.md §12), so the list gates nothing today. It is kept, with its
   test, for any file the owner may allow later.
+- **LGED's urban programme drawings** (card LG1): the programme's site states no licence. Owner's
+  rule (25 Dec 2026): a private matching aid, the rows never leave DeshMap, the lines may be drawn.
+  Licence code `lgcrrp-mis` (in `UNPUBLISHABLE_LICENCES`, test in `licence.test.ts`): shown on the
+  site only, the "how we know" line naming LGED's programme and the day of the copy (the site is gone).
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:
   CC BY 4.0. **Microsoft building footprints**: ODbL.
 - **ADB contract data** is non-commercial by ADB's terms and stays out until the owner rules.
