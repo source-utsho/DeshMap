@@ -45,9 +45,35 @@ const NET1_TESTS = /net1-(?!off)[^/]*\.spec\.ts$/;
 // load this file again, use the same key as the server (src/lib/auth/testing/e2e.ts reads it).
 const NET2 = process.env.E2E_NET2 === '1';
 const NET2_TESTS = /net2-(?!off)[^/]*\.spec\.ts$/;
+
+// E2E_NET3=1 runs the network step 3 tests (e2e/net3-*.spec.ts but net3-off) against a server with
+// all three network switches on, step 2's settings and Chromium's fake camera, and only those
+// (docs/specs/network-3-posts/PLAN.md §5). Every other run forces DESHMAP_NET_POSTS off; net3-off
+// runs in the normal suite and with E2E_NET2=1, and checks that nothing of the step is there.
+//
+// E2E_POSTS=on, beside E2E_NET1=1 or E2E_NET2=1, runs the tests of steps 1 and 2 with posts on (and
+// sign-up, without which posts do nothing). Alone it runs the normal suite: steps 1 and 2 are off
+// there, so net3-off checks that the switch does nothing by itself.
+const NET3 = process.env.E2E_NET3 === '1';
+const NET3_TESTS = /net3-(?!off)[^/]*\.spec\.ts$/;
+const NET3_OFF = /net3-off\.spec\.ts$/;
+const POSTS = NET3 || process.env.E2E_POSTS === 'on';
+
+// These tests post, report and remove: never in the live database (`deshmap`), and never in one
+// this file cannot name (without a name postgres takes the user's, which is the same word).
+if (POSTS) {
+  const url = process.env.DATABASE_URL;
+  const database = url && URL.canParse(url) ? decodeURIComponent(new URL(url).pathname.slice(1)) : '';
+  if (!database || database === 'deshmap') {
+    throw new Error(`With posts on, DATABASE_URL must name a scratch database (scripts/x4-scratch-db.sh), never the live one; it names ${database ? `"${database}"` : 'none'}.`);
+  }
+}
+
+// Sign-up, with step 2's settings: for steps 2 and 3, and for step 1 when it is run with posts on.
+const SIGNUP = NET2 || NET3 || (NET1 && POSTS);
 // Facebook is a fake (e2e/fake-facebook.mjs) on 127.0.0.1, port E2E_FB_PORT or E2E_PORT + 500, with
 // an app id and secret made at random for the run: no test reaches facebook.com.
-if (NET2) {
+if (SIGNUP) {
   process.env.E2E_CONTACT_KEY ||= randomBytes(32).toString('hex');
   process.env.E2E_OUTBOX_DIR ||= join(process.cwd(), 'test-results', 'net2-outbox');
   process.env.E2E_FB_PORT ||= String(PORT + 500);
@@ -55,7 +81,7 @@ if (NET2) {
   process.env.E2E_FB_APP_SECRET ||= randomBytes(16).toString('hex');
 }
 const FAKE_FB = `http://127.0.0.1:${process.env.E2E_FB_PORT}`;
-const NET2_ENV: Record<string, string> = NET2
+const NET2_ENV: Record<string, string> = SIGNUP
   ? {
       DESHMAP_NET_SIGNUP: 'on',
       DESHMAP_CONTACT_KEY: process.env.E2E_CONTACT_KEY!,
@@ -76,10 +102,21 @@ export const PREVIEW_KEY = process.env.DESHMAP_PREVIEW_KEY || 'e2e-preview-key';
 
 // The map needs WebGL. Headless Chromium has no GPU, so it is told to use its software renderer.
 const WEBGL_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+// Chromium's made-up camera picture, allowed without asking (as e2e/camera.spec.ts): posts take photos.
+const FAKE_CAMERA_ARGS = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
+
+// One step's tests, or all that belong to no step's switched-on set.
+const SELECTED = NET3
+  ? { testMatch: NET3_TESTS }
+  : NET2
+    ? { testMatch: POSTS ? NET2_TESTS : [NET2_TESTS, NET3_OFF] }
+    : NET1
+      ? { testMatch: NET1_TESTS }
+      : { testIgnore: [NET1_TESTS, NET2_TESTS, NET3_TESTS] };
 
 export default defineConfig({
   testDir: './e2e',
-  ...(NET2 ? { testMatch: NET2_TESTS } : NET1 ? { testMatch: NET1_TESTS } : { testIgnore: [NET1_TESTS, NET2_TESTS] }),
+  ...SELECTED,
   outputDir: './test-results',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -97,7 +134,7 @@ export default defineConfig({
     locale: 'bn-BD',
     timezoneId: 'Asia/Dhaka',
     trace: 'retain-on-failure',
-    launchOptions: { args: WEBGL_ARGS },
+    launchOptions: { args: NET3 ? [...WEBGL_ARGS, ...FAKE_CAMERA_ARGS] : WEBGL_ARGS },
   },
   projects: [
     {
@@ -135,10 +172,16 @@ export default defineConfig({
       // DESHMAP_ORIGIN blank ("none configured"): the server takes the host each request came to.
       // With the settings loaded it was the deployed site's, and every POST from a test page was
       // refused 403 (25 Dec 2026). Not BASE_URL: auth-passkey runs on localhost, not 127.0.0.1.
-      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 || NET2 ? 'on' : 'off', DESHMAP_ORIGIN: '', ...NET2_ENV },
+      env: {
+        DESHMAP_PREVIEW_KEY: PREVIEW_KEY,
+        DESHMAP_NET_PAGES_FEED: NET1 || NET2 || NET3 ? 'on' : 'off',
+        DESHMAP_NET_POSTS: POSTS ? 'on' : 'off',
+        DESHMAP_ORIGIN: '',
+        ...NET2_ENV,
+      },
     },
     // Started fresh each run (never reused): it must hold this run's app secret.
-    ...(NET2
+    ...(SIGNUP
       ? [
           {
             command: 'node e2e/fake-facebook.mjs',

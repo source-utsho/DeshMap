@@ -1,0 +1,200 @@
+import type { Locator, Page } from '@playwright/test';
+import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
+import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
+import { expect, test } from './fixtures';
+
+// Network step 3, check C69: every screen of the step on a phone, 360 px wide, in Bangla and in
+// English: nothing scrolls sideways, and everything a finger presses is at least 44 px each way.
+// Run with E2E_NET3=1 (playwright.config.ts).
+//
+// One list. A card adds its screens under its own marker, and the loop at the foot measures them.
+// E2E_SHOTS_DIR, when set, keeps a picture of each screen there for the reviewer.
+
+interface Screen {
+  /** In the test's name and the picture's. */
+  name: string;
+  /**
+   * Opens it and answers the part to measure: the new section, the sheet, or the whole `main` of a
+   * page of this step. The language is chosen already. `after` takes what removes the rows made
+   * here; the last one given runs first, whatever happens.
+   */
+  open(page: Page, at: { lang: Lang; baseURL: string; after: (clean: () => Promise<unknown>) => void }): Promise<Locator>;
+}
+
+const SCREENS: Screen[] = [
+  // The example: a page that was there before, opened by a member made for it.
+  {
+    name: 'my account',
+    async open(page, { baseURL, after }) {
+      const member = await e2eAccount();
+      after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+      await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+      await page.goto('/me');
+      return page.locator('main');
+    },
+  },
+
+  // — card 2: posting: words, delete, limits —
+
+  // — card 3: the strip and the page facts —
+
+  // — card 4: reading posts —
+
+  // — card 5: the post card and the pages —
+
+  // — card 6: join before acting —
+
+  // — card 7: the post sheet —
+
+  // — card 8: photos on the server —
+
+  // — card 9: the post camera and the member’s own blur —
+
+  // — card 10: the camera-first flow —
+
+  // — card 11: the old forms close —
+
+  // — card 12: posts in the feed, the server —
+
+  // — card 13: posts in the feed, the screen —
+
+  // — card 14: comments and likes —
+
+  // — card 15: My page and the way to it —
+
+  // — card 16: latest posts on the map’s sheets —
+
+  // — card 17: part 2 data, reports —
+
+  // — card 18: reporting on screen, hidden lines —
+
+  // — card 19: removal requests on the server —
+
+  // — card 20: the removal form and the private link —
+
+  // — card 21: blur requests —
+
+  // — card 22: each moderator signs in as themselves —
+
+  // — card 23: one queue on a phone —
+
+  // — card 24: the item and the spot —
+
+  // — card 25: the moderator’s acts on the server —
+
+  // — card 26: the acts on screen —
+
+  // — card 27: told and heard once —
+
+  // — card 28: alerts at once —
+
+  // — card 29: the hold —
+
+  // — card 30: the rules for posts —
+
+  // — card 31: Terms and Privacy —
+
+  // — card 32: leaving, the member’s choice —
+
+  // — card 33: docs —
+];
+
+/**
+ * What a finger presses. A link in running text is left out (WCAG 2.5.8 leaves it out too); one that
+ * is laid out as a box of its own is pressed like a button and is measured like one.
+ */
+const CONTROLS =
+  'button, a[href], input:not([type=hidden]), textarea, select, summary, [role=button], [role=radio], [role=checkbox], [role=switch], [role=tab], [role=menuitem], [role=slider]';
+
+/** What breaks C69 in this part of the page, in words; nothing when it is as it should be. */
+async function faults(page: Page, part: Locator): Promise<string[]> {
+  return part.evaluate(
+    async (root, { controls, width }) => {
+      // At rest: half-way through a sheet's rise a 44 px button reads 43.99997. Endless animations
+      // (a loading shimmer) are not waited for.
+      await document.fonts.ready;
+      const moving = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.all(moving.map((a) => a.finished.catch(() => {})));
+
+      const found: string[] = [];
+      const called = (el: Element) => `${el.tagName.toLowerCase()} "${el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? ''}"`;
+      const all = [root, ...root.querySelectorAll('*')];
+
+      // The page, against the phone's width: window.innerWidth grows with what is too wide. And what
+      // scrolls by itself inside it.
+      if (document.documentElement.scrollWidth > width) found.push(`the page is ${document.documentElement.scrollWidth} px wide`);
+      for (const el of all) {
+        if (['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth) found.push(`${called(el)} scrolls sideways`);
+      }
+
+      const size = (el: Element) => {
+        const { width: w, height: h } = el.getBoundingClientRect();
+        return { w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
+      };
+      for (const el of all.filter((e) => e.matches(controls) && e.checkVisibility({ visibilityProperty: true }))) {
+        if (el.tagName === 'A' && getComputedStyle(el).display === 'inline') continue;
+        // A tick box, a radio and a file field are pressed through their label too.
+        const labels = el.matches('input[type=checkbox], input[type=radio], input[type=file]') ? [...((el as HTMLInputElement).labels ?? [])] : [];
+        const sizes = [el, ...labels].map(size);
+        if (sizes.every(({ w, h }) => w <= 1 && h <= 1)) continue; // for a screen reader only
+        if (!sizes.some(({ w, h }) => w >= 44 && h >= 44)) found.push(`${called(el)} is ${sizes.map(({ w, h }) => `${w}×${h}`).join(', label ')} px`);
+      }
+      return found;
+    },
+    { controls: CONTROLS, width: page.viewportSize()!.width },
+  );
+}
+
+test.describe('network step 3: every screen at 360 px', () => {
+  test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
+
+  for (const screen of SCREENS) {
+    for (const lang of LANGS) {
+      test(`${screen.name} (${lang})`, async ({ page, context, baseURL }) => {
+        const cleaning: (() => Promise<unknown>)[] = [];
+        try {
+          await context.addCookies([{ name: LANG_COOKIE, value: lang, url: baseURL! }]);
+          const part = await screen.open(page, { lang, baseURL: baseURL!, after: (clean) => cleaning.unshift(clean) });
+          await expect(part).toBeVisible();
+          await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${lang}`));
+          const found = await faults(page, part);
+          if (process.env.E2E_SHOTS_DIR) await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR}/net3-${screen.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${lang}.png` });
+          expect(found).toEqual([]);
+        } finally {
+          for (const clean of cleaning) await clean();
+        }
+      });
+    }
+  }
+
+  test('the measuring itself: finds what is wrong and leaves the rest alone', async ({ page }) => {
+    const box = (style: string) => `style="box-sizing:border-box;padding:0;border:0;${style}"`;
+    const wrap = (inside: string) => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0"><main>${inside}</main></body>`;
+    const good = `
+      <p>Words with <a href="#a">a link</a> in them.</p>
+      <button ${box('width:44px;height:44px')}>44</button>
+      <button hidden ${box('width:10px;height:10px')}>hidden</button>
+      <label ${box('display:block;width:200px;height:44px')}><input type="checkbox"> a tick box in its label</label>
+      <input type="file" style="position:absolute;width:1px;height:1px;clip-path:inset(50%)">`;
+    await page.setContent(wrap(good));
+    expect(await faults(page, page.locator('main'))).toEqual([]);
+
+    await page.setContent(
+      wrap(`${good}
+      <button ${box('width:200px;height:40px')}>low</button>
+      <a href="#b" ${box('display:block;width:40px;height:44px')}>narrow</a>
+      <label for="t">A field’s label is not the field</label><input id="t" data-testid="field" ${box('display:block;width:200px;height:30px')}>
+      <input type="radio" data-testid="bare" ${box('margin:0;width:20px;height:20px')}>
+      <div data-testid="list" style="overflow-y:auto;width:300px"><div style="width:320px">wide</div></div>
+      <div style="width:400px">too wide</div>`),
+    );
+    expect(await faults(page, page.locator('main'))).toEqual([
+      expect.stringMatching(/^the page is 40[01] px wide$/), // 400, rounded where the phone zooms out to show it
+      'div "list" scrolls sideways',
+      'button "low" is 200×40 px',
+      'a "narrow" is 40×44 px',
+      'input "field" is 200×30 px',
+      'input "bare" is 20×20 px',
+    ]);
+  });
+});
