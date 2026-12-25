@@ -21,6 +21,7 @@
     "ai:export": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-export-queue.ts",
     "ai:import": "tsx --import ./worker/ai/node-hooks.mjs scripts/ai-import.ts",
     "ai:worker": "tsx --import ./worker/ai/node-hooks.mjs worker/ai/run.ts",
+    "loc:about": "tsx scripts/loc-about-read.ts",
     "loc:export": "tsx scripts/loc-export.ts",
     "loc:import": "tsx scripts/loc-import.ts",
     "loc:disagreements": "tsx scripts/loc-disagreements.ts",
