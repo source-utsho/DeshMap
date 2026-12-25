@@ -26,14 +26,10 @@ export function withOlder(shown: Shown, part: PostItemList): Shown {
   return { ...part, posts: [...shown.posts, ...part.posts.filter((p) => !seen.has(p.id))] };
 }
 
-/** The list without a post, the one before it (null: it was the first) and the one after it (null: the last). */
-export function without(shown: Shown, id: string): { shown: Shown; before: PostItem | null; after: PostItem | null } {
-  const at = shown.posts.findIndex((p) => p.id === id);
-  return {
-    shown: { ...shown, posts: shown.posts.filter((p) => p.id !== id) },
-    before: shown.posts[at - 1] ?? null,
-    after: at < 0 ? null : (shown.posts[at + 1] ?? null),
-  };
+/** The posts on both sides of one: `before` is null for the first, `after` for the last. */
+export function beside(posts: readonly PostItem[], id: string): { before: string | null; after: string | null } {
+  const at = posts.findIndex((p) => p.id === id);
+  return { before: posts[at - 1]?.id ?? null, after: at < 0 ? null : (posts[at + 1]?.id ?? null) };
 }
 
 /** Why "Delete" did not go through: a key of the `posts` words, and what goes into it. */

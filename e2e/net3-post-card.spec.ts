@@ -349,6 +349,47 @@ for (const lang of LANGS) {
   });
 }
 
+test('posts deleted while older ones are on their way stay away, and the list keeps what was loaded', async ({ page }) => {
+  const at = await firmPage(14);
+  const author = await member();
+  await Promise.all(Array.from({ length: 24 }, (_, i) => seed(author, at, i + 1, { body: `${RUN} no. ${i + 1};` })));
+  const section = await open(page, at, 'bn', author);
+  const cards = section.getByTestId('post-card');
+  const remove = async (n: number) => {
+    const post = card(section, `no. ${n};`);
+    await post.getByTestId('post-menu-button').click();
+    await post.getByTestId('post-delete').click();
+    await post.getByTestId('post-delete-yes').click();
+    await expect(post).toHaveCount(0);
+    await expect(card(section, `no. ${n + 1};`)).toBeFocused();
+  };
+
+  // The older ones take their time; two posts go meanwhile.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/posts/page?**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await section.getByTestId('posts-older-button').click();
+  await remove(1);
+  await remove(2);
+  // Not even for a moment, until the page has been drawn again.
+  await section.evaluate((el) => new MutationObserver(() => el.textContent!.includes('no. 1;') && (el.dataset.back = 'yes')).observe(el, { childList: true, subtree: true }));
+  release();
+  await expect(cards).toHaveCount(22);
+  await expect(count(section)).toHaveText(digits(22, 'bn'));
+  await expect(section).not.toHaveAttribute('data-back');
+  await expect(cards.first()).toContainText('no. 3;');
+  await expect(cards.first(), 'the focus is not taken from where the reader is').toBeFocused();
+
+  // Far down, past the first 20: the page is drawn again, and what was loaded stays.
+  await remove(23);
+  await expect(count(section)).toHaveText(digits(21, 'bn'));
+  await expect(cards).toHaveCount(21);
+  await expect(card(section, 'no. 24;')).toBeFocused();
+});
+
 test('a menu whose code does not come says so, and opens at the next tap', async ({ page, allowProblems }) => {
   allowProblems.value = true; // the browser logs what did not come
   const at = await firmPage(13);

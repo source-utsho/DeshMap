@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostItem } from '@/lib/posts/types';
-import { deletePost, goOn, withOlder, without, type Shown } from './list';
+import { beside, deletePost, goOn, withOlder, type Shown } from './list';
 
 const post = (id: string, body = id) => ({ id, body }) as PostItem;
 const list = (ids: string, next: string | null = null, rest: Partial<Shown> = {}): Shown => ({ posts: [...ids].map((id) => post(id)), next, ...rest });
@@ -47,13 +47,12 @@ describe('the next part of a list', () => {
   });
 });
 
-describe('a post taken out of a list', () => {
-  it('names its neighbours', () => {
-    const { shown, before, after } = without(list('abc', 'n'), 'b');
-    expect([ids(shown), shown.next, before?.id, after?.id]).toEqual(['ac', 'n', 'a', 'c']);
-    expect(without(list('abc'), 'a')).toMatchObject({ before: null, after: { id: 'b' } });
-    expect(without(list('abc'), 'c')).toMatchObject({ before: { id: 'b' }, after: null });
-  });
+it('names the posts beside one', () => {
+  const { posts } = list('abc');
+  expect(beside(posts, 'b')).toEqual({ before: 'a', after: 'c' });
+  expect(beside(posts, 'a')).toEqual({ before: null, after: 'b' });
+  expect(beside(posts, 'c')).toEqual({ before: 'b', after: null });
+  expect(beside(posts, 'x')).toEqual({ before: null, after: null });
 });
 
 describe('the answer to “Delete”', () => {
