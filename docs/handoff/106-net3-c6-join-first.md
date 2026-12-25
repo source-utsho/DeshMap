@@ -6,7 +6,7 @@ Card `06-join-first.md`, branch `net3-c6-join-first`. All behind `postsLive()`. 
 
 | Name | One line |
 |---|---|
-| `PostButton` `{ page, member, label, lead, variant?, className? }` | `member`: `(await currentAccount())?.displayName ?? null` · `label`, `lead`: `t('compose.post.button')`, `t('compose.lead.post')` |
+| `PostButton` `{ page, member, label, lead, variant?, className? }` | `member`: whether the reader is signed in, never their name (changed after the card, see below) · `label`, `lead`: `t('compose.post.button')`, `t('compose.lead.post')` |
 | `useMemberAction({ member, intent, lead, run, preload? })` `posts/member-action.tsx` (`.tsx` for a lint rule) | gives `opener`, `reach`, `tap`, `busy` for the button, and `joinSheet` to put beside it |
 | `focusBack(opener)`, same file | when a sheet of yours closes: with a fragment in the page's address Chrome drops the focus a moment later |
 | `PostSheetLazy`, `preloadPostSheet`, `PostSheetProps` | card 7 puts the real sheet behind these names |
@@ -37,8 +37,9 @@ closing drops it. A page that opens with a `do` takes it out of the address, onc
 - **"Not now" stands only in the steps after the account is made** (area, passkey). It goes on with the post, as does the cross there.
 - **Two new lines under the question on a work's page** (`entry.note`, `entry.map`): the old one says that a moderator sees everything
   first, which is not so for posts. They are my words: please read them.
-- **A member's page with this button is not kept for reading offline** (`data-dm-private`): the member's name is in it, and a phone is
-  often shared. The price: members lose the offline copies of such pages. Else the page says yes or no, and the sheet asks for the name.
+- **Changed after the card, by the lead:** the card put the member's name into the page and kept such pages out of the offline copies.
+  Now the page only says that its reader is a member, and is kept as any other; card 7's sheet asks for the name when it opens.
+  Signing out and deleting the account empty what the phone has kept (`forgetSavedPages`), so `mine` and `liked` may stand in a page.
 - **Outside the card's list:** `join-client.ts`: a query the start address refuses (`%2F` in a tracking link) took `do` with it, and a new
   Facebook account never saw its name step. `styleguide/page.tsx`: two real buttons side by side, until a page has two.
 
@@ -49,7 +50,7 @@ closing drops it. A page that opens with a `do` takes it out of the address, onc
 - **Cards 13b and 14, on `/`:** `JoinButton` and `JoinReturn` take `#join=` out of the address before mine reads it: a second Join sheet, and a
   like that is lost. Let them leave an address that carries a `do` alone (`carriesIntent`).
 - **Card 14:** after joining, `run` is called by itself: it gives a like and never takes one back. **Card 18:** put `report.<id>` in a part drawn
-  with the page, not in a menu drawn when it opens, or nothing goes on. Whatever shows what the reader did carries `data-dm-private`.
+  with the page, not in a menu drawn when it opens, or nothing goes on. What nobody but the reader may see (a hidden post) carries `data-dm-private`.
 
 ## Not run, and doubtful
 
