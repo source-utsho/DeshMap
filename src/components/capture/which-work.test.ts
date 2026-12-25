@@ -26,6 +26,7 @@ describe('the photo whose spot “Pin it here” offers', () => {
   it.each([
     ['the only one', [photo(0, 12)], 0],
     ['the last one, also when an earlier one is better: “here” is where the phone was last', [photo(0, 8), photo(900, 24)], 1],
+    ['and also when the better one was taken beside it', [photo(0, 8), photo(10, 24)], 1],
     ['where the last one is rough, the best of those taken close to it', [photo(900, 5), photo(0, 30), photo(10, 12), photo(20, 180)], 2],
     ['no photo of elsewhere, however good: then the last one, and its line says that it is rough', [photo(0, 8), photo(900, 180)], 1],
     ['close is 50 m, as good as a pin has to be', [photo(0, 8), photo(49, 180)], 0],
