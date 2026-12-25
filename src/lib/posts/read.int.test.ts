@@ -7,7 +7,7 @@ import { testSql } from '../../test/db';
 import type { Sql } from '../db';
 import { MAX_FEED_PAGES, MAX_FEED_PAGES_COUNTRY, sealCursor } from '../data/cursor-seal';
 import { memberMark } from './mark';
-import { getPost, POSTS_PAGE, postsCount, postsOfPage, postViews, type PostViewer } from './read';
+import { getPost, ownPosts, POSTS_PAGE, postsCount, postsOfPage, postViews, type PostViewer } from './read';
 import type { StripPost } from './strip';
 import { goneRecordId, seedComment, seedMember, seedPost, type SeedPost } from './testing';
 import type { PageKind, PageRef, PostList, PostView } from './types';
@@ -572,5 +572,124 @@ describe('a post at its own address', () => {
       expect(await getPost('A'.repeat(22), null, c.db)).toBeNull();
     });
     for (const id of ['', 'x', 'A'.repeat(21), 'A'.repeat(23), `${'A'.repeat(21)}'`, `${'A'.repeat(22)}\n`]) expect(await getPost(id, null, noDatabase), id).toBeNull();
+  });
+});
+
+/* ───────────── "My page": a member's own ───────────── */
+
+describe('what a member has posted and commented', () => {
+  /** Told apart by their words; what has none any more by its state. */
+  const words = (list: Awaited<ReturnType<typeof ownPosts>>) => list!.posts.map((o) => `${o.kind} ${o.state}${o.rule ? ` ${o.rule}` : ''}: ${o.kind === 'post' ? o.post.body : o.comment.body}`);
+
+  it('is listed for them in every state, newest first, posts and comments together', async () => {
+    await inCountry(async (c) => {
+      const [me, other] = [await seedMember({}, c.db), await seedMember({}, c.db)];
+      const at = (minute: number) => new Date(START + minute * 60_000);
+      const photos = [{ placeId: 'UN-1' }];
+      await c.post('open', work('T-101'), { by: me, body: 'খোলা', createdAt: at(1), photos });
+      await c.post('waits', work('T-102'), { by: me, body: 'অপেক্ষায়', state: 'waiting', createdAt: at(2) });
+      await c.post('hidden', place('UN-2'), { by: me, body: 'ঢাকা', state: 'hidden', createdAt: at(4), photos });
+      await c.post('clock', place('UN-2'), { by: me, body: 'সময় পার', clockDueAt: new Date(Date.now() - 1000), createdAt: at(5) });
+      await c.post('removed', page('firm', '21'), { by: me, body: 'গোপন কথা', state: 'removed', removedRule: 'private', createdAt: at(6), photos });
+      await c.post('theirs', work('T-101'), { by: other, body: 'অন্যের', createdAt: at(3) });
+      const on = (postId: string, minute: number, comment: object = {}) => seedComment({ postId, accountId: me, body: 'মন্তব্য', createdAt: at(minute), ...comment }, c.db);
+      await on(c.id('theirs'), 7);
+      await on(c.id('theirs'), 8, { state: 'hidden' });
+      await on(c.id('theirs'), 9, { clockDueAt: new Date(Date.now() - 1000) });
+      await on(c.id('theirs'), 10, { state: 'removed', removedRule: 'hate', body: 'গোপন মন্তব্য' });
+      await on(c.id('hidden'), 11);
+      await seedComment({ postId: c.id('open'), accountId: other, body: 'অন্যের মন্তব্য', createdAt: at(12) }, c.db);
+
+      const list = await ownPosts(me, {}, c.db);
+      expect(words(list)).toEqual([
+        'comment public: মন্তব্য', // on a post that is hidden
+        'comment removed hate: ',
+        'comment hidden: মন্তব্য',
+        'comment hidden: মন্তব্য',
+        'comment public: মন্তব্য',
+        'post removed private: ',
+        'post hidden: সময় পার',
+        'post hidden: ঢাকা',
+        'post waiting: অপেক্ষায়',
+        'post public: খোলা',
+      ]);
+      expect(list!.next).toBeNull();
+      // Each with its page. A post that is not shown says nothing of itself to those who commented on it, its page neither.
+      expect(list!.posts.map((o) => (o.kind === 'post' ? o.post.page.titleEn : (o.comment.page?.titleEn ?? null)))).toEqual([
+        null, 'Road paving in Shimultoli', 'Road paving in Shimultoli', 'Road paving in Shimultoli', 'Road paving in Shimultoli',
+        'M/S Shapla Traders', 'Bokultoli Union', 'Bokultoli Union', 'A bridge between two unions', 'Road paving in Shimultoli',
+      ]);
+      // What was removed is for the moderator alone now (C63): no word and no photo of it leaves the server.
+      expect(list!.posts.map((o) => (o.kind === 'post' ? o.post.photos.length : 0))).toEqual([0, 0, 0, 0, 0, 0, 0, 1, 0, 1]);
+      expect(JSON.stringify(list)).not.toMatch(/গোপন/);
+      for (const id of [me, other]) expect(JSON.stringify(list)).not.toContain(id);
+      expect(list!.posts.every((o) => o.kind === 'comment' || o.post.mine)).toBe(true);
+
+      expect(words(await ownPosts(other, {}, c.db))).toEqual(['comment public: অন্যের মন্তব্য', 'post public: অন্যের']);
+      expect(await ownPosts(await seedMember({}, c.db), {}, c.db)).toEqual({ posts: [], next: null });
+    });
+  });
+
+  it('stays when the record is gone, with the title it kept', async () => {
+    await inCountry(async (c) => {
+      const me = await seedMember({}, c.db);
+      const [post] = [await c.post('gone', work(goneRecordId()), { by: me, titleBn: 'পুরান সেতু', titleEn: 'The old bridge' })];
+      await seedComment({ postId: post, accountId: me }, c.db);
+      const { posts } = (await ownPosts(me, {}, c.db))!;
+      expect(posts.map((o) => (o.kind === 'post' ? o.post.page : o.comment.page))).toEqual(Array(2).fill(expect.objectContaining({ titleEn: 'The old bridge', gone: true })));
+    });
+  });
+
+  it('comes 20 at a time and has no end: one’s own is always within reach', async () => {
+    await inCountry(async (c) => {
+      const me = await seedMember({}, c.db);
+      const first = await c.post('first', work('T-101'), { by: me });
+      // In pairs of one moment, a post and a comment: 243 things in all.
+      await c.db`
+        insert into app.post (post_id, account_id, page_kind, page_id, title_bn, title_en, body, created_at)
+        select substr(md5(n::text) || md5(n::text || 'x'), 1, 22), ${me}, 'work', 'T-101', 'x', 'x', 'p' || n, ${new Date(START)}::timestamptz - make_interval(mins => n)
+          from generate_series(1, 121) n`;
+      await c.db`
+        insert into app.post_comment (comment_id, post_id, account_id, body, created_at)
+        select substr(md5(n::text || 'c') || md5(n::text || 'y'), 1, 22), ${first}, ${me}, 'c' || n, ${new Date(START)}::timestamptz - make_interval(mins => n)
+          from generate_series(1, 121) n`;
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      for (let request = 1; request <= 13; request++) {
+        const list = await ownPosts(me, { cursor }, c.db);
+        seen.push(...list!.posts.map((o) => o.id));
+        if (request < 13) expect(list!.posts).toHaveLength(POSTS_PAGE);
+        cursor = list!.next;
+        if (!cursor) break;
+      }
+      expect(cursor, 'the 13th request is the last').toBeNull();
+      expect([seen.length, new Set(seen).size]).toEqual([243, 243]);
+    });
+  });
+
+  it('is nobody else’s to go on in', async () => {
+    await inCountry(async (c) => {
+      const [me, other] = [await seedMember({}, c.db), await seedMember({}, c.db)];
+      for (const by of [me, other]) for (let i = 0; i <= POSTS_PAGE; i++) await seedPost({ accountId: by, page: work('T-101') }, c.db);
+      const { next } = (await ownPosts(me, {}, c.db))!;
+      expect(next).not.toContain(me);
+      expect((await ownPosts(me, { cursor: next }, c.db))!.posts).toHaveLength(1);
+      expect(await ownPosts(other, { cursor: next }, c.db)).toBeNull();
+      expect(await ownPosts(me, { cursor: `${next}x` }, c.db)).toBeNull();
+      expect(await ownPosts(me, { cursor: (await postsOfPage(work('T-101'), {}, c.db))!.next }, c.db)).toBeNull();
+    });
+  });
+
+  it('is found by its ids too, and nothing of others by theirs', async () => {
+    await inCountry(async (c) => {
+      const [me, other] = [await seedMember({}, c.db), await seedMember({}, c.db)];
+      const mine = await c.post('mine', work('T-101'), { by: me, state: 'hidden' });
+      const theirs = await c.post('theirs', work('T-101'), { by: other });
+      const said = await seedComment({ postId: theirs, accountId: me }, c.db);
+      const saidByThem = await seedComment({ postId: theirs, accountId: other }, c.db);
+      const found = await ownPosts(me, { only: [mine, theirs, said, saidByThem] }, c.db);
+      expect(found!.posts.map((o) => o.id).sort()).toEqual([mine, said].sort());
+      expect(await ownPosts(me, { only: [] }, c.db)).toEqual({ posts: [], next: null });
+    });
   });
 });

@@ -12,7 +12,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import type { PageRef, PostItemList } from '@/lib/posts/types';
 import { GoneLine } from './GoneLine';
-import { beside, deletedHere, endOf, goOn, keepList, keptList, readAgain, withOlder, type End } from './list';
+import { askPart, beside, deletedHere, endOf, goOn, keepList, keptList, readAgain, withOlder, type End } from './list';
 import { LivePost } from './LivePost';
 import { OlderPosts } from './OlderPosts';
 
@@ -126,7 +126,7 @@ export function PostList({ page, first, member }: PostListProps) {
           {t('posts.none')}
         </p>
       )}
-      {end && <OlderPosts page={page} end={end} onPart={onPart} />}
+      {end && <OlderPosts ask={(cursor, signal) => askPart(page, cursor, signal)} end={end} onPart={onPart} />}
       {shown.ended && (
         <p className="text-center text-small text-balance text-muted" data-testid="posts-ended">
           {t('posts.ended', { n: posts.length })}

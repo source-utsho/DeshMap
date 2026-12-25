@@ -1,0 +1,333 @@
+import type { Page } from '@playwright/test';
+import sharp from 'sharp';
+import { cleanSignup, e2eAccount, type E2eAccount } from '../src/lib/auth/testing/e2e';
+import { cleanUp, e2eDb, testIp } from '../src/lib/contrib/testing/e2e';
+import { makeJpeg } from '../src/lib/contrib/testing/images';
+import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
+import { posts as wordsBn } from '../src/lib/i18n/messages/bn/posts';
+import { posts as wordsEn } from '../src/lib/i18n/messages/en/posts';
+import { newIdentityId } from '../src/lib/identity/token';
+import { cleanPosts, refuseLive, seedComment, seedNotice, seedPost, type SeedPost } from '../src/lib/posts/testing';
+import type { PageRef } from '../src/lib/posts/types';
+import { expect, OWN_PAGE, test } from './fixtures';
+
+// Network step 3, card 15: "My page" lists what the member posted and commented, in every state, and
+// what they were told of it; and every screen has a way to it, with a mark while something is new
+// (docs/specs/network-3-posts, C27, C30, C36). Every state and every kind of notice in words:
+// src/components/posts/OwnParts.test.ts. What is read, and for whom: src/lib/posts/read.int.test.ts,
+// src/lib/posts/notices.int.test.ts. Run with E2E_NET3=1 (playwright.config.ts).
+
+test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
+
+const WORDS = { bn: wordsBn, en: wordsEn as Record<keyof typeof wordsBn, string> } as const;
+const RUN = `e2e mine ${testIp()} ${Date.now()}`;
+const NAME = 'e2e শাপলা নিজের';
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+/** A work of Kapasia with a page of its own for each test and language, which run side by side. */
+async function workPage(nth: number, lang: Lang): Promise<PageRef & { bn: string; en: string }> {
+  const [work] = await e2eDb()<{ id: string; bn: string; en: string }[]>`
+    select anchor_record_id as id, headline_bn as bn, headline_en as en from pub.work
+     where upazila_id = 'U-166' and anchor_record_id like 'C-%' and headline_bn is not null and headline_en is not null
+     order by work_id desc offset ${120 + nth * 2 + LANGS.indexOf(lang)} limit 1`;
+  expect(work, 'a work of its own').toBeTruthy();
+  return { kind: 'work', ...work! };
+}
+
+const members: E2eAccount[] = [];
+const devices: string[] = [];
+async function member(name = NAME): Promise<E2eAccount> {
+  const account = await e2eAccount({ displayName: name });
+  members.push(account);
+  return account;
+}
+const seed = async (by: E2eAccount, page: PageRef | undefined, post: Partial<SeedPost> = {}) => (await seedPost({ body: `${RUN} কথা`, createdAt: ago(5), ...post, accountId: by.accountId, page })).postId;
+const unseen = async (of: E2eAccount) => (await e2eDb()`select 1 from app.member_notice where account_id = ${of.accountId} and seen_at is null`).count;
+
+test.beforeAll(() => refuseLive(e2eDb()));
+test.afterEach(async () => {
+  const accounts = members.splice(0);
+  const ids = accounts.map((a) => a.accountId);
+  await cleanUp({ identities: devices.splice(0) });
+  await cleanPosts({ accounts: ids });
+  await cleanSignup({ accounts: ids, details: accounts });
+});
+
+/** The language, and who reads. */
+async function reads(page: Page, lang: Lang, as?: E2eAccount): Promise<void> {
+  const url = new URL(test.info().project.use.baseURL!).origin;
+  await page.context().addCookies([{ name: LANG_COOKIE, value: lang, url }, ...(as ? [{ ...as.cookie, url }] : [])]);
+}
+const mine = (page: Page) => page.getByTestId('my-posts');
+const items = (page: Page) => mine(page).getByTestId('own-item');
+const item = (page: Page, id: string) => mine(page).locator(`[data-item="${id}"]`);
+const link = (page: Page) => page.getByTestId('my-page-link').filter({ visible: true });
+/** What it calls itself to a screen reader: the mark in words too. */
+const called = (lang: Lang, news: boolean) => (news ? new RegExp(`^${WORDS[lang].me}.+${WORDS[lang]['me.news']}$`) : WORDS[lang].me);
+
+async function marked(page: Page, lang: Lang, news: boolean, where: string): Promise<void> {
+  await expect(link(page), where).toHaveCount(1);
+  await expect(link(page), where).toHaveAccessibleName(called(lang, news));
+  await expect(link(page).getByTestId('my-page-mark'), where).toHaveCount(news ? 1 : 0);
+}
+
+for (const lang of LANGS) {
+  const w = WORDS[lang];
+
+  test(`what a member has posted and commented, in every state, and what they were told of it (${lang})`, async ({ page }) => {
+    const at = await workPage(0, lang);
+    const [me, other] = [await member(), await member('e2e সবুজ')];
+    const photos = [{ placeId: 'U-166', rough: true, picture: await sharp(await makeJpeg(800, 600)).webp().toBuffer() }];
+    const secret = `${RUN} গোপন কথা`;
+    const theirs = await seed(other, at, { body: `${RUN} অন্যের` });
+    const id = {
+      open: await seed(me, at, { createdAt: ago(20), photos }),
+      waiting: await seed(me, at, { createdAt: ago(19), state: 'waiting' }),
+      hidden: await seed(me, at, { createdAt: ago(18), state: 'hidden', photos }),
+      removed: await seed(me, at, { createdAt: ago(17), state: 'removed', removedRule: 'private', body: secret, photos }),
+      gone: await seed(me, undefined, { createdAt: ago(16), titleBn: 'e2e পুরান সেতু', titleEn: 'e2e old bridge' }),
+      said: await seedComment({ postId: theirs, accountId: me.accountId, body: `${RUN} মন্তব্য`, createdAt: ago(15) }),
+      saidHidden: await seedComment({ postId: theirs, accountId: me.accountId, body: `${RUN} ঢাকা মন্তব্য`, state: 'hidden', createdAt: ago(14) }),
+      saidRemoved: await seedComment({ postId: theirs, accountId: me.accountId, body: secret, state: 'removed', removedRule: 'hate', createdAt: ago(13) }),
+    };
+    const seenAt = ago(1);
+    await seedNotice({ accountId: me.accountId, kind: 'hidden', postId: id.removed, createdAt: ago(12), seenAt });
+    await seedNotice({ accountId: me.accountId, kind: 'removed', postId: id.removed, rule: 'private', note: 'e2e একটি <b>ফোন</b> নম্বর ছিল।', createdAt: ago(11), seenAt });
+    await seedNotice({ accountId: me.accountId, kind: 'hidden', postId: id.hidden, createdAt: ago(10), seenAt });
+
+    await reads(page, lang, me);
+    await page.goto('/me');
+    await expect(items(page)).toHaveCount(8);
+    expect(await items(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.item))).toEqual([id.saidRemoved, id.saidHidden, id.said, id.gone, id.removed, id.hidden, id.waiting, id.open]);
+
+    // Each says who can see it; a removed one by which rule.
+    const says = (which: string) => item(page, which).getByTestId('own-state');
+    await expect(says(id.open)).toHaveText(w['mine.public']);
+    await expect(says(id.waiting)).toHaveText(`${w.waiting} ${w.onlyYou}`);
+    await expect(says(id.hidden)).toHaveText(`${w.hidden} ${w.onlyYou}`);
+    await expect(says(id.removed)).toContainText(w.removed);
+    await expect(says(id.removed)).toContainText(w['rule.private']);
+    await expect(says(id.said)).toHaveText(w['mine.public']);
+    await expect(says(id.saidHidden)).toHaveText(`${w['comment.hidden']} ${w.onlyYou}`);
+    await expect(says(id.saidRemoved)).toContainText(w['comment.removed']);
+    await expect(says(id.saidRemoved)).toContainText(w['rule.hate']);
+
+    // A hidden post is still whole for its author, with its photo.
+    const photo = item(page, id.hidden).getByRole('img');
+    await photo.scrollIntoViewIfNeeded();
+    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth), 'the photo of a hidden post').toBe(800);
+    // Of a removed one there is its page, and what they were told, oldest last; not its words, not its photo.
+    const removed = item(page, id.removed);
+    await expect(removed).toContainText(at[lang]);
+    await expect(removed.getByRole('img')).toHaveCount(0);
+    await expect(removed.getByTestId('own-notice')).toHaveCount(2);
+    await expect(removed.getByTestId('own-notice').first()).toContainText('e2e একটি <b>ফোন</b> নম্বর ছিল।');
+    expect(await page.content()).not.toContain('গোপন কথা');
+    await expect(item(page, id.gone)).toContainText(w.gone);
+    await expect(item(page, id.gone)).toContainText(lang === 'bn' ? 'e2e পুরান সেতু' : 'e2e old bridge');
+
+    // Nothing here is new, nothing here is wider than the phone, and the page has no link to itself.
+    await expect(mine(page).getByTestId('my-news')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await expect(link(page)).toHaveCount(0);
+
+    // A comment leads to the post it stands under.
+    await expect(item(page, id.said)).toContainText(at[lang]);
+    await item(page, id.said).getByTestId('own-comment-post').click();
+    await expect(page).toHaveURL(new RegExp(`/p/${theirs}$`));
+
+    // Nobody else reads any of it, whatever they ask.
+    await reads(page, lang, other);
+    const answer = await page.request.get('/api/posts/mine', { headers: OWN_PAGE });
+    expect((await answer.json()).posts.map((o: { id: string }) => o.id)).toEqual([theirs]);
+    expect(answer.headers()['cache-control']).toBe('private, no-store');
+    expect((await page.request.get(`/api/posts/mine?account=${me.accountId}`, { headers: OWN_PAGE })).status()).toBe(400);
+  });
+
+  test(`something new carries a mark on every screen, until My page has shown it (${lang})`, async ({ page, context }) => {
+    const at = await workPage(1, lang);
+    const me = await member();
+    // Told of an old post, under more than a first part of newer ones; and of one that is no longer there.
+    const old = await seed(me, at, { state: 'hidden', body: `${RUN} পুরোনো`, createdAt: ago(60 * 24 * 30) });
+    for (let i = 0; i < 20; i++) await seed(me, undefined, { createdAt: ago(100 + i) });
+    await seedNotice({ accountId: me.accountId, kind: 'hidden', postId: old, createdAt: ago(3) });
+    await seedNotice({ accountId: me.accountId, kind: 'removed', postId: newIdentityId(), rule: 'photo', createdAt: ago(2) });
+    const writes: string[] = [];
+    page.on('request', (request) => request.method() === 'POST' && request.url().endsWith('/api/posts/notices') && writes.push(request.postData() ?? ''));
+
+    await reads(page, lang, me);
+    for (const address of ['/', '/?place=U-166', `/?work=${at.id}`, `/w/${at.id}`, '/place/U-166', '/about', '/?pane=stories']) {
+      await page.goto(address);
+      if (address.includes('pane')) await expect(page.getByTestId('feed-pane')).toBeVisible();
+      await marked(page, lang, true, address);
+    }
+    const tab = await context.newPage();
+    await tab.goto(`/w/${at.id}`);
+    await marked(tab, lang, true, 'another tab');
+
+    // Whatever only fetches the page shows nobody anything: a link checker, a prefetch.
+    const askers: Record<string, string>[] = [{}, { rsc: '1' }, { rsc: '1', 'next-router-prefetch': '1' }, { purpose: 'prefetch', 'sec-purpose': 'prefetch' }];
+    for (const headers of askers) {
+      expect((await page.request.get('/me', { headers })).ok(), JSON.stringify(headers)).toBe(true);
+    }
+    expect(await unseen(me)).toBe(2);
+    expect(writes).toEqual([]);
+
+    // Opened: what is new stands first, whole, however old the post is.
+    await link(page).click();
+    const news = mine(page).getByTestId('my-news');
+    await expect(news.getByTestId('own-item')).toHaveCount(1);
+    await expect(news.locator(`[data-item="${old}"]`)).toContainText(`${RUN} পুরোনো`);
+    await expect(news.getByTestId('own-notice')).toHaveCount(2);
+    await expect(news).toContainText(w['told.removed']);
+    await expect(news).toContainText(w['rule.photo']);
+    await expect(news).toContainText(w['delete.gone']);
+    await expect(news).toBeInViewport();
+    await expect.poll(() => unseen(me)).toBe(0);
+    expect(writes).toHaveLength(1);
+    // Told already, and still there to read.
+    await expect(news.getByTestId('own-notice')).toHaveCount(2);
+
+    // The mark is gone: on the screen Back shows, in another tab once it is read again, everywhere.
+    await page.goBack();
+    await expect(page.getByTestId('feed-pane')).toBeVisible();
+    await marked(page, lang, false, 'the feed, by Back');
+    await tab.reload();
+    await marked(tab, lang, false, 'another tab, after a reload');
+    await tab.close();
+
+    // Opened again there is nothing new, and nothing is written. The post is in its place; what has none is under the list.
+    await page.goto('/me');
+    await expect(items(page)).toHaveCount(20);
+    await expect(mine(page).getByTestId('my-news')).toHaveCount(0);
+    await expect(mine(page).getByTestId('my-told').getByTestId('own-notice')).toHaveCount(1);
+    await mine(page).getByTestId('posts-older-button').click();
+    await expect(item(page, old).getByTestId('own-notice')).toHaveCount(1);
+    expect(writes).toHaveLength(1);
+  });
+
+  test(`what could not be marked as seen stays new (${lang})`, async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the browser logs the lost request
+    const me = await member();
+    await seedNotice({ accountId: me.accountId, kind: 'put_back', postId: await seed(me, undefined) });
+    await reads(page, lang, me);
+    await page.route('**/api/posts/notices', (route) => route.abort());
+    await page.goto('/me');
+    await expect(mine(page).getByTestId('my-news')).toContainText(w['told.put_back']);
+    await page.unroute('**/api/posts/notices');
+    await page.goto('/about');
+    await marked(page, lang, true, 'after the write was lost');
+    await page.goto('/me');
+    await expect(mine(page).getByTestId('my-news')).toBeVisible();
+    await expect.poll(() => unseen(me)).toBe(0);
+  });
+
+  test(`a visitor has no link to it, and My page is as it was for them (${lang})`, async ({ page }) => {
+    await reads(page, lang);
+    for (const address of ['/', '/?place=U-166', '/about', '/?pane=stories', '/me']) {
+      await page.goto(address);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeAttached();
+      await expect(page.getByTestId('my-page-link'), address).toHaveCount(0);
+    }
+    await expect(mine(page)).toHaveCount(0);
+    expect((await page.request.get('/api/posts/mine', { headers: OWN_PAGE })).status()).toBe(401);
+  });
+
+  test(`a member who has posted nothing yet reads one line and has a way to post (${lang})`, async ({ page }) => {
+    await reads(page, lang, await member());
+    await page.goto('/me');
+    await expect(mine(page).getByTestId('my-posts-none')).toHaveText(w['mine.none']);
+    await expect(items(page)).toHaveCount(0);
+    await mine(page).getByRole('link', { name: w['mine.start'] }).click();
+    await expect(page.getByTestId('feed-pane')).toBeVisible();
+  });
+
+  test(`21 posts: the older one by a tap; what is deleted here is gone in every list (${lang})`, async ({ page }) => {
+    const at = await workPage(2, lang);
+    const me = await member();
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) ids.push(await seed(me, at, { body: `${RUN} নং-${i}`, createdAt: ago(i + 2) }));
+    ids.push(await seedComment({ postId: ids[19]!, accountId: me.accountId, body: `${RUN} মন্তব্য`, createdAt: ago(50) }));
+    await reads(page, lang, me);
+    await page.goto(`/w/${at.id}`);
+    await expect(page.locator(`[data-post="${ids[1]}"]`)).toBeVisible();
+    await link(page).click();
+    await expect(items(page)).toHaveCount(20);
+
+    await mine(page).getByTestId('posts-older-button').click();
+    await expect(items(page)).toHaveCount(21);
+    await expect(item(page, ids[20]!)).toBeFocused();
+    await expect(mine(page).getByTestId('posts-older-button')).toHaveCount(0);
+
+    // A comment, from the place where its state is said: at the post a hidden one is not to be seen.
+    await item(page, ids[20]!).getByTestId('comment-delete').click();
+    await item(page, ids[20]!).getByTestId('comment-delete-yes').click();
+    await expect(mine(page).getByTestId('post-gone-line')).toHaveText(w['comment.delete.done']);
+    await expect(item(page, ids[20]!)).toHaveCount(0);
+    await expect(item(page, ids[19]!)).toBeFocused();
+    expect((await e2eDb()`select 1 from app.post_comment where comment_id = ${ids[20]!}`).count).toBe(0);
+
+    // A post.
+    await item(page, ids[1]!).getByTestId('post-menu-button').click();
+    await item(page, ids[1]!).getByTestId('post-delete').click();
+    await item(page, ids[1]!).getByTestId('post-delete-yes').click();
+    await expect(mine(page).getByTestId('post-gone-line')).toHaveText(w['delete.done']);
+    await expect(items(page)).toHaveCount(19);
+    await expect(item(page, ids[2]!)).toBeFocused();
+
+    // Back shows the page of the work as it was drawn before: without the post all the same.
+    await page.goBack();
+    await expect(page.locator(`[data-post="${ids[2]}"]`)).toBeVisible();
+    await expect(page.locator(`[data-post="${ids[1]}"]`)).toHaveCount(0);
+    await page.goForward();
+    await expect(item(page, ids[2]!)).toBeVisible();
+    await expect(item(page, ids[1]!)).toHaveCount(0);
+    await expect(item(page, ids[20]!)).toHaveCount(0);
+  });
+
+  test(`what was sent before posts stays below, only when there is any (${lang})`, async ({ page }) => {
+    const at = await workPage(3, lang);
+    const me = await member();
+    await reads(page, lang, me);
+    await page.goto('/me');
+    await expect(mine(page)).toBeVisible();
+    await expect(page.getByTestId('my-contributions')).toHaveCount(0);
+
+    // A report from before posts, and a pin, which is sent as ever: the two are not one thing.
+    const device = newIdentityId();
+    devices.push(device);
+    await e2eDb()`insert into app.identity (identity_id) values (${device})`;
+    await e2eDb()`insert into app.contribution (record_id, identity_id, account_id, kind, body, category) values (${at.id}, ${device}, ${me.accountId}, 'report', ${`${RUN} আগের খবর`}, 'other')`;
+    await e2eDb()`insert into app.contribution (record_id, identity_id, account_id, kind, lng, lat, zoom) values (${at.id}, ${device}, ${me.accountId}, 'pin', 90.5, 24.1, 15)`;
+    await page.reload();
+    const lists = page.getByTestId('my-contributions');
+    await expect(lists).toHaveCount(2);
+    await expect(lists.getByRole('heading', { level: 2 })).toHaveText([w['mine.map'], w['mine.before']]);
+    await expect(lists.nth(1)).toContainText(`${RUN} আগের খবর`);
+    // Under what they have posted.
+    const [above, below] = [(await mine(page).boundingBox())!, (await lists.first().boundingBox())!];
+    expect(below.y).toBeGreaterThan(above.y + above.height);
+  });
+
+  test(`the bar of a page holds all four at 360 px, none cut (${lang})`, async ({ page }) => {
+    await reads(page, lang, await member());
+    await page.addInitScript(() =>
+      localStorage.setItem('dm-follow-v1', JSON.stringify({ v: 1, items: [{ kind: 'place', id: 'U-166', since: new Date().toISOString() }], seen: {}, sync: false, pending: [], lastVisit: null })),
+    );
+    await page.goto('/about');
+    const bar = page.locator('header').first();
+    await expect(bar.getByTestId('following-link')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const boxes = await bar.locator('a').evaluateAll((all) => all.map((el) => ({ id: el.getAttribute('data-testid'), ...(({ x, right, width, height }) => ({ x, right, width, height }))(el.getBoundingClientRect()) })));
+    expect(boxes.map((b) => b.id)).toEqual(['back-to-map', 'following-link', 'my-page-link', 'lang-switch']);
+    for (const [i, box] of boxes.entries()) {
+      expect(box.x, `${box.id} inside the phone, clear of the one before`).toBeGreaterThanOrEqual(i === 0 ? 0 : boxes[i - 1]!.right);
+      expect(box.right).toBeLessThanOrEqual(360);
+      expect(box.height, `${box.id} on one line`).toBeLessThanOrEqual(48);
+    }
+    for (const b of boxes.slice(0, 3)) expect(Math.min(b.width, b.height), `${b.id}, for a finger`).toBeGreaterThanOrEqual(44);
+    // The words of the way back stand whole or not at all, and a screen reader has them either way.
+    await expect(page.getByTestId('back-to-map')).toHaveAccessibleName(lang === 'bn' ? 'মানচিত্রে ফিরুন' : 'Back to the map');
+    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(58);
+  });
+}

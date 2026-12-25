@@ -114,7 +114,8 @@ export function CountryHeader({ t }: Words) {
   );
 }
 
-export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }: Words & { feed: PlaceFeed; now: NowNumbers; chosen: boolean; notice: string | null; themeChoice: ThemeChoice }) {
+/** Every body takes `me`, the link to "My page" for a signed-in member (network step 3, C27): drawn by the page, on the server. */
+export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice, me }: Words & { feed: PlaceFeed; now: NowNumbers; chosen: boolean; notice: string | null; themeChoice: ThemeChoice; me?: ReactNode }) {
   return (
     <div className="flex flex-col gap-6 px-4 pt-1 pb-8">
       <HomeCtas />
@@ -125,6 +126,7 @@ export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }:
           <li className="empty:hidden">
             <FollowingLink className="-ml-2.5" />
           </li>
+          {me && <li>{me}</li>}
           <li>
             <Link href="/about" className="inline-flex min-h-11 items-center text-muted hover:text-fg" data-testid="home-about">
               {t('common.nav.about')}
@@ -252,7 +254,8 @@ export function PlaceBody({
   now,
   chosen,
   posts,
-}: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean; posts?: ReactNode }) {
+  me,
+}: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean; posts?: ReactNode; me?: ReactNode }) {
   const name = placeName(place, lang);
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8">
@@ -267,6 +270,7 @@ export function PlaceBody({
         </Link>
         <FollowButton kind="place" id={place.placeId} className="min-h-11 px-4 text-small" />
         <ShareButton kind="place" id={place.placeId} title={name} iconOnly />
+        {me}
       </div>
       {/* The posts under the first list of works: the sheet opens on what it always showed, and they are
           within reach, which the end of a feed that grows as it is read is not (network step 3, C26). */}
@@ -295,7 +299,7 @@ export function WorkHeader({ t, backHref, backLabel }: Words & { backHref: strin
   );
 }
 
-export function WorkBody({ lang, t, card, about = [], posts }: Words & { card: WorkCardData; about?: readonly AboutMark[]; posts?: ReactNode }) {
+export function WorkBody({ lang, t, card, about = [], posts, me }: Words & { card: WorkCardData; about?: readonly AboutMark[]; posts?: ReactNode; me?: ReactNode }) {
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8" data-testid="work-preview">
       {/* The map is a picture: what its ring says is said here in words, for a screen reader (about-here A12). */}
@@ -306,10 +310,13 @@ export function WorkBody({ lang, t, card, about = [], posts }: Words & { card: W
       )}
       <WorkCard work={card} lang={lang} headingLevel="h2" />
       <AboutPlaceLine marks={about} lang={lang} t={t} />
-      <Link href={workPath(card.recordId)} className={buttonClass('primary', 'w-full')} data-testid="work-open">
-        {t('map.work.open')}
-        <ArrowRight aria-hidden className="size-5" />
-      </Link>
+      <div className="flex items-center gap-2">
+        <Link href={workPath(card.recordId)} className={buttonClass('primary', 'min-w-0 flex-1')} data-testid="work-open">
+          {t('map.work.open')}
+          <ArrowRight aria-hidden className="size-5" />
+        </Link>
+        {me}
+      </div>
       {posts}
     </div>
   );

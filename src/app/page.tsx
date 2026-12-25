@@ -9,6 +9,7 @@ import { ClientMessages } from '@/components/providers/ClientMessages';
 import { MapAttribution } from '@/components/map/MapAttribution';
 import { NowFirst } from '@/components/now/NowFirst';
 import { latestPosts, MapSheetPosts } from '@/components/posts/MapSheetPosts';
+import { MyPageLink } from '@/components/posts/MyPageLink';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref, paneOf } from '@/components/shell/panes';
@@ -32,6 +33,7 @@ import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
 import { defaultReach, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
 import { postsLive } from '@/lib/posts/live';
+import { myPage } from '@/lib/posts/notices';
 import type { PageRef } from '@/lib/posts/types';
 import { netPagesFeed, netSignup } from '@/lib/switches';
 import { mapFontFamilies } from './fonts';
@@ -71,7 +73,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     : place
       ? { kind: 'place', id: placeId, href: placePath(place) }
       : null;
-  const [feed, now, legend, version, ancestors, aboutShown, posts] = await Promise.all([
+  const [feed, now, legend, version, ancestors, aboutShown, posts, me] = await Promise.all([
     work ? Promise.resolve(null) : getPlaceFeed(placeId, { filters }),
     placeNow(placeId, filters),
     mapLegend(filters),
@@ -79,6 +81,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     place ? getPlaceAncestors(place.placeId) : Promise.resolve([]),
     aboutSource().then((source) => (source.kind === 'none' ? null : t('loc.about.legend'))),
     latestPosts(postsOf, { lang, t }),
+    myPage(),
   ]);
   const numbers: NowNumbers = now ?? { n: 0, taka: null, perPerson: null, byStage: [] };
 
@@ -111,6 +114,8 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   const keep = { filters, metric: state.metric };
   const countryHref = homeHref(keep);
   const sheetPosts = postsOf && posts.length > 0 ? <MapSheetPosts page={postsOf} posts={posts} lang={lang} t={t} /> : null;
+  // A signed-in member's way to "My page" (C27): server HTML, like the posts above it.
+  const myPageLink = (words: boolean) => me && <MyPageLink t={t} news={me.news} words={words} />;
   let header: React.ReactNode;
   let body: React.ReactNode;
 
@@ -119,7 +124,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const backLabel = place ? t('map.work.back', { place: placeName(place, lang, 'in') }) : t('map.work.backCountry');
     header = <WorkHeader lang={lang} t={t} backHref={backHref} backLabel={backLabel} />;
     const about = work.bestPrecision <= 2 ? [] : await getAboutForWork(work.workId);
-    body = <WorkBody lang={lang} t={t} card={work.card} about={about} posts={sheetPosts} />;
+    body = <WorkBody lang={lang} t={t} card={work.card} about={about} posts={sheetPosts} me={myPageLink(false)} />;
   } else if (place) {
     const parent = ancestors[ancestors.length - 1] ?? null;
     const sheetPlace: SheetPlace = { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, slug: place.slug, parent };
@@ -134,6 +139,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
         now={numbers}
         chosen={chosen}
         posts={sheetPosts}
+        me={myPageLink(false)}
       />
     );
   } else {
@@ -148,6 +154,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
         chosen={chosen}
         notice={notice}
         themeChoice={themeChoice}
+        me={myPageLink(true)}
       />
     );
   }
@@ -186,6 +193,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     // People's posts (step 3) stand on sign-up. A blocked member is a member here, as on every page of the
     // record: what they try is refused with the reason, and no Join sheet opens for them.
     if (postsLive()) signup.posts = { member: account !== null };
+    if (me) signup.me = me;
   }
 
   // The feed opened by its address (C5, SPEC A14, A25): its first page is in this HTML, the same
@@ -199,7 +207,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const page = await getNowPage(placeId, { reach, posts: await nowPosts() });
     if (page) {
       nowFirst = { url: nowUrl({ place: placeId, reach }), page };
-      feedFirst = <NowFirst lang={lang} t={t} page={page} reach={reach} options={options} place={homePlace} mapHref={here} join={signup?.join} posts={!!signup?.posts} />;
+      feedFirst = <NowFirst lang={lang} t={t} page={page} reach={reach} options={options} place={homePlace} mapHref={here} join={signup?.join} posts={!!signup?.posts} me={signup?.me} />;
     }
   }
 

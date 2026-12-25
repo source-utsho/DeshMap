@@ -113,4 +113,6 @@ export interface Signup {
   here?: true;
   /** People's posts are on (step 3, postsLive()), and whether the reader is signed in. Not there while they are off. */
   posts?: { member: boolean };
+  /** The way to "My page" (step 3, C27), and whether something there is new. Not there for a visitor. */
+  me?: { news: boolean };
 }

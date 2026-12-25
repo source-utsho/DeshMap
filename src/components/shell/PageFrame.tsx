@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FollowingLink } from '@/components/follow/FollowingLink';
+import { MyPageLink } from '@/components/posts/MyPageLink';
 import { cn } from '@/components/ui/cn';
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { getT } from '@/lib/i18n/server';
+import { myPage } from '@/lib/posts/notices';
 import { BackToMapLink } from './BackToMapLink';
 
 export interface PageFrameProps {
@@ -15,6 +17,8 @@ export interface PageFrameProps {
   width?: 'page' | 'wide';
   /** The place "back to the map" opens (a place page's own); else the map as the visitor left it. */
   mapPlaceId?: string;
+  /** The page is "My page" itself: no link to it. */
+  isMyPage?: boolean;
   className?: string;
 }
 
@@ -24,17 +28,18 @@ export interface PageFrameProps {
  * page. Server component. When a page is shown inside the map's sheet instead, its owner renders
  * the content without this frame.
  */
-export async function PageFrame({ children, stub = false, width = 'page', mapPlaceId, className }: PageFrameProps) {
-  const { t } = await getT();
+export async function PageFrame({ children, stub = false, width = 'page', mapPlaceId, isMyPage = false, className }: PageFrameProps) {
+  const [{ t }, me] = await Promise.all([getT(), isMyPage ? null : myPage()]);
   return (
     <div className="min-h-dvh bg-bg">
       {/* In the flow here, not over the map: the bar below stays where it is. */}
       <OfflineBanner className="static!" />
       <header className="sticky top-0 z-20 border-b border-line bg-bg/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur supports-[backdrop-filter]:bg-bg/80">
         <div className={cn('mx-auto flex h-14 items-center gap-2 px-4', width === 'wide' ? 'max-w-5xl' : 'max-w-2xl')}>
-          <BackToMapLink placeId={mapPlaceId ?? null} label={t('common.nav.backToMap')} />
+          <BackToMapLink placeId={mapPlaceId ?? null} label={t('common.nav.backToMap')} tight={me !== null} />
           <div className="flex-1" />
           <FollowingLink />
+          {me && <MyPageLink t={t} news={me.news} />}
           <LanguageSwitch variant="other" />
         </div>
       </header>

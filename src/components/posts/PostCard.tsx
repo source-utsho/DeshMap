@@ -130,7 +130,7 @@ export function Mark({ name, mark }: { name: string | null; mark: number | null 
 /* ───────────── for which page ───────────── */
 
 /** The page a post is for, by its own name. One that has left the data has no address: the name it had is plain text (C30). */
-function PageName({ post, lang, t }: { post: PostItem; lang: Lang; t: Translator }) {
+export function PageName({ post, lang, t }: { post: PostItem; lang: Lang; t: Translator }) {
   const { page, strip } = post;
   const Icon = PAGE_ICONS[page.kind];
   const words = (

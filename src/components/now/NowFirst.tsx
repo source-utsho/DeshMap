@@ -20,6 +20,7 @@
 // nothing there looks tappable and does nothing.
 
 import { ArrowLeft, Building, HardHat } from 'lucide-react';
+import { MyPageLink } from '@/components/posts/MyPageLink';
 import { CommentsWords, Likes, PostCard } from '@/components/posts/PostCard';
 import { FollowButton, ShareButton } from '@/components/shell/HomeSheetLazy';
 import { storyPath } from '@/components/story/story-nav';
@@ -60,6 +61,8 @@ export interface NowFirstProps extends Words {
   join?: boolean;
   /** People's posts are on (step 3). */
   posts?: boolean;
+  /** The way to "My page", for a signed-in member (step 3). */
+  me?: { news: boolean };
 }
 
 /** ReachRow's chipClass (a client module's export, which a server component cannot call). */
@@ -69,7 +72,7 @@ const chipClass = (on: boolean) =>
     on ? 'border-accent bg-accent-soft font-medium text-fg' : 'border-line bg-surface text-fg hover:bg-surface-2',
   );
 
-export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, posts }: NowFirstProps) {
+export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, posts, me }: NowFirstProps) {
   const fallback = page.thin && page.items.length === 0 ? (page.fallback ?? null) : null;
   const shown = fallback ? fallback.items : page.items;
   const headingPlace = page.place ?? place;
@@ -95,22 +98,25 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
             {t('now.rail')}
           </span>
           <div data-needs-script="" className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
-            <div role="tablist" aria-label={t('now.tab.label')} className="mx-auto flex max-w-[60rem] gap-1 px-4">
-              {(['now', 'all'] as const).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={id === 'now'}
-                  tabIndex={id === 'now' ? 0 : -1}
-                  className={cn(
-                    'pressable relative inline-flex min-h-12 items-center px-3 text-body',
-                    id === 'now' ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
-                  )}
-                >
-                  {t(`now.tab.${id}`)}
-                </button>
-              ))}
+            <div className="mx-auto flex max-w-[60rem] items-center gap-2 px-4">
+              <div role="tablist" aria-label={t('now.tab.label')} className="flex min-w-0 flex-1 gap-1">
+                {(['now', 'all'] as const).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={id === 'now'}
+                    tabIndex={id === 'now' ? 0 : -1}
+                    className={cn(
+                      'pressable relative inline-flex min-h-12 items-center px-3 text-body',
+                      id === 'now' ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
+                    )}
+                  >
+                    {t(`now.tab.${id}`)}
+                  </button>
+                ))}
+              </div>
+              {me && <MyPageLink t={t} news={me.news} />}
             </div>
           </div>
 

@@ -30,7 +30,7 @@ import { normaliseFollowId } from '../follow/types';
 import { isPlaceTier, placeName, planDateKind, type Lang, type StageKey } from '../i18n';
 import { IDENTITY_ID } from '../identity/token';
 import { memberMark } from './mark';
-import type { PageKind, PageRef, PostList, PostPageView, PostPhotoView, PostState, PostView } from './types';
+import type { OwnView, PageKind, PageRef, PostList, PostPageView, PostPhotoView, PostState, PostView } from './types';
 import { commentShownWhere, shownWhere } from './visible';
 
 /** Posts in one request of a list (C18). */
@@ -294,15 +294,17 @@ function toPhoto(r: PhotoRow): PostPhotoView {
   };
 }
 
+/** `shown`: what everybody may see. `own`: this reader's, waiting and hidden ones too, at a post's own address. `own_all`: the removed ones as well, for ownPosts(). */
+type Reach = 'shown' | 'own' | 'own_all';
+
 /**
- * These posts with their pages, photos and counts, in the order asked: those everybody may see. With
- * `own`, for a post's own address alone, those of this reader that wait or are hidden. One look at the
- * database for all of it: a post that changes meanwhile is never shown without its photos.
+ * These posts with their pages, photos and counts, in the order asked. One look at the database for
+ * all of it: a post that changes meanwhile is never shown without its photos.
  */
-async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sql): Promise<PostView[]> {
+async function readViews(ids: string[], viewer: PostViewer, reach: Reach, db: Sql): Promise<PostView[]> {
   if (ids.length === 0) return [];
   const me = viewer?.accountId ?? null;
-  const theirs = sql`p.account_id = ${me} and p.state <> 'removed'`;
+  const theirs = sql`p.account_id = ${me} ${reach === 'own_all' ? sql`` : sql`and p.state <> 'removed'`}`;
   const readAt = Date.now(); // before the look: what is written after it is newer
   const posts = await db<PostRow[]>`
     select p.post_id, p.account_id, a.display_name, p.created_at, p.body, p.like_count, p.page_kind, p.page_id, p.title_bn, p.title_en, p.stage_then, p.plan_stale_then,
@@ -328,7 +330,7 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
       left join pub.place pl on pl.place_id = ${PLACE_NOW}
       left join pub.office o on o.office_id = case when p.page_kind = 'office' then p.page_id::bigint end
       left join pub.firm f on f.firm_id = case when p.page_kind = 'firm' then p.page_id::bigint end
-     where p.post_id = any(${ids}) and ${own ? theirs : shownWhere('p')}`;
+     where p.post_id = any(${ids}) and ${reach === 'shown' ? shownWhere('p') : theirs}`;
   const byId = new Map(
     posts.map((r) => [
       r.post_id,
@@ -356,7 +358,7 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
 
 /** These posts, in the order asked, as a list shows them: one that is not shown to everybody is left out. */
 export async function postViews(ids: string[], viewer: PostViewer = null, db: Sql = sql): Promise<PostView[]> {
-  return readViews(ids, viewer, false, db);
+  return readViews(ids, viewer, 'shown', db);
 }
 
 /**
@@ -372,7 +374,67 @@ export async function getPost(id: string, viewer: PostViewer = null, db: Sql = s
   if (!post) return null;
   if (post.state === 'removed') return 'removed';
   if (!post.shown && !post.mine) return post.state === 'waiting' ? null : 'hidden';
-  const [view] = await readViews([id], viewer, !post.shown, db);
+  const [view] = await readViews([id], viewer, post.shown ? 'shown' : 'own', db);
   // Hidden, removed or deleted between the two reads: say what it is now.
   return view ?? getPost(id, viewer, db);
+}
+
+/* ───────────── a member's own ───────────── */
+
+interface OwnRow extends PostKey {
+  kind: OwnView['kind'];
+  created_at: Date;
+  state: PostState;
+  rule: string | null;
+  /** Of a comment: the post it stands under, and its words unless it was removed. */
+  on_post: string | null;
+  body: string | null;
+}
+
+/**
+ * What a member has posted and commented, newest first, 20 at a time, in every state: for that member
+ * alone (C27), whom the session names and no address does. With `only`, those of these ids. Of what a
+ * moderator has removed the words and photos stay behind. Null for a cursor that is forged or another member's.
+ *
+ * This list has no end: C73 keeps other people's posts from being collected, and here a member finds
+ * what to take away (C7).
+ */
+export async function ownPosts(accountId: string, { cursor, only }: { cursor?: string | null; only?: readonly string[] } = {}, db: Sql = sql): Promise<{ posts: OwnView[]; next: string | null } | null> {
+  const scope = `own:${accountId}`;
+  const from = continueFrom(cursor, scope);
+  if (!from) return null;
+  const { after } = from;
+  const part = (id: Fragment, at: Fragment) =>
+    only
+      ? sql`and ${id} = any(${only as string[]})`
+      : sql`${after ? sql`and (${at}, ${id}) < (${after.at}::timestamptz, ${after.id})` : sql``} order by ${at} desc, ${id} desc limit ${POSTS_PAGE + 1}`;
+  const rows = await db<OwnRow[]>`
+    select l.*, ${keyTime(sql`l.created_at`)} as at from (
+      (select 'post' as kind, p.post_id as id, p.created_at, case when p.state = 'public' and not ${shownWhere('p')} then 'hidden' else p.state end as state,
+              p.removed_rule as rule, null as on_post, null as body
+         from app.post p where p.account_id = ${accountId} ${part(sql`p.post_id`, sql`p.created_at`)})
+      union all
+      -- Public and still not shown: hidden by its own clock, unless its whole post is not shown, which is said in other words.
+      (select 'comment', c.comment_id, c.created_at,
+              case when c.state = 'public' and not ${commentShownWhere('c')} and exists (select 1 from app.post p where p.post_id = c.post_id and ${shownWhere('p')}) then 'hidden' else c.state end,
+              c.removed_rule, c.post_id, case when c.state <> 'removed' then c.body end
+         from app.post_comment c where c.account_id = ${accountId} ${part(sql`c.comment_id`, sql`c.created_at`)})
+    ) l
+    order by l.created_at desc, l.id desc ${only ? sql`` : sql`limit ${POSTS_PAGE + 1}`}`;
+  const shown = only ? rows : rows.slice(0, POSTS_PAGE);
+  const [mine, commented] = await Promise.all([
+    readViews(shown.filter((r) => r.kind === 'post').map((r) => r.id), { accountId }, 'own_all', db),
+    readViews([...new Set(shown.flatMap((r) => r.on_post ?? []))], null, 'shown', db),
+  ]);
+  const views = new Map(mine.map((v) => [v.id, v]));
+  const pages = new Map(commented.map((v) => [v.id, v.page]));
+  const posts = shown.flatMap((r): OwnView[] => {
+    const own = { id: r.id, at: r.created_at.toISOString(), rule: r.rule };
+    if (r.on_post !== null) return [{ ...own, kind: 'comment', state: r.state, comment: { postId: r.on_post, page: pages.get(r.on_post) ?? null, body: r.body ?? '' } }];
+    const post = views.get(r.id); // none: deleted between the two looks
+    return post ? [{ ...own, kind: 'post', state: post.state, post: post.state === 'removed' ? { ...post, body: '', photos: [] } : post }] : [];
+  });
+  const last = rows.length > shown.length ? shown.at(-1)! : null;
+  // Always as after the first request: cursor-seal.ts ends a list by that number.
+  return { posts, next: sealCursor(last && packKey(last), scope, 1) };
 }

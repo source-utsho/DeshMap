@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { JoinButton } from '@/components/join/JoinButton';
 import { JoinReturn } from '@/components/join/JoinReturn';
+import { MyPageLink } from '@/components/posts/MyPageLink';
 import { StoriesPane } from '@/components/story/StoriesPane';
 import { cn } from '@/components/ui/cn';
 import { now as nowBn } from '@/lib/i18n/messages/bn/now';
@@ -27,7 +28,7 @@ import { NowView } from './NowView';
 export interface FeedPaneProps {
   view: HomeView;
   first?: NowFirstData;
-  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: `join` shows the Join line (C6), `posts` people's posts (step 3). */
+  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: `join` shows the Join line (C6), `posts` people's posts and `me` the way to "My page" (step 3). */
   signup?: Signup;
   /** The pane is the one on screen. */
   active: boolean;
@@ -79,39 +80,42 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
         {t('now.rail')}
       </span>
       <div className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
-        <div
-          role="tablist"
-          aria-label={t('now.tab.label')}
-          className="mx-auto flex max-w-[60rem] gap-1 px-4"
-          data-testid="feed-tabs"
-          onKeyDown={(event) => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-            const next = tab === 'now' ? 'all' : 'now';
-            choose(next);
-            document.getElementById(`feed-tab-${next}`)?.focus();
-          }}
-        >
-          {tabs.map((id) => {
-            const on = tab === id;
-            return (
-              <button
-                key={id}
-                id={`feed-tab-${id}`}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                aria-controls={`feed-panel-${id}`}
-                tabIndex={on ? 0 : -1}
-                onClick={() => choose(id)}
-                className={cn(
-                  'pressable relative inline-flex min-h-12 items-center px-3 text-body',
-                  on ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
-                )}
-              >
-                {t(`now.tab.${id}`)}
-              </button>
-            );
-          })}
+        <div className="mx-auto flex max-w-[60rem] items-center gap-2 px-4">
+          <div
+            role="tablist"
+            aria-label={t('now.tab.label')}
+            className="flex min-w-0 flex-1 gap-1"
+            data-testid="feed-tabs"
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+              const next = tab === 'now' ? 'all' : 'now';
+              choose(next);
+              document.getElementById(`feed-tab-${next}`)?.focus();
+            }}
+          >
+            {tabs.map((id) => {
+              const on = tab === id;
+              return (
+                <button
+                  key={id}
+                  id={`feed-tab-${id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  aria-controls={`feed-panel-${id}`}
+                  tabIndex={on ? 0 : -1}
+                  onClick={() => choose(id)}
+                  className={cn(
+                    'pressable relative inline-flex min-h-12 items-center px-3 text-body',
+                    on ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
+                  )}
+                >
+                  {t(`now.tab.${id}`)}
+                </button>
+              );
+            })}
+          </div>
+          {signup?.me && <MyPageLink t={t} news={signup.me.news} />}
         </div>
       </div>
 

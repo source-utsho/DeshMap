@@ -3,6 +3,7 @@
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { cn } from '@/components/ui/cn';
 import { Mark } from '@/components/ui/Mark';
 import { mapReturnHref, markMapReturn } from '@/lib/map/map-return';
 
@@ -11,7 +12,7 @@ import { mapReturnHref, markMapReturn } from '@/lib/map/map-return';
  * visitor left it in this visit (with the sheet where it stood), else the last place they looked
  * at (review round 1, 9 Dec 2026: the link always went to the country view).
  */
-export function BackToMapLink({ placeId, label }: { placeId: string | null; label: string }) {
+export function BackToMapLink({ placeId, label, tight = false }: { placeId: string | null; label: string; /** More stands beside it than a phone may have room for: the words stand there whole, or for a screen reader alone. */ tight?: boolean }) {
   const router = useRouter();
   // Without scripts (and for "open in a new tab") the page's own place or the country; a press
   // reads the device's memory at that moment.
@@ -25,12 +26,22 @@ export function BackToMapLink({ placeId, label }: { placeId: string | null; labe
         markMapReturn();
         router.push(mapReturnHref(placeId));
       }}
-      className="pressable tap -ml-2 inline-flex items-center gap-2 rounded-full pr-3 pl-2 text-small font-medium text-fg no-underline hover:bg-surface-2"
+      className={cn('pressable tap -ml-2 inline-flex items-center gap-2 rounded-full pr-3 pl-2 text-small font-medium text-fg no-underline hover:bg-surface-2', tight && 'min-w-0')}
       data-testid="back-to-map"
     >
       <ArrowLeft aria-hidden className="size-5 flex-none" />
-      <Mark className="size-7" />
-      <span>{label}</span>
+      {tight ? (
+        // Without the room the words go to a second line, which is out of sight: never half a word.
+        <span className="flex h-7 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden">
+          <Mark className="size-7 flex-none" />
+          <span className="leading-7 whitespace-nowrap">{label}</span>
+        </span>
+      ) : (
+        <>
+          <Mark className="size-7" />
+          <span>{label}</span>
+        </>
+      )}
     </Link>
   );
 }

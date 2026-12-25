@@ -2,9 +2,10 @@
 // this person has sent with where it stands (docs/SPEC.md §8: authors see their own pending items).
 // Language and colours too. Owner: the contributions session. With the sign-up switch on (network
 // step 2, B17, B18) the passkeys are shown with the account's emails, numbers and Facebook as one
-// list of ways to sign in: masked, the full address or number never reaches the page.
+// list of ways to sign in: masked, the full address or number never reaches the page. With posts on
+// (network step 3, C27) it begins with what the member has posted and commented.
 
-import { BellRing, Inbox, ShieldAlert } from 'lucide-react';
+import { ArrowDown, BellRing, Inbox, ShieldAlert } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AccountPanel } from '@/components/contrib/AccountPanel';
@@ -13,6 +14,7 @@ import { WithdrawButton } from '@/components/contrib/WithdrawButton';
 import { AreaRow } from '@/components/join/AreaRow';
 import { DeleteAccount } from '@/components/join/DeleteAccount';
 import { PositionRow } from '@/components/join/PositionRow';
+import { MyPosts } from '@/components/posts/MyPosts';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { buttonClass } from '@/components/ui/Button';
@@ -26,8 +28,11 @@ import { signupLive, waysSetUp } from '@/lib/auth/send';
 import { authorOf, currentViewer } from '@/lib/auth/viewer';
 import { MAX_WAYS, waysOf } from '@/lib/auth/ways';
 import { workSummaries } from '@/lib/contrib/places';
+import type { ContributionKind } from '@/lib/contrib/rules';
 import { listOwn } from '@/lib/contrib/store';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
+import { myPosts } from '@/lib/posts/items';
+import { postsLive } from '@/lib/posts/live';
 import { netSignup } from '@/lib/switches';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,10 +41,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MePage() {
-  const { t } = await getT();
+  const { lang, t } = await getT();
   const viewer = await currentViewer();
   const member = viewer.account && netSignup() ? viewer.account : null;
-  const [passkeys, items, ways, area, here, position] = await Promise.all([
+  const [passkeys, items, ways, area, here, position, own] = await Promise.all([
     viewer.account ? listPasskeys(viewer.account.accountId) : Promise.resolve([]),
     listOwn(authorOf(viewer)),
     member ? waysOf(member.accountId) : Promise.resolve(null),
@@ -48,15 +53,42 @@ export default async function MePage() {
     member ? areaOf(member.accountId) : Promise.resolve(null),
     member ? hereOf(member.accountId) : Promise.resolve(null),
     member ? positionInfo(member.accountId) : Promise.resolve(null),
+    // Network step 3 (C27): what they posted and commented, and what they were told. Null while posts are off.
+    member ? myPosts(member.accountId, { lang, t }) : Promise.resolve(null),
   ]);
   const works = await workSummaries(items.flatMap((i) => (i.recordId ? [i.recordId] : [])));
   const blocked = viewer.identityBlocked || Boolean(viewer.account?.blocked);
 
+  // With posts on, only what there is: pins and site checks, which are sent as ever, and the rest, from before (C65, C66).
+  const forMap = (kind: ContributionKind) => kind === 'pin' || kind === 'confirm';
+  const sent = postsLive()
+    ? [
+        { id: 'map-h', title: t('posts.mine.map'), items: items.filter((i) => forMap(i.kind)) },
+        { id: 'before-h', title: t('posts.mine.before'), items: items.filter((i) => !forMap(i.kind)) },
+      ].filter((list) => list.items.length > 0)
+    : [{ id: 'mine-h', title: viewer.account ? t('contrib.me.mine') : t('contrib.me.mineDevice'), items }];
+
   return (
-    <PageFrame>
+    <PageFrame isMyPage>
       <h1 className="text-page font-bold text-fg">{t('contrib.me.title')}</h1>
 
-      <section aria-labelledby="account-h" className="mt-5 rounded-card border border-line bg-surface p-4 sm:p-5">
+      {own && (
+        // First, because it is what the mark on every screen leads to; the account is one tap down.
+        <section aria-labelledby="posts-h" className="mt-1 mb-8" data-testid="my-posts">
+          <a href="#account" className="inline-flex min-h-11 items-center gap-1.5 text-small" data-testid="me-to-account">
+            <ArrowDown aria-hidden className="size-4" />
+            {t('posts.mine.settings')}
+          </a>
+          <h2 id="posts-h" tabIndex={-1} className="mt-3 mb-3 scroll-mt-20 text-title font-semibold text-fg">
+            {t('posts.mine.title')}
+          </h2>
+          <ClientMessages namespaces={['posts']}>
+            <MyPosts {...own} />
+          </ClientMessages>
+        </section>
+      )}
+
+      <section id="account" aria-labelledby="account-h" className="mt-5 scroll-mt-20 rounded-card border border-line bg-surface p-4 sm:p-5">
         <h2 id="account-h" className="mb-3 text-small font-semibold tracking-normal text-muted">
           {t('contrib.me.account')}
         </h2>
@@ -110,24 +142,26 @@ export default async function MePage() {
         </p>
       )}
 
-      <section aria-labelledby="mine-h" className="mt-8" data-testid="my-contributions">
-        <h2 id="mine-h" className="text-title font-semibold text-fg">
-          {viewer.account ? t('contrib.me.mine') : t('contrib.me.mineDevice')}
-        </h2>
-        {items.length === 0 ? (
-          <EmptyState icon={Inbox} title={t('contrib.me.mineEmpty')} className="mt-3" />
-        ) : (
-          <ClientMessages namespaces={['contrib']}>
-            <ul className="mt-3 flex flex-col gap-3">
-              {items.map((item) => (
-                <li key={item.id}>
-                  <ContributionCard item={item} work={(item.recordId ? works.get(item.recordId) : null) ?? null} actions={item.status === 'pending' ? <WithdrawButton id={item.id} /> : undefined} />
-                </li>
-              ))}
-            </ul>
-          </ClientMessages>
-        )}
-      </section>
+      {sent.map(({ id, title, items }) => (
+        <section key={id} aria-labelledby={id} className="mt-8" data-testid="my-contributions">
+          <h2 id={id} className="text-title font-semibold text-fg">
+            {title}
+          </h2>
+          {items.length === 0 ? (
+            <EmptyState icon={Inbox} title={t('contrib.me.mineEmpty')} className="mt-3" />
+          ) : (
+            <ClientMessages namespaces={['contrib']}>
+              <ul className="mt-3 flex flex-col gap-3">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <ContributionCard item={item} work={(item.recordId ? works.get(item.recordId) : null) ?? null} actions={item.status === 'pending' ? <WithdrawButton id={item.id} /> : undefined} />
+                  </li>
+                ))}
+              </ul>
+            </ClientMessages>
+          )}
+        </section>
+      ))}
 
       <section aria-labelledby="settings-h" className="mt-8">
         <h2 id="settings-h" className="text-title font-semibold text-fg">

@@ -204,7 +204,7 @@ function Comment({ comment, onGone }: { comment: CommentView; onGone: (id: strin
 }
 
 /** The question before a comment is deleted. It starts at "Keep it"; the dangerous answer looks like one, as for a post (PostMenu). */
-function DeleteComment({ id, onGone, onKeep }: { id: string; onGone: (id: string, left: { comments: number; readAt: number } | null) => void; onKeep: () => void }) {
+export function DeleteComment({ id, onGone, onKeep }: { id: string; onGone: (id: string, left: { comments: number; readAt: number } | null) => void; onKeep: () => void }) {
   const { lang, t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ActProblem | null>(null);
