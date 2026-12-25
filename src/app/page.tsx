@@ -66,7 +66,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     mapLegend(filters),
     mapDataVersion(),
     place ? getPlaceAncestors(place.placeId) : Promise.resolve([]),
-    aboutSource().then((source) => source.kind !== 'none'),
+    aboutSource().then((source) => (source.kind === 'none' ? null : t('loc.about.legend'))),
   ]);
   const numbers: NowNumbers = now ?? { n: 0, taka: null, perPerson: null, byStage: [] };
 

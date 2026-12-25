@@ -194,6 +194,26 @@ test.describe('about here, the map', () => {
     expect(await clicked).toEqual({ recordId: 'C-1' });
   });
 
+  test('closing the place after a marker’s story takes the disc away', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on a wide screen a tap selects the work itself');
+    test.slow();
+    const work = works[0];
+    await page.goto(`/?place=${work.unionId}`);
+    await mapReady(page);
+    await show(page, point(work), 14);
+    await press(page, point(work));
+    await expect(page).toHaveURL(new RegExp(`/s/${work.recordId}`), { timeout: 45_000 });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/\?place=/);
+    await show(page, point(work), 14);
+    expect(await discs(page)).toBeGreaterThan(0);
+    await page.getByTestId('place-close').click();
+    await expect(page.getByTestId('shell')).toHaveAttribute('data-place', 'BD', { timeout: 45_000 });
+    await show(page, point(work), 14);
+    expect(await rings(page, work.recordId)).toBe(1);
+    expect(await discs(page)).toBe(0);
+  });
+
   test('a road over a marker is drawn on top of the ring and takes the tap; the ring still shows', async ({ page }, info) => {
     test.slow();
     const work = works[0];

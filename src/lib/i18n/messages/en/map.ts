@@ -115,14 +115,11 @@ export const map: Translation<typeof source> = {
   'legend.lines': 'Road work',
   'legend.linesNamed': 'Road named in the title',
   'legend.pins': 'Work at an exact spot',
-  'legend.about': 'About here — at the institution, not exact',
   'legend.marksColour': 'colour = stage',
   'legend.noData': 'No data',
   'legend.noPopulation': 'Population not known',
   'legend.empty': 'No works to count here',
   'legend.open': 'What the colours mean; change them',
-
-  'about.aria': '{headline}: about here, not exact',
 
   'label': 'Map of Bangladesh',
   'loading': 'Loading the map…',

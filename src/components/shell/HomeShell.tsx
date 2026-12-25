@@ -295,7 +295,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
     map.setSelectedPlace(view.place?.placeId ?? null);
     map.setSelectedWork(view.work?.recordId ?? null);
     map.setSelectedChip(view.chip);
-    map.setAbout(view.about);
+    map.setAbout(view.about !== null);
   }, [ready, view, metric]);
 
   useEffect(() => {

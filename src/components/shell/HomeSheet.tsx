@@ -297,7 +297,7 @@ export function WorkBody({ lang, t, card, about = [] }: Words & { card: WorkCard
       {/* The map is a picture: what its ring says is said here in words, for a screen reader (about-here A12). */}
       {about.length > 0 && (
         <p role="status" className="sr-only" data-testid="about-aria">
-          {t('map.about.aria', { headline: workHeadline(card, lang) })}
+          {t('loc.about.aria', { headline: workHeadline(card, lang) })}
         </p>
       )}
       <WorkCard work={card} lang={lang} headingLevel="h2" />

@@ -176,6 +176,9 @@ export const loc: Translation<typeof source> = {
   'about.how': 'Two separate machine readings of the work’s texts chose the same institution: {name}. Only {list} gives its position, so the mark says “about here”, not a pin.',
   'about.ask': 'Know the exact spot? Show us',
   'about.wrong': 'Wrong institution? Tell us',
+  // the map's key and, for a screen reader, its preview: here, not in `map`, which every page gets
+  'about.legend': 'About here — at the institution, not exact',
+  'about.aria': '{headline}: about here, not exact',
   'about.list.short.nsdi': 'NSDI',
   'about.list.short.osm': 'OpenStreetMap',
   'about.list.short.dghs_loc': 'DGHS',

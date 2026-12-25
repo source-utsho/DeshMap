@@ -10,8 +10,8 @@ session adds it itself. Only the matching comment in `glossary.ts` is here.
 
 ## What was built
 
-- **`HomeView.about`**: the map page asks `aboutSource()` on the server; true only when it is not
-  `none`. The browser's map adds the marker's layers and taps, and the key its row, only then
+- **`HomeView.about`**: the map page asks `aboutSource()` on the server; null when it is `none`,
+  else the key row's words. The browser's map adds the marker's layers and taps, and the key its row, only then
   (`MapController.setAbout`). The switch alone is not enough: a browser may keep a tile with markers
   for up to 65 minutes. If the answer changes during a visit, the next navigation adds or removes them.
 - **The ring** (`images.ts`, `dm-ring:<theme>:<stage>`): 18 px, eight dashes of 2.5 px in the stage
@@ -19,8 +19,8 @@ session adds it itself. Only the matching comment in `glossary.ts` is here.
   zoom, above the shading and outlines, below the road lines, chips and pins, `icon-overlap: never`.
 - **The disc** (`about-disc.ts`): 1,000 m round each marker of the chosen work, 10% fill, dashed edge.
 - **Taps** (`tap.ts`): pin, road, marker, then chip or place. A marker answers within 22 px.
-- **The key's row** (`map.legend.about`), at the union tier.
-- **For a screen reader** (`map.about.aria`): the preview says "{headline}: about here, not exact".
+- **The key's row** (`loc.about.legend`), at the union tier.
+- **For a screen reader** (`loc.about.aria`): the preview says "{headline}: about here, not exact".
 
 ## Where the plan and the code differ
 
@@ -34,6 +34,9 @@ session adds it itself. Only the matching comment in `glossary.ts` is here.
   overlap goes to the exact drawing. The spec's line is corrected.
 - **A12**: marks on a canvas have no accessible name of their own (pins neither), so the words are in
   the preview. On a phone a tap opens the story, whose place line (AH7) says it.
+
+- **Words.** The plan puts them in `map`, which every page gets, so they were in pages with the switch
+  off. They are in `loc`, on the server only; the key's row gets its words from the page.
 
 ## For the reviewer
 

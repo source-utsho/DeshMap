@@ -82,7 +82,7 @@ export interface MapController {
   /** Rings a work's pin or road (its anchor record id); null clears. */
   setSelectedWork(recordId: string | null): void;
   /**
-   * Whether "about here" markers may show (HomeView.about, the server's answer): their layers and
+   * Whether "about here" markers may show (the server's answer, HomeView.about): their layers and
    * taps exist only while they may. Off until told otherwise.
    */
   setAbout(on: boolean): void;

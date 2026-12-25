@@ -122,14 +122,11 @@ export const map = {
   'legend.lines': 'রাস্তার কাজ',
   'legend.linesNamed': 'শিরোনামে নাম থাকা রাস্তা',
   'legend.pins': 'ঠিক জায়গার কাজ',
-  'legend.about': 'প্রায় এখানে — প্রতিষ্ঠানের জায়গা, ঠিক নয়',
   'legend.marksColour': 'রং = অবস্থা',
   'legend.noData': 'তথ্য নেই',
   'legend.noPopulation': 'জনসংখ্যা জানা নেই',
   'legend.empty': 'এখানে গোনার মতো কাজ নেই',
   'legend.open': 'রং কী বোঝায়, বদলান',
-
-  'about.aria': '{headline}: প্রায় এখানে, ঠিক নয়',
 
   'label': 'বাংলাদেশের মানচিত্র',
   'loading': 'মানচিত্র আসছে…',

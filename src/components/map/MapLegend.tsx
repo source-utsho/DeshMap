@@ -15,8 +15,8 @@ export interface MapLegendProps {
   tier: ZoomTier | null;
   /** Stages were chosen (the shading counts them instead of "works now"). */
   chosen: boolean;
-  /** "About here" markers may show (HomeView.about). */
-  about: boolean;
+  /** The words of the "about here" ring; null while no marker may show (HomeView.about). */
+  about: string | null;
   onOpen: () => void;
   className?: string;
 }
@@ -97,7 +97,7 @@ export function MapLegend({ legend, metric, tier, chosen, about, onOpen, classNa
               <svg aria-hidden viewBox="0 0 18 18" className="size-3.5 flex-none fill-surface stroke-st-open">
                 <circle cx="9" cy="9" r="7.75" strokeWidth="2.5" pathLength="100" strokeDasharray="7.75 4.75" />
               </svg>
-              {t('map.legend.about')}
+              {about}
             </span>
           )}
           <span>({t('map.legend.marksColour')})</span>

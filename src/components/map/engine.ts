@@ -221,6 +221,8 @@ class Controller implements MapController {
     const id = placeId === 'BD' ? null : placeId;
     if (id === this.selectedPlaceId) return;
     this.selectedPlaceId = id;
+    // Another place, or none: the marker tapped before is no longer what is looked at.
+    this.tappedAbout = null;
     // Until the outline arrives, no line at all is better than the previous place's.
     this.selectedOutline = null;
     this.applyState();

@@ -574,8 +574,8 @@ It also prints, without failing: `about_would` and `work_about` counts by list.
 | `about.list.long.{nsdi,osm,dghs_loc}` | বাংলাদেশ জরিপ অধিদপ্তরের তালিকা (এনএসডিআই) · ওপেনস্ট্রিটম্যাপ · স্বাস্থ্য অধিদপ্তরের তালিকা (ডিজিএইচএস) | the Survey of Bangladesh's list (NSDI) · OpenStreetMap · the health directorate's list (DGHS) |
 | `about.credit.{osm,nsdi,dghs_loc}` | ◯ জায়গার অবস্থান: © OpenStreetMap অবদানকারীরা · … বাংলাদেশ জরিপ অধিদপ্তর (এনএসডিআই) · … স্বাস্থ্য অধিদপ্তর (ডিজিএইচএস) | ◯ Position: © OpenStreetMap contributors · … Survey of Bangladesh (NSDI) · … Directorate General of Health Services (DGHS) |
 
-`map` (AH6):
-- `legend.about`: bn প্রায় এখানে — প্রতিষ্ঠানের জায়গা, ঠিক নয়; en About here — at the institution,
+`loc` too, not `map`, which every page gets (AH6):
+- `about.legend`: bn প্রায় এখানে — প্রতিষ্ঠানের জায়গা, ঠিক নয়; en About here — at the institution,
   not exact.
 - `about.aria`: bn {headline}: প্রায় এখানে, ঠিক নয়; en {headline}: about here, not exact.
 
