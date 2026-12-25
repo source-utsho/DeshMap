@@ -213,7 +213,7 @@ for (const lang of LANGS) {
     expect(writes).toHaveLength(1);
   });
 
-  test(`what could not be marked as seen stays new (${lang})`, async ({ page, allowProblems }) => {
+  test(`what nobody saw, or could not be marked as seen, stays new (${lang})`, async ({ page, allowProblems }) => {
     allowProblems.value = true; // the browser logs the lost request
     const me = await member();
     await seedNotice({ accountId: me.accountId, kind: 'put_back', postId: await seed(me, undefined) });
@@ -224,9 +224,25 @@ for (const lang of LANGS) {
     await page.unroute('**/api/posts/notices');
     await page.goto('/about');
     await marked(page, lang, true, 'after the write was lost');
-    await page.goto('/me');
-    await expect(mine(page).getByTestId('my-news')).toBeVisible();
+
+    // Opened in a tab behind this one, nobody has seen it yet: only when they come to that tab.
+    const behind = await page.context().newPage();
+    const writes: string[] = [];
+    behind.on('request', (request) => request.url().endsWith('/api/posts/notices') && writes.push(request.method()));
+    await behind.addInitScript(() => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }));
+    await behind.goto('/me');
+    await expect(mine(behind).getByTestId('my-news')).toBeVisible();
+    await mine(behind).getByTestId('post-menu-button').click(); // the page's code runs
+    await expect(mine(behind).getByTestId('post-delete')).toBeVisible();
+    expect(writes).toEqual([]);
+    expect(await unseen(me)).toBe(1);
+    await behind.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
     await expect.poll(() => unseen(me)).toBe(0);
+    expect(writes, 'once').toEqual(['POST']);
   });
 
   test(`a visitor has no link to it, and My page is as it was for them (${lang})`, async ({ page }) => {
