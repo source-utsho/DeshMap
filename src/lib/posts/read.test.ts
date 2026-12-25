@@ -6,9 +6,11 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
+import { RECORD_PREFIXES } from '../ids/record';
 
 vi.mock('../db', () => ({ sql: () => Promise.resolve([]) }));
-const { photoVersion } = await import('./read');
+const { oldPlanThen, photoVersion } = await import('./read');
+const { toCard } = await import('../data/card');
 
 /** The strings and templates of a file, without its comments. */
 function strings(text: string): string[] {
@@ -35,6 +37,18 @@ describe('the SQL of read.ts', () => {
     expect(namesSpot('sql`select f.photo_id, f.spot from app.post_photo f`')).toHaveLength(1);
     expect(namesSpot('sql`select 1 from app.post_photo f where ${rough ? sql`f.rough` : sql`f.spot is null`}`')).toHaveLength(1);
     expect(namesSpot('// the spot\nsql`select f.photo_id from app.post_photo f`')).toEqual([]);
+  });
+});
+
+// "No tender seen", or "no later news" where none is expected: toCard tells them apart by the address
+// of the work, and a post keeps the address it had that day.
+describe('an old plan of the day of the post', () => {
+  it.each(Object.keys(RECORD_PREFIXES))('%s-… has the words its card had', (prefix) => {
+    const id = `${prefix}-1`;
+    const card = toCard({ anchor_record_id: id, work_type: 'road', stage: 'planned', plan_stale: true } as never, '2026-12-25');
+    expect(card.planStale).toBeTruthy();
+    expect(oldPlanThen({ page_id: id, plan_stale_then: true })).toBe(card.planStale);
+    expect(oldPlanThen({ page_id: id, plan_stale_then: false })).toBe(false);
   });
 });
 

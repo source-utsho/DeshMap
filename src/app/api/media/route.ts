@@ -5,7 +5,7 @@
 
 import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
-import { guardWrite, limitByKey, readBodyCapped, refuse } from '@/lib/contrib/http';
+import { guardWrite, limitByKey, readBodyCapped, refuse, refusePhoto } from '@/lib/contrib/http';
 import { PhotoError } from '@/lib/contrib/image';
 import { LIMITS } from '@/lib/contrib/limits';
 import { storeUpload } from '@/lib/contrib/media';
@@ -15,17 +15,6 @@ import { json, payloadTooLarge } from '@/lib/http';
 import { identityOrRefusal } from '@/lib/identity';
 
 export const dynamic = 'force-dynamic';
-
-const PHOTO_STATUS: Record<PhotoError['problem'], number> = {
-  empty: 400,
-  too_big: 413,
-  not_an_image: 415,
-  unreadable: 422,
-  too_small: 422,
-  too_many_pixels: 413,
-  too_narrow: 422,
-  busy: 503,
-};
 
 export async function POST(request: NextRequest): Promise<Response> {
   const refused = await guardWrite(request, LIMITS.uploadIp);
@@ -50,7 +39,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const stored = await storeUpload(bytes, identity.identityId);
     return json(stored, { status: 201 });
   } catch (error) {
-    if (error instanceof PhotoError) return refuse(PHOTO_STATUS[error.problem], error.problem);
+    if (error instanceof PhotoError) return refusePhoto(error.problem);
     throw error;
   }
 }

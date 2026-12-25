@@ -24,9 +24,10 @@ import type { Account } from '../auth/session';
 import type { PhotoTag } from '../contrib/rules';
 import { openCursor, sealCursor } from '../data/cursor-seal';
 import { placeWhere } from '../data/now';
+import type { PlanStale } from '../data/types';
 import { sql, type Sql } from '../db';
 import { normaliseFollowId } from '../follow/types';
-import { isPlaceTier, placeName, type Lang, type StageKey } from '../i18n';
+import { isPlaceTier, placeName, planDateKind, type Lang, type StageKey } from '../i18n';
 import { IDENTITY_ID } from '../identity/token';
 import { memberMark } from './mark';
 import type { PageKind, PageRef, PostList, PostPageView, PostPhotoView, PostState, PostView } from './types';
@@ -206,10 +207,12 @@ interface PostRow {
   place_bn: string | null;
   place_en: string | null;
   party: string | null;
+  /** In their order; null when it has none. */
+  photos: PhotoRow[] | null;
 }
 
+/** A photo as the post's own row holds it, in JSON. */
 interface PhotoRow {
-  post_id: string;
   photo_id: string;
   stored_name: string;
   width: number;
@@ -217,7 +220,7 @@ interface PhotoRow {
   thumb_width: number;
   thumb_height: number;
   tag: PhotoTag | null;
-  taken_at: Date;
+  taken_at: string;
   rough: boolean;
   at_site: boolean;
   tier: string | null;
@@ -252,6 +255,15 @@ function toPage(r: PostRow): PostPageView {
   return { kind: r.page_kind, id: r.now_id, titleBn: headingNow(r, 'bn') || r.title_bn, titleEn: headingNow(r, 'en') || r.title_en, gone: false };
 }
 
+/**
+ * The words an old plan had on the day of the post. A post keeps that it was old, not in which words;
+ * those go by the record it names, as on that record's card (toCard): "no tender seen", or "no later
+ * news" where no tender is expected. The page can have another main record by now.
+ */
+export function oldPlanThen({ page_id, plan_stale_then }: Pick<PostRow, 'page_id' | 'plan_stale_then'>): PlanStale | false {
+  return plan_stale_then && (planDateKind(page_id) ? 'council' : true);
+}
+
 /** A few letters for a photo's address that change when its picture does, and say nothing of the file's name. */
 export function photoVersion(storedName: string): string {
   return createHash('sha256').update(storedName).digest('base64url').slice(0, 8);
@@ -267,7 +279,7 @@ function toPhoto(r: PhotoRow): PostPhotoView {
     thumbWidth: r.thumb_width,
     thumbHeight: r.thumb_height,
     tag: r.tag,
-    takenAt: r.taken_at.toISOString(),
+    takenAt: new Date(r.taken_at).toISOString(),
     placeBn: where('bn'),
     placeEn: where('en'),
     rough: r.rough,
@@ -277,41 +289,38 @@ function toPhoto(r: PhotoRow): PostPhotoView {
 
 /**
  * These posts with their pages, photos and counts, in the order asked: those everybody may see. With
- * `own`, for a post's own address alone, those of this reader that wait or are hidden.
+ * `own`, for a post's own address alone, those of this reader that wait or are hidden. One look at the
+ * database for all of it: a post that changes meanwhile is never shown without its photos.
  */
 async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sql): Promise<PostView[]> {
   if (ids.length === 0) return [];
   const me = viewer?.accountId ?? null;
   const theirs = sql`p.account_id = ${me} and p.state <> 'removed'`;
-  const [posts, photos] = await Promise.all([
-    db<PostRow[]>`
-      select p.post_id, p.account_id, a.display_name, p.created_at, p.body, p.like_count, p.page_kind, p.page_id, p.title_bn, p.title_en, p.stage_then, p.plan_stale_then,
-             case when p.state = 'public' and not ${shownWhere('p')} then 'hidden' else p.state end as state,
-             exists (select 1 from app.post_like l where l.post_id = p.post_id and l.account_id = ${me}) as liked,
-             (select count(*)::int from app.post_comment c where c.post_id = p.post_id and ${commentShownWhere('c')}) as comments,
-             coalesce(w.anchor_record_id, pl.place_id, o.office_id::text, f.firm_id::text) as now_id,
-             w.headline_bn, w.headline_en, coalesce(w.title_en, w.title_bn) as work_title,
-             pl.tier, pl.name_bn as place_bn, pl.name_en as place_en, coalesce(o.name, f.name) as party
-        from app.post p
-        left join app.account a on a.account_id = p.account_id
-        left join pub.record r on p.page_kind = 'work' and r.record_id = p.page_id
-        left join pub.work w on w.work_id = r.work_id
-        left join pub.place was on p.page_kind = 'place' and was.place_id = p.page_id
-        left join pub.place pl on pl.place_id = ${PLACE_NOW}
-        left join pub.office o on o.office_id = case when p.page_kind = 'office' then p.page_id::bigint end
-        left join pub.firm f on f.firm_id = case when p.page_kind = 'firm' then p.page_id::bigint end
-       where p.post_id = any(${ids}) and ${own ? theirs : shownWhere('p')}`,
-    db<PhotoRow[]>`
-      select f.post_id, f.photo_id, f.stored_name, f.width, f.height, f.thumb_width, f.thumb_height, f.tag, f.taken_at, f.rough, f.at_site,
-             pl.tier, pl.name_bn as place_bn, pl.name_en as place_en, up.tier as parent_tier, up.name_bn as parent_bn, up.name_en as parent_en
-        from app.post_photo f
-        join app.post p on p.post_id = f.post_id
-        left join pub.place was on was.place_id = f.place_id
-        left join pub.place pl on pl.place_id = ${PLACE_NOW}
-        left join pub.place up on pl.tier in ('union', 'pourashava') and up.place_id = pl.parent_id
-       where f.post_id = any(${ids}) and ${own ? theirs : shownWhere('p')}
-       order by f.seq`,
-  ]);
+  const posts = await db<PostRow[]>`
+    select p.post_id, p.account_id, a.display_name, p.created_at, p.body, p.like_count, p.page_kind, p.page_id, p.title_bn, p.title_en, p.stage_then, p.plan_stale_then,
+           case when p.state = 'public' and not ${shownWhere('p')} then 'hidden' else p.state end as state,
+           exists (select 1 from app.post_like l where l.post_id = p.post_id and l.account_id = ${me}) as liked,
+           (select count(*)::int from app.post_comment c where c.post_id = p.post_id and ${commentShownWhere('c')}) as comments,
+           (select json_agg(seen order by seen.seq) from (
+              select f.seq, f.photo_id, f.stored_name, f.width, f.height, f.thumb_width, f.thumb_height, f.tag, f.taken_at, f.rough, f.at_site,
+                     pl.tier, pl.name_bn as place_bn, pl.name_en as place_en, up.tier as parent_tier, up.name_bn as parent_bn, up.name_en as parent_en
+                from app.post_photo f
+                left join pub.place was on was.place_id = f.place_id
+                left join pub.place pl on pl.place_id = ${PLACE_NOW}
+                left join pub.place up on pl.tier in ('union', 'pourashava') and up.place_id = pl.parent_id
+               where f.post_id = p.post_id) seen) as photos,
+           coalesce(w.anchor_record_id, pl.place_id, o.office_id::text, f.firm_id::text) as now_id,
+           w.headline_bn, w.headline_en, coalesce(w.title_en, w.title_bn) as work_title,
+           pl.tier, pl.name_bn as place_bn, pl.name_en as place_en, coalesce(o.name, f.name) as party
+      from app.post p
+      left join app.account a on a.account_id = p.account_id
+      left join pub.record r on p.page_kind = 'work' and r.record_id = p.page_id
+      left join pub.work w on w.work_id = r.work_id
+      left join pub.place was on p.page_kind = 'place' and was.place_id = p.page_id
+      left join pub.place pl on pl.place_id = ${PLACE_NOW}
+      left join pub.office o on o.office_id = case when p.page_kind = 'office' then p.page_id::bigint end
+      left join pub.firm f on f.firm_id = case when p.page_kind = 'firm' then p.page_id::bigint end
+     where p.post_id = any(${ids}) and ${own ? theirs : shownWhere('p')}`;
   const byId = new Map(
     posts.map((r) => [
       r.post_id,
@@ -324,9 +333,9 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
         at: r.created_at.toISOString(),
         page: toPage(r),
         stageThen: r.stage_then,
-        planStaleThen: r.plan_stale_then,
+        planStaleThen: oldPlanThen(r),
         body: r.body,
-        photos: photos.filter((f) => f.post_id === r.post_id).map(toPhoto),
+        photos: (r.photos ?? []).map(toPhoto),
         likes: r.like_count,
         liked: r.liked,
         comments: r.comments,

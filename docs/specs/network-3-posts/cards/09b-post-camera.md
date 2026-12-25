@@ -26,7 +26,8 @@ your screens in `e2e/net3-layout.spec.ts`.
   again".
 
 **Mind**
-- **Nothing leaves the phone before "Post"**: not the picture, not the position.
+- **Nothing leaves the phone before "Post"**: not the picture, not the position. The server keeps 8 unsent
+  photos of a member (then 429 `too_many_unsent`) and takes 30 uploads an hour: both have their line.
 - **How old a position is, by one clock.** Ask with `maximumAge: 0`. A browser may still hand out an old
   one first, and `timestamp` may be satellite time, minutes away from the phone's clock. So: a position
   whose `timestamp` is further from the phone's time than the limit counts for nothing until the next one

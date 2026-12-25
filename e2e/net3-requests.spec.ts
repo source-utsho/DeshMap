@@ -1,6 +1,8 @@
+import sharp from 'sharp';
 import { cleanSignup, e2eAccount, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { LIMITS } from '../src/lib/contrib/limits';
 import { cleanUp, e2eDb, identityOf, sameOrigin, testIp } from '../src/lib/contrib/testing/e2e';
+import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { ipKey } from '../src/lib/http';
 import { rateLimit, windowStart, type RateLimitRule } from '../src/lib/http/rate-limit';
 import { newIdentityId } from '../src/lib/identity/token';
@@ -35,6 +37,9 @@ interface Write {
    */
   make(at: { member: E2eAccount; after: (clean: () => Promise<unknown>) => void }): Promise<{ path: string; data?: object | Buffer; headers?: Record<string, string> }>;
 }
+
+/** The id of a member's photo in a post of its own, with a picture to serve. */
+const photoOf = async ({ accountId }: E2eAccount) => (await seedPost({ accountId, photos: [{ picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() }] })).photos[0]!.photoId;
 
 const WRITES: Write[] = [
   // The example, from step 2: a member chooses their area.
@@ -83,6 +88,27 @@ const WRITES: Write[] = [
   // — card 7: the post sheet —
 
   // — card 8: photos on the server —
+  {
+    method: 'POST',
+    address: '/api/posts/photo',
+    who: 'member',
+    limits: { address: LIMITS.postPhotoIp, member: LIMITS.postPhotoAccount },
+    make: async () => ({ path: '/api/posts/photo', data: await makeJpeg(480, 360), headers: { 'content-type': 'image/jpeg' } }),
+  },
+  {
+    method: 'GET',
+    address: '/api/posts/photo/[photoId]',
+    who: 'anybody',
+    limits: { address: LIMITS.postPhotoReadIp },
+    make: async ({ member }) => ({ path: `/api/posts/photo/${await photoOf(member)}?size=thumb` }),
+  },
+  {
+    method: 'POST',
+    address: '/api/posts/photo/[photoId]/blur',
+    who: 'member',
+    limits: { address: LIMITS.postPhotoBlurIp, member: LIMITS.postPhotoBlurAccount },
+    make: async ({ member }) => ({ path: `/api/posts/photo/${await photoOf(member)}/blur`, data: { spots: [{ x: 0.2, y: 0.2, w: 0.3, h: 0.3 }] } }),
+  },
 
   // — card 9: the post camera and the member’s own blur —
 

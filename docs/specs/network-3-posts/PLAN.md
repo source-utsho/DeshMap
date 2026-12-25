@@ -1072,7 +1072,9 @@ spec §7 and no others):
 - Goal: the console's buttons and reason picker for posts; the named-crime rule beside such a
   request; no reason for being about an election; off the subject as a reason; rule 2 of
   `CLAUDE.md`.
-- Read: `ReasonPicker.tsx`, `ModerationActions.tsx`; card 17's `rule-keys.ts`.
+- Read: `ReasonPicker.tsx`, `ModerationActions.tsx`; card 17's `rule-keys.ts`. A member's own blur
+  (card 8) also destroys the clear copy kept for somebody else's request: then there is nothing to put
+  back, and the button says so.
 - Touch: new `src/components/admin/PostActs.tsx`; `PostQueueItem.tsx`; `ReasonPicker.tsx` (the rule
   keys while on); `src/lib/posts/rule-keys.ts` (+ `rule-keys.test.ts`); `admin` words; `CLAUDE.md`
   (rule 2, the approved words); new `e2e/net3-console-acts.spec.ts`.
@@ -1174,8 +1176,8 @@ spec §7 and no others):
 - Goal: the docs say how things are with posts. No code.
 - Touch: `docs/SPEC.md` (§8, the routes, and whatever the cards' rows left); new `docs/POSTS.md`,
   the step's own file as step 2 has `docs/SIGNUP.md` (the posts tables, every address and its
-  answers, the settings, the limits, the worker jobs, the cache rules, the console, switching
-  posts on and off, known and not built); `docs/ARCHITECTURE.md` (the module map's lines, a
+  answers, the settings, the limits with their buckets `posts:…`, the worker's job `posts`, the cache
+  rules, the console, switching posts on and off, known and not built); `docs/ARCHITECTURE.md` (the module map's lines, a
   pointer to `POSTS.md`, the "Performance budget" figure, and no more: step 2's docs card had to
   move its detail out of this file, which is 120 KB); `docs/DESIGN.md` (the post card, the sheet,
   the lines of spec §5); `docs/README.md` (the row for `POSTS.md` and the task row);
@@ -1376,16 +1378,16 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | # | Builder | Reviewer | Fix | Total |
 |---|---|---|---|---|
 | 1 | 0.84 (15.38) | 0.63 (12.12) | 0.32 (2.43) | 1.79 (29.93) |
-| 2 | 0.64 (10.22) | | | |
+| 2 | 0.64 (10.22) | 0.38 (6.81) | by the lead | 1.02 (17.03) |
 | 3a | 0.41 (3.87) | 0.06 (0.51) | none | 0.47 (4.38) |
-| 3 | 0.62 (11.37) | 0.31 (4.82) | | |
-| 4 | 0.81 (16.78) | | | |
+| 3 | 0.62 (11.37) | 0.31 (4.82) | by the lead | 0.93 (16.19) |
+| 4 | 0.81 (16.78) | 0.35 (4.08) | by the lead | 1.16 (20.86) |
 | 5a | | | | |
 | 5b | | | | |
 | 6 | | | | |
 | 7 | | | | |
 | 8a | 0.14 (1.16) | 0.11 (0.65) | none | 0.25 (1.81) |
-| 8 | | | | |
+| 8 | 1.10 (13.36) | | | |
 | 9a | | | | |
 | 9b | | | | |
 | 10 | | | | |
