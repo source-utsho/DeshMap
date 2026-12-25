@@ -2,18 +2,21 @@
 // and the works that have an exact place (P1 pins) or a road (P2 lines). docs/SPEC.md §1,
 // docs/DESIGN.md "The map"; property names in src/lib/map/tile-schema.ts.
 //
-// Location honesty (CLAUDE.md): only precision 1 is ever a point and only precision 2 a line. A
-// place's chip stands at `place.centre`, a point inside its outline chosen for labels — never a
+// Location honesty (CLAUDE.md): only precision 1 is ever a point and only precision 2 a line. An
+// "about here" marker (its own layer, never in "pins") is a list's own point of the institution a
+// work names, for works drawn no more exactly (docs/specs/about-here/SPEC.md). A place's chip stands at `place.centre`, a point inside its outline chosen for labels — never a
 // work's position.
 
 import 'server-only';
 import type { Fragment } from 'postgres';
-import { sql } from '@/lib/db';
+import { sql, type Sql } from '@/lib/db';
+import { NO_ABOUT, type AboutSource } from '@/lib/data/about';
 import type { FeedFilters } from '@/lib/data/filters';
 import type { FeedClock } from '@/lib/data/sections';
 import { formatCount, formatTaka } from '@/lib/format';
 import type { Lang } from '@/lib/i18n/lang';
 import { t } from '@/lib/i18n/messages';
+import { ABOUT_LISTS, ABOUT_MIN_ZOOM } from '@/lib/loc/about';
 import { BASIS_SQL } from '@/lib/loc/how';
 import { CAMERA_STAGES } from '../camera-tile';
 import { rampOf } from '../choropleth';
@@ -129,7 +132,34 @@ export function workConditions(filters: FeedFilters, clock: FeedClock): Fragment
   return sql`(${sql` or `.join(stage)}) ${work.length ? sql`and ${sql` and `.join(work)}` : sql``}`;
 }
 
-export async function worksTile(z: number, x: number, y: number, filters: FeedFilters, clock: FeedClock): Promise<Uint8Array> {
+/**
+ * The "about here" markers of a tile, or null when none may show. The stage and "drawn exactly" are
+ * read live from work_place, not copied into work_about: the hourly update changes both, and a
+ * marker must go the moment its work gets a pin or a line. Thin: ABOUT_PROPS and the point.
+ */
+function aboutLayer(z: number, about: AboutSource, cond: Fragment): Fragment | null {
+  if (about.kind === 'none' || z < ABOUT_MIN_ZOOM) return null;
+  // work_id is cast so that a table keyed by the id as text (docs/specs/about-here/PLAN.md §3) joins too.
+  const markers =
+    about.kind === 'table'
+      ? sql`(select work_id::bigint as work_id, part, list, geom from pub.work_about)`
+      : sql`(select f.work_id, f.part, f.list, st_setsrid(st_makepoint(f.lon, f.lat), 4326) as geom
+               from unnest(${about.rows.map((r) => r.workId)}::text[]::bigint[], ${about.rows.map((r) => r.part)}::int[], ${about.rows.map((r) => r.list)}::text[],
+                           ${about.rows.map((r) => r.lon)}::float8[], ${about.rows.map((r) => r.lat)}::float8[]) as f(work_id, part, list, lon, lat))`;
+  return sql`
+    coalesce((
+      select st_asmvt(a, ${SOURCE_LAYER.about}, ${EXTENT}, 'geom') from (
+        select w.anchor_record_id as rid, wp.stage as st, w.work_type as wt, m.list as ls,
+               st_asmvtgeom(st_transform(m.geom, 3857), env.e, ${EXTENT}, ${BUFFER}, true) as geom
+          from env, ${markers} m join pub.work w on w.work_id = m.work_id join pub.work_place wp on wp.work_id = m.work_id and wp.seq = 1
+         where m.geom && env.e4326 and m.list = any(${[...ABOUT_LISTS]}::text[]) and ${cond}
+           and not exists (select 1 from pub.work_place d where d.work_id = m.work_id and d.precision <= 2)
+         order by m.work_id, m.part) a
+     where a.geom is not null), ''::bytea)`;
+}
+
+/** `about` comes from aboutSource(); left out, a tile has no markers. `db`: a test's own transaction. */
+export async function worksTile(z: number, x: number, y: number, filters: FeedFilters, clock: FeedClock, about: AboutSource = NO_ABOUT, db: Sql = sql): Promise<Uint8Array> {
   if (z < WORKS_MIN_ZOOM || z > WORKS_MAX_ZOOM + 8) return new Uint8Array();
   const cond = workConditions(filters, clock);
   const layer = (name: string, precision: number) => sql`
@@ -141,11 +171,12 @@ export async function worksTile(z: number, x: number, y: number, filters: FeedFi
          where wp.geom && env.e4326 and wp.precision = ${precision} and ${cond}
          order by wp.work_id) a
      where a.geom is not null), ''::bytea)`;
-  const [row] = await sql<{ tile: Uint8Array | null }[]>`
+  const marks = aboutLayer(z, about, cond);
+  const [row] = await db<{ tile: Uint8Array | null }[]>`
     with env as (
       select st_tileenvelope(${z}, ${x}, ${y}) as e,
              st_transform(st_tileenvelope(${z}, ${x}, ${y}, margin => ${BUFFER / EXTENT}), 4326) as e4326)
-    select ${layer(SOURCE_LAYER.roads, 2)} || ${layer(SOURCE_LAYER.pins, 1)} as tile`;
+    select ${layer(SOURCE_LAYER.roads, 2)} ${marks ? sql`|| ${marks}` : sql``} || ${layer(SOURCE_LAYER.pins, 1)} as tile`;
   return row?.tile ?? new Uint8Array();
 }
 

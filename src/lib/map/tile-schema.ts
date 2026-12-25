@@ -5,6 +5,8 @@
 //                                   layer "labels": one point per place at its label point (inside it)
 //   /api/tiles/works/{z}/{x}/{y}   layer "pins": P1 works (exact point)
 //                                   layer "roads": P2 works (the road's line)
+//                                   layer "about": "about here" markers, from ABOUT_MIN_ZOOM, only
+//                                   while their switch and gate are on (src/lib/data/about.ts)
 // Both take the filters of the map route as query parameters (src/lib/map/home-url.ts) and `v`,
 // the data version, so a new build never comes out of a browser's cache. Place tiles also take
 // `lang`: their names and chip words are in that language only (half the bytes; a language change
@@ -20,7 +22,7 @@ export function isTileLayer(value: unknown): value is TileLayer {
   return typeof value === 'string' && (TILE_LAYERS as readonly string[]).includes(value);
 }
 
-export const SOURCE_LAYER = { places: 'places', labels: 'labels', pins: 'pins', roads: 'roads' } as const;
+export const SOURCE_LAYER = { places: 'places', labels: 'labels', pins: 'pins', roads: 'roads', about: 'about' } as const;
 
 /**
  * Properties of a place feature:
@@ -57,6 +59,13 @@ export function tileLang(value: string | null | undefined): Lang {
  * knows where it is (typed | matched | agent | citizen | confirmed; src/lib/loc/how.ts). Feature id = work id.
  */
 export const WORK_PROPS = { recordId: 'rid', stage: 'st', workType: 'wt', basis: 'bs' } as const;
+
+/**
+ * Properties of an "about here" marker: `rid`, `st` and `wt` as a work feature's, and the short code
+ * of the list whose point it is (src/lib/loc/about.ts ABOUT_LISTS). Nothing else: no institution
+ * name, no feature id (a work with two institutions has two markers).
+ */
+export const ABOUT_PROPS = { recordId: WORK_PROPS.recordId, stage: WORK_PROPS.stage, workType: WORK_PROPS.workType, list: 'ls' } as const;
 
 /** "w,s,e,n" with 4 decimals (about 10 m): enough to frame a place. */
 export function encodeBBox(bbox: readonly [number, number, number, number] | null): string {
