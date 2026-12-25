@@ -28,7 +28,7 @@ describe.each([
     expect(check(FAMILY.repeat(most + 1))).toEqual({ ok: false, reason: 'too_long' });
   });
 
-  it.each(['', '   ', '\n \t\n', '\u200b', '\u202e\u202c', '\u200d', '\u200c \u200d', '\u3164', '\u00ad'])('with nothing in it that can be seen is empty: %j', (blank) => {
+  it.each(['', '   ', '\n \t\n', '\u200b', '\u202e\u202c', '\u200d', '\u200c \u200d', '\u3164', '\u00ad', '\u2800', ' \u2800\u200b'])('with nothing in it that can be seen is empty: %j', (blank) => {
     expect(check(blank)).toEqual({ ok: false, reason: 'empty' });
   });
 });

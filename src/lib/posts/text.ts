@@ -12,8 +12,8 @@ export const MAX_ASK_LETTERS = 1_000;
 /** Where the tables stop words (2,000 code points for a post, 1,200 for a comment): Bangla text has about two for a letter. */
 const CODE_POINTS_A_LETTER = 4;
 
-/** Spaces, and characters that only steer others: a joiner that joins nothing shows an empty post. */
-const NOTHING_TO_SEE = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
+/** Spaces, the braille cell without a dot, and characters that only steer others: a joiner that joins nothing shows an empty post. */
+const NOTHING_TO_SEE = /^[\s\u2800\p{Default_Ignorable_Code_Point}]*$/u;
 
 function check(input: string, letters: number): TextCheck {
   const text = cleanText(input);

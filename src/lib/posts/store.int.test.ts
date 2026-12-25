@@ -3,6 +3,7 @@
 // a year long past: the daily counts are one row for everybody, so these tests count on days of their
 // own (2004), and remove them.
 
+import { inspect } from 'node:util';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testSql } from '../../test/db';
 import { sql as live, type Sql } from '../db';
@@ -155,6 +156,11 @@ describe('a post', () => {
     expect((await db`select body from app.post where post_id = ${id}`)[0].body).toBe(body);
   });
 
+  it('is kept as it was checked, without what cannot be seen and can deceive', async () => {
+    const id = await made({ body: '  কাজ\u202eশেষ\u202c \u0007হয়নি\u200f\n' });
+    expect((await db`select body from app.post where post_id = ${id}`)[0].body).toBe('কাজশেষ হয়নি'.normalize('NFC'));
+  });
+
   it('is refused for a page that is not there, for no words and for too many, and then nothing is counted', async () => {
     for (const page of [{ kind: 'work', id: goneRecordId() }, { kind: 'place', id: 'U-999999' }, { kind: 'firm', id: 'x' }] as PageRef[]) {
       expect(await post({ page })).toEqual({ ok: false, reason: 'no_such_page' });
@@ -293,7 +299,10 @@ describe('the limits of one member', () => {
     // A title longer than the table takes: the insert fails, after the limits were counted.
     const page = (await resolvePage(PLACE))!;
     vi.mocked(resolvePage).mockResolvedValueOnce({ ...page, titleBn: 'ক'.repeat(301) });
-    await expect(post()).rejects.toThrow(/post_title_bn_check/);
+    const told = inspect(await post({ body: 'নিজের কথা' }).catch((error: unknown) => error), { depth: 9, showHidden: true });
+    expect(told).toContain('post_title_bn_check');
+    // What is thrown is logged: it says which rule refused the row, and nothing that was in the row.
+    for (const theirs of ['নিজের কথা', me, 'ককক']) expect(told).not.toContain(theirs);
     expect([await usedThisHour(), await countedToday(), (await posts()).length]).toEqual([0, 0, 0]);
   });
 
