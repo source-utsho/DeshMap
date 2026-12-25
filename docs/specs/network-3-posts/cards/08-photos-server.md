@@ -34,6 +34,13 @@ your addresses in `e2e/net3-requests.spec.ts`.
 - **The member's own blur** (`…/blur`): their own photo, any part; the clear files are destroyed at once.
 - **The job `posts`**, every minute: files in `photo_trash`, and uploads unattached for a day.
 
+**First, one gap in card 8a's blur.** A mark smaller than a fiftieth of the photo's longer side becomes one cell
+of its own size, so it hides almost nothing, and many tiny marks side by side leave a face readable. Put
+`markBox(rect, width, height)` in `blur-cells.ts` (pure, for the browser too): whole pixels, rounded outwards,
+kept inside the photo, and grown around its middle to at least a fiftieth of the longer side both ways.
+`blur.ts` uses it. Test it with a mark of 4 pixels, one of 1e-16, one at each edge, and a face-sized part
+covered by tiny marks: no cell is finer than the rule.
+
 **Mind**
 - **The point travels in clear only inside `placeOfPosition`** (its transaction keeps it out of the logs). No
   address, limit key, error or log line carries it. Look places up before the post's transaction, not in it.

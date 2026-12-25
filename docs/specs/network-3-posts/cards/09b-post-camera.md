@@ -27,9 +27,13 @@ your screens in `e2e/net3-layout.spec.ts`.
 
 **Mind**
 - **Nothing leaves the phone before "Post"**: not the picture, not the position.
-- **A position's time is its own** (`GeolocationPosition.timestamp`), not when it arrived: a browser may hand
-  out an old one. The shutter is off while the newest one is older than 60 seconds or rougher than the
-  setting, and works again by itself when a better one comes.
+- **How old a position is, by one clock.** Ask with `maximumAge: 0`. A browser may still hand out an old
+  one first, and `timestamp` may be satellite time, minutes away from the phone's clock. So: a position
+  whose `timestamp` is further from the phone's time than the limit counts for nothing until the next one
+  comes; when the next stands equally far off, the difference is the clock's, not an age. `at` and `takenAt`
+  are both sent in the phone's time. A pure function with its own test.
+- The shutter is off while the newest position is older than 60 seconds or rougher than the setting, and
+  works again by itself when a better one comes.
 - Each photo keeps the position and the time of its own moment, not those of the last one.
 - Every way to have no photo has its own line and leaves the words box: refused; no position; too rough;
   camera refused; no camera; a browser inside another app without a camera ("open DeshMap in your phone's
@@ -39,7 +43,8 @@ your screens in `e2e/net3-layout.spec.ts`.
   tab. The camera's light must not stay on.
 - Look at the `Permissions-Policy` in `next.config.ts`: camera and position must be allowed on the four pages.
 - The two limits come from the server's settings through props, not from a constant in the phone.
-- A refused position or photo from the server names its reason: say it in words, keep the rest.
+- A refused position or photo from the server names its reason: say it in words, keep the rest. For `clock`
+  and for `old`, the words also name the phone's date and time: a clock that is a day slow gives `old`.
 
 **Tests first:** those of the PLAN block about the camera, and: a photo taken 61 seconds after its position; a
 position that becomes good while waiting; four photos and no fifth; the network lost at the second photo;

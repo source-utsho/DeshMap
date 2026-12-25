@@ -19,8 +19,10 @@ editor there, with the props below.
 - `BlurEditor({ picture, onDone, onClose, mode })`: the photo, filling the sheet; a finger's drag marks a part,
   a tap on a mark takes it away, "Undo" takes the last. Several marks. `mode: 'phone'` answers a new picture
   in which the parts are blurred; `mode: 'server'` answers the marks as fractions of the photo.
-- `blur-canvas.ts`: the blur on plain pixel data (so that it is tested without a browser), with `blurCells`,
-  the averages of whole cells, then smoothed. The new picture is a fresh JPEG with nothing else in it.
+- `blur-canvas.ts`: the blur on plain pixel data (so that it is tested without a browser), with `markBox` and
+  `blurCells`: the averages of whole cells, then smoothed. Marks are applied one after the other on the same
+  pixels, as the server does: read from the clear picture, a small mark inside a large one would bring
+  detail back. The new picture is a fresh JPEG with nothing else in it.
 - In the menu of one's own post with photos: choose the photo, mark, see it, "Blur these parts". A line says
   before the tap that the clear picture is then destroyed.
 
@@ -33,7 +35,8 @@ editor there, with the props below.
   change its size. Each mark has a name a screen reader can say, and "Remove".
 - Scrolling and pinching the page must not start while a finger marks a part; the page stays still.
 - No network or a refusal: one line, the marks stay, "Try again".
-- Marks are kept inside the photo. A mark smaller than a finger is made as large as one.
+- Marks are kept inside the photo. A mark smaller than a finger is made as large as one, and the editor
+  draws each mark as `markBox` gives it, so that nobody sees a smaller one than will be blurred.
 
 **Tests first:** those of the PLAN block about the blur, with card 8a's rule for how coarse it is, and: two
 marks, one taken away; a mark at the edge; the keyboard's way; the uploaded bytes are blurred already

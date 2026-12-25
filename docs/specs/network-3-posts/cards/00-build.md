@@ -21,6 +21,10 @@ blocker or major goes back once.
   It points `DATABASE_URL` at a scratch database (made as `scripts/x4-scratch-db.sh` makes one, with a
   copy of `pub`), the integration tests at their own test database, and uploads at a private folder.
 - `E2E_NET3=1` and the helpers that seed posts refuse a database named `deshmap`.
+- The test database holds `app` only, like the real one, and the release runs your tests there. A test
+  that joins posts with the map's tables makes the few tables and rows it needs itself, in a transaction
+  that it rolls back, as `src/lib/data/capture.int.test.ts` does. So a function that reads both takes the
+  database as an argument.
 - Migration 170 belongs to card 1 and is frozen once card 1 is merged. If your card needs another
   column, do not edit it and do not add a file: stop on that point and say so in your reply.
 
