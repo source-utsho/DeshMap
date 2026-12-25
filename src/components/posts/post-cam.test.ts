@@ -193,9 +193,14 @@ describe('no camera: why', () => {
     expect(cam.get()).toMatchObject({ at: 'off', trouble: 'rough', position: { accuracy: 6000 } });
     expect(watching()).toBe(0);
     cam.open();
-    expect(cam.get()).toMatchObject({ at: 'position', trouble: null });
+    expect(cam.get()).toMatchObject({ at: 'position', trouble: null, position: null });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(cam.get()).toMatchObject({ at: 'off', trouble: 'nowhere' });
+    // One rough answer and then silence: it was rough, not missing.
+    cam.open();
+    give(7000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(cam.get()).toMatchObject({ at: 'off', trouble: 'rough', position: { accuracy: 7000 } });
   });
 
   it.each([

@@ -63,8 +63,13 @@ export function PostCamera({ draft, photos, limits, off, stillIn, onClose }: Pos
 
   const { trouble } = state;
   const busy = state.at !== 'off';
+  const card = useRef<HTMLDivElement>(null);
+  // The line that says why has pushed "Try again" out of sight.
+  useEffect(() => {
+    if (trouble) card.current?.scrollIntoView({ block: 'nearest' });
+  }, [trouble]);
   return (
-    <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-3" data-testid="cam-card">
+    <div ref={card} className="flex scroll-mb-2 flex-col gap-2.5 rounded-2xl border border-line bg-surface p-3" data-testid="cam-card">
       <ul id={id} className="flex flex-col gap-2 text-small text-fg">
         <li className="flex gap-2">
           <MapPin aria-hidden className="mt-0.5 size-4 flex-none text-muted" />

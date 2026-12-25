@@ -97,7 +97,7 @@ export const compose: Translation<typeof source> = {
   // Why there is no camera. That words can be posted is said by “camera.rule”, which stands above.
   'camera.no.refused': 'The phone’s position is not allowed, so no photo can be taken. To allow it, tap the sign beside the address in your browser, turn on “Location” and try again.',
   'camera.no.nowhere': 'The phone’s position was not found, so no photo can be taken. Try again in the open or by a window.',
-  'camera.no.rough': 'The phone’s position is too rough (± {distance}), so no photo can be taken. It needs ± {limit} or better. Try again in the open.',
+  'camera.no.rough': 'The phone’s position is too rough (± {distance}), so no photo can be taken. It needs ± {limit} or better. Allow the phone’s exact location and try again in the open.',
   'camera.no.outside': 'The phone’s position is outside Bangladesh, so no photo can be taken.',
   'camera.no.cameraRefused': 'The camera is not allowed, so no photo can be taken. To allow it, tap the sign beside the address in your browser, turn on “Camera” and try again.',
   'camera.no.noCamera': 'No camera was found on this phone or computer, so no photo can be taken.',

@@ -162,7 +162,7 @@ export class PostCam {
       setTimeout(askCoarse, COARSE_AFTER_MS),
       setTimeout(() => {
         const { at, position } = this.#now;
-        if (at === 'position') this.#fail(waitsFor(position, Date.now(), this.limits) === 'rough' ? 'rough' : 'nowhere');
+        if (at === 'position') this.#fail(position && position.accuracy > this.limits.maxAccuracyM ? 'rough' : 'nowhere');
       }, LOOK_MS),
     ];
     this.#off.push(
