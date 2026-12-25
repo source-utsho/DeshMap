@@ -29,14 +29,16 @@ editor there, with the props below.
 **Mind**
 - **What the member sees is what is sent.** The editor shows the blurred parts as they will be, before "Done".
 - In `phone` mode the clear picture never leaves the phone, and is dropped from memory once replaced.
-- Afterwards the address of the photo changes with its content (`v`, card 4's `photoVersion`): the page must show the
-  new picture without a reload, in the list and on the post's address.
+- `POST /api/posts/photo/<id>/blur` takes `{ spots }`, 1 to 50 (`MAX_MARKS`), and answers `{ id, v }`: the
+  photo's address changes with its picture. The page must show the new picture without a reload, in the list
+  and on the post's address.
 - A mark can be made without a drag: a button adds one in the middle, arrow keys move it, plus and minus
   change its size. Each mark has a name a screen reader can say, and "Remove".
 - Scrolling and pinching the page must not start while a finger marks a part; the page stays still.
 - No network or a refusal: one line, the marks stay, "Try again".
 - Marks are kept inside the photo. A mark smaller than a finger is made as large as one, and the editor
-  draws each mark as `markBox` gives it, so that nobody sees a smaller one than will be blurred.
+  draws each mark as `markBox` gives it (null: no part of the photo), so that nobody sees a smaller one than
+  will be blurred.
 
 **Tests first:** those of the PLAN block about the blur, with card 8a's rule for how coarse it is, and: two
 marks, one taken away; a mark at the edge; the keyboard's way; the uploaded bytes are blurred already
