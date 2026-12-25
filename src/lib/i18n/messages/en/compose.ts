@@ -18,6 +18,34 @@ export const compose: Translation<typeof source> = {
   'entry.map': 'Or help the map. Others see what you add only after a moderator has approved it.',
 
   // — card 7: the post sheet —
+  'sheet.page': 'For the page:',
+  'sheet.words': 'Write what you saw or know',
+  'sheet.count': '{n}/{max}',
+  'sheet.over': { one: '{n} letter too many', other: '{n} letters too many' },
+  'sheet.heavy': 'One post cannot hold so many signs. Make it a little shorter.',
+  'sheet.everybody': 'As soon as you post, everybody sees it, under the name “{name}”.', // SPEC §5
+  'sheet.everybody.nameless': 'As soon as you post, everybody sees it, under the name you chose.',
+  'sheet.private': 'Do not write a private person’s phone number, ID number or home address.', // SPEC §5
+  'sheet.rules': 'Rules for posts', // SPEC C52
+  'sheet.sending': 'Posting…',
+  'sheet.sent': 'Posted. It is live for everyone now.', // SPEC §5, "After posting"
+  'sheet.sent.notShown': 'DeshMap has your post. Not everybody can see it now.',
+  'sheet.see': 'See your post',
+  // What can go wrong. No line says that nothing was posted when no answer came: nobody knows.
+  'sheet.offline': 'No internet connection. Your words are still here. Try again when you are connected.',
+  'sheet.network': 'The connection broke before an answer came. Try again: it is posted only once.',
+  'sheet.failed': 'Something did not work. Your words are still here. Try again.',
+  'sheet.later': 'Your post may not have gone through. Tap “Post” on this page again: your words are kept.',
+  'sheet.nameless': 'Your name could not be loaded. Check the internet connection and try again.',
+  'sheet.signedOut': 'You are signed out. Sign in again to post.',
+  'sheet.wordsStay': 'Your words will not be lost.',
+  'sheet.signIn': 'Sign in',
+  'sheet.blocked': 'Posting from this phone or account is blocked.',
+  'sheet.gone': 'This page is no longer in the record, so nothing can be posted on it.',
+  'sheet.hour': 'You have reached the limit for one hour. You can post again from {time}.',
+  'sheet.day': 'You have reached the limit for one day. You can post again from {time}.',
+  'sheet.address': 'Too many tries from this internet connection. You can post again from {time}.',
+  'sheet.tonight': '{time} tonight',
 
   // — card 8: photos on the server —
 

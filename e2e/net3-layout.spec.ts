@@ -64,6 +64,18 @@ async function openPosts(page: Page, { lang, baseURL, after }: Parameters<Screen
   return section;
 }
 
+/** The post sheet (card 7) of a member with a long name, on the page of one of those firms. */
+async function openPostSheet(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number): Promise<Locator> {
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  await page.goto(`/firm/${await firmOf(screen, lang)}`);
+  await page.getByTestId('posts-section').getByTestId('post-button').click();
+  await expect(page.getByTestId('post-name-line')).toBeVisible({ timeout: 30_000 });
+  return page.getByTestId('post-sheet');
+}
+
 /** A work with a pin: its page has every part a work's page can have. */
 async function workPath(): Promise<string> {
   const [{ id }] = await e2eDb()<{ id: string }[]>`
@@ -180,6 +192,41 @@ const SCREENS: Screen[] = [
   },
 
   // — card 7: the post sheet —
+  {
+    name: 'the post sheet',
+    open: (page, at) => openPostSheet(page, at, 6),
+  },
+  {
+    name: 'the post sheet with too many letters',
+    async open(page, at) {
+      const sheet = await openPostSheet(page, at, 7);
+      await sheet.getByTestId('post-words').fill('দীর্ঘশব্দ'.repeat(200));
+      await expect(sheet.getByTestId('post-over')).not.toBeEmpty();
+      return sheet;
+    },
+  },
+  {
+    name: 'the post sheet of a member who was signed out',
+    fails: true,
+    async open(page, at) {
+      const sheet = await openPostSheet(page, at, 8);
+      await sheet.getByTestId('post-words').fill('কাজ তিন মাস ধরে বন্ধ।');
+      await page.context().clearCookies({ name: 'dm_session' });
+      await sheet.getByTestId('post-send').click();
+      await expect(sheet.getByTestId('post-problem')).not.toBeEmpty();
+      return sheet;
+    },
+  },
+  {
+    name: 'a post that was sent',
+    async open(page, at) {
+      const sheet = await openPostSheet(page, at, 9);
+      await sheet.getByTestId('post-words').fill('কাজ তিন মাস ধরে বন্ধ।');
+      await sheet.getByTestId('post-send').click();
+      await expect(sheet.getByTestId('post-see')).toBeVisible({ timeout: 30_000 });
+      return sheet;
+    },
+  },
 
   // — card 8: photos on the server —
 

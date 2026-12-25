@@ -305,6 +305,27 @@ describe('after the Join sheet has closed signed in', () => {
   });
 });
 
+describe('signed out meanwhile, though the page was drawn for a member', () => {
+  it('the Join sheet opens once the page is drawn for a visitor, at the button that was tapped, and the tap is kept for Facebook', async () => {
+    open('/w/C-1');
+    const before = [button('1', true), button('2', true)];
+    await settled();
+    desk.joinAfter('2', 'post');
+    const early = button('3', true, LIKE); // drawn while the page is still a member's
+    await settled();
+    for (const b of [...before, early]) {
+      expect(b.join).not.toHaveBeenCalled();
+      expect(b.run).not.toHaveBeenCalled();
+      b.leave();
+    }
+    const [one, two] = [button('1', false), button('2', false)];
+    await settled();
+    expect(two.join).toHaveBeenCalledExactlyOnceWith('', true);
+    expect(one.join).not.toHaveBeenCalled();
+    expect(JSON.parse(held.get('deshmap.do')!)).toMatchObject({ do: 'post', path: '/w/C-1' });
+  });
+});
+
 describe('one Join sheet at a time', () => {
   it('whoever asks first has it, until it closes', () => {
     expect(desk.takeSheet('1')).toBe(true);

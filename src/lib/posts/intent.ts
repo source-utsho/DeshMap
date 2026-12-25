@@ -45,9 +45,10 @@ const KEY = 'deshmap.do';
 /** Long enough for a sign-in (a code and Facebook's answer live 10 minutes, the name step 15), and no longer. */
 export const KEPT_MS = 30 * 60_000;
 
-type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-function tab(): Store | null {
+/** What this tab keeps until it is closed; null where the browser refuses it. */
+export function tab(): Store | null {
   try {
     return window.sessionStorage;
   } catch {

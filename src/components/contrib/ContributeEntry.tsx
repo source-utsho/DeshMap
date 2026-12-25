@@ -17,12 +17,14 @@ import { KIND_ICONS } from './ContributionCard';
 export interface ContributeEntryProps {
   /** The work's record id (any member's id works; app tables store record ids). */
   recordId: string;
+  /** The work's name, as the page's header gives it: the post sheet says which page a post is for. */
+  name: string;
   /** The work has a pin or a road line a visitor may confirm (docs/LOCATE.md method 8): offer "Is this the site?" first. */
   canConfirm?: boolean;
   className?: string;
 }
 
-export async function ContributeEntry({ recordId, canConfirm = false, className }: ContributeEntryProps) {
+export async function ContributeEntry({ recordId, name, canConfirm = false, className }: ContributeEntryProps) {
   const { t } = await getT();
   const posts = postsLive();
   const member = posts && (await currentAccount()) !== null;
@@ -41,7 +43,7 @@ export async function ContributeEntry({ recordId, canConfirm = false, className 
       {posts ? (
         <>
           <p className="mt-1 text-small text-muted">{t('compose.entry.note')}</p>
-          <PostButton page={{ kind: 'work', id: recordId }} member={member} label={t('compose.post.button')} lead={t('compose.lead.post')} className="mt-3 w-full sm:w-auto" />
+          <PostButton page={{ kind: 'work', id: recordId, name }} member={member} label={t('compose.post.button')} lead={t('compose.lead.post')} className="mt-3 w-full sm:w-auto" />
           <p className="mt-4 text-small text-muted">{t('compose.entry.map')}</p>
         </>
       ) : (

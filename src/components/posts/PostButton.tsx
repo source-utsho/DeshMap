@@ -7,13 +7,13 @@
 import { LoaderCircle, PenLine } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { buttonClass, type ButtonVariant } from '@/components/ui/Button';
-import type { PageRef } from '@/lib/posts/types';
 import { focusBack, useMemberAction } from './member-action';
-import { PostSheetLazy, preloadPostSheet } from './PostSheetLazy';
+import type { PostDraft } from './post-draft';
+import { PostSheetLazy, preloadPostSheet, type PostPage } from './PostSheetLazy';
 
 export interface PostButtonProps {
   /** The page the post is for. */
-  page: PageRef;
+  page: PostPage;
   /** The reader is a member, says the server. Yes or no and never the name: a page with a member's name in it could not be kept for reading offline (public/sw.js). The sheet asks for it. */
   member: boolean;
   /** t('compose.post.button') and t('compose.lead.post'): not in the client's words. */
@@ -34,7 +34,9 @@ export function PostButton({ page, member, label, lead, variant = 'primary', cla
   const id = useId();
   // A sheet with words in it stays open, whatever a refresh says of the reader.
   const [open, setOpen] = useState(false);
-  const { opener, busy, reach, tap, joinSheet } = useMemberAction({
+  // What is being written: kept while the page stays open, so that nothing is lost when the sheet closes.
+  const [draft, setDraft] = useState<PostDraft>();
+  const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
     member,
     intent: 'post',
     lead,
@@ -67,6 +69,9 @@ export function PostButton({ page, member, label, lead, variant = 'primary', cla
         <PostSheetLazy
           page={page}
           title={label}
+          draft={draft}
+          onDraft={setDraft}
+          onSignIn={signIn}
           onClose={() => {
             leaveSheet(id);
             setOpen(false);
