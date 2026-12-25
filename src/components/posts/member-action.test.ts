@@ -41,7 +41,7 @@ function open(address: string, { state = {}, kept }: { state?: object; kept?: { 
 
 /** A button of the page, as useMemberAction puts it in. */
 function button(id: string, member: boolean, intent: Intent = 'post') {
-  const part = { intent, member, run: vi.fn(), join: vi.fn((_back: string, _ours: boolean) => void desk.takeSheet(id)) } satisfies Part;
+  const part = { intent, member, run: vi.fn(), join: vi.fn<Part['join']>(() => void desk.takeSheet(id)) } satisfies Part;
   return { ...part, id, leave: desk.enter(id, part) };
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve));

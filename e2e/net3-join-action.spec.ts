@@ -296,11 +296,17 @@ for (const lang of LANGS) {
   });
 }
 
-test('a link with a web address in it, which Facebook is not asked to bring back: the new account still gets its name step, and goes on', async ({ page, context, baseURL, thirdParty }) => {
+test('a link with a web address in it, which Facebook is not asked to bring back: the new account still gets its name step, and goes on', async ({ page, context, baseURL, thirdParty, problems, allowProblems }) => {
   test.slow();
+  allowProblems.value = true; // the one refusal this is about: counted at the end
   await visitor(context, baseURL!);
   await steer(page, newDetail('facebook'));
-  await page.goto(`/w/${work}?from=https%3A%2F%2Fexample.com%2Fnews`);
+  const asked: [string, number][] = [];
+  page.on('response', (r) => {
+    if (new URL(r.url()).pathname === '/api/auth/facebook/start') asked.push([(r.request().postDataJSON() as { returnTo: string }).returnTo, r.status()]);
+  });
+  const query = 'from=https%3A%2F%2Fexample.com%2Fnews';
+  await page.goto(`/w/${work}?${query}`);
   await tapPost(page);
   await answerOnFacebook(page, 'yes');
   const name = newName();
@@ -308,6 +314,11 @@ test('a link with a web address in it, which Facebook is not asked to bring back
   await notNow(page);
   await goesOn(page, name);
   await asItWas(page, `/w/${work}`);
+  expect(asked).toEqual([
+    [`/w/${work}?${query}&do=post`, 400],
+    [`/w/${work}?do=post`, 200],
+  ]);
+  expect(problems).toEqual(['console: Failed to load resource: the server responded with a status of 400 (Bad Request)']);
   onlyTheFake(thirdParty);
 });
 
