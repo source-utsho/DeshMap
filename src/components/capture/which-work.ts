@@ -3,6 +3,7 @@
 // and the pin take a good one alone, as the camera view and the pin always did.
 
 import { PIN_HERE_MAX_ACCURACY_METRES, shouldAsk, type Fix } from '@/lib/contrib/confirm';
+import { distanceMeters } from '@/lib/contrib/rules';
 import type { Lang } from '@/lib/i18n/lang';
 import type { PostPage } from '@/lib/posts/types';
 import { shapeOf, siteToAsk, type NearSite } from './near';
@@ -21,6 +22,18 @@ export interface ChosenWork extends WorkSites {
 /** A position that tells one work from the next one: 50 m or better. A rougher one names no work and pins nothing. */
 export function closeFix<F extends Fix>(fix: F | null | undefined): F | null {
   return fix && fix.accuracy <= PIN_HERE_MAX_ACCURACY_METRES ? fix : null;
+}
+
+/**
+ * The photo whose spot "Pin it here" offers: the last one, for "here" is where the phone was last. Where that one
+ * is rough, the best of those taken close to it. Never the spot of a photo taken elsewhere, however good it is.
+ */
+export function photoToPin<P extends { position: Fix }>(photos: readonly P[]): P | null {
+  const last = photos.at(-1);
+  if (!last || closeFix(last.position)) return last ?? null;
+  const { lng, lat } = last.position;
+  const beside = photos.filter(({ position }) => closeFix(position) && distanceMeters([position.lng, position.lat], [lng, lat]) <= PIN_HERE_MAX_ACCURACY_METRES);
+  return beside.sort((a, b) => a.position.accuracy - b.position.accuracy)[0] ?? last;
 }
 
 /**

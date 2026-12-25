@@ -215,6 +215,14 @@ async function signInByCode(page: Page, who: E2eAccount) {
   await page.getByTestId('join-code-input').fill((await readOutbox(who.detail, { since })).code!);
   await expect(page.getByTestId('join-sheet')).toHaveCount(0, { timeout: 45_000 });
 }
+/** Another member signs in in this browser, as in another tab: this page does not hear of it. */
+const signsIn = (page: Page, who: E2eAccount) => page.context().addCookies([{ ...who.cookie, url: origin() }]);
+/** Under whose name a post would stand cannot be asked, until the name `comes`. */
+async function noName(page: Page) {
+  let there = false;
+  await page.route('**/api/auth/account', (route) => (there ? route.continue() : route.abort('connectionreset')));
+  return { comes: () => void (there = true) };
+}
 /** The reader turns to another tab and comes back; the page hears of it as of the browser. */
 const away = (page: Page) =>
   page.evaluate(() => {
@@ -331,6 +339,8 @@ for (const lang of LANGS) {
     // Only the server knows which union that is; the sheet says so in words, and asks nothing of a site.
     await expect(postFor(page)).toHaveAttribute('data-page', 'here:');
     await expect(postFor(page)).toContainText(say(lang, 'here.name'));
+    const [needs, has] = await postFor(page).locator('span').evaluate((name) => [name.scrollHeight, name.clientHeight]);
+    expect(needs, 'and in full: it is cut after two lines').toBeLessThanOrEqual(has! + 1);
     await expect(page.getByTestId('pin-here')).toHaveCount(0);
     await expect(page.getByTestId('site-ask')).toHaveCount(0);
     await shot(page, `${lang}-07-here`);
@@ -375,7 +385,7 @@ for (const lang of LANGS) {
     await expect(pinSwitch(page)).toBeEnabled();
     await expect(pinSwitch(page)).not.toBeChecked();
     await expect(page.getByTestId('pin-here-then')).toHaveText(w.pinThen);
-    await expect(page.getByTestId('pin-here-spot')).toHaveText(say(lang, 'pin.spot', { m: 20 }));
+    await expect(page.getByTestId('pin-here-spot')).toHaveText(say(lang, 'pin.spot.nth', { n: 2, m: 20 }));
     await pinSwitch(page).check();
     await shot(page, `${lang}-09-pin`);
     await posted(page, lang);
@@ -452,6 +462,28 @@ test('many works near: all that lie within 300 m, the nearest first, five until 
   const metres = shown.map((one) => around.find((other) => `work:${other.id}` === one)!.m);
   for (const [i, m] of metres.entries()) if (i > 0) expect(m, 'nearest first, to 10 m').toBeGreaterThan(metres[i - 1]! - 10.5);
   await expect(page.getByTestId('which-more')).toHaveCount(0);
+});
+
+test('the focus stays in the sheet: on its title after a work was chosen, or none, and after “Another page”', async ({ page }) => {
+  const site = alone.pop()!;
+  await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  await toPane(page, phone, beside(site, 40));
+  await shoot(page, 'en');
+  await expect(title(page)).toBeFocused();
+  const found = page.getByTestId('post-found').first();
+  for (const choose of [near(page), page.getByTestId('which-none'), found]) {
+    if (choose === found) await page.getByTestId('post-search').fill(unplaced.at(-1)!);
+    await choose.focus({ timeout: 30_000 });
+    await page.keyboard.press('Enter');
+    await expect(postFor(page)).toBeVisible();
+    await expect(title(page)).toHaveText(say('en', 'post.button'));
+    await expect(title(page)).toBeFocused();
+    await page.getByTestId('post-another').focus();
+    await page.keyboard.press('Enter');
+    await expect(title(page)).toHaveText(SPEC.en.which);
+    await expect(title(page)).toBeFocused();
+  }
 });
 
 test('a rough position still makes a post: no work is offered by it, and one is found by the search', async ({ page }) => {
@@ -547,6 +579,29 @@ test('another work after the pin was ticked: the pin is off, and none is sent', 
   expect(await waiting(who)).toEqual([]);
 });
 
+test('two photos at two spots: “Pin it here” means where the last one was taken, and says which one that is', async ({ page }) => {
+  const [work, spot] = [unplaced.pop()!, empty.at(-1)!];
+  const who = await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  await page.goto(`/capture?work=${work}`);
+  await photoOnPage(page, phone, beside(spot, 0, { accuracy: 8 }));
+  await expect(page.getByTestId('pin-here-spot')).toHaveText(say('en', 'pin.spot', { m: 8 }), { timeout: 30_000 });
+  // 900 m on, and not as good: there can be another work at the first spot.
+  await page.getByTestId('photo-add').click();
+  await photoOnPage(page, phone, beside(spot, 900, { accuracy: 24 }));
+  await expect(page.getByTestId('pin-here-spot')).toHaveText(say('en', 'pin.spot.nth', { n: 2, m: 24 }));
+  await pinSwitch(page).check();
+  // Ticked, it stays there, whatever comes later.
+  await page.getByTestId('photo-add').click();
+  await photoOnPage(page, phone, beside(spot, 1_500, { accuracy: 5 }));
+  await expect(pinSwitch(page)).toBeChecked();
+  await expect(page.getByTestId('pin-here-spot')).toHaveText(say('en', 'pin.spot.nth', { n: 2, m: 24 }));
+  await posted(page, 'en');
+  const pins = await waiting(who);
+  expect(pins).toMatchObject([{ kind: 'pin', record_id: work }]);
+  expect(pins[0]!.lat).toBeCloseTo(beside(spot, 900).lat, 4);
+});
+
 test('the pin is not taken: the post stands, and a line says so', async ({ page }) => {
   const work = unplaced.pop()!;
   const who = await memberOn(page, 'en');
@@ -608,7 +663,182 @@ test('the answer about the site does not get through: the post stands, and a lin
   expect(await waiting(who)).toEqual([]);
 });
 
+test('the answer about the site arrives, and nobody hears of it: a line says that this is not known, and not that it was not sent', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the lost answer
+  const site = alone.pop()!;
+  const who = await memberOn(page, 'bn');
+  const phone = await madeUpPhone(page);
+  await page.route('**/api/contrib', async (route) => {
+    await route.fetch();
+    await route.abort('connectionreset');
+  });
+  await toPane(page, phone, beside(site, 60));
+  await shoot(page, 'bn');
+  await near(page).click();
+  await page.getByTestId('site-yes').click();
+  await posted(page, 'bn');
+  await expect(page.getByTestId('post-sent-site')).toHaveText(say('bn', 'sent.site.unheard'));
+  await shot(page, 'bn-24-answer-unheard');
+  expect(await waiting(who)).toMatchObject([{ kind: 'confirm', record_id: site.id, answer: 'yes' }]);
+});
+
+test('another member signs in between the post and the answer about the site: the answer is stored under nobody', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the refusal
+  const site = alone.pop()!;
+  const who = await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route('**/api/posts', async (route) => {
+    const answer = await route.fetch();
+    await held;
+    await route.fulfill({ response: answer });
+  });
+  await toPane(page, phone, beside(site, 60));
+  await shoot(page, 'en');
+  await near(page).click();
+  await page.getByTestId('site-yes').click();
+  await send(page).click();
+  await expect.poll(async () => (await postsOf(who)).length, { timeout: 30_000 }).toBe(1);
+  await signsIn(page, await account());
+  go();
+  await expect(page.getByTestId('post-sent-site')).toHaveText(say('en', 'sent.site.failed'), { timeout: 45_000 });
+  expect(await e2eDb()`select 1 from app.contribution where record_id = ${site.id}`).toHaveLength(0);
+});
+
+/* ───────────── whose photo it is ───────────── */
+
+for (const where of ['the camera view', '/capture', 'a work’s page'] as const) {
+  test(`taken at ${where} while the member’s name was not to be had: whoever signs in next does not find it`, async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the name does not come
+    const site = alone.pop()!;
+    await memberOn(page, 'en');
+    const phone = await madeUpPhone(page);
+    const name = await noName(page);
+    if (where === 'the camera view') {
+      await toPane(page, phone, beside(site, 40));
+      await shoot(page, 'en');
+    } else if (where === '/capture') {
+      await page.goto('/capture');
+      await photoOnPage(page, phone, beside(site, 40));
+    } else {
+      await page.goto(`/w/${site.id}`);
+      await page.getByTestId('post-button').first().click({ timeout: 30_000 });
+      await page.getByTestId('photo-add').click({ timeout: 30_000 });
+      await photoOnPage(page, phone, beside(site, 40));
+      await expect(rows(page)).toHaveCount(1);
+    }
+    await page.getByTestId('post-close').click();
+    await expect(sheet(page)).toHaveCount(0);
+    if (where !== 'a work’s page') await expect(page.getByTestId('shot-finish')).toBeVisible();
+
+    const other = await account();
+    await signsIn(page, other);
+    name.comes();
+    await away(page);
+    if (where === 'a work’s page') {
+      await page.getByTestId('post-button').first().click();
+      await expect(page.getByTestId('post-name-line')).toContainText(other.displayName!, { timeout: 30_000 });
+      await expect(page.getByTestId('post-photos')).toContainText(say('en', 'photo.gone.another'));
+      await expect(rows(page)).toHaveCount(0);
+    } else {
+      await expect(page.getByTestId('shot-finish')).toHaveCount(0, { timeout: 30_000 });
+    }
+  });
+}
+
+test('taken while the member’s name was not to be had: it is theirs, and is posted once the name is there', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the name does not come
+  const site = alone.pop()!;
+  const who = await memberOn(page, 'bn');
+  const phone = await madeUpPhone(page);
+  const name = await noName(page);
+  await toPane(page, phone, beside(site, 40));
+  await shoot(page, 'bn');
+  await near(page).click();
+  await expect(page.getByTestId('post-problem')).toHaveText(say('bn', 'sheet.nameless'), { timeout: 30_000 });
+  await expect(rows(page)).toHaveCount(1);
+  name.comes();
+  await send(page).click(); // "Try again": the name is asked for once more
+  await expect(page.getByTestId('post-name-line')).toContainText(who.displayName!, { timeout: 30_000 });
+  await expect(rows(page)).toHaveCount(1);
+  await posted(page, 'bn');
+  expect(await postsOf(who)).toMatchObject([{ page: `work:${site.id}`, photos: 1 }]);
+});
+
+for (const where of ['the camera view', '/capture'] as const) {
+  test(`somebody else is signed in, and it cannot be heard who: no photo is taken at ${where} before that`, async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the refusal, and the name
+    const site = alone.pop()!;
+    const first = await memberOn(page, 'en');
+    const phone = await madeUpPhone(page);
+    if (where === '/capture') {
+      await page.goto('/capture');
+      await photoOnPage(page, phone, beside(site, 40));
+    } else {
+      await toPane(page, phone, beside(site, 40));
+      await shoot(page, 'en');
+    }
+    await near(page).click();
+    await expect(page.getByTestId('post-name-line')).toContainText(first.displayName!, { timeout: 30_000 });
+    const name = await noName(page);
+    const other = await account();
+    await signsIn(page, other);
+    await send(page).click(); // The server says that this photo is another member's.
+    await expect(page.getByTestId('post-problem')).toHaveText(say('en', 'sheet.nameless'), { timeout: 30_000 });
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByTestId('photo-add')).toBeDisabled();
+    await page.getByTestId('post-close').click();
+    await expect(sheet(page)).toHaveCount(0);
+
+    if (where === '/capture') {
+      const card = page.getByTestId('photo-post-nameless');
+      await expect(card).toContainText(say('en', 'sheet.nameless'), { timeout: 30_000 });
+      await expect(page.getByTestId('cam-open')).toHaveCount(0);
+      name.comes();
+      await card.getByRole('button').click();
+      await photoOnPage(page, phone, beside(site, 40));
+    } else {
+      await phone.give(beside(site, 40));
+      await expect(line(page)).toHaveText(say('en', 'sheet.nameless'), { timeout: 30_000 });
+      await expect(shutter(page)).toHaveAttribute('aria-disabled', 'true');
+      name.comes();
+      await page.getByTestId('shot-again').click();
+      await ready(page, phone, beside(site, 40));
+      await expect(line(page)).toBeEmpty();
+      await shoot(page, 'en');
+    }
+    await near(page).click();
+    await expect(page.getByTestId('post-name-line')).toContainText(other.displayName!, { timeout: 30_000 });
+    await posted(page, 'en');
+    expect(await postsOf(first)).toEqual([]);
+    expect(await postsOf(other)).toMatchObject([{ page: `work:${site.id}`, photos: 1 }]);
+  });
+}
+
 /* ───────────── the shutter ───────────── */
+
+for (const [width, height, letters] of [[360, 740, 125], [360, 560, 100], [320, 568, 100]] as const) {
+  test(`the first card can be read from its heading to its last button at ${width}×${height}, with letters of ${letters} %`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const lang of LANGS) {
+      await memberOn(page, lang);
+      await toStart(page);
+      await page.evaluate((size) => void (document.documentElement.style.fontSize = `${size}%`), letters);
+      const ends = () =>
+        page.getByTestId('camera-start').evaluate((card) => {
+          const pane = card.closest('.dm-pane-scroll')!;
+          const bar = document.querySelector('[data-pane-rail]')!.getBoundingClientRect();
+          pane.scrollTop = 0;
+          const above = card.querySelector('h2')!.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+          pane.scrollTop = pane.scrollHeight;
+          const below = bar.top - [...card.querySelectorAll('button')].at(-1)!.getBoundingClientRect().bottom;
+          return Math.round(Math.min(above, below));
+        });
+      await expect.poll(ends, `${lang}: the heading under the top edge, the button over the bar`).toBeGreaterThanOrEqual(0);
+    }
+  });
+}
 
 test('the shutter waits for a position that will do, and says for what', async ({ page }) => {
   const spot = empty.at(-1)!;

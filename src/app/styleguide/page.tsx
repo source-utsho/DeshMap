@@ -34,6 +34,7 @@ import type { FeedSection as FeedSectionData, WorkCardData } from '@/lib/data/ty
 import { INDICATOR_CODES, PRECISIONS, STAGE_KEYS, stageLabel, uiWord, WORK_TYPES, workTypeLabel, type Lang } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
 import { postsLive } from '@/lib/posts/live';
+import { drawnFor } from '@/lib/posts/mark';
 import { photoLimits } from '@/lib/posts/settings';
 import { SearchDemo, SheetDemo, ToastDemo } from './Demos';
 
@@ -244,7 +245,7 @@ export default async function Styleguide() {
   const themeChoice = await getThemeChoice();
   const s = SAMPLE[lang];
   const sec = s.sections;
-  const post = postsLive() ? { page: { kind: 'place' as const, id: 'U-166', name: lang === 'bn' ? 'কাপাসিয়া উপজেলা' : 'Kapasia Upazila' }, member: (await currentAccount()) !== null, limits: photoLimits(), label: t('compose.post.button'), lead: t('compose.lead.post') } : null;
+  const post = postsLive() ? { page: { kind: 'place' as const, id: 'U-166', name: lang === 'bn' ? 'কাপাসিয়া উপজেলা' : 'Kapasia Upazila' }, member: drawnFor(await currentAccount()), limits: photoLimits(), label: t('compose.post.button'), lead: t('compose.lead.post') } : null;
 
   // Sample work cards in the data layer's shape (src/lib/data/types.ts): what a real card is given.
   const place = (placeId: string, tier: 'union' | 'upazila' | 'district', nameBn: string, nameEn: string) => ({ placeId, tier, nameBn, nameEn, slug: placeId.toLowerCase() });

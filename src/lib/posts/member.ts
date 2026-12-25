@@ -11,6 +11,12 @@ import { currentIdentity } from '../identity';
 import { memberTag } from './mark';
 import { WRITTEN_BY } from './types';
 
+/** What was sent says that it is a member's (WRITTEN_BY), and that is not who is signed in now. */
+export function ofAnother(request: Request, account: Account | null): boolean {
+  const by = request.headers.get(WRITTEN_BY);
+  return by !== null && (account === null || by !== memberTag(account.accountId));
+}
+
 /**
  * The signed-in member, or the refusal to answer with: 401 `signed_out`; 403 `blocked` for their
  * account or for this device. Not for an address that only deletes what is one's own: a blocked
@@ -24,8 +30,7 @@ export async function requireMember(request?: Request): Promise<Account | Respon
   const [account, device] = await Promise.all([currentAccount(), currentIdentity()]);
   if (!account) return refuse(401, 'signed_out');
   if (account.blocked || device?.blocked) return refuse(403, 'blocked');
-  const by = request?.headers.get(WRITTEN_BY) ?? null;
-  if (by !== null && by !== memberTag(account.accountId)) return refuse(409, 'another_member');
+  if (request && ofAnother(request, account)) return refuse(409, 'another_member');
   return account;
 }
 

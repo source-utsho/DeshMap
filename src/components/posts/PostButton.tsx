@@ -17,8 +17,8 @@ export interface PostButtonProps {
   /** The page the post is for. Without one, as in the feed, the sheet asks for it first, and offers `near` before a search. */
   page?: PostPage;
   near?: readonly PostPage[];
-  /** The reader is a member, says the server. Yes or no and never the name: a page with a member's name in it could not be kept for reading offline (public/sw.js). The sheet asks for it. */
-  member: boolean;
+  /** The member the page is drawn for, by their tag, or null for a visitor (drawnFor). Never the name: a page with a member's name in it could not be kept for reading offline (public/sw.js). The sheet asks for it. */
+  member: string | null;
   /** photoLimits() of the server (src/lib/posts/settings.ts). */
   limits: PhotoLimits;
   /** t('compose.post.button') and t('compose.lead.post'): not in the client's words. */
@@ -46,7 +46,7 @@ export function PostButton({ page, near, member, limits, label, lead, variant = 
   // What is being written: kept while the page stays open, so that nothing is lost when the sheet closes.
   const [draft, setDraft] = useState<PostDraft>();
   const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
-    member,
+    member: member !== null,
     intent: 'post',
     lead,
     run: () => {
@@ -85,6 +85,7 @@ export function PostButton({ page, near, member, limits, label, lead, variant = 
         <PostSheetLazy
           page={page}
           near={near}
+          by={member}
           title={label}
           draft={draft}
           onDraft={setDraft}

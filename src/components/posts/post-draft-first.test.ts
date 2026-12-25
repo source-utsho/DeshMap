@@ -16,6 +16,8 @@ const SITE = { placeKey: 'typed:90570000:24120000', answer: 'yes' } as const;
 type Answer = { status: number; body?: object } | 'cut' | 'silent';
 let posts: Record<string, unknown>[];
 let answers: Record<string, unknown>[];
+/** Whose the answers were said to be. */
+let answeredBy: (string | undefined)[];
 let postAnswers: Answer[];
 let siteAnswer: Answer;
 let kept: Map<string, string>;
@@ -29,14 +31,16 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   posts = [];
   answers = [];
+  answeredBy = [];
   postAnswers = [{ status: 201, body: { id: 'e2ePostMade_0123456789', path: '/p/e2ePostMade_0123456789', state: 'public' } }];
   siteAnswer = { status: 201, body: { id: '7', status: 'pending' } };
   kept = new Map();
   const sessionStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
   vi.stubGlobal('window', { sessionStorage, addEventListener: () => {}, removeEventListener: () => {}, location: { pathname: '/', search: '' } });
   vi.stubGlobal('navigator', { onLine: true });
-  vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
+  vi.stubGlobal('fetch', async (url: string, init: { body: string; headers: Record<string, string> }) => {
     const toPosts = url === '/api/posts';
+    if (!toPosts) answeredBy.push(init.headers['x-deshmap-member']);
     (toPosts ? posts : answers).push(JSON.parse(init.body) as Record<string, unknown>);
     const answer = toPosts ? (postAnswers.length > 1 ? postAnswers.shift()! : postAnswers[0]!) : siteAnswer;
     if (answer === 'cut') throw new TypeError('cut');
@@ -51,7 +55,9 @@ afterEach(() => {
 
 const taken = (accuracy = 12, more: Partial<TakenPhoto> = {}): TakenPhoto => ({ picture: new Blob(['x']), position: { lat: 24.12, lng: 90.57, accuracy, at: NOW }, takenAt: NOW, ...more });
 const withPhoto = (accuracy = 12) => {
-  const draft = new PostDraft(taken(accuracy));
+  const draft = new PostDraft();
+  draft.drawnFor('one'); // the page says so, before any name is there
+  draft.add(taken(accuracy));
   draft.open();
   return draft;
 };
@@ -158,6 +164,7 @@ describe('the answer to "Is this the site?"', () => {
     draft.subscribe(() => states.push(draft.get().sent?.site));
     expect(await draft.send(WORK)).toMatchObject({ state: 'public', site: 'waits' });
     expect(answers).toEqual([{ kind: 'confirm', recordId: WORK.id, ...SITE }]);
+    expect(answeredBy).toEqual(['one']); // theirs, whoever is signed in by then
     expect(states).toContain('going'); // "Posted" does not wait for it
     expect(draft.get().sent).toMatchObject({ site: 'waits' });
     expect(draft.get().site).toBeUndefined();
@@ -175,7 +182,8 @@ describe('the answer to "Is this the site?"', () => {
 
   it.each([
     ['failed', { status: 429, body: { type: 'too_many_pending' } }],
-    ['failed', 'cut'],
+    ['failed', { status: 409, body: { type: 'another_member' } }],
+    ['unheard', 'cut'], // it may have arrived
     ['already', { status: 409, body: { type: 'already_answered' } }],
   ] as const)('%s: the post stands, and what became of the answer is said (%j)', async (site, answer) => {
     siteAnswer = answer as Answer;
@@ -184,12 +192,16 @@ describe('the answer to "Is this the site?"', () => {
     expect(draft.get().problem).toBeNull();
   });
 
-  it('counts as failed when no answer comes', async () => {
+  it('is said to be not known when nothing comes back, and not sent when there was no connection to send it by', async () => {
     siteAnswer = 'silent';
-    const draft = answered();
-    const became = draft.send(WORK);
+    const became = answered().send(WORK);
     await vi.advanceTimersByTimeAsync(31_000);
-    expect(await became).toMatchObject({ site: 'failed' });
+    expect(await became).toMatchObject({ site: 'unheard' });
+
+    const draft = answered();
+    draft.subscribe(() => draft.get().sent && vi.stubGlobal('navigator', { onLine: false }));
+    expect(await draft.send(WORK)).toMatchObject({ state: 'public', site: 'failed' });
+    expect(answers).toHaveLength(1); // the first one's
   });
 });
 
@@ -207,6 +219,44 @@ it('after a post the next photo is for no page yet, and another member finds nei
   expect(draft.get()).toMatchObject({ photos: [], photosGone: 'another', site: undefined });
 });
 
+describe('which page the next photo is for', () => {
+  const chosen = () => {
+    const draft = withPhoto();
+    draft.turnTo(WORK);
+    return draft;
+  };
+
+  it('is asked again when nothing was left as the sheet closed: it can be of another work', () => {
+    const draft = chosen();
+    draft.remove(draft.get().photos[0]!.id);
+    draft.close();
+    draft.add(taken());
+    expect(draft.pageOfWords()).toBeNull();
+  });
+
+  it('is asked again of another member, whose photo it is, and stays with the words that are there', () => {
+    for (const words of ['', 'রাস্তার পাশে']) {
+      const draft = chosen();
+      draft.write(words);
+      draft.close();
+      draft.readBy('another'); // at the shutter
+      expect(draft.get()).toMatchObject({ words, photos: [], photosGone: 'another' });
+      draft.add(taken());
+      expect(draft.pageOfWords()).toEqual(words ? WORK : null);
+    }
+  });
+
+  it('is not asked while the sheet is open, nor of a photo that joins another one', () => {
+    const draft = chosen();
+    draft.remove(draft.get().photos[0]!.id);
+    draft.add(taken());
+    expect(draft.pageOfWords()).toEqual(WORK);
+    draft.close();
+    draft.add(taken());
+    expect(draft.pageOfWords()).toEqual(WORK);
+  });
+});
+
 it('the camera on a page of its own knows whose photo it is before the sheet does, and takes no words that wait', async () => {
   postAnswers = ['cut'];
   const first = withPhoto();
@@ -221,7 +271,6 @@ it('the camera on a page of its own knows whose photo it is before the sheet doe
   expect(draft.get()).toMatchObject({ words: 'সেতুর রেলিং ভাঙা', photos: [{}] });
 
   const theirs = withPhoto();
-  theirs.readBy('one');
   theirs.readBy('another', WORK);
   expect(theirs.get()).toMatchObject({ words: '', photos: [], photosGone: 'another' });
 });

@@ -12,6 +12,7 @@ import { currentAccount } from '@/lib/auth/session';
 import { contributePath } from '@/lib/contrib/paths';
 import { getT } from '@/lib/i18n/server';
 import { postsLive } from '@/lib/posts/live';
+import { drawnFor } from '@/lib/posts/mark';
 import { photoLimits } from '@/lib/posts/settings';
 import { KIND_ICONS } from './ContributionCard';
 
@@ -28,7 +29,7 @@ export interface ContributeEntryProps {
 export async function ContributeEntry({ recordId, name, canConfirm = false, className }: ContributeEntryProps) {
   const { t } = await getT();
   const posts = postsLive();
-  const member = posts && (await currentAccount()) !== null;
+  const member = posts ? drawnFor(await currentAccount()) : null;
   const KINDS = posts
     ? canConfirm
       ? (['pin', 'confirm'] as const)

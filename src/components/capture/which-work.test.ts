@@ -3,7 +3,7 @@ import { camera as cameraBn } from '@/lib/i18n/messages/bn/camera';
 import { compose as composeBn } from '@/lib/i18n/messages/bn/compose';
 import { camera as cameraEn } from '@/lib/i18n/messages/en/camera';
 import { compose as composeEn } from '@/lib/i18n/messages/en/compose';
-import { aboutSite, closeFix, workPage } from './which-work';
+import { aboutSite, closeFix, photoToPin, workPage } from './which-work';
 
 // What is asked of a work by where its photo was taken (docs/specs/network-3-posts, C15, C16). The screen
 // is e2e/net3-camera-first.spec.ts.
@@ -17,6 +17,26 @@ describe('a position for the works near, the pin and the question', () => {
     expect(closeFix({ ...AT, accuracy: 50 })).toMatchObject({ accuracy: 50 });
     for (const accuracy of [50.1, 60, 300, Number.NaN]) expect(closeFix({ ...AT, accuracy }), String(accuracy)).toBeNull();
     expect(closeFix(undefined)).toBeNull();
+  });
+});
+
+describe('the photo whose spot “Pin it here” offers', () => {
+  /** So many metres north of where the first stood. */
+  const photo = (north: number, accuracy: number) => ({ position: { lng: 90.57, lat: 24.12 + north / 111_195, accuracy } });
+  it.each([
+    ['the only one', [photo(0, 12)], 0],
+    ['the last one, also when an earlier one is better: “here” is where the phone was last', [photo(0, 8), photo(900, 24)], 1],
+    ['where the last one is rough, the best of those taken close to it', [photo(900, 5), photo(0, 30), photo(10, 12), photo(20, 180)], 2],
+    ['no photo of elsewhere, however good: then the last one, and its line says that it is rough', [photo(0, 8), photo(900, 180)], 1],
+    ['close is 50 m, as good as a pin has to be', [photo(0, 8), photo(49, 180)], 0],
+    ['and no more', [photo(0, 8), photo(52, 180)], 1],
+    ['a rough one never stands in for another rough one', [photo(0, 60), photo(0, 180)], 1],
+  ] as const)('%s', (_, photos, nth) => {
+    expect(photoToPin(photos)).toBe(photos[nth]);
+  });
+
+  it('is none without photos', () => {
+    expect(photoToPin([])).toBeNull();
   });
 });
 

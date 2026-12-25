@@ -6,7 +6,8 @@
 // Works from the anonymous device identity; a signed-in account is recorded too.
 //
 // While people's posts are on (network step 3, C66) a pin and a site check are all it takes. Anything else is
-// refused as `closed`, also from a form that was left open from before: it would be a member's post.
+// refused as `closed`, also from a form that was left open from before: it would be a member's post. The site
+// check that goes after a post says whose it is, and is stored under nobody else.
 
 import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
@@ -21,6 +22,7 @@ import { json, readJson } from '@/lib/http';
 import { identityOrRefusal } from '@/lib/identity';
 import { parseRecordId } from '@/lib/ids/record';
 import { postsLive } from '@/lib/posts/live';
+import { ofAnother } from '@/lib/posts/member';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,6 +91,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (identity instanceof Response) return identity;
   const account = await currentAccount();
   if (identity.blocked || account?.blocked) return refuse(403, 'blocked');
+  if (ofAnother(request, account)) return refuse(409, 'another_member');
   for (const rule of [LIMITS.contribIdentity, LIMITS.contribIdentityDay]) {
     const limited = await limitByKey(identity.identityId, rule);
     if (limited) return limited;

@@ -114,8 +114,8 @@ export interface Signup {
   here?: true;
   /** People's posts are on (step 3, postsLive()). Not there while they are off. */
   posts?: {
-    /** The reader is signed in. */
-    member: boolean;
+    /** The member it is drawn for, by their tag (drawnFor of src/lib/posts/mark.ts); null for a visitor. */
+    member: string | null;
     /** What "Post" in the feed offers before a search (C2): the work that is open on the map, then the place. None for the whole country. */
     near: PostPage[];
     /** The button's words, which are not in the browser: `compose.post.button`, and `compose.lead.post` for a visitor. */

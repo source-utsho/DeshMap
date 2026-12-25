@@ -17,12 +17,12 @@ async function codeOf(response: Response): Promise<string> {
   return response.status === 429 ? 'rate_limited' : `http_${response.status}`;
 }
 
-export async function call<T = unknown>(url: string, init: { method?: string; body?: unknown } = {}): Promise<CallResult<T>> {
+export async function call<T = unknown>(url: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<CallResult<T>> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, status: 0, code: 'offline' };
   try {
     const response = await fetch(url, {
       method: init.method ?? 'POST',
-      headers: init.body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: { ...(init.body !== undefined && { 'content-type': 'application/json' }), ...init.headers },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: 'same-origin',
       cache: 'no-store',

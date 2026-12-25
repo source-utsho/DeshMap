@@ -73,6 +73,7 @@ const photo = (name: string, change: Partial<TakenPhoto> = {}): TakenPhoto => ({
 });
 function draft(words: string, ...photos: (string | TakenPhoto)[]): PostDraft {
   const one = new PostDraft();
+  one.drawnFor('Alo'); // the page says so, before any name is there
   one.open();
   one.write(words);
   for (const each of photos) one.add(typeof each === 'string' ? photo(each) : each);
@@ -128,11 +129,6 @@ describe('photos in the draft', () => {
     expect(new Set(one.get().photos.map((each) => each.id)).size).toBe(4);
   });
 
-  it('a draft can begin with one that was taken before the sheet opened', () => {
-    expect(new PostDraft(photo('first')).get().photos).toMatchObject([{ takenAt: NOW, tag: null, photoId: null }]);
-    expect(new PostDraft().get().photos).toEqual([]);
-  });
-
   it('marked before, during or after, and not marked any more', () => {
     const one = draft('', 'a', 'b');
     one.mark(idOf(one, 1), 'after');
@@ -163,7 +159,7 @@ describe('sending photos', () => {
         },
       },
     ]);
-    expect(one.get()).toEqual({ words: '', photos: [], upload: null, sending: false, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' } });
+    expect(one.get()).toEqual({ words: '', photos: [], upload: null, sending: false, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' }, known: true });
   });
 
   it('photos alone are a post; words that are too long are none', async () => {
@@ -338,7 +334,7 @@ describe('blurred after a try had sent it', () => {
     await one.send(PAGE);
     const blur = there();
     await one.blurSent(idOf(one, 0), blurred, blur);
-    expect(blur).toHaveBeenCalledWith('photo-1', undefined);
+    expect(blur).toHaveBeenCalledWith('photo-1', 'Alo');
     await one.send(PAGE);
     expect(names()).toEqual(['clear', 'post', 'post', 'blurred', 'post']);
     expect(posts()[2]).toMatchObject({ photos: [{ photoId: 'photo-2' }] });
@@ -501,7 +497,7 @@ describe('the page is left while photos are on their way, or before anybody know
     expect(other.get().photosGone).toBeUndefined();
     // Words that had none lose none.
     await by('Alo', 'এক').send(PAGE);
-    expect(by('Alo', '').get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null });
+    expect(by('Alo', '').get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null, known: true });
   });
 
   it('they are not a second post when the first one is there; with new photos it says that the first one stands', async () => {
@@ -562,11 +558,13 @@ describe('whose photos they are, and for which page', () => {
     expect(one.get().photos.map((each) => each.tag)).toEqual(['before', null]);
     one.turnTo(PLACE);
     expect(one.get().photos.map((each) => each.tag)).toEqual([null, null]);
-    expect(new PostDraft(photo('first')).pageOfWords()).toBeNull(); // taken before any page was chosen
+    expect(draft('', 'first').pageOfWords()).toBeNull(); // taken before any page was chosen
   });
 
   it('go with the member who took them: under another one’s name only the words are left, and it says so', async () => {
-    const one = new PostDraft(photo('first'));
+    const one = new PostDraft();
+    one.drawnFor('Alo');
+    one.add(photo('first'));
     one.open();
     one.readBy('Alo', PAGE);
     one.write('এক');
@@ -584,6 +582,50 @@ describe('whose photos they are, and for which page', () => {
     one.readBy('Badal', PAGE);
     expect(one.get()).toMatchObject({ photos: [{ tag: null }] });
     expect(one.get().photosGone).toBeUndefined();
+  });
+
+  it('the page says whose they are, before any name is known or while none can be had', () => {
+    const one = new PostDraft();
+    expect(one.get().known).toBeUndefined();
+    one.drawnFor(null); // a visitor's page
+    expect(one.get().known).toBeUndefined();
+    one.drawnFor('Alo');
+    expect(one.get().known).toBe(true);
+    one.add(photo('first'));
+    one.readBy('Alo', PAGE); // the name, an hour later
+    expect(one.get().photos).toHaveLength(1);
+    one.close();
+    one.readBy('Badal');
+    expect(one.get()).toMatchObject({ photos: [], photosGone: 'another' });
+  });
+
+  it('the page is drawn anew for another member: theirs go. Said once more it is no news, and who was heard since counts', () => {
+    const one = new PostDraft();
+    one.drawnFor('Alo');
+    one.add(photo('first'));
+    one.drawnFor('Badal');
+    expect(one.get()).toMatchObject({ photos: [], photosGone: 'another' });
+    one.readBy('Chandan'); // in another tab, while this page stands
+    one.add(photo('second'));
+    one.drawnFor('Badal'); // the sheet opens again, on the same page
+    expect(one.get().photos).toHaveLength(1);
+    one.drawnFor(null); // signed out, and nobody is in
+    expect(one.get().photos).toHaveLength(1);
+    one.drawnFor('Alo');
+    expect(one.get().photos).toEqual([]);
+  });
+
+  it('nobody’s are the next member’s: taken before it was known whose they are, they go', async () => {
+    const one = new PostDraft();
+    one.add(photo('first'));
+    one.readBy('Alo', PAGE);
+    expect(one.get()).toMatchObject({ known: true, photos: [], photosGone: 'another' });
+    postAnswers = [says(409, 'another_member')];
+    one.write('এক');
+    await one.send(PAGE);
+    expect(one.get().known, 'somebody else is in, and has not been heard yet').toBeUndefined();
+    one.readBy('Badal', PAGE);
+    expect(one.get().known).toBe(true);
   });
 
   it('another member signs in while the second photo is on its way, and that breaks: the next tap sends no photo of the first one', async () => {

@@ -522,8 +522,9 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
       <video ref={video} hidden={!showVideo} muted playsInline autoPlay aria-hidden onPlay={(e) => capturingRef.current && e.currentTarget.pause()} onLoadedData={() => setPicture(true)} className="absolute inset-0 h-full w-full object-cover" data-testid="camera-video" />
 
       {phase === 'start' ? (
-        <div className="dm-pane-scroll flex items-center justify-center px-4">
-          <div className="flex max-w-[24rem] flex-col items-center gap-3 rounded-card border border-line bg-surface px-6 py-8 text-center" data-testid="camera-start">
+        <div className="dm-pane-scroll flex justify-center px-4">
+          {/* In the middle by its own margins, which give way: `items-center` would cut its top off where it is taller than the screen, and nobody can scroll there. */}
+          <div className="my-auto flex max-w-[24rem] flex-col items-center gap-3 rounded-card border border-line bg-surface px-6 py-8 text-center" data-testid="camera-start">
             <h2 className="text-title font-semibold text-fg">{t('camera.start.title')}</h2>
             <p className="text-body text-muted">{t('camera.start.body')}</p>
             {posts ? (

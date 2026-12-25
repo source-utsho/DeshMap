@@ -18,3 +18,10 @@ export function memberMark(accountId: string): number {
 export function memberTag(accountId: string): string {
   return createHash('sha256').update(`tag:${accountId}`).digest('base64url').slice(0, 22);
 }
+
+/**
+ * Whom a page with "Post" or a camera in it is drawn for: a member, by that tag, or nobody (`null`). So it is
+ * known at once, also without a connection, whose a photo is. The name is in no page, for the phone keeps
+ * the pages it has seen: a sheet asks for it.
+ */
+export const drawnFor = (account: { accountId: string } | null): string | null => account && memberTag(account.accountId);

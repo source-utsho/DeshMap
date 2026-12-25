@@ -38,7 +38,7 @@ export function ChoosePage(props: PostSheetPartProps) {
 
 function Choose({ near = [], draft: given, ...frame }: PostSheetPartProps) {
   const { t } = useI18n();
-  const [draft] = useState(() => given ?? new PostDraft(frame.initialPhoto));
+  const [draft] = useState(() => given ?? new PostDraft(frame.by));
   // As the map was when the sheet opened: it may move behind it ("Keep my area where I am").
   const [offered] = useState(near);
   const [page, setPage] = useState(() => draft.pageOfWords());

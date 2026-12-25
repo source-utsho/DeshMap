@@ -20,6 +20,7 @@ import { captureWork } from '@/lib/data/capture';
 import { getT } from '@/lib/i18n/server';
 import { parseRecordId } from '@/lib/ids/record';
 import { postsLive } from '@/lib/posts/live';
+import { drawnFor } from '@/lib/posts/mark';
 import { photoLimits } from '@/lib/posts/settings';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +39,7 @@ export default async function CapturePage({ searchParams }: Props) {
   const work = record ? await captureWork(record.id) : null;
   if (postsLive()) {
     if (work && query.know === '1') redirect(contributePath(work.rid, 'pin'));
-    const member = (await currentAccount()) !== null;
+    const member = drawnFor(await currentAccount());
     return (
       <PageFrame>
         <h1 className="text-page font-bold text-fg">{t('compose.photo.add')}</h1>

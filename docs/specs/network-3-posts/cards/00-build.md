@@ -79,7 +79,8 @@ Server
     an error or a log line: Postgres tells a refused row whole, so a write that holds a member's words,
     account or position runs in `quietly` (`src/lib/db/quietly.ts`), as `createPost` does.
     The phone keeps the pages it has seen for reading offline (`public/sw.js`), and a phone is often shared. So
-    **no page holds the reader's name**; it says that they are a member, and a sheet asks for the name when it
+    **no page holds the reader's name**; it says that they are a member, a page with "Post" by their tag
+    (`drawnFor`, so that whose a photo is is known without a connection too), and a sheet asks for the name when it
     opens. `mine` and `liked` may stand in a page: signing out empties what was kept. What nobody but the
     reader may see (a hidden post, as its author sees it) carries `data-dm-private`: that page is not kept.
     When a photo was taken is told to nobody but the moderator, as its spot is.
