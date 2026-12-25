@@ -15,7 +15,7 @@ import { placeName, placeShortName, type Lang, type StageKey, type Translator, t
 import { placePath } from '@/lib/ids';
 import { MAP_BOX, mapCaption, unplacedSentence, type ProjectPlaceSource, type RingAt, type UnplacedReason } from './minimap';
 import type { MiniMapDrawing } from './minimap-data';
-import { discWidth, nameStyle, placeNames } from './minimap-label';
+import { discWidth, nameStyle, outlineOf, placeNames } from './minimap-label';
 
 export interface MiniMapProps {
   drawing: MiniMapDrawing | null;
@@ -113,10 +113,16 @@ export function MiniMap({
   // Beside an "about here" ring a place's name gives way; without one it is where it always was.
   const rings = about.flatMap(({ at }) => (at ? [{ x: parseFloat(at.left), y: parseFloat(at.top) }] : []));
   const named = drawing.areas.flatMap((a) => (a.label ? [{ place: a.place, label: a.label }] : []));
-  const spots =
-    rings.length > 0
-      ? placeNames(named.map((a) => ({ name: placeShortName(a.place, lang), x: parseFloat(a.label.left), y: parseFloat(a.label.top) })), rings, placeName(drawing.frame, lang))
-      : null;
+  // A moved name stays on its own shaded area, read from the very path the SVG draws.
+  const shaded = rings.length > 0 ? new Map(drawing.areas.map((a) => [a.place.placeId, outlineOf(a.path, MAP_BOX.width, MAP_BOX.height)])) : null;
+  const spots = shaded
+    ? placeNames(
+        named.map((a) => ({ name: placeShortName(a.place, lang), x: parseFloat(a.label.left), y: parseFloat(a.label.top), area: shaded.get(a.place.placeId)! })),
+        rings,
+        placeName(drawing.frame, lang),
+        [...shaded.values()],
+      )
+    : null;
   const linkPlace = drawing.places.length === 1 ? drawing.places[0] : drawing.frame;
   return (
     <figure className={cn('overflow-hidden rounded-card border border-line bg-surface', className)} data-testid="minimap" data-precision={drawing.precision}>
