@@ -60,7 +60,7 @@ function JoinSheetFailed(props: JoinSheetProps) {
     const d = dialog.current;
     if (!failed || !d) return;
     if (!d.open) d.showModal();
-    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '', address);
+    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, __NA: true, [MARK]: true }, '', address); // `__NA`: JoinSheet.tsx
     const onPop = () => {
       if (history.state?.[MARK] !== true) d.close();
     };

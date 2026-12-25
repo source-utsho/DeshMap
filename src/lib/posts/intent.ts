@@ -39,6 +39,14 @@ export function withIntent(search: string, intent: Intent | null): string {
   return parts.length > 0 ? `?${parts.join('&')}` : '';
 }
 
+/** The page a tap belongs to: its path, and on the map what is open there. */
+export function pageOf({ pathname, search }: { pathname: string; search: string }): string {
+  if (pathname !== '/') return pathname;
+  const query = new URLSearchParams(search);
+  const open = ['place', 'work'].filter((name) => query.get(name)).map((name) => `${name}=${query.get(name)}`);
+  return open.length > 0 ? `/?${open.join('&')}` : '/';
+}
+
 /* ───────────── in this tab ───────────── */
 
 const KEY = 'deshmap.do';
@@ -55,10 +63,10 @@ function tab(): Store | null {
   }
 }
 
-/** A visitor's own tap, on the page at `path`. */
-export function keepIntent(intent: Intent, path: string, now = Date.now(), store = tab()): void {
+/** A visitor's own tap, on this page (`pageOf`). */
+export function keepIntent(intent: Intent, page: string, now = Date.now(), store = tab()): void {
   try {
-    store?.setItem(KEY, JSON.stringify({ do: intent, path, at: now }));
+    store?.setItem(KEY, JSON.stringify({ do: intent, page, at: now }));
   } catch {
     // Not kept: joining in the sheet still goes on, a way back from Facebook does not.
   }
@@ -73,10 +81,10 @@ export function forgetIntent(store = tab()): void {
 }
 
 /** What was tapped in this tab, on this page, not long ago; else null. */
-export function keptIntent(path: string, now = Date.now(), store = tab()): Intent | null {
+export function keptIntent(page: string, now = Date.now(), store = tab()): Intent | null {
   try {
-    const kept = JSON.parse(store?.getItem(KEY) ?? 'null') as { do?: unknown; path?: unknown; at?: unknown } | null;
-    if (!kept || !isIntent(kept.do) || kept.path !== path || typeof kept.at !== 'number') return null;
+    const kept = JSON.parse(store?.getItem(KEY) ?? 'null') as { do?: unknown; page?: unknown; at?: unknown } | null;
+    if (!kept || !isIntent(kept.do) || kept.page !== page || typeof kept.at !== 'number') return null;
     const age = now - kept.at;
     return age >= 0 && age <= KEPT_MS ? kept.do : null;
   } catch {

@@ -25,6 +25,7 @@ export function WaysStep({
   busy,
   error,
   facebookError,
+  returnTo,
   onWay,
   onPasskey,
   onLine,
@@ -38,6 +39,8 @@ export function WaysStep({
   error: string | null;
   /** Facebook's line: under its button (C17 m4). */
   facebookError: string | null;
+  /** Where Facebook brings the person back to, when the sheet was given an address of its own: a refresh of the page under it can take that out of the address bar. */
+  returnTo?: string;
   onWay: (way: Way) => void;
   onPasskey: () => void;
   /** The line under the ways, set by the Facebook button (card C10b). */
@@ -101,7 +104,7 @@ export function WaysStep({
             );
           })
         )}
-        {facebook && <FacebookButton purpose="join" disabled={busy} onLine={onLine} onOff={onFacebookOff} />}
+        {facebook && <FacebookButton purpose="join" returnTo={returnTo} disabled={busy} onLine={onLine} onOff={onFacebookOff} />}
         <ErrorLine text={facebookError} />
       </div>
 
