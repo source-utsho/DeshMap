@@ -1155,6 +1155,77 @@ Integration tests write only to `deshmap_test` (`src/test/db.ts` `testSql()`), w
 `src/test/int-setup.ts` migrates before they run. `pub` may be swapped by a nightly build while
 you work: a "relation does not exist" error goes away after a minute.
 
+## ETL by hand: trying one build step, the checks (card R1)
+
+**Trying one build step** (`etl/try.sh <step> [--keep] [--wait] [--replace] [--tag <tag>]`, for example
+`etl/try.sh 36` or `LOC_EVAL=1 etl/try.sh 36 --keep`) runs one `etl/build/NN_*.sql` step without a
+refresh, on three private schemas: `try_<tag>_pub` stands for `pub_next`, `try_<tag>_bld` for `bld`
+and `try_<tag>_etl` for `etl` (the default tag is your user name). It:
+
+- takes the refresh lock and refuses while someone else holds it (`--wait` waits up to two hours
+  instead; run from a script that already holds it, `DESHMAP_LOCK_HELD=1` says so);
+- drops any view in a `try_*` schema that depends on a live schema (one left by a run killed hard
+  would block the nightly's copy into `src`), and says so;
+- refuses when the tag's schemas exist already (kept by an earlier run, maybe someone else's: the
+  default tag is the login's), naming them and when they were made, unless `--replace`;
+- loads this working copy's rules into `try_<tag>_etl` (`00_rules.sql`, `loc_agent_rules.sql`, the
+  hooks, the functions the other steps define, such as `35_sharpen.sql`'s `etl.read_place` that
+  step 36 calls, then `test_rules.sql`, and `views.sql` only for a step that names `v_tender_`:
+  10 and 20), so a change to `00_rules.sql` is tried
+  too. The live `etl` is never touched: the hourly update checks that it is the one `pub` was built
+  with;
+- rewrites the step with `etl/lib/try-plan.ts`: every whole word `pub_next`, `bld` and `etl`
+  (names, strings, `create schema bld`, `nspname = 'etl'`, the `:b.` / `:pn.` variables of steps
+  37) becomes the private schema. `pub`, `src`, `gz`, `app` and `public` keep their names, so the
+  step reads them as the build does. A step that would still write one of them, truncate one of
+  its tables, grant on it, or make, change or drop a table, index, view, sequence or function in it
+  is refused before it runs (`liveWrites`): the row counters checked afterwards do not see those;
+- seeds the private schemas with plain copies (`like … including all`, then the rows) of every live
+  `pub` / `bld` table the step reads or changes, except the tables the step makes itself (first
+  named in a `drop table` or `create table`). Never a view: an object referring to `pub` or `bld`
+  stops the swap, as a scratch view did on 24 Dec 2026. Rule files count only when the step calls
+  one of their functions (step 38 and `hooks/site_confirm.sql`);
+- runs the step with `loc_eval` passed through (`LOC_EVAL=1`, as `build.sh`); the step prints its
+  own counts. Then it lists every table in the private schemas with its rows beside the live table
+  of the same name, and fails if any row of live `pub`, `pub_next`, `bld`, `src` or `gz` changed
+  meanwhile (the row counters of `pg_stat_user_tables`);
+- drops the private schemas, or with `--keep` keeps them (views over `src`, `pub` or `bld` are
+  dropped even then: they would block the next copy into `src` or the swap). Drop kept schemas
+  yourself: `drop schema try_<tag>_pub, try_<tag>_bld, try_<tag>_etl cascade`.
+
+The seeds are what the whole last build left, so they hold what the steps after the one tried
+added; a first trial of step 36 on 25 Dec 2026 made 38,507 site items against the nightly's 39,437,
+because the records steps 37 placed later were no longer unplaced. So before the step runs,
+`try.sh` takes those rows out again (`try-plan.ts` `laterEffects`). Every step that adds rows to a
+shared table first deletes its own by method (`delete from bld.record_place where method in
+('rhd_package', 'rhd_stretch')` in 37_rhd), and the same deletes, run on the seed, leave what the
+tried step finds in a build. Anything else a later step does to a seed cannot be undone: a change in
+place (step 38's citizen confirmation, step 36's `corroborated_by` for a trial of 35), rows added
+without such a delete (35's for a trial of 32), a table remade. `try.sh` names each, with the number
+of seeded rows that carry it where the change leaves a mark (`IN_PLACE_MARK`), and ends by saying
+its counts are not a build's when any is above zero or unknown. A step's own earlier rows it deletes
+first, as on any re-run; `pub.record` has the hourly updates. The counts show what a change does;
+they are not a rebuild (`etl/refresh.sh`). `test_work_type.sh` and `test_locate_fixtures.sh` test the live `etl`, so `try.sh` does
+not run them. Seeding step 36 took 92 s (`pub.record`, 5.5 GB, 68 s of it); the step itself 2,650 s
+with the back-test (2,261 s in the nightly without).
+
+**The checks** (`etl/check/reconcile.ts`, `etl/check/run.sh`, `pnpm test:data`) run their
+DeshMap-side queries side by side. Each step of checks, or each part of a big step (`STEPS`: the
+place-honesty step is six parts), is a unit. `DESHMAP_CHECK_POOL` units run at once (default 6, at
+most 12; 1 is the old one-at-a-time run), each on its own connection, with parallel hash joins off
+(as in `build.sh`). The longest parts start first (`START_FIRST`). So `pnpm test:data` against
+the live `pub` puts up to six heavy queries on the database at once, and it takes no lock: beside
+the site's own load, or while a build runs, `DESHMAP_CHECK_POOL=1 pnpm test:data` is the gentle
+form (one query at a time, as before). The nightly runs the checks under its own lock. Every warehouse query goes
+through one queue (`etl/check/schedule.ts` `serialQueue`), so the warehouse still gets one query
+at a time, with the same retries. The table is printed in the order and with the verdicts of a
+one-at-a-time run (`joinInOrder`): a step that fails part-way prints its checks up to the error
+row and nothing of its later parts, as before. Each check's seconds go to stderr as it ends
+(`check   12.3 s  step: name`), and under the table come the 15 slowest (seconds since the
+previous check of the same part, so a part's first check carries its setup; `wh` is the time of
+those spent waiting for the warehouse queue) and the warehouse's own total. The parts of a step
+must not share state: a check that needs another's result stays in the same part.
+
 ## Performance budget (measured 9 Dec 2026, `next start`)
 
 JS on `/`: 154.8 KB gzip in 9 files without the `noModule` polyfill (budget 170 KB; 153.3 KB
