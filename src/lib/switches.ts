@@ -22,3 +22,12 @@ export function netPagesFeed(env: Env = process.env): boolean {
 export function netSignup(env: Env = process.env): boolean {
   return env.DESHMAP_NET_SIGNUP === 'on';
 }
+
+/**
+ * "About here" markers (docs/specs/about-here): the tile layer, the legend row, the work page's and
+ * the story's words, the counts. On only for the exact word "on". The gate `agent_site_about` must be
+ * open as well: ask aboutSource() (src/lib/data/about.ts), which reads both.
+ */
+export function aboutHere(env: Env = process.env): boolean {
+  return env.DESHMAP_ABOUT_HERE === 'on';
+}
