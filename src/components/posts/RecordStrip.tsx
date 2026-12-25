@@ -44,7 +44,8 @@ export function RecordStrip({ strip, lang, t }: RecordStripProps) {
     >
       {strip.kind === 'work' ? (
         // The box round WorkFacts is taken away, so its chip and type wrap in one row with the rest.
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 [&>.flex]:contents">
+        // The chip gets an edge: the tint of "Tender closed" is all but the colour of the strip.
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 [&_[data-stage]]:inset-ring [&_[data-stage]]:inset-ring-fg/12 [&>.flex]:contents">
           {lead} <WorkFacts stage={strip.stage} planStale={strip.planStale} workType={strip.workType} lang={lang} />
           {strip.thatDay && (
             <span className="inline-flex items-center gap-1.5">
@@ -55,8 +56,8 @@ export function RecordStrip({ strip, lang, t }: RecordStripProps) {
           )}
         </div>
       ) : (
-        // One sentence: a line may break before the next fact, and an address follows the label.
-        <div className="min-w-0 flex-1 break-words [&>.whitespace-nowrap]:inline-block [&>p]:inline">
+        // One sentence: an address follows its label. Three lines of it are shown; all of it is read out.
+        <div className="clamp-3 min-w-0 flex-1 break-words [&>p]:inline">
           {lead} {words(strip)}
         </div>
       )}

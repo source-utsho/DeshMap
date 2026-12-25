@@ -11,6 +11,7 @@ import { sql } from '@/lib/db';
 import { followerCount, followerCountShown } from '@/lib/follow/count';
 import { normaliseFollowId, type FollowKind } from '@/lib/follow/types';
 import { getT } from '@/lib/i18n/server';
+import { postsLive } from '@/lib/posts/live';
 
 export interface PageHeaderProps {
   kind: FollowKind;
@@ -41,7 +42,8 @@ async function shownCount(kind: FollowKind, id: string): Promise<number | null> 
 
 export async function PageHeader({ kind, id, name, nameNote, facts, aside, shareTitle }: PageHeaderProps) {
   const [{ t }, followers] = await Promise.all([getT(), shownCount(kind, id)]);
-  const record = kind === 'office' ? t('common.page.record.office') : kind === 'firm' ? t('common.page.record.firm') : t('common.page.record');
+  // An office or a firm runs no page here; with posts on, the page also holds what people say (network step 3, C19).
+  const record = kind === 'work' || kind === 'place' ? t('common.page.record') : postsLive() ? t(`posts.header.${kind}`) : t(`common.page.record.${kind}`);
   return (
     <header className="flex flex-col gap-3" data-testid="page-header" data-kind={kind}>
       <div className="flex items-start gap-4">

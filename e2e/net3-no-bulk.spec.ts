@@ -131,7 +131,7 @@ test('an answer says a name and words, never an account or a coordinate, and is 
   const text = await answer.text();
   const post = (JSON.parse(text) as PostList).posts[0]!;
   expect(post.id).toBe(withPhoto.postId);
-  expect(Object.keys(post).sort()).toEqual(['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'stageThen', 'state']);
+  expect(Object.keys(post).sort()).toEqual(['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'stageThen', 'state', 'strip']);
   expect(Object.keys(post.photos[0]!).sort()).toEqual(['atSite', 'height', 'id', 'placeBn', 'placeEn', 'rough', 'tag', 'takenAt', 'thumbHeight', 'thumbWidth', 'v', 'width']);
   for (const secret of [author.accountId, withPhoto.photos[0]!.storedName, 'spot', 'account']) expect(text).not.toContain(secret);
   // A coordinate would be a number with decimals.

@@ -17,17 +17,15 @@ import { placeName, placeTierLabel, workTypeLabel, type Lang, type StageKey, typ
 import { placePath } from '@/lib/ids';
 
 /**
- * The next fact of the facts line, after a middle dot. The dot stays with the fact it leads, so a
- * wrapped line never ends or starts on a lone dot.
+ * The next fact of the facts line, after a middle dot. The dot is drawn behind a space, which takes
+ * no room where a line breaks: so a wrapped line neither ends nor starts on a lone dot.
  */
 function NextFact({ children }: { children: ReactNode }) {
   return (
-    <span className="whitespace-nowrap">
-      <span aria-hidden className="mx-1.5">
-        ·
-      </span>
-      {children}
-    </span>
+    <>
+      <span className="fact-dot"> </span>
+      <span className="whitespace-nowrap">{children}</span>
+    </>
   );
 }
 
