@@ -6,10 +6,13 @@
 import { printedAmount } from '@/components/work/fields';
 import { mapCaption, unplacedSentence, type CaptionDrawing, type ProjectPlaceSource, type UnplacedReason } from '@/components/work/minimap';
 import { estimateComparable } from '@/components/work/story';
+import type { AboutMark } from '@/lib/data/about';
 import type { WorkFull } from '@/lib/data/works';
 import type { PlaceRef } from '@/lib/data/types';
 import { placeName, type Lang, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
+import { aboutListKeys } from '@/lib/loc/about';
+import { aboutName } from '@/lib/loc/how';
 
 export const STORY_PARTS = ['what', 'money', 'timeline', 'who', 'photos', 'where'] as const;
 export type StoryPart = (typeof STORY_PARTS)[number];
@@ -103,6 +106,7 @@ const BASIS_KIND: Readonly<Record<string, BasisKind>> = {
   text_city_corporation: 'text',
   named_district: 'text',
   district_in_text: 'text',
+  office_division_in_title: 'text', // "under Natore Road Division": the title gives the district
   text_district: 'text',
   project_title_upazila: 'text',
   project_title_district: 'text',
@@ -184,4 +188,35 @@ export function whereFallback(w: WhereFacts, lang: Lang, t: Translator): string[
   if (w.printedDistrict) out.push(t('work.map.unplaced.printedDistrict', { text: w.printedDistrict }));
   if (w.writtenPlace) out.push(t('work.map.unplaced.written', { text: w.writtenPlace }));
   return out;
+}
+
+/** The place line of a work with "about here" markers, in its parts, and the credits its lists ask for. */
+export interface AboutPlaceFacts {
+  /** "About here, not exact". */
+  notExact: string;
+  /** Each institution by its list's own name for it, with the list: "Kapasia High School (NSDI)". */
+  at: string[];
+  /** "Not checked on the ground". */
+  notChecked: string;
+  /** Once per list. */
+  credits: string[];
+}
+
+/**
+ * What the map's preview and the story say of a work with markers (docs/specs/about-here/SPEC.md §4);
+ * null for a work without. Never a coordinate, a feature id or a reader's label.
+ */
+export function aboutPlaceFacts(marks: readonly Pick<AboutMark, 'list' | 'nameEn' | 'nameBn' | 'kind'>[], lang: Lang, t: Translator): AboutPlaceFacts | null {
+  if (marks.length === 0) return null;
+  return {
+    notExact: t('loc.about.notExact'),
+    at: [...new Set(marks.map((m) => `${aboutName(m, lang, t)} (${t(aboutListKeys(m.list)!.short)})`))],
+    notChecked: t('loc.about.notChecked'),
+    credits: aboutCredits(marks, t),
+  };
+}
+
+/** The credit of each list that placed one of the markers, once. */
+export function aboutCredits(marks: readonly Pick<AboutMark, 'list'>[], t: Translator): string[] {
+  return [...new Set(marks.map((m) => t(aboutListKeys(m.list)!.credit)))];
 }

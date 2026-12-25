@@ -548,7 +548,7 @@ New, in `aboutHere()`:
 | `about-here markers not at their feature's own point` | `not st_equals(a.geom, gz.feature.pt)` (never moved) |
 | `about-here markers whose feature is gone, flagged or not a site` | as 1744 plus flags |
 | `about-here markers where the landmark rule holds` | `etl.loc_landmark_only(kind, title)` true for the record's title |
-| `about-here markers more than about 2 km outside the work's place` | outside the union + 2 km, or outside the upazila |
+| `about-here markers outside the work's finest place, or far outside their record's` | outside the outline of the work's union, pourashava or upazila (no allowance: tightened 25 Dec 2026) |
 | `about-here features marking works whose places differ` | one feature in rows of two different best places |
 | `about-here works with only some of their parts` | `count(*) < n_parts` per work |
 | `"about here" facts holding coordinates` | `how::text ~ '\d{2}\.\d{4,}'` or a `how -> 'feature' -> 'id'` |

@@ -1,15 +1,17 @@
 // DeshMap's own vector tiles (docs/SPEC.md "Routes": /api/tiles/[layer]/[z]/[x]/[y]):
 //   places  the shaded places of the zoom's tier, with their count chips
-//   works   P1 pins and P2 road lines
+//   works   P1 pins and P2 road lines, and "about here" markers while their switch and gate are on
 //   cards   the camera view's works and union counts, JSON, at zoom 12 only (src/lib/map/camera-tile.ts)
 // The query string holds the map route's filters (src/lib/map/home-url.ts) and `v`, the data
 // version (only there to keep a browser from reusing a tile of an older build).
 
 import type { NextRequest } from 'next/server';
+import { aboutSource, isMissingTable, NO_ABOUT } from '@/lib/data/about';
 import { parseFeedFilters } from '@/lib/data/filters';
 import { clientIp, ipKey, notFound, tooManyRequests } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
 import { filterQuery } from '@/lib/map/home-url';
+import { ABOUT_MIN_ZOOM } from '@/lib/loc/about';
 import { mapClock, mapDataVersion } from '@/lib/map/server/data';
 import { CAMERA_ZOOM } from '@/lib/map/camera-tile';
 import { cameraTile } from '@/lib/map/server/camera';
@@ -50,9 +52,18 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ layer: 
   try {
     const version = await mapDataVersion();
     const key = `${layer}/${z}/${x}/${y}?${filterQuery(filters)}|${layer === 'places' ? lang : ''}|${version}|${clock.today}`;
+    // The state of the "about here" markers is part of a works tile's key, read on every request: a
+    // flip of the switch or the gate, or a build that makes their table, never meets an older tile.
+    const works = async () => {
+      const about = z >= ABOUT_MIN_ZOOM ? await aboutSource() : NO_ABOUT;
+      return cachedTile(`${key}|${about.tag}`, () => worksTile(z, x, y, filters, clock, about));
+    };
     const { tile, hit } = cards
       ? await cachedTile(`cards/${x}/${y}|${version}|${clock.today}`, async () => new TextEncoder().encode(JSON.stringify(await cameraTile(x, y, clock))))
-      : await cachedTile(key, () => (layer === 'places' ? placesTile(z, x, y, filters, clock, lang) : worksTile(z, x, y, filters, clock)));
+      : layer === 'places'
+        ? await cachedTile(key, () => placesTile(z, x, y, filters, clock, lang))
+        : // Their table can go between that look and the cut (`pub` put back to an older build): look again, once.
+          await works().catch((error: unknown) => (isMissingTable(error) ? works() : Promise.reject(error)));
     const headers = new Headers({
       // The browser keeps a tile five minutes (and may show it an hour while it asks again), so panning
       // back costs nothing; never a shared cache, which would hand tiles past the own-pages check.

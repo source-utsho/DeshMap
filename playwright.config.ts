@@ -109,6 +109,20 @@ const NET2_ENV: Record<string, string> = SIGNUP
     }
   : { DESHMAP_NET_SIGNUP: 'off' };
 
+// E2E_ABOUT=1 runs the "about here" tests (e2e/about-*.spec.ts but about-off) against a server with
+// DESHMAP_ABOUT_HERE=on, and only those (docs/specs/about-here/PLAN.md §5). Without it the switch is
+// forced off and about-off checks that nothing a visitor sees has changed. Either way the server is
+// given the same made-up markers: the tests write the file named here (e2e/fixtures.ts
+// writeAboutFixture), as `pub` has none until their gate opens. The path is kept in this process's
+// settings so the workers, which load this file again, write where the server reads.
+const ABOUT = process.env.E2E_ABOUT === '1';
+const ABOUT_TESTS = /about-(?!off)[^/]*\.spec\.ts$/;
+process.env.E2E_ABOUT_FIXTURE ||= join(process.cwd(), 'test-results', 'about-fixture.json');
+const ABOUT_ENV: Record<string, string> = {
+  DESHMAP_ABOUT_HERE: ABOUT ? 'on' : 'off',
+  ...(NET1 || NET2 || NET3 ? {} : { DESHMAP_E2E: '1', E2E_ABOUT_FIXTURE: process.env.E2E_ABOUT_FIXTURE }),
+};
+
 // The gate is always on in these tests, so that it is tested. Without settings, a throwaway key is used.
 export const PREVIEW_KEY = process.env.DESHMAP_PREVIEW_KEY || 'e2e-preview-key';
 
@@ -124,7 +138,9 @@ const SELECTED = NET3
     ? { testMatch: POSTS ? NET2_TESTS : [NET2_TESTS, NET3_OFF] }
     : NET1
       ? { testMatch: NET1_TESTS }
-      : { testIgnore: [NET1_TESTS, NET2_TESTS, NET3_TESTS] };
+      : ABOUT
+        ? { testMatch: ABOUT_TESTS }
+        : { testIgnore: [NET1_TESTS, NET2_TESTS, NET3_TESTS, ABOUT_TESTS] };
 
 export default defineConfig({
   testDir: './e2e',
@@ -190,6 +206,7 @@ export default defineConfig({
         DESHMAP_NET_PAGES_FEED: NET1 || NET2 || NET3 ? 'on' : 'off',
         DESHMAP_NET_POSTS: POSTS ? 'on' : 'off',
         DESHMAP_ORIGIN: '',
+        ...ABOUT_ENV,
         ...NET2_ENV,
       },
     },

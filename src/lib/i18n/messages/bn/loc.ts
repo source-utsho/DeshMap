@@ -170,4 +170,26 @@ export const loc = {
   'hint.dghs_loc': '◇ জায়গার অবস্থান: স্বাস্থ্য অধিদপ্তর (ডিজিএইচএস)',
   'hint.ask': 'কাজটি কোথায় জানেন? দেখিয়ে দিন',
   'hint.more': 'খোলা তালিকার একটি জায়গা হয়তো সেটি: কাজের পাতায় দেখুন',
+
+  // "About here" (docs/specs/about-here): the words never claim an exact site
+  'about.name': 'প্রায় এখানে',
+  'about.notExact': 'প্রায় এখানে, ঠিক এখানে নয়',
+  'about.badgeLine': 'প্রায় এখানে: {name}',
+  'about.lead': 'কাজটি {name}-এ। {list} প্রতিষ্ঠানটিকে এখানে দেখায়।',
+  'about.notChecked': 'মাঠে যাচাই করা হয়নি',
+  'about.caveat': 'মাঠে যাচাই করা হয়নি। একই প্রতিষ্ঠানকে দুটি তালিকা সাধারণত এক কিলোমিটারের মধ্যে দেখায়, কখনো আরও দূরে।',
+  'about.how': 'দুটি আলাদা যন্ত্র-পাঠে কাজের লেখা পড়ে একই প্রতিষ্ঠান বাছাই করা হয়েছে: {name}। প্রতিষ্ঠানটির জায়গা শুধু {list}-এ আছে, তাই চিহ্নটি “প্রায় এখানে”, পিন নয়।',
+  // where no mark is drawn beside the words (the story)
+  'about.howNoMark': 'দুটি আলাদা যন্ত্র-পাঠে কাজের লেখা পড়ে একই প্রতিষ্ঠান বাছাই করা হয়েছে: {name}। প্রতিষ্ঠানটির জায়গা শুধু {list}-এ আছে, তাই একে ঠিক জায়গা বলা হচ্ছে না।',
+  'about.ask': 'ঠিক জায়গাটি জানেন? দেখিয়ে দিন',
+  'about.wrong': 'প্রতিষ্ঠানটি ভুল? জানান',
+  'about.list.short.nsdi': 'এনএসডিআই',
+  'about.list.short.osm': 'ওপেনস্ট্রিটম্যাপ',
+  'about.list.short.dghs_loc': 'ডিজিএইচএস',
+  'about.list.long.nsdi': 'বাংলাদেশ জরিপ অধিদপ্তরের তালিকা (এনএসডিআই)',
+  'about.list.long.osm': 'ওপেনস্ট্রিটম্যাপ',
+  'about.list.long.dghs_loc': 'স্বাস্থ্য অধিদপ্তরের তালিকা (ডিজিএইচএস)',
+  'about.credit.osm': '◯ জায়গার অবস্থান: © OpenStreetMap অবদানকারীরা',
+  'about.credit.nsdi': '◯ জায়গার অবস্থান: বাংলাদেশ জরিপ অধিদপ্তর (এনএসডিআই)',
+  'about.credit.dghs_loc': '◯ জায়গার অবস্থান: স্বাস্থ্য অধিদপ্তর (ডিজিএইচএস)',
 } as const satisfies Record<string, string>;

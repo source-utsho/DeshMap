@@ -13,8 +13,9 @@ import type { PlaceRef } from '@/lib/data/types';
 import { stageVar } from '@/lib/design/tokens';
 import { placeName, placeShortName, type Lang, type StageKey, type Translator, type WorkType } from '@/lib/i18n';
 import { placePath } from '@/lib/ids';
-import { MAP_BOX, mapCaption, unplacedSentence, type ProjectPlaceSource, type UnplacedReason } from './minimap';
+import { MAP_BOX, mapCaption, unplacedSentence, type ProjectPlaceSource, type RingAt, type UnplacedReason } from './minimap';
 import type { MiniMapDrawing } from './minimap-data';
+import { discWidth, nameStyle, outlineOf, placeNames } from './minimap-label';
 
 export interface MiniMapProps {
   drawing: MiniMapDrawing | null;
@@ -45,6 +46,12 @@ export interface MiniMapProps {
   mark?: { left: string; top: string; name: string; label: string } | null;
   /** The credit of the marked place's source (OpenStreetMap's), shown under the map with it. */
   markCredit?: string | null;
+  /**
+   * The work's "about here" markers (docs/specs/about-here): a dashed hollow ring in the stage colour
+   * at the list's point for the institution, with a soft disc of 1 km round it, never a pin; and a
+   * second line under the badge, which stays the shaded place's.
+   */
+  about?: { name: string; at: RingAt | null }[];
   lang: Lang;
   t: Translator;
   className?: string;
@@ -65,6 +72,7 @@ export function MiniMap({
   purchase = false,
   mark = null,
   markCredit = null,
+  about = [],
   lang,
   t,
   className,
@@ -102,6 +110,19 @@ export function MiniMap({
 
   const colour = stageVar(stage);
   const TypeIcon = WORK_TYPE_ICONS[workType];
+  // Beside an "about here" ring a place's name gives way; without one it is where it always was.
+  const rings = about.flatMap(({ at }) => (at ? [{ x: parseFloat(at.left), y: parseFloat(at.top) }] : []));
+  const named = drawing.areas.flatMap((a) => (a.label ? [{ place: a.place, label: a.label }] : []));
+  // A moved name stays on its own shaded area, read from the very path the SVG draws.
+  const shaded = rings.length > 0 ? new Map(drawing.areas.map((a) => [a.place.placeId, outlineOf(a.path, MAP_BOX.width, MAP_BOX.height)])) : null;
+  const spots = shaded
+    ? placeNames(
+        named.map((a) => ({ name: placeShortName(a.place, lang), x: parseFloat(a.label.left), y: parseFloat(a.label.top), area: shaded.get(a.place.placeId)! })),
+        rings,
+        placeName(drawing.frame, lang),
+        [...shaded.values()],
+      )
+    : null;
   const linkPlace = drawing.places.length === 1 ? drawing.places[0] : drawing.frame;
   return (
     <figure className={cn('overflow-hidden rounded-card border border-line bg-surface', className)} data-testid="minimap" data-precision={drawing.precision}>
@@ -147,19 +168,42 @@ export function MiniMap({
           ))}
         </svg>
 
-        {drawing.areas.map(
-          (a) =>
-            a.label && (
+        {/* The 1 km round each marker, at its true size, only where that is larger than the ring. */}
+        {rings.length > 0 && (
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            {about.map(
+              ({ at }, i) =>
+                at && (
+                  <svg
+                    key={i}
+                    data-about-disc
+                    viewBox={`${-at.disc.r} ${-at.disc.r} ${2 * at.disc.r} ${2 * at.disc.r}`}
+                    className="absolute aspect-square -translate-x-1/2 -translate-y-1/2"
+                    style={{ left: at.left, top: at.top, width: discWidth(at.disc.r, MAP_BOX.width) }}
+                  >
+                    <circle r={at.disc.r - 0.5} fill={colour} fillOpacity={0.1} stroke={colour} strokeOpacity={0.6} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                ),
+            )}
+          </div>
+        )}
+
+        {named.map((a, i) => {
+          const spot = spots?.[i];
+          return (
+            (!spots || spot) && (
               <span
                 key={a.place.placeId}
+                data-place-name
                 aria-hidden
                 className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-small font-semibold whitespace-nowrap text-fg"
-                style={{ ...a.label, textShadow: HALO }}
+                style={{ ...(spot ? nameStyle(spot) : a.label), textShadow: HALO }}
               >
                 {placeShortName(a.place, lang)}
               </span>
-            ),
-        )}
+            )
+          );
+        })}
 
         {drawing.pins.map((p, i) => (
           <span
@@ -172,6 +216,25 @@ export function MiniMap({
             <TypeIcon className="size-4" strokeWidth={2.25} />
           </span>
         ))}
+
+        {about.map(
+          ({ name, at }, i) =>
+            at && (
+              <span
+                key={i}
+                data-testid="minimap-about"
+                role="img"
+                aria-label={`${t('loc.about.notExact')}: ${name}`}
+                className="pointer-events-none absolute size-[18px] -translate-x-1/2 -translate-y-1/2"
+                style={{ left: at.left, top: at.top }}
+              >
+                {/* Eight dashes round a 15.5 px circle, 2.5 px thick: the big map's marker, hollow and without a glyph. */}
+                <svg aria-hidden viewBox="0 0 18 18" className="block size-full">
+                  <circle cx={9} cy={9} r={7.75} fill="var(--surface)" fillOpacity={0.85} stroke={colour} strokeWidth={2.5} strokeDasharray="3.7 2.387" />
+                </svg>
+              </span>
+            ),
+        )}
 
         {mark && (
           <span
@@ -229,6 +292,13 @@ export function MiniMap({
             </span>
           )}
         </div>
+        {about.length > 0 && (
+          <div className="text-small font-medium break-words text-fg" data-testid="minimap-about-line">
+            {[...new Set(about.map((a) => a.name))].map((name) => (
+              <p key={name}>{t('loc.about.badgeLine', { name })}</p>
+            ))}
+          </div>
+        )}
         <p className="text-small text-fg">{mapCaption(drawing, lang, t, { citizenPin, placeSource, purchase })}</p>
         {drawing.named && drawing.places[0] && (
           <p className="text-small text-muted" data-testid="minimap-named">

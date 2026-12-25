@@ -119,6 +119,16 @@ it leaves out and why; the source's own published fields, never a person's priva
   carry `[removed]` where a phone-shaped number stood). The site states no licence; by the owner's
   rule (25 Dec 2026) it is a private matching aid: its rows never leave DeshMap, its passing
   drawings may be drawn on the site (licence `lgcrrp-mis`).
+- `researched_footprint` (the sources lane's audited findings of where the largest contracts are,
+  card RF1; a location aid, makes no records): ids and codes, the class, the reader's position as
+  stored and as numbers, the cited list and object id, km marks, the host name of the document's web
+  address (never the address itself: readers wrote words there, and the warehouse's person screen
+  does not read it), the audit's findings, the flags, the computed facts (metres, ids, counts),
+  value and provenance. **Never** its free text (`tie_quote`, `label`, `audit_note`,
+  `quote_address`, `held_reason`, `licence_note`, `earlier_tender_or_package`) nor the names beside
+  ids (`pt_*_name`, `near_*_name`, `near_admin_centre_what`): names come from DeshMap's own tables by
+  id. **Held rows** (resettlement or social documents, waiting for the owner) are not copied at all.
+  Nothing of it is shown or handed on as it is (docs/specs/researched-footprints/SPEC.md §12).
 - **Suppliers and winners** (World Bank, AIIB, IsDB, BPPA) are shown only when the name reads as a
   firm (`etl.firm_name_shown`: an individual consultant is a private person; the World Bank's
   "INDIVIDUAL CONSULTANT" is not a name; since the second independent check of R1 an official's
@@ -310,6 +320,9 @@ sharpened row never lowers precision already established, records `source = 'awa
 ## 6. Refresh
 
 - `etl/refresh.sh full` — nightly 07:10 Asia/Dhaka: export → load `src` → build staging → checks → swap.
+  Its unit (`deploy/units/deshmap-refresh.service`) stops it after 6 h, the wait for the refresh lock
+  (up to 2 h) included; a run on a busy machine has passed 3 h. A run stopped there has not swapped
+  unless it had reached that step: the previous `pub` stays.
 - `etl/refresh.sh tenders` — hourly: tenders published or changed since the last high-water mark, their
   lots, notice extras and plan links; upserted into `pub` in place.
 - A refresh that fails any check in §7 leaves the previous `pub` in place and exits non-zero.
@@ -772,6 +785,10 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 | `district` (all evidences incl. `office_district_in_text`, `office_territory_district`) | 5 |
 | `national`, `not_stated`, no row yet | 6 |
 
+- **A road zone or circle serves several districts, and its own district is not the work's** (card PM2,
+  25 Dec 2026, `40_work_place.sql`): where the title names the road division ("under Natore Road
+  Division", `etl.named_office_divisions`), the work is in that division's district (P5, evidence
+  `office_division_in_title`) and the office's rows elsewhere go. Counts: docs/handoff/103.
 - A pin's union / upazila is recomputed by point-in-outline on DeshMap's own outlines, so a pin
   always lies in the place it is listed under — **except** within the 2 km band of outline noise
   around the one union its own text names (review round 1, 9 Dec 2026): there the pin is listed
@@ -1004,7 +1021,9 @@ a river, the "East" part of a split place, a pourashava without the word pourash
 neighbourhood that shares a rural union's name are not used; at most three places; the result must
 be finer than and inside what the record already had; a text that names two or more districts (a
 corridor or a list) gives districts only; "Sundarban" is the forest, not the union; a single-digit
-national highway ("N 6") marks a road text. 77,623 records sharpened (68,366 contracts,
+national highway ("N 6") marks a road text; "Rooppur" in a record that names the nuclear power plant or
+its Green City (`etl.names_rooppur_plant`) is the plant's place, Ishwardi upazila, never Ruppur union of
+Bera. 77,623 records sharpened (68,366 contracts,
 9,257 tenders). **Measured:** 300 random sharpened rows read by hand, 291 judged right (97.0%); the
 9 wrong ones (railway-area names in Chattogram city, a road named after its ends, a transmission
 line route) were then excluded by the last three rules (re-checked: all 9 no longer sharpen wrongly).
@@ -1284,6 +1303,17 @@ the table.
   was allowed: about 2,270 plans, 1,800 contracts or Tk 15 bn could have gone missing silently.)
 - placement against the warehouse allows each documented demotion only at the levels it can
   lower (a dropped text reading at upazila / district, a demoted pin at point and road …);
+- **the "about here" markers** (`etl/check/about.ts`, step `aboutHere`; docs/specs/about-here/): the gate,
+  two agreeing readers, the lists, no pin or line on the work or on any of its records, no purchase,
+  no place centre, the list's own point, a live unflagged feature, no landmark, inside the work's place,
+  no feature shared by records of different places, all parts or none, no reading of the work against it,
+  the list's own licence and name, no coordinate, id or reader in the facts; with the gate open, the same rows as
+  `bld.about_would`.
+  While the gate is closed `work_about` is empty, so the same rules also run on `bld.about_would`
+  (`pub_next` only); a bad row there blocks nothing and prints a line
+  `ABOUT-HERE (gate closed, not blocking):` under the table, counted apart in the summary line. A marker on a
+  work drawn exactly blocks on `pub_next`; on the live `pub` it prints `ABOUT-HERE (live pub, not blocking):`;
+  4-7 s with 15,405 markers (25 Dec 2026);
 - place honesty, independent of the warehouse: every pin inside the place it is listed under;
   every `work_place` district / upazila / union id a place; no pin with a coordinate typed to 2 decimals; no pin
   coordinate shared by works whose texts name different unions of the pin's district, no pin more
