@@ -528,6 +528,82 @@ test('the network is lost at the second photo: “Try again” sends only what h
   expect(await e2eDb()`select 1 from app.post_photo where account_id = ${who.accountId}`, 'no upload is left over').toHaveLength(3);
 });
 
+test('closed while a photo is on its way: a line says what became of it, the reason too', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the refusal
+  const who = await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  await page.goto(freshFirm());
+  await openSheet(page);
+  await words(page).fill('e2e on its way');
+  await toCamera(page, phone);
+  await shoot(page, 'en', 1);
+  await page.getByTestId('cam-done').click();
+  let go: () => void = () => {};
+  const held = () => new Promise<void>((resolve) => (go = resolve));
+  let gate = held();
+  let refused = true;
+  await page.route('**/api/posts/photo', async (route) => (await gate, route.continue()));
+  await page.route('**/api/posts', async (route) => {
+    await gate;
+    const { photos } = route.request().postDataJSON() as { photos: PostedPhoto[] };
+    return refused ? refusal(422, 'stale', { photoId: photos[0]!.photoId })(route) : route.continue();
+  });
+  const leaveIt = async (label: string) => {
+    await send(page).click();
+    await expect(send(page)).toContainText(label);
+    await page.goBack();
+    await expect(sheet(page)).toHaveCount(0);
+    go();
+  };
+  await leaveIt('Sending photo 1 of 1…');
+  await expect(page.locator('.dm-toast')).toContainText(say('en', 'photo.refused.stale', { n: 1 }), { timeout: 30_000 });
+
+  // Opened again: words and photo are there. This time it arrives.
+  await openSheet(page);
+  await expect(words(page)).toHaveValue('e2e on its way');
+  await expect(rows(page)).toHaveCount(1);
+  refused = false;
+  gate = held();
+  await leaveIt(say('en', 'sheet.sending'));
+  await expect(page.locator('.dm-toast').filter({ hasText: SPEC.en.live4all })).toBeVisible({ timeout: 30_000 });
+  expect(await e2eDb()`select body, photo_count from app.post where account_id = ${who.accountId}`).toMatchObject([{ body: 'e2e on its way', photo_count: 1 }]);
+  expect(await page.evaluate(() => sessionStorage.getItem('deshmap.words')), 'nothing waits in the tab any more').toBeNull();
+});
+
+test('in the feed: the photos stay when another page is chosen, and “before” goes with the work', async ({ page }) => {
+  const who = await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  const [on] = await e2eDb()<{ work: string; place: string }[]>`select anchor_record_id as work, upazila_id as place from pub.work where anchor_record_id = ${works.pop()!}`;
+  await page.goto(`/?${new URLSearchParams({ ...on, pane: 'stories' })}`);
+  const post = page.getByTestId('feed-pane').getByTestId('post-button');
+  const near = (of: string) => page.locator(`[data-testid="post-near"][data-page="${of}"]`);
+  const before = rows(page).getByTestId('photo-before');
+  const isFor = (of: string) => expect(page.getByTestId('post-for')).toHaveAttribute('data-page', of, { timeout: 30_000 });
+
+  await post.click({ timeout: 30_000 });
+  await near(`work:${on!.work}`).click({ timeout: 30_000 });
+  await toCamera(page, phone);
+  await shoot(page, 'en', 1);
+  await page.getByTestId('cam-done').click();
+  await before.click();
+  // Closed and opened again: for the same page, though no word stands in it.
+  await page.getByTestId('post-close').click();
+  await expect(sheet(page)).toHaveCount(0);
+  await post.click();
+  await isFor(`work:${on!.work}`);
+  await expect(before).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByTestId('post-another').click();
+  await near(`place:${on!.place}`).click();
+  await isFor(`place:${on!.place}`);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(before).toHaveCount(0);
+  await shot(page, 'en-12-another-page');
+  await send(page).click();
+  await expect(page.getByTestId('post-title')).toHaveText(SPEC.en.live4all, { timeout: 45_000 });
+  expect(await e2eDb()`select p.page_kind || ':' || p.page_id as page, f.tag from app.post p join app.post_photo f using (post_id) where p.account_id = ${who.accountId}`).toEqual([{ page: `place:${on!.place}`, tag: null }]);
+});
+
 test('the tab hidden: everything is off; seen again: the camera comes back; signed out meanwhile: it does not', async ({ page, context, allowProblems }) => {
   allowProblems.value = true; // 401
   const who = await memberOn(page, 'en');
