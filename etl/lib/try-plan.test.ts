@@ -196,3 +196,37 @@ describe('tableUses inside a function body', () => {
     expect(tableUses([fn], s)).toEqual([{ schema: 'bld', table: 'rp_run', written: true, made: true }]);
   });
 });
+
+describe('liveWrites: DDL, grants and truncate', () => {
+  it('refuses each form on a live schema', () => {
+    const forms = [
+      'truncate pub.record',
+      'truncate table src.t, gz.f',
+      'drop index if exists pub.record_kind_signed',
+      'drop view pub.v',
+      'drop materialized view if exists pub.mv',
+      'drop sequence src.s',
+      'drop function if exists public.dm_norm(text)',
+      'create or replace view pub.v as select 1',
+      'create materialized view pub.mv as select 1',
+      'create sequence pub.s',
+      'alter index pub.i rename to j',
+      'alter view gz.v rename to w',
+      'alter sequence pub.s restart',
+      'alter function public.dm_norm(text) owner to x',
+      'grant select on pub.record to someone',
+      'grant usage on schema pub to someone',
+      'grant select on all tables in schema src to someone',
+      'revoke all on table app.identity from someone',
+    ];
+    for (const f of forms) expect(liveWrites([`${f};`]), f).toHaveLength(1);
+    expect(liveWrites(['create or replace function public.f(t text) returns text language sql as $$ select t $$;'])).toHaveLength(1);
+  });
+  it('lets the same forms on the private schemas through', () => {
+    expect(
+      liveWrites([`truncate try_r1_bld.x; drop index try_r1_bld.i; create view try_r1_etl.v as select 1 from pub.record;
+        create or replace function try_r1_etl.f() returns int language sql as $$ select count(*)::int from pub.record $$;
+        grant select on try_r1_pub.record to someone; create function pg_temp.n() returns int language sql as $$ select 1 $$;`]),
+    ).toEqual([]);
+  });
+});

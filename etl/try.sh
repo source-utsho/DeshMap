@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # Runs one build step on private schemas, so a rule change can be tried in minutes instead of a
-# refresh. The live pub, bld and etl are never written.
+# refresh. No rows of the live pub, pub_next, bld, src or gz change (checked on the row counters
+# afterwards), and a step that would truncate, grant on, or make, change or drop an object in a live
+# schema is refused by a scan before it runs (etl/lib/try-plan.ts liveWrites).
 #
 #   set -a; . ~/services/deshmap/deshmap.env; set +a
 #   etl/try.sh 36                 # step 36_locate.sql
 #   etl/try.sh 37_rhd --keep      # keep the private schemas afterwards, to look at the rows
 #   etl/try.sh 36 --wait          # wait for the refresh lock instead of refusing
 #   etl/try.sh 50 --tag me2       # another set of private schemas (default tag: your user name)
+#   etl/try.sh 36 --replace       # drop this tag's schemas left by an earlier run (else it refuses)
 #
 # What it does (docs/ARCHITECTURE.md "Trying one build step"):
 #   1. takes the refresh lock, or refuses while a refresh or another hand run holds it;
 #   2. makes try_<tag>_pub (stands for pub_next), try_<tag>_bld and try_<tag>_etl, and loads the
 #      rules of this working copy into try_<tag>_etl (00_rules.sql, the hooks, the functions other
-#      steps define, test_rules.sql, views.sql);
+#      steps define, test_rules.sql, and views.sql for a step that reads those views);
 #   3. rewrites the step's SQL so pub_next, bld and etl name the private schemas (etl/lib/try-plan.ts);
 #      it refuses a step that would still write a live schema;
 #   4. seeds the private schemas from the live pub and bld: every table the step reads or changes
@@ -32,12 +35,13 @@
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
-STEP="" KEEP=0 WAIT=0 TAG="$(id -un | tr -cd 'a-z0-9')"
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+STEP="" KEEP=0 WAIT=0 REPLACE=0 TAG="$(id -un | tr -cd 'a-z0-9')"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --keep) KEEP=1; shift ;;
     --wait) WAIT=1; shift ;;
+    --replace) REPLACE=1; shift ;;
     --tag) TAG="$2"; shift 2 ;;
     -h|--help) usage ;;
     -*) echo "try.sh: unknown option $1" >&2; usage ;;
@@ -96,16 +100,36 @@ unsafe="$(plan unsafe "$TAG" "$STEP_FILE" "${RULES[@]}" "$BUILD/views.sql" "$BUI
 [[ -z "$unsafe" ]] || die "$STEP_NAME would still write a live schema after the rewrite; not run:
 $unsafe"
 
+# The views in private schemas (those matching the pattern) that depend on a live schema, as drop
+# statements: one over src would block the next copy into src, one over pub or bld the swap.
+live_views() {
+  dm -At -c "select format('drop %s if exists %I.%I cascade;', case c.relkind when 'm' then 'materialized view' else 'view' end, n.nspname, c.relname)
+               from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname like '$1' and c.relkind in ('v', 'm')
+                and exists (select 1 from pg_rewrite w join pg_depend d on d.objid = w.oid
+                              join pg_class t on t.oid = d.refobjid join pg_namespace tn on tn.oid = t.relnamespace
+                             where w.ev_class = c.oid and tn.nspname in ('src', 'src_next', 'src_incr', 'pub', 'pub_next', 'bld'))" < /dev/null
+}
+
+# A run killed hard (SIGKILL, out of memory) leaves its views behind, and the next nightly's copy
+# into src fails on them: drop any such view of any try.sh run first.
+left="$(live_views 'try\_%')"
+if [[ -n "$left" ]]; then
+  log "try: dropping views an earlier run left over live tables: $(echo "$left" | sed -E 's/^drop (materialized )?view if exists ([^ ]+) cascade;$/\2/' | paste -sd' ')"
+  echo "$left" | dm -f - >/dev/null
+fi
+
+# The default tag is shared by everyone on this login: never drop schemas another run kept without
+# being told to.
+old="$(dm -At -c "select string_agg(format('%s (%s)', nspname, coalesce(obj_description(oid, 'pg_namespace'), 'made by an older try.sh, age unknown')), ', ' order by nspname)
+                    from pg_namespace where nspname in ('$P', '$B', '$E')" < /dev/null)"
+if [[ -n "$old" ]] && (( ! REPLACE )); then
+  die "the schemas of tag '$TAG' exist already: $old. Pass --replace to drop them, or --tag <another>"
+fi
+
 cleanup() {
   if (( KEEP )); then
-    # a view over src, pub or bld would block the next copy into src or the swap
-    dm -At -c "select format('drop %s if exists %I.%I cascade;', case c.relkind when 'm' then 'materialized view' else 'view' end, n.nspname, c.relname)
-                 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                where n.nspname in ('$P', '$B', '$E') and c.relkind in ('v', 'm')
-                  and exists (select 1 from pg_rewrite w join pg_depend d on d.objid = w.oid
-                                join pg_class t on t.oid = d.refobjid join pg_namespace tn on tn.oid = t.relnamespace
-                               where w.ev_class = c.oid and tn.nspname in ('src', 'src_next', 'src_incr', 'pub', 'pub_next', 'bld'))" \
-      | dm -f - >/dev/null 2>&1 || log "try: could not drop the private views over src, pub or bld; drop them before the next refresh"
+    live_views "try\_${TAG}\_%" | dm -f - >/dev/null 2>&1 || log "try: could not drop the private views over src, pub or bld; drop them before the next refresh"
     log "try: kept $P, $B and $E (drop them with: drop schema $P, $B, $E cascade)"
   else
     dm -c "drop schema if exists $P, $B, $E cascade" >/dev/null 2>&1 || log "try: could not drop $P, $B, $E"
@@ -115,16 +139,21 @@ trap cleanup EXIT
 
 T0=$SECONDS
 log "try $STEP_NAME: private schemas $P, $B, $E"
-dm -c "drop schema if exists $P, $B, $E cascade" -c "create schema $P" -c "create schema $B" -c "create schema $E" >/dev/null
+made="made by try.sh $STEP_NAME, $(date '+%F %T')"
+dm -c "drop schema if exists $P, $B, $E cascade" -c "create schema $P" -c "create schema $B" -c "create schema $E" \
+   -c "comment on schema $P is '$made'" -c "comment on schema $B is '$made'" -c "comment on schema $E is '$made'" >/dev/null
 # Into an empty schema a function may be created before one it calls (the live etl already has
 # them all), so bodies are checked when called, as pg_dump loads them; test_rules.sql calls them all.
 for f in "${RULES[@]}"; do
   { echo 'set check_function_bodies = off;'; plan rewrite "$TAG" "$f"; } | dm -f - >/dev/null
 done
 { echo 'set check_function_bodies = off;'; plan functions "$TAG" "${OTHERS[@]}"; } | dm -f - >/dev/null
-for f in "$BUILD/test_rules.sql" "$BUILD/views.sql"; do
-  plan rewrite "$TAG" "$f" | dm -f - >/dev/null
-done
+plan rewrite "$TAG" "$BUILD/test_rules.sql" | dm -f - >/dev/null
+# The views over src only for a step that reads them (10_links, 20_record): a view over src left by a
+# killed run blocks the nightly.
+if grep -q 'v_tender_' "$STEP_FILE"; then
+  plan rewrite "$TAG" "$BUILD/views.sql" | dm -f - >/dev/null
+fi
 log "try: rules of this working copy loaded into $E and tested ($((SECONDS - T0)) s)"
 
 # A plain copy, never a view: an object that refers to pub or bld would stop swap.sh (which renames
@@ -233,4 +262,4 @@ for x in "${NOT_BUILD[@]}"; do
   log "try: NOT a build's input: the seed of $x"
 done
 (( ${#NOT_BUILD[@]} == 0 )) || log "try: so these counts are not what $STEP_NAME makes in a build (see the lines above)"
-log "try: $STEP_NAME: step $STEP_S s, all $((SECONDS - T0)) s; no live table changed"
+log "try: $STEP_NAME: step $STEP_S s, all $((SECONDS - T0)) s; no rows of live pub, pub_next, bld, src or gz changed (row counters; truncate, grants and DDL on live schemas were refused by the scan before the run)"

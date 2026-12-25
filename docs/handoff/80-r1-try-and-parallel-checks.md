@@ -33,7 +33,7 @@ How both work now: docs/ARCHITECTURE.md "ETL by hand: trying one build step, the
   more than any further parallelism. `START_FIRST` now starts it first; that order is not measured.
 
 **`LOC_EVAL=1 etl/try.sh 36 --keep`** (before the later-step undo was added):
-- Seeding took 92 s (`pub.record`, 68 s of it); the step itself 2,650 s. No live table changed.
+- Seeding took 92 s (`pub.record`, 68 s of it); the step itself 2,650 s. No rows of live pub, pub_next, bld, src or gz changed (row counters).
 - 1,025 back-test items, `loc_backtest` 1,025.
 - 38,507 non-eval site items against the nightly's 39,437. That is the finding that led to the undo:
   the seed of `bld.record_place` held the 72,676 rows that 37_compound and 37_rhd add later.
@@ -52,5 +52,40 @@ How both work now: docs/ARCHITECTURE.md "ETL by hand: trying one build step, the
   a build's.
 - `pub.record` carries the hourly updates since the build.
 - `test_work_type.sh` and `test_locate_fixtures.sh` test the live `etl`; `try.sh` does not run them.
-- The undo was checked on a five-row private table (all four later-step lines right), not on a full
-  step run.
+- **Not verified: the seed undo (590b65b) on a real step.** It was checked on a five-row private
+  table (all four later-step lines right) and in unit tests only. Run `LOC_EVAL=1 etl/try.sh 36`
+  once before try numbers are used for a decision.
+- `pnpm test:data` against live `pub` now runs up to six heavy queries at once and takes no lock;
+  `DESHMAP_CHECK_POOL=1` is the gentle form (ARCHITECTURE "ETL by hand").
+
+## Review round (after the reviewer's SHIP)
+
+- try.sh loads `views.sql` only for a step that names `v_tender_` (10, 20). At its start it drops
+  any view in a `try_*` schema that depends on a live schema, and prints which.
+- try.sh refuses when the tag's schemas exist already, naming them and when they were made (a
+  schema comment); `--replace` drops them.
+- `liveWrites` also refuses truncate, grants, and the making, changing or dropping of an index,
+  view, sequence or function in a live schema. `00_rules.sql` is scanned whole, no longer as its
+  functions only. The final line says what is literally checked: no rows of live pub, pub_next,
+  bld, src or gz changed (row counters), and the rest was refused by the scan before the run.
+- Tried without a real step (the nightly held the lock): the leftover-view drop and the refusal, on
+  throwaway `try_ptest_*` schemas (dropped). The unsafe scan passes every step (`unsafe` empty for
+  all 19).
+
+## Follow-up for `etl/refresh.sh` (after PR #31, which rewrites it; not done here)
+
+Before its src swap, next to the existing `drop view if exists etl.v_tender_record, etl.v_tender_plan, bld.wl;`,
+refresh.sh should also drop any view a killed try.sh left in a `try_*` schema:
+
+```sql
+do $$
+declare r record;
+begin
+  for r in select n.nspname, c.relname, c.relkind from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname like 'try\_%' and c.relkind in ('v', 'm')
+  loop
+    execute format('drop %s if exists %I.%I cascade', case r.relkind when 'm' then 'materialized view' else 'view' end,
+                   r.nspname, r.relname);
+  end loop;
+end $$;
+```

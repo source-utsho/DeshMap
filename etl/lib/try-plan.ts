@@ -57,11 +57,13 @@ function statements(sql: string, keepCase = false): string[] {
 
 const ident = String.raw`[a-z_][a-z0-9_]*`;
 const qname = String.raw`${ident}\.${ident}`;
-// The statement forms that change a table, each followed by the table(s) it changes. A list
-// ("drop table a, b", "analyze a, b", "truncate a, b") names several.
+// The statement forms that change a table or another object, each followed by what it changes. A
+// list ("drop table a, b", "analyze a, b", "truncate a, b") names several.
+const OBJ = String.raw`(?:table|index|view|materialized view|sequence|function)`;
 const WRITE = new RegExp(
-  String.raw`\b(insert into|update(?: only)?|delete from(?: only)?|truncate(?: table)?(?: only)?|alter table(?: if exists)?(?: only)?` +
-    String.raw`|drop table(?: if exists)?|create (?:unlogged )?table(?: if not exists)?|create (?:unique )?index(?: concurrently)?(?: if not exists)?(?: ${ident})? on(?: only)?` +
+  String.raw`\b(insert into|update(?: only)?|delete from(?: only)?|truncate(?: table)?(?: only)?|alter ${OBJ}(?: if exists)?(?: only)?` +
+    String.raw`|drop ${OBJ}(?: concurrently)?(?: if exists)?|create (?:unlogged )?table(?: if not exists)?|create (?:unique )?index(?: concurrently)?(?: if not exists)?(?: ${ident})? on(?: only)?` +
+    String.raw`|create (?:or replace )?(?:view|materialized view|sequence|function)(?: if not exists)?` +
     String.raw`|analy[sz]e(?: verbose)?|vacuum(?: \w+)*|comment on (?:table|column)|cluster(?: verbose)?|copy|merge into|refresh materialized view(?: concurrently)?` +
     String.raw`|into)\s+((?:${qname}(?:\s*,\s*)?)+)`,
   'g',
@@ -98,14 +100,20 @@ export function tableUses(sqlTexts: string[], s: TrySchemas): TableUse[] {
   return [...uses.values()].sort((a, b) => key(a.schema, a.table).localeCompare(key(b.schema, b.table)));
 }
 
-/** Statements that would change a live schema even after the rewrite (a write into pub, src, gz,
- *  app or public, or a schema-level change of one): try.sh refuses to run a step that has any. */
+/** Statements that would change a live schema even after the rewrite (a write, truncate, or a
+ *  table, index, view, sequence or function made, changed or dropped in pub, src, gz, app or
+ *  public; a grant on one; a schema-level change of one): try.sh refuses to run a step that has any.
+ *  Truncate and DDL leave the row counters try.sh checks afterwards untouched, so this is their guard. */
 export function liveWrites(sqlTexts: string[]): string[] {
   const live = /^(pub|src|gz|app|public)\./;
   const out: string[] = [];
   for (const text of sqlTexts) {
+    // (statements() reads a function's body without its "create function" head: the head is checked here)
+    const flat = text.replace(/--[^\n]*/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+    for (const m of flat.matchAll(/\bcreate (?:or replace )?function (pub|src|gz|app|public)\.[a-z0-9_]+/g)) out.push(m[0]);
     for (const st of statements(text)) {
       if (/\b(drop|alter|create) schema(?: if (?:not )?exists)? (pub|src|gz|app|public)\b/.test(st)) out.push(st.slice(0, 200));
+      if (/\b(grant|revoke)\b.*\bon\b(?: table| schema| all \w+ in schema| function| sequence)? (pub|src|gz|app|public)\b/.test(st)) out.push(st.slice(0, 200));
       for (const m of st.matchAll(WRITE)) {
         // (a bare "into" also catches plpgsql's "select … into var": never schema-qualified)
         const targets = (m[2] ?? '').split(',').map((x) => x.trim());
@@ -223,7 +231,8 @@ if (process.argv[1] && /try-plan\.ts$/.test(process.argv[1])) {
   const cut = files.indexOf('--');
   const texts = (cut < 0 ? files : files.slice(0, cut)).map((f, i) => {
     const t = rewriteSchemas(readFileSync(f, 'utf8'), s);
-    return i > 0 && /(^|\/)\d\d_[a-z0-9_]+\.sql$/.test(f) ? stepFunctions(t).join('\n\n') : t;
+    // (00_rules.sql is a rule file, read whole)
+    return i > 0 && /(^|\/)(?!00_)\d\d_[a-z0-9_]+\.sql$/.test(f) ? stepFunctions(t).join('\n\n') : t;
   });
   if (cmd === 'functions') {
     // the functions the given build steps define, rewritten

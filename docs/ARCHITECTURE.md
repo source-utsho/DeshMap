@@ -1157,22 +1157,29 @@ you work: a "relation does not exist" error goes away after a minute.
 
 ## ETL by hand: trying one build step, the checks (card R1)
 
-**Trying one build step** (`etl/try.sh <step> [--keep] [--wait] [--tag <tag>]`, for example
+**Trying one build step** (`etl/try.sh <step> [--keep] [--wait] [--replace] [--tag <tag>]`, for example
 `etl/try.sh 36` or `LOC_EVAL=1 etl/try.sh 36 --keep`) runs one `etl/build/NN_*.sql` step without a
 refresh, on three private schemas: `try_<tag>_pub` stands for `pub_next`, `try_<tag>_bld` for `bld`
 and `try_<tag>_etl` for `etl` (the default tag is your user name). It:
 
 - takes the refresh lock and refuses while someone else holds it (`--wait` waits up to two hours
   instead; run from a script that already holds it, `DESHMAP_LOCK_HELD=1` says so);
+- drops any view in a `try_*` schema that depends on a live schema (one left by a run killed hard
+  would block the nightly's copy into `src`), and says so;
+- refuses when the tag's schemas exist already (kept by an earlier run, maybe someone else's: the
+  default tag is the login's), naming them and when they were made, unless `--replace`;
 - loads this working copy's rules into `try_<tag>_etl` (`00_rules.sql`, `loc_agent_rules.sql`, the
   hooks, the functions the other steps define, such as `35_sharpen.sql`'s `etl.read_place` that
-  step 36 calls, then `test_rules.sql` and `views.sql`), so a change to `00_rules.sql` is tried
+  step 36 calls, then `test_rules.sql`, and `views.sql` only for a step that names `v_tender_`:
+  10 and 20), so a change to `00_rules.sql` is tried
   too. The live `etl` is never touched: the hourly update checks that it is the one `pub` was built
   with;
 - rewrites the step with `etl/lib/try-plan.ts`: every whole word `pub_next`, `bld` and `etl`
   (names, strings, `create schema bld`, `nspname = 'etl'`, the `:b.` / `:pn.` variables of steps
   37) becomes the private schema. `pub`, `src`, `gz`, `app` and `public` keep their names, so the
-  step reads them as the build does; a step that would still write one of them is refused;
+  step reads them as the build does. A step that would still write one of them, truncate one of
+  its tables, grant on it, or make, change or drop a table, index, view, sequence or function in it
+  is refused before it runs (`liveWrites`): the row counters checked afterwards do not see those;
 - seeds the private schemas with plain copies (`like … including all`, then the rows) of every live
   `pub` / `bld` table the step reads or changes, except the tables the step makes itself (first
   named in a `drop table` or `create table`). Never a view: an object referring to `pub` or `bld`
@@ -1181,7 +1188,7 @@ and `try_<tag>_etl` for `etl` (the default tag is your user name). It:
 - runs the step with `loc_eval` passed through (`LOC_EVAL=1`, as `build.sh`); the step prints its
   own counts. Then it lists every table in the private schemas with its rows beside the live table
   of the same name, and fails if any row of live `pub`, `pub_next`, `bld`, `src` or `gz` changed
-  meanwhile (`pg_stat_user_tables`);
+  meanwhile (the row counters of `pg_stat_user_tables`);
 - drops the private schemas, or with `--keep` keeps them (views over `src`, `pub` or `bld` are
   dropped even then: they would block the next copy into `src` or the swap). Drop kept schemas
   yourself: `drop schema try_<tag>_pub, try_<tag>_bld, try_<tag>_etl cascade`.
@@ -1206,7 +1213,10 @@ with the back-test (2,261 s in the nightly without).
 DeshMap-side queries side by side. Each step of checks, or each part of a big step (`STEPS`: the
 place-honesty step is six parts), is a unit. `DESHMAP_CHECK_POOL` units run at once (default 6, at
 most 12; 1 is the old one-at-a-time run), each on its own connection, with parallel hash joins off
-(as in `build.sh`). The longest parts start first (`START_FIRST`). Every warehouse query goes
+(as in `build.sh`). The longest parts start first (`START_FIRST`). So `pnpm test:data` against
+the live `pub` puts up to six heavy queries on the database at once, and it takes no lock: beside
+the site's own load, or while a build runs, `DESHMAP_CHECK_POOL=1 pnpm test:data` is the gentle
+form (one query at a time, as before). The nightly runs the checks under its own lock. Every warehouse query goes
 through one queue (`etl/check/schedule.ts` `serialQueue`), so the warehouse still gets one query
 at a time, with the same retries. The table is printed in the order and with the verdicts of a
 one-at-a-time run (`joinInOrder`): a step that fails part-way prints its checks up to the error
