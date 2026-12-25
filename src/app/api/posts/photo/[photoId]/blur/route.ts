@@ -8,7 +8,7 @@ import { guardWrite, limitByKey, refusePhoto } from '@/lib/contrib/http';
 import { PhotoError } from '@/lib/contrib/image';
 import { LIMITS } from '@/lib/contrib/limits';
 import { json, notFound, readJson } from '@/lib/http';
-import { markBox } from '@/lib/posts/blur-cells';
+import { markBox, MAX_MARKS } from '@/lib/posts/blur-cells';
 import { postsLive } from '@/lib/posts/live';
 import { requireMember } from '@/lib/posts/member';
 import { blurOwnPhoto } from '@/lib/posts/photos';
@@ -16,12 +16,9 @@ import { photoVersion } from '@/lib/posts/read';
 
 export const dynamic = 'force-dynamic';
 
-/** In one request, so that one cannot keep the server busy for long. The member may send another: how many parts are blurred has no limit. */
-const MAX_SPOTS = 50;
-
 const Spot = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).strict();
 const BlurBody = z
-  .object({ spots: z.array(Spot.refine((spot) => markBox(spot, 1, 1) !== null, 'No part of the photo.')).min(1).max(MAX_SPOTS) })
+  .object({ spots: z.array(Spot.refine((spot) => markBox(spot, 1, 1) !== null, 'No part of the photo.')).min(1).max(MAX_MARKS) })
   .strict();
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ photoId: string }> }): Promise<Response> {

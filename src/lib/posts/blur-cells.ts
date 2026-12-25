@@ -10,6 +10,8 @@ export interface BlurRect {
   h: number;
 }
 
+/** Marks in one request for a blur on the server. Measured: so many take 0.7 seconds at the size of a face, 4 over the whole photo each. For more, another request. */
+export const MAX_MARKS = 50;
 /** At most this many cells along the rectangle's longer side: in a large mark, a finer grid still shows a face. */
 const MAX_CELLS = 12;
 /** No cell is smaller than this part of the photo's longer side: in a small mark, 12 cells would hide nothing. */
