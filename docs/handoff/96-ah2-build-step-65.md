@@ -22,8 +22,9 @@ Card AH2 of `docs/specs/about-here/PLAN.md` (spec: SPEC.md section 5, rules 1-10
    tile joins on them. AH5 must read it as bigint.
 2. **Outlines get no marker: 522 works fewer.** SPEC section 5 says "Where the list gives an outline and
    no point, there is no marker"; the PLAN takes `gz.feature.pt`, which for an OpenStreetMap building is a
-   point worked out from its outline. The spec was followed (`geometrytype(f.geom) = 'POINT'`). To take them
-   in, change that spec sentence and drop that one line and its test case.
+   point worked out from its outline. The spec was followed (`geometrytype(f.geom) = 'POINT'`), and the lead
+   decided to leave these works out. A later card may add them, with the outline itself drawn, its own
+   marker sentence and its own stratum in the read.
 3. **`admin_conflict` is a column, not a flag** (1,886 unflagged DGHS points have it). SPEC rule 3 names it, step
    37 does not test it; `about_rows` does.
 4. **Rule 6 is checked twice:** on the record's best place (as step 37) and on the work's finest place after
@@ -47,9 +48,17 @@ So step 37 and `about_rows` differ in more than the PLAN's two rules. The functi
   `app` before and after step 65, gate closed and open: all others identical.
 - **Scale run** in a throwaway database (dropped), with copies of the live places, items and features and
   the readers' answers from `deshmap_test`: step 65 took **2.7 s** and gave **15,470 would-draw markers on 15,259
-  works** (NSDI 13,301, OpenStreetMap 1,093, DGHS 1,076), 0 published. With outlines: 16,004 on 15,781. The PLAN
+  works** (NSDI 13,301, OpenStreetMap 1,093, DGHS 1,076; the reviewer reproduced these counts), 0 published. With outlines: 16,004 on 15,781. The PLAN
   expected 16,000-16,900 works. The landmark rule takes 87, `admin_conflict` 1. No fact held a coordinate or
   an id, and every marker was at its list's own point. Its place centres lacked the HDX points of step 30.
+
+## Known limits (from the review)
+
+- Rule 7 drops 365 items on 135 features where one work names the union and another only its own upazila (same
+  as step 37).
+- `best` takes one place per record: 27 of the 253 rule 6 losses lie in another place the record names.
+- A sibling record whose readers disagreed or found no site does not block a marker.
+- Rule 4 is in degrees, so its reach differs slightly north-south and east-west.
 
 ## Not done
 

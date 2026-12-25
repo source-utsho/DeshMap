@@ -126,7 +126,7 @@ type Row = {
 type World = {
   would: Row[]; about: Row[];
   step37: { record_id: string; feature_id: string }[];
-  placements: string[]; parts: string[];
+  placements: object[]; parts: object[];
   nearCentre: { feature_id: string }[];
 };
 class Rollback extends Error {}
@@ -237,8 +237,8 @@ async function run(o: { open?: boolean; agentSite?: boolean; lists?: string[] } 
       would: [...(await rows('bld.about_would'))],
       about: [...(await rows('pub_next.work_about'))],
       step37: [...(await tx<{ record_id: string; feature_id: string }[]>`select record_id, feature_id from bld.record_place where method = 'agent_site' order by 1, 2`)],
-      placements: (await tx<{ k: string }[]>`select record_id || '/' || part || ' ' || feature_id as k from etl.loc_site_placements('pub_next.loc_candidate') order by 1`).map((r) => r.k),
-      parts: (await tx<{ k: string }[]>`select record_id || '/' || part || ' ' || feature_id as k from etl.about_placements('pub_next.loc_candidate') order by 1`).map((r) => r.k),
+      placements: [...(await tx<object[]>`select * from etl.loc_site_placements('pub_next.loc_candidate') order by record_id, part`)],
+      parts: [...(await tx<object[]>`select * from etl.about_placements('pub_next.loc_candidate') order by record_id, part`)],
       nearCentre: [...(await tx<{ feature_id: string }[]>`select feature_id from gz.feature where pt is not null and etl.near_place_centre(pt, 'bld.place_centre')`)],
     };
   });
@@ -391,7 +391,9 @@ describe('etl.about_rows', () => {
   });
 
   it('reads the parts of a work as etl.loc_site_placements does', () => {
+    // every column of both, by name
     expect(closed.placements.length).toBeGreaterThan(20);
+    expect(Object.keys(closed.placements[0]).sort()).toEqual(['feature_id', 'input_hash', 'labels', 'n_parts', 'part', 'record_id']);
     expect(closed.parts).toEqual(closed.placements);
   });
 
