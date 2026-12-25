@@ -29,7 +29,7 @@ import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { cardTitleLine } from '@/components/work/card-lines';
 import { workHeadline } from '@/components/work/WorkCard';
 import type { PlaceRef } from '@/lib/data/types';
-import type { NowEventItem, NowFoldItem, NowItem, NowPage } from '@/lib/data/now';
+import type { NowEventItem, NowFoldItem, NowPage } from '@/lib/data/now';
 import { stageVar } from '@/lib/design/tokens';
 import { formatDate } from '@/lib/format';
 import { placeName, uiWord, workTypeLabel, type Lang, type Translator } from '@/lib/i18n';
@@ -146,7 +146,8 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                 {fallback && <p className="text-small text-muted">{t('now.fallback', { place: placeName(fallback.place, lang) })}</p>}
 
                 <ul className="flex flex-col gap-3">
-                  {shown.map((item: NowItem) => item.type !== 'post' && ( // a post is drawn from card 13a of step 3 on
+                  {/* Card 13a of step 3 draws people's posts. */}
+                  {shown.filter((i) => i.type !== 'post').map((item) => (
                     <li key={item.key} className="flex flex-col gap-3">
                       {item.type === 'event' ? <FirstCard item={item} lang={lang} t={t} /> : <FirstFold fold={item} lang={lang} t={t} />}
                     </li>

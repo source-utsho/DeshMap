@@ -11,16 +11,18 @@ import { getNowFollowing, getNowPage, type NowItem, type NowList } from './now';
 import type { FoundPost, NowPosts, PostsPart } from './now-posts';
 import { feedClock } from './sections';
 
-const made = vi.hoisted(() => ({ posts: [] as FoundPost[], looks: 0 }));
+/** The posts there are; the place that has none of them; those hidden after they were found. */
+const made = vi.hoisted(() => ({ posts: [] as FoundPost[], without: '', hidden: [] as string[], looks: 0 }));
 vi.mock('./now-posts', () => {
-  const newest = async (_: unknown, { from, to, after, take }: PostsPart) => {
+  const newest = async (of: { placeId?: string }, { from, to, after, take }: PostsPart) => {
     made.looks += 1;
+    if (made.without && of.placeId === made.without) return [];
     return made.posts.filter((p) => p.date >= from && p.date <= to && (!after || p.at < after.at || (p.at === after.at && p.id < after.id))).slice(0, take);
   };
   return {
     postsOfReach: newest,
     postsOfFollows: newest,
-    nowPostItems: async (found: FoundPost[]) => found.map(({ id, date }) => ({ type: 'post', key: `post:${id}`, date, post: { id }, officeId: null, firmId: null, placeIds: [] })),
+    nowPostItems: async (found: FoundPost[]) => found.filter(({ id }) => !made.hidden.includes(id)).map(({ id, date }) => ({ type: 'post', key: `post:${id}`, date, post: { id }, officeId: null, firmId: null, placeIds: [] })),
   };
 });
 
@@ -101,8 +103,7 @@ beforeAll(async () => {
   ];
 }, 120_000);
 beforeEach(() => {
-  made.posts = [];
-  made.looks = 0;
+  Object.assign(made, { posts: [], without: '', hidden: [], looks: 0 });
 });
 afterAll(async () => {
   await sql.end({ timeout: 5 });
@@ -190,6 +191,11 @@ describe('posts and events in one list', () => {
     expect(withPosts).toMatchObject({ thin: true, wider: 'upazila' });
     expect(withPosts!.items).toHaveLength(9);
     expect(withPosts!.fallback).toBeUndefined();
+    // None here and some in the wider area: that area shows with its posts.
+    made.without = quiet;
+    const wider = await getNowPage(quiet, { reach: 'union', now, posts });
+    expect(wider).toMatchObject({ thin: true, items: [] });
+    expect(keys(wider!.fallback!.items).slice(0, 9)).toEqual(made.posts.map((p) => `post:${p.id}`));
   });
 
   it('a wide area remembers its events, never a post, and nobody writes into what it remembers', async () => {
@@ -203,6 +209,16 @@ describe('posts and events in one list', () => {
     expect(keys(second.items).slice(0, 2)).toEqual(made.posts.map((p) => `post:${p.id}`));
     expect(JSON.stringify(second)).not.toContain(hidden!.id);
     expect(JSON.stringify(await ask({}))).toBe(alone);
+  });
+
+  it('a post hidden after it was found leaves no hole, and the next page goes on below it', async () => {
+    made.posts = onDays({ [today]: 60 });
+    const [last] = made.posts.slice(49, 50);
+    made.hidden = [last!.id];
+    const first = await busiest({ posts });
+    expect(keys(first.items)).toEqual(made.posts.slice(0, 49).map((p) => `post:${p.id}`));
+    const second = await busiest({ cursor: first.nextCursor, posts });
+    expect(keys(second.items).slice(0, 10)).toEqual(made.posts.slice(50).map((p) => `post:${p.id}`));
   });
 
   it('without the option no post is looked for, and the two lists do not take each other’s cursors', async () => {
