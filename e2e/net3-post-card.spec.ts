@@ -347,6 +347,21 @@ for (const lang of LANGS) {
   });
 }
 
+test('a menu whose code does not come says so, and opens at the next tap', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the browser logs what did not come
+  const at = await firmPage(13);
+  await seed(await member(), at, 1);
+  const section = await open(page, at, 'bn');
+  const button = section.getByTestId('post-menu-button');
+  await setOffline(page, true);
+  await button.click();
+  await expect(page.getByText('এটি খোলা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চাপুন।')).toBeVisible();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await setOffline(page, false);
+  await button.click();
+  await expect(section.getByTestId('post-share')).toBeVisible();
+});
+
 test('a member’s new name stands beside the posts they wrote before', async ({ page }) => {
   const at = await firmPage(12);
   const author = await member('e2e old name');
