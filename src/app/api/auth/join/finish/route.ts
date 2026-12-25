@@ -8,12 +8,17 @@
 // identity is made before the account, so its refusal leaves nothing made. Any later failure leaves
 // the account with its way and the proof in the browser: finishing again with the same proof (or a
 // new code) signs in to that account, so nobody is locked out and the address is never blocked.
+//
+// The proof says what proved the way (C16 A1); the way is made saying so. A proof by a real code
+// first takes the address back from a way only claimed (as code/check does), and a proof that was
+// only a claim never signs in to a way its holder really proved (maySignInByProof).
 
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { finishSignIn } from '@/lib/auth/finish';
 import { clearJoinProof, readJoinCookie } from '@/lib/auth/join-proof';
-import { accountByMark, createAccountByWay } from '@/lib/auth/ways';
+import { maySignInByProof } from '@/lib/auth/proved';
+import { accountByMark, createAccountByWay, takeBackWay } from '@/lib/auth/ways';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { checkPublicName } from '@/lib/contrib/rules';
@@ -47,6 +52,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const identity = await identityOrRefusal();
   if (identity instanceof Response) return identity;
 
+  await takeBackWay(proof.way, proof.mark, proof.provedBy);
   const made = await createAccountByWay({ displayName: name.text, way: { ...proof, locked: Buffer.from(proof.locked) } });
   if (made.ok) {
     const failed = await finishSignIn(made.accountId, { wayId: made.wayId });
@@ -60,6 +66,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   // The proof shows the person holds the address, as a right code does: sign in to it.
   const known = await accountByMark(proof.way, proof.mark);
   if (!known) return refuse(409, 'try_again');
+  if (!maySignInByProof(proof.way, known.provedBy, proof.provedBy)) {
+    await clearJoinProof();
+    return refuse(409, 'try_again');
+  }
   const failed = await finishSignIn(known.accountId, { wayId: known.wayId });
   return failed ?? json({ ok: true, created: false, displayName: await nameOf(known.accountId) });
 }

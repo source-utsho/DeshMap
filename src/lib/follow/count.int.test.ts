@@ -15,10 +15,12 @@ const identities: string[] = [];
 const FIRM = '900000000000044';
 const OFFICE = '900000000000045';
 
-async function follow(kind: FollowKind, target: string, account: string | null): Promise<void> {
+const PLACE = 'U-9000000044';
+
+async function follow(kind: FollowKind, target: string, account: string | null, auto = false): Promise<void> {
   const identity = await createIdentity(db);
   identities.push(identity.identityId);
-  await db`insert into app.follow (identity_id, kind, target_id, account_id) values (${identity.identityId}, ${kind}, ${target}, ${account})`;
+  await db`insert into app.follow (identity_id, kind, target_id, account_id, auto) values (${identity.identityId}, ${kind}, ${target}, ${account}, ${auto})`;
 }
 
 beforeAll(async () => {
@@ -51,5 +53,16 @@ describe('followerCount', () => {
     expect(await followerCount(db, 'office', FIRM)).toBe(1);
     expect(await followerCount(db, 'firm', FIRM)).toBe(3);
     expect(await followerCount(db, 'place', FIRM)).toBe(0);
+  });
+
+  it('leaves out the follows "Keep my area where I am" makes: the number must not move as a member moves (C16 A2)', async () => {
+    await follow('place', PLACE, `${run}-e`);
+    expect(await followerCount(db, 'place', PLACE)).toBe(1);
+    // An automatic follow of the member's "here now" upazila is not a person who chose to follow it.
+    await follow('place', PLACE, `${run}-f`, true);
+    expect(await followerCount(db, 'place', PLACE)).toBe(1);
+    // A follow by hand still raises it.
+    await follow('place', PLACE, `${run}-g`);
+    expect(await followerCount(db, 'place', PLACE)).toBe(2);
   });
 });

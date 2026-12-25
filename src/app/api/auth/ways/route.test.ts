@@ -10,6 +10,7 @@ vi.mock('@/lib/db', () => ({ sql: undefined }));
 vi.mock('@/lib/auth/code', () => ({ stoppedWays: () => stoppedWays() }));
 vi.mock('@/lib/auth/send', () => ({ waysSetUp: () => waysSetUp() }));
 vi.mock('@/lib/auth/session', () => ({ currentAccount: async () => null }));
+vi.mock('@/lib/auth/join-proof', () => ({ readJoinCookie: async () => null }));
 const { GET } = await import('./route');
 
 beforeEach(() => {
@@ -27,18 +28,18 @@ describe('GET /api/auth/ways', () => {
     stoppedWays.mockResolvedValue(['mobile']);
     const r = await GET();
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ways: ['mobile', 'email', 'facebook'], stopped: ['mobile'], signedIn: false });
+    expect(await r.json()).toEqual({ ways: ['mobile', 'email', 'facebook'], stopped: ['mobile'], signedIn: false, joining: false });
   });
 
   it('stopped holds only ways set up here', async () => {
     waysSetUp.mockReturnValue(['email']);
     stoppedWays.mockResolvedValue(['mobile', 'email']);
-    expect(await (await GET()).json()).toEqual({ ways: ['email'], stopped: ['email'], signedIn: false });
+    expect(await (await GET()).json()).toEqual({ ways: ['email'], stopped: ['email'], signedIn: false, joining: false });
   });
 
   it('no way set up: nothing stopped, no count read', async () => {
     waysSetUp.mockReturnValue([]);
-    expect(await (await GET()).json()).toEqual({ ways: [], stopped: [], signedIn: false });
+    expect(await (await GET()).json()).toEqual({ ways: [], stopped: [], signedIn: false, joining: false });
     expect(stoppedWays).not.toHaveBeenCalled();
   });
 

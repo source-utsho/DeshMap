@@ -32,9 +32,14 @@ export function newCode(): string {
   return String(randomInt(0, 10 ** CODE_DIGITS)).padStart(CODE_DIGITS, '0');
 }
 
-/** What is stored of a code: keyed by its mark, so a stolen table cannot be tried code by code. */
-export function codeHash(mark: string, code: string, keys: ContactKeys): string {
-  return createHmac('sha256', keys.mark).update(`${mark}:${code}`).digest('base64url');
+/**
+ * What is stored of a code: keyed by its mark, so a stolen table cannot be tried code by code, and
+ * bound to the sender that carried it (C16 A1), so a code the screen showed before the server was
+ * switched to a real sender does not check out as a texted one. Unambiguous: a mark has no `:` and a
+ * transport is a lower-case word.
+ */
+export function codeHash(mark: string, code: string, keys: ContactKeys, transport: string): string {
+  return createHmac('sha256', keys.mark).update(`${mark}:${transport}:${code}`).digest('base64url');
 }
 
 const BANGLA_DIGITS = '০১২৩৪৫৬৭৮৯';
@@ -74,7 +79,7 @@ export type RequestResult =
   | { ok: false; why: 'stopped'; open: Way[] };
 
 export type CheckResult =
-  | { ok: true; sealed: SealedDetail }
+  | { ok: true; sealed: SealedDetail; transport: string }
   | { ok: false; why: 'not_set_up' | 'invalid' | 'code_gone' }
   | { ok: false; why: 'wrong_code'; triesLeft: number };
 
@@ -163,7 +168,7 @@ export async function requestCode(way: CodeWay, to: string, ctx: CodeContext = {
   const db = ctx.db ?? (await appDb());
   const mark = markOf(way, normalised, keys);
   const code = newCode();
-  const hash = codeHash(mark, code, keys);
+  const hash = codeHash(mark, code, keys, sender.transport);
   const max = dailyMax(way, env);
 
   const { rateLimit } = await import('../http/rate-limit');
@@ -223,14 +228,17 @@ export async function requestCode(way: CodeWay, to: string, ctx: CodeContext = {
 
 /**
  * Checks a typed code. A code in the wrong shape is not a try. A right code is used up and gives
- * the sealed detail (for an account lookup, or the join proof); a wrong one says how many tries
- * are left; `code_gone` is no code, an ended one or one out of tries, alike.
+ * the sealed detail (for an account lookup, or the join proof) and the transport that carried it
+ * (the way's sender now: the code's hash is bound to it, so it is the one that sent this code); a
+ * wrong one says how many tries are left; `code_gone` is no code, an ended one or one out of tries,
+ * alike. A way with no sender named any more checks nothing and counts no try.
  */
 export async function checkCode(way: CodeWay, to: string, typed: string, ctx: CodeContext = {}): Promise<CheckResult> {
   const env = ctx.env ?? process.env;
   const now = ctx.now ?? new Date();
   const keys = keysOf(ctx, env);
-  if (!keys) return { ok: false, why: 'not_set_up' };
+  const transport = transportOf(way, env);
+  if (!keys || !transport) return { ok: false, why: 'not_set_up' };
   const normalised = normaliseDetail(way, to);
   const code = normaliseCode(typed);
   if (!normalised || !code) return { ok: false, why: 'invalid' };
@@ -242,14 +250,14 @@ export async function checkCode(way: CodeWay, to: string, typed: string, ctx: Co
     where way = ${way} and mark = ${mark} and expires_at > ${now} and tries < ${CODE_MAX_TRIES}
     returning code_hash, tries`;
   if (!row) return { ok: false, why: 'code_gone' };
-  const given = Buffer.from(codeHash(mark, code, keys));
+  const given = Buffer.from(codeHash(mark, code, keys, transport));
   const stored = Buffer.from(row.code_hash);
   if (given.length !== stored.length || !timingSafeEqual(given, stored)) {
     return { ok: false, why: 'wrong_code', triesLeft: Math.max(0, CODE_MAX_TRIES - Number(row.tries)) };
   }
   const used = await db`delete from app.login_code where way = ${way} and mark = ${mark} and code_hash = ${row.code_hash} returning 1`;
   if (used.length === 0) return { ok: false, why: 'code_gone' };
-  return { ok: true, sealed: sealDetail(way, normalised, keys) };
+  return { ok: true, sealed: sealDetail(way, normalised, keys), transport };
 }
 
 /**

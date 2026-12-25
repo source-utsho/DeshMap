@@ -537,8 +537,9 @@ test.describe('the sheet’s code does not come', () => {
       await expect(failed).toHaveCount(0);
       await expect(button).toBeFocused();
       expect(new URL(page.url()).pathname).toBe('/me');
-      // Closed by its button, it took its history entry with it.
-      expect(await page.evaluate(() => (history.state as Record<string, unknown> | null)?.__deshmapJoin === true)).toBe(false);
+      // Closed by its button, it took its history entry with it (a history.back() that settles a
+      // moment after the click: polled, C16 A4).
+      await expect.poll(() => page.evaluate(() => (history.state as Record<string, unknown> | null)?.__deshmapJoin === true)).toBe(false);
       await button.click();
       await expect(failed).toBeVisible({ timeout: 30_000 });
 

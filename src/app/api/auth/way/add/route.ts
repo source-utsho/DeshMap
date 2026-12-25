@@ -8,13 +8,16 @@
 // it every answer is about the code alone. A mark of another account and a refused mark (B20) get
 // the same answer, `way_taken`, so a member cannot learn from it which of their addresses a
 // moderator's block left refused; signing in with a refused address is refused at join/finish.
+//
+// A code a real sender carried takes the address back from another account that only claimed it
+// (C16 A1, takeBackWay), and upgrades the member's own claimed way in place (addWay).
 
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { checkCode } from '@/lib/auth/code';
 import { senderFor } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
-import { addWay, waysOf } from '@/lib/auth/ways';
+import { addWay, takeBackWay, waysOf } from '@/lib/auth/ways';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { json, notFound, problem, readJson, tooManyRequests } from '@/lib/http';
@@ -64,7 +67,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     return notCounted(refuse(422, 'invalid'));
   }
 
-  const added = await addWay(account.accountId, checked.sealed);
+  await takeBackWay(checked.sealed.way, checked.sealed.mark, checked.transport, { keepAccount: account.accountId });
+  const added = await addWay(account.accountId, { ...checked.sealed, provedBy: checked.transport });
   if (added.ok) {
     const made = (await waysOf(account.accountId)).find((w) => w.wayId === added.wayId);
     return json({ ok: true, way: made }, { status: 201 });
