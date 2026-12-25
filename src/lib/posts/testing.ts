@@ -7,8 +7,8 @@
 // with cleanPosts() and leaves everybody else's alone: other sessions use the same database.
 
 import { randomBytes } from 'node:crypto';
-import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { e2eAccount, type E2eAccount } from '../auth/testing/e2e';
 import type { PhotoTag } from '../contrib/rules';
 import { e2eDb } from '../contrib/testing/e2e';
@@ -44,7 +44,7 @@ export async function seedMember({ displayName = `test member ${randomBytes(3).t
   return accountId;
 }
 
-/** One photo of a seeded post: the row only. No file is written, so its address finds nothing to serve. */
+/** One photo of a seeded post: the row only, and its address finds nothing to serve, unless `picture` gives it files. */
 export interface SeedPhoto {
   tag?: PhotoTag | null;
   /** Where everybody reads it was taken: a union, or an upazila with `rough`. */
@@ -56,6 +56,8 @@ export interface SeedPhoto {
   spot?: Buffer | null;
   /** With a clear copy kept beside a blurred photo, as after a blur somebody asked for. */
   clear?: boolean;
+  /** A small WebP, written as its file at both sizes, where the server of an end-to-end run reads it (DESHMAP_DATA_DIR). */
+  picture?: Buffer;
 }
 
 export interface SeededPhoto {
@@ -111,6 +113,12 @@ export async function seedPost(post: SeedPost, db: Sql = e2eDb()): Promise<Seede
   const removed = post.state === 'removed';
   const createdAt = post.createdAt ?? new Date();
   const photos = (post.photos ?? []).map((photo) => ({ ...photo, photoId: newIdentityId(), storedName: storedName(), clearName: photo.clear ? storedName() : null }));
+  for (const { picture, storedName: name } of photos) {
+    if (!picture) continue;
+    const file = join(process.env.DESHMAP_DATA_DIR!, 'uploads', name);
+    await mkdir(dirname(file), { recursive: true });
+    for (const size of ['.webp', '.t.webp']) await writeFile(`${file}${size}`, picture);
+  }
   await db.begin(async (tx) => {
     await tx`
       insert into app.post (post_id, account_id, page_kind, page_id, title_bn, title_en, stage_then, plan_stale_then, body,

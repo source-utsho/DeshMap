@@ -29,6 +29,25 @@ export async function placeAtPoint(lng: number, lat: number, db: Sql = sql): Pro
   };
 }
 
+/**
+ * For a point that no outline holds: the nearest upazila (or city corporation), else the nearest
+ * district, within `metres`. Never a union: at the edge of an outline nobody can say which one.
+ */
+export async function nearestPlace(lng: number, lat: number, metres: number, db: Sql = sql): Promise<PlaceOfPoint> {
+  // In Bangladesh a degree is 99 km or more, both ways: the box is never smaller than the circle.
+  const [near] = await db<{ place_id: string; tier: string; district_id: string | null }[]>`
+    with pt as (select st_setsrid(st_makepoint(${lng}, ${lat}), 4326) as g)
+    select p.place_id, p.tier, p.district_id from pub.place p, pt
+     where p.status = 'current' and p.tier in ('upazila', 'city_corporation', 'district')
+       and p.geom && st_expand(pt.g, ${metres / 99_000}::float8)
+       and st_dwithin(p.geom::geography, pt.g::geography, ${metres}::float8)
+     order by p.tier = 'district', st_distance(p.geom::geography, pt.g::geography)
+     limit 1`;
+  if (!near) return { unionId: null, upazilaId: null, districtId: null };
+  if (near.tier === 'district') return { unionId: null, upazilaId: null, districtId: near.place_id };
+  return { unionId: null, upazilaId: near.place_id, districtId: near.district_id };
+}
+
 export interface PointCheck {
   /** The point lies inside the place's outline. */
   inside: boolean;

@@ -89,6 +89,15 @@ describe('blurRegions', () => {
     expect([lo > 100, hi < 155]).toEqual([true, true]);
   });
 
+  it('hides a face-sized part covered by tiny marks', async () => {
+    // Bars as wide as the marks, each mark on one bar: as a cell of its own size it would keep its bar.
+    const bars = await picture((x) => (Math.floor(x / 10) % 2 ? 255 : 0));
+    const marks = Array.from({ length: 16 * 16 }, (_, i) => ({ x: (700 + 10 * (i % 16)) / W, y: (500 + 10 * Math.floor(i / 16)) / H, w: 10 / W, h: 10 / H }));
+    const p = await pixels((await blurRegions(bars, marks)).full.data);
+    expect(spread(p, 700, 500, 860, 660)).toBeLessThan(60);
+    expect(spread(p, 900, 500, 1060, 660)).toBeGreaterThan(200);
+  });
+
   it('keeps only the averages of the cells: two photos with the same averages come out the same', async () => {
     const whole = [{ x: 0, y: 0, w: 1, h: 1 }];
     // Half black, half white in every cell (cells of 40 px), drawn two ways.

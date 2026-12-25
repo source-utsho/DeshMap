@@ -5,7 +5,7 @@
 
 import type { NextRequest } from 'next/server';
 import { currentViewer } from '@/lib/auth/viewer';
-import { limitByIp } from '@/lib/contrib/http';
+import { limitByIp, PHOTO_HEADERS } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { mediaAccess, mediaCacheControl } from '@/lib/contrib/rules';
 import { readPhotoFile } from '@/lib/contrib/storage';
@@ -48,15 +48,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   return new Response(new Uint8Array(bytes), {
     status: 200,
     headers: {
-      'content-type': 'image/webp',
+      ...PHOTO_HEADERS,
       'content-length': String(bytes.length),
       'cache-control': cacheControl,
       ...(access === 'public' ? { etag } : {}),
       'content-disposition': `inline; filename="deshmap-${id}${size === 'thumb' ? '-small' : ''}.webp"`,
-      // An image and nothing else, even if opened on its own.
-      'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-      'cross-origin-resource-policy': 'same-origin',
     },
   });
 }
