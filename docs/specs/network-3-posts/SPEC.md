@@ -266,6 +266,7 @@ The rules for posts, in substance. The lawyer settles the words (section 8).
 | Firm page, under the header | এই পাতা সরকারি নথি ও মানুষের পোস্ট থেকে তৈরি। এই প্রতিষ্ঠান এটি চালায় না। | This page is made from the public record and people's posts. This firm does not run it. |
 | Posts, under the section's title | পোস্ট মানুষের নিজের কথা, তাঁদের বেছে নেওয়া নামে। DeshMap আগে থেকে যাচাই করে না। | Posts are people's own words, under names they chose. DeshMap does not check them first. |
 | The strip | নথিতে: {facts} | In the record: {facts} |
+| The strip, when the stage has changed since the post (C22) | সেদিন: {stage} | that day: {stage} |
 | Under the strip, on an opened post | নথি যা বলে তা-ই দেখানো হলো। কেন দেরি বা কার দোষ, নথি তা বলে না। | This is what the record says. The record does not say why it is late or who is at fault. |
 | A visitor taps "Post" | পোস্ট করতে DeshMap-এ যোগ দিন। আপনার বেছে নেওয়া নাম পোস্টের পাশে থাকবে। | Join DeshMap to post. The name you choose will stand beside your post. |
 | Post sheet, who sees it | পোস্ট করলেই সবাই দেখবেন, “{name}” নামে। | As soon as you post, everybody sees it, under the name “{name}”. |
