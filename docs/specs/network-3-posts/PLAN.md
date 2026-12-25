@@ -1369,7 +1369,7 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 
 | # | Builder | Reviewer | Fix | Total |
 |---|---|---|---|---|
-| 1 | 0.84 (15.38) | 0.63 (12.12) | | |
+| 1 | 0.84 (15.38) | 0.63 (12.12) | 0.32 (2.43) | 1.79 (29.93) |
 | 2 | | | | |
 | 3a | 0.41 (3.87) | 0.06 (0.51) | none | 0.47 (4.38) |
 | 3 | | | | |
