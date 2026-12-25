@@ -200,14 +200,17 @@ describe('a real code for an address someone only claimed (code/check)', () => {
     }
   });
 
-  it('a screen code, a real code for a real way, and Facebook sign in as before and change nothing', async () => {
+  it('a screen code for a claimed way, a real code for a real way, and Facebook sign in as before and change nothing', async () => {
     const shown = await accountBy('mobile', mobile(), 'screen');
     expect(await settleProof('mobile', shown.mark, 'screen', db)).toMatchObject({ kind: 'member', accountId: shown.accountId });
     expect(await provedOf('mobile', shown.mark)).toBe('screen');
 
     const real = await accountBy('mobile', mobile(), 'alphasms');
     expect(await settleProof('mobile', real.mark, 'alphasms', db)).toMatchObject({ kind: 'member', accountId: real.accountId });
-    expect(await settleProof('mobile', real.mark, 'screen', db)).toMatchObject({ kind: 'member', accountId: real.accountId });
+    // A code that only claims never signs in to a way really proved (fix round): the route answers
+    // it as a code that is gone.
+    expect(await settleProof('mobile', real.mark, 'screen', db)).toEqual({ kind: 'weaker' });
+    expect(await settleProof('mobile', real.mark, 'file', db)).toEqual({ kind: 'weaker' });
     expect(await provedOf('mobile', real.mark)).toBe('alphasms');
 
     // A Facebook way made before migration 162: Facebook proved it, and it stays.

@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { checkCode } from '@/lib/auth/code';
 import { senderFor } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
-import { addWay, takeBackWay, waysOf } from '@/lib/auth/ways';
+import { addWay, MAX_WAYS, takeBackWay, waysOf } from '@/lib/auth/ways';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { json, notFound, problem, readJson, tooManyRequests } from '@/lib/http';
@@ -67,7 +67,12 @@ export async function POST(request: NextRequest): Promise<Response> {
     return notCounted(refuse(422, 'invalid'));
   }
 
-  await takeBackWay(checked.sealed.way, checked.sealed.mark, checked.transport, { keepAccount: account.accountId });
+  // The member's own checks before anything is taken from anyone (C16 fix round): blocked is
+  // refused above, before the code; a member at the cap of ways takes nothing (addWay then answers
+  // for the address: their own, upgraded or already added; another's, taken).
+  if ((await waysOf(account.accountId)).length < MAX_WAYS) {
+    await takeBackWay(checked.sealed.way, checked.sealed.mark, checked.transport, { keepAccount: account.accountId });
+  }
   const added = await addWay(account.accountId, { ...checked.sealed, provedBy: checked.transport });
   if (added.ok) {
     const made = (await waysOf(account.accountId)).find((w) => w.wayId === added.wayId);

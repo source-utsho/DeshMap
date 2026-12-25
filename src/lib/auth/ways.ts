@@ -10,7 +10,7 @@ import { sql as defaultSql, type Sql } from '../db';
 import { newIdentityId } from '../identity/token';
 import { setHere } from './area';
 import type { SealedDetail, Way } from './contact';
-import { takesBack } from './proved';
+import { maySignInByProof, takesBack } from './proved';
 import { newWebauthnUserId } from './webauthn';
 
 /** At most this many ways per account (passkeys are not counted here). */
@@ -162,13 +162,15 @@ export async function removeWay(accountId: string, wayId: number, db: Sql = defa
   });
 }
 
-export type ProofOutcome = { kind: 'refused' } | ({ kind: 'member' } & MarkHolder) | { kind: 'new' };
+export type ProofOutcome = { kind: 'refused' } | ({ kind: 'member' } & MarkHolder) | { kind: 'weaker' } | { kind: 'new' };
 
 /**
  * Who a right proof of a way leads to (code/check, after the right code): a refused mark (B20); the
  * member who holds it; or a new person, who goes on to the name step. A real code for a way only
  * claimed takes the way back first (takeBackWay) and is then a new person's, answered exactly as for
- * an address nobody holds: nothing tells them an earlier claim existed.
+ * an address nobody holds: nothing tells them an earlier claim existed. `weaker`: a code that only
+ * claims (screen, file) for a way really proved signs in to nothing (maySignInByProof, as at
+ * join/finish); the route answers it as a code that is gone.
  */
 export async function settleProof(way: Way, mark: string, provedBy: string, db: Sql = defaultSql): Promise<ProofOutcome> {
   if (await isRefusedMark(way, mark, db)) return { kind: 'refused' };
@@ -177,6 +179,7 @@ export async function settleProof(way: Way, mark: string, provedBy: string, db: 
     await takeBackWay(way, mark, provedBy, {}, db);
     holder = await accountByMark(way, mark, db);
   }
+  if (holder && !maySignInByProof(way, holder.provedBy, provedBy)) return { kind: 'weaker' };
   return holder ? { kind: 'member', ...holder } : { kind: 'new' };
 }
 

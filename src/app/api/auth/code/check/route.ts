@@ -56,6 +56,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   const { sealed, transport } = result;
   const settled = await settleProof(sealed.way, sealed.mark, transport);
   if (settled.kind === 'refused') return refuse(403, 'refused');
+  // A code the screen showed (or the file sender wrote) for a way its holder really proved: it signs
+  // in to nothing, answered as a code that is gone, so nothing new is told (C16 fix round).
+  if (settled.kind === 'weaker') return refuse(410, 'code_gone');
   if (settled.kind === 'member') {
     const failed = await finishSignIn(settled.accountId, { wayId: settled.wayId });
     return failed ?? json({ ok: true, next: 'signed_in' });
