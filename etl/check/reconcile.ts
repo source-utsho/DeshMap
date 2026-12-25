@@ -2394,11 +2394,12 @@ const STEPS: [string, (() => Promise<void>)[]][] = [
   ['sampleRecords', [sampleRecords]],
 ];
 // Parts started before the others, longest first, so that no long part is left running alone at the
-// end; the rest start in printed order. Measured one at a time on 25 Dec 2026 (3,660 s in all):
-// "pins more than 2 km outside the union their text names" 2,162 s, the loose union spelling 335 s,
-// the agent site items 250 s, the R1 duplicate awards 215 s, road or project names 162 s.
-const START_FIRST: string[] = ['placeHonestyFarPins', 'placeHonestyUnionRows', 'locationEngine', 'otherSources', 'placeHonestyRest',
-  'sampleRecords'];
+// end; the rest start in printed order. Measured on 25 Dec 2026, six at a time (2,186 s in all;
+// 3,661 s one at a time): "typed-coordinate pins more than 2 km outside the upazila their text
+// names" 2,138 s, the loose union spelling 339 s, the agent site items 222 s, the R1 duplicate
+// awards 221 s, road or project names 165 s.
+const START_FIRST: string[] = ['placeHonestyFarTypedUpz', 'placeHonestyUnionRows', 'locationEngine', 'otherSources',
+  'placeHonestyRest', 'sampleRecords'];
 
 async function main() {
   const t0 = Date.now();
