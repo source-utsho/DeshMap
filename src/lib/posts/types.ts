@@ -111,3 +111,15 @@ export interface PostList {
   /** There are older ones, but no list goes deeper (C73): they are read at their own addresses. */
   ended?: true;
 }
+
+/* ───────────── card 5: a post as a card draws it ───────────── */
+
+/** A post with the strip of its page (./items.ts makes it); null: that page is no longer in the data (C30). */
+export interface PostItem extends PostView {
+  strip: Strip | null;
+}
+
+/** One request's part of a list, ready to draw. */
+export interface PostItemList extends Omit<PostList, 'posts'> {
+  posts: PostItem[];
+}
