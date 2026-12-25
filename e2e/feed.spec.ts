@@ -158,7 +158,8 @@ test.describe('place feed', () => {
     const headings = page.locator('[data-testid=work-card] :is(h2, h3)');
     await expect(headings.first()).toBeVisible();
     const many = (await headings.allTextContents()).filter((t) => /টি জেলায়/.test(t));
-    for (const t of many) expect(t).toMatch(/^গাজীপুরসহ /);
+    // Its headline may name Gazipur first by itself: "গাজীপুর ও আরও ১টি জেলায় …" (a tender of 25 Dec 2026).
+    for (const t of many) expect(t).toMatch(/^গাজীপুর(সহ| ও) /);
   });
 
   test('a card opens the work; a member record id opens the same work', async ({ page }) => {
