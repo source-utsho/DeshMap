@@ -13,7 +13,8 @@ header gives it today, and the stage of the day of the post when it has changed 
 
 **Touch:** new `src/lib/posts/strip.ts` with unit and integration tests; new
 `src/components/posts/RecordStrip.tsx` with a test; under your marker: the `Strip` type in
-`src/lib/posts/types.ts`, and the `posts` words.
+`src/lib/posts/types.ts`, and the `posts` words; `src/components/page/PageHeader.tsx` (its own `NextFact`,
+which nothing uses since card 3a: delete it).
 
 **What to make**
 - `stripsOf(posts, { lang, t, now })`: the strip of each post, worded for one reader. One query for each
@@ -28,6 +29,8 @@ header gives it today, and the stage of the day of the post when it has changed 
 - The plan names `placesNow`, `officesNow` and `firmsNow` for this. They do not hold the header's facts
   (no parent, population, organisation, district or address). Read the header's own columns in
   batches here, and word them with 3a's functions.
+- `FirmFacts` is a `<p>`, and a district's name is a link unless `plain` is given: inside the strip's own link
+  neither a paragraph in a paragraph nor a link in a link may stand.
 - "That day" compares the stage only. A plan that has gone stale since is not a change of stage.
 - A page with no facts (a firm with no address): the strip names the page. It never ends at the colon.
 - A place that was replaced gives its successor's facts, as its page does.
