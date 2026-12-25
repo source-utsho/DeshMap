@@ -1,7 +1,7 @@
 // The strip under a post beside the header of the page it names (docs/specs/network-3-posts, C22, C30).
-// Reads `pub` and writes nothing. In a release it reads the live map data: so it looks its pages up
-// by what it needs of them, and holds the strip against the facts the page itself hands to its
-// header. No number and no name of the data is written here.
+// It opens the real page functions and compares the strip with the facts they hand to their header.
+// It reads and writes nothing. In a release it reads the live map data, so it looks its pages up by
+// what it needs of them: no number and no name of the data stands here.
 
 import postgres from 'postgres';
 import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
@@ -9,11 +9,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { STAGE_KEYS, stageChipLabel, type Lang, type StageKey } from '../i18n';
 import { translator } from '../i18n/messages';
+import type { StripPost } from './strip';
 import type { PageKind, PageRef, Strip } from './types';
 
 const reader = vi.hoisted((): { lang: 'bn' | 'en' } => ({ lang: 'bn' }));
 vi.mock('@/lib/i18n/server', () => ({ getT: async () => ({ lang: reader.lang, t: translator(reader.lang) }), getLang: async () => reader.lang }));
-// The header of step 1; the pages without what posts add to them, which would ask who is reading.
+// The pages with the header of step 1, and without what posts add to them, which may ask who is reading.
 vi.stubEnv('DESHMAP_NET_PAGES_FEED', 'on');
 vi.stubEnv('DESHMAP_NET_POSTS', '');
 
@@ -93,9 +94,9 @@ const THAT_DAY = { bn: 'সেদিন:', en: 'that day:' } as const;
 const text = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node)).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, '');
 const drawn = (strip: Strip | null, lang: Lang) => text(createElement(RecordStrip, { strip: strip!, lang, t: translator(lang) }));
 
-const post = (kind: PageKind, id: string, stageThen: StageKey | null = null, planStaleThen = false) => ({ page: { kind, id }, stageThen, planStaleThen });
-const strips = (posts: ReturnType<typeof post>[], lang: Lang = 'en', now?: Date) => stripsOf(posts, { lang, t: translator(lang), now });
-const stripOf = async (...[page, lang]: [ReturnType<typeof post>, Lang?]) => (await strips([page], lang))[0];
+const post = (kind: PageKind, id: string, stageThen: StageKey | null = null, planStaleThen = false): StripPost => ({ page: { kind, id }, stageThen, planStaleThen });
+const strips = (posts: StripPost[], lang: Lang = 'en') => stripsOf(posts, { lang, t: translator(lang) });
+const stripOf = async (one: StripPost, lang?: Lang) => (await strips([one], lang))[0];
 
 /* ───────────── pages of each kind, looked up by what the test needs ───────────── */
 
@@ -130,6 +131,7 @@ const PAGES: [what: string, kind: PageKind, look: () => Rows][] = [
   ['an upazila', 'place', () => place(sql`p.tier = 'upazila' and p.status = 'current' and p.population > 0`)],
   ['a union, its population not known', 'place', () => place(sql`p.tier = 'union' and p.status = 'current' and p.population is null`)],
   ['a place that was replaced', 'place', () => place(sql`p.status <> 'current' and p.successor_id is not null`)],
+  ['a place no longer current that nothing replaced', 'place', () => place(sql`p.status <> 'current' and p.successor_id is null`)],
   ['an office with an organisation and a district', 'office', () => office(true, true)],
   ['an office with a district only', 'office', () => office(false, true)],
   ['an office with an organisation only', 'office', () => office(true, false)],
