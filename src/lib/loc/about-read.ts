@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { parseJsonl } from './files';
-import { looksLikeCoordinates, RECORD_ID, renderItem, type CandidateRow } from './item';
+import { looksLikeCoordinates, RECORD_ID, renderItem, type Candidate, type CandidateRow } from './item';
 import { freeTextProblems } from './validate';
 
 export const ABOUT_METHOD = 'agent_site_about';
@@ -106,11 +106,30 @@ export function splitMatched(items: ItemRef[], candidates: ReadonlySet<string>):
  * row names no part). `anchors` maps a record to its work's anchor record, so an item read through
  * another record of the same work is left out too.
  */
-export function excluder(x: { items: ItemRef[]; records: string[]; anchors: ReadonlyMap<string, string> }): (r: WouldRow) => boolean {
+export function excluder(x: { items: ItemRef[]; records: string[]; anchors: ReadonlyMap<string, string>; works?: ReadonlySet<string> }): (r: WouldRow) => boolean {
   const anchor = (id: string) => x.anchors.get(id) ?? id;
   const items = new Set(x.items.map((i) => `${anchor(i.recordId)} ${i.part}`));
   const records = new Set(x.records.map(anchor));
-  return (r) => items.has(`${anchor(r.record_id)} ${r.part}`) || records.has(anchor(r.record_id));
+  return (r) => items.has(`${anchor(r.record_id)} ${r.part}`) || records.has(anchor(r.record_id)) || !!x.works?.has(r.work_id);
+}
+
+/**
+ * The works (pub.record.work_id, as bld.about_would has it) of the items' records. A work a reader has
+ * judged before must not come back through another of its records or parts (ruling F of 25 Dec), and
+ * the candidates' anchors know only the records that are candidates now. A record pub does not know
+ * adds no work.
+ */
+export const worksOf = (items: ItemRef[], workOf: ReadonlyMap<string, string>): Set<string> =>
+  new Set(items.flatMap((i) => (workOf.has(i.recordId) ? [workOf.get(i.recordId)!] : [])));
+
+/**
+ * The tests of one exclude file: `item` is the rule of AH4 (that part, through any record of the work
+ * the candidates know), `all` adds every marker of a work any of whose records the file names.
+ */
+export function excludeFileTests(items: ItemRef[], anchors: ReadonlyMap<string, string>, workOf: ReadonlyMap<string, string>) {
+  const item = excluder({ items, records: [], anchors });
+  const all = excluder({ items, records: items.map((i) => i.recordId), anchors, works: worksOf(items, workOf) });
+  return { item, all };
 }
 
 /** `n` shared out in proportion to `counts`, with at least `floor` each; adds up to `n` (largest remainders). */
@@ -205,13 +224,79 @@ export function readerOrder(items: SampleItem[], seed: string, half: Half): Samp
 // ---------------------------------------------------------------------------------------------
 // The line a reader sees
 
+/** At most this many other candidates are shown; the rest are counted in `others_more`. */
+export const OTHERS_MAX = 12;
+
+/** A name as nameLikeness compares it: NFC, small letters, every run of other than letters, marks and digits one space. */
+const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+const bigrams = (s: string) => {
+  const t = [...` ${plain(s)} `];
+  return t.slice(1).map((c, i) => t[i] + c);
+};
+
+/**
+ * How like two names are, 0 to 1: the Dice coefficient of their character pairs (each name padded with a
+ * space, so a one-letter name still has pairs), counted with repeats. Simple and deterministic, for
+ * Bangla as for English; spelling variants score high, another script scores low.
+ */
+export function nameLikeness(a: string, b: string): number {
+  const [x, y] = [bigrams(a), bigrams(b)];
+  const left = new Map<string, number>();
+  for (const g of x) left.set(g, (left.get(g) ?? 0) + 1);
+  let common = 0;
+  for (const g of y) {
+    const n = left.get(g) ?? 0;
+    if (n > 0) {
+      common++;
+      left.set(g, n - 1);
+    }
+  }
+  return x.length + y.length ? (2 * common) / (x.length + y.length) : 0;
+}
+
+export interface Other {
+  names: string[];
+  kind: string;
+  village: string | null;
+  union: string | null;
+  upazila: string | null;
+  list: string;
+}
+
+// by name, then union; the other fields only break full ties, so the order never depends on an id or on which was drawn
+const otherKey = (o: Other) => [o.names.join(' / '), o.union ?? '', o.kind, o.village ?? '', o.upazila ?? '', o.list];
+const byOther = (a: Other, b: Other) => {
+  const [x, y] = [otherKey(a), otherKey(b)];
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return byText(x[i], y[i]);
+  return 0;
+};
+
+/**
+ * The candidates the original readers were shown for this item, but the drawn one: so a reader sees a
+ * second institution of the same name or kind in the place (ruling A of 25 Dec). Each with only what a
+ * list says of it; never an id, a distance, a score or a position. Over OTHERS_MAX, the ones whose
+ * names are most like the drawn institution's names (nameLikeness, best pair) are kept.
+ */
+export function otherCandidates(candidates: Candidate[], drawnFeatureId: string, drawnNames: string[]): { others: Other[]; more: number } {
+  const all = candidates.filter((c) => c.feature_id !== drawnFeatureId)
+    .map((c): Other => ({ names: [...c.names], kind: c.kind, village: c.village, union: c.union, upazila: c.upazila, list: c.source_title }))
+    .sort(byOther);
+  if (all.length <= OTHERS_MAX) return { others: all, more: 0 };
+  const like = (o: Other) => Math.max(...o.names.flatMap((n) => drawnNames.map((d) => nameLikeness(n, d))));
+  const kept = all.map((o, i) => ({ o, i, l: like(o) })).sort((a, b) => b.l - a.l || a.i - b.i).slice(0, OTHERS_MAX);
+  return { others: kept.sort((a, b) => a.i - b.i).map((k) => k.o), more: all.length - OTHERS_MAX };
+}
+
 /** The item's own texts cannot be shown without a coordinate: it is left out and the next one drawn. */
 export class NotShowable extends Error {}
+
+const otherFields = ({ others, more }: { others: Other[]; more: number }) => (more ? { others, others_more: more } : { others });
 
 /**
  * One line of a reader's file. `cand` is the item as the first readers had it (pub.loc_candidate):
  * its texts come masked from renderItem. The buying office is not on the spec's list of what an item
  * shows, so it is left out. Every field is named here, so nothing new in a row reaches a reader.
+ * `others` are the item's other candidates (otherCandidates); the line's coordinate check covers them.
  */
 export function aboutLine(item: string, would: WouldRow, cand: CandidateRow) {
   const p = cand.payload;
@@ -232,6 +317,7 @@ export function aboutLine(item: string, would: WouldRow, cand: CandidateRow) {
     work: { title: shown.title, title_bn: shown.title_bn, description: shown.description, location_words: shown.location_words },
     places: p.places.map((x) => ({ name: x.name_bn ? `${x.name_en} (${x.name_bn})` : x.name_en, tier: x.tier })),
     institution: { names, kind: f.kind, village: f.village ?? null, union: f.union ?? null, upazila: f.upazila ?? null, list: f.source_title },
+    ...otherFields(otherCandidates(p.candidates, would.feature_id, names)),
   };
   if (looksLikeCoordinates(JSON.stringify(line))) throw new NotShowable(`${would.record_id}: the item would show a coordinate-like number`);
   return line;

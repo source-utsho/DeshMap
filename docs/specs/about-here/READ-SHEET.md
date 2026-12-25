@@ -12,10 +12,16 @@ Each line has:
 - `places`: the places the record names.
 - `institution`: one institution as a list gives it: its names, kind, village, union and upazila, and
   the name of the list. An empty field (`null`) means the list does not say.
+- `others` (added 25 Dec 2026, before any read was drawn): the other institutions that were candidates
+  for this item, each in the same form as `institution`. `institution` is not among them. They are
+  sorted by name and then union, so their order says nothing. `[]` means there was no other. When there
+  were more than 12, the 12 whose names are most like this institution's are shown, and `others_more`
+  says how many were left out.
 
 ## The questions
 
-1. *Is the institution the work's title names this institution?* yes / no / unsure.
+1. *Is the institution that the work's title, description or location words name this institution?*
+   yes / no / unsure. (changed 25 Dec 2026, before any read was drawn: it asked about the title only)
 2. *Does anything in the work's texts say the work is somewhere else? For example, another village,
    union or institution, or the institution named only as a landmark along a road, river, embankment
    or drain.* no / yes / unsure.
@@ -26,6 +32,19 @@ by themselves, count as 'somewhere else' in question 2.
 
 **Right** = both readers answered 1 *yes* and 2 *no*. Every other combination (a no, a yes to 2, any
 unsure, a missing answer) counts as **wrong**.
+
+## How to judge
+
+(added 25 Dec 2026, before any read was drawn)
+
+- **Places.** If the institution lies in another upazila than the work's, or in another union than the
+  one the work's texts name, answer question 2 yes. An empty field (`null`) is no reason for unsure.
+- **The same name.** Differences of spelling, abbreviation, and Bangla against English are the same
+  name. A different kind (primary against high school; health complex against family welfare centre),
+  or a distinguishing word missing or added (a village, 'Girls', 'East', a number), is not a plain yes:
+  answer no, or unsure when the texts cannot settle it.
+- **The others.** If another institution in `others` fits the work's texts as well as this one, answer
+  question 1 unsure; if it fits better, answer no.
 
 ## How to write your answers
 

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  aboutLine, allocate, answerProblems, drawSample, excluder, gateArgs, NotShowable, parseAnswers, parseExclude, readerItems, readerOrder, scoreRead, seedProblem, sizeProblem,
-  splitMatched,
+  aboutLine, allocate, answerProblems, drawSample, excludeFileTests, excluder, gateArgs, nameLikeness, NotShowable, OTHERS_MAX, otherCandidates, parseAnswers, parseExclude, readerItems,
+  readerOrder, scoreRead, seedProblem, sizeProblem, splitMatched, worksOf,
   type AboutAnswer, type SampleItem, type WouldRow,
 } from './about-read';
+import type { Candidate } from './item';
 import { MULTI_PARTS, row, SITE } from './test-fixtures';
 
 const SEED = 'dm-about-read-1';
@@ -121,6 +122,23 @@ describe('an exclude file', () => {
     expect(out(would(3, 'osm', { part: 2 }))).toBe(true);
     expect(out(would(4, 'osm'))).toBe(false);
   });
+  it('leaves out every marker of a work any of whose records the file names, whatever the part (by work)', () => {
+    // T-2 and T-5 are records of work 1 that are no candidates now; only pub.record knows their work
+    const workOf = new Map([['T-2', '1'], ['T-5', '1'], ['T-3', '3']]);
+    const items = parseExclude('T-5\t4\nT-3\t0\nT-9\t0\n', 'f');
+    expect(worksOf(items, workOf)).toEqual(new Set(['1', '3']));
+    const { item, all } = excludeFileTests(items, new Map(), workOf);
+    const markers = [
+      would(1, 'nsdi', { record_id: 'T-1', part: 1 }), would(1, 'nsdi', { record_id: 'T-2', part: 2 }), // work 1 through other records and parts
+      would(3, 'osm', { record_id: 'T-3', part: 0 }), would(3, 'osm', { record_id: 'T-3', part: 2 }), // the listed item, and another part of it
+      would(9, 'osm', { record_id: 'T-9', part: 1 }), // a record pub does not know: still every part of that record
+      would(4, 'osm'),
+    ];
+    expect(markers.map(all)).toEqual([true, true, true, true, true, false]);
+    expect(markers.map(item)).toEqual([false, false, true, false, false, false]);
+    // the work's records the candidates know count as well, through their anchors
+    expect(excludeFileTests(parseExclude('T-7\t0\n', 'f'), new Map([['T-7', 'T-6'], ['T-8', 'T-6']]), new Map()).all(would(8, 'nsdi', { record_id: 'T-8', part: 3 }))).toBe(true);
+  });
 });
 
 describe('the seeds of the read', () => {
@@ -168,6 +186,11 @@ describe('the line a reader sees', () => {
         names: ['Kharkhari High School', 'খড়খড়ী উচ্চ বিদ্যালয়'], kind: 'school_secondary', village: 'Kharkhari', union: 'Rampur', upazila: 'Sadar',
         list: 'Survey of Bangladesh NSDI named points',
       },
+      // (changed by AH4b: the line now carries the item's other candidates)
+      others: [
+        { names: ['Kharkhari Govt Primary School'], kind: 'school_primary', village: null, union: 'Rampur', upazila: 'Sadar', list: 'LGED education facilities' },
+        { names: ['Kharkhari High School', 'খড়খড়ী উচ্চ বিদ্যালয়'], kind: 'school_secondary', village: null, union: 'Rampur', upazila: 'Sadar', list: 'OpenStreetMap' },
+      ],
     });
   });
   it('shows no feature id, score, distance, stratum, record or work id', () => {
@@ -201,6 +224,76 @@ describe('the line a reader sees', () => {
     const p2 = row('T-9', MULTI_PARTS[1], 2, 2);
     const line = aboutLine('q1', would(9, 'osm', { part: 2, feature_id: 'osm:n200', how: { feature: { ...feature, name_en: 'Rampur Eidgah', name_bn: null } } }), p2);
     expect(line.institution.names).toEqual(['Rampur Eidgah']);
+    expect(line.others).toEqual([]);
+    expect(line).not.toHaveProperty('others_more');
+  });
+});
+
+describe('the other candidates a reader sees', () => {
+  // invented institutions; the numbers are made-up metres and a made-up position in the sea
+  const other = (i: number, o: Partial<Candidate> = {}): Candidate => ({
+    ...SITE.candidates[2], feature_id: `gz_x:id${7000 + i}`, names: [`Other Place ${i}`], kind: 'school_primary', village: `Village ${i}`, union: 'Rampur', upazila: 'Sadar',
+    source: 'gz_x', source_title: 'Invented list', source_year: 2001, outside_union_m: 4321, between_m: { 'nsdi:aa11': 8765 }, kind_in_union: 3, ...o,
+  });
+  const payload = (cands: Candidate[]) => row('T-1', { ...SITE, candidates: cands });
+  const drawn = SITE.candidates[0];
+  const w = would(1, 'nsdi', { feature_id: drawn.feature_id });
+
+  it('are every candidate of the item but the drawn one', () => {
+    const line = aboutLine('q1', w, payload([drawn, other(1), other(2)]));
+    expect(line.others.map((o) => o.names[0])).toEqual(['Other Place 1', 'Other Place 2']);
+    expect(aboutLine('q1', w, payload([drawn])).others).toEqual([]);
+  });
+
+  it('carry names, kind, village, union, upazila and list only: no id, distance, score or position', () => {
+    // a candidate as a later build might write it, with a position beside the shown facts
+    const placed = [drawn, other(1), other(2), { ...other(3), lat: 20.12345, lon: 90.54321, geom: 'POINT(90.54321 20.12345)' } as Candidate];
+    const line = aboutLine('q1', w, payload(placed));
+    for (const o of line.others) expect(Object.keys(o)).toEqual(['names', 'kind', 'village', 'union', 'upazila', 'list']);
+    const text = JSON.stringify(line);
+    for (const c of placed) {
+      expect(text).not.toContain(c.feature_id);
+      expect(text).not.toContain(c.feature_id.split(':')[1]);
+    }
+    for (const hidden of ['feature_id', 'between_m', 'outside_union_m', 'kind_in_union', 's_name', 'type_match', 'site_ok', 'inside_area', 'same_place', 'flags', 'source_year',
+      '"source"', 'ward', 'lat', 'lon', 'geom', '4321', '8765', '2001', '12345', '54321']) {
+      expect(text).not.toContain(hidden);
+    }
+  });
+
+  it('are in one order by name, then union, whatever order the payload has and whichever was drawn', () => {
+    const cands = [other(5, { names: ['Bara School'], union: 'Kashipur' }), other(6, { names: ['Bara School'], union: 'Dhanpur' }), other(7, { names: ['Amtali School'] }), drawn];
+    const want = [['Amtali School', 'Rampur'], ['Bara School', 'Dhanpur'], ['Bara School', 'Kashipur']];
+    for (const order of [cands, [...cands].reverse(), [cands[2], cands[0], cands[3], cands[1]]]) {
+      expect(aboutLine('q1', w, payload(order)).others.map((o) => [o.names[0], o.union])).toEqual(want);
+    }
+    // drawing another of the same item shows the rest in the same order
+    const all = otherCandidates([...cands, other(8, { names: ['Chhota School'] })], cands[0].feature_id, ['Bara School']).others;
+    expect(all.map((o) => [o.names[0], o.union])).toEqual([...want.filter((x) => x[1] !== 'Kashipur'), ['Chhota School', 'Rampur'], ['Kharkhari High School', 'Rampur']]);
+  });
+
+  it(`are at most ${OTHERS_MAX}, the ones with names most like the institution's, with the count of the rest`, () => {
+    const like = Array.from({ length: 5 }, (_, i) => other(i, { names: [`Kharkhari High School ${i + 1}`] }));
+    const unlike = Array.from({ length: 10 }, (_, i) => other(20 + i, { names: [`Zz Bazar Mosque ${i}`] }));
+    const line = aboutLine('q1', w, payload([...unlike, drawn, ...like]));
+    expect(line.others).toHaveLength(OTHERS_MAX);
+    expect(line).toHaveProperty('others_more', 3);
+    for (const o of like) expect(line.others.map((x) => x.names[0])).toContain(o.names[0]);
+    // still in the order by name, so the cut does not tell which is most like
+    const shown = line.others.map((x) => x.names[0]);
+    expect(shown).toEqual([...shown].sort());
+    // twelve exactly: no cut, no count
+    expect(aboutLine('q1', w, payload([drawn, ...unlike.slice(0, OTHERS_MAX)]))).not.toHaveProperty('others_more');
+  });
+
+  it('measures how like two names are by their character pairs, in either script', () => {
+    expect(nameLikeness('Kharkhari High School', 'Kharkhari High School')).toBe(1);
+    expect(nameLikeness('Kharkhari High School', 'KHARKHARI HIGH SCHOOL.')).toBe(1);
+    expect(nameLikeness('খড়খড়ী উচ্চ বিদ্যালয়', 'খড়খড়ী উচ্চ বিদ্যালয়')).toBe(1);
+    expect(nameLikeness('Kharkhari High School', 'Karkhari High Scool')).toBeGreaterThan(nameLikeness('Kharkhari High School', 'Rampur Bazar Mosque'));
+    expect(nameLikeness('Kharkhari High School', 'Kharkhari Girls High School')).toBeGreaterThan(0.7);
+    expect(nameLikeness('abc', 'xyz')).toBe(0);
+    expect(nameLikeness('Rampur', 'Kashipur')).toBe(nameLikeness('Kashipur', 'Rampur'));
   });
 });
 
@@ -291,6 +384,9 @@ describe('the readers’ sheet', () => {
     expect(spec).toContain('**Right** =');
     expect(spec).toContain('added 25 Dec 2026, before any read was drawn');
     expect(read('READ-SHEET.md')).toContain(spec!);
+    // (AH4b) the sheet tells of the other candidates and holds the rules for judging them
+    expect(read('READ-SHEET.md')).toMatch(/^- `others` \(added 25 Dec 2026, before any read was drawn\)/m);
+    expect(read('READ-SHEET.md')).toMatch(/## How to judge\n\n\(added 25 Dec 2026, before any read was drawn\)\n[\s\S]*`others` fits/);
     const example = /^\{"item".+\}$/m.exec(read('READ-SHEET.md'))![0];
     expect(parseAnswers(example, new Map([[(JSON.parse(example) as { item: string }).item, 'q1']])).problems).toEqual([]);
   });
