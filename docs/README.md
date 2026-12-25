@@ -17,8 +17,8 @@ parts your card names.
 
 | Doc | Size | What it holds | Read it when |
 |---|---|---|---|
-| `SPEC.md` | 37 KB | What the product does: routes, features and what "done" means | You add or change a feature (read that feature's part) |
-| `DESIGN.md` | 90 KB | Look and behaviour: tokens, map, the round-2 phone app (live map, camera, stories, capture), components, words | You change anything people see (the part for that screen) |
+| `SPEC.md` | 38 KB | What the product does: routes, features and what "done" means | You add or change a feature (read that feature's part) |
+| `DESIGN.md` | 91 KB | Look and behaviour: tokens, map, the round-2 phone app (live map, camera, stories, capture), components, words | You change anything people see (the part for that screen) |
 | `DATA.md` | 142 KB | Where data comes from, what may be shown (§2 allow-list), the `pub` tables, build rules (ids, linking, stage, location, work type), checks, R1 sources | You touch `etl/`, `pub` or show a new field (§2 always, plus the rule you change) |
 | `SOURCE.md` | 60 KB | The `src` copy of the warehouse: running it, each source table, joins, traps | You change what is copied from the warehouse |
 | `LOCATE.md` | 194 KB | The location engine: rules, methods 0–8, `gz` gazetteer, tiers, gates, agent-session sheet, licences, open owner decisions | You work on where a work is shown (rules plus your method only) |
