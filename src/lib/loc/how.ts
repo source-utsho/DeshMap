@@ -823,7 +823,10 @@ export function aboutLead(row: AboutRow, lang: Lang, t: Translator): string {
   return t('loc.about.lead', { name: aboutName(row, lang, t), list: list.charAt(0).toUpperCase() + list.slice(1) });
 }
 
-/** "How we know where" for a marker: how the institution was chosen, and why the mark is not a pin. */
-export function aboutLine(row: AboutRow, lang: Lang, t: Translator): string {
-  return t('loc.about.how', { name: aboutName(row, lang, t), list: t(aboutListKeys(row.list)!.long) });
+/**
+ * "How we know where" for a marker: how the institution was chosen, and why the mark is not a pin.
+ * `marked` false where no mark is drawn (the story): the words then speak of none.
+ */
+export function aboutLine(row: AboutRow, lang: Lang, t: Translator, marked = true): string {
+  return t(marked ? 'loc.about.how' : 'loc.about.howNoMark', { name: aboutName(row, lang, t), list: t(aboutListKeys(row.list)!.long) });
 }

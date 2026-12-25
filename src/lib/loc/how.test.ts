@@ -595,6 +595,12 @@ describe('about here (docs/specs/about-here)', () => {
       }
     }
   });
+  it('speaks of no mark where none is drawn', () => {
+    expect(aboutLine(row, 'en', en, false)).toBe(
+      'Two separate machine readings of the work’s texts chose the same institution: Made-up Clinic. Only the health directorate’s list (DGHS) gives its position, so we do not call it the exact place.',
+    );
+    expect(aboutLine(row, 'bn', bn, false)).not.toMatch(/চিহ্ন|পিন/);
+  });
   it('the lead starts its second sentence with a capital', () => {
     expect(aboutLead(row, 'en', en)).toBe('The work is at Made-up Clinic. The health directorate’s list (DGHS) shows the institution here.');
   });

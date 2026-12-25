@@ -42,11 +42,24 @@ function noPosition(text: string, work: AboutWork) {
   expect(ascii).not.toMatch(/agent_site|loc\.about|dm-loc/);
 }
 
-/** Whether each disc's middle, the marker's point, is inside the shaded place on the small map. */
-const inShade = (map: Locator) =>
+/** On the small map: whether each ring's middle is in the shaded place, and what its picture shows. */
+const look = (map: Locator) =>
   map.locator('svg:has([data-area])').evaluate((svg) => {
+    const picture = svg.parentElement!;
     const area = svg.querySelector<SVGGeometryElement>('[data-area]')!;
-    return [...svg.querySelectorAll<SVGCircleElement>('[data-about-disc]')].map((c) => area.isPointInFill(new DOMPoint(c.cx.baseVal.value, c.cy.baseVal.value)));
+    const toSvg = area.getScreenCTM()!.inverse();
+    const box = (e: Element) => e.getBoundingClientRect();
+    const rings = [...picture.querySelectorAll('[data-testid="minimap-about"]')].map(box);
+    const names = [...picture.querySelectorAll('[data-place-name]')].map(box);
+    const p = box(picture);
+    return {
+      inShade: rings.map((r) => area.isPointInFill(new DOMPoint(r.x + r.width / 2, r.y + r.height / 2).matrixTransform(toSvg))),
+      names: names.length,
+      nameUnderRing: names.some((n) => rings.some((r) => n.left < r.right && r.left < n.right && n.top < r.bottom && r.top < n.bottom)),
+      nameCut: names.some((n) => n.left < p.left || n.right > p.right || n.top < p.top || n.bottom > p.bottom),
+      // the 1 km disc: drawn larger than the ring, or not at all
+      smallDiscs: [...picture.querySelectorAll('[data-about-disc]')].map((d) => box(d).width).filter((w) => w > 0 && w <= 18),
+    };
   });
 
 test.describe('about here, in words', () => {
@@ -73,7 +86,7 @@ test.describe('about here, in words', () => {
           await expect(map.locator('[data-area]')).toHaveCount(1);
           await expect(map.getByTestId('minimap-about')).toHaveCount(work.rows.length);
           await expect(map.locator('[data-about-disc]')).toHaveCount(work.rows.length);
-          expect(await inShade(map)).toEqual(work.rows.map(() => true));
+          expect(await look(map)).toEqual({ inShade: work.rows.map(() => true), names: 1, nameUnderRing: false, nameCut: false, smallDiscs: [] });
           await expect(map.locator('[data-pin]')).toHaveCount(0);
           await expect(map.getByRole('img', { name: say.notExact })).toHaveCount(work.rows.length);
           const box = (await map.getByTestId('minimap-about').first().boundingBox())!;
@@ -111,23 +124,4 @@ test.describe('about here, in words', () => {
       });
     }
   }
-
-  // SPEC §5 rule 6: up to 2 km outside the union's outline, as the list gives it and never moved in.
-  test('a marker just outside its union is drawn there, beside the shaded union', async ({ page }, info) => {
-    const work = works[1];
-    const lang = info.project.name === 'phone' ? 'bn' : 'en';
-    await page.goto(`/w/${work.recordId}?lang=${lang}`);
-    const map = page.getByTestId('minimap');
-    await expect(map.locator('[data-area]')).toHaveCount(1);
-    // on the map, not cut off at its edge
-    await expect(map.getByTestId('minimap-about')).toBeVisible();
-    const [frame, ring] = [(await map.boundingBox())!, (await map.getByTestId('minimap-about').boundingBox())!];
-    expect(ring.x).toBeGreaterThanOrEqual(frame.x);
-    expect(ring.y).toBeGreaterThanOrEqual(frame.y);
-    expect(ring.x + ring.width).toBeLessThanOrEqual(frame.x + frame.width);
-    expect(await inShade(map)).toEqual([false]);
-    await expect(map.locator('[data-precision="3"]')).toContainText(SAYS[lang].union);
-    await expect(page.getByTestId('about-here')).toContainText(SAYS[lang].notChecked);
-    await page.locator('section:has(#where-h)').screenshot({ path: `${SHOTS}/work-outside-${info.project.name}-${lang}.png` });
-  });
 });

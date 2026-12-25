@@ -15,6 +15,7 @@ import { placeName, placeShortName, type Lang, type StageKey, type Translator, t
 import { placePath } from '@/lib/ids';
 import { MAP_BOX, mapCaption, unplacedSentence, type ProjectPlaceSource, type RingAt, type UnplacedReason } from './minimap';
 import type { MiniMapDrawing } from './minimap-data';
+import { discWidth, nameStyle, placeNames } from './minimap-label';
 
 export interface MiniMapProps {
   drawing: MiniMapDrawing | null;
@@ -109,6 +110,13 @@ export function MiniMap({
 
   const colour = stageVar(stage);
   const TypeIcon = WORK_TYPE_ICONS[workType];
+  // Beside an "about here" ring a place's name gives way; without one it is where it always was.
+  const rings = about.flatMap(({ at }) => (at ? [{ x: parseFloat(at.left), y: parseFloat(at.top) }] : []));
+  const named = drawing.areas.flatMap((a) => (a.label ? [{ place: a.place, label: a.label }] : []));
+  const spots =
+    rings.length > 0
+      ? placeNames(named.map((a) => ({ name: placeShortName(a.place, lang), x: parseFloat(a.label.left), y: parseFloat(a.label.top) })), rings, placeName(drawing.frame, lang))
+      : null;
   const linkPlace = drawing.places.length === 1 ? drawing.places[0] : drawing.frame;
   return (
     <figure className={cn('overflow-hidden rounded-card border border-line bg-surface', className)} data-testid="minimap" data-precision={drawing.precision}>
@@ -152,40 +160,44 @@ export function MiniMap({
               />
             </g>
           ))}
-          {about.map(
-            ({ at }, i) =>
-              at && (
-                <circle
-                  key={i}
-                  data-about-disc
-                  cx={at.disc.x}
-                  cy={at.disc.y}
-                  r={at.disc.r}
-                  fill={colour}
-                  fillOpacity={0.1}
-                  stroke={colour}
-                  strokeOpacity={0.6}
-                  strokeWidth={1}
-                  strokeDasharray="3 3"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ),
-          )}
         </svg>
 
-        {drawing.areas.map(
-          (a) =>
-            a.label && (
+        {/* The 1 km round each marker, at its true size, only where that is larger than the ring. */}
+        {rings.length > 0 && (
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            {about.map(
+              ({ at }, i) =>
+                at && (
+                  <svg
+                    key={i}
+                    data-about-disc
+                    viewBox={`${-at.disc.r} ${-at.disc.r} ${2 * at.disc.r} ${2 * at.disc.r}`}
+                    className="absolute aspect-square -translate-x-1/2 -translate-y-1/2"
+                    style={{ left: at.left, top: at.top, width: discWidth(at.disc.r, MAP_BOX.width) }}
+                  >
+                    <circle r={at.disc.r - 0.5} fill={colour} fillOpacity={0.1} stroke={colour} strokeOpacity={0.6} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                ),
+            )}
+          </div>
+        )}
+
+        {named.map((a, i) => {
+          const spot = spots?.[i];
+          return (
+            (!spots || spot) && (
               <span
                 key={a.place.placeId}
+                data-place-name
                 aria-hidden
                 className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-small font-semibold whitespace-nowrap text-fg"
-                style={{ ...a.label, textShadow: HALO }}
+                style={{ ...(spot ? nameStyle(spot) : a.label), textShadow: HALO }}
               >
                 {placeShortName(a.place, lang)}
               </span>
-            ),
-        )}
+            )
+          );
+        })}
 
         {drawing.pins.map((p, i) => (
           <span
