@@ -75,7 +75,7 @@ test('an item holds what a card and the "You follow" mark need, and never an acc
   const [visitor] = await read();
   expect(Object.keys(visitor!).sort()).toEqual(['date', 'firmId', 'key', 'officeId', 'placeIds', 'post', 'type']);
   expect(Object.keys(visitor!.post).sort()).toEqual(
-    ['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'stageThen', 'state', 'strip'],
+    ['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'readAt', 'stageThen', 'state', 'strip'],
   );
   expect(visitor).toMatchObject({ key: `post:${onWork}`, officeId: work.office, firmId: work.firm, placeIds: [work.union, work.upazila, work.district], post: { mine: false, name: author.displayName, body: `${SAID} work` } });
   expect(visitor!.post.strip).toMatchObject({ kind: 'work' });

@@ -1,9 +1,10 @@
 // The plain half of PostList and PostMenu: what a list of posts does when the page is drawn again,
-// what this tab remembers of the lists it has shown, and what the answer to "Delete" is in words.
+// what this tab remembers of the lists and the posts it has shown, and what the answer to "Delete" is in words.
 
+import { useEffect, useSyncExternalStore } from 'react';
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang } from '@/lib/i18n/lang';
-import type { PageRef, PostItem, PostItemList } from '@/lib/posts/types';
+import type { CommentsNow, LikesNow, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
 
 /** The posts on screen and where the older ones start. */
 export type Shown = PostItemList;
@@ -99,6 +100,42 @@ export function keepDeleted(id: string): void {
 
 export function deletedHere(): readonly string[] {
   return [...deleted];
+}
+
+/** The hearts and comments of a post, and when the server counted them. */
+export type Counts = LikesNow & CommentsNow;
+type Counted = Counts & Pick<PostItem, 'id'>;
+
+/** Of each post the newest counts this tab has heard of. A page that Back brings again, a list that was kept, an answer that was on its way: each holds a copy of its own time. */
+const counts = new Map<string, Counts>();
+const lookers = new Set<() => void>();
+const look = (tell: () => void) => {
+  lookers.add(tell);
+  return () => void lookers.delete(tell);
+};
+
+/** What the server has just said of a post's counts: with the post, or as its answer to a like or a comment. The newer stays. */
+export function keepCounts(id: string, { liked, likes, comments, readAt }: Counts): void {
+  if (readAt <= (counts.get(id)?.readAt ?? -1)) return;
+  counts.set(id, { liked, likes, comments, readAt });
+  for (const tell of lookers) tell();
+}
+
+/** The counts of a post as they are to be shown: those of this copy, or newer ones. */
+export function countsOf(post: Counted): Counts {
+  const kept = counts.get(post.id);
+  return kept && kept.readAt > post.readAt ? kept : post;
+}
+
+/** countsOf for a post on screen, and for every other copy of it on every screen of the visit. */
+export function useCounts(post: Counted): Counts {
+  useSyncExternalStore(
+    look,
+    () => counts.get(post.id),
+    () => undefined,
+  );
+  useEffect(() => keepCounts(post.id, post), [post]);
+  return countsOf(post);
 }
 
 /* ───────────── "Delete" ───────────── */

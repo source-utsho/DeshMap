@@ -89,10 +89,30 @@ export type CreatePost =
   | { ok: false; reason: 'posts_per_hour' | 'posts_per_day'; retryAfterSec: number };
 
 /** Undoes the transaction and is the answer all the same. */
-class NotMade extends Error {
-  constructor(readonly answer: CreatePost) {
-    super('no new post');
+export class NotMade<Answer> extends Error {
+  constructor(readonly answer: Answer) {
+    super('nothing new');
   }
+}
+
+/** One act of a member in one transaction, as `quietly`: what `NotMade` carries out of it is an answer too, with nothing written. */
+export async function writeOr<Answer>(work: (tx: Sql) => Promise<Answer>, db: Sql): Promise<Answer> {
+  try {
+    return await quietly(work, db);
+  } catch (error) {
+    if (error instanceof NotMade) return error.answer as Answer;
+    throw error;
+  }
+}
+
+/**
+ * The first lock of every such act: the member's account, held until the end. An account that is
+ * deleted or blocked now is so before this act or after it, and whoever then takes away what the member
+ * wrote finds this too. Null: they may write; else why not.
+ */
+export async function holdMember(tx: Sql, accountId: string): Promise<'signed_out' | 'blocked' | null> {
+  const [account] = await tx<{ blocked: boolean }[]>`select blocked_at is not null as blocked from app.account where account_id = ${accountId} for share`;
+  return account ? (account.blocked ? 'blocked' : null) : 'signed_out';
 }
 
 /** The post this member has made with this key, in whatever state it is. */
@@ -125,44 +145,36 @@ export async function createPost({ accountId, key, page: ref, body, photos = [],
   const work = photos.length > 0 && page.kind === 'work' ? await getWork(page.id, { now }) : null;
   const keys = photos.length > 0 ? (ctx.env ? contactKeys(ctx.env.DESHMAP_CONTACT_KEY) : contactKeys()) : null;
 
-  try {
-    return await quietly(async (tx): Promise<CreatePost> => {
-      // Held until the end: an account that is deleted or blocked now is so before this post or after
-      // it, and whoever then takes away its posts finds this one.
-      const [account] = await tx<{ blocked: boolean }[]>`select blocked_at is not null as blocked from app.account where account_id = ${accountId} for share`;
-      if (!account) throw new NotMade({ ok: false, reason: 'signed_out' });
-      if (account.blocked) throw new NotMade({ ok: false, reason: 'blocked' });
+  return writeOr<CreatePost>(async (tx) => {
+    const refused = await holdMember(tx, accountId);
+    if (refused) throw new NotMade<CreatePost>({ ok: false, reason: refused });
 
-      const over = await countAct(
-        tx,
-        accountId,
-        [
-          { name: 'posts_per_hour', bucket: 'posts:acct', max: settings.postsPerHour, per: 'hour' },
-          { name: 'posts_per_day', bucket: 'posts:acct:day', max: settings.postsPerDay, per: 'day' },
-        ],
-        now,
-      );
-      // A first try may have been in the middle of this when the second looked for it above. The count
-      // is one row for both, so by now it is through, and it may have taken the last place.
-      if (over) throw new NotMade((await postOfKey(accountId, key, tx)) ?? { ok: false, ...over });
+    const over = await countAct(
+      tx,
+      accountId,
+      [
+        { name: 'posts_per_hour', bucket: 'posts:acct', max: settings.postsPerHour, per: 'hour' },
+        { name: 'posts_per_day', bucket: 'posts:acct:day', max: settings.postsPerDay, per: 'day' },
+      ],
+      now,
+    );
+    // A first try may have been in the middle of this when the second looked for it above. The count
+    // is one row for both, so by now it is through, and it may have taken the last place.
+    if (over) throw new NotMade<CreatePost>((await postOfKey(accountId, key, tx)) ?? { ok: false, ...over });
 
-      const postId = newIdentityId();
-      const [row] = await tx<{ post_id: string; state: PostState }[]>`
-        insert into app.post (post_id, account_id, client_key, page_kind, page_id, title_bn, title_en, stage_then, plan_stale_then, body, photo_count, created_at)
-        values (${postId}, ${accountId}, ${key}, ${page.kind}, ${page.id}, ${page.titleBn}, ${page.titleEn}, ${page.stage}, ${page.planStale}, ${words.ok ? words.text : ''}, ${photos.length}, ${now})
-        on conflict (account_id, client_key) do update set client_key = excluded.client_key
-        returning post_id, state`;
-      if (row.post_id !== postId) throw new NotMade({ ok: true, made: false, postId: row.post_id, state: row.state });
+    const postId = newIdentityId();
+    const [row] = await tx<{ post_id: string; state: PostState }[]>`
+      insert into app.post (post_id, account_id, client_key, page_kind, page_id, title_bn, title_en, stage_then, plan_stale_then, body, photo_count, created_at)
+      values (${postId}, ${accountId}, ${key}, ${page.kind}, ${page.id}, ${page.titleBn}, ${page.titleEn}, ${page.stage}, ${page.planStale}, ${words.ok ? words.text : ''}, ${photos.length}, ${now})
+      on conflict (account_id, client_key) do update set client_key = excluded.client_key
+      returning post_id, state`;
+    if (row.post_id !== postId) throw new NotMade<CreatePost>({ ok: true, made: false, postId: row.post_id, state: row.state });
 
-      if (keys && !(await attachPhotos(tx, placed.photos, { postId, accountId, work, keys }))) throw new NotMade({ ok: false, reason: 'photos_not_found' });
-      const pinOffered = placed.photos.some((photo) => photo.pinHere) ? await offerPin(tx, placed.photos, { accountId, work, device, now }) : undefined;
-      await tally(tx, 'made', now);
-      return { ok: true, made: true, postId, state: row.state, pinOffered };
-    }, db);
-  } catch (error) {
-    if (error instanceof NotMade) return error.answer;
-    throw error;
-  }
+    if (keys && !(await attachPhotos(tx, placed.photos, { postId, accountId, work, keys }))) throw new NotMade<CreatePost>({ ok: false, reason: 'photos_not_found' });
+    const pinOffered = placed.photos.some((photo) => photo.pinHere) ? await offerPin(tx, placed.photos, { accountId, work, device, now }) : undefined;
+    await tally(tx, 'made', now);
+    return { ok: true, made: true, postId, state: row.state, pinOffered };
+  }, db);
 }
 
 /* ───────────── deleting one ───────────── */

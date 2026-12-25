@@ -307,6 +307,11 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   Facebook identity are counted together. A way is added only after a code sent to it (or
   Facebook's screen), and one that belongs to another account is refused with "sign in with it
   instead", said only after that proof.
+- **Comments and likes** (network step 3, with posts on; docs/specs/network-3-posts, C7, C8, C31 to C33):
+  comments exist, on posts only. A member comments under the name they chose, up to 300 letters of
+  plain text, public at once, and deletes their own at any time; everybody reads them at the post's
+  own address, oldest first, 50 at a time. A member likes a post once, and the same tap takes it
+  back; the number shows from 1, and who liked a post is shown to nobody, its author neither.
 - **The road you are on** (photo flow, 20 Dec 2026): on a good position (± 50 m or better) the phone
   asks for the LGED road lines of the nine zoom-12 tiles around it and works out itself which road it
   is on; it says the road's name and lists the works whose title names that road (while the gate
@@ -446,5 +451,4 @@ The site shows works to people, one place or one record at a time (card ND1).
   dates, amounts, names, places, lengths and judging or guessing words.
 
 ## Not in this build
-Play Store wrapper, sign-up by a number outside Bangladesh, satellite before/after, natural-language questions, comments
-between users.
+Play Store wrapper, sign-up by a number outside Bangladesh, satellite before/after, natural-language questions.

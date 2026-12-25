@@ -42,7 +42,7 @@ export type PostViewer = Pick<Account, 'accountId'> | null;
 /* ───────────── what a page lists ───────────── */
 
 /**
- * Where a list stopped: the last post shown. The time is text with its microseconds; through a
+ * Where a list stopped: the last post (or comment) shown. The time is text with its microseconds; through a
  * JavaScript date they would be lost, and a post could be shown twice or never.
  */
 export interface PostKey {
@@ -52,7 +52,7 @@ export interface PostKey {
 
 const KEY_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
-function packKey({ at, id }: PostKey): string {
+export function packKey({ at, id }: PostKey): string {
   return Buffer.from(JSON.stringify([at, id])).toString('base64url');
 }
 
@@ -133,7 +133,7 @@ async function listedOn(kind: PageKind, id: string, db: Sql): Promise<((part?: P
 }
 
 /** Where a list goes on, and how many requests it has taken; null for a cursor that is not a live one of this list. */
-function continueFrom(cursor: string | null | undefined, scope: string): { after: PostKey | null; depth: number } | null {
+export function continueFrom(cursor: string | null | undefined, scope: string): { after: PostKey | null; depth: number } | null {
   if (!cursor) return { after: null, depth: 0 };
   const opened = openCursor(cursor, scope);
   const after = opened && unpackKey(opened.raw);
@@ -303,6 +303,7 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
   if (ids.length === 0) return [];
   const me = viewer?.accountId ?? null;
   const theirs = sql`p.account_id = ${me} and p.state <> 'removed'`;
+  const readAt = Date.now(); // before the look: what is written after it is newer
   const posts = await db<PostRow[]>`
     select p.post_id, p.account_id, a.display_name, p.created_at, p.body, p.like_count, p.page_kind, p.page_id, p.title_bn, p.title_en, p.stage_then, p.plan_stale_then,
            case when p.state = 'public' and not ${shownWhere('p')} then 'hidden' else p.state end as state,
@@ -346,6 +347,7 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
         likes: r.like_count,
         liked: r.liked,
         comments: r.comments,
+        readAt,
       } satisfies PostView,
     ]),
   );

@@ -499,7 +499,7 @@ describe('a post', () => {
       await c.db`insert into app.post_like (post_id, account_id) values (${c.id('whole')}, ${reader})`;
       const list = await postsOfPage(work('C-101'), { viewer: { accountId: reader } }, c.db);
       const post = list!.posts[0]!;
-      expect(Object.keys(post).sort()).toEqual(['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'stageThen', 'state']);
+      expect(Object.keys(post).sort()).toEqual(['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'readAt', 'stageThen', 'state']);
       expect(Object.keys(post.page).sort()).toEqual(['gone', 'id', 'kind', 'titleBn', 'titleEn']);
       expect(Object.keys(post.photos[0]!).sort()).toEqual(['atSite', 'height', 'id', 'placeBn', 'placeEn', 'rough', 'tag', 'thumbHeight', 'thumbWidth', 'v', 'width']);
       const [photo] = await c.db<{ stored_name: string; clear_name: string }[]>`select stored_name, clear_name from app.post_photo where post_id = ${post.id}`;
@@ -517,7 +517,10 @@ describe('a post at its own address', () => {
       const author = await seedMember({}, c.db);
       const id = await c.post('public', work('T-101'), { by: author, body: 'রাস্তাটি ভালো হয়েছে', photos: [{ placeId: 'UN-1' }] });
       const post = await getPost(id, { accountId: author }, c.db);
-      expect(post).toEqual(await only(c, place('U-1'), { accountId: author }));
+      // Of two readings the later one is the newer.
+      const listed = await only(c, place('U-1'), { accountId: author });
+      expect(listed.readAt).toBeGreaterThanOrEqual((post as PostView).readAt);
+      expect(post).toEqual({ ...listed, readAt: (post as PostView).readAt });
       expect(post).toMatchObject({ id, state: 'public', mine: true, at: new Date(START).toISOString(), body: 'রাস্তাটি ভালো হয়েছে', page: { kind: 'work', id: 'C-101' }, photos: [{ placeEn: 'Shimultoli Union, Alopara Upazila' }] });
     });
   });

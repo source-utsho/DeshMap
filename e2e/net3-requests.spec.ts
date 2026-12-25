@@ -6,7 +6,7 @@ import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { ipKey } from '../src/lib/http';
 import { rateLimit, windowStart, type RateLimitRule } from '../src/lib/http/rate-limit';
 import { newIdentityId } from '../src/lib/identity/token';
-import { cleanPosts, seedPost } from '../src/lib/posts/testing';
+import { cleanPosts, seedComment, seedPost } from '../src/lib/posts/testing';
 import { expect, OWN_PAGE, test } from './fixtures';
 
 // Network step 3, check C72: every address that writes takes a request from DeshMap's own pages
@@ -136,6 +136,39 @@ const WRITES: Write[] = [
   // — card 13: posts in the feed, the screen —
 
   // — card 14: comments and likes —
+  {
+    method: 'GET',
+    address: '/api/posts/[postId]/comments',
+    who: 'anybody',
+    limits: { address: LIMITS.postsReadIp },
+    make: async ({ member }) => ({ path: `/api/posts/${(await seedPost({ accountId: member.accountId })).postId}/comments` }),
+  },
+  {
+    method: 'POST',
+    address: '/api/posts/[postId]/comments',
+    who: 'member',
+    // One member's limit is the owner's setting (DESHMAP_COMMENTS_PER_DAY): more than any setting would allow.
+    limits: { address: LIMITS.commentsIp, member: { bucket: 'comments:acct:day', limit: 1_000, windowSec: 86_400 } },
+    make: async ({ member }) => ({
+      path: `/api/posts/${(await seedPost({ accountId: member.accountId })).postId}/comments`,
+      data: { key: newIdentityId(), body: 'e2e net3-requests <b>x</b>' },
+    }),
+  },
+  {
+    method: 'DELETE',
+    address: '/api/comments/[commentId]',
+    who: 'member',
+    blockedToo: true,
+    limits: { address: LIMITS.commentsIp, member: LIMITS.commentsDeleteAccount },
+    make: async ({ member: { accountId } }) => ({ path: `/api/comments/${await seedComment({ postId: (await seedPost({ accountId })).postId, accountId })}` }),
+  },
+  {
+    method: 'POST',
+    address: '/api/posts/[postId]/like',
+    who: 'member',
+    limits: { address: LIMITS.likesIp, member: LIMITS.likesAccount },
+    make: async ({ member }) => ({ path: `/api/posts/${(await seedPost({ accountId: member.accountId })).postId}/like`, data: { on: true } }),
+  },
 
   // — card 15: My page and the way to it —
 
@@ -188,7 +221,8 @@ const ELSEWHERE: Record<string, string>[] = [
 async function useUp(rule: Rule, key: string): Promise<void> {
   const left = windowStart(new Date(), rule.windowSec).getTime() + rule.windowSec * 1000 - Date.now();
   if (left < 5_000) await new Promise((r) => setTimeout(r, left + 100)); // or the count starts again before the request
-  await rateLimit({ ...rule, key, cost: rule.limit }, e2eDb());
+  // A member's day starts at midnight in Dhaka, six hours before that of the other limits (countAct in src/lib/posts/store.ts).
+  for (const ahead of rule.windowSec === 86_400 ? [0, 6] : [0]) await rateLimit({ ...rule, key, cost: rule.limit }, e2eDb(), new Date(Date.now() + ahead * 3600_000));
 }
 
 test.describe('network step 3: every address that writes', () => {
