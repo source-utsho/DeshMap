@@ -20,7 +20,6 @@ export const compose: Translation<typeof source> = {
   // — card 7: the post sheet —
   'sheet.page': 'For the page:',
   'sheet.words': 'Write what you saw or know',
-  'sheet.count': '{n}/{max}',
   'sheet.over': { one: '{n} letter too many', other: '{n} letters too many' },
   'sheet.heavy': 'One post cannot hold so many signs. Make it a little shorter.',
   'sheet.everybody': 'As soon as you post, everybody sees it, under the name “{name}”.', // SPEC §5

@@ -24,7 +24,6 @@ export const compose = {
   // — card 7: the post sheet —
   'sheet.page': 'যে পাতার জন্য:',
   'sheet.words': 'যা দেখেছেন বা জানেন, লিখুন',
-  'sheet.count': '{n}/{max}',
   'sheet.over': '{n}টি অক্ষর বেশি হয়েছে',
   'sheet.heavy': 'এত চিহ্ন একটি পোস্টে ধরে না। একটু ছোট করুন।',
   'sheet.everybody': 'পোস্ট করলেই সবাই দেখবেন, “{name}” নামে।', // SPEC §5

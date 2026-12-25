@@ -16,7 +16,7 @@ import { cn } from '@/components/ui/cn';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { cleanText, letterCount } from '@/lib/contrib/rules';
-import { dhakaParts, formatTime } from '@/lib/format';
+import { dhakaParts, formatCount, formatTime } from '@/lib/format';
 import type { Translator } from '@/lib/i18n';
 import type { Lang } from '@/lib/i18n/lang';
 import { compose as composeBn } from '@/lib/i18n/messages/bn/compose';
@@ -169,7 +169,7 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
               {t('compose.sheet.words')}
             </label>
             <span id="post-count" className={cn('num flex-none', tooLong ? 'font-semibold text-st-overdue' : 'text-muted')} data-testid="post-count">
-              {t('compose.sheet.count', { n: letters, max: MAX_POST_LETTERS })}
+              {formatCount(letters, lang)}/{formatCount(MAX_POST_LETTERS, lang)}
             </span>
           </div>
           <textarea
