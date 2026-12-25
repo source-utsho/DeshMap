@@ -7,7 +7,7 @@ import { testSql } from '../../test/db';
 import type { Sql } from '../db';
 import { MAX_FEED_PAGES, MAX_FEED_PAGES_COUNTRY, sealCursor } from '../data/cursor-seal';
 import { memberMark } from './mark';
-import { getPost, POSTS_PAGE, postsCount, postsOfPage, type PostViewer } from './read';
+import { getPost, POSTS_PAGE, postsCount, postsOfPage, postViews, type PostViewer } from './read';
 import type { StripPost } from './strip';
 import { goneRecordId, seedComment, seedMember, seedPost, type SeedPost } from './testing';
 import type { PageKind, PageRef, PostList, PostView } from './types';
@@ -39,17 +39,20 @@ const PUB = `
     ('U-1', 'upazila', 'D-1', 'D-1', 'DIV-1', 'আলোপাড়া', 'Alopara'),
     ('UN-1', 'union', 'U-1', 'D-1', 'DIV-1', 'শিমুলতলী', 'Shimultoli'),
     ('UN-2', 'union', 'U-1', 'D-1', 'DIV-1', 'বকুলতলী', 'Bokultoli'),
-    ('PS-1', 'pourashava', 'U-1', 'D-1', 'DIV-1', 'আলোপাড়া পৌরসভা', 'Alopara Pourashava');
+    ('PS-1', 'pourashava', 'U-1', 'D-1', 'DIV-1', 'আলোপাড়া পৌরসভা', 'Alopara Pourashava'),
+    ('CC-1', 'city_corporation', 'D-1', 'D-1', 'DIV-1', 'নদীপুর সিটি কর্পোরেশন', 'Nadipur City Corporation');
   -- A union that became the pourashava.
   insert into pub.place values ('UN-9', 'union', 'U-1', 'D-1', 'DIV-1', 'পুরান আলোপাড়া', 'Old Alopara', 'converted', 'PS-1');
   insert into pub.office values (11, 'Local Government Engineering Department, Nadipur'), (12, 'স্থানীয় সরকার প্রকৌশল অধিদপ্তর');
+  -- An office and a firm of one number are two pages.
+  insert into pub.office values (21, 'Public Works Department, Nadipur');
   insert into pub.firm values (21, 'M/S Shapla Traders');
   insert into pub.work values
     (1, 'C-101', 'শিমুলতলীতে রাস্তা পাকা করা', 'Road paving in Shimultoli', 'Improvement of a road by BC', null, 11, 21),
     (2, 'T-102', 'দুই ইউনিয়নের সেতু', 'A bridge between two unions', null, null, 11, null),
     (3, 'P-103', 'আসবাব কেনা', 'Buying furniture', null, null, 12, null),
     (4, 'T-104', null, null, null, 'চরপুরের ঘাট', 12, 21);
-  insert into pub.record values ('P-101', 1), ('T-101', 1), ('C-101', 1), ('T-102', 2), ('P-103', 3), ('T-104', 4);
+  insert into pub.record values ('P-101', 1), ('T-101', 1), ('C-101', 1), ('T-102', 2), ('P-103', 3), ('T-104', 4), ('L-104', 4);
   insert into pub.work_place values
     (1, 1, 'UN-1', 'U-1', 'D-1'),
     (2, 1, 'UN-1', 'U-1', 'D-1'), (2, 2, 'UN-2', 'U-1', 'D-1'),
@@ -110,6 +113,7 @@ async function onePerPage({ post }: Country): Promise<void> {
   await post('old union', place('UN-9'));
   await post('office', page('office', '11'));
   await post('firm', page('firm', '21'));
+  await post('office 21', page('office', '21'));
 }
 
 /** Newest first: what stands on each page after onePerPage(). */
@@ -129,6 +133,7 @@ const ON_PAGE: [PageRef, string[]][] = [
   [page('office', '11'), ['office', 'work 2', 'work 1']],
   [page('office', '12'), ['work 4', 'work 3']],
   [page('firm', '21'), ['firm', 'work 4', 'work 1']],
+  [page('office', '21'), ['office 21']],
 ];
 
 /* ───────────── lists ───────────── */
@@ -337,8 +342,11 @@ describe('a long list', () => {
         holding({ at: 1 }),
       ])
         expect(await postsOfPage(work('C-101'), { cursor }, c.db), cursor).toBeNull();
-      // The same page by another of its record ids is another list to the seal.
+      // The same page by another of its record ids is another list to the seal; so is an office's to the firm of its number.
       expect(await postsOfPage(work('T-101'), { cursor: next }, c.db)).toBeNull();
+      const ofOffice = sealCursor(raw!, 'office:21:posts', 1)!;
+      expect(await postsOfPage(page('office', '21'), { cursor: ofOffice }, c.db)).toMatchObject({ posts: [] });
+      expect(await postsOfPage(page('firm', '21'), { cursor: ofOffice }, c.db)).toBeNull();
     });
   });
 });
@@ -378,9 +386,12 @@ describe('a post', () => {
     await inCountry(async (c) => {
       await c.post('on a work', work('P-101'), { stageThen: 'planned', planStaleThen: true });
       await c.post('on a place', place('UN-2'));
+      await c.post('on a council’s line', work('L-104'), { stageThen: 'planned', planStaleThen: true });
       for (const [name, ref, then] of [
         ['on a work', work('C-101'), { stageThen: 'planned', planStaleThen: true }],
         ['on a place', place('UN-2'), { stageThen: null, planStaleThen: false }],
+        // The words go by the record the post names, not by the tender that is the work's main record now.
+        ['on a council’s line', work('T-104'), { page: { id: 'T-104' }, stageThen: 'planned', planStaleThen: 'council' }],
       ] as const) {
         expect((await only(c, ref)) satisfies StripPost, name).toMatchObject(then);
         expect(await getPost(c.id(name), null, c.db), name).toMatchObject(then);
@@ -441,7 +452,7 @@ describe('a post', () => {
         },
         c.db,
       );
-      await seedPost({ accountId: null, page: work('T-102'), photos: [{ placeId: 'UN-2' }] }, c.db);
+      await seedPost({ accountId: null, page: work('T-102'), photos: [{ placeId: 'UN-2' }, { placeId: 'CC-1' }] }, c.db);
       const size = { width: 1600, height: 1200, thumbWidth: 480, thumbHeight: 360, takenAt: takenAt.toISOString() };
       const post = await only(c, work('C-101'));
       expect(post.id).toBe(postId);
@@ -451,6 +462,18 @@ describe('a post', () => {
         { id: photos[2]!.photoId, v: expect.any(String), ...size, tag: null, placeBn: 'আলোপাড়া পৌরসভা, আলোপাড়া উপজেলা', placeEn: 'Alopara Pourashava, Alopara Upazila', rough: false, atSite: false },
         { id: photos[3]!.photoId, v: expect.any(String), ...size, tag: null, placeBn: null, placeEn: null, rough: false, atSite: false },
       ]);
+      // A city corporation says where it is by itself; the district around it is not named.
+      expect((await only(c, work('T-102'))).photos.map((f) => f.placeEn)).toEqual(['Bokultoli Union, Alopara Upazila', 'Nadipur City Corporation']);
+    });
+  });
+
+  it('is read with its photos in one look, so it is never shown without them', async () => {
+    await inCountry(async (c) => {
+      const id = await c.post('with photos', work('C-101'), { body: '', photos: [{ placeId: 'UN-1' }, { placeId: 'UN-1' }] });
+      let asked = 0;
+      const counted = new Proxy(c.db, { apply: (target, self, args) => (asked++, Reflect.apply(target, self, args)) });
+      expect((await postViews([id], null, counted))[0]!.photos).toHaveLength(2);
+      expect(asked).toBe(1);
     });
   });
 

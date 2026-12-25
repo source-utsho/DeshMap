@@ -91,8 +91,8 @@ export interface PostView {
   page: PostPageView;
   /** A work's stage on the day of the post (C22); null for the other pages. With `planStaleThen` a view is a StripPost: stripsOf() of ./strip.ts takes it as it is. */
   stageThen: StageKey | null;
-  /** The work's plan was old by that day, with no tender seen. */
-  planStaleThen: boolean;
+  /** The work's plan was old by that day, in which words: "no tender seen" (true) or "no later news" ('council'). */
+  planStaleThen: PlanStale | false;
   /** As typed: plain text. */
   body: string;
   photos: PostPhotoView[];
