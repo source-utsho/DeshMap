@@ -12,7 +12,7 @@ import { mapReturnHref, markMapReturn } from '@/lib/map/map-return';
  * visitor left it in this visit (with the sheet where it stood), else the last place they looked
  * at (review round 1, 9 Dec 2026: the link always went to the country view).
  */
-export function BackToMapLink({ placeId, label, tight = false }: { placeId: string | null; label: string; /** More stands beside it than a phone may have room for: the words stand there whole, or for a screen reader alone. */ tight?: boolean }) {
+export function BackToMapLink({ placeId, label, tight = false }: { placeId: string | null; label: string; /** More stands beside it than a phone may have room for: the mark and the words stand there whole, or for a screen reader alone. */ tight?: boolean }) {
   const router = useRouter();
   // Without scripts (and for "open in a new tab") the page's own place or the country; a press
   // reads the device's memory at that moment.
@@ -26,18 +26,19 @@ export function BackToMapLink({ placeId, label, tight = false }: { placeId: stri
         markMapReturn();
         router.push(mapReturnHref(placeId));
       }}
-      className={cn('pressable tap -ml-2 inline-flex items-center gap-2 rounded-full pr-3 pl-2 text-small font-medium text-fg no-underline hover:bg-surface-2', tight && 'min-w-0')}
+      className={cn('pressable tap -ml-2 inline-flex items-center gap-2 rounded-full text-small font-medium text-fg no-underline hover:bg-surface-2', tight ? 'mr-auto min-w-[max(44px,2.25rem)] px-2' : 'pr-3 pl-2')}
       data-testid="back-to-map"
     >
-      <ArrowLeft aria-hidden className="size-5 flex-none" />
       {tight ? (
-        // Without the room the words go to a second line, which is out of sight: never half a word.
-        <span className="flex h-7 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden">
-          <Mark className="size-7 flex-none" />
-          <span className="leading-7 whitespace-nowrap">{label}</span>
+        // What has no room goes to a second line, out of sight: never half a word, never half the mark.
+        <span className="flex h-7 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden leading-7 whitespace-nowrap [&>*]:flex-none">
+          <ArrowLeft aria-hidden className="h-7 w-5" />
+          <Mark className="size-7" />
+          <span>{label}</span>
         </span>
       ) : (
         <>
+          <ArrowLeft aria-hidden className="size-5" />
           <Mark className="size-7" />
           <span>{label}</span>
         </>

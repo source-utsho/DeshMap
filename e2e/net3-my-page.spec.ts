@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { cleanSignup, e2eAccount, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { cleanUp, e2eDb, testIp } from '../src/lib/contrib/testing/e2e';
@@ -11,7 +11,7 @@ import { posts as wordsEn } from '../src/lib/i18n/messages/en/posts';
 import { newIdentityId } from '../src/lib/identity/token';
 import { cleanPosts, refuseLive, seedComment, seedNotice, seedPost, type SeedPost } from '../src/lib/posts/testing';
 import type { PageRef } from '../src/lib/posts/types';
-import { expect, OWN_PAGE, test } from './fixtures';
+import { expect, OWN_PAGE, PRODUCTION, setOffline, test } from './fixtures';
 
 // Network step 3, card 15: "My page" lists what the member posted and commented, in every state, and
 // what they were told of it; and every screen has a way to it, with a mark while something is new
@@ -242,6 +242,61 @@ for (const lang of LANGS) {
     expect(writes).toHaveLength(1);
   });
 
+  test(`the page that Back shows loses its mark once the server knows, soon or late; without a connection it is there all the same (${lang})`, async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the lost connection
+    const at = await workPage(8, lang);
+    const me = await member();
+    const post = await seed(me, undefined);
+    const document = () => page.evaluate(() => performance.timeOrigin);
+    /** Something new, seen on My page by way of the link; `answered` once the server knows. */
+    const read = async () => {
+      await seedNotice({ accountId: me.accountId, kind: 'put_back', postId: post });
+      await page.goto(`/w/${at.id}`);
+      await marked(page, lang, true, 'something new');
+      const answered = page.waitForResponse('**/api/posts/notices');
+      await link(page).click();
+      await expect(mine(page).getByTestId('my-news')).toBeVisible();
+      return { answered, was: await document() };
+    };
+    const back = async (was: number) => {
+      await page.goBack();
+      await expect(page.getByTestId('posts-section')).toBeVisible();
+      expect(await document(), 'not loaded anew').toBe(was);
+    };
+    await reads(page, lang, me);
+
+    // The server knew while My page stood there.
+    let { answered, was } = await read();
+    await answered;
+    await back(was);
+    await marked(page, lang, false, 'after Back');
+
+    // It answers after the reader has gone back.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/posts/notices', async (route) => {
+      await held;
+      await route.continue();
+    });
+    ({ answered, was } = await read());
+    await back(was);
+    await marked(page, lang, true, 'the server does not know yet');
+    answer();
+    await answered;
+    await marked(page, lang, false, 'now it does');
+    await page.unroute('**/api/posts/notices');
+
+    // The connection goes before Back: the page is there, as it was.
+    ({ answered, was } = await read());
+    await answered;
+    await setOffline(page, true);
+    await back(was);
+    await page.waitForTimeout(1_000);
+    expect(await document(), 'nor a moment later').toBe(was);
+    await expect(page.getByTestId('posts-section')).toBeVisible();
+    await setOffline(page, false);
+  });
+
   test(`what nobody saw, or could not be marked as seen, stays new (${lang})`, async ({ page, allowProblems }) => {
     allowProblems.value = true; // the browser logs the lost request
     const me = await member();
@@ -298,6 +353,7 @@ for (const lang of LANGS) {
       expect(blocked, 'asked for, and asked for again').toBeGreaterThan(1);
       await expect(page.getByTestId('error-page')).toHaveCount(0);
       await expect(item(page, id).getByTestId('own-notice')).toContainText(w['told.hidden']);
+      await expect(mine(page).getByTestId('my-posts-asleep')).toHaveText(w['mine.asleep']);
       expect(await unseen(me), 'whether it was seen, nobody has said').toBe(1);
     };
     await reads(page, lang, me);
@@ -311,8 +367,20 @@ for (const lang of LANGS) {
     await page.waitForURL('**/me');
     await stands();
 
+    // Nobody looks: it is not asked for. (Once is enough: it takes as long as the next try would.)
+    if (lang === 'bn') {
+      const looks = (hidden: boolean) => page.evaluate((hidden) => Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden }), hidden);
+      await looks(true);
+      await page.waitForTimeout(500);
+      blocked = 0;
+      await page.waitForTimeout(13_000);
+      expect(blocked).toBe(0);
+      await looks(false);
+    }
+
     blocking = false;
-    await expect.poll(() => unseen(me), { timeout: 15_000 }).toBe(0);
+    await expect.poll(() => unseen(me), { timeout: 45_000 }).toBe(0);
+    await expect(mine(page).getByTestId('my-posts-asleep')).toBeHidden();
     await item(page, id).getByTestId('post-menu-button').click();
     await expect(item(page, id).getByTestId('post-delete')).toBeVisible();
     await expect(items(page)).toHaveCount(1);
@@ -356,6 +424,13 @@ for (const lang of LANGS) {
     await expect(item(page, ids[20]!)).toBeFocused();
     await expect(mine(page).getByTestId('posts-older-button')).toHaveCount(0);
 
+    // To the post it stands under, and Back: the long list is there again, where it was left.
+    await item(page, ids[20]!).getByTestId('own-comment-post').click();
+    await expect(page).toHaveURL(new RegExp(`/p/${ids[19]}$`));
+    await page.goBack();
+    await expect(items(page)).toHaveCount(21);
+    await expect(item(page, ids[20]!)).toBeInViewport();
+
     // A comment, from the place where its state is said: at the post a hidden one is not to be seen.
     const count = item(page, ids[19]!).getByTestId('post-comments');
     await expect(count).not.toHaveText(w['comments.open']);
@@ -388,6 +463,57 @@ for (const lang of LANGS) {
     await expect(item(page, ids[20]!)).toHaveCount(0);
   });
 
+  test(`a post takes its author’s own comments with it; what was removed can be deleted too (${lang})`, async ({ page }) => {
+    const at = await workPage(9, lang);
+    const [me, other] = [await member(), await member('e2e সবুজ')];
+    const mineOpen = await seed(me, at, { createdAt: ago(50) });
+    const theirs = await seed(other, at, { createdAt: ago(60) });
+    const under = await seedComment({ postId: mineOpen, accountId: me.accountId, body: `${RUN} নিজের পোস্টে`, createdAt: ago(40) });
+    const removed = await seed(me, at, { state: 'removed', removedRule: 'hate', createdAt: ago(30) });
+    const saidRemoved = await seedComment({ postId: theirs, accountId: me.accountId, state: 'removed', removedRule: 'hate', createdAt: ago(20) });
+    const last = await seed(me, undefined, { createdAt: ago(70) });
+    await reads(page, lang, me);
+    await page.goto('/me');
+    await expect(items(page)).toHaveCount(5);
+
+    await item(page, mineOpen).getByTestId('post-menu-button').click();
+    await item(page, mineOpen).getByTestId('post-delete').click();
+    await item(page, mineOpen).getByTestId('post-delete-yes').click();
+    await expect(mine(page).getByTestId('post-gone-line')).toHaveText(w['delete.done']);
+    await expect(items(page)).toHaveCount(3);
+    await expect(item(page, under)).toHaveCount(0);
+    await expect(item(page, last)).toBeFocused();
+
+    // Kept after all, then deleted; the question is the same as for any other.
+    const drop = async (id: string, what: 'post' | 'comment') => {
+      await item(page, id).getByTestId(`${what}-delete`).click();
+      await expect(item(page, id).getByTestId(`${what}-delete-question`)).toContainText(what === 'post' ? w['delete.title'] : w['comment.delete.title']);
+      await expect(item(page, id).getByTestId(`${what}-delete-keep`)).toBeFocused();
+      await item(page, id).getByTestId(`${what}-delete-keep`).click();
+      await expect(item(page, id).getByTestId(`${what}-delete`)).toBeFocused();
+      await item(page, id).getByTestId(`${what}-delete`).click();
+      await item(page, id).getByTestId(`${what}-delete-yes`).click();
+      await expect(item(page, id)).toHaveCount(0);
+    };
+    await drop(removed, 'post');
+    await drop(saidRemoved, 'comment');
+    expect((await e2eDb()`select 1 from app.post where post_id in (${mineOpen}, ${removed}) union all select 1 from app.post_comment where comment_id in (${under}, ${saidRemoved})`).count).toBe(0);
+    await page.reload();
+    await expect(items(page)).toHaveCount(1);
+  });
+
+  test(`one’s own posts cannot be read just now: a line says so, and the account is there (${lang})`, async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the development server tells the browser what its log says
+    const me = await member();
+    const post = await seed(me, undefined);
+    await seedNotice({ accountId: me.accountId, kind: 'hidden', postId: post });
+    await e2eDb()`update app.member_notice set created_at = 'infinity' where account_id = ${me.accountId}`; // no such day: reading it throws
+    await reads(page, lang, me);
+    await page.goto('/me');
+    await expect(mine(page).getByTestId('my-posts-failed')).toHaveText(w['mine.failed']);
+    await expect(page.getByRole('button', { name: RENAME[lang] })).toBeVisible();
+  });
+
   test(`what was sent before posts stays below, only when there is any (${lang})`, async ({ page }) => {
     const at = await workPage(3, lang);
     const me = await member();
@@ -414,6 +540,8 @@ for (const lang of LANGS) {
 
   test(`the bar of a page holds all four at 360 px, none cut (${lang})`, async ({ page }) => {
     await reads(page, lang, await member());
+    const ahead: string[] = [];
+    page.on('request', (request) => new URL(request.url()).pathname === '/me' && ahead.push(request.url()));
     await page.addInitScript(() =>
       localStorage.setItem('dm-follow-v1', JSON.stringify({ v: 1, items: [{ kind: 'place', id: 'U-166', since: new Date().toISOString() }], seen: {}, sync: false, pending: [], lastVisit: null })),
     );
@@ -432,5 +560,64 @@ for (const lang of LANGS) {
     // The words of the way back stand whole or not at all, and a screen reader has them either way.
     await expect(page.getByTestId('back-to-map')).toHaveAccessibleName(lang === 'bn' ? 'মানচিত্রে ফিরুন' : 'Back to the map');
     expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(58);
+    // Every page has this link and few follow it: it is not fetched ahead (which only a build does).
+    if (PRODUCTION) await page.waitForLoadState('networkidle');
+    expect(ahead).toEqual([]);
+  });
+
+  test(`with larger letters nothing lies over anything, and no word or sign is cut (${lang})`, async ({ page }) => {
+    await reads(page, lang, await member());
+    await page.addInitScript(() =>
+      localStorage.setItem('dm-follow-v1', JSON.stringify({ v: 1, items: [{ kind: 'place', id: 'U-166', since: new Date().toISOString() }], seen: {}, sync: false, pending: [], lastVisit: null })),
+    );
+    /** What is wrong in one row: a control over the next one or past the edge, too narrow for a finger, or with half a word or sign in sight. */
+    const wrong = (row: Locator) =>
+      row.evaluate((el) => {
+        const found: string[] = [];
+        const controls = [...el.querySelectorAll<HTMLElement>('a, button')].filter((c) => c.getClientRects().length > 0);
+        let right = 0;
+        for (const control of controls) {
+          const box = control.getBoundingClientRect();
+          const name = control.dataset.testid ?? control.id;
+          // The words themselves: a tab's may stand outside its own box.
+          const words = document.createRange();
+          words.selectNodeContents(control);
+          const inks = [...control.querySelectorAll('svg')].map((svg) => svg.getBoundingClientRect()).concat([...words.getClientRects()]);
+          const shut = [control, ...control.querySelectorAll('span')].find((box) => getComputedStyle(box).overflowY === 'hidden')?.getBoundingClientRect() ?? null;
+          const seen = inks.filter((ink) => ink.width > 0 && (!shut || ink.top < shut.bottom - 1));
+          if (seen.some((ink) => ink.left < right - 1)) found.push(`${name} lies over the one before`);
+          if (shut && seen.some((ink) => ink.right > shut.right + 1 || ink.bottom > shut.bottom + 1)) found.push(`${name} is cut`);
+          if (box.width < 44) found.push(`${name} is ${Math.round(box.width)} px wide`);
+          right = Math.max(...seen.map((ink) => ink.right), right);
+          const edged = getComputedStyle(control).borderTopWidth !== '0px'; // its own box is to be seen
+          if (Math.max(right, edged ? box.right : 0) > innerWidth) found.push(`${name} is past the edge`);
+        }
+        return controls.length < 3 ? ['no row'] : found;
+      });
+    for (const [address, row] of [['/about', page.locator('header').first()], ['/?pane=stories', page.getByTestId('feed-pane').locator('div:has(> [role=tablist])')]] as const) {
+      await page.goto(address);
+      await expect(row).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      // Neither row has room for four signs at 320 px with letters half as large again.
+      for (const [width, size] of [[360, '100%'], [360, '115%'], [360, '125%'], [360, '150%'], [320, '100%'], [320, '115%'], [320, '125%']] as const) {
+        await page.setViewportSize({ width, height: 740 });
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size;
+          return new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+        }, size);
+        if (process.env.E2E_SHOTS_DIR) await row.screenshot({ path: `${process.env.E2E_SHOTS_DIR}/row-${address === '/about' ? 'page' : 'feed'}-${width}-${size.slice(0, -1)}-${lang}.png` });
+        expect.soft(await wrong(row), `${address}, letters at ${size}, ${width} px`).toEqual([]);
+      }
+    }
   });
 }
+
+test('more than a hundred things that are new, all on one screen: all of them are seen', async ({ page }) => {
+  const me = await member();
+  const post = await seed(me, undefined);
+  await e2eDb()`insert into app.member_notice (account_id, kind, post_id, created_at) select ${me.accountId}, 'put_back', ${post}, now() - n * interval '1 minute' from generate_series(1, 130) n`;
+  await reads(page, 'bn', me);
+  await page.goto('/me');
+  await expect(mine(page).getByTestId('my-news').getByTestId('own-notice')).toHaveCount(130);
+  await expect.poll(() => unseen(me)).toBe(0);
+});

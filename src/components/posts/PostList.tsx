@@ -67,7 +67,7 @@ export function PostList({ page, first, member }: PostListProps) {
     const many = now.current.shown.posts.length;
     if (many <= first.posts.length) return;
     const request = new AbortController();
-    readAgain({ kind, id }, first, many, request.signal).then(
+    readAgain((cursor, signal) => askPart({ kind, id }, cursor, signal), first, many, request.signal).then(
       (list) => request.signal.aborted || setShown((shown) => goOn(shown, list)),
       () => {}, // no answer: they stay as they are
     );

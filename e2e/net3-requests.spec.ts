@@ -256,8 +256,9 @@ test.describe('network step 3: every address that writes', () => {
         const signIn = () => context.addCookies([{ ...member.cookie, url: baseURL! }]);
 
         /** One request, from an address nobody has used, unless it is given; with other headers in place of the page's own. */
-        const ask = async ({ ip = testIp(), from = { ...OWN_PAGE, ...sameOrigin(baseURL!, ip) } as Record<string, string> } = {}) => {
-          const { path, data, headers } = await write.make({ member, after });
+        const ask = async ({ ip = testIp(), from = { ...OWN_PAGE, ...sameOrigin(baseURL!, ip) } as Record<string, string>, more = {} } = {}) => {
+          const { path, data: made, headers } = await write.make({ member, after });
+          const data = made && !Buffer.isBuffer(made) ? { ...made, ...more } : made;
           const response = await context.request.fetch(path, { method: write.method, headers: { 'x-real-ip': ip, ...from, ...headers }, data, maxRedirects: 0 });
           return { status: response.status(), type: response.ok() ? null : ((await response.json().catch(() => ({}))) as { type?: string }).type, retryAfter: response.headers()['retry-after'] };
         };
@@ -267,6 +268,9 @@ test.describe('network step 3: every address that writes', () => {
         else await good();
         await signIn();
         await good();
+
+        const { data } = await write.make({ member, after });
+        if (data && !Buffer.isBuffer(data)) expect.soft((await ask({ more: { more: 'x'.repeat(50_000) } })).status, 'far more than any page sends').toBe(413);
 
         for (const from of ELSEWHERE) expect.soft(await ask({ from }), `from elsewhere: ${JSON.stringify(from)}`).toMatchObject({ status: 403, type: 'forbidden' });
 
