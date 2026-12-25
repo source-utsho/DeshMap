@@ -68,7 +68,7 @@ export interface NowPostItem {
   /** For the "You follow" mark, as an event's: the work's, or the page itself. */
   officeId: string | null;
   firmId: string | null;
-  /** The work's union, upazila and district; for a place's page the place and those above it. */
+  /** The work's union, upazila and district; for a place's page the place, its own old id, and those above it. */
   placeIds: string[];
 }
 
@@ -291,7 +291,10 @@ interface EventPart {
 const NO_EVENTS: EventPart = { groups: [], used: 0, items: [], events: 0 };
 
 async function readEvents(where: Fragment, days: Days, today: string, after: GroupKey | null, openOf: (g: KeyedGroup) => string): Promise<EventPart> {
-  const groups = (await readGroups(where, days, today, after, NOW_PAGE + 1)).map(toGroup);
+  return partOf((await readGroups(where, days, today, after, NOW_PAGE + 1)).map(toGroup), today, openOf);
+}
+
+async function partOf(groups: KeyedGroup[], today: string, openOf: (g: KeyedGroup) => string): Promise<EventPart> {
   const { items: folded, used } = foldGroups(groups);
   const items = await toItems(folded, today, openOf);
   // More groups than one page holds: certainly not thin.
@@ -317,6 +320,22 @@ async function readList(
 }
 
 /* ───────────────────────── events and people's posts (step 3) ───────────────────────── */
+
+/** All the groups a list can come to, and one more: ten pages of fifty. */
+const LIST_GROUPS = MAX_FEED_PAGES * NOW_PAGE + 1;
+
+/** Does `g` stand below `key`, in the order of readGroups? */
+function isBelow(g: KeyedGroup, key: GroupKey): boolean {
+  const kind = NOW_EVENTS.indexOf(g.event);
+  return g.date < key.d || (g.date === key.d && (kind > key.k || (kind === key.k && BigInt(g.o) > BigInt(key.o))));
+}
+
+/** What readGroups gives for a page, cut from the first LIST_GROUPS of its list; null when those end before the page does. */
+function cutGroups(first: readonly KeyedGroup[], days: Days, after: GroupKey | null): KeyedGroup[] | null {
+  const at = first.findIndex((g) => g.date <= days.to && (!after || isBelow(g, after)));
+  const page = at < 0 ? [] : first.slice(at, at + NOW_PAGE + 1);
+  return page.length > NOW_PAGE || first.length < LIST_GROUPS ? page : null;
+}
 
 /** Where both stand after the pages before: the last group and the last post shown, null for one that has shown none. */
 interface MergedFrom {
@@ -344,11 +363,16 @@ interface Streams {
 /** One page of events and posts in one order: at most 50 items, the cursor after the last group and the last post shown. */
 async function readMerged(
   { events, posts }: Streams,
-  scope: string,
+  place: string,
   { older, cursor, today, now, reader, country }: { older: boolean; cursor?: string | null; today: string; now: Date; reader: NowPosts; country: boolean },
 ): Promise<NowList & { events: number }> {
+  // The chip's list is a list of its own: its cursors hold any day, and would open the events from there.
+  const scope = reader.only ? `${place}:posts` : place;
+  // As every list with posts, the whole country's ends after five requests (C73). A cursor can be deeper than
+  // that: the lists of all followed pages have one scope.
+  const pages = country ? MAX_FEED_PAGES_COUNTRY : MAX_FEED_PAGES;
   const from = continueMerged(cursor, scope);
-  if (!from) return { ...EMPTY, events: 0 };
+  if (!from || from.depth >= pages) return { ...EMPTY, events: 0 };
   // One list: whatever would stand above the last item shown has come since, and waits for a new look. The
   // posts of a day stand above its events, so after an event only the days before it have posts to show.
   const days = nowWindow(today, older);
@@ -373,8 +397,7 @@ async function readMerged(
   const group = lastGroup ? packKey(lastGroup) : from.group && [from.group.d, from.group.k, from.group.o];
   const more = used.groups < record.groups.length || used.posts < found.length;
   const raw = more ? pack(['N', group, lastPost && [lastPost.at, lastPost.id]]) : null;
-  // As every list with posts, the whole country's ends after five requests (C73).
-  const nextCursor = from.depth + 1 < (country ? MAX_FEED_PAGES_COUNTRY : MAX_FEED_PAGES) ? sealCursor(raw, scope, from.depth + 1) : null;
+  const nextCursor = from.depth + 1 < pages ? sealCursor(raw, scope, from.depth + 1) : null;
   return raw && !nextCursor ? { items, nextCursor, ended: true, events: record.events } : { items, nextCursor, events: record.events };
 }
 
@@ -424,11 +447,20 @@ async function readTarget(target: Target, older: boolean, cursor: string | null,
   // A district takes half a second and the country nearly one: the first visitor after a load pays it.
   const remember = <T>(key: string, compute: () => Promise<T>) => (target.rank >= 2 ? memoLive(`now|${placeId}|${older}|${key}`, compute, now) : compute());
   const page = (list: NowList & { events: number }) => ({ place: target.place, reach: REACH_OF_RANK[target.rank]!, older, ...list });
-  if (!posts) return remember(cursor ?? '', async () => page(await readList(placeWhere(placeId, tier), scope, { older, cursor, today }, openOf)));
+  const where = placeWhere(placeId, tier);
+  if (!posts) return remember(cursor ?? '', async () => page(await readList(where, scope, { older, cursor, today }, openOf)));
 
   // Of a list with posts only the events are remembered: a post is read each time, or a hidden one would stay.
+  // Each new post moves the edges of the pages below it. So a wide area's works are gone through once for the
+  // whole list, each page is cut from that, and only the first, which everybody opens, is kept with its cards.
+  const window = nowWindow(today, older);
+  const firstGroups = () => remember('posts|groups', async () => (await readGroups(where, window, today, null, LIST_GROUPS)).map(toGroup));
+  const events = async (after: GroupKey | null, days: Days): Promise<EventPart> => {
+    const cut = target.rank >= 2 && cutGroups(await firstGroups(), days, after);
+    return cut ? partOf(cut, today, openOf) : readEvents(where, days, today, after, openOf);
+  };
   const streams: Streams = {
-    events: (after, days) => remember(`events|${days.to}|${after ? pack([after.d, after.k, after.o]) : ''}`, () => readEvents(placeWhere(placeId, tier), days, today, after, openOf)),
+    events: (after, days) => (after || days.to < window.to ? events(after, days) : remember('posts|events', () => events(after, days))),
     posts: (part) => postsOfReach(target.place, part),
   };
   return page(await readMerged(streams, scope, { older, cursor, today, now, reader: posts, country: placeId === 'BD' }));
