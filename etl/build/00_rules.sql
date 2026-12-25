@@ -4387,6 +4387,83 @@ language sql immutable parallel safe as $$
 $$;
 
 -- ------------------------------------------------------------------------------------------
+-- The district of an office that serves several districts is not the work's district (card PM2, 25 Dec
+-- 2026). A Roads and Highways zone or circle lets works in every district of its area and its titles
+-- name the road division that does the work ("under Natore Road Division"); step 40 reads that.
+--
+-- What area an office serves, read from its name and its organisation: 'zone', 'circle',
+-- 'railway_division', 'railway_region' (several districts); 'city_zone', 'division', 'district',
+-- 'upazila' (one district or less); 'project', 'railway_other', 'other' (not known from the name).
+create or replace function etl.office_area_kind(name text, organization text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when o ~ '\mrailways?\M' then
+      case when n ~ 'divisional' then 'railway_division'
+           when n ~ '\mchief\M|\meast(ern)?\M|\mwest(ern)?\M' then 'railway_region' else 'railway_other' end
+    when n ~ '\mupa?zil+a\M' and n !~ '\mprojects?\M(?!\s+implementation\s+offic)' then 'upazila'
+    when n ~ '\mprojects?\M' then 'project'
+    -- a city's or an industrial area's own zones lie inside one city; the Education Engineering
+    -- Department calls its district offices zones
+    when n ~ '\m(zone|circle)\M' and o ~ '(water supply|city corporation|revenue|dhaka power|housing auth|export processing|economic zone)' then 'city_zone'
+    when n ~ '\mzone\M' and o ~ 'education engineering' then 'district'
+    when n ~ '\mcircle\M' then 'circle'
+    when n ~ '\mzone\M' then 'zone'
+    when n ~ '\mdivision\M' and o !~ '\mdivision\M' then 'division'
+    when n ~ 'executive engineer.*\m(lged|eed|dphe|hed)\M|\mdistrict\M|\mzil+a\M|deputy commissioner|civil surgeon' then 'district'
+    else 'other' end
+    from (select lower(coalesce(name, '')) as n, lower(coalesce(organization, '')) as o) q
+$$;
+
+-- The districts a title gives by its road division (or public works division): "Natore Road
+-- Division", "Road Division Naogaon & Natore", "RHD Division, Bogra". district_names are the known
+-- spellings of districts, each as public.dm_norm writes it; the names found are returned as given
+-- there. Bangla: "নাটোর সড়ক বিভাগ", "সড়ক বিভাগ, নাটোর". "Road Sub-Division X" is not read: a sub-division is a part of a district, often an upazila.
+create or replace function etl.named_office_divisions(t text, district_names text[]) returns text[]
+language plpgsql immutable parallel safe as $$
+declare
+  parts text[] := regexp_split_to_array(etl.bn_fold(coalesce(t, '')), '\m(?:roads?|rhd|r\s*&\s*h|pwd|sarak)[\s-]*divi[a-z]*n\M(?:[\s-]*(?:no\.?\s*)?[0-9]\M)?'
+                                              || '|' || etl.bn_fold('সড়ক\s*(?:ও\s*জনপথ\s*)?বিভাগ(?:ের|ে)?(?![ঀ-৿])'), 'i');
+  w text[]; n int; nm text; found text[] := '{}'; hit bool; joined bool;
+begin
+  for i in 1 .. cardinality(parts) - 1 loop
+    -- the words right before: "Natore", "Cox's Bazar", "Chattogram South". After a comma or a
+    -- full stop they belong to something else ("at Gazipur, Road Division Manikganj")
+    hit := false;
+    w := regexp_split_to_array(btrim(regexp_replace(right(parts[i], 60), '^.*[^[:alpha:]ঀ-৿''’\s-]|-', ' ', 'g')), '\s+');
+    if right(parts[i], 60) !~ '[^[:alpha:]ঀ-৿''’\s-][\s-]*$' then
+      n := cardinality(w);
+      if w[n] ~* '^(north|south|east|west)$' then n := n - 1; end if;
+      foreach nm in array array[public.dm_norm(w[n]), public.dm_norm(w[n - 1] || ' ' || w[n])] loop
+        if nm = any (district_names) then found := found || nm; hit := true; end if;
+      end loop;
+    end if;
+    -- "Gazipur Road Division, Dhaka": what follows a division named before the word is its address
+    continue when hit;
+    -- the words right after, and the names joined to the first by "and", "&" or a comma
+    w := regexp_split_to_array(btrim(regexp_replace(regexp_replace(left(parts[i + 1], 90), '^[\s,:(-]+', ''), '\s*[,&]\s*', ' & ', 'g')), '[^[:alpha:]ঀ-৿''’&]+');
+    n := 1; joined := true;
+    while joined and n <= cardinality(w) loop
+      if public.dm_norm(w[n]) = any (district_names) then found := found || public.dm_norm(w[n]); n := n + 1;
+      elsif public.dm_norm(w[n] || ' ' || w[n + 1]) = any (district_names) then found := found || public.dm_norm(w[n] || ' ' || w[n + 1]); n := n + 2;
+      else exit; end if;
+      joined := coalesce(w[n] ~* '^(&|and|ও|এবং)$', false);
+      while w[n] ~* '^(&|and|ও|এবং)$' loop n := n + 1; end loop;
+    end loop;
+  end loop;
+  return (select array_agg(distinct x order by x) from unnest(found) x);
+end $$;
+
+-- A place the text names only as a part of a road's name ("A-B-C Road", etl.strip_road_names) or in a
+-- quoted project name: true when one of the place's names (dm_norm spellings) is in the text and none
+-- is left once those are taken out.
+create or replace function etl.only_in_road_name(t text, place_names text[]) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(exists (select 1 from unnest(place_names) n where a like '% ' || n || ' %')
+              and not exists (select 1 from unnest(place_names) n where b like '% ' || n || ' %'), false)
+    from (select ' ' || public.dm_norm(t) || ' ' as a, ' ' || public.dm_norm(etl.strip_road_names(t)) || ' ' as b) q
+$$;
+
+-- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
 -- the live pub was built with, so a nightly build that installed new rules and then failed never

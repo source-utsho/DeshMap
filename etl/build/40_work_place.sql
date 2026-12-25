@@ -57,6 +57,99 @@ select distinct on (c.work_id) c.work_id, c.record_id, 5, c.office_district_id, 
    and not exists (select 1 from bld.work_rows1 f where f.work_id = c.work_id and f.precision < 6)
  order by c.work_id, c.record_id;
 
+-- The road division in the title beats the zone's or circle's own district (card PM2, 25 Dec 2026). A
+-- Roads and Highways zone lets works in all districts of its area, and the rows above put them in the
+-- district where its office stands: by the fallback just made, by the first end of a road's name, by
+-- the zone's own name ("under Sarak Zone, Khulna"). Where the title names the division ("under
+-- Naogaon Road Division") the work is in that division's district (P5, evidence
+-- office_division_in_title), and these rows of the zone's or circle's records go:
+--   * a district or upazila that is only the office's (office_...), outside the divisions' districts;
+--   * a place in the office's district whose name the text gives only as a part of a road's name
+--     (step 30 tests this outside the office's district only), outside the divisions' districts.
+-- A work of such an office with no place at all takes the division's district too. A work with a
+-- pin, a line or a union is left as it is, and so is one whose rows all come from its own text.
+drop table if exists bld.wide_office_row;
+create table bld.wide_office_row as
+with office as (
+  -- (each office once: its name and organisation decide)
+  select r.record_id, r.work_id, r.title_en,
+         concat_ws(' ', r.title_en, r.title_bn, r.description, r.detail ->> 'package', r.detail ->> 'lot', r.detail ->> 'lots',
+                   r.detail ->> 'package_name', r.detail ->> 'contract_description', r.detail ->> 'ref_title',
+                   r.detail ->> 'work_location') as txt
+    from pub_next.record r
+   where r.organization ~* 'roads?\s*(&|and)\s*highways' and r.office_name ~* '\m(zone|circle)\M'
+     and etl.office_area_kind(r.office_name, r.organization) in ('zone', 'circle')
+), names as (
+  select array_agg(name) as names
+    from (select a.alias_norm as name from pub_next.place_alias a
+           where a.tier = 'district' and length(a.alias_norm) >= 3 and coalesce(a.source, '') <> 'acronym'
+           group by 1 having count(distinct a.place_id) = 1) n
+), division as (
+  -- (by work: the contract's title may be cut short of the words the plan's title has)
+  select o.work_id, array_agg(distinct a.place_id) as districts
+    from office o cross join names
+    cross join lateral unnest(etl.named_office_divisions(o.title_en, names.names)) d(name)
+    join pub_next.place_alias a on a.alias_norm = d.name and a.tier = 'district' and coalesce(a.source, '') <> 'acronym'
+   where o.title_en ~* 'divi' or o.title_en ~ 'বিভাগ'
+   group by o.work_id
+)
+select c.work_id, c.record_id, c.precision, c.same_key, c.place_id, c.district_id, c.office_district_id, c.differs_from_office,
+       dv.districts,
+       c.evidence in ('office_territory', 'office_territory_district', 'office_upazila', 'office_thana',
+                      'office_district_in_text', 'office_district_road_name') as of_office,
+       case when c.evidence in ('upazila_in_text', 'lot_location', 'office_district_in_text', 'text_upazila', 'lot_district')
+              and c.district_id = c.office_district_id
+            then etl.only_in_road_name(o.txt, (select array_agg(a.alias_norm) from pub_next.place_alias a
+                                                where a.place_id = c.place_id and coalesce(a.source, '') <> 'acronym'
+                                                  and length(a.alias_norm) >= 3))
+            else false end as road_only
+  from bld.work_rows1 c
+  join office o using (record_id)
+  left join division dv on dv.work_id = c.work_id
+ where c.precision in (4, 5, 6)
+   and not exists (select 1 from bld.work_rows1 f where f.work_id = c.work_id and f.precision <= 3);
+create index on bld.wide_office_row (work_id);
+
+-- the works whose title names a division: the rows that go, or (row null) no place at all until now
+drop table if exists bld.office_division, bld.office_division_work;
+create table bld.office_division as
+with d as (
+  select w.work_id, array_agg(distinct x) as districts from bld.wide_office_row w, unnest(w.districts) x group by w.work_id
+)
+select w.work_id, w.precision, w.same_key, d.districts
+  from bld.wide_office_row w join d using (work_id)
+ where w.precision < 6 and not (w.district_id = any (d.districts)) and (w.of_office or w.road_only);
+create table bld.office_division_work as
+select w.work_id, min(w.record_id) as record_id, min(w.office_district_id) as office_district_id, array_agg(distinct x) as districts
+  from bld.wide_office_row w, unnest(w.districts) x
+ where exists (select 1 from bld.office_division o where o.work_id = w.work_id)
+    or not exists (select 1 from bld.work_rows1 r where r.work_id = w.work_id and r.precision < 6)
+ group by w.work_id;
+
+delete from bld.work_rows1 c using bld.office_division o
+ where c.work_id = o.work_id and c.precision = o.precision and c.same_key = o.same_key;
+
+-- An upazila (or district) of the division's district that step 30 refused, because the text names it only in a road's
+-- name outside the zone's own district, was read right: the title's division confirms its district.
+insert into bld.work_rows1
+select distinct on (o.work_id, up.place_id) o.work_id, u.rid, case when up.tier = 'district' then 5 else 4 end, up.place_id,
+       up.district_id, up.upazila_id, up.union_id, null, null, 'road_name_in_division', 'low', 'warehouse',
+       up.district_id is distinct from o.office_district_id, o.office_district_id, up.place_id
+  from bld.office_division_work o
+  join pub_next.record r on r.work_id = o.work_id
+  join bld.wl_text_unconfirmed u on u.rid = r.record_id
+  join bld.wl_unnamed n on n.in_road_name and n.kind = u.kind and n.record_id = u.record_id and n.place_seq = u.place_seq
+  join bld.place_cur pc on pc.place_id = u.place_id
+  join bld.place_up up on up.place_id = pc.cur_id and up.district_id = any (o.districts)
+ where not exists (select 1 from bld.work_rows1 e where e.work_id = o.work_id and up.place_id in (e.place_id, e.upazila_id))
+ order by o.work_id, up.place_id, u.rid;
+
+insert into bld.work_rows1
+select o.work_id, o.record_id, 5, x, x, null, null,
+       null, null, 'office_division_in_title', 'medium', 'warehouse', x is distinct from o.office_district_id, o.office_district_id, x
+  from bld.office_division_work o, unnest(o.districts) x
+ where not exists (select 1 from bld.work_rows1 e where e.work_id = o.work_id and e.district_id = x and e.precision < 6);
+
 -- drop rows that only repeat a finer row's ancestor, and P6 rows of placed works
 delete from bld.work_rows1 c
  where (c.precision = 6 and exists (select 1 from bld.work_rows1 f where f.work_id = c.work_id and f.precision < 6))
