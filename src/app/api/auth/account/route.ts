@@ -1,6 +1,10 @@
 // PATCH /api/auth/account — changes the signed-in account's display name. While sign-up is on
 // (network step 2) the name is the public name and a name that claims to be DeshMap or its
 // moderator is refused (SPEC B13, `name_reserved`); with the switch off the rule is as before.
+//
+// GET /api/auth/account — a member's own name, and nothing else, for the post sheet (network step 3, C4,
+// C5): no page holds it, because the phone keeps the pages it has seen. 401 for a visitor. While posts
+// are off it does not exist. Like every read of /api/, only DeshMap's own pages may ask (src/proxy.ts).
 
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -9,12 +13,20 @@ import { currentAccount } from '@/lib/auth/session';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { checkDisplayName, checkPublicName } from '@/lib/contrib/rules';
-import { json, readJson } from '@/lib/http';
+import { json, notFound, readJson } from '@/lib/http';
+import { postsLive } from '@/lib/posts/live';
 import { netSignup } from '@/lib/switches';
 
 export const dynamic = 'force-dynamic';
 
 const Body = z.object({ displayName: z.string().max(400) });
+
+export async function GET(): Promise<Response> {
+  if (!postsLive()) return notFound();
+  const account = await currentAccount();
+  if (!account) return refuse(401, 'signed_out');
+  return json({ displayName: account.displayName }, { cache: 'private, no-store' });
+}
 
 export async function PATCH(request: NextRequest): Promise<Response> {
   const refused = await guardWrite(request, LIMITS.authIp);

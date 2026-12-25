@@ -3,25 +3,25 @@
 // first. A visitor reads all of it. The page asks for them (pagePosts) and puts this before any list
 // that grows by itself, whose end nobody reaches.
 
-import type { ReactNode } from 'react';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { cn } from '@/components/ui/cn';
 import { formatCount } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import type { PagePosts } from '@/lib/posts/items';
+import { PostButton } from './PostButton';
 import { PostList } from './PostList';
 
 export interface PostsSectionProps {
   posts: PagePosts;
-  /** "Post", beside the title (card 7). */
-  action?: ReactNode;
+  /** The page's name as its header gives it: with it "Post" stands beside the title. A work's page has "Post" right above, in ContributeEntry. */
+  name?: string;
   className?: string;
 }
 
 /** The section's anchor: the page's own links lead to it. */
 export const POSTS_ID = 'posts';
 
-export async function PostsSection({ posts, action, className }: PostsSectionProps) {
+export async function PostsSection({ posts, name, className }: PostsSectionProps) {
   const { lang, t } = await getT();
   return (
     <section id={POSTS_ID} aria-labelledby="posts-h" className={cn('flex scroll-mt-20 flex-col gap-4', className)} data-testid="posts-section">
@@ -35,7 +35,9 @@ export async function PostsSection({ posts, action, className }: PostsSectionPro
               </span>
             )}
           </h2>
-          {action}
+          {name && (
+            <PostButton page={{ ...posts.page, name }} member={posts.member} label={t('compose.post.button')} lead={t('compose.lead.post')} className="flex-none" />
+          )}
         </div>
         <p className="text-small text-muted" data-testid="posts-intro">
           {t('posts.intro')}
