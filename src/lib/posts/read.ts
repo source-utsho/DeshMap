@@ -18,6 +18,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { Fragment } from 'postgres';
+import { workHeadline } from '@/components/work/WorkCard';
 import { officeNameFor } from '../ai/organizations';
 import type { Account } from '../auth/session';
 import type { PhotoTag } from '../contrib/rules';
@@ -25,10 +26,10 @@ import { openCursor, sealCursor } from '../data/cursor-seal';
 import { placeWhere } from '../data/now';
 import { sql, type Sql } from '../db';
 import { normaliseFollowId } from '../follow/types';
-import { isPlaceTier, placeName, uiWord, type Lang } from '../i18n';
+import { isPlaceTier, placeName, type Lang } from '../i18n';
 import { IDENTITY_ID } from '../identity/token';
 import { memberMark } from './mark';
-import type { PageKind, PageRef, PostList, PostPage, PostPhotoView, PostState, PostView } from './types';
+import type { PageKind, PageRef, PostList, PostPageView, PostPhotoView, PostState, PostView } from './types';
 import { commentShownWhere, shownWhere } from './visible';
 
 /** Posts in one request of a list (C18). */
@@ -68,18 +69,23 @@ function unpackKey(raw: string): PostKey | null {
 /** The place that stands for `was` now, as its page does: itself, or the one that replaced it (never replaced itself: etl/build/30_place.sql). */
 const PLACE_NOW = sql`coalesce(case when was.status <> 'current' then was.successor_id end, was.place_id)`;
 
+/** The newest `take` posts after a key: one request of a list. */
+interface Part {
+  after: PostKey | null;
+  take: number;
+}
+
 /**
- * The posts of a page after a key, as a query of `post_id` and `created_at`: the list and its count
- * read the same one. Null when there is no such page.
+ * The posts of a page as a query of `post_id` and `created_at`: all of them, or one part. The list
+ * and its count read this one query. Null when there is no such page.
  */
-async function listedOn(kind: PageKind, id: string, db: Sql): Promise<((after: PostKey | null) => Fragment) | null> {
+async function listedOn(kind: PageKind, id: string, db: Sql): Promise<((part?: Part) => Fragment) | null> {
   // The ids by which a post can name this page, and the works whose posts it lists too (a condition on pub.work w).
   let ids: string[];
   let works: Fragment | null;
   if (kind === 'work') {
     const records = await db<{ record_id: string }[]>`
-      select r.record_id from pub.record asked join pub.work w on w.work_id = asked.work_id join pub.record r on r.work_id = w.work_id
-       where asked.record_id = ${id}`;
+      select r.record_id from pub.record asked join pub.record r on r.work_id = asked.work_id where asked.record_id = ${id}`;
     ids = records.map((r) => r.record_id);
     works = null;
   } else if (kind === 'place') {
@@ -97,18 +103,22 @@ async function listedOn(kind: PageKind, id: string, db: Sql): Promise<((after: P
   }
   if (ids.length === 0) return null;
 
-  return (after) => {
-    const older = after ? sql`and (p.created_at, p.post_id) < (${after.at}::timestamptz, ${after.id})` : sql``;
+  return (part) => {
+    const older = part?.after ? sql`and (p.created_at, p.post_id) < (${part.after.at}::timestamptz, ${part.after.id})` : sql``;
+    // In each half, so that the posts of a busy page are found among the newest without a look at all of them.
+    const newest = part ? sql`order by p.created_at desc, p.post_id desc limit ${part.take}` : sql``;
     const own = sql`
       select p.post_id, p.created_at from app.post p
-       where p.page_kind = ${kind} and p.page_id = any(${ids}) and ${shownWhere('p')} ${older}`;
+       where p.page_kind = ${kind} and p.page_id = any(${ids}) and ${shownWhere('p')} ${older} ${newest}`;
     if (!works) return own;
+    // Every post on a work, then whether that work is here; `offset 0` keeps the planner to it. Left
+    // free it takes each place for an average one and starts from the works of a whole division: seconds.
     const ofWorks = sql`
       select p.post_id, p.created_at from app.post p
         join pub.record r on r.record_id = p.page_id
-        join pub.work w on w.work_id = r.work_id
-       where p.page_kind = 'work' and ${works} and ${shownWhere('p')} ${older}`;
-    return sql`${own} union all ${ofWorks}`;
+        cross join lateral (select from pub.work w where w.work_id = r.work_id and ${works} offset 0) here
+       where p.page_kind = 'work' and ${shownWhere('p')} ${older} ${newest}`;
+    return sql`(${own}) union all (${ofWorks})`;
   };
 }
 
@@ -142,25 +152,30 @@ export async function postsOfPage(ref: PageRef, { cursor, viewer = null, limit =
   const listed = await listedOn(ref.kind, id, db);
   if (!listed) return { posts: [], next: null };
 
-  const take = Math.min(limit, POSTS_PAGE);
+  const size = Math.min(limit, POSTS_PAGE);
+  const take = size + 1; // one more, to know whether the list goes on
   const found = await db<PostKey[]>`
     select l.post_id as id, to_char(l.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
-      from (${listed(from.after)}) l
+      from (${listed({ after: from.after, take })}) l
      order by l.created_at desc, l.post_id desc
-     limit ${take + 1}`;
-  const keys = found.slice(0, take);
+     limit ${take}`;
+  const keys = found.slice(0, size);
   const posts = await postViews(keys.map((k) => k.id), viewer, db);
-  const raw = found.length > take ? packKey(keys[keys.length - 1]!) : null;
+  const raw = found.length > size ? packKey(keys[keys.length - 1]!) : null;
   const next = sealCursor(raw, scope, from.depth + 1);
   return raw && !next ? { posts, next, ended: true } : { posts, next };
 }
 
-/** How many posts the page lists, the ones past the end of its list included (C73): the same condition as the list. */
+/**
+ * How many posts the page lists, by the condition of the list; those past the list's end count too
+ * (C73). It looks at every post there is: a first request without `next` is the whole list already,
+ * and needs no count.
+ */
 export async function postsCount(ref: PageRef, db: Sql = sql): Promise<number> {
   const id = normaliseFollowId(ref.kind, ref.id);
   const listed = id && (await listedOn(ref.kind, id, db));
   if (!listed) return 0;
-  const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from (${listed(null)}) l`;
+  const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from (${listed()}) l`;
   return n;
 }
 
@@ -211,21 +226,16 @@ interface PhotoRow {
   parent_en: string | null;
 }
 
-/** The heading of a work's page, as `workHeadline` of its card words it. */
-export function workTitle(work: { headlineBn: string | null; headlineEn: string | null; title: string | null }, lang: Lang): string {
-  const [own, other] = lang === 'bn' ? [work.headlineBn, work.headlineEn] : [work.headlineEn, work.headlineBn];
-  return own || other || work.title || uiWord('noTitle', lang);
-}
-
 /** A place with its tier: "Alopara Upazila". Empty without a place. */
 function placeWords(tier: string | null, nameBn: string | null, nameEn: string | null, lang: Lang): string {
   return tier && isPlaceTier(tier) ? placeName({ tier, nameBn: nameBn ?? '', nameEn: nameEn ?? '' }, lang) : '';
 }
 
+/** What the page of a post calls itself today, by the words of the page itself. */
 function headingNow(r: PostRow, lang: Lang): string {
   switch (r.page_kind) {
     case 'work':
-      return workTitle({ headlineBn: r.headline_bn, headlineEn: r.headline_en, title: r.work_title }, lang);
+      return workHeadline({ headlineBn: r.headline_bn, headlineEn: r.headline_en, title: r.work_title }, lang);
     case 'place':
       return placeWords(r.tier, r.place_bn, r.place_en, lang);
     case 'office':
@@ -235,7 +245,7 @@ function headingNow(r: PostRow, lang: Lang): string {
   }
 }
 
-function toPage(r: PostRow): PostPage {
+function toPage(r: PostRow): PostPageView {
   if (r.now_id === null) return { kind: r.page_kind, id: r.page_id, titleBn: r.title_bn, titleEn: r.title_en, gone: true };
   return { kind: r.page_kind, id: r.now_id, titleBn: headingNow(r, 'bn') || r.title_bn, titleEn: headingNow(r, 'en') || r.title_en, gone: false };
 }

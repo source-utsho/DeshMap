@@ -24,7 +24,7 @@ export type PostState = (typeof POST_STATES)[number];
 // — card 4: reading posts —
 
 /** The page a post is for, as it is now. */
-export interface PostPage extends PageRef {
+export interface PostPageView extends PageRef {
   /** The page's own heading today. */
   titleBn: string;
   titleEn: string;
@@ -69,7 +69,7 @@ export interface PostView {
   mine: boolean;
   /** When it was posted (ISO). */
   at: string;
-  page: PostPage;
+  page: PostPageView;
   /** As typed: plain text. */
   body: string;
   photos: PostPhotoView[];
