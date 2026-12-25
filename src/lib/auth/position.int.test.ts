@@ -4,14 +4,20 @@
 
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { testDatabaseUrl, testSql } from '../../test/db';
+import { nearestPlace, placeAtPoint } from '../contrib/places';
 import { sql as live, type Sql } from '../db';
 import { createIdentity } from '../identity';
 import { contactKeys, unlock } from './contact';
 import { setArea, setHere } from './area';
 import { deletePosition, placeOfPosition, positionInfo, receivePosition, storePosition, type Position } from './position';
 import { columnsHolding } from './testing/in-clear';
+
+vi.mock('../contrib/places', async (importOriginal) => {
+  const places = await importOriginal<typeof import('../contrib/places')>();
+  return { ...places, placeAtPoint: vi.fn(places.placeAtPoint), nearestPlace: vi.fn(places.nearestPlace) };
+});
 
 const db = testSql() as unknown as Sql;
 // Room for a request, a delete and the test's own blocking transaction at once (C16 A3).
@@ -182,6 +188,16 @@ describe('receiving a position for the area (B30)', () => {
       districtId: inland.districtId,
     });
     expect(await placeOfPosition({ ...SEA, accuracy: 10, at: Date.now() })).toEqual({ unionId: null, upazilaId: null, districtId: null });
+    // The server has been told to write no values into its log by the time the point is sent, to either lookup.
+    const told: unknown[] = [];
+    const look = async (tx?: Sql) => {
+      told.push(...(await tx!`select current_setting('log_parameter_max_length') as slow, current_setting('log_parameter_max_length_on_error') as failed`));
+      return { unionId: null, upazilaId: null, districtId: null };
+    };
+    vi.mocked(placeAtPoint).mockImplementationOnce((_lng, _lat, tx) => look(tx));
+    vi.mocked(nearestPlace).mockImplementationOnce((_lng, _lat, _metres, tx) => look(tx));
+    await placeOfPosition(ODD, undefined, { nearM: 1 });
+    expect(told).toEqual([{ slow: '0', failed: '0' }, { slow: '0', failed: '0' }]);
   });
 
   it('sets the upazila as the area, follows it, offers the union and keeps the position', async () => {

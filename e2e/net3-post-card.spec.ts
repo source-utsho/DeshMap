@@ -36,8 +36,8 @@ const WORDS = {
 } as const;
 const digits = (n: number, lang: Lang) => (lang === 'bn' ? String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]!) : String(n));
 
-/** Dinajpur Sadar: its pages are in no other test. */
-const PLACE = { id: 'U-405', bn: 'দিনাজপুর সদর উপজেলা', en: 'Dinajpur Sadar Upazila' };
+/** Two places of Dinajpur that are in no other test, one for each language: the two are read side by side. */
+const PLACES = { bn: { id: 'U-405', name: 'দিনাজপুর সদর উপজেলা' }, en: { id: 'U-404', name: 'Parbatipur Upazila' } };
 const RUN = `e2e card ${testIp()} ${Date.now()}`;
 const markOf = (accountId: string) => createHash('sha256').update(accountId).digest()[0]! % 8;
 
@@ -86,23 +86,24 @@ for (const lang of LANGS) {
   const w = WORDS[lang];
 
   test(`a visitor reads a post: who, when, for which page, the words, the photos, the record, the counts (${lang})`, async ({ page }) => {
+    const place = PLACES[lang];
     const [work] = await e2eDb()<{ id: string; bn: string; en: string }[]>`
       select anchor_record_id as id, coalesce(headline_bn, headline_en, title_en) as bn, coalesce(headline_en, headline_bn, title_en) as en
-        from pub.work where upazila_id = ${PLACE.id} and anchor_record_id like 'C-%' order by work_id offset ${lang === 'bn' ? 0 : 1} limit 1`;
+        from pub.work where upazila_id = ${place.id} and anchor_record_id like 'C-%' order by work_id limit 1`;
     const [author, first] = [await member('e2e রিনা'), await member('e2e সবুজ')];
     // Another member of the same name, whose mark is another: one time in eight it is the same, then a third is made.
     let second = await member('e2e সবুজ');
     while (markOf(second.accountId) === markOf(first.accountId)) second = await member('e2e সবুজ');
     const at = new Date(Date.now() - 60_000);
     const body = `${RUN} প্রথম লাইন\nhttps://example.com/${'long'.repeat(25)}\n\n<b>শেষ</b> লাইন`;
-    const photo = { placeId: PLACE.id, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
+    const photo = { placeId: place.id, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
     const { postId } = await seedPost({ accountId: author.accountId, page: { kind: 'work', id: work!.id }, titleBn: work!.bn, titleEn: work!.en, body, likeCount: 2, photos: [photo, photo], createdAt: at });
     for (const by of [first, second]) await seedComment({ postId, accountId: by.accountId, body: 'e2e' });
-    await seed(first, { kind: 'place', id: PLACE.id }, 2);
-    await seed(second, { kind: 'place', id: PLACE.id }, 3);
-    await seed(null, { kind: 'place', id: PLACE.id }, 4);
+    await seed(first, { kind: 'place', id: place.id }, 2);
+    await seed(second, { kind: 'place', id: place.id }, 3);
+    await seed(null, { kind: 'place', id: place.id }, 4);
 
-    const section = await open(page, { kind: 'place', id: PLACE.id }, lang);
+    const section = await open(page, { kind: 'place', id: place.id }, lang);
     const post = card(section, `${RUN} প্রথম লাইন`);
     await expect(post).toHaveAccessibleName(lang === 'bn' ? 'পোস্ট করেছেন e2e রিনা' : 'Post by e2e রিনা');
     await expect(post.getByRole('heading', { name: 'e2e রিনা' })).toBeVisible();
@@ -117,7 +118,7 @@ for (const lang of LANGS) {
     const images = post.getByRole('img');
     await expect(images).toHaveCount(2);
     for (const i of [0, 1]) {
-      await expect(images.nth(i)).toHaveAccessibleName(w.photo(digits(i + 1, lang), 'e2e রিনা', PLACE[lang]));
+      await expect(images.nth(i)).toHaveAccessibleName(w.photo(digits(i + 1, lang), 'e2e রিনা', place.name));
       await expect(images.nth(i).locator('xpath=ancestor::a')).toHaveAttribute('href', `/p/${postId}`);
       await images.nth(i).scrollIntoViewIfNeeded();
       await expect.poll(() => images.nth(i).evaluate((img: HTMLImageElement) => img.naturalWidth), 'the small copy came').toBe(480);

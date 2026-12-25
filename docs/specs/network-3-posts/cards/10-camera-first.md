@@ -22,6 +22,8 @@ new `e2e/net3-camera-first.spec.ts`; your screens in `e2e/net3-layout.spec.ts`. 
 - After the shutter: "Which work is this photo of?" as today (works near, works that name the road, a search,
   "None of these"), then the post sheet with the photo, its position and time, and the page. "None of these"
   gives `page: { kind: 'here' }`.
+- The answer's `pinOffered`: true, "it waits for a check"; false, the post stands and a line says that the pin was
+  not taken. A second try after a lost answer has none (card 8): then nothing is said of the pin.
 - For a work with no known site: "Pin it here", off by default, with the line of §5, sent with the post. For a
   work with a suggested site near the phone: "Is this the site?", as today; the answer goes as today's
   waiting `confirm` when the post has gone.

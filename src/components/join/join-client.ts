@@ -6,6 +6,7 @@
 
 import { formatDuration, toAsciiDigits, toDigits } from '@/lib/format';
 import type { Lang } from '@/lib/i18n/lang';
+import { intentOf, withIntent } from '@/lib/posts/intent';
 
 export type Way = 'mobile' | 'email';
 
@@ -103,10 +104,13 @@ export function facebookStartLine(problem: Problem, lang: Lang): Line {
 /**
  * The screens to ask Facebook to bring the person back to, best first: this one with its query, its
  * path alone, the map. The start address refuses a query it cannot be sure of (`bad_return`), and
- * then the next is asked; the fragment is never sent (the callback adds its own).
+ * then the next is asked; the fragment is never sent (the callback adds its own). What was tapped
+ * (`?do=…`, network step 3) is kept where only the rest of the query is refused: without it, a page
+ * with no Join button of its own would not know the way back, and a new account not its name step.
  */
 export function returnCandidates(pathname: string, search: string): string[] {
-  return [...new Set([pathname + search, pathname, '/'])];
+  const intent = intentOf(search);
+  return [...new Set([pathname + search, ...(intent ? [pathname + withIntent('', intent)] : []), pathname, '/'])];
 }
 
 /**

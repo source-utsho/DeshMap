@@ -7,16 +7,18 @@
 // limit's key holds it: a refused one is told by the photo's id and a reason. In clear it is kept only
 // in the pin of a member who asked for one with "Pin it here" (C16), as in every pin.
 //
-// Files: a new one is written before the row that names it, and removed again when that row is not
-// written. A name that leaves a row goes into app.photo_trash by the table's own trigger, in the same
-// transaction (migration 170); its files are destroyed after that, here or by the worker's next round.
+// Files: a new one is written before the row that names it, and its name stands in app.photo_trash
+// before that, due in an hour: a server that stops in between leaves no picture on the disk for good.
+// The row takes the name out of the trash, and a name that leaves a row goes into it, both by the
+// table's own trigger, in the same transaction (migration 170). The files of what is due are destroyed
+// here or by the worker's next round.
 
 import 'server-only';
 import { z } from 'zod';
 import { lock, type ContactKeys } from '../auth/contact';
 import { logNoValues, placeOfPosition } from '../auth/position';
 import { PIN_HERE_MAX_ACCURACY_METRES, PIN_HERE_ZOOM } from '../contrib/confirm';
-import { processPhoto } from '../contrib/image';
+import { processPhoto, type EncodedImage } from '../contrib/image';
 import { LIMITS } from '../contrib/limits';
 import { MAX_PENDING_PER_IDENTITY, PHOTO_TAGS, pinInBangladesh, roundCoord, type PhotoTag } from '../contrib/rules';
 import { deletePhotoFiles, newStoredName, readPhotoFile, uploadsDir, writePhotoFiles } from '../contrib/storage';
@@ -47,24 +49,41 @@ export interface StoredPhoto {
   height: number;
 }
 
+/**
+ * Writes the files of a new picture and then, in one transaction, the row that takes their name. False
+ * when `write` says that no row took it, and thrown on when it fails: the files are gone again then.
+ */
+async function storeFiles<T>(
+  { full, thumb }: { full: EncodedImage; thumb: EncodedImage },
+  write: (storedName: string, tx: Sql) => Promise<T | false>,
+  { db, dir }: Required<PhotoContext>,
+): Promise<T | false> {
+  const storedName = newStoredName();
+  // Long enough for the slowest write, and no longer than a clear picture may lie there unseen.
+  await db`insert into app.photo_trash (stored_name, since) values (${storedName}, now() + interval '1 hour')`;
+  let made: T | false = false;
+  try {
+    await writePhotoFiles(storedName, full.data, thumb.data, dir);
+    made = await quietly((tx) => write(storedName, tx), db);
+  } finally {
+    if (made === false) await destroyFiles([storedName], { db, dir });
+  }
+  return made;
+}
+
 /** Stores a member's picture, made anew at two sizes, in no post yet. Throws PhotoError for what is no picture we take. */
 export async function storePostPhoto(bytes: Buffer, accountId: string, { db = defaultSql, dir = uploadsDir() }: PhotoContext = {}): Promise<StoredPhoto> {
   // What the file itself says of its time and place is not used: the phone gives both with the post.
-  const { full, thumb } = await processPhoto(bytes);
+  const made = await processPhoto(bytes);
+  const { full, thumb } = made;
   const photoId = newIdentityId();
-  const storedName = newStoredName();
-  try {
-    await writePhotoFiles(storedName, full.data, thumb.data, dir);
-    await quietly(
-      (tx) => tx`
-        insert into app.post_photo (photo_id, account_id, stored_name, width, height, bytes, thumb_width, thumb_height, thumb_bytes)
-        values (${photoId}, ${accountId}, ${storedName}, ${full.width}, ${full.height}, ${full.data.length}, ${thumb.width}, ${thumb.height}, ${thumb.data.length})`,
-      db,
-    );
-  } catch (error) {
-    await deletePhotoFiles(storedName, dir);
-    throw error;
-  }
+  await storeFiles(
+    made,
+    (storedName, tx) => tx`
+      insert into app.post_photo (photo_id, account_id, stored_name, width, height, bytes, thumb_width, thumb_height, thumb_bytes)
+      values (${photoId}, ${accountId}, ${storedName}, ${full.width}, ${full.height}, ${full.data.length}, ${thumb.width}, ${thumb.height}, ${thumb.data.length})`,
+    { db, dir },
+  );
   return { photoId, width: full.width, height: full.height };
 }
 
@@ -248,27 +267,27 @@ export async function blurOwnPhoto(
     if (photo?.accountId !== accountId || photo.postState === 'removed') return null;
     const picture = await readPhotoFile(photo.storedName, 'full', dir);
     if (!picture) continue; // another blur has just destroyed it: the next look finds that one's picture
-    const { full, thumb } = await blurRegions(picture, spots);
-    const storedName = newStoredName();
-    let gone: string[] | null = null;
-    try {
-      await writePhotoFiles(storedName, full.data, thumb.data, dir);
-      gone = await quietly(async (tx) => {
-        const put = await tx`
+    const blurred = await blurRegions(picture, spots);
+    const { full, thumb } = blurred;
+    const put = await storeFiles(
+      blurred,
+      async (storedName, tx) => {
+        const { count } = await tx`
           update app.post_photo
              set stored_name = ${storedName}, clear_name = null, width = ${full.width}, height = ${full.height}, bytes = ${full.data.length},
                  thumb_width = ${thumb.width}, thumb_height = ${thumb.height}, thumb_bytes = ${thumb.data.length}
            where photo_id = ${photoId} and account_id = ${accountId} and stored_name = ${photo.storedName}`;
+        // The photo was deleted meanwhile, or blurred by another request.
+        if (count !== 1) return false;
         // What the trigger has put there for this update: its lines carry the transaction's time.
-        return put.count === 1 ? (await tx<{ stored_name: string }[]>`select stored_name from app.photo_trash where since = now()`).map((r) => r.stored_name) : null;
-      }, db);
-    } finally {
-      // The photo was deleted meanwhile, or blurred by another request: no row names these files.
-      if (!gone) await deletePhotoFiles(storedName, dir);
-    }
-    if (gone) {
-      await destroyFiles(gone, { db, dir });
-      return { storedName };
+        const gone = await tx<{ stored_name: string }[]>`select stored_name from app.photo_trash where since = now()`;
+        return { storedName, gone: gone.map((r) => r.stored_name) };
+      },
+      { db, dir },
+    );
+    if (put) {
+      await destroyFiles(put.gone, { db, dir });
+      return { storedName: put.storedName };
     }
   }
   return null;
@@ -301,13 +320,13 @@ export async function photosToSweep(now: Date = new Date(), db: Sql = defaultSql
   const [{ there }] = await db<{ there: boolean }[]>`select to_regclass('app.photo_trash') is not null as there`;
   if (!there) return false;
   const [{ waits }] = await db<{ waits: boolean }[]>`
-    select exists (select 1 from app.photo_trash) or exists (select 1 from app.post_photo where post_id is null and created_at < ${unsentBefore(now)}) as waits`;
+    select exists (select 1 from app.photo_trash where since <= now()) or exists (select 1 from app.post_photo where post_id is null and created_at < ${unsentBefore(now)}) as waits`;
   return waits;
 }
 
-/** For the worker: forgets uploads that are in no post after a day, and destroys the files in the trash. Whatever the switch of posts says. */
+/** For the worker: forgets uploads that are in no post after a day, and destroys the files that are due. Whatever the switch of posts says. */
 export async function sweepPhotos(now: Date = new Date(), { db = defaultSql, dir = uploadsDir() }: PhotoContext = {}): Promise<{ unsent: number; destroyed: number; failed: number }> {
   const { count: unsent } = await db`delete from app.post_photo where post_id is null and created_at < ${unsentBefore(now)}`;
-  const trash = await db<{ stored_name: string }[]>`select stored_name from app.photo_trash order by since, stored_name limit ${SWEEP_MAX}`;
+  const trash = await db<{ stored_name: string }[]>`select stored_name from app.photo_trash where since <= now() order by since, stored_name limit ${SWEEP_MAX}`;
   return { unsent, ...(await destroyFiles(trash.map((r) => r.stored_name), { db, dir })) };
 }

@@ -64,6 +64,24 @@ describe('the job "posts"', () => {
     expect(await job.due(context())).toBe(false);
   });
 
+  it('leaves a file alone whose row is only being written, and destroys it when that has not come in an hour', async () => {
+    const { photoId, name } = await upload();
+    const since = async (minutes: number) => {
+      await db`delete from app.photo_trash`;
+      await db`insert into app.photo_trash (stored_name, since) values (${name}, ${new Date(NOW.getTime() + minutes * 60_000)})`;
+    };
+    await since(30);
+    expect(await job.due(context())).toBe(false);
+    expect(await job.run(context())).toBe('photo files destroyed 0, failed 0, uploads in no post 0');
+    expect(await files()).toContain(`${name}.webp`);
+    await since(0);
+    expect(await job.due(context())).toBe(true);
+    expect(await job.run(context())).toBe('photo files destroyed 1, failed 0, uploads in no post 0');
+    expect(await files()).not.toContain(`${name}.webp`);
+    await db`delete from app.post_photo where photo_id = ${photoId}`;
+    await db`delete from app.photo_trash`;
+  });
+
   it('goes on past a file that cannot be destroyed, and tries that one again', async () => {
     const [stuck, fine] = [await upload(), await upload()];
     // A folder stands where the file was: removing it as a file fails.

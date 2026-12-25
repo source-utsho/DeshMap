@@ -11,6 +11,11 @@ export const compose: Translation<typeof source> = {
   // — card 5: the post card and the pages —
 
   // — card 6: join before acting —
+  'post.button': 'Post', // SPEC C2
+  'lead.post': 'Join DeshMap to post. The name you choose will stand beside your post.', // SPEC §5
+  // SPEC §5, on a work's page, under "Have you seen this work yourself?" (contrib entry.heading).
+  'entry.note': 'Write what you saw. Your post stands on this page, under the name you choose.',
+  'entry.map': 'Or help the map. Others see what you add only after a moderator has approved it.',
 
   // — card 7: the post sheet —
 

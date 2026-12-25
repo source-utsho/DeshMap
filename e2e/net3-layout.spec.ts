@@ -64,6 +64,14 @@ async function openPosts(page: Page, { lang, baseURL, after }: Parameters<Screen
   return section;
 }
 
+/** A work with a pin: its page has every part a work's page can have. */
+async function workPath(): Promise<string> {
+  const [{ id }] = await e2eDb()<{ id: string }[]>`
+    select w.anchor_record_id as id from pub.work w join pub.work_place p using (work_id)
+     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1`;
+  return `/w/${id}`;
+}
+
 const SCREENS: Screen[] = [
   // The example: a page that was there before, opened by a member made for it.
   {
@@ -151,6 +159,25 @@ const SCREENS: Screen[] = [
   },
 
   // — card 6: join before acting —
+  {
+    name: 'the ways in on a work’s page',
+    async open(page) {
+      await page.goto(await workPath());
+      const entry = page.getByTestId('contribute-entry');
+      await entry.scrollIntoViewIfNeeded();
+      return entry;
+    },
+  },
+  {
+    name: 'the Join sheet with its reason',
+    async open(page) {
+      await page.goto(await workPath());
+      await page.getByTestId('contribute-entry').getByTestId('post-button').click();
+      await expect(page.getByTestId('join-lead')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('join-way-email')).toBeVisible({ timeout: 30_000 });
+      return page.getByTestId('join-sheet');
+    },
+  },
 
   // — card 7: the post sheet —
 

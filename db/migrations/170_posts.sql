@@ -193,7 +193,8 @@ create table app.photo_trash (
   stored_name      text primary key check (stored_name ~ '^[A-Za-z0-9_-]{2}/[A-Za-z0-9_-]{32}$'),
   since            timestamptz not null default now()
 );
-comment on table app.photo_trash is 'Photo files to destroy. Filled by the trigger on app.post_photo only; code never writes to it.';
+comment on table app.photo_trash is
+  'Photo files to destroy once `since` has come. Filled by the trigger on app.post_photo; code writes one kind of line, a new file''s name before the file, due in an hour.';
 
 -- Files follow rows. A name that leaves app.post_photo goes into the trash in the same transaction,
 -- whatever took it away: the photo's row deleted (alone, with its post, with a member's choice, after

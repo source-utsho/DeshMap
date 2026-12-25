@@ -11,7 +11,8 @@ Read [00-build](00-build.md) first. Size M. Beside cards 9, 13a and 14; stands o
 `/api/search` (its answer, its limits); `src/lib/map/home-view.ts`.
 
 **Touch:** new `src/components/posts/PageChooser.tsx`; `PostSheet.tsx` (without a page it starts with the
-chooser); `FeedPane.tsx` (the button, in its header); `compose` words under your marker; new
+chooser); `FeedPane.tsx` (the button, in its header); `src/components/join/JoinButton.tsx` and `JoinReturn.tsx`
+(below); `compose` words under your marker; new
 `e2e/net3-post-entry.spec.ts`; your screen in `e2e/net3-layout.spec.ts`.
 
 **What to make.** The chooser: "Which page is this post for?"; the work or the place on the reader's map first,
@@ -26,6 +27,10 @@ tell two of one name apart. Chosen, the sheet shows the page and a way to choose
 - No result: one line that says so, and that an office or a firm can be found by a part of its name.
 - A visitor who joins comes back to the chooser (`do=post` on `/`), and `do` leaves the address; the map's own
   address (its place, its pane) stays as it was.
+- **Two readers of one address.** On `/`, step 2's `JoinButton` and `JoinReturn` take `#join=…` out of the
+  address before card 6's `member-action` reads it: a second Join sheet, and a tapped like is lost. With
+  posts on, both leave an address that carries a `do` alone there (`carriesIntent`), and only there: a page
+  with no button of card 6 has nobody else to read it. Card 14's hearts in the feed need this too.
 - The focus goes to the chooser's heading, then to the words box once a page is chosen.
 - After posting, the feed shows the post first when its page is in the reach. When it is not, the line says
   where the post is, with the way there.

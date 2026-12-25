@@ -52,5 +52,6 @@ export function checkPhotoPosition(input: unknown, { maxAccuracyM, maxAgeSec, no
   if (!(Math.max(at, takenAt) <= now + MAX_SKEW_MS)) return { ok: false, reason: 'clock' };
   if (!(Math.abs(takenAt - at) <= maxAgeSec * 1000)) return { ok: false, reason: 'stale' };
   if (!(now - takenAt <= MAX_PHOTO_AGE_MS)) return { ok: false, reason: 'old' };
-  return { ok: true, value: parsed.data };
+  // A phone a few minutes fast: no time in the future is kept, or everybody would read of a photo taken after its post.
+  return { ok: true, value: { ...parsed.data, at: Math.min(at, now), takenAt: Math.min(takenAt, now) } };
 }

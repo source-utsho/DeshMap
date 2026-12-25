@@ -72,48 +72,47 @@ describe('blurRegions', () => {
     expect(spread(thumb, 250, 0, 480, 360)).toBeGreaterThan(200);
   });
 
-  it('leaves at most 12 cells of a whole photo', async () => {
+  it('leaves 10 cells across of a whole photo', async () => {
     const whole = [{ x: 0, y: 0, w: 1, h: 1 }];
-    // Bars two to a cell average out: with even 24 cells across they would stand.
-    const fine = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 24) / W) % 2 ? 255 : 0)), whole)).full.data);
+    // Bars two to a cell average out: with even 20 cells across they would stand.
+    const fine = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 20) / W) % 2 ? 255 : 0)), whole)).full.data);
     expect(spread(fine, 0, 0, W, H)).toBeLessThan(12);
     // Bars of one cell each stay, softer: the photo is not simply painted over.
-    const coarse = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 12) / W) % 2 ? 255 : 0)), whole)).full.data);
+    const coarse = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 10) / W) % 2 ? 255 : 0)), whole)).full.data);
     expect(spread(coarse, 0, 0, W, H)).toBeGreaterThan(150);
   });
 
   it('makes no cell smaller than a fiftieth of the photo', async () => {
-    // A mark of 60 px holds one cell, black and white halves together; 12 cells of 5 px would show both.
-    const out = await blurRegions(await picture((x) => (x < 830 ? 0 : 255)), [{ x: 800 / W, y: 600 / H, w: 60 / W, h: 60 / H }]);
-    const [lo, hi] = range(await pixels(out.full.data), 816, 616, 844, 644);
+    // A mark in one square of 32 px, black and white halves together; 12 cells of 2 px would show both.
+    const out = await blurRegions(await picture((x) => (x < 816 ? 0 : 255)), [{ x: 804 / W, y: 600 / H, w: 24 / W, h: 4 / H }]);
+    const [lo, hi] = range(await pixels(out.full.data), 806, 600, 826, 604);
     expect([lo > 100, hi < 155]).toEqual([true, true]);
   });
 
-  it('hides a face-sized part covered by tiny marks', async () => {
-    // Bars as wide as the marks, each mark on one bar: as a cell of its own size it would keep its bar.
-    const bars = await picture((x) => (Math.floor(x / 10) % 2 ? 255 : 0));
-    const marks = Array.from({ length: 16 * 16 }, (_, i) => ({ x: (700 + 10 * (i % 16)) / W, y: (500 + 10 * Math.floor(i / 16)) / H, w: 10 / W, h: 10 / H }));
-    const p = await pixels((await blurRegions(bars, marks)).full.data);
-    expect(spread(p, 700, 500, 860, 660)).toBeLessThan(60);
-    expect(spread(p, 900, 500, 1060, 660)).toBeGreaterThan(200);
-  });
-
-  it('keeps only the averages of the cells: two photos with the same averages come out the same', async () => {
-    const whole = [{ x: 0, y: 0, w: 1, h: 1 }];
-    // Half black, half white in every cell (cells of 40 px), drawn two ways.
-    const a = await blurRegions(await picture((x) => (x % 2 ? 255 : 0), 480, 480), whole);
-    const b = await blurRegions(await picture((_x, y) => (y % 2 ? 255 : 0), 480, 480), whole);
-    expect(a.full.data.equals(b.full.data)).toBe(true);
-    expect(a.thumb.data.equals(b.thumb.data)).toBe(true);
+  it('leaves the same of two photos that differ only inside the squares, however many marks there are', async () => {
+    // Bars of 8 px in a part the size of a face, and the same bars the other way round in each square of 32 px:
+    // the averages are equal, all else differs. Marks of 10 and of 4 px side by side gave them away once.
+    const inPart = (x: number, y: number) => x >= 640 && x < 832 && y >= 486 && y < 681;
+    const bars = await picture((x, y) => (inPart(x, y) && Math.floor(x / 8) % 4 < 2 ? 255 : 0));
+    const turned = await picture((x, y) => (inPart(x, y) && Math.floor(x / 8) % 4 >= 2 ? 255 : 0));
+    for (const size of [10, 4]) {
+      const marks: BlurRect[] = [];
+      for (let y = 486; y < 681; y += size) for (let x = 640; x < 832; x += size) marks.push({ x: x / W, y: y / H, w: Math.min(size, 832 - x) / W, h: Math.min(size, 681 - y) / H });
+      const [a, b] = [await blurRegions(bars, marks), await blurRegions(turned, marks)];
+      expect(a.full.data.equals(b.full.data), `marks of ${size} px`).toBe(true);
+      expect(a.thumb.data.equals(b.thumb.data), `marks of ${size} px, small`).toBe(true);
+    }
+    const [a, b] = [await encode(await decode(bars), 1600, 80), await encode(await decode(turned), 1600, 80)];
+    expect(a.data.equals(b.data)).toBe(false);
   });
 
   it('does not bring detail back where a small mark lies in a larger one', async () => {
-    // Bars of 40 px: gone in the large mark's cells, still there in the small mark's if it read the clear photo.
-    const bars = await picture((x) => (Math.floor(x / 40) % 2 ? 255 : 0));
+    // Bars of 64 px: gone in the large mark's cells, still there in the small mark's if it read the clear photo.
+    const bars = await picture((x) => (Math.floor(x / 64) % 2 ? 255 : 0));
     const small = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }; // 640–960 × 480–720, cells of 32 px
     const alone = await pixels((await blurRegions(bars, [small])).full.data);
     expect(spread(alone, 656, 496, 944, 704)).toBeGreaterThan(80);
-    const both = await pixels((await blurRegions(bars, [{ x: 0, y: 0, w: 0.6, h: 0.8 }, small])).full.data); // cells of 80 px: two bars
+    const both = await pixels((await blurRegions(bars, [{ x: 0, y: 0, w: 0.8, h: 0.8 }, small])).full.data); // cells of 128 px: two bars
     expect(spread(both, 656, 496, 944, 704)).toBeLessThan(12);
   });
 

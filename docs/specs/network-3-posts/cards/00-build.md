@@ -77,6 +77,10 @@ Server
 16. An answer holds no more than the screen needs: no account id, no coordinate, no reporter. Nor does
     an error or a log line: Postgres tells a refused row whole, so a write that holds a member's words,
     account or position runs in `quietly` (`src/lib/db/quietly.ts`), as `createPost` does.
+    The phone keeps the pages it has seen for reading offline (`public/sw.js`), and a phone is often shared. So
+    **no page holds the reader's name**; it says that they are a member, and a sheet asks for the name when it
+    opens. `mine` and `liked` may stand in a page: signing out empties what was kept. What nobody but the
+    reader may see (a hidden post, as its author sees it) carries `data-dm-private`: that page is not kept.
 17. Every read of a post, a comment or a photo goes through `src/lib/posts/visible.ts`.
 18. Two transactions that lock the same rows take them in the same order; the tally is raised last.
 
@@ -90,6 +94,7 @@ Tests
     specs too and bring them up to date in the same commit.
 22. Each spec with a screen runs in Bangla and English at 360×740. One that seeds in `beforeAll` returns early
     there for a project it skips: Playwright runs `beforeAll` in the skipped desktop project too.
+23. `cleanPosts({ accounts })` does not find a post that has no account any more: give it that post's id.
 
 ## Rules for every card
 
