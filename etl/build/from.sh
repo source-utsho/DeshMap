@@ -76,7 +76,7 @@ steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharp
 60_firm_office needs bld.place_up pub_next.place pub_next.place_alias pub_next.record pub_next.work pub_next.work_place
 60_firm_office changes pub_next.work pub_next.work_place
 60_firm_office outside gate:purchase src
-65_about_here needs bld.place_centre bld.place_up pub_next.loc_candidate pub_next.place pub_next.record pub_next.record_place pub_next.work pub_next.work_place
+65_about_here needs bld.place_centre bld.place_up pub_next.loc_candidate pub_next.place pub_next.place_alias pub_next.record pub_next.record_place pub_next.work pub_next.work_place
 65_about_here outside app.loc_answer gate:agent_site_about gz
 70_stats needs bld.place_cur pub_next.place pub_next.work pub_next.work_place
 80_indicator needs pub_next.record pub_next.work
