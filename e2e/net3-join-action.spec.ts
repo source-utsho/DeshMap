@@ -786,7 +786,7 @@ test('“Have you seen this work yourself?” offers a post, the place and the s
 test.describe('a visitor taps a heart, or the box for a comment', () => {
   const LEAD = {
     bn: { like: 'লাইক দিতে DeshMap-এ যোগ দিন। কে লাইক দিয়েছেন, তা কাউকে দেখানো হয় না।', comment: 'মন্তব্য করতে DeshMap-এ যোগ দিন। আপনার বেছে নেওয়া নাম মন্তব্যের পাশে থাকবে।' },
-    en: { like: 'Join DeshMap to like a post. Nobody is shown who liked it.', comment: 'Join DeshMap to comment. The name you choose will stand beside your comment.' },
+    en: { like: 'Join DeshMap to like a post. Who liked it is shown to nobody.', comment: 'Join DeshMap to comment. The name you choose will stand beside your comment.' },
   } as const;
   const OUT = {
     bn: { heart: 'আপনি বেরিয়ে গেছেন। আগে আবার ঢুকুন।', box: 'আপনি বেরিয়ে গেছেন। মন্তব্য করতে আবার ঢুকুন।' },

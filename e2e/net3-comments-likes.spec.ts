@@ -33,7 +33,7 @@ const WORDS = {
     blocked: 'Likes and comments from this phone or account are blocked.', gone: 'This post is no longer open to everybody.',
     day: 'You have reached the limit of comments for one day. You can comment again in 9 hours.', limit: 'Too many tries. Try again in 2 minutes.',
     offline: 'No internet connection. Try again when you are connected.', network: 'The connection broke before an answer came. Try again.', failed: 'Something did not work. Try again.',
-    likeLead: 'Join DeshMap to like a post. Nobody is shown who liked it.', commentLead: 'Join DeshMap to comment. The name you choose will stand beside your comment.',
+    likeLead: 'Join DeshMap to like a post. Who liked it is shown to nobody.', commentLead: 'Join DeshMap to comment. The name you choose will stand beside your comment.',
   },
 } as const;
 
