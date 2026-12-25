@@ -105,7 +105,7 @@ export function PostList({ page, first }: PostListProps) {
       )}
       {shown.next && <OlderPosts key={shown.next} page={page} cursor={shown.next} onPart={onPart} />}
       {shown.ended && (
-        <p className="text-center text-small text-muted" data-testid="posts-ended">
+        <p className="text-center text-small text-balance text-muted" data-testid="posts-ended">
           {t('posts.ended', { n: posts.length })}
         </p>
       )}

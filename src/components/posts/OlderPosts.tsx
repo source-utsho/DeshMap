@@ -21,7 +21,9 @@ export interface OlderPostsProps {
 
 export function OlderPosts({ page, cursor, onPart }: OlderPostsProps) {
   const { t } = useI18n();
-  const [state, setState] = useState<'idle' | 'loading' | 'offline' | 'failed'>('idle');
+  const [busy, setBusy] = useState(false);
+  /** What the last try ended in. It stays while the next one runs: nothing moves under the finger. */
+  const [problem, setProblem] = useState<{ how: 'offline' | 'failed'; nth: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const asking = useRef<AbortController | null>(null);
   useEffect(() => () => asking.current?.abort(), []);
@@ -29,7 +31,7 @@ export function OlderPosts({ page, cursor, onPart }: OlderPostsProps) {
   const ask = async () => {
     if (asking.current) return;
     const request = (asking.current = new AbortController());
-    setState('loading');
+    setBusy(true);
     try {
       const response = await fetch(`/api/posts/page?${new URLSearchParams({ kind: page.kind, id: page.id, cursor })}`, { signal: request.signal, credentials: 'same-origin' });
       if (!response.ok) throw new Error(`posts ${response.status}`);
@@ -39,30 +41,32 @@ export function OlderPosts({ page, cursor, onPart }: OlderPostsProps) {
     } catch (error) {
       if (request.signal.aborted) return;
       // fetch() rejects with a TypeError only when no answer came.
-      setState(error instanceof TypeError ? 'offline' : 'failed');
+      const how = error instanceof TypeError ? 'offline' : 'failed';
+      setProblem((last) => ({ how, nth: (last?.nth ?? 0) + 1 }));
     } finally {
       asking.current = null;
+      setBusy(false);
     }
   };
 
-  const failed = state === 'offline' || state === 'failed';
   return (
     <div ref={box} className="flex flex-col items-center gap-2" data-testid="posts-older">
-      <p role="alert" className="text-center text-small text-fg empty:absolute" data-testid="posts-older-problem">
-        {failed && t(`posts.older.${state}`)}
+      <p role="alert" className="text-center text-small text-balance text-fg empty:absolute" data-testid="posts-older-problem">
+        {/* The key makes it a new line each time, so it is said again. */}
+        {problem && <span key={problem.nth}>{t(`posts.older.${problem.how}`)}</span>}
       </p>
       {/* One button through all of it (aria-disabled, not disabled), so the focus is never dropped. */}
       <Button
-        variant={failed ? 'outline' : 'soft'}
-        aria-disabled={state === 'loading' || undefined}
-        icon={state === 'loading' ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : undefined}
+        variant={problem ? 'outline' : 'soft'}
+        aria-disabled={busy || undefined}
+        icon={busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : undefined}
         onClick={() => void ask()}
         data-testid="posts-older-button"
       >
-        {failed ? t('common.action.retry') : t('posts.older')}
+        {problem ? t('common.action.retry') : t('posts.older')}
       </Button>
       <p role="status" className="sr-only">
-        {state === 'loading' && t('posts.older.loading')}
+        {busy && t('posts.older.loading')}
       </p>
     </div>
   );

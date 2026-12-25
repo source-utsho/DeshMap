@@ -94,7 +94,7 @@ for (const lang of LANGS) {
     let second = await member('e2e সবুজ');
     while (markOf(second.accountId) === markOf(first.accountId)) second = await member('e2e সবুজ');
     const at = new Date(Date.now() - 60_000);
-    const body = `${RUN} প্রথম লাইন\nhttps://example.com/${'long-'.repeat(20)}\n\n<b>শেষ</b> লাইন`;
+    const body = `${RUN} প্রথম লাইন\nhttps://example.com/${'long'.repeat(25)}\n\n<b>শেষ</b> লাইন`;
     const photo = { placeId: PLACE.id, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
     const { postId } = await seedPost({ accountId: author.accountId, page: { kind: 'work', id: work!.id }, titleBn: work!.bn, titleEn: work!.en, body, likeCount: 2, photos: [photo, photo], createdAt: at });
     for (const by of [first, second]) await seedComment({ postId, accountId: by.accountId, body: 'e2e' });
