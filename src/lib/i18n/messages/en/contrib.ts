@@ -282,9 +282,9 @@ export const contrib: Translation<typeof source> = {
   'error.no_such_report': 'This report can no longer be found.',
   'error.report_answered': 'You have already answered about this report.',
   'facebook.retry.title': 'Signing in with Facebook did not finish',
-  'facebook.retry.body': 'Signing in with Facebook stopped halfway, or took too long. Try again.',
+  'facebook.retry.body': 'It stopped halfway, or took too long. Try again.', // not the title again (C18 N7)
   'facebook.retry.inApp': 'If this keeps happening, open DeshMap in your phone’s own browser, such as Chrome. It often happens when DeshMap is opened inside Facebook.',
-  'facebook.retry.link': 'Try again',
+  'facebook.retry.link': 'See the ways to sign in', // what it does: opens the ways (C18 N7)
   // The two buttons that send a member's position (SPEC §5; cards C8 b and C9 b use these keys, and
   // /privacy#position reads them, so the page names the buttons exactly as the screens do).
   'position.whereNow': 'Where I am now',
@@ -295,7 +295,7 @@ export const contrib: Translation<typeof source> = {
   'position.whereNow.kept': 'Only your latest position is kept. You can delete it any time on “My page”.',
   'position.keepHere.lead': 'While DeshMap is open your phone sends your exact position. DeshMap keeps the latest one locked, shows it to nobody, and shows and follows the area you are in then. Earlier positions are not kept. Turning this off deletes the stored position.',
   'position.more': 'More',
-  'position.keepHere.follows': 'While it is on, the place you are in is followed. If you unfollow that place, it is followed again when your phone next sends a position from there.',
+  'position.keepHere.follows': 'If you unfollow that place, it is followed again when your phone next sends a position from there.',
   'position.keepHere.battery': 'While DeshMap is on the screen, your phone reads its position once a minute. This uses some battery. On some phones, such as iPhones, the position goes only when you press this switch or “Where I am now”, each time you open DeshMap.',
   'position.whereNow.kept.me': 'Only your latest position is kept. You can delete it any time below, under “Your stored position”.',
   'position.stored': 'Your position is stored (only the latest). You can delete it on “My page”.',

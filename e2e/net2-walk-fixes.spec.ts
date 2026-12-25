@@ -265,6 +265,34 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(page.getByTestId('where-i-am-stored')).toHaveCount(0);
     });
 
+    test('N4 and N5, /me: the add buttons share one look and one width; "Yes, delete it now" is the red one, "Keep my account" has the focus', async ({ page, context, baseURL }) => {
+      await member(context, baseURL!, lang);
+      await openMe(page);
+      const adds = page.locator('[data-testid="ways-panel"] :is([data-testid^="add-"], [data-testid="join-facebook"])');
+      await expect(adds.first()).toBeVisible();
+      const looks = await adds.evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          const c = getComputedStyle(e);
+          return { width: Math.round(r.width), border: c.borderTopColor, background: c.backgroundColor, radius: c.borderTopLeftRadius };
+        }),
+      );
+      expect(looks.length).toBeGreaterThanOrEqual(3);
+      for (const look of looks) expect(look).toEqual(looks[0]);
+      await page.getByTestId('delete-open').click();
+      await expect(page.getByTestId('delete-keep')).toBeFocused();
+      const red = await page.getByTestId('delete-confirm').evaluate((e) => [getComputedStyle(e).borderTopColor, getComputedStyle(e).color]);
+      const alarm = await page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.className = 'text-st-overdue';
+        document.body.append(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      });
+      expect(red).toEqual([alarm, alarm]);
+    });
+
     test('items 2 and 3, sheet: the offered place is a button with a verb; with "Keep my area" on and its place known the step goes on', async ({ page, context, baseURL }) => {
       const p = await point();
       await visitor(context, baseURL!, lang);

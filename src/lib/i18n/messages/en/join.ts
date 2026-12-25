@@ -4,7 +4,7 @@ import type { join as source } from '../bn/join';
 export const join: Translation<typeof source> = {
   'entry.button': 'Join',
   'entry.lead': 'Join, and your area and what you follow go with you to any phone. No password needed.',
-  'entry.following': 'Join, and these follows are kept on your account, on any phone.',
+  'entry.following': 'Join, and you will have what you follow on any phone.', // true with nothing followed yet too (C18 N11)
 
   title: 'Join DeshMap',
   under: 'Mobile number, email or Facebook. Any one is enough.',

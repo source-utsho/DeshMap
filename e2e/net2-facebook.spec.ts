@@ -106,8 +106,8 @@ async function fits(page: Page) {
 
 /** The retry page's words (C17 item 11), as the screens show them. */
 const RETRY = {
-  bn: { title: contribBn['facebook.retry.title'] as string, inApp: contribBn['facebook.retry.inApp'] as string },
-  en: { title: contribEn['facebook.retry.title'] as string, inApp: contribEn['facebook.retry.inApp'] as string },
+  bn: { title: contribBn['facebook.retry.title'] as string, inApp: contribBn['facebook.retry.inApp'] as string, link: contribBn['facebook.retry.link'] as string, body: contribBn['facebook.retry.body'] as string },
+  en: { title: contribEn['facebook.retry.title'] as string, inApp: contribEn['facebook.retry.inApp'] as string, link: contribEn['facebook.retry.link'] as string, body: contribEn['facebook.retry.body'] as string },
 } as const;
 
 const WORDS = {
@@ -230,6 +230,10 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(page.getByTestId('facebook-retry-in-app')).toHaveText(RETRY[lang].inApp);
       await expect(page.locator('header')).toBeVisible();
       const link = page.getByTestId('facebook-retry-link');
+      // The body does not say the title again; the button says what it does: the ways open (C18 N7).
+      await expect(retry.locator('p').first()).toHaveText(RETRY[lang].body);
+      expect(RETRY[lang].body).not.toContain(RETRY[lang].title.split(' ').slice(0, 3).join(' '));
+      await expect(link).toHaveText(RETRY[lang].link);
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await shot(page, `${lang}-5-retry-page`);

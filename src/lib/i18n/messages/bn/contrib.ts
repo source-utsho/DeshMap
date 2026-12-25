@@ -299,9 +299,9 @@ export const contrib = {
   'error.no_such_report': 'এই খবরটি আর পাওয়া যাচ্ছে না।',
   'error.report_answered': 'এই খবর নিয়ে আপনি আগেই উত্তর দিয়েছেন।',
   'facebook.retry.title': 'Facebook দিয়ে ঢোকা শেষ হয়নি',
-  'facebook.retry.body': 'Facebook দিয়ে ঢোকা মাঝপথে থেমে গেছে, বা অনেক সময় পেরিয়ে গেছে। আবার চেষ্টা করুন।',
+  'facebook.retry.body': 'মাঝপথে থেমে গেছে, বা অনেক সময় পেরিয়ে গেছে। আবার চেষ্টা করুন।', // not the title again (C18 N7)
   'facebook.retry.inApp': 'বারবার এমন হলে DeshMap ফোনের নিজের ব্রাউজারে (যেমন Chrome) খুলুন। Facebook-এর ভেতরে খুললে প্রায়ই এমন হয়।',
-  'facebook.retry.link': 'আবার চেষ্টা করুন',
+  'facebook.retry.link': 'ঢোকার উপায়গুলো দেখুন', // what it does: opens the ways (C18 N7)
   // The two buttons that send a member's position (SPEC §5; cards C8 b and C9 b use these keys, and
   // /privacy#position reads them, so the page names the buttons exactly as the screens do).
   'position.whereNow': 'আমি এখন যেখানে আছি',
@@ -313,7 +313,7 @@ export const contrib = {
   'position.keepHere.lead': 'DeshMap খোলা থাকলে আপনার ফোন আপনার সঠিক অবস্থান পাঠাবে। DeshMap সবশেষ অবস্থানটি তালাবদ্ধ করে রাখে, কাউকে দেখায় না, এবং আপনি তখন যে এলাকায় আছেন সেটি দেখায় ও অনুসরণ করে। আগের অবস্থান রাখা হয় না। বন্ধ করলে জমা অবস্থান মুছে যায়।',
   // Folded behind "আরও জানুন" under the switch (C17 item 8): short plain sentences.
   'position.more': 'আরও জানুন',
-  'position.keepHere.follows': 'চালু থাকলে আপনি যে এলাকায় আছেন, সেটি অনুসরণ করা হয়। সেই এলাকার অনুসরণ বন্ধ করলেও, ফোন সেখান থেকে আবার অবস্থান পাঠালে আবার অনুসরণ হবে।',
+  'position.keepHere.follows': 'সেই এলাকার অনুসরণ বন্ধ করলেও, ফোন সেখান থেকে আবার অবস্থান পাঠালে আবার অনুসরণ হবে।',
   'position.keepHere.battery': 'DeshMap পর্দায় খোলা থাকলে ফোন মিনিটে একবার অবস্থান দেখে। এতে কিছুটা ব্যাটারি খরচ হয়। কিছু ফোনে (যেমন আইফোন) প্রতিবার DeshMap খোলার পর এই সুইচ বা “আমি এখন যেখানে আছি” চাপলে তবেই অবস্থান যায়।',
   // On /me the place to delete it is the section below (C17 m13); after "Where I am now" (item 9).
   'position.whereNow.kept.me': 'শুধু সবশেষ অবস্থানটি জমা থাকে। নিচের “জমা রাখা অবস্থান” থেকে যেকোনো সময় মুছে ফেলতে পারবেন।',
@@ -351,7 +351,7 @@ export const contrib = {
   'me.area.none': 'এখনও কোনো এলাকা বেছে নেওয়া হয়নি।',
   'me.area.choose': 'এলাকা বেছে নিন',
   'me.area.change': 'এলাকা বদলান',
-  'me.area.cancel': 'বাতিল',
+  'me.area.cancel': 'থাক', // the word the ways use for cancel (C18 N8)
   'me.position': 'জমা রাখা অবস্থান',
   'me.position.lead': 'শুধু সবশেষটি তালাবদ্ধ করে রাখা হয়, কাউকে দেখানো হয় না। মুছে ফেললে “আমি যেখানে যাই, এলাকা সেখানেই থাকুক” বন্ধ হয়ে যায়।',
   'me.position.stored': 'জমা আছে, সবশেষ পাঠানো হয়েছে {when}',

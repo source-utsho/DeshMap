@@ -53,6 +53,8 @@ export interface WaysPanelProps {
 }
 
 const ICON = { email: Mail, mobile: Smartphone, facebook: Link2 } as const;
+/** The add buttons' one look on /me, the Facebook button's: full width, outlined, icon and label at the start (C18 N4; AccountPanel's "Add a passkey" too). */
+export const ADD_BUTTON = 'min-h-12 w-full justify-start gap-3 text-left';
 
 export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: WaysPanelProps) {
   const { t, lang } = useI18n();
@@ -285,18 +287,19 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
           ) : roomForMore ? (
             addable.length > 0 && (
               <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap gap-2">
+                {/* The add buttons on /me: one style and one width, the Facebook button's (C18 N4). */}
+                <div className="flex flex-col gap-2">
                   {addable.map((w) => (
                     <Button
                       key={w}
-                      variant="soft"
-                      className="min-w-0 flex-1 basis-40"
+                      variant="outline"
+                      className={ADD_BUTTON}
                       onPointerDown={preloadAdd}
                       onClick={() => {
                         setLine(null);
                         setAdding(w);
                       }}
-                      icon={<Plus aria-hidden className="size-5" />}
+                      icon={<Plus aria-hidden className="size-5 text-accent" />}
                       data-testid={`add-${w}`}
                     >
                       {t(w === 'email' ? 'contrib.me.way.add.email' : 'contrib.me.way.add.mobile')}
