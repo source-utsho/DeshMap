@@ -104,7 +104,7 @@ describe('blurRegions', () => {
     }
     const [a, b] = [await encode(await decode(bars), 1600, 80), await encode(await decode(turned), 1600, 80)];
     expect(a.data.equals(b.data)).toBe(false);
-  });
+  }, 30_000); // three seconds of work alone, more on a busy machine
 
   it('does not bring detail back where a small mark lies in a larger one', async () => {
     // Bars of 64 px: gone in the large mark's cells, still there in the small mark's if it read the clear photo.

@@ -13,6 +13,18 @@ import { feedClock } from './sections';
 
 /** The posts there are; the place that has none of them; those hidden after they were found. */
 const made = vi.hoisted(() => ({ posts: [] as FoundPost[], without: '', hidden: [] as string[], looks: 0 }));
+/** How often the works of a scope were gone through for their events: the query that takes a second in a wide area. */
+const works = vi.hoisted(() => ({ read: 0 }));
+vi.mock('../db', async (original) => {
+  const real = await original<typeof import('../db')>();
+  const sql = new Proxy(real.sql, {
+    apply(target, self, args: unknown[]) {
+      if (Array.isArray(args[0]) && args[0].join('?').includes('group by e.d')) works.read += 1;
+      return Reflect.apply(target as unknown as (...a: unknown[]) => unknown, self, args);
+    },
+  });
+  return { ...real, sql };
+});
 vi.mock('./now-posts', () => {
   const newest = async (of: { placeId?: string }, { from, to, after, take }: PostsPart) => {
     made.looks += 1;
@@ -80,6 +92,8 @@ const said = (cursor: string) => JSON.parse(Buffer.from(cursor.split('.')[0]!, '
 let lists: [string, Ask, older: boolean][];
 let quiet: string;
 let busiest: Ask;
+/** The district with most, whose events are remembered (memoLive). */
+let wide: { id: string; ask: Ask };
 
 beforeAll(async () => {
   const busy = async (column: 'upazila_id' | 'district_id') => {
@@ -97,10 +111,11 @@ beforeAll(async () => {
     async (o) =>
       (await getNowPage(place, { reach, older, now, ...o }))!;
   busiest = at(upazila, 'upazila');
+  wide = { id: district, ask: at(district, 'district') };
   lists = [
     ['an upazila', busiest, false],
     ['an upazila, older', at(upazila, 'upazila', true), true],
-    ['a district', at(district, 'district'), false],
+    ['a district', wide.ask, false],
     ['the country', at('BD', 'country'), false],
     ['what is followed', (o) => getNowFollowing([{ kind: 'place', id: upazila }], { now, ...o }), false],
   ];
@@ -166,14 +181,14 @@ describe('posts and events in one list', () => {
   }, 120_000);
 
   it('an event written since, on a day the posts have passed, waits for a new look too', async () => {
-    const alone = (await walk(lists.find(([name]) => name === 'the country')![1])).flatMap((p) => p.items);
-    // A page of posts alone, down to the day of an event in the middle: those of the days above it have come since.
-    const day = alone[Math.floor(alone.length / 2)]!.date;
-    expect(day < alone[0]!.date).toBe(true);
+    // Not the country: the whole of its list can be one weekday.
+    const alone = (await walk(wide.ask)).flatMap((p) => p.items);
+    // A page of posts alone, down to the second day of the events: those of the day above it have come since.
+    const day = alone.find((i) => i.date < alone[0]!.date)!.date;
     const [last, older] = onDays({ [day]: 2 }) as [FoundPost, FoundPost];
     made.posts = [last, older];
-    const cursor = sealCursor(Buffer.from(JSON.stringify(['N', null, [last.at, last.id]])).toString('base64url'), 'now:BD:new', 1);
-    const next = (await getNowPage('BD', { reach: 'country', now, cursor, posts }))!;
+    const cursor = sealCursor(Buffer.from(JSON.stringify(['N', null, [last.at, last.id]])).toString('base64url'), `now:${wide.id}:new`, 1);
+    const next = await wide.ask({ cursor, posts });
     expect(keys(next.items)).toEqual([`post:${older.id}`, ...keys(alone.filter((i) => i.date <= day))].slice(0, next.items.length));
     expect(next.items.length).toBeGreaterThan(1);
   }, 120_000);
@@ -226,6 +241,40 @@ describe('posts and events in one list', () => {
     expect(JSON.stringify(second)).not.toContain(hidden!.id);
     expect(JSON.stringify(await ask({}))).toBe(alone);
   });
+
+  it('a new post moves the pages of a wide area, and the works are not gone through again for it', async () => {
+    made.posts = overDays(false);
+    const before = await walk(wide.ask, posts);
+    const read = works.read;
+    made.posts = [...onDays({ [today]: 8 }), ...made.posts.filter((p) => p.date !== today)];
+    const after = await walk(wide.ask, posts);
+    expect(works.read).toBe(read);
+    expect(keys(after[1]!.items)).not.toEqual(keys(before[1]!.items));
+  }, 120_000);
+
+  it('further down than what is remembered goes, the record itself is asked: a load may bring hundreds of new events between two pages', async () => {
+    const day = addDays(today, -20);
+    const cursor = sealCursor(Buffer.from(JSON.stringify(['N', [day, 0, '0'], null])).toString('base64url'), 'now:BD:new', 1);
+    const [, ask] = lists.find(([name]) => name === 'the country')!;
+    const { items } = await ask({ cursor, posts });
+    expect(items).toHaveLength(NOW_PAGE);
+    expect(items.every((i) => i.date <= day)).toBe(true);
+  }, 120_000);
+
+  it('a list is not entered from another one, nor deeper than it goes itself', async () => {
+    made.posts = overDays(false);
+    const only = { ...posts, only: true };
+    const [mixed, chip] = [await busiest({ posts }), await busiest({ posts: only })];
+    expect(mixed.nextCursor && chip.nextCursor, 'both go on').toBeTruthy();
+    expect((await busiest({ cursor: chip.nextCursor, posts })).items, 'the chip’s cursor names any day').toEqual([]);
+    expect((await busiest({ cursor: mixed.nextCursor, posts: only })).items).toEqual([]);
+    // Every list of followed pages has one scope, and only that of the country ends after five.
+    const followed = (id: string, cursor: string | null) => getNowFollowing([{ kind: 'place', id }], { now, cursor, posts });
+    const [first] = made.posts;
+    const sixth = sealCursor(Buffer.from(JSON.stringify(['N', null, [first!.at, first!.id]])).toString('base64url'), 'now:following:new', MAX_FEED_PAGES_COUNTRY);
+    expect((await followed(wide.id, sixth)).items.length).toBeGreaterThan(0);
+    expect(await followed('BD', sixth)).toEqual({ items: [], nextCursor: null, older: false });
+  }, 120_000);
 
   it('a post hidden after it was found leaves no hole, and the next page goes on below it', async () => {
     made.posts = onDays({ [today]: 60 });

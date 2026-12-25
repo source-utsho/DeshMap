@@ -9,6 +9,7 @@
 // it, so however the sheet closes, it is gone. A page that opens with a `do` has it taken out at
 // once, and only one that this very tab put there goes on.
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { JoinSheetLazy, MARK, preloadJoinSheet } from '@/components/join/JoinSheetLazy';
 import { arrivalOf, carriesIntent, forgetIntent, keepIntent, keptIntent, pageOf, withIntent, type Intent } from '@/lib/posts/intent';
@@ -83,13 +84,21 @@ function onItsWay(): boolean {
   return next !== null;
 }
 
+/** The server no longer knows the member (401) this page was drawn for: once it is drawn for a visitor, the Join sheet opens, as at a visitor's tap. */
+export function joinAfter(by: string, intent: Intent): void {
+  const page = pageOf(window.location);
+  keepIntent(intent, page);
+  next = { intent, by, page, until: Date.now() + GOES_ON_MS, join: { back: '', ours: true } };
+}
+
 const partFor = (intent: Intent) => [...parts.values()].find((part) => part.intent === intent);
 
 /** Does what is waiting, once, at one button, if there is one for it. */
 function goOn(): void {
   if (!onItsWay() || !next) return;
   const part = (next.by !== null && parts.get(next.by)) || partFor(next.intent);
-  if (!part || (!next.join && !part.member)) return;
+  // The Join sheet is for a page drawn for a visitor, the action for one drawn for a member.
+  if (!part || part.member === (next.join !== undefined)) return;
   const { join } = next;
   next = null;
   part.show();
@@ -191,13 +200,16 @@ export interface MemberAction {
 
 /**
  * On the button: `ref={opener}`, `onPointerDown={reach}`, `onClick={tap}`, `aria-busy={busy}`; and
- * `joinSheet` beside it, not inside. `busy`: joined, and the page is on its way.
+ * `joinSheet` beside it, not inside. `busy`: joined, or signed out, and the page is on its way.
+ * `signIn`: for a member whom the server no longer knows; whatever sheet said so has closed.
  */
 export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ member, intent, lead, run, preload }: MemberAction) {
   const id = useId();
+  const router = useRouter();
   const opener = useRef<E>(null);
   const [sheet, setSheet] = useState<{ back: string; address?: string } | null>(null);
-  const [joined, setJoined] = useState(false);
+  /** The page is on its way back, drawn for a member or for a visitor. */
+  const [comes, setComes] = useState<'member' | 'visitor' | null>(null);
   const act = useRef(run);
 
   const join = useCallback(
@@ -216,17 +228,25 @@ export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ mem
   useEffect(() => enter(id, { intent, member, run: () => act.current(), show: () => show(opener.current), join }), [id, intent, member, join]);
   useEffect(() => () => leaveSheet(id), [id]);
   useEffect(() => {
-    if (!joined) return;
-    const timer = setTimeout(() => setJoined(false), GOES_ON_MS);
+    if (!comes) return;
+    const timer = setTimeout(() => setComes(null), GOES_ON_MS);
     return () => clearTimeout(timer);
-  }, [joined]);
-
-  const busy = joined && !member;
+  }, [comes]);
+  if (comes === (member ? 'member' : 'visitor')) setComes(null); // It is here.
+  const busy = comes !== null;
 
   const tap = () => {
+    if (busy) return;
     if (member) run();
     // One thing at a time: not while another button of the page, or this one, goes on after joining.
     else if (!onItsWay() && join('', true)) keepIntent(intent, pageOf(window.location));
+  };
+
+  const signIn = () => {
+    joinAfter(id, intent);
+    setComes('visitor');
+    preloadJoinSheet();
+    router.refresh();
   };
 
   const closed = (signedIn = false) => {
@@ -236,7 +256,7 @@ export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ mem
     focusBack(opener.current);
     if (!signedIn || !sheet?.address) return;
     goOnAfter(id, intent);
-    setJoined(true);
+    setComes('member');
   };
 
   return {
@@ -244,6 +264,7 @@ export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ mem
     busy,
     reach: member ? preload : preloadJoinSheet,
     tap,
+    signIn,
     joinSheet: sheet && <JoinSheetLazy open lead={lead} back={sheet.back} address={sheet.address} onClose={closed} />,
   };
 }

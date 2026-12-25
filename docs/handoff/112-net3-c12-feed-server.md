@@ -52,6 +52,17 @@ page's HTML holds them already. **13b:** "People's posts" says nothing of `thin`
 At most 63 ms more: a small area looks at every post of the 30 days, 13 µs each, so what card 4 says of 20,000 posts holds here. "Without" was
 asked first: its cold numbers carry some reading from disk. The seeded posts are out again; `app.post` has 0 rows.
 
+## Changed after the review, by the lead
+
+- **A wide area's works are gone through once a load**, for the first 501 groups of its list (`cutGroups`): each new post moves the edges of the
+  pages below it, and "Show more" went through them again for each. Full copy, pages 2 to 4 after a new post: 2 to 6 ms in the country, the
+  busiest division and the busiest district (before: 370 to 1,250). The first page, once a load: 0.4 to 1.3 s, as without posts.
+- **The chip's list has a scope of its own** (`…:posts`): its cursors hold any day, and opened the mixed list from there. A cursor as deep as the
+  country's list goes opens nothing there, though a followed division's list goes on.
+- A post on a replaced place's page carries that page's old id too, for the mark "You follow".
+- `now-with-posts.int.test.ts` takes the busiest district where it took the country: on the full data the country's whole list is one weekday, and
+  the test failed there. So yesterday's posts are never in the country's mixed list, only under the chip; 13a's end line leads to it.
+
 ## Not done, or in doubt
 
 - Seen, not mine: with `E2E_POSTS=on`, `net1-first` "takes over in place" fails with this card and without it. The list moves 87 px down, it

@@ -137,7 +137,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
           <p>{t('place.footer.asOf', { when: formatDate(builtAt.slice(0, 10), lang) })}</p>
         </div>
 
-        {posts && <PostsSection posts={posts} className="border-t border-line pt-6" />}
+        {posts && <PostsSection posts={posts} name={placeName(place, lang)} className="border-t border-line pt-6" />}
         {feed && <PlaceWorks feed={feed} base={base} />}
       </article>
     </PageFrame>
