@@ -70,6 +70,16 @@ export const compose = {
   'choose.another': 'অন্য পাতা',
 
   // — card 14: comments and likes —
+  // The box under the comments of a post. The two lines on who sees it and under which name follow SPEC §5 for a post.
+  'comment.words': 'আপনার মন্তব্য',
+  'comment.over': '{n}টি অক্ষর বেশি হয়েছে',
+  'comment.heavy': 'এত চিহ্ন একটি মন্তব্যে ধরে না। একটু ছোট করুন।',
+  'comment.everybody': 'পাঠালেই সবাই দেখবেন, “{name}” নামে।',
+  'comment.everybody.nameless': 'পাঠালেই সবাই দেখবেন, আপনার বেছে নেওয়া নামে।',
+  'comment.send': 'পাঠান',
+  'comment.sending': 'মন্তব্য যাচ্ছে…',
+  'comment.signedOut': 'আপনি বেরিয়ে গেছেন। মন্তব্য করতে আবার ঢুকুন।',
+  'comment.signIn': 'ঢুকুন',
 
   // — card 15: My page and the way to it —
 

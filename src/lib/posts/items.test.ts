@@ -18,7 +18,7 @@ const reader = { lang: 'en', t: translator('en') } as const;
 const strip: Strip = { kind: 'work', href: '/w/C-1', stage: 'under_way', workType: 'road' };
 const view = (id: string): PostView => ({
   id, state: 'public', name: 'Test', mark: 1, mine: false, at: '2026-12-25T00:00:00.000Z',
-  page: { ...page, titleBn: 'ক', titleEn: 'A', gone: false }, stageThen: null, planStaleThen: false, body: id, photos: [], likes: 0, liked: false, comments: 0,
+  page: { ...page, titleBn: 'ক', titleEn: 'A', gone: false }, stageThen: null, planStaleThen: false, body: id, photos: [], likes: 0, liked: false, comments: 0, readAt: 0,
 });
 
 beforeEach(() => {

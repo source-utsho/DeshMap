@@ -26,6 +26,7 @@ const MAY_READ: { file: string; query?: string; why: string }[] = [
   { file: 'src/lib/posts/visible.ts', query: 'post_of_comment', why: 'the rule itself' },
   { file: 'src/lib/posts/testing.ts', why: 'test helpers: they find what a test made, to remove it' },
   { file: 'src/lib/posts/store.ts', query: 'and client_key = ', why: 'a second try of a member’s own post: its id and state, for that member alone' },
+  { file: 'src/lib/posts/comments.ts', query: 'and client_key = ', why: 'a second try of a member’s own comment: its id, for that member alone' },
   { file: 'src/lib/posts/photos.ts', query: 'where account_id = ${accountId} and post_id is null', why: 'a member’s own uploads that are in no post yet: how many, for their limit' },
   { file: 'src/lib/posts/photos.ts', query: ' as waits', why: 'the worker that destroys files: whether an upload has been in no post for a day' },
 ];

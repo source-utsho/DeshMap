@@ -362,7 +362,7 @@ export function NowView({ view, first, posts = false, member = false, posted = n
         <Fragment key={item.key}>
           <li data-key={item.key}>
             {item.type === 'post' ? (
-              <LivePost post={item.post} note={mark(item) && <NowMark />} onGone={onGone} />
+              <LivePost post={item.post} member={member} note={mark(item) && <NowMark />} onGone={onGone} />
             ) : item.type === 'event' ? (
               <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />
             ) : (

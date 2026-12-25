@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostItem } from '@/lib/posts/types';
-import { beside, deletedHere, deletePost, endOf, goOn, keepList, keptList, readAgain, withOlder, type End, type Shown } from './list';
+import { beside, countsOf, deletedHere, deletePost, endOf, goOn, keepCounts, keepList, keptList, readAgain, withOlder, type End, type Shown } from './list';
 
 const post = (id: string, body = id) => ({ id, body }) as PostItem;
 const list = (ids: string, next: string | null = null, rest: Partial<Shown> = {}): Shown => ({ posts: [...ids].map((id) => post(id)), next, ...rest });
@@ -168,5 +168,26 @@ describe('the answer to “Delete”', () => {
     expect(fetch).not.toHaveBeenCalled();
     answer(() => Promise.reject(new TypeError('Failed to fetch')));
     expect(await deletePost('p1', 'en')).toEqual({ key: 'network' });
+  });
+});
+
+describe('the hearts and comments of a post, of which this tab holds more than one copy', () => {
+  const copy = (id: string, likes: number, readAt: number, liked = false) => ({ id, liked, likes, comments: 0, readAt });
+
+  it('are those the server gave last, whichever copy is drawn', () => {
+    const old = copy('old', 5, 100);
+    expect(countsOf(old)).toBe(old);
+    keepCounts('old', copy('old', 6, 200, true)); // the reader's own like
+    expect(countsOf(old)).toEqual({ liked: true, likes: 6, comments: 0, readAt: 200 });
+    // An answer that was on its way since before the like, and a page that was drawn after it.
+    keepCounts('old', copy('old', 5, 150));
+    expect(countsOf(copy('old', 5, 150))).toMatchObject({ liked: true, likes: 6 });
+    expect(countsOf(copy('old', 9, 300, true))).toMatchObject({ liked: true, likes: 9 });
+    expect(countsOf(copy('other', 1, 50))).toMatchObject({ liked: false, likes: 1 });
+  });
+
+  it('say nothing of a heart that was the reader’s once they read as a visitor', () => {
+    keepCounts('mine', copy('mine', 1, 200, true));
+    expect(countsOf(copy('mine', 1, 300, false))).toMatchObject({ liked: false });
   });
 });

@@ -41,6 +41,7 @@ const post = (over: Partial<PostItem> = {}): PostItem => ({
   comments: 0,
   mine: false,
   liked: false,
+  readAt: 0,
   strip: { kind: 'work', href: '/w/C-1', stage: 'completed', workType: 'road' },
   ...over,
 });

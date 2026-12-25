@@ -78,6 +78,24 @@ export const posts: Translation<typeof source> = {
   // — card 13: posts in the feed, the screen —
 
   // — card 14: comments and likes —
+  'like': 'Like',
+  'like.do': 'Like this post',
+  'like.lead': 'Join DeshMap to like a post. Who liked it is shown to nobody.',
+  'comment.lead': 'Join DeshMap to comment. The name you choose will stand beside your comment.',
+  'comment.button': 'Write a comment',
+  'comment.sent': 'Your comment is live for everyone now.',
+  'comments.more': 'More comments',
+  'comments.loading': 'More comments are coming…',
+  'comments.ended': 'These are the first {n} comments. The list ends here.',
+  'comment.delete.title': 'Delete this comment?',
+  'comment.delete.what': 'The comment is deleted for everybody, for good. This cannot be undone.',
+  'comment.delete.done': 'Your comment has been deleted.',
+  'comment.delete.gone': 'The comment is no longer there.',
+  'comment.delete.notYours': 'The comment was not deleted: another member is signed in here now, and it is not theirs.',
+  'act.signedOut': 'You are signed out. Sign in again first.',
+  'act.blocked': 'Likes and comments from this phone or account are blocked.',
+  'act.gone': 'This post is no longer open to everybody.',
+  'act.day': 'You have reached the limit of comments for one day. You can comment again in {time}.',
 
   // — card 15: My page and the way to it —
 

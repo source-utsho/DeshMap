@@ -114,7 +114,7 @@ export function PostList({ page, first, member }: PostListProps) {
           {posts.map((post) => (
             <Fragment key={post.id}>
               <li>
-                <LivePost post={post} here={page} onGone={onGone} />
+                <LivePost post={post} member={member} here={page} onGone={onGone} />
               </li>
               {line?.after === post.id && place}
             </Fragment>
