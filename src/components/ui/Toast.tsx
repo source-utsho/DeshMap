@@ -12,6 +12,7 @@ export interface ToastOptions {
 interface ToastState {
   id: number;
   message: string;
+  duration: number;
 }
 
 type ShowToast = (message: string, options?: ToastOptions) => void;
@@ -25,28 +26,22 @@ export function useToast(): ShowToast {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nextId = useRef(1);
 
-  const dismiss = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    setToast(null);
+  const dismiss = useCallback(() => setToast(null), []);
+
+  const show = useCallback<ShowToast>((message, options) => {
+    setToast({ id: nextId.current++, message, duration: options?.duration ?? 5000 });
   }, []);
 
-  const show = useCallback<ShowToast>(
-    (message, options) => {
-      if (timer.current) clearTimeout(timer.current);
-      setToast({ id: nextId.current++, message });
-      const duration = options?.duration ?? 5000;
-      timer.current = duration > 0 ? setTimeout(dismiss, duration) : null;
-    },
-    [dismiss],
-  );
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  // The timer belongs to the toast it closes, so a remount sets it again: one held in a ref was
+  // cleared by React's double mount when a page said something as it loaded, and the toast stayed
+  // for the whole visit (walk of 25 Dec 2026, /me after Facebook).
+  useEffect(() => {
+    if (!toast?.duration) return;
+    const timer = setTimeout(dismiss, toast.duration);
+    return () => clearTimeout(timer);
+  }, [toast, dismiss]);
 
   return (
     <ToastContext.Provider value={show}>

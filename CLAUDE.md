@@ -27,6 +27,9 @@ warehouse copy), LOCATE (the location engine), ARCHITECTURE (where the code is) 
   coordinates, never put a pin on a centroid.
 - **Indicators are not accusations.** Wording is neutral and factual, the source record is always linked.
 - **A visitor's GPS position stays on their device** unless they deliberately attach it to a report.
+  One exception (owner, 25 December 2026): a signed-in member who presses "Where I am now" or turns on
+  "Keep my area where I am" sends their exact position. DeshMap keeps only the latest one, locked, shows
+  it to nobody, and deletes it when the member turns that off or deletes the account.
 - User-submitted content is invisible to everyone but its author and moderators until approved.
 
 ## Stack

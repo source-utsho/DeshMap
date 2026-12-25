@@ -1,5 +1,6 @@
 // Writes only to the test database (deshmap_test), migrated by src/test/int-setup.ts.
 
+import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testSql } from '../../test/db';
 import { createIdentity } from '../identity';
@@ -10,6 +11,7 @@ import { MAX_FOLLOWS, type FollowOp } from './types';
 
 const db = testSql();
 const ids: string[] = [];
+const accounts: string[] = [];
 const at = '2026-12-09T04:00:00.000Z';
 const add = (kind: FollowOp['kind'], id: string): FollowOp => ({ op: 'add', kind, id, at });
 const remove = (kind: FollowOp['kind'], id: string): FollowOp => ({ op: 'remove', kind, id, at });
@@ -25,6 +27,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db`delete from app.follow where account_id = any(${accounts}::text[])`;
+  await db`delete from app.account where account_id = any(${accounts}::text[])`;
   await db`delete from app.identity where identity_id = any(${ids}::text[])`;
   await db.end({ timeout: 5 });
 });
@@ -81,7 +85,10 @@ describe('server-side follows of a device', () => {
 
 describe('an account (for the accounts feature)', () => {
   it('at sign-in a device’s list joins the account’s; every device then shares one list', async () => {
-    const account = `acct-${Date.now()}`;
+    // A real account row: the follow code writes nothing for an account that is gone (deleteAccount).
+    const account = randomBytes(16).toString('base64url').slice(0, 22);
+    accounts.push(account);
+    await db`insert into app.account (account_id, display_name, webauthn_user_id) values (${account}, 'e2e follow test', ${randomBytes(16).toString('base64url')})`;
     const phone = await newIdentity();
     const laptop = await newIdentity();
     await applyFollowOps(db, { identityId: phone, accountId: null }, [add('place', 'U-1'), add('work', 'T-5')]);

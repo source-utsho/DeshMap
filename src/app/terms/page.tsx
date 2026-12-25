@@ -21,6 +21,7 @@ export default async function TermsPage() {
         testId="terms-page"
         title={t('about.terms.title')}
         lead={c.lead}
+        notice={c.notice}
         checked={c.checked}
         contentsLabel={c.contents}
         sections={c.sections}

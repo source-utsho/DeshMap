@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { followOpsSchema } from './schemas';
 import { addFollow, EMPTY_STATE, isFollowing, parseState, reconcile, removeFollow, startSync, stopSync, type DeviceState } from './state';
 import { followKey, MAX_FOLLOWS, normaliseFollowId, parseFollowKey } from './types';
 
@@ -70,6 +71,31 @@ describe('the device list', () => {
     state = addFollow(state, 'firm', '7', T1).state;
     expect(state.pending.map((p) => `${p.op}:${p.id}`)).toEqual(['add:U-166', 'add:7']);
     expect(stopSync(state)).toMatchObject({ sync: false, pending: [] });
+  });
+
+  it('marks the list re-sent at the start of syncing as a re-send, never as a tap (C15 item 39)', () => {
+    let state = addFollow(EMPTY_STATE, 'place', 'U-166', T0).state;
+    state = addFollow(state, 'firm', '7', T0).state;
+    state = startSync(state, T1);
+    expect(state.pending.map((p) => p.resend)).toEqual([true, true]);
+    // A tap on one of them afterwards is the member's own: it replaces the re-send, unmarked.
+    state = addFollow(removeFollow(state, 'firm', '7', T1), 'firm', '7', T1).state;
+    expect(state.pending.find((p) => p.id === '7')).not.toHaveProperty('resend');
+    expect(state.pending.find((p) => p.id === 'U-166')).toMatchObject({ resend: true });
+    // Kept across a reload, and sent to the server as it is.
+    const back = parseState(JSON.stringify(state));
+    expect(back.pending).toEqual(state.pending);
+    const sent = followOpsSchema.parse({ ops: back.pending });
+    expect(sent.ops.map((o) => o.resend)).toEqual([true, undefined]);
+  });
+
+  it('reads only `resend: true` from storage or a request', () => {
+    const stored = { v: 1, items: [{ kind: 'place', id: 'U-166', since: T0.toISOString() }], seen: {}, sync: true, lastVisit: null, pending: [
+      { op: 'add', kind: 'place', id: 'U-166', at: T0.toISOString(), resend: 'yes' },
+      { op: 'add', kind: 'place', id: 'U-1', at: T0.toISOString(), resend: true },
+    ] };
+    expect(parseState(JSON.stringify(stored)).pending.map((p) => p.resend)).toEqual([undefined, true]);
+    expect(followOpsSchema.safeParse({ ops: [{ op: 'add', kind: 'place', id: 'U-1', at: T0.toISOString(), resend: false }] }).success).toBe(false);
   });
 
   it('takes the server’s list, then re-applies what changed on the device while the request was out', () => {

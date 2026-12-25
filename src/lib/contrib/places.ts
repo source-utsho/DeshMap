@@ -4,14 +4,17 @@
 // (Candidates to move into src/lib/data; kept here so the contributions feature owns its queries.)
 
 import 'server-only';
-import { sql } from '../db';
+import { sql, type Sql } from '../db';
 import type { PlaceRef } from '../data/types';
 import type { AnyPlaceTier, WorkType } from '../i18n';
 import type { PlaceOfPoint } from './store';
 
-/** The union (or pourashava), upazila (or city corporation) and district a point lies in. */
-export async function placeAtPoint(lng: number, lat: number): Promise<PlaceOfPoint> {
-  const rows = await sql<{ place_id: string; tier: string; parent_id: string | null; district_id: string | null }[]>`
+/**
+ * The union (or pourashava), upazila (or city corporation) and district a point lies in. `db` lets
+ * a member's position be looked up inside a transaction of its own (src/lib/auth/position.ts).
+ */
+export async function placeAtPoint(lng: number, lat: number, db: Sql = sql): Promise<PlaceOfPoint> {
+  const rows = await db<{ place_id: string; tier: string; parent_id: string | null; district_id: string | null }[]>`
     select place_id, tier, parent_id, district_id from pub.place
      where status = 'current' and geom is not null
        and tier in ('union', 'pourashava', 'upazila', 'city_corporation', 'district')

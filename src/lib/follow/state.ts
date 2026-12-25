@@ -79,12 +79,15 @@ function queue(pending: FollowOp[], op: FollowOp): FollowOp[] {
 
 /**
  * Starts keeping the list on the server: every item is sent once (the server adds what it does not
- * have; it removes nothing), then changes as they happen.
+ * have; it removes nothing), then changes as they happen. Those adds are marked `resend`: they are
+ * the list sent again, not taps, so a device signing out and in again never turns an automatic
+ * follow ("Keep my area where I am") into the member's own (C15 item 39). A later tap on the same
+ * item replaces its re-send (queue), unmarked.
  */
 export function startSync(state: DeviceState, now: Date): DeviceState {
   if (state.sync) return state;
   const at = now.toISOString();
-  return { ...state, sync: true, pending: state.items.map((i) => ({ op: 'add' as const, kind: i.kind, id: i.id, at })).reverse() };
+  return { ...state, sync: true, pending: state.items.map((i) => ({ op: 'add' as const, kind: i.kind, id: i.id, at, resend: true as const })).reverse() };
 }
 
 export function stopSync(state: DeviceState): DeviceState {
@@ -145,10 +148,10 @@ export function parseState(raw: string | null): DeviceState {
   const pending: FollowOp[] = [];
   for (const p of Array.isArray(d.pending) ? d.pending : []) {
     if (!p || typeof p !== 'object') continue;
-    const { op, kind, id, at } = p as Record<string, unknown>;
+    const { op, kind, id, at, resend } = p as Record<string, unknown>;
     if ((op !== 'add' && op !== 'remove') || !isFollowKind(kind) || typeof at !== 'string') continue;
     const norm = normaliseFollowId(kind, id);
-    if (norm) pending.push({ op, kind, id: norm, at });
+    if (norm) pending.push(resend === true ? { op, kind, id: norm, at, resend } : { op, kind, id: norm, at });
   }
   return {
     v: 1,

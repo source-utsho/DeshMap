@@ -10,17 +10,22 @@
 
 import { useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
+import { JoinButton } from '@/components/join/JoinButton';
+import { JoinReturn } from '@/components/join/JoinReturn';
 import { StoriesPane } from '@/components/story/StoriesPane';
 import { cn } from '@/components/ui/cn';
 import { now as nowBn } from '@/lib/i18n/messages/bn/now';
 import { now as nowEn } from '@/lib/i18n/messages/en/now';
 import type { HomeView } from '@/lib/map/home-view';
+import type { Signup } from '@/lib/map/last-place';
 import type { NowFirstData } from '@/lib/now/client';
 import { NowView } from './NowView';
 
 export interface FeedPaneProps {
   view: HomeView;
   first?: NowFirstData;
+  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: `join` shows the Join line (C6). */
+  signup?: Signup;
   /** The pane is the one on screen. */
   active: boolean;
   onOpen: (recordId: string, queue: readonly string[]) => void;
@@ -41,11 +46,13 @@ export function FeedPane(props: FeedPaneProps) {
 
 type Tab = 'now' | 'all';
 
-function Feed({ view, first, active, onOpen, onClose }: FeedPaneProps) {
+function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('now');
   // All works loads the first time it is chosen, then stays, with its scroll, while Now is shown.
   const [seenAll, setSeenAll] = useState(false);
+  // Signed in from the sheet: the Join line goes as the sheet closes (C17 item 2).
+  const [joined, setJoined] = useState(false);
   const choose = (next: Tab) => {
     setTab(next);
     if (next === 'all') setSeenAll(true);
@@ -93,6 +100,17 @@ function Feed({ view, first, active, onOpen, onClose }: FeedPaneProps) {
           })}
         </div>
       </div>
+
+      {/* A member back from Facebook (#join=done): no Join button here to read it (card C10b). */}
+      {signup && !signup.join && <JoinReturn done={t('now.join.done')} />}
+      {signup?.join && !joined && (
+        <div className="flex-none border-b border-line bg-surface" data-testid="feed-join">
+          <div className="mx-auto flex max-w-[60rem] items-center gap-3 px-4 py-2.5">
+            <p className="min-w-0 flex-1 text-small text-fg">{t('now.join.lead')}</p>
+            <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} />
+          </div>
+        </div>
+      )}
 
       <div id="feed-panel-now" role="tabpanel" aria-labelledby="feed-tab-now" hidden={tab !== 'now'} className="min-h-0 flex-1">
         <NowView view={view} first={first} onOpen={onOpen} onClose={onClose} />

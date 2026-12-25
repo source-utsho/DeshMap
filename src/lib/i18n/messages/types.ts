@@ -27,6 +27,7 @@ export const NAMESPACES = [
   'loc',
   'capture',
   'now',
+  'join',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
