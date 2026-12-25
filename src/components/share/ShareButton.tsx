@@ -7,15 +7,14 @@
 // and the share picture. The shared address carries the page's Open Graph tags and its card
 // (/api/card/[kind]/[id]), so the link unfurls with the picture in chat apps.
 
-import { Copy, Image as ImageIcon, MessageCircle, Share2, Users, X } from 'lucide-react';
+import { Image as ImageIcon, Share2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
-import { useToast } from '@/components/ui/Toast';
-import { copyText } from './copy';
-import { facebookUrl, shareUrl, whatsappUrl } from './links';
+import { shareUrl } from './links';
 import { cardPath, type CardKind } from './metadata';
+import { phoneShare, SHARE_ROW, ShareWays } from './ShareWays';
 
 export type ShareKind = CardKind;
 
@@ -30,11 +29,8 @@ export interface ShareButtonProps {
   className?: string;
 }
 
-const ITEM = 'pressable flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-body text-fg no-underline hover:bg-surface-2 focus-visible:bg-surface-2';
-
 export function ShareButton({ kind, id, title, iconOnly = false, className }: ShareButtonProps) {
   const { t, lang } = useI18n();
-  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
   const button = useRef<HTMLButtonElement>(null);
@@ -75,25 +71,9 @@ export function ShareButton({ kind, id, title, iconOnly = false, className }: Sh
     }
     const link = shareUrl(window.location.origin, window.location.pathname, kind, id, lang);
     setUrl(link);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title, text: t('share.text', { title }), url: link });
-        return;
-      } catch (error) {
-        // Closing the share sheet is not an error; anything else falls back to the menu.
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-      }
-    }
-    setOpen(true);
+    if (!(await phoneShare({ title, text: t('share.text', { title }), url: link }))) setOpen(true);
   };
 
-  const onCopy = async () => {
-    const ok = await copyText(url);
-    toast(ok ? t('share.copied') : t('share.failed'));
-    close();
-  };
-
-  const text = t('share.text', { title });
   return (
     <div className={cn('relative', className)}>
       <button
@@ -130,19 +110,8 @@ export function ShareButton({ kind, id, title, iconOnly = false, className }: Sh
                 <X aria-hidden className="size-5" />
               </button>
             </div>
-            <a href={whatsappUrl(text, url)} target="_blank" rel="noopener noreferrer" className={ITEM} data-share="whatsapp" onClick={() => close(false)}>
-              <MessageCircle aria-hidden className="size-5 flex-none text-accent" />
-              {t('share.menu.whatsapp')}
-            </a>
-            <a href={facebookUrl(url)} target="_blank" rel="noopener noreferrer" className={ITEM} data-share="facebook" onClick={() => close(false)}>
-              <Users aria-hidden className="size-5 flex-none text-accent" />
-              {t('share.menu.facebook')}
-            </a>
-            <button type="button" className={ITEM} data-share="copy" onClick={() => void onCopy()}>
-              <Copy aria-hidden className="size-5 flex-none text-accent" />
-              {t('share.menu.copy')}
-            </button>
-            <a href={cardPath(kind, id, lang)} target="_blank" rel="noopener" className={ITEM} data-share="image" onClick={() => close(false)}>
+            <ShareWays title={title} url={url} onDone={close} />
+            <a href={cardPath(kind, id, lang)} target="_blank" rel="noopener" className={SHARE_ROW} data-share="image" onClick={() => close(false)}>
               <ImageIcon aria-hidden className="size-5 flex-none text-accent" />
               {t('share.menu.image')}
             </a>
