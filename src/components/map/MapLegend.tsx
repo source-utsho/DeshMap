@@ -15,6 +15,8 @@ export interface MapLegendProps {
   tier: ZoomTier | null;
   /** Stages were chosen (the shading counts them instead of "works now"). */
   chosen: boolean;
+  /** "About here" markers may show (HomeView.about). */
+  about: boolean;
   onOpen: () => void;
   className?: string;
 }
@@ -24,7 +26,7 @@ export interface MapLegendProps {
  * by which tier, the ramp from least to most with its two ends, and the hatched "no data". A tap
  * opens the layers panel, where the metric is changed.
  */
-export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: MapLegendProps) {
+export function MapLegend({ legend, metric, tier, chosen, about, onOpen, className }: MapLegendProps) {
   const { lang, t } = useI18n();
   const theme = useTheme();
   if (!tier) return null;
@@ -89,6 +91,15 @@ export function MapLegend({ legend, metric, tier, chosen, onOpen, className }: M
             <span aria-hidden className="size-2.5 rounded-full border-2 border-surface bg-st-open" />
             {t('map.legend.pins')}
           </span>
+          {about && (
+            <span className="flex items-center gap-1" data-testid="legend-about">
+              {/* the map's own ring, a little smaller (src/lib/map/images.ts) */}
+              <svg aria-hidden viewBox="0 0 18 18" className="size-3.5 flex-none fill-surface stroke-st-open">
+                <circle cx="9" cy="9" r="7.75" strokeWidth="2.5" pathLength="100" strokeDasharray="7.75 4.75" />
+              </svg>
+              {t('map.legend.about')}
+            </span>
+          )}
           <span>({t('map.legend.marksColour')})</span>
         </span>
       )}

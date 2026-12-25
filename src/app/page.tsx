@@ -15,9 +15,11 @@ import { hereOf, startPlaceOf } from '@/lib/auth/area';
 import { signupLive } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
+import { aboutSource, getAboutForWork } from '@/lib/data/about';
 import { getNowPage } from '@/lib/data/now';
 import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
+import { workHeadline } from '@/components/work/WorkCard';
 import { basemapTileUrl } from '@/lib/map/config';
 import { geometryBBox, unionBBox } from '@/lib/map/geometry';
 import { emptyFeed, withMapTotals } from '@/lib/map/home-feed';
@@ -59,12 +61,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   const [place, work] = await Promise.all([currentPlace(state), state.work ? getWork(state.work) : Promise.resolve(null)]);
   const placeId = place?.placeId ?? 'BD';
-  const [feed, now, legend, version, ancestors] = await Promise.all([
+  const [feed, now, legend, version, ancestors, about] = await Promise.all([
     work ? Promise.resolve(null) : getPlaceFeed(placeId, { filters }),
     placeNow(placeId, filters),
     mapLegend(filters),
     mapDataVersion(),
     place ? getPlaceAncestors(place.placeId) : Promise.resolve([]),
+    aboutSource().then((source) => source.kind !== 'none'),
   ]);
   const numbers: NowNumbers = now ?? { n: 0, taka: null, perPerson: null, byStage: [] };
 
@@ -90,6 +93,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     metric: state.metric,
     legend,
     version,
+    about,
     chip,
   };
 
@@ -102,7 +106,18 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const backHref = homeHref({ ...keep, place: place?.placeId ?? null });
     const backLabel = place ? t('map.work.back', { place: placeName(place, lang, 'in') }) : t('map.work.backCountry');
     header = <WorkHeader lang={lang} t={t} backHref={backHref} backLabel={backLabel} />;
-    body = <WorkBody lang={lang} t={t} card={work.card} />;
+    // The map is a picture: what its ring says is said here in words, for a screen reader (A12).
+    const marked = about && (await getAboutForWork(work.workId)).length > 0;
+    body = (
+      <>
+        {marked && (
+          <p role="status" className="sr-only" data-testid="about-aria">
+            {t('map.about.aria', { headline: workHeadline(work.card, lang) })}
+          </p>
+        )}
+        <WorkBody lang={lang} t={t} card={work.card} />
+      </>
+    );
   } else if (place) {
     const parent = ancestors[ancestors.length - 1] ?? null;
     const sheetPlace: SheetPlace = { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, slug: place.slug, parent };

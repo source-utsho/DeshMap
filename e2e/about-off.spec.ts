@@ -46,6 +46,9 @@ test.describe('about here, switched off', () => {
     const { lon, lat } = works[0].rows[0];
     await page.evaluate((center) => window.__deshmap!.getMap().jumpTo({ center, zoom: 13 }), [lon, lat] as [number, number]);
     await expect(page.getByTestId('legend-marks')).toBeAttached();
+    await expect(page.getByTestId('legend-about')).toHaveCount(0);
+    // nor the map a layer that could draw one from a tile the browser kept
+    expect(await page.evaluate(() => window.__deshmap!.getMap().getStyle().layers.filter((l) => l.id.startsWith('dm-about')).length)).toBe(0);
     await expect(page.locator('body')).not.toContainText(WORDS);
   });
 
