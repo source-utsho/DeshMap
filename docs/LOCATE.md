@@ -2043,8 +2043,9 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
    B, C and D are measured in `bld.lgcrrp_judged` and need a read of their own before a migration
    names them.
 7. **What the scheme's own name says** (rules a to e since the first read failed, g and h since
-   the second; each fails closed and has its own status, after `point_on_place_centre`, in the
-   order a, d, g, h, e):
+   the second, j to m since the third, when a line is drawn only on positive agreement; each fails
+   closed and has its own status, after `point_on_place_centre`, in the order j, a, d, g, k, h, l,
+   m, e):
    a. *Length in the name* (`etl.lgcrrp_name_m`, `etl.lgcrrp_read_m`, `etl.lgcrrp_name_length_ok`;
       `lgcrrp_name_length_differs`): the length the name states, read from its chainages from zero
       (the copy has lost every dash and plus: "Ch. 0.00300.00m" is 0+000 to 0+300), its totals
@@ -2052,15 +2053,22 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
       0.0030.00"), several parts summed; since the second read (a2) also sections not from zero,
       end − start, where the dash-less run splits one way only (`etl.lgcrrp_read_section`: "Ch.
       250420m" is 250–420, 170 m; "Ch 10.00 to 50.00", "Ch550Ch700"), and a lone "Ch 300m" (three
-      digits at most, the name's only chainage, no "at", "from", "upto", "starting" around it). A
-      line is refused when its drawn length is outside 0.8 to 1.25 of that and more than 10 m from
-      it. A name whose length cannot be read reliably refuses nothing: a position ("at Ch 140.00m"),
+      digits at most, the name's only chainage, no "at", "from", "upto", "starting" around it);
+      since the third, a bracket after the word ("Ch. (0.00621.00 m)", "ch(00170m)"), a plain
+      "Length 372.00 m" (twice or more only for a name of as many pieces), and "(Road Safety Work)"
+      names no road beside a drain. A line is refused when its drawn length disagrees
+      (`etl.lgcrrp_length_agrees`, since the third read: outside 0.85 to 1.15 of it, the readers'
+      15%, or for a length under 40 m more than 5 m and more than half of it off; it was 0.8 to
+      1.25 or 10 m), and when its chainages and its total differ and neither agrees with the drawing
+      (`etl.lgcrrp_name_lengths`, `etl.lgcrrp_name_split_ok`). A name whose length cannot be read
+      reliably refuses nothing here (but see rule l): a position ("at Ch 140.00m"),
       a run that splits more ways than one or is itself one number ("Ch 1250.00", "Ch.2090"), a
       total that does not restate its chainages, a road and a drain each with a length (they run
       side by side and the drawing may follow either), any number not read.
    b. *Unit* (`etl.lgcrrp_unit_is_length`; `lgcrrp_marker_count_unit`): a stated length whose unit
       is not metres or kilometres is no length (`stated_m` empty), and a lone marker whose unit is
-      a count is not one site. Today's units: Meter, Kilometer or none, so it refuses nothing yet.
+      a count is not one site. Part 3 still compares the figure as stated, whatever its unit, so a
+      count unit never turns a length that differs into "not stated". Today's units: Meter, Kilometer or none, so it refuses nothing yet.
       (Rule f, a marker outside its town's polygon, was measured and not built: no clean cut.)
    c. *A marker with no single place* (`etl.lgcrrp_marker_not_site`, extended;
       `lgcrrp_marker_not_site`): "different / various / several / multiple places, locations,
@@ -2068,10 +2076,14 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
       wards (`etl.lgcrrp_name_wards`), "all wards", "N nos ward", "ward a to b", and a plural item
       (markets, drains, roads, lights, meters, tube wells, toilets, culverts, dustbins, poles,
       lamps) with no site word (at, near, beside, in front, opposite, adjacent, behind, inside);
-      since the second read, any name of two pieces or more (rule g).
+      since the second read, any name of two pieces or more (rule g); since the third, a count of
+      two items or more at two chainages or more ("Box culvert work 02nos … at ch.460.0m
+      ch,1790.0m"). Since the third, `etl.lgcrrp_name_wards` reads a ward pair that lost its dash
+      ("Ward No 0103") as two wards.
    d. *Scattered parts* (`lgcrrp_scattered_parts`): a line whose pieces fall in clusters more than
       300 m apart, or whose name lists two or more wards, is drawn only when an engineer's photo
-      lies within 100 m of each cluster (of each piece, for the ward trigger).
+      lies within 100 m of each cluster (of each piece, for the ward trigger; since the third read,
+      for the ward trigger each separate part also needs a photo of its own, as in rule g).
    g. *Several pieces, not enough lines* (`etl.lgcrrp_name_pieces`, `etl.lgcrrp_pieces_ok`;
       `lgcrrp_pieces_not_drawn`): the pieces the name lists, counted conservatively (when in doubt,
       several): lettered or numbered sub-items ("(a)", "A)", "A. … B.", "(i)", "(1)"; one alone is
@@ -2083,7 +2095,9 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
       each run side by side: one piece. A line of p ≥ 2 pieces is drawn only when the drawing has
       at least p separate parts (pieces that touch, within 2 m, are one part) and an engineer's
       photo within 100 m of each part (the name's length is rule a); a lone marker of p ≥ 2 is
-      refused by rule c.
+      refused by rule c. Since the third read each part needs a photo of its own: every photo
+      position counts for the one part it lies nearest, so one photo at the joint of two roads
+      places one of them (two roads in wards 2 and 6, one photo).
    h. *The title's own length* (`etl.lgcrrp_title_items`, `etl.lgcrrp_text_m`,
       `etl.lgcrrp_title_item_m`, `etl.lgcrrp_title_length_ok`; `lgcrrp_title_length_differs`): the
       work's complete texts are cut into items at their own marks; the item holding most of the
@@ -2092,10 +2106,29 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
       text when the package has one scheme) gives the length it states, read with its dashes
       ("Ch 0+00-1+550 m" is 1,550 m; ranges, links, "Length = 785m", "(93m)"; not read when a
       figure or chainage is left over, a range goes on with "+", or a link has no length of its
-      own). A line of one piece is refused when its drawn length is outside 0.8 to 1.25 of it and
-      more than 10 m from it.
+      own); since the third read only items of the scheme's own work (`etl.lgcrrp_work_word`: a
+      drain's items, not the road's along the same lane) or of none are weighed, and "(Ward 6)" broken across a line is
+      no item mark. A line of one piece is refused when its drawn length disagrees
+      (`etl.lgcrrp_length_agrees`).
    (Rule i, a sibling check on the names near the drawing, was measured and not built: 3 of 20
    seeded flags looked like real confusion; docs/handoff/81.)
+   j. *An item that is no site* (`etl.lgcrrp_line_not_site`; `lgcrrp_line_not_site`), for lines as
+      rule c's first part is for markers: the "E&S Safeguard" sector or sub-sector, environmental
+      or social management works, general site facilities, signboards, safeguards, mechanical and
+      electrical works. Also when the name ties the item to one road ("… road (Ch 0.00500)
+      (Environmental Management Work)"): the road's own item draws the road.
+   k. *Separate pieces* (`etl.lgcrrp_separate_ok`; `lgcrrp_separate_pieces`): a line drawn in more
+      separate parts than its name lists pieces (one named road in six separate bits) is refused.
+   l. *No length witness* (`etl.lgcrrp_witness`; `lgcrrp_no_length_witness`): a line is drawn only
+      when a length independent of the drawing is read, the name's (rule a) or, for a scheme of one
+      piece, its title item's (rule h), and every one read agrees (rules a and h). The stated
+      length is no witness: the site fills it from the drawing.
+   m. *A sibling's length* (`etl.lgcrrp_witness_m`, `etl.lgcrrp_sibling_length_ok`;
+      `lgcrrp_sibling_length`): when another scheme of the package (its name's or stated length)
+      or another item of the work's complete texts gives a length nearer the drawn one than the
+      scheme's own nearest witness, and that witness is more than 5% off, the drawing may be the
+      sibling's: refused. (Siblings of the same length, a road and its drain or two lanes of one
+      locality, cannot be told apart by length: measured, not built; docs/handoff/81.)
    e. *Not in the work's text* (`etl.lgcrrp_name_words`, `etl.lgcrrp_words_found`,
       `etl.lgcrrp_text_lists_items`, `etl.lgcrrp_not_in_title`; `lgcrrp_not_in_title`): the name's
       distinctive words (four letters or more, not generic work, place or unit words, not the
@@ -2150,12 +2183,36 @@ came from it; they and a to e refuse 7 of the 10 and 8 of the 190 right pairs, a
 scheme_id from bld.lgcrrp_sample union all select anchor_record_id, scheme_id from
 bld.lgcrrp_sample2)'`, with the name's piece count, the separate parts and the title item's length.
 
+**Third read: 184 of 200, failed** (25 Dec 2026, seed `lg1-lgcrrp-read3-20261225`, two new blind
+agent readers, out of samples 1 and 2; 2 called wrong by both, 14 unclear). Not recorded. Refusing
+on a contradiction the parser happens to read was not enough: each fresh sample found lengths it
+did not read, and the readers' 15% was tighter than the 0.8–1.25 band. Rules j to m and the
+changes to a, d, g and h came from it: a line is drawn only on positive agreement. With a second
+review's fixes, and together with the earlier rules, they refuse 13 of read 3's 16, 11 of read 1's
+12 and 8 of read 2's 10, and 29, 60 and 49 of the right pairs (184, 188, 190); kept: read 1 128
+right and 1 not, read 2 141 and 2, read 3 155 and 3 (docs/handoff/81). Left: a name that mixes two title items, and nearby names of a
+sibling's locality (no rule).
+
+**Fourth read, the last (pre-registered before the read, 25 Dec 2026).** Three reads failed: 188,
+190 and 184 of 200. The fourth is the last: **400** pairs, seed `lg1-lgcrrp-read4-20261225`, out of
+the would-draw set after rules j to m, excluding every pair of samples 1 to 3 (`-v n=400 -v
+seed=lg1-lgcrrp-read4-20261225 -v tbl=lgcrrp_sample4 -v exclude='(… bld.lgcrrp_sample union all …
+bld.lgcrrp_sample2 union all … bld.lgcrrp_sample3)'`, kept as `bld.lgcrrp_sample4`, with the length
+witness, its length and the nearest sibling length). Two blind readers; a pair is right only when
+both say right. The bar is the same rule, precision ≥ 0.95 and Wilson lower bound ≥ 0.92: **380 of
+400**, recorded as `etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_400 400 <hits> "…"`. The
+reading standard: *a line is right when the scheme is an item of this work, nothing contradicts its
+position, and every length the title or the name gives for it is within 15% of the drawing*. If
+read 4 fails, method 11 ships with its gate closed, and the gate stays closed.
+
 **Dry run** (25 Dec 2026, private schemas against the pub of 25 Dec, gate closed; card LG1's
 handoff, docs/handoff/81): 2,637 of 2,880 copied packages match a record (2,620 strongly); 2,770
 works; 7,244 drawings; 6,305 pass the three parts in 2,435 works (2,434 not drawn today); photo tier
 A 4,802 drawings in 2,028 works; with the gate open (tier A, after rule 4) it would draw 4,714
 (4,473 lines, 241 lone markers) in 1,997 works; after rules a to e, 4,323 (4,102 lines, 221
-markers) in 1,889 works; after a2, g and h, 3,983 (3,767 lines, 216 markers) in 1,790 works. 137 drawings of 46 works
+markers) in 1,889 works; after a2, g and h, 3,983 (3,767 lines, 216 markers) in 1,790 works;
+after j to m (positive agreement), 3,041 (2,826 lines, 215 markers) in 1,549 works, 2,611 of them
+outside samples 1 to 3. 137 drawings of 46 works
 fail part 2 only because step 40 moves those works out of a Sadar upazila after this step runs
 (their records name the Sadar; the pourashava lies in another upazila): open.
 

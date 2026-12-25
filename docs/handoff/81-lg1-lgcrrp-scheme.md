@@ -3,7 +3,7 @@
 Branch `lg1-lgcrrp-scheme` from `origin/main` at `33bc681`. The warehouse holds `public.lgcrrp_scheme`
 since 25 Dec 2026 06:41 (7,945 schemes of LGED's urban programme, LGCRRP, frozen: the site closes on
 31 Dec 2026). The review's fix round (PR #32) is in "Fix round" below and the numbers before it are
-those after it; the failed first read and its rules are in "Round 3", the failed second read and its rules in "Round 4", with the numbers now. This card copies it into `src` and adds method 11, which draws, under the matching work,
+those after it; the failed first read and its rules are in "Round 3", the failed second read and its rules in "Round 4", the failed third read, positive agreement and the pre-registered last read in "Round 5", with the numbers now. This card copies it into `src` and adds method 11, which draws, under the matching work,
 each scheme drawing that passes the three-part check. **The gate `lgcrrp_scheme` stays closed**: no
 row is drawn until a read of 200 pairs passes.
 
@@ -285,13 +285,13 @@ cases in `etl/build/test_rules.sql`, 66 new cases, 129 lgcrrp cases in all):
   complete text, 514 not. **10 flagged, 9 first refused.** The first 20 seeded (`lg1-r3-title`)
   showed 8 wrong refusals: a complete text that only counts its items ("14 Nos RCC road", "07 Nos
   Upgrading …", Betagi W-03 and Cumilla W-10, 7) and e-GP's glued or hyphenated words
-  ("FathapurMosjid", "By-pass", "Dist- Mymensingh", 2, one also among the first): both fixed
+  ("TestgramMosjid", "By-pass", "Dist- Testzila" in that shape, 2, one also among the first): both fixed
   (`etl.lgcrrp_text_lists_items`, words found in the text with marks taken out). What it flags
   now (12 pairs at any status, fewer than 20, all shown, seed `lg1-r3-title2`): 10 look truly
-  absent (another scheme of the same programme: Madhabpur's drain on a Kabirhat package,
-  Palashbari's two packages crossed, Rupsha Bazar against Munshipara lanes three times, Mirpur
-  W07 against Kakramari W-08, Mubarakdi against Matlab's (a)–(c), Lalmonirhat's Kalabari drain
-  against two other wards' items, Chauddagram's item (3) against another item (3)); 2 are a
+  absent (another scheme of the same programme: one town's drain on another town's package,
+  two packages of one town crossed, one locality's road against another's lanes three times, a
+  W07 scheme against a W-08 package, a scheme against another town's items (a)–(c), a drain
+  against two other wards' items, an item (3) against another item (3)); 2 are a
   bundle's generic items (a signboard, E&S safeguard) that rule c refuses first. Pair 34 is
   refused.
 - f. *not built*. Would-draw lone markers against their town's own pourashava or city polygon
@@ -327,15 +327,15 @@ rule): 4,277 drawings, all of them still in round 3's final 4,323.)
 | pair | cause (readers) | now |
 |---|---|---|
 | 8 | name "Ch. 250420m" is a 170 m section, drawn 425 m | `lgcrrp_name_length_differs` (a2) |
-| 22 | nearby names are another item's (Char Kumira, item 2, 120 m) | **not caught** (sibling; rule i not built) |
+| 22 | nearby names are another item's (item 2's locality, 120 m) | **not caught** (sibling; rule i not built) |
 | 26 | roads A (ward 3, 325 m) and B (ward 6, 120 m) drawn as one 445 m line | `lgcrrp_pieces_not_drawn` (g) |
 | 29 | lanes (a), (b), (c), 343 m, drawn as one 284 m piece | `lgcrrp_pieces_not_drawn` |
-| 30 | a 12 m line for "yard and road in front of Fish Market and Kitchen Market" | `lgcrrp_pieces_not_drawn` |
+| 30 | a 12 m line for a yard and road "in front of" two named markets | `lgcrrp_pieces_not_drawn` |
 | 101 | the work's title gives Ch 0+00-1+550 m, drawn 548 m | `lgcrrp_title_length_differs` (h) |
 | 169 | the name mixes title items 2 and 6 | **not caught** (allowed) |
-| 175 | in front of the press club 100 m + the food godown 80 m, one 145 m line | `lgcrrp_pieces_not_drawn` |
+| 175 | in front of two named buildings, 100 m + 80 m, one 145 m line | `lgcrrp_pieces_not_drawn` |
 | 182 | three house-to-house lanes, 320 m, one 280 m piece | `lgcrrp_pieces_not_drawn` |
-| 196 | nearby names are item 4's (Meher) | **not caught** (sibling) |
+| 196 | nearby names are item 4's | **not caught** (sibling) |
 
 7 of 10 caught. Of read 1's twelve, 9 are caught now (79, three short lanes, by rule g as well).
 
@@ -379,9 +379,9 @@ first refusal:
 - i. **Not built.** Would-draw pairs of packages with two schemes or more: 3,522; nearby names (the
   nearest gazetteer place within 1 km, village within 3 km, the union or pourashava) match the
   scheme's own words for 1,029 and another scheme's for 368; flagged (another's and none of its
-  own) 248. Of 20 seeded flags (seed `lg1-r4-sib`), **3 look like real sibling confusion** (Tebaria,
-  Dhopadi, Shinga/Singga school); the rest hit generic words (jame, primary, govt, centre,
-  paura, mohammad), the town's own name in another spelling, or a sibling on the same road (a drain
+  own) 248. Of 20 seeded flags (seed `lg1-r4-sib`), **3 look like real sibling confusion** (three
+  localities named by a sibling); the rest hit generic words (jame, primary, govt, centre,
+  paura, a common personal name), the town's own name in another spelling, or a sibling on the same road (a drain
   on "the same road", a drain beside the road item). Below the bar of 15; 22 and 196 are not even
   flagged (22's nearby names also match its own words; 196's match no sibling word as copied). It
   would also have flagged 15 right pairs of the two samples (read 1: 37, 73, 94, 136, 177, 183; read 2: 74, 120, 121, 134, 136, 165, 187, 197, 198).
@@ -397,3 +397,131 @@ markers) in 1,790 works** (round 3: 4,323 in 1,889; first refusals now: pieces 2
 sample 2's columns plus `name_pieces`, `n_sep_parts`, `photo_per_sep_ok` and `title_item_m`: 188
 lines and 12 markers; 151 names state a length; 3 of p ≥ 2; 90 with a title item length; 43 reach
 outside their town's polygon. Samples 1 and 2 are unchanged.
+
+## Round 5: the third read failed; positive agreement (25 Dec 2026)
+
+**184 of 200, failed** (seed `lg1-lgcrrp-read3-20261225`, two new blind agent readers, out of
+samples 1 and 2; reader E 185, reader F 191). Two pairs were called wrong by both (19, 149), 14
+unclear. Nothing recorded; the gate stays closed; `lgcrrp_sample3` is kept. Refusing on a
+contradiction the parser happens to read was not enough: each sample found lengths it did not read,
+and the readers' 15% was tighter than the 0.8–1.25 band. So a line is now drawn only on positive
+agreement.
+
+| pair | cause (readers) | now |
+|---|---|---|
+| 10 | name "Ch 0-170 + link 107" = 277 m, drawn 365 m; no length read (road and drain words) | `lgcrrp_no_length_witness` (l) |
+| 19 | "Environmental Management work", a 140 m line | `lgcrrp_line_not_site` (j) |
+| 34 | nearby names are other items' locality | **not caught** (residual) |
+| 38 | nearby names are item (1)'s locality | **not caught** (residual) |
+| 53 | 132 m, drawn 158 (1.20); sibling (d) 160 m | `lgcrrp_name_length_differs` (new band) |
+| 81 | name "Ch. (0.00621.00 m)" not read; drawn 517 (0.83) | `lgcrrp_name_length_differs` (bracket read, new band) |
+| 88 | 330 m, drawn 350 = sibling (d) | `lgcrrp_sibling_length` (m) |
+| 116 | title item (b) drain 200 m, drawn 132 (name 130) | `lgcrrp_title_length_differs` (drain's item, h) |
+| 136 | one road in 3 separate parts, 970 m (900; sibling 950) | `lgcrrp_separate_pieces` (k) |
+| 147 | title item 5: 100 m, drawn 200; 2 separate parts | `lgcrrp_separate_pieces` (k; the title too now) |
+| 149 | name "ch(00170m)" not read; a 5 m line | `lgcrrp_name_length_differs` (bracket read) |
+| 168 | 175 m, drawn 140 (0.80) | `lgcrrp_name_length_differs` (new band) |
+| 170 | name mixes two title items | **not caught** (residual) |
+| 175 | name "Ch (072m)" not read; drawn 90 (1.25) | `lgcrrp_name_length_differs` (bracket read, new band) |
+| 195 | two roads, wards 2 and 6, one photo | `lgcrrp_scattered_parts` (own photo per part) |
+| 198 | one road in 6 separate parts | `lgcrrp_separate_pieces` (k) |
+
+13 of 16 caught. Read 1: 11 of 12 (left: 198, a lone marker); read 2: 8 of 10 (left: 22, 196,
+sibling localities).
+
+**The rules** (docs/LOCATE.md method 11, part 7, rules j to m and changes to a, d, g, h; 52 new
+rule cases, 246 lgcrrp cases in all). Numbers are after the second review's fixes (below). Counts are tier-A lines past rules 1–4, flagged at any order
+and as the first refusal. The price lists right pairs flagged at any order (first refusals in the
+summary below).
+
+- **S1, the band** (`etl.lgcrrp_length_agrees`, used by rules a and h): 0.85–1.15, or 5 m under 40 m
+  (was 0.8–1.25 or 10 m; under 40 m now within 5 m and within half the length, the stricter of the
+  two metre clauses proposed). Flagged 409 (113 of them new to the band); first refusals name length
+  329 (was 237), title length 61 (was 54). Catches 53, 81, 116, 147, 149, 168, 175. Price: read 1
+  68, 76, 126, 134; read 2 28, 94, 124, 138, 173, 177, 186; read 3 115. Three general fixes came with it: a
+  bracket after the chainage word ("Ch. (0.00621.00 m)", "ch(00170m)", "Ch (072m)": 81, 149, 175);
+  the title item of the scheme's own work (`etl.lgcrrp_work_word`: a drain's item, not the road's
+  along the same lane, which names the same places: 116); "(Ward 6)" broken across a line is no item
+  mark (147).
+- **S1, no witness** (`lgcrrp_no_length_witness`): lines reaching the rule, after the review's
+  fixes 1 and 3–6: witness from the name only 957, the title only 105, both 1,817, **neither 451**
+  (all refused; before those fixes 947, 135, 1,788 and 464). Catches 10, 19. Price (any order):
+  read 1 38 pairs (1 12 19 25 27 31 40 53 54 57 58 63 65 68 70 74 85 97 105 109 117 125 135 140 145
+  146 152 158 159 160 162 176 178 180 181 191 194 200), read 2 28 (7 20 35 46 47 50 54 57 61 68 69
+  72 74 84 87 92 98 99 105 122 131 159 160 165 168 172 190 195), read 3 22 (5 28 30 40 41 60 73 92
+  94 95 98 99 110 119 125 130 139 144 163 178 190 192). The costliest rule, by design. The
+  reviewer's measurement: of 60 seeded would-draw lines with no name length, 47 state a length a
+  person can read and 4 contradict the drawing, which is why no witness means no drawing; the
+  parser's recall is now yield, not safety.
+- **S2, sibling length** (`lgcrrp_sibling_length`): siblings are the package's other schemes (their
+  names' and stated lengths) and every item of the work's complete texts. Flagged 283, first 46.
+  Catches 88 first (and 53, 81, 136, 149, 175, 198 at any order). Price: read 1 2, 45, 76, 126; read
+  2 28, 39, 65, 94, 138, 162, 173; read 3 156. **Equal lengths, measured, not built:** 814 of the
+  2,826 would-draw lines have a sibling within 5% of their witness, 591 of them with no own word in
+  the nearby names. In the three samples nearly all of those are right pairs (read 3: 34 and 170
+  the only not-right ones; the readers' 142, 151, 167 among the right). Not clean.
+- **S3, separate pieces** (`etl.lgcrrp_separate_ok`; `lgcrrp_separate_pieces`): more separate parts
+  than the name's pieces. Flagged 337, first 214. Catches 136, 147, 198. Price: read 1 10, 12, 38,
+  126, 127, 152, 182; read 2 55, 62, 92, 113, 131, 157, 168, 173, 185; read 3 7, 84, 139.
+  *Why n_sep_parts differs from n_line_parts* (sample 3 pairs 7, 84, 85, 128, 136, 139, 147, 195,
+  198): they are two measures. `n_line_parts` counts clusters 300 m apart (rule d: parts far enough
+  apart to be different places); `n_sep_parts` counts parts more than 2 m apart (rules g and k: the
+  pieces that do not touch). Those pairs have pieces 3 to 107 m apart, one cluster and 2 to 6
+  separate parts. *Why max_part_gap_m was always empty in sample 3*: it was the gap between 300 m
+  clusters, empty with one cluster, and only 4 of 3,767 would-draw lines then had two. Not a bug in
+  rules d or g (each uses its own measure), but no help to a reader: it is now the widest gap from a
+  separate part to its nearest other part (empty: one part). It changed no status.
+- **S4, a line for an item that is no site** (`etl.lgcrrp_line_not_site`; `lgcrrp_line_not_site`;
+  rule c's first part now calls it): flagged and first refused 128; all 25 seeded refusals checked
+  carry an E&S sector or sub-sector, "Environmental (and Social) Management", "General site
+  facilities" or "safeguard" (several only at the end of a long name). Fail-closed: the name tying
+  the item to a road (read 3 131) is refused too. Catches 19. Price: read 1 12, 42, 133, 143; read 2
+  86; read 3 30, 100, 131.
+- **S5, a photo of its own for each part**: every photo position counts for the one part it lies
+  nearest (within 100 m). 195 passed because its one photo lay 1 m from the first road and 49 m from
+  the second, and "a photo within 100 m of each piece" took it twice: the general cause. Now rule g
+  (several pieces) and rule d's ward trigger both need a photo of its own for each separate part.
+  First refusals: pieces 267 (was 246), scattered parts 147. Catches 195. New price: read 1 30, 40,
+  168; read 2 86; read 3 85.
+- **S6, the residual, no rule**: a name mixing two title items (read 3 170, read 2 169) and nearby
+  names of a sibling's locality (read 3 34, 38; read 2 22, 196).
+
+**The second review's fixes** (of rounds b8351f1..6f6ed7e), folded in before sample 4:
+1. a bracket after the chainage word ("Ch (0.00350.00)m", "ch(00170m)", "Ch (072m)") is read (the
+   reviewer's 8320 and 2068, read 3's 149); 2. a marker for "02nos" items at two chainages or more
+   is refused (4717); 3. a plain "Length 372.00 m" is a total (6991), "Length" twice or more is
+   added only for a name of as many pieces, else not read; 4. "(Road Safety Work)" no longer turns
+   on the road-and-drain rule (3686: 173 m read, 46 m drawn, refused); 5. chainages and a total that
+   differ, neither agreeing with the drawing, are a refusal (2431: 112 and 132 against 169); 58
+   names give two such lengths; 6. "Ward No 0103", "Ward No0305" are two wards (6 names); 7. part 3
+   compares the stated figure whatever its unit (a count unit can no longer turn a length refusal
+   into "not stated"; 0 rows today), and the how says "agrees" only for a length unit; 8.
+   `public.levenshtein` in `etl.lgcrrp_words_found`; 9. the metres clause is the stricter one,
+   `abs(diff) <= least(5, 0.5 × length)` under 40 m; 10. **public repo**: every rule-test string
+   taken from real data is replaced by an invented one of the same shape: 17 cases in
+   `etl/build/test_rules.sql` (16 strings: house owners' names, mosque, bari and market names,
+   locality and town names), 2 examples in the method-11 comments of `00_rules.sql`, 8 passages of
+   this handoff (scheme fragments and locality names replaced by descriptions). `how.test.ts` needed
+   none (its strings are made up; "Ghagotia" and "Kapasia" are public union and upazila names of a
+   test fixture, no scheme data).
+
+**All rules together, by read**: read 1 keeps 128 right and 1 not-right (198) of 188 and 12,
+refusing 60 right; read 2 keeps 141 and 2 (22, 196), refusing 49; read 3 keeps 155 and 3 (34, 38,
+170), refusing 29. Kept precision 99.2%, 98.6%, 98.1%.
+
+**Would draw now** (gate open, tier A, private dry run): **3,041 drawings (2,826 lines, 215 lone
+markers) in 1,549 works keeping at least one drawing**, 2,611 outside samples 1 to 3 (round 4: 3,983
+in 1,790). First refusals, tier A: no length witness 451, name length 329, pieces 267, separate
+pieces 211, scattered parts 147, line not site 128, title length 61, several markers 59, sibling
+length 46, marker not site 40, purchase 14, not in title 7, line empty 1.
+
+**The fourth read, the last, pre-registered** (docs/LOCATE.md method 11): `lg1_out.lgcrrp_sample4`
+(production: `bld.lgcrrp_sample4`), seed `lg1-lgcrrp-read4-20261225`, **400** pairs of the new
+would-draw set, none of samples 1 to 3; sample 3's columns plus `witness`, `witness_m`,
+`sibling_closest_m`, with `max_part_gap_m` as above: 368 lines and 32 markers; witness both 232,
+name 118, title 18 (every line has one); 306 with a sibling length; 1 line of two separate parts. Two blind readers, a
+pair right only when both say right; bar 380 of 400 (precision ≥ 0.95, Wilson lower bound ≥
+0.92); standard: *a line is right when the scheme is an item of this work, nothing contradicts its
+position, and every length the title or the name gives for it is within 15% of the drawing*. If
+it fails, method 11 ships with its gate closed and the gate stays closed. Samples 1 to 3 are
+unchanged.

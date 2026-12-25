@@ -3,7 +3,7 @@
 -- draw (status lgcrrp_scheme, a photo tier the gate's threshold names), with what a reader needs to
 -- judge "this drawing is the site of this work" and nothing that places it: no coordinate leaves
 -- the database, only names, lengths and distances in metres. Kept as :b.:tbl, so the read and its
--- recording (etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_200 <n> <hits> "…") rest on one
+-- recording (etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_<n> <n> <hits> "…") rest on one
 -- fixed list. Run after a build has swapped (the work's words come from :pn, by the anchor record,
 -- which is stable; the build's work ids are not).
 --
@@ -16,9 +16,12 @@
 -- The first read (seed lg1-lgcrrp-read-20261225, 25 Dec 2026): 188 of 200, failed. The second
 -- (190 of 200, failed):
 --   -v seed=lg1-lgcrrp-read2-20261225 -v tbl=lgcrrp_sample2 -v exclude=bld.lgcrrp_sample
--- The third, out of both:
+-- The third, out of both (184 of 200, failed):
 --   -v seed=lg1-lgcrrp-read3-20261225 -v tbl=lgcrrp_sample3
 --   -v exclude='(select anchor_record_id, scheme_id from bld.lgcrrp_sample union all select anchor_record_id, scheme_id from bld.lgcrrp_sample2)'
+-- The fourth and last, 400 pairs out of all three (bar 380 of 400; docs/LOCATE.md):
+--   -v n=400 -v seed=lg1-lgcrrp-read4-20261225 -v tbl=lgcrrp_sample4
+--   -v exclude='(select anchor_record_id, scheme_id from bld.lgcrrp_sample union all select anchor_record_id, scheme_id from bld.lgcrrp_sample2 union all select anchor_record_id, scheme_id from bld.lgcrrp_sample3)'
 
 \set ON_ERROR_STOP on
 \if :{?b}
@@ -70,14 +73,19 @@ select p.pair_no, p.anchor_record_id, p.scheme_id,
        p.length_unit, round(p.scheme_length_m)::int as stated_m, round(p.drawn_m)::int as drawn_m,
        round((p.drawn_m / nullif(p.scheme_length_m, 0))::numeric, 2) as length_ratio,
        -- what the scheme's own name says against the drawing (since the first read): the length it
-       -- states, the line's parts (300 m apart or more) and the widest gap, whether a photo lies by
-       -- each part, the share of its distinctive words found in the work's texts, and whether the
-       -- work has a complete text that lists its items
+       -- states, the line's parts 300 m apart or more, (since the fourth) the widest gap between its
+       -- separate parts (pieces that touch, within 2 m, are one; empty: one part), whether a photo
+       -- lies by each part, the share of its distinctive words found in the work's texts, and
+       -- whether the work has a complete text that lists its items
        round(p.name_m)::int as name_m, p.n_line_parts, p.max_part_gap_m, p.photo_per_part_ok,
        round(p.n_words_found::numeric / nullif(p.n_name_words, 0), 2) as title_agreement, p.title_complete,
        -- (since the second read) the pieces the name lists, the drawing's separate parts and a photo
        -- by each, and the length the work's own title item states for the scheme (empty: none)
        p.name_pieces, p.n_sep_parts, p.photo_per_sep_ok, round(p.title_item_m)::int as title_item_m,
+       -- (since the fourth read) the length witness (name, title or both), the witness length
+       -- nearest the drawn one, and the sibling length (the package's other schemes, the items of
+       -- the work's texts) nearest the drawn one
+       p.witness, round(p.witness_m)::int as witness_m, round(p.sibling_closest_m)::int as sibling_closest_m,
        -- how far the drawing's farthest point lies outside its town's pourashava or city corporation
        -- (0: inside; null: no polygon of that name in the upazila)
        tw.outside_m as outside_town_m,
@@ -131,6 +139,7 @@ select p.pair_no, p.anchor_record_id, p.scheme_id,
 
 select pair_no, anchor_record_id, scheme_id, work_title, office, value_taka, upazila, scheme_name, town, sector, drawing,
        stated_m, drawn_m, name_m, length_check, n_photo_pos, photo_min_m, photo_tier, n_line_parts, photo_per_part_ok,
-       title_agreement, title_complete, name_pieces, n_sep_parts, title_item_m, outside_town_m, near_lged_road, near_lged_road_m,
+       title_agreement, title_complete, name_pieces, n_sep_parts, max_part_gap_m, title_item_m, witness, witness_m,
+       sibling_closest_m, outside_town_m, near_lged_road, near_lged_road_m,
        near_place, near_place_kind, near_place_m, near_village, near_village_m, in_union, package_schemes, package_schemes_drawn
   from :b.:tbl order by pair_no;
