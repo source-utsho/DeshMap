@@ -11,6 +11,7 @@
 // those say a bare "stop" to every tab (here-stop.ts), which this sender listens for; where the
 // browser has no BroadcastChannel, or the tab was hidden or asleep, the sender first asks the
 // switch's state (GET /api/auth/here, no position in it) and reads nothing unless it is still on.
+// It also asks just before every send, so a second device (which no message reaches) stops too.
 //
 // The toggle's screen (C9 part b) calls `turnHere`, `sendHere` and `stopHereNow`.
 
@@ -221,6 +222,12 @@ export function startHereNow(options: HereNowOptions): () => void {
       if (!position || stopped || document.hidden) return;
       const fix = { lng: position.coords.longitude, lat: position.coords.latitude, accuracy: position.coords.accuracy };
       if (!usable(fix) || !shouldSend(last, fix, Date.now())) return;
+      // Just before every send, in every tab: "keep" may have been turned off on another device,
+      // which no message reaches. Anything but "still on" (off, signed out, gone, no answer) stops
+      // the sender and sends nothing (C15 fix round, point 1).
+      const on = await stillOn();
+      if (stopped || document.hidden) return;
+      if (on !== true) return stop();
       const answer = await sendHere(position);
       if (stopped) return;
       if (answer.kind === 'place') options.onPlace(answer.place);
