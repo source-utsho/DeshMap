@@ -20,15 +20,20 @@ behind `postsLive()`; with posts off every address, screen and word is as before
 - **`docs/SPEC.md` §8**: the three rows of PLAN §6, in the words of SPEC §7.
 
 ## The checks, and where
-- C66, C67, C68, C65: `e2e/net3-old-forms.spec.ts` (@OLD@ tests, both languages where there is a screen).
-- C9: `e2e/net3-no-gallery.spec.ts` (@GAL@ tests, both languages): no `input[type=file]`, hidden ones too, no "From the gallery", and
+- C66, C67, C68, C65: `e2e/net3-old-forms.spec.ts` (22 tests, both languages where there is a screen).
+- C9: `e2e/net3-no-gallery.spec.ts` (18 tests, both languages): no `input[type=file]`, hidden ones too, no "From the gallery", and
   no file asked for by any press. Screens looked through: the camera's first card, the camera view, its Join sheet, "Which
   work is it", the post sheet with a photo, the blur; `/capture` and `/capture?work=` for a visitor and for a member, before
   the camera, with it on and after; the pages of a work, a place, an office and a firm, each with its post sheet and its
   camera; a post's own page; the feed and "Which page is this post for?"; the contribute page at five addresses; an open
   report; corrections; My page; Following; a union's page; "Help find".
-- Three screens in `net3-layout`. @BREAKS@
-- With posts off, unchanged: @OFF@
+- The words for `closed` in the photo flow and in the answer to an open report: `e2e/closed-forms.spec.ts`, which runs with
+  posts off, where those forms are, and gives the refusal itself.
+- Three screens in `net3-layout`. Fourteen deliberate breaks, one or more in each part of the card, each found by a test of
+  its own.
+- With posts off, unchanged and passing: `contrib-screens`, `contrib-journeys`, `contrib-api` (desktop), `open-report`,
+  `photo-shows`, `camera`, `net3-off`, `capture` but for its LGED road. `report-answer` passes with a union that this
+  scratch database has works for: it holds none in the spec’s own (UN-848), nor that road.
 
 ## What I decided
 1. "I know where this is" keeps its address `/capture?work=…&know=1`, and that page sends the reader on. So the button on the map
@@ -43,8 +48,6 @@ behind `postsLive()`; with posts off every address, screen and word is as before
 - Privacy and Terms still speak of photos and reports sent without an account: card 31. The deletion text: card 32.
 - `docs/SPEC.md` now says that a blur and a removal can be asked for without an account, as SPEC §7 words it. The forms
   come with cards 20 and 21.
-- The words for `closed` in the photo flow and in the answer to an open report were seen once by hand, with posts off and
-  the refusal given by the test; no test is kept for them.
 
 ## For later cards
 `takenWithPosts(kind)`; `seedBefore({ kind, status, … })` in `src/lib/contrib/testing/e2e.ts` makes what was sent before posts, with
