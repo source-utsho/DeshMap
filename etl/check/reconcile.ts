@@ -16,6 +16,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import postgres from 'postgres';
+import { aboutChecks } from './about';
 import { FS, RS, splitRows } from './psql-rows';
 import { NO_OFFICE_OLD_DAYS, noOfficeBar, noOfficeOk, noOfficeText } from './no-office';
 import { joinInOrder, runLimited, serialQueue, slowest, type UnitResult } from './schedule';
@@ -1865,6 +1866,11 @@ async function locationEngine() {
   add('named-road lines on a work another method placed at P1/P2', namedShared, 0, namedShared === 0);
 }
 
+// The "about here" markers: rows beside the work, never a place of it (./about.ts).
+async function aboutHere() {
+  await aboutChecks(async (q) => (await sql.unsafe(q)) as Row[], S, add);
+}
+
 // Round 2, R1 (docs/DATA.md "Other sources (round 2, R1)", etl/build/12_sources.sql): each source
 // copied whole, every row a record unless a documented rule leaves it out, the money adding up to
 // the warehouse's, every match the warehouse made kept in one work with its e-GP records, and
@@ -2424,7 +2430,7 @@ const STEPS: [string, (() => Promise<void>)[]][] = [
   ['placement', [placement]],
   ['integrity', [integrity]],
   ['placeHonesty', [placeHonesty, placeHonestyFarPins, placeHonestyFarTypedUpz, placeHonestyUnionRows, placeHonestyOtherUnion, placeHonestyRest]],
-  ['locationEngine', [locationEngine]],
+  ['locationEngine', [locationEngine, aboutHere]],
   ['otherSources', [otherSources]],
   ['stages', [stages]],
   ['linking', [linking]],
