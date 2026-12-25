@@ -18,7 +18,7 @@ records them in one paragraph):
   small letters, and every run of other than letters, marks and digits turned into one space. The best
   pair over both lists of names counts, and ties keep the name order. `others_more` (the count left out)
   is present only when something was cut. The kept 12 are shown in name order, so the cut says nothing.
-- **B–E.** READ-SHEET.md: `others` in the field list, question 1 now about the title, description or
+- **B–E, G.** READ-SHEET.md: `others` in the field list, question 1 now about the title, description or
   location words, and a "How to judge" part (places, the same name, the others). SPEC section 9 has
   question 1's new words (the sheet test still compares the two word for word), `others` in "Each item
   shows", and the rulings paragraph with the limit that remains: the readers judge from texts and list
@@ -59,6 +59,7 @@ records them in one paragraph):
   NotShowable, so the next item is drawn (the AH4 rule, now over the whole line with `others`).
 - `pub.record` holding every exclude-file record is assumed. Records it does not know still drop every
   part of that record, but not other records of their work.
-- A name aid (LGED) entry, or a second list's far point of the same institution, will show in `others`.
-  Under rule E a reader may answer question 1 unsure for such an item, since the line cannot tell a
-  name aid or a second point of the same institution from a second institution.
+- An entry of the same institution from another list shows in `others`. Ruling G (the lead, 25 Dec,
+  before any draw) settles it in "How to judge". Another list with the same name and kind in the same
+  union or village means the same institution listed twice, not a rival. Both sides carry the list's
+  name under `list`, and the sheet says so. How often G applies in real items is not known.

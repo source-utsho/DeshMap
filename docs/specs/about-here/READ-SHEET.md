@@ -11,9 +11,10 @@ Each line has:
   words. A typed position is replaced with "[coordinate removed]".
 - `places`: the places the record names.
 - `institution`: one institution as a list gives it: its names, kind, village, union and upazila, and
-  the name of the list. An empty field (`null`) means the list does not say.
+  the name of the list (`list`). An empty field (`null`) means the list does not say.
 - `others` (added 25 Dec 2026, before any read was drawn): the other institutions that were candidates
-  for this item, each in the same form as `institution`. `institution` is not among them. They are
+  for this item, each in the same form as `institution`, its list's name also under `list`.
+  `institution` is not among them. They are
   sorted by name and then union, so their order says nothing. `[]` means there was no other. When there
   were more than 12, the 12 whose names are most like this institution's are shown, and `others_more`
   says how many were left out.
@@ -45,6 +46,11 @@ unsure, a missing answer) counts as **wrong**.
   answer no, or unsure when the texts cannot settle it.
 - **The others.** If another institution in `others` fits the work's texts as well as this one, answer
   question 1 unsure; if it fits better, answer no.
+  - An entry in `others` that comes from *another* list (its `list` differs from the `list` of
+    `institution`) and has the same name and kind in the same union (or the same village) is the same
+    institution listed twice: it is not a rival; ignore it.
+  - A rival is an entry with the same or a nearly identical name and the same kind in a *different*
+    union or village, or a second such entry in the *same* list as this institution.
 
 ## How to write your answers
 

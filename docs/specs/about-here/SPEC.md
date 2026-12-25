@@ -258,21 +258,25 @@ stratum an item is in. Each item shows:
   shown for the item, each in the same form (names, kind, village, union, upazila, list) and without
   any id, distance or position.
 
-(added 25 Dec 2026, before any sample was drawn) **Rulings A–F.** The session that will supply the
-readers found four weaknesses in the read as card AH4 built it; the lead ruled on them before any
-sample was drawn, and card AH4b built the rulings into the tool and the sheet. (A) Each item also
-shows `others`: the other candidates the original readers were shown for it, the drawn one left out,
-each with only its names, kind, village, union, upazila and list, sorted by name and then union so
-that the order tells nothing; when there are more than 12, the 12 whose names are most like the
-institution's, and the number left out. (B) Question 1 asks about the work's title, description and
-location words, not only its title. (C) An institution in another upazila than the work's, or in
-another union than the one the work's texts name, is a yes to question 2; an empty field is no reason
-for unsure. (D) Spelling, abbreviation and Bangla against English are the same name; another kind, or
-a distinguishing word missing or added, is not a plain yes. (E) When an institution in `others` fits
-the work's texts as well as this one, question 1 is unsure; when it fits better, no. (F) A marker is
-also left out when any record of its work is in an exclude file, whatever the part. The sheet
-(READ-SHEET.md, "How to judge") holds C–E in full. No bar, seed, size, floor or counting rule changed.
-One limit remains: the readers judge from the texts and the list entries, not from the ground.
+(added 25 Dec 2026, before any sample was drawn) **Rulings A–G.** The session that will supply the
+readers found four weaknesses in the read as card AH4 built it; the lead ruled on them, and on one
+more point (G), before any sample was drawn, and card AH4b built the rulings into the tool and the
+sheet. (A) Each item also shows `others`: the other candidates the original readers were shown for
+it, the drawn one left out, each with only its names, kind, village, union, upazila and list, sorted
+by name and then union so that the order tells nothing; when there are more than 12, the 12 whose
+names are most like the institution's, and the number left out. (B) Question 1 asks about the work's
+title, description and location words, not only its title. (C) An institution in another upazila
+than the work's, or in another union than the one the work's texts name, is a yes to question 2; an
+empty field is no reason for unsure. (D) Spelling, abbreviation and Bangla against English are the
+same name; another kind, or a distinguishing word missing or added, is not a plain yes. (E) When an
+institution in `others` fits the work's texts as well as this one, question 1 is unsure; when it fits
+better, no. (F) A marker is also left out when any record of its work is in an exclude file, whatever
+the part. (G) An entry of `others` from another list with the same name and kind in the same union or
+village is the same institution listed twice, not a rival; a rival has the same or a nearly identical
+name and the same kind in a different union or village, or is a second such entry in the
+institution's own list. The sheet (READ-SHEET.md, "How to judge") holds C, D, E and G in full. No
+bar, seed, size, floor or counting rule changed. One limit remains: the readers judge from the texts
+and the list entries, not from the ground.
 
 **What each reader answers, per item:**
 1. *Is the institution that the work's title, description or location words name this institution?*

@@ -387,6 +387,10 @@ describe('the readers’ sheet', () => {
     // (AH4b) the sheet tells of the other candidates and holds the rules for judging them
     expect(read('READ-SHEET.md')).toMatch(/^- `others` \(added 25 Dec 2026, before any read was drawn\)/m);
     expect(read('READ-SHEET.md')).toMatch(/## How to judge\n\n\(added 25 Dec 2026, before any read was drawn\)\n[\s\S]*`others` fits/);
+    // ruling G: the same institution in another list is no rival, and the sheet names the key to compare
+    expect(read('READ-SHEET.md')).toMatch(/institution listed twice: it is not a rival; ignore it\.\n  - A rival is an entry/);
+    expect(read('READ-SHEET.md')).toContain('its `list` differs from the `list` of\n    `institution`');
+    expect(read('SPEC.md')).toMatch(/\(G\) An entry of `others` from another list/);
     const example = /^\{"item".+\}$/m.exec(read('READ-SHEET.md'))![0];
     expect(parseAnswers(example, new Map([[(JSON.parse(example) as { item: string }).item, 'q1']])).problems).toEqual([]);
   });
