@@ -34,6 +34,20 @@ export const loc: Translation<typeof source> = {
   'how.rhd.package': 'The record’s package number {pkg} is a package the Roads and Highways Department (RHD) draws on its own map of works; the line is that drawing, on RHD road {road}.',
   'how.rhd.packageNoRoad': 'The record’s package number {pkg} is a package the Roads and Highways Department (RHD) draws on its own map of works; the line is that drawing.',
   'how.rhd.stretch': 'The title gives RHD road {road} and km {km}; the line is that part of the road on RHD’s own road map, {band} m longer at each end because a km figure is not exact.',
+  // method 11 (card LG1): the town engineer's own drawing in LGED's urban programme (LGCRRP). The
+  // programme's website was switched off on 31 Dec 2026, so the words name it and the day of the copy
+  // instead of a link. {scheme} and {town} are the site's own (English) words; {place} from placeName.
+  'how.lgcrrp.line': 'The town’s engineer drew this line for “{scheme}” (package {pkg}, {town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.lineNoName': 'The town’s engineer drew this line for package {pkg} ({town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.marker': 'The town’s engineer marked this point for “{scheme}” (package {pkg}, {town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.markerNoName': 'The town’s engineer marked this point for package {pkg} ({town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.copied': 'That website was due to close on 31 December 2026; DeshMap copied the drawing on {date}.',
+  'how.lgcrrp.checks': 'DeshMap checked it three ways: the engineer marked it as correct, it lies inside {place}, and its length on the map, {drawn} m, is close to the {stated} m the work states.',
+  'how.lgcrrp.checksNoLength': 'DeshMap checked it: the engineer marked it as correct, and it lies inside {place}. No length is stated to compare.',
+  'how.lgcrrp.workUpazila': 'the work’s upazila',
+  'how.lgcrrp.photoNear': 'One of the engineer’s photos of the work was taken {m} m from it.',
+  'how.lgcrrp.photoFar': 'The engineer’s nearest photo of the work was taken {m} m from it.',
+  'how.lgcrrp.photoNone': 'The engineer’s photos give no position.',
   'how.road.prefixNamed': 'The ID’s first five digits are the code of {place}, which the record names too.',
   'how.road.prefix': 'The ID’s first five digits are the code of {place}.',
   'how.road.upazila': 'The title gives LGED road ID {code}, but the road is not drawn ({why}). The ID’s first five digits are the code of {place}, so the work is shown there.',

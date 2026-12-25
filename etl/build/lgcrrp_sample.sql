@@ -1,0 +1,82 @@
+-- The gate's read for method 11, LGED's urban schemes (docs/LOCATE.md "Method 11 — LGED urban
+-- schemes", gate lgcrrp_scheme): a seeded sample of the (work, scheme) pairs step 37_lgcrrp would
+-- draw (status lgcrrp_scheme, a photo tier the gate's threshold names), with what a reader needs to
+-- judge "this drawing is the site of this work" and nothing that places it: no coordinate leaves
+-- the database, only names, lengths and distances in metres. Kept as :b.lgcrrp_sample, so the read
+-- and its recording (etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_200 <n> <hits> "…") rest on
+-- one fixed list. Run after a build has swapped (the work's words come from :pn, by the anchor
+-- record, which is stable; the build's work ids are not).
+--
+--   docker exec -i deshmap-pg psql -X -U deshmap -d deshmap -v n=200 < etl/build/lgcrrp_sample.sql
+--
+-- Variables: b (bld), pn (pub), gzs (gz), n (200), seed (the default below; a fresh read takes a new seed).
+
+\set ON_ERROR_STOP on
+\if :{?b}
+\else
+\set b bld
+\endif
+\if :{?pn}
+\else
+\set pn pub
+\endif
+\if :{?gzs}
+\else
+\set gzs gz
+\endif
+\if :{?n}
+\else
+\set n 200
+\endif
+\if :{?seed}
+\else
+\set seed lg1-lgcrrp-read-20261225
+\endif
+
+drop table if exists :b.lgcrrp_sample;
+create table :b.lgcrrp_sample as
+with g as (
+  select coalesce((select threshold -> 'tiers' from app.loc_gate where method = 'lgcrrp_scheme'), '["A"]') as tiers
+), p as (
+  select j.*, row_number() over (order by md5(:'seed' || ':' || j.anchor_record_id || ':' || j.scheme_id)) as pair_no
+    from :b.lgcrrp_judged j, g
+   where j.status = 'lgcrrp_scheme' and g.tiers ? j.photo_tier
+)
+select p.pair_no, p.anchor_record_id, p.scheme_id,
+       -- the work, as DeshMap shows it
+       coalesce(w.title_en, w.title_bn) as work_title, o.name as office, w.value_taka, r.package_no as work_package_no,
+       u.name_en as upazila,
+       -- the scheme, as the town's engineer entered it
+       s.scheme_name, s.unit_name as town, s.district_name, s.package_name as scheme_package_no, s.sector, s.sub_sector,
+       s.work_type, case when p.precision = 2 then 'line' else 'marker' end as drawing,
+       round(p.scheme_length_m)::int as stated_m, round(p.drawn_m)::int as drawn_m,
+       round((p.drawn_m / nullif(p.scheme_length_m, 0))::numeric, 2) as length_ratio,
+       -- the three parts (all passed, or the pair would not be here) and the photo signal
+       p.geo_tags_correct as marked_correct, p.all_inside as inside_upazila,
+       case when p.length_ok then 'agrees' else 'not stated' end as length_check,
+       p.n_photo_pos, p.photo_min_m, p.photo_max_m, p.photo_tier, p.match_tier,
+       -- what lies near the drawing on DeshMap's other maps (DeshMap holds no OpenStreetMap roads:
+       -- the nearest LGED road line within 500 m, and the nearest named gazetteer place within 300 m)
+       rd.name as near_lged_road, rd.m as near_lged_road_m,
+       ft.name as near_place, ft.kind as near_place_kind, ft.m as near_place_m,
+       -- the reader fills these: yes (the drawing is this work's site), no, unclear (counted as no)
+       null::text as reader_answer, null::text as reader_note
+  from p
+  join :b.lgcrrp_sch s using (scheme_id)
+  left join :pn.record r on r.record_id = p.anchor_record_id
+  left join :pn.work w on w.work_id = r.work_id
+  left join :pn.office o on o.office_id = w.office_id
+  left join :pn.place u on u.place_id = p.upazila_id
+  left join lateral (select x.name, round(st_distance(x.geom::geography, p.geom::geography))::int as m
+                       from :pn.road x where x.name is not null and st_dwithin(x.geom, p.geom, 0.005)
+                      order by x.geom <-> p.geom limit 1) rd on true
+  left join lateral (select coalesce(f.name_en, f.name_bn) as name, f.kind, round(st_distance(f.pt::geography, p.geom::geography))::int as m
+                       from :gzs.feature f where coalesce(f.name_en, f.name_bn) is not null and st_dwithin(f.pt, p.geom, 0.003)
+                      order by f.pt <-> p.geom limit 1) ft on true
+ where p.pair_no <= :n
+ order by p.pair_no;
+
+select pair_no, anchor_record_id, scheme_id, work_title, office, value_taka, upazila, scheme_name, town, sector, drawing,
+       stated_m, drawn_m, length_check, n_photo_pos, photo_min_m, photo_tier, near_lged_road, near_lged_road_m,
+       near_place, near_place_kind, near_place_m
+  from :b.lgcrrp_sample order by pair_no;

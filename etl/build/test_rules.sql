@@ -1044,6 +1044,57 @@ insert into check_case values
   ('rhd_near: 5.2 km, measured on the sphere, is not within 5 km', etl.rhd_near(st_setsrid(st_makepoint(0, 0.047), 4326), st_setsrid(st_makepoint(0, 0), 4326), 5000)::text, 'false'),
   ('rhd_band_m: 1.5% far out', etl.rhd_band_m(100)::text, '1500');
 
+-- method 11, LGED's urban schemes (card LG1): the package key both sides share, the three-part check
+-- and the photo tier. The forms are those e-GP and the programme's site write; the towns are made up.
+insert into check_case
+select 'lgcrrp_key: ' || c.name, coalesce((select concat_ws('|', k.prefix, k.town, k.year, k.kind, k.num, nullif(k.suf, ''))
+                                             from etl.lgcrrp_key(c.p) k where k.year is not null), 'null'), c.expected
+  from (values
+    ('the plain form', 'LGCRRP/Testpur/2021-22/W-01', 'LGCRRP|TESTPUR|2021-22|W|1'),
+    ('spaces, no slash before the kind', 'LGCRRP/ TESTPUR /2024-25W-11', 'LGCRRP|TESTPUR|2024-25|W|11'),
+    ('a comma for a slash', 'LGCRRP/TESTPUR/2023-24,W-04', 'LGCRRP|TESTPUR|2023-24|W|4'),
+    ('dashes only', 'LGCRRP-TESTPUR-2022-23-W-03', 'LGCRRP|TESTPUR|2022-23|W|3'),
+    ('Pourashava dropped, a four-digit second year', 'LGCRRP/Testpur Pourashava/2022-2023/W-05', 'LGCRRP|TESTPUR|2022-23|W|5'),
+    ('City Corporation dropped, no kind', 'LGCRRP/Testpur City Corporation/2021-22/04', 'LGCRRP|TESTPUR|2021-22|?|4'),
+    ('a one-letter suffix, a backslash, zero padding', 'LGCRRP\Testpur\2022-23\W-010A', 'LGCRRP|TESTPUR|2022-23|W|10|A'),
+    ('an underscore and a long dash', 'LGCRRP_Testpur_2022–23_W_02', 'LGCRRP|TESTPUR|2022-23|W|2'),
+    ('no year', 'LGCRRP/Testpur/W-01', 'null'),
+    ('no number at the end', 'LGCRRP/Testpur/2022-23/W-01/RE', 'null'),
+    ('nothing before the year', '2022-23/W-01', 'null')
+  ) c(name, p, expected);
+insert into check_case values
+  ('lgcrrp_prefix_ok: the programme', etl.lgcrrp_prefix_ok('LGCRRP')::text, 'true'),
+  ('lgcrrp_prefix_ok: two letters off', etl.lgcrrp_prefix_ok('LGCCRRPP')::text, 'true'),
+  ('lgcrrp_prefix_ok: LGED''s own numbers are not', etl.lgcrrp_prefix_ok('LGED')::text, 'false'),
+  ('lgcrrp_prefix_ok: another programme', etl.lgcrrp_prefix_ok('ARRP')::text, 'false'),
+  ('lgcrrp_prefix_ok: none', etl.lgcrrp_prefix_ok(null)::text, 'false'),
+  ('lgcrrp_length_ok: 0.8 of the stated length agrees', etl.lgcrrp_length_ok(1, 1000, 800)::text, 'true'),
+  ('lgcrrp_length_ok: 1.25 of it agrees', etl.lgcrrp_length_ok(1, 1000, 1250)::text, 'true'),
+  ('lgcrrp_length_ok: 1.26 does not', etl.lgcrrp_length_ok(1, 1000, 1260)::text, 'false'),
+  ('lgcrrp_length_ok: a fifth does not', etl.lgcrrp_length_ok(2, 1000, 200)::text, 'false'),
+  ('lgcrrp_length_ok: markers only, nothing to compare', coalesce(etl.lgcrrp_length_ok(0, 1000, null)::text, 'null'), 'null'),
+  ('lgcrrp_length_ok: no stated length', coalesce(etl.lgcrrp_length_ok(1, null, 500)::text, 'null'), 'null'),
+  ('lgcrrp_length_ok: a stated 0', coalesce(etl.lgcrrp_length_ok(1, 0, 500)::text, 'null'), 'null'),
+  ('lgcrrp_verdict: all three pass', etl.lgcrrp_verdict(true, true, true, true, true), 'lgcrrp_scheme'),
+  ('lgcrrp_verdict: passes with no length to compare', etl.lgcrrp_verdict(true, true, true, true, null), 'lgcrrp_scheme'),
+  ('lgcrrp_verdict: not ticked correct', etl.lgcrrp_verdict(false, true, true, true, true), 'lgcrrp_not_marked_correct'),
+  ('lgcrrp_verdict: no tick at all', etl.lgcrrp_verdict(null, true, true, true, true), 'lgcrrp_not_marked_correct'),
+  ('lgcrrp_verdict: a point outside Bangladesh', etl.lgcrrp_verdict(true, false, true, true, true), 'lgcrrp_outside_bangladesh'),
+  ('lgcrrp_verdict: the work has no upazila', etl.lgcrrp_verdict(true, true, false, null, true), 'lgcrrp_no_upazila'),
+  ('lgcrrp_verdict: a tested point outside the upazila', etl.lgcrrp_verdict(true, true, true, false, true), 'lgcrrp_outside_upazila'),
+  ('lgcrrp_verdict: the length differs', etl.lgcrrp_verdict(true, true, true, true, false), 'lgcrrp_length_differs'),
+  ('lgcrrp_photo_tier: a photo on the line', etl.lgcrrp_photo_tier(0), 'A'),
+  ('lgcrrp_photo_tier: 100 m is A', etl.lgcrrp_photo_tier(100), 'A'),
+  ('lgcrrp_photo_tier: 101 m is C', etl.lgcrrp_photo_tier(101), 'C'),
+  ('lgcrrp_photo_tier: 500 m is C', etl.lgcrrp_photo_tier(500), 'C'),
+  ('lgcrrp_photo_tier: 501 m is D', etl.lgcrrp_photo_tier(501), 'D'),
+  ('lgcrrp_photo_tier: no photo position', etl.lgcrrp_photo_tier(null), 'B'),
+  -- (points on the equator, no real place: a line of five vertices gives its first, third and last)
+  ('lgcrrp_test_points: first, middle and last vertex of each line, and every marker',
+   st_astext(etl.lgcrrp_test_points('MULTILINESTRING((0 0,1 0,2 0,3 0,4 0),(9 9,9 8))'::geometry, 'MULTIPOINT((5 5))'::geometry)),
+   'MULTIPOINT((0 0),(2 0),(4 0),(9 9),(9 8),(9 8),(5 5))'),
+  ('lgcrrp_test_points: markers only', st_astext(etl.lgcrrp_test_points(null, 'MULTIPOINT((5 5),(6 6))'::geometry)), 'MULTIPOINT((5 5),(6 6))');
+
 do $$
 declare r record; bad int := 0;
 begin

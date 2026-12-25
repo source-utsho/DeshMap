@@ -3437,6 +3437,103 @@ language sql immutable parallel safe as $$
 $$;
 
 -- ------------------------------------------------------------------------------------------
+-- Method 11, LGED's urban schemes (docs/LOCATE.md "Method 11 — LGED urban schemes", card LG1).
+-- LGED's urban programme (LGCRRP) numbers a package LGCRRP/<town>/<year>/W-<number>; e-GP and the
+-- programme's own site write the same number with other spacing, dashes, commas, zero padding,
+-- "Pourashava" or not, and town spellings a letter or two apart. etl.lgcrrp_key reads the parts
+-- both sides share: the prefix (the first part, letters only), the town (the second part, letters
+-- only, a trailing POURASHAVA / PAURASHAVA / MUNICIPALITY / CITYCORPORATION / CC / PS dropped), the
+-- year (the first "20yy-yy", "20yy-20yy" or "20yy/yy", as 20yy-yy), the kind (letters right before
+-- the closing number; '?' when there are none), the number (zero padding dropped) and a one-letter
+-- suffix ('' when none). Null parts when there is no year or no number at the end. When the parts
+-- before the year have no '/' between prefix and town ("LGCRRP-NABIGANJ-2022-23"), dashes and
+-- spaces split them. Step 37_lgcrrp confirms a town spelling a letter or two off by the contract
+-- amount; this function only reads.
+create or replace function etl.lgcrrp_key(p text, out prefix text, out town text, out year text,
+                                          out kind text, out num int, out suf text)
+language plpgsql immutable parallel safe as $f$
+declare
+  yre constant text := '(20\d\d)\s*[-/]\s*(?:20)?(\d\d)(?!\d)';
+  s text; y text[]; head text; tail text; t text[]; parts text[];
+begin
+  s := translate(upper(coalesce(p, '')), E'\\–—_,', '/---/');
+  y := regexp_match(s, yre);
+  if y is null then return; end if;
+  head := left(s, regexp_instr(s, yre) - 1);
+  tail := substr(s, regexp_instr(s, yre, 1, 1, 1));
+  t := regexp_match(tail, '([A-Z]*)[\s./-]*0*(\d+)\s*([A-Z]?)[\s.]*$');
+  if t is null or length(t[2]) > 9 then return; end if;
+  parts := array(select regexp_replace(x, '[^A-Z]', '', 'g') from unnest(string_to_array(head, '/')) with ordinality u(x, i)
+                  where regexp_replace(x, '[^A-Z]', '', 'g') <> '' order by i);
+  if cardinality(parts) = 0 then return; end if;
+  prefix := parts[1];
+  town := coalesce(parts[2], '');
+  if town = '' then
+    parts := array(select regexp_replace(x, '[^A-Z]', '', 'g') from unnest(regexp_split_to_array(head, '[-/ ]+')) with ordinality u(x, i)
+                    where regexp_replace(x, '[^A-Z]', '', 'g') <> '' order by i);
+    if cardinality(parts) >= 2 then prefix := parts[1]; town := parts[2]; end if;
+  end if;
+  town := coalesce(nullif(regexp_replace(town, '(POURASHAVA|PAURASHAVA|MUNICIPALITY|CITYCORPORATION|CC|PS)$', ''), ''), town);
+  year := y[1] || '-' || y[2];
+  kind := coalesce(nullif(t[1], ''), '?');
+  num := t[2]::int;
+  suf := t[3];
+end
+$f$;
+
+-- A DeshMap record's package number is the urban programme's when its prefix is LGCRRP give or
+-- take two letters ("LGCRP", "LGCCRRP"); "LGED/…" and the other programmes' numbers are not.
+create or replace function etl.lgcrrp_prefix_ok(prefix text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(levenshtein(prefix, 'LGCRRP') <= 2, false)
+$$;
+
+-- Part 3 of the check: the drawn length (on the sphere) within 0.8 to 1.25 of the length the scheme
+-- states. Null when there is nothing to compare (markers only, no stated length, no drawn line):
+-- then this part does not refuse.
+create or replace function etl.lgcrrp_length_ok(n_lines int, stated_m float8, drawn_m float8) returns bool
+language sql immutable parallel safe as $$
+  select case when coalesce(n_lines, 0) > 0 and stated_m > 0 and drawn_m > 0
+              then drawn_m / stated_m between 0.8 and 1.25 end
+$$;
+
+-- The points of a drawing the inside test reads: the first, middle and last vertex of every line
+-- (the middle one is vertex n/2 + 1 of n) and every marker.
+create or replace function etl.lgcrrp_test_points(lines geometry, markers geometry) returns geometry
+language sql immutable parallel safe as $$
+  select st_collect(pt) from (
+    select x.pt from st_dump(lines) d
+     cross join lateral (values (st_startpoint(d.geom)), (st_pointn(d.geom, st_npoints(d.geom) / 2 + 1)), (st_endpoint(d.geom))) x(pt)
+    union all
+    select m.geom from st_dump(markers) m
+  ) p where pt is not null
+$$;
+
+-- The three-part check of one scheme's drawing against the work it is matched to, first refusal
+-- that applies: (1) the town engineer ticked the drawing as correct; (a point outside Bangladesh's
+-- box is refused here too); (2) every tested point lies inside the upazila DeshMap holds for the
+-- work (none known: refused); (3) the drawn length agrees with the stated one where both exist.
+-- 'lgcrrp_scheme' passes.
+create or replace function etl.lgcrrp_verdict(geo_tags_correct bool, in_bangladesh_box bool, has_upazila bool,
+                                              all_inside bool, length_ok bool) returns text
+language sql immutable parallel safe as $$
+  select case when geo_tags_correct is not true then 'lgcrrp_not_marked_correct'
+              when in_bangladesh_box is not true then 'lgcrrp_outside_bangladesh'
+              when not coalesce(has_upazila, false) then 'lgcrrp_no_upazila'
+              when all_inside is not true then 'lgcrrp_outside_upazila'
+              when length_ok is false then 'lgcrrp_length_differs'
+              else 'lgcrrp_scheme' end
+$$;
+
+-- The second, independent signal: how far the engineer's nearest photo position is from the
+-- drawing. A within 100 m; B no photo position; C 100 to 500 m; D every photo over 500 m. Which
+-- tiers are drawn is the gate's threshold (app.loc_gate 'lgcrrp_scheme', key "tiers").
+create or replace function etl.lgcrrp_photo_tier(nearest_m float8) returns text
+language sql immutable parallel safe as $$
+  select case when nearest_m is null then 'B' when nearest_m <= 100 then 'A' when nearest_m <= 500 then 'C' else 'D' end
+$$;
+
+-- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
 -- the live pub was built with, so a nightly build that installed new rules and then failed never

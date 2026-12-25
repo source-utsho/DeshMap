@@ -51,6 +51,7 @@ back-test (**built**; `gazetteer_a` opens on the recorded 100-pin hand read of t
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
 | 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a link in `pub.work_road`; P2 line (the road inside the upazila) when the link is the work's only road | `work_road.basis`, `road_named` | 1a, K1 | built · gate on (drawn since K1) |
 | 10 | Government compound the title names (DC office, jail, health complex, Secretariat …) → its one mapped feature | `compound` | P1 | `site_compound` | K4 | built · gate on |
+| 11 | LGED urban programme (LGCRRP): each scheme the town's engineer drew for the record's own package, passing a three-part check | `lgcrrp_scheme` | P2 line (P1 for a lone marker) | `lgcrrp_scheme` | LG1 | built · gate off |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
 round-2 plan folds 4 and 5 together. This table is the one the code, the gates and the fixtures use.
@@ -1994,10 +1995,79 @@ the fix round):
   7 placed, 7 right (of 273), recorded as eval `gold:holdout`. Too few to judge the gate.
 - Gate `compound`: opened on 96/100, closed on 92/100, open on the 98/100 read of the final rules.
 
+## Method 11 — LGED urban schemes (`37_lgcrrp.sql`, card LG1)
+
+Status: **built · gate off** (`lgcrrp_scheme`, migration 310). LGED's urban programme (LGCRRP, 339
+pourashavas and city corporations) shows, for every scheme of every package, the line or marker the
+town's engineer drew. The site was switched off on 31 Dec 2026; the warehouse copied it once, on 25
+Dec 2026, into `public.lgcrrp_scheme`, and DeshMap copies that frozen table to `src.lgcrrp_scheme`
+(docs/SOURCE.md). Owner's ruling (decision 12, 25 Dec 2026): match by package number, draw a scheme
+only when it passes the three-part check. Licence `lgcrrp-mis` ("Licences"); source `lgcrrp_mis`;
+confidence medium; basis `typed` (the source's own drawing of the record's own package, as RHD's).
+
+1. **Records.** e-GP records (not an R1 kind) whose package number `etl.lgcrrp_key` reads (prefix,
+   town, year, kind, number, suffix: "LGCRRP/ Testpur Pourashava/2022-2023/W-05" is
+   LGCRRP|TESTPUR|2022-23|W|5) with a prefix two letters or fewer from LGCRRP (`etl.lgcrrp_prefix_ok`).
+2. **The match** (`bld.lgcrrp_key_match`): the record's key equals a copied package's (`exact`); or
+   e-GP wrote no kind and the copy has one package of that town, year and number (`kind_missing`);
+   or the town is spelt one or two letters apart (5 letters or more), the one such e-GP key, and the
+   copied schemes' contracted amounts add up to an e-GP contract value of the key within 1%
+   (`town_spelling`; without that amount check it is not used). A work's records that match two
+   copied packages refuse the work (`lgcrrp_records_differ`).
+3. **The check**, per scheme drawing (`etl.lgcrrp_verdict`, in order): the engineer ticked it correct
+   (`lgcrrp_not_marked_correct`) and every point is in Bangladesh's box (`lgcrrp_outside_bangladesh`);
+   every tested point (`etl.lgcrrp_test_points`: the first, middle and last vertex of each line, and
+   every marker) lies inside one upazila or city corporation that the work's records name at P3/P4
+   (not the office's territory; none: `lgcrrp_no_upazila`, none holding them all:
+   `lgcrrp_outside_upazila`); where a length is stated and a line drawn, the drawn length is 0.8 to
+   1.25 of it (`etl.lgcrrp_length_ok`; `lgcrrp_length_differs`).
+4. **Then the rules every drawn place keeps**: a work already drawn by any of its records (a P1/P2
+   row from steps 30-37 before this one) is left as it is (`record_has_pin_or_line`); a purchase is
+   not drawn (`purchase`: 20 works, mostly street-light extensions, whose type says goods); a marker
+   is a pin only alone (`lgcrrp_several_markers`) and never within 30 m of a place's centre
+   (`point_on_place_centre`, rule 3); a line of repeated points with no length is no line
+   (`lgcrrp_line_empty`). Method 9 (step 52) does not draw over these rows: it draws only
+   works with no P1/P2.
+5. **Rows.** Each passing scheme is its own row under the work, never one merged shape: a line is P2
+   (`st_multi` of the engineer's lines, `place_id` the upazila that held it), a lone marker P1
+   (`place_id` its union or pourashava in that upazila, else the upazila); `feature_id`
+   `lgcrrp:<scheme_id>`, so step 40 keeps one row per work and scheme whichever record gave it.
+6. **Photo tier** (`etl.lgcrrp_photo_tier`, a second, independent signal): the distance from the
+   drawing to the engineer's nearest photo position: A within 100 m, B no photo position, C 100 to
+   500 m, D farther. The gate's `threshold.tiers` names the tiers drawn: `["A"]` (migration 310);
+   B, C and D are measured in `bld.lgcrrp_judged` and need a read of their own before a migration
+   names them.
+
+`how` = `{method, scheme_id, scheme_name, town, package_no, sector, drawing (line | marker),
+stated_m, drawn_m, length (agrees | not_stated), photo_tier, photo_m, copied}`, shown by
+`src/lib/loc/how.ts` (`loc.how.lgcrrp.*`): who drew it, where, the day DeshMap copied it (the site is
+gone, so no link), the three checks, the nearest photo. Tables: `bld.lgcrrp_sch` (schemes with key
+and photo distances), `bld.lgcrrp_pkg`, `bld.lgcrrp_rec`, `bld.lgcrrp_key_match`, `bld.lgcrrp_pair`,
+`bld.lgcrrp_work`, `bld.lgcrrp_judged` (every (work, scheme) pair with a drawing: `verdict`, the
+three-part result, and `status`, what became of it).
+
+**Gate** `lgcrrp_scheme`: a fresh read of 200 would-draw (work, scheme) pairs, seeded
+(`etl/build/lgcrrp_sample.sql`: seed string in the file, order `md5(seed:anchor_record_id:scheme_id)`,
+kept as `bld.lgcrrp_sample`), "the drawing is this work's site", unclear counted as no: precision
+≥ 95% and Wilson lower bound ≥ 92% (192 or more of 200), recorded with
+`etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_200 200 <hits> "…"`, which judges `wilson_lo`
+since card LG1. The sample shows the reader the work's title, office and value, the scheme's name,
+town, sector, stated and drawn length, the checks, the photo distances, and the nearest LGED road
+(500 m) and gazetteer place (300 m) by name and metres; never a coordinate. (DeshMap holds no
+OpenStreetMap roads.)
+
+**Dry run** (25 Dec 2026, private schemas against the pub of 25 Dec, gate closed; card LG1's
+handoff, docs/handoff/81): 2,637 of 2,880 copied packages match a record (2,620 strongly); 2,770
+works; 7,244 drawings; 6,306 pass the three parts in 2,435 works (2,434 not drawn today); photo tier
+A 4,803 drawings in 2,028 works; with the gate open (tier A, after rule 4) it would draw 4,729
+(4,474 lines, 255 lone markers) in 1,998 works. 137 drawings of 46 works
+fail part 2 only because step 40 moves those works out of a Sadar upazila after this step runs
+(their records name the Sadar; the pourashava lies in another upazila): open.
+
 ## Gates
 
 `app.loc_gate` (one row per gate key above, seeded **closed** by migration 300; `method_no` is the
-method's number here, 0 to 10: migrations 302 and 304 widened the check for methods 9 `road_named` and 10 `compound`, and the
+method's number here, 0 to 11: migrations 302, 304 and 310 widened the check for methods 9 `road_named`, 10 `compound` and 11 `lgcrrp_scheme`, and the
 column comment in migration 300, "0 … 8", predates it) and `app.loc_gate_eval` (every measurement: test set, `n_eval`, `n_hit`, precision, Wilson lower bound,
 median error, disagreement share, `passed`, the build measured). A gate row can be `enabled` only
 when its `last_eval_id` is a **passing measurement of that same method** — a trigger
@@ -2029,6 +2099,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `bridge_on_map` | audit of 200 ≥ 95% |
 | `rhd_package` | a hand read of every would-draw row, or a seeded 100, ≥ 97% "the line is the road work the title names", unclear counted as no (migration 308) |
 | `rhd_stretch` | landmark calibration median < 1 km (`bld.rhd_landmark`); audit of 200 (or all, if fewer) ≥ 95% |
+| `lgcrrp_scheme` | a fresh seeded read of 200 would-draw (work, scheme) pairs (`etl/build/lgcrrp_sample.sql`), the drawing is the work's site, ≥ 95% and Wilson lower bound ≥ 92%, unclear counted as no; draws photo tiers `["A"]` (migration 310) |
 | `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
 | `road_named` | 50 named links with `n_roads = 1`, read by hand, ≥ 90% (unclear counted as no), ≥ 50 read (migration 302) |
@@ -2135,6 +2206,7 @@ coordinates beyond the row's own geometry — so the page needs no join to `gz`:
 | `road_stretch_rhd` | 6 | 2 | the stated km chainage of an RHD road on RHD's field road layer, plus a band (6b) |
 | `site_agent` | 7 | 1 | a candidate two separate machine readings chose |
 | `site_compound` | 10 | 1 | the government compound the title names, at its one mapped feature (`gz.compound`) |
+| `lgcrrp_scheme` | 11 | 2 / 1 | a scheme line (or lone marker) the town's engineer drew in LGED's urban programme for the record's own package, passing the three-part check |
 | (`how.confirm`) | 8 | 1/2 | a site two visitors confirmed (moderated): its own evidence stays, `how.confirm.state = confirmed` |
 | `site_disputed` | 8 | 6 | a pin or line two visitors said is wrong: hidden, the work falls back to its other places |
 | `road_named` | 9 | 2 | the one LGED road whose two ends the title names, inside the work's upazila (card K1) |
@@ -2217,11 +2289,16 @@ non-publishable geometry.
   which `check.sql` enforces.
 - **What would stay out of any open file** (`src/lib/loc/licence.ts`, `UNPUBLISHABLE_LICENCES`): the
   geometry of a `work_place` row whose licence is `ODbL-1.0`, `hdx-other`, `nsdi-none`, `dghs-site`, `lged-renum` (a road line found through a
-  renumbered LGED code, method 1 "Renumbered codes", until the owner rules) or `rhd-gis` (RHD's own
-  GIS lines, method 6: RHD states no reuse licence; site only, credited to RHD). Until card ND1 (24 Dec
+  renumbered LGED code, method 1 "Renumbered codes", until the owner rules), `rhd-gis` (RHD's own
+  GIS lines, method 6: RHD states no reuse licence; site only, credited to RHD) or `lgcrrp-mis`
+  (LGED's urban programme drawings, method 11: a private matching aid). Until card ND1 (24 Dec
   2026) this kept them out of the OCDS releases, the bulk file and the public API; those are gone
   (owner: no open data, docs/SPEC.md §12), so the list gates nothing today. It is kept, with its
   test, for any file the owner may allow later.
+- **LGED's urban programme drawings** (card LG1): the programme's site states no licence. Owner's
+  rule (25 Dec 2026): a private matching aid, the rows never leave DeshMap, the lines may be drawn.
+  Licence code `lgcrrp-mis` (in `UNPUBLISHABLE_LICENCES`, test in `licence.test.ts`): shown on the
+  site only, the "how we know" line naming LGED's programme and the day of the copy (the site is gone).
 - **Overture places**: CDLA-Permissive-2.0 (other Overture themes are ODbL). **Google Open Buildings**:
   CC BY 4.0. **Microsoft building footprints**: ODbL.
 - **ADB contract data** is non-commercial by ADB's terms and stays out until the owner rules.

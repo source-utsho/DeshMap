@@ -46,3 +46,4 @@ bppa_contract_award	public.bppa_contract_award	max(fetched_at)
 bppa_noa	public.bppa_award_notice (not text)	max(parsed_at)
 rhd_work_package	public.rhd_work_package (PMP_All, with a package number)	max(fetched_at)
 rhd_road_line	public.rhd_road_line (field layer, chainage)	max(fetched_at)
+lgcrrp_scheme	public.lgcrrp_scheme (LGED urban schemes, frozen copy of 25 Dec 2026)	-
