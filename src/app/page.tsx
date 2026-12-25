@@ -8,6 +8,7 @@ import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeade
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { MapAttribution } from '@/components/map/MapAttribution';
 import { NowFirst } from '@/components/now/NowFirst';
+import { latestPosts, MapSheetPosts } from '@/components/posts/MapSheetPosts';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref, paneOf } from '@/components/shell/panes';
@@ -20,6 +21,7 @@ import { getNowPage } from '@/lib/data/now';
 import { nowPosts } from '@/lib/data/now-posts';
 import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
+import { placePath, workPath } from '@/lib/ids';
 import { basemapTileUrl } from '@/lib/map/config';
 import { geometryBBox, unionBBox } from '@/lib/map/geometry';
 import { emptyFeed, withMapTotals } from '@/lib/map/home-feed';
@@ -29,6 +31,7 @@ import type { Signup } from '@/lib/map/last-place';
 import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
 import { defaultReach, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
+import type { PageRef } from '@/lib/posts/types';
 import { netPagesFeed, netSignup } from '@/lib/switches';
 import { mapFontFamilies } from './fonts';
 
@@ -61,13 +64,20 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   const [place, work] = await Promise.all([currentPlace(state), state.work ? getWork(state.work) : Promise.resolve(null)]);
   const placeId = place?.placeId ?? 'BD';
-  const [feed, now, legend, version, ancestors, aboutShown] = await Promise.all([
+  // Network step 3 (C26): the page whose latest posts stand in the sheet. The country's has none.
+  const postsOf: (PageRef & { href: string }) | null = work
+    ? { kind: 'work', id: work.recordId, href: workPath(work.recordId) }
+    : place
+      ? { kind: 'place', id: placeId, href: placePath(place) }
+      : null;
+  const [feed, now, legend, version, ancestors, aboutShown, posts] = await Promise.all([
     work ? Promise.resolve(null) : getPlaceFeed(placeId, { filters }),
     placeNow(placeId, filters),
     mapLegend(filters),
     mapDataVersion(),
     place ? getPlaceAncestors(place.placeId) : Promise.resolve([]),
     aboutSource().then((source) => (source.kind === 'none' ? null : t('loc.about.legend'))),
+    latestPosts(postsOf, { lang, t }),
   ]);
   const numbers: NowNumbers = now ?? { n: 0, taka: null, perPerson: null, byStage: [] };
 
@@ -99,6 +109,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   const keep = { filters, metric: state.metric };
   const countryHref = homeHref(keep);
+  const sheetPosts = postsOf && posts.length > 0 ? <MapSheetPosts page={postsOf} posts={posts} lang={lang} t={t} /> : null;
   let header: React.ReactNode;
   let body: React.ReactNode;
 
@@ -107,13 +118,23 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const backLabel = place ? t('map.work.back', { place: placeName(place, lang, 'in') }) : t('map.work.backCountry');
     header = <WorkHeader lang={lang} t={t} backHref={backHref} backLabel={backLabel} />;
     const about = work.bestPrecision <= 2 ? [] : await getAboutForWork(work.workId);
-    body = <WorkBody lang={lang} t={t} card={work.card} about={about} />;
+    body = <WorkBody lang={lang} t={t} card={work.card} about={about} posts={sheetPosts} />;
   } else if (place) {
     const parent = ancestors[ancestors.length - 1] ?? null;
     const sheetPlace: SheetPlace = { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, slug: place.slug, parent };
     const parentHref = parent ? homeHref({ ...keep, place: parent.placeId }) : undefined;
     header = <PlaceHeader lang={lang} t={t} place={sheetPlace} now={numbers} chosen={chosen} closeHref={countryHref} parentHref={parentHref} />;
-    body = <PlaceBody lang={lang} t={t} place={sheetPlace} feed={withMapTotals(feed ?? emptyFeed(placeId, filters), numbers.byStage)} now={numbers} chosen={chosen} />;
+    body = (
+      <PlaceBody
+        lang={lang}
+        t={t}
+        place={sheetPlace}
+        feed={withMapTotals(feed ?? emptyFeed(placeId, filters), numbers.byStage)}
+        now={numbers}
+        chosen={chosen}
+        posts={sheetPosts}
+      />
+    );
   } else {
     const notice = state.place ? t('map.place.notFound') : state.work ? t('map.work.notFound') : null;
     header = <CountryHeader lang={lang} t={t} />;

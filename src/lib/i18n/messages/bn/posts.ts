@@ -97,6 +97,9 @@ export const posts = {
   // — card 15: My page and the way to it —
 
   // — card 16: latest posts on the map’s sheets —
+  // Under what the sheet of a work or a place shows (C26), and the way to the page’s own section.
+  'sheet.title': 'মানুষের সবশেষ পোস্ট',
+  'sheet.all': 'এই পাতার সব পোস্ট',
 
   // — card 17: part 2 data, reports —
 
