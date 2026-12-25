@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Tests the copy of the researched footprints (card RF1) in a throwaway database: the export names
 # its columns one by one and they are the load's columns, the free text is left out, and the load
-# (refresh.sh's own load_object, run on made-up files) takes a good file and refuses a bad batch, a
-# held row, a point outside the country box or without a position, a km mark that is not a number,
-# a duplicate row id, an unknown class or list, and free text in a code column. Every row is
-# invented. Never touches deshmap and needs no settings file.
+# (refresh.sh's own load_object, run on made-up files) takes a good file, leaves out a row with an
+# unknown batch, class or list, a point outside the country box or without a position, a km mark
+# that is not a number or free text in a code column and loads the rest, and refuses the whole file
+# for a duplicate row id, a held row, a header that is not the column list, or more than 20% of its
+# rows left out. Every row is invented. Never touches deshmap and needs no settings file.
 #
 #   etl/load/researched_footprint.test.sh [deshmap_test_<name>]   # default deshmap_test_rf_load
 set -euo pipefail
@@ -132,43 +133,93 @@ if (( LOADED )); then
   got="$(q -c "select (select count(*) from pg_constraint where conrelid = 'src_next.researched_footprint'::regclass and contype = 'p'),
                       (select count(*) from pg_indexes where schemaname = 'src_next' and tablename = 'researched_footprint' and indexdef like '%(record_id)%')")"
   [[ "$got" == "1|1" ]] && ok "primary key on row_id, index on record_id" || no "keys: $got"
+  got="$(q -c "select (select count(*) from pg_attrdef where adrelid = 'src_next.researched_footprint'::regclass),
+                      (select count(*) from pg_proc where proname = 'researched_footprint_missing'),
+                      substring(obj_description('src_next.researched_footprint'::regclass, 'pg_class')
+                                from 'Left out at the load: (.*)\$')::jsonb ->> 'left_out'")"
+  [[ "$got" == "0|0|0" ]] && ok "no default or helper left behind; the comment says 0 left out" || no "after the load: $got"
 else
   no "a good file was refused: $(grep -m1 -E 'ERROR|DIFFERS' "$S/load.log" || tail -n 3 "$S/load.log")"
 fi
 
-# --- bad files are refused, naming the check and the row id, never the position ---------------
-refused() {  # refused LABEL EXPECTED_WORDS ROW
-  local label="$1" words="$2" line="$3" id
+# --- a row that breaks a per-row check is left out, the rest loads ------------------------------
+# (warning lines name the check, the count and the row id, never a position; the counts go to the
+# table's comment)
+left_out() {  # left_out LABEL CHECK ROW
+  local label="$1" check="$2" line="$3" id got
   id="$(sed -E 's/^"([^"]*)".*/\1/' <<<"$line")"
   load "${GOOD[@]}" "$line"
+  if (( ! LOADED )); then no "$label: the file was refused: $(grep -m1 ERROR "$S/load.log")"; return; fi
+  got="$(q -c "select count(*), count(*) filter (where row_id = '$id') from src_next.researched_footprint")"
+  if [[ "$got" != "5|0" ]]; then no "$label: rows loaded (all, the bad one): $got"; return; fi
+  if ! grep -qF -- "left out 1 rows: $check: $id" "$S/load.log"; then
+    no "$label: no line 'left out 1 rows: $check: $id' in: $(grep -m2 WARNING "$S/load.log" | tr '\n' ' ')"; return
+  fi
+  if ! grep -qF -- "left out 1 of 6 rows" "$S/load.log"; then no "$label: no total line"; return; fi
+  if grep -Eq '9[0-9]\.[0-9]|2[0-9]\.[0-9]' <(grep WARNING "$S/load.log"); then no "$label: a warning holds a position"; return; fi
+  got="$(q -c "select substring(obj_description('src_next.researched_footprint'::regclass, 'pg_class')
+                                 from 'Left out at the load: (.*)\$')::jsonb #>> '{checks,$check}'")"
+  if [[ "$got" != 1 ]]; then no "$label: the table's comment does not count it ($got)"; return; fi
+  ok "$label: left out ($check), 5 rows loaded"
+}
+left_out "unknown batch t10" "unknown batch" "$(row 't10:999000000000009:R1[0]' batch=t10)"
+left_out "unknown batch name" "unknown batch" "$(row 'tier3:999000000000009:R1[0]' batch=tier3)"
+left_out "a point east of the box" "position outside the country box" "$(row 't1:999000000000009:R1[0]' lon_num=95.25 lon=95.25)"
+left_out "a point south of the box" "position outside the country box" "$(row 't1:999000000000009:R1[0]' lat_num=19.75 lat=19.75)"
+left_out "a line with a position off the box" "position outside the country box" \
+  "$(row 't1:999000000000009:R1[0]' class=line_by_id list_name=pub_road list_id=999999999 lon_num=80.5)"
+left_out "a point without a position" "point without a position" "$(row 't1:999000000000009:R1[0]' "${nopos[@]}")"
+left_out "half a position" "half a position" \
+  "$(row 't1:999000000000009:R1[0]' class=outline_by_id list_name=pub_place list_id=U-999 lat_num=)"
+left_out "a km mark with a plus" "km mark not a number" \
+  "$(row 't1:999000000000009:R1[0]' class=line_by_id list_name=rhd_road_line list_id=N9 km_from=12+500 km_to=14 "${nopos[@]}")"
+left_out "a km mark in words" "km mark not a number" \
+  "$(row 't1:999000000000009:R1[0]' class=stretch_described list_name=document km_from=0 km_to='about 4' "${nopos[@]}")"
+left_out "an unknown class" "unknown class" "$(row 't1:999000000000009:R1[0]' class=area)"
+left_out "an unknown list" "unknown list" "$(row 't1:999000000000009:R1[0]' list_name=private_list)"
+left_out "a sentence in a code column" "text in a code column" \
+  "$(row 't1:999000000000009:R1[0]' audit_inside='inside, says the reader')"
+left_out "a long code" "text in a code column" \
+  "$(row 't1:999000000000009:R1[0]' source_type=a_source_type_name_longer_than_24)"
+left_out "a host name with a space" "host name not a host name" "$(row 't1:999000000000009:R1[0]' source_host='www.example.org page')"
+
+# --- hard refusals: the file itself is wrong ---------------------------------------------------
+refused() {  # refused LABEL EXPECTED_WORDS ROW…
+  local label="$1" words="$2"; shift 2
+  load "$@"
   if (( LOADED )); then no "$label: loaded"; return; fi
   if ! grep -q -- "$words" "$S/load.log"; then no "$label: refused, but not by '$words': $(grep -m1 ERROR "$S/load.log")"; return; fi
-  if [[ "$words" != duplicate* ]] && ! grep -qF -- "$id" "$S/load.log"; then no "$label: the message does not name $id"; return; fi
   if grep -Eq '9[0-9]\.[0-9]|2[0-9]\.[0-9]' <(grep ERROR "$S/load.log"); then no "$label: the message holds a position"; return; fi
   ok "$label: refused ($words)"
 }
-refused "unknown batch t10" "unknown batch" "$(row 't10:999000000000009:R1[0]' batch=t10)"
-refused "unknown batch name" "unknown batch" "$(row 'tier3:999000000000009:R1[0]' batch=tier3)"
-refused "a held row" "held row" "$(row 't1:999000000000009:R1[0]' held=t)"
-refused "a point east of the box" "outside the country box" "$(row 't1:999000000000009:R1[0]' lon_num=95.25 lon=95.25)"
-refused "a point south of the box" "outside the country box" "$(row 't1:999000000000009:R1[0]' lat_num=19.75 lat=19.75)"
-refused "a line with a position off the box" "outside the country box" \
-  "$(row 't1:999000000000009:R1[0]' class=line_by_id list_name=pub_road list_id=999999999 lon_num=80.5)"
-refused "a point without a position" "point without a position" "$(row 't1:999000000000009:R1[0]' "${nopos[@]}")"
-refused "half a position" "half a position" \
-  "$(row 't1:999000000000009:R1[0]' class=outline_by_id list_name=pub_place list_id=U-999 lat_num=)"
-refused "a km mark with a plus" "km mark not a number" \
-  "$(row 't1:999000000000009:R1[0]' class=line_by_id list_name=rhd_road_line list_id=N9 km_from=12+500 km_to=14 "${nopos[@]}")"
-refused "a km mark in words" "km mark not a number" \
-  "$(row 't1:999000000000009:R1[0]' class=stretch_described list_name=document km_from=0 km_to='about 4' "${nopos[@]}")"
-refused "a duplicate row id" "duplicate" "$(row 't1:999000000000001:R1[0]' audit_usable=f)"
-refused "an unknown class" "unknown class" "$(row 't1:999000000000009:R1[0]' class=area)"
-refused "an unknown list" "unknown list" "$(row 't1:999000000000009:R1[0]' list_name=private_list)"
-refused "a sentence in a code column" "text in a code column" \
-  "$(row 't1:999000000000009:R1[0]' audit_inside='inside, says the reader')"
-refused "a long code" "text in a code column" \
-  "$(row 't1:999000000000009:R1[0]' source_type=a_source_type_name_longer_than_24)"
-refused "a host name with a space" "host name not a host name" "$(row 't1:999000000000009:R1[0]' source_host='www.example.org page')"
+refused "a duplicate row id" "duplicate row id (first: t1:999000000000001:R1\[0\])" \
+  "${GOOD[@]}" "$(row 't1:999000000000001:R1[0]' audit_usable=f)"
+refused "a held row" "held row, the export's filter failed (first: t1:999000000000009:R1\[0\])" \
+  "${GOOD[@]}" "$(row 't1:999000000000009:R1[0]' held=t)"
+# more than 20% of the rows left out: 3 of 14 (21%); exactly 20% (1 of 5) still loads
+more=()
+for i in 1 2 3 4 5 6; do more+=("$(row "t1:99900000000010$i:R1[0]" work_id="99900000000010$i")"); done
+three=("$(row 't1:999000000000201:R1[0]' batch=t1 class=area)" "$(row 't1:999000000000202:R1[0]' km_from=x)"
+       "$(row 't1:999000000000203:R1[0]' lat_num=30.5)")
+refused "3 bad rows of 14 (21%)" "3 of 14 rows would be left out (more than 20%)" \
+  "${GOOD[@]}" "${more[@]}" "${three[@]}"
+load "${GOOD[@]:0:4}" "${three[0]}"
+if (( LOADED )) && [[ "$(q -c 'select count(*) from src_next.researched_footprint')" == 4 ]]; then
+  ok "1 bad row of 5 (20%): left out, 4 rows loaded"
+else
+  no "1 bad row of 5 (20%) was refused: $(grep -m1 ERROR "$S/load.log")"
+fi
+# a header that is not the column list: one column missing (it would load as empty), one extra
+full_cols=("${cols[@]}")
+cols=("${full_cols[@]/audit_inside}"); cols=($(printf '%s\n' "${cols[@]}" | grep .))
+saved_header="$header"; header="$(IFS=,; echo "${cols[*]}")"
+mapfile -t SHORT < <(good_rows)
+refused "a file without the column audit_inside" "the file has no column audit_inside" "${SHORT[@]}"
+cols=("${full_cols[@]}" not_a_column); header="$saved_header,not_a_column"
+mapfile -t LONG < <(good_rows)
+refused "a file with a column the load does not have" 'column "not_a_column"' "${LONG[@]}"
+cols=("${full_cols[@]}"); header="$saved_header"
+
 
 echo "researched_footprint.test.sh: $((n - bad)) of $n passed"
 (( bad == 0 ))

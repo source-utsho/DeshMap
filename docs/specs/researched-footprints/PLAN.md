@@ -121,10 +121,14 @@ Left out (comment in the export file, as LG1's): `tie_quote`, `label`, `audit_no
 `pt_union_name`, `near_nsdi_name`, `near_dghs_name`, `near_osm_name`, `near_overture_name`,
 `near_sitelist_name`, `near_admin_centre_what`, and `source_url` (above).
 
-`etl/load/researched_footprint.sql`: `src_next.researched_footprint`, primary key `row_id`, checks
-that fail the load (never the build): `batch ~ '^(pilot|t[1-9])$'`; `class` and `list_name` in their
-closed lists; `held` false; for `class = 'point'` both `lon_num` and `lat_num` set and inside
-20.5-26.7 N, 88.0-92.7 E; `km_from`/`km_to` empty or a decimal number. Index on `record_id`.
+`etl/load/researched_footprint.sql`: `src_next.researched_footprint`, primary key `row_id`. As built
+by RF1 (the orchestrator's change of 25 Dec: the table is reloaded several times a day by another
+lane, and a refused file would stop the whole nightly copy): a row failing a per-row check is left
+out, never the file (`batch ~ '^(pilot|t[1-9])$'`; `class` and `list_name` in their closed lists; a
+point has both `lon_num` and `lat_num`; any position inside 20.5-26.7 N, 88.0-92.7 E; `km_from`/`km_to`
+empty or a decimal number; code columns short codes; `source_host` a host name), counted in the
+load log and the table's comment. The whole file is refused for a duplicate row id, a held row, a
+header that is not the column list, or more than 20% of its rows left out. Index on `record_id`.
 `objects.tsv`: `researched_footprint	public.researched_footprint (audited footprints of researched contracts; reloaded at reading checkpoints)	max(loaded_at)`.
 
 ### Build tables (`bld`, never served)

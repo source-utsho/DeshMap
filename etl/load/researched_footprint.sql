@@ -16,20 +16,53 @@ create table src_next.researched_footprint (
   first_loaded_at timestamptz not null, loaded_at timestamptz not null,
   source_file_sha256 text not null, parser text not null
 );
+-- refresh.sh's COPY names the file's own header, so a column missing from the file would load as
+-- empty. Until the copy is in, every column's default refuses the file instead (removed after it).
+create function src_next.researched_footprint_missing(col text) returns text
+language plpgsql as $f$
+begin
+  raise exception 'researched_footprint: the file has no column % (its header is not the load''s column list)', col;
+end
+$f$;
+do $d$
+declare c record;
+begin
+  for c in select a.attname, format_type(a.atttypid, a.atttypmod) as t from pg_attribute a
+            where a.attrelid = 'src_next.researched_footprint'::regclass and a.attnum > 0 and not a.attisdropped
+  loop
+    execute format('alter table src_next.researched_footprint alter column %I set default src_next.researched_footprint_missing(%L)::%s',
+                   c.attname, c.attname, c.t);
+  end loop;
+end
+$d$;
 comment on table src_next.researched_footprint is
   'Audited footprints of researched contracts (warehouse public.researched_footprint, card S23; DeshMap card RF1): one row per finding, held rows and free text left out. Facts, not verdicts about drawing. Never in a file or an API. See docs/SOURCE.md.';
 -- @after-copy
--- The checks refuse the whole file (the copy then stops and src keeps the last good copy): a row
--- that breaks one is a change of the table's meaning, which needs a card, not a silent load.
--- Errors name the check and row ids only, never a position. No row count is assumed: the table
--- grows at every reading checkpoint, and refresh.sh already requires exported = loaded.
+do $d$
+declare c record;
+begin
+  for c in select a.attname from pg_attribute a
+            where a.attrelid = 'src_next.researched_footprint'::regclass and a.attnum > 0 and not a.attisdropped
+  loop
+    execute format('alter table src_next.researched_footprint alter column %I drop default', c.attname);
+  end loop;
+end
+$d$;
+drop function src_next.researched_footprint_missing(text);
+-- The sources lane reloads this table several times a day and may add a batch, a class or a list at
+-- any reload. A row that breaks a per-row check is LEFT OUT (it can then never draw: the fail-closed
+-- direction) and the copy goes on; one warning line per check with its count and up to three row
+-- ids, then the total, go to the load log, and the counts to the table's comment (for the nightly).
+-- What refuses the whole file is a fault of the file or of DeshMap's export: a duplicate row id, a
+-- held row (the export's own filter failed), a header that is not the column list (above), and more
+-- than 20% of the rows left out. Messages name checks and row ids, never a position.
+-- refresh.sh's "exported = loaded" compares the COPY's count, before any row is left out, so it
+-- stays whole; src.load_log's rows_loaded is that count too.
 do $checks$
 declare
-  bad text;
   checks constant text[][] := array[
     -- batches: pilot, then t1 to t9 (S23 Amendment 2)
     ['unknown batch', $$batch !~ '^(pilot|t[1-9])$'$$],
-    ['held row (decision D2: never copied)', $$held$$],
     ['unknown class', $$class not in ('point', 'line_by_id', 'outline_by_id', 'stretch_described',
                                        'line_described', 'other')$$],
     ['unknown list', $$list_name not in ('gz_feature', 'osm', 'overture', 'wikidata', 'site_list',
@@ -53,18 +86,50 @@ declare
     ['host name not a host name', $$source_host !~ '^[a-z0-9.-]{1,253}$'$$]
   ];
   c text[];
+  bad text;
+  n_check bigint;
+  n_all bigint;
+  n_out bigint;
+  counts jsonb := '{}';
 begin
+  -- hard refusals first: they say the file itself is wrong
+  select string_agg(row_id, ', ' order by row_id) into bad
+    from (select row_id from src_next.researched_footprint group by row_id having count(*) > 1 limit 3) x;
+  if bad is not null then
+    raise exception 'researched_footprint: file refused: duplicate row id (first: %)', bad;
+  end if;
+  select string_agg(row_id, ', ' order by row_id) into bad
+    from (select row_id from src_next.researched_footprint where held limit 3) x;
+  if bad is not null then
+    raise exception 'researched_footprint: file refused: held row, the export''s filter failed (first: %)', bad;
+  end if;
+
+  create temp table rf_left_out (row_id text not null, check_name text not null) on commit drop;
   foreach c slice 1 in array checks loop
-    execute format('select string_agg(row_id, '', '' order by row_id) from (select row_id
-                      from src_next.researched_footprint where coalesce((%s), false) limit 3) x', c[2])
-      into bad;
-    if bad is not null then
-      raise exception 'researched_footprint: % (first rows: %)', c[1], bad;
+    execute format('insert into rf_left_out select row_id, %L from src_next.researched_footprint
+                     where coalesce((%s), false)', c[1], c[2]);
+    get diagnostics n_check = row_count;
+    if n_check > 0 then
+      select string_agg(row_id, ', ' order by row_id) into bad
+        from (select row_id from rf_left_out where check_name = c[1] order by row_id limit 3) x;
+      raise warning 'researched_footprint: left out % rows: %: %', n_check, c[1], bad;
+      counts := counts || jsonb_build_object(c[1], n_check);
     end if;
   end loop;
+  select count(*) into n_all from src_next.researched_footprint;
+  select count(distinct row_id) into n_out from rf_left_out;
+  if n_out * 5 > n_all then
+    raise exception 'researched_footprint: file refused: % of % rows would be left out (more than 20%%)',
+      n_out, n_all;
+  end if;
+  delete from src_next.researched_footprint f using rf_left_out l where f.row_id = l.row_id;
+  raise warning 'researched_footprint: left out % of % rows', n_out, n_all;
+  -- the nightly reads the counts from here (the comment moves with the table into src)
+  execute format('comment on table src_next.researched_footprint is %L',
+    obj_description('src_next.researched_footprint'::regclass, 'pg_class')
+      || ' Left out at the load: ' || jsonb_build_object('rows', n_all, 'left_out', n_out, 'checks', counts)::text);
 end
 $checks$;
--- a duplicate row id fails here, naming the id
 alter table src_next.researched_footprint add primary key (row_id);
 -- rows join DeshMap by record_id, never by work_id (PLAN decision 1)
 create index on src_next.researched_footprint (record_id);

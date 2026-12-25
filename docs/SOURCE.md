@@ -856,10 +856,14 @@ Found by the second independent check of R1 (11 Dec 2026):
   later `t4`-`t9`. The warehouse reloads it at each reading checkpoint: a row a newer file drops stays,
   with `in_latest_file` false; `loaded_at` is the checkpoint's load time (the high-water). 2,577 rows
   not held for 1,349 works on 25 Dec 2026 13:44 (61 held, not copied). What is left out and why: the
-  top of `etl/export/researched_footprint.sql`. The load refuses the whole file (the copy stops, `src`
-  keeps the last good copy) on an unknown batch, class or list, a held row, a point without a position,
-  a position outside the box 20.5-26.7 N, 88.0-92.7 E, a km mark that is not a decimal number, free
-  text in a code column, or a duplicate row id; it assumes no row count. Traps:
+  top of `etl/export/researched_footprint.sql`. The load **leaves out a row** (it can then never draw)
+  with an unknown batch, class or list, a point without a position, half a position, a position
+  outside the box 20.5-26.7 N, 88.0-92.7 E, a km mark that is not a decimal number, free text in a
+  code column or a bad host name: one warning line per check in the load log, the counts in the
+  table's comment ("Left out at the load: {…}"). It **refuses the whole file** (the whole nightly copy
+  then stops: `src` and `pub` keep the last good copy) for a duplicate row id, a held row, a header
+  that is not the load's column list, or more than 20% of the rows left out. `src.load_log`'s
+  `rows_loaded` counts the rows copied in, before any is left out. It assumes no row count. Traps:
   `work_id` is the work at the time of reading, not the key of the fact: join by `record_id` (a
   build's work id is not stable); `pt_in_work_upazila` empty means unknown (most of these works have
   no upazila in DeshMap), and like `near_*_m`, `shared_point_n` and `line_crosses_work_upazila` it is
