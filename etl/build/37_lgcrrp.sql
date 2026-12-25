@@ -23,6 +23,11 @@
 --                  point, not on a place's centre, not a safeguard, mechanical, electrical or
 --                  signboard item); each passing scheme is its own row (a line P2, a marker P1),
 --                  never one merged shape; its how says how many of the package's schemes are drawn
+--   since the     (first gate read, 188 of 200, 25 Dec 2026) the scheme's own name must not
+--   first read    contradict the drawing: a name's stated length (etl.lgcrrp_name_m) agrees with the
+--                 drawn one; a line in parts far apart, or naming two wards, has a photo by each part;
+--                 a marker's name names one place; the work's complete title names the scheme; a
+--                 stated figure in a count unit is no length
 --   photo tier     the engineer's nearest photo position to the drawing (etl.lgcrrp_photo_tier);
 --                  the gate's threshold "tiers" names the tiers drawn (none named: A only)
 -- Variables (for a private run): b (bld), pn (pub_next), sx (src).
@@ -56,7 +61,10 @@ select to_regclass(:'sx' || '.lgcrrp_scheme') is not null as have_lgcrrp \gset
 -- the copied schemes, with their package's key and the photo positions the page gives (0 is none)
 create table :b.lgcrrp_sch as
 select s.scheme_id, s.unit_name, s.district_name, s.package_name, s.scheme_name, s.sector, s.sub_sector, s.work_type,
-       s.contracted_amount_bdt, s.scheme_length_m, s.drawn_m, s.geo_tags_correct, s.in_bangladesh_box,
+       s.contracted_amount_bdt, s.length_unit, s.scheme_length_m as stated_raw,
+       -- the stated figure is a length only in a length unit (a count of meters or lights is not)
+       case when etl.lgcrrp_unit_is_length(s.length_unit) is false then null else s.scheme_length_m end as scheme_length_m,
+       s.drawn_m, s.geo_tags_correct, s.in_bangladesh_box,
        s.n_lines, s.n_markers, s.line_geom, s.marker_geom,
        k.town, k.year, k.kind, k.num, k.suf,
        (select st_collect(st_setsrid(st_point(x.lon, x.lat), 4326))
@@ -179,7 +187,9 @@ select p.work_id, w.anchor_record_id, p.scheme_id, p.tier as match_tier, p.n_sch
        w.upazilas, t.upazila_id, s.district_name, dn.name_en as upazila_district,
        etl.lgcrrp_district_agrees(s.district_name, dn.name_en) as district_ok,
        etl.lgcrrp_marker_not_site(s.sector, s.sub_sector, s.scheme_name) as marker_not_site,
-       s.n_lines, s.n_markers, s.scheme_length_m, s.drawn_m, s.geo_tags_correct, s.in_bangladesh_box,
+       s.n_lines, s.n_markers, s.length_unit, s.stated_raw, etl.lgcrrp_unit_is_length(s.length_unit) as unit_is_length,
+       s.scheme_length_m, s.drawn_m, s.geo_tags_correct, s.in_bangladesh_box,
+       etl.lgcrrp_name_m(s.scheme_name) as name_m, etl.lgcrrp_name_wards(s.scheme_name) as name_wards,
        s.n_photo_pos, s.photo_min_m, s.photo_max_m,
        t.upazila_id is not null as all_inside,
        etl.lgcrrp_length_ok(s.n_lines, s.scheme_length_m, s.drawn_m) as length_ok,
@@ -203,6 +213,59 @@ select p.work_id, w.anchor_record_id, p.scheme_id, p.tier as match_tier, p.n_sch
   left join :pn.place dn on dn.place_id = tu.district_id
  where s.line_geom is not null or s.marker_geom is not null;
 
+-- what the scheme's own name and parts say (since the first gate read): the name's length against
+-- the drawing; the line's parts, as 300 m clusters (metres in UTM 46N, enough for a 300 m cut) and
+-- as drawn pieces, and whether a photo position lies within 100 m of each; the work's texts against
+-- the name's distinctive words
+alter table :b.lgcrrp_judged add column name_length_ok bool, add column n_line_parts int, add column n_pieces int,
+  add column max_part_gap_m int, add column photo_per_part_ok bool, add column n_name_words int, add column n_words_found int,
+  add column title_complete bool, add column not_in_title bool;
+update :b.lgcrrp_judged set name_length_ok = etl.lgcrrp_name_length_ok(name_m, drawn_m) where n_lines > 0;
+create temp table lgcrrp_piece as
+select j.work_id, j.scheme_id, d.path[1] as piece, d.geom,
+       st_clusterdbscan(st_transform(d.geom, 32646), eps := 300, minpoints := 1) over (partition by j.work_id, j.scheme_id) as part
+  from :b.lgcrrp_judged j join :b.lgcrrp_sch s using (scheme_id)
+ cross join lateral st_dump(s.line_geom) d
+ where j.n_lines > 0 and j.verdict = 'lgcrrp_scheme';
+create temp table lgcrrp_part as
+select p.work_id, p.scheme_id, p.part, st_collect(p.geom) as geom from lgcrrp_piece p group by 1, 2, 3;
+update :b.lgcrrp_judged j
+   set n_line_parts = x.n_parts, n_pieces = x.n_pieces, max_part_gap_m = x.gap, photo_per_part_ok = x.ok
+  from (select j2.work_id, j2.scheme_id,
+               (select count(*) from lgcrrp_part a where (a.work_id, a.scheme_id) = (j2.work_id, j2.scheme_id))::int as n_parts,
+               (select count(*) from lgcrrp_piece a where (a.work_id, a.scheme_id) = (j2.work_id, j2.scheme_id))::int as n_pieces,
+               (select round(max((select min(st_distance(a.geom::geography, b.geom::geography)) from lgcrrp_part b
+                                   where (b.work_id, b.scheme_id) = (a.work_id, a.scheme_id) and b.part <> a.part)))::int
+                  from lgcrrp_part a where (a.work_id, a.scheme_id) = (j2.work_id, j2.scheme_id)) as gap,
+               -- parts more than 300 m apart: a photo by each part; a name naming two wards or more: a
+               -- photo by each drawn piece (photos are pooled across a package's schemes, so one near
+               -- photo places one piece only)
+               coalesce((select bool_and(exists (select 1 from st_dump(s.photos) ph where st_dwithin(ph.geom::geography, a.geom::geography, 100)))
+                           from lgcrrp_part a where (a.work_id, a.scheme_id) = (j2.work_id, j2.scheme_id)
+                         having count(*) > 1), true)
+               and (cardinality(j2.name_wards) < 2
+                    or coalesce((select bool_and(exists (select 1 from st_dump(s.photos) ph where st_dwithin(ph.geom::geography, a.geom::geography, 100)))
+                                   from lgcrrp_piece a where (a.work_id, a.scheme_id) = (j2.work_id, j2.scheme_id)), false)) as ok
+          from :b.lgcrrp_judged j2 join :b.lgcrrp_sch s using (scheme_id)
+         where j2.n_lines > 0 and j2.verdict = 'lgcrrp_scheme') x
+ where (x.work_id, x.scheme_id) = (j.work_id, j.scheme_id);
+-- the work's texts: all its records' English titles and descriptions, and those not cut at e-GP's
+-- limits (titles stop at 500 letters, descriptions at 2,000: a text that long may have lost items)
+create temp table lgcrrp_text as
+select r.work_id, string_agg(coalesce(r.title_en, '') || ' ' || coalesce(r.description, ''), ' ') as txt,
+       concat_ws(' ', string_agg(case when length(r.title_en) < 498 then r.title_en end, ' '),
+                 string_agg(case when length(r.description) < 1990 then r.description end, ' ')) as complete_txt
+  from :pn.record r where r.work_id in (select work_id from :b.lgcrrp_judged where verdict = 'lgcrrp_scheme') group by 1;
+update :b.lgcrrp_judged j
+   set n_name_words = cardinality(w.words), n_words_found = etl.lgcrrp_words_found(w.words, t.txt),
+       title_complete = etl.lgcrrp_text_lists_items(t.complete_txt, s.unit_name || ' ' || s.district_name)
+  from :b.lgcrrp_sch s, lgcrrp_text t,
+       lateral (select etl.lgcrrp_name_words(s.scheme_name, s.unit_name || ' ' || s.district_name) as words) w
+ where s.scheme_id = j.scheme_id and t.work_id = j.work_id and j.verdict = 'lgcrrp_scheme';
+update :b.lgcrrp_judged
+   set not_in_title = etl.lgcrrp_not_in_title(n_name_words, n_words_found, title_complete)
+ where verdict = 'lgcrrp_scheme';
+
 -- what becomes of each: the three-part verdict first, then the rules every drawn place keeps
 alter table :b.lgcrrp_judged add column status text, add column place_id text;
 update :b.lgcrrp_judged j
@@ -215,9 +278,14 @@ update :b.lgcrrp_judged j
                      when j.n_lines > 0 and (coalesce(j.drawn_m, 0) <= 0 or st_length(j.geom) = 0) then 'lgcrrp_line_empty'
                      when j.n_lines = 0 and j.n_markers > 1 then 'lgcrrp_several_markers'
                      when j.n_lines = 0 and j.marker_not_site then 'lgcrrp_marker_not_site'
+                     -- a marker whose stated figure is a count (nos, each): several things, not one site
+                     when j.n_lines = 0 and j.unit_is_length is false and j.stated_raw is not null then 'lgcrrp_marker_count_unit'
                      -- (docs/LOCATE.md rule 3: never a centroid; 30 m as the pin checks of 30_place.sql)
                      when j.n_lines = 0 and exists (select 1 from :b.place_centre c where st_dwithin(j.geom, c.c, 0.0003))
                        then 'point_on_place_centre'
+                     when j.n_lines > 0 and j.name_length_ok is false then 'lgcrrp_name_length_differs'
+                     when j.n_lines > 0 and j.photo_per_part_ok is false then 'lgcrrp_scattered_parts'
+                     when j.not_in_title then 'lgcrrp_not_in_title'
                      else 'lgcrrp_scheme' end;
 -- the place a row is listed under: a pin's union or pourashava in the work's upazila, else the upazila
 update :b.lgcrrp_judged j

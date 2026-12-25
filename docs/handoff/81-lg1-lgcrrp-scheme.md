@@ -2,8 +2,8 @@
 
 Branch `lg1-lgcrrp-scheme` from `origin/main` at `33bc681`. The warehouse holds `public.lgcrrp_scheme`
 since 25 Dec 2026 06:41 (7,945 schemes of LGED's urban programme, LGCRRP, frozen: the site closes on
-31 Dec 2026). The review's fix round (PR #32) is in "Fix round" below; the numbers in this file are
-those after it. This card copies it into `src` and adds method 11, which draws, under the matching work,
+31 Dec 2026). The review's fix round (PR #32) is in "Fix round" below and the numbers before it are
+those after it; the failed first read and its rules are in "Round 3", with the numbers now. This card copies it into `src` and adds method 11, which draws, under the matching work,
 each scheme drawing that passes the three-part check. **The gate `lgcrrp_scheme` stays closed**: no
 row is drawn until a read of 200 pairs passes.
 
@@ -232,3 +232,85 @@ with schemes not drawn for the work. Everything else of `lg1_out` and all of
 
 Would draw after the round (gate open, tier A): **4,714 drawings (4,473 lines, 241 lone markers) in
 1,997 works** (was 4,729 in 1,998: −1 scheme 2821, −14 markers not a site).
+
+## Round 3: the first read failed (25 Dec 2026)
+
+**188 of 200, failed** (seed `lg1-lgcrrp-read-20261225`, two blind agent readers, a pair right only
+when both say right; the bar is 192). Nothing recorded; the gate stays closed; `bld.lgcrrp_sample`
+(here `lg1_out.lgcrrp_sample`) is kept as the failed read's record. The twelve not-right pairs, by
+pair number and cause, and what catches each now:
+
+| pair | cause (readers) | now |
+|---|---|---|
+| 3 | three pipe drains in two wards under one 230 m drawing | **not caught**: every part has a photo within 100 m (78, 72, 49 m) |
+| 9 | a lone marker for the town's markets ("… Pourashava Markets") | `lgcrrp_marker_not_site` (rule c, a plural item) |
+| 15 | pipe line "at different place", name states 4,600 m, drawn 2,828 m | `lgcrrp_name_length_differs` (rule a; rule d too) |
+| 34 | the scheme is not in the work's complete title | `lgcrrp_not_in_title` (rule e) |
+| 51 | tree plantation drawn as a 977 m road-side line, no length stated | **not caught** (a singleton) |
+| 60 | water meters in "(19) no ward … (as per site List)" as one marker; stated 760 under unit Kilometer | `lgcrrp_marker_not_site` (rule c) |
+| 79 | three short lanes, parts 91 m, stated 71, drawn 81 | **not caught**: one ward, one cluster, the name's 71 m agrees |
+| 83 | name 640 + 75 m, drawn 347 m | `lgcrrp_name_length_differs` |
+| 86 | name 92 + 45 m, drawn 45 m | `lgcrrp_name_length_differs` |
+| 115 | one scheme bundling lanes in five wards, parts 772 m apart | `lgcrrp_scattered_parts` (rule d) |
+| 139 | name 300 m, drawn 400 m | `lgcrrp_name_length_differs` |
+| 198 | toilet marker in the next union, 215 m outside the town polygon | **not caught** (a singleton; see rule f) |
+
+8 of 12 caught. **The price on the 188 right pairs: 5** — 89 (rule c: two items in wards 3 and 9),
+17 and 138 (rule d, ward trigger: two wards, a photo not by each piece), 92 and 152 (rule d, gap
+trigger: parts 323 m and 337 m apart, a photo not by each). If the first sample stands for the
+whole, the 183 kept would hold 4 not-right: about 97.8%.
+
+**The rules** (docs/LOCATE.md method 11, part 7; all fail closed, each a named function with rule
+cases in `etl/build/test_rules.sql`, 66 new cases, 129 lgcrrp cases in all):
+
+- a. `lgcrrp_name_length_differs`: 4,473 would-draw lines; 3,295 names state a readable length;
+  3,094 agree; **201 refused**. Hand checks of 30 seeded parses: seed `lg1-r3-parse` 3 parse errors
+  ("Ch 00137m Link 90m" read 137, "ch0.00m to 108.0m …" read 90 of 258, a last chainage that is
+  the sum counted again: 3,700 of 1,850), all fixed; seed `lg1-r3-parse2` 1 (a road and a drain
+  each with a length, 452 + 355 against a drain drawn 353: now not read), fixed; seed
+  `lg1-r3-parse3` **1 of 30** left: "Medical College Road to Circular Road … Chorta Boro Pokor Par
+  Road … (Ch.00340m)" gives one of two roads a length, read 340 against 1,231 drawn: a lost
+  drawing, never a wrong one. Not read on purpose: chainages not from zero, a total that does not
+  restate the chainages, a road and a drain with two lengths.
+- b. `lgcrrp_marker_count_unit`: units among would-draw pairs: Meter 4,079 lines and 76 markers,
+  none 20 and 142, Kilometer 3 and 3 (all copied schemes: Meter 7,391, none 531, Kilometer 23).
+  **0 refused**: no count unit is used; pair 60's count sits under "Kilometer" and rule c catches it.
+- c. `lgcrrp_marker_not_site` extended: **20 more** refused (34 tier-A in all): "all wards / N nos
+  ward / ward a to b" 11, two or more wards 3, "as per (site) list" 2, "different / various
+  places" 2, a plural item with no site word 2.
+- d. `lgcrrp_scattered_parts`: parts over 300 m apart 152 lines (147 refused); names with two or
+  more wards 201 (31 refused by that alone); **178 flagged, 161 first refused**.
+- e. `lgcrrp_not_in_title`: names with three or more distinctive words by the share found (fifths,
+  lowest first): 43, 31, 58, 289, 3,785; 508 names have fewer than three; 4,200 works have a
+  complete text, 514 not. **10 flagged, 9 first refused.** The first 20 seeded (`lg1-r3-title`)
+  showed 8 wrong refusals: a complete text that only counts its items ("14 Nos RCC road", "07 Nos
+  Upgrading …", Betagi W-03 and Cumilla W-10, 7) and e-GP's glued or hyphenated words
+  ("FathapurMosjid", "By-pass", "Dist- Mymensingh", 2, one also among the first): both fixed
+  (`etl.lgcrrp_text_lists_items`, words found in the text with marks taken out). What it flags
+  now (12 pairs at any status, fewer than 20, all shown, seed `lg1-r3-title2`): 10 look truly
+  absent (another scheme of the same programme: Madhabpur's drain on a Kabirhat package,
+  Palashbari's two packages crossed, Rupsha Bazar against Munshipara lanes three times, Mirpur
+  W07 against Kakramari W-08, Mubarakdi against Matlab's (a)–(c), Lalmonirhat's Kalabari drain
+  against two other wards' items, Chauddagram's item (3) against another item (3)); 2 are a
+  bundle's generic items (a signboard, E&S safeguard) that rule c refuses first. Pair 34 is
+  refused.
+- f. *not built*. Would-draw lone markers against their town's own pourashava or city polygon
+  (the tested upazila's pourashava whose name is within three letters of the town): inside 159,
+  1–100 m out 10, 100–500 m 13, 500 m–1 km 6, 1–3 km 8, over 3 km 1, no polygon 22, name differs 2.
+  Lines: inside 3,145, out 676. No clean cut: pair 198 is 215 m out, among 23 markers 1–500 m out,
+  and right pairs (lines) lie 1.1 to 19.8 km outside their polygon (pairs 142, 45, 85, 48, 18, 96,
+  88, 52): the pourashava polygons are older or narrower than the towns. A rule "a lone marker
+  more than 1 km outside" would refuse 9 markers and none of the 12; I propose not building one
+  until the polygons are checked. The sample shows the distance (`outside_town_m`).
+
+**Would draw now** (gate open, tier A, private dry run): **4,323 drawings (4,102 lines, 221 lone
+markers) in 1,889 works** (was 4,714 in 1,997: −201 name length, −161 scattered parts, −20 markers
+with no single place, −9 not in the title).
+
+**The second read**: `lg1_out.lgcrrp_sample2` (production: `bld.lgcrrp_sample2`), seed
+`lg1-lgcrrp-read2-20261225`, 200 pairs of the new would-draw set, none of the first sample's
+(anchor record, scheme) pairs (`-v exclude=…`), with `length_unit`, `name_m`, `n_line_parts`,
+`max_part_gap_m`, `photo_per_part_ok`, `title_agreement`, `title_complete` and `outside_town_m`
+(the farthest point's metres outside; 0 inside; empty when no polygon of the town's name). 192
+lines and 8 markers; 140 names state a length; 181 complete texts; 55 reach outside their polygon.
+No scheme list beyond what is there: the sample is in the private database only.

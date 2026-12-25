@@ -2042,6 +2042,36 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
    500 m, D farther. The gate's `threshold.tiers` names the tiers drawn: `["A"]` (migration 310);
    B, C and D are measured in `bld.lgcrrp_judged` and need a read of their own before a migration
    names them.
+7. **What the scheme's own name says** (since the first read failed; each rule fails closed and
+   has its own status, after `point_on_place_centre`, in this order):
+   a. *Length in the name* (`etl.lgcrrp_name_m`, `etl.lgcrrp_read_m`, `etl.lgcrrp_name_length_ok`;
+      `lgcrrp_name_length_differs`): the length the name states, read from its chainages from zero
+      (the copy has lost every dash and plus: "Ch. 0.00300.00m" is 0+000 to 0+300), its totals
+      ("Total Length 147.00m", "L 25.00 m") and its links ("Link 90m"), several parts summed. A line
+      is refused when its drawn length is outside 0.8 to 1.25 of that and more than 10 m from it.
+      A name whose length cannot be read reliably refuses nothing: a chainage not from zero (a
+      position), a total that does not restate its chainages, a road and a drain each with a
+      length (they run side by side and the drawing may follow either), any number not read.
+   b. *Unit* (`etl.lgcrrp_unit_is_length`; `lgcrrp_marker_count_unit`): a stated length whose unit
+      is not metres or kilometres is no length (`stated_m` empty), and a lone marker whose unit is
+      a count is not one site. Today's units: Meter, Kilometer or none, so it refuses nothing yet.
+   c. *A marker with no single place* (`etl.lgcrrp_marker_not_site`, extended;
+      `lgcrrp_marker_not_site`): "different / various / several / multiple places, locations,
+      areas, spots, points, sites, wards, roads, mohallas", "as per (the) (site) list", two or more
+      wards (`etl.lgcrrp_name_wards`), "all wards", "N nos ward", "ward a to b", and a plural item
+      (markets, drains, roads, lights, meters, tube wells, toilets, culverts, dustbins, poles,
+      lamps) with no site word (at, near, beside, in front, opposite, adjacent, behind, inside).
+   d. *Scattered parts* (`lgcrrp_scattered_parts`): a line whose pieces fall in clusters more than
+      300 m apart, or whose name lists two or more wards, is drawn only when an engineer's photo
+      lies within 100 m of each cluster (of each piece, for the ward trigger).
+   e. *Not in the work's text* (`etl.lgcrrp_name_words`, `etl.lgcrrp_words_found`,
+      `etl.lgcrrp_text_lists_items`, `etl.lgcrrp_not_in_title`; `lgcrrp_not_in_title`): the name's
+      distinctive words (four letters or more, not generic work, place or unit words, not the
+      town's) are looked for in all the work's titles and descriptions (the same word, one letter
+      apart, or inside the text with spaces and marks taken out). A name with three or more such
+      words and none found is refused when the work has a complete text that names its items: a
+      title under e-GP's 500 letters or a description under its 2,000, with three distinctive words
+      of its own and no count of unnamed items ("14 Nos RCC road").
 
 `how` = `{method, scheme_id, scheme_name, town, package_no, sector, drawing (line | marker),
 stated_m, drawn_m, length (agrees | not_stated), photo_tier, photo_m, parts, parts_drawn, copied}`,
@@ -2068,11 +2098,22 @@ and how many are drawn, the nearest LGED road (500 m), gazetteer place (1 km) an
 by name and metres, and the union or pourashava holding it; never a coordinate. (DeshMap holds no
 OpenStreetMap road lines.)
 
+**First read: 188 of 200, failed** (25 Dec 2026, seed `lg1-lgcrrp-read-20261225`, two blind agent
+readers, a pair right only when both say so; the bar is 192). Not recorded; the gate stays closed.
+The twelve not-right pairs: a stated length the name contradicts (4), a lone marker for work with no
+single place (2), one scheme bundling scattered lanes (3), a scheme not in the work's complete
+title (1), and two singletons. Rules a to e (part 7) came from it; they refuse 8 of the 12 and 5 of
+the 188 right pairs (docs/handoff/81). The second read is a fresh sample out of the first:
+`-v seed=lg1-lgcrrp-read2-20261225 -v tbl=lgcrrp_sample2 -v exclude=bld.lgcrrp_sample`, with the
+name's length, the line's parts and widest gap, the photo-per-part result, the title agreement and
+completeness, and the metres outside the town's pourashava or city polygon.
+
 **Dry run** (25 Dec 2026, private schemas against the pub of 25 Dec, gate closed; card LG1's
 handoff, docs/handoff/81): 2,637 of 2,880 copied packages match a record (2,620 strongly); 2,770
 works; 7,244 drawings; 6,305 pass the three parts in 2,435 works (2,434 not drawn today); photo tier
 A 4,802 drawings in 2,028 works; with the gate open (tier A, after rule 4) it would draw 4,714
-(4,473 lines, 241 lone markers) in 1,997 works. 137 drawings of 46 works
+(4,473 lines, 241 lone markers) in 1,997 works; after rules a to e, 4,323 (4,102 lines, 221
+markers) in 1,889 works. 137 drawings of 46 works
 fail part 2 only because step 40 moves those works out of a Sadar upazila after this step runs
 (their records name the Sadar; the pourashava lies in another upazila): open.
 
