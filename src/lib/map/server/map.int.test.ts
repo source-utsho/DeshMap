@@ -5,9 +5,11 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from '@/lib/db';
+import { aboutSource, getAboutForWork, type AboutSource } from '@/lib/data/about';
 import type { FeedFilters } from '@/lib/data/filters';
 import { feedClock } from '@/lib/data/sections';
 import type { StageKey } from '@/lib/i18n/glossary';
+import { readTile } from '@/test/mvt';
 import { mapStages } from '../metric';
 import { tileBBox, zoomTier } from '../tiers';
 import { getMapData, mapDataVersion, mapLegend, placeNow } from './data';
@@ -174,5 +176,50 @@ describe('tiles', () => {
     const tile = await worksTile(z, x, y, {}, clock);
     expect(tile.byteLength).toBeGreaterThan(0);
     void roads;
+  });
+});
+
+// Made-up markers on real works, through the path the e2e fixture takes (src/lib/data/about-fixture.ts);
+// the table's own path is in src/lib/data/about.int.test.ts.
+describe('"about here" markers (docs/specs/about-here, A1, A8, A11)', () => {
+  const fixture = (works: { id: string; list?: string }[], lng: number, lat: number): AboutSource => ({
+    kind: 'fixture',
+    tag: 'fixture-test',
+    rows: works.map(({ id, list }) => ({ workId: id, part: 0, nParts: 1, list: list ?? 'osm', licence: 'ODbL-1.0', lon: lng, lat, feature: { name_en: 'Made-up School' } })),
+  });
+  const layers = async (tile: Promise<Uint8Array>) => readTile(await tile);
+  const [lng, lat] = [90.4, 23.78];
+  /** Works the map shows by default, by whether one of their places is a pin. */
+  const pick = async (pin: boolean) => {
+    const [row] = await sql<{ id: string; rid: string; wt: string }[]>`
+      select wp.work_id as id, w.anchor_record_id as rid, w.work_type as wt from pub.work_place wp join pub.work w on w.work_id = wp.work_id
+       where wp.stage = 'under_way' and wp.seq = 1 and w.work_type is not null and ${pin ? sql`wp.precision = 1` : sql`wp.precision = 3 and w.best_precision = 3`} limit 1`;
+    return row;
+  };
+
+  it('the works tile has no about layer while the switch is off', async () => {
+    const [z, x, y] = tileAt(12, lng, lat);
+    const off = await aboutSource({});
+    expect((await layers(worksTile(z, x, y, {}, clock, off))).map((l) => l.name)).not.toContain('about');
+    expect(Buffer.compare(await worksTile(z, x, y, {}, clock, off), await worksTile(z, x, y, {}, clock))).toBe(0);
+  });
+
+  it('tile features carry only rid, st, wt, ls', async () => {
+    const work = await pick(false);
+    const [z, x, y] = tileAt(12, lng, lat);
+    const about = (await layers(worksTile(z, x, y, {}, clock, fixture([work], lng, lat)))).find((l) => l.name === 'about')!;
+    expect(about.features).toEqual([{ hasId: false, type: 1, start: expect.any(Array), props: { rid: work.rid, st: 'under_way', wt: work.wt, ls: 'osm' } }]);
+    expect([...about.keys].sort()).toEqual(['ls', 'rid', 'st', 'wt']);
+    // no nearer the country view than zoom 12
+    expect((await layers(worksTile(...tileAt(11, lng, lat), {}, clock, fixture([work], lng, lat)))).map((l) => l.name)).not.toContain('about');
+  });
+
+  it('a marker whose work has a P1 row is not in the tile', async () => {
+    const [drawn, shaded] = [await pick(true), await pick(false)];
+    const [z, x, y] = tileAt(12, lng, lat);
+    const about = (await layers(worksTile(z, x, y, {}, clock, fixture([drawn, shaded], lng, lat)))).find((l) => l.name === 'about')!;
+    expect(about.features.map((f) => f.props.rid)).toEqual([shaded.rid]);
+    expect((await layers(worksTile(z, x, y, {}, clock, fixture([drawn], lng, lat)))).map((l) => l.name)).not.toContain('about');
+    expect(await getAboutForWork(drawn.id, {})).toEqual([]);
   });
 });

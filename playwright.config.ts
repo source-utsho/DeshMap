@@ -71,6 +71,20 @@ const NET2_ENV: Record<string, string> = NET2
     }
   : { DESHMAP_NET_SIGNUP: 'off' };
 
+// E2E_ABOUT=1 runs the "about here" tests (e2e/about-*.spec.ts but about-off) against a server with
+// DESHMAP_ABOUT_HERE=on, and only those (docs/specs/about-here/PLAN.md §5). Without it the switch is
+// forced off and about-off checks that nothing a visitor sees has changed. Either way the server is
+// given the same made-up markers: the tests write the file named here (e2e/fixtures.ts
+// writeAboutFixture), as `pub` has none until their gate opens. The path is kept in this process's
+// settings so the workers, which load this file again, write where the server reads.
+const ABOUT = process.env.E2E_ABOUT === '1';
+const ABOUT_TESTS = /about-(?!off)[^/]*\.spec\.ts$/;
+process.env.E2E_ABOUT_FIXTURE ||= join(process.cwd(), 'test-results', 'about-fixture.json');
+const ABOUT_ENV: Record<string, string> = {
+  DESHMAP_ABOUT_HERE: ABOUT ? 'on' : 'off',
+  ...(NET1 || NET2 ? {} : { DESHMAP_E2E: '1', E2E_ABOUT_FIXTURE: process.env.E2E_ABOUT_FIXTURE }),
+};
+
 // The gate is always on in these tests, so that it is tested. Without settings, a throwaway key is used.
 export const PREVIEW_KEY = process.env.DESHMAP_PREVIEW_KEY || 'e2e-preview-key';
 
@@ -79,7 +93,7 @@ const WEBGL_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '-
 
 export default defineConfig({
   testDir: './e2e',
-  ...(NET2 ? { testMatch: NET2_TESTS } : NET1 ? { testMatch: NET1_TESTS } : { testIgnore: [NET1_TESTS, NET2_TESTS] }),
+  ...(NET2 ? { testMatch: NET2_TESTS } : NET1 ? { testMatch: NET1_TESTS } : ABOUT ? { testMatch: ABOUT_TESTS } : { testIgnore: [NET1_TESTS, NET2_TESTS, ABOUT_TESTS] }),
   outputDir: './test-results',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -135,7 +149,7 @@ export default defineConfig({
       // DESHMAP_ORIGIN blank ("none configured"): the server takes the host each request came to.
       // With the settings loaded it was the deployed site's, and every POST from a test page was
       // refused 403 (25 Dec 2026). Not BASE_URL: auth-passkey runs on localhost, not 127.0.0.1.
-      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 || NET2 ? 'on' : 'off', DESHMAP_ORIGIN: '', ...NET2_ENV },
+      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 || NET2 ? 'on' : 'off', DESHMAP_ORIGIN: '', ...ABOUT_ENV, ...NET2_ENV },
     },
     // Started fresh each run (never reused): it must hold this run's app secret.
     ...(NET2
