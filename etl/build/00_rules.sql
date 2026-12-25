@@ -3084,6 +3084,8 @@ end $$;
 --   rule 4   not on a place centre (etl.near_place_centre);
 --   rule 6   also inside the finest union or upazila the *work* ended up with (step 40 moves some,
 --            and another record may name a finer place): the marker lies in the place shaded for it;
+--   rule 7   counted over every agreed pick on a current hash, also one another rule refuses (the
+--            lead's ruling of 25 Dec 2026): stricter than step 37's shared_point, which counts what it would draw;
 --   rules 8, 9, 10   on the work: no pin or line, no purchase, its records do not contradict each other.
 -- Rule 10 over several records of a work fails closed: when two of them have different accepted
 -- picks for one part (even a pick another rule refuses), or name different numbers of institutions, the
@@ -3107,6 +3109,16 @@ begin
 
   return query execute format($q$
     with pl as materialized (select p.*, r.work_id from etl.about_placements(%1$L) p join pub_next.record r using (record_id)),
+    -- every agreed pick, of works agreed whole or not, with its record's best place as in `best`, or
+    -- the place of the record's pin or line when it has no other (no marker, rule 8, but it counts
+    -- for rule 7). A lookup per pick: the planner takes loc_decisions for 1,000 rows and would loop.
+    dec as materialized (
+      select d.record_id, d.part, d.feature_id, r.work_id,
+             (select rp.place_id from pub_next.record_place rp join bld.place_up up on up.place_id = rp.place_id
+               where rp.record_id = d.record_id and rp.precision between 1 and 4
+               order by rp.precision <= 2, rp.precision, rp.place_id limit 1) as best_place
+        from etl.loc_decisions(%1$L) d join pub_next.record r using (record_id) where d.task = 'site' and d.status = 'accepted'
+    ),
     -- the record's best place, as step 37 takes it
     best as (
       select distinct on (rp.record_id) rp.record_id, rp.place_id, up.union_id, up.upazila_id
@@ -3115,7 +3127,7 @@ begin
        order by rp.record_id, rp.precision, rp.place_id
     ),
     ok as materialized (
-      select p.*, b.place_id as best_place
+      select p.*
         from pl p
         join best b using (record_id)
         join gz.feature f on f.feature_id = p.feature_id
@@ -3148,16 +3160,17 @@ begin
            order by coalesce(f.union_id = w.union_id, false) desc, w.seq
            limit 1) wp
     ),
-    -- shared_point (rule 7): by the records' best places as step 37 has it, and by the works' places
+    -- shared_point (rule 7): by the best places of all records that agreed on the feature, and by the
+    -- works' places. A pick that rule 6 refuses for its own record counts too: it shows that the
+    -- name is not unique. (Step 37 counts only the picks that pass its other conditions.)
     shared as (
-      select feature_id from ok group by feature_id having count(distinct best_place) > 1
+      select feature_id from dec group by feature_id having count(distinct best_place) > 1
       union
       select feature_id from placed group by feature_id having count(distinct place_id) > 1
     ),
     -- works whose records contradict each other (rule 10)
     contradicted as (
-      select r.work_id from etl.loc_decisions(%1$L) d join pub_next.record r using (record_id)
-       where d.task = 'site' and d.status = 'accepted' group by r.work_id, d.part having count(distinct d.feature_id) > 1
+      select work_id from dec group by work_id, part having count(distinct feature_id) > 1
       union
       select r.work_id from %1$s c join pub_next.record r using (record_id)
        where c.task = 'site' group by r.work_id having count(distinct c.n_parts) > 1

@@ -39,6 +39,7 @@ const F: Record<string, Feature> = {
   'nsdi:one': {}, 'nsdi:split': {}, 'nsdi:moved': {}, 'nsdi:lost': {}, 'nsdi:finer': {}, 'nsdi:e1': {}, 'nsdi:e2': {},
   'nsdi:stale': {}, 'nsdi:recpin': {}, 'nsdi:elsewhere': { at: [90.041, 23.006], union: null },
   'nsdi:sharedrec': {}, 'nsdi:sharedwork': {}, 'nsdi:two': {},
+  'nsdi:three': {}, 'nsdi:halfpick': {}, 'nsdi:pinonly': {},
 };
 
 type Pick = string | null; // a feature two readers picked; null: they did not agree on one
@@ -95,6 +96,11 @@ const WORKS: Record<string, Work> = {
   // (only the records' best places differ; only the works' places differ)
   sharedRecA: one('H-5', 'nsdi:sharedrec'), sharedRecB: one('H-6', 'nsdi:sharedrec', { places: [[4, 'z-sadar']] }, { places: [[3, 'u-rampur']] }),
   sharedWorkA: one('H-7', 'nsdi:sharedwork'), sharedWorkB: one('H-8', 'nsdi:sharedwork', {}, { places: [[3, 'u-kashipur']] }),
+  // (every agreed pick counts: the third record's place is far from the feature, so rule 6 refuses its
+  // pick; the other part of this one is not agreed; this one has a pin and no coarser place)
+  threeA: one('H-10', 'nsdi:three'), threeB: one('H-11', 'nsdi:three'), threeC: one('H-12', 'nsdi:three', { places: [[3, 'u-dighi']] }),
+  halfPickA: one('H-13', 'nsdi:halfpick'), halfPickB: { records: [{ id: 'H-14', picks: ['nsdi:halfpick', null], places: [[3, 'u-kashipur']] }] },
+  pinOnlyA: one('H-15', 'nsdi:pinonly'), pinOnlyB: one('H-16', 'nsdi:pinonly', { places: [[1, 'u-kashipur']] }),
   sameSchoolA: one('H-3', 'nsdi:sameschool'), sameSchoolB: one('H-4', 'nsdi:sameschool'),
   // rule 8: a pin of its own record; a road-name line step 52 gave the work after step 40; a pin of the record
   // that the work's places no longer show
@@ -361,6 +367,10 @@ describe('etl.about_rows', () => {
     for (const w of ['sameSchoolA', 'sameSchoolB']) expect(of(closed.would, w), w).toHaveLength(1);
   });
 
+  it('rule 7: counts every agreed pick, also one the other rules refuse for its own record', () => {
+    for (const w of ['threeA', 'threeB', 'threeC', 'halfPickA', 'halfPickB', 'pinOnlyA', 'pinOnlyB']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
   it('rule 8: never beside a pin or a line, whichever step gave it', () => {
     for (const w of ['pinned', 'roadLine', 'pinnedRecord']) expect(of(closed.would, w), w).toEqual([]);
   });
@@ -432,6 +442,7 @@ describe('same rule as step 37', () => {
       'D-8 osm:outline', // section 5: an outline and no point
       'E-1 nsdi:oncentre', // rule 4
       'G-5 nsdi:finer', 'G-6 nsdi:moved', 'G-7 nsdi:lost', // rule 6 on the work's place
+      'H-10 nsdi:three', 'H-11 nsdi:three', 'H-13 nsdi:halfpick', 'H-15 nsdi:pinonly', // rule 7 over every agreed pick
       'H-7 nsdi:sharedwork', 'H-8 nsdi:sharedwork', // rule 7 on the works' places
       'I-2 nsdi:road', // rule 8: step 52's line
       'J-1 nsdi:goods', // rule 9
