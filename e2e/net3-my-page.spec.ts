@@ -353,7 +353,12 @@ for (const lang of LANGS) {
       expect(blocked, 'asked for, and asked for again').toBeGreaterThan(1);
       await expect(page.getByTestId('error-page')).toHaveCount(0);
       await expect(item(page, id).getByTestId('own-notice')).toContainText(w['told.hidden']);
+      await expect(mine(page).getByTestId('my-posts-asleep')).toBeVisible();
       await expect(mine(page).getByTestId('my-posts-asleep')).toHaveText(w['mine.asleep']);
+      if (process.env.E2E_SHOTS_DIR) {
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR}/asleep-${lang}.png` });
+      }
       expect(await unseen(me), 'whether it was seen, nobody has said').toBe(1);
     };
     await reads(page, lang, me);
@@ -472,17 +477,22 @@ for (const lang of LANGS) {
     const removed = await seed(me, at, { state: 'removed', removedRule: 'hate', createdAt: ago(30) });
     const saidRemoved = await seedComment({ postId: theirs, accountId: me.accountId, state: 'removed', removedRule: 'hate', createdAt: ago(20) });
     const last = await seed(me, undefined, { createdAt: ago(70) });
+    const underLast = await seedComment({ postId: last, accountId: me.accountId, body: `${RUN} শেষেরটিতে`, createdAt: ago(65) });
     await reads(page, lang, me);
     await page.goto('/me');
-    await expect(items(page)).toHaveCount(5);
+    await expect(items(page)).toHaveCount(6);
 
-    await item(page, mineOpen).getByTestId('post-menu-button').click();
-    await item(page, mineOpen).getByTestId('post-delete').click();
-    await item(page, mineOpen).getByTestId('post-delete-yes').click();
-    await expect(mine(page).getByTestId('post-gone-line')).toHaveText(w['delete.done']);
-    await expect(items(page)).toHaveCount(3);
+    const dropOpen = async (id: string) => {
+      await item(page, id).getByTestId('post-menu-button').click();
+      await item(page, id).getByTestId('post-delete').click();
+      await item(page, id).getByTestId('post-delete-yes').click();
+      await expect(mine(page).getByTestId('post-gone-line')).toHaveText(w['delete.done']);
+      await expect(item(page, id)).toHaveCount(0);
+    };
+    await dropOpen(mineOpen);
+    await expect(items(page)).toHaveCount(4);
     await expect(item(page, under)).toHaveCount(0);
-    await expect(item(page, last)).toBeFocused();
+    await expect(item(page, underLast)).toBeFocused();
 
     // Kept after all, then deleted; the question is the same as for any other.
     const drop = async (id: string, what: 'post' | 'comment') => {
@@ -497,9 +507,13 @@ for (const lang of LANGS) {
     };
     await drop(removed, 'post');
     await drop(saidRemoved, 'comment');
-    expect((await e2eDb()`select 1 from app.post where post_id in (${mineOpen}, ${removed}) union all select 1 from app.post_comment where comment_id in (${under}, ${saidRemoved})`).count).toBe(0);
+    // The last two go together, so nothing is left that the focus could go to.
+    await dropOpen(last);
+    await expect(items(page)).toHaveCount(0);
+    await expect(mine(page).getByRole('heading', { level: 2 })).toBeFocused();
+    expect((await e2eDb()`select 1 from app.post where account_id = ${me.accountId} union all select 1 from app.post_comment where account_id = ${me.accountId}`).count).toBe(0);
     await page.reload();
-    await expect(items(page)).toHaveCount(1);
+    await expect(page.getByTestId('my-posts-none')).toBeVisible();
   });
 
   test(`one’s own posts cannot be read just now: a line says so, and the account is there (${lang})`, async ({ page, allowProblems }) => {
@@ -588,6 +602,10 @@ for (const lang of LANGS) {
           if (seen.some((ink) => ink.left < right - 1)) found.push(`${name} lies over the one before`);
           if (shut && seen.some((ink) => ink.right > shut.right + 1 || ink.bottom > shut.bottom + 1)) found.push(`${name} is cut`);
           if (box.width < 44) found.push(`${name} is ${Math.round(box.width)} px wide`);
+          // "Post" has its sign alone under the whole of it, which hides it where there is room (Folding).
+          const alone = name === 'post-button' ? control.firstElementChild!.getBoundingClientRect() : null;
+          const whole = alone && control.lastElementChild!.getBoundingClientRect().top < alone.bottom - 1;
+          if (whole && control.firstElementChild!.contains(document.elementFromPoint(alone.left + alone.width / 2, alone.top + alone.height / 2))) found.push(`${name} shows its sign twice`);
           right = Math.max(...seen.map((ink) => ink.right), right);
           const edged = getComputedStyle(control).borderTopWidth !== '0px'; // its own box is to be seen
           if (Math.max(right, edged ? box.right : 0) > innerWidth) found.push(`${name} is past the edge`);
@@ -607,6 +625,8 @@ for (const lang of LANGS) {
         }, size);
         if (process.env.E2E_SHOTS_DIR) await row.screenshot({ path: `${process.env.E2E_SHOTS_DIR}/row-${address === '/about' ? 'page' : 'feed'}-${width}-${size.slice(0, -1)}-${lang}.png` });
         expect.soft(await wrong(row), `${address}, letters at ${size}, ${width} px`).toEqual([]);
+        // On the usual phone with the usual letters "Post" has its word.
+        if (address !== '/about' && width === 360 && size === '100%') expect.soft(await row.getByTestId('post-button').evaluate((b) => b.lastElementChild!.getBoundingClientRect().top < b.getBoundingClientRect().bottom - 1), 'the word of “Post”').toBe(true);
       }
     }
   });

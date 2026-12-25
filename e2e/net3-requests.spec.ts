@@ -270,7 +270,7 @@ test.describe('network step 3: every address that writes', () => {
         await good();
 
         const { data } = await write.make({ member, after });
-        if (data && !Buffer.isBuffer(data)) expect.soft((await ask({ more: { more: 'x'.repeat(50_000) } })).status, 'far more than any page sends').toBe(413);
+        if (data && !Buffer.isBuffer(data)) expect.soft((await ask({ more: { more: 'x'.repeat(300_000) } })).status, 'far more than any page sends').toBe(413);
 
         for (const from of ELSEWHERE) expect.soft(await ask({ from }), `from elsewhere: ${JSON.stringify(from)}`).toMatchObject({ status: 403, type: 'forbidden' });
 

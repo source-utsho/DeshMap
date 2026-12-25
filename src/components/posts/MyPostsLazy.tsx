@@ -23,6 +23,7 @@ function AsDrawn(props: Own) {
   useEffect(() => {
     if (List) return;
     if (!box.current?.hasChildNodes()) return location.reload();
+    box.current.dataset.asleep = ''; // By hand: React adds nothing to an element that it finds there.
     const timer = setTimeout(() => {
       if (document.hidden || !navigator.onLine) later();
       else import('./MyPosts').then((m) => setList(() => m.MyPosts), later);
@@ -32,7 +33,7 @@ function AsDrawn(props: Own) {
   if (List) return <List {...props} />;
   // An empty text, and other content is no mistake: React leaves in the element what it finds there.
   return (
-    <div ref={box} data-asleep="" suppressHydrationWarning>
+    <div ref={box} suppressHydrationWarning>
       {''}
     </div>
   );
