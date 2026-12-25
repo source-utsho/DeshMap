@@ -5,13 +5,17 @@
 // code is the same whoever the address belongs to. Only a right code looks the address up: a
 // member's is signed in; a new one gets the join proof (dm_join) and goes on to the name; a refused
 // one (a blocked account, deleted, B20) is told so here, after the proof and never before.
+//
+// A code a real sender carried (Postmark, Alpha SMS) for an address whose way was only claimed (proved
+// by the screen or file sender, or nothing recorded) takes the way back from that account (C16 A1,
+// settleProof): the person then goes on to the name, answered as for an address nobody holds.
 
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { checkCode } from '@/lib/auth/code';
 import { finishSignIn } from '@/lib/auth/finish';
 import { setJoinProof } from '@/lib/auth/join-proof';
-import { accountByMark, isRefusedMark } from '@/lib/auth/ways';
+import { settleProof } from '@/lib/auth/ways';
 import { guardWrite, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { isOwnPageRequest, json, notFound, problem, readJson } from '@/lib/http';
@@ -49,13 +53,13 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
   }
 
-  const { sealed } = result;
-  if (await isRefusedMark(sealed.way, sealed.mark)) return refuse(403, 'refused');
-  const known = await accountByMark(sealed.way, sealed.mark);
-  if (known) {
-    const failed = await finishSignIn(known.accountId, { wayId: known.wayId });
+  const { sealed, transport } = result;
+  const settled = await settleProof(sealed.way, sealed.mark, transport);
+  if (settled.kind === 'refused') return refuse(403, 'refused');
+  if (settled.kind === 'member') {
+    const failed = await finishSignIn(settled.accountId, { wayId: settled.wayId });
     return failed ?? json({ ok: true, next: 'signed_in' });
   }
-  await setJoinProof(sealed);
+  await setJoinProof({ ...sealed, provedBy: transport });
   return json({ ok: true, next: 'name' });
 }

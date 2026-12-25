@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testDatabaseUrl, testSql } from '../../test/db';
 import { sql as live, type Sql } from '../db';
 import { createIdentity } from '../identity';
-import { contactKeys, lock, unlock } from './contact';
+import { contactKeys, unlock } from './contact';
 import { setArea, setHere } from './area';
 import { deletePosition, placeOfPosition, positionInfo, receivePosition, storePosition, type Position } from './position';
 import { columnsHolding } from './testing/in-clear';

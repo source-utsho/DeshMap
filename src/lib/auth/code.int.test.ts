@@ -495,8 +495,9 @@ describe('a send whose outcome is not known (C4 fix)', () => {
       // The code the message carried works.
       expect(pm.seen).toHaveLength(1);
       expect(sms.seen).toHaveLength(1);
-      expect((await checkCode('email', to, pm.seen[0], ctx(later(now, 21)))).ok).toBe(true);
-      expect((await checkCode('mobile', number, sms.seen[0], ctx(later(now, 21)))).ok).toBe(true);
+      // Checked on the same server, whose senders they are (a code is bound to its sender, C16 A1).
+      expect(await checkCode('email', to, pm.seen[0], { db, now: later(now, 21), env: pmEnv() })).toMatchObject({ ok: true, transport: 'postmark' });
+      expect(await checkCode('mobile', number, sms.seen[0], { db, now: later(now, 21), env: alphaEnv() })).toMatchObject({ ok: true, transport: 'alphasms' });
     } finally {
       warn.mockRestore();
     }
