@@ -33,6 +33,10 @@ import { loc as bnLoc } from './bn/loc';
 import { capture as bnCapture } from './bn/capture';
 import { now as bnNow } from './bn/now';
 import { join as bnJoin } from './bn/join';
+import { posts as bnPosts } from './bn/posts';
+import { compose as bnCompose } from './bn/compose';
+import { asks as bnAsks } from './bn/asks';
+import { postrules as bnPostrules } from './bn/postrules';
 
 import { about as enAbout } from './en/about';
 import { admin as enAdmin } from './en/admin';
@@ -57,6 +61,10 @@ import { loc as enLoc } from './en/loc';
 import { capture as enCapture } from './en/capture';
 import { now as enNow } from './en/now';
 import { join as enJoin } from './en/join';
+import { posts as enPosts } from './en/posts';
+import { compose as enCompose } from './en/compose';
+import { asks as enAsks } from './en/asks';
+import { postrules as enPostrules } from './en/postrules';
 
 export { NAMESPACES };
 export type { MessageKey, Namespace, ValuesFor };
@@ -86,6 +94,10 @@ export const BN = {
   capture: bnCapture,
   now: bnNow,
   join: bnJoin,
+  posts: bnPosts,
+  compose: bnCompose,
+  asks: bnAsks,
+  postrules: bnPostrules,
 } as const satisfies Record<Namespace, Record<string, string>>;
 
 const EN = {
@@ -112,6 +124,10 @@ const EN = {
   capture: enCapture,
   now: enNow,
   join: enJoin,
+  posts: enPosts,
+  compose: enCompose,
+  asks: enAsks,
+  postrules: enPostrules,
 } satisfies Record<Namespace, Record<string, Message>>;
 
 export const CATALOG: Record<Lang, Record<Namespace, Record<string, Message>>> = { bn: BN, en: EN };
