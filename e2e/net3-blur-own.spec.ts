@@ -424,27 +424,39 @@ for (const lang of LANGS) {
     await expect(page).toHaveURL(/\/data$/);
   });
 
-  test(`the editor’s code or the photo does not come: one line and a way to try again (${lang})`, async ({ page, allowProblems }) => {
-    allowProblems.value = true; // the browser logs what did not come
-    const author = await member();
-    const at = await workPage(5, lang);
-    await seed(author, at, 1);
-    await reads(page, lang, author);
-    await page.route('**/*BlurEditor_tsx*', (route) => route.abort());
-    await page.route(/\/api\/posts\/photo\/[^/]+\?v=[^&]+$/, (route) => route.abort());
-    await page.goto(`/w/${at.id}`);
-    await card(page).getByTestId('post-menu-button').click();
-    await card(page).getByTestId('post-blur').click();
-    const sheet = sheetOf(page);
-    await expect(sheet.getByTestId('blur-part-failed')).toHaveText(w.part);
-    await page.unroute('**/*BlurEditor_tsx*');
-    await sheet.getByTestId('blur-part-retry').click();
-    await expect(sheet.getByTestId('blur-missing').locator('p')).toHaveText(w.missing);
-    await expect(sheet.getByTestId('blur-yes')).toBeDisabled();
-    await page.unroute(/\/api\/posts\/photo\/[^/]+\?v=[^&]+$/);
-    await sheet.getByTestId('blur-missing').getByRole('button').click();
-    await expect(sheet.locator('canvas')).toBeVisible();
-    await expect(sheet.getByTestId('blur-missing')).toBeEmpty();
+  test.describe('what does not come', () => {
+    // The worker fetches the page's code itself, out of a test's reach.
+    test.use({ serviceWorkers: 'block' });
+
+    test(`the editor’s code or the photo does not come: one line and a way to try again (${lang})`, async ({ page, allowProblems }) => {
+      allowProblems.value = true; // the browser logs what did not come
+      const author = await member();
+      const at = await workPage(5, lang);
+      await seed(author, at, 1);
+      await reads(page, lang, author);
+      // The file with the editor's own code, known by a word that is in no other.
+      let blocked = true;
+      await page.route('**/_next/static/**/*.js', async (route) => {
+        if (!blocked) return route.continue();
+        const response = await route.fetch();
+        const body = await response.text();
+        return body.includes('blur-draft') ? route.abort() : route.fulfill({ response, body });
+      });
+      await page.route(/\/api\/posts\/photo\/[^/]+\?v=[^&]+$/, (route) => route.abort());
+      await page.goto(`/w/${at.id}`);
+      await card(page).getByTestId('post-menu-button').click();
+      await card(page).getByTestId('post-blur').click();
+      const sheet = sheetOf(page);
+      await expect(sheet.getByTestId('blur-part-failed')).toHaveText(w.part);
+      blocked = false;
+      await sheet.getByTestId('blur-part-retry').click();
+      await expect(sheet.getByTestId('blur-missing').locator('p')).toHaveText(w.missing);
+      await expect(sheet.getByTestId('blur-yes')).toBeDisabled();
+      await page.unroute(/\/api\/posts\/photo\/[^/]+\?v=[^&]+$/);
+      await sheet.getByTestId('blur-missing').getByRole('button').click();
+      await expect(sheet.locator('canvas')).toBeVisible();
+      await expect(sheet.getByTestId('blur-missing')).toBeEmpty();
+    });
   });
 
   test(`nobody else has it: a visitor, another member, and a post without a photo (${lang})`, async ({ page, allowProblems }) => {

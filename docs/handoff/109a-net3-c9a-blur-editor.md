@@ -1,0 +1,53 @@
+# net3 card 9a: the member's own blur
+
+Card `docs/specs/network-3-posts/cards/09a-blur-editor.md`, branch `net3-c9-blur-camera` from `net3-step`. In the menu of a post of one's
+own with photos stands "Blur part of a photo": choose the photo, mark parts with a finger, see them blurred, "Blur these parts". The same
+editor blurs a photo on the phone before it is sent; its place is the post sheet (card 9b). No route, no migration, no new dependency.
+
+## Names the next cards use
+
+| Name | One line |
+|---|---|
+| `<BlurEditorLazy mode picture title onDone onClose>` `components/posts/BlurEditorLazy.tsx` | the sheet, over whatever is open, with a history entry of its own. `mode: 'phone'`: `picture` a Blob, `onDone(blurred)` gets a new JPEG. `mode: 'server'`: `picture` an address, `onDone(marks)` answers null (done) or a `BlurProblem` |
+| `preloadBlurEditor()` same file | its code, when a finger comes down |
+| `usePictures(post)`, `picturesNow(post)`, `blurPhoto(photo, marks, lang)` `components/posts/blur-photo.ts` | the pictures a post has now, after a blur in this tab. `LivePost` asks it, so a screen that draws with `LivePost` needs nothing more; one that draws `PostCard` alone shows the old picture until it is drawn again |
+| `blurPixels`, `boxed`, `markBetween`, `FINGER` `components/posts/blur-canvas.ts` | the blur on plain pixels, and where a mark goes. **Card 21:** the marking of "Ask for a blur" can stand on these; its limit of a quarter of the shorter side is not in them |
+
+## Checks and what proves them
+
+- **C17, afterwards:** `net3-blur-own` "a member marks parts…" (the served photo is blurred at both sizes, the clear picture's files are gone,
+  one request for a double tap), "at the post's own address, and Back" (the list, the kept list and the address show the new picture without a
+  reload, also after a second blur), "without a finger", "what goes wrong" (seven lines, the marks stay), "an answer that was lost", "closing",
+  "what does not come", "nobody else has it". `blur-photo.test.ts` (10).
+- **C17, how coarse:** `blur-canvas.test.ts` (16): under a sixteenth of the detail; the same is left of two photos whose squares have the same
+  average; a small mark in a large one; the edge; a mark is the box that `markBox` gives, and read again it takes the same squares.
+- **C17, before sending** is card 9b's: `net3-photo`.
+- C69: three screens in `net3-layout`. C70: `net3-off`, unchanged.
+- 12 mistakes made on purpose in the pixels, the marks and the request: 11 failed a test; for the 12th (a mark not widened to its box) one is
+  stricter now.
+
+## Decided here, not in the plan
+
+- **A `<dialog>` like the Join and the post sheet, not `ui/Sheet`:** that one is the map's and follows the finger, which marks here.
+- **No callback for the new `v`.** The tab remembers which picture took the place of which, and every `LivePost` looks there. The old address
+  serves the new picture too, but the browser would go on showing the clear one it has for it.
+- A tap on the free photo marks a part as large as a finger: the way for a hand that does not draw and has no keys.
+- While a photo is being blurred X, Escape and the backdrop wait. The phone's Back closes the sheet; the page then says what became of it.
+- After "no answer came" and "no longer there" the page is asked for again when the sheet closes.
+- "Blur these parts" cannot be pressed without a mark. In both modes there are at most 50 marks at a time.
+- 404 has one line for its two reasons: the photo is gone, or another member is signed in here by now.
+
+## What can still be seen (360 px, drawn faces, a photo of 1600 px)
+
+- A face of 120 px in a mark of 9 by 7 squares: a smear in the colours of skin, hair and shirt. No feature.
+- A face across half the photo, in one mark of 26 squares (cells of 96 px): that it is a face, the colour of skin and hair, where the eyes and
+  the mouth are. Not who it is. A smaller mark over the eyes alone leaves cells of 32 px, and all that lies beside it clear.
+- What sticks out of a mark stays readable: the editor shows that before the tap.
+
+## Not done, or in doubt
+
+- Chrome drops a tap that follows within 0.4 s on a drag that ends at full speed (it takes the drag for a flick). A second tap works.
+- Preview and stored photo have the same cells; the edges between them are softened by two slightly different means.
+- Not run: a production build, the whole e2e suite.
+
+**Reviewer, first:** `BlurEditor.tsx` `finish` and the unmount effect (Back while the server works), then `BlurEditorLazy.tsx` `closed`.
