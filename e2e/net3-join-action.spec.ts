@@ -815,8 +815,10 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
     await expect(heart(page)).toHaveAttribute('aria-pressed', 'true', { timeout: 45_000 });
     await expect(heart(page)).toHaveText(words);
     await expect(heart(page)).toBeInViewport();
+    await expect.poll(likes, { timeout: 30_000 }).toEqual({ kept: 1, rows: 1 }); // the heart is ahead of the server
     await nothingOpens(page);
-    expect(await likes()).toEqual({ kept: 1, rows: 1 });
+    await expect(heart(page)).toHaveAttribute('aria-pressed', 'true');
+    expect(await likes(), 'and it stays one').toEqual({ kept: 1, rows: 1 });
   }
 
   for (const lang of LANGS) {
