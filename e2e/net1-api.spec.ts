@@ -13,6 +13,9 @@ const PLACE = 'U-166'; // Kapasia upazila
  */
 const fromPage = (ip: string) => ({ ...OWN_PAGE, 'x-real-ip': ip });
 
+/** With posts on (E2E_POSTS=on) a member must find what they just posted, so no answer is kept: network step 3, card 12. */
+const CACHE = process.env.E2E_POSTS === 'on' ? 'private, no-store' : 'private, max-age=60';
+
 interface Page {
   items: { type: string; key: string }[];
   nextCursor: string | null;
@@ -27,7 +30,7 @@ test.describe('GET /api/now', () => {
     const ip = testIp();
     const answer = await page.request.get(`/api/now?place=${PLACE}`, { headers: { ...OWN_PAGE, 'x-real-ip': ip } });
     expect(answer.status()).toBe(200);
-    expect(answer.headers()['cache-control']).toBe('private, max-age=60');
+    expect(answer.headers()['cache-control']).toBe(CACHE);
     const body = (await answer.json()) as Page & { place: { placeId: string }; reach: string };
     expect(body.items.length).toBeLessThanOrEqual(50);
     expect(body.place.placeId).toBe(PLACE);

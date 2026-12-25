@@ -117,6 +117,21 @@ const WRITES: Write[] = [
   // — card 11: the old forms close —
 
   // — card 12: posts in the feed, the server —
+  // Step 1's two addresses with their limits (e2e/net1-api.spec.ts); they answer posts too now.
+  {
+    method: 'GET',
+    address: '/api/now',
+    who: 'anybody',
+    limits: { address: { bucket: 'feed:ip', limit: 200, windowSec: 600 } },
+    make: async () => ({ path: '/api/now?place=U-166&posts=1' }),
+  },
+  {
+    method: 'POST',
+    address: '/api/now/following',
+    who: 'anybody',
+    limits: { address: { bucket: 'now:following:ip', limit: 120, windowSec: 600 } },
+    make: async () => ({ path: '/api/now/following', data: { items: [{ kind: 'place', id: 'U-166' }], posts: true } }),
+  },
 
   // — card 13: posts in the feed, the screen —
 
