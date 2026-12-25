@@ -20,4 +20,19 @@ select public.dm_norm(x.v), x.id, x.v, 'bn', 'respelling', p.tier
   from (values ('D-17', 'রাঙামাটি'), ('D-10', 'চট্রগ্রাম'), ('DIV-2', 'চট্রগ্রাম'), ('D-37', 'যশোহর')) x(id, v)
   join pub_next.place p on p.place_id = x.id
 on conflict do nothing;
+-- (card RD1: a pub built before it has neither the code columns nor road_unit; every road in it is
+-- one of the file's own, and step 36 derives nothing without road_unit)
+alter table pub_next.road add column if not exists code_basis text not null default 'file',
+                          add column if not exists code_derived text,
+                          add column if not exists unit_district text,
+                          add column if not exists unit_upazila text,
+                          add column if not exists unit_share numeric(4, 3),
+                          add column if not exists code_refused text;
+do $$
+begin
+  if to_regclass('pub.road_unit') is not null then
+    create table pub_next.road_unit (like pub.road_unit including all);
+    insert into pub_next.road_unit select * from pub.road_unit;
+  end if;
+end $$;
 analyze pub_next.place; analyze pub_next.place_alias; analyze pub_next.road;

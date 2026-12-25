@@ -90,6 +90,8 @@ describe('roadTile', () => {
     expect(roads.length).toBeGreaterThan(10);
     expect(new Set(roads.map((r) => r.code)).size).toBe(roads.length);
     expect(roads.find((r) => r.code === '152703068')?.name).toMatch(/Munshirhat/);
+    // (card RD1: never an uncoded unit's lged2014: key)
+    for (const r of roads) expect(r.code).toMatch(/^\d{9}$/);
     const box = tileBox(...PATGRAM);
     const slack = 1e-5;
     for (const r of roads) {

@@ -30,6 +30,8 @@ export const loc: Translation<typeof source> = {
   'how.road.citedNoName': 'The title gives LGED road ID {code}; the line is that road in LGED’s road map.',
   // method 1, renumbered codes (card B5b): {map} is the 2014 map's code, {k} how many places later
   'how.road.renumbered': 'The title gives LGED road ID {code}. LGED’s road map is from 2014 and numbers the roads of the time: there this road is {map}, {k} places later in the list. The line is that road, {road}, because its name is the road the title names.',
+  // method 1 on an uncoded upazila's roads (card RD1): the number DeshMap derived is never shown
+  'how.road.derived': 'The title gives LGED road ID {code}. LGED’s road map is from 2014 and gives the roads of this upazila no numbers, so DeshMap looked for the ID among the upazila’s roads in the order of the map. The line is the road whose name is the road the title names: {road}.',
   // method 6 (card K7): RHD's own GIS lines; {road} is an RHD road number (N3), {band} metres
   'how.rhd.package': 'The record’s package number {pkg} is a package the Roads and Highways Department (RHD) draws on its own map of works; the line is that drawing, on RHD road {road}.',
   'how.rhd.packageNoRoad': 'The record’s package number {pkg} is a package the Roads and Highways Department (RHD) draws on its own map of works; the line is that drawing.',

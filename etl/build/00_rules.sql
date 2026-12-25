@@ -1669,6 +1669,110 @@ language sql immutable parallel safe as $$
     from (select etl.road_name_agrees(road_name, t) as a, etl.road_name_ends_found(road_name, t) as r) x
 $$;
 
+-- The roads of the 2014 file's uncoded units (card RD1, docs/LOCATE.md "Roads of the uncoded
+-- upazilas"): may a unit's roads carry a derived code, and if not, why. Its prefix is the census one
+-- (etl/places/build_road.sql: LGED's division digit + the P-code's district and upazila digits of
+-- the upazila holding most of its segments); it is given only when
+--   * that upazila holds 80% of the unit's segments or more (below, the unit is split between
+--     upazilas, as Amtali with Taltali: which numbering its roads follow is not known);
+--   * no road of the file itself carries the prefix (Lohajang's 35944 is the file's Srinagar: 100
+--     of its 135 roads would take a file road's number), and no other uncoded unit derives it;
+--   * the titles of works placed in that upazila cite it most, at least 20 times and in at least half
+--     of their citations. That is the check the census digits need: LGED numbers some upazilas
+--     itself (mostly newer ones: Kamalnagar's titles cite 45174, not the census 45133). On the 380
+--     coded units (25 Dec 2026), the rule run as if they had no codes gives 345 a prefix, 336 of them
+--     the file's own; the 9 others are units whose lines lie in an upazila whose titles cite the
+--     census prefix, not the file's (Pabna's Ishwardi, Matlab Dakkhin, …). The 18 units LGED
+--     numbers itself are all refused.
+-- 'file' for a coded unit. Tests: test_rules.sql.
+create or replace function etl.road_unit_status(coded boolean, share numeric, bbs_prefix text, prefix_in_file boolean,
+                                                units_same_prefix int, cited_prefix text, cited_n int, cited_total int)
+returns text language sql immutable parallel safe as $$
+  select case when coded then 'file'
+              when bbs_prefix is null or bbs_prefix !~ '^[1-6][0-9]{4}$' then 'no_census_prefix'
+              when share is null or share < 0.8 then 'unit_split'
+              when prefix_in_file is not false then 'prefix_in_file'
+              when coalesce(units_same_prefix, 1) > 1 then 'prefix_shared'
+              when coalesce(cited_n, 0) < 20 then 'titles_too_few'
+              when cited_prefix is distinct from bbs_prefix then 'titles_cite_another_prefix'
+              when cited_n < 0.5 * cited_total then 'titles_unclear'
+              else 'derived' end
+$$;
+
+-- The derived code of an uncoded road: the unit's prefix and the four digits of its lgedcode, the
+-- tail of its key ('lged2014:<unit>:<lgedcode>', etl/places/build_road.sql). DeshMap's reading of
+-- the number, never an LGED ID: it only says where a cited code may be looked for, and the road's
+-- name decides (36_locate.sql, road_code_derived). Null for a key or prefix of another shape.
+create or replace function etl.road_code_derived(prefix text, road_key text) returns text
+language sql immutable parallel safe as $$
+  select case when prefix ~ '^[1-6][0-9]{4}$' and road_key ~ '^lged2014:[0-9a-f]{8}:[0-9]{4}$' then prefix || right(road_key, 4) end
+$$;
+
+-- Why an uncoded unit's road gets no derived code (card RD1; step 36), or null when it gets one:
+-- the unit's own status when the unit is refused ('unit_split', 'titles_cite_another_prefix', …,
+-- etl.road_unit_status); 'line_outside_unit_upazila' when under half the road's line lies in the
+-- unit's upazila (unit_share, etl/places/build_road.sql: the unit passed, but this road lies mostly
+-- in the next upazila, and the unit's numbering says nothing about where it is); 'no_code' when no
+-- code can be formed (etl.road_code_derived null); 'code_of_a_file_road' when the derived code is a
+-- file road's own (refused, never merged). Tests: test_rules.sql.
+create or replace function etl.road_code_refused(unit_status text, unit_share numeric, derived_code text, collides boolean)
+returns text language sql immutable parallel safe as $$
+  select case when unit_status is distinct from 'derived' then coalesce(unit_status, 'unit_unknown')
+              when unit_share is null or unit_share < 0.5 then 'line_outside_unit_upazila'
+              when derived_code is null then 'no_code'
+              when collides is not false then 'code_of_a_file_road'
+              end
+$$;
+
+-- A title without the tags that say where the work is: e-GP's "[Jhenaidah-S]", "[Upazila-Sadar,
+-- District-Kushtia]", "under Jhenaidah Sadar Upazila", "of Rajbari District", "District: Cumilla".
+-- They hold the upazila's or the district's own name, which is also the end of many roads
+-- ("Jhenidah (Hamdah) to Narikelbaria Gc"), so a road's end found only there is no sign the title
+-- names that road (RD1 review: P-1931249, "Narikelbaria GC-Hatgopalpur GC [JHENAIDAH-S]", agreed
+-- with that road on Jhenaidah and Narikelbaria). A word or two before "Upazila", "District", "Zila"
+-- goes with it, so a road named after its upazila ("Kaliganj Upazila Road") loses that word too:
+-- the reader below then only asks for more.
+create or replace function etl.title_without_place_tag(t text) returns text
+language sql immutable parallel safe as $$
+  select regexp_replace(regexp_replace(regexp_replace(coalesce(t, ''),
+           '\[[^\]]{0,80}\]', ' ', 'g'),
+           '(?:\m(?:under|in|at|of)\s+)?(?:[A-Za-z.]+\s+){1,2}?(?:sadar\s+)?(?:upazila|upazilla|upozila|upojila|district|zila|zilla)\M\.?', ' ', 'gi'),
+           '\m(?:upazila|upazilla|upozila|upojila|district|dist|zila|zilla)\s*[:-]\s*[A-Za-z.]+(?:\s+sadar)?', ' ', 'gi')
+$$;
+
+-- The name check of a derived code (method 1, road_code_derived, card RD1), on top of
+-- etl.road_name_agrees_firmly: false when one of the road's first and last ends is found in the
+-- text only inside its place tags (etl.road_name_ends_found on the text with and without them) and,
+-- without the tags, fewer than two of the name's ends are found: nothing but the other terminus
+-- says it is this road. A terminus the title also writes outside the tag counts as before
+-- ("Jhenaidah-Narikelbaria road … [JHENAIDAH-S]"), and so does a road with two more ends found.
+-- Only for derived codes: road_code_renumbered keeps the check it was measured with. null as
+-- etl.road_name_agrees (no name). Tests: test_rules.sql.
+create or replace function etl.road_name_beyond_tag(road_name text, t text) returns bool
+language sql immutable parallel safe as $$
+  select case when coalesce(btrim(road_name), '') = '' then null
+              when f[3] = 1 and w[3] = 0 and w[1] < 2 then false
+              else true end
+    from (select etl.road_name_ends_found(road_name, t) as f,
+                 etl.road_name_ends_found(road_name, etl.title_without_place_tag(t)) as w) x
+$$;
+
+-- Method 9 on the uncoded units' roads (gate road_named_uncoded, card RD1): a title that lists
+-- several roads is no title of one road. One line cannot stand for a package (C-186464 lists 10
+-- roads in 6 upazilas, and one of them was linked in Gouripur): two road codes or more (as method 1
+-- reads them, etl.road_ids, or any nine-digit number starting 1-6), or two item marks or more (the
+-- marks etl.road_item_text cuts at).
+create or replace function etl.road_title_lists_roads(t text) returns bool
+language sql immutable parallel safe as $$
+  select (select count(distinct c) from (
+            select r.road_code as c from etl.road_ids(t) r
+            union all
+            select m[1] from regexp_matches(translate(coalesce(t, ''), '০১২৩৪৫৬৭৮৯', '0123456789'), '(?<![0-9])([1-6][0-9]{8})(?![0-9])', 'g') m) x) >= 2
+      or (select count(*) from regexp_split_to_table(coalesce(t, ''),
+                                                     '(?:' || etl.title_item_split_re() || '|' || etl.title_item_bare_split_re() || ')', 'i') q(x)
+           where x ~ etl.title_item_mark_re() or x ~* etl.title_item_bare_mark_re()) >= 2
+$$;
+
 -- Method 2. A purchase: goods or services bought for an office, with no building site of their own
 -- (medicine, vehicles, computers and office supplies, food, consultancy, other goods and
 -- services, electrical goods, the repair of vehicles, vessels and machines). About 44% of current
@@ -3205,6 +3309,16 @@ language sql immutable parallel safe as $$
     select m[1] || m[2]
       from regexp_matches(coalesce(t, ''), '(?<=[a-z])([NRZ])[-_]\s?0*([1-9][0-9]{0,3})(?![0-9])', 'g') m
   ) x
+$$;
+
+-- Method 9 on the uncoded units' roads (gate road_named_uncoded, card RD1; with
+-- etl.road_title_lists_roads): a title that cites an RHD road number ("(Z-8804)", "N-8",
+-- etl.rhd_road_nos) or names a road division is about RHD's road, not LGED's, whatever LGED road of
+-- the upazila shares its ends (16 Galachipa works on "Golachipa-Badura-Sakharia Road (Z-8804)" were
+-- linked to an LGED road of Amtali's unit).
+create or replace function etl.road_title_rhd(t text) returns bool
+language sql immutable parallel safe as $$
+  select cardinality(etl.rhd_road_nos(t)) > 0 or coalesce(t, '') ~* '\mroads?\s+(sub-?)?division\M'
 $$;
 
 -- A chainage figure in metres, or null when it cannot be told: a decimal is km unless metres follow
