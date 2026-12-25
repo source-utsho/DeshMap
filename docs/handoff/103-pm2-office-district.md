@@ -66,3 +66,86 @@ second pair: **649 works, 12,974 crore**, bought by a zone or circle, whose titl
 
 The office kind is read from the office's name and organisation (`etl.office_area_kind`). Education Engineering
 "zones" are district offices and are counted as such.
+
+## 3. Rules
+
+### (a) Built: the road division in the title beats the zone or circle
+
+`etl/build/40_work_place.sql`, after the fallback to the office's district. For works of a Roads and Highways zone or
+circle whose title names a road division, the office's rows outside the division's district go, and so does a place
+in the office's district that the text names only in a road's name. The division's district takes their place (P5,
+evidence `office_division_in_title`; two divisions, two districts). A work with no place at all gets that district too.
+Functions, with 36 cases on invented titles: `etl.named_office_divisions`, `etl.office_area_kind`,
+`etl.only_in_road_name`.
+
+Run on a copy of the live rows of all zone, circle and railway works, in a throwaway database:
+
+| | Works | Crore |
+|---|--:|--:|
+| Titles of such offices with a division read | 3,260 | |
+| **Move** | **913** | **18,892** |
+| - the 649 of section 2 (all 649 move) | 649 | 12,973 |
+| - other works with a wrong office-district row | 115 | 2,839 |
+| - had no place at all, gain a district | 149 | 3,079 |
+| Stay: already in the division's district | 1,756 | 35,965 |
+| Stay: have a pin, a line or a union | 415 | 9,358 |
+| Stay: there, and another place by the text's own words | 114 | 3,686 |
+| Stay: another district by the text's own words only (not looked into) | 62 | 1,351 |
+
+- **No work loses a district.** 763 leave one district's page for another's, and one drops only a second place.
+  14 stand in two districts. 104 (2,583 crore) had an upazila of the office's district and have a district now.
+- Of the eleven works of section 1, the nine of road zones and circles come out in the district the auditor gave.
+  The railway work, the six-district project and the twelfth work are not touched.
+- **Reader items: 0 go stale.** Step 36 builds the items before step 40, from `bld.record_place`, which does not change;
+  and no moved work has an item today (the lookup finds 26,004 items elsewhere).
+- Check against other readings of the same titles: the division's district agrees with 645 of 650 districts read in the
+  text, 60 of 60 districts of the lot, 21 of 22 of RHD's own package drawings.
+- **Names.** No district spelling belongs to two districts. A division not named after a district (Dohazari) and
+  misspellings no alias has ("Nogaon", "DivisionCumilla") are not read: the work stays as it was. 154 titles of these
+  offices match the search and give no name; part of them are road dividers. No live title of these offices has the
+  Bangla form; it is read, with cases, but proved on invented titles only.
+
+**The refused upazilas are not restored.** Asked for, built and measured: 542 of the 913 would get an upazila again,
+482 of them in the 649. On 187 works of the same offices that have a drawn line in the division's district, the line
+runs in 142 of the 242 upazilas the road's name gives there (59%); with one such upazila, in 93 of 136 (68%). A road
+from X to Y, km 30 to 40, is often not in Y. The code is on branch `pm2-upazila-back` should the lead want it.
+
+### (b) Measured, not built on its own: a place named only as a road's end
+
+Where the title names a division, (a) covers it. Without one: 254 works of zones and circles have such an
+upazila in the office's district; 206 of them (3,844 crore) have nothing else and would fall back to the office's
+district, itself the weak reading; 48 (807 crore) keep another place. None loses a district. A two-name road
+("X-Y road") is kept on purpose by `etl.strip_road_names`; 186 works (346 crore) rest on one.
+
+### (c) Measured, not built, for the owner: an office of several districts gives no district
+
+After (a), works whose only place is the office's and whose text does not name the district apart from road and office
+names. **They would drop from a district to nothing and leave its page and counts:**
+
+| Office | Works | Crore |
+|---|--:|--:|
+| Roads and Highways zone / circle | 159 / 107 | 3,541 / 1,558 |
+| Railway division | 1,256 | 209 |
+| Railway region | 182 | 52 |
+| Agricultural development corporation, circle | 255 | 70 |
+| Coast guard zone | 132 | 14 |
+| Rural electrification zone | 64 | 38 |
+| Others | 22 | 5 |
+| **All** | **2,177** | **5,486** |
+
+887 of them (198 crore) are purchases, where the office's own place may be right. These counts put (b) before (c).
+
+## Tests
+
+`etl/build/test_rules.sql`: 16 stage cases and 1,221 others pass (throwaway database with the live schema, no rows).
+`src/components/story`: 41 pass. Typecheck and lint of the touched file pass. The step 40 block ran on copied rows.
+
+## Where this stopped
+
+- Not run: steps 30-50 as a whole, `etl/check/reconcile.ts`, the full unit suite. The first full build with this must be read.
+- No function for (b) alone or (c) exists. The railway work, the six-district work and the grid work have no rule.
+- The seeded sample was made for (a) only: 50 moved works with title, old and new place, in the private scratch folder
+  (`sample50_moved.csv`, `verdict` empty). It has not been read by a second person. (b) and (c) have no sample.
+- Office kinds are read from names. `pub.work`'s office was used for the counts, the record's own office in the rule.
+- The hourly update (`etl/build/tenders.sql`) does not carry the rule: a new tender of a zone gets it at the next full build.
+- PM1 is under this one, now in `main`.

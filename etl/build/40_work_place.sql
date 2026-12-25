@@ -129,21 +129,9 @@ select w.work_id, min(w.record_id) as record_id, min(w.office_district_id) as of
 delete from bld.work_rows1 c using bld.office_division o
  where c.work_id = o.work_id and c.precision = o.precision and c.same_key = o.same_key;
 
--- An upazila (or district) of the division's district that step 30 refused, because the text names it only in a road's
--- name outside the zone's own district, was read right: the title's division confirms its district.
-insert into bld.work_rows1
-select distinct on (o.work_id, up.place_id) o.work_id, u.rid, case when up.tier = 'district' then 5 else 4 end, up.place_id,
-       up.district_id, up.upazila_id, up.union_id, null, null, 'road_name_in_division', 'low', 'warehouse',
-       up.district_id is distinct from o.office_district_id, o.office_district_id, up.place_id
-  from bld.office_division_work o
-  join pub_next.record r on r.work_id = o.work_id
-  join bld.wl_text_unconfirmed u on u.rid = r.record_id
-  join bld.wl_unnamed n on n.in_road_name and n.kind = u.kind and n.record_id = u.record_id and n.place_seq = u.place_seq
-  join bld.place_cur pc on pc.place_id = u.place_id
-  join bld.place_up up on up.place_id = pc.cur_id and up.district_id = any (o.districts)
- where not exists (select 1 from bld.work_rows1 e where e.work_id = o.work_id and up.place_id in (e.place_id, e.upazila_id))
- order by o.work_id, up.place_id, u.rid;
-
+-- (The upazilas of the road's name that step 30 refused stay refused: on the 187 works of such offices
+-- with a drawn line in the division's district, the line runs in 142 of the 242 upazilas the road's
+-- name gives there, 59%. The district is as far as the title goes.)
 insert into bld.work_rows1
 select o.work_id, o.record_id, 5, x, x, null, null,
        null, null, 'office_division_in_title', 'medium', 'warehouse', x is distinct from o.office_district_id, o.office_district_id, x

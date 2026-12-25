@@ -104,7 +104,6 @@ const BASIS_KIND: Readonly<Record<string, BasisKind>> = {
   named_district: 'text',
   district_in_text: 'text',
   office_division_in_title: 'text', // "under Natore Road Division": the title gives the district
-  road_name_in_division: 'text', // an upazila in the road's name, inside that division's district
   text_district: 'text',
   project_title_upazila: 'text',
   project_title_district: 'text',
