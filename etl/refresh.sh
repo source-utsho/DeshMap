@@ -233,7 +233,7 @@ from_run() {
   log "from $n $run_id: start"
   # shellcheck source=build/from.sh
   . "$ETL_DIR/build/from.sh"
-  reasons="$(from_check "$n")"
+  reasons="$(from_check "$n")" || reasons+="${reasons:+$'\n'}the safety check failed: refusing"
   if [[ -n "$reasons" ]]; then
     printf '%s\n' "$reasons" | sed 's/^/  /' >&2
     if (( unverified )); then
@@ -242,9 +242,11 @@ from_run() {
       die "from $n refused (above); nothing was changed. 'etl/refresh.sh full' rebuilds everything"
     fi
   fi
-  from_prepare "$n"
+  # (only this command line says unverified: never a variable left in the environment)
+  unset DESHMAP_FROM_UNVERIFIED
+  if (( unverified )); then from_prepare "$n" "$run_id" unverified; else from_prepare "$n" "$run_id"; fi
   export DESHMAP_RUN_ID="$run_id" DESHMAP_FROM_PREPARED="$run_id"
-  (( unverified )) && export DESHMAP_FROM_UNVERIFIED=1
+  if (( unverified )); then export DESHMAP_FROM_UNVERIFIED=1; fi
   run_hook "build" "$ETL_DIR/build/build.sh" --resume "$n"
   if (( build_only )); then
     log "from $n $run_id: built; NOT CHECKED AND NOT SWAPPED (--build-only): pub is unchanged, pub_next is left as built"

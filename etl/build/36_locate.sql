@@ -369,6 +369,7 @@ analyze bld.m3_t1;
 create table bld.m3_phrase as
 select t.title, p.seq, p.inst_name, p.inst_type, p.core, p.core_norm, p.village, p.union_name, p.ward, p.all_items, p.weak
   from bld.m3_t1 t, lateral etl.site_phrase(t.title) p;
+set max_parallel_workers_per_gather = 4;   -- (six for that statement only)
 alter table bld.m3_phrase add column n_parts int;
 update bld.m3_phrase p set n_parts = x.n from (select title, count(*) as n from bld.m3_phrase group by 1) x where x.title = p.title;
 create index on bld.m3_phrase (title);

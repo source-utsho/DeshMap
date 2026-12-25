@@ -1082,17 +1082,22 @@ kept copy of `pub_next.work` and `work_place`, about as large as the steps they 
 **How a reused table is known to be the live build's.** After each step, `build.sh` notes which
 run made it in `bld.step_run` (run id, mode, the md5 of the step's file) and, once per run, what the
 run read from outside the build in `bld.build_run.marks`: the last `src` load (any mode, so an
-hourly top-up counts), the applied migrations, `gz` (its tables and their write counters), the
-gates, the rows of each `app` table a step reads, and the md5 of every function and view in schema
-`etl`. Step 90 publishes the map step → run into `pub.build_info` (`build_id`, `steps`), so after a
-swap `bld` and `pub` name the same runs. `from NN` refuses, with every reason, when:
+hourly top-up counts), the applied migrations, `gz` (its tables' oids: `etl/gz/swap.sql` renames a
+whole new schema in and nothing writes `gz` in place), the gates, the rows of each `app` table a
+step reads, and the md5 of every function and view in schema `etl`. Step 90 publishes the map step
+→ run into `pub.build_info` (`build_id`, `build_mode`, `steps`), so after a swap `bld` and `pub`
+name the same runs. A run that redoes steps on the `bld` it finds (`from`, `--from`, `--only`)
+first notes those steps as its own and `running`, before it changes anything: a run that dies
+half-way leaves notes that refuse. The notes only serve `from`: a full build that cannot make
+them (or read the marks: it notes `no_marks`) logs it and goes on, and `from` refuses until a full
+build has noted them. `from NN` refuses, with every reason, when:
 
 - NN is not a start in the table;
 - no build has recorded its steps (a `pub` built before this code: **the first `etl/refresh.sh
   full` after this is deployed records them**; until then `from` always refuses);
-- a step before NN has no note, was last run by hand (`build.sh --from` / `--only`) or by an
-  `--unverified` run, or `bld` names a different run for it than `pub.build_info.steps` (a failed
-  build or failed checks leave exactly that);
+- a step before NN has no note, was last run by hand (`build.sh --from` / `--only`), by an
+  `--unverified` run or by a run that did not finish (`running`), or `bld` names a different run
+  for it than `pub.build_info.steps` (a failed build or failed checks leave exactly that);
 - a step before NN changed (its file's md5), or a rule it calls, directly or through other rules
   or views (the working copy's rules are installed in a transaction that is rolled back, and
   compared with the marks), or the migrations;
@@ -1101,12 +1106,29 @@ swap `bld` and `pub` name the same runs. `from NN` refuses, with every reason, w
   name, or any gate when it reads gates by a computed name. What step NN or later read may change:
   that is why one runs `from NN`;
 - a kept copy is missing, has another row count than when it was kept, or was kept with a
-  different map of runs.
+  different map of runs;
+- any of these questions cannot be answered (a query fails): it refuses rather than guess.
+
+A gate opened or closed is read by the steps that read it: `from 36` after a change to a gate that
+only steps 36 and later read (`gazetteer_a`, `road_cited`, `rhd_stretch`, …) runs, and is how the
+change reaches the map; only `typed_coords` (read by step 30) blocks it. `from 37`, `40` and `50`
+refuse after any gate change (step 36 also reads gates by a computed name), and `from 40` / `50`
+after new reader answers or votes (steps 37 and 38 read them): run `from 37` or `from 36` then.
 
 `--build-only` stops after the build and logs `NOT CHECKED AND NOT SWAPPED`; `--unverified` only
 goes with it, logs every reason it would have refused, and marks the steps it ran `unverified`, so
-no later `from` builds on them. `build.sh --resume NN` is the part `refresh.sh` calls after it has
-prepared `pub_next`; by hand it refuses. Tests: `etl/build/steps.test.ts` (in `pnpm test`) and
+no later `from` builds on them; it also marks `pub_next` (a comment on the schema, and
+`build_info.build_mode`), and `swap.sh` refuses to swap such a `pub_next`. A table the plan copies
+that the live `pub` lacks stops the run (only `loc_backtest`, made by LOC_EVAL builds, may be
+missing). `build.sh --resume NN` is the part `refresh.sh` calls after it has prepared `pub_next`;
+by hand it refuses.
+
+Like `build.sh`, a `from` run installs the working copy's rules into the live `etl` before step
+NN. When they differ from the rules the live `pub` was built with, the hourly top-up refuses every
+hour (`tenders.sh` checks `etl.rules_md5()`) until a build with those rules is swapped in: a
+`from --build-only` with changed rules pauses the hourly until the next swap. A `from` run also
+rewrites the `bld` tables of steps NN on (for example `bld.m3_item_payload`, which reader sessions
+read, from step 36 on), as a full build does. Tests: `etl/build/steps.test.ts` (in `pnpm test`) and
 `bash etl/build/from.test.sh` (every refusal, on a scratch database it makes and drops).
 
 ## Backups and restore

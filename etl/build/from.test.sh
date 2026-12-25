@@ -33,7 +33,7 @@ create table pub.record (record_id text primary key, work_id bigint); create ind
 comment on table pub.record is 'one row per source record';
 insert into pub.place values ('D-1', 'Dhaka'); insert into pub.place_alias values ('dhaka', 'D-1');
 insert into pub.road values ('413', 'D-1'); insert into pub.record values ('T-1', 1), ('T-2', 1);
-create table pub.build_info (built_at timestamptz, build_id text, steps jsonb);
+create table pub.build_info (built_at timestamptz, build_id text, build_mode text, steps jsonb);
 create table bld.record_place (record_id text, method text); create index on bld.record_place (record_id);
 insert into bld.record_place values ('T-1', null), ('T-2', 'gazetteer_a');
 SQL
@@ -52,13 +52,21 @@ before36=(); for s in "${steps[@]}"; do [[ "${s:0:2}" < 36 ]] && before36+=("$s"
 from_record "$RUN" full "$MARKS" "${before36[@]}"
 DESHMAP_RUN_ID="$RUN" from_keep 36
 from_record "$RUN" full "$MARKS" "${steps[@]}"
-publish() { db -c "delete from pub.build_info" \
-               -c "insert into pub.build_info select now(), '$RUN', jsonb_object_agg(step, run_id) from bld.step_run where step ~ '^\d\d_'"; }
+# the step-90 table and build.sh's publish (from_publish), then the swap's effect: pub_next is pub
+publish() {
+  db -c "drop schema if exists pub_next cascade" -c "create schema pub_next" \
+     -c "create table pub_next.build_info (built_at timestamptz, build_id text, build_mode text, steps jsonb)" \
+     -c "insert into pub_next.build_info (built_at) values (now())" >/dev/null
+  from_publish "$RUN" full
+  db -c "delete from pub.build_info" -c "insert into pub.build_info select * from pub_next.build_info" >/dev/null
+}
 publish
+[[ "$(db -At -c "select build_id || ' ' || build_mode || ' ' || (steps ->> '36_locate') || ' ' || (steps ? '00_places') from pub.build_info")" \
+   == "full-test full full-test true" ]] || fail "from_publish wrote: $(db -At -c "select * from pub.build_info")"
 
-pass() { local r; r="$(from_check "$1")"; [[ -z "$r" ]] || fail "from $1 refused: $r"; }
+pass() { local r; r="$(from_check "$1")" || fail "from_check $1 failed"; [[ -z "$r" ]] || fail "from $1 refused: $r"; }
 refuses() {  # refuses NN PATTERN WHY
-  local r; r="$(from_check "$1")"
+  local r; r="$(from_check "$1")" || true
   grep -qE "$2" <<<"$r" || fail "$3: from $1 should refuse with /$2/, said: ${r:-nothing}"
 }
 
@@ -79,6 +87,25 @@ refuses 36 'step 35_sharpen: its code changed' 'a changed step file'
 from_record "$RUN" full "$MARKS" "${steps[@]}"
 pass 36
 
+# runs that die half-way: their steps are noted as running before they change anything
+renote() { from_record "$RUN" full "$MARKS" "${steps[@]}"; DESHMAP_RUN_ID="$RUN" from_keep 36; }
+from_prepare 36 from36-dead >/dev/null 2>&1   # `from 36` prepared, then died inside step 36
+refuses 40 'step 36_locate was last run by from36-dead \(running\)' 'from 40 after a from 36 that died'
+pass 36                                         # from 36 again restores the kept copy: right
+renote
+from_invalidate dev-dead 36 only                 # `build.sh --only 36` died
+refuses 40 'step 36_locate was last run by dev-dead \(running\)' 'from 40 after a dead --only 36'
+[[ "$(db -At -c "select string_agg(step, ',' order by step) from bld.step_run where mode = 'running'")" == 36_locate ]] \
+  || fail "--only 36 noted more than step 36 as running"
+renote
+from_invalidate dev-dead 30 only                 # `build.sh --only 30` died
+refuses 35 'step 30_place was last run by dev-dead \(running\)' 'from 35 after a dead --only 30'
+renote
+from_invalidate from40-dead 40                   # `from 40` died
+refuses 50 'step 40_work_place was last run by from40-dead \(running\)' 'from 50 after a dead from 40'
+renote
+pass 36
+
 # inputs from outside the build
 db -c "insert into src.load_log values (now(), 'tenders')" >/dev/null
 refuses 36 'read src, which changed' 'an hourly top-up changed src'
@@ -91,10 +118,14 @@ refuses 36 'step 30_place read gate:typed_coords' 'a gate an earlier step reads'
 db -c "update app.loc_gate set enabled = true where method = 'typed_coords'" >/dev/null
 db -c "update app.loc_gate set enabled = true where method = 'gazetteer_b'" >/dev/null
 pass 36   # step 36 reads that gate itself: from 36 is how it takes effect
+refuses 37 'step 36_locate read gate' 'from 37 after a gate step 36 reads'
 db -c "update app.loc_gate set enabled = false where method = 'gazetteer_b'" >/dev/null
-db -c "insert into gz.source values ('nsdi')" >/dev/null
+# a gazetteer reload (etl/gz/swap.sql: a new schema renamed in)
+db -c "create schema gz_next" -c "create table gz_next.source (source_id text primary key)" \
+   -c "drop schema gz cascade" -c "alter schema gz_next rename to gz" >/dev/null
 pass 36   # the gazetteer is read from step 36 on
-db -c "delete from gz.source where source_id = 'nsdi'" >/dev/null
+refuses 37 'step 36_locate read gz' 'from 37 after a gazetteer reload'
+MARKS="$(from_marks)"; renote
 
 # the kept copies
 db -c "delete from bld.keep36_bld_record_place where record_id = 'T-2'" >/dev/null
@@ -122,22 +153,56 @@ db -c "update pub.build_info set steps = null" >/dev/null
 refuses 36 'no build has recorded which run made each step yet' 'a pub from before this code'
 publish
 pass 36
+# a full build that could not read its marks (build.sh notes no_marks and goes on)
+from_record "$RUN" full '{"no_marks": "from_marks failed"}' "${steps[@]}"
+refuses 36 'run full-test could not note what it read from outside the build' 'a build noted without marks'
+from_record "$RUN" full "$MARKS" "${steps[@]}"
+pass 36
+
+# fail closed: a check that cannot read the database refuses
+db -c "alter table app.loc_gate rename to loc_gate_away" >/dev/null
+refuses 36 'from_marks failed' 'the marks cannot be read'
+db -c "alter table app.loc_gate_away rename to loc_gate" >/dev/null
+db -c "alter table bld.build_run rename column marks to marks_away" >/dev/null
+refuses 36 'the safety check could not read the database' 'the main check query fails'
+db -c "alter table bld.build_run rename column marks_away to marks" >/dev/null
+pass 36
 
 # the restore: a fresh pub_next with the copied tables (keys, indexes, comment, foreign keys) and the kept one
-from_prepare 36
+from_prepare 36 from36-test
 got="$(db -At -c "select (select count(*) from pub_next.record) || ' ' || (select count(*) from bld.record_place) || ' '
                     || (select string_agg(indexname, ',' order by indexname) from pg_indexes where schemaname = 'pub_next' and tablename = 'record') || ' '
                     || coalesce(obj_description('pub_next.record'::regclass, 'pg_class'), '-') || ' '
                     || (select count(*) from pg_constraint where connamespace = 'pub_next'::regnamespace and contype = 'f')")"
 [[ "$got" == "2 2 record_pkey,record_work one row per source record 2" ]] || fail "prepare made: $got"
+# a table the plan copies that the live pub lacks: refused (only loc_backtest may be missing)
+db -c "alter table pub.road rename to road_away" >/dev/null
+if from_prepare 36 from36-test >/dev/null 2>&1; then fail "prepare went on without pub.road"; fi
+db -c "alter table pub.road_away rename to road" >/dev/null
+renote
 
-# refresh.sh and build.sh refuse the unsafe forms before they do anything
+# an unverified build is marked, and swap.sh refuses it (on this database: DESHMAP_SWAP_DB)
+mkdir -p "$S/export"
+from_prepare 36 from36-unv unverified >/dev/null 2>&1
+db -c "create table pub_next.build_info (built_at timestamptz, build_id text, build_mode text, steps jsonb)" \
+   -c "insert into pub_next.build_info (built_at) values (now())" >/dev/null
+from_publish from36-unv unverified
+out="$(env -u DESHMAP_LOCK_HELD DESHMAP_EXPORT_DIR="$S/export" DESHMAP_SWAP_DB="$FROM_DB" bash "$HERE/swap.sh" 2>&1 || true)"
+grep -q 'it is never swapped' <<<"$out" || fail "swap.sh on an unverified pub_next: $out"
+db -c "comment on schema pub_next is null" >/dev/null
+out="$(env -u DESHMAP_LOCK_HELD DESHMAP_EXPORT_DIR="$S/export" DESHMAP_SWAP_DB="$FROM_DB" bash "$HERE/swap.sh" 2>&1 || true)"
+grep -q 'it is never swapped' <<<"$out" || fail "swap.sh on build_mode unverified: $out"
+[[ "$(db -At -c "select to_regnamespace('pub_next') is not null and to_regnamespace('pub') is not null")" == t ]] || fail "swap.sh moved a schema"
+
+# refresh.sh and build.sh refuse the unsafe forms before they do anything (without the lock flag
+# and with a private lock file, so a guard that regressed cannot reach the live database)
 printf 'DESHMAP_EXPORT_DIR=%s\n' "$S/export" > "$S/env"
-out="$(DESHMAP_ENV="$S/env" bash "$HERE/../refresh.sh" from 36 --unverified 2>&1 || true)"
+nolock() { env -u DESHMAP_LOCK_HELD -u DESHMAP_EXPORT_DIR -u DESHMAP_FROM_UNVERIFIED -u DESHMAP_RUN_ID -u DESHMAP_FROM_PREPARED "$@"; }
+out="$(nolock DESHMAP_ENV="$S/env" bash "$HERE/../refresh.sh" from 36 --unverified 2>&1 || true)"
 grep -q 'only goes with --build-only' <<<"$out" || fail "--unverified without --build-only: $out"
-out="$(DESHMAP_ENV="$S/env" bash "$HERE/../refresh.sh" from 3x 2>&1 || true)"
+out="$(nolock DESHMAP_ENV="$S/env" bash "$HERE/../refresh.sh" from 3x 2>&1 || true)"
 grep -q 'usage: etl/refresh.sh from NN' <<<"$out" || fail "from 3x: $out"
-out="$(DESHMAP_RUN_ID=x bash "$HERE/build.sh" --resume 36 2>&1 || true)"
+out="$(nolock DESHMAP_EXPORT_DIR="$S/export" DESHMAP_RUN_ID=x bash "$HERE/build.sh" --resume 36 2>&1 || true)"
 grep -q -- '--resume is for' <<<"$out" || fail "build.sh --resume by hand: $out"
 
 echo "from.test.sh: passed"

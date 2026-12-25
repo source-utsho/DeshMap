@@ -11,8 +11,13 @@ ran beside this one.) Nothing was deployed, swapped or run against the live `bld
 - `etl/build/build.sh` notes which run made each step (`bld.step_run`, `bld.build_run`), keeps the
   tables a later step changes just before each start (`bld.keepNN_<schema>_<table>`), and after
   step 90 fills `pub_next.build_info.build_id` and `steps`; `--resume NN` is what `from` calls.
-- `etl/build/90_search_index.sql`: `build_info` gains `build_id` and `steps` (null until build.sh
-  fills them).
+- `etl/build/90_search_index.sql`: `build_info` gains `build_id`, `build_mode` and `steps` (null
+  until build.sh fills them, `from_publish`).
+- `etl/build/swap.sh` refuses a `pub_next` built by `from --unverified` (schema comment or
+  `build_mode`).
+- A run that redoes steps on the existing `bld` notes them `running` first (`from_invalidate`), so a
+  run that dies half-way can never be built on. Every safety query fails closed. A full build that
+  cannot note what it read notes `no_marks` and goes on.
 - `etl/build/steps.ts` + `steps.test.ts`: the table of what each step needs, changes and reads
   from outside is read from the SQL; the test fails while `from.sh`'s copy of it disagrees.
 - `etl/build/from.test.sh`: every refusal, on a scratch database it makes and drops.
@@ -23,8 +28,66 @@ ran beside this one.) Nothing was deployed, swapped or run against the live `bld
 - **The first `etl/refresh.sh full` after this is deployed records the run ids.** Until it has
   swapped, `from` refuses ("no build has recorded which run made each step yet").
 - `from` refuses after any hourly tender top-up since the build (it changes `src`, which steps 00
-  to 35 read). In practice it can run between a nightly's swap and the next :35. Taking the hourly's
-  rows over from the live `pub` instead would lift that; not done here.
+  to 35 read). In practice it can run between a nightly's swap and the next :35. See "Open: from
+  after an hourly top-up" below.
+- Like `build.sh`, `from` installs the working copy's rules into the live `etl`. If they differ
+  from the rules the live `pub` was built with, the hourly top-up refuses each hour until a build
+  with them is swapped. So `from --build-only` with changed rules pauses the hourly until the next
+  swap. `from NN` also rewrites the `bld` tables of steps NN on (step 36: `bld.m3_item_payload`,
+  which reader sessions read), as a full build does. The hourly reads no `bld` table
+  (`tenders.sql` uses `etl.upazila_phrases` over `pub.place_alias`; it only names
+  `bld.title_upazila` in a comment).
+- This card's timing runs do neither: they run step 36's SQL in the private schemas `r2_pn` /
+  `r2_bld` with the live `etl` rules. They install no rules and write nothing in `bld`,
+  `pub_next` or `pub`.
+
+## Open: `from` after an hourly top-up (worked out, not built)
+
+What the hourly changes (`etl/build/tenders.sql`, in place, in one transaction):
+
+- `src` gets the new or changed tenders.
+- `pub.record`: the rows of changed tenders are deleted and inserted again; new tenders are
+  inserted.
+- `pub.work`: new works, and the tender fields and stage of the works touched.
+- `pub.work_place`: a new work gets one row, `no_location_yet`, or a `title_upazila` P4 row when
+  its title names its upazila.
+- `pub.record_place`: those `title_upazila` rows.
+
+`bld` is never touched.
+
+If `from 36` ran after a top-up with the `src` mark ignored, it would copy `pub.record`, hourly
+rows included. But `bld.record_place` (kept before step 36) has no row for a new tender, and for a
+changed tender it has the places read from its old text. What would go wrong:
+
+- a new tender's work loses its `title_upazila` P4 place and is built unplaced (P6, from step 40
+  on);
+- a changed tender keeps the places of its old text. Its record row, stage and cancellation are
+  new, because steps 50 on read `pub_next.record`;
+- nothing is lost from `record` or `work`, so the checks' counts against the warehouse still
+  match.
+
+The smallest safe design:
+
+1. Narrow the `src` mark. Record, in `bld.build_run.marks`, the last `src` load of each mode.
+   For starts of 36 and later, accept a change when every load since the build is a `tenders`
+   load.
+2. In `from_prepare`, after the restore, add the hourly's `pub.record_place` rows of
+   `evidence = 'title_upazila'` for records with no row in `bld.record_place`. This is what the
+   live site shows for them.
+3. Log how many tenders came from the hourly with places from the old text. The next nightly
+   reads them whole.
+
+This gives a `pub` equal to "the last full build, plus the hourly as the hourly placed it, plus
+the rebuilt steps": what the site shows today between two nightlies. It is not equal to a full
+build: a full build would run steps 30 and 35 on the new text. About 40 lines plus tests; best as
+its own card.
+
+Gates and answers are not a blocker in the same way:
+
+- a gate that only steps 36 and later read never blocks `from 36` (tested: `gazetteer_b`). Only
+  `typed_coords`, read by step 30, blocks it;
+- new reader answers or votes block only `from 40` and `from 50`, because steps 37 and 38 read
+  them; `from 37` takes them.
 - A full build now copies `bld.record_place` three times (keeps for starts 35, 36, 37) and
   `pub_next.loc_candidate` three times (37, 40, 50); `build.sh` logs the seconds of each keep.
   Measured cost: pending.

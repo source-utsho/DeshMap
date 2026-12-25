@@ -79,10 +79,27 @@ run_sql "$HERE/views.sql"
 # the views over src must not outlive the build (they would block the next copy into src)
 trap 'dm -c "drop view if exists etl.v_tender_record, etl.v_tender_plan" >/dev/null 2>&1 || true' EXIT
 
-# What this run reads from outside the build, as it is before the first step reads it.
-MARKS="$(from_marks)"
+# What this run reads from outside the build, as it is before the first step reads it. The notes
+# only serve `etl/refresh.sh from`: a full build that cannot make them says so and goes on (a
+# missing or "no_marks" note makes every later `from` refuse); any other run stops.
+noted() {  # noted WHAT CMD...: run CMD; when it fails, stop unless this is a full build
+  local what="$1"; shift
+  "$@" && return 0
+  [[ "$MODE" == full ]] || { log "build: could not $what"; return 1; }
+  log "build: could not $what; the build goes on, and 'etl/refresh.sh from' refuses until a full build notes it"
+}
+if ! MARKS="$(from_marks)"; then
+  [[ "$MODE" == full ]] || { log "build: could not read what the build reads from outside (from_marks)"; exit 1; }
+  log "build: could not read what the build reads from outside (from_marks); noted as no_marks, the build goes on"
+  MARKS='{"no_marks": "from_marks failed"}'
+fi
 DONE=()   # the steps this run made: all noted again each time, since step 10 drops schema bld
-note() { DONE+=("$1"); from_record "$RUN_ID" "$MODE" "$MARKS" "${DONE[@]}"; }
+note() { DONE+=("$1"); noted "note step $1" from_record "$RUN_ID" "$MODE" "$MARKS" "${DONE[@]}"; }
+# A run that redoes some steps on the bld it finds notes them as running first, so that dying
+# half-way leaves notes `from` refuses (a full build makes bld again at step 10).
+if [[ -n "$ONLY" ]]; then from_invalidate "$RUN_ID" "$ONLY" only
+elif [[ -n "$FROM" ]]; then from_invalidate "$RUN_ID" "$FROM"
+fi
 
 if [[ -z "$FROM" && -z "$ONLY" ]]; then
   dm -c "drop schema if exists pub_next cascade" -c "create schema pub_next"
@@ -108,7 +125,7 @@ for f in "$HERE"/[0-9][0-9]_*.sql; do
   # as those steps left them (a run starting at n would keep what later steps had changed).
   if [[ "$n" != "$PREV" ]] && (( RAN )) && [[ -n "$(start_field "$n" keep)" ]]; then
     t0=$SECONDS
-    from_keep "$n"
+    noted "keep the tables for 'from $n'" from_keep "$n"
     log "build: kept for 'from $n' in $((SECONDS - t0)) s"
   fi
   run_sql "$f"
@@ -118,8 +135,7 @@ done
 
 # The run of every step, published with pub_next: `from` compares it with bld before it starts.
 if [[ " ${DONE[*]} " == *" 90_search_index "* ]]; then
-  dm -v run="$RUN_ID" -c "update pub_next.build_info set build_id = :'run',
-                            steps = (select jsonb_object_agg(step, run_id) from bld.step_run where step ~ '^\d\d_')"
+  noted "publish the runs of the steps in pub_next.build_info" from_publish "$RUN_ID" "$MODE"
 fi
 
 log "build: pub_next built in $((SECONDS - T_ALL)) s"

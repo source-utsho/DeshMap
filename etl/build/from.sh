@@ -146,11 +146,10 @@ from_marks() {
 select jsonb_build_object(
   'src', (select coalesce(max(finished_at)::text, '') from src.load_log),
   'migrations', (select md5(coalesce(string_agg(name, ',' order by name), '')) from app.schema_migration),
-  -- a gazetteer reload swaps new tables in; an edit in place moves the write counters
-  'gz', (select md5(coalesce(string_agg(c.relname || ':' || c.oid || ':' || coalesce(s.n_tup_ins + s.n_tup_upd + s.n_tup_del, 0), ',' order by c.relname), '')
-                    || coalesce((select string_agg(x::text, ',' order by x.source_id) from gz.source x), ''))
-           from pg_class c left join pg_stat_all_tables s on s.relid = c.oid
-          where c.relnamespace = 'gz'::regnamespace and c.relkind = 'r'),
+  -- gz changes only whole: etl/gz/swap.sql renames a new schema in, so every table has a new oid
+  -- (nothing writes a gz table in place). Named through pg_class, so a missing gz is a mark too.
+  'gz', (select md5(coalesce(string_agg(c.relname || ':' || c.oid, ',' order by c.relname), ''))
+           from pg_class c where c.relnamespace = to_regnamespace('gz') and c.relkind in ('r', 'v', 'm')),
   'gates', (select coalesce(jsonb_object_agg(method, enabled), '{}') from app.loc_gate),
   'rules', (select jsonb_object_agg(name, md5(def)) from ($RULES_SQL) r)
   $app_sql)
@@ -178,6 +177,30 @@ select s, :'run', :'mode', m from (values $values) v(s, m)
 on conflict (step) do update set run_id = excluded.run_id, mode = excluded.mode, file_md5 = excluded.file_md5,
   finished_at = now(), steps = null, keep_rows = null;
 delete from bld.build_run b where b.run_id <> :'run' and not exists (select 1 from bld.step_run s where s.run_id = b.run_id);
+SQL
+}
+
+# from_invalidate RUN NN [only]: before a run changes anything, its steps (NN on; with `only`, NN
+# alone) are noted as RUN's and `running`, so a run that dies half-way leaves notes `from` refuses
+# (the tables they name are no longer what their last whole run made). A run that ends notes them
+# again (from_record).
+from_invalidate() {
+  local op='>='; [[ "${3:-}" == only ]] && op='='
+  from_dm -v run="$1" <<SQL
+select to_regclass('bld.step_run') is not null as have \\gset
+\\if :have
+update bld.step_run set run_id = :'run', mode = 'running', finished_at = now(), steps = null, keep_rows = null
+ where step ~ '^\d\d_' and step <> '00_places' and left(step, 2) $op '$2';
+\\endif
+SQL
+}
+
+# from_publish RUN MODE: (build.sh, after step 90) which run made each step, into pub_next.build_info
+# (`from` compares it with bld once pub_next is pub); MODE unverified also stops swap.sh
+from_publish() {
+  from_dm -v run="$1" -v mode="$2" <<'SQL'
+update pub_next.build_info set build_id = :'run', build_mode = :'mode',
+       steps = (select jsonb_object_agg(step, run_id) from bld.step_run where step ~ '^\d\d_');
 SQL
 }
 
@@ -213,11 +236,16 @@ from_check() {
   if ! from_starts | grep -qx "$n"; then
     echo "from $n is not a step 'from' can start at (it can: $(from_starts | tr '\n' ' '))"; return
   fi
+  # Every query here fails closed: an answer it could not get is a reason to refuse.
+  local fail="the safety check could not read the database (see above): refusing"
   have="$(from_dm -At -c "select to_regclass('bld.step_run') is not null and to_regclass('bld.build_run') is not null
                               and exists (select 1 from information_schema.columns
-                                           where table_schema = 'pub' and table_name = 'build_info' and column_name = 'steps')")"
+                                           where table_schema = 'pub' and table_name = 'build_info' and column_name = 'steps')")" \
+    || { echo "$fail"; return; }
   # (asked apart: the column must exist before a query may name it)
-  [[ "$have" == t ]] && have="$(from_dm -At -c "select coalesce((select steps is not null from pub.build_info limit 1), false)")"
+  if [[ "$have" == t ]]; then
+    have="$(from_dm -At -c "select coalesce((select steps is not null from pub.build_info limit 1), false)")" || { echo "$fail"; return; }
+  fi
   if [[ "$have" != t ]]; then
     echo "no build has recorded which run made each step yet (bld.step_run, pub.build_info.steps): the first 'etl/refresh.sh full' with this code records them"
     return
@@ -236,7 +264,7 @@ from_check() {
     fi
   done < <(step_names)
   local keeps; keeps="$(start_field "$n" keep | paste -sd' ')"
-  local marks; marks="$(from_marks)"
+  local marks; marks="$(from_marks)" || { echo "what the build reads from outside could not be read now (from_marks failed): refusing"; return; }
 
   from_dm -At -v marks="$marks" -v start="$n" <<SQL
 with steps(step, md5) as (values $md5_sql),
@@ -270,15 +298,20 @@ select 'nothing was kept for from ' || :'start' || ' (bld.step_run keep' || :'st
  where '$keeps' <> '' and not exists (select 1 from bld.step_run where step = 'keep' || :'start')
 union all
 select 'the copies kept for from ' || :'start' || ' were taken after other runs of the steps before it'
-  from bld.step_run k, mine where k.step = 'keep' || :'start' and k.steps is distinct from mine.m;
+  from bld.step_run k, mine where k.step = 'keep' || :'start' and k.steps is distinct from mine.m
+union all
+-- (a full build that could not read them noted that instead, and goes on: see build.sh)
+select distinct format('run %s could not note what it read from outside the build (%s)', b.run_id, b.marks ->> 'no_marks')
+  from steps s join bld.step_run r using (step) join bld.build_run b using (run_id) where b.marks ? 'no_marks';
 SQL
+  (( $? == 0 )) || echo "$fail"
   # the kept copies are whole (as many rows as when they were kept)
   local t k want got
   for t in $(start_field "$n" keep); do
     k="$(keep_name "$n" "$t")"
-    want="$(from_dm -At -c "select keep_rows ->> '$t' from bld.step_run where step = 'keep$n'")"
-    got="$(from_dm -At -c "select case when to_regclass('$k') is null then 'none' end")"
-    [[ -z "$got" ]] && got="$(from_dm -At -c "select count(*) from $k")"
+    want="$(from_dm -At -c "select keep_rows ->> '$t' from bld.step_run where step = 'keep$n'")" || { echo "$fail"; return; }
+    got="$(from_dm -At -c "select case when to_regclass('$k') is null then 'none' end")" || { echo "$fail"; return; }
+    if [[ -z "$got" ]]; then got="$(from_dm -At -c "select count(*) from $k")" || { echo "$fail"; return; }; fi
     [[ -n "$want" && "$got" == "$want" ]] || echo "the kept copy $k has ${got} rows, not ${want:-a recorded number}"
   done
   # The rules those steps call, directly or through other rules, as they read now: installed in a
@@ -340,7 +373,11 @@ select format('comment on table pub_next.%I is %L', '$t', obj_description('pub.$
 analyze pub_next.$t;
 \\echo copied pub.$t
 \\else
-\\echo pub.$t does not exist: not copied (the step that makes it made none)
+$(if [[ "$t" == loc_backtest ]]; then
+    echo "\\echo pub.$t does not exist: not copied (only a LOC_EVAL build makes it)"
+  else
+    echo "do \$\$ begin raise exception 'pub.$t does not exist: from cannot take it from the live build'; end \$\$;"
+  fi)
 \\endif"
   done
   sql+="
@@ -354,18 +391,26 @@ select format('alter table pub_next.%I add constraint %I %s', (select relname fr
   from_dm -f - <<<"$sql"
 }
 
-# from_prepare NN: a fresh pub_next holding what the steps before NN made, as the live build made it
+# from_prepare NN RUN [unverified]: a fresh pub_next holding what the steps before NN made, as the
+# live build made it; an unverified one is marked so that swap.sh refuses it
 from_prepare() {
-  local n="$1" t k
+  local n="$1" run="$2" t k
   [[ -n "${DESHMAP_LOCK_HELD:-}" ]] || { from_log "from.sh: prepare runs only under the refresh lock (etl/refresh.sh from)"; return 1; }
-  from_dm -c "drop schema if exists pub_next cascade" -c "create schema pub_next"
+  [[ -n "$run" ]] || { from_log "from.sh: from_prepare NN RUN"; return 1; }
+  # (every command checked: a caller's `if` or `||` turns errexit off in here)
+  # (first: the restore below changes tables steps NN on change, and this run may die half-way)
+  from_invalidate "$run" "$n" || return 1
+  from_dm -c "drop schema if exists pub_next cascade" -c "create schema pub_next" || return 1
+  if [[ "${3:-}" == unverified ]]; then
+    from_dm -c "comment on schema pub_next is 'unverified: built by $run past the refusals of etl/refresh.sh from; swap.sh refuses it'" || return 1
+  fi
   # shellcheck disable=SC2046
-  copy_from_pub $(start_field "$n" copy)
+  copy_from_pub $(start_field "$n" copy) || { from_log "from $n: copying from pub failed"; return 1; }
   for t in $(start_field "$n" keep); do
     k="$(keep_name "$n" "$t")"
     from_log "from $n: $t restored from $k"
     from_dm -c "drop table if exists $t" -c "create table $t (like $k including all)" \
-            -c "insert into $t select * from $k" -c "analyze $t"
+            -c "insert into $t select * from $k" -c "analyze $t" || return 1
   done
   from_log "from $n: pub_next ready (copied: $(start_field "$n" copy | paste -sd' '); kept: $(start_field "$n" keep | paste -sd' '); reused in bld: $(start_field "$n" reuse | paste -sd' '))"
 }
@@ -374,7 +419,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case "${1:-}" in
     check)
       [[ -n "${2:-}" ]] || { echo "usage: $0 check NN" >&2; exit 2; }
-      reasons="$(from_check "$2")"
+      reasons="$(from_check "$2")" || reasons+="${reasons:+$'\n'}the safety check failed: refusing"
       if [[ -n "$reasons" ]]; then printf '%s\n' "$reasons"; exit 1; fi
       echo "from $2 may run: the steps before it are the live build's"
       ;;
