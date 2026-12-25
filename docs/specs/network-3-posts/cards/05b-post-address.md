@@ -12,7 +12,8 @@ and the removed line); the handoffs of cards 4 and 5a; `src/components/share/Sha
 
 **Touch:** new `src/app/p/[postId]/page.tsx`; `ShareButton.tsx` and `links.ts` (an explicit `path`);
 `PostMenu.tsx` ("Share" uses it) and `PostCard.tsx` (the links to the address); `posts` words under your
-marker; new `e2e/net3-post-page.spec.ts`; your page in `e2e/net3-layout.spec.ts` and in the lists of
+marker; new `e2e/net3-post-page.spec.ts`; your page in `e2e/net3-layout.spec.ts`, in `ofThePlace` of
+`e2e/net3-photo-place.spec.ts` (card 8: no page holds a photo's exact spot), and in the lists of
 `e2e/net3-off.spec.ts` only if card 1 left it out (say so).
 
 **What to make**

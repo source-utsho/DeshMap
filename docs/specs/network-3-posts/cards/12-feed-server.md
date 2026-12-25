@@ -43,8 +43,9 @@ and its test; both routes; `src/app/page.tsx` (hand the option on, nothing drawn
   from the memo is shared by everybody: never write into it.
 - "Thin" counts events only, as today, and the wider area is fetched only when the page has no item at all.
 - While posts are on, both routes answer `private, no-store`: a member must find what they just posted.
-- **Speed.** With 5,000 posts seeded in the scratch database, each reach stays within 100 ms of what it takes
-  without posts, warm. Write the numbers in the handoff.
+- **Speed.** Measure on the full copy of the map data, not on the sample (your launch message says where): with
+  5,000 posts seeded, each reach stays within 100 ms of what it takes without posts, warm. Write the numbers
+  in the handoff, cold and warm.
 
 **Tests first:** those of the PLAN block, and: `mergeDays` with a day of 60 posts, a day with none, a group of
 three that does not fit, one stream used up; three pages in a row show every post and every group once; a

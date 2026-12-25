@@ -94,7 +94,7 @@ const THAT_DAY = { bn: 'সেদিন:', en: 'that day:' } as const;
 const text = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node)).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, '');
 const drawn = (strip: Strip | null, lang: Lang) => text(createElement(RecordStrip, { strip: strip!, lang, t: translator(lang) }));
 
-const post = (kind: PageKind, id: string, stageThen: StageKey | null = null, planStaleThen = false): StripPost => ({ page: { kind, id }, stageThen, planStaleThen });
+const post = (kind: PageKind, id: string, stageThen: StageKey | null = null, planStaleThen: StripPost['planStaleThen'] = false): StripPost => ({ page: { kind, id }, stageThen, planStaleThen });
 const strips = (posts: StripPost[], lang: Lang = 'en') => stripsOf(posts, { lang, t: translator(lang) });
 const stripOf = async (one: StripPost, lang?: Lang) => (await strips([one], lang))[0];
 
@@ -155,7 +155,10 @@ describe('the strip says what the page’s own header says, and leads to the pag
   });
 
   it('gives a replaced place’s successor, facts and address', async (ctx) => {
-    const [old] = await sql<{ id: string; now: string }[]>`select place_id as id, successor_id as now from pub.place where status <> 'current' and successor_id is not null limit 1`;
+    // One that differs from its successor in what a strip says of it, where there is one.
+    const [old] = await sql<{ id: string; now: string }[]>`
+      select f.place_id as id, f.successor_id as now from pub.place f join pub.place p on p.place_id = f.successor_id
+       where f.status <> 'current' order by (f.population is distinct from p.population) desc, (f.parent_id is distinct from p.parent_id) desc limit 1`;
     if (!old) return ctx.skip('no such place in this data');
     expect(await stripOf(post('place', old.id))).toEqual(await stripOf(post('place', old.now)));
   });

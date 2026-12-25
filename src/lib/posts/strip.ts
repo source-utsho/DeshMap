@@ -11,17 +11,17 @@ import { firmWords, officeWords, placeWords } from '@/components/page/facts';
 import { officeNameFor } from '../ai/organizations';
 import { toCard, type CardRow } from '../data/card';
 import { feedClock } from '../data/sections';
-import type { PlaceRef } from '../data/types';
+import type { PlaceRef, PlanStale } from '../data/types';
 import { sql } from '../db';
-import { planDateKind, type AnyPlaceTier, type Lang, type StageKey, type Translator } from '../i18n';
+import type { AnyPlaceTier, Lang, StageKey, Translator } from '../i18n';
 import { firmPath, officePath, placePath, workPath } from '../ids';
 import { PAGE_KINDS, type PageKind, type PageRef, type Strip } from './types';
 
-/** What a post keeps that its strip needs (app.post): its page and, for a work, the chip of the day it was posted. */
+/** What a post keeps that its strip needs (app.post): its page and, for a work, the chip of the day it was posted. A PostView (./types.ts) is one. */
 export interface StripPost {
   page: PageRef;
   stageThen: StageKey | null;
-  planStaleThen: boolean;
+  planStaleThen: PlanStale | false;
 }
 
 /** Whom the strips are for. */
@@ -62,15 +62,10 @@ async function workStrips(ids: string[], { today }: Reader): Strips {
   });
 }
 
-/**
- * The stage of the day of the post, when the work has another one now. Only the stage is compared: a
- * plan that has grown old since is still a plan. A post keeps that its plan was old, not in which
- * words; those go by the record it names, as on a card (toCard): "no tender seen", or "no later
- * news" where no tender is expected.
- */
-function ofThatDay({ page, stageThen, planStaleThen }: StripPost, now: StageKey): Pick<Extract<Strip, { kind: 'work' }>, 'thatDay'> {
+/** The stage of the day of the post, when the work has another one now. Only the stage is compared: a plan that has grown old since is still a plan. */
+function ofThatDay({ stageThen, planStaleThen }: StripPost, now: StageKey): Pick<Extract<Strip, { kind: 'work' }>, 'thatDay'> {
   if (!stageThen || stageThen === now) return {};
-  return { thatDay: { stage: stageThen, ...(planStaleThen && { planStale: planDateKind(page.id) ? 'council' : true }) } };
+  return { thatDay: { stage: stageThen, ...(planStaleThen && { planStale: planStaleThen }) } };
 }
 
 /* ───────────── a place, an office, a firm ───────────── */

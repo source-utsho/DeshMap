@@ -74,7 +74,9 @@ Server
 14. Two things that must agree are written in one transaction, under one lock.
 15. A setting that is passed in is the one used: `env` given without the name means "not set", never
     `process.env` (pull request #37).
-16. An answer holds no more than the screen needs: no account id, no coordinate, no reporter.
+16. An answer holds no more than the screen needs: no account id, no coordinate, no reporter. Nor does
+    an error or a log line: Postgres tells a refused row whole, so a write that holds a member's words,
+    account or position runs in `quietly` (`src/lib/db/quietly.ts`), as `createPost` does.
 17. Every read of a post, a comment or a photo goes through `src/lib/posts/visible.ts`.
 18. Two transactions that lock the same rows take them in the same order; the tally is raised last.
 

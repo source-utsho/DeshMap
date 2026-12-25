@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StageKey } from '../i18n';
 import { translator } from '../i18n/messages';
-import { RECORD_PREFIXES } from '../ids/record';
+import type { StripPost } from './strip';
 import type { PageKind } from './types';
 
 const db = vi.hoisted(() => ({ sent: [] as string[], rows: {} as Record<string, object[]> }));
@@ -17,7 +17,6 @@ vi.mock('../db', () => ({
   },
 }));
 
-const { toCard } = await import('../data/card');
 const { stripsOf } = await import('./strip');
 
 beforeEach(() => {
@@ -25,7 +24,7 @@ beforeEach(() => {
   db.rows = {};
 });
 
-const post = (kind: PageKind, id: string, stageThen: StageKey | null = null, planStaleThen = false) => ({ page: { kind, id }, stageThen, planStaleThen });
+const post = (kind: PageKind, id: string, stageThen: StageKey | null = null, planStaleThen: StripPost['planStaleThen'] = false): StripPost => ({ page: { kind, id }, stageThen, planStaleThen });
 const stripOf = async (one: ReturnType<typeof post>, lang: 'bn' | 'en' = 'en', now?: Date) => (await stripsOf([one], { lang, t: translator(lang), now }))[0];
 
 /* ───────────── which columns ───────────── */
@@ -91,10 +90,22 @@ const ONE_OF_EACH = [post('work', 'T-1'), post('place', 'U-1'), post('office', '
 /** A name of anything the warehouse holds about elections and those elected (CLAUDE.md, "Never export or show"). */
 const ofElections = (name: string) => name.split(/[._]/).some((part) => /^(?:mps?|reps?|elect\w*|candidates?|constituenc\w*|parliament\w*|vot\w*|councill?ors?|chairm[ae]n|mayors?)$/i.test(part));
 
+/** An answer for each of them, so that a query that is sent only once something is found is seen too. */
+const ANSWERS = {
+  record: [{ page_id: 'T-1', anchor_record_id: 'T-1', work_type: 'road', stage: 'planned', overdue: false, status_published: false, closes_at: null, planned_completion: null, plan_stale: true }],
+  place: [{ page_id: 'U-1', place_id: 'U-1', slug: 'u', tier: 'upazila', population: 7, named_id: 'D-1', named_tier: 'district', named_bn: 'ক', named_en: 'K', named_slug: 'k' }],
+  office: [{ page_id: '1', name: 'Office', organization: 'LGED', named_id: 'D-1', named_tier: 'district', named_bn: 'ক', named_en: 'K', named_slug: 'k' }],
+  firm: [{ page_id: '1', name: 'Firm', address: 'Road 1' }],
+};
+/** The tables the strip reads. A name in this list is a table of MAY_READ, so no other can hide behind an alias. */
+const tablesOf = (query: string) => [...query.matchAll(/\b(?:from|join)\s+([\w.]+)/gi)].map((m) => m[1]);
+
 describe('what the strip reads', () => {
   it('is what the headers show, and no more', async () => {
-    await stripsOf(ONE_OF_EACH, { lang: 'en', t: translator('en') });
+    db.rows = ANSWERS;
+    expect(await stripsOf(ONE_OF_EACH, { lang: 'en', t: translator('en') })).not.toContain(null);
     expect(db.sent).toHaveLength(4);
+    expect([...new Set(db.sent.flatMap(tablesOf))].sort()).toEqual([...new Set(Object.keys(MAY_READ).map((name) => `pub.${name.split('.')[0]}`))].sort());
     // Both ways: a column the strip no longer reads leaves the list too.
     expect([...new Set(db.sent.flatMap(reads))].sort()).toEqual(Object.keys(MAY_READ).sort());
   });
@@ -147,6 +158,12 @@ describe('a work', () => {
     });
   });
 
+  it('is read against today in Dhaka, where the next day begins at six in the evening UTC', async () => {
+    db.rows.record = [{ ...workRow, page_id: 'T-1', closes_at: new Date('2026-12-09T11:45:00Z') }];
+    expect(await stripOf(post('work', 'T-1'), 'en', new Date('2026-12-09T17:59:00Z'))).toMatchObject({ stage: 'tender_open' });
+    expect(await stripOf(post('work', 'T-1'), 'en', new Date('2026-12-09T18:01:00Z'))).toMatchObject({ stage: 'tender_closed' });
+  });
+
   it('leads to the work’s own address, whichever of its records the post names', async () => {
     db.rows.record = [{ ...workRow, page_id: 'P-7', anchor_record_id: 'C-9' }];
     expect((await stripOf(post('work', 'P-7')))?.href).toBe('/w/C-9');
@@ -158,14 +175,11 @@ describe('a work', () => {
     expect((await stripsOf(posts, { lang: 'en', t: translator('en') })).map((s) => s?.kind === 'work' && s.thatDay)).toEqual([{ stage: 'planned' }, undefined, { stage: 'planned', planStale: true }]);
   });
 
-  // An old plan that has moved on is said in the words it had then: "no tender seen", or "no later
-  // news" where none is expected. toCard tells them apart by the address, and the post keeps one.
-  it.each(Object.keys(RECORD_PREFIXES))('an old plan %s-… of that day has the words its card had', async (prefix) => {
-    const id = `${prefix}-1`;
-    db.rows.record = [{ ...workRow, page_id: id, anchor_record_id: id }];
-    const then = toCard({ ...workRow, stage: 'planned', plan_stale: true, anchor_record_id: id } as never, '2026-12-25').planStale;
-    expect(then).toBeTruthy();
-    expect(await stripOf(post('work', id, 'planned', true))).toMatchObject({ stage: 'tender_open', thatDay: { stage: 'planned', planStale: then } });
+  it('says an old plan of that day in the words it is given, whatever the page’s own record is now', async () => {
+    db.rows.record = [{ ...workRow, page_id: 'G-1', anchor_record_id: 'G-1' }];
+    for (const planStale of [true, 'council'] as const) {
+      expect(await stripOf(post('work', 'G-1', 'planned', planStale))).toMatchObject({ stage: 'tender_open', thatDay: { stage: 'planned', planStale } });
+    }
   });
 });
 

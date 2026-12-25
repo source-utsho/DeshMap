@@ -1,16 +1,21 @@
 // Making and deleting a post (docs/specs/network-3-posts, C3, C7, C8; PLAN §2 o, t). The model for
-// whatever else a member writes. The page is read from `pub` with the app's own client; the post is
-// written to `db`, so the integration tests write to the test database.
+// whatever else a member writes. The page, and the places of its photos, are read from `pub` with the
+// app's own client; the post is written to `db`, so the integration tests write to the test database.
 //
 // A post is made in one transaction, which takes its locks in one order: the member's account, their
-// limits, the post, the day's count last. When it is refused or fails, all of it is undone: it uses up
-// nothing of a limit, and two posts at one moment cannot both have the last place.
+// limits, the post, its photos and the pin they offer, the day's count last. When it is refused or
+// fails, all of it is undone: it uses up nothing of a limit, and two posts at one moment cannot both
+// have the last place.
 
 import 'server-only';
+import { contactKeys } from '../auth/contact';
+import { getWork } from '../data';
 import { sql as defaultSql, type Sql } from '../db';
+import { quietly } from '../db/quietly';
 import { rateLimit } from '../http/rate-limit';
 import { IDENTITY_ID, newIdentityId } from '../identity/token';
 import { resolvePage } from './page';
+import { attachPhotos, offerPin, placePhotos, type NewPhoto, type PhotoRefusal, type PinDevice } from './photos';
 import { postSettings } from './settings';
 import { tally } from './tally';
 import { checkPostText } from './text';
@@ -64,14 +69,22 @@ export interface NewPost {
   accountId: string;
   /** Made by the sheet for these words and sent with every try (C6): 22 characters. */
   key: string;
-  page: PageRef;
+  /** `here`: the page of the union, else the upazila, that its first photo was taken in (C15). */
+  page: PageRef | { kind: 'here' };
+  /** A post is words, or photos, or both. */
   body: string;
+  /** Up to four, in the order they are shown. */
+  photos?: readonly NewPhoto[];
+  /** For "Pin it here". Without one no pin is offered. */
+  device?: PinDevice | null;
 }
 
 export type CreatePost =
-  /** `made` is false for a second try: the post of the first one. */
-  | { ok: true; made: boolean; postId: string; state: PostState }
-  | { ok: false; reason: 'no_such_page' | 'empty_post' | 'post_too_long' | 'signed_out' | 'blocked' }
+  /** `made` is false for a second try: the post of the first one. `pinOffered` when "Pin it here" was ticked: whether a pin now waits for a moderator. */
+  | { ok: true; made: boolean; postId: string; state: PostState; pinOffered?: boolean }
+  | { ok: false; reason: 'no_such_page' | 'empty_post' | 'post_too_long' | 'signed_out' | 'blocked' | 'photos_not_found' }
+  /** The first photo whose position is not taken. */
+  | { ok: false; reason: PhotoRefusal; photoId: string }
   | { ok: false; reason: 'posts_per_hour' | 'posts_per_day'; retryAfterSec: number };
 
 /** Undoes the transaction and is the answer all the same. */
@@ -92,19 +105,27 @@ async function postOfKey(accountId: string, key: string, db: Sql): Promise<Creat
  * A member's post on one page, public at once (C5). The same key again is a second try after an
  * answer that was lost: it gets the first post, whatever has changed since, and counts for nothing.
  */
-export async function createPost({ accountId, key, page: ref, body }: NewPost, ctx: PostContext = {}): Promise<CreatePost> {
+export async function createPost({ accountId, key, page: ref, body, photos = [], device = null }: NewPost, ctx: PostContext = {}): Promise<CreatePost> {
   const { db = defaultSql, now = new Date() } = ctx;
   const settings = postSettings(ctx.env);
   const first = await postOfKey(accountId, key, db);
   if (first) return first;
-  const page = await resolvePage(ref, now);
+  const named = ref.kind === 'here' ? null : await resolvePage(ref, now);
+  if (ref.kind !== 'here' && !named) return { ok: false, reason: 'no_such_page' };
+  const placed = await placePhotos(photos, settings, now);
+  if (!placed.ok) return placed;
+  const here = placed.photos[0]?.pageId;
+  const page = named ?? (here ? await resolvePage({ kind: 'place', id: here }, now) : null);
   if (!page) return { ok: false, reason: 'no_such_page' };
   const words = checkPostText(body);
-  if (!words.ok) return { ok: false, reason: words.reason === 'empty' ? 'empty_post' : 'post_too_long' };
+  if (!words.ok && !(words.reason === 'empty' && photos.length > 0)) return { ok: false, reason: words.reason === 'empty' ? 'empty_post' : 'post_too_long' };
+
+  // What the photos need, before the transaction: whether they show the work's site, and the key for their spots.
+  const work = photos.length > 0 && page.kind === 'work' ? await getWork(page.id, { now }) : null;
+  const keys = photos.length > 0 ? (ctx.env ? contactKeys(ctx.env.DESHMAP_CONTACT_KEY) : contactKeys()) : null;
 
   try {
-    return await db.begin(async (raw): Promise<CreatePost> => {
-      const tx = raw as unknown as Sql;
+    return await quietly(async (tx): Promise<CreatePost> => {
       // Held until the end: an account that is deleted or blocked now is so before this post or after
       // it, and whoever then takes away its posts finds this one.
       const [account] = await tx<{ blocked: boolean }[]>`select blocked_at is not null as blocked from app.account where account_id = ${accountId} for share`;
@@ -126,15 +147,17 @@ export async function createPost({ accountId, key, page: ref, body }: NewPost, c
 
       const postId = newIdentityId();
       const [row] = await tx<{ post_id: string; state: PostState }[]>`
-        insert into app.post (post_id, account_id, client_key, page_kind, page_id, title_bn, title_en, stage_then, plan_stale_then, body, created_at)
-        values (${postId}, ${accountId}, ${key}, ${page.kind}, ${page.id}, ${page.titleBn}, ${page.titleEn}, ${page.stage}, ${page.planStale}, ${words.text}, ${now})
+        insert into app.post (post_id, account_id, client_key, page_kind, page_id, title_bn, title_en, stage_then, plan_stale_then, body, photo_count, created_at)
+        values (${postId}, ${accountId}, ${key}, ${page.kind}, ${page.id}, ${page.titleBn}, ${page.titleEn}, ${page.stage}, ${page.planStale}, ${words.ok ? words.text : ''}, ${photos.length}, ${now})
         on conflict (account_id, client_key) do update set client_key = excluded.client_key
         returning post_id, state`;
       if (row.post_id !== postId) throw new NotMade({ ok: true, made: false, postId: row.post_id, state: row.state });
 
+      if (keys && !(await attachPhotos(tx, placed.photos, { postId, accountId, work, keys }))) throw new NotMade({ ok: false, reason: 'photos_not_found' });
+      const pinOffered = placed.photos.some((photo) => photo.pinHere) ? await offerPin(tx, placed.photos, { accountId, work, device, now }) : undefined;
       await tally(tx, 'made', now);
-      return { ok: true, made: true, postId, state: row.state };
-    });
+      return { ok: true, made: true, postId, state: row.state, pinOffered };
+    }, db);
   } catch (error) {
     if (error instanceof NotMade) return error.answer;
     throw error;
