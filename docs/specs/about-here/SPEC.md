@@ -284,7 +284,23 @@ union or village, or stands in the institution's own list; a rival is never igno
 the general rule, and 'another of several' comes before 'a rival'. (H) Each item also shows `look_alikes`, the
 name-only institutions the original readers were shown, each with its name and list only: one with
 this institution's name is ignored, one with another name that fits the texts better makes question 1
-no, as well, unsure. The sheet (READ-SHEET.md, "How to judge") holds C, D, E, G and H in full. No bar,
+no, as well, unsure. Four more points, raised by the reader session on the final sheet and
+ruled by the lead on what the marker promises ("the work is at this institution"), also before any
+sample was drawn: (I) a union the texts name only inside the institution's own name is the name, not
+a statement of place, and does not by itself make question 2 yes (a union office or union health
+centre that stands in the town beside its union is still that institution); a union named on its own
+does. (J) Status words (Govt., Non-Govt., Registered, Nationalised, Model, Pilot) do not distinguish,
+unless another entry differs only by such a word; level words of one stream (Dakhil to Kamil; Junior
+to High; High School against School & College; College against Degree College) are the same
+institution when the rest of the name and the place agree and no other entry fits as well (an
+upgraded institution stands on the same ground); primary against secondary, school against madrasa
+and the health tiers stay different kinds. (K) The same-name rule holds for upazila and union names;
+a renamed or carved-out upazila is the same place when the reader is sure of it, otherwise question 2
+is unsure. (L) A work on the institution's own ground (building, quarter, wall, gate, toilet, field,
+inner road) is at the institution; a road to or past it, or a bank, drain, bridge or culvert beside
+it, is the landmark case of question 2. I and J make the read a little less strict than the literal
+words of C and D; they are registered here with their reason.
+The sheet (READ-SHEET.md, "How to judge") holds C, D, E and G to L in full. No bar,
 seed, size, floor or counting rule changed. One limit remains: the readers judge from the texts and
 the list entries, not from the ground.
 

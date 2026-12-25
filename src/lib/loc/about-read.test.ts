@@ -425,7 +425,7 @@ describe('the readers’ sheet', () => {
     expect(read('READ-SHEET.md')).toContain('its `list` differs from the `list` of\n    `institution`');
     expect(read('SPEC.md')).toMatch(/\(G\) The clear\ncases of E/);
     // the fix round: the clear cases of the others, and the look-alikes
-    for (const words of ['*Listed twice, not a rival.*', '*Another of several, not a rival.*', '*A rival.*', 'A rival is not ignored:', '*Another of several* comes before', 'name an upazila and the institution lies in none of', '*Anything else:* judge by the general rule.', '**Look-alikes.**', '- `look_alikes` (added 25 Dec 2026']) {
+    for (const words of ['*Listed twice, not a rival.*', '*Another of several, not a rival.*', '*A rival.*', "*A union inside the institution's own name.*", '*Place names.*', '*Status words*', '*Level words of one stream*', '*A different kind stays different:*', '**A part of the institution.**', 'A rival is not ignored:', '*Another of several* comes before', 'name an upazila and the institution lies in none of', '*Anything else:* judge by the general rule.', '**Look-alikes.**', '- `look_alikes` (added 25 Dec 2026']) {
       expect(read('READ-SHEET.md')).toContain(words);
     }
     const example = /^\{"item".+\}$/m.exec(read('READ-SHEET.md'))![0];

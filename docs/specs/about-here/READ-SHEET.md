@@ -41,13 +41,29 @@ unsure, a missing answer) counts as **wrong**.
 (added 25 Dec 2026, before any read was drawn)
 
 - **Places.** If `places` or the work's texts name an upazila and the institution lies in none of
-  the upazilas they name, answer question 2 yes. If the texts name one or more unions and the institution's union is none of
-  them, answer question 2 yes. An empty field (`null`), on either side, is no reason for unsure and no
-  reason for yes.
+  the upazilas they name, answer question 2 yes. If the texts name one or more unions and the
+  institution's union is none of them, answer question 2 yes. An empty field (`null`), on either
+  side, is no reason for unsure and no reason for yes.
+  - *A union inside the institution's own name.* A union the texts name only as part of the
+    institution's name ("X Union Parishad Complex", "X Union Health Centre") is the name, not a
+    statement of where the work is: it does not by itself make question 2 yes. A union the texts name
+    on its own ("under X union", "Union: X") does.
+  - *Place names.* The same-name rule holds for the names of upazilas and unions too (Laxmipur-S and
+    Lakshmipur Sadar are one place). A renamed upazila, or one carved out of the other, is the same
+    place when you are sure of it; when you are not sure, answer question 2 unsure.
 - **The same name.** Differences of spelling, abbreviation, and Bangla against English are the same
   name. A different kind (primary against high school; health complex against family welfare centre),
   or a distinguishing word missing or added (a village, 'Girls', 'East', a number), is not a plain yes:
   answer no, or unsure when the texts cannot settle it.
+  - *Status words* (Govt., Non-Govt., Registered, Nationalised, Model, Pilot), missing or added, are
+    not distinguishing words. The exception: another entry in `others` or `look_alikes` whose name
+    differs from this institution's only by such a word. Weigh that entry by the general rule below.
+  - *Level words of one stream* are the same institution when the rest of the name and the place
+    agree and no other entry fits the texts as well: Dakhil, Alim, Fazil, Kamil (a madrasa); Junior,
+    Lower Secondary, Secondary, High (a school); High School against School & College; College
+    against Degree College.
+  - *A different kind stays different:* primary against any secondary level; school against madrasa;
+    community clinic, union health centre and upazila health complex against one another.
 - **The others.**
   - *The general rule.* If another entry fits the work's texts as well as this institution, answer
     question 1 unsure; if it fits better, answer no.
@@ -69,6 +85,11 @@ unsure, a missing answer) counts as **wrong**.
   given for them. One whose name is the same as this institution's by the same-name rule is this
   institution in another list: ignore it. One with a *different* name that fits the work's texts
   better than this institution: answer question 1 no; one that fits as well: unsure.
+- **A part of the institution.** A work on the institution's own ground (a building, staff quarter,
+  dormitory, boundary wall, gate, toilet, tube well, field, or a road inside it) is at the
+  institution: that is not 'somewhere else' (question 2 no). A road leading to it or past it, a bank,
+  drain, bridge or culvert beside it, or a stretch 'from' or 'to' it, is the landmark case (question
+  2 yes).
 
 ## How to write your answers
 
