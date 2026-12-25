@@ -103,8 +103,8 @@ async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['op
   return page.locator('main');
 }
 
-/** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. */
-async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number, posts: number): Promise<Locator> {
+/** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. `work`: such a work is open on the map. */
+async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number, posts: number, work = false): Promise<Locator> {
   const [area] = await e2eDb()<{ id: string; work: string }[]>`
     select upazila_id as id, min(anchor_record_id) as work from pub.work
      where signed_at > now() - interval '25 days' and anchor_record_id like 'C-%' and upazila_id like 'U-%' and upazila_id not in ('U-166', 'U-213')
@@ -126,10 +126,18 @@ async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen[
   await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
   const since = new Date(Date.now() - 86_400_000).toISOString();
   await page.addInitScript((store) => localStorage.setItem('dm-follow-v1', JSON.stringify(store)), { v: 1, items: [{ kind: 'place', id: area!.id, since }], seen: {}, sync: false, pending: [], lastVisit: since });
-  await page.goto(`/?place=${area!.id}&pane=stories`);
+  await page.goto(`/?place=${area!.id}${work ? `&work=${area!.work}` : ''}&pane=stories`);
   const view = page.getByTestId('now-view');
   await expect(view).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
   return view;
+}
+
+/** "Post" in that feed, tapped: the sheet asks which page it is for, and offers the work and the place on the map. */
+async function openQuestion(page: Page, at: Parameters<Screen['open']>[1], screen: number): Promise<Locator> {
+  await openFeed(page, at, screen, 0, true);
+  await page.getByTestId('feed-pane').getByTestId('post-button').click();
+  await expect(page.getByTestId('post-near')).toHaveCount(2, { timeout: 30_000 });
+  return page.getByTestId('post-sheet');
 }
 
 /** The foot of a sheet on the map, drawn up to its full height: three posts on a work, by a member with a long name, one of them with photos. */
@@ -375,6 +383,47 @@ const SCREENS: Screen[] = [
       await page.getByTestId('now-posts-chip').click();
       await expect(page.getByTestId('now-wider')).toBeVisible();
       return page.getByTestId('now-posts-none').locator('..');
+    },
+  },
+  {
+    name: 'the head of the feed',
+    async open(page, at) {
+      await openFeed(page, at, 3, 0);
+      return page.getByTestId('feed-tabs').locator('..');
+    },
+  },
+  {
+    name: 'the question which page a post is for',
+    open: (page, at) => openQuestion(page, at, 4),
+  },
+  {
+    name: 'that question with what was found',
+    async open(page, at) {
+      const sheet = await openQuestion(page, at, 5);
+      await sheet.getByTestId('post-search').fill('Dhaka');
+      for (const kind of ['place', 'work', 'firm', 'office']) await expect(sheet.locator(`[data-page^="${kind}:"]`).first()).toBeAttached({ timeout: 30_000 });
+      return sheet;
+    },
+  },
+  {
+    name: 'the post sheet for the page that was chosen',
+    async open(page, at) {
+      const sheet = await openQuestion(page, at, 6);
+      await sheet.getByTestId('post-near').first().click();
+      await expect(sheet.getByTestId('post-name-line')).toBeVisible({ timeout: 30_000 });
+      return sheet;
+    },
+  },
+  {
+    name: 'the line that says where a post is',
+    async open(page, at) {
+      const sheet = await openQuestion(page, at, 7);
+      await sheet.getByTestId('post-search').fill('Dhaka');
+      await sheet.locator('[data-page^="office:"]').first().click({ timeout: 30_000 });
+      await sheet.getByTestId('post-words').fill('কাজ শুরু হয়নি।');
+      await sheet.getByTestId('post-send').click({ timeout: 30_000 });
+      await sheet.getByTestId('post-done').click({ timeout: 30_000 });
+      return page.getByTestId('now-posted-where');
     },
   },
 

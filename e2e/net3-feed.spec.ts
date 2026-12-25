@@ -19,11 +19,11 @@ test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
 const WORDS = {
   bn: {
-    chip: 'মানুষের পোস্ট', intro: /নথির খবর আর মানুষের পোস্ট/, only: /নিজের কথা/, end: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না।', ended: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না। আরও পুরোনো পোস্ট পাবেন “মানুষের পোস্ট” চাপলে।', open: 'মানুষের পোস্ট দেখুন', none: 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।', wider: 'পুরো উপজেলা দেখুন', noneFollowed: 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
+    post: 'পোস্ট করুন', chip: 'মানুষের পোস্ট', intro: /নথির খবর আর মানুষের পোস্ট/, only: /নিজের কথা/, end: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না।', ended: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না। আরও পুরোনো পোস্ট পাবেন “মানুষের পোস্ট” চাপলে।', open: 'মানুষের পোস্ট দেখুন', none: 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।', wider: 'পুরো উপজেলা দেখুন', noneFollowed: 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
     union: 'ইউনিয়ন', upazila: 'উপজেলা', district: 'জেলা', mark: 'আপনি অনুসরণ করেন', older: 'আগের পোস্ট, ১৮০ দিন পর্যন্ত', deleted: 'আপনার পোস্টটি মুছে ফেলা হয়েছে।', likes: '৪০টি লাইক',
   },
   en: {
-    chip: 'People’s posts', intro: /The record and people’s posts/, only: /own words/, end: 'Nothing older is shown here.', ended: 'Nothing older is shown here. Older posts are under “People’s posts”.', open: 'See people’s posts', none: 'No posts here in the last 30 days.', wider: 'See the whole upazila', noneFollowed: 'No posts about what you follow in the last 30 days.',
+    post: 'Post', chip: 'People’s posts', intro: /The record and people’s posts/, only: /own words/, end: 'Nothing older is shown here.', ended: 'Nothing older is shown here. Older posts are under “People’s posts”.', open: 'See people’s posts', none: 'No posts here in the last 30 days.', wider: 'See the whole upazila', noneFollowed: 'No posts about what you follow in the last 30 days.',
     union: 'Union', upazila: 'Upazila', district: 'District', mark: 'You follow', older: 'Earlier posts, back to 180 days', deleted: 'Your post has been deleted.', likes: '40 likes',
   },
 } as const;
@@ -145,7 +145,7 @@ for (const lang of LANGS) {
     // Every frame from the first paint: which of the two is up, and where each of its items is. A visitor's
     // screen has the Join line above the list: the server's copy keeps its room.
     await page.addInitScript(() => {
-      const frames: { copy: boolean; rows: string; words: string; fonts: string }[] = [];
+      const frames: { copy: boolean; rows: string; words: string; post: string; fonts: string }[] = [];
       (window as unknown as { __frames: typeof frames }).__frames = frames;
       const sample = () => {
         const copy = document.querySelector('[data-testid="now-first"]');
@@ -155,7 +155,11 @@ for (const lang of LANGS) {
           return `${li.dataset.key} ${Math.round(top)} ${Math.round(height)}`;
         });
         const words = [...(box?.querySelectorAll<HTMLElement>('[data-testid^="post-"]:is([data-testid$=name], [data-testid$=time], [data-testid$=page], [data-testid$=body], [data-testid$=place], [data-testid$=comments])') ?? [])].map((el) => el.textContent);
-        frames.push({ copy: !!copy, rows: rows.join('\n'), words: words.join('\n'), fonts: document.fonts.status });
+        // "Post" above the list (card 13b), in both.
+        const button = (copy ?? document.querySelector('[data-testid="feed-pane"]'))?.querySelector('[data-testid="post-button"]');
+        const { x = 0, y = 0, width = 0, height = 0 } = button?.getBoundingClientRect() ?? {};
+        const post = [button?.textContent, ...[x, y, width, height].map(Math.round)].join(' ');
+        frames.push({ copy: !!copy, rows: rows.join('\n'), words: words.join('\n'), post, fonts: document.fonts.status });
         if (frames.length < 4000) requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
@@ -163,7 +167,7 @@ for (const lang of LANGS) {
     const view = await open(page, area.upazila, lang);
     await expect(page.getByTestId('feed-join')).toBeVisible();
     await expect(page.getByTestId('suggest-card').first()).toBeVisible({ timeout: 30_000 });
-    const frames = await page.evaluate(() => (window as unknown as { __frames: { copy: boolean; rows: string; words: string; fonts: string }[] }).__frames);
+    const frames = await page.evaluate(() => (window as unknown as { __frames: { copy: boolean; rows: string; words: string; post: string; fonts: string }[] }).__frames);
     const over = frames.findIndex((f) => !f.copy && f.rows !== '');
     expect(over, 'the server’s copy was up before').toBeGreaterThan(0);
     const [copy, live] = [frames[over - 1]!, frames[over]!];
@@ -171,6 +175,8 @@ for (const lang of LANGS) {
     expect(copy.rows.split('\n').filter((row) => row.startsWith('post:')).length).toBeGreaterThanOrEqual(2);
     expect(live.rows).toBe(copy.rows);
     expect(live.words).toBe(copy.words);
+    expect(copy.post).toMatch(new RegExp(`^${w.post} \\d+ \\d+ [1-9]\\d+ 4\\d$`));
+    expect(live.post).toBe(copy.post);
     expect([...new Set(frames.slice(over).map((f) => f.rows))], 'and nothing moves after it').toHaveLength(1);
     expect(await keys(view)).toEqual(live.rows.split('\n').map((row) => row.split(' ')[0]));
   });
