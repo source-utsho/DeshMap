@@ -31,7 +31,7 @@
 -- upazila (P4, evidence road_id_upazila) to a record placed no finer than its district, when the
 -- prefix has one upazila.
 
-drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged, bld.road_renum_cand, bld.road_renum,
+drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged, bld.road_renum_item, bld.road_renum_cand, bld.road_renum,
                      bld.road_unit_cite, bld.road_derived_cand, bld.road_derived;
 delete from bld.record_place where method in ('road_cited', 'road_code_renumbered', 'road_code_derived');
 \timing on
@@ -172,17 +172,23 @@ select j.record_id, 2, j.checked_upazila, j.geom, j.road_code, 'road_cited',
 -- another item's road agrees). Zero or several agreeing roads: nothing is added and the citation keeps
 -- what it had. bld.road_renum_cand holds every agreeing road, bld.road_renum every
 -- refused citation and its decision (the yields and the hand read come from there).
+-- (the citing items in a table of their own, then the roads in parallel: written as one query, the
+-- planner cut each item out of its text once per map road in the range, not once per citation, and
+-- a materialized CTE would keep the join from running in parallel; 547 s on 25 Dec 2026, card R2)
+create table bld.road_renum_item as
+select j.record_id, j.seq, j.road_code, etl.road_item_text(c.txt, j.road_code) as item
+  from bld.road_cite_judged j join bld.road_cite c using (record_id, seq)
+ where j.status in ('road_name_differs', 'road_name_unchecked', 'not_in_map')
+   and substr(j.road_code, 6, 1) between '1' and '5';
+alter table bld.road_renum_item set (parallel_workers = 4);
+analyze bld.road_renum_item;
+set max_parallel_workers_per_gather = 4;
+set parallel_setup_cost = 10;
 create table bld.road_renum_cand as
-with refused as (
-  select j.record_id, j.seq, j.road_code, etl.road_item_text(c.txt, j.road_code) as item
-    from bld.road_cite_judged j join bld.road_cite c using (record_id, seq)
-   where j.status in ('road_name_differs', 'road_name_unchecked', 'not_in_map')
-     and substr(j.road_code, 6, 1) between '1' and '5'
-)
 select f.record_id, f.seq, f.road_code, r.road_code as map_code,
        right(r.road_code, 3)::int - right(f.road_code, 3)::int as k,
        etl.road_name_agrees_firmly(r.name, f.item) as firm
-  from refused f
+  from bld.road_renum_item f
   -- (codes are nine digits, so a text range is the serial range, on the road map's key)
   join pub_next.road r
     on r.road_code > f.road_code
@@ -190,6 +196,8 @@ select f.record_id, f.seq, f.road_code, r.road_code as map_code,
  where r.name is not null and r.code_basis = 'file'
    and etl.road_name_agrees(r.name, f.item)
    and not exists (select 1 from bld.road_cite o where o.record_id = f.record_id and o.road_code = r.road_code);
+reset max_parallel_workers_per_gather;
+reset parallel_setup_cost;
 create index on bld.road_renum_cand (record_id, seq);
 
 create table bld.road_renum as
@@ -527,19 +535,25 @@ set parallel_setup_cost = 10;
 set parallel_tuple_cost = 0.001;
 create table bld.m3_tn as select distinct title, nature from bld.m3_rec;
 analyze bld.m3_tn;
+-- (purchase in the same pass: an update of every row cannot run in parallel and wrote the table
+-- twice, 51 s on 25 Dec 2026; card R2)
 create table bld.m3_title as
-select title, nature, etl.work_type(title, nature) as work_type from bld.m3_tn;
-alter table bld.m3_title add column purchase bool;
-update bld.m3_title set purchase = etl.is_purchase(nature, work_type, title);
+select title, nature, work_type, etl.is_purchase(nature, work_type, title) as purchase
+  from (select title, nature, etl.work_type(title, nature) as work_type from bld.m3_tn offset 0) t;
 create index on bld.m3_title (title, nature);
 analyze bld.m3_title;
 
 create table bld.m3_t1 as
 select distinct title from bld.m3_title where work_type not in ('road', 'bridge_culvert', 'irrigation_embankment') and not purchase;
+-- (the planner gives a 54 MB table two workers, and etl.site_phrase is the slowest reader of the
+-- step: 697 s on 25 Dec 2026 with two; card R2)
+alter table bld.m3_t1 set (parallel_workers = 6);
+set max_parallel_workers_per_gather = 6;
 analyze bld.m3_t1;
 create table bld.m3_phrase as
 select t.title, p.seq, p.inst_name, p.inst_type, p.core, p.core_norm, p.village, p.union_name, p.ward, p.all_items, p.weak
   from bld.m3_t1 t, lateral etl.site_phrase(t.title) p;
+set max_parallel_workers_per_gather = 4;   -- (six for that statement only)
 alter table bld.m3_phrase add column n_parts int;
 update bld.m3_phrase p set n_parts = x.n from (select title, count(*) as n from bld.m3_phrase group by 1) x where x.title = p.title;
 create index on bld.m3_phrase (title);
@@ -666,21 +680,23 @@ select distinct q.inst_type, f.kind, etl.site_type_match(q.inst_type, f.kind) as
 
 set max_parallel_workers_per_gather = 4;
 set parallel_setup_cost = 10;
-create table bld.m3_pair as
+-- (one pass: a union, then a group by, sorted 18 million pairs twice and wrote them twice; 137 s
+-- on 25 Dec 2026; card R2)
+create table bld.m3_pair1 as
+select qkey, feature_id, bool_or(in_area) as in_area from (
 select k.qkey, pf.feature_id, true as in_area
   from bld.m3_qk k
  cross join lateral unnest(coalesce(k.unions, k.upazilas)) a(place_id)
   join bld.m3_place_f pf on pf.place_id = a.place_id
   join bld.m3_kind mk on mk.inst_type = k.inst_type and mk.kind = pf.kind
-union
+union all
 select k.qkey, f.feature_id, false
   from bld.m3_qk k
  cross join lateral unnest(k.upazilas) u(upazila_id)
   join gz.feature f on f.upazila_id = u.upazila_id
-  join bld.m3_kind mk on mk.inst_type = k.inst_type and mk.kind = f.kind;
+  join bld.m3_kind mk on mk.inst_type = k.inst_type and mk.kind = f.kind
 -- (a feature both in the area and in the upazila: one row, in the area)
-create table bld.m3_pair1 as select qkey, feature_id, bool_or(in_area) as in_area from bld.m3_pair group by 1, 2;
-drop table bld.m3_pair;
+) p group by 1, 2;
 
 create table bld.m3_kcand as
 select c.* from (
@@ -1197,6 +1213,10 @@ select i.qid, i.eval, i.record_id, i.part, i.n_parts,
   left join words w on w.work_id = i.work_id
   left join bld.m3_phrase ph on ph.title = i.title and ph.seq = i.part
  where exists (select 1 from bld.m3_item_cj c where c.qid = i.qid);
+-- (the count below reads it once per item: without the index each read scanned the whole table,
+-- 230 s on 25 Dec 2026; card R2)
+create index on bld.m3_item_payload (record_id);
+analyze bld.m3_item_payload;
 
 -- the candidates' table: its shape is 37_loc_agent.sql's
 drop table if exists pub_next.loc_candidate;

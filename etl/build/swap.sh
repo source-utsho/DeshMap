@@ -18,8 +18,19 @@ if [[ -z "${DESHMAP_LOCK_HELD:-}" ]]; then
 fi
 
 dm() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning" deshmap-pg \
-         psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U deshmap -d deshmap "$@"; }
+         psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U deshmap -d "${DESHMAP_SWAP_DB:-deshmap}" "$@"; }
+# (DESHMAP_SWAP_DB: etl/build/from.test.sh runs the refusals on its scratch database)
 log() { printf '%s %s\n' "$(TZ=Asia/Dhaka date '+%F %T')" "$*" >&2; }
+
+# (etl/refresh.sh from --unverified: built past the safety checks, for measuring only; marked on
+# the schema from the start and in build_info once step 90 has made it)
+unverified="$(dm -At -c "select coalesce(obj_description(to_regnamespace('pub_next'), 'pg_namespace') like 'unverified%', false)")"
+if [[ "$unverified" == f && "$(dm -At -c "select to_regclass('pub_next.build_info') is not null")" == t ]]; then
+  unverified="$(dm -At -c "select coalesce(bool_or(to_jsonb(b) ->> 'build_mode' = 'unverified'), false) from pub_next.build_info b")"
+fi
+if [[ "$unverified" != f ]]; then
+  log "swap: pub_next was built by 'etl/refresh.sh from --unverified'; it is never swapped; pub is unchanged"; exit 1
+fi
 
 missing="$(dm -At -c "
   select string_agg(t, ', ') from unnest(array['place','place_alias','road','record','record_place','work','work_place','firm',
