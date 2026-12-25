@@ -12,7 +12,9 @@ import { expect, OWN_PAGE, test } from './fixtures';
 // Network step 3, card 5b: a post at its own address, /p/<id> (docs/specs/network-3-posts, C23, C28,
 // C30, C36): all of it, what each state shows to everybody and to its author, what a chat or a search
 // engine gets of it, "Share" and "Delete" there. How the card itself is drawn without a browser:
-// src/components/posts/PostCard.test.ts. Run with E2E_NET3=1 (playwright.config.ts).
+// src/components/posts/PostCard.test.ts. That no search engine may keep it: src/app/p/[postId]/page.test.ts,
+// as the server of these tests is a private preview and says so of every page.
+// Run with E2E_NET3=1 (playwright.config.ts).
 
 test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
@@ -225,7 +227,6 @@ for (const lang of LANGS) {
       expect(new URL(post.tags['og:url']!, baseURL).pathname, 'the address that is shared').toBe(`/p/${postId}`);
       expect([post.tags['og:description'], post.tags['twitter:description'], post.tags.description]).toEqual([w.intro, w.intro, w.intro]);
       expect(post.title).toBe(w.title(own.tags['og:title']!));
-      expect(post.tags.robots, kind).toBe('noindex, nofollow');
       expect(JSON.stringify([post.title, post.tags])).not.toMatch(new RegExp(`${RUN}|${NAME}`));
     }
 
@@ -241,7 +242,6 @@ for (const lang of LANGS) {
       for (const [state, id] of Object.entries(closed)) {
         const post = await said(`/p/${id}`);
         expect(shared(post.tags), state).toEqual({});
-        expect(post.tags.robots, state).toMatch(/^noindex/);
         if (post.status === 200) expect(post.title, state).toBe(w.none);
         expect(JSON.stringify([post.title, post.tags]), state).not.toMatch(new RegExp(`${RUN}|${NAME}|${at.id}|/p/`));
         expect(post.title).not.toContain(at[lang]);
