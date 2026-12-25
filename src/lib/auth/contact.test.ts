@@ -225,6 +225,69 @@ describe('lock and unlock', () => {
   });
 });
 
+describe("a photo's exact spot (network step 3, C14)", () => {
+  const spot = JSON.stringify({ lat: 23.5, lng: 90.25, accuracy: 30, at: 1_700_000_000_000 });
+  const id = 'AAAAAAAAAAAAAAAAAAAA_-';
+  const otherId = 'AAAAAAAAAAAAAAAAAAAA_A';
+  const badId = /^lock: a photo's id is 22 characters of base64url$/;
+
+  it('opens under its own photo and no other', () => {
+    const blob = lock({ kind: 'photo', id }, spot, keys);
+    expect(unlock({ kind: 'photo', id }, blob, keys)).toBe(spot);
+    expect(() => unlock({ kind: 'photo', id: otherId }, blob, keys)).toThrow();
+    expect(() => unlock({ kind: 'photo', id }, blob, other)).toThrow();
+  });
+
+  it("never opens as a member's position, nor a member's position as a photo's", () => {
+    expect(() => unlock('position', lock({ kind: 'photo', id }, spot, keys), keys)).toThrow();
+    expect(() => unlock({ kind: 'photo', id }, lock('position', spot, keys), keys)).toThrow();
+  });
+
+  it('fails when any byte is changed', () => {
+    const blob = lock({ kind: 'photo', id }, spot, keys);
+    for (let i = 0; i < blob.length; i++) {
+      const bad = Buffer.from(blob);
+      bad[i] ^= 0x01;
+      expect(() => unlock({ kind: 'photo', id }, bad, keys), `byte ${i}`).toThrow();
+    }
+  });
+
+  it('refuses an id that is not 22 characters of base64url, without repeating it', () => {
+    const blob = lock({ kind: 'photo', id }, spot, keys);
+    for (const bad of ['', id.slice(1), `${id}A`, `${id.slice(1)}+`, `${id.slice(1)}:`, `${id}\n`, `${id.slice(1)}\n`]) {
+      expect(() => lock({ kind: 'photo', id: bad }, spot, keys), JSON.stringify(bad)).toThrow(badId);
+      expect(() => unlock({ kind: 'photo', id: bad }, blob, keys), JSON.stringify(bad)).toThrow(badId);
+    }
+  });
+
+  it('asks for the id on a photo and refuses it on the other kinds, in the types and when run', () => {
+    // @ts-expect-error a photo without its id
+    expect(() => lock('photo', spot, keys)).toThrow(badId);
+    // @ts-expect-error a photo without its id
+    expect(() => lock({ kind: 'photo' }, spot, keys)).toThrow(badId);
+    // @ts-expect-error an email with one
+    expect(() => lock({ kind: 'email', id }, 'someone@example.com', keys)).toThrow(/^lock: only a photo/);
+    // @ts-expect-error a member's position with one
+    expect(() => unlock({ kind: 'position', id }, lock('position', spot, keys), keys)).toThrow(/^lock: only a photo/);
+  });
+});
+
+describe('what step 2 stored still opens', () => {
+  // Locked by the code as it was before a photo's id came in (25 December 2026), with a made-up key.
+  // The values are made up too: no mobile number has the operator digit 0.
+  const old = contactKeys('0123456789abcdef'.repeat(4));
+  const stored = [
+    ['email', 'someone@example.com', 'AfQomUi14PSXOJOAm6MNUafjhcInvnNhqc3DxkP4ZUHZ5drt_taP-qEVQrN4BIwx'],
+    ['mobile', '+8801000000000', 'AXUM5sfQjMXGvdOWxanjUKFm3dgBZep2PVD6QU2Ftik3s7vqnUgJ6dVOaA'],
+    ['facebook', '1234567890', 'AX-TBj9uQJHZd5V9xHk-u2GTH91zLPFORMb9nHbk4tHMgtTlI-Rg'],
+    ['position', '{"lat":23.5,"lng":90.25,"accuracy":30,"at":1700000000000}', 'ATVncbiBddg8kDw4qsHukvG3og0OFuKAiGuzpKuQSLYdQlZbOMheeqg9i7LnexKAzZnscv2YVKx0oKDzC_k4Xflw_g2_M-cTQTQsQkoVxpHWVccAhf0'],
+  ] as const;
+
+  it.each(stored)('%s', (kind, value, locked) => {
+    expect(unlock(kind, Buffer.from(locked, 'base64url'), old)).toBe(value);
+  });
+});
+
 describe('sealDetail', () => {
   it('gives the mark, the locked form and the mask, never the detail', () => {
     const sealed = sealDetail('mobile', full, keys);

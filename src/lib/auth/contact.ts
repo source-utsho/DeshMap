@@ -13,6 +13,16 @@ export const WAYS = ['email', 'mobile', 'facebook'] as const;
 export type Way = (typeof WAYS)[number];
 /** What a locked value is: the kind is bound to it, so a locked email never opens as a number. */
 export type LockKind = Way | 'position';
+/**
+ * The exact spot of a post's photo (network step 3, C14). The photo's id is bound to it as well: a
+ * locked spot copied into another photo's row does not open there.
+ */
+export interface PhotoLock {
+  kind: 'photo';
+  id: string;
+}
+/** What a value is locked as: one of step 2's kinds by its name, or a photo with its id. */
+export type LockFor = LockKind | PhotoLock;
 
 /**
  * The first byte of every locked value. A second secret would be version 2, and a script would
@@ -125,34 +135,43 @@ export function markOf(way: Way, normalised: string, keys: ContactKeys = contact
   return createHmac('sha256', keys.mark).update(`${way}:${normalised}`).digest('base64url');
 }
 
-function associatedData(version: number, kind: LockKind): Buffer {
-  return Buffer.from(`deshmap-lock:v${version}:${kind}`);
+/** A photo's id as newIdentityId makes it (src/lib/identity/token.ts): 22 characters of base64url. */
+const PHOTO_ID = /^[A-Za-z0-9_-]{22}$/;
+
+function associatedData(version: number, what: LockFor): Buffer {
+  // Step 2's kinds keep these exact bytes: their stored values open with nothing else.
+  if (typeof what === 'string' && (what as string) !== 'photo') return Buffer.from(`deshmap-lock:v${version}:${what}`);
+  // The types already refuse what follows; a cast or plain JavaScript must not lock a spot to no photo.
+  const { kind, id } = typeof what === 'string' ? { kind: what as string, id: undefined } : what;
+  if (kind !== 'photo') throw new Error('lock: only a photo is locked with an id');
+  if (typeof id !== 'string' || !PHOTO_ID.test(id)) throw new Error("lock: a photo's id is 22 characters of base64url");
+  return Buffer.from(`deshmap-lock:v${version}:photo:${id}`);
 }
 
 /** The locked form: key-version byte, a fresh 96-bit nonce, the ciphertext and the 128-bit tag. */
-export function lock(kind: LockKind, value: string, keys: ContactKeys = contactKeys()): Buffer {
+export function lock(what: LockFor, value: string, keys: ContactKeys = contactKeys()): Buffer {
   const plain = Buffer.from(value, 'utf8');
   if (plain.length === 0 || plain.length > MAX_PLAIN_BYTES) throw new Error('lock: value empty or too long');
   const nonce = randomBytes(NONCE_BYTES);
   const cipher = createCipheriv('aes-256-gcm', keys.lock, nonce, { authTagLength: TAG_BYTES });
-  cipher.setAAD(associatedData(keys.version, kind));
+  cipher.setAAD(associatedData(keys.version, what));
   const body = Buffer.concat([cipher.update(plain), cipher.final()]);
   return Buffer.concat([Buffer.from([keys.version]), nonce, body, cipher.getAuthTag()]);
 }
 
 /**
- * The value back from its locked form; throws when the key, the kind or any byte is wrong.
+ * The value back from its locked form; throws when the key, the kind, the photo's id or any byte is wrong.
  * Nothing in network step 2 calls it but the tests: no screen, file or message reads a stored
  * detail or position (PLAN §2 a). A caller needs the owner's word.
  */
-export function unlock(kind: LockKind, locked: Uint8Array, keys: ContactKeys = contactKeys()): string {
+export function unlock(what: LockFor, locked: Uint8Array, keys: ContactKeys = contactKeys()): string {
   const blob = Buffer.from(locked);
   if (blob.length < 1 + NONCE_BYTES + 1 + TAG_BYTES) throw new Error('unlock: too short');
   if (blob[0] !== keys.version) throw new Error('unlock: another key version');
   const nonce = blob.subarray(1, 1 + NONCE_BYTES);
   const tag = blob.subarray(blob.length - TAG_BYTES);
   const decipher = createDecipheriv('aes-256-gcm', keys.lock, nonce, { authTagLength: TAG_BYTES });
-  decipher.setAAD(associatedData(blob[0], kind));
+  decipher.setAAD(associatedData(blob[0], what));
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(blob.subarray(1 + NONCE_BYTES, blob.length - TAG_BYTES)), decipher.final()]).toString('utf8');
 }
