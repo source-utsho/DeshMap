@@ -131,3 +131,41 @@ The `proved_by`, code-hash, `dm_join` and `auto` notes are in "Data", "Marks" an
 
 Tokens: not measured by the harness. Estimate: about 0.2M of context at the end, a few million
 processed in all.
+
+## Fix round (after the review: no blocker, one major, five minors)
+
+1. **Major, done.** `docs/SIGNUP.md` "Before the gate is lifted" has new operator steps, to be told
+   to the owner together with the count:
+   - Right after a real sender comes on, every preview member who wants to keep their account must,
+     while still signed in, add the same address again on "My page". The upgrade in place keeps it.
+   - Anyone who does not gets a new, empty account. The old one keeps its name, area, follows and
+     contributions, and nobody can sign in to it (or only by its passkey, without that address).
+2. **Done.** `settleProof` returns `{ kind: 'weaker' }` when a `screen`/`file` code finds a really
+   proved way (`maySignInByProof`, as in `join/finish`). `code/check` answers it as `410 code_gone`.
+   A route test compares it with a real gone code: same status, body and cookies, and no session.
+   SIGNUP also says: never switch a way back to `screen` or `file` once a real sender has carried
+   codes for it.
+3. **Done.** `way/add` takes nothing back for a member at the cap of ways (counted before
+   `takeBackWay`). Blocked was already refused before the code is looked at. Both are route-tested:
+   the claimed way stays with its holder.
+4. **Done.** New `src/lib/auth/routes.int.test.ts` calls the handlers on deshmap_test. The cookie
+   jar is the test's own, the device identity is a test row, and the per-address limit is mocked out.
+   It has 8 tests:
+   - `code/check`: "nobody holds it" and "claimed" give identical status, body and set-cookie names
+     (`dm_join`); a screen code for a real way equals a gone code; a screen code for a claimed way
+     still signs in.
+   - `join/finish`: a real proof takes back a way claimed meanwhile (201); a claimed proof finding a
+     real way gets 409 `try_again`, the proof is deleted and no session is made.
+   - `way/add`: at the cap and blocked, nothing is taken; allowed, the way is taken back and added.
+5. **Done.** The count query leaves out Facebook rows (`way <> 'facebook'`) and adds a separate total
+   of distinct accounts.
+6. **Done.** Part B item 10: a blocked member whose way was only claimed in the preview gets a
+   fresh, unblocked account when the address is really proved (accepted for now).
+
+Changed exports: `ProofOutcome` gains `{ kind: 'weaker' }`. `proved-by.int.test.ts` now expects
+`weaker` for a screen or file code on a real way.
+
+Tests:
+- typecheck and lint clean.
+- `pnpm vitest run src/lib/auth src/app/api/auth`: 17 files, 186 tests.
+- int `src/lib/auth`: 10 files, 134 tests (8 of them new, in `routes.int.test.ts`).
