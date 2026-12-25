@@ -5,7 +5,7 @@
 // (E2E_CONTACT_KEY, playwright.config.ts), display names start with "e2e", and every spec removes
 // what it made with cleanSignup. Never import this from the app.
 
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { e2eDb } from '../../contrib/testing/e2e';
@@ -17,6 +17,21 @@ export function e2eContactKeys(): ContactKeys {
   const raw = process.env.E2E_CONTACT_KEY;
   if (!raw) throw new Error('E2E_CONTACT_KEY is not set: run the network step 2 tests with E2E_NET2=1');
   return contactKeys(raw);
+}
+
+/**
+ * The transport of each code way on the E2E_NET2 server (playwright.config.ts NET2_ENV), fixed
+ * here rather than read from settings: the shell's own settings may name others.
+ */
+export const E2E_TRANSPORT = { email: 'file', mobile: 'screen' } as const;
+
+/**
+ * A code's hash as code.ts codeHash makes it (that module is server-only and cannot load here):
+ * it binds the sender, `mark:transport:code` (card C16), so a code planted for another transport
+ * does not check out.
+ */
+export function e2eCodeHash(way: keyof typeof E2E_TRANSPORT, mark: string, code: string, keys: ContactKeys = e2eContactKeys()): string {
+  return createHmac('sha256', keys.mark).update(`${mark}:${E2E_TRANSPORT[way]}:${code}`).digest('base64url');
 }
 
 /** A made-up detail of a way: an email at example.com, a mobile number made at random, a Facebook id. */
