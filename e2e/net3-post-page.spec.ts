@@ -29,7 +29,7 @@ const WORDS = {
     title: (page: string) => `পোস্ট: ${page} · দেশম্যাপ`,
     none: 'পোস্ট · দেশম্যাপ',
     intro: 'পোস্ট মানুষের নিজের কথা, তাঁদের বেছে নেওয়া নামে। DeshMap আগে থেকে যাচাই করে না।',
-    comments: '২টি মন্তব্য', share: 'শেয়ার করুন', delete: 'মুছে ফেলুন',
+    comments: '২টি মন্তব্য', share: 'শেয়ার করুন', blur: 'ছবির অংশ ঝাপসা করুন', delete: 'মুছে ফেলুন',
     deleted: 'আপনার পোস্টটি মুছে ফেলা হয়েছে।', notThere: 'পোস্টটি আর নেই।', toPage: 'যে পাতায় ছিল, সেখানে যান',
   },
   en: {
@@ -42,7 +42,7 @@ const WORDS = {
     title: (page: string) => `Post: ${page} · DeshMap`,
     none: 'Post · DeshMap',
     intro: 'Posts are people’s own words, under names they chose. DeshMap does not check them first.',
-    comments: '2 comments', share: 'Share', delete: 'Delete',
+    comments: '2 comments', share: 'Share', blur: 'Blur part of a photo', delete: 'Delete',
     deleted: 'Your post has been deleted.', notThere: 'The post is no longer there.', toPage: 'Go to the page it was on',
   },
 } as const;
@@ -191,9 +191,9 @@ for (const lang of LANGS) {
       await expect(main(page).getByTestId('post-state'), state).toHaveText(`${line} ${w.onlyYou}`);
       await expect(card(page).getByTestId('post-body')).toContainText(RUN);
       await expect.poll(() => card(page).getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth), `${state}: its photo`).toBe(800);
-      // Sent to others it would lead to nothing: the menu has no "Share".
+      // Sent to others it would lead to nothing: the menu has no "Share". A face in it can be blurred meanwhile.
       await card(page).getByTestId('post-menu-button').click();
-      await expect(card(page).getByTestId('post-menu').getByRole('button')).toHaveText([w.delete]);
+      await expect(card(page).getByTestId('post-menu').getByRole('button')).toHaveText([w.blur, w.delete]);
       expect((await fetched(page, `/p/${id[state]}`)).html, state).toContain('data-dm-private');
     }
     await page.goto(`/p/${id.removed}`);
