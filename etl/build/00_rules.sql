@@ -3082,8 +3082,11 @@ end $$;
 --   sec. 5   the list gives a point: where it gives only an outline (an OpenStreetMap building), the
 --            gazetteer's pt is worked out, and a marker sits at the list's own point or nowhere;
 --   rule 4   not on a place centre (etl.near_place_centre);
---   rule 6   also inside the finest union or upazila the *work* ended up with (step 40 moves some,
---            and another record may name a finer place): the marker lies in the place shaded for it;
+--   rule 6   also inside the outline of the finest union, pourashava or upazila the *work* ended up with
+--            (step 40 moves some, and another record may name a finer place), with no allowance: the page
+--            says "somewhere in this union" and shades it (the lead's ruling of 25 Dec 2026, before any read
+--            was drawn). Step 37's 2 km stay in `ok`, for the record's own place: they say which institution
+--            was meant, not where a marker may stand;
 --   rule 7   counted over every agreed pick on a current hash, also one another rule refuses (the
 --            lead's ruling of 25 Dec 2026): stricter than step 37's shared_point, which counts what it would draw;
 --   rules 8, 9, 10   on the work: no pin or line, no purchase, its records do not contradict each other.
@@ -3143,21 +3146,23 @@ begin
                   then f.union_id = b.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
                   else f.upazila_id = b.upazila_id end
     ),
-    -- the place of the work the point lies in: one that holds it before one it is only near
+    -- the place of the work the point lies in (inside its outline: rule 6), else one it is near, which
+    -- gets no marker and is kept for rule 7 only
     placed as materialized (
-      select o.*, wp.place_id, wp.union_id, wp.upazila_id, wp.district_id
+      select o.*, wp.place_id, wp.union_id, wp.upazila_id, wp.district_id, wp.inside
         from ok o
         join gz.feature f on f.feature_id = o.feature_id
         cross join lateral (
-          select w.place_id, w.union_id, w.upazila_id, w.district_id
+          select w.place_id, w.union_id, w.upazila_id, w.district_id, coalesce(st_intersects(outline.geom, f.pt), false) as inside
             from pub_next.work_place w
+            left join pub_next.place outline on outline.place_id = w.place_id
             left join pub_next.place u on u.place_id = w.union_id
            where w.work_id = o.work_id
              and w.precision = (select min(x.precision) from pub_next.work_place x where x.work_id = o.work_id and x.precision between 3 and 4)
              and case when w.union_id is not null
                       then f.union_id = w.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
                       else f.upazila_id = w.upazila_id end
-           order by coalesce(f.union_id = w.union_id, false) desc, w.seq
+           order by inside desc, w.seq
            limit 1) wp
     ),
     -- shared_point (rule 7): by the best places of all records that agreed on the feature, and by the
@@ -3178,7 +3183,7 @@ begin
     good as (
       select p.*, count(*) over (partition by p.record_id) as n_good
         from placed p join pub_next.work w on w.work_id = p.work_id
-       where w.site_kind is distinct from 'purchase'
+       where p.inside and w.site_kind is distinct from 'purchase'
          and not exists (select 1 from pub_next.work_place x where x.work_id = p.work_id and x.precision <= 2)
          and p.feature_id not in (select feature_id from shared)
          and p.work_id not in (select work_id from contradicted)
@@ -4384,6 +4389,99 @@ language sql immutable parallel safe as $$
     and x !~ etl.bn_fold(b || '\s*(ইউনিয়ন|ইউপি)|ইউনিয়ন\s*[-:ঃ]*\s*' || b)
     and x !~ etl.bn_fold('\mbera\M|বেড়া\s*(উপজেলা|,?\s*পাবনা)'), false)
     from (select etl.bn_fold(lower(t)) as x, 'r(oo|ou|u|o)?p+\s?(oo|ou|u|o)+r'::text as n, 'র[ূু]প\s?পুর'::text as b) q
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- The district of an office that serves several districts is not the work's district (card PM2, 25 Dec
+-- 2026). A Roads and Highways zone or circle lets works in every district of its area and its titles
+-- name the road division that does the work ("under Natore Road Division"); step 40 reads that.
+--
+-- What area an office serves, read from its name and its organisation: 'zone', 'circle',
+-- 'railway_division', 'railway_region' (several districts); 'city_zone', 'division', 'district',
+-- 'upazila' (one district or less); 'project', 'railway_other', 'other' (not known from the name).
+create or replace function etl.office_area_kind(name text, organization text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when o ~ '\mrailways?\M' then
+      case when n ~ 'divisional' then 'railway_division'
+           when n ~ '\mchief\M|\meast(ern)?\M|\mwest(ern)?\M' then 'railway_region' else 'railway_other' end
+    when n ~ '\mupa?zil+a\M' and n !~ '\mprojects?\M(?!\s+implementation\s+offic)' then 'upazila'
+    when n ~ '\mprojects?\M' then 'project'
+    -- a city's or an industrial area's own zones lie inside one city; the Education Engineering
+    -- Department calls its district offices zones
+    when n ~ '\m(zone|circle)\M' and o ~ '(water supply|city corporation|revenue|dhaka power|housing auth|export processing|economic zone)' then 'city_zone'
+    when n ~ '\mzone\M' and o ~ 'education engineering' then 'district'
+    when n ~ '\mcircle\M' then 'circle'
+    when n ~ '\mzone\M' then 'zone'
+    when n ~ '\mdivision\M' and o !~ '\mdivision\M' then 'division'
+    when n ~ 'executive engineer.*\m(lged|eed|dphe|hed)\M|\mdistrict\M|\mzil+a\M|deputy commissioner|civil surgeon' then 'district'
+    else 'other' end
+    from (select lower(coalesce(name, '')) as n, lower(coalesce(organization, '')) as o) q
+$$;
+
+-- The districts a title gives by its road division (or public works division): "Natore Road
+-- Division", "Road Division Naogaon & Natore", "RHD Division, Bogra". district_names are the known
+-- spellings of districts, each as public.dm_norm writes it; the names found are returned as given
+-- there. Bangla: "নাটোর সড়ক বিভাগ", "সড়ক বিভাগ, নাটোর". "Dohazari Road Division" is the
+-- one road division not named after its district, Chattogram. "Road Sub-Division X" is not read: a sub-division is a part of a district, often an upazila.
+create or replace function etl.named_office_divisions(t text, district_names text[]) returns text[]
+language plpgsql immutable parallel safe as $$
+declare
+  parts text[] := regexp_split_to_array(etl.bn_fold(regexp_replace(coalesce(t, ''), '\mdohazari\M', 'Chattogram', 'gi')), '\m(?:roads?(?:\s*(?:&|and)\s*highways?)?|rhd|r\s*&\s*h|pwd|sarak)[\s-]*divi[a-z]*ns?\M(?:[\s-]*(?:no\.?\s*)?[0-9]\M)?'
+                                              || '|' || etl.bn_fold('সড়ক\s*(?:ও\s*জনপথ\s*)?বিভাগ(?:ের|ে)?(?![ঀ-৿])'), 'i');
+  w text[]; n int; len int; found text[] := '{}'; hit bool; anded bool; joined bool;
+begin
+  for i in 1 .. cardinality(parts) - 1 loop
+    -- the words right before: "Natore", "Cox's Bazar", "Chattogram South". After a comma or a
+    -- full stop they belong to something else ("at Gazipur, Road Division Manikganj"). Names joined
+    -- to it count too: "Noakhali & Feni", "Pabna, Natore and Bogra" (a comma only once an "and" or "&"
+    -- was read), each a known name, and not the end of a road's name ("Alpha-Noakhali & Feni")
+    hit := false; anded := false;
+    w := regexp_split_to_array(btrim(regexp_replace(regexp_replace(right(parts[i], 90),
+           '[^[:alpha:]ঀ-৿''’\s&,-]+', ' | ', 'g'), '\s*([&,-])\s*', ' \1 ', 'g')), '\s+');
+    n := cardinality(w);
+    while w[n] = '-' loop n := n - 1; end loop;
+    if w[n] ~* '^(north|south|east|west)$' then n := n - 1; end if;
+    loop
+      exit when n < 1 or w[n] !~ '^[[:alpha:]ঀ-৿''’]+$';
+      if w[n - 1] ~ '^[[:alpha:]ঀ-৿''’]+$' and public.dm_norm(w[n - 1] || ' ' || w[n]) = any (district_names) then len := 2;
+      elsif public.dm_norm(w[n]) = any (district_names) then len := 1;
+      else exit; end if;
+      exit when hit and w[n - len] = '-';
+      found := found || public.dm_norm(array_to_string(w[n - len + 1:n], ' ')); hit := true;
+      n := n - len;
+      if w[n] ~* '^(&|and|ও|এবং)$' then anded := true; n := n - 1;
+        if w[n] = ',' then n := n - 1; end if;
+      elsif anded and w[n] = ',' then n := n - 1;
+      else exit; end if;
+    end loop;
+    -- "Gazipur Road Division, Dhaka": what follows a division named before the word is its address
+    continue when hit;
+    -- the words right after, and the names joined to the first by "and", "&" or a comma
+    w := regexp_split_to_array(btrim(regexp_replace(regexp_replace(left(parts[i + 1], 90), '^[\s,:(-]+', ''), '\s*[,&]\s*', ' & ', 'g')), '[^[:alpha:]ঀ-৿''’&]+');
+    n := 1; joined := true;
+    while joined and n <= cardinality(w) loop
+      if public.dm_norm(w[n]) = any (district_names) then found := found || public.dm_norm(w[n]); n := n + 1;
+      -- ("সড়ক বিভাগ ফেনীর": the name with its ending)
+      elsif public.dm_norm(regexp_replace(w[n], '(ের|র)$', '')) = any (district_names) then
+        found := found || public.dm_norm(regexp_replace(w[n], '(ের|র)$', '')); n := n + 1;
+      elsif public.dm_norm(w[n] || ' ' || w[n + 1]) = any (district_names) then found := found || public.dm_norm(w[n] || ' ' || w[n + 1]); n := n + 2;
+      else exit; end if;
+      joined := coalesce(w[n] ~* '^(&|and|ও|এবং)$', false);
+      while w[n] ~* '^(&|and|ও|এবং)$' loop n := n + 1; end loop;
+    end loop;
+  end loop;
+  return (select array_agg(distinct x order by x) from unnest(found) x);
+end $$;
+
+-- A place the text names only as a part of a road's name ("A-B-C Road", etl.strip_road_names) or in a
+-- quoted project name: true when one of the place's names (dm_norm spellings) is in the text and none
+-- is left once those are taken out.
+create or replace function etl.only_in_road_name(t text, place_names text[]) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(exists (select 1 from unnest(place_names) n where a like '% ' || n || ' %')
+              and not exists (select 1 from unnest(place_names) n where b like '% ' || n || ' %'), false)
+    from (select ' ' || public.dm_norm(t) || ' ' as a, ' ' || public.dm_norm(etl.strip_road_names(t)) || ' ' as b) q
 $$;
 
 -- ------------------------------------------------------------------------------------------
