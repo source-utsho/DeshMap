@@ -242,6 +242,8 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(more).not.toHaveAttribute('open');
 
       // The new line still shows with the search's list open, at 360 × 740 (the skip may scroll).
+      // Back up to the top first: opening "More" scrolled the sheet down to it.
+      await page.getByTestId('join-area-follows').scrollIntoViewIfNeeded();
       await page.getByTestId('join-area-search').fill(lang === 'bn' ? 'কাপাসিয়া' : 'Kapasia');
       await expect(page.getByTestId('join-area-results')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('where-i-am')).toBeHidden();

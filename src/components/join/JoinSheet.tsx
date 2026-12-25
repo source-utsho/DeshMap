@@ -252,7 +252,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
     } else {
       after?.();
     }
-    onClose(after !== null);
+    // Signed out meanwhile (another tab): the host keeps its Join button (C17 item 2).
+    onClose(after !== null && !signedOut.current);
   };
 
   const go = (next: Step) => {
