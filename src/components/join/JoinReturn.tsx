@@ -9,14 +9,16 @@
 
 import { useEffect } from 'react';
 import { useToast } from '@/components/ui/Toast';
+import { carriesIntent } from '@/lib/posts/intent';
 
-export function JoinReturn({ done }: { done: string }) {
+/** `besidePost`: as at JoinButton. An address that says what the reader was about to do goes on by itself, and says nothing here. */
+export function JoinReturn({ done, besidePost = false }: { done: string; besidePost?: boolean }) {
   const toast = useToast();
   useEffect(() => {
     const { hash, pathname, search } = window.location;
-    if (!hash.startsWith('#join=')) return;
+    if (!hash.startsWith('#join=') || (besidePost && carriesIntent(search))) return;
     history.replaceState(history.state, '', pathname + search);
     if (hash === '#join=done') toast(done, { duration: 6000 });
-  }, [done, toast]);
+  }, [done, toast, besidePost]);
   return null;
 }
