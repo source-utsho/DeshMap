@@ -82,6 +82,8 @@ Server
     **no page holds the reader's name**; it says that they are a member, and a sheet asks for the name when it
     opens. `mine` and `liked` may stand in a page: signing out empties what was kept. What nobody but the
     reader may see (a hidden post, as its author sees it) carries `data-dm-private`: that page is not kept.
+    The answers of `/api/feed` and `/api/stories` are kept too, and signing out does not empty them: nothing of
+    a post goes into those two.
 17. Every read of a post, a comment or a photo goes through `src/lib/posts/visible.ts`.
 18. Two transactions that lock the same rows take them in the same order; the tally is raised last.
 

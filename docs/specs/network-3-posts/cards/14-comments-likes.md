@@ -44,7 +44,9 @@ row on comments, in the words of SPEC §7); new `e2e/net3-comments-likes.spec.ts
 
 **Tests first:** those of the PLAN block, and: two likes at one moment from two members and from one; a like on
 a hidden post; a comment tried again; 300 and 301 letters; a comment on a post deleted meanwhile; a visitor
-who joins from the heart gives exactly one like; a shared link with `do=like` gives none.
+who joins from the heart gives exactly one like; a shared link with `do=like` gives none; and with two
+actions on one page: Join sheet by "Post", Back, Forward, a tap on the heart: the address of the sheet says
+`do=like…` (`JoinSheet.tsx`, `replaceState(…, own)`: no test holds that line yet).
 
 **Done means:** the integration tests under `src/lib/posts` pass; your specs pass with `E2E_NET3=1` in both
 languages at 360×740, and so do cards 5a's, 5b's and 6's; `net3-off` passes; `pnpm typecheck`, `pnpm lint` and
