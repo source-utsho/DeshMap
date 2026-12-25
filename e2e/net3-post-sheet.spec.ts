@@ -83,6 +83,8 @@ test.afterEach(async () => {
 const origin = () => new URL(test.info().project.use.baseURL!).origin;
 const signIn = (context: BrowserContext, who: E2eAccount) => context.addCookies([{ ...who.cookie, url: origin() }]);
 const signOut = (context: BrowserContext) => context.clearCookies({ name: 'dm_session' });
+/** By what the server tells the member who is signed in on this page from another. */
+const tagHere = (page: Page) => page.evaluate(async () => ((await (await fetch('/api/auth/account')).json()) as { member: string }).member);
 
 /** A phone in this language, with a member in it. */
 async function memberOn(page: Page, lang: Lang, displayName = `e2e c7 ${randomBytes(3).toString('hex')}`): Promise<E2eAccount> {
@@ -653,7 +655,7 @@ test('words that wait are nobody else’s: not under another name, and gone with
     await box(page).fill(`e2e of ${who.displayName}`);
     await send(page).click();
     await expect(send(page)).toHaveText('Try again');
-    expect(await waiting(page)).toMatchObject({ words: `e2e of ${who.displayName}`, by: who.displayName });
+    expect(await waiting(page)).toMatchObject({ words: `e2e of ${who.displayName}`, by: await tagHere(page) });
   };
   await page.goto(firm);
   await fails(first);
@@ -760,6 +762,7 @@ test('signing in again on Facebook leaves the page: the words come back too, onc
   await page.goto(freshFirm());
   await openSheet(page, who.displayName);
   await box(page).fill('e2e ফেসবুক ঘুরে');
+  const tag = await tagHere(page);
   await signOut(context);
   await send(page).click();
   await expect(send(page)).toHaveText(WORDS.bn.signIn);
@@ -767,7 +770,7 @@ test('signing in again on Facebook leaves the page: the words come back too, onc
   await expect(page.getByTestId('join-facebook')).toBeVisible({ timeout: 45_000 });
   // Since the try they wait in this tab as theirs, and nothing more of the post. Once the page is left they are for whoever comes back signed in.
   const kept = await waiting(page);
-  expect(kept).toMatchObject({ words: 'e2e ফেসবুক ঘুরে', by: who.displayName });
+  expect(kept).toMatchObject({ words: 'e2e ফেসবুক ঘুরে', by: tag });
   expect(Object.keys(kept!).sort()).toEqual(['at', 'by', 'page', 'tried', 'words']);
   const facebook = `9${Date.now()}`;
   await page.route(`${FAKE}/v27.0/dialog/oauth**`, (route) => {

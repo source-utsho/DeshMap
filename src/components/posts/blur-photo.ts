@@ -10,10 +10,10 @@ import { useSyncExternalStore } from 'react';
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang } from '@/lib/i18n/lang';
 import type { BlurRect } from '@/lib/posts/blur-cells';
-import type { PostItem, PostPhotoView } from '@/lib/posts/types';
+import { WRITTEN_BY, type PostItem } from '@/lib/posts/types';
 
-/** Why a blur did not go through: a key of the words `compose.blur`, and what goes into it. No line says that nothing was blurred: an answer that never came does not tell. */
-export type BlurProblem = { key: 'signedOut' | 'blocked' | 'gone' | 'offline' | 'network' | 'failed' } | { key: 'limit'; time: string };
+/** Why a blur did not go through: a key of the words `compose.blur`, and what goes into it. No line says that nothing was blurred: an answer that never came does not tell. `another`: of a photo in the post sheet, whose member is not the one signed in now. */
+export type BlurProblem = { key: 'signedOut' | 'another' | 'blocked' | 'gone' | 'offline' | 'network' | 'failed' } | { key: 'limit'; time: string };
 
 // In memory alone, as the kept lists are: by the `v` of the picture that is no more, the `v` of the one in its place.
 const replaced = new Map<string, string>();
@@ -43,19 +43,20 @@ export function usePictures(post: PostItem): PostItem {
   return picturesNow(post);
 }
 
-/** Blurs parts of a photo of one's own for good. Null: done, and the clear picture is destroyed. */
-export async function blurPhoto({ id, v }: Pick<PostPhotoView, 'id' | 'v'>, spots: readonly BlurRect[], lang: Lang): Promise<BlurProblem | null> {
+/** Blurs parts of a photo of one's own for good. Null: done, and the clear picture is destroyed. In the post sheet its `v` is not known, and `by` says whose it is (WRITTEN_BY). */
+export async function blurPhoto({ id, v, by }: { id: string; v?: string; by?: string }, spots: readonly BlurRect[], lang: Lang): Promise<BlurProblem | null> {
   if (navigator.onLine === false) return { key: 'offline' };
   try {
     const response = await fetch(`/api/posts/photo/${id}/blur`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(by && { [WRITTEN_BY]: by }) },
       body: JSON.stringify({ spots }),
       credentials: 'same-origin',
       cache: 'no-store',
     });
     if (response.ok) {
-      replace(v, ((await response.json()) as { v: string }).v);
+      const now = ((await response.json()) as { v: string }).v;
+      if (v) replace(v, now);
       return null;
     }
     switch (response.status) {
@@ -65,6 +66,8 @@ export async function blurPhoto({ id, v }: Pick<PostPhotoView, 'id' | 'v'>, spot
         return { key: ((await response.json().catch(() => null)) as { type?: unknown } | null)?.type === 'blocked' ? 'blocked' : 'failed' };
       case 404:
         return { key: 'gone' };
+      case 409:
+        return { key: 'another' };
       case 429:
         return { key: 'limit', time: roundedWait(Number(response.headers.get('retry-after')) || 60, lang) };
       default:

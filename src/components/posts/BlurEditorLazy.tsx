@@ -12,13 +12,17 @@ import { PhotoDialog, useFrame } from './PhotoDialog';
 
 /** The photo, and what becomes of the marks. */
 export type BlurWork =
-  /** Before it is in a post: the answer is a new picture, blurred on the phone. The clear one never leaves it, but for one that a first try to post had sent (`sent`). */
-  | { mode: 'phone'; picture: Blob; sent?: boolean; onDone: (blurred: Blob) => void }
-  /** In a post already, by its address: the answer is the marks, in fractions of the photo. They stay on screen until this one answers null: blurred. */
+  /** On the phone alone: the answer is a new picture, and the clear one never leaves it. `unheard`: but for an upload that got no answer. */
+  | { mode: 'phone'; picture: Blob; unheard?: boolean; onDone: (blurred: Blob) => void }
+  /** On the phone, and at the server since a first try to post: the answer is both, the new picture and the marks, in fractions of the photo. They stay on screen until this one answers null: blurred. */
+  | { mode: 'sent'; picture: Blob; onDone: (blurred: Blob, marks: readonly BlurRect[]) => Promise<BlurProblem | null> }
+  /** In a post, by its address: the answer is the marks, as above. */
   | { mode: 'server'; picture: string; onDone: (marks: readonly BlurRect[]) => Promise<BlurProblem | null> };
 
 export type BlurEditorProps = BlurWork & {
   title: string;
+  /** The photo is not there any more: the sheet closes. */
+  leave?: boolean;
   /** The sheet is closed and its history entry is gone. */
   onClose: () => void;
 };
@@ -34,10 +38,10 @@ const editor = partCode<BlurPartProps>(() => import('./BlurEditor').then((m) => 
 
 export const preloadBlurEditor = editor.preload;
 
-export function BlurEditorLazy({ title, onClose, ...work }: BlurEditorProps) {
+export function BlurEditorLazy({ title, leave, onClose, ...work }: BlurEditorProps) {
   const [held, hold] = useState(false);
   return (
-    <PhotoDialog name="blur" title={title} held={held} onClose={onClose} data-mode={work.mode}>
+    <PhotoDialog name="blur" title={title} held={held} leave={leave} onClose={onClose} data-mode={work.mode}>
       <Inside {...work} hold={hold} />
     </PhotoDialog>
   );

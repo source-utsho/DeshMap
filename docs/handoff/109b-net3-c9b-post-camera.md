@@ -58,3 +58,21 @@ the photos one by one, then the post. Rule 3 in `CLAUDE.md` has the approved sen
 photos in the sheet with their buttons; a refusal with the phone's date and time. Nothing cut off, nothing over another thing.
 
 **Reviewer, first:** `post-cam.ts` `#look` and the hidden tab; then `PostDraft.send` with a photo that the server has already.
+
+## Changed after the review, by the lead
+
+- **Whose photo and whose words** (`WRITTEN_BY` in `types.ts`, `memberTag` in `mark.ts`): `GET /api/auth/account` also gives `member`, a tag of the account
+  that only its member gets. An upload, a post, a blur and a comment send it back in the header `x-deshmap-member`; when somebody else is signed in by
+  then, the server refuses with 409 `another_member` (`requireMember(request)`) before it looks at anything. The photos go, a line says why
+  (`photosGone`), the words stay, and the name is asked for again. So neither a second window nor a sign-in while photos are on their way puts one
+  member's pictures and exact spots under another's name. A request without the header is taken at the cookie's word, as before.
+- **One key until the post is known to be there** (`#tried` in `post-draft.ts`): what is changed after a lost answer goes under the same key. When the
+  server answers with the first post, the sheet says so, with a link to it ("An earlier try had been posted after all…"), and only a new tap makes a
+  second post, with photos sent anew. Before, one change after a lost answer made two posts without a word.
+- **Blurred after a lost answer:** the public picture is blurred too, before the editor closes (109a, `blurSent`). Before, everybody went on seeing the clear one.
+- **Photos never vanish without a word:** after a reload or a link, "The photos did not stay when the page was left"; after another sign-in, why. The words
+  kept in the tab say only *that* there were photos.
+- **The position:** a rough one from abroad no longer ends the search ("rough" is looked at before "outside Bangladesh"). The one question for a fresh
+  position is a watch that ends with its first answer, so it stops with "Done" and with the sheet. What a try had sent is remembered without its positions.
+- **The camera taken away by a call** (`mute`): the shutter waits, and after 10 seconds a line says that the camera has gone, with "Try again".
+- Two rules that no test held have one now: after "Done" a late answer about the position is not used, and the tab is not listened to any more.

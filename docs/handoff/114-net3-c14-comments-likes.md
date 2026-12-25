@@ -73,3 +73,6 @@ All behind `postsLive()`. No migration, no new dependency. New addresses: `GET, 
 - Two tests more hold `readAt` to the moment before the look (`src/test/slowed.ts`).
 - **Left as they are:** comments beyond the 500th can be written but not read; those loaded beyond the first 50 are not read again after signing in; a
   server whose clock is set back can make a heart go back until the next drawing; an account's deletion leaves its likes in the counts (**32**, C64).
+
+**After the review of cards 9a and 9b:** a comment says whose it is as a post does (`x-deshmap-member`, 109b). Where another member is signed in by then, in
+another window, it is refused, the box says so and shows the name that is signed in now; the words stay.

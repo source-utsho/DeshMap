@@ -33,11 +33,20 @@ describe('a blur of a photo of one’s own', () => {
     expect(picturesNow(newer)).toBe(newer);
   });
 
+  it('of one in the post sheet it says whose it is, and which picture it was nobody knows', async () => {
+    const fetch = answer(async () => Response.json({ id: 'c', v: 'two' }));
+    expect(await blurPhoto({ id: 'c', by: 'tag-of-alo' }, SPOTS, 'en')).toBeNull();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/posts/photo/c/blur', expect.objectContaining({ headers: { 'content-type': 'application/json', 'x-deshmap-member': 'tag-of-alo' } }));
+    const other = post(photo('c', 'undefined'));
+    expect(picturesNow(other)).toBe(other);
+  });
+
   it.each([
     [401, 'signed_out', 'signedOut'],
     [403, 'blocked', 'blocked'],
     [403, 'cross_site', 'failed'],
     [404, 'not_found', 'gone'],
+    [409, 'another_member', 'another'],
     [500, 'internal', 'failed'],
     [503, 'busy', 'failed'],
   ])('%i %s', async (status, type, key) => {

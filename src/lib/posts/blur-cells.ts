@@ -18,9 +18,9 @@ export interface BlurRect {
 
 /** Marks in one request for a blur on the server. Measured: so many take 0.7 seconds at the size of a face, 4 over the whole photo each. For more, another request. */
 export const MAX_MARKS = 50;
-/** At most this many cells along the mark's longer side: in a large mark, a finer grid still shows a face. */
-const MAX_CELLS = 12;
-/** This many squares along the photo's longer side: in a small mark, 12 cells would hide nothing. */
+/** At most this many cells along the mark's longer side. With 12 a face as large as its mark still showed glasses, a beard and the line of the hair, enough for whoever knows it; with 5 it is a few blots. */
+const MAX_CELLS = 5;
+/** This many squares along the photo's longer side: in a small mark, cells of a few pixels would hide nothing. */
 const SQUARES = 50;
 
 /** What a mark takes of a photo, in whole pixels, and its cells: the i-th across goes from `xs[i]` up to `xs[i + 1]`, and so `ys` down. */

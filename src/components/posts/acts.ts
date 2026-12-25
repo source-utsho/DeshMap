@@ -3,10 +3,10 @@
 
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang, Translator } from '@/lib/i18n';
-import type { CommentList, CommentsNow, CommentView, LikesNow, PostState } from '@/lib/posts/types';
+import { WRITTEN_BY, type CommentList, type CommentsNow, type CommentView, type LikesNow, type PostState } from '@/lib/posts/types';
 
-/** Why it did not go through; at a limit, for how long. */
-export type ActProblem = { key: 'signedOut' | 'blocked' | 'notYours' | 'gone' | 'offline' | 'network' | 'failed' } | { key: 'limit' | 'day'; time: string };
+/** Why it did not go through; at a limit, for how long. `another`: a comment, and somebody else is signed in now than when it was written. */
+export type ActProblem = { key: 'signedOut' | 'another' | 'blocked' | 'notYours' | 'gone' | 'offline' | 'network' | 'failed' } | { key: 'limit' | 'day'; time: string };
 
 export type SentComment = { comment: CommentView; state: PostState } & CommentsNow;
 
@@ -14,14 +14,14 @@ export type SentComment = { comment: CommentView; state: PostState } & CommentsN
 const PATIENCE_MS = 30_000;
 
 /** `is`: a field of every good answer. Only an answer of our own server is one: a hotel's sign-in page can come in its place. */
-async function ask<Answer extends object>(path: string, is: keyof Answer & string, lang: Lang, method = 'GET', body?: object): Promise<Answer | ActProblem> {
+async function ask<Answer extends object>(path: string, is: keyof Answer & string, lang: Lang, method = 'GET', body?: object, by?: string): Promise<Answer | ActProblem> {
   if (navigator.onLine === false) return { key: 'offline' };
   let response: Response;
   let said: Record<string, unknown> | null;
   try {
     response = await fetch(path, {
       method,
-      ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      ...(body && { headers: { 'content-type': 'application/json', ...(by && { [WRITTEN_BY]: by }) }, body: JSON.stringify(body) }),
       credentials: 'same-origin',
       cache: 'no-store',
       signal: AbortSignal.timeout?.(PATIENCE_MS),
@@ -38,6 +38,8 @@ async function ask<Answer extends object>(path: string, is: keyof Answer & strin
       return { key: said?.type === 'blocked' ? 'blocked' : said?.type === 'not_yours' ? 'notYours' : 'failed' };
     case 404:
       return { key: 'gone' };
+    case 409:
+      return { key: said?.type === 'another_member' ? 'another' : 'failed' };
     case 429:
       return { key: said?.type === 'comments_per_day' ? 'day' : 'limit', time: roundedWait(Number(response.headers.get('retry-after')) || 60, lang) };
     default:
@@ -47,8 +49,8 @@ async function ask<Answer extends object>(path: string, is: keyof Answer & strin
 
 export const sendLike = (postId: string, on: boolean, lang: Lang) => ask<LikesNow>(`/api/posts/${postId}/like`, 'liked', lang, 'POST', { on });
 
-/** `key`: the same for every try with the same words, so that a second one after a lost answer makes no second comment. */
-export const sendComment = (postId: string, comment: { key: string; body: string }, lang: Lang) => ask<SentComment>(`/api/posts/${postId}/comments`, 'comment', lang, 'POST', comment);
+/** `key`: the same for every try with the same words, so that a second one after a lost answer makes no second comment. `by`: who has written it (WRITTEN_BY). */
+export const sendComment = (postId: string, comment: { key: string; body: string }, by: string, lang: Lang) => ask<SentComment>(`/api/posts/${postId}/comments`, 'comment', lang, 'POST', comment, by);
 
 export const dropComment = (commentId: string, lang: Lang) => ask<CommentsNow>(`/api/comments/${commentId}`, 'comments', lang, 'DELETE');
 
@@ -67,6 +69,8 @@ export function actLine(problem: ActProblem, t: Translator): string {
       return t(`posts.delete.${problem.key}`);
     case 'notYours':
       return t('posts.comment.delete.notYours');
+    case 'another':
+      return t('compose.comment.another'); // The box of a comment has these words, and nothing else gets this answer.
     default:
       return t(`posts.act.${problem.key}`);
   }

@@ -15,6 +15,8 @@ type Answer = Response | 'cut' | 'silent';
 /** What was sent, and the answers to come: the last one is given again and again. */
 let sent: { url: string; method: string; body: { key: string; page: unknown; body: string } }[];
 let answers: Answer[];
+/** Whose each was, by the header that says so. */
+let whose: (string | null)[];
 
 const json = (status: number, body: object, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': status < 400 ? 'application/json' : 'application/problem+json', ...headers } });
@@ -32,9 +34,11 @@ function draft(words = 'রাস্তার কাজ বন্ধ'): PostDraf
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   sent = [];
+  whose = [];
   answers = [made()];
   vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    whose.push(new Headers(init.headers).get('x-deshmap-member'));
     sent.push({ url, method: init.method!, body: JSON.parse(init.body as string) });
     const answer = answers.length > 1 ? answers.shift()! : answers[0]!;
     if (answer === 'cut') throw new TypeError('Failed to fetch');
@@ -129,7 +133,7 @@ describe('a sheet that was closed while the post was on its way', () => {
   });
 });
 
-describe('the key: one post for the same words, however often they are sent', () => {
+describe('the key: one post, however often it is sent, until it is known to be there', () => {
   it.each<[string, Answer]>([
     ['the connection broke', 'cut'],
     ['our own server failed', problem(500, 'http_500')],
@@ -166,19 +170,68 @@ describe('the key: one post for the same words, however often they are sent', ()
     expect(keys()[1]).toBe(keys()[0]);
   });
 
-  it('is another for other words or another page, and the same again for the words of the try before', async () => {
-    answers = ['cut'];
+  it('stays for other words and another page too, or the first try could stand beside them', async () => {
+    answers = ['cut', 'cut', 'cut', made()];
     const one = draft('এক');
-    await one.send(PAGE);
-    one.write('এক, দুই');
-    one.write('এক '); // a space at the end is no other post: the server takes it off
     await one.send(PAGE);
     one.write('এক, দুই');
     await one.send(PAGE);
     await one.send({ kind: 'place', id: 'U-402', name: 'কালীগঞ্জ' });
-    const [first, second, third, fourth] = keys();
-    expect(second).toBe(first);
-    expect(new Set([first, third, fourth]).size).toBe(3);
+    await one.send(PAGE);
+    expect(new Set(keys()).size).toBe(1);
+    // None of the tries before had arrived: this one is the post.
+    expect(one.get()).toMatchObject({ words: '', problem: null, sent: { state: 'public' } });
+  });
+
+  it('an earlier try had made the post: what was changed since stays here, and is said to be in no post', async () => {
+    const before = () => made('OfTheFirstTry_________', 'public', 200);
+    answers = ['cut', before(), made()];
+    const one = draft('এক');
+    await one.send(PAGE);
+    one.write('এক, দুই');
+    expect(await one.send(PAGE)).toEqual({ key: 'already', post: 'OfTheFirstTry_________' });
+    expect(one.get()).toMatchObject({ words: 'এক, দুই', sending: false, sent: null, problem: { key: 'already' } });
+    expect(keys()[1]).toBe(keys()[0]);
+    one.write('এক, দুই, তিন');
+    expect(one.get().problem, 'it stays said').toMatchObject({ key: 'already' });
+    // “Post” once more is a second post, and the member knows it.
+    await one.send(PAGE);
+    expect(keys()[2]).not.toBe(keys()[0]);
+    expect(one.get().sent).not.toBeNull();
+  });
+
+  it('or it had made just this one: then it is posted, and nothing more is to be said', async () => {
+    answers = ['cut', 'cut', made('x', 'public', 200)];
+    const one = draft('এক');
+    await one.send(PAGE);
+    one.write('এক, দুই');
+    one.write('এক '); // a space at the end is no change: the server takes it off
+    await one.send(PAGE);
+    await one.send(PAGE);
+    expect(one.get()).toMatchObject({ words: '', problem: null, sent: { id: 'x' } });
+  });
+
+  it('which of two unlike tries has made it is not known, and it says so also for the words of the last', async () => {
+    answers = ['cut', 'cut', made('x', 'public', 200)];
+    const one = draft('এক');
+    await one.send(PAGE);
+    one.write('দুই');
+    await one.send(PAGE);
+    expect(await one.send(PAGE)).toEqual({ key: 'already', post: 'x' });
+  });
+
+  it.each<[string, Answer]>([
+    ['the page is gone', problem(404, 'no_such_page')],
+    ['a member’s own limit', problem(429, 'posts_per_hour', 600)],
+  ])('a refusal that comes after the look for the key says that no try has made one: %s', async (_, refusal) => {
+    answers = [refusal, 'cut', made('x', 'public', 200)];
+    const one = draft('এক');
+    await one.send(PAGE);
+    one.write('দুই');
+    await one.send(PAGE);
+    await one.send(PAGE);
+    expect(one.get()).toMatchObject({ words: '', sent: { id: 'x' } });
+    expect(new Set(keys()).size).toBe(1);
   });
 
   it('is another once the post is there: the same words again are a new post', async () => {
@@ -199,6 +252,7 @@ describe('what went wrong', () => {
     ['not from our own page', problem(403, 'forbidden'), 'failed'],
     ['signed out', problem(401, 'signed_out'), 'signedOut'],
     ['blocked', problem(403, 'blocked'), 'blocked'],
+    ['another member', problem(409, 'another_member'), 'another'],
     ['the page is gone', problem(404, 'no_such_page'), 'gone'],
   ])('%s: its own line, and the words stay', async (_, answer, key) => {
     answers = [answer];
@@ -244,6 +298,7 @@ describe('what went wrong', () => {
       [problem(500, 'x'), false],
       [problem(401, 'signed_out'), true],
       [problem(403, 'blocked'), true],
+      [problem(409, 'another_member'), true],
       [problem(404, 'no_such_page'), true],
       [problem(429, 'posts_per_hour', 600), true],
     ] as const) {
@@ -378,6 +433,20 @@ describe('the page is left while a post is on its way, or before anybody knows t
     expect(store.kept.size).toBe(0);
   });
 
+  it('unlike tries, and the page left: the key waits with the words, and what came of the first is still said', async () => {
+    answers = ['cut', 'cut', made('x', 'public', 200)];
+    const one = by('Alo', 'এক');
+    await one.send(PAGE);
+    one.write('দুই');
+    await one.send(PAGE);
+    const back = again();
+    expect(back.get().words).toBe('দুই');
+    expect(await back.send(PAGE)).toEqual({ key: 'already', post: 'x' });
+    expect(new Set(keys()).size).toBe(1);
+    // These words are in no post, and wait on, without the key of the one that is there.
+    expect(JSON.parse([...store.kept.values()][0]!)).toEqual({ page: PAGE, words: 'দুই', by: 'Alo', at: NOW });
+  });
+
   it('“signed out” goes once a name is there again: signed in, in another tab', async () => {
     answers = [problem(401, 'signed_out')];
     const one = by('Alo', 'এক');
@@ -429,5 +498,53 @@ describe('the page of the words', () => {
     expect(one.pageOfWords()).toEqual(PAGE); // the sheet closed and opened again: still for that page
     keepWords({ page: other, words: 'x' }, Date.now() - 31 * 60_000, store);
     expect(new PostDraft().pageOfWords()).toBeNull();
+  });
+});
+
+// The sheet hears who is signed in (./reader.ts); who that is, by a tag that is theirs alone, goes with
+// every request, and the server refuses it when somebody else has signed in since.
+describe('whose it is', () => {
+  it('goes with the post: the one whose name the sheet showed when “Post” was tapped', async () => {
+    answers = ['cut'];
+    const one = draft('এক');
+    one.readBy('Alo', PAGE);
+    const sending = one.send(PAGE);
+    one.readBy('Badal', PAGE); // while it is on its way
+    await sending;
+    await one.send(PAGE);
+    expect(whose).toEqual(['Alo', 'Badal']);
+  });
+
+  it('refused, as another member is signed in: said until they are back, and the words stay', async () => {
+    answers = [problem(409, 'another_member'), made()];
+    const one = draft('এক');
+    one.readBy('Alo', PAGE);
+    expect(await one.send(PAGE)).toEqual({ key: 'another' });
+    one.readBy('Badal', PAGE); // the sheet asks at once
+    expect(one.get()).toMatchObject({ words: 'এক', problem: { key: 'another' } });
+    one.readBy('Badal', PAGE);
+    expect(one.get().problem).toEqual({ key: 'another' });
+    one.readBy('Alo', PAGE);
+    expect(one.get()).toMatchObject({ words: 'এক', problem: null });
+    await one.send(PAGE);
+    expect(whose).toEqual(['Alo', 'Alo']);
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it('what was said to one member is not said to the next: a limit, a block; that the page is gone is', async () => {
+    for (const [answer, stays] of [
+      [problem(429, 'posts_per_day', 600), false],
+      [problem(403, 'blocked'), false],
+      [problem(404, 'no_such_page'), true],
+    ] as const) {
+      answers = [answer];
+      const one = draft('এক');
+      one.readBy('Alo', PAGE);
+      await one.send(PAGE);
+      one.readBy('Alo', PAGE);
+      expect(one.get().problem).not.toBeNull();
+      one.readBy('Badal', PAGE);
+      expect(one.get().problem !== null).toBe(stays);
+    }
   });
 });

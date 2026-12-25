@@ -10,8 +10,8 @@ const LIMITS = { maxAccuracyM: 5000, maxAgeSec: 60 };
 const NOW = Date.UTC(2026, 11, 25, 8, 0, 0);
 const CHROME = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
 
+/** Each is a watch: one that is asked for a single answer is ended with it. */
 interface Asked {
-  how: 'watch' | 'once';
   options: PositionOptions;
   ok: PositionCallback;
   fail: PositionErrorCallback;
@@ -27,7 +27,7 @@ let cam: PostCam;
 
 /** A camera's picture, and whether its light is on. */
 class Picture {
-  tracks = [Object.assign(new EventTarget(), { readyState: 'live', stop() { this.readyState = 'ended'; } })];
+  tracks = [Object.assign(new EventTarget(), { readyState: 'live', muted: false, stop() { this.readyState = 'ended'; } })];
   getTracks = () => this.tracks;
   get light() {
     return this.tracks.some((track) => track.readyState === 'live');
@@ -36,18 +36,12 @@ class Picture {
 let picture: Picture;
 
 const give = (accuracy = 12, own = Date.now(), at: Partial<{ lat: number; lng: number }> = {}) => {
-  for (const one of asked.filter((a) => a.on)) {
-    if (one.how === 'once') one.on = false;
-    one.ok({ coords: { latitude: at.lat ?? 24.1, longitude: at.lng ?? 90.5, accuracy }, timestamp: own } as GeolocationPosition);
-  }
+  for (const one of asked.filter((a) => a.on)) one.ok({ coords: { latitude: at.lat ?? 24.1, longitude: at.lng ?? 90.5, accuracy }, timestamp: own } as GeolocationPosition);
 };
 const refuse = (code: 1 | 2 | 3) => {
-  for (const one of asked.filter((a) => a.on)) {
-    if (one.how === 'once') one.on = false;
-    one.fail({ code } as GeolocationPositionError);
-  }
+  for (const one of asked.filter((a) => a.on)) one.fail({ code } as GeolocationPositionError);
 };
-const watching = () => asked.filter((a) => a.on && a.how === 'watch').length;
+const watching = () => asked.filter((a) => a.on).length;
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const say = (visibilityState: 'visible' | 'hidden') => {
   page.visibilityState = visibilityState;
@@ -59,9 +53,9 @@ function phone(userAgent = CHROME, missing: { geolocation?: undefined; mediaDevi
   vi.stubGlobal('navigator', {
     userAgent,
     geolocation: {
-      watchPosition: (ok: PositionCallback, fail: PositionErrorCallback, options: PositionOptions) => asked.push({ how: 'watch', ok, fail, options, on: true }),
+      watchPosition: (ok: PositionCallback, fail: PositionErrorCallback, options: PositionOptions) => asked.push({ ok, fail, options, on: true }),
       clearWatch: (id: number) => void (asked[id - 1]!.on = false),
-      getCurrentPosition: (ok: PositionCallback, fail: PositionErrorCallback, options: PositionOptions) => void asked.push({ how: 'once', ok, fail, options, on: true }),
+      getCurrentPosition: () => expect.fail('a question that cannot be taken back'),
     },
     mediaDevices: {
       getUserMedia: () => {
@@ -141,10 +135,11 @@ describe('the way to the camera', () => {
   it('with no precise position after a while it asks for any', async () => {
     cam.open();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(asked[1]).toMatchObject({ how: 'once', options: { enableHighAccuracy: false, maximumAge: 0 } });
+    expect(asked[1]).toMatchObject({ options: { enableHighAccuracy: false, maximumAge: 0 } });
     asked[1]!.ok({ coords: { latitude: 24.1, longitude: 90.5, accuracy: 1500 }, timestamp: Date.now() } as GeolocationPosition);
     await settle();
     expect(cam.get()).toMatchObject({ at: 'on', position: { accuracy: 1500 } });
+    expect(asked.map((a) => a.on), 'that question ended with its answer').toEqual([true, false]);
   });
 
   it('a rough answer that was asked for does not take the place of a precise one that came first', async () => {
@@ -158,13 +153,19 @@ describe('the way to the camera', () => {
   it('a phone that lies still is asked again before its position gets old', async () => {
     await opened();
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(asked.at(-1)).toMatchObject({ how: 'once', options: { enableHighAccuracy: true, maximumAge: 0 } });
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toMatchObject({ on: true, options: { enableHighAccuracy: true, maximumAge: 0 } });
     give(8);
     expect(cam.get().position).toMatchObject({ accuracy: 8, at: Date.now() });
+    expect(watching()).toBe(1);
     await vi.advanceTimersByTimeAsync(19_000);
     give(8);
     await vi.advanceTimersByTimeAsync(19_000);
-    expect(asked.filter((a) => a.how === 'once')).toHaveLength(1);
+    expect(asked).toHaveLength(2);
+    // Without an answer it asks again, one question at a time.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked.length).toBeGreaterThan(3);
+    expect(watching()).toBe(2);
   });
 });
 
@@ -270,6 +271,23 @@ describe('off again', () => {
     expect(cam.get()).toMatchObject({ at: 'off', trouble: null });
   });
 
+  it('for good: no question is left open to the phone, a late answer to one is not used, and the tab is not listened to any more', async () => {
+    cam.open();
+    await vi.advanceTimersByTimeAsync(5000);
+    const [, aside] = asked;
+    expect(watching()).toBe(2);
+    cam.stop();
+    expect(watching()).toBe(0);
+    aside!.ok({ coords: { latitude: 24.1, longitude: 90.5, accuracy: 9 }, timestamp: Date.now() } as GeolocationPosition);
+    aside!.fail({ code: 1 } as GeolocationPositionError);
+    say('hidden');
+    say('visible');
+    await settle();
+    expect(asked).toHaveLength(2);
+    expect(cameras).toBe(0);
+    expect(cam.get()).toEqual({ at: 'off', trouble: null, position: null, picture: null, shown: false });
+  });
+
   it('while the tab is hidden; shown again, position and camera come back by themselves, and the view stays', async () => {
     await opened();
     say('hidden');
@@ -352,6 +370,36 @@ describe('off again', () => {
     picture.tracks[0]!.dispatchEvent(new Event('ended'));
     allOff();
     expect(cam.get()).toMatchObject({ at: 'off', shown: false, trouble: 'cameraBroken' });
+  });
+
+  it('a call takes the picture: no photo until it goes on; when it does not, the camera goes off and says why', async () => {
+    await opened();
+    const [track] = picture.tracks;
+    const mute = (on: boolean) => {
+      track!.muted = on;
+      track!.dispatchEvent(new Event(on ? 'mute' : 'unmute'));
+    };
+    mute(true);
+    expect(cam.get()).toMatchObject({ at: 'camera', shown: true, picture });
+    await vi.advanceTimersByTimeAsync(9_000);
+    mute(false);
+    expect(cam.get()).toMatchObject({ at: 'on', shown: true });
+    await vi.advanceTimersByTimeAsync(9_000);
+    give();
+    expect(cam.get()).toMatchObject({ at: 'on', trouble: null });
+    mute(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    allOff();
+    expect(cam.get()).toMatchObject({ at: 'off', shown: false, trouble: 'cameraBroken' });
+    // One that is dark from the start; and closed meanwhile, nothing is said any more.
+    camera = [async () => (picture = Object.assign(new Picture(), { tracks: [Object.assign(new Picture().tracks[0]!, { muted: true })] })) as unknown as MediaStream];
+    cam.open();
+    give();
+    await settle();
+    expect(cam.get()).toMatchObject({ at: 'camera', shown: true });
+    cam.stop();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(cam.get()).toMatchObject({ at: 'off', trouble: null });
   });
 
   it('and can be opened anew', async () => {

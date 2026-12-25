@@ -5,7 +5,7 @@
 import type { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Sql } from '../db';
-import type { CommentList } from './types';
+import { type CommentList, WRITTEN_BY } from './types';
 
 const jar = new Map<string, string>();
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined) }) }));
@@ -22,7 +22,7 @@ const { LIMITS } = await import('../contrib/limits');
 const { hitsNow, rateLimit } = await import('../http/rate-limit');
 const { newIdentityId } = await import('../identity/token');
 const { commentsOf, createComment, deleteComment, COMMENTS_PAGE } = await import('./comments');
-const { memberMark } = await import('./mark');
+const { memberMark, memberTag } = await import('./mark');
 const { cleanPosts, seedComment, seedMember, seedPost } = await import('./testing');
 const list = await import('@/app/api/posts/[postId]/comments/route');
 const one = await import('@/app/api/comments/[commentId]/route');
@@ -302,8 +302,10 @@ describe('the addresses', () => {
     await db`update app.account set blocked_at = now(), block_reason = 'e2e' where account_id = ${me}`;
     expect(await said(await send({ ...good(), body: long }, nowhere))).toEqual({ status: 403, type: 'blocked' });
     await db`update app.account set blocked_at = null, block_reason = null where account_id = ${me}`;
+    // Written while another member was signed in, in another tab.
+    expect(await said(await send({ ...good(), body: long }, nowhere, { ...OURS, [WRITTEN_BY]: memberTag(author) }))).toEqual({ status: 409, type: 'another_member' });
     vi.stubEnv('DESHMAP_COMMENTS_PER_DAY', '1');
-    expect((await send(good())).status).toBe(201);
+    expect((await send(good(), postId, { ...OURS, [WRITTEN_BY]: memberTag(me) })).status).toBe(201);
     expect(await said(await send({ ...good(), body: long }, nowhere))).toEqual({ status: 404, type: 'no_such_post' });
     expect(await said(await send({ ...good(), body: long }))).toEqual({ status: 422, type: 'comment_too_long' });
     expect(await said(await send({ ...good(), body: ' ' }))).toEqual({ status: 422, type: 'empty_comment' });
