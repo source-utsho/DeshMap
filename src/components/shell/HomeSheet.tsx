@@ -11,7 +11,9 @@ import { LanguageSwitch } from '@/components/ui/LanguageSwitch';
 import { Mark } from '@/components/ui/Mark';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
+import { AboutPlaceLine } from '@/components/work/AboutHere';
 import { WorkCard } from '@/components/work/WorkCard';
+import type { AboutMark } from '@/lib/data/about';
 import type { PlaceFeed, PlaceRef, WorkCardData } from '@/lib/data/types';
 import { stageVar } from '@/lib/design/tokens';
 import { formatTaka } from '@/lib/format';
@@ -289,10 +291,11 @@ export function WorkHeader({ t, backHref, backLabel }: Words & { backHref: strin
   );
 }
 
-export function WorkBody({ lang, t, card }: Words & { card: WorkCardData }) {
+export function WorkBody({ lang, t, card, about = [] }: Words & { card: WorkCardData; about?: readonly AboutMark[] }) {
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8" data-testid="work-preview">
       <WorkCard work={card} lang={lang} headingLevel="h2" />
+      <AboutPlaceLine marks={about} lang={lang} t={t} />
       <Link href={workPath(card.recordId)} className={buttonClass('primary', 'w-full')} data-testid="work-open">
         {t('map.work.open')}
         <ArrowRight aria-hidden className="size-5" />

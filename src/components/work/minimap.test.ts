@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
-import { boundsOf, fitProjection, MAP_BOX, markAt, mapCaption, parseGeometry, pathOf, pointsOf, printedDistrict, projectPlaceSource, simplify, toPercent, unplacedReason, unplacedSentence, writtenLocation, type Position } from './minimap';
+import { boundsOf, discRadius, fitProjection, holdPoints, MAP_BOX, markAt, mapCaption, parseGeometry, pathOf, pointsOf, printedDistrict, projectPlaceSource, ringAt, simplify, toPercent, unplacedReason, unplacedSentence, writtenLocation, type Position } from './minimap';
 
 const square = { type: 'Polygon' as const, coordinates: [[[90, 23], [91, 23], [91, 24], [90, 24], [90, 23]]] };
 
@@ -181,5 +181,33 @@ describe('markAt (the place hint’s marker)', () => {
     expect(markAt(fit, [91, 23.1])).toBeNull();
     expect(markAt(fit, null)).toBeNull();
     expect(markAt(undefined, [90.1, 23.1])).toBeNull();
+  });
+});
+
+describe('the "about here" ring and its disc', () => {
+  const bounds = { west: 90, south: 23, east: 90.2, north: 23.2 };
+  const fit = { bounds, width: 640, height: 400 };
+  it('the disc is 1 km on the ground, north to south and west to east', () => {
+    const proj = fitProjection(bounds, 640, 400, 0.07);
+    const r = discRadius(proj, 1000);
+    const [x, y] = proj.project([90.1, 23.1]);
+    // 1 km is 0.008993 degrees of latitude, and more degrees of longitude by 1 / cos(latitude)
+    expect(y - proj.project([90.1, 23.1 + 0.008993])[1]).toBeCloseTo(r, 2);
+    expect(proj.project([90.1 + 0.008993 / Math.cos((23.1 * Math.PI) / 180), 23.1])[0] - x).toBeCloseTo(r, 2);
+    expect(discRadius(proj, 2000)).toBeCloseTo(2 * r);
+    // a wider map draws the same kilometre smaller
+    expect(discRadius(fitProjection({ west: 89, south: 22, east: 91, north: 24 }, 640, 400, 0.07), 1000)).toBeLessThan(r / 9);
+  });
+  it('sits at the point itself, and is left out when the point is outside the box', () => {
+    expect(ringAt(fit, [90.1, 23.1], 1000)).toEqual({ left: '50%', top: '50%', disc: { x: 320, y: 200, r: 15.5 } });
+    expect(ringAt(fit, [91, 23.1], 1000)).toBeNull();
+    expect(ringAt(undefined, [90.1, 23.1], 1000)).toBeNull();
+  });
+  it('the frame grows to hold a point outside it, and only then', () => {
+    expect(holdPoints(bounds, [[90.1, 23.1]])).toBe(bounds);
+    expect(holdPoints(bounds, [])).toBe(bounds);
+    const grown = holdPoints(bounds, [[90.21, 23.1], [90.1, 22.98]]);
+    expect(grown).toEqual({ west: 90, south: 22.98, east: 90.21, north: 23.2 });
+    expect(ringAt({ ...fit, bounds: grown }, [90.21, 23.1], 1000)).not.toBeNull();
   });
 });

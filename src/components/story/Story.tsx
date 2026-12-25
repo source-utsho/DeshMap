@@ -20,6 +20,7 @@ import { WORK_TYPE_ICONS } from '@/components/ui/icons';
 import { Money } from '@/components/ui/Money';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
+import { AboutPlaceLine } from '@/components/work/AboutHere';
 import { HowWeKnow } from '@/components/work/HowWeKnow';
 import { MiniMap } from '@/components/work/MiniMap';
 import { PlaceHintLine } from '@/components/work/PlaceHint';
@@ -34,6 +35,7 @@ import { memberRecordIds } from '@/lib/contrib/places';
 import { PHOTO_TAGS } from '@/lib/contrib/rules';
 import { listForRecords } from '@/lib/contrib/store';
 import { getWork, type WorkFull } from '@/lib/data';
+import { getAboutForWork } from '@/lib/data/about';
 import { getPlaceHintRows } from '@/lib/data/place-hints';
 import { placeHints } from '@/lib/loc/hint';
 import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format';
@@ -177,12 +179,14 @@ export async function Story({ recordId, mode }: StoryProps) {
   const original = work.titleEn ?? work.titleBn;
   const TypeIcon = WORK_TYPE_ICONS[card.workType];
   const kinds: Record<string, RecordKind> = Object.fromEntries(work.records.map((r) => [r.recordId, r.kind]));
-  const [drawing, photos, hintRows] = await Promise.all([
+  const [drawing, photos, hintRows, about] = await Promise.all([
     miniMapDrawing(work),
     approvedPhotos(work.workId),
     work.bestPrecision <= 2 ? Promise.resolve([]) : getPlaceHintRows(work.recordId),
+    work.bestPrecision <= 2 ? Promise.resolve([]) : getAboutForWork(work.workId),
   ]);
-  const hints = placeHints(hintRows, lang);
+  // Beside an "about here" marker the place hint is not said: one possibility, once.
+  const hints = about.length > 0 ? [] : placeHints(hintRows, lang);
   const parts = storyParts(photos.length > 0);
   const citizenPin = work.places.some((p) => p.precision === 1 && p.source === 'citizen');
   const mapPlace = work.trail.at(-1)?.placeId ?? null;
@@ -213,6 +217,7 @@ export async function Story({ recordId, mode }: StoryProps) {
           {card.place ? <span>{placeName(card.place, lang)}</span> : <span>{t('work.meta.unplaced')}</span>}
           <PrecisionBadge precision={card.precision} lang={lang} />
         </p>
+        <AboutPlaceLine marks={about} lang={lang} t={t} />
         <MiniMap
           drawing={drawing}
           stage={card.stage}
@@ -254,6 +259,7 @@ export async function Story({ recordId, mode }: StoryProps) {
           lang={lang}
           t={t}
           titled={false}
+          about={about}
           fallback={whereFallback({ drawing, citizenPin, placeSource, purchase, unplacedReason: why, officeDistrict: work.officeDistrict, printedDistrict: printed, writtenPlace: written, places: work.places }, lang, t)}
         />
         <PlaceHintLine hints={hints} href={`${workPath(work.recordId)}#where-h`} t={t} />
