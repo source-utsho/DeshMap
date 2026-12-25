@@ -12,9 +12,9 @@ describe('etl/build/from.sh step table', () => {
     expect(table).toBe(renderTable(loadSteps(here, join(here, '../../db/migrations')), starts));
   });
 
-  it('`from 36` brings back record_place as it was before step 36, not as the later steps left it', () => {
+  it('`from 36` brings back record_place (and the roads step 36 changes) as they were before step 36', () => {
     const { table } = declaredTable(readFileSync(join(here, 'from.sh'), 'utf8'));
-    expect(table).toMatch(/^start 36 keep bld\.record_place$/m);
+    expect(table).toMatch(/^start 36 keep bld\.record_place pub_next\.road pub_next\.road_unit$/m);
     expect(table).toMatch(/^start 36 copy .*\bpub_next\.record\b/m);
   });
 });

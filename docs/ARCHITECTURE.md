@@ -1090,9 +1090,11 @@ start it says how each earlier table comes back:
 - `copy`: copied from the live `pub` into a fresh `pub_next` (`like … including all`, the rows, then
   the keys, indexes, comments and foreign keys), when no step from NN on changes it;
 - `keep`: a step from NN on changes it (for most starts `bld.record_place`, which steps 30 to 38
-  all add to; `pub_next.loc_candidate`, which 37 and 50 change). `build.sh` copies it just before
-  step NN into `bld.keepNN_<schema>_<table>`, but only when the same run has just run the step
-  before NN; `from NN` puts that copy back;
+  all add to; `pub_next.road` and `road_unit`, which step 36 changes; `pub_next.loc_candidate`,
+  which 37 and 50 change). `build.sh` copies it just before step NN into
+  `bld.keepNN_<schema>_<table>`, but only when the same run has just run the step before NN;
+  `from NN` puts that copy back (a `pub_next` table shaped as the live `pub`'s, keys, index names
+  and foreign keys included, with the kept rows);
 - `reuse`: used as the earlier steps left it in `bld` (step 10 drops and makes `bld` again, so
   after a full build `bld` is that build's).
 

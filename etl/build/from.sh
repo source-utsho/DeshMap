@@ -30,7 +30,7 @@ FROM_ETL="$(cd "$FROM_HERE/.." && pwd -P)"
 # changing a step, `pnpm exec tsx etl/build/steps.ts` prints the table to paste here. A new start
 # is a new `start NN copy` line (the test then fills in the rest).
 STEP_TABLE="$(cat <<'TABLE'
-steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharpen 36_locate 37_compound 37_loc_agent 37_rhd 38_site_confirm 40_work_place 50_work 51_place_hint 52_work_road 60_firm_office 70_stats 80_indicator 90_search_index
+steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharpen 36_locate 37_compound 37_lgcrrp 37_loc_agent 37_rhd 38_site_confirm 40_work_place 50_work 51_place_hint 52_work_road 60_firm_office 70_stats 80_indicator 90_search_index
 00_places outside src
 10_links needs pub_next.place_alias
 10_links outside src
@@ -46,12 +46,15 @@ steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharp
 35_sharpen needs bld.place_up bld.record_place bld.x_own pub_next.place pub_next.place_alias pub_next.record
 35_sharpen changes bld.record_place
 35_sharpen outside src
-36_locate needs bld.alias_cur bld.place_cur bld.place_up bld.record_place pub_next.place pub_next.place_alias pub_next.record pub_next.road
-36_locate changes bld.record_place
-36_locate outside gate:* gate:gazetteer_a gate:gazetteer_b gate:road_cited gate:road_code_renumbered gz
+36_locate needs bld.alias_cur bld.place_cur bld.place_up bld.record_place pub_next.place pub_next.place_alias pub_next.record pub_next.road pub_next.road_unit
+36_locate changes bld.record_place pub_next.road pub_next.road_unit
+36_locate outside gate:* gate:gazetteer_a gate:gazetteer_b gate:road_cited gate:road_code_derived gate:road_code_renumbered gz
 37_compound needs bld.place_up bld.record_place pub_next.place pub_next.place_alias pub_next.record
 37_compound changes bld.record_place
 37_compound outside gate:compound gz
+37_lgcrrp needs bld.place_centre bld.place_up bld.record_place pub_next.place pub_next.record
+37_lgcrrp changes bld.record_place
+37_lgcrrp outside gate:lgcrrp_scheme src
 37_loc_agent needs bld.place_up bld.record_place pub_next.loc_candidate pub_next.place
 37_loc_agent changes bld.record_place pub_next.loc_candidate
 37_loc_agent outside app.loc_answer gate:agent_site gz
@@ -69,7 +72,7 @@ steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharp
 51_place_hint outside gate:* gz
 52_work_road needs pub_next.place pub_next.record pub_next.road pub_next.work pub_next.work_place
 52_work_road changes pub_next.work pub_next.work_place
-52_work_road outside gate:road_named
+52_work_road outside gate:road_named gate:road_named_uncoded
 60_firm_office needs bld.place_up pub_next.place pub_next.place_alias pub_next.record pub_next.work pub_next.work_place
 60_firm_office changes pub_next.work pub_next.work_place
 60_firm_office outside gate:purchase src
@@ -78,21 +81,22 @@ steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharp
 90_search_index needs bld.build_day pub_next.firm pub_next.office pub_next.work pub_next.work_place
 90_search_index changes pub_next.firm pub_next.office
 90_search_index outside src
-start 30 copy pub_next.place pub_next.place_alias pub_next.record pub_next.road
+start 30 copy pub_next.place pub_next.place_alias pub_next.record
+start 30 keep pub_next.road pub_next.road_unit
 start 30 reuse bld.local_work bld.member bld.x_record
-start 35 copy pub_next.place pub_next.place_alias pub_next.record pub_next.road
-start 35 keep bld.record_place
-start 35 reuse bld.alias_cur bld.place_cur bld.place_up bld.x_own
-start 36 copy pub_next.place pub_next.place_alias pub_next.record pub_next.road
-start 36 keep bld.record_place
-start 36 reuse bld.alias_cur bld.place_cur bld.place_up
-start 37 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.road
+start 35 copy pub_next.place pub_next.place_alias pub_next.record
+start 35 keep bld.record_place pub_next.road pub_next.road_unit
+start 35 reuse bld.alias_cur bld.place_centre bld.place_cur bld.place_up bld.x_own
+start 36 copy pub_next.place pub_next.place_alias pub_next.record
+start 36 keep bld.record_place pub_next.road pub_next.road_unit
+start 36 reuse bld.alias_cur bld.place_centre bld.place_cur bld.place_up
+start 37 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.road pub_next.road_unit
 start 37 keep bld.record_place pub_next.loc_candidate
-start 37 reuse bld.place_cur bld.place_up
-start 40 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.road
+start 37 reuse bld.place_centre bld.place_cur bld.place_up
+start 40 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.road pub_next.road_unit
 start 40 keep pub_next.loc_candidate
 start 40 reuse bld.place_cur bld.place_up bld.record_place
-start 50 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.record_place pub_next.road
+start 50 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.record_place pub_next.road pub_next.road_unit
 start 50 keep pub_next.loc_candidate
 start 50 reuse bld.place_cur bld.place_up bld.work_place
 TABLE
@@ -360,17 +364,20 @@ SQL
   fi
 }
 
-# copy_from_pub TABLE…: pub.T -> pub_next.T with its keys, indexes (by their own names, so a later
-# step's `create index if not exists` finds them) and comment; then the foreign keys between them
+# copy_from_pub TABLE[@SOURCE]…: pub_next.T shaped as pub.T, with its keys, indexes (by their own
+# names, so a later step's `create index if not exists` finds them) and comment, its rows from pub.T
+# or from SOURCE (a copy build.sh kept); then the foreign keys between the tables named
 copy_from_pub() {
-  local t sql=""
-  for t in "$@"; do
-    t="${t#pub_next.}"
+  local a t src sql="" names=""
+  for a in "$@"; do
+    t="${a%%@*}"; t="${t#pub_next.}"
+    src="pub.$t"; [[ "$a" == *@* ]] && src="${a#*@}"
+    names+="$t,"
     sql+="
-select to_regclass('pub.$t') is not null as have \\gset
+select to_regclass('pub.$t') is not null and to_regclass('$src') is not null as have \\gset
 \\if :have
 create table pub_next.$t (like pub.$t including all excluding indexes);
-insert into pub_next.$t select * from pub.$t;
+insert into pub_next.$t select * from $src;
 select format('alter table pub_next.%I add constraint %I %s', '$t', conname, pg_get_constraintdef(oid))
   from pg_constraint where conrelid = 'pub.$t'::regclass and contype in ('p', 'u', 'x') order by conname \\gexec
 select replace(pg_get_indexdef(i.indexrelid), ' ON pub.', ' ON pub_next.')
@@ -379,12 +386,12 @@ select replace(pg_get_indexdef(i.indexrelid), ' ON pub.', ' ON pub_next.')
 select format('comment on table pub_next.%I is %L', '$t', obj_description('pub.$t'::regclass, 'pg_class'))
  where obj_description('pub.$t'::regclass, 'pg_class') is not null \\gexec
 analyze pub_next.$t;
-\\echo copied pub.$t
+\\echo copied $src
 \\else
 $(if [[ "$t" == loc_backtest ]]; then
     echo "\\echo pub.$t does not exist: not copied (only a LOC_EVAL build makes it)"
   else
-    echo "do \$\$ begin raise exception 'pub.$t does not exist: from cannot take it from the live build'; end \$\$;"
+    echo "do \$\$ begin raise exception 'pub.$t or $src does not exist: from cannot take it from the live build'; end \$\$;"
   fi)
 \\endif"
   done
@@ -394,7 +401,7 @@ select format('alter table pub_next.%I add constraint %I %s', (select relname fr
   from pg_constraint c
  where c.contype = 'f' and c.connamespace = 'pub'::regnamespace
    and to_regclass('pub_next.' || (select relname from pg_class where oid = c.conrelid)) is not null
-   and (select relname from pg_class where oid = c.conrelid) = any (string_to_array('$(printf '%s,' "${@#pub_next.}")', ','))
+   and (select relname from pg_class where oid = c.conrelid) = any (string_to_array('$names', ','))
  order by 1 \\gexec"
   from_dm -f - <<<"$sql"
 }
@@ -412,9 +419,15 @@ from_prepare() {
   if [[ "${3:-}" == unverified ]]; then
     from_dm -c "comment on schema pub_next is 'unverified: built by $run past the refusals of etl/refresh.sh from; swap.sh refuses it'" || return 1
   fi
-  # shellcheck disable=SC2046
-  copy_from_pub $(start_field "$n" copy) || { from_log "from $n: copying from pub failed"; return 1; }
+  # (a kept pub_next table comes back shaped as the live pub's, with its rows from the kept copy:
+  # `like` alone would lose its foreign keys and its indexes' names)
+  local list=() keeps_bld=()
+  for t in $(start_field "$n" copy); do list+=("$t"); done
   for t in $(start_field "$n" keep); do
+    if [[ "$t" == pub_next.* ]]; then list+=("$t@$(keep_name "$n" "$t")"); else keeps_bld+=("$t"); fi
+  done
+  copy_from_pub "${list[@]}" || { from_log "from $n: copying from pub failed"; return 1; }
+  for t in "${keeps_bld[@]}"; do
     k="$(keep_name "$n" "$t")"
     from_log "from $n: $t restored from $k"
     from_dm -c "drop table if exists $t" -c "create table $t (like $k including all)" \

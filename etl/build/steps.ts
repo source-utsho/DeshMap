@@ -252,15 +252,21 @@ export function gateNames(migrationsDir: string): string[] {
 }
 
 /** Every step of etl/build in the order build.sh runs them, read from their SQL; first the place
- * spine (etl/places/run.sh, or places_copy.sql), which makes the three place tables from src. */
+ * spine (etl/places/run.sh, or places_copy.sql), which makes the place tables from src. */
 export function loadSteps(buildDir: string, migrationsDir: string): Step[] {
   const files = readdirSync(buildDir).filter((f) => /^\d\d_.*\.sql$/.test(f) && f !== '00_rules.sql').sort();
   const fns = new Map<string, FunctionBody>();
   for (const f of [...PRELUDE, ...files]) for (const [k, v] of functionBodies(readFileSync(join(buildDir, f), 'utf8'))) fns.set(k, v);
   const gates = gateNames(migrationsDir);
+  // (what etl/places/swap.sql renames into pub_next; road_unit since card RD1)
   const places: Step = {
     name: '00_places',
-    effects: { needs: new Set(), changes: new Set(), makes: new Set(['pub_next.place', 'pub_next.place_alias', 'pub_next.road']), outside: new Set(['src']) },
+    effects: {
+      needs: new Set(),
+      changes: new Set(),
+      makes: new Set(['pub_next.place', 'pub_next.place_alias', 'pub_next.road', 'pub_next.road_unit']),
+      outside: new Set(['src']),
+    },
   };
   return [
     places,

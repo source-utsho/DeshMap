@@ -33,7 +33,12 @@ create table pub.record (record_id text primary key, work_id bigint); create ind
 comment on table pub.record is 'one row per source record';
 insert into pub.place values ('D-1', 'Dhaka'); insert into pub.place_alias values ('dhaka', 'D-1');
 insert into pub.road values ('413', 'D-1'); insert into pub.record values ('T-1', 1), ('T-2', 1);
+create table pub.road_unit (unit_id text primary key, road_code text); insert into pub.road_unit values ('u1', '413');
 create table pub.build_info (built_at timestamptz, build_id text, build_mode text, steps jsonb);
+-- what the build has in pub_next when build.sh keeps for from 36 (as the swap later made it pub)
+create schema pub_next;
+create table pub_next.road (like pub.road including all); insert into pub_next.road select * from pub.road;
+create table pub_next.road_unit (like pub.road_unit including all); insert into pub_next.road_unit select * from pub.road_unit;
 create table bld.record_place (record_id text, method text); create index on bld.record_place (record_id);
 insert into bld.record_place values ('T-1', null), ('T-2', 'gazetteer_a');
 SQL
@@ -54,7 +59,7 @@ DESHMAP_RUN_ID="$RUN" from_keep 36
 from_record "$RUN" full "$MARKS" "${steps[@]}"
 # the step-90 table and build.sh's publish (from_publish), then the swap's effect: pub_next is pub
 publish() {
-  db -c "drop schema if exists pub_next cascade" -c "create schema pub_next" \
+  db -c "drop table if exists pub_next.build_info" \
      -c "create table pub_next.build_info (built_at timestamptz, build_id text, build_mode text, steps jsonb)" \
      -c "insert into pub_next.build_info (built_at) values (now())" >/dev/null
   from_publish "$RUN" full
@@ -182,10 +187,20 @@ got="$(db -At -c "select (select count(*) from pub_next.record) || ' ' || (selec
                     || coalesce(obj_description('pub_next.record'::regclass, 'pg_class'), '-') || ' '
                     || (select count(*) from pg_constraint where connamespace = 'pub_next'::regnamespace and contype = 'f')")"
 [[ "$got" == "2 2 record_pkey,record_work one row per source record 2" ]] || fail "prepare made: $got"
+# a kept pub_next table (road, from 36 on, changed by step 36): its rows from the kept copy, its
+# shape (key and index names, foreign keys) from the live pub
+db -c "insert into bld.keep36_pub_next_road values ('414', 'D-1')" >/dev/null
+from_prepare 36 from36-test >/dev/null 2>&1
+got="$(db -At -c "select (select count(*) from pub_next.road) || ' ' || (select count(*) from pub_next.road_unit) || ' '
+                    || (select string_agg(indexname, ',' order by indexname) from pg_indexes where schemaname = 'pub_next' and tablename = 'road') || ' '
+                    || (select string_agg(conname, ',' order by conname) from pg_constraint where conrelid = 'pub_next.road'::regclass and contype = 'f')")"
+[[ "$got" == "2 1 road_pkey road_upazila_id_fkey" ]] || fail "prepare restored road as: $got"
+db -c "delete from bld.keep36_pub_next_road where road_code = '414'" >/dev/null
 # a table the plan copies that the live pub lacks: refused (only loc_backtest may be missing)
 db -c "alter table pub.road rename to road_away" >/dev/null
 if from_prepare 36 from36-test >/dev/null 2>&1; then fail "prepare went on without pub.road"; fi
 db -c "alter table pub.road_away rename to road" >/dev/null
+from_prepare 36 from36-test >/dev/null 2>&1   # (pub_next whole again, as a build would leave it)
 renote
 
 # an unverified build is marked, and swap.sh refuses it (on this database: DESHMAP_SWAP_DB)
