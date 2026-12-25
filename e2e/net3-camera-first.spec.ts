@@ -5,6 +5,7 @@ import { cleanUp, closeE2eDb, e2eDb } from '../src/lib/contrib/testing/e2e';
 import { fill } from '../src/lib/i18n/core';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { compose as composeBn } from '../src/lib/i18n/messages/bn/compose';
+import { camera as cameraEn } from '../src/lib/i18n/messages/en/camera';
 import { compose as composeEn } from '../src/lib/i18n/messages/en/compose';
 import { cleanPosts, refuseLive } from '../src/lib/posts/testing';
 import { expect, mapReady, test } from './fixtures';
@@ -313,6 +314,16 @@ for (const lang of LANGS) {
     await expect(page.getByTestId('pin-here')).toHaveCount(0);
     await expect(page.getByTestId('site-ask')).toHaveCount(0);
     await shot(page, `${lang}-07-here`);
+    if (lang === 'en') {
+      // Without the photo nobody knows the place: “Post” waits, words or not.
+      await words(page).fill('e2e');
+      await page.getByTestId('photo-remove').click();
+      await expect(page.getByTestId('post-over')).toHaveText(say(lang, 'here.needsPhoto'));
+      await expect(send(page)).toBeDisabled();
+      await page.getByTestId('photo-add').click();
+      await photoOnPage(page, phone, beside(spot, 0));
+      await expect(page.getByTestId('post-over')).toBeEmpty();
+    }
     await posted(page, lang);
     expect(bodyOf(sent[0]).page).toEqual({ kind: 'here' });
     expect(await postsOf(who)).toMatchObject([{ page: `place:${spot.union}`, state: 'public', photos: 1 }]);
@@ -592,6 +603,11 @@ test('the shutter waits for a position that will do, and says for what', async (
     await expect(page.locator('dialog'), 'a tap does nothing').toHaveCount(0);
   };
   await waits('camera.looking');
+  // The help tells what becomes of a photo and its position, and no longer that the position stays here.
+  await page.getByTestId('camera-help').click();
+  await expect(page.getByTestId('camera-help-dialog')).toContainText(fill(cameraEn['help.posts'], 'en'));
+  await expect(page.getByTestId('camera-help-dialog')).not.toContainText(STAYS);
+  await page.getByTestId('camera-help-close').click();
 
   // Said no to: a line, and "Try again" asks the phone anew.
   await phone.refuse(1);
@@ -621,6 +637,7 @@ test('closed before it was posted: the photo waits at the shutter, and the next 
   await toPane(page, phone, beside(site, 40));
   await shoot(page, 'bn');
   await near(page).click();
+  await page.getByTestId('site-yes').click();
   await words(page).fill('e2e পরে');
   await page.getByTestId('post-close').click();
   await expect(sheet(page)).toHaveCount(0);
@@ -629,19 +646,27 @@ test('closed before it was posted: the photo waits at the shutter, and the next 
   await shot(page, 'bn-18-finish');
   await resting(phone, false);
 
-  await ready(page, phone, beside(site, 45));
+  await ready(page, phone, beside(site, 900));
   await shutter(page).click();
-  // The work is known by now: the second photo is in the same post.
+  // The work is known by now: the second photo is in the same post. The answer given at the site stays in sight, also from afar.
   await expect(postFor(page)).toHaveAttribute('data-page', `work:${site.id}`);
   await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByTestId('site-yes')).toHaveAttribute('aria-pressed', 'true');
+  // Back, and Escape too, close the sheet and leave the camera view as it is.
   await page.goBack();
-  await expect(sheet(page), 'Back closes the sheet, and leaves the camera view').toHaveCount(0);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(pane(page)).toBeVisible();
+  await finish.click();
+  await expect(sheet(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
   await expect(pane(page)).toBeVisible();
   await finish.click();
   await expect(rows(page)).toHaveCount(2);
   await expect(words(page)).toHaveValue('e2e পরে');
   await posted(page, 'bn');
   expect(await postsOf(who)).toEqual([{ page: `work:${site.id}`, state: 'public', photos: 2, body: 'e2e পরে' }]);
+  expect(await waiting(who)).toMatchObject([{ kind: 'confirm', record_id: site.id, answer: 'yes' }]);
 });
 
 for (const lang of LANGS) {

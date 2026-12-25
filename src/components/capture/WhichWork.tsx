@@ -248,8 +248,9 @@ function AboutSite({ work, draft }: { work: WorkSites; draft: PostDraft }) {
   const { t, lang } = useI18n();
   const id = useId();
   const { photos, sending, site: said } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
-  // Asked by the photo the work was chosen for, and it stays the same question whatever photos come later.
-  const [asked] = useState(() => aboutSite(work, photos.at(-1)?.position ?? null));
+  // Asked by the photo the work was chosen for, and it stays the same question whatever photos come later. An
+  // answer that was given stays in sight until it goes, also when the next photo is of another spot.
+  const [asked] = useState(() => (said ? { key: said.placeKey } : aboutSite(work, photos.at(-1)?.position ?? null)));
 
   if (asked === null) return null;
   if (asked !== 'pin') {
