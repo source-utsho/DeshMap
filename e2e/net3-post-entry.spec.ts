@@ -370,39 +370,43 @@ test('another page after the words are written: they stay, and the post is on th
   await expect(where(page)).toContainText(other.name.bn, { timeout: 30_000 });
 });
 
-test('Enter chooses only from the answer to what stands in the box, and a slow answer to older words is dropped', async ({ page }) => {
-  // The answers of the first words come late; so do those of the last.
-  const area = await areaOf(5, 'en');
-  await memberOn(page, 'en');
-  await openFeed(page, feedOf(null));
-  let late: () => void = () => {};
-  const answered = new Promise<void>((resolve) => (late = resolve));
-  const [old, more] = [area.typed.slice(0, 3), `${area.typed} road`];
-  await page.route((url) => url.pathname === '/api/search', async (route: Route) => {
-    if (![old, more].includes(new URL(route.request().url()).searchParams.get('q')?.trim() ?? '')) return route.continue();
-    await answered;
-    await route.continue().catch(() => {}); // given up by the page
+test.describe('answers that are held back', () => {
+  test.use({ serviceWorkers: 'block' }); // a request that goes through it is not seen by page.route
+
+  test('Enter chooses only from the answer to what stands in the box, and a slow answer to older words is dropped', async ({ page }) => {
+    // The answers of the first words come late; so do those of the last.
+    const area = await areaOf(5, 'en');
+    await memberOn(page, 'en');
+    await openFeed(page, feedOf(null));
+    let late: () => void = () => {};
+    const answered = new Promise<void>((resolve) => (late = resolve));
+    const [old, more] = [area.typed.slice(0, 3), `${area.typed} road`];
+    await page.route((url) => url.pathname === '/api/search', async (route: Route) => {
+      if (![old, more].includes(new URL(route.request().url()).searchParams.get('q')?.trim() ?? '')) return route.continue();
+      await answered;
+      await route.continue().catch(() => {}); // given up by the page
+    });
+    await ask(page, 'en');
+    await search(page).fill(old);
+    await page.keyboard.press('Enter'); // nothing is there to choose yet
+    await expect(page.getByTestId('post-chooser')).toBeVisible();
+    await search(page).fill(area.typed);
+    await expect(found(page, `place:${area.id}`)).toBeVisible({ timeout: 30_000 });
+    const list = await found(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.page));
+    // The answer on screen is to the words before: Enter waits for that to the new ones.
+    await search(page).fill(more);
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    await expect(page.getByTestId('post-chooser')).toBeVisible();
+    await search(page).fill(area.typed);
+    await expect(found(page, `place:${area.id}`)).toBeVisible({ timeout: 30_000 });
+    late();
+    await page.waitForTimeout(800);
+    expect(await found(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.page))).toEqual(list);
+    await page.keyboard.press('Enter');
+    await expect(sheet(page).getByTestId('post-for')).toHaveAttribute('data-page', list[0]!);
   });
-  await ask(page, 'en');
-  await search(page).fill(old);
-  await page.keyboard.press('Enter'); // nothing is there to choose yet
-  await expect(page.getByTestId('post-chooser')).toBeVisible();
-  await search(page).fill(area.typed);
-  await expect(found(page, `place:${area.id}`)).toBeVisible({ timeout: 30_000 });
-  const list = await found(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.page));
-  // The answer on screen is to the words before: Enter waits for that to the new ones.
-  await search(page).fill(more);
-  await page.waitForTimeout(400);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(200);
-  await expect(page.getByTestId('post-chooser')).toBeVisible();
-  await search(page).fill(area.typed);
-  await expect(found(page, `place:${area.id}`)).toBeVisible({ timeout: 30_000 });
-  late();
-  await page.waitForTimeout(800);
-  expect(await found(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.page))).toEqual(list);
-  await page.keyboard.press('Enter');
-  await expect(sheet(page).getByTestId('post-for')).toHaveAttribute('data-page', list[0]!);
 });
 
 test('joining on Facebook leaves the page: back at the question, in the same place, and later at the page and the words; an address that somebody made up does nothing', async ({ page, context, thirdParty, allowProblems }) => {

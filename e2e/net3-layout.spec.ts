@@ -570,6 +570,8 @@ async function faults(page: Page, part: Locator): Promise<string[]> {
 }
 
 test.describe('network step 3: every screen at 360 px', () => {
+  // Else it now and then takes the page's requests over before page.route sees them ("a like that was refused").
+  test.use({ serviceWorkers: 'block' });
   test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
   for (const screen of SCREENS) {
