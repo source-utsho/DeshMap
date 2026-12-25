@@ -1142,7 +1142,8 @@ build has noted them. `from NN` refuses, with every reason, when:
 Each reason ends with the latest start that would not refuse for it ("latest start that takes
 this: from 36"): one that runs the step named again, or that runs the step before a kept copy and
 so keeps it anew. Any earlier start, or a full refresh, takes it too; "only a full refresh takes
-this" when the step comes before every start (or the run noted no marks).
+this" when the step comes before every start (or the run noted no marks). With several reasons,
+the lowest of their starts takes them all.
 
 A gate opened or closed is read by the steps that read it: `from 36` after a change to a gate that
 only steps 36 and later read (`gazetteer_a`, `road_cited`, `rhd_stretch`, …) runs, and is how the
