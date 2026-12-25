@@ -98,12 +98,15 @@ one-area maps; it would make a two-area map with a ring stricter than the same m
   (by name, then position), so the result no longer depends on the order of the names. Reviewer's
   probe (A under a ring, B on a 41×41 grid round it): 424 overlaps at 2c5a895, 0 now, the same in
   both orders. Two-area maps (7,079 maps), the two names overlapping at 280 / 326 / 640 px: both
-  kept at their own spots, as on main, 186 / 163 / 86; involving a moved name 873 / 675 / 181.
-  Every one of the latter is a name with no clean spot (clear of the frame's name, the inset and the
-  other name) that took the existing "where that can be had" fallback: with that fallback removed
-  (measured on a copy, not built) they are 0, at the cost of left out rising from 20.9% to 30.5%
-  on two-area maps and from 26.6% to 30.9% on one-area maps. Left out, middle off area (0) and ring
-  over a name (0) are as in round 1.
+  kept at their own spots, as on main, 186 / 163 / 86 (main's; a follow-up card); involving a
+  moved name 873 / 675 / 181 with the old "where that can be had" fallback.
+- **No fallback (lead's ruling).** A moved name is placed only at a clean spot: clear of every
+  other name, the frame's name and the inset, as well as rules (a) and (b), the ring and the edge.
+  Without one it is left out. Measured on a scratch copy identical to what is built (not re-run on
+  the commit): overlaps involving a moved name 0 at every width; left out 30.9% on one-area maps
+  (was 26.6% with the fallback) and 30.5% on two-area maps (was 20.9%), the same at every width;
+  kept at own spot 10.2% / 32.9%; moved middle off its drawn area 0; ring over a name 0; moved
+  names with more of themselves on the other shaded area 0.
 - **Speed.** `inArea` skips every ring whose box does not hold the point (exact: such a ring
   crosses the point's ray an even number of times). The largest real outlines as the small map
   draws them (the 8 upazilas with most points and most parts, alone and with their two largest

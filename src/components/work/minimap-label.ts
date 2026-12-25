@@ -183,11 +183,11 @@ export function nameOnAreas(box: Rect, width: number, own: Outline, others: read
  * Unshaded ground does not count: it carries no shade and no name. Of those spots it takes the one
  * with the most of the name on its own area at the narrowest width that matters (the least count
  * over all widths), then the nearer, then the first in the list (deterministic). Every spot is whole
- * inside the picture and off every ring with air; a moved one is clear of the frame's name, the
- * country inset and the other names (every name kept at its own spot, wherever it is in the list,
- * and the names moved before it) where that can be had. The result does not depend on the order
- * of `names`. Null when no spot passes: the caption
- * under the map names the place, and a name is never moved to a spot whose middle is off its area.
+ * inside the picture and off every ring with air; a moved one is also clear of the frame's name, the
+ * country inset and every other name (each kept at its own spot, wherever it is in the list, and
+ * those moved before it). The result does not depend on the order of `names`. Null when no spot
+ * passes: the caption under the map names the place. A name is never moved to a spot whose middle
+ * is off its area, nor onto another name.
  * `shaded`: every shaded area of the map, the names' own among them (told apart by identity).
  */
 export function placeNames(
@@ -243,7 +243,7 @@ export function placeNames(
     const steps = [1, 2, 3, 4, 5, 6].flatMap((k) => [spot(x, y, -k * NAME_HALF_HEIGHT), spot(x, y, k * NAME_HALF_HEIGHT)]);
     const grid = Array.from({ length: 19 }, (_, i) => 5 + i * 5).flatMap((gy) => Array.from({ length: 21 }, (_, j) => spot(j * 5, gy)));
     const others = shaded.filter((o) => o !== area);
-    const tidy = (s: NameSpot) => MAP_WIDTHS.every((w) => ![...corners(w), ...placed.map((p) => nameRect(p, w))].some((o) => meet(nameRect(s, w), o)));
+    const clear = (s: NameSpot) => MAP_WIDTHS.every((w) => ![...corners(w), ...placed.map((p) => nameRect(p, w))].some((o) => meet(nameRect(s, w), o)));
     // The least count of the name's points on its own area over all widths, or -1 where it may not go.
     // `floor`: the best count so far; a spot that cannot beat it is turned away as soon as that shows.
     const score = (s: NameSpot, floor: number) => {
@@ -263,17 +263,15 @@ export function placeNames(
     };
     // Nearest first, so the first spot with the whole name on its area ends the search.
     const moved = [...near, ...steps, ...grid].map((s, i) => ({ s, i, d: far(s) })).sort((a, b) => a.d - b.d || a.i - b.i);
-    for (const neat of [true, false]) {
-      let best: { s: NameSpot; n: number } | null = null;
-      for (const { s } of moved) {
-        if (!inPicture(s) || (neat && !tidy(s))) continue;
-        const n = score(s, best?.n ?? -1);
-        if (n > (best?.n ?? -1)) best = { s, n };
-        if (n === NAME_POINTS) break;
-      }
-      if (best) return best.s;
+    // Only a clean spot: two names printed over each other are worse than one left to the caption.
+    let best: { s: NameSpot; n: number } | null = null;
+    for (const { s } of moved) {
+      if (!inPicture(s) || !clear(s)) continue;
+      const n = score(s, best?.n ?? -1);
+      if (n > (best?.n ?? -1)) best = { s, n };
+      if (n === NAME_POINTS) break;
     }
-    return null;
+    return best?.s ?? null;
   }
 }
 

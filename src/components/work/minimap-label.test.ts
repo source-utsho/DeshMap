@@ -32,13 +32,18 @@ describe('names on a small map with rings', () => {
   it('never meet a ring and are whole inside the picture, at any width: 6,000 random maps', () => {
     const next = random(20261225);
     let moved = 0;
+    let omitted = 0;
     for (let i = 0; i < 6000; i++) {
       const name = { name: NAMES[i % NAMES.length], x: inRange(next), y: inRange(next), area: WHOLE };
       // two rings on every third map; on every second the first is close to the name
       const close = i % 2 ? { x: name.x + (next() - 0.5) * 20, y: name.y + (next() - 0.5) * 16 } : { x: inRange(next), y: inRange(next) };
       const rings = i % 3 ? [close] : [close, { x: inRange(next), y: inRange(next) }];
       const [spot] = placeNames([name], rings, 'Barguna District');
-      if (!spot) throw new Error(`no room on map ${i}`);
+      // No clean spot (the frame's name or the inset in the way): left out, never on top of them.
+      if (!spot) {
+        omitted++;
+        continue;
+      }
       if (spot.y !== name.y || spot.dy !== 0) moved++;
       for (const w of WIDTHS) {
         const box = nameRect(spot, w);
@@ -51,6 +56,7 @@ describe('names on a small map with rings', () => {
       }
     }
     expect(moved).toBeGreaterThan(1000);
+    expect(omitted).toBeLessThan(300);
   });
 
   it('a name no ring touches stays at its own spot', () => {
@@ -97,6 +103,26 @@ describe('a moved name and a name that keeps its own spot', () => {
     expect(a).not.toMatchObject({ x: 50, y: 50, dy: -22 });
     expect(meets(a!, b!)).toBe(false);
     expect([a2, b2]).toEqual([a, b]);
+  });
+
+  it('a moved name whose only allowed spot is on another name is left out, in either order', () => {
+    // A's place is short: just below the ring is its one spot, and B's long name stays right there.
+    const short: Outline = [rect(35, 30, 65, 58)];
+    const A2 = { name: 'Amtali', x: 50, y: 40, area: short };
+    const B = { name: 'Dakshin Paschim Baniyachang', x: 50, y: 54, area: WHOLE };
+    const at = [{ x: 50, y: 40 }];
+    expect(placeNames([A2], at, 'Barguna District')[0]).toMatchObject({ x: 50, y: 40, dy: 22 });
+    expect(placeNames([A2, B], at, 'Barguna District')).toEqual([null, { x: 50, y: 54, dy: 0, half: Math.ceil(nameWidth(B.name) / 2) }]);
+    expect(placeNames([B, A2], at, 'Barguna District')).toEqual([{ x: 50, y: 54, dy: 0, half: Math.ceil(nameWidth(B.name) / 2) }, null]);
+  });
+
+  it('a moved name whose only allowed spot is on the frame’s name is left out', () => {
+    // A low place along the bottom edge: beside the ring is free with a short frame name, under a long one it is not.
+    const low: Outline = [rect(2, 78, 60, 98)];
+    const C = { name: 'Amtali', x: 20, y: 90, area: low };
+    const at = [{ x: 20, y: 90 }];
+    expect(placeNames([C], at, 'X')[0]).not.toBeNull();
+    expect(placeNames([C], at, 'Dakshin Paschim Baniyachang District')).toEqual([null]);
   });
 
   it('never lands on the other name, in either order: B anywhere on a grid round A', () => {
