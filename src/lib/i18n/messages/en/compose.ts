@@ -35,7 +35,7 @@ export const compose: Translation<typeof source> = {
   'sheet.offline': 'No internet connection. Your words are still here. Try again when you are connected.',
   'sheet.network': 'The connection broke before an answer came. Try again: it is posted only once.',
   'sheet.failed': 'Something did not work. Your words are still here. Try again.',
-  'sheet.later': 'Your post may not have gone through. Tap “Post” on this page again: your words are kept.',
+  'sheet.later': 'Your post may not have gone through. Tap “Post” on the same page again: your words are kept.',
   'sheet.nameless': 'Your name could not be loaded. Check the internet connection and try again.',
   'sheet.signedOut': 'You are signed out. Sign in again to post.',
   'sheet.wordsStay': 'Your words will not be lost.',

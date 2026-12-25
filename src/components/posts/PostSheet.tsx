@@ -187,7 +187,7 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
             aria-invalid={tooLong || undefined}
             aria-describedby="post-count post-private"
             className={cn(
-              'mt-1.5 field-sizing-content block max-h-[max(9rem,calc(var(--post-vh,100dvh)-15rem))] min-h-36 w-full resize-none rounded-2xl border bg-surface px-4 py-3 text-body text-fg focus:outline-2 focus:-outline-offset-1',
+              'mt-1.5 field-sizing-content block max-h-[max(9rem,calc(var(--post-vh,100dvh)-20rem))] min-h-36 w-full resize-none rounded-2xl border bg-surface px-4 py-3 text-body text-fg focus:outline-2 focus:-outline-offset-1',
               tooLong ? 'border-st-overdue focus:outline-st-overdue' : 'border-line focus:outline-accent',
             )}
             data-testid="post-words"
@@ -241,7 +241,6 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
           }}
           className={buttonClass('primary', 'w-full')}
           data-testid="post-send"
-          data-does={signedOut ? 'sign-in' : nameless ? 'name' : 'post'}
         >
           {busy && <LoaderCircle aria-hidden className="dm-spinner size-5" />}
           {sending
