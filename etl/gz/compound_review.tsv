@@ -239,7 +239,7 @@ cmp:uhc:U-360	osm:n2349386851	accepted	reader 23 Dec (top 300 by works): the fea
 cmp:judge_court:D-24	osm:w689277965	accepted	reader 23 Dec (top 300 by works): the feature is this compound in its district; name and sample titles agree
 cmp:uhc:U-19	osm:n2682106391	accepted	reader 23 Dec (top 300 by works): the feature is this compound in its district; name and sample titles agree
 cmp:uhc:U-316	osm:n2344313632	accepted	reader 23 Dec (top 300 by works): the feature is this compound in its district; name and sample titles agree
-cmp:district_hospital:D-28	osm:w68830095	accepted	reader 23 Dec (top 300 by works): the feature is this compound in its district; name and sample titles agree
+cmp:district_hospital:D-28	osm:w68830095	rejected	25 Dec: two hospitals carry this name in the titles drawn here (the 100-bed General (Victoria) Hospital and the 500-bed general hospital); one object cannot be both, and four blind readers could not tell which it is
 cmp:uhc:U-284	osm:n2343411488	accepted	reader 23 Dec (top 300 by works): the feature is this compound in its district; name and sample titles agree
 cmp:uhc:U-204	osm:n2382257864	accepted	reader 23 Dec (top 300 by works): the feature is this compound in its district; name and sample titles agree
 cmp:uhc:U-279	osm:n9692896251	accepted	reader 23 Dec (top 300 by works): the feature is this compound in its district; name and sample titles agree
