@@ -570,7 +570,7 @@ Two numbers per session: the session's own count, then the harness count of its 
 | C13 | 230k / 73k | – / 105k | 450k / 154k | four wording majors |
 | C14 | 280k / 248k | – / 95k | 150k / – | started before the last cards landed; two majors (one wrong sentence, the file size) fixed in a second pass after them: sign-up detail moved to `docs/SIGNUP.md` |
 | C15 | a: 150k / 144k; b: 0.9M / 224k; c: 1.0M / 287k; d: 0.5M / 294k | a: – / 76k; b: – / 109k; c: – / 114k (one major: a second device could still send; fix round); d: – / 105k | c: 350k / – | part b found a browser test already failing on the step branch (a new Facebook member now meets the area step) and fixed it |
-| C16 | – / 246k | – / 121k | | fixes from the whole-step review (the review itself: – / 204k); migration 162; one docs major and five minors in a fix round |
+| C16 | – / 246k | – / 121k | 250k / – | fixes from the whole-step review (the review itself: – / 204k); migration 162; one docs major and five minors in a fix round |
 | C17 | | | | fixes from the walk (the walk itself: – / 324k) |
 
 Before the cards: two research sessions (about 111k and 126k) and the planner (about 99k).
