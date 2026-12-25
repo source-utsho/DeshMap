@@ -17,7 +17,8 @@ import { expect, OWN_PAGE, test } from './fixtures';
 type Rule = Omit<RateLimitRule, 'key'>;
 
 interface Write {
-  method: 'POST' | 'DELETE';
+  /** A GET is here for its limit: it answers DeshMap's own pages only, as a write does. */
+  method: 'GET' | 'POST' | 'DELETE';
   /** As docs/specs/network-3-posts/PLAN.md §4 writes it: the test's name. */
   address: string;
   /** Who may: a signed-in member who is not blocked, or anybody. */
@@ -47,6 +48,13 @@ const WRITES: Write[] = [
   // — card 3: the strip and the page facts —
 
   // — card 4: reading posts —
+  {
+    method: 'GET',
+    address: '/api/posts/page',
+    who: 'anybody',
+    limits: { address: LIMITS.postsReadIp },
+    make: async () => ({ path: '/api/posts/page?kind=place&id=U-166' }),
+  },
 
   // — card 5: the post card and the pages —
 
