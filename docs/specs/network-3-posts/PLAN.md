@@ -8,7 +8,11 @@ the spec whole, the head and cards C1 to C3 of step 2's plan, two research notes
 the same code, and the files named below, by `grep` and line ranges. One library fact was checked
 in its current documentation (Context7, `/lovell/sharp`, 25 Dec 2026): `extract({ left, top, width,
 height })`, `blur(sigma)` and `composite([{ input, left, top }])` exist as this plan uses them
-(decision g). Nothing here is built yet.
+(decision g). When it was written nothing of it was built.
+
+**Part 1 (cards 1 to 16) is built since: 26 December 2026, on branch `net3-step`, not merged.** What it
+cost and what part 2 will is in section 9. Part 2 (cards 17 to 33) is not begun: it waits for the
+owner, and the switch stays off until it is there.
 
 Checked by the orchestrator on 25 December 2026 against the spec and against the code of
 `net2-step` at `8456f2d` (step 2's sheet sweep and docs card were merged by then): each check C1 to
@@ -1422,10 +1426,24 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | 31 | | | | |
 | 32 | | | | |
 | 33 | | | | |
-| Sweep, part 1 | by the lead | | | |
+| Sweep and walk, part 1 | by the lead | | | below |
 | Sweep, part 2 | | | | |
 | Review of the whole step, and its fixes | | | | |
 | Walks, and their fixes | | | | |
+
+**Part 1 as a whole, on 26 December 2026.** Its sixteen cards took 25.9M new tokens (443M re-read)
+against 7.7M planned: 1.6M a card, 3.4 times the plan's rate. Builders took 18.3M, reviewers 7.3M,
+the one fix round that a builder did 0.3M. The lead took 8.0M more (245M re-read): the briefs,
+mending what the reviews found, the sweep, the gates and the walk. **All in: 33.9M new, 690M
+re-read.** Three quarters of the new tokens are text that a session reads for the first time, one
+quarter is what it writes.
+
+Why the plan was wrong: its rate came from step 2's table, in which the reviewers stand only by the
+size of their last context and the lead not at all; and these cards were larger: a builder alone took
+1.1M on average, where the plan had 0.45M for a whole card of middle size.
+
+By the measure of part 1, part 2 (17 cards, planned at 7.8M) is about 26M for its cards and 8M for the
+lead, with the review of the whole step on top: about **35M** in all, between 30M and 45M.
 
 Before the cards (the harness's count for each session, then in brackets the session's own count
 where it gave one). For the spec: research 131k, its re-check 96k, the independent review 129k.
