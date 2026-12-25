@@ -3008,6 +3008,45 @@ language sql immutable parallel safe as $$
   select source_id is distinct from 'dghs_loc'
 $$;
 
+-- "About here" markers (docs/specs/about-here/SPEC.md section 5, rule 2; card AH1): the lists whose
+-- own point may carry a marker for a work two readers agreed on. `lists` is the gate's statement
+-- (app.loc_gate 'agent_site_about' threshold -> 'lists', migration 312), so leaving DGHS out (SPEC
+-- decision D1) is a migration, not a code change. Only NSDI, OpenStreetMap and DGHS's located
+-- facilities can ever qualify: another work's typed pin (deshmap_pin) is never a site, and LGED's
+-- school survey (lged_edu) is a name aid only (owner 23 Dec 2026), whatever `lists` says. An
+-- OpenStreetMap point whose source or source_name tag mentions LGED at all is LGED's survey copied
+-- (as step 37 reads it: any 'lged', fail closed). Unlike etl.m3_point_list, an OpenStreetMap point
+-- copied from the Survey of Bangladesh stays an OpenStreetMap point here: it is shown under its own
+-- licence and list name, and one list is all a marker claims. A missing or malformed `lists` allows
+-- nothing.
+create or replace function etl.about_list_ok(source_id text, ext_ids jsonb, lists jsonb) returns boolean
+language sql immutable parallel safe as $$
+  select coalesce(
+           source_id in ('nsdi', 'osm', 'dghs_loc')
+           and jsonb_typeof(lists) = 'array' and lists ? source_id
+           and not (source_id = 'osm'
+                    and coalesce(ext_ids ->> 'source', '') || ' ' || coalesce(ext_ids ->> 'source_name', '') ~* 'lged'),
+         false)
+$$;
+
+-- "About here" rule 4: a point within about 30 m (0.0003 degrees, the test of step 30's
+-- point_on_place_centre) of the centre of a union, pourashava, upazila, city corporation or district
+-- is a centroid typed as a site, never a marker. `centres` is a table with the centre points in
+-- column `c` (step 30's bld.place_centre in the build; a mock in test_rules.sql), so the rule can be
+-- tested without a build. plpgsql, so loading the rules does not need bld to exist. A missing point
+-- counts as on a centre (fail closed).
+create or replace function etl.near_place_centre(pt geometry, centres regclass) returns boolean
+language plpgsql stable as $$
+declare
+  hit boolean;
+begin
+  if pt is null then
+    return true;
+  end if;
+  execute format('select exists (select 1 from %s c where st_dwithin($1, c.c, 0.0003))', centres) into hit using pt;
+  return hit;
+end $$;
+
 -- Method 3: the words of an institution's name that tell two institutions of one place apart and that
 -- etl.inst_core leaves out as generic: girls / boys, technical, model, pilot, zilla, academy,
 -- moddho (middle), central, old, new, cadet … ("Phulpur Pilot Model Govt. High School" is not
