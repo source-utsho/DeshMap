@@ -378,6 +378,20 @@ describe('a post', () => {
     });
   });
 
+  it('keeps the stage its work had that day, for the strip under it', async () => {
+    await inCountry(async (c) => {
+      await c.post('on a work', work('P-101'), { stageThen: 'planned', planStaleThen: true });
+      await c.post('on a place', place('UN-2'));
+      for (const [name, ref, then] of [
+        ['on a work', work('C-101'), { stageThen: 'planned', planStaleThen: true }],
+        ['on a place', place('UN-2'), { stageThen: null, planStaleThen: false }],
+      ] as const) {
+        expect(await only(c, ref), name).toMatchObject(then);
+        expect(await getPost(c.id(name), null, c.db), name).toMatchObject(then);
+      }
+    });
+  });
+
   it('stands under the name its member has now, with the member’s colour', async () => {
     await inCountry(async (c) => {
       const author = await seedMember({ displayName: 'e2e Old Name' }, c.db);
@@ -466,7 +480,7 @@ describe('a post', () => {
       await c.db`insert into app.post_like (post_id, account_id) values (${c.id('whole')}, ${reader})`;
       const list = await postsOfPage(work('C-101'), { viewer: { accountId: reader } }, c.db);
       const post = list!.posts[0]!;
-      expect(Object.keys(post).sort()).toEqual(['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'state']);
+      expect(Object.keys(post).sort()).toEqual(['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'stageThen', 'state']);
       expect(Object.keys(post.page).sort()).toEqual(['gone', 'id', 'kind', 'titleBn', 'titleEn']);
       expect(Object.keys(post.photos[0]!).sort()).toEqual(['atSite', 'height', 'id', 'placeBn', 'placeEn', 'rough', 'tag', 'takenAt', 'thumbHeight', 'thumbWidth', 'v', 'width']);
       const [photo] = await c.db<{ stored_name: string; clear_name: string }[]>`select stored_name, clear_name from app.post_photo where post_id = ${post.id}`;

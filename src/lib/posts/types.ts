@@ -2,6 +2,7 @@
 // No server import: a screen may read this file.
 
 import type { PhotoTag } from '../contrib/rules';
+import type { StageKey } from '../i18n/glossary';
 
 /** The four kinds of page a post can be for (SPEC C2). A page's id is checked by normaliseFollowId (src/lib/follow/types.ts): the same four kinds. */
 export const PAGE_KINDS = ['work', 'place', 'office', 'firm'] as const;
@@ -21,7 +22,7 @@ export interface PageRef {
 export const POST_STATES = ['public', 'waiting', 'hidden', 'removed'] as const;
 export type PostState = (typeof POST_STATES)[number];
 
-// — card 4: reading posts —
+/* ───────────── card 4: a post as a reader gets it ───────────── */
 
 /** The page a post is for, as it is now. */
 export interface PostPageView extends PageRef {
@@ -70,6 +71,10 @@ export interface PostView {
   /** When it was posted (ISO). */
   at: string;
   page: PostPageView;
+  /** A work's stage on the day of the post (C22); null for the other pages. With `planStaleThen` a view is a StripPost: stripsOf() of ./strip.ts takes it as it is. */
+  stageThen: StageKey | null;
+  /** The work's plan was old by that day, with no tender seen. */
+  planStaleThen: boolean;
   /** As typed: plain text. */
   body: string;
   photos: PostPhotoView[];

@@ -26,7 +26,7 @@ import { openCursor, sealCursor } from '../data/cursor-seal';
 import { placeWhere } from '../data/now';
 import { sql, type Sql } from '../db';
 import { normaliseFollowId } from '../follow/types';
-import { isPlaceTier, placeName, type Lang } from '../i18n';
+import { isPlaceTier, placeName, type Lang, type StageKey } from '../i18n';
 import { IDENTITY_ID } from '../identity/token';
 import { memberMark } from './mark';
 import type { PageKind, PageRef, PostList, PostPageView, PostPhotoView, PostState, PostView } from './types';
@@ -195,6 +195,8 @@ interface PostRow {
   page_id: string;
   title_bn: string;
   title_en: string;
+  stage_then: StageKey | null;
+  plan_stale_then: boolean;
   /** The page as it is now: its own id, null when it is gone, and what its heading is made of. */
   now_id: string | null;
   headline_bn: string | null;
@@ -283,7 +285,7 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
   const theirs = sql`p.account_id = ${me} and p.state <> 'removed'`;
   const [posts, photos] = await Promise.all([
     db<PostRow[]>`
-      select p.post_id, p.account_id, a.display_name, p.created_at, p.body, p.like_count, p.page_kind, p.page_id, p.title_bn, p.title_en,
+      select p.post_id, p.account_id, a.display_name, p.created_at, p.body, p.like_count, p.page_kind, p.page_id, p.title_bn, p.title_en, p.stage_then, p.plan_stale_then,
              case when p.state = 'public' and not ${shownWhere('p')} then 'hidden' else p.state end as state,
              exists (select 1 from app.post_like l where l.post_id = p.post_id and l.account_id = ${me}) as liked,
              (select count(*)::int from app.post_comment c where c.post_id = p.post_id and ${commentShownWhere('c')}) as comments,
@@ -321,6 +323,8 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
         mine: me !== null && r.account_id === me,
         at: r.created_at.toISOString(),
         page: toPage(r),
+        stageThen: r.stage_then,
+        planStaleThen: r.plan_stale_then,
         body: r.body,
         photos: photos.filter((f) => f.post_id === r.post_id).map(toPhoto),
         likes: r.like_count,
