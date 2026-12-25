@@ -33,7 +33,8 @@ All in `e2e/net3-post-page.spec.ts` (15 tests, bn and en, 360×740), except wher
 ## Decided here, not in the plan
 
 - **After "Delete"** the page stays and says "Your post has been deleted.", with a button to the page it was on. That page takes the dead
-  address's place in the history, and Back never shows the deleted post: the pages behind are asked for again on leaving.
+  address's place in the history. On leaving, the page one comes back to is asked for again; until that answer is there, on a slow line, Back
+  shows the list as it was drawn before, the deleted post in it.
 - **A chat's third line** (`og:description`) is the line of SPEC §5, "Posts are people's own words…": the card shows official figures, so it says
   that the link is a post. The browser's tab says "Post: <page>", the card's title is the page's name alone.
 - For the author too the metadata of a waiting or hidden post says only "Post".
