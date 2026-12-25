@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NowItem, NowList, NowPage } from '@/lib/data/now';
+import { forgetReader } from '@/lib/posts/forget-reader';
 import { fromList, goOn, holds, keepFeed, keptFeed, readAgain, shownParts, underIt, withPage, type Feed } from './feed';
 
 // What the list of the feed becomes when a page comes in under it, when it is asked for again behind the
@@ -138,5 +139,11 @@ describe('what this tab remembers', () => {
     expect(keptFeed('U-2', false)).toBeNull();
     keepFeed({ ...kept, place: 'U-2' });
     expect(keptFeed('U-1', false)).toBeNull();
+  });
+
+  it('and nothing after “Sign out”: whoever signs in next is a member too', () => {
+    keepFeed({ place: 'U-1', member: true, chips: { reach: 'district', following: false, posts: true, fromEmpty: false }, lists: new Map() });
+    forgetReader();
+    expect(keptFeed('U-1', true)).toBeNull();
   });
 });

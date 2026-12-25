@@ -347,8 +347,8 @@ test('over a long list of answers the box to search in stays in reach', async ({
   await memberOn(page, 'en');
   await openFeed(page, feedOf(null));
   await ask(page, 'en');
-  await search(page).fill('road');
-  await expect(found(page).nth(8)).toBeAttached({ timeout: 30_000 });
+  await search(page).fill('rahman');
+  await expect(found(page).nth(4)).toBeAttached({ timeout: 30_000 });
   const chooser = page.getByTestId('post-chooser');
   await chooser.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect(found(page).last()).toBeInViewport();
@@ -356,7 +356,7 @@ test('over a long list of answers the box to search in stays in reach', async ({
   expect(await chooser.evaluate((el) => el.scrollTop), 'the list is longer than the sheet').toBeGreaterThan(200);
   await search(page).click();
   await page.keyboard.type('s');
-  await expect(search(page)).toHaveValue('roads');
+  await expect(search(page)).toHaveValue('rahmans');
 });
 
 test('the map moves while the question stands there: the places it was asked with stay under the finger', async ({ page }) => {

@@ -47,3 +47,12 @@ people's posts, and the chip "মানুষের পোস্ট" / "People's
 - An opened fold is closed again after Back; the place in the list is right all the same.
 - `docs/ARCHITECTURE.md` still says what step 1 built.
 - **Reviewer, first:** `NowView.tsx` from "What came back" to "What Back finds here"; then Back on a slow line with the older days open.
+
+## Changed after the review, by the lead
+
+- **"Sign out" clears what the feed remembers** (`onForgetReader` in `feed.ts`): on a shared phone the next member saw the last one's hearts and "Delete" until
+  the new answer came, and for good when none did.
+- **A late answer after a post leaves a reader who has gone on down the list where they are** (`aside` in `NowView`); only who has stayed is shown the list
+  from its start. After 20 seconds without an answer a line says where the post is.
+- `underIt` in `feed.ts` holds the rule of "Show more" (a page that was asked for from a list that has started anew since is left out), and has a test.
+- "People's posts" with none at all says so: "None in the last 180 days either." The way on from the end of the record's list no longer promises older posts.

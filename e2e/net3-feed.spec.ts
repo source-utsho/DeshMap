@@ -481,6 +481,37 @@ test.describe('the code of the heart and the menu does not come', () => {
   });
 });
 
+// One phone, two members: the second never sees what the first one liked and wrote, not even until the answer is there.
+test('after “Sign out” the feed remembers nothing of whoever read it', async ({ page }) => {
+  const area = await areaOf(12, 'en');
+  const [first, second] = [await member(), await member('e2e সবুজ')];
+  const own = await seed(first, { kind: 'place', id: area.upazila }, 1);
+  const liked = await seed(second, { kind: 'place', id: area.upazila }, 2);
+  await signIn(page, first);
+  const view = await open(page, area.upazila, 'en');
+  await card(view, liked).getByTestId('post-like').click();
+  await expect(card(view, liked).getByTestId('post-like')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForLoadState('networkidle');
+  await page.getByTestId('feed-pane').getByTestId('my-page-link').click();
+  await page.getByTestId('signout').click({ timeout: 45_000 });
+  await expect(page.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+  await signIn(page, second);
+  // The answer for the second is a long time coming.
+  let asked = 0;
+  await page.route((url) => url.pathname === '/api/now', () => void (asked += 1));
+  await page.getByTestId('back-to-map').click();
+  await page.waitForURL((url) => url.searchParams.get('place') === area.upazila, { timeout: 45_000 });
+  await page.getByTestId('rail-stories').click({ timeout: 30_000 });
+  await expect(view).toBeVisible({ timeout: 45_000 });
+  await expect(async () => expect(asked + (await card(view, own).count())).toBeGreaterThan(0)).toPass({ timeout: 30_000 });
+  await expect(card(view, liked).locator('[aria-pressed="true"]')).toHaveCount(0);
+  // The server's own first list, if it stands there: made for the second.
+  if ((await card(view, own).count()) === 0) return;
+  await card(view, own).getByTestId('post-menu-button').click();
+  await expect(card(view, own).getByTestId('post-share')).toBeVisible();
+  await expect(card(view, own).getByTestId('post-delete')).toHaveCount(0);
+});
+
 test('who joins with the feed open keeps their place, and their own posts can be deleted', async ({ page }) => {
   const area = await areaOf(9, 'en');
   const author = await member();

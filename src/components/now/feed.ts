@@ -4,6 +4,7 @@
 
 import type { NowItem, NowList, NowPage } from '@/lib/data/now';
 import type { Reach } from '@/lib/now/rules';
+import { onForgetReader } from '@/lib/posts/forget-reader';
 import type { PostPage } from '@/lib/posts/types';
 
 /** One answer and the pages added under it ("Show more", "Older"). */
@@ -139,6 +140,10 @@ export interface KeptFeed {
 
 // In memory alone, and one feed: gone when the page is loaded anew. A phone is often shared, so nothing of it is written down.
 let kept: KeptFeed | null = null;
+// Whoever signs in next is a member too: which of these posts were the last one's, and which they liked, is not for them.
+onForgetReader(() => {
+  kept = null;
+});
 
 export function keepFeed(feed: KeptFeed): void {
   kept = feed;
