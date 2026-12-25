@@ -196,6 +196,7 @@ describe('a page that opens with a `do`', () => {
     await settled();
     expect(one.run).toHaveBeenCalledTimes(1);
     expect(writes).toEqual([{ url: '/w/C-1', told: true }]);
+    expect(held.size).toBe(0); // spent at once, also where no second button comes in
     expect(history.state[MARK]).toBeUndefined();
     expect(history.state.other).toBe(1);
   });
