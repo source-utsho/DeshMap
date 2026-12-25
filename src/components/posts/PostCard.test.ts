@@ -109,6 +109,12 @@ it('the words are text and nothing else: no tag, no link, their lines kept', () 
   expect(markup).not.toContain('<a ');
 });
 
+it('a post of photos alone has no empty line for its words (C3)', () => {
+  const markup = draw(post({ body: '', photos: [photo(1)] }));
+  expect(from(markup, 'post-body')).toBeNull();
+  expect(from(markup, 'post-photos')).not.toBeNull();
+});
+
 it('the name is no link, and its mark says nothing to a screen reader', () => {
   const markup = draw(post(), 'en', { here: { kind: 'work', id: 'C-1' } });
   expect(from(markup, 'post-mark')).toMatch(/^<span aria-hidden="true"[^>]*style="background-color:var\(--mark-3\)">র<\/span>/);

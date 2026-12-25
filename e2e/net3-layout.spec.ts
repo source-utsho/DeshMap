@@ -1,6 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
+import sharp from 'sharp';
 import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb } from '../src/lib/contrib/testing/e2e';
+import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { cleanPosts, seedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
@@ -43,7 +45,7 @@ async function openPosts(page: Page, { lang, baseURL, after }: Parameters<Screen
   after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
   after(() => cleanPosts({ accounts: [member.accountId] }));
   const firm = await firmOf(screen, lang);
-  const photo = { placeId: 'U-166', rough: true };
+  const photo = { placeId: 'U-166', rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
   for (let i = 0; i < posts; i++) {
     await seedPost({
       accountId: member.accountId,
@@ -54,8 +56,6 @@ async function openPosts(page: Page, { lang, baseURL, after }: Parameters<Screen
       createdAt: new Date(Date.now() - (i + 1) * 60_000),
     });
   }
-  // The photos have no files: a small picture stands for each.
-  await page.route('**/api/posts/photo/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#7a9"/></svg>' }));
   await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
   await page.goto(`/firm/${firm}`);
   const section = page.getByTestId('posts-section');

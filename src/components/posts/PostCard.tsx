@@ -53,9 +53,12 @@ export function PostCard({ post, lang, t, here, menu, actions }: PostCardProps) 
 
       {named && <PageName post={post} lang={lang} t={t} />}
 
-      <p className={cn('text-body [overflow-wrap:anywhere] whitespace-pre-line text-fg', named ? 'mt-1' : 'mt-2.5')} data-testid="post-body">
-        {post.body}
-      </p>
+      {/* A post may be photos alone (C3). */}
+      {post.body && (
+        <p className={cn('text-body [overflow-wrap:anywhere] whitespace-pre-line text-fg', named ? 'mt-1' : 'mt-2.5')} data-testid="post-body">
+          {post.body}
+        </p>
+      )}
 
       {post.photos.length > 0 && <Photos post={post} name={name} lang={lang} t={t} />}
 

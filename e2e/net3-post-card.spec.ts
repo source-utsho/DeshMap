@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
+import sharp from 'sharp';
 import { cleanSignup, e2eAccount, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb, testIp } from '../src/lib/contrib/testing/e2e';
+import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { formatDateTime } from '../src/lib/format';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { cleanPosts, refuseLive, seedComment, seedPost, type SeedPost } from '../src/lib/posts/testing';
@@ -72,8 +74,6 @@ test.afterEach(async () => {
 async function open(page: Page, at: PageRef, lang: Lang, as?: E2eAccount): Promise<Locator> {
   const url = new URL(test.info().project.use.baseURL!).origin;
   await page.context().addCookies([{ name: LANG_COOKIE, value: lang, url }, ...(as ? [{ ...as.cookie, url }] : [])]);
-  // The photos of these posts have no files: a small picture stands for them.
-  await page.route('**/api/posts/photo/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#7a9"/></svg>' }));
   await page.goto(`/${at.kind === 'work' ? 'w' : at.kind}/${at.id}`);
   const section = page.getByTestId('posts-section');
   await expect(section).toBeVisible();
@@ -95,7 +95,7 @@ for (const lang of LANGS) {
     while (markOf(second.accountId) === markOf(first.accountId)) second = await member('e2e সবুজ');
     const at = new Date(Date.now() - 60_000);
     const body = `${RUN} প্রথম লাইন\nhttps://example.com/${'long-'.repeat(20)}\n\n<b>শেষ</b> লাইন`;
-    const photo = { placeId: PLACE.id, rough: true };
+    const photo = { placeId: PLACE.id, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
     const { postId } = await seedPost({ accountId: author.accountId, page: { kind: 'work', id: work!.id }, titleBn: work!.bn, titleEn: work!.en, body, likeCount: 2, photos: [photo, photo], createdAt: at });
     for (const by of [first, second]) await seedComment({ postId, accountId: by.accountId, body: 'e2e' });
     await seed(first, { kind: 'place', id: PLACE.id }, 2);
@@ -119,6 +119,8 @@ for (const lang of LANGS) {
     for (const i of [0, 1]) {
       await expect(images.nth(i)).toHaveAccessibleName(w.photo(digits(i + 1, lang), 'e2e রিনা', PLACE[lang]));
       await expect(images.nth(i).locator('xpath=ancestor::a')).toHaveAttribute('href', `/p/${postId}`);
+      await images.nth(i).scrollIntoViewIfNeeded();
+      await expect.poll(() => images.nth(i).evaluate((img: HTMLImageElement) => img.naturalWidth), 'the small copy came').toBe(480);
     }
     await expect(post.getByTestId('record-strip')).toHaveAttribute('href', `/w/${work!.id}`);
     await expect(post.getByTestId('post-likes')).toHaveText(w.likes);

@@ -78,8 +78,9 @@ export function PostList({ page, first }: PostListProps) {
   );
   return (
     <div ref={box} className="flex flex-col gap-3" data-testid="post-list">
+      {/* The key makes it a new line after a second post, so it is said again. */}
       <p role="status" className="sr-only">
-        {said}
+        {said && <span key={gone.length}>{said}</span>}
       </p>
       {(shown.posts.length > 0 || place) && (
         <ul className="flex flex-col gap-3">
