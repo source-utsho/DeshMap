@@ -187,3 +187,25 @@ test('the map gains nothing: no layer, no source, no marker', async ({ page }) =
     expect(drawn.markers).toBe(0);
   }
 });
+
+test('a post deleted at its own address is not on the sheet either, which Back shows as it was drawn before', async ({ page }) => {
+  const [work] = await e2eDb()<{ id: string }[]>`select anchor_record_id as id from pub.work where upazila_id = ${UPAZILA} and anchor_record_id like 'C-%' order by work_id offset 2 limit 1`;
+  const me = await e2eAccount({ displayName: 'e2e me' });
+  try {
+    const { postId } = await seedPost({ accountId: me.accountId, page: { kind: 'work', id: work!.id }, body: `${SAID} mine` });
+    await page.context().addCookies([{ ...me.cookie, url: new URL(test.info().project.use.baseURL!).origin }]);
+    const section = await open(page, `work=${work!.id}`, 'en');
+    await section.locator(`a[href="/p/${postId}"]`).first().click();
+    const post = page.getByTestId('open-post');
+    await post.getByTestId('post-menu-button').click({ timeout: 30_000 });
+    await post.getByTestId('post-delete').click();
+    await post.getByTestId('post-delete-yes').click();
+    await expect(page.getByTestId('post-gone')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('work-open')).toBeVisible({ timeout: 30_000 });
+    await expect(section).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    await cleanPosts({ accounts: [me.accountId] });
+    await cleanSignup({ accounts: [me.accountId], details: [me] });
+  }
+});

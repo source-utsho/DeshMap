@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostItem } from '@/lib/posts/types';
-import { beside, countsOf, deletedHere, deletePost, endOf, goOn, keepCounts, keepList, keptList, readAgain, withOlder, type End, type Shown } from './list';
+import { beside, countsOf, deletedHere, deletePost, drawAnew, drawnWith, endOf, goOn, keepCounts, keepList, keepMade, keptList, madeHere, readAgain, withOlder, type End, type Shown } from './list';
 
 const post = (id: string, body = id) => ({ id, body }) as PostItem;
 const list = (ids: string, next: string | null = null, rest: Partial<Shown> = {}): Shown => ({ posts: [...ids].map((id) => post(id)), next, ...rest });
@@ -156,6 +156,16 @@ describe('the answer to “Delete”', () => {
     expect(deletedHere()).toContain('p2');
   });
 
+  it('the pages that the phone has saved are gone through when the post is not there any more, and else left alone', async () => {
+    const has = vi.fn(async () => false);
+    vi.stubGlobal('caches', { has });
+    for (const [status, looks] of [[403, 0], [500, 0], [204, 1], [404, 2]] as const) {
+      answer(async () => new Response(status === 204 ? null : '{}', { status }));
+      await deletePost('p3', 'en');
+      expect(has, String(status)).toHaveBeenCalledTimes(looks);
+    }
+  });
+
   it('429 says when to try again, in the reader’s language', async () => {
     answer(async () => new Response('{}', { status: 429, headers: { 'retry-after': '130' } }));
     expect(await deletePost('p1', 'en')).toEqual({ key: 'limit', time: '3 minutes' });
@@ -168,6 +178,33 @@ describe('the answer to “Delete”', () => {
     expect(fetch).not.toHaveBeenCalled();
     answer(() => Promise.reject(new TypeError('Failed to fetch')));
     expect(await deletePost('p1', 'en')).toEqual({ key: 'network' });
+  });
+});
+
+describe('a page that is older than what this tab knows', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lacks a post that was made here, until a drawing of it brings the post, or the post is deleted', async () => {
+    keepMade('m1', { kind: 'work', id: 'C-1' });
+    keepMade('m2', { kind: 'work', id: 'C-1' });
+    drawnWith([post('x')]);
+    expect([madeHere('m1'), madeHere('m2'), madeHere('x')]).toEqual([true, true, false]);
+    drawnWith([post('m1'), post('x')]);
+    expect([madeHere('m1'), madeHere('m2')]).toEqual([false, true]);
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 204 }));
+    await deletePost('m2', 'en');
+    expect(madeHere('m2')).toBe(false);
+  });
+
+  it('is asked for once, though two parts of the screen find it at the same moment', async () => {
+    const router = { refresh: vi.fn() };
+    drawAnew(router);
+    drawAnew(router);
+    expect(router.refresh).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    drawAnew(router);
+    expect(router.refresh).toHaveBeenCalledTimes(2);
   });
 });
 
