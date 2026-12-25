@@ -22,4 +22,28 @@ export const LIMITS = {
   adminSignInIp: { bucket: 'admin:signin:ip', limit: 8, windowSec: 900 },
   /** A signed-in moderator's actions. */
   adminIp: { bucket: 'admin:ip', limit: 600, windowSec: 600 },
+  /** Asking for a sign-up code (network step 2, SPEC B11): per network address, in the route. */
+  codeIp: { bucket: 'code:ip', limit: 10, windowSec: 3600 },
+  /** Checking a code, per network address; wrong codes are also counted on the code itself. */
+  codeCheckIp: { bucket: 'code:check:ip', limit: 30, windowSec: 600 },
+  /** Codes sent to one address or number (key: its mark), in src/lib/auth/code.ts. */
+  codeMark: { bucket: 'code:mark', limit: 3, windowSec: 900 },
+  codeMarkDay: { bucket: 'code:mark:day', limit: 8, windowSec: 86_400 },
+  /** A Facebook sign-in's state is good for one return (a copied callback is refused); keyed by the state. */
+  facebookState: { bucket: 'facebook:state', limit: 1, windowSec: 86_400 },
+  /**
+   * A member's position (network step 2, B30-B32): per account (key: the account id, never a
+   * coordinate), a fix a minute at most with room to spare; per network address looser, because a
+   * mobile operator puts many phones behind one address.
+   */
+  posAccount: { bucket: 'pos:acct', limit: 90, windowSec: 3600 },
+  posIp: { bucket: 'pos:ip', limit: 600, windowSec: 3600 },
+  /**
+   * Adding and removing a member's ways (B18), per account (key: the account id), on top of the
+   * per-address limit: one bucket for both, enough to add five ways and remove some, too few to walk
+   * addresses past an account from many networks. Only adds that got past the code and removes are
+   * counted (POST /api/auth/way/add gives the hit back otherwise; wrong codes are capped per code),
+   * so failed tries never stop a member removing a way (C15 item 32).
+   */
+  wayAccount: { bucket: 'way:acct', limit: 20, windowSec: 3600 },
 } as const satisfies Record<string, Rule>;

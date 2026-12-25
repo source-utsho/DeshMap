@@ -1,6 +1,7 @@
 // Keeps the worker's own tables small. Nothing breaks if it never runs; they only grow.
 
 import type { ISql } from 'postgres';
+import { pruneLoginCodes } from '../../src/lib/auth/code';
 import { pruneRateLimits } from '../../src/lib/http/rate-limit';
 
 export interface HousekeepingReport {
@@ -8,6 +9,8 @@ export interface HousekeepingReport {
   events: number;
   pushLog: number;
   seen: number;
+  /** Sign-up codes a day past their end (network step 2). */
+  loginCodes: number;
 }
 
 /** Events older than any digest still waiting for them (a digest waits at most a day). */
@@ -23,5 +26,6 @@ export async function runHousekeeping(app: ISql, now: Date = new Date()): Promis
   const events = (await app`delete from app.follow_event where created_at < ${ago(EVENT_DAYS)}`).count;
   const pushLog = (await app`delete from app.push_log where sent_at < ${ago(PUSH_LOG_DAYS)}`).count;
   const seen = (await app`delete from app.watch_seen where seen_at < ${ago(SEEN_DAYS)}`).count;
-  return { rateLimits, events, pushLog, seen };
+  const loginCodes = await pruneLoginCodes(app as Parameters<typeof pruneLoginCodes>[0], now);
+  return { rateLimits, events, pushLog, seen, loginCodes };
 }

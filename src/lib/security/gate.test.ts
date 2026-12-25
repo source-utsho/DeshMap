@@ -137,3 +137,13 @@ describe('httpsTarget', () => {
     expect(httpsTarget(HTTP, 'http://127.0.0.1:3220', '/', '')).toBeNull();
   });
 });
+
+// The preview sender of sign-up codes works only while this is true (network step 2, B33).
+describe('previewGateOn', () => {
+  it('is the same test as the gate: a key that is not empty', async () => {
+    const { previewGateOn } = await import('./gate');
+    expect(previewGateOn({ DESHMAP_PREVIEW_KEY: 'a key' })).toBe(true);
+    expect(previewGateOn({ DESHMAP_PREVIEW_KEY: '' })).toBe(false);
+    expect(previewGateOn({})).toBe(false);
+  });
+});

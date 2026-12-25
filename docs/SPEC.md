@@ -27,7 +27,8 @@ upazila / city corporation → union / pourashava.
 | `/office/[officeId]` | Office page. |
 | `/search?q=` | Search results; also the instant search overlay on the map. |
 | `/following` | Followed places, works, firms and offices, with what is new since the last visit (an office can be followed only from screens the switch shows). |
-| `/me` | Sign in / passkey, my reports and photos, language, alerts. |
+| `/me` | Sign in / passkey, my reports and photos, language, alerts. Network step 2 (switch on): the Join button for a visitor; for a member the ways to sign in, the area, "Keep my area", the stored position and "Delete account" (§8). |
+| `/auth/facebook/callback` | Network step 2: where Facebook sends a person back after its screen; answers a redirect to the screen they came from. |
 | `/contribute/[recordId]` | Add a pin, a photo or a report to a work. |
 | `/open-report/[id]` | One open report: a citizen's photos that match no work (§8). Pending: its author and moderators only; never indexed. |
 | `/admin` | Moderation queue and audit log (admin key). |
@@ -47,6 +48,13 @@ Every GET under `/api/` except `/api/health` and `/api/card/` answers DeshMap's 
 `DESHMAP_NET_PAGES_FEED`, on only for the exact value `on`. Off, the site is as it was before the
 step: the rail says গল্প, the pages keep their old headers, and `/api/now*` answers 404. The parts of
 this spec marked "network step 1" describe the site with the switch on.
+
+**Network step 2** (sign-up, `docs/specs/network-2-sign-up/`) is behind `DESHMAP_NET_SIGNUP`, on only
+for `on`, and shows only when at least one way to join is set up on the server. Off, the site is as
+before the step: `/me` has the passkey form, nothing offers to join, the sign-up addresses under
+`/api/auth/` and `/auth/facebook/callback` answer 404, and Privacy, Terms and the console are
+unchanged. Accounts, ways and positions already kept stay kept. The parts marked "network step 2"
+describe the site with the switch on.
 
 Language is a cookie (`lang`, default `bn`); `?lang=en` sets it. The request gate (`src/proxy.ts`)
 enforces the preview key when `DESHMAP_PREVIEW_KEY` is set: without the key cookie every path answers
@@ -70,7 +78,19 @@ visitors without the key.
 - **Near me:** asks for location once, finds the visitor's union/upazila **in the browser** (point in
   polygon on the place tiles or a small place-lookup file — the coordinates are not sent to the server),
   selects it and flies there. If permission is refused: a place picker (district → upazila) and search.
-  The last place is remembered on the device.
+  The last place is remembered on the device. Near me itself never sends the point. One exception
+  for signed-in members (network step 2, switch `DESHMAP_NET_SIGNUP`, owner 25 December 2026): a
+  member who presses **Where I am now** while choosing their area sends their exact position in the
+  body of `POST /api/auth/position`; the server finds the upazila and union itself, keeps only the
+  latest position, locked, shows it to nobody, and deletes it with `DELETE /api/auth/position` or the
+  account (docs/specs/network-2-sign-up, B30, B32).
+  **Keep my area where I am** (same switch, on `/me` and in the area step, off until the member
+  turns it on): while DeshMap is open and the phone already allows the position, it sends one fix on
+  opening and then only after moving 250 m, at most once a minute. The map then opens on the upazila
+  the member is in (a city corporation where no upazila holds the point, else the district), ahead of
+  the chosen area, and that place is followed; a follow made this way is the only one moving on
+  removes. Turning it off, the stored position's delete button and deleting the account all delete
+  the position and stop the sending. A visitor, and a member who turned nothing on, send nothing.
 - Filters: stage, work type, fiscal year (slider), value range. Filters are in the URL.
 - Done when: on a 360×740 phone, from cold load to "works in my upazila" takes two taps; the feed and
   the map always agree; with location refused everything is still reachable.
@@ -239,8 +259,33 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   stored re-encoded (WebP, max 1600 px) with metadata stripped after capture time and GPS are read.
 - **Report:** a category (work not started, stopped, poor quality, finished well, wrong information,
   other) and up to 500 characters.
-- Sign-in: **passkey** (WebAuthn), display name only — no phone, no e-mail, no password. Contributing
+- Sign-in (network step 2, owner ruling 17; while `DESHMAP_NET_SIGNUP` is off, passkey only, as
+  before): by a **code** sent to an email address or a Bangladesh mobile number, or by **Facebook**,
+  or by a **passkey** (WebAuthn); any one is enough, and a passkey can be added as an extra. No
+  password. The email, number and Facebook identity are shown to nobody and are kept locked
+  (docs/specs/network-2-sign-up/SPEC.md B10, B17, B21). Contributing
   without an account is allowed from a device-bound anonymous identity, rate-limited.
+- **Accounts** (network step 2, switch on; docs/SIGNUP.md):
+  - Joining: "Join DeshMap" on the Feed, `/following` and `/me` opens one sheet: mobile number,
+    email or Facebook (only the ways set up on the server; a way at its daily stop is shut for the
+    day), then a 6-digit code (10 minutes, 5 tries, a new one after a minute), then a name for a new
+    person, then an area (offered: the place on screen; or search; or "Where I am now"; or skip),
+    then the offer of a passkey. Until the code is right, a known and an unknown address get the same
+    answers. In the private preview the code is shown on the screen instead of being sent.
+  - The name is checked like any display name and may not pass for DeshMap, a moderator or an
+    admin. The area is a district, upazila, union, city corporation or pourashava; choosing it
+    follows it, and a member opens `/` on it (once per visit; "Whole country" stays one tap away).
+  - `/me` lists the member's ways (email and number shortened, Facebook "connected") and passkeys;
+    a way is added only after its code or Facebook's screen; the last way in has no remove button.
+    It shows the area, "Keep my area where I am" and, when a position is kept, when it was last sent
+    with a button that deletes it.
+  - **Delete account** (`/me`, the foot): one confirmation, no password. The account, its ways and
+    the kept details, its position, follows and areas go at once; what is still waiting is
+    withdrawn; approved photos and reports stay with no link to the person. The device's follow list
+    is cleared. A blocked account may delete itself, and its number, email or Facebook then cannot
+    be used to join again. A blocked account that is not deleted still signs in and reads.
+  - With the switch off none of this is shown, and accounts made by a code can sign in only with a
+    passkey they added.
 - Everything is **pending until a moderator approves or rejects** it (with a reason); authors see their
   own pending items. Rate limits per identity and per IP; file type and size checked on the server;
   images re-encoded before they are ever served.
@@ -256,8 +301,11 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   moderators only, as its distance from the work's place. The display name is seen by its owner
   and moderators only — contributions appear as "a citizen". Authors can take back an item that is
   still waiting; at most 20 wait per author. Blocking a sender also blocks the accounts it used
-  and rejects what it has waiting. Signing out also forgets the device identity. The last passkey
-  of an account cannot be removed.
+  and rejects what it has waiting. Signing out also forgets the device identity. The last way in
+  of an account cannot be removed: its passkeys and its email addresses, mobile numbers and
+  Facebook identity are counted together. A way is added only after a code sent to it (or
+  Facebook's screen), and one that belongs to another account is refused with "sign in with it
+  instead", said only after that proof.
 - **The road you are on** (photo flow, 20 Dec 2026): on a good position (± 50 m or better) the phone
   asks for the LGED road lines of the nine zoom-12 tiles around it and works out itself which road it
   is on; it says the road's name and lists the works whose title names that road (while the gate
@@ -302,7 +350,8 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
 
 ### 9. Follow and alerts
 - Follow a place, a work or a firm — stored on the device for visitors, in the account for signed-in
-  users. `/following` shows what is new. Network step 1 (switch on) adds the office: its page has a
+  users. Network step 2: a member's chosen area is followed when chosen (unfollowing it later keeps
+  the area), and "Keep my area where I am" follows the place the member is in. `/following` shows what is new. Network step 1 (switch on) adds the office: its page has a
   Follow button, `/following` lists it under Offices, and what is new for it is its tenders
   published and contracts signed in the last 180 days. Office follows get no push yet (step 5).
 - **Follower count** (network step 1, switch on): the page header shows how many signed-in people
@@ -396,5 +445,5 @@ The site shows works to people, one place or one record at a time (card ND1).
   dates, amounts, names, places, lengths and judging or guessing words.
 
 ## Not in this build
-Play Store wrapper, phone-OTP sign-in, satellite before/after, natural-language questions, comments
+Play Store wrapper, sign-up by a number outside Bangladesh, satellite before/after, natural-language questions, comments
 between users.
