@@ -25,5 +25,5 @@ function check(input: string, letters: number): TextCheck {
 /** The words of a post, after cleaning. `empty` is the caller's to allow: a post may be photos alone (C3). */
 export const checkPostText = (input: string): TextCheck => check(input, MAX_POST_LETTERS);
 export const checkCommentText = (input: string): TextCheck => check(input, MAX_COMMENT_LETTERS);
-/** The words of a request for removal or a blur. */
+/** The words of a request for removal or a blur: its table must take 4,000 code points. */
 export const checkAskText = (input: string): TextCheck => check(input, MAX_ASK_LETTERS);

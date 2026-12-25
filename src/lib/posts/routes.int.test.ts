@@ -223,9 +223,10 @@ describe('DELETE /api/posts/[postId]', () => {
     expect((await remove(body.id)).status).toBe(204);
   });
 
-  it('is all there is for a post that exists: no address edits one', () => {
-    const methods = (route: object) => Object.keys(route).filter((name) => /^[A-Z]+$/.test(name));
+  it('is all there is for a post that exists: no address edits one, and nothing else is answered there', async () => {
+    const methods = (route: object) => Object.keys(route).filter((name) => /^[A-Z]+$/.test(name)).sort();
     expect(methods(postRoute)).toEqual(['POST']);
-    expect(methods(deleteRoute)).toEqual(['DELETE']);
+    expect(methods(deleteRoute)).toEqual(['DELETE', 'GET', 'POST']);
+    for (const method of ['GET', 'POST'] as const) expect((await answer(await deleteRoute[method]())).body).toEqual({ type: 'not_found', title: 'Not found', status: 404 });
   });
 });

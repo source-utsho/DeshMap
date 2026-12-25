@@ -12,6 +12,13 @@ import { deletePost } from '@/lib/posts/store';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * Nothing is read or sent here. Without these, an address beside this one that is not built yet
+ * (/api/posts/report) would come here and answer 405, not "not found" (C70).
+ */
+export const GET = (): Response => notFound();
+export const POST = GET;
+
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ postId: string }> }): Promise<Response> {
   if (!postsLive()) return notFound();
   const refused = await guardWrite(request, LIMITS.postsIp);

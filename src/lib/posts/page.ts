@@ -1,7 +1,7 @@
-// The page a post is for, and what the post keeps of it from the day it is made (docs/specs/
-// network-3-posts/PLAN.md §2 c): the page's own id, its name as its heading gives it, and for a work
-// the stage of that day, so that the post can still say what it was about when the record is gone
-// (C30) and when the stage has changed (C22). Read from `pub` by the page's own readers.
+// The page a post is for, and what the post keeps of it from the day it is made
+// (docs/specs/network-3-posts/PLAN.md §2 c): the page's own id, its name as its heading gives it, and
+// for a work the stage of that day. So the post can still say what it was about when the record is
+// gone (C30), and what the stage was when it has changed (C22). Read from `pub` as the page reads it.
 
 import 'server-only';
 import { workHeadline } from '@/components/work/WorkCard';

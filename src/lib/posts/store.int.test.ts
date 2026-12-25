@@ -62,21 +62,25 @@ const countedToday = async () =>
 const usedThisHour = (by = me) => hitsNow({ bucket: 'posts:acct', key: by, windowSec: 3600 }, db, at());
 
 /**
- * Lets requests meet at one moment: `hold` takes a lock they need, each is started and is waiting for
- * it before the next one starts, and then the lock is let go, with nothing written.
+ * Lets requests meet at one moment: `hold` takes a lock they need, each one is started and waits (for
+ * the lock, or for one that waits) before the next starts, and then the lock is let go, with nothing
+ * written.
  */
 async function atOneMoment<T>(hold: (tx: Sql) => Promise<unknown>, starts: (() => Promise<T>)[]): Promise<T[]> {
   const running: Promise<T>[] = [];
   const letGo = new Error('let go');
   await expect(
     other.begin(async (raw) => {
+      const [{ holder }] = await raw<{ holder: number }[]>`select pg_backend_pid() as holder`;
       await hold(raw as unknown as Sql);
       for (const start of starts) {
         running.push(start());
         await vi.waitFor(async () => {
           const [{ n }] = await other<{ n: number }[]>`
-            select count(*)::int as n from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0`;
-          expect(n, 'requests that wait').toBeGreaterThanOrEqual(running.length);
+            with recursive held (pid) as (
+              select ${holder}::int union select a.pid from pg_stat_activity a join held h on h.pid = any(pg_blocking_pids(a.pid)))
+            select count(*)::int - 1 as n from held`;
+          expect(n, 'requests that wait').toBe(running.length);
         }, 10_000);
       }
       throw letGo;

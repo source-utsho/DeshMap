@@ -1,10 +1,10 @@
 // Making and deleting a post (docs/specs/network-3-posts, C3, C7, C8; PLAN §2 o, t). The model for
-// whatever else a member writes. The pages are read from `pub` with the app's own client; a post is
+// whatever else a member writes. The page is read from `pub` with the app's own client; the post is
 // written to `db`, so the integration tests write to the test database.
 //
-// One transaction holds all of it, and takes its locks in one order: the member's account, their
-// limits, the post, the day's count last. An act that is refused or fails is undone whole, so it uses
-// up nothing of a limit, and two acts at one moment cannot both have the last place.
+// A post is made in one transaction, which takes its locks in one order: the member's account, their
+// limits, the post, the day's count last. When it is refused or fails, all of it is undone: it uses up
+// nothing of a limit, and two posts at one moment cannot both have the last place.
 
 import 'server-only';
 import { sql as defaultSql, type Sql } from '../db';
@@ -39,8 +39,8 @@ const DHAKA_AHEAD_MS = 6 * 3600_000;
 /**
  * Counts one act of a member against these limits, in the act's own transaction. Null: it is within
  * all of them. Else the limit that holds the member longest, and for how many seconds: the caller
- * undoes the transaction, and the count with it. Every caller gives the limits of one act in the same
- * order, so two acts of a member never wait on each other.
+ * undoes the transaction, and the count with it. An act names its limits in the same order every
+ * time, or two acts of one member could wait for each other.
  */
 export async function countAct<Name extends string>(
   tx: Sql,
