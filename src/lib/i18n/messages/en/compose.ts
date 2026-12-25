@@ -159,13 +159,16 @@ export const compose: Translation<typeof source> = {
   'which.none': 'None of these', // SPEC C15
   'which.none.note': 'The post then stands on the page of the union or upazila where the photo was taken.',
   // The page of such a post, in the place of its name: only the server knows which it is.
-  'here.name': 'the union or upazila where the photo was taken',
+  'here.name': 'the photo’s union or upazila',
   'here.needsPhoto': 'Without a photo the place is not known. Take a photo again, or choose another page.',
   // The work's site.
   'pin.label': 'Pin it here', // SPEC C16
   'pin.then': 'If a moderator approves, the map will show the work at this spot.', // SPEC §5
+  // “.nth”: with several photos.
   'pin.spot': 'The spot: where the phone was when the photo was taken, accurate to about {m} m.',
+  'pin.spot.nth': 'The spot: where the phone was when photo {n} was taken, accurate to about {m} m.',
   'pin.rough': 'The phone’s position was rough when the photo was taken (± {m} m): not exact enough for a pin. Take another photo in the open.',
+  'pin.rough.nth': 'The phone’s position was rough when photo {n} was taken (± {m} m): not exact enough for a pin. Take another photo in the open.',
   'site.question': 'Is this the site?', // contrib “confirm.question”
   'site.yes': 'Yes, this is it',
   'site.no': 'No',
@@ -178,6 +181,7 @@ export const compose: Translation<typeof source> = {
   'sent.site.waits': 'Your answer about the site waits for a moderator to check it.',
   'sent.site.already': 'You had answered about this site before, so the new answer was not taken.',
   'sent.site.failed': 'Your answer about the site could not be sent. The post stands.',
+  'sent.site.unheard': 'The connection broke, so it is not known whether your answer about the site arrived. The post stands.',
   // At the camera view's shutter and on /capture.
   'shot.joined': 'You are signed in. You can take the photo now.',
   'shot.finish': 'Finish your post',

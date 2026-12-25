@@ -66,8 +66,8 @@ export interface SentPost {
   state: PostState;
   /** What the server said of the pin that was ticked. Nothing, when none was, or when it had the post from an earlier try whose answer was lost: nobody knows then. */
   pin?: 'waits' | 'notTaken';
-  /** What has become of the answer to "Is this the site?". */
-  site?: 'going' | 'waits' | 'already' | 'failed';
+  /** What has become of the answer to "Is this the site?". `unheard`: nothing came back, so it may have arrived. */
+  site?: 'going' | 'waits' | 'already' | 'failed' | 'unheard';
 }
 
 export interface DraftState {
@@ -82,6 +82,8 @@ export interface DraftState {
   problem: DraftProblem | null;
   site?: SiteAnswer;
   sent: SentPost | null;
+  /** Whose the next photo is. Before that no camera comes on: nobody's photo would be the next member's, with the spot where somebody else stood. */
+  known?: true;
 }
 
 /** After this long without an answer the member can try again. */
@@ -103,12 +105,14 @@ let made = 0;
 const inDraft = ({ tag = null, ...taken }: TakenPhoto): DraftPhoto => ({ ...taken, tag, pinHere: false, id: `photo-${++made}`, photoId: null });
 
 export class PostDraft {
-  #now: DraftState;
+  #now: DraftState = { words: '', photos: [], sending: false, upload: null, problem: null, sent: null };
   #seen = new Set<() => void>();
   /** The last try, until the post is known to be there: the next one goes under the same key, or there could be two. Its photos, by id, mark and pin, stand by themselves, as they never wait in the tab. */
   #tried: (Tried & { photos: string }) | null = null;
-  /** The member whose name the sheet shows, by the tag that is theirs alone (WRITTEN_BY), once it is known. */
+  /** The member at the phone, by the tag that is theirs alone (WRITTEN_BY): whose name was heard last, and before that whom the page was drawn for. */
   #by: string | undefined;
+  /** Whom the page was drawn for, when it last said so. */
+  #drawnFor: string | undefined;
   /** The member who took the photos. */
   #owner: string | undefined;
   /** The words of this draft that wait in the tab, in case the page is left. */
@@ -119,9 +123,9 @@ export class PostDraft {
   shown = false;
   #page: SheetPage | null = null;
 
-  /** `first`: a photo that was taken before the sheet opened. */
-  constructor(first?: TakenPhoto) {
-    this.#now = { words: '', photos: first ? [inDraft(first)] : [], sending: false, upload: null, problem: null, sent: null };
+  /** Whom the page is drawn for, where that is known already (drawnFor). */
+  constructor(member?: string | null) {
+    this.drawnFor(member);
   }
 
   get = (): DraftState => this.#now;
@@ -152,10 +156,17 @@ export class PostDraft {
     this.#stay();
     this.#forget();
   }
+  /** The page says whom it was drawn for: known at once, also without a connection. Said again it is no news, for somebody else may have been heard since. */
+  drawnFor(member: string | null | undefined): void {
+    if (!member || member === this.#drawnFor) return;
+    this.#drawnFor = member;
+    this.readBy(member);
+  }
   /** The sheet, or the camera before it (then without a page), has heard who is signed in, by their tag. Words of theirs that waited for the way back are here again, with their key, unless there are newer ones. */
   readBy(member: string, page?: Pick<SheetPage, 'kind' | 'id'>): void {
     const another = this.#by !== undefined && this.#by !== member;
     this.#by = member;
+    if (!this.#now.known) this.#set({ known: true });
     const { words, sending, problem } = this.#now;
     // What was said to the one before is said to nobody else; a page that is gone is gone for all.
     if (problem && (problem.key === 'signedOut' || (another && problem.key !== 'gone'))) this.#set({ problem: null });
@@ -171,6 +182,11 @@ export class PostDraft {
     this.shown = false;
     this.#forget();
     this.#set({ photosGone: undefined });
+    this.#anew();
+  }
+  /** Nothing is in hand, and no sheet is open: the next photo is of a post to come, and can be of another work. */
+  #anew(): void {
+    if (!this.shown && !this.#now.words.trim() && this.#now.photos.length === 0) this.#page = null;
   }
   /** What is over is not said again by the sheet that opens next: only a limit that still holds. */
   #forget(): void {
@@ -244,16 +260,18 @@ export class PostDraft {
   }
   /**
    * With a photo goes the spot where the one who took it stood, and nobody else has been told so: once
-   * another member has signed in, theirs go, and so does what they answered about the site. Not while they
-   * are on their way: that ends first, and in the name of the one who sent them.
+   * another member has signed in, theirs go, and so does what they answered about the site. So does what was
+   * taken before it was known by whom. Not while they are on their way: that ends first, and in the name of
+   * the one who sent them.
    */
   #settle(): void {
     if (this.#now.sending) return;
-    if (this.#owner !== undefined && this.#owner !== this.#by) {
+    if (this.#owner !== this.#by) {
       this.answerSite();
       if (this.#now.photos.length > 0) {
         this.#put([]);
         this.#set({ photosGone: 'another' });
+        this.#anew();
       }
     }
     this.#owner = this.#by;
@@ -315,7 +333,7 @@ export class PostDraft {
     this.#set({ sending: false, words: '', photos: [], photosGone: undefined, site: undefined, sent: this.shown ? sent : null });
     this.#settle();
     if (!site) return sent;
-    const told = { ...sent, site: await giveAnswer(page.id, site) };
+    const told = { ...sent, site: await giveAnswer(page.id, site, by) };
     if (this.#now.sent?.id === sent.id) this.#set({ sent: told });
     return told;
   }
@@ -339,9 +357,9 @@ export class PostDraft {
     return null;
   }
   #failed(problem: DraftProblem): DraftProblem {
-    this.#set({ sending: false, problem });
     // The name in the sheet is not the one who is signed in: whose it is, the sheet has yet to hear.
     if (problem.key === 'another') this.#by = undefined;
+    this.#set({ sending: false, problem, ...(this.#by === undefined && { known: undefined }) });
     this.#settle();
     return problem;
   }
@@ -401,12 +419,13 @@ async function ask(post: object, by: string | undefined): Promise<Became> {
   }
 }
 
-/** The answer about the work's site, as today's waiting one. Whatever becomes of it, the post is there. */
-async function giveAnswer(recordId: string, site: SiteAnswer): Promise<SentPost['site']> {
+/** The answer about the work's site, as today's waiting one, by the member who gave it. Whatever becomes of it, the post is there. */
+async function giveAnswer(recordId: string, site: SiteAnswer, by: string | undefined): Promise<SentPost['site']> {
   const late = new Promise<null>((done) => setTimeout(() => done(null), PATIENCE_MS));
-  const became = await Promise.race([call('/api/contrib', { body: { kind: 'confirm', recordId, ...site } }).catch(() => null), late]);
+  const became = await Promise.race([call('/api/contrib', { body: { kind: 'confirm', recordId, ...site }, headers: by ? { [WRITTEN_BY]: by } : {} }).catch(() => null), late]);
   if (became?.ok) return 'waits';
-  return became?.code === 'already_answered' ? 'already' : 'failed';
+  if (!became || became.code === 'network') return 'unheard';
+  return became.code === 'already_answered' ? 'already' : 'failed';
 }
 
 /** 128 random bits as the address takes them (src/lib/identity/token.ts). */

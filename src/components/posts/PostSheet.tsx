@@ -83,12 +83,12 @@ function onceClear(act: () => void): void {
   sheet.addEventListener('close', () => setTimeout(() => onceClear(act), 400), { once: true });
 }
 
-function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, onSignIn, close, onSent, toWords, onAnother, site }: PostSheetOwnProps & { page: SheetPage }) {
+function Sheet({ page, draft: given, by, limits, onDraft, onPosted, onSignIn, close, onSent, toWords, onAnother, site }: PostSheetOwnProps & { page: SheetPage }) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const router = useRouter();
-  const [draft] = useState(() => given ?? new PostDraft(initialPhoto));
-  const { words, photos, photosGone, sending, upload, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
+  const [draft] = useState(() => given ?? new PostDraft(by));
+  const { words, photos, photosGone, sending, upload, problem, sent, known } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   const { kind, id } = page;
   const { reader, look } = useReader((member) => draft.readBy(member, { kind, id }));
   const [asking, setAsking] = useState(false);
@@ -98,6 +98,7 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
     if (toWords) box.current?.focus();
   }, [toWords]);
 
+  useEffect(() => draft.drawnFor(by), [draft, by]);
   useEffect(() => {
     onDraft(draft);
     draft.open();
@@ -233,7 +234,7 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
           gone={photosGone}
           ofWork={kind === 'work'}
           limits={limits}
-          still={sending || signedOut}
+          still={sending || signedOut || !known}
           refused={problem?.key === 'refused' ? problem.photo : null}
           stillIn={stillIn}
         />

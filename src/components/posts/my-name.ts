@@ -9,8 +9,12 @@ let asked: { at: number; answer: Promise<Response> } | null = null;
 export function askName(): void {
   if (asked && Date.now() - asked.at < FRESH_MS) return;
   const answer = fetch('/api/auth/account', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout?.(15_000) });
-  answer.catch(() => {}); // Nobody may come for it.
   asked = { at: Date.now(), answer };
+  // Only a name is kept. Who was nobody at the tap may have signed in by the time it is taken: with a passkey that is a matter of seconds.
+  const forget = () => {
+    if (asked?.answer === answer) asked = null;
+  };
+  answer.then((got) => got.ok || forget(), forget);
 }
 
 /** The answer to that question, for one reader; asked now, if nobody has. */

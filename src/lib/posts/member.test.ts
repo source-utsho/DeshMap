@@ -10,7 +10,7 @@ let device: { identityId: string; createdAt: Date; blocked: boolean } | null;
 vi.mock('../auth/session', () => ({ currentAccount: async () => account }));
 vi.mock('../identity', () => ({ currentIdentity: async () => device }));
 const { memberTag } = await import('./mark');
-const { limitReached, requireMember } = await import('./member');
+const { limitReached, ofAnother, requireMember } = await import('./member');
 
 const member = (blocked = false): Account => ({ accountId: 'acct-e2e', displayName: 'e2e', createdAt: '2026-12-25T00:00:00.000Z', blocked });
 const phone = (blocked = false) => ({ identityId: 'dev-e2e', createdAt: new Date(0), blocked });
@@ -56,6 +56,18 @@ describe('requireMember', () => {
     expect(await refusal(from('x'))).toEqual({ status: 403, type: 'blocked' });
     account = null;
     expect(await refusal(from('x'))).toEqual({ status: 401, type: 'signed_out' });
+  });
+});
+
+describe('ofAnother', () => {
+  // POST /api/contrib takes the answer to "Is this the site?" from anybody, and a member's own only from them.
+  it('is what a member has sent, once somebody else is signed in or nobody is', () => {
+    const mine = memberTag('acct-e2e');
+    expect([ofAnother(from(mine), member()), ofAnother(from(memberTag('acct-other')), member()), ofAnother(from(mine), null)]).toEqual([false, true, true]);
+  });
+
+  it('is nothing that does not say whose it is', () => {
+    expect([ofAnother(from(), member()), ofAnother(from(), null)]).toEqual([false, false]);
   });
 });
 

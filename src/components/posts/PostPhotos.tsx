@@ -26,7 +26,7 @@ export interface PostPhotosProps {
   /** The post is for a work: before, during or after it. */
   ofWork: boolean;
   limits: PhotoLimits;
-  /** The post is on its way, or nobody is signed in: nothing changes, and the camera is off. */
+  /** The post is on its way, or nobody is signed in, or it is not known who: nothing changes, and the camera is off. */
   still: boolean;
   /** The photo that the server does not take, by its name in the draft. */
   refused: string | null;

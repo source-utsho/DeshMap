@@ -112,14 +112,16 @@ for (const lang of LANGS) {
     // A post on one of its works says which.
     await expect(section.getByTestId('post-page')).toHaveCount(2);
 
-    // The sheet opens on what it showed before: the posts start below its first view, under the works that
-    // are under way (no tender is open here). And a thumb gets there: that list waits for "Show more".
+    // The sheet opens on what it showed before: the posts start below its first view, under its first list
+    // (open tenders, or the works under way where none is open). And a thumb gets there: a long list waits
+    // for "Show more".
     const sheet = page.locator('.dm-sheet-body');
     const top = () => section.evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest('.dm-sheet-body')!.getBoundingClientRect().top));
     const [view, first] = [await sheet.evaluate((el) => el.clientHeight), await top()];
     expect(first).toBeGreaterThan(view);
-    expect(await section.evaluate((el) => el.previousElementSibling?.getAttribute('data-section')), 'what stands before it').toBe('under_way');
-    const works = page.locator('[data-section="under_way"]').getByTestId('work-card');
+    const list = sheet.locator('[data-section]:has([data-testid="work-card"])').first();
+    expect(await section.evaluate((el) => el.previousElementSibling?.getAttribute('data-section')), 'what stands before it').toBe(await list.getAttribute('data-section'));
+    const works = list.getByTestId('work-card');
     const drawn = await works.count();
     let screens = 0;
     for (; (await top()) > view / 2 && screens < 12; screens++) {
@@ -128,7 +130,7 @@ for (const lang of LANGS) {
     }
     expect(screens, 'half-open screens to the posts').toBeLessThan(12);
     await expect(works).toHaveCount(drawn);
-    await expect(page.locator('[data-section="under_way"]').getByTestId('work-list-more')).toBeVisible();
+    if (drawn >= 20) await expect(list.getByTestId('work-list-more')).toBeVisible();
 
     const posts = await follow(page, section, lang);
     await expect(page.getByTestId('place-page')).toHaveAttribute('data-place', UPAZILA);

@@ -367,7 +367,8 @@ test.describe('camera view', () => {
     const items = page.getByTestId('camera-list-item');
     await expect(items.first()).toBeVisible({ timeout: 30_000 });
     const works = await nearWorks(page);
-    expect(await items.first().getAttribute('data-record-id')).toBe(works[0].rid);
+    // The list fills as the squares around arrive: on a slow server the nearest work is not in the first of them.
+    await expect(items.first()).toHaveAttribute('data-record-id', works[0].rid);
     // Distances only (no arrow), said as "about".
     await expect(items.first().getByTestId('camera-distance')).toHaveText(/^(প্রায় [০-৯]+ মিটার|খুব কাছে)$/);
     await expect(page.locator('[data-camera-card]')).toHaveCount(0);

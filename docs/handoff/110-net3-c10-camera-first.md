@@ -30,7 +30,7 @@ unchanged.
    have it, and the row shows it.
 4. "Is this the site?" follows today's rule (300 m, up to 100 m more for a rough position) with the photo's own position. Today's flow also asks when the position is over
    50 m, however far away the site is; here it does not.
-5. A pin belongs to one photo, the best at the tick, and goes with it. Another page takes the pin and the answer away. An answer once given stays in sight until it is sent,
+5. A pin belongs to one photo, the best at the tick (now the last one, see below), and goes with it. Another page takes the pin and the answer away. An answer once given stays in sight until it is sent,
    also when the next photo is of another spot.
 6. After Facebook the member stands at the start card, with "You are signed in. You can take the photo now." and the focus on its button; the camera does not come on by
    itself.
@@ -41,13 +41,30 @@ unchanged.
   it stays beside what is still here.
 - When another member comes, that answer goes with the photos. At both cameras the name is known before the photo, and the draft is told (`readBy(member)` without a page).
 
+## Changed after the review, by the lead
+- **Whose photo it is, is known from the page** (`drawnFor` in `mark.ts`, `PostDraft.drawnFor`, `DraftState.known`): a page with "Post" or the camera
+  carries the member's tag, never the name. Before, when the name could not be fetched, a photo belonged to nobody, and the next member who signed in
+  found it in their sheet and could post it, with the exact spot where the first one stood. Now a photo is somebody's from its first moment. While it is
+  not known whose the next one would be (the server has said "another member", and the name does not come), no camera takes one: the shutter, `/capture` and
+  "Add a photo" wait, and a line with "Try again" says why.
+- **"Pin it here" means where the last photo was taken** (`photoToPin`): decision 5 above offered the most accurate photo, also one of 900 m away. Where
+  the last one is rough, one taken within 50 m of it stands in. With several photos the line says which ("photo 2").
+- **The answer to "Is this the site?" says whose it is** (`WRITTEN_BY`, `ofAnother` in `POST /api/contrib`): with another member signed in by then it is
+  stored under nobody. When its reply is lost the line says that it is not known whether it arrived, and not "could not be sent".
+- **The question is asked again for a photo of a post to come**: when neither words nor photos were left as the sheet closed, the work chosen before is
+  forgotten (`#anew`). Before, the next photo went straight to that work, also another member's.
+- **Focus**: on the sheet's title after a work or "None of these" was chosen. **The camera view's first card** is read from its heading on small screens
+  and with large letters. **"the photo’s union or upazila"** in English, which is not cut after two lines.
+- **Before the works near by have come** the camera view says nothing of them; when they cannot be fetched it says that (`CameraPane`). Who signs in within
+  seconds of a "401" is no longer told that they are signed out (`my-name.ts`).
+
 ## Files outside the card's list, and why
 `post-draft.ts`, `kept-words.ts`, `types.ts` (pin, answer, `here`); `PostSheet`, `PostSheetLazy`, `PageChooser` (the slot, the first question); `PostCamera`, `photo-fix.ts`
 (lines and readings shared with the view); `sensors.ts` (a reading's own time); `Panes.tsx`; `/api/near`, `data/capture.ts` (titles); `made-up-phone.ts` (a refusal has its
 standard constants).
 
 ## In doubt
-- First load of `/`: `Panes` hands the camera view one more prop, the rest comes with that view. Not measured (no build).
+- First load of `/`: `Panes` hands the camera view one more prop, the rest comes with that view. Measured after the review: 169.73 KB of 170.
 - A position withdrawn while the camera is on shows as "more than 60 seconds old", not as a refusal (`sensors.ts`).
 
 For later cards: `PostSheetLazy photoFirst={{ work }}`, `ChosenWork`, `useNow`, `waitLine`, `ComposeWords`, `FinishButton`. Card 24: a pin's position is in

@@ -25,6 +25,7 @@ import { workPath } from '@/lib/ids';
 import type { BBox } from '@/lib/map/config';
 import { basemapTileUrl } from '@/lib/map/config';
 import { postsLive } from '@/lib/posts/live';
+import { drawnFor } from '@/lib/posts/mark';
 import { photoLimits } from '@/lib/posts/settings';
 import { mapFontFamilies } from '../../fonts';
 
@@ -90,7 +91,7 @@ export default async function ContributePage({ params, searchParams }: Props) {
           <p className="text-body text-fg">{t('compose.closed.form')}</p>
           <PostButton
             page={{ kind: 'work', id: work.recordId, name: workHeadline(work.card, lang) }}
-            member={viewer.account !== null}
+            member={drawnFor(viewer.account)}
             limits={photoLimits()}
             label={t('compose.post.button')}
             lead={t('compose.lead.post')}

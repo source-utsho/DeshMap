@@ -68,12 +68,19 @@ async function areaOf(nth: number, lang: Lang): Promise<Area> {
 
 /** A firm without a post, and a part of its name that is not where the name begins. */
 async function firmOf(nth: number): Promise<{ id: string; name: string; address: string; part: string }> {
+  // The words of all names in one order: one that no other name has, nor the beginning of one.
   const [firm] = await e2eDb()<{ id: string; name: string; address: string; part: string }[]>`
-    select firm_id::text as id, name, address, split_part(name, ' ', 2) as part from pub.firm f
-     where name ~ '^[A-Za-z]{4,} [A-Za-z]{7,}$' and length(address) > 10
+    with word as (
+      select firm_id, w, lag(w) over s as before, lead(w) over s as after
+        from (select distinct firm_id, w from pub.firm, regexp_split_to_table(lower(name), '[^a-z]+') w where w <> '') x
+      window s as (order by w collate "C", firm_id)
+    )
+    select f.firm_id::text as id, f.name, f.address, split_part(f.name, ' ', 2) as part
+      from pub.firm f join word on word.firm_id = f.firm_id and word.w = lower(split_part(f.name, ' ', 2))
+     where f.name ~ '^[A-Za-z]{4,} [A-Za-z]{7,}$' and length(f.address) > 10
+       and before is distinct from w and (after is null or not starts_with(after, w))
        and not exists (select 1 from app.post p where p.page_kind = 'firm' and p.page_id = f.firm_id::text)
-       and (select count(*) from pub.firm g where g.name ~* ('\\m' || split_part(f.name, ' ', 2))) = 1
-     order by md5(firm_id::text || 'entry') offset ${nth} limit 1`;
+     order by md5(f.firm_id::text || 'entry') offset ${nth} limit 1`;
   expect(firm, 'a firm found by one word').toBeTruthy();
   return firm!;
 }
@@ -209,7 +216,7 @@ for (const lang of LANGS) {
     await expect(view.locator(`li[data-key="post:${mine!.id}"]`)).toBeInViewport({ ratio: 0.9 });
     await expect(view.getByTestId('post-like')).toHaveCount(1);
     await expect(where(page)).toHaveCount(0);
-    expect([await now(page), await entryIndex(page)]).toEqual([at, first]);
+    await expect.poll(async () => [await now(page), await entryIndex(page)]).toEqual([at, first]); // the sheet closes by a step back, which takes the browser a moment
     await shot(page, `${lang}-4-first`);
 
     // The next post is a new one: the question again, whichever way the sheet closes.
@@ -309,7 +316,7 @@ for (const lang of LANGS) {
     const [mine] = await postsOf(who);
     expect(mine!.page).toBe(`work:${area.work}`);
     await expect.poll(async () => (await keys(view))[0], { timeout: 30_000 }).toBe(`post:${mine!.id}`);
-    expect([await now(page), await entryIndex(page)]).toEqual([at, first]);
+    await expect.poll(async () => [await now(page), await entryIndex(page)]).toEqual([at, first]); // the sheet closes by a step back, which takes the browser a moment
   });
 }
 

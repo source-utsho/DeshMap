@@ -45,7 +45,7 @@ export async function PostsSection({ posts, name, className }: PostsSectionProps
         </p>
       </header>
       <ClientMessages namespaces={['posts']}>
-        <PostList page={posts.page} first={posts.first} member={posts.member} />
+        <PostList page={posts.page} first={posts.first} member={posts.member !== null} />
       </ClientMessages>
     </section>
   );

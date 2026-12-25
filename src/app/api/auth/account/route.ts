@@ -4,9 +4,9 @@
 //
 // GET /api/auth/account — a member's own name, for the post sheet and the box of a comment (network step
 // 3, C4, C5), and the tag by which these tell them from another member (memberTag): what is written or
-// photographed goes with it (WRITTEN_BY). No page holds either, because the phone keeps the pages it has
-// seen. 401 for a visitor. While posts are off it does not exist. Like every read of /api/, only
-// DeshMap's own pages may ask (src/proxy.ts).
+// photographed goes with it (WRITTEN_BY). No page holds the name, because the phone keeps the pages it has
+// seen; the tag says nothing, and a page with "Post" holds it. 401 for a visitor. While posts are off it
+// does not exist. Like every read of /api/, only DeshMap's own pages may ask (src/proxy.ts).
 
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';

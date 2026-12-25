@@ -34,6 +34,7 @@ import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
 import { defaultReach, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
 import { postsLive } from '@/lib/posts/live';
+import { drawnFor } from '@/lib/posts/mark';
 import { myPage } from '@/lib/posts/notices';
 import { photoLimits } from '@/lib/posts/settings';
 import type { PageRef, PostPage } from '@/lib/posts/types';
@@ -198,7 +199,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
       const near: PostPage[] = [];
       if (work) near.push({ kind: 'work', id: work.recordId, name: workHeadline(work.card, lang) });
       if (place) near.push({ kind: 'place', id: placeId, name: placeName(place, lang) });
-      signup.posts = { member: account !== null, near, label: t('compose.post.button'), lead: t('compose.lead.post'), limits: photoLimits() };
+      signup.posts = { member: drawnFor(account), near, label: t('compose.post.button'), lead: t('compose.lead.post'), limits: photoLimits() };
     }
     if (me) signup.me = me;
   }

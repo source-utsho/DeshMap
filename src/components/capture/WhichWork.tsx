@@ -30,7 +30,7 @@ import type { StageKey } from '@/lib/i18n';
 import type { SheetPage } from '@/lib/posts/types';
 import { candidatesNear, nearRoads, nearWorks, type CaptureWork, type NearWork } from './near';
 import { ROAD_WORKS_SHOWN, roadWorks, snapToRoad, type TileRoad } from './road-snap';
-import { aboutSite, closeFix, workPage, type WorkSites } from './which-work';
+import { aboutSite, closeFix, photoToPin, workPage, type WorkSites } from './which-work';
 
 /** The sites of the works that were chosen or offered while this page is open. */
 const known = new Map<string, WorkSites>();
@@ -47,7 +47,7 @@ export function WhichWork(props: PostSheetPartProps) {
 
 function Which({ draft: given, photoFirst, ...frame }: PostSheetPartProps) {
   const { t } = useI18n();
-  const [draft] = useState(() => given ?? new PostDraft(frame.initialPhoto));
+  const [draft] = useState(() => given ?? new PostDraft(frame.by));
   const { photos, words } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   const [page, setPage] = useState<SheetPage | null>(() => {
     const before = photoFirst?.work;
@@ -58,8 +58,9 @@ function Which({ draft: given, photoFirst, ...frame }: PostSheetPartProps) {
 
   const { onTitle } = frame;
   // Once a page is chosen the title is the sheet's own: it says "Posted" too, when the photo has gone from the draft.
+  // It has the focus then as well, for the button that had it is gone; under it stands what is asked of the site.
   const question = page ? null : t(photo ? 'compose.which.title' : 'compose.choose.title');
-  useEffect(() => onTitle(question), [onTitle, question]);
+  useEffect(() => onTitle(question, true), [onTitle, question]);
 
   const turnTo = (to: SheetPage | null) => {
     draft.turnTo(to);
@@ -287,8 +288,8 @@ function AboutSite({ work, draft }: { work: WorkSites; draft: PostDraft }) {
     );
   }
 
-  // The best of them, unless one is pinned already: a pin stays where it was ticked.
-  const spot = photos.find((photo) => photo.pinHere) ?? [...photos].sort((a, b) => a.position.accuracy - b.position.accuracy)[0];
+  // A pin stays where it was ticked, whatever photos come later.
+  const spot = photos.find((photo) => photo.pinHere) ?? photoToPin(photos);
   if (!spot) return null;
   const m = formatNumber(accuracyWords(spot.position.accuracy), lang);
   const rough = closeFix(spot.position) === null;
@@ -315,7 +316,7 @@ function AboutSite({ work, draft }: { work: WorkSites; draft: PostDraft }) {
         </span>
       </label>
       <p id={`${id}-spot`} className={cn('pb-1 text-small', rough ? 'text-fg' : 'text-muted')} data-testid="pin-here-spot">
-        {t(rough ? 'compose.pin.rough' : 'compose.pin.spot', { m })}
+        {t(`compose.pin.${rough ? 'rough' : 'spot'}${photos.length > 1 ? '.nth' : ''}`, { m, n: photos.indexOf(spot) + 1 })}
       </p>
     </div>
   );

@@ -17,7 +17,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import type { ChosenWork } from '@/components/capture/which-work';
 import type { PhotoLimits, PostPage } from '@/lib/posts/types';
 import { askName } from './my-name';
-import type { PostDraft, TakenPhoto } from './post-draft';
+import type { PostDraft } from './post-draft';
 
 const MARK = '__deshmapPost';
 
@@ -31,13 +31,13 @@ export interface PostSheetProps {
   /** The photo came first (C15): the sheet asks which work it is of, by where it was taken, unless that was chosen before. */
   photoFirst?: { work?: ChosenWork | null };
   title: string;
+  /** Whom the page is drawn for (drawnFor), where nobody has told the draft yet. */
+  by?: string | null;
   /** What was being written when the sheet was last closed. Without it the sheet makes one and hands it out: whoever holds it keeps the words. */
   draft?: PostDraft;
   onDraft: (draft: PostDraft) => void;
   /** What a photo's position must keep to: photoLimits() of the server. */
   limits: PhotoLimits;
-  /** A photo that was taken before the sheet opened: a new draft begins with it. */
-  initialPhoto?: TakenPhoto;
   /** Everybody can see the post from now on. The sheet may still be open, or closed already. */
   onPosted?: (id: string, page: PostPage) => void;
   /** Signed out meanwhile, and the member wants to sign in again. The sheet has closed. */
@@ -49,8 +49,8 @@ export interface PostSheetProps {
 export interface PostSheetPartProps extends Omit<PostSheetProps, 'title' | 'onClose'> {
   /** Closes the sheet; `then` comes once its history entry is gone: that step back throws away a refresh that is still on its way. */
   close: (then?: () => void) => void;
-  /** Another title, which has the focus: the question the sheet begins with; null for the button's own again, and the focus stays. */
-  onTitle: (title: string | null) => void;
+  /** Another title, which has the focus: the question the sheet begins with; null for the button's own again, and the focus stays, or goes there too. */
+  onTitle: (title: string | null, focus?: boolean) => void;
   /** The post is there: the title says so, and `then` comes when the sheet is closed, however that is done. */
   onSent: (title: string, then: () => void) => void;
 }
@@ -95,9 +95,9 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
     if (next) then.current = next;
     dialog.current?.close();
   }, []);
-  const onTitle = useCallback((line: string | null) => {
+  const onTitle = useCallback((line: string | null, focus = line !== null) => {
     setSaid(line);
-    if (line) heading.current?.focus();
+    if (focus) heading.current?.focus();
   }, []);
   const onSent = useCallback(
     (line: string, next: () => void) => {

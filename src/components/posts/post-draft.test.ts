@@ -387,7 +387,7 @@ describe('the page is left while a post is on its way, or before anybody knows t
     answers = ['silent', made()];
     void by('Alo', 'এক').send(PAGE); // “Posting…”, and the page is loaded again
     const one = again();
-    expect(one.get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null });
+    expect(one.get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null, known: true });
     expect(store.kept.size).toBe(0);
     await one.send(PAGE);
     expect(keys()[1]).toBe(keys()[0]);
@@ -453,7 +453,7 @@ describe('the page is left while a post is on its way, or before anybody knows t
     await one.send(PAGE);
     expect(one.get().problem).toEqual({ key: 'signedOut' });
     one.readBy('Alo', PAGE);
-    expect(one.get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null });
+    expect(one.get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null, known: true });
     answers = [problem(403, 'blocked')];
     await one.send(PAGE);
     one.readBy('Alo', PAGE);

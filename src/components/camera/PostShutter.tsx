@@ -20,7 +20,7 @@ import { focusBack, useMemberAction } from '@/components/posts/member-action';
 import { waitsFor } from '@/components/posts/photo-fix';
 import { PostDraft } from '@/components/posts/post-draft';
 import { PostSheetLazy, preloadPostSheet } from '@/components/posts/PostSheetLazy';
-import { useReader } from '@/components/posts/reader';
+import { useReader, type Reader } from '@/components/posts/reader';
 import { useNow } from '@/components/posts/use-now';
 import { MAX_PHOTOS } from '@/lib/contrib/rules';
 import type { CameraReturnProps, PostShutterProps } from './PostShutterLazy';
@@ -39,11 +39,10 @@ const PHOTO_FIRST = {};
 const heldHere = () => {};
 const preload = () => preloadPostSheet(undefined, true);
 
-/** What is taken here is theirs, before the sheet has asked for a name. */
-function WhoIsIn({ draft, onOut }: { draft: PostDraft; onOut: (out: boolean) => void }) {
+/** Whether they are signed in still, and are the same one: asked before the sheet asks for a name. */
+function WhoIsIn({ draft, onHeard }: { draft: PostDraft; onHeard: (at: Reader['at']) => void }) {
   const { reader } = useReader((by) => draft.readBy(by));
-  const out = reader.at === 'signedOut';
-  useEffect(() => onOut(out), [out, onOut]);
+  useEffect(() => onHeard(reader.at), [reader.at, onHeard]);
   return null;
 }
 
@@ -51,16 +50,22 @@ function Shutter({ posts, on, video, position, trouble, label, hint, before, aft
   const { t, lang } = useI18n();
   const id = useId();
   const { member, limits } = posts;
-  const [draft] = useState(() => new PostDraft());
-  const { photos, words, sending } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
+  const [draft] = useState(() => new PostDraft(member));
+  useEffect(() => draft.drawnFor(member), [draft, member]);
+  const { photos, words, sending, known } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   const begun = photos.length > 0 || words.trim() !== '';
   const [open, setOpen] = useState(false);
   const [taking, setTaking] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [heard, setHeard] = useState<Reader['at']>('asked');
+  /** Asked once more. */
+  const [turn, setTurn] = useState(0);
   /** A member, said the page; nobody, says the server now. */
-  const [out, setOut] = useState(false);
+  const out = heard === 'signedOut';
+  /** Somebody else than the page was drawn for, and nobody can say who (DraftState.known). */
+  const nameless = !known && heard === 'failed';
   const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
-    member,
+    member: member !== null,
     intent: 'post',
     lead: posts.lead,
     // Signed in just now. No photo is taken by itself; what was taken before is still here.
@@ -77,12 +82,13 @@ function Shutter({ posts, on, video, position, trouble, label, hint, before, aft
   const now = useNow(on);
   const full = photos.length >= MAX_PHOTOS;
   const wait = waitsFor(position, now, limits);
-  const ready = on && !taking && !busy && (!member || out || (!full && !sending && !trouble && wait === null));
+  const ready = on && !taking && !busy && (!member || out || (known && !full && !sending && !trouble && wait === null));
   const why = (): string => {
     if (!on || !member) return '';
     if (out) return t('compose.sheet.signedOut');
     if (sending) return t('compose.sheet.sending');
     if (full) return t('compose.camera.full', { n: photos.length });
+    if (nameless) return t('compose.sheet.nameless');
     if (trouble) return t(trouble === 'denied' ? 'compose.camera.no.refused' : 'compose.camera.no.nowhere');
     return waitLine(wait, position, limits, lang, t) || (joined ? t('compose.shot.joined') : '');
   };
@@ -102,13 +108,13 @@ function Shutter({ posts, on, video, position, trouble, label, hint, before, aft
 
   return (
     <>
-      {member && on && <WhoIsIn draft={draft} onOut={setOut} />}
+      {member && on && <WhoIsIn key={turn} draft={draft} onHeard={setHeard} />}
       <div className={line ? 'flex flex-col gap-2 rounded-card border border-line bg-surface p-2.5 shadow-[var(--float-shadow)]' : 'absolute'}>
         <p id={`${id}-line`} role="status" className="text-small text-fg" data-testid="shot-line">
           {line}
         </p>
-        {(out || trouble) && member && on && (
-          <button type="button" onClick={out ? signIn : onAgain} className="pressable min-h-11 self-start rounded-full border border-line px-4 text-small font-medium text-fg" data-testid={out ? 'shot-sign-in' : 'shot-again'}>
+        {(out || nameless || trouble) && member && on && (
+          <button type="button" onClick={out ? signIn : nameless ? () => setTurn((n) => n + 1) : onAgain} className="pressable min-h-11 self-start rounded-full border border-line px-4 text-small font-medium text-fg" data-testid={out ? 'shot-sign-in' : 'shot-again'}>
             {t(out ? 'compose.sheet.signIn' : 'common.action.retry')}
           </button>
         )}
@@ -171,7 +177,7 @@ function Return({ posts, onJoined }: CameraReturnProps) {
   const { t } = useI18n();
   const [joined, setJoined] = useState(false);
   const { joinSheet } = useMemberAction({
-    member: posts.member,
+    member: posts.member !== null,
     intent: 'post',
     lead: posts.lead,
     run: () => {

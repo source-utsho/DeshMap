@@ -7,6 +7,7 @@ import { currentAccount } from '../auth/session';
 import type { Lang, Translator } from '../i18n';
 import { IDENTITY_ID } from '../identity/token';
 import { postsLive } from './live';
+import { drawnFor } from './mark';
 import { latestNotices, noticesAbout, type Told } from './notices';
 import { getPost, ownPosts, postsCount, postsOfPage } from './read';
 import { stripsOf } from './strip';
@@ -48,8 +49,8 @@ export interface PagePosts {
   first: PostItemList;
   /** All the posts of the page, those past the end of the list too. */
   count: number;
-  /** The reader is signed in. Who they are is not said: what a page is given can end up in its HTML. */
-  member: boolean;
+  /** The member it is drawn for, by their tag, or null (drawnFor). Their name is not said: what a page is given can end up in its HTML. */
+  member: string | null;
 }
 
 /**
@@ -64,7 +65,7 @@ export async function pagePosts(page: PageRef, reader: Reader): Promise<PagePost
     if (!list) return null;
     // Without older ones this first request holds them all; the count looks at every post there is.
     const [first, count] = await Promise.all([postItemList(list, reader), list.next ? postsCount(page) : list.posts.length]);
-    return { page, first, count, member: viewer !== null };
+    return { page, first, count, member: drawnFor(viewer) };
   } catch (error) {
     console.error(`posts of ${page.kind} ${page.id}`, error);
     return null;

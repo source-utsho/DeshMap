@@ -15,14 +15,15 @@ import { PostDraft, type DraftPhoto } from '@/components/posts/post-draft';
 import { PostSheetLazy, preloadPostSheet } from '@/components/posts/PostSheetLazy';
 import { useReader } from '@/components/posts/reader';
 import { buttonClass } from '@/components/ui/Button';
+import { Skeleton } from '@/components/ui/Skeleton';
 import type { PhotoLimits } from '@/lib/posts/types';
 import type { ChosenWork } from './which-work';
 
 export interface PhotoPostProps {
   /** The work of the address: nobody is asked which. */
   work: ChosenWork | null;
-  /** The reader is signed in, says the server. */
-  member: boolean;
+  /** The member the page is drawn for, by their tag, or null for a visitor (drawnFor). */
+  member: string | null;
   limits: PhotoLimits;
   /** t('compose.post.button') and t('compose.lead.post'). */
   label: string;
@@ -42,14 +43,15 @@ const heldHere = () => {};
 function PhotoFirst({ work, member, limits, label, lead }: PhotoPostProps) {
   const { t } = useI18n();
   const root = useRef<HTMLDivElement>(null);
-  const [draft] = useState(() => new PostDraft());
-  const { photos, words } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
+  const [draft] = useState(() => new PostDraft(member));
+  useEffect(() => draft.drawnFor(member), [draft, member]);
+  const { photos, words, known } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   const begun = photos.length > 0 || words.trim() !== '';
   const [open, setOpen] = useState(false);
   /** A camera card of its own for each time: the last one has done its work. */
   const [card, setCard] = useState(0);
   const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
-    member,
+    member: member !== null,
     intent: 'post',
     lead,
     // The camera's card is there once the page is drawn for a member. Photos taken before are still here.
@@ -75,7 +77,7 @@ function PhotoFirst({ work, member, limits, label, lead }: PhotoPostProps) {
       )}
       {begun && !open && <FinishButton photos={photos} onClick={() => setOpen(true)} />}
       {member ? (
-        <MemberCamera key={card} draft={draft} photos={photos} limits={limits} onDone={done} onSignIn={signIn} />
+        <MemberCamera key={card} draft={draft} photos={photos} known={known} limits={limits} onDone={done} onSignIn={signIn} />
       ) : (
         <button ref={opener} type="button" onPointerDown={reach} onClick={tap} aria-haspopup="dialog" aria-busy={busy || undefined} className={buttonClass('primary', 'w-full')} data-testid="photo-post-take">
           {busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : <Camera aria-hidden className="size-5" />}
@@ -101,23 +103,29 @@ function PhotoFirst({ work, member, limits, label, lead }: PhotoPostProps) {
   );
 }
 
-function MemberCamera({ draft, photos, limits, onDone, onSignIn }: { draft: PostDraft; photos: readonly DraftPhoto[]; limits: PhotoLimits; onDone: () => void; onSignIn: () => void }) {
+function MemberCamera({ draft, photos, known, limits, onDone, onSignIn }: { draft: PostDraft; photos: readonly DraftPhoto[]; known?: true; limits: PhotoLimits; onDone: () => void; onSignIn: () => void }) {
   const { t } = useI18n();
-  // What is taken here is theirs, before the sheet has asked for a name.
+  // Whether they are signed in still, and are the same one: asked before the sheet asks for a name.
   const { reader, look } = useReader((by) => draft.readBy(by));
   const stillIn = useCallback(async () => (await look()).at !== 'signedOut', [look]);
   useEffect(() => preloadPostSheet(undefined, true), []);
-  if (reader.at === 'signedOut') {
+  // Somebody else has signed in than the page was drawn for, and the sheet closed before it was heard who.
+  useEffect(() => {
+    if (!known) void look();
+  }, [known, look]);
+  const out = reader.at === 'signedOut';
+  if (out || (!known && reader.at === 'failed')) {
     return (
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3" data-testid="photo-post-signed-out">
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3" data-testid={out ? 'photo-post-signed-out' : 'photo-post-nameless'}>
         <p role="alert" className="text-body text-fg">
-          {t('compose.sheet.signedOut')}
+          {t(out ? 'compose.sheet.signedOut' : 'compose.sheet.nameless')}
         </p>
-        <button type="button" onClick={onSignIn} className={buttonClass('primary', 'w-full')}>
-          {t('compose.sheet.signIn')}
+        <button type="button" onClick={out ? onSignIn : () => void look()} className={buttonClass('primary', 'w-full')}>
+          {t(out ? 'compose.sheet.signIn' : 'common.action.retry')}
         </button>
       </div>
     );
   }
+  if (!known) return <Skeleton className="h-52 w-full rounded-2xl" />;
   return <PostCameraLazy draft={draft} photos={photos} limits={limits} off={false} stillIn={stillIn} onClose={onDone} />;
 }
