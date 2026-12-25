@@ -179,15 +179,19 @@ never used for a post (C14). Coordinates never enter an address, a limit key or 
 of `position.ts`).
 
 **g. Blur (decision 7).** On the phone, before posting: `BlurEditor` draws the photo on a canvas,
-the member marks rectangles, and each is pixelated in place (drawn down to one sixteenth and back
-up with smoothing off, then a box blur), so the clear picture is never sent; no dependency, and it
+the member marks rectangles, and each is pixelated in place (drawn down to a few cells and back up
+with smoothing off, then a box blur), so the clear picture is never sent; no dependency, and it
 works in every browser that runs the camera (the canvas `filter` property is not used because some
 phone browsers lack it). On the server, afterwards and on request: `blurRegions(file, rects)` in
 `src/lib/posts/blur.ts`, with sharp, in passes, because one sharp pipeline runs its operations in
-a fixed order with one resize: for each rectangle `sharp(full).extract(rect).resize(⅛)` to a
+a fixed order with one resize: for each rectangle `sharp(full).extract(rect).resize(cells)` to a
 buffer, then `sharp(small).resize(rect, { kernel: 'nearest' }).blur(sigma)` to a buffer, and at
 the end `sharp(full).composite([{ input, left, top }, …])`, encoded as today (the builder reads
 sharp's page on `resize` before writing it); the thumb is made again from the blurred full photo.
+How coarse is one rule for the phone and the server, `blurCells` in `src/lib/posts/blur-cells.ts`: at
+most 12 cells along the rectangle's longer side, and no cell smaller than one fiftieth of the
+photo's longer side. (This plan first said one eighth and one sixteenth of the size: in a large
+rectangle that leaves a face 100 pixels wide, which a reader would still know.)
 The member's own blur has no limit of size or number (C17, "any part"); afterwards it replaces
 both files and destroys the clear ones at once (`photo_trash`). A blur asked by
 somebody else writes the blurred files under a new stored name and keeps the clear one in
@@ -520,6 +524,10 @@ in `CLIENT_NAMESPACES`.
 to finish merges the step branch in, as in step 2):
 
 - Part 1: 1 → (2 ∥ 3 ∥ 4) → (5 ∥ 6 ∥ 8) → (7 ∥ 12) → (9 ∥ 13 ∥ 14) → (10 ∥ 15) → (11 ∥ 16).
+- Cards 3 and 8 are built in two parts. **3a** (the shared page facts: `facts.tsx` and the four
+  headers) and **8a** (the photo rules as plain functions: the lock, `photo-position.ts`,
+  `at-site.ts`, the blur) need nothing from card 1 and run beside it. Cards 3 and 8 then build on
+  them, and each check stays with its card.
 - **Part 1 ends after cards 11 and 16.** With the switch on in a test run, members can then post
   words and photos on every page, comment, like and delete, and read posts on pages, in the feed
   and on the map; nothing yet hides or removes a post, so the switch is **not** turned on in the
