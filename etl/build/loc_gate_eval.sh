@@ -21,20 +21,25 @@
 #
 # LOC_GATE_DB names the database (default deshmap; the tests use a throwaway deshmap_test_*).
 # LOC_GATE_ROLLBACK=1 judges and prints, then rolls back: nothing is recorded and no gate moves.
+# Either one says so on stderr, so a variable left exported cannot pass for a live recording. The
+# gold branch records through DATABASE_URL and is refused while either is set.
 #
 # The gold set (docs/LOCATE.md "The gold set"): measured on its holdout half unless told otherwise,
 # recorded with test_set 'gold:<split>' and `passed` against the bar; it never opens or closes a gate.
 #   etl/build/loc_gate_eval.sh gold <method> [holdout|dev|all]
 set -euo pipefail
 if [[ "${1:-}" == gold ]]; then
-  [[ $# -ge 2 ]] || { sed -n 2,26p "$0"; exit 2; }
+  [[ $# -ge 2 ]] || { sed -n 2,29p "$0"; exit 2; }
+  if [[ -n "${LOC_GATE_DB+x}${LOC_GATE_ROLLBACK+x}" ]]; then
+    echo "gold records through DATABASE_URL: unset LOC_GATE_DB and LOC_GATE_ROLLBACK first" >&2; exit 2
+  fi
   cd "$(dirname "$0")/../.."
   split="${3:-holdout}"
   # Only the holdout half is recorded: rules are tuned on dev (a recorded dev row could open a gate).
   if [[ "$split" == holdout ]]; then exec pnpm -s loc:eval --gold --method "$2" --split holdout --record; fi
   exec pnpm -s loc:eval --gold --method "$2" --split "$split"
 fi
-[[ $# -ge 5 ]] || { sed -n 2,26p "$0"; exit 2; }
+[[ $# -ge 5 ]] || { sed -n 2,29p "$0"; exit 2; }
 METHOD="$1"; TEST_SET="$2"; N_EVAL="$3"; N_HIT="$4"; NOTE="$5"; DETAIL="${6:-{\}}"
 [[ "$N_EVAL" =~ ^[0-9]+$ && "$N_HIT" =~ ^[0-9]+$ ]] || { echo "n_eval and n_hit must be whole numbers" >&2; exit 2; }
 DB="${LOC_GATE_DB:-deshmap}"
@@ -51,7 +56,9 @@ with g as (
          (threshold ->> 'n_min')::int as n_min, (threshold ->> 'typed_conflict_max')::numeric as conflict_max,
          (threshold ->> 'wilson_lo')::numeric as wilson_min,
          (threshold ->> 'stratum_wrong_max')::int as stratum_wrong_max, (threshold ->> 'stratum_n_min')::int as stratum_n_min,
-         (select array_agg(x order by x) from jsonb_array_elements_text(threshold -> 'lists') x) as lists
+         -- named lists, even an empty one, fix the strata's keys ([] allows no stratum at all)
+         case when threshold ? 'lists'
+              then coalesce((select array_agg(x order by x) from jsonb_array_elements_text(threshold -> 'lists') x), '{}') end as lists
     from app.loc_gate where method = :'method'
 ), m as (
   select :'n_eval'::int as n_eval, :'n_hit'::int as n_hit, :'n_hit'::float8 / nullif(:'n_eval'::int, 0) as p
@@ -99,3 +106,8 @@ rollback;
 commit;
 \endif
 SQL
+if [[ "$ROLLBACK" == 1 ]]; then
+  echo "ROLLED BACK: nothing recorded (database $DB)" >&2
+elif [[ "$DB" != deshmap ]]; then
+  echo "recorded in $DB, not live" >&2
+fi

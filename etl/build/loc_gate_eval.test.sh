@@ -17,8 +17,8 @@ adm() { docker exec -i deshmap-pg psql -X -q -v ON_ERROR_STOP=1 -U deshmap -d po
 q() { docker exec -i deshmap-pg psql -X -q -At -v ON_ERROR_STOP=1 -U deshmap -d "$DB" "$@"; }
 adm -c "drop database if exists $DB" -c "create database $DB" >/dev/null
 trap 'adm -c "drop database if exists $DB" >/dev/null 2>&1 || true' EXIT
-(cd "$ROOT" && DATABASE_URL=$(node -e 'const u=new URL(process.env.DATABASE_URL);u.pathname="/"+process.argv[1];console.log(u.toString())' "$DB") \
-  pnpm -s exec tsx scripts/migrate.ts >/dev/null)
+TEST_URL="$(node -e 'const u=new URL(process.env.DATABASE_URL);u.pathname="/"+process.argv[1];console.log(u.toString())' "$DB")"
+(cd "$ROOT" && DATABASE_URL="$TEST_URL" pnpm -s exec tsx scripts/migrate.ts >/dev/null)
 
 bad=0; n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }
@@ -89,6 +89,9 @@ judged f "about: strata not an object" $A 200 200 '{"strata":[{"n":200,"wrong":0
 q -c "update app.loc_gate set threshold = jsonb_set(threshold, '{lists}', '[\"nsdi\",\"osm\"]') where method = '$A'" >/dev/null
 judged t "about without DGHS: 196 of 200 over NSDI and OpenStreetMap" $A 200 196 "$(st nsdi:170:2 osm:30:2)"
 judged f "about without DGHS: a DGHS stratum is refused" $A 200 194 "$(st nsdi:140:2 osm:30:2 dghs_loc:30:2)"
+# an empty list of lists allows no stratum at all (it does not switch the key check off)
+q -c "update app.loc_gate set threshold = jsonb_set(threshold, '{lists}', '[]') where method = '$A'" >/dev/null
+judged f "about with lists []: any stratum is refused" $A 200 200 "$(st nsdi:200:0)"
 q -c "update app.loc_gate set threshold = jsonb_set(threshold, '{lists}', '[\"nsdi\",\"osm\",\"dghs_loc\"]') where method = '$A'" >/dev/null
 
 # --- recorded: a passing read opens the gate, a failing one closes it ---------------------------
@@ -100,6 +103,30 @@ if q -c "update app.loc_gate set enabled = true where method = '$A'" >/dev/null 
   no "the guard let agent_site_about open on a failing measurement"
 else ok "the guard refuses to open agent_site_about on a failing measurement"; fi
 [[ "$(q -c "select count(*) from app.loc_gate_eval where method = '$A'")" == 2 ]] && ok "two reads recorded" || no "reads recorded: wrong count"
+
+# --- the settings say what they did, and refuse what they cannot do ------------------------------
+# refused: exit 2 with the message, nothing run
+refused() {  # refused <label> <expected stderr part> <command...>
+  local label="$1" want="$2" out rc; shift 2
+  out="$("$@" 2>&1)" && rc=0 || rc=$?
+  if [[ $rc -eq 2 && "$out" == *"$want"* ]]; then ok "$label"; else no "$label: exit $rc, '$out'"; fi
+}
+refused "a LOC_GATE_DB that is not deshmap or deshmap_test* is refused" "LOC_GATE_DB must be" \
+  env LOC_GATE_DB=postgres "$HERE/loc_gate_eval.sh" purchase test 100 97 "x"
+refused "a LOC_GATE_DB like deshmap_live is refused" "LOC_GATE_DB must be" \
+  env LOC_GATE_DB=deshmap_live "$HERE/loc_gate_eval.sh" purchase test 100 97 "x"
+refused "LOC_GATE_ROLLBACK other than 0 or 1 is refused" "LOC_GATE_ROLLBACK is 0 or 1" \
+  env LOC_GATE_DB="$DB" LOC_GATE_ROLLBACK=yes "$HERE/loc_gate_eval.sh" purchase test 100 97 "x"
+# the gold branch would record through DATABASE_URL: pointed at the test database, in case it ran
+refused "gold is refused while LOC_GATE_DB is set" "unset LOC_GATE_DB and LOC_GATE_ROLLBACK" \
+  env DATABASE_URL="$TEST_URL" LOC_GATE_DB="$DB" "$HERE/loc_gate_eval.sh" gold agent_site
+refused "gold is refused while LOC_GATE_ROLLBACK is set, even to 0" "unset LOC_GATE_DB and LOC_GATE_ROLLBACK" \
+  env DATABASE_URL="$TEST_URL" LOC_GATE_ROLLBACK=0 "$HERE/loc_gate_eval.sh" gold agent_site
+err="$(LOC_GATE_DB="$DB" LOC_GATE_ROLLBACK=1 "$HERE/loc_gate_eval.sh" purchase test 100 97 "x" 2>&1 >/dev/null)"
+[[ "$err" == *"ROLLED BACK: nothing recorded"* ]] && ok "a rolled-back call says so on stderr" || no "rolled-back stderr: '$err'"
+err="$(LOC_GATE_DB="$DB" "$HERE/loc_gate_eval.sh" purchase test 100 97 "x" 2>&1 >/dev/null)"
+[[ "$err" == *"recorded in $DB, not live"* ]] && ok "a call recorded in a test database says so on stderr" || no "test-database stderr: '$err'"
+[[ "$(q -c "select count(*) from app.loc_gate_eval")" == 3 ]] && ok "only the recorded calls left rows" || no "eval rows: wrong count"
 
 echo "$((n - bad)) of $n passed"
 [[ $bad -eq 0 ]]

@@ -94,6 +94,24 @@ tables for `fill_tender_office`). The copy used here adds the extensions, loads
 `etl/places/dm_norm.sql` and copies the `src`, `gz`, `pub` schema definitions from live with
 `pg_dump -s` (read-only).
 
+## Review round (one, optional items)
+
+The review was SHIP with no must-fix; five optional items were done:
+- `loc_gate_eval.sh` says on stderr "ROLLED BACK: nothing recorded (database …)" for a rolled-back
+  call and "recorded in <db>, not live" for a call recorded outside `deshmap`, so a variable left
+  exported cannot pass for a live recording;
+- the `gold` branch (which records through `DATABASE_URL`) is refused while `LOC_GATE_DB` or
+  `LOC_GATE_ROLLBACK` is set, and the usage text now prints its last line (`sed -n 2,29p`);
+- `"lists": []` no longer collapses to null and switches the strata-key check off: named lists, even
+  empty, fix the keys, so `[]` allows no stratum;
+- LOCATE's gate row says "in practice 194 of 200 while three lists draw";
+- `loc_gate_eval.test.sh` gained 9 checks (54 in all): bad `LOC_GATE_DB` names and
+  `LOC_GATE_ROLLBACK` values refused, `gold` refused under either variable (pointed at the test
+  database in case it ran), both stderr lines, `lists: []`.
+
+Re-proved: the 28 old-vs-new calls again identical on every existing gate (25 calls), the only
+differences the two intended `agent_site_about` closings.
+
 ## Not verified
 
 - Migration 312 is not applied to `deshmap` (not this card's job; section 6b of the PLAN). It was
@@ -109,6 +127,12 @@ tables for `fill_tender_office`). The copy used here adds the extensions, loads
   `not etl.near_place_centre(f.pt, 'bld.place_centre')` is rule 4. The gate row exists after
   `pnpm db:migrate`; `coalesce((select enabled from app.loc_gate where method = 'agent_site_about'),
   false)` is the switch for writing `pub_next.work_about`.
+- **AH2, two notes from the review (not built here):** check that `bld.place_centre` has rows before
+  relying on `etl.near_place_centre`: an empty table lets every point through (fail open), so step 65
+  should stop when it is empty. And for the set query over all would-draw rows, an inline
+  `not exists (select 1 from bld.place_centre c where st_dwithin(f.pt, c.c, 0.0003))` was, by the review's measure, about
+  four times faster than calling the function per row; the function stays the tested statement of
+  the rule.
 - **AH4**: record a read with
   `etl/build/loc_gate_eval.sh agent_site_about hand_read_200 <n> <right> "<note>" '{"strata":{"nsdi":{"n":…,"wrong":…},"osm":{…},"dghs_loc":{…}}}'`;
   the strata keys must be exactly the gate's `lists` and add up to the totals. `LOC_GATE_ROLLBACK=1`
