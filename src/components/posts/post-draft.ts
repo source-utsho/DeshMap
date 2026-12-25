@@ -3,7 +3,7 @@
 // the post sheet draws it, the photos (card 9) join it here, and the button on the page holds it for
 // as long as the page is open, so a sheet that was closed by mistake has lost nothing.
 
-import { keptIntent, tab, type Store } from '@/lib/posts/intent';
+import { keptIntent, pageOf, tab, type Store } from '@/lib/posts/intent';
 import { checkPostText } from '@/lib/posts/text';
 import { POST_STATES, type PageRef, type PostState } from '@/lib/posts/types';
 
@@ -43,6 +43,7 @@ export class PostDraft {
     for (const look of this.#seen) look();
   }
 
+  /** A sheet shows it. Words that waited for the way back are here again, unless there are newer ones. */
   open(page: PageRef): void {
     this.shown = true;
     this.#stay();
@@ -90,7 +91,7 @@ export class PostDraft {
   leaveToSignIn(page: PageRef): void {
     this.#stay();
     this.#left = () => {
-      if (keptIntent(window.location.pathname) === 'post') keepWords(page, this.#now.words);
+      if (keptIntent(pageOf(window.location)) === 'post') keepWords(page, this.#now.words);
     };
     window.addEventListener('pagehide', this.#left);
   }

@@ -192,7 +192,7 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
           <li className="flex gap-2">
             <Eye aria-hidden className="mt-0.5 size-4 flex-none text-muted" />
             {reader.at === 'known' && !signedOut ? (
-              <span className="min-w-0 break-words" data-testid="post-name-line">
+              <span className="own-words min-w-0" data-testid="post-name-line">
                 {t('compose.sheet.everybody', { name: reader.name })}
               </span>
             ) : reader.at === 'asked' ? (

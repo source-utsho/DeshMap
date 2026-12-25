@@ -36,7 +36,7 @@ export async function PostsSection({ posts, name, className }: PostsSectionProps
             )}
           </h2>
           {name && (
-            <PostButton page={{ ...posts.page, name }} member={posts.viewer !== null} label={t('compose.post.button')} lead={t('compose.lead.post')} className="flex-none" />
+            <PostButton page={{ ...posts.page, name }} member={posts.member} label={t('compose.post.button')} lead={t('compose.lead.post')} className="flex-none" />
           )}
         </div>
         <p className="text-small text-muted" data-testid="posts-intro">

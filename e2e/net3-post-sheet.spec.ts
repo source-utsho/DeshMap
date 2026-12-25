@@ -696,12 +696,6 @@ test('with the phone’s keyboard open, what is written and “Post” are both 
 test('“See your post” leads to it, and one step back is the page with the post on it', async ({ page }) => {
   const who = await memberOn(page, 'en');
   const firm = freshFirm();
-  // The post's own address is card 5b's. Until it is there, a page that answers stands in for it: at an
-  // address that does not, Next loads the whole page anew, and the way back would show the post by itself.
-  await page.route(/\/p\/[\w-]{22}/, (route) => {
-    const { origin, search } = new URL(route.request().url());
-    return route.continue({ url: `${origin}/privacy${search}` });
-  });
   await page.goto(firm);
   const first = await entryIndex(page);
   await page.evaluate(() => Object.assign(window, { e2eSame: true }));
@@ -711,8 +705,8 @@ test('“See your post” leads to it, and one step back is the page with the po
   await expect(page.getByTestId('post-see')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('post-see').click();
   await page.waitForURL(/\/p\/[\w-]{22}$/, { timeout: 30_000 });
+  await expect(page.getByTestId('open-post').getByTestId('post-body')).toHaveText('e2e a way to it', { timeout: 30_000 });
   await expect(sheet(page)).toHaveCount(0);
-  await page.waitForTimeout(500);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${firm}$`));
   await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e a way to it'], { timeout: 30_000 });

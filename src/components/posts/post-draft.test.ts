@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_ID } from '@/lib/identity/token';
+import { keepIntent } from '@/lib/posts/intent';
 import type { PageRef } from '@/lib/posts/types';
 import { keepWords, PostDraft, takeWords } from './post-draft';
 
@@ -279,6 +280,31 @@ describe('the words of somebody who leaves the page to sign in on Facebook', () 
     const kept = new Map<string, string>();
     return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), kept };
   };
+
+  it('are kept if the page is left with “Post” still tapped, on the map too; not if the Join sheet was closed, or the post sheet is open again', () => {
+    for (const [address, tapped, again, words] of [
+      ['/place/U-166?do=post', '/place/U-166', false, 'এক'],
+      ['/?place=U-166&do=post', '/?place=U-166', false, 'এক'],
+      ['/place/U-166', null, false, null],
+      ['/place/U-166', '/place/U-166', true, null],
+    ] as const) {
+      const { pathname, search } = new URL(address, 'https://deshmap.invalid');
+      const leaving = new Set<() => void>();
+      vi.stubGlobal('window', {
+        location: { pathname, search },
+        sessionStorage: tab(),
+        addEventListener: (_: 'pagehide', act: () => void) => leaving.add(act),
+        removeEventListener: (_: 'pagehide', act: () => void) => leaving.delete(act),
+      });
+      if (tapped) keepIntent('post', tapped);
+      const one = draft('এক');
+      one.leaveToSignIn(PAGE);
+      one.close();
+      if (again) one.open(PAGE);
+      for (const act of leaving) act();
+      expect(takeWords(PAGE), address).toBe(words);
+    }
+  });
 
   it('come back once, on the same page, within half an hour', () => {
     const store = tab();
