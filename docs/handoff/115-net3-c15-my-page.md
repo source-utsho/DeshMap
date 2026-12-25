@@ -43,11 +43,11 @@ dependency. Two new addresses: `GET /api/posts/mine?cursor`, `POST /api/posts/no
   a screen reader stays. In a place's sheet the link stands at the end of the money line: the row of buttons is full. For members alone that line is 8 px higher.
 - The empty list's way to the feed loads the page anew: the panes read the address before a soft navigation has changed it.
 - `/me` loads the list as code of its own (`MyPostsLazy.tsx`): imported directly it cost everybody 19 KB (190.3), signed out and with posts off too.
-  When that code does not come, the list stays as the server drew it, the account works, and the code is asked for every 4 seconds.
+  When that code does not come, the list stays as the server drew it, the account works, and the code is asked for every 4 seconds. Until then the
+  list's buttons do nothing and **no line says so**, though rule 8 of `00-build.md` asks for one: `/me` has no room for it (C71), and the feed does the same.
 - "Sign out" had begun to load the posts' code (reviews of cards 5b, 7, 14), for everybody on `/me`: now it only calls `forgetReader()`.
 - In the feed's head stand the tabs, "Post" (13b), this link. Its sign reaches into the margin: in Bangla the three needed 368 of 360 px. 8 px are spare.
-- What a member deletes on "My page", a comment too, also leaves the lists of this tab and the pages kept for reading offline. Card 9a's blur opens there.
-- `/me` was never among the pages a phone keeps (`UNSAVED_PAGES`, `public/sw.js`): nothing to change.
+- What a member deletes on "My page", a comment too, also leaves the lists of this tab and the pages kept for reading offline. `/me` itself was never kept.
 
 ## Not done, or in doubt
 
