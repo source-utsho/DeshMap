@@ -4,13 +4,13 @@
 // and, for its author, "Delete" with a second step. It hangs from the button like the share menu:
 // Escape and a press outside close it. A list of rows, so later cards add theirs here.
 
-import { Share2, Trash2 } from 'lucide-react';
+import { LoaderCircle, Share2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { sharedAddress } from '@/components/share/links';
 import { phoneShare, SHARE_ROW, ShareWays } from '@/components/share/ShareWays';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { postPath } from '@/lib/posts/paths';
 import type { PostItem } from '@/lib/posts/types';
@@ -39,11 +39,14 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
   // The page's own name, never the member's words: a preview in a chat cannot be taken back.
   const title = lang === 'bn' ? post.page.titleBn : post.page.titleEn;
 
-  // Each step starts at its first control; the question at "Keep it". All of it comes into view.
+  // Each step starts at its first control; the question at "Keep it".
   useEffect(() => {
-    panel.current?.scrollIntoView({ block: 'nearest' });
     panel.current?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
   }, [step]);
+  // All of it comes into view, a line about what went wrong too.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: 'nearest' }); // new browsers answer a promise: never returned from here
+  }, [step, problem]);
 
   useEffect(() => {
     // While a post is being deleted the menu stays: the answer belongs in it.
@@ -113,24 +116,27 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
           <h4 className="text-body font-semibold text-fg">{t('posts.delete.title')}</h4>
           <p className="mt-1 text-small text-muted">{t('posts.delete.what')}</p>
           <div className="mt-3 flex flex-col gap-2">
-            <Button onClick={() => onClose()} aria-disabled={busy || undefined} data-testid="post-delete-keep">
+            <Button onClick={() => busy || onClose()} aria-disabled={busy || undefined} data-testid="post-delete-keep">
               {t('posts.delete.keep')}
             </Button>
             {/* The dangerous answer looks like one: the red outline of "Delete account". */}
-            <Button variant="outline" className="border-st-overdue! text-st-overdue!" onClick={() => void remove()} aria-disabled={busy || undefined} aria-busy={busy || undefined} data-testid="post-delete-yes">
+            <Button
+              variant="outline"
+              className="border-st-overdue! text-st-overdue!"
+              icon={busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : undefined}
+              onClick={() => void remove()}
+              aria-disabled={busy || undefined}
+              data-testid="post-delete-yes"
+            >
               {t('posts.delete.yes')}
             </Button>
           </div>
           <div role="alert" className="text-small text-fg empty:absolute" data-testid="post-delete-problem">
-            {problem && (
-              <p className="mt-3">
-                {problem.key === 'limit' ? t('posts.delete.limit', { time: problem.time }) : t(`posts.delete.${problem.key}`)}{' '}
-                {problem.key === 'signedOut' && (
-                  <Link href="/me" className="inline-flex min-h-11 items-center font-medium">
-                    {t('posts.delete.signIn')}
-                  </Link>
-                )}
-              </p>
+            {problem && <p className="mt-3">{problem.key === 'limit' ? t('posts.delete.limit', { time: problem.time }) : t(`posts.delete.${problem.key}`)}</p>}
+            {problem?.key === 'signedOut' && (
+              <Link href="/me" className={buttonClass('soft', 'mt-2 w-full no-underline')}>
+                {t('posts.delete.signIn')}
+              </Link>
             )}
           </div>
         </div>

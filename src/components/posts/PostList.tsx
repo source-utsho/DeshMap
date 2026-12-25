@@ -36,9 +36,10 @@ export function PostList({ page, first }: PostListProps) {
   // recommends for state that follows a prop (WorkList does the same).
   if (drawn !== first) {
     setDrawn(first);
-    setShown(goOn(shown, { ...first, posts: first.posts.filter((p) => !gone.includes(p.id)) }));
+    const posts = first.posts.filter((p) => !gone.includes(p.id));
+    setShown(goOn(shown, { ...first, posts }));
     // Something new stands here now: what was said of an older act goes.
-    if (first.posts[0] && !shown.posts.some((p) => p.id === first.posts[0]!.id)) setLine(null);
+    if (posts[0] && !shown.posts.some((p) => p.id === posts[0]!.id)) setLine(null);
   }
 
   useEffect(() => {
@@ -62,7 +63,8 @@ export function PostList({ page, first }: PostListProps) {
 
   const onPart = (part: PostItemList, follow: boolean) => {
     const next = withOlder(shown, { ...part, posts: part.posts.filter((p) => !gone.includes(p.id)) });
-    if (follow) focus.current = { post: (next.posts[shown.posts.length] ?? next.posts.at(-1))!.id };
+    const to = next.posts[shown.posts.length] ?? next.posts.at(-1);
+    if (follow && to) focus.current = { post: to.id };
     setShown(next);
   };
 
@@ -92,7 +94,7 @@ export function PostList({ page, first }: PostListProps) {
           ))}
         </ul>
       )}
-      {shown.posts.length === 0 && (
+      {shown.posts.length === 0 && !shown.next && (
         <p className="rounded-card border border-dashed border-line px-4 py-5 text-center text-body text-fg" data-testid="posts-none">
           {t('posts.none')}
         </p>

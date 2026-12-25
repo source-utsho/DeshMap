@@ -34,7 +34,8 @@ const PAGE_ICONS: Record<PageKind, LucideIcon> = { work: Hammer, place: MapPin, 
 
 export function PostCard({ post, lang, t, here, menu, actions }: PostCardProps) {
   const name = post.name ?? t('posts.nobody');
-  const away = here?.kind !== post.page.kind || here.id !== post.page.id;
+  // Its page is named away from that page, and wherever the page is no longer there.
+  const named = here?.kind !== post.page.kind || here.id !== post.page.id || post.page.gone;
   return (
     <article aria-label={t('posts.by', { name })} className="scroll-mt-20 rounded-card border border-line bg-surface px-4 pt-4 pb-1.5" data-testid="post-card" data-post={post.id}>
       <header className="flex items-start gap-2.5">
@@ -50,9 +51,9 @@ export function PostCard({ post, lang, t, here, menu, actions }: PostCardProps) 
         <div className="relative -mt-1.5 -mr-2 size-11 flex-none">{menu}</div>
       </header>
 
-      {(away || post.page.gone) && <PageName post={post} lang={lang} t={t} />}
+      {named && <PageName post={post} lang={lang} t={t} />}
 
-      <p className="mt-2.5 text-body [overflow-wrap:anywhere] whitespace-pre-line text-fg" data-testid="post-body">
+      <p className={cn('text-body [overflow-wrap:anywhere] whitespace-pre-line text-fg', named ? 'mt-1' : 'mt-2.5')} data-testid="post-body">
         {post.body}
       </p>
 
@@ -117,18 +118,19 @@ function PageName({ post, lang, t }: { post: PostItem; lang: Lang; t: Translator
   const { page, strip } = post;
   const Icon = PAGE_ICONS[page.kind];
   const words = (
-    <>
-      <Icon aria-hidden className="mt-[0.1875rem] size-4 flex-none" />
+    <span className="flex min-w-0 items-start gap-1.5">
+      <Icon aria-hidden className="mt-0.75 size-4 flex-none" />
       <span className="sr-only">{t('posts.about')} </span>
       <span className="clamp-3 min-w-0 [overflow-wrap:anywhere]">{lang === 'bn' ? page.titleBn : page.titleEn}</span>
-    </>
+    </span>
   );
+  const box = 'mt-1 flex min-h-11 items-center py-1.5 text-small font-medium';
   return strip ? (
-    <Link href={strip.href} className="mt-1 flex min-h-11 items-center gap-1.5 text-small font-medium no-underline [&>svg]:mt-0" data-testid="post-page">
+    <Link href={strip.href} className={cn(box, 'no-underline hover:underline')} data-testid="post-page">
       {words}
     </Link>
   ) : (
-    <p className="mt-2.5 flex items-start gap-1.5 text-small font-medium text-fg" data-testid="post-page">
+    <p className={cn(box, 'text-fg')} data-testid="post-page">
       {words}
     </p>
   );

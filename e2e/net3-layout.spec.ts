@@ -1,6 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
+import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
+import { cleanPosts, seedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
 
 // Network step 3, check C69: every screen of the step on a phone, 360 px wide, in Bangla and in
@@ -20,6 +22,46 @@ interface Screen {
    * given runs first, whatever happens.
    */
   open(page: Page, at: { lang: Lang; baseURL: string; after: (clean: () => Promise<unknown>) => void }): Promise<Locator>;
+  /** A request of this screen fails on purpose, and the browser logs it. */
+  fails?: true;
+}
+
+/** For the screens of card 5: a firm with a short address, another one for each screen and language, as they are opened side by side. */
+const SHORT_ADDRESS = 'Bogra';
+async function firmOf(screen: number, lang: Lang): Promise<string> {
+  const [firm] = await e2eDb()<{ id: string }[]>`
+    select f.firm_id::text as id from pub.firm f
+     where f.address like ${`%${SHORT_ADDRESS}%`} and length(f.address) between 5 and 22 and exists (select 1 from pub.work w where w.firm_id = f.firm_id)
+     order by f.firm_id offset ${screen * 2 + LANGS.indexOf(lang)} limit 1`;
+  expect(firm, 'a firm with a short address').toBeTruthy();
+  return firm!.id;
+}
+
+/** Opens the page of one of those firms as a member who has posted there: words and four photos, a long name, a long word. */
+async function openPosts(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number, posts = 2): Promise<Locator> {
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  const firm = await firmOf(screen, lang);
+  const photo = { placeId: 'U-166', rough: true };
+  for (let i = 0; i < posts; i++) {
+    await seedPost({
+      accountId: member.accountId,
+      page: { kind: 'firm', id: firm },
+      body: i > 0 ? 'কাজ শুরু হয়নি।' : `রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}\n${'দীর্ঘশব্দ'.repeat(9)}`,
+      photos: i > 0 ? [] : [{ ...photo, tag: 'during' }, photo, photo, photo],
+      likeCount: i > 0 ? 0 : 12,
+      createdAt: new Date(Date.now() - (i + 1) * 60_000),
+    });
+  }
+  // The photos have no files: a small picture stands for each.
+  await page.route('**/api/posts/photo/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#7a9"/></svg>' }));
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  await page.goto(`/firm/${firm}`);
+  const section = page.getByTestId('posts-section');
+  await expect(section.getByTestId('post-card')).toHaveCount(Math.min(20, posts));
+  await section.evaluate((el) => el.scrollIntoView());
+  return section;
 }
 
 const SCREENS: Screen[] = [
@@ -42,6 +84,71 @@ const SCREENS: Screen[] = [
   // — card 4: reading posts —
 
   // — card 5: the post card and the pages —
+  {
+    name: 'a page without posts',
+    async open(page, { lang }) {
+      await page.goto(`/firm/${await firmOf(0, lang)}`);
+      await expect(page.getByTestId('posts-none')).toBeVisible();
+      return page.getByTestId('posts-section');
+    },
+  },
+  {
+    name: 'posts on a page',
+    async open(page, at) {
+      const section = await openPosts(page, at, 1);
+      // The strip is measured with the rest: here with one short line, held to 44 px by nothing but itself.
+      const strip = section.getByTestId('record-strip').last();
+      await expect(strip).toContainText(SHORT_ADDRESS);
+      expect(await strip.locator('div').evaluate((el) => el.getClientRects().length && Math.round(el.getBoundingClientRect().height)), 'one line of words').toBeLessThan(30);
+      return section;
+    },
+  },
+  {
+    name: 'the menu of a post',
+    async open(page, at) {
+      const section = await openPosts(page, at, 2);
+      await section.getByTestId('post-menu-button').first().click();
+      await expect(section.getByTestId('post-delete')).toBeVisible();
+      return section;
+    },
+  },
+  {
+    name: 'the ways to share a post',
+    async open(page, at) {
+      await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }));
+      const section = await openPosts(page, at, 3);
+      await section.getByTestId('post-menu-button').first().click();
+      await section.getByTestId('post-share').click();
+      await expect(section.locator('[data-share=copy]')).toBeVisible();
+      return section;
+    },
+  },
+  {
+    name: 'the question before a post is deleted',
+    fails: true,
+    async open(page, at) {
+      const section = await openPosts(page, at, 4);
+      await section.getByTestId('post-menu-button').last().click();
+      await section.getByTestId('post-delete').click();
+      // Signed out meanwhile: the longest line, with a link in it.
+      await page.route('**/api/posts/*', (route) => route.fulfill({ status: 401, json: { error: 'signed_out' } }));
+      await section.getByTestId('post-delete-yes').click();
+      await expect(section.getByTestId('post-delete-problem').getByRole('link')).toBeVisible();
+      return section;
+    },
+  },
+  {
+    name: 'older posts that did not come',
+    fails: true,
+    async open(page, at) {
+      const section = await openPosts(page, at, 5, 21);
+      await page.route('**/api/posts/page?**', (route) => route.abort('connectionreset'));
+      const older = section.getByTestId('posts-older');
+      await older.getByRole('button').click();
+      await expect(older.getByRole('alert')).not.toBeEmpty();
+      return section;
+    },
+  },
 
   // — card 6: join before acting —
 
@@ -151,7 +258,8 @@ test.describe('network step 3: every screen at 360 px', () => {
 
   for (const screen of SCREENS) {
     for (const lang of LANGS) {
-      test(`${screen.name} (${lang})`, async ({ page, context, baseURL }) => {
+      test(`${screen.name} (${lang})`, async ({ page, context, baseURL, allowProblems }) => {
+        allowProblems.value = screen.fails ?? false;
         const cleaning: (() => Promise<unknown>)[] = [];
         try {
           await context.addCookies([{ name: LANG_COOKIE, value: lang, url: baseURL! }]);

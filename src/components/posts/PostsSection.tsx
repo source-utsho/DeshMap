@@ -42,8 +42,8 @@ export async function PostsSection({ posts, action, className }: PostsSectionPro
         </p>
       </header>
       <ClientMessages namespaces={['posts']}>
-        {/* Signing in decides whose posts carry "Delete", so then the list starts again. */}
-        <PostList key={posts.viewer ? 'member' : 'visitor'} page={posts.page} first={posts.first} />
+        {/* Who reads decides which posts can be deleted, and the language the words of each strip: when one of them changes, the list starts again. */}
+        <PostList key={`${posts.viewer ? 'member' : 'visitor'} ${lang}`} page={posts.page} first={posts.first} />
       </ClientMessages>
     </section>
   );

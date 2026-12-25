@@ -13,7 +13,6 @@ import { expect, test } from './fixtures';
 // Run with E2E_NET3=1 (playwright.config.ts).
 
 test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
-test.describe.configure({ mode: 'serial' }); // one set of posts for all
 
 /** Raozan: its pages are in no other test. */
 const UPAZILA = 'U-74';
@@ -99,36 +98,31 @@ const ours = (section: Locator) => section.getByTestId('post-card').filter({ has
 for (const lang of LANGS) {
   const w = WORDS[lang];
 
-  test(`each kind of page has the section, with the line that posts are people’s own words (${lang})`, async ({ page }) => {
+  test(`each kind of page has the section, with its line; a work’s post stands on the pages of its place, office and firm too (${lang})`, async ({ page }) => {
+    const title = lang === 'bn' ? busy.titleBn : busy.titleEn;
     for (const kind of FOUR) {
       const section = await open(page, paths(busy, UPAZILA)[kind], lang);
-      const count = await section.getByTestId('post-card').count();
-      expect(count, kind).toBeGreaterThan(0);
       await expect(section.getByRole('heading', { level: 2 })).toHaveText(new RegExp(`^${w.title}\\s?[০-৯0-9]+$`));
       await expect(section.getByTestId('posts-intro')).toHaveText(w.intro);
       await expect(section.getByTestId('posts-none')).toHaveCount(0);
       await expect(page.getByTestId('page-header-record')).toHaveText(w.record[kind]);
-      // One heading of its kind on the page, and the page has no second section.
-      await expect(page.locator('#posts-h')).toHaveCount(1);
-    }
-  });
 
-  test(`a work’s post stands on the pages of its place, its office and its firm too, under the work’s name (${lang})`, async ({ page }) => {
-    const title = lang === 'bn' ? busy.titleBn : busy.titleEn;
-    for (const kind of FOUR) {
-      const section = await open(page, paths(busy, UPAZILA)[kind], lang);
       // The page's own post, newer here, then the work's; on the work's page only its own.
       const said = kind === 'work' ? ['work'] : [kind, 'work'];
       await expect(ours(section).getByTestId('post-body')).toHaveText(said.map((of) => `${SAID} ${of}`));
-      const about = ours(section).last();
-      if (kind === 'work') await expect(about.getByTestId('post-page')).toHaveCount(0);
-      else {
-        await expect(about.getByTestId('post-page')).toContainText(title);
-        await expect(about.getByTestId('post-page')).toHaveAttribute('href', new RegExp(`^/w/${busy.work}$`));
-        await expect(ours(section).first().getByTestId('post-page')).toHaveCount(0);
-      }
       // What the record says stands under each.
       for (const card of await ours(section).all()) await expect(card.getByTestId('record-strip')).toBeVisible();
+      // A post names its page where it stands on another.
+      const ofWork = ours(section).last().getByTestId('post-page');
+      if (kind === 'work') {
+        await expect(ofWork).toHaveCount(0);
+        // On a work's page the section follows "Have you seen this work yourself?".
+        expect(await section.evaluate((el) => el.previousElementSibling?.getAttribute('data-testid'))).toBe('contribute-entry');
+      } else {
+        await expect(ofWork).toContainText(title);
+        await expect(ofWork).toHaveAttribute('href', `/w/${busy.work}`);
+        await expect(ours(section).first().getByTestId('post-page')).toHaveCount(0);
+      }
     }
   });
 
@@ -152,19 +146,14 @@ test('the section is the first link of the page, and the list of works after it 
     const links = page.getByTestId('jump-nav').getByRole('link');
     await expect(links.first()).toHaveText(`${WORDS.bn.title} (${count})`);
     await expect(links.nth(1)).toHaveText(WORDS.bn.works);
-    for (const [link, heading] of [[links.first(), section.getByRole('heading', { level: 2 })], [links.nth(1), page.locator('#works h2').first()]] as const) {
-      await link.click();
-      await expect(heading, kind).toBeInViewport();
-    }
+    await links.first().click();
+    await expect(section.getByRole('heading', { level: 2 }), kind).toBeInViewport();
+    await links.nth(1).click();
+    await expect(page.locator('#works a[href^="/w/"]').first(), kind).toBeInViewport();
     // The posts stand before the works, whose list grows as it is scrolled.
     const order = await page.locator('#posts, #works').evaluateAll((els) => els.map((el) => el.id));
     expect(order, kind).toEqual(['posts', 'works']);
   }
-});
-
-test('on a work’s page the section follows “Have you seen this work yourself?”', async ({ page }) => {
-  const section = await open(page, paths(busy, UPAZILA).work, 'bn');
-  expect(await section.evaluate((el) => el.previousElementSibling?.getAttribute('data-testid'))).toBe('contribute-entry');
 });
 
 test('the first posts come with the page itself', async ({ context, baseURL }) => {
