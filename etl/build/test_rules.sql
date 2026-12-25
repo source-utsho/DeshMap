@@ -813,6 +813,37 @@ insert into check_case values
   ('loc_priority: a planned work is no item', etl.loc_priority('planned', 1)::text, null),
   ('loc_priority: no stage, no item', etl.loc_priority(null, 1)::text, null);
 
+-- method 7, step 37: a place named only as a landmark of a line or area work is no site (card K11e)
+insert into check_case values
+  ('loc_line_work: bank protection on a river at a bazar', etl.loc_line_work('Repair of Bank Protective Work from KM 0.077 to KM 0.112 on the left bank of Kalipur River at Rampur Bazar'), 'bank_protection'),
+  ('loc_line_work: R/B is a river bank', etl.loc_line_work('Temporary Protective work along the R/B of Kalipur River at Rampur Bazar'), 'bank_protection'),
+  ('loc_line_work: protecting a bazar from erosion is the bank''s work', etl.loc_line_work('Precautionary Bank Protection work to protect Rampur Bazar area from erosion of Kalipur River'), 'bank_protection'),
+  ('loc_line_work: a bare protective work with a chainage', etl.loc_line_work('Repair of Existing Protective Work of Rampur Bazar from Ch.M 08.00 to 108.00 M'), 'bank_protection'),
+  ('loc_line_work: a market''s own protection work, no chainage', etl.loc_line_work('Market Protection work of Rampur Bazar'), null),
+  ('loc_line_work: a clinic''s site protection', etl.loc_line_work('Site Development & Protection Works of Rampur Community Clinic'), null),
+  ('loc_line_work: soil erosion at a gate is no river', etl.loc_line_work('Retaining Wall to Prevent Soil Erosion near the Gate in Rampur Bazar'), null),
+  ('loc_line_work: an embankment re-sectioned', etl.loc_line_work('Re-sectioning of embkt. from km. 4.500 to km. 4.905 of polder 59/2 at Rampur Hat'), 'embankment'),
+  ('loc_line_work: a drain at a chainage of an RHD road', etl.loc_line_work('Construction of RCC U-Drain at 5th km (Rampur Bazar) of Rampur-Kalipur Road (Z-4602)'), 'highway'),
+  ('loc_line_work: a drain at a bazar is at the bazar', etl.loc_line_work('Construction of RCC Drain at Rampur Bazar'), null),
+  ('loc_line_work: a bazar drain with a chainage but no road number', etl.loc_line_work('Construction of RCC U- Drain on Rampur Bazar at ch 00-70m'), null),
+  ('loc_line_work: a school beside a numbered road, no chainage', etl.loc_line_work('Boundary wall of Rampur High School beside Rampur-Kalipur Road (N-5)'), null),
+  ('loc_line_work: tree cutting along a feeder', etl.loc_line_work('Cutting tree branches of 11 kv Rampur Bazar feeder'), 'power_line'),
+  ('loc_line_work: canal dredging', etl.loc_line_work('Ancillary work in connection with dredging in a canal at Rampur Bazar'), 'waterway'),
+  ('loc_line_work: a school pond is no waterway', etl.loc_line_work('Re-excavation of Rampur High School Pond'), null),
+  ('loc_line_work: a shed', etl.loc_line_work('Construction of Fish Shed at Rampur Bazar'), null),
+  ('loc_line_work: no title', etl.loc_line_work(null), null),
+  ('loc_line_work: Bangla river bank protection', etl.loc_line_work('রামপুর বাজার সংলগ্ন নদী তীর সংরক্ষণ কাজ'), 'bank_protection'),
+  ('loc_line_work: Bangla embankment', etl.loc_line_work('রামপুর বেড়িবাঁধ মেরামত'), 'embankment'),
+  ('loc_line_work: ghat paving (বাঁধাই) is no embankment', etl.loc_line_work('রামপুর বাজারের ঘাট বাঁধাই'), null),
+  ('loc_landmark_only: a market on a river bank work', etl.loc_landmark_only('market', 'Temporary Protective work along the R/B of Kalipur River at Rampur Bazar')::text, 'true'),
+  ('loc_landmark_only: a school on a river bank work', etl.loc_landmark_only('school_secondary', 'Bank Protection work along the right bank of Kalipur River at Rampur High School')::text, 'true'),
+  ('loc_landmark_only: a market shed is at the market', etl.loc_landmark_only('market', 'Construction of Fish Shed at Rampur Bazar')::text, 'false'),
+  ('loc_landmark_only: lines in a bazar area', etl.loc_landmark_only('market', 'Installation of Distribution Transformer in Rampur Bazar area and LT lines')::text, 'true'),
+  ('loc_landmark_only: a transformer at a health complex is at it', etl.loc_landmark_only('uhc', 'Supply & Installation of 100 KVA Transformer at Rampur Upazila Health Complex')::text, 'false'),
+  ('loc_landmark_only: no kind, a river bank work', etl.loc_landmark_only(null, 'Bank Protection work along the right bank of Kalipur River')::text, 'true'),
+  ('loc_landmark_only: no kind, a power line', etl.loc_landmark_only(null, 'Cutting tree branches of 11 kv Rampur feeder')::text, 'false'),
+  ('loc_landmark_only: no title', etl.loc_landmark_only('market', null)::text, 'false');
+
 -- a tender with no plan and no award: its office from tenders sharing its own keys (card K0,
 -- etl.fill_tender_office). Fixture tenders; the app ids are not numbers, so no plan line matches.
 create temp table office_case (record_id text, kind text, organization text, office_address text,

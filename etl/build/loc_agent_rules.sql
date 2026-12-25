@@ -96,6 +96,51 @@ language sql stable as $$
      and (select count(distinct d2.feature_id) from d d2 where d2.record_id = d.record_id and d2.status = 'accepted') = d.n_parts
 $$;
 
+-- Step 37's own rules below have no TypeScript twin: validate.ts accepts such a pick (the sheet and
+-- the hashes stay as they are, so every answer stays valid) and step 37 does not place it.
+--
+-- The line or area a works title describes, when a place it names can only be a landmark for it (card
+-- K11e: 8 of the 10 wrong picks of the full reading, 25 Dec 2026, were a market named in such a
+-- title): 'embankment' (embankment, dyke, polder, re-sectioning); 'bank_protection' (protective work
+-- along a river bank, against erosion, launching apron, geo-bags; a bare "protection work" only
+-- with a chainage, since a market's or clinic's own "protection work" is at it); 'highway' (a
+-- chainage on an RHD road number: a drain along the road through a bazar is the road's, and method
+-- 6 draws it on the road); 'power_line' (feeders, kV lines, LT / HT lines, transformers, tree
+-- cutting along lines); 'waterway' (dredging, re-excavation, obstacles cleared, of a khal, canal or
+-- river: a pond is at its school); otherwise null. A drain, shed or toilet "at X Bazar" is none of these: it is at the market.
+-- The road number is the capital-and-dash form RHD titles use ("(Z-4602)", "N-5 Road"), not all
+-- that etl.rhd_road_nos reads: this file is loaded alone by loc.int.test.ts.
+create or replace function etl.loc_line_work(t text) returns text language sql immutable parallel safe as $$
+  select case
+    when x ~* '\m(embankments?|embkt\.?|dykes?|polders?|re-?sectioning)\M' or x ~ 'বেড়ি\s*বাঁধ|বাঁধ(?:ের)?(?![ঀ-৿])' then 'embankment'
+    when x ~* '\m((bank|river|temporary|precautionary|emergency|preliminary)\s+protect\w*|revetment|launching\s+apron|geo[\s-]*bags?|(left|right)\s+bank|[lr]\s*/\s*b|erosion\s+(of|from|by)|errosion|stock\s+materials?\s+dumping|cc\s+block\s+dumping)\M'
+         or x ~* '\mfrom\s+(the\s+)?erosion\M'
+         or x ~* '\mprotect\w*\s+works?\M.*\m(km|ch|chainage|meterage)\M'
+         or x ~ 'তীর\s*(সংরক্ষণ|রক্ষা)|নদী\s*ভা(ঙ|ঙ্গ)ন' then 'bank_protection'
+    when x ~* '\mroad\M' and x ~ '(?<![A-Za-z0-9])[NRZ]\s?-\s?0*[1-9][0-9]{0,3}(?![0-9])'
+         and x ~* '\m(ch|km|chainage)\M|\d\s*\+\s*\d{3}|\m[lr]\s*/\s*s\M' then 'highway'
+    when x ~* '\m(\d+\s*kv|feeders?|transformers?|[lh]\.?\s?t\.?\s+lines?|distribution\s+lines?|tree\s+(cutting|branch\w*)|branches)\M'
+         or x ~ 'বিদ্যুৎ\s*লাইন|ফিডার|ট্রান্সফরমার' then 'power_line'
+    when x ~* '\m(dredg\w*|re-?excavat\w*|excavation|removal\s+of\s+obstacles)\M' and x ~* '\m(khal|canal|river|chhara|chara|beel)\M'
+         or x ~ '(খাল|নদী)\s*(পুনঃ\s*)?খনন' then 'waterway'
+  end
+  from (select coalesce(t, '') as x) v
+$$;
+
+-- True when a pick of a feature of this kind is only a landmark of the work the title describes, and
+-- so no site: a river bank, an embankment or a highway is never at a school, mosque or market point,
+-- whatever is named; a power line or a khal is a landmark job only for a market (in "Thanchi Bazar
+-- area" the lines spread over the bazar), while a transformer at a health complex is at it.
+create or replace function etl.loc_landmark_only(feature_kind text, t text) returns boolean language sql immutable parallel safe as $$
+  select case etl.loc_line_work(t)
+    when 'embankment' then true
+    when 'bank_protection' then true
+    when 'highway' then true
+    when 'power_line' then coalesce(feature_kind in ('market', 'growth_centre'), false)
+    when 'waterway' then coalesce(feature_kind in ('market', 'growth_centre'), false)
+    else false end
+$$;
+
 -- Road directions the readers agreed on (for L3's stretch cut in step 36, while agent_direction is
 -- on): start_end +1 when chainage 0 is the line's start (the stored end1), -1 when it is its end.
 create or replace function etl.loc_agent_directions(cand regclass)

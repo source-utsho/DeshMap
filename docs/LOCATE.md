@@ -1445,7 +1445,14 @@ pnpm loc:gate --task site|stretch --backtest <table> [--record] ──► app.lo
   {id, name_en, name_bn, kind, source, source_title}}` (`37_loc_agent.sql`, only while `agent_site` is
   on, only for records with no pin or line, only for a feature still `site_ok` with a point and no
   flag, never from LGED's school survey (`lged_edu`, nor an OpenStreetMap point whose `source` or
-  `source_name` tag says LGED; owner 23 Dec: a name aid only, card K11c), lying inside the record's
+  `source_name` tag says LGED; owner 23 Dec: a name aid only, card K11c), never a feature the title
+  names only as a landmark of a line or area work (`etl.loc_landmark_only(kind, title)`,
+  `loc_agent_rules.sql`, card K11e: a river-bank protection, embankment or a drain at a chainage of
+  an RHD road number passes the market, school or mosque it names, whatever its kind; a power line,
+  feeder or transformer job, or a khal dredged, only when the feature is a market, since such a job
+  at a health complex is at it; a drain, shed or toilet "at X Bazar" is at the market and keeps its
+  pin; 8 of the 10 wrong audits of the full reading, 25 Dec 2026, were this; validate.ts still
+  accepts the pick, so the sheet and every answer's hash stay as they were), lying inside the record's
   best place: for a union (P3) in it or within 2 km of its outline, for
   an upazila (P4) in it; never a feature agreed for records whose best places differ (the shared-point
   pin check, run here since step 36 never sees these rows); a multi-site work whole or not at all;
