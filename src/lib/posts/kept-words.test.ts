@@ -1,6 +1,7 @@
 // The words of a post, while its page is left (docs/specs/network-3-posts, C5, C6).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetReader } from './forget-reader';
 import { forgetWords, keepWords, keptPage, takeWords, type KeptWords } from './kept-words';
 import type { PostPage } from './types';
 
@@ -71,7 +72,7 @@ it('are forgotten when they are posted, and newer ones are not', () => {
   forgetWords('newer', store);
   expect(store.kept.size).toBe(0);
   keep();
-  forgetWords(undefined, store); // signed out
+  forgetReader(store); // signed out
   expect(store.kept.size).toBe(0);
 });
 
@@ -93,6 +94,7 @@ describe('nothing', () => {
     const refusing = { getItem: no, setItem: no, removeItem: no };
     expect(() => keepWords({ page: PAGE, words: 'x' }, NOW, refusing)).not.toThrow();
     expect(() => forgetWords(undefined, refusing)).not.toThrow();
+    expect(() => forgetReader(refusing)).not.toThrow();
     expect(() => forgetWords('x', refusing)).not.toThrow();
     expect(takeWords(PAGE, 'Alo', NOW, refusing)).toBeNull();
     expect(takeWords(PAGE, 'Alo', NOW, null)).toBeNull();

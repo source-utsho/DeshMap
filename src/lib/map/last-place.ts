@@ -124,4 +124,6 @@ export interface Signup {
     /** photoLimits(): what the position of a photo must keep to. */
     limits: PhotoLimits;
   };
+  /** The way to "My page" (step 3, C27), and whether something there is new. Not there for a visitor. */
+  me?: { news: boolean };
 }

@@ -6,7 +6,7 @@ import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { ipKey } from '../src/lib/http';
 import { rateLimit, windowStart, type RateLimitRule } from '../src/lib/http/rate-limit';
 import { newIdentityId } from '../src/lib/identity/token';
-import { cleanPosts, seedComment, seedPost } from '../src/lib/posts/testing';
+import { cleanPosts, seedComment, seedNotice, seedPost } from '../src/lib/posts/testing';
 import { expect, OWN_PAGE, test } from './fixtures';
 
 // Network step 3, check C72: every address that writes takes a request from DeshMap's own pages
@@ -171,6 +171,22 @@ const WRITES: Write[] = [
   },
 
   // — card 15: My page and the way to it —
+  {
+    method: 'GET',
+    address: '/api/posts/mine',
+    who: 'member',
+    blockedToo: true,
+    limits: { address: LIMITS.postsReadIp },
+    make: async () => ({ path: '/api/posts/mine' }),
+  },
+  {
+    method: 'POST',
+    address: '/api/posts/notices',
+    who: 'member',
+    blockedToo: true,
+    limits: { address: LIMITS.noticesIp, member: LIMITS.noticesAccount },
+    make: async ({ member }) => ({ path: '/api/posts/notices', data: { seen: [await seedNotice({ accountId: member.accountId, kind: 'hidden', postId: newIdentityId() })] } }),
+  },
 
   // — card 16: latest posts on the map’s sheets —
 

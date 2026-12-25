@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { JoinButton } from '@/components/join/JoinButton';
 import { JoinReturn } from '@/components/join/JoinReturn';
+import { MyPageLink } from '@/components/posts/MyPageLink';
 import { PostButton } from '@/components/posts/PostButton';
 import { StoriesPane } from '@/components/story/StoriesPane';
 import { cn } from '@/components/ui/cn';
@@ -29,7 +30,7 @@ import { NowView } from './NowView';
 export interface FeedPaneProps {
   view: HomeView;
   first?: NowFirstData;
-  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: `join` shows the Join line (C6), `posts` people's posts (step 3). */
+  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: `join` shows the Join line (C6), `posts` people's posts and `me` the way to "My page" (step 3). */
   signup?: Signup;
   /** The pane is the one on screen. */
   active: boolean;
@@ -134,6 +135,8 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
               }}
             />
           )}
+          {/* Its sign stands at the edge of the content, as the sheet's closing cross does: else the four do not fit at 360 px in Bangla. NowFirst draws it so too. */}
+          {signup?.me && <MyPageLink t={t} news={signup.me.news} className="-mr-3 -ml-1" />}
         </div>
       </div>
 
