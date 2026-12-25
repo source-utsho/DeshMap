@@ -95,3 +95,14 @@ paragraph:
   from the build. Between a build and its swap the two can differ.
 - The reviewer found that step 36 gives at most 8 candidates plus the best cluster. The 12-cap on
   `others` is therefore a safety net that does not take effect today.
+
+## After the second review (the lead, 25 Dec, before any draw)
+
+- The rival case said what a rival is, not what to answer: a rival is never ignored, it is weighed by
+  the general rule, and 'another of several' comes before it.
+- The upazila rule applies only when `places` or the texts name an upazila.
+- Left as ruled: the union rule looks at the texts, not at the unions in `places` (rule 6 of the build
+  already holds a marker inside the outline of the work's finest place, and list spellings of unions
+  differ from the place names).
+- For the reader of a result: the payload gives at most 6 look-alikes, distinct by name and list, so
+  two name-only entries of one name show as one.

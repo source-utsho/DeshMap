@@ -269,9 +269,9 @@ shown for it, the drawn one left out, each with only its names, kind, village, u
 list, sorted by name and then union so that the order tells nothing; when there are more than 12, the
 12 whose names are most like the institution's, and the number left out. (B) Question 1 asks about
 the work's title, description and location words, not only its title; likewise the rule for works
-that name several institutions now speaks of the work's texts, not its title. (C) An institution in
-an upazila that neither the places nor the texts name, or, when the texts name unions, in none of
-them, is a yes to question 2; an empty field on either side is no reason for unsure and none for yes.
+that name several institutions now speaks of the work's texts, not its title. (C) When the places or
+the texts name an upazila and the institution lies in none of them, or, when the texts name unions,
+in none of those, that is a yes to question 2; an empty field on either side is no reason for unsure and none for yes.
 (D) Spelling, abbreviation and Bangla against English are the same name; another kind, or a
 distinguishing word missing or added, is not a plain yes. (E) The general rule: when another entry
 fits the work's texts as well as this institution, question 1 is unsure; when it fits better, no.
@@ -280,7 +280,8 @@ each rule's count is printed by list; a second read leaves out every work of the
 cases of E: an entry from another list with the same name and kind and no differing place field is
 the same institution listed twice, and an entry the texts name as another of several institutions is
 not a rival either; a rival has the same or a nearly identical name and the same kind and a differing
-union or village, or stands in the institution's own list. (H) Each item also shows `look_alikes`, the
+union or village, or stands in the institution's own list; a rival is never ignored but weighed by
+the general rule, and 'another of several' comes before 'a rival'. (H) Each item also shows `look_alikes`, the
 name-only institutions the original readers were shown, each with its name and list only: one with
 this institution's name is ignored, one with another name that fits the texts better makes question 1
 no, as well, unsure. The sheet (READ-SHEET.md, "How to judge") holds C, D, E, G and H in full. No bar,

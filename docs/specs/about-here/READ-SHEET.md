@@ -40,8 +40,8 @@ unsure, a missing answer) counts as **wrong**.
 
 (added 25 Dec 2026, before any read was drawn)
 
-- **Places.** If the institution lies in an upazila that neither `places` nor the work's texts name,
-  answer question 2 yes. If the texts name one or more unions and the institution's union is none of
+- **Places.** If `places` or the work's texts name an upazila and the institution lies in none of
+  the upazilas they name, answer question 2 yes. If the texts name one or more unions and the institution's union is none of
   them, answer question 2 yes. An empty field (`null`), on either side, is no reason for unsure and no
   reason for yes.
 - **The same name.** Differences of spelling, abbreviation, and Bangla against English are the same
@@ -60,6 +60,10 @@ unsure, a missing answer) counts as **wrong**.
   - *A rival.* An entry with the same or a nearly identical name and the same kind whose union or
     village *differs* from this institution's; or any entry with the same or a nearly identical name
     and the same kind in the *same* list as this institution.
+    A rival is not ignored:
+    weigh it by the general rule. It fits as well as this institution unless the work's texts name a
+    place or a distinguishing word that only one of the two has. *Another of several* comes before
+    this case.
   - *Anything else:* judge by the general rule.
 - **Look-alikes.** `look_alikes` are institutions a name-only list knows in the same area; no place is
   given for them. One whose name is the same as this institution's by the same-name rule is this
