@@ -15,7 +15,9 @@ switch off every address below answers 404 (POST-only addresses answer a GET wit
 `src/lib/auth`, server only unless said:
 - `contact.ts` (pure, `node:crypto`): normal forms, masks, the two keys, `markOf`, `lock`, `unlock`,
   `sealDetail` (mark + locked + masked in one call). `ways.ts`: the store of ways (`waysOf`,
-  `accountByMark`, `createAccountByWay`, `addWay`, `removeWay`, `isRefusedMark`, `MAX_WAYS` 5).
+  `accountByMark`, `createAccountByWay`, `addWay`, `removeWay`, `isRefusedMark`, `MAX_WAYS` 5,
+  `settleProof`, `takeBackWay`). `proved.ts` (pure): what proved a way, and which proofs take one
+  back (C16).
 - `code.ts`: the code engine (`requestCode`, `checkCode`, `stoppedWays`, `dailyMax`,
   `notKnownToday`, `pruneLoginCodes`). `send/`: the senders and `senderFor`, `waysSetUp`,
   `signupLive` (`index.ts`); `message.ts` the text and the email.
