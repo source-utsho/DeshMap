@@ -888,19 +888,24 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   read aloud on each step), close. One step at a time: ways → address → code → name (new person) →
   area → passkey offer. Escape and the phone's back button close it (it pushes its own history
   entry); focus returns to the button that opened it. Fields 48 px with label, hint and the error
-  under them; every button at least 44 px; one red answer line (`role=alert`) under the step.
+  under them; every button at least 44 px; one red answer line (`role=alert`) under the step. An
+  empty answer or status line stays laid out (`empty:absolute`, never `display: none`), so screen
+  readers hear it when it fills; on the area step the line is scrolled into sight. If the sheet's
+  code cannot be fetched (twice), a small dialog says so with "Try again" and "Close".
   - Ways: full-width buttons in the order mobile, email, "Continue with Facebook" (the blue "f",
     drawn inline), then "or" and "Sign in with a passkey" as a ghost button, then the promise in
-    muted text. A way not set up is absent; a way at its daily stop is shut with "closed today"
-    under its label.
+    muted text. A way not set up is absent, and the line under the title and the promise name only
+    the ways set up; a way at its daily stop is shut with "closed today" under its label.
   - Code: the field is `inputmode=numeric autocomplete=one-time-code` and signs in at six digits
     (Bangla digits too); "Send a new code" counts down the minute. The preview code is drawn large
     and spaced under "Preview: no message was sent".
   - Area (`AreaChooser`, the same on `/me`): the helper line, the place on screen offered first as
     one focused tap, a search field with results that say where each place lies ("কাপাসিয়া উপজেলা,
     গাজীপুর"), "Where I am now" beside the search inside its form (hidden while a search is typed)
-    with SPEC's line under it before any tap, "Skip for now". After "Where I am now": the upazila
-    found and followed, the union one tap away, then "Continue". Under the choice, "Keep my area
+    with SPEC's two lines under it before any tap (what is sent; "Only your latest position is
+    kept…"), "Skip for now". After "Where I am now": the upazila (or city corporation) found and
+    followed, the union or pourashava one tap away with "{place} stays in what you follow." under
+    it, then "Continue". Under the choice, "Keep my area
     where I am" as a 48 px switch (`role="switch"`) with SPEC's line, the follow line and the
     battery line under it.
 - Area and position on `/me` (two sections after the account, h2 like it): the area or "none" with
