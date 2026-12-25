@@ -17,6 +17,7 @@ import { currentAccount } from '@/lib/auth/session';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
 import { getAboutForWork } from '@/lib/data/about';
 import { getNowPage } from '@/lib/data/now';
+import { nowPosts } from '@/lib/data/now-posts';
 import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
 import { basemapTileUrl } from '@/lib/map/config';
@@ -149,7 +150,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   if (network && pane === 'stories') {
     const options = reachOptions(place?.tier ?? null);
     const reach = defaultReach(options);
-    const page = await getNowPage(placeId, { reach });
+    const page = await getNowPage(placeId, { reach, posts: await nowPosts() });
     if (page) {
       nowFirst = { url: nowUrl({ place: placeId, reach }), page };
       feedFirst = <NowFirst lang={lang} t={t} page={page} reach={reach} options={options} place={homePlace} mapHref={here} />;

@@ -102,6 +102,12 @@ export interface EventGroup {
 
 export type Folded = { kind: 'event'; group: EventGroup; workId: string } | { kind: 'fold'; group: EventGroup };
 
+/** What a group shows: one fold item above FOLD_ABOVE events of an office, else an item for each event. */
+function itemsOf(group: EventGroup): Folded[] {
+  const fold = group.officeId !== null && group.n > FOLD_ABOVE;
+  return fold ? [{ kind: 'fold', group }] : group.workIds.slice(0, Math.max(group.n, 1)).map((workId) => ({ kind: 'event', group, workId }));
+}
+
 /**
  * Groups, in feed order, as items (A10): more than FOLD_ABOVE events from one office become one
  * fold item, the rest one item each. Stops before the group that would take the page past `max`,
@@ -111,11 +117,39 @@ export function foldGroups(groups: EventGroup[], max = NOW_PAGE): { items: Folde
   const items: Folded[] = [];
   let used = 0;
   for (const group of groups) {
-    const fold = group.officeId !== null && group.n > FOLD_ABOVE;
-    const add: Folded[] = fold ? [{ kind: 'fold', group }] : group.workIds.slice(0, Math.max(group.n, 1)).map((workId) => ({ kind: 'event' as const, group, workId }));
+    const add = itemsOf(group);
     if (items.length + add.length > max) break;
     items.push(...add);
     used += 1;
+  }
+  return { items, used };
+}
+
+/** One item of a page that holds people's posts too (step 3, C24). */
+export type Merged<Post> = { kind: 'post'; post: Post } | Folded;
+
+/**
+ * A page of the record's events and people's posts (step 3, C24): the newest day first and, in one
+ * day, its posts and then its events, because the record gives a day and no hour. Both come in their
+ * own order, and as many of each as a page can use. A group that does not fit ends the page: nothing
+ * below it goes first. `used` is how many of each made it in.
+ */
+export function mergeDays<Post extends { date: string }>(groups: readonly EventGroup[], posts: readonly Post[], max = NOW_PAGE): { items: Merged<Post>[]; used: { groups: number; posts: number } } {
+  const items: Merged<Post>[] = [];
+  const used = { groups: 0, posts: 0 };
+  while (items.length < max) {
+    const group = groups[used.groups];
+    const post = posts[used.posts];
+    if (post && (!group || post.date >= group.date)) {
+      items.push({ kind: 'post', post });
+      used.posts += 1;
+      continue;
+    }
+    if (!group) break;
+    const add = itemsOf(group);
+    if (items.length + add.length > max) break;
+    items.push(...add);
+    used.groups += 1;
   }
   return { items, used };
 }

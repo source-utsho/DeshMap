@@ -199,7 +199,8 @@ export function NowView({ view, first, onOpen, onClose }: NowViewProps) {
   );
 
   const suggestions = <Suggestions placeId={placeId} onSeeAll={() => setSeeAll(placeId)} />;
-  const list = (items: NowItem[], withSuggestions = true): ReactNode => {
+  const list = (all: NowItem[], withSuggestions = true): ReactNode => {
+    const items = all.filter((i) => i.type !== 'post'); // card 13a of step 3 draws people's posts
     // After the second item; after the only one when there is no second.
     const rowAfter = withSuggestions && !rowAtTop ? Math.min(1, items.length - 1) : -1;
     return (

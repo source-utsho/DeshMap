@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { NowEventItem, NowFoldItem } from '@/lib/data/now';
+import type { NowEventItem, NowFoldItem, NowPostItem } from '@/lib/data/now';
 import type { WorkCardData } from '@/lib/data/types';
+import type { PageKind } from '@/lib/posts/types';
 import { followMark, followTargets } from './follow-mark';
 
 // The "You follow" mark is decided on the device (PLAN §2c, A12): an item is marked when the work,
@@ -48,6 +49,18 @@ const fold = (over: Partial<NowFoldItem> = {}): NowFoldItem => ({
   ...over,
 });
 
+/** A post on a page; the office, firm and places are what the server gives with it. */
+const post = (kind: PageKind, id: string, over: Partial<NowPostItem> = {}): NowPostItem => ({
+  type: 'post',
+  key: 'post:1',
+  date: '2026-12-20',
+  post: { page: { kind, id } } as NowPostItem['post'],
+  officeId: null,
+  firmId: null,
+  placeIds: [],
+  ...over,
+});
+
 describe('followMark', () => {
   it('marks nothing when nothing is followed', () => {
     expect(followMark(event(), [])).toBe(false);
@@ -86,6 +99,18 @@ describe('followMark', () => {
   it('marks everything when the whole country is followed', () => {
     expect(followMark(event({ placeIds: [] }), [{ kind: 'place', id: 'BD' }])).toBe(true);
     expect(followMark(fold(), [{ kind: 'place', id: 'BD' }])).toBe(true);
+  });
+
+  it('marks a post on a work as the work’s events, and one on another page with that page or a place above it', () => {
+    const onWork = post('work', 'T-1048576', { officeId: '700001', firmId: '800001', placeIds: ['UN-9001', 'U-166', 'D-33'] });
+    for (const [kind, id] of [['work', 'T-1048576'], ['office', '700001'], ['firm', '800001'], ['place', 'U-166'], ['place', 'BD']] as const)
+      expect(followMark(onWork, [{ kind, id }]), `${kind} ${id}`).toBe(true);
+    expect(followMark(onWork, [{ kind: 'work', id: 'T-1048577' }])).toBe(false);
+    expect(followMark(post('place', 'UN-9001', { placeIds: ['UN-9001', 'U-166', 'D-33', 'DIV-3'] }), [{ kind: 'place', id: 'DIV-3' }])).toBe(true);
+    expect(followMark(post('place', 'U-166', { placeIds: ['U-166', 'D-33', 'DIV-3'] }), [{ kind: 'place', id: 'UN-9001' }])).toBe(false);
+    expect(followMark(post('firm', '800001', { firmId: '800001' }), [{ kind: 'firm', id: '800001' }])).toBe(true);
+    // An office and a firm of one number are two pages.
+    expect(followMark(post('firm', '800001', { firmId: '800001' }), [{ kind: 'office', id: '800001' }])).toBe(false);
   });
 
   it('does not mark on a kind that is not followed but shares an id', () => {
