@@ -3,6 +3,8 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { markOf } from '../src/lib/auth/contact';
 import { cleanSignup, e2eAccount, e2eContactKeys, randomDetail, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { closeE2eDb, e2eDb } from '../src/lib/contrib/testing/e2e';
+import { contrib as contribBn } from '../src/lib/i18n/messages/bn/contrib';
+import { contrib as contribEn } from '../src/lib/i18n/messages/en/contrib';
 import { expect, mapReady, test } from './fixtures';
 
 // Network step 2 (sign-up), card C10 part b: "Continue with Facebook" in the join sheet and every
@@ -101,6 +103,12 @@ async function fits(page: Page) {
   expect(small).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
+
+/** The retry page's words (C17 item 11), as the screens show them. */
+const RETRY = {
+  bn: { title: contribBn['facebook.retry.title'] as string, inApp: contribBn['facebook.retry.inApp'] as string },
+  en: { title: contribEn['facebook.retry.title'] as string, inApp: contribEn['facebook.retry.inApp'] as string },
+} as const;
 
 const WORDS = {
   bn: {
@@ -207,25 +215,26 @@ for (const lang of ['bn', 'en'] as const) {
       onlyTheFake(thirdParty);
     });
 
-    test('a return without the flow cookie: the retry page, and its link opens the ways', async ({ page, context, baseURL, thirdParty, allowProblems }) => {
-      allowProblems.value = true; // the retry page answers 400, which the browser logs
+    test('a return without the flow cookie: DeshMap’s retry page, and its button opens the ways', async ({ page, context, baseURL, thirdParty }) => {
       await visitor(context, baseURL!, lang);
       await openFeed(page);
       await openSheet(page);
       await toFacebook(page);
       await context.clearCookies({ name: 'dm_join' });
-      const answer = page.waitForResponse((r) => r.url().includes('/auth/facebook/callback'));
       await page.getByTestId('fake-facebook-yes').click();
-      expect((await answer).status()).toBe(400);
 
-      // The page says it in both languages, and nothing on it runs.
-      const section = page.locator(`section[lang="${lang}"]`);
-      await expect(section.locator('h1')).toBeVisible();
-      await expect(page.locator('script')).toHaveCount(0);
+      // A DeshMap page in the site's frame and words (C17 item 11): what happened, the in-app line, one pill button.
+      await page.waitForURL(/\/auth\/facebook\/retry$/, { timeout: 30_000 });
+      const retry = page.getByTestId('facebook-retry');
+      await expect(retry.locator('h1')).toHaveText(RETRY[lang].title);
+      await expect(page.getByTestId('facebook-retry-in-app')).toHaveText(RETRY[lang].inApp);
+      await expect(page.locator('header')).toBeVisible();
+      const link = page.getByTestId('facebook-retry-link');
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await shot(page, `${lang}-5-retry-page`);
 
-      await section.locator('a').click();
+      await link.click();
       await expect(page.getByTestId('join-sheet')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('join-error')).toContainText(w.retry);
       await expect(page.getByTestId('join-facebook')).toBeVisible();

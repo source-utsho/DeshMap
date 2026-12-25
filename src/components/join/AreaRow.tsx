@@ -105,7 +105,7 @@ export function AreaRow({ area, here }: { area: AreaChoice | null; here: HereSta
               onDone={() => close({ key: placed.followed ? 'contrib.position.area' : 'contrib.position.area.full', values: { place: placeName(placed.area, lang) } })}
             />
           ) : (
-            <AreaChooser busy={busy} onChoose={(place) => void choose(place)} whereIAm={<WhereIAm disabled={busy} onPlaced={setPlaced} />} />
+            <AreaChooser busy={busy} onChoose={(place) => void choose(place)} whereIAm={<WhereIAm disabled={busy} onPlaced={setPlaced} onAccountPage />} />
           )}
           <ErrorLine text={error ? say(error) : null} />
           {!placed && (

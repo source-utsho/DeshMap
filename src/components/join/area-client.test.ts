@@ -118,9 +118,9 @@ describe('the words', () => {
     expect(CATALOG.en.join['area.helper']).toBe('DeshMap will open on this area’s map and feed.');
   });
 
-  it('say the signed-out and full-list lines in the review’s words (C15 item 19)', () => {
-    expect(CATALOG.bn.join['area.signed.out']).toBe('আপনি এখন ঢোকা নেই। আবার ঢুকে এলাকা বেছে নিন।');
-    expect(CATALOG.en.join['area.signed.out']).toBe('You are not signed in now. Sign in again to choose an area.');
+  it('say the signed-out and full-list lines in the review’s words (C15 item 19; the one word list of C17 item 6)', () => {
+    expect(CATALOG.bn.join['area.signed.out']).toBe('আপনি বেরিয়ে গেছেন। আবার ঢুকে এলাকা বেছে নিন।');
+    expect(CATALOG.en.join['area.signed.out']).toBe('You are signed out. Sign in again to choose an area.');
     expect(CATALOG.bn.join['offer.area.full']).toBe('আপনার এলাকা {place}। অনুসরণের তালিকা পূর্ণ, তাই এটি অনুসরণ করা হয়নি।');
     expect(CATALOG.en.join['offer.area.full']).toBe('Your area is {place}. Your list of follows is full, so it was not followed.');
   });

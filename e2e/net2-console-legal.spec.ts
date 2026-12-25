@@ -86,7 +86,7 @@ for (const lang of LANGS) {
     // no sending service.
     const codes = page.locator('#codes');
     await expect(codes).toContainText(bn ? 'এই প্রিভিউতে মোবাইলের বার্তায় কোনো কোড পাঠানো হয় না' : 'In this preview no code is sent by text message');
-    await expect(codes).toContainText(bn ? 'এই পরীক্ষার সার্ভারে ই-মেইলে কোনো কোড পাঠানো হয় না' : 'On this test server no code is sent by email');
+    await expect(codes).toContainText(bn ? 'এই পরীক্ষার সার্ভারে ইমেইলে কোনো কোড পাঠানো হয় না' : 'On this test server no code is sent by email');
     for (const name of ['Postmark', 'Alpha SMS']) await expect(page.locator('main')).not.toContainText(name);
     // Facebook is set up here (the fake): its part is there.
     await expect(page.locator('#facebook')).toContainText('public_profile');

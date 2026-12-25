@@ -80,7 +80,8 @@ export function AreaChooser({ busy, onChoose, whereIAm, autoFocus = true }: Area
           id="join-area-search"
           data-testid="join-area-search"
           type="search"
-          label={t(offered ? 'join.area.search.label' : 'join.area.search.first')}
+          // "Or search…" only while the offered place is there to be an "or" for (C17 m14).
+          label={t(offered && !searching ? 'join.area.search.label' : 'join.area.search.first')}
           hint={t('join.area.search.hint')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}

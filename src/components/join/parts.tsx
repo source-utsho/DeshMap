@@ -36,8 +36,9 @@ export function Field({ id, label, hint, error, className, ...input }: FieldProp
         aria-invalid={error ? true : undefined}
         aria-describedby={described}
         className={cn(
-          'h-12 w-full rounded-full border bg-surface px-5 text-body text-fg placeholder:text-muted focus:outline-2 focus:outline-offset-2 focus:outline-accent',
-          error ? 'border-st-overdue' : 'border-line',
+          // One ring when focused (C17 m12): the outline lies over the border, red while the answer is wrong.
+          'h-12 w-full rounded-full border bg-surface px-5 text-body text-fg placeholder:text-muted focus:outline-2 focus:-outline-offset-1',
+          error ? 'border-st-overdue focus:outline-st-overdue' : 'border-line focus:outline-accent',
           className,
         )}
         {...input}

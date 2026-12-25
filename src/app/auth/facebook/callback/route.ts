@@ -19,8 +19,8 @@
 //   #join=limited   too many tries from this network or device: wait a while
 //
 // With no readable flow cookie (opened in another browser, such as Facebook's own in-app one, or
-// too late) there is no screen to go back to: a short page in Bangla and English says what happened
-// and links to the map. Facebook's own words are never shown, kept or logged.
+// too late) there is no screen to go back to: a 303 to /auth/facebook/retry, a DeshMap page that
+// says what happened and offers to try again. Facebook's own words are never shown, kept or logged.
 
 import type { NextRequest } from 'next/server';
 import { CALLBACK_PATH, facebookConfig, facebookIdentity, readFlow, stateMatches, type FacebookFlow } from '@/lib/auth/facebook';
@@ -33,7 +33,6 @@ import { accountByMark, addWay, isRefusedMark } from '@/lib/auth/ways';
 import { limitByIp, limitByKey } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { notFound, siteOrigin } from '@/lib/http';
-import { translator } from '@/lib/i18n/messages';
 import { sessionKey } from '@/lib/identity/token';
 import { netSignup } from '@/lib/switches';
 
@@ -49,22 +48,12 @@ function back(request: NextRequest, flow: FacebookFlow, outcome: Outcome): Respo
   return new Response(null, { status: 303, headers: { ...HEADERS, location: `${siteOrigin(request)}${flow.returnTo}#join=${outcome}` } });
 }
 
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-/** The page for a return with no flow to go back to: our words only, in both languages. */
-function retryPage(): Response {
-  const part = (lang: 'bn' | 'en') => {
-    const t = translator(lang);
-    return `<section lang="${lang}"><h1>${escape(t('contrib.facebook.retry.title'))}</h1><p>${escape(t('contrib.facebook.retry.body'))}</p>
-<p><a href="/?pane=stories#join=retry">${escape(t('contrib.facebook.retry.link'))}</a></p></section>`;
-  };
-  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>DeshMap</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:36rem;padding:16px;color:#1a1a1a;background:#fff}
-h1{font-size:1.25rem;margin:1.5rem 0 .5rem}a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:#0b6e4f;color:#fff;text-decoration:none}
-@media (prefers-color-scheme:dark){body{color:#eee;background:#111}}</style></head>
-<body>${part('bn')}${part('en')}</body></html>`;
-  return new Response(html, { status: 400, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8' } });
+/**
+ * A return with no flow to go back to: DeshMap's own page that says so, in the site's look (C17
+ * item 11; src/app/auth/facebook/retry/page.tsx). Nothing of the request goes with it.
+ */
+function retryPage(request: NextRequest): Response {
+  return new Response(null, { status: 303, headers: { ...HEADERS, location: `${siteOrigin(request)}/auth/facebook/retry` } });
 }
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -75,7 +64,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   // A missing or unreadable cookie is left as it is: it may be a code sign-in's proof, and this
   // address can be opened from anywhere.
   const flow = readFlow(request.cookies.get(JOIN_COOKIE)?.value, { key: sessionKey(), now: new Date() });
-  if (!flow) return retryPage();
+  if (!flow) return retryPage(request);
 
   // The state first, and the flow left alone when it does not match: a forged or stale link (which
   // any site can make the browser open) must not end the person's own sign-in on Facebook's screen.

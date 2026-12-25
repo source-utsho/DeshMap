@@ -121,7 +121,7 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 |---|---|---|
 | Sheet, title | DeshMap-এ যোগ দিন | Join DeshMap |
 | Sheet, under the title | মোবাইল নম্বর, ইমেইল বা Facebook। যেকোনো একটি দিয়েই হবে। | Mobile number, email or Facebook. Any one is enough. |
-| Sheet, the promise | আপনার নম্বর, ইমেইল বা Facebook কাউকে দেখানো হয় না। DeshMap এগুলো তালাবদ্ধ করে রাখে, আপনাকে আবার ঢুকতে দিতে এবং আপনার অ্যাকাউন্ট নিয়ে আপনার সাথে যোগাযোগ করতে। | Your number, email or Facebook is shown to nobody. DeshMap keeps them locked, to let you sign in again and to reach you about your account. |
+| Sheet, the promise (orchestrator's wording, owner-changeable; C17: DeshMap sends them nothing but sign-in codes) | আপনার নম্বর, ইমেইল বা Facebook কাউকে দেখানো হয় না। DeshMap এগুলো তালাবদ্ধ করে রাখে, শুধু আপনাকে আবার ঢুকতে দেওয়ার জন্য। | Your number, email or Facebook is shown to nobody. DeshMap keeps them locked, only to let you sign in again. |
 | Code sent | {where}-এ ৬ সংখ্যার কোড পাঠানো হয়েছে। ১০ মিনিটের মধ্যে লিখুন। | A 6-digit code was sent to {where}. Type it within 10 minutes. |
 | Name, helper | আপনার পোস্টের পাশে এই নাম থাকবে। পরে বদলানো যায়। | This name will stand beside what you post. You can change it later. |
 | Area, helper | DeshMap খুললে এই এলাকার মানচিত্র ও ফিড আগে আসবে। | DeshMap will open on this area's map and feed. |

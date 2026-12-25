@@ -29,7 +29,16 @@ export interface Placed {
 
 const choiceOf = (p: AreaChoice): AreaChoice => ({ placeId: p.placeId, tier: p.tier, nameBn: p.nameBn, nameEn: p.nameEn });
 
-export function WhereIAm({ disabled = false, onPlaced }: { disabled?: boolean; onPlaced: (placed: Placed) => void }) {
+export function WhereIAm({
+  disabled = false,
+  onPlaced,
+  onAccountPage = false,
+}: {
+  disabled?: boolean;
+  onPlaced: (placed: Placed) => void;
+  /** On /me the place to delete it is a section below, not “My page” (C17 m13). */
+  onAccountPage?: boolean;
+}) {
   const { t } = useI18n();
   const say = useSay();
   const [busy, setBusy] = useState(false);
@@ -92,7 +101,7 @@ export function WhereIAm({ disabled = false, onPlaced }: { disabled?: boolean; o
       </p>
       {/* What this press alone keeps, and where to delete it (SPEC §5; C15 item 38). */}
       <p id="where-i-am-kept" className="text-small text-muted" data-testid="where-i-am-kept">
-        {t('contrib.position.whereNow.kept')}
+        {t(onAccountPage ? 'contrib.position.whereNow.kept.me' : 'contrib.position.whereNow.kept')}
       </p>
       {/* One element per role, both always there, so a reader hears each change (C15 item 41). */}
       <p role="status" className="text-small text-muted empty:hidden" data-testid="where-i-am-status">
@@ -130,6 +139,10 @@ export function PlacedArea({
       <p role="status" className="flex items-start gap-3 rounded-card border border-accent bg-accent-soft px-4 py-3 text-body text-fg">
         <MapPin aria-hidden className="mt-0.5 size-5 flex-none text-accent" />
         <span className="min-w-0 break-words">{t(placed.followed ? 'contrib.position.area' : 'contrib.position.area.full', { place: name })}</span>
+      </p>
+      {/* The press stored a position: said here, with where to delete it, now that the lines under the button are gone (C17 item 9). */}
+      <p className="-mt-2 text-small text-muted" data-testid="where-i-am-stored">
+        {t(done === 'continue' ? 'contrib.position.stored' : 'contrib.position.stored.me')}
       </p>
       {placed.union && (
         <button

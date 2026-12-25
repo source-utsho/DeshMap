@@ -10,7 +10,18 @@ import { useEffect, useRef, useState } from 'react';
 import { buttonClass, type ButtonVariant } from '@/components/ui/Button';
 import { JoinSheetLazy, preloadJoinSheet } from './JoinSheetLazy';
 
-export function JoinButton({ label, variant = 'primary', className }: { label: string; variant?: ButtonVariant; className?: string }) {
+export function JoinButton({
+  label,
+  variant = 'primary',
+  className,
+  onJoined,
+}: {
+  label: string;
+  variant?: ButtonVariant;
+  className?: string;
+  /** The sheet closed signed in: the host takes its Join line away in that frame, not after the page's refresh (C17 item 2). */
+  onJoined?: () => void;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   // null: closed; otherwise the `#join=` fragment the sheet opens with ("" for a tap).
   const [open, setOpen] = useState<string | null>(null);
@@ -41,9 +52,10 @@ export function JoinButton({ label, variant = 'primary', className }: { label: s
         <JoinSheetLazy
           open
           back={open}
-          onClose={() => {
+          onClose={(signedIn) => {
             setOpen(null);
-            button.current?.focus();
+            if (signedIn && onJoined) onJoined();
+            else button.current?.focus();
           }}
         />
       )}

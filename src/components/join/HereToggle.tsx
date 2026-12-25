@@ -12,6 +12,7 @@
 // whenever a sender goes away (every unmount of the map), which is not the member turning it off.
 // here-now.ts is loaded on the first press, or at once when it is already on (to hear new places).
 
+import { ChevronDown } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -140,14 +141,8 @@ export function HereToggle({ initial, refresh = true }: { initial: HereState; /*
           <span className={cn('absolute top-0.5 size-6 rounded-full bg-surface shadow transition-transform', on ? 'translate-x-5.5' : 'translate-x-0.5')} />
         </span>
       </button>
-      <p id="here-toggle-lead" className="text-small text-muted" data-testid="here-toggle-lead">
-        {t('contrib.position.keepHere.lead')}
-      </p>
-      <p className="text-small text-muted" data-testid="here-toggle-help">
-        {t('contrib.position.keepHere.follows')} {t('contrib.position.keepHere.battery')}
-      </p>
-      {/* Each role its own element, always there (C15 item 41): the place and the plain lines are
-          statuses, what went wrong is the alert. */}
+      {/* What the switch came to, directly under it (C17 item 8). Each role its own element, always
+          there (C15 item 41): the place and the plain lines are statuses, what went wrong is the alert. */}
       <p role="status" className="text-small font-medium text-fg empty:hidden" data-testid="here-toggle-place">
         {status}
       </p>
@@ -165,6 +160,21 @@ export function HereToggle({ initial, refresh = true }: { initial: HereState; /*
           </p>
         ))}
       </div>
+      {/* SPEC §5's line, before any tap: what is sent, what is kept, how it is deleted. */}
+      <p id="here-toggle-lead" className="text-small text-muted" data-testid="here-toggle-lead">
+        {t('contrib.position.keepHere.lead')}
+      </p>
+      {/* Following, battery and some phones: folded, so the step reads calmly; a real disclosure (C17 item 8). */}
+      <details className="group" data-testid="here-toggle-more">
+        <summary className="pressable tap inline-flex cursor-pointer list-none items-center gap-1 rounded-full text-small font-medium text-accent [&::-webkit-details-marker]:hidden">
+          {t('contrib.position.more')}
+          <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="flex flex-col gap-1.5 pb-1 text-small text-muted" data-testid="here-toggle-help">
+          <p>{t('contrib.position.keepHere.follows')}</p>
+          <p>{t('contrib.position.keepHere.battery')}</p>
+        </div>
+      </details>
     </div>
   );
 }
