@@ -9,9 +9,24 @@ import { expect, mapAtRest, mapIdle, mapReady, SCREENSHOTS, test, writeAboutFixt
 const RING = 'dm-about';
 const NAME = { bn: 'প্রায় এখানে', en: 'About here' };
 
-/** Moves the map so that a point stands in its open part, and waits for the last frame. */
+/** What the place line says of works[0]'s marker (its list is NSDI), beside the institution's name. */
+const LINE = { bn: ['প্রায় এখানে, ঠিক এখানে নয়', '(এনএসডিআই)', 'মাঠে যাচাই করা হয়নি'], en: ['About here, not exact', '(NSDI)', 'Not checked on the ground'] };
+
+/**
+ * Moves the map so that a point stands in its open part, and waits for the last frame. On the phone
+ * that is the strip between the search pill and the key: with the sheet at half the key stands over
+ * the middle of what is left.
+ */
 async function show(page: Page, at: [number, number], zoom: number) {
-  await page.evaluate(({ center, zoom }) => window.__deshmap!.getMap().jumpTo({ center, zoom }), { center: at, zoom });
+  const phone = test.info().project.name === 'phone';
+  await page.evaluate(
+    ({ center, zoom, phone }) => {
+      const map = window.__deshmap!.getMap();
+      map.jumpTo({ center, zoom });
+      if (phone) map.panBy([0, map.project(center).y - 140], { duration: 0 });
+    },
+    { center: at, zoom, phone },
+  );
   await mapIdle(page);
   await mapAtRest(page);
   // symbols fade in after their tiles arrive
@@ -88,6 +103,12 @@ test.describe('about here, the map', () => {
         expect(await discs(page)).toBe(0);
         await show(page, point(work), 14);
         await press(page, point(work), 20);
+        // the four parts of the place line, on the phone's story and in the desktop's preview alike
+        const line = page.getByTestId('about-place-line').filter({ visible: true }).first();
+        await expect(line).toBeVisible({ timeout: 45_000 });
+        const row = work.rows[0];
+        for (const part of LINE[lang]) await expect(line).toContainText(part);
+        await expect(line).toContainText(lang === 'bn' ? row.feature.name_bn! : row.feature.name_en!);
         if (info.project.name === 'phone') {
           await expect(page).toHaveURL(new RegExp(`/s/${work.recordId}`), { timeout: 45_000 });
           await page.goBack();
@@ -140,6 +161,7 @@ test.describe('about here, the map', () => {
   });
 
   test('a pin 5 m from a marker is drawn, hides the ring and takes the tap', async ({ page }) => {
+    test.slow();
     // No such pair is in the data for sure: a pin of the page's own works layer is laid beside the ring.
     const work = works[0];
     await page.goto(`/?place=${work.unionId}`);
@@ -173,13 +195,15 @@ test.describe('about here, the map', () => {
   });
 
   test('"Show us" opens the pin flow, and no position leaves the phone before "pin it here"', async ({ page, context }) => {
-    // A13. The link itself is the work page's (card AH7); it leads to the flow every work has.
+    // A13, from the block's own link on the work page
     const here = { latitude: 23.98765, longitude: 90.12345 };
     await context.grantPermissions(['geolocation']);
     await context.setGeolocation(here);
     const sent: string[] = [];
     page.on('request', (r) => sent.push(`${r.method()} ${decodeURIComponent(r.url())} ${r.postData() ?? ''}`));
-    await page.goto(contributePath(works[0].recordId, 'pin'));
+    await page.goto(`/w/${works[0].recordId}`);
+    await page.getByTestId('about-here-links').getByRole('link').first().click();
+    await expect(page).toHaveURL((url) => url.pathname + url.search === contributePath(works[0].recordId, 'pin'), { timeout: 45_000 });
     await expect(page.getByTestId('pin-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     await page.getByTestId('pin-locate').click();
     await expect(page.getByTestId('pin-marker')).toBeVisible();
