@@ -182,11 +182,11 @@ async function steer(page: Page, user: string) {
   });
 }
 
-async function answerOnFacebook(page: Page, answer: 'yes' | 'no') {
+async function answerOnFacebook(page: Page, answer: 'yes' | 'no', backTo = /^\/w\//) {
   await page.getByTestId('join-facebook').click();
   await page.waitForURL(`${FAKE}/**`, { timeout: 45_000 });
   await page.getByTestId(`fake-facebook-${answer}`).click();
-  await page.waitForURL((url) => url.pathname.startsWith('/w/'), { timeout: 45_000 });
+  await page.waitForURL((url) => backTo.test(url.pathname), { timeout: 45_000 });
   await page.locator('html[data-hydrated]').waitFor({ state: 'attached', timeout: 60_000 });
 }
 
@@ -861,6 +861,30 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
     }
     onlyTheFake(thirdParty);
   });
+
+  // "Post" stands beside the hearts there, and step 2's Join line: one of them reads the address (card 13b).
+  for (const way of ['a code', 'Facebook'] as const) {
+    test(`joining from a heart in the feed gives exactly one like there, by ${way}`, async ({ page, context, baseURL, thirdParty }) => {
+      const [{ upazila }] = await e2eDb()<{ upazila: string }[]>`select upazila_id as upazila from pub.work where anchor_record_id = ${work}`;
+      const feed = `/?place=${upazila}&pane=stories`;
+      await visitor(context, baseURL!, 'en');
+      const member = await account(way === 'Facebook' ? 'facebook' : 'email');
+      await page.goto(feed);
+      await expect(page.getByTestId('feed-join')).toBeVisible({ timeout: 30_000 });
+      await heart(page).click();
+      await withLead(page, LEAD.en.like);
+      expect((await now(page)).at).toBe(`${feed}&do=like.${postId}`);
+      if (way === 'a code') await byEmail(page, member.detail);
+      else {
+        await steer(page, member.detail);
+        await answerOnFacebook(page, 'yes', /^\/$/);
+        onlyTheFake(thirdParty);
+      }
+      await given(page, '1 like');
+      await asItWas(page, feed);
+      await expect(page.getByTestId('feed-join')).toHaveCount(0);
+    });
+  }
 
   test('joining from the heart of an older post gives the like there, and the list stays as long as it was', async ({ page, context, baseURL }) => {
     // A page of its own: 22 newer posts would push those of the other tests out of the first 20.

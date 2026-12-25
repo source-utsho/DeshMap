@@ -175,6 +175,7 @@ for (const lang of LANGS) {
     await page.waitForLoadState('networkidle');
     expect(early.length).toBeGreaterThan(0);
     expect(early.filter((code) => code.includes(WORDS.bn.which))).toEqual([]);
+    expect(early.filter((code) => code.includes('post-like-problem')), 'nor the heart, while there is no post').toEqual([]);
     const [at, first] = [await now(page), await entryIndex(page)];
     await view.evaluate((el) => el.scrollTo(0, 1200)); // the reader is well down the list
     expect(await view.evaluate((el) => el.scrollTop)).toBeGreaterThan(600);
@@ -206,6 +207,7 @@ for (const lang of LANGS) {
     await expect(sheet(page)).toHaveCount(0);
     await expect(opener(page)).toBeFocused();
     await expect(view.locator(`li[data-key="post:${mine!.id}"]`)).toBeInViewport({ ratio: 0.9 });
+    await expect(view.getByTestId('post-like')).toHaveCount(1);
     await expect(where(page)).toHaveCount(0);
     expect([await now(page), await entryIndex(page)]).toEqual([at, first]);
     await shot(page, `${lang}-4-first`);
@@ -369,14 +371,15 @@ test('another page after the words are written: they stay, and the post is on th
 });
 
 test('Enter chooses only from the answer to what stands in the box, and a slow answer to older words is dropped', async ({ page }) => {
+  // The answers of the first words come late; so do those of the last.
   const area = await areaOf(5, 'en');
   await memberOn(page, 'en');
   await openFeed(page, feedOf(null));
   let late: () => void = () => {};
   const answered = new Promise<void>((resolve) => (late = resolve));
-  const old = area.typed.slice(0, 3);
+  const [old, more] = [area.typed.slice(0, 3), `${area.typed} road`];
   await page.route((url) => url.pathname === '/api/search', async (route: Route) => {
-    if (new URL(route.request().url()).searchParams.get('q')?.trim() !== old) return route.continue();
+    if (![old, more].includes(new URL(route.request().url()).searchParams.get('q')?.trim() ?? '')) return route.continue();
     await answered;
     await route.continue().catch(() => {}); // given up by the page
   });
@@ -387,6 +390,14 @@ test('Enter chooses only from the answer to what stands in the box, and a slow a
   await search(page).fill(area.typed);
   await expect(found(page, `place:${area.id}`)).toBeVisible({ timeout: 30_000 });
   const list = await found(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.page));
+  // The answer on screen is to the words before: Enter waits for that to the new ones.
+  await search(page).fill(more);
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  await expect(page.getByTestId('post-chooser')).toBeVisible();
+  await search(page).fill(area.typed);
+  await expect(found(page, `place:${area.id}`)).toBeVisible({ timeout: 30_000 });
   late();
   await page.waitForTimeout(800);
   expect(await found(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.page))).toEqual(list);
@@ -439,6 +450,7 @@ test('joining on Facebook leaves the page: back at the question, in the same pla
   await page.waitForURL((url) => url.pathname === '/', { timeout: 45_000 });
   await expect(title(page)).toHaveText(WORDS.bn.which, { timeout: 45_000 });
   await expect(page.locator('dialog')).toHaveCount(1);
+  await expect(page.getByText('আপনি ঢুকেছেন।'), 'the question says it').toHaveCount(0);
 
   // Signed out while they write, and in again there: the page they had chosen is there with the words, and nobody is asked again.
   allowProblems.value = true; // 401
@@ -462,7 +474,9 @@ test('joining on Facebook leaves the page: back at the question, in the same pla
   await expect(title(page)).toHaveText(WORDS.bn.sent, { timeout: 30_000 });
   expect((await postsOf(members.at(-1)!)).map(({ page: on, body }) => [on, body])).toEqual([[`place:${area.id}`, 'e2e ফেসবুক ঘুরে']]);
   await page.getByTestId('post-done').click();
+  await expect(sheet(page)).toHaveCount(0);
   await expect.poll(() => now(page)).toEqual({ at: address, kept: null });
+  await page.waitForLoadState('networkidle'); // the sheet's step back is over, and the page was drawn again
   thirdParty.length = 0;
 
   // The same address without a tap in this tab: for a member and for a visitor.
