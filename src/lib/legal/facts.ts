@@ -173,3 +173,17 @@ export const ON_DELETE = {
 export type DeletedKey = (typeof ON_DELETE.deleted)[number];
 export type WithdrawnKey = (typeof ON_DELETE.withdrawn)[number];
 export type StaysKey = (typeof ON_DELETE.stays)[number];
+
+/* ───────────── network step 3: posts (card 1) ───────────── */
+
+/**
+ * What the foreign keys of migration 170 do when a member's account goes (held to it by the test).
+ * On no page yet: while posts are off, /privacy and /terms do not change by a word (C70). Card 32
+ * builds the member's choice on top (delete it all, or leave it up without the name), card 31 the words.
+ */
+export const POSTS_ON_DELETE = {
+  /** Gone with the account. */
+  deleted: ['likes', 'notices'],
+  /** Left without it, under no name. */
+  unnamed: ['posts', 'photos', 'comments'],
+} as const;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { netPagesFeed, netSignup } from './switches';
+import { netPagesFeed, netPosts, netSignup } from './switches';
 
 describe('netPagesFeed', () => {
   it('is on only for the exact word "on"', () => {
@@ -53,6 +53,36 @@ describe('netSignup', () => {
     } finally {
       if (before === undefined) delete process.env.DESHMAP_NET_SIGNUP;
       else process.env.DESHMAP_NET_SIGNUP = before;
+    }
+  });
+});
+
+describe('netPosts', () => {
+  it('is on only for the exact word "on"', () => {
+    expect(netPosts({ DESHMAP_NET_POSTS: 'on' })).toBe(true);
+  });
+
+  it('is off when unset, empty, or anything else', () => {
+    for (const value of [undefined, '', 'ON', 'On', ' on', 'on ', '1', 'true', 'yes', 'off']) {
+      expect(netPosts({ DESHMAP_NET_POSTS: value }), String(value)).toBe(false);
+    }
+    expect(netPosts({})).toBe(false);
+  });
+
+  it('does not follow the switches of steps 1 and 2', () => {
+    expect(netPosts({ DESHMAP_NET_PAGES_FEED: 'on', DESHMAP_NET_SIGNUP: 'on' })).toBe(false);
+  });
+
+  it('reads the process settings by default', () => {
+    const before = process.env.DESHMAP_NET_POSTS;
+    try {
+      delete process.env.DESHMAP_NET_POSTS;
+      expect(netPosts()).toBe(false);
+      process.env.DESHMAP_NET_POSTS = 'on';
+      expect(netPosts()).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.DESHMAP_NET_POSTS;
+      else process.env.DESHMAP_NET_POSTS = before;
     }
   });
 });

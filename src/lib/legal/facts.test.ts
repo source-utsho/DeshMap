@@ -9,6 +9,7 @@ import {
   LOCAL_TRANSPORTS,
   MAP_SQUARE_KM,
   ON_DELETE,
+  POSTS_ON_DELETE,
   SEND_LIMITS,
   SENDING_SERVICES,
   cookieFactsValid,
@@ -164,6 +165,23 @@ describe('deleting an account', () => {
     expect(del).toMatch(/insert into app\.refused_mark \(way, mark, key_version, reason\)/);
     // Backups are not rewritten: what was in them stays until they age out.
     expect(KEPT.backupSec).toBe(14 * DAY);
+  });
+});
+
+// Network step 3 (card 1): what the foreign keys of migration 170 do when an account goes. No page
+// says it yet (the lists above are unchanged): card 32 builds the member's choice, card 31 the words.
+describe('deleting an account that posted', () => {
+  const tables = [...source('db/migrations/170_posts.sql').matchAll(/create table app\.(\w+) \(([\s\S]*?)\n\);/g)];
+  const treating = (rule: 'cascade' | 'set null') =>
+    tables.filter(([, , columns]) => new RegExp(`references app\\.account \\(account_id\\) on delete ${rule}`).test(columns)).map(([, table]) => table);
+  const TABLE_OF = { posts: 'post', photos: 'post_photo', comments: 'post_comment', likes: 'post_like', notices: 'member_notice' };
+
+  it('lists every new table that names an account, as its foreign key treats it', () => {
+    expect(POSTS_ON_DELETE.deleted.map((k) => TABLE_OF[k])).toEqual(treating('cascade'));
+    expect(POSTS_ON_DELETE.unnamed.map((k) => TABLE_OF[k])).toEqual(treating('set null'));
+    // No column names an account without a foreign key, and none has another rule.
+    const naming = tables.filter(([, , columns]) => /^\s+\w*account\w*\s+text\b/m.test(columns)).map(([, table]) => table);
+    expect(naming.sort()).toEqual([...treating('cascade'), ...treating('set null')].sort());
   });
 });
 

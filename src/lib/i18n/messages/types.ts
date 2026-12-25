@@ -28,6 +28,10 @@ export const NAMESPACES = [
   'capture',
   'now',
   'join',
+  'posts',
+  'compose',
+  'asks',
+  'postrules',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 

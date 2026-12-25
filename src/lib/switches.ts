@@ -22,3 +22,12 @@ export function netPagesFeed(env: Env = process.env): boolean {
 export function netSignup(env: Env = process.env): boolean {
   return env.DESHMAP_NET_SIGNUP === 'on';
 }
+
+/**
+ * Network step 3, posts (docs/specs/network-3-posts): people post, comment and like on the pages.
+ * On only for the exact word "on". Screens and routes never ask this one: they ask postsLive()
+ * (src/lib/posts/live.ts), which also needs steps 1 and 2 to be on.
+ */
+export function netPosts(env: Env = process.env): boolean {
+  return env.DESHMAP_NET_POSTS === 'on';
+}

@@ -14,6 +14,7 @@ import { makeJpeg } from '../contrib/testing/images';
 import { sql as live, type Sql } from '../db';
 import { applyFollowOps } from '../follow/store';
 import { createIdentity } from '../identity';
+import { cleanPosts, seedComment, seedMember, seedPost } from '../posts/testing';
 import { addPasskey, type NewPasskey } from './accounts';
 import { setHere } from './area';
 import { insertChallenge } from './challenge';
@@ -37,6 +38,7 @@ const ACTOR = `test-c12a-${tag()}`;
 const accounts: string[] = [];
 const identities: string[] = [];
 const marks: string[] = [];
+const posts: string[] = [];
 let dir: string;
 
 const detailOf: Record<Way, () => string> = {
@@ -130,6 +132,7 @@ afterAll(async () => {
   await db`delete from app.contribution where contribution_id = any(${contributions}::bigint[])`;
   await db`delete from app.media where identity_id = any(${identities})`;
   await db`delete from app.correction_request where identity_id = any(${identities})`;
+  await cleanPosts({ posts, accounts }, db);
   await db`delete from app.account where account_id = any(${accounts})`;
   await db`delete from app.refused_mark where mark = any(${marks})`;
   await db`delete from app.identity where identity_id = any(${identities})`;
@@ -235,6 +238,39 @@ describe('deleting an account (B19, PLAN §2 p)', () => {
     expect(result).toEqual({ ok: true, withdrawn: 0, refused: 0, detachedTo: null });
     expect(await deleteAccount(accountId, db)).toEqual({ ok: false, reason: 'not_found' });
     expect(await holders(accountId)).toEqual([]);
+  });
+});
+
+describe('an account that posted (network step 3, migration 170)', () => {
+  // What the foreign keys do by themselves. Card 32 builds the member's choice on them (C64): delete
+  // it all, or leave it up without the name and without the stored spots.
+  it('leaves its posts, photos and comments without it, and takes its likes and notices along', async () => {
+    const { accountId } = await member();
+    const other = await seedMember({}, db);
+    accounts.push(other);
+    const own = await seedPost({ accountId, photos: [{}, {}] }, db);
+    const theirs = await seedPost({ accountId: other }, db);
+    posts.push(own.postId, theirs.postId);
+    const ownComment = await seedComment({ postId: theirs.postId, accountId }, db);
+    const theirComment = await seedComment({ postId: own.postId, accountId: other }, db);
+    await db`insert into app.post_like (post_id, account_id) values (${theirs.postId}, ${accountId}), (${own.postId}, ${other})`;
+    await db`insert into app.member_notice (account_id, kind, post_id) values (${accountId}, 'hidden', ${own.postId}), (${other}, 'hidden', ${theirs.postId})`;
+    // Every table of the step that names an account (src/lib/legal/facts.ts POSTS_ON_DELETE).
+    const naming = ['member_notice.account_id', 'post.account_id', 'post_comment.account_id', 'post_like.account_id', 'post_photo.account_id'];
+    expect(await holders(accountId)).toEqual(expect.arrayContaining(naming));
+
+    expect(await deleteAccount(accountId, db)).toMatchObject({ ok: true });
+    expect(await holders(accountId)).toEqual([]);
+
+    // Still there, under nobody's name; the photos are not in the trash.
+    expect(await db`select account_id from app.post where post_id = ${own.postId}`).toEqual([{ account_id: null }]);
+    expect(await db`select account_id from app.post_comment where comment_id = ${ownComment}`).toEqual([{ account_id: null }]);
+    expect(await db`select account_id from app.post_photo where post_id = ${own.postId}`).toEqual([{ account_id: null }, { account_id: null }]);
+    expect(await count(db`select count(*)::int as n from app.photo_trash where stored_name = any(${own.photos.map((p) => p.storedName)})`)).toBe(0);
+    // Gone: its like and its notice. The other member's stay.
+    expect(await db`select account_id from app.post_like where post_id = any(${[own.postId, theirs.postId]})`).toEqual([{ account_id: other }]);
+    expect(await db`select account_id from app.member_notice where post_id = any(${[own.postId, theirs.postId]})`).toEqual([{ account_id: other }]);
+    expect(await db`select account_id from app.post_comment where comment_id = ${theirComment}`).toEqual([{ account_id: other }]);
   });
 });
 
