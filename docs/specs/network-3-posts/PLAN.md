@@ -402,6 +402,7 @@ own-pages-only by the proxy; all answer `private, no-store` except the photo).
 | `POST /api/posts` | member, not blocked | make a post: `{ page, body, photos: [{ photoId, position, takenAt, tag?, pinHere? }] }`; answers the post's address and state | 2, 8 |
 | `DELETE /api/posts/[postId]` | its author | delete at once, with its comments (C7); 403 `not_yours` for somebody else's that everybody can read, else 404 | 2 |
 | `GET /api/posts/page?kind&id&cursor` | anybody | 20 posts of a page, newest first, sealed cursor | 4 |
+| `GET /api/auth/account` | member | `{ displayName }`, for the line "under the name …" of a sheet (no page holds the name); 401 `signed_out`, 404 while posts are off | 7 |
 | `POST /api/posts/photo` | member | upload one photo (raw bytes ≤ `MAX_UPLOAD_BYTES`), unattached | 8 |
 | `GET /api/posts/photo/[photoId]?size=thumb` | by state (decision f, C74) | the WebP, `private, no-cache`, `ETag` | 8 |
 | `POST /api/posts/photo/[photoId]/blur` | its author | blur rectangles of an own photo; clear files destroyed (C17) | 8 |
@@ -1390,7 +1391,7 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | 5a | 1.56 (34.98) | 0.42 (9.93) | | |
 | 5b | 0.35 (5.32) | | | |
 | 6 | 1.34 (17.63) | 0.47 (11.69) | | |
-| 7 | | | | |
+| 7 | 0.82 (20.33) | | | |
 | 8a | 0.14 (1.16) | 0.11 (0.65) | none | 0.25 (1.81) |
 | 8 | 1.10 (13.36) | 0.37 (5.18) | by the lead | 1.47 (18.54) |
 | 9a | | | | |
