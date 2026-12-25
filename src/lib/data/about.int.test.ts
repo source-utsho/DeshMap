@@ -54,7 +54,7 @@ async function mock(options: { gate: Gate; table?: boolean; idType?: 'bigint' | 
 async function aboutTable(tx: postgres.TransactionSql, idType: string): Promise<void> {
   await tx.unsafe(`create table pub.work_about (work_id ${idType} not null, part smallint not null, n_parts smallint not null, record_id text, feature_id text, list text, licence text,
                      geom geometry(Point, 4326), how jsonb, primary key (work_id, part))`);
-  const how = (name: string) => tx.json({ method: 'agent_site_about', readers: ['reader-label'], feature: { name_en: name, name_bn: null, kind: 'school_primary', union: 'Rampur', upazila: 'Sadar', village: 'Village', source: 'osm' } });
+  const how = (name: string) => tx.json({ method: 'agent_site_about', readers: ['reader-label'], feature: { name_en: name, name_bn: null, kind: 'school_primary', union: 'Rampur', union_bn: 'রামপুর', upazila: 'Sadar', village: 'Village', source: 'osm' } });
   const add = (id: number, part: number, n: number, list: string, lon: number, name: string) =>
     tx`insert into pub.work_about values (${id}, ${part}, ${n}, 'T-secret', ${`${list}:secret`}, ${list}, 'lic', st_point(${lon}, 23.005, 4326), ${how(name)})`;
   await add(1, 2, 2, 'osm', 90.006, 'Second School');
@@ -169,8 +169,8 @@ describe('about here, on a made-up pub', () => {
       await mock({ gate: 'open', idType }, async (db, tx) => {
         const marks = await getAboutForWork('1', ON, db);
         expect(marks).toEqual([
-          { part: 1, nParts: 2, list: 'nsdi', licence: 'lic', point: [90.005, 23.005], nameEn: 'First School', nameBn: null, kind: 'school_primary', unionName: 'Rampur', upazilaName: 'Sadar' },
-          { part: 2, nParts: 2, list: 'osm', licence: 'lic', point: [90.006, 23.005], nameEn: 'Second School', nameBn: null, kind: 'school_primary', unionName: 'Rampur', upazilaName: 'Sadar' },
+          { part: 1, nParts: 2, list: 'nsdi', licence: 'lic', point: [90.005, 23.005], nameEn: 'First School', nameBn: null, kind: 'school_primary', unionName: 'Rampur', upazilaName: 'Sadar', unionNameBn: 'রামপুর', upazilaNameBn: null },
+          { part: 2, nParts: 2, list: 'osm', licence: 'lic', point: [90.006, 23.005], nameEn: 'Second School', nameBn: null, kind: 'school_primary', unionName: 'Rampur', upazilaName: 'Sadar', unionNameBn: 'রামপুর', upazilaNameBn: null },
         ]);
         expect(JSON.stringify(marks)).not.toMatch(/secret|reader-label/);
         expect(await getAboutForWork('3', ON, db)).toEqual([]);

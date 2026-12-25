@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkFull, WorkRecord } from '@/lib/data/works';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
-import { storyMoney, storyParts, whereBasis, whereFallback, type BasisPlace, type WhereFacts } from './story-facts';
+import { aboutPlaceFacts, storyMoney, storyParts, whereBasis, whereFallback, type BasisPlace, type WhereFacts } from './story-facts';
 
 function record(over: Partial<WorkRecord>): WorkRecord {
   return {
@@ -177,5 +177,31 @@ describe('whereBasis: how an area was read, from the stored evidence', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/office that gave it/);
     expect(lines[1]).toMatch(/Kapasia/);
+  });
+});
+
+describe('aboutPlaceFacts (the place line of a work with "about here" markers)', () => {
+  const mark = { list: 'nsdi' as const, nameEn: 'Made-up School', nameBn: 'বানানো স্কুল', kind: 'school_primary' };
+  it("a work with a marker reads 'About here, not exact', the list's own name, the list, and that nobody checked", () => {
+    expect(aboutPlaceFacts([mark], 'en', translator('en'))).toEqual({
+      notExact: 'About here, not exact',
+      at: ['Made-up School (NSDI)'],
+      notChecked: 'Not checked on the ground',
+      credits: ['◯ Position: Survey of Bangladesh (NSDI)'],
+    });
+    expect(aboutPlaceFacts([mark], 'bn', translator('bn'))).toEqual({
+      notExact: 'প্রায় এখানে, ঠিক এখানে নয়',
+      at: ['বানানো স্কুল (এনএসডিআই)'],
+      notChecked: 'মাঠে যাচাই করা হয়নি',
+      credits: ['◯ জায়গার অবস্থান: বাংলাদেশ জরিপ অধিদপ্তর (এনএসডিআই)'],
+    });
+  });
+  it('names each institution of a work with several, and credits each list once', () => {
+    const facts = aboutPlaceFacts([mark, { ...mark, nameEn: 'Made-up College' }, { ...mark, list: 'osm', nameEn: 'Made-up Market' }], 'en', translator('en'))!;
+    expect(facts.at).toEqual(['Made-up School (NSDI)', 'Made-up College (NSDI)', 'Made-up Market (OpenStreetMap)']);
+    expect(facts.credits).toEqual(['◯ Position: Survey of Bangladesh (NSDI)', '◯ Position: © OpenStreetMap contributors']);
+  });
+  it('says nothing for a work without markers', () => {
+    expect(aboutPlaceFacts([], 'en', translator('en'))).toBeNull();
   });
 });

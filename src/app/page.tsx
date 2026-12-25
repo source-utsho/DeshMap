@@ -15,6 +15,7 @@ import { hereOf, startPlaceOf } from '@/lib/auth/area';
 import { signupLive } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
+import { getAboutForWork } from '@/lib/data/about';
 import { getNowPage } from '@/lib/data/now';
 import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
@@ -102,7 +103,8 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const backHref = homeHref({ ...keep, place: place?.placeId ?? null });
     const backLabel = place ? t('map.work.back', { place: placeName(place, lang, 'in') }) : t('map.work.backCountry');
     header = <WorkHeader lang={lang} t={t} backHref={backHref} backLabel={backLabel} />;
-    body = <WorkBody lang={lang} t={t} card={work.card} />;
+    const about = work.bestPrecision <= 2 ? [] : await getAboutForWork(work.workId);
+    body = <WorkBody lang={lang} t={t} card={work.card} about={about} />;
   } else if (place) {
     const parent = ancestors[ancestors.length - 1] ?? null;
     const sheetPlace: SheetPlace = { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, slug: place.slug, parent };
