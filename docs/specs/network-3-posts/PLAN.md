@@ -357,13 +357,13 @@ ids only, with no foreign key into `pub`.
 
 | Table | Columns (checks) | Why |
 |---|---|---|
-| `app.post` | `post_id` text pk; `account_id` text → `app.account` on delete set null (null = "A citizen"); `page_kind` (`work, place, office, firm`); `page_id` text (record id, place id, office id, firm id; checked by kind); `title_bn`, `title_en` (1–300); `stage_then` (a `StageKey`, work only), `plan_stale_then` bool; `body` text (0–500 letters, checked again in code by `letterCount`); `state` (`public, waiting, hidden, removed`); `removed_at`, `removed_rule`, `removed_note`; `report_round` int 0; `clock_due_at` timestamptz; `like_count`, `comment_count`, `photo_count` int ≥ 0; `created_at`. Check: body or at least one photo (enforced in code, since photos are other rows). Indexes `(state, created_at desc, post_id)`, `(page_kind, page_id, created_at desc)`, `(account_id, created_at desc)` | posts are public at once and hidden by reports, unlike `app.contribution` |
+| `app.post` | `post_id` text pk; `account_id` text → `app.account` on delete set null (null = "A citizen"); `page_kind` (`work, place, office, firm`); `page_id` text (record id, place id, office id, firm id; checked by kind); `title_bn`, `title_en` (1–300); `stage_then` (a `StageKey`, work only), `plan_stale_then` bool; `body` text (0–500 letters, checked again in code by `letterCount`); `state` (`public, waiting, hidden, removed`); `removed_at`, `removed_rule`, `removed_note`; `report_round` int 0; `clock_due_at` timestamptz; `like_count`, `photo_count` int ≥ 0 (comments are counted when read, through the visibility rule: the clock can hide one with no write); `created_at`. Check: body or at least one photo (enforced in code, since photos are other rows). Indexes `(state, created_at desc, post_id)`, `(page_kind, page_id, created_at desc)`, `(account_id, created_at desc)` | posts are public at once and hidden by reports, unlike `app.contribution` |
 | `app.post_photo` | `photo_id` text pk; `account_id` text → account on delete set null (a photo of a post left up must outlive its member; `deleteAccount` deletes the member's unattached uploads itself); `post_id` text → `app.post` on delete cascade, null while unattached; `seq` 1–4; `tag` (`before, during, after`, null); `stored_name` unique; `clear_name` (a clear copy kept for the moderator, decision g); `width`, `height`, `bytes`, `thumb_width`, `thumb_height`, `thumb_bytes`; `taken_at`; `place_id` text (union or upazila), `rough` bool (upazila only); `at_site` bool; `spot` bytea (locked, 30–199 bytes as `member_position.locked`, null after "keep" on leaving); `created_at`. Checks: `(post_id is null) = (seq is null)`; unique `(post_id, seq)` | a photo's spot must outlive the hourly clearing of `app.media` and be locked |
 | `app.post_comment` | `comment_id` text pk; `post_id` → post on delete cascade; `account_id` → account on delete set null; `body` (1–300 letters); `state` (`public, waiting, hidden, removed`); `removed_at`, `removed_rule`; `report_round`; `clock_due_at`; `created_at`. Index `(post_id, created_at, comment_id)` | comments follow posts in everything (decision 7) |
 | `app.post_like` | `post_id` → post cascade, `account_id` → account cascade, `created_at`; pk `(post_id, account_id)`. No read of it lists accounts | one like per member, nobody sees who (C32) |
 | `app.member_notice` | `notice_id` bigint identity; `account_id` → account cascade; `kind` (`hidden, removed, blurred, removal_asked, put_back, report_decided, let_through, refused`); `post_id`, `comment_id` text (no foreign key: a notice may outlive a removed post's 30 days); `rule` text; `note` text (≤ 500); `created_at`, `seen_at`. Index `(account_id, created_at desc)` | "My page" is where a member is told (decision 26), and its mark is "a notice not seen" |
 | `app.post_tally` | `day` date, `what` text, `n` int; pk `(day, what)` | the 30-day numbers (decision t) |
-| `app.photo_trash` | `stored_name` text pk, `since` | files of deleted photos are destroyed by the `posts` job within a minute, while access ends at once (the row is gone) |
+| `app.photo_trash` | `stored_name` text pk, `since` | files of deleted photos are destroyed by the `posts` job within a minute, while access ends at once (the row is gone). A trigger on `app.post_photo` fills it, so no path that deletes a photo can leave its file behind |
 
 **`171_posts_safety.sql` (part 2)**
 
@@ -470,9 +470,11 @@ in `CLIENT_NAMESPACES`.
   (their hashes in `src/app/privacy/content.test.ts` do not change).
 - **Proof:** `e2e/net3-off.spec.ts` on the pattern of `net2-off.spec.ts` (every new address and
   method answers 404; no "Posts" section on the four pages; the old photo form still offers its
-  inputs), run in the normal suite; the normal suite itself unchanged. `E2E_NET3=1` selects
+  inputs), run in the normal suite and with `E2E_NET2=1` (steps 1 and 2 on, posts off: what the
+  preview shows until the walk); the normal suite itself unchanged. `E2E_NET3=1` selects
   `net3-(?!off)*.spec.ts`, turns the three switches on with `NET2_ENV`, and starts Chromium with the
-  fake camera flags of `camera.spec.ts`.
+  fake camera flags of `camera.spec.ts`. `E2E_POSTS=on` runs the specs of steps 1 and 2 with posts
+  on, for the gates.
 - **Going on:** in the private preview when the step has passed its walk (decision 30); opening to
   the public is the owner's separate word, after the lawyer's reading (ruling 16).
 
@@ -1164,9 +1166,11 @@ spec §7 and no others):
 ## 7. Tests
 
 Every check is tested on a 360×740 screen in Bangla and English where it has a screen (the e2e
-specs run each case in both languages). Integration tests write to `deshmap_test` and read `pub`
-from the live database; e2e specs run with `E2E_NET3=1` except `net3-off`, which runs in the normal
-suite.
+specs run each case in both languages). The tests of this step never touch the live database: e2e
+specs run with `E2E_NET3=1` against a scratch database with a copy of `pub` (made as
+`scripts/x4-scratch-db.sh` makes one), and integration tests write to a test database of their own.
+`net3-off` runs in the normal suite. Migration 170 reaches the live `app` schema only with the
+release.
 
 | Check | Card | Test |
 |---|---|---|
