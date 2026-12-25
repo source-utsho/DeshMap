@@ -785,39 +785,53 @@ Status: **built · both gates off** (migration 311, not yet applied).
   citation of a derived prefix (status `prefix_unknown`: the file's roads do not know it) is looked for
   among the unit's roads whose derived code is 0 to 60 serials higher, exactly as renumbered codes
   are (the number only says where to look): the citing item clear, exactly one road whose name agrees
-  firmly, the line checks, and the unit's upazila one the record names (P3/P4), else in its district,
-  else the office's. P2 row: evidence and method `road_code_derived`, licence `lged-renum`, confidence
+  firmly, the line checks, and the unit's upazila one the record names (P3/P4; a record placed no finer
+  than a district is not drawn this way: every would-draw citation of the dry run was in a named
+  upazila). On top of the firm check, `etl.road_name_beyond_tag`: a first or last end found only in the
+  title's place tags (`etl.title_without_place_tag`: "[Jhenaidah-S]", "under Jhenaidah Sadar Upazila",
+  "District: Cumilla", which hold the upazila's or district's own name, the end of many roads) does not
+  count, unless two of the name's ends are found without the tags (P-1931249, "Narikelbaria
+  GC-Hatgopalpur GC [JHENAIDAH-S]", had agreed with "Jhenidah (Hamdah) to Narikelbaria Gc"). Only here:
+  renumbered codes keep the check they were measured with. P2 row: evidence and method `road_code_derived`, licence `lged-renum`, confidence
   medium, `road_code` = the map's `lged2014:` key, `how` = `{method, code, map_code, k, road_name,
   road_type, length_m, checked_by, prefix}`; the page says "LGED's road map … gives the roads of this
   upazila no numbers, so DeshMap looked for the ID among the upazila's roads in the order of the map"
   and never shows the derived number. Statuses: `derived_not_a_road_class`, `derived_other_upazila`,
-  `derived_item_unclear`, `derived_none`, `derived_several`, `derived_name_weak`, the line checks,
-  `road_code_derived`. Rows only while `road_code_derived` is on.
+  `derived_item_unclear`, `derived_none`, `derived_several`, `derived_name_weak`,
+  `derived_end_only_in_tag`, the line checks, `road_code_derived`. Rows only while `road_code_derived` is on.
 - **Method 9 on these roads** (`52_work_road.sql`). The roads are read with all the others (an end's
   rarity counts titles, not roads, so the file roads' links do not change), but their links enter
-  `work_road`, count in `n_roads` and are drawn only while `road_named_uncoded` is on too. While it is
-  off, `bld.wr_uncoded` keeps the one-road links and what would become of them. The name method
+  `work_road`, count in `n_roads` and are drawn only while `road_named_uncoded` is on too, and only for
+  a work with no link to a road of the file and no drawn line (`bld.wr_link.n_file = 0`): a work the
+  file's roads link keeps exactly what it had, so opening the gate takes no line away (the first dry
+  run counted 38 works that would have lost theirs to a second link, most of them rightly drawn). Not
+  for a title that lists several roads (`etl.road_title_lists_roads`: two road codes or more, or two
+  item marks or more; C-186464 lists 10 roads in 6 upazilas) or cites an RHD road or a road division
+  (`etl.road_title_rhd`: 16 Galachipa works on "… Road (Z-8804)" were linked to an LGED road):
+  statuses `uncoded_title_lists_roads`, `uncoded_title_rhd_road`. While the gate is off,
+  `bld.wr_uncoded` keeps the one-road links and what would become of them. The name method
   needs no number, so the roads of refused units serve it as well: it reads where a line lies (its own
   `upazila_ids`), never the unit's label, which is the weak part of a split unit.
 - **Two gates, not one**: method 1 here rests on the derived prefix; method 9 on nothing but names, yet
   these roads were never in what `road_named` measured. A wrong prefix must not hold back the name
   links, and the name links' read says nothing about the prefixes. Bar for each: a hand read of 200
   seeded would-draw rows at 95% or more (unclear counted as no) and a Wilson lower bound of 0.92 or more
-  (192 of 200; `wilson_lo_min`, judged by `loc_gate_eval.sh`).
+  (192 of 200; `wilson_lo`, judged by `loc_gate_eval.sh`).
 - **While both are closed** nothing public changes: the roads are in `pub.road` but `bld.road_prefix`,
   renumbered codes and `work_road` keep to `file` rows, and the camera tile (`/api/roads`) and open
   reports keep to nine-digit keys (by the key's shape, so a pub from before RD1 reads the same).
-  Measured: with the gate closed step 52 gives the 6,263 named links and 3,707 drawn works of last
-  night's pub in the 233 upazilas these roads touch, link for link.
-- **Measured** (dry run 25 Dec 2026, private schema over that night's pub; record places from pub, so
-  "has a pin or line" is the final one): method 1 on derived codes 10,995 citations (10,782 records)
-  would draw: **5,806 works**, 5,799 with no pin or line today; k 0: 1,972, 1-5: 3,052, 6-20: 3,232,
-  21-60: 2,739. The rest: `derived_none` 23,790, `derived_item_unclear` 4,303, `derived_several`
-  2,425, `derived_name_weak` 1,998, `road_network` 93. Method 9: **5,152 works** (all undrawn today;
-  4,593 on derived roads, 559 on `none` ones), and 38 works drawn today on a file road would lose
-  their line (their title names an uncoded road too, so `n_roads` 2). Both: **8,187 works** (8,181
-  undrawn today; under way 4,049, completed 3,030, planned 1,035). Where both reach a work (2,758),
-  they pick the same road for 2,687 (97.4%).
+  Measured: with the gate closed step 52 gives the 17,799 `work_road` rows and 3,707 drawn works of
+  the day's pub in the 233 upazilas these roads touch, row for row.
+- **Measured** (dry run of the review's fix round, 25 Dec 2026, private schema over that day's pub;
+  record places from pub, so "has a pin or line" is the final one): method 1 on derived codes 10,775
+  citations (10,565 records) would draw: **5,686 works**, 5,680 with no pin or line today; k 0: 1,913,
+  1-5: 2,978, 6-20: 3,190, 21-60: 2,694. The rest: `derived_none` 23,782, `derived_item_unclear`
+  4,302, `derived_several` 2,425, `derived_name_weak` 1,998, `derived_end_only_in_tag` 220,
+  `road_network` 93. Method 9: **4,273 works** (all undrawn today; 3,811 on derived roads, 462 on
+  `none` ones); refused 864 `uncoded_title_lists_roads`, 31 `uncoded_title_rhd_road`; no line drawn
+  today is lost (step 52 replayed with the gate closed and open: the 3,707 drawn works and every
+  `work_road` row of a work with a file link are the same). Both: **7,476 works** (7,470 undrawn
+  today). Where both reach a work (2,483), they pick the same road for 2,434 (98.0%).
 - **The derivation's cheap test**: the name check passes (one road of k 0-60 agrees firmly) for 28.2%
   of the derived-code citations (11,088 of 39,301) against 26.1% when the same rule runs on the file's
   own roads (4,438 of 16,976, a seeded tenth of the coded upazilas' citations, records placed in the
@@ -2129,7 +2143,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
 | `road_named` | 50 named links with `n_roads = 1`, read by hand, ≥ 90% (unclear counted as no), ≥ 50 read (migration 302) |
-| `road_code_derived`, `road_named_uncoded` | each: 200 or more seeded would-draw rows read by hand, the line is the road the title names, ≥ 95% (unclear counted as no) and Wilson lower bound ≥ 0.92 (`wilson_lo_min`, judged by `loc_gate_eval.sh`; migration 311, card RD1) |
+| `road_code_derived`, `road_named_uncoded` | each: 200 or more seeded would-draw rows read by hand, the line is the road the title names, ≥ 95% (unclear counted as no) and Wilson lower bound ≥ 0.92 (`wilson_lo`, judged by `loc_gate_eval.sh`; migration 311, card RD1) |
 | `compound` | 100 random matches read by hand ≥ 95% (unclear counted as no), ≥ 100 read; and the back-test's conflicts with typed pins ≤ 5% (`detail.typed_conflict`, judged by `loc_gate_eval.sh`; migration 304) |
 
 **Disagreement checks** (a gate fails above 5%): typed pin and gazetteer match of one work more than

@@ -272,10 +272,13 @@ select distinct on (j.record_id, j.prefix_upazila) j.record_id, 4, j.prefix_upaz
 -- prefix + class + serial (etl.road_code_derived, code_basis 'derived'). That number is DeshMap's
 -- reading, never proof: as for renumbered codes, a citation is looked for among the unit's roads
 -- whose derived serial is 0 to 60 higher, and is drawn only when exactly one of them has a name that
--- agrees firmly with the citing item and the line passes every check a cited line passes. The
--- citation must also lie where the record is: the unit's upazila is one the record names (P3/P4),
--- or, for a record placed no finer than a district, in that district, or, with no place at all, in
--- the buying office's district. The units' verdicts and the derived codes are written every build
+-- agrees firmly with the citing item, with a first or last end found not only in the title's place
+-- tags (etl.road_name_beyond_tag: "… [JHENAIDAH-S]" names the upazila, not a road's end), and the
+-- line passes every check a cited line passes. The citation must also lie where the record is: the
+-- unit's upazila is one the record names (P3/P4). A record placed no finer than a district, or not
+-- at all, is not drawn this way (in the dry run of 25 Dec 2026 every would-draw citation was in a
+-- named upazila; a district or the office's district says too little about which upazila's
+-- numbering a code follows). The units' verdicts and the derived codes are written every build
 -- (pub_next.road_unit, pub_next.road: the facts, whatever the gate); rows go to record_place only
 -- while the gate road_code_derived is on. bld.road_unit_cite holds the titles' prefixes per upazila,
 -- bld.road_derived_cand every agreeing road, bld.road_derived every citation and its decision.
@@ -327,12 +330,10 @@ analyze pub_next.road;
 
 create table bld.road_derived_cand as
 with cited as materialized (
-  select j.record_id, j.seq, j.road_code, u.place_id as unit_upazila, up.district_id as unit_district,
-         u.district_2014, u.upazila_2014, etl.road_item_text(c.txt, j.road_code) as item
+  select j.record_id, j.seq, j.road_code, u.district_2014, u.upazila_2014, etl.road_item_text(c.txt, j.road_code) as item
     from bld.road_cite_judged j
     join bld.road_cite c using (record_id, seq)
     join pub_next.road_unit u on u.status = 'derived' and u.derived_prefix = left(j.road_code, 5)
-    join bld.place_up up on up.place_id = u.place_id
    where j.status = 'prefix_unknown' and substr(j.road_code, 6, 1) between '1' and '5'
 )
 select f.record_id, f.seq, f.road_code, r.road_code as map_key, r.code_derived as map_code,
@@ -350,31 +351,26 @@ create index on bld.road_derived_cand (record_id, seq);
 
 create table bld.road_derived as
 with cited as (
-  select j.record_id, j.seq, j.road_code, j.stated_m, j.best, j.unions, u.place_id as unit_upazila, up.district_id as unit_district
+  select j.record_id, j.seq, j.road_code, j.stated_m, j.best, j.unions, u.place_id as unit_upazila
     from bld.road_cite_judged j
     join pub_next.road_unit u on u.status = 'derived' and u.derived_prefix = left(j.road_code, 5)
-    join bld.place_up up on up.place_id = u.place_id
    where j.status = 'prefix_unknown'
 ), have as (
-  -- where the record is, as method 1 reads it (road_cite_judged's own "have")
-  select rp.record_id,
-         array_agg(distinct up.upazila_id) filter (where rp.precision between 3 and 4 and up.upazila_id is not null) as upazilas,
-         array_agg(distinct up.district_id) filter (where rp.precision <= 5 and up.district_id is not null) as districts,
-         max(rp.office_district_id) as office_district
-    from bld.record_place rp left join bld.place_up up using (place_id)
+  -- the upazilas the record is placed in (P3/P4), as method 1 reads them
+  select rp.record_id, array_agg(distinct up.upazila_id) as upazilas
+    from bld.record_place rp join bld.place_up up using (place_id)
    where rp.record_id in (select record_id from cited) and rp.method is distinct from 'road_cited'
+     and rp.precision between 3 and 4 and up.upazila_id is not null
    group by rp.record_id
 ), checked as (
-  select c.*,
-         case when h.upazilas is not null then case when c.unit_upazila = any (h.upazilas) then 'named_upazila' end
-              when h.districts is not null then case when c.unit_district = any (h.districts) then 'named_district' end
-              when h.office_district = c.unit_district then 'office_district' end as checked_by
+  select c.*, case when c.unit_upazila = any (h.upazilas) then 'named_upazila' end as checked_by
     from cited c left join have h using (record_id)
 ), n as (
   select record_id, seq, count(*) as n_agree, count(*) filter (where firm) as n_firm
     from bld.road_derived_cand group by 1, 2
 ), one as (
   select c.*, etl.road_item_clear(t.txt, c.road_code) as item_clear, n.n_agree, n.n_firm, d.map_key, d.map_code, d.k, d.firm,
+         case when d.firm then etl.road_name_beyond_tag(r.name, etl.road_item_text(t.txt, c.road_code)) end as beyond_tag,
          r.name as road_name, r.road_type, r.length_m, r.n_parts,
          case when r.road_code is null then null
               when r.scattered then (select st_multi(st_collect(x.geom))::geometry(MultiLineString, 4326)
@@ -395,6 +391,7 @@ select o.record_id, o.seq, o.road_code, o.checked_by, o.unit_upazila as checked_
             when o.n_agree is null then 'derived_none'
             when o.n_agree > 1 then 'derived_several'
             when not o.firm then 'derived_name_weak'
+            when not o.beyond_tag then 'derived_end_only_in_tag'
             when o.n_parts >= 10 or (o.length_m > 20000 and (o.stated_m is null or o.length_m > 10 * o.stated_m)) then 'road_network'
             when o.geom is null then 'road_code_scattered_outside_upazila'
             when not exists (select 1 from pub_next.place u where u.place_id = o.unit_upazila and u.geom is not null
