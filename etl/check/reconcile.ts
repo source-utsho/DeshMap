@@ -648,9 +648,30 @@ async function placeHonestyFarTypedUpz() {
   // "Upazila: X") of the pin's or the office's district lies within ~2 km of it (30_place.sql:
   // point_far_from_named_upazila; second check of L1: "… Harinakundu Upazila jhenaidah" was drawn
   // 12 km away in Kaliganj).
-  const farTypedUpz = await one(namedUnionCte(true) + String.raw`
+  // The typed pins first, and the upazilas read only from their records' texts (card R4, 25 Dec
+  // 2026): on namedUnionCte's every-P1-pin p the planner took upz for one row and re-read all of p,
+  // regex and all, for each of its rows (2,138 s of a 2,186 s check run). The text is the record's,
+  // so its upazilas are the same read from any of its pins; the count and the offending pins were
+  // proved equal to the old query's on the same pub (docs/handoff/82-r4-typed-upazila-check.md).
+  const farTypedUpz = await one(String.raw`
+    with p as (
+      select wp.work_id, wp.geom, wp.district_id, wp.office_district_id, r.record_id,
+             concat_ws(' ', r.title_en, r.description, r.detail ->> 'work_location') as txt
+        from ${S}.work_place wp join ${S}.record r on r.record_id = wp.record_id
+       where wp.precision = 1 and wp.method = 'typed_coords'
+    ), t as (
+      select distinct record_id, txt from p
+    ), upz as (
+      -- (as namedUnionCte's upz)
+      select q.record_id, array_agg(distinct a.place_id) as upazilas
+        from (select t.record_id, m[1] as nm from t cross join lateral regexp_matches(t.txt, '([A-Za-z]{4,})\s+upa?zil+a\M', 'gi') m
+              union all
+              select t.record_id, m[1] from t cross join lateral regexp_matches(t.txt, '\mupa?zil+a\s*[:\-]?\s*([A-Za-z]{4,})', 'gi') m) q
+        join ${S}.place_alias a on a.alias_norm = public.dm_norm(q.nm) and a.tier = 'upazila'
+       group by q.record_id
+    )
     select count(*) from p join upz using (record_id) join ${S}.place pl on pl.place_id = upz.upazilas[1]
-     where p.method = 'typed_coords' and cardinality(upz.upazilas) = 1
+     where cardinality(upz.upazilas) = 1
        and pl.district_id in (p.district_id, p.office_district_id)
        and p.txt !~* '\m(union|unoin|uinon|up)\M|ইউনিয়ন'
        and pl.geom is not null and not st_dwithin(p.geom, pl.geom, 0.0201)`);
@@ -736,16 +757,28 @@ async function placeHonestyUnionRows() {
     ), multi as (
       -- (a text naming two or more places this way is a list of sites: not read here)
       select work_id, seq from n group by work_id, seq having count(*) > 2
-    ), m as (
-      select n.work_id, n.seq, a.place_id
-        from n join p using (work_id, seq)
-        join ${S}.place u on u.tier = 'union' and u.status = 'current' and u.district_id in (p.district_id, p.office_district_id)
-        join ${S}.place_alias a on a.place_id = u.place_id
+    ), al as materialized (
+      -- every current union's spellings, each skeleton and core worked out once, not once for every
+      -- name it is compared with (card R4, 25 Dec 2026: 3.8 million name-union pairs; the same values,
+      -- the pins listed proved equal on the same pub)
+      select u.district_id, a.place_id, a.alias_norm, public.dm_skel(a.alias_norm) as skel, c.core
+        from ${S}.place u join ${S}.place_alias a on a.place_id = u.place_id
         cross join lateral (select regexp_replace(a.alias_norm, '^(purba|pascim|paschim|utar|uttar|daksin|dakhin|north|south|east|west)\s+|\s+(purba|pascim|paschim|utar|uttar|daksin|dakhin)$', '') as core) c
+       where u.tier = 'union' and u.status = 'current'
+    ), nn as materialized (
+      select n.work_id, n.seq, n.nm, public.dm_skel(n.nm) as skel, p.district_id, p.office_district_id
+        from n join p using (work_id, seq)
        where length(n.nm) >= 4 and (n.work_id, n.seq) not in (select work_id, seq from multi)
-         and (a.alias_norm = n.nm or (abs(length(a.alias_norm) - length(n.nm)) <= 1 and levenshtein(a.alias_norm, n.nm) <= 1)
-              or (length(public.dm_skel(n.nm)) >= 4 and public.dm_skel(a.alias_norm) = public.dm_skel(n.nm))
-              or (c.core <> a.alias_norm and length(c.core) >= 4 and abs(length(c.core) - length(n.nm)) <= 1 and levenshtein(c.core, n.nm) <= 1))
+    ), m as (
+      -- (the pin's district and the office's, the second only when it is another: each union once,
+      -- as "u.district_id in (…)" gave it, and a join the planner can hash)
+      select nn.work_id, nn.seq, al.place_id
+        from nn cross join lateral (values (nn.district_id),
+                                           (case when nn.office_district_id is distinct from nn.district_id then nn.office_district_id end)) d(district_id)
+        join al on al.district_id = d.district_id
+       where (al.alias_norm = nn.nm or (abs(length(al.alias_norm) - length(nn.nm)) <= 1 and levenshtein(al.alias_norm, nn.nm) <= 1)
+              or (length(nn.skel) >= 4 and al.skel = nn.skel)
+              or (al.core <> al.alias_norm and length(al.core) >= 4 and abs(length(al.core) - length(nn.nm)) <= 1 and levenshtein(al.core, nn.nm) <= 1))
     )
     select p.record_id from p join m using (work_id, seq) join ${S}.place u on u.place_id = m.place_id
      group by p.work_id, p.seq, p.record_id, p.geom, p.union_id
@@ -1749,9 +1782,15 @@ async function locationEngine() {
     // above zero let a half-written table pass).
     const haveItems = (await one(`select (to_regclass('bld.m3_item_payload') is not null)::int`)) === 1;
     if (haveItems) {
-      const expected = await one(`select count(*) from bld.m3_item_payload p
+      // (the parts of each record counted in one pass, not by a subquery per payload row, which read
+      // the whole unindexed table again for each of its rows: card R4, 25 Dec 2026, proved equal on
+      // the same rows; a null record_id has no parts, as the subquery's "=" said)
+      const expected = await one(`select count(*) from
+           (select o.*, case when o.record_id is null then 0
+                             else count(*) filter (where not o.eval) over (partition by o.record_id) end as parts_now
+              from bld.m3_item_payload o) p
          where not p.eval
-           and (select count(*) from bld.m3_item_payload o where o.record_id = p.record_id and not o.eval) = p.n_parts
+           and p.parts_now = p.n_parts
            and (exists (select 1 from ${S}.record r join ${S}.work w using (work_id)
                          where r.record_id = p.record_id and w.stage in ('tender_open', 'tender_closed', 'under_way'))
                 or exists (select 1 from app.loc_answer a where a.record_id = p.record_id and a.task = 'site'))`);
@@ -2394,12 +2433,13 @@ const STEPS: [string, (() => Promise<void>)[]][] = [
   ['sampleRecords', [sampleRecords]],
 ];
 // Parts started before the others, longest first, so that no long part is left running alone at the
-// end; the rest start in printed order. Measured on 25 Dec 2026, six at a time (2,186 s in all;
-// 3,661 s one at a time): "typed-coordinate pins more than 2 km outside the upazila their text
-// names" 2,138 s, the loose union spelling 339 s, the agent site items 222 s, the R1 duplicate
-// awards 221 s, road or project names 165 s.
-const START_FIRST: string[] = ['placeHonestyFarTypedUpz', 'placeHonestyUnionRows', 'locationEngine', 'otherSources',
-  'placeHonestyRest', 'sampleRecords'];
+// end; the rest start in printed order. Measured on 25 Dec 2026, six at a time, the parts' checks
+// took: otherSources 332 s (the R1 duplicate awards 221 s), placeHonesty's other parts about 250 s
+// (road or project names 165 s), locationEngine 384 s less the agent site items' 222 s, linking 61 s.
+// Card R4 took the typed-coordinate upazila check from 2,138 s to about 5, the loose union spelling
+// from 339 s to about 8, and the agent site items' expected count off its row-by-row subquery.
+const START_FIRST: string[] = ['otherSources', 'placeHonestyRest', 'locationEngine', 'placeHonesty', 'linking',
+  'sampleRecords'];
 
 async function main() {
   const t0 = Date.now();

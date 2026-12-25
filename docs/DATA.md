@@ -1235,8 +1235,11 @@ commit as what it is (the swap happened; the next swap drops `pub_old`).
 202 checks; any failure stops the nightly refresh before the swap. They run six at a time
 (`DESHMAP_CHECK_POOL`, docs/ARCHITECTURE.md "ETL by hand"), the warehouse one query at a time:
 2,186 s on 25 Dec 2026 against 3,661 s one at a time, of which one check ("typed-coordinate pins
-more than 2 km outside the upazila their text names") takes 2,138 s. The 15 slowest are printed
-under the table.
+more than 2 km outside the upazila their text names") took 2,138 s. Card R4 rewrote that one, the
+loose union spelling and the agent site items' count with the same answers (proved row for row,
+docs/handoff/82-r4-typed-upazila-check.md); the run should now take about 6–7 minutes, bound by
+the R1 duplicate awards (estimate until the next measured run). The 15 slowest are printed under
+the table.
 `--only <step>[,<step>]` runs some of them (development). Besides §7:
 - **tender works with no office is a share, not a count** (`etl/check/no-office.ts`): at most
   0.75% of all tender works, and at most 0.25% of those published more than 90 days ago. Until 23
