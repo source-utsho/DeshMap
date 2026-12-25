@@ -58,3 +58,27 @@ dependency. Two new addresses: `GET /api/posts/mine?cursor`, `POST /api/posts/no
 - Not run: the e2e specs that are neither step 3's nor step 2's account ones (but `map-journeys` passes on a phone, before the last two merges).
 
 **Reviewer, first:** `/me` as a member with a hidden post (`seedNotice`), then Back; and `/?place=U-166` at 360 px in Bangla.
+
+## Changed after the review, by the lead
+
+- **Back shows no old mark, and nothing is asked for in vain** (`MyPosts.tsx`): the other screens are asked for again only when the reader has left
+  "My page" **and** the server knows what was seen **and** there is a connection; an answer that comes after leaving does it too. Before, a slow or
+  lost answer left the mark on the page that Back shows, and without a connection the refresh put the error page in its place.
+- **A comment goes with its post** (`goneWith`): when a member deletes a post on "My page", their own comments under it leave the list, "New for you"
+  and "Older" at once, and the focus goes to the next thing that stays.
+- **More than a hundred new notices** are said to be seen in parts of `MAX_NOTICES` (now in `types.ts`). Before, the 101st made the whole request fail,
+  and the mark never went.
+- **`POST /api/posts/notices` stops reading at the limit** (`readJson`), as the step's other addresses do; `net3-requests` sends 300 KB too much to every
+  address that takes a JSON body, and each says 413.
+- **Larger letters** (`ui/Folding.tsx`, `PostButton folds`, `BackToMapLink tight`): "Post" in the feed and "Back to the map" lose their words, whole, where
+  there is no room, and stay 44 px high and wide; checked at 360 and 320 px with letters of 100, 125 and 150 %, in both languages.
+- **"Older" stays open** after a look at a post and Back (`keepOwn`, `keptOwn`; forgotten at "Sign out"), as on every other list of posts.
+- **When the list's code does not come** it is asked for after 4, 8, 12 … seconds, only while somebody looks and there is a connection, and now a line says
+  so (`posts.mine.asleep`). "`/me` has no room for it" above is no longer so.
+- **When one's posts cannot be read** the page says so (`posts.mine.failed`) and the account below works. Before, a line of nothing.
+- **What was removed can be deleted too** (C7, "at any time"): the words and photos then leave DeshMap's database as well. One question,
+  `DeleteQuestion.tsx`, for posts and comments.
+
+**First load** on a production build: `/` 169.73 KB of 170, `/me` 172.97 KB of 173.
+**Limits:** at 320 px with letters of 150 % neither row has room to spare. 17 breaks made on purpose, each found by its own test; four checks had to be
+made sharper first, and one of them showed that the line about the sleeping list was never in sight (React adds no attribute to an element it finds).

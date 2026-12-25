@@ -20,6 +20,15 @@ export interface PostPage extends PageRef {
   name: string;
 }
 
+/** Where the post of a photo of no work goes (C15): the page of the union, else the upazila, its first photo was taken in. Only the server knows which that is; the phone has these words for it. */
+export interface HerePage {
+  kind: 'here';
+  id: '';
+  name: string;
+}
+/** What a post sheet can be for. */
+export type SheetPage = PostPage | HerePage;
+
 /**
  * The states of a post and of a comment (PLAN §2 a): seen by everybody; waiting under a hold;
  * hidden by two members' reports; removed by a moderator. A deleted one has no state: its row is
@@ -34,6 +43,9 @@ export type PostState = (typeof POST_STATES)[number];
  * in since, and then nothing is taken (requireMember).
  */
 export const WRITTEN_BY = 'x-deshmap-member';
+
+/** The most notices that are looked for, or said to be seen, at once. */
+export const MAX_NOTICES = 100;
 
 /** What a photo's position must keep to: the owner's settings, handed to the phone by the page (photoLimits in settings.ts). */
 export interface PhotoLimits {

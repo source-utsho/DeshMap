@@ -54,7 +54,7 @@ export async function madeUpPhone(page: Page, { real = false } = {}): Promise<Ma
       cameras: 0,
       cameraError: null,
       give: ({ lat, lng, accuracy, behindMs }) => answer(({ ok }) => ok({ coords: { latitude: lat, longitude: lng, accuracy }, timestamp: Date.now() - behindMs } as GeolocationPosition)),
-      refuse: (code) => answer(({ fail }) => fail({ code, message: '' } as GeolocationPositionError)),
+      refuse: (code) => answer(({ fail }) => fail({ code, message: '', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError)),
       watching: () => [...asks.values()].filter((one) => !one.once).length,
       light: () => tracks.some((track) => track.readyState === 'live'),
     };

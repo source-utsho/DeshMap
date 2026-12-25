@@ -19,7 +19,7 @@ import { sql, type Sql } from '../db';
 import { placeKey } from '../contrib/confirm';
 import { OPEN_REPORTS_PER_ROAD } from '../contrib/open-report';
 import { openReportsOnRoads, type RoadReports } from '../contrib/store';
-import { FIND_IT_ORDER } from '../map/camera-tile';
+import { FIND_IT_ORDER, shortTitle } from '../map/camera-tile';
 import { loadCards } from './card';
 import { getPlace } from './places';
 import { getWork } from './works';
@@ -39,6 +39,8 @@ export interface NearWork {
   rid: string;
   headlineBn: string | null;
   headlineEn: string | null;
+  /** The source's own title, cut as on the camera's cards: works by one office often share a headline. Only when asked for. */
+  title?: string | null;
   stage: string | null;
   workType: string | null;
   sites: NearSite[];
@@ -48,12 +50,13 @@ const lineParts = (g: { type: string; coordinates: unknown }): [number, number][
   g.type === 'LineString' ? [g.coordinates as [number, number][]] : g.type === 'MultiLineString' ? (g.coordinates as [number, number][][]) : [];
 
 /** Works with a pin or a line in tile 12/x/y, current or not (a finished road can be photographed too). */
-export async function nearTile(x: number, y: number): Promise<NearWork[]> {
+export async function nearTile(x: number, y: number, { titles = false }: { titles?: boolean } = {}): Promise<NearWork[]> {
   const rows = await sql<
     {
       rid: string;
       headline_bn: string | null;
       headline_en: string | null;
+      title: string | null;
       stage: string | null;
       work_type: string | null;
       precision: number;
@@ -66,7 +69,7 @@ export async function nearTile(x: number, y: number): Promise<NearWork[]> {
   >`
     with env as (select st_transform(st_tileenvelope(${NEAR_ZOOM}, ${x}, ${y}), 4326) as g),
     exact as (
-      select w.work_id, w.anchor_record_id as rid, w.headline_bn, w.headline_en, w.stage, w.work_type,
+      select w.work_id, w.anchor_record_id as rid, w.headline_bn, w.headline_en, coalesce(w.title_en, w.title_bn) as title, w.stage, w.work_type,
              wp.precision, wp.road_code, to_jsonb(wp) ->> 'feature_id' as feature_id, (to_jsonb(wp) ->> 'stretch_m') as stretch_m,
              null::text as citizen_id,
              -- pins exactly as the work page reads them (6 decimals: the key is made from them); lines thinned to about 5 m
@@ -75,14 +78,14 @@ export async function nearTile(x: number, y: number): Promise<NearWork[]> {
        where wp.precision <= 2 and wp.geom && env.g and st_intersects(wp.geom, env.g) and w.stage is distinct from 'cancelled'
     ),
     citizen as (
-      select w.work_id, w.anchor_record_id, w.headline_bn, w.headline_en, w.stage, w.work_type,
+      select w.work_id, w.anchor_record_id, w.headline_bn, w.headline_en, coalesce(w.title_en, w.title_bn), w.stage, w.work_type,
              1, null::text, null::text, null::text, c.contribution_id::text,
              json_build_object('type', 'Point', 'coordinates', json_build_array(c.lng, c.lat))::text
         from app.citizen_place c join pub.record r on r.record_id = c.record_id join pub.work w on w.work_id = r.work_id, env
        where c.lng between st_xmin(env.g) and st_xmax(env.g) and c.lat between st_ymin(env.g) and st_ymax(env.g)
          and w.stage is distinct from 'cancelled'
     )
-    select rid, headline_bn, headline_en, stage, work_type, precision, road_code, feature_id, stretch_m, citizen_id, geometry
+    select rid, headline_bn, headline_en, title, stage, work_type, precision, road_code, feature_id, stretch_m, citizen_id, geometry
       from (select * from exact union all select * from citizen) a
      order by work_id
      limit ${NEAR_MAX * 3}`;
@@ -96,7 +99,7 @@ export async function nearTile(x: number, y: number): Promise<NearWork[]> {
     let work = byWork.get(r.rid);
     if (!work) {
       if (byWork.size >= NEAR_MAX) continue;
-      work = { rid: r.rid, headlineBn: r.headline_bn, headlineEn: r.headline_en, stage: r.stage, workType: r.work_type, sites: [] };
+      work = { rid: r.rid, headlineBn: r.headline_bn, headlineEn: r.headline_en, ...(titles && { title: shortTitle(r.title) }), stage: r.stage, workType: r.work_type, sites: [] };
       byWork.set(r.rid, work);
     }
     if (!work.sites.some((s) => s.key === key)) work.sites.push(point ? { key, pin: point } : { key, line });

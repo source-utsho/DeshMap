@@ -11,6 +11,7 @@ import { nearTile, NEAR_ZOOM } from '@/lib/data/capture';
 import { clientIp, ipKey, json, notFound, tooManyRequests } from '@/lib/http';
 import { rateLimit } from '@/lib/http/rate-limit';
 import { validTile } from '@/lib/map/tiers';
+import { postsLive } from '@/lib/posts/live';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ z: stri
   const limit = await rateLimit({ ...LIMIT, key: ipKey(clientIp(request.headers)) });
   if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
   try {
-    const works = await nearTile(x, y);
+    // A member's photo is of one of these: their own titles tell apart works that share a headline (C15).
+    const works = await nearTile(x, y, { titles: postsLive() });
     // Private: a shared cache would hand it past the own-pages check. Approved citizen pins appear here at once.
     return json({ z, x, y, works }, { cache: 'private, max-age=120' });
   } catch (error) {

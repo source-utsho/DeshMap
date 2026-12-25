@@ -12,35 +12,24 @@ import { grabFrame } from '@/components/camera/shutter';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import { MAX_PHOTOS } from '@/lib/contrib/rules';
-import { formatCount, formatNumber } from '@/lib/format';
+import { formatCount } from '@/lib/format';
 import type { Translator } from '@/lib/i18n';
 import type { Lang } from '@/lib/i18n/lang';
 import type { PhotoLimits } from '@/lib/posts/types';
-import { waitsFor, type TimedPosition } from './photo-fix';
+import { sizes, waitLine } from './cam-line';
+import { waitsFor } from './photo-fix';
 import { PhotoDialog, useFrame } from './PhotoDialog';
 import { PostCam, type CamState } from './post-cam';
 import type { PostCameraProps } from './PostCameraLazy';
 import { Picture } from './Picture';
-
-/** "± 5.4 km". How far off a position may be is never made to look better than it is. */
-function roughly(metres: number, lang: Lang, t: Translator): string {
-  if (metres < 1000) return t('compose.camera.m', { n: formatNumber(Math.ceil(metres / 10) * 10, lang) });
-  return t('compose.camera.km', { n: formatNumber(Math.ceil(metres / 100) / 10, lang, { maxDecimals: 1 }) });
-}
-const sizes = (position: TimedPosition | null, limits: PhotoLimits, lang: Lang, t: Translator) => ({
-  distance: roughly(position?.accuracy ?? 0, lang, t),
-  limit: roughly(limits.maxAccuracyM, lang, t),
-});
+import { useNow } from './use-now';
 
 /** Where the phone is with the position and the camera, in one line. */
 function underWay({ at, position }: CamState, now: number, limits: PhotoLimits, lang: Lang, t: Translator): string {
   if (at === 'off') return '';
   if (at === 'camera') return t('compose.camera.starting');
   const wait = waitsFor(position, now, limits);
-  if (wait === 'rough') return t('compose.camera.wait.rough', sizes(position, limits, lang, t));
-  if (at === 'position') return t('compose.camera.looking');
-  if (wait === 'old') return t('compose.camera.wait.old', { n: limits.maxAgeSec });
-  return wait === 'outside' ? t('compose.camera.wait.outside') : '';
+  return waitLine(at === 'position' && wait !== 'rough' ? 'none' : wait, position, limits, lang, t);
 }
 
 export function PostCamera({ draft, photos, limits, off, stillIn, onClose }: PostCameraProps) {
@@ -220,17 +209,4 @@ function Live({ cam, state, now, draft, photos, limits }: LiveProps) {
       </div>
     </>
   );
-}
-
-/** The phone's time, each second while `on`: a position gets old by itself. */
-function useNow(on: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    const tick = () => setNow(Date.now());
-    const timer = setInterval(tick, 1000);
-    tick();
-    return () => clearInterval(timer);
-  }, [on]);
-  return now;
 }

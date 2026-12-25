@@ -84,11 +84,11 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
         {t('now.rail')}
       </span>
       <div className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
-        <div className="mx-auto flex max-w-[60rem] items-center gap-2 px-4">
+        <div className="mx-auto flex max-w-[60rem] items-center gap-1 px-4">
           <div
             role="tablist"
             aria-label={t('now.tab.label')}
-            className="flex min-w-0 flex-1 gap-1"
+            className="mr-auto flex gap-1"
             data-testid="feed-tabs"
             onKeyDown={(event) => {
               if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -127,8 +127,7 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
               label={posts.label}
               lead={posts.lead}
               limits={posts.limits}
-              variant="soft"
-              className="min-h-11 flex-none px-4 text-small"
+              folds
               onPosted={(id, page) => {
                 setPosted({ id, page });
                 choose('now');

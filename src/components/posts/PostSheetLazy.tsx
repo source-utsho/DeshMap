@@ -2,7 +2,8 @@
 
 // The post sheet as the "Post" button opens it: its frame, at once, and in it what is written and sent
 // (PostSheet.tsx), which is code of its own, fetched on pointer-down with the member's name (PLAN §2 q).
-// Where the button stands on no page, as in the feed, it begins with the question which (PageChooser.tsx).
+// Where the button stands on no page, as in the feed, it begins with the question which (PageChooser.tsx);
+// where the photo came first, with the question which work it is of (../capture/WhichWork.tsx).
 // The frame is the browser's <dialog>, as the Join sheet's is: one history entry, so that X, Escape, the
 // backdrop and the phone's Back each close it and stay on the page. When the sheet's code does not come,
 // the frame says so and offers to try again.
@@ -13,6 +14,7 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import { again } from '@/components/ui/lazy-part';
 import { Skeleton } from '@/components/ui/Skeleton';
+import type { ChosenWork } from '@/components/capture/which-work';
 import type { PhotoLimits, PostPage } from '@/lib/posts/types';
 import { askName } from './my-name';
 import type { PostDraft, TakenPhoto } from './post-draft';
@@ -26,6 +28,8 @@ export interface PostSheetProps {
   page?: PostPage;
   /** The pages it then offers before anything is searched: what is open on the reader's map. */
   near?: readonly PostPage[];
+  /** The photo came first (C15): the sheet asks which work it is of, by where it was taken, unless that was chosen before. */
+  photoFirst?: { work?: ChosenWork | null };
   title: string;
   /** What was being written when the sheet was last closed. Without it the sheet makes one and hands it out: whoever holds it keeps the words. */
   draft?: PostDraft;
@@ -52,25 +56,26 @@ export interface PostSheetPartProps extends Omit<PostSheetProps, 'title' | 'onCl
 }
 
 type Part = ComponentType<PostSheetPartProps>;
-/** What the sheet begins with: the words for its page, or the question which page. */
-type Start = 'words' | 'question';
-const startOf = (page: PostPage | undefined): Start => (page ? 'words' : 'question');
+/** What the sheet begins with: the words for its page, or the question which page, or which work a photo is of. */
+type Start = 'words' | 'question' | 'photo';
+const startOf = (page: PostPage | undefined, photoFirst: boolean): Start => (photoFirst ? 'photo' : page ? 'words' : 'question');
 const PARTS: Record<Start, () => Promise<Part>> = {
   words: () => import('./PostSheet').then((m) => m.PostSheet),
   question: () => import('./PageChooser').then((m) => m.ChoosePage),
+  photo: () => import('@/components/capture/WhichWork').then((m) => m.WhichWork),
 };
 /** The sheet's own code, once it is there. */
 const parts: { [start in Start]?: Part } = {};
 const load = async (start: Start): Promise<Part> => (parts[start] = await PARTS[start]());
 
 /** Fetches the sheet's code and the member's name. */
-export function preloadPostSheet(page?: PostPage): void {
-  load(startOf(page)).catch(() => {});
+export function preloadPostSheet(page?: PostPage, photoFirst = false): void {
+  load(startOf(page, photoFirst)).catch(() => {});
   askName();
 }
 
 export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps) {
-  const start = startOf(page);
+  const start = startOf(page, rest.photoFirst !== undefined);
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);

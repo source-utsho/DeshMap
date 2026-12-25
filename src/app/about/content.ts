@@ -19,6 +19,8 @@ export interface AboutContent {
   howMore: string;
   privacyTitle: string;
   privacy: string[];
+  /** In place of the last of them while people's posts are on (network step 3). */
+  privacyPosts: string;
   privacyMore: string;
   creditsTitle: string;
   credits: string;
@@ -77,6 +79,8 @@ const bn: AboutContent = {
     '“আমার কাছে” চাপলে আপনার অবস্থান আপনার ফোনেই থাকে: আপনি কোন এলাকায় আছেন, তা ফোনেই বের করা হয়, আমাদের কাছে পাঠানো হয় না।',
     'আপনি নিজে কোনো ছবি বা তথ্য জমা দিলে, মডারেটরের অনুমোদনের আগ পর্যন্ত তা শুধু আপনি আর মডারেটররা দেখতে পান।',
   ],
+  privacyPosts:
+    'পোস্ট বা মন্তব্য করলেই সবাই দেখতে পান, আপনার বেছে নেওয়া নামে। কোনো কাজ ঠিক কোথায় তা জানালে, মডারেটরের অনুমোদনের আগ পর্যন্ত তা শুধু আপনি আর মডারেটররা দেখতে পান।',
   privacyMore: 'গোপনীয়তার পুরো কথা',
   creditsTitle: 'কৃতজ্ঞতা',
   credits:
@@ -141,6 +145,8 @@ const en: AboutContent = {
     'When you press “Near me”, your location stays on your phone: which area you are in is worked out on the phone and never sent to us.',
     'If you send a photo or a report yourself, only you and the moderators can see it until a moderator approves it.',
   ],
+  privacyPosts:
+    'As soon as you post or comment, everybody sees it, under the name you choose. If you show where a work is, only you and the moderators can see it until a moderator approves it.',
   privacyMore: 'The full privacy page',
   creditsTitle: 'Credits',
   credits:

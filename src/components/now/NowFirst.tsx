@@ -26,6 +26,7 @@ import { FollowButton, ShareButton } from '@/components/shell/HomeSheetLazy';
 import { storyPath } from '@/components/story/story-nav';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
+import { FOLDS, Folding } from '@/components/ui/Folding';
 import { WORK_TYPE_ICONS } from '@/components/ui/icons';
 import { Money } from '@/components/ui/Money';
 import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
@@ -96,8 +97,8 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
             {t('now.rail')}
           </span>
           <div data-needs-script="" className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
-            <div className="mx-auto flex max-w-[60rem] items-center gap-2 px-4">
-              <div role="tablist" aria-label={t('now.tab.label')} className="flex min-w-0 flex-1 gap-1">
+            <div className="mx-auto flex max-w-[60rem] items-center gap-1 px-4">
+              <div role="tablist" aria-label={t('now.tab.label')} className="mr-auto flex gap-1">
                 {(['now', 'all'] as const).map((id) => (
                   <button
                     key={id}
@@ -115,9 +116,8 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
                 ))}
               </div>
               {posts && (
-                <button type="button" className={buttonClass('soft', 'min-h-11 flex-none px-4 text-small')} data-testid="post-button">
-                  <PenLine aria-hidden className="size-5" />
-                  {t('compose.post.button')}
+                <button type="button" className={FOLDS} data-testid="post-button">
+                  <Folding sign={<PenLine aria-hidden className="size-5" />} words={t('compose.post.button')} />
                 </button>
               )}
               {me && <MyPageLink t={t} news={me.news} className="-mr-3 -ml-1" />}

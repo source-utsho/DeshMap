@@ -37,6 +37,7 @@ export const contrib = {
   'pin.mapLabel': 'কাজের জায়গা দেখানোর মানচিত্র',
   'pin.mapLoading': 'মানচিত্র আসছে…',
   'pin.mapError': 'মানচিত্র খোলা গেল না। পরে আবার চেষ্টা করুন, অথবা ছবি বা খবর পাঠান।',
+  'pin.mapError.posts': 'মানচিত্র খোলা গেল না। পরে আবার চেষ্টা করুন।', // while people's posts are on
   'pin.zoomInButton': 'কাছে যান',
 
   // Photos
@@ -102,6 +103,8 @@ export const contrib = {
   'error.outside_bangladesh': 'পিনটি বাংলাদেশের বাইরে পড়েছে।',
   'error.photos_not_found': 'ছবিগুলো খুঁজে পাওয়া যাচ্ছে না। আবার বেছে দিন।',
   'error.no_such_work': 'এই কাজটি আর পাওয়া যাচ্ছে না।',
+  // A form left open from before people's posts went on (network step 3, C66).
+  'error.closed': 'পাঠানো হয়নি। কাজের ছবি আর খবর এখন পোস্ট হিসেবে দেওয়া হয়: কাজের পাতা খুলে “পোস্ট করুন” চাপুন।',
 
   // Status of an item (to its author)
   'status.pending': 'পর্যালোচনার অপেক্ষায়',

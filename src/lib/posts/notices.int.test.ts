@@ -6,7 +6,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { testSql } from '../../test/db';
 import type { Sql } from '../db';
 import { newIdentityId } from '../identity/token';
-import { addNotice, latestNotices, MAX_NOTICES, markSeen, noticesAbout, unseenCount } from './notices';
+import { addNotice, latestNotices, markSeen, noticesAbout, unseenCount } from './notices';
+import { MAX_NOTICES } from './types';
 import { seedMember } from './testing';
 import { NOTICE_KINDS } from './types';
 

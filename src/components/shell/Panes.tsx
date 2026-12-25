@@ -575,7 +575,7 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirst
         data-testid="pane-camera"
       >
         {seen.camera && (
-          <CameraPane active={pane === 'camera'} onList={() => toMap('half')} onMap={() => toMap()} version={view.version} openStory={openStory} onPlace={choosePlace} />
+          <CameraPane active={pane === 'camera'} onList={() => toMap('half')} onMap={() => toMap()} version={view.version} openStory={openStory} onPlace={choosePlace} posts={signup?.posts} />
         )}
       </section>
     </div>

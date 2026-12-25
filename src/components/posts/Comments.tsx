@@ -8,7 +8,6 @@
 
 import { LoaderCircle, MessageCircle, Trash2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { SAID } from '@/components/join/join-client';
@@ -20,6 +19,7 @@ import { formatDateTime } from '@/lib/format';
 import { forgetSavedWith } from '@/lib/offline/saved';
 import type { CommentList, CommentsNow, CommentView, PostItem } from '@/lib/posts/types';
 import { actLine, askComments, dropComment, goOnReading, type ActProblem, type SentComment } from './acts';
+import { DeleteQuestion } from './DeleteQuestion';
 import { countsOf, keepCounts, stillIn, useCounts } from './list';
 import { show, useMemberAction } from './member-action';
 import { askName } from './my-name';
@@ -213,57 +213,19 @@ function Comment({ comment, onGone }: { comment: CommentView; onGone: OnGone }) 
 /** The question before a comment is deleted. It starts at "Keep it"; the dangerous answer looks like one, as for a post (PostMenu). */
 export function DeleteComment({ id, onGone, onKeep }: { id: string; onGone: OnGone; onKeep: () => void }) {
   const { lang, t } = useI18n();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<ActProblem | null>(null);
-  const keep = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-  useEffect(() => keep.current?.focus({ preventScroll: true }), []);
-  const group = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    group.current?.scrollIntoView({ block: 'nearest' });
-  }, [problem]);
-
-  const remove = async () => {
-    if (busy) return;
-    setBusy(true);
-    setProblem(null);
-    const answer = await dropComment(id, lang);
-    if (!('key' in answer)) return onGone(id, answer, stillIn(group.current));
-    if (answer.key === 'gone') return onGone(id, null, stillIn(group.current));
-    setProblem(answer);
-    setBusy(false);
-  };
-
   return (
-    <div ref={group} role="group" aria-labelledby={titleId} className="mt-3 scroll-my-3 border-t border-line pt-3" data-testid="comment-delete-question">
-      <h4 id={titleId} className="text-body font-semibold text-fg">
-        {t('posts.comment.delete.title')}
-      </h4>
-      <p className="mt-1 text-small text-muted">{t('posts.comment.delete.what')}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={keep} onClick={() => busy || onKeep()} aria-disabled={busy || undefined} data-testid="comment-delete-keep">
-          {t('posts.delete.keep')}
-        </Button>
-        <Button
-          variant="outline"
-          className="border-st-overdue! text-st-overdue!"
-          icon={busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : undefined}
-          onClick={() => void remove()}
-          aria-disabled={busy || undefined}
-          data-testid="comment-delete-yes"
-        >
-          {t('posts.delete.yes')}
-        </Button>
-      </div>
-      <div role="alert" className="text-small text-fg empty:absolute" data-testid="comment-delete-problem">
-        {problem && <p className="mt-3">{problem.key === 'signedOut' ? t('posts.delete.signedOut') : actLine(problem, t)}</p>}
-        {problem?.key === 'signedOut' && (
-          <Link href="/me" className={buttonClass('soft', 'mt-2 no-underline')}>
-            {t('posts.delete.signIn')}
-          </Link>
-        )}
-      </div>
-    </div>
+    <DeleteQuestion
+      what="comment"
+      onKeep={onKeep}
+      onDelete={async (stillHere) => {
+        const answer = await dropComment(id, lang);
+        const problem = 'key' in answer ? answer : null;
+        const signedOut = problem?.key === 'signedOut';
+        if (problem && problem.key !== 'gone') return { line: signedOut ? t('posts.delete.signedOut') : actLine(problem, t), signedOut };
+        onGone(id, 'key' in answer ? null : answer, stillHere());
+        return null;
+      }}
+    />
   );
 }
 

@@ -3,8 +3,9 @@
 // development database: every test removes what it created (identities, accounts, contributions,
 // photo files, log entries of its own moderator), found by the cookies of its browser context.
 
-import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { APIRequestContext, BrowserContext } from '@playwright/test';
 import postgres from 'postgres';
 
@@ -57,6 +58,45 @@ export async function adminSignIn(request: APIRequestContext, baseURL: string, l
   const response = await request.post('/api/admin/login', { data: { key, label }, headers: sameOrigin(baseURL, testIp()) });
   if (response.status() !== 200) throw new Error(`admin sign-in failed: ${response.status()}`);
   return label;
+}
+
+interface Before {
+  kind: 'photos' | 'report' | 'open' | 'answer';
+  status?: 'pending' | 'approved';
+  /** The work it is about; an open report is about none, but a place. */
+  recordId?: string;
+  placeId?: string;
+  openReportId?: string;
+  /** The words of a report. */
+  text?: string;
+  /** A photo with it, as WebP. */
+  picture?: Buffer;
+}
+
+/**
+ * Sent before people's posts were on (docs/specs/network-3-posts, C66): while they are, no address takes any of
+ * these. From a device of its own, which goes with cleanUp({ identities: [identityId] }).
+ */
+export async function seedBefore({ kind, status = 'pending', recordId, placeId, openReportId, text, picture }: Before): Promise<{ id: string; identityId: string }> {
+  const db = e2eDb();
+  const identityId = randomBytes(16).toString('base64url');
+  await db`insert into app.identity (identity_id) values (${identityId})`;
+  const done = status === 'pending' ? null : new Date(Date.now() - 86_400_000);
+  const [row] = await db<{ id: string }[]>`
+    insert into app.contribution (kind, status, identity_id, record_id, place_id, open_report_id, category, body, photo_shows, created_at, moderated_at, moderated_by)
+    values (${kind}, ${status}, ${identityId}, ${recordId ?? null}, ${placeId ?? null}, ${openReportId ?? null}, ${kind === 'report' ? 'stopped' : null}, ${text ?? null}, ${kind === 'open' ? 'drain' : null},
+            now() - interval '3 days', ${done}, ${done && 'e2e-mod'})
+    returning contribution_id::text as id`;
+  if (picture) {
+    const stored = `${identityId.slice(0, 2)}/${randomBytes(24).toString('base64url')}`;
+    const file = join(process.env.DESHMAP_DATA_DIR!, 'uploads', stored);
+    await mkdir(dirname(file), { recursive: true });
+    for (const suffix of ['.webp', '.t.webp']) await writeFile(`${file}${suffix}`, picture);
+    await db`
+      insert into app.media (media_id, identity_id, contribution_id, position, tag, stored_name, width, height, bytes, thumb_width, thumb_height, thumb_bytes, source_type, source_bytes)
+      values (${randomBytes(16).toString('base64url')}, ${identityId}, ${row!.id}, 1, 'during', ${stored}, 480, 360, ${picture.length}, 480, 360, ${picture.length}, 'image/jpeg', ${picture.length})`;
+  }
+  return { id: row!.id, identityId };
 }
 
 /** Removes everything these identities and accounts created, and the log rows and sessions of these moderators. */

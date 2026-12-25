@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
-import { e2eDb } from '../src/lib/contrib/testing/e2e';
+import { cleanUp, e2eDb, seedBefore } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { cleanPosts, seedComment, seedNotice, seedPost, type SeedPost } from '../src/lib/posts/testing';
@@ -140,6 +140,34 @@ async function openCamera(page: Page, { baseURL, after }: Parameters<Screen['ope
     await expect(page.getByTestId('cam-count')).toHaveText(new RegExp(`^(${n}|${'০১২৩৪'[n]})/`));
   }
   return { phone, sheet: page.getByTestId('post-sheet'), camera: page.getByTestId('cam-sheet') };
+}
+
+/** A member with a long name, on a phone whose position and camera are made up (card 10). */
+async function openPhone(page: Page, { baseURL, after }: Parameters<Screen['open']>[1], path: string) {
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  const phone = await madeUpPhone(page);
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  await page.goto(path);
+  return phone;
+}
+/** The camera view and one photo in it, taken where more than five works stand together: the sheet asks which work it is of. */
+async function openWhich(page: Page, at: Parameters<Screen['open']>[1], more: { lat?: number; lng?: number; accuracy?: number } = {}) {
+  const [spot] = await e2eDb()<{ lng: number; lat: number }[]>`
+    select st_x(p.geom) as lng, st_y(p.geom) as lat from pub.work_place p
+     where p.precision = 1 and st_geometrytype(p.geom) = 'ST_Point'
+       and (select count(distinct o.work_id) from pub.work_place o join pub.work w using (work_id) where o.precision = 1 and w.stage is distinct from 'cancelled' and st_dwithin(o.geom, p.geom, 0.0015)) between 7 and 15
+     order by p.work_id limit 1`;
+  const phone = await openPhone(page, at, '/?pane=camera');
+  await page.getByTestId('camera-start-button').click({ timeout: 30_000 });
+  const shutter = page.getByTestId('camera-shutter');
+  await expect(page.getByTestId('shot-line')).not.toBeEmpty({ timeout: 30_000 });
+  await phone.give({ ...spot!, ...more });
+  await expect(shutter).not.toHaveAttribute('aria-disabled');
+  await shutter.click();
+  await expect(page.getByTestId('which-none')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('which-offered').locator('.dm-skeleton')).toHaveCount(0);
+  return { phone, sheet: page.getByTestId('post-sheet') };
 }
 
 /** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. `work`: such a work is open on the map. */
@@ -485,8 +513,114 @@ const SCREENS: Screen[] = [
   },
 
   // — card 10: the camera-first flow —
+  {
+    name: 'the camera view before the camera is on',
+    async open(page, at) {
+      await openPhone(page, at, '/?pane=camera');
+      await expect(page.getByTestId('camera-start-rules')).toBeVisible({ timeout: 30_000 });
+      return page.getByTestId('camera-start');
+    },
+  },
+  {
+    name: 'the camera view, its shutter waiting, with a post to finish',
+    async open(page, at) {
+      const { phone, sheet } = await openWhich(page, at);
+      await sheet.getByTestId('post-close').click();
+      await expect(page.getByTestId('shot-finish')).toBeVisible();
+      await phone.refuse(1); // Its line is the longest, with a button.
+      await expect(page.getByTestId('shot-again')).toBeVisible();
+      return page.locator('[data-camera-bottom]');
+    },
+  },
+  {
+    name: 'which work a photo is of',
+    async open(page, at) {
+      const { sheet } = await openWhich(page, at);
+      await expect(sheet.getByTestId('which-near-work')).toHaveCount(5);
+      await sheet.getByTestId('which-more').click();
+      return sheet;
+    },
+  },
+  {
+    name: 'which work a photo is of, by a rough position, and nothing found',
+    async open(page, at) {
+      const { sheet } = await openWhich(page, at, { accuracy: 4_321 });
+      await sheet.getByTestId('post-search').fill('zzqqxxyy'.repeat(6));
+      await expect(sheet.getByTestId('post-none')).not.toBeEmpty({ timeout: 30_000 });
+      return sheet;
+    },
+  },
+  {
+    name: 'the post sheet that asks whether this is the site',
+    async open(page, at) {
+      const { sheet } = await openWhich(page, at);
+      await sheet.getByTestId('which-near-work').first().click();
+      await sheet.getByTestId('site-yes').click();
+      return sheet;
+    },
+  },
+  {
+    name: '“Add a photo” for a visitor',
+    async open(page) {
+      await page.goto('/capture');
+      await expect(page.getByTestId('photo-post-take')).toBeVisible();
+      return page.getByTestId('photo-post');
+    },
+  },
+  {
+    name: 'the post sheet with “Pin it here”',
+    async open(page, at) {
+      const [work] = await e2eDb()<{ id: string }[]>`
+        select w.anchor_record_id as id from pub.work w
+         where w.anchor_record_id like 'C-%' and w.site_kind = 'site' and w.stage = 'under_way' and not exists (select 1 from pub.work_place p where p.work_id = w.work_id and p.precision <= 2)
+         order by w.work_id limit 1`;
+      const phone = await openPhone(page, at, `/capture?work=${work!.id}`);
+      await page.getByTestId('cam-open').click({ timeout: 30_000 });
+      await phone.give({ lat: 24, lng: 90 });
+      await page.getByTestId('cam-shutter').click();
+      await page.getByTestId('cam-done').click();
+      await page.getByTestId('pin-here-switch').check({ timeout: 30_000 });
+      return page.getByTestId('post-sheet');
+    },
+  },
 
   // — card 11: the old forms close —
+  {
+    name: 'an address of the old photo form',
+    async open(page) {
+      const [work] = await e2eDb()<{ id: string }[]>`
+        select w.anchor_record_id as id from pub.work w join pub.work_place p using (work_id)
+         where w.anchor_record_id like 'C-%' and w.stage = 'under_way' and p.precision = 1 and st_geometrytype(p.geom) = 'ST_Point' order by w.work_id limit 1`;
+      await page.goto(`/contribute/${work!.id}?add=photos`);
+      await expect(page.getByRole('tab')).toHaveCount(2);
+      return page.locator('main');
+    },
+  },
+  {
+    name: 'the contribute page with “Place” alone',
+    async open(page) {
+      const [work] = await e2eDb()<{ id: string }[]>`
+        select w.anchor_record_id as id from pub.work w
+         where w.anchor_record_id like 'C-%' and w.site_kind = 'site' and w.stage = 'under_way' and not exists (select 1 from pub.work_place p where p.work_id = w.work_id and p.precision <= 2)
+         order by w.work_id limit 1`;
+      await page.goto(`/contribute/${work!.id}?add=pin`);
+      await expect(page.getByTestId('pin-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+      return page.getByTestId('panel-pin');
+    },
+  },
+  {
+    name: 'an open report from before, with an answer',
+    async open(page, { after }) {
+      const picture = await sharp(await makeJpeg(480, 360)).webp().toBuffer();
+      const report = await seedBefore({ kind: 'open', status: 'approved', placeId: 'UN-3369', picture });
+      after(() => cleanUp({ identities: [report.identityId] }));
+      const answer = await seedBefore({ kind: 'answer', status: 'approved', openReportId: report.id, recordId: 'C-410849' });
+      after(() => cleanUp({ identities: [answer.identityId] }));
+      await page.goto(`/open-report/${report.id}`);
+      await expect(page.getByTestId('report-answer')).toHaveCount(1);
+      return page.getByTestId('open-report-page');
+    },
+  },
 
   // — card 12: posts in the feed, the server —
 

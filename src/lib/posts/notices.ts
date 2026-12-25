@@ -9,10 +9,7 @@ import 'server-only';
 import { currentAccount } from '../auth/session';
 import { sql, type Sql } from '../db';
 import { postsLive } from './live';
-import type { NoticeKind, NoticeView } from './types';
-
-/** The most that is looked for at once: far more than anybody is told between two visits. */
-export const MAX_NOTICES = 100;
+import { MAX_NOTICES, type NoticeKind, type NoticeView } from './types';
 
 export interface NewNotice {
   /** Null: its author has left, and nobody is told. */

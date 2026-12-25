@@ -72,7 +72,7 @@ export default async function MePage() {
     <PageFrame isMyPage>
       <h1 className="text-page font-bold text-fg">{t('contrib.me.title')}</h1>
 
-      {own && (
+      {(own || (member && postsLive())) && (
         // First, because it is what the mark on every screen leads to; the account is one tap down.
         <section aria-labelledby="posts-h" className="mt-1 mb-8" data-testid="my-posts">
           <a href="#account" className="inline-flex min-h-11 items-center gap-1.5 text-small" data-testid="me-to-account">
@@ -82,9 +82,15 @@ export default async function MePage() {
           <h2 id="posts-h" tabIndex={-1} className="mt-3 mb-3 scroll-mt-20 text-title font-semibold text-fg">
             {t('posts.mine.title')}
           </h2>
-          <ClientMessages namespaces={['posts']}>
-            <MyPosts {...own} />
-          </ClientMessages>
+          {own ? (
+            <ClientMessages namespaces={['posts']}>
+              <MyPosts {...own} />
+            </ClientMessages>
+          ) : (
+            <p role="note" className="rounded-card border border-dashed border-line px-4 py-5 text-center text-body text-fg" data-testid="my-posts-failed">
+              {t('posts.mine.failed')}
+            </p>
+          )}
         </section>
       )}
 
