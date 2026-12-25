@@ -68,7 +68,7 @@ export function LivePost({ post, here, whole, onGone }: LivePostProps) {
           {open && <PostMenu open id={menuId} post={post} opener={button} onClose={close} onGone={onGone} />}
         </>
       }
-      // At its own address there is no way to it: the plain counts.
+      // The comments lead to the post's address. There itself PostCard's plain counts stand.
       actions={
         !whole && (
           <>

@@ -28,7 +28,7 @@ All in `e2e/net3-post-page.spec.ts` (15 tests, bn and en, 360×740), except wher
 - **C73** `noindex, nofollow` in every state: `src/app/p/[postId]/page.test.ts`. No browser test can prove it: their server has a preview key, and then
   the root layout says it of every page.
 - `net3-photo-place`: `/p/<id>` holds no exact spot. `net3-layout`: 4 screens. `net3-off` had `/p/<id>` already, from card 1.
-- 19 mistakes made on purpose, each fails a test. One did not at first (the `noindex` above).
+- 22 mistakes made on purpose, each fails a test. One did not at first (the `noindex` above).
 
 ## Decided here, not in the plan
 

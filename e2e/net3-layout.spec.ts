@@ -72,7 +72,7 @@ async function workPath(): Promise<string> {
   return `/w/${id}`;
 }
 
-/** A member with a long name reads their own post on a work at its own address: a long word, and photos of three shapes. */
+/** A member with a long name reads their own post on a work at its own address: a long word in it, and two photos. */
 async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['open']>[1], over: Partial<SeedPost> = {}): Promise<Locator> {
   const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
   after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));

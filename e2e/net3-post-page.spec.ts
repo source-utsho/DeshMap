@@ -207,11 +207,14 @@ for (const lang of LANGS) {
   test(`what a chat and a search engine get: the page’s own card and name, and of a closed post nothing (${lang})`, async ({ page, baseURL }) => {
     const at = await workPage(2, lang);
     const author = await member();
-    const [others] = await e2eDb()<{ office: string; firm: string }[]>`
-      select office_id::text as office, firm_id::text as firm from pub.work where upazila_id = 'U-166' and office_id is not null and firm_id is not null order by work_id limit 1`;
+    // A union, an office and a firm for each language, that no other test counts the posts of.
+    const [others] = await e2eDb()<{ union: string; office: string; firm: string }[]>`
+      select w.office_id::text as office, w.firm_id::text as firm,
+             (select place_id from pub.place where parent_id = 'U-166' and tier = 'union' order by place_id desc offset ${LANGS.indexOf(lang)} limit 1) as union
+        from pub.work w where w.upazila_id = 'U-166' and w.office_id is not null and w.firm_id is not null order by w.work_id desc offset ${60 + LANGS.indexOf(lang)} limit 1`;
     const pages: Record<PageKind, [PageRef, string]> = {
       work: [at, `/w/${at.id}`],
-      place: [{ kind: 'place', id: 'U-166' }, '/place/U-166'],
+      place: [{ kind: 'place', id: others!.union }, `/place/${others!.union}`],
       office: [{ kind: 'office', id: others!.office }, `/office/${others!.office}`],
       firm: [{ kind: 'firm', id: others!.firm }, `/firm/${others!.firm}`],
     };
