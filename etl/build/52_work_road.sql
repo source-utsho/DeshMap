@@ -234,7 +234,7 @@ select c.work_id, c.road_code, c.upazila_id, rec.record_id, p.geom, o.stage, o.s
 
 \echo step 52: one-road named links, drawn or why not (method 9, gates road_named and, for the uncoded roads, road_named_uncoded)
 select uncoded, status, count(*) as works from bld.wr_draw group by 1, 2 order by 1, 3 desc;
-\echo step 52: works drawn on one of the file's roads that an uncoded road's link would leave with two (not drawn once road_named_uncoded opens)
+\echo step 52: works drawn on a road of the file whose title also names an uncoded road (left with two links, so not drawn, once road_named_uncoded opens)
 select count(distinct d.work_id) as works from bld.wr_draw d join bld.wr_link l using (work_id)
  where d.status = 'drawn' and not d.uncoded and l.uncoded and l.basis = 'named' and not :'road_named_uncoded_on'::bool;
 

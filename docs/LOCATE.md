@@ -41,7 +41,7 @@ back-test (**built**; `gazetteer_a` opens on the recorded 100-pin hand read of t
 | No. | Method | Gate key(s) | Result | Evidence code | Session | Status |
 |---|---|---|---|---|---|---|
 | 0 | Coordinates typed in titles the warehouse missed | `typed_coords` | P1 | `gps_text` | L1 | built · gate on |
-| 1 | LGED road IDs cited in titles | `road_cited` | P2 whole road; P4 from the ID's prefix | `road_cited`, `road_id_upazila` | L1 | built · gate off (failed) |
+| 1 | LGED road IDs cited in titles (renumbered codes: `road_code_renumbered`; uncoded upazilas' derived codes: `road_code_derived`, card RD1) | `road_cited`, `road_code_renumbered`, `road_code_derived` | P2 whole road; P4 from the ID's prefix | `road_cited`, `road_id_upazila`, `road_code_renumbered`, `road_code_derived` | L1, B5b, RD1 | built · `road_cited` off (failed), `road_code_renumbered` on, `road_code_derived` off |
 | 2 | Purchases: no site; the buying office's place | `purchase` | `site_kind = 'purchase'`, office place; no geometry | `office_address_text` | L1 | built · gate on |
 | 3 | Named institution → gazetteer point (tiers A, B) | `gazetteer_a`, `gazetteer_b`, `gazetteer_lged_coords` | P1 | `site_gazetteer` | L2 | built · `gazetteer_a` on from 24 Dec 2026 (two-list pins, hand read; migration 306) · `gazetteer_b` off |
 | 4 | LGED chainage → stretch of a road line | `chainage_stretch`, `chainage_direction` | P2 stretch | `road_stretch` | L3 | planned · gate off |
@@ -49,7 +49,7 @@ back-test (**built**; `gazetteer_a` opens on the recorded 100-pin hand read of t
 | 6 | RHD works on RHD's own map: the package's drawing (6a), or the km of an N/R/Z road (6b) | `rhd_package`, `rhd_stretch` | P2 line | `rhd_package`, `road_stretch_rhd` | K7 | built · gates off |
 | 7 | Agent sessions decide the unclear cases (two readers, audit) | `agent_site`, `agent_direction` | P1 / a road's direction | `site_agent` | L4 | built · gate off |
 | 8 | Citizen confirmation ("Is this the site?") | `citizen_confirm` | confidence up, or the pin hidden | `how.confirm`, `site_disputed` | X4 | built · gate off |
-| 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named` | a link in `pub.work_road`; P2 line (the road inside the upazila) when the link is the work's only road | `work_road.basis`, `road_named` | 1a, K1 | built · gate on (drawn since K1) |
+| 9 | Road named in the title by its ends, in the upazila's LGED roads | `road_named`; `road_named_uncoded` for the uncoded upazilas' roads (card RD1) | a link in `pub.work_road`; P2 line (the road inside the upazila) when the link is the work's only road | `work_road.basis`, `road_named` | 1a, K1, RD1 | built · `road_named` on (drawn since K1), `road_named_uncoded` off |
 | 10 | Government compound the title names (DC office, jail, health complex, Secretariat …) → its one mapped feature | `compound` | P1 | `site_compound` | K4 | built · gate on |
 
 Numbering: the design's §6 table counts these 1-9 and its §2 calls typed coordinates "Method 0"; the
@@ -735,6 +735,101 @@ Status: **built · gate off** (`road_code_renumbered`, migration 307; its own ga
   map) is a later card. The gate opens, after migration 307 is
   applied, only through `etl/build/loc_gate_eval.sh road_code_renumbered hand_read_100 <n> <hits>
   "<note>"`.
+
+### Roads of the uncoded upazilas (`road_code_derived`, `road_named_uncoded`, card RD1)
+
+Status: **built · both gates off** (migration 311, not yet applied).
+
+- **Why.** 72,477 of the 2014 file's 383,280 segments have no `road_code`: 88 (district, upazila) units,
+  whole upazilas (all of Mymensingh, Kishoreganj, Lakshmipur, Jhenaidah, Panchagarh, Narsingdi, Barguna,
+  Pirojpur, Gopalganj, Khagrachhari; Bakerganj, Raiganj, Chauddagram, …). Every such segment has its
+  district, upazila and four-digit `lgedcode` (class + serial). Until RD1 `build_road.sql` kept only
+  nine-digit codes, so those upazilas had no LGED line at all, and road-titled works there were drawn
+  3.5% against 20.9% elsewhere.
+- **The roads** (`etl/places/build_road.sql`). One line per (unit, `lgedcode`): 16,496 roads, 9,898
+  named, under the key `lged2014:<8 hex of md5(district|upazila)>:<lgedcode>` (never nine digits, so
+  never taken for an LGED ID), `code_basis = 'none'`, `unit_district` / `unit_upazila` as the file
+  spells them. With `code_basis = 'file'` the 70,377 roads of the file's own codes come out identical
+  (every field and line, checked against `pub.road` on 25 Dec 2026).
+- **The unit's prefix** (`pub.road_unit`, built with the roads; verdict in step 36). The 2014 code is
+  LGED's division digit + district + upazila + `lgedcode`. For each unit: the upazila holding most of
+  its segments (a point on each segment inside an upazila outline; segments in a city corporation's
+  area, outside every upazila outline, are not counted), its share, and the census prefix: the
+  P-code's district and upazila digits, after the LGED division digit the coded units of that census
+  division use (one each: Barishal 5, Chattogram 4, Dhaka and Mymensingh 3, Khulna 2, Rajshahi and
+  Rangpur 1, Sylhet 6). `etl.road_unit_status` then gives `derived` only when the share is 0.8 or
+  more, no road of the file carries the prefix and no other uncoded unit derives it, and the titles of
+  works placed in that upazila (P3/P4 rows, not the P4 a code's own prefix gives) cite it most, 20
+  times or more and in half their citations or more. `etl.road_code_derived` = prefix + `lgedcode`;
+  a derived code the file gives another road is refused, never merged.
+- **The control** (25 Dec 2026, on pub of that night). The census prefix equals the file's own on 349
+  of the 380 coded units. The 31 others: 19 whose number, in the file and in today's titles alike, is
+  LGED's own and not the census one (mostly newer upazilas: Ashuganj 41298, census 41233; Sonaimuri,
+  Kabirhat, Meghna, Dhanbari …), 11 whose lines lie in an upazila whose titles cite the
+  census prefix, not the file's (the file's "Ishwardi" lines lie in Pabna Sadar and its "Faridpur" ones
+  in Ishwardi; Matlab Dakkhin, Srinagar, Mahadebpur, Kamarkhanda, Lohagara, Cumilla Sadar,
+  Belaichhari, Naniarchar, Balaganj), and Dakshin Surma (three citations). The whole rule run on the
+  coded units as if they had none gives 345 a prefix, 336 of them the file's (97.4%); the 9 others are
+  of the second kind, where the derived prefix is the one today's titles cite for roads lying there.
+  All 19 LGED-numbered units are refused: 18 because the titles cite LGED's number, Matlab Uttar
+  because its titles are too few (4 citations).
+- **Uncoded units** (same night): 78 `derived` (14,918 roads, 8,633 named), 7 `unit_split` (Amtali
+  0.61, Taltali 0.60, Phulpur 0.53, Cumilla Sadar Dakkhin 0.54, Nazirpur 0.75, Mahalchhari 0.74,
+  Charbhadrasan 0.77), 2 `titles_cite_another_prefix` (Kamalnagar: titles cite 45174, census 45133;
+  Zianagar / Indurkani: 57988 against 57990), 1 `prefix_in_file` (Lohajang: 35944 is the file's
+  Srinagar, 100 of its 135 roads would take a file road's number). 1,578 roads stay `none`. The
+  hand-over of 25 Dec 2026 (another session, LGED's current road list) gives the same majority upazila
+  for all 88 units, shares within 0.01, and the same prefix wherever both give one; it also gave the 5
+  split units and Lohajang a prefix, which this bar refuses.
+- **Method 1 on derived codes** (`36_locate.sql`, `bld.road_derived_cand`, `bld.road_derived`). A
+  citation of a derived prefix (status `prefix_unknown`: the file's roads do not know it) is looked for
+  among the unit's roads whose derived code is 0 to 60 serials higher, exactly as renumbered codes
+  are (the number only says where to look): the citing item clear, exactly one road whose name agrees
+  firmly, the line checks, and the unit's upazila one the record names (P3/P4), else in its district,
+  else the office's. P2 row: evidence and method `road_code_derived`, licence `lged-renum`, confidence
+  medium, `road_code` = the map's `lged2014:` key, `how` = `{method, code, map_code, k, road_name,
+  road_type, length_m, checked_by, prefix}`; the page says "LGED's road map … gives the roads of this
+  upazila no numbers, so DeshMap looked for the ID among the upazila's roads in the order of the map"
+  and never shows the derived number. Statuses: `derived_not_a_road_class`, `derived_other_upazila`,
+  `derived_item_unclear`, `derived_none`, `derived_several`, `derived_name_weak`, the line checks,
+  `road_code_derived`. Rows only while `road_code_derived` is on.
+- **Method 9 on these roads** (`52_work_road.sql`). The roads are read with all the others (an end's
+  rarity counts titles, not roads, so the file roads' links do not change), but their links enter
+  `work_road`, count in `n_roads` and are drawn only while `road_named_uncoded` is on too. While it is
+  off, `bld.wr_uncoded` keeps the one-road links and what would become of them. The name method
+  needs no number, so the roads of refused units serve it as well: it reads where a line lies (its own
+  `upazila_ids`), never the unit's label, which is the weak part of a split unit.
+- **Two gates, not one**: method 1 here rests on the derived prefix; method 9 on nothing but names, yet
+  these roads were never in what `road_named` measured. A wrong prefix must not hold back the name
+  links, and the name links' read says nothing about the prefixes. Bar for each: a hand read of 200
+  seeded would-draw rows at 95% or more (unclear counted as no) and a Wilson lower bound of 0.92 or more
+  (192 of 200; `wilson_lo_min`, judged by `loc_gate_eval.sh`).
+- **While both are closed** nothing public changes: the roads are in `pub.road` but `bld.road_prefix`,
+  renumbered codes and `work_road` keep to `file` rows, and the camera tile (`/api/roads`) and open
+  reports keep to nine-digit keys (by the key's shape, so a pub from before RD1 reads the same).
+  Measured: with the gate closed step 52 gives the 6,263 named links and 3,707 drawn works of last
+  night's pub in the 233 upazilas these roads touch, link for link.
+- **Measured** (dry run 25 Dec 2026, private schema over that night's pub; record places from pub, so
+  "has a pin or line" is the final one): method 1 on derived codes 10,995 citations (10,782 records)
+  would draw: **5,806 works**, 5,799 with no pin or line today; k 0: 1,972, 1-5: 3,052, 6-20: 3,232,
+  21-60: 2,739. The rest: `derived_none` 23,790, `derived_item_unclear` 4,303, `derived_several`
+  2,425, `derived_name_weak` 1,998, `road_network` 93. Method 9: **5,152 works** (all undrawn today;
+  4,593 on derived roads, 559 on `none` ones), and 38 works drawn today on a file road would lose
+  their line (their title names an uncoded road too, so `n_roads` 2). Both: **8,187 works** (8,181
+  undrawn today; under way 4,049, completed 3,030, planned 1,035). Where both reach a work (2,758),
+  they pick the same road for 2,687 (97.4%).
+- **The derivation's cheap test**: the name check passes (one road of k 0-60 agrees firmly) for 28.2%
+  of the derived-code citations (11,088 of 39,301) against 26.1% when the same rule runs on the file's
+  own roads (4,438 of 16,976, a seeded tenth of the coded upazilas' citations, records placed in the
+  prefix's upazila). 18 derived units have no named road at all (nothing to check, 0%); over the 60
+  with names the rate is 38.0% (per unit p10 25%, median 40%, p90 58%). Low with names: Nikli 13%,
+  Lakshmipur Sadar 18.5%.
+- **Cost**: the candidate search reads about 536,000 (citation, road) pairs with `road_name_agrees`,
+  about 5 minutes on one core; method 9 about 30 s more.
+- The gates open, after migration 311 is applied, only through `etl/build/loc_gate_eval.sh
+  road_code_derived hand_read_200 <n> <hits> "<note>"` (and `road_named_uncoded`); the reads are drawn
+  from `bld.road_derived` (status `road_code_derived`) and `bld.wr_uncoded` (status
+  `uncoded_gate_off`), seed `rd1-read-<date>`.
 
 ## Method 2 — purchases (`50_work.sql`, `60_firm_office.sql`)
 
@@ -1805,6 +1900,8 @@ one table.
   read with each item it added 12 links, all wrong. No spelling tolerance.
 - **Scope**: `nature = 'works'`, not cancelled, not a purchase, `work_type` road, bridge_culvert or
   repair_maintenance, with an upazila.
+- **Roads**: the file's own (`code_basis = 'file'`); the uncoded upazilas' roads only while
+  `road_named_uncoded` is on as well (method 1 "Roads of the uncoded upazilas").
 - **Table** `pub.work_road` (record_id = the work's anchor record at build time, work_id, road_code,
   ends, n_roads, basis `named` | `mapped`; PK record_id + road_code). `ends` is counted the same way
   on every row, a `mapped` link the rule does not find included (any work type; 0 when its title
@@ -2032,6 +2129,7 @@ is on. Why in `app`: see the gazetteer section; `pub` and `gz` are rebuilt and s
 | `agent_site`, `agent_direction` | back-test on works whose answer is known (typed pin within 150 m; known zero end) ≥ 95%, lower bound ≥ 92%, ≥ 50 accepted; audit ≥ 95% with `unsure` counted as not right (lower bound ≥ 92% for sites), ≥ 30 audited; the two readers disagree on ≤ 15% of ≥ 50 items |
 | `citizen_confirm` | moderated; two approved yes, no approved no |
 | `road_named` | 50 named links with `n_roads = 1`, read by hand, ≥ 90% (unclear counted as no), ≥ 50 read (migration 302) |
+| `road_code_derived`, `road_named_uncoded` | each: 200 or more seeded would-draw rows read by hand, the line is the road the title names, ≥ 95% (unclear counted as no) and Wilson lower bound ≥ 0.92 (`wilson_lo_min`, judged by `loc_gate_eval.sh`; migration 311, card RD1) |
 | `compound` | 100 random matches read by hand ≥ 95% (unclear counted as no), ≥ 100 read; and the back-test's conflicts with typed pins ≤ 5% (`detail.typed_conflict`, judged by `loc_gate_eval.sh`; migration 304) |
 
 **Disagreement checks** (a gate fails above 5%): typed pin and gazetteer match of one work more than
