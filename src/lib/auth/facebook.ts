@@ -61,8 +61,11 @@ function baseOf(raw: string | undefined, fallback: string, env: Env): string | n
     return null;
   }
   if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return null;
-  const local = url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
-  if (url.protocol !== 'https:' && !local) return null;
+  const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) return null;
+  // The e2e server is a production build: there the fake is on this machine or nowhere (C15 item 29),
+  // so a stray setting cannot point the live site's code at a host elsewhere.
+  if (env.DESHMAP_E2E?.trim() === '1' && !loopback) return null;
   return url.origin;
 }
 

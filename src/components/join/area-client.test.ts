@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PlaceResult, SearchResponse } from '@/lib/search/types';
 import { CATALOG } from '@/lib/i18n/messages';
-import { AREA_CHOICE_TIERS, areaLine, areaProblemLine, areaResults, isAreaChoice, offeredPlace, offerProblemLine, registrationProblem } from './area-client';
+import { AREA_CHOICE_TIERS, areaLine, areaProblemLine, areaResults, enterChoice, isAreaChoice, offeredPlace, offerProblemLine, registrationProblem } from './area-client';
 
 const place = (placeId: string, tier: PlaceResult['tier'], extra: Partial<PlaceResult> = {}): PlaceResult => ({
   placeId,
@@ -116,5 +116,24 @@ describe('the words', () => {
     }
     expect(CATALOG.bn.join['area.helper']).toBe('DeshMap খুললে এই এলাকার মানচিত্র ও ফিড আগে আসবে।'); // SPEC §5
     expect(CATALOG.en.join['area.helper']).toBe('DeshMap will open on this area’s map and feed.');
+  });
+
+  it('say the signed-out and full-list lines in the review’s words (C15 item 19)', () => {
+    expect(CATALOG.bn.join['area.signed.out']).toBe('আপনি এখন ঢোকা নেই। আবার ঢুকে এলাকা বেছে নিন।');
+    expect(CATALOG.en.join['area.signed.out']).toBe('You are not signed in now. Sign in again to choose an area.');
+    expect(CATALOG.bn.join['offer.area.full']).toBe('আপনার এলাকা {place}। অনুসরণের তালিকা পূর্ণ, তাই এটি অনুসরণ করা হয়নি।');
+    expect(CATALOG.en.join['offer.area.full']).toBe('Your area is {place}. Your list of follows is full, so it was not followed.');
+  });
+});
+
+describe('enterChoice (C15 item 21)', () => {
+  const toke = place('UN-3489', 'union');
+  it('takes the first result only when the list answers the text now in the box', () => {
+    expect(enterChoice({ status: 'done' }, [toke, place('U-166', 'upazila')])).toBe(toke);
+    // A newer request is running (the list on screen is the last text's), or it failed: Enter does nothing.
+    expect(enterChoice({ status: 'loading' }, [toke])).toBeNull();
+    expect(enterChoice({ status: 'error' }, [toke])).toBeNull();
+    expect(enterChoice({ status: 'idle' }, [toke])).toBeNull();
+    expect(enterChoice({ status: 'done' }, [])).toBeNull();
   });
 });

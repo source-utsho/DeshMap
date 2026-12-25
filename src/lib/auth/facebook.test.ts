@@ -95,6 +95,24 @@ describe('facebookConfig', () => {
     expect(facebookConfig({ ...base, NODE_ENV: 'development', DESHMAP_FB_DIALOG_URL: 'http://127.0.0.1:3746' })).toMatchObject({ dialogBase: 'http://127.0.0.1:3746' });
   });
 
+  it('under DESHMAP_E2E=1 takes a test address only on this machine (C15 item 29)', () => {
+    for (const NODE_ENV of ['production', 'development', 'test']) {
+      const base = { DESHMAP_FB_APP_ID: APP_ID, DESHMAP_FB_APP_SECRET: SECRET, NODE_ENV, DESHMAP_E2E: '1' };
+      for (const local of ['http://127.0.0.1:3746', 'http://localhost:3746', 'https://localhost:3746', 'http://[::1]:3746']) {
+        expect(facebookConfig({ ...base, DESHMAP_FB_DIALOG_URL: local, DESHMAP_FB_GRAPH_URL: local }), `${NODE_ENV} ${local}`).toMatchObject({ dialogBase: local, graphBase: local });
+      }
+      // An https host elsewhere is not a test address on the e2e server: Facebook is then not set up at all.
+      for (const other of ['https://fb.example.com', 'https://127.0.0.1.example.com', 'https://graph.facebook.com.example.net']) {
+        expect(facebookConfig({ ...base, DESHMAP_FB_GRAPH_URL: other }), `${NODE_ENV} ${other}`).toBeNull();
+        expect(facebookConfig({ ...base, DESHMAP_FB_DIALOG_URL: other }), `${NODE_ENV} ${other}`).toBeNull();
+      }
+    }
+    // Without the marker, a developer's machine still takes an https stand-in.
+    expect(facebookConfig({ DESHMAP_FB_APP_ID: APP_ID, DESHMAP_FB_APP_SECRET: SECRET, NODE_ENV: 'development', DESHMAP_FB_GRAPH_URL: 'https://fb.example.com' })).toMatchObject({
+      graphBase: 'https://fb.example.com',
+    });
+  });
+
   it('is the one test of "set up": GET /api/auth/ways lists Facebook only when start and callback would answer', () => {
     // Review of C10a, 2: a badly formed app id listed the way while both addresses answered 404.
     const base = { DESHMAP_CONTACT_KEY: 'ab'.repeat(32), DESHMAP_FB_APP_SECRET: SECRET };
@@ -211,6 +229,14 @@ describe('the flow cookie', () => {
     expect(readJoinProof(value, { key, now })).toBeNull();
     const proof = joinProofValue({ way: 'facebook', mark: 'A'.repeat(43), masked: null, locked: new Uint8Array([1, 2, 3]) }, { key, now });
     expect(readFlow(proof, { key, now })).toBeNull();
+  });
+
+  it('is never read from an email or number code’s join proof (C15 item 28)', async () => {
+    const { joinProofValue } = await import('./join-proof');
+    for (const way of ['email', 'mobile'] as const) {
+      const proof = joinProofValue({ way, mark: 'B'.repeat(43), masked: way === 'email' ? 'r***@example.com' : '01*******89', locked: randomBytes(40) }, { key, now });
+      expect(readFlow(proof, { key, now }), way).toBeNull();
+    }
   });
 });
 

@@ -9,7 +9,7 @@
 // Reusable: purpose "add" with returnTo "/me" is the "Add Facebook" of the account screen (C11b).
 
 import { LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { cn } from '@/components/ui/cn';
 import { facebookStartLine, type Line, post, returnCandidates } from './join-client';
@@ -49,19 +49,28 @@ export interface FacebookButtonProps {
 export function FacebookButton({ purpose, returnTo, label, disabled = false, onLine, onOff, onSignedOut, className }: FacebookButtonProps) {
   const { t, lang } = useI18n();
   const [going, setGoing] = useState(false);
+  // The same, at once: two presses before the screen draws the first as busy start once (C15 item 28).
+  const started = useRef(false);
+  const stop = () => {
+    started.current = false;
+    setGoing(false);
+  };
 
   // Back from Facebook with the browser's back button: the page can come out of the back/forward
   // cache still "going". It is not.
   useEffect(() => {
     const shown = (event: PageTransitionEvent) => {
-      if (event.persisted) setGoing(false);
+      if (!event.persisted) return;
+      started.current = false;
+      setGoing(false);
     };
     window.addEventListener('pageshow', shown);
     return () => window.removeEventListener('pageshow', shown);
   }, []);
 
   async function go() {
-    if (going) return;
+    if (started.current) return;
+    started.current = true;
     setGoing(true);
     onLine(null);
     const candidates = returnTo ? [returnTo] : returnCandidates(window.location.pathname, window.location.search);
@@ -73,7 +82,7 @@ export function FacebookButton({ purpose, returnTo, label, disabled = false, onL
         return;
       }
       if (!answer.ok && answer.problem.type === 'bad_return') continue;
-      setGoing(false);
+      stop();
       if (!answer.ok && answer.status === 404) {
         onLine({ key: 'join.facebook.off' });
         onOff?.();
@@ -86,7 +95,7 @@ export function FacebookButton({ purpose, returnTo, label, disabled = false, onL
       onLine(facebookStartLine(answer.ok ? { type: 'bad_answer' } : answer.problem, lang));
       return;
     }
-    setGoing(false);
+    stop();
     onLine({ key: 'join.facebook.retry' });
   }
 

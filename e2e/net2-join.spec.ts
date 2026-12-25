@@ -537,6 +537,17 @@ test.describe('the sheet’s code does not come', () => {
       await expect(failed).toHaveCount(0);
       await expect(button).toBeFocused();
       expect(new URL(page.url()).pathname).toBe('/me');
+      // Closed by its button, it took its history entry with it.
+      expect(await page.evaluate(() => (history.state as Record<string, unknown> | null)?.__deshmapJoin === true)).toBe(false);
+      await button.click();
+      await expect(failed).toBeVisible({ timeout: 30_000 });
+
+      // The phone's back button closes it and stays on the page, as the sheet does (C15 item 44).
+      await page.evaluate(() => history.back());
+      await expect(failed).toHaveCount(0);
+      expect(new URL(page.url()).pathname).toBe('/me');
+      await expect(page.getByTestId('account-signed-out')).toBeVisible();
+      await expect(button).toBeFocused();
       await button.click();
       await expect(failed).toBeVisible({ timeout: 30_000 });
 
@@ -558,7 +569,7 @@ test.describe('the sheet’s code does not come', () => {
 test.describe('signing in with a passkey', () => {
   test.use({ baseURL: `http://localhost:${Number(process.env.E2E_PORT || 3220)}` });
   for (const lang of ['bn', 'en'] as const) {
-    test(`a closed prompt says nothing; a passkey DeshMap does not know says so (${lang})`, async ({ page, context, baseURL, allowProblems }) => {
+    test(`a prompt that ends at once says one neutral line; a passkey DeshMap does not know says so (${lang})`, async ({ page, context, baseURL, allowProblems }) => {
       allowProblems.value = true; // the 400 of the unknown passkey
       await visitor(context, baseURL!, lang);
       await context.addInitScript(() => {
@@ -583,12 +594,18 @@ test.describe('signing in with a passkey', () => {
       await page.goto('/me');
       await openSheet(page);
 
-      // No passkey on this phone: the browser ends the prompt as if it was closed. Nothing is said.
+      // No passkey on this phone: the browser ends the prompt at once, as if it was closed. The tap
+      // must not look dead: one neutral line, naming the code ways set up here, nothing about any
+      // account (C15 item 43).
       await page.getByTestId('join-passkey').click();
       await expect.poll(done).toEqual(['NotAllowedError']);
       await expect(page.getByTestId('join-passkey')).toBeEnabled();
-      await expect(page.getByTestId('join-error')).toHaveCount(0);
+      await expect(page.getByTestId('join-error')).toHaveText(
+        lang === 'bn' ? 'পাসকি দিয়ে ঢোকা হয়নি। মোবাইল নম্বর বা ইমেইল দিয়েও ঢুকতে পারেন।' : 'Passkey sign-in did not finish. You can also use your mobile number or email.',
+      );
       await expect(page.getByTestId('join-sheet')).toHaveAttribute('data-step', 'ways');
+      await fits(page);
+      await shot(page, `${lang}-32-passkey-not-finished`);
 
       // A passkey for this site that DeshMap never made: /api/auth/login/verify answers unknown_passkey.
       const key = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'der' });

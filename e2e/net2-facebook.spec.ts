@@ -35,9 +35,9 @@ function facebookId(): string {
   return id;
 }
 
-async function visitor(context: BrowserContext, baseURL: string, lang: 'bn' | 'en') {
+async function visitor(context: BrowserContext, baseURL: string, lang: 'bn' | 'en', range: [number, number] = [160, 180]) {
   await context.addCookies([{ name: 'lang', value: lang, url: baseURL }]);
-  const ip = `198.51.100.${randomInt(160, 180)}`;
+  const ip = `198.51.100.${randomInt(...range)}`;
   await context.setExtraHTTPHeaders({ 'x-real-ip': ip, 'x-forwarded-for': ip });
 }
 
@@ -108,8 +108,8 @@ const WORDS = {
     no: 'Facebook-এ আপনি অনুমতি দেননি',
     retry: 'Facebook দিয়ে ঢোকা হয়নি',
     refused: 'এই Facebook অ্যাকাউন্ট দিয়ে DeshMap-এ ঢোকা যাবে না',
-    taken: 'এটি দিয়ে আগে থেকেই একটি অ্যাকাউন্ট আছে',
-    too_many: 'আগে একটি সরিয়ে দিন',
+    taken: 'এই Facebook দিয়ে আগে থেকেই আরেকটি অ্যাকাউন্ট আছে। সেই অ্যাকাউন্টে ঢুকুন।',
+    too_many: 'এই অ্যাকাউন্টে আর নতুন ঢোকার উপায় যোগ করা যাবে না। আগে একটি সরিয়ে দিন।',
     limited: 'এখান থেকে অনেকবার চেষ্টা হয়েছে',
     off: 'Facebook দিয়ে ঢোকা এখন খোলা নেই',
     wait: 'অনেকবার চেষ্টা হয়েছে।',
@@ -120,8 +120,8 @@ const WORDS = {
     no: 'You did not say yes on Facebook',
     retry: 'Signing in with Facebook did not work',
     refused: 'This Facebook account cannot be used on DeshMap',
-    taken: 'An account already uses this',
-    too_many: 'Remove one first',
+    taken: 'This Facebook is already used by another account. Sign in to that one.',
+    too_many: 'No more ways to sign in can be added to this account. Remove one first.',
     limited: 'Too many tries from here',
     off: 'Signing in with Facebook is not open right now',
     wait: 'Too many tries',
@@ -308,4 +308,66 @@ test('no Facebook app set up: nothing of Facebook anywhere on the sheet', async 
   await expect(page.getByTestId('join-way-email')).toBeVisible();
   await expect(page.getByTestId('join-facebook')).toHaveCount(0);
   await expect(page.getByTestId('join-sheet')).not.toContainText('Facebook');
+});
+
+// C15 items 26–28 (review of C10 part b). Their own network addresses: 198.51.100.120–139.
+const C15: [number, number] = [120, 140];
+
+test.describe('Facebook: the sweep of the review of part b', () => {
+  test('a signed-in screen drops every #join= value from the address, not only done (item 26)', async ({ page, context, baseURL }) => {
+    await visitor(context, baseURL!, 'en', C15);
+    const member = await e2eAccount({ way: 'facebook', detail: facebookId() });
+    accounts.push(member);
+    await context.addCookies([{ ...member.cookie, url: baseURL! }]);
+    for (const [path, back] of [['/?pane=stories&n=26', 'taken'], ['/following', 'too_many'], ['/?pane=stories&n=27', 'no'], ['/following?n=2', 'whatever']] as const) {
+      await page.goto(`${path}#join=${back}`);
+      await expect(page.getByTestId(path.startsWith('/following') ? 'following' : 'now-view')).toBeAttached({ timeout: 30_000 });
+      await expect.poll(() => new URL(page.url()).hash, { timeout: 15_000 }).toBe('');
+      await expect(page.getByTestId('join-sheet')).toHaveCount(0);
+      // Only "done" says "signed in"; the others are simply gone.
+      await expect(page.getByText(WORDS.en.signedIn)).toHaveCount(0);
+    }
+  });
+
+  for (const lang of ['bn', 'en'] as const) {
+    test(`a crafted #join=name with no proof behind it opens the ways, not a name form (item 27, ${lang})`, async ({ page, context, baseURL }) => {
+      await visitor(context, baseURL!, lang, C15);
+      await page.goto('/?pane=stories&n=28#join=name');
+      await expect(page.getByTestId('join-sheet')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('join-facebook')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('join-sheet')).toHaveAttribute('data-step', 'ways');
+      await expect(page.getByTestId('join-name')).toHaveCount(0);
+      await expect(page.getByTestId('join-error')).toContainText(WORDS[lang].retry);
+      expect(new URL(page.url()).hash).toBe('');
+      await fits(page);
+      await shot(page, `${lang}-12-name-without-proof`);
+    });
+  }
+
+  test('a double press of the button starts once (item 28)', async ({ page, context, baseURL, allowProblems }) => {
+    allowProblems.value = true; // the 429 answered here
+    await visitor(context, baseURL!, 'en', C15);
+    await openFeed(page);
+    await openSheet(page);
+    let starts = 0;
+    await page.route('**/api/auth/facebook/start', async (route) => {
+      starts++;
+      await new Promise((r) => setTimeout(r, 400));
+      return route.fulfill({ status: 429, headers: { 'retry-after': '60' }, contentType: 'application/json', body: JSON.stringify({ type: 'rate_limited' }) });
+    });
+    // A real double click (first, while no line above the button can move it).
+    await page.getByTestId('join-facebook').dblclick();
+    await expect(page.getByTestId('join-error')).toContainText(WORDS.en.wait);
+    expect(starts).toBe(1);
+    // Two presses in one go, before the screen can draw the first as busy.
+    await expect(page.getByTestId('join-facebook')).toBeEnabled();
+    await page.getByTestId('join-facebook').evaluate((b: HTMLElement) => {
+      b.click();
+      b.click();
+    });
+    await expect(page.getByTestId('join-facebook')).toBeEnabled({ timeout: 5_000 });
+    await page.waitForTimeout(600);
+    expect(starts).toBe(2);
+    await expect(page.getByTestId('join-sheet')).toHaveAttribute('data-step', 'ways');
+  });
 });

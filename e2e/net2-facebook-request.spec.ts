@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import type { APIRequestContext, BrowserContext } from '@playwright/test';
 import { markOf, unlock } from '../src/lib/auth/contact';
 import { flowValue, newState } from '../src/lib/auth/facebook';
-import { cleanSignup, e2eAccount, e2eContactKeys, randomDetail, type E2eAccount } from '../src/lib/auth/testing/e2e';
+import { cleanSignup, e2eAccount, e2eContactKeys, randomDetail, readOutbox, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { sessionKey } from '../src/lib/identity/token';
 import { expect, OWN_PAGE, test } from './fixtures';
@@ -33,6 +33,7 @@ test.beforeEach(({}, testInfo) => {
 
 const accounts: E2eAccount[] = [];
 const ids: string[] = [];
+const mails: string[] = [];
 function facebookId(): string {
   const id = randomDetail('facebook');
   ids.push(id);
@@ -47,10 +48,11 @@ test.beforeEach(async ({ context }) => {
 test.afterEach(async () => {
   await cleanSignup({
     accounts: accounts.map((a) => a.accountId),
-    details: [...accounts.map((a) => ({ way: a.way, detail: a.detail })), ...ids.map((detail) => ({ way: 'facebook' as const, detail }))],
+    details: [...accounts.map((a) => ({ way: a.way, detail: a.detail })), ...ids.map((detail) => ({ way: 'facebook' as const, detail })), ...mails.map((detail) => ({ way: 'email' as const, detail }))],
   });
   accounts.length = 0;
   ids.length = 0;
+  mails.length = 0;
 });
 
 function own(baseURL: string): Record<string, string> {
@@ -209,6 +211,46 @@ test.describe('sign-in with Facebook, at request level', () => {
     expect((await back(context.request, yes)).location).toBe(`${origin}/following#join=done`);
     expect(await cookie(context, 'dm_join')).toBeUndefined();
     expect(await sessionsOf(member.accountId)).toBe(2);
+  });
+
+  test('an email code’s join proof survives a Facebook return with a wrong state, and still makes the account (C15 item 28)', async ({ context, baseURL }) => {
+    // This test's own network address (C15: 198.51.100.120–139), for the code send's limit.
+    const ip = `198.51.100.${randomInt(120, 140)}`;
+    await context.setExtraHTTPHeaders({ 'x-real-ip': ip, 'x-forwarded-for': ip });
+    const headers = own(baseURL!);
+    // The person pressed Facebook first, then turned to email instead: Facebook's answer comes late.
+    const { yes } = await dialog(context.request, await start(context.request, baseURL!), { fake_user: facebookId() });
+    const email = randomDetail('email');
+    mails.push(email);
+    const since = Date.now() - 1000;
+    expect((await context.request.post('/api/auth/code/send', { headers, data: { way: 'email', to: email } })).status()).toBe(200);
+    const { code } = await readOutbox(email, { since });
+    const checked = await context.request.post('/api/auth/code/check', { headers, data: { way: 'email', to: email, code: code! } });
+    expect(await checked.json()).toEqual({ ok: true, next: 'name' });
+    const proof = (await cookie(context, 'dm_join'))!;
+    expect(proofBody(proof.value)).toMatchObject({ p: 'proof', w: 'email' });
+    const ways = (await (await context.request.get('/api/auth/ways', { headers: OWN_PAGE })).json()) as { joining?: boolean };
+    expect(ways.joining).toBe(true);
+
+    // The late answer, as it came and with a wrong state: the proof replaced the Facebook flow, so neither finds one.
+    for (const spoil of [(u: URL) => u.searchParams.set('state', newState()), () => {}]) {
+      const href = new URL(yes);
+      spoil(href);
+      const r = await back(context.request, href.href);
+      // This browser holds no Facebook flow: the plain retry page, and the proof is untouched.
+      expect(r.status).toBe(400);
+      expect((await cookie(context, 'dm_join'))?.value).toBe(proof.value);
+      expect(await cookie(context, 'dm_session')).toBeUndefined();
+    }
+
+    // The name still makes the account the code proved.
+    const name = `e2e proof ${randomInt(1e4, 1e5)}`;
+    const finished = await context.request.post('/api/auth/join/finish', { headers, data: { name } });
+    expect(finished.status()).toBe(201);
+    const [row] = await e2eDb()<{ account_id: string; made_by: string }[]>`select account_id, made_by from app.account where display_name = ${name}`;
+    accounts.push({ accountId: row.account_id, displayName: name, way: 'email', detail: email, cookie: { name: 'dm_session', value: '' } });
+    expect(row.made_by).toBe('email');
+    expect(((await (await context.request.get('/api/auth/ways', { headers: OWN_PAGE })).json()) as { joining?: boolean }).joining).toBe(false);
   });
 
   test('a state used once, or a code replayed, signs nobody in again', async ({ context, baseURL }) => {

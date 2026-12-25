@@ -159,10 +159,12 @@ export async function alphaBalance({ env, fetch, timeoutMs = ALPHASMS_TIMEOUT_MS
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const posted = balanceOf(await ask(ALPHASMS_BALANCE_URL, formPost({ api_key: s.key }), fetch, controller));
+    // A balance is read now or not at all: no cache (Next's data cache included) may answer for the
+    // provider, and the GET's address holds the key, so it must never be kept (C15 item 45).
+    const posted = balanceOf(await ask(ALPHASMS_BALANCE_URL, { ...formPost({ api_key: s.key }), cache: 'no-store' }, fetch, controller));
     if (posted.ok || posted.reason === 'not_authorised' || posted.reason === 'timeout' || posted.reason === 'unreachable') return posted;
     const url = `${ALPHASMS_BALANCE_URL}?${new URLSearchParams({ api_key: s.key })}`;
-    return balanceOf(await ask(url, { method: 'GET', headers: { accept: 'application/json' } }, fetch, controller));
+    return balanceOf(await ask(url, { method: 'GET', headers: { accept: 'application/json' }, cache: 'no-store' }, fetch, controller));
   } finally {
     clearTimeout(timer);
   }

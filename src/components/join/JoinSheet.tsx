@@ -23,9 +23,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { useToast } from '@/components/ui/Toast';
-import { flushFollows, followItem } from '@/lib/follow/client';
-import { updateFollowState } from '@/lib/follow/device';
-import { startSync } from '@/lib/follow/state';
+import { flushFollows, followItem, serverFollows } from '@/lib/follow/client';
+import { readFollowState, updateFollowState } from '@/lib/follow/device';
+import { isFollowing, reconcile, startSync } from '@/lib/follow/state';
 import { join as joinBn } from '@/lib/i18n/messages/bn/join';
 import { join as joinEn } from '@/lib/i18n/messages/en/join';
 import { AddressStep } from './AddressStep';
@@ -96,7 +96,9 @@ function Sheet({ back, onClose }: JoinSheetProps) {
   // Memory only: gone when the sheet closes, never in storage.
   const keptCodes = useRef<KeptCodes>(new Map());
 
-  const [step, setStep] = useState<Step>(() => (backOf(back) === 'name' ? { at: 'name' } : { at: 'ways' }));
+  // Back from Facebook's yes (#join=name) the name step opens only once the server says this browser
+  // holds a join proof (readWays): a crafted or stale link opens the ways (C15 item 27).
+  const [step, setStep] = useState<Step>({ at: 'ways' });
   const [ways, setWays] = useState<WaysState | null>(null);
   // The sheet renders only in the browser (ssr: false), so this is read once, at once.
   const [passkey] = useState(() => browserSupportsWebAuthn());
@@ -110,7 +112,26 @@ function Sheet({ back, onClose }: JoinSheetProps) {
   const [again, setAgain] = useState(false);
   const [waitUntil, setWaitUntil] = useState(0);
 
+  // Signed out meanwhile on the area step (401): no passkey offer, and closing says so (C15 item 20).
+  const signedOut = useRef(false);
+
   const close = useCallback(() => dialog.current?.close(), []);
+
+  /**
+   * The account's list onto this device now. With changes waiting, sending them brings the server's
+   * list back; with none, it is asked for (C15 item 23: a sign-in on /following with nothing followed
+   * here showed the account's list only on the next visit). It is taken only onto the list the
+   * request left from, so a follow made meanwhile (the area's) is never undone by an older answer.
+   */
+  const pullFollows = useCallback(async () => {
+    if (readFollowState().pending.length > 0) {
+      await flushFollows();
+      return;
+    }
+    const before = readFollowState();
+    const server = await serverFollows();
+    if (server?.account && readFollowState() === before) updateFollowState((state) => reconcile(state, server.items, 0, new Date()));
+  }, []);
 
   /**
    * Signed in, this device's follows are kept with the account from now on (B7), as FollowingView
@@ -119,8 +140,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
    */
   const shareFollows = useCallback(() => {
     updateFollowState((state) => startSync(state, new Date()));
-    void flushFollows();
-  }, []);
+    void pullFollows();
+  }, [pullFollows]);
 
   /** Signed in: close, then refresh the screen under the sheet so it shows the member. */
   const finish = useCallback(
@@ -135,20 +156,33 @@ function Sheet({ back, onClose }: JoinSheetProps) {
     [close, router, shareFollows, toast],
   );
 
-  const readWays = useCallback(async () => {
-    const answer = await post<{ ways: string[]; stopped: string[]; signedIn: boolean }>('/api/auth/ways', undefined, 'GET');
-    if (!answer.ok) {
-      setWays({ ways: [], stopped: [] });
-      setLine(lineFor('send', answer.problem, 'email', lang));
-      return;
-    }
-    if (answer.data.signedIn && backOf(back) !== 'name') {
-      // Signed in already, back from adding Facebook with a no (taken, too_many, …): say that, not "signed in".
-      const said = backLine(backOf(back));
-      return finish(said ? say(said) : t('join.done.signed.in'));
-    }
-    setWays({ ways: answer.data.ways, stopped: answer.data.stopped });
-  }, [back, finish, lang, say, t]);
+  /** `first`: the answer when the sheet opens, which decides a `#join=name` return. */
+  const readWays = useCallback(
+    async (first = false) => {
+      const answer = await post<{ ways: string[]; stopped: string[]; signedIn: boolean; joining?: boolean }>('/api/auth/ways', undefined, 'GET');
+      const named = first && backOf(back) === 'name';
+      if (!answer.ok) {
+        setWays({ ways: [], stopped: [] });
+        setLine(lineFor('send', answer.problem, 'email', lang));
+        return;
+      }
+      const found = { ways: answer.data.ways, stopped: answer.data.stopped };
+      if (named && answer.data.joining === true) {
+        setWays(found);
+        setStep({ at: 'name' });
+        return;
+      }
+      if (answer.data.signedIn) {
+        // Signed in already, back from adding Facebook with a no (taken, too_many, …): say that, not "signed in".
+        const said = backLine(backOf(back));
+        return finish(said ? say(said) : t('join.done.signed.in'));
+      }
+      setWays(found);
+      // #join=name with no proof behind it: a name form here could not work, so the ways, and start again.
+      if (named) setLine({ key: 'join.facebook.retry' });
+    },
+    [back, finish, lang, say, t],
+  );
 
   // Open as a modal, claim Escape (Panes reads an unclaimed one as "back to the map"), and take one
   // history entry so the phone's back button closes the sheet instead of leaving the screen.
@@ -199,7 +233,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
     // with "signed in". A stale #join=done on a signed-out screen opens the ways instead of a false toast.
     // The state is set when the server answers, not in this effect's body.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void readWays();
+    void readWays(true);
     // Once, when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -334,6 +368,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
 
   /** Past the area (chosen or not): the passkey offer where a passkey can be made, else done. */
   const afterArea = (welcome: string, area: ChosenArea | null) => {
+    // Signed out meanwhile: nothing more can be added to an account here; close with that line.
+    if (signedOut.current) return close();
     if (passkey) go({ at: 'passkey', welcome, area });
     else finish(welcome);
   };
@@ -342,10 +378,39 @@ function Sheet({ back, onClose }: JoinSheetProps) {
     run(async () => {
       setLine(null);
       const answer = await post<{ ok: true; followed: boolean }>('/api/auth/area', { placeId: place.placeId });
-      if (!answer.ok) return setLine(areaProblemLine(answer.problem, lang));
+      if (!answer.ok) {
+        const problem = areaProblemLine(answer.problem, lang);
+        if (answer.problem.type === 'signed_out') {
+          // The session ended (another tab): closing from here says so instead of the welcome.
+          signedOut.current = true;
+          const said = say(problem);
+          done.current = () => {
+            toast(said);
+            router.refresh();
+          };
+        }
+        return setLine(problem);
+      }
+      if (signedOut.current) {
+        // Signed in again meanwhile (another tab), and the area was taken: the welcome stands.
+        signedOut.current = false;
+        done.current = () => {
+          toast(welcome);
+          router.refresh();
+        };
+      }
       // The server follows the area with the account (B7); the device's list shows it at once too.
-      if (answer.data.followed) followItem('place', place.placeId);
-      afterArea(welcome, { place, followed: answer.data.followed });
+      let followed = answer.data.followed;
+      if (followed) {
+        followItem('place', place.placeId);
+        // This device's list was full although the account's was not: bring it up to date from the
+        // server before saying "you now follow it"; if it still cannot hold it, say the list is full (C15 item 22).
+        if (!isFollowing(readFollowState(), 'place', place.placeId)) {
+          await pullFollows();
+          followed = isFollowing(readFollowState(), 'place', place.placeId);
+        }
+      }
+      afterArea(welcome, { place, followed });
     });
 
   const addPasskey = (welcome: string) =>
@@ -377,8 +442,8 @@ function Sheet({ back, onClose }: JoinSheetProps) {
         if (verified.ok) return finish(t('join.done.signed.in'));
         setLine(passkeyLine(verified.problem, lang));
       } catch (error) {
-        // A closed prompt says nothing (passkeyLine): the person chose to close it.
-        setLine(passkeyLine(passkeyProblem(error), lang));
+        // A prompt that ended (no passkey here, or closed) gets one neutral line naming the code ways set up (C15 item 43).
+        setLine(passkeyLine(passkeyProblem(error), lang, ways?.ways ?? []));
       }
     });
 
