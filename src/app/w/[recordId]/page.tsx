@@ -340,7 +340,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
         </section>
 
         <CitizenMedia workId={work.workId} className="mt-8" />
-        <ContributeEntry recordId={work.recordId} canConfirm={work.places.some((p) => p.placeKey)} className="mt-8" />
+        <ContributeEntry recordId={work.recordId} name={headline} canConfirm={work.places.some((p) => p.placeKey)} className="mt-8" />
         {posts && <PostsSection posts={posts} className="mt-8" />}
         <Letter work={work} lang={lang} t={t} className="mt-8" />
 

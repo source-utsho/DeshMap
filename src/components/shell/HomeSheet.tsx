@@ -4,6 +4,7 @@
 
 import { ArrowLeft, ArrowRight, Navigation, X } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { FeedSections } from '@/components/feed/FeedSections';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -250,7 +251,8 @@ export function PlaceBody({
   feed,
   now,
   chosen,
-}: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean }) {
+  posts,
+}: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean; posts?: ReactNode }) {
   const name = placeName(place, lang);
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8">
@@ -266,7 +268,9 @@ export function PlaceBody({
         <FollowButton kind="place" id={place.placeId} className="min-h-11 px-4 text-small" />
         <ShareButton kind="place" id={place.placeId} title={name} iconOnly />
       </div>
-      <FeedSections feed={feed} />
+      {/* The posts under the first list of works: the sheet opens on what it always showed, and they are
+          within reach, which the end of a feed that grows as it is read is not (network step 3, C26). */}
+      <FeedSections feed={feed} between={posts} />
     </div>
   );
 }
@@ -291,7 +295,7 @@ export function WorkHeader({ t, backHref, backLabel }: Words & { backHref: strin
   );
 }
 
-export function WorkBody({ lang, t, card, about = [] }: Words & { card: WorkCardData; about?: readonly AboutMark[] }) {
+export function WorkBody({ lang, t, card, about = [], posts }: Words & { card: WorkCardData; about?: readonly AboutMark[]; posts?: ReactNode }) {
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8" data-testid="work-preview">
       {/* The map is a picture: what its ring says is said here in words, for a screen reader (about-here A12). */}
@@ -306,6 +310,7 @@ export function WorkBody({ lang, t, card, about = [] }: Words & { card: WorkCard
         {t('map.work.open')}
         <ArrowRight aria-hidden className="size-5" />
       </Link>
+      {posts}
     </div>
   );
 }

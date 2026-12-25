@@ -23,6 +23,8 @@ export interface FeedSectionProps {
   fiscalYear: string;
   /** The place above (a union's upazila): where an empty "open tenders" sends the visitor next. */
   parent?: PlaceRef | null;
+  /** Its list grows as it is scrolled (default), or only on "Show more". */
+  auto?: boolean;
   className?: string;
 }
 
@@ -56,7 +58,7 @@ function sectionNote(section: FeedSectionData, t: Translator, lang: 'bn' | 'en',
  * line saying what it is where that is not obvious, the first cards (server-rendered) and the rest
  * on scroll. "Also somewhere in …" sections look quieter: they are context, not this place's own.
  */
-export function FeedSection({ placeId, section, filters, fiscalYear, parent, className }: FeedSectionProps) {
+export function FeedSection({ placeId, section, filters, fiscalYear, parent, auto, className }: FeedSectionProps) {
   const { lang, t } = useI18n();
   const onMap = usePathname() === '/';
   const id = `feed-${section.key}`;
@@ -109,6 +111,7 @@ export function FeedSection({ placeId, section, filters, fiscalYear, parent, cla
           source={{ kind: 'place', placeId, section: section.key, filters }}
           initial={section.items}
           nextCursor={section.nextCursor}
+          auto={auto}
         />
       )}
     </section>

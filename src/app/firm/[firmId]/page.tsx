@@ -175,7 +175,7 @@ export default async function FirmPage({ params }: Props) {
 
         <p className="text-caption text-muted">{t('place.footer.asOf', { when: formatDate(builtAt.slice(0, 10), lang) })}</p>
 
-        {posts && <PostsSection posts={posts} className="border-t border-line pt-6" />}
+        {posts && <PostsSection posts={posts} name={firm.name} className="border-t border-line pt-6" />}
 
         <section id="works" aria-labelledby="works-h" className="flex scroll-mt-16 flex-col gap-3 border-t border-line pt-6">
           <header className="flex flex-col gap-1">

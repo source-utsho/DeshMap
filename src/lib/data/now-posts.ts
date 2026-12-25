@@ -54,7 +54,7 @@ export interface FoundPost extends PostKey {
   date: string;
   officeId: string | null;
   firmId: string | null;
-  /** A work's union, upazila and district; for a place's page the place and those above it. */
+  /** A work's union, upazila and district; for a place's page the ids it is found by (PLACE_IDS). */
   placeIds: string[];
 }
 
@@ -100,7 +100,7 @@ async function newestOf(pages: Pages, { from, to, after, take }: PostsPart, db: 
           from pub.record r join pub.work w on w.work_id = r.work_id
          where p.page_kind = 'work' and r.record_id = p.page_id and ${pages.work}
         union all
-        select null, null, array[pl.place_id, pl.parent_id, pl.district_id, pl.division_id]
+        select null, null, ${PLACE_IDS}
           from pub.place was join pub.place pl on pl.place_id = ${PLACE_NOW}
          where p.page_kind = 'place' and was.place_id = p.page_id and ${pages.place}
         union all
