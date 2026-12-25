@@ -100,6 +100,8 @@ export const posts: Translation<typeof source> = {
   // — card 15: My page and the way to it —
 
   // — card 16: latest posts on the map’s sheets —
+  'sheet.title': 'Latest posts from people',
+  'sheet.all': 'All posts on this page',
 
   // — card 17: part 2 data, reports —
 
