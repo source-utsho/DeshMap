@@ -300,7 +300,7 @@ for (const lang of LANGS) {
     await expect.poll(() => keys(view)).toEqual(ids.map((id) => `post:${id}`));
     await page.getByTestId('now-older').click();
     await expect(item(view, old)).toBeAttached();
-    await card(view, ids[6]!).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await item(view, ids[6]!).evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const [all, where] = [await keys(view), await onScreen(view)];
     await card(view, ids[6]!).getByTestId('post-comments').click();
     await expect(page.getByTestId('open-post')).toBeVisible({ timeout: 30_000 });
@@ -519,9 +519,12 @@ test('who joins with the feed open keeps their place, and their own posts can be
   for (let i = 1; i <= 6; i++) ids.push(await seed(author, { kind: 'place', id: area.upazila }, i));
   const view = await open(page, area.upazila, 'en');
   await expect(page.getByTestId('feed-join')).toBeVisible();
-  await card(view, ids[4]!).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  // By its row, which stays: the card in it is another one once the live cards' code is there, and a card that is just going scrolls nothing.
+  const row = item(view, ids[4]!);
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(row).toBeInViewport();
   const was = (await onScreen(view)).length;
-  const top = () => card(view, ids[4]!).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  const top = () => row.evaluate((el) => Math.round(el.getBoundingClientRect().top));
   const before = await top();
   await signIn(page, author);
   await drawAgain(page);
