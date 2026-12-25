@@ -122,8 +122,11 @@ nothing recorded is only *claimed* (Facebook ways never are: Facebook proved the
 - In `way/add` it is the same for another account's claimed way; the member's own claimed way is
   upgraded in place to the real sender instead of being refused as already added. A second code by
   `screen` changes nothing: `proved_by` stays as it is.
-- `join/finish` takes back a claimed way first when its proof is real, and a proof that was only a
-  claim never signs in to a way that was really proved (`maySignInByProof`).
+- `join/finish` takes back a claimed way first when its proof is real. A proof that was only a claim
+  never signs in to a way that was really proved (`maySignInByProof`): `join/finish` answers 409
+  `try_again`, and `code/check` answers as for a code that is gone (`410 code_gone`).
+- `way/add` takes nothing from anyone for a member who could not add the address (blocked, or at the
+  cap of ways).
 
 **`auto` follows.** They are not counted in a page's follower number (`followerCount`) and send no
 push and no digest (`worker/jobs/alerts.ts` `followers()`): both would show where the member is now
@@ -368,19 +371,37 @@ on a real phone and account before it is trusted.
 
 ## Before the gate is lifted (operator and later cards)
 
-**Ways proved only by a claim (C16 A1).** Before `DESHMAP_PREVIEW_KEY` is removed, count the ways
-that were never proved by their holder and tell the owner how many accounts hang on them. Read only:
+**Ways proved only by a claim (C16 A1).** Before `DESHMAP_PREVIEW_KEY` is removed, count the email
+and number ways that were never proved by their holder, and the accounts that hang on them. Read
+only (Facebook rows are left out: Facebook proved them, whatever the column says):
 
 ```
 docker exec deshmap-pg psql -U deshmap -d deshmap -c "set default_transaction_read_only = on" -c "
   select way, coalesce(proved_by, 'nothing recorded') as proved_by, count(*) as ways, count(distinct account_id) as accounts
-    from app.account_way where proved_by is null or proved_by in ('screen', 'file')
-   group by 1, 2 order by 1, 2"
+    from app.account_way where way <> 'facebook' and (proved_by is null or proved_by in ('screen', 'file'))
+   group by 1, 2 order by 1, 2" -c "
+  select count(distinct account_id) as accounts_in_all
+    from app.account_way where way <> 'facebook' and (proved_by is null or proved_by in ('screen', 'file'))"
 ```
 
-Facebook rows with nothing recorded are not claims (Facebook proved them). The rest stay usable
-until the real holder of each address proves it with a real code; then they fall away one by one,
-as above. Nothing has to be deleted by hand.
+These ways keep working until the real holder of the address proves it with a real code; then
+they fall away one at a time, as described above. Nothing has to be deleted by hand. **But the real
+preview members (the owner, the testers) joined by `screen` too, so their own ways are such
+claims.** Tell the owner the count together with this step:
+
+1. Right after a real sender is switched on for a way (`DESHMAP_SMS_TRANSPORT=alphasms` or
+   `DESHMAP_EMAIL_TRANSPORT=postmark`, then a restart), every preview member who wants to keep their
+   account must, **while still signed in**, open "My page" and add the same address or number again.
+   The real code then upgrades their way in place (`addWay`), and the account is kept.
+2. Anyone who does not, and later signs in by a real code while signed out, gets a **new, empty
+   account**: their way is taken back from the old one. A passkey on the old account does not save
+   it, because the address now belongs to the new account. The old account's name, area, follows and
+   contributions stay on an account that nobody can sign in to (or that only its passkey reaches,
+   without that address).
+3. **Never switch a way back to `screen` or `file` once a real sender has carried codes for it.** A
+   code that only claims never signs in to a way that was really proved: `code/check` answers it as a
+   code that is gone. So members whose ways were really proved could not sign in by that way until
+   the real sender is back.
 
 **Found by the whole-step review (25 Dec 2026), built in a later card before the public opening or
 before a real sender is switched on:**
@@ -405,6 +426,10 @@ before a real sender is switched on:**
    blocked account still signs in and reads).
 9. Cloudflare's cache rules were not checked by the review: check that nothing under `/me`, `/` for
    a member, or `/api/auth/` is ever cached at the edge.
+10. (Accepted for now, C16 review) A blocked member whose way was only claimed in the preview gets a
+    fresh, unblocked account when the address is really proved: the way is taken back from the
+    blocked account like any other. Only blocks made during the preview are affected, and the
+    moderator can block the new account again.
 
 The deploy refuses settings that carry `DESHMAP_E2E` (it would turn on the file sender and the
 loopback Facebook test hosts on the live site).
