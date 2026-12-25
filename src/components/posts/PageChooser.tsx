@@ -150,7 +150,7 @@ export function PageChooser({ near, written, onChoose, photo }: PageChooserProps
           {none ?? (searching && state.status === 'done' ? t('search.results', { n: found.length }) : '')}
         </p>
         {none && (
-          <p aria-hidden className="text-body text-fg" data-testid="post-none">
+          <p aria-hidden className="text-body break-words text-fg" data-testid="post-none">
             {none}
           </p>
         )}
