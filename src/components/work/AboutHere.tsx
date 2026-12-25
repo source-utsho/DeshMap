@@ -13,6 +13,7 @@ import type { AboutMark } from '@/lib/data/about';
 import type { Lang, Translator } from '@/lib/i18n';
 import { aboutDetails, aboutLead } from '@/lib/loc/how';
 import { correctionPath } from './IndicatorList';
+import { SourceLink } from './SourceLink';
 
 interface AboutProps {
   marks: readonly AboutMark[];
@@ -56,9 +57,7 @@ export function AboutHere({ marks, recordId, sourceUrl, lang, t, className }: Ab
         </li>
         <li>
           {sourceUrl ? (
-            <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className={linkClass}>
-              {t('common.action.viewSource')} →
-            </a>
+            <SourceLink href={sourceUrl} t={t} className="-my-1 text-small font-medium" />
           ) : (
             <a href="#records" className={linkClass}>
               {t('work.records.heading')} →

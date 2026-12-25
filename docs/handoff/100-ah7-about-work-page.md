@@ -28,8 +28,8 @@ a pin or a line is not asked about.
 
 ## Where the plan and the code differ
 
-- The third link of the block is "See the official page", the work's own record; without an address it
-  goes to the page's list of records. The plan gave no words for it, so existing ones are used.
+- The third link of the block is the page's own source link (`SourceLink`, shared with the list of
+  records), to the work's own record; without an address it goes to that list.
 - `{list}` opens a sentence in `about.lead`, so its first letter is made a capital there.
 - `AboutMark` gained the union's and upazila's Bangla names, which step 65 stores.
 - `src/app/page.tsx` had to change (two lines): it hands the preview its markers.
@@ -38,5 +38,6 @@ a pin or a line is not asked about.
 
 ## For the reviewer
 
-Try a marker outside its upazila (`holdPoints` is unit-tested; the e2e markers all lie inside), and a
-work placed at an upazila (P4), which the fixture does not have.
+The fixture's second work has its marker 800 m outside its union; the others lie at least 500 m inside.
+Try a marker outside its upazila (`holdPoints` has unit tests only), and a work placed at an upazila
+(P4), which the fixture does not have.

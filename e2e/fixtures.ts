@@ -191,13 +191,14 @@ export interface AboutWork {
  * Writes the "about here" markers the test server shows in place of pub.work_about (playwright.config.ts
  * E2E_ABOUT; src/lib/data/about-fixture.ts) and gives them back: three real works, read only, that are
  * placed at a union, have a place hint and are in a stage the map shows by default, each in its own union, with markers of made-up
- * institutions at made-up points inside it. One list each, the last work with two parts. Every
+ * institutions at made-up points: well inside it, so a ring does not straddle the outline, but for the
+ * second work's, 800 m outside it (a marker may lie up to 2 km outside its union, SPEC §5 rule 6). One list each, the last work with two parts. Every
  * worker writes the same rows, and the file changes in one step, so tests may run side by side.
  */
 export async function writeAboutFixture(): Promise<AboutWork[]> {
   const path = process.env.E2E_ABOUT_FIXTURE;
   if (!path) throw new Error('E2E_ABOUT_FIXTURE is not set (playwright.config.ts sets it)');
-  const picked = await e2eDb()<{ work_id: string; record_id: string; union_id: string; union_name: string; union_bn: string | null; upazila_name: string | null; upazila_bn: string | null; points: [number, number][] }[]>`
+  const picked = await e2eDb()<{ work_id: string; record_id: string; union_id: string; union_name: string; union_bn: string | null; upazila_name: string | null; upazila_bn: string | null; points: [number, number][]; outside: [number, number] }[]>`
     with candidates as materialized (
       select w.work_id, w.anchor_record_id as record_id, wp.union_id
         from pub.place_hint h
@@ -207,7 +208,9 @@ export async function writeAboutFixture(): Promise<AboutWork[]> {
        order by h.work_id limit 30),
     three as (select * from (select distinct on (union_id) * from candidates order by union_id, work_id) s order by work_id limit 3)
     select t.work_id, t.record_id, t.union_id, u.name_en as union_name, u.name_bn as union_bn, z.name_en as upazila_name, z.name_bn as upazila_bn,
-           (select json_agg(json_build_array(st_x(d.geom), st_y(d.geom)) order by d.path) from st_dump(st_generatepoints(u.geom, 2, 1)) d) as points
+           (select json_agg(json_build_array(st_x(d.geom), st_y(d.geom)) order by d.path) from st_dump(st_generatepoints(st_buffer(u.geom::geography, -500)::geometry, 2, 1)) d) as points,
+           (select json_build_array(st_x(p), st_y(p)) from (
+              select st_startpoint(st_exteriorring(d.geom)) as p from st_dump(st_buffer(u.geom::geography, 800)::geometry) d order by st_area(d.geom) desc limit 1) o) as outside
       from three t join pub.place u on u.place_id = t.union_id left join pub.place z on z.place_id = u.parent_id
      order by t.work_id`;
   if (picked.length < 3) throw new Error('fewer than three works to give "about here" markers');
@@ -218,6 +221,7 @@ export async function writeAboutFixture(): Promise<AboutWork[]> {
   ];
   const works = picked.map((p, i): AboutWork => {
     const parts = i === 2 ? [1, 2] : [0];
+    const points = i === 1 ? [p.outside] : p.points;
     return {
       recordId: p.record_id,
       workId: p.work_id,
@@ -227,8 +231,8 @@ export async function writeAboutFixture(): Promise<AboutWork[]> {
         part,
         nParts: parts.length,
         ...lists[(i + k) % lists.length],
-        lon: p.points[k][0],
-        lat: p.points[k][1],
+        lon: points[k][0],
+        lat: points[k][1],
         feature: { name_en: `Made-up Institution ${i + 1}-${k + 1}`, name_bn: `বানানো প্রতিষ্ঠান ${i + 1}-${k + 1}`, kind: 'school_primary', union: p.union_name, union_bn: p.union_bn, upazila: p.upazila_name, upazila_bn: p.upazila_bn },
       })),
     };
