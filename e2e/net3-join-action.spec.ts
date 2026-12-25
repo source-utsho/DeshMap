@@ -447,7 +447,7 @@ test.describe('without joining', () => {
         await page.waitForTimeout(300); // Chrome looks at the fragment a frame or two later
         await expect(postButton(page)).toBeFocused();
         await expect(postButton(page)).toBeInViewport();
-        expect(await entryIndex(page)).toBe(first);
+        await expect.poll(() => entryIndex(page)).toBe(first);
       });
     }
     // The router never took the sheet's address for the page's: drawn again, the page stands at the address
@@ -550,7 +550,7 @@ test.describe('without joining', () => {
       await asItWas(page, `/w/${work}#records`);
       await page.waitForTimeout(300);
       await expect(postButton(page)).toBeFocused();
-      expect(await entryIndex(page)).toBe(first);
+      await expect.poll(() => entryIndex(page)).toBe(first);
     }
     expect(asked).toEqual([]);
   });

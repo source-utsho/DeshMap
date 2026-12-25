@@ -30,7 +30,7 @@ let unplaced: string[];
 const members: E2eAccount[] = [];
 const identities: (string | null)[] = [];
 /** Whatever asked the phone for a file, shown or not. */
-let choosers: string[];
+let choosers: string[] = [];
 
 test.beforeAll(async () => {
   const db = e2eDb();
