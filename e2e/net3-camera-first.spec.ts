@@ -556,6 +556,30 @@ test('“Help find”, “Add a photo”: the live camera, for that work, and no
   expect(await postsOf(who)).toMatchObject([{ page: `work:${rid}`, photos: 1 }]);
 });
 
+test('“Done” before the phone has made the photo: the camera waits for it, and it is in the post', async ({ page }) => {
+  // On a slow phone a picture takes a second or two.
+  await page.addInitScript(() => {
+    const { toBlob } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.toBlob = function (made, ...how) {
+      toBlob.call(this, (picture) => setTimeout(() => made(picture), 1500), ...how);
+    };
+  });
+  await memberOn(page, 'bn');
+  const phone = await madeUpPhone(page);
+  const site = alone.pop()!;
+  await page.goto(`/capture?work=${site.id}`);
+  await photoOnPage(page, phone, beside(site, 10));
+  await expect(rows(page)).toHaveCount(1);
+
+  // In the sheet: "Post" is under the finger as soon as the camera has gone.
+  await page.goto(`/w/${site.id}`);
+  await page.getByTestId('post-button').first().click();
+  await page.getByTestId('photo-add').click({ timeout: 30_000 });
+  await photoOnPage(page, phone, beside(site, 10));
+  await expect(page.getByTestId('cam-sheet')).toHaveCount(0);
+  expect(await rows(page).count()).toBe(1);
+});
+
 /* ───────────── the pin and the answer ───────────── */
 
 test('another work after the pin was ticked: the pin is off, and none is sent', async ({ page }) => {
