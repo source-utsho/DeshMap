@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveWrites, rewriteSchemas, rulesCalled, stepFunctions, tableUses, trySchemas } from './try-plan';
+import { laterEffects, liveWrites, rewriteSchemas, rulesCalled, stepFunctions, tableUses, trySchemas } from './try-plan';
 
 const s = trySchemas('r1');
 
@@ -158,5 +158,41 @@ select 3;`;
     expect(got).toHaveLength(2);
     expect(got[0]).toMatch(/^create or replace function etl\.read_place\(\)[\s\S]*end \$f\$;$/);
     expect(got[1]).toMatch(/^create or replace function etl\.firm_key\(t text\)[\s\S]*\$\$;$/);
+  });
+});
+
+describe('laterEffects', () => {
+  const target = [`delete from try_r1_bld.record_place where method in ('road_cited');
+    insert into try_r1_bld.record_place select * from try_r1_bld.m3_rec;
+    drop table if exists try_r1_bld.m3_rec; create table try_r1_bld.m3_rec as select * from try_r1_pub.record;`];
+  const later = (step: string, sql: string) => ({ step, texts: [sql] });
+
+  it("undoes a later step's rows with its own delete by method, and says what it cannot undo", () => {
+    const got = laterEffects(target, [
+      later('37_rhd', `delete from try_r1_bld.record_place where method in ('rhd_package', 'rhd_stretch');
+        insert into try_r1_bld.record_place select 1; analyze try_r1_bld.record_place;`),
+      later('38_site_confirm', `create or replace function try_r1_etl.f() returns void language plpgsql as $f$
+        begin update try_r1_bld.record_place rp set how = '{}' where true; end $f$;`),
+      later('39_x', `insert into try_r1_bld.record_place select 2; create index if not exists i on try_r1_pub.record (a);`),
+      later('40_y', `delete from try_r1_bld.m3_rec where true; insert into try_r1_bld.other select 1;`),
+    ], s);
+    expect(got).toEqual([
+      { kind: 'undo', table: 'try_r1_bld.record_place', step: '37_rhd', sql: "delete from try_r1_bld.record_place where method in ('rhd_package', 'rhd_stretch')" },
+      { kind: 'kept', table: 'try_r1_bld.record_place', step: '38_site_confirm', what: 'changes rows in place' },
+      { kind: 'kept', table: 'try_r1_bld.record_place', step: '39_x', what: 'adds rows it does not clear first' },
+    ]);
+  });
+
+  it('keeps the case of the delete it hands back', () => {
+    const got = laterEffects(target, [later('37_c', `DELETE FROM try_r1_bld.record_place WHERE method = 'Compound';`)], s);
+    expect(got).toEqual([{ kind: 'undo', table: 'try_r1_bld.record_place', step: '37_c', sql: "DELETE FROM try_r1_bld.record_place WHERE method = 'Compound'" }]);
+  });
+});
+
+describe('tableUses inside a function body', () => {
+  it('reads a drop at the start of a plpgsql body as a drop, so the table is made, not seeded', () => {
+    const fn = `create or replace function try_r1_etl.read_place() returns void language plpgsql as $f$
+      begin drop table if exists try_r1_bld.rp_run; create table try_r1_bld.rp_run as select 1; end $f$;`;
+    expect(tableUses([fn], s)).toEqual([{ schema: 'bld', table: 'rp_run', written: true, made: true }]);
   });
 });

@@ -1165,8 +1165,10 @@ and `try_<tag>_etl` for `etl` (the default tag is your user name). It:
 - takes the refresh lock and refuses while someone else holds it (`--wait` waits up to two hours
   instead; run from a script that already holds it, `DESHMAP_LOCK_HELD=1` says so);
 - loads this working copy's rules into `try_<tag>_etl` (`00_rules.sql`, `loc_agent_rules.sql`, the
-  hooks, then `test_rules.sql` and `views.sql`), so a change to `00_rules.sql` is tried too. The
-  live `etl` is never touched: the hourly update checks that it is the one `pub` was built with;
+  hooks, the functions the other steps define, such as `35_sharpen.sql`'s `etl.read_place` that
+  step 36 calls, then `test_rules.sql` and `views.sql`), so a change to `00_rules.sql` is tried
+  too. The live `etl` is never touched: the hourly update checks that it is the one `pub` was built
+  with;
 - rewrites the step with `etl/lib/try-plan.ts`: every whole word `pub_next`, `bld` and `etl`
   (names, strings, `create schema bld`, `nspname = 'etl'`, the `:b.` / `:pn.` variables of steps
   37) becomes the private schema. `pub`, `src`, `gz`, `app` and `public` keep their names, so the
@@ -1184,11 +1186,21 @@ and `try_<tag>_etl` for `etl` (the default tag is your user name). It:
   dropped even then: they would block the next copy into `src` or the swap). Drop kept schemas
   yourself: `drop schema try_<tag>_pub, try_<tag>_bld, try_<tag>_etl cascade`.
 
-The seeds are what the whole last build left, so a step also sees rows that the steps after it
-added (it deletes its own earlier rows first, as every step does on a re-run), and `pub.record` has
-the hourly updates. The counts show what a change does; they are not a rebuild (`etl/refresh.sh`).
-`test_work_type.sh` and `test_locate_fixtures.sh` test the live `etl`, so `try.sh` does not run them.
-Copying `pub.record` (5.5 GB) takes minutes, and a step that reads it pays for that.
+The seeds are what the whole last build left, so they hold what the steps after the one tried
+added; a first trial of step 36 on 25 Dec 2026 made 38,507 site items against the nightly's 39,437,
+because the records steps 37 placed later were no longer unplaced. So before the step runs,
+`try.sh` takes those rows out again (`try-plan.ts` `laterEffects`). Every step that adds rows to a
+shared table first deletes its own by method (`delete from bld.record_place where method in
+('rhd_package', 'rhd_stretch')` in 37_rhd), and the same deletes, run on the seed, leave what the
+tried step finds in a build. Anything else a later step does to a seed cannot be undone: a change in
+place (step 38's citizen confirmation, step 36's `corroborated_by` for a trial of 35), rows added
+without such a delete (35's for a trial of 32), a table remade. `try.sh` names each, with the number
+of seeded rows that carry it where the change leaves a mark (`IN_PLACE_MARK`), and ends by saying
+its counts are not a build's when any is above zero or unknown. A step's own earlier rows it deletes
+first, as on any re-run; `pub.record` has the hourly updates. The counts show what a change does;
+they are not a rebuild (`etl/refresh.sh`). `test_work_type.sh` and `test_locate_fixtures.sh` test the live `etl`, so `try.sh` does
+not run them. Seeding step 36 took 92 s (`pub.record`, 5.5 GB, 68 s of it); the step itself 2,650 s
+with the back-test (2,261 s in the nightly without).
 
 **The checks** (`etl/check/reconcile.ts`, `etl/check/run.sh`, `pnpm test:data`) run their
 DeshMap-side queries side by side. Each step of checks, or each part of a big step (`STEPS`: the

@@ -5,6 +5,8 @@
 //                                                    (a build step after the first file: its functions only)
 //   tsx etl/lib/try-plan.ts functions <tag> <steps…>   the functions those build steps define, rewritten
 //   tsx etl/lib/try-plan.ts tables <tag> <step> <rule files…>   what to put in the private schemas first
+//   tsx etl/lib/try-plan.ts later <tag> <step> <rule files…> -- <later steps…>   what the later steps
+//                                                    did to the seeds, and the deletes that undo it
 //   tsx etl/lib/try-plan.ts unsafe <tag> <files…>     statements that would still change a live schema (must be none)
 //
 // Live pub, src, gz, app and public keep their names: the step reads them as the build does.
@@ -37,14 +39,19 @@ export function rewriteSchemas(sql: string, s: TrySchemas): string {
 // its own statements, which is what the search for writes wants. A psql command (a line starting
 // with a backslash, or a query ended by \gset) ends a statement too, so "\if …" lines are not
 // read as the start of the next one.
-function statements(sql: string): string[] {
+// The first statement of a function body is read as itself, not as part of "create function …
+// as $f$ begin", so a drop or a delete there counts like one outside a function.
+function statements(sql: string, keepCase = false): string[] {
   return sql
     .replace(/--[^\n]*/g, ' ')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/^[ \t]*\\[^\n]*$/gm, ';')
     .replace(/\\gset\b[^\n]*/g, ';')
     .split(';')
-    .map((x) => x.replace(/\s+/g, ' ').trim().toLowerCase())
+    .map((x) => x.replace(/\s+/g, ' ').trim())
+    .map((x) => x.replace(/^create (?:or replace )?function [\s\S]*? as \$\w*\$ ?/i, ''))
+    .map((x) => x.replace(/^(?:(?:declare|begin|then|else|elsif|loop|end if|end loop)\b ?)+/i, ''))
+    .map((x) => (keepCase ? x : x.toLowerCase()))
     .filter(Boolean);
 }
 
@@ -129,6 +136,77 @@ export function stepFunctions(sql: string): string[] {
   return out;
 }
 
+export type LaterEffect =
+  /** a later step clears the rows it adds to the table (`delete from … where method …`):
+   *  the same delete brings the seed back to what the step under trial finds in a build */
+  | { kind: 'undo'; table: string; step: string; sql: string }
+  /** a later step changes the table in a way the seed cannot be taken back from */
+  | { kind: 'kept'; table: string; step: string; what: string };
+
+/** The marks an in-place change leaves, so try.sh can say how many seeded rows carry it:
+ *  hooks/site_confirm.sql (step 38) writes `how.confirm` into every row it changes, and only step 36
+ *  sets `corroborated_by`. */
+export const IN_PLACE_MARK: Record<string, Record<string, string>> = {
+  record_place: { '36_locate': 'corroborated_by is not null', '38_site_confirm': "how ? 'confirm'" },
+};
+
+/** What the steps after the one under trial do to the tables it is seeded with. The seeds are the
+ *  live tables after the whole build, so rows a later step added would be input the step never
+ *  sees in a build (on 25 Dec 2026 step 36 tried on such a seed made 930 fewer site items). Every
+ *  step that adds rows to a shared table first deletes its own rows by method (`delete from … where
+ *  method in (…)`, the methods only it writes); those deletes undo the later step's rows. Anything else a later step does (an update in place, rows added or
+ *  removed without such a delete, the table remade) cannot be undone and is reported. A table the
+ *  step under trial drops or creates itself is skipped: it does not depend on the seed.
+ *  `target` is the step's SQL and the rule texts it calls; `later` each later step with the rule
+ *  texts it calls. */
+export function laterEffects(target: string[], later: { step: string; texts: string[] }[], s: TrySchemas): LaterEffect[] {
+  const name = (u: TableUse) => `${u.schema === 'pub' ? s.pub : s.bld}.${u.table}`;
+  const remade = new Set<string>();
+  for (const text of target) {
+    for (const st of statements(text)) {
+      if (!MADE.test(st)) continue;
+      for (const m of st.matchAll(WRITE)) for (const q of (m[2] ?? '').split(',')) remade.add(q.trim());
+    }
+  }
+  const seeded = new Set(tableUses(target, s).filter((u) => !u.made).map(name).filter((q) => !remade.has(q)));
+  const out: LaterEffect[] = [];
+  const seen = new Set<string>();
+  const push = (e: LaterEffect) => {
+    const k = JSON.stringify(e);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(e);
+  };
+  for (const { step, texts } of later) {
+    const raw = texts.flatMap((t) => statements(t, true));
+    const undone = new Set<string>();
+    for (const rawSt of raw) {
+      const st = rawSt.toLowerCase();
+      for (const m of st.matchAll(WRITE)) {
+        const verb = (m[1] ?? '').split(' ')[0] as string;
+        // (an index, statistics or a comment change no rows)
+        if (['analyze', 'analyse', 'vacuum', 'comment', 'cluster'].includes(verb) || /^create (unique )?index/.test(m[1] ?? '')) continue;
+        for (const q of (m[2] ?? '').split(',').map((x) => x.trim())) {
+          if (!seeded.has(q)) continue;
+          if (verb === 'delete' && new RegExp(String.raw`^delete from ${q.replace('.', '\\.')} where method (=|in) `).test(st)) {
+            undone.add(q);
+            push({ kind: 'undo', table: q, step, sql: rawSt });
+          } else if (!((verb === 'insert' || verb === 'copy' || verb === 'merge') && undone.has(q))) {
+            // (an insert after the step's own delete by method adds only the rows that delete clears)
+            const what =
+              verb === 'update' ? 'changes rows in place'
+              : verb === 'insert' || verb === 'copy' || verb === 'merge' || verb === 'into' ? 'adds rows it does not clear first'
+              : verb === 'delete' || verb === 'truncate' ? 'removes rows'
+              : 'alters or remakes the table';
+            push({ kind: 'kept', table: q, step, what });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /** The rule files whose tables count for a step: those defining a function the step calls
  *  (hooks/site_confirm.sql writes bld.record_place, but only step 38 calls it). */
 export function rulesCalled(step: string, rules: string[], s: TrySchemas): string[] {
@@ -142,7 +220,8 @@ if (process.argv[1] && /try-plan\.ts$/.test(process.argv[1])) {
   const [cmd, tag, ...files] = process.argv.slice(2);
   const s = trySchemas(tag ?? '');
   // another build step counts only for the functions it defines
-  const texts = files.map((f, i) => {
+  const cut = files.indexOf('--');
+  const texts = (cut < 0 ? files : files.slice(0, cut)).map((f, i) => {
     const t = rewriteSchemas(readFileSync(f, 'utf8'), s);
     return i > 0 && /(^|\/)\d\d_[a-z0-9_]+\.sql$/.test(f) ? stepFunctions(t).join('\n\n') : t;
   });
@@ -157,10 +236,25 @@ if (process.argv[1] && /try-plan\.ts$/.test(process.argv[1])) {
     for (const u of tableUses([step, ...rulesCalled(step, rules, s)], s)) {
       process.stdout.write(`${u.schema}\t${u.table}\t${u.made ? 'none' : u.written ? 'written' : 'read'}\n`);
     }
+  } else if (cmd === 'later') {
+    // later <tag> <step> <rule and other-step files…> -- <later steps…>: one line per effect,
+    // undo <table> <step> <delete statement> | kept <table> <step> <what> <where of IN_PLACE_MARK or ->
+    const [step = '', ...rules] = texts;
+    const later = files.slice(cut + 1).map((f) => {
+      const t = rewriteSchemas(readFileSync(f, 'utf8'), s);
+      return { step: f.replace(/^.*\//, '').replace(/\.sql$/, ''), texts: [t, ...rulesCalled(t, rules, s)] };
+    });
+    for (const e of laterEffects([step, ...rulesCalled(step, rules, s)], later, s)) {
+      if (e.kind === 'undo') process.stdout.write(`undo\t${e.table}\t${e.step}\t${e.sql}\n`);
+      else {
+        const mark = IN_PLACE_MARK[e.table.replace(/^.*\./, '')]?.[e.step] ?? '-';
+        process.stdout.write(`kept\t${e.table}\t${e.step}\t${e.what}\t${mark}\n`);
+      }
+    }
   } else if (cmd === 'unsafe') {
     for (const st of liveWrites(texts)) process.stdout.write(`${st}\n`);
   } else {
-    process.stderr.write('usage: try-plan.ts rewrite|functions|tables|unsafe <tag> <files…>\n');
+    process.stderr.write('usage: try-plan.ts rewrite|functions|tables|later|unsafe <tag> <files…>\n');
     process.exit(2);
   }
 }

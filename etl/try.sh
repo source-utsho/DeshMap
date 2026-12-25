@@ -17,15 +17,18 @@
 #      it refuses a step that would still write a live schema;
 #   4. seeds the private schemas from the live pub and bld: every table the step reads or changes
 #      is copied (plain tables: nothing private may refer to pub or bld, or it would block the swap
-#      and the next build); a table the step makes itself is left out;
+#      and the next build); a table the step makes itself is left out. Rows a later step added to a
+#      seed are taken out with that step's own delete by method (37_rhd's rhd_* rows of
+#      bld.record_place, for step 36); what cannot be taken out is reported, with its rows;
 #   5. runs the step (it prints its own counts), then the rows of every table it wrote against the
 #      live table of the same name;
 #   6. drops the private schemas, unless --keep (views over src are dropped even then: they would
 #      block the next copy into src).
 #
-# The live tables are what the whole of the last build left, so a step sees rows the steps after it
-# added too (its own earlier rows it deletes first, as every step does on a re-run). Counts are a
-# guide to what a change does, not a rebuild. LOC_EVAL=1 runs step 36 with its back-test, as build.sh.
+# The live tables are what the whole of the last build left. What later steps added is taken out
+# (step 4); a change a later step made in place, or rows it added without its own delete, cannot be,
+# and then the run ends saying its counts are not a build's. Counts are a guide to what a change
+# does, not a rebuild. LOC_EVAL=1 runs step 36 with its back-test, as build.sh.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
@@ -60,8 +63,12 @@ P="try_${TAG}_pub" B="try_${TAG}_bld" E="try_${TAG}_etl"
 # the rules of this working copy, in build.sh's order (views.sql last: the views over src)
 RULES=("$BUILD/00_rules.sql" "$BUILD/loc_agent_rules.sql" "$BUILD/hooks/site_place_key.sql" "$BUILD/hooks/site_confirm.sql")
 # the other steps, for the functions they define (step 36 calls 35_sharpen.sql's etl.read_place)
-OTHERS=()
-for f in "$BUILD"/[0-9][0-9]_*.sql; do [[ "$f" == "$STEP_FILE" || "$f" == "$BUILD/00_rules.sql" ]] || OTHERS+=("$f"); done
+# and the steps after it in a build (name order, as build.sh), whose changes to the seeds are undone
+OTHERS=() LATER=()
+for f in "$BUILD"/[0-9][0-9]_*.sql; do
+  [[ "$f" == "$STEP_FILE" || "$f" == "$BUILD/00_rules.sql" ]] || OTHERS+=("$f")
+  [[ "$f" > "$STEP_FILE" ]] && LATER+=("$f")
+done
 # tsx from the nearest node_modules up from the repo (a release has its own; a worktree uses its
 # main checkout's, as Node's own module lookup does)
 TSX=""
@@ -169,6 +176,23 @@ while IFS=$'\t' read -r schema table how; do
 done <<< "$seeds"
 log "try: $n_seed tables seeded from live pub and bld in $((SECONDS - t0)) s"
 
+# The seeds are what the whole last build left. Rows a later step added are taken out again with
+# that step's own delete by method; what cannot be taken out is said here and again at the end, so
+# the counts are not read as a build's.
+NOT_BUILD=()
+later="$(plan later "$TAG" "$STEP_FILE" "${RULES[@]}" "${OTHERS[@]}" -- "${LATER[@]}")"
+while IFS=$'\t' read -r kind table lstep what mark; do
+  [[ -z "$kind" ]] && continue
+  if [[ "$kind" == undo ]]; then
+    got="$(dm -At -c "with d as ($what returning 1) select count(*) from d" -c "analyze $table" < /dev/null)"
+    log "try: seed $table: $got rows taken out that $lstep adds later in a build"
+  else
+    if [[ "$mark" != - ]]; then n="$(dm -At -c "select count(*) from $table where $mark" < /dev/null)"; else n="unknown"; fi
+    log "try: seed $table keeps what $lstep does later in a build ($what; rows: $n); not undone"
+    [[ "$n" == 0 ]] || NOT_BUILD+=("$table: $lstep $what (rows: $n)")
+  fi
+done <<< "$later"
+
 # Rows written into a live build schema while this runs (the lock keeps every other job out) mean
 # the step reached one: say so loudly.
 live_writes() {
@@ -205,4 +229,8 @@ if [[ "$w0" != "$w1" ]]; then
   log "try: WARNING: $((w1 - w0)) rows of live pub / pub_next / bld / src / gz changed while $STEP_NAME ran; check what wrote them"
   exit 1
 fi
+for x in "${NOT_BUILD[@]}"; do
+  log "try: NOT a build's input: the seed of $x"
+done
+(( ${#NOT_BUILD[@]} == 0 )) || log "try: so these counts are not what $STEP_NAME makes in a build (see the lines above)"
 log "try: $STEP_NAME: step $STEP_S s, all $((SECONDS - T0)) s; no live table changed"
