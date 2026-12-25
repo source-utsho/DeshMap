@@ -29,9 +29,8 @@ No new address, no migration, no new dependency.
 | posts off (steps 1 and 2 on, as the private preview is now) | **169.32 KB** | **169.32 KB** |
 | posts on | **169.32 KB** | **169.32 KB** |
 
-One production build, at 8b13366 (before card 7 was merged in), 11 files; 0.68 KB are left. With no switch on: 169.32 KB too. Step 2 was
-released at 169.51 KB. To run it: `E2E_PROD=1 E2E_BUILT=1 E2E_NET2=1` (posts off) or `E2E_NET3=1` (on), `pnpm test:e2e map-budget`. The spec is
-in both sets now, so later gates measure a member's `/` with posts on.
+One production build, at 8b13366 (before card 7 was merged in), 11 files; 0.68 KB are left. With no switch on: 169.32 KB too. To run it:
+`E2E_PROD=1 E2E_BUILT=1 E2E_NET2=1` (posts off) or `E2E_NET3=1` (on), `pnpm test:e2e map-budget`; the spec is in both sets now.
 
 ## Decided here, not in the plan
 
@@ -49,7 +48,6 @@ in both sets now, so later gates measure a member's `/` with posts on.
 
 - The map's whole style with posts on and off, on the one build, in four views (a place, a work, both, the country): the same to the last value,
   92 layers, 9 sources, no marker. A spec has only one site to look at, so it compares the map with what the map's own code draws.
-- Looked at: 360 px, light and dark, bn and en, the wide panel; long names and words, photos, places with and without open tenders.
 
 ## Not done, or in doubt
 
