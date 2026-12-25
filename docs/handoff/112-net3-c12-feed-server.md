@@ -49,13 +49,12 @@ page's HTML holds them already. **13b:** "People's posts" says nothing of `thin`
 | division, the busiest · the country | 1670, 1 · 879, 0 | 1508, 14 · 942, 7 | 8 · 6 |
 | following 200 pages · one firm | 1633, 1363 · 36, 32 | 1373, 1311 · 61, 59 | 9 · 58 |
 
-At most 63 ms more. A small area looks at every post of the 30 days, about 13 µs each: what card 4 says of 20,000 posts holds here. "Without" was asked
-first, so its cold numbers carry some reading from disk. The seeded posts are out again; `app.post` has 0 rows.
+At most 63 ms more: a small area looks at every post of the 30 days, 13 µs each, so what card 4 says of 20,000 posts holds here. "Without" was
+asked first: its cold numbers carry some reading from disk. The seeded posts are out again; `app.post` has 0 rows.
 
 ## Not done, or in doubt
 
 - Seen, not mine: with `E2E_POSTS=on`, `net1-first` "takes over in place" fails with this card and without it. The list moves 87 px down, it
   seems by sign-up's "Join" line above it, for which `NowFirst` keeps no room.
 - Not run: a production build, the whole e2e suite.
-
-**Reviewer, first:** `readMerged` in `now.ts` (the days each side may still show), then `newestOf` in `now-posts.ts` and `covers`.
+- **Reviewer, first:** `readMerged` in `now.ts` (the days each side may still show), then `newestOf` in `now-posts.ts` and `covers`.
