@@ -3082,8 +3082,11 @@ end $$;
 --   sec. 5   the list gives a point: where it gives only an outline (an OpenStreetMap building), the
 --            gazetteer's pt is worked out, and a marker sits at the list's own point or nowhere;
 --   rule 4   not on a place centre (etl.near_place_centre);
---   rule 6   also inside the finest union or upazila the *work* ended up with (step 40 moves some,
---            and another record may name a finer place): the marker lies in the place shaded for it;
+--   rule 6   also inside the outline of the finest union, pourashava or upazila the *work* ended up with
+--            (step 40 moves some, and another record may name a finer place), with no allowance: the page
+--            says "somewhere in this union" and shades it (the lead's ruling of 25 Dec 2026, before any read
+--            was drawn). Step 37's 2 km stay in `ok`, for the record's own place: they say which institution
+--            was meant, not where a marker may stand;
 --   rule 7   counted over every agreed pick on a current hash, also one another rule refuses (the
 --            lead's ruling of 25 Dec 2026): stricter than step 37's shared_point, which counts what it would draw;
 --   rules 8, 9, 10   on the work: no pin or line, no purchase, its records do not contradict each other.
@@ -3143,21 +3146,23 @@ begin
                   then f.union_id = b.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
                   else f.upazila_id = b.upazila_id end
     ),
-    -- the place of the work the point lies in: one that holds it before one it is only near
+    -- the place of the work the point lies in (inside its outline: rule 6), else one it is near, which
+    -- gets no marker and is kept for rule 7 only
     placed as materialized (
-      select o.*, wp.place_id, wp.union_id, wp.upazila_id, wp.district_id
+      select o.*, wp.place_id, wp.union_id, wp.upazila_id, wp.district_id, wp.inside
         from ok o
         join gz.feature f on f.feature_id = o.feature_id
         cross join lateral (
-          select w.place_id, w.union_id, w.upazila_id, w.district_id
+          select w.place_id, w.union_id, w.upazila_id, w.district_id, coalesce(st_intersects(outline.geom, f.pt), false) as inside
             from pub_next.work_place w
+            left join pub_next.place outline on outline.place_id = w.place_id
             left join pub_next.place u on u.place_id = w.union_id
            where w.work_id = o.work_id
              and w.precision = (select min(x.precision) from pub_next.work_place x where x.work_id = o.work_id and x.precision between 3 and 4)
              and case when w.union_id is not null
                       then f.union_id = w.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
                       else f.upazila_id = w.upazila_id end
-           order by coalesce(f.union_id = w.union_id, false) desc, w.seq
+           order by inside desc, w.seq
            limit 1) wp
     ),
     -- shared_point (rule 7): by the best places of all records that agreed on the feature, and by the
@@ -3178,7 +3183,7 @@ begin
     good as (
       select p.*, count(*) over (partition by p.record_id) as n_good
         from placed p join pub_next.work w on w.work_id = p.work_id
-       where w.site_kind is distinct from 'purchase'
+       where p.inside and w.site_kind is distinct from 'purchase'
          and not exists (select 1 from pub_next.work_place x where x.work_id = p.work_id and x.precision <= 2)
          and p.feature_id not in (select feature_id from shared)
          and p.work_id not in (select work_id from contradicted)
