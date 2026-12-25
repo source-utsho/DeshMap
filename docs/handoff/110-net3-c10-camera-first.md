@@ -52,7 +52,8 @@ unchanged.
 - **The answer to "Is this the site?" says whose it is** (`WRITTEN_BY`, `ofAnother` in `POST /api/contrib`): with another member signed in by then it is
   stored under nobody. When its reply is lost the line says that it is not known whether it arrived, and not "could not be sent".
 - **The question is asked again for a photo of a post to come**: when neither words nor photos were left as the sheet closed, the work chosen before is
-  forgotten (`#anew`). Before, the next photo went straight to that work, also another member's.
+  forgotten. Before, the next photo went straight to that work, also another member's. The next photo forgets it (`add`), not
+  the closing: in development React closes each sheet once as it opens, and there the work just chosen was lost with it.
 - **Focus**: on the sheet's title after a work or "None of these" was chosen. **The camera view's first card** is read from its heading on small screens
   and with large letters. **"the photo’s union or upazila"** in English, which is not cut after two lines.
 - **Before the works near by have come** the camera view says nothing of them; when they cannot be fetched it says that (`CameraPane`). Who signs in within

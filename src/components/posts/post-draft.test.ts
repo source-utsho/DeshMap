@@ -470,6 +470,11 @@ describe('the page of the words', () => {
     one.turnTo(PAGE);
     expect(one.pageOfWords()).toBeNull(); // chosen, and closed before a word was typed
     one.open();
+    one.write(' \n');
+    one.close();
+    expect(one.pageOfWords()).toBeNull(); // nor is a space one
+    one.turnTo(PAGE);
+    one.open();
     one.write('এক');
     one.close();
     expect(one.pageOfWords()).toEqual(PAGE);

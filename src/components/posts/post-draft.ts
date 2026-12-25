@@ -148,7 +148,10 @@ export class PostDraft {
   }
   /** The page such a sheet begins with: that of the words and photos in hand, or of words that waited for the way back. Without any it is null, and the sheet asks. */
   pageOfWords(): SheetPage | null {
-    return this.#now.words || this.#now.photos.length > 0 ? this.#page : keptPage();
+    return this.#inHand() ? this.#page : keptPage();
+  }
+  #inHand(): boolean {
+    return this.#now.words.trim() !== '' || this.#now.photos.length > 0;
   }
 
   open(): void {
@@ -182,11 +185,6 @@ export class PostDraft {
     this.shown = false;
     this.#forget();
     this.#set({ photosGone: undefined });
-    this.#anew();
-  }
-  /** Nothing is in hand, and no sheet is open: the next photo is of a post to come, and can be of another work. */
-  #anew(): void {
-    if (!this.shown && !this.#now.words.trim() && this.#now.photos.length === 0) this.#page = null;
   }
   /** What is over is not said again by the sheet that opens next: only a limit that still holds. */
   #forget(): void {
@@ -209,6 +207,8 @@ export class PostDraft {
 
   /** False when there are four already, or the post is on its way. */
   add(photo: TakenPhoto): boolean {
+    // With nothing in hand and no sheet open it is of a post to come, and can be of another work. Not told by the sheet's closing: in development React closes each sheet once as it opens.
+    if (!this.shown && !this.#inHand()) this.#page = null;
     if (this.#now.photos.length >= MAX_PHOTOS || !this.#change((photos) => [...photos, inDraft(photo)])) return false;
     this.#set({ photosGone: undefined });
     return true;
@@ -271,7 +271,6 @@ export class PostDraft {
       if (this.#now.photos.length > 0) {
         this.#put([]);
         this.#set({ photosGone: 'another' });
-        this.#anew();
       }
     }
     this.#owner = this.#by;

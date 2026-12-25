@@ -255,6 +255,17 @@ describe('which page the next photo is for', () => {
     draft.add(taken());
     expect(draft.pageOfWords()).toEqual(WORK);
   });
+
+  it('is the one just chosen, though React closes each sheet once as it opens, in development', () => {
+    const draft = new PostDraft('one');
+    draft.turnTo(WORK);
+    draft.open();
+    draft.close();
+    draft.open();
+    draft.add(taken());
+    draft.close();
+    expect(draft.pageOfWords()).toEqual(WORK);
+  });
 });
 
 it('the camera on a page of its own knows whose photo it is before the sheet does, and takes no words that wait', async () => {
