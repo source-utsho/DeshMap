@@ -62,6 +62,18 @@ export const posts = {
   'delete.offline': 'ইন্টারনেট সংযোগ নেই। সংযোগ পেলে আবার চেষ্টা করুন।',
   'delete.network': 'উত্তর আসার আগেই সংযোগ ভেঙে গেছে। আবার চেষ্টা করুন।',
   'delete.failed': 'কিছু একটা কাজ করেনি। আবার চেষ্টা করুন।',
+  // A post at its own address (card 5b). Under the strip, hidden, removed: SPEC §5.
+  'strip.says': 'নথি যা বলে তা-ই দেখানো হলো। কেন দেরি বা কার দোষ, নথি তা বলে না।',
+  'hidden': 'এই পোস্টটি ঢেকে রাখা হয়েছে, যতক্ষণ না একজন মডারেটর দেখেন।',
+  'removed': 'একজন মডারেটর এই পোস্টটি সরিয়ে দিয়েছেন।',
+  // To its author, over the post; the second line follows “hidden” or “waiting”.
+  'waiting': 'এই পোস্টটি একজন মডারেটর দেখার অপেক্ষায় আছে।',
+  'onlyYou': 'এখন এটি শুধু আপনি ও মডারেটর দেখতে পাচ্ছেন।',
+  // The title of the browser’s tab: of a post everybody may read, and of any other.
+  'address.title': 'পোস্ট: {page}',
+  'address.closed': 'পোস্ট',
+  // After its author deleted it there.
+  'address.toPage': 'যে পাতায় ছিল, সেখানে যান',
 
   // — card 6: join before acting —
 

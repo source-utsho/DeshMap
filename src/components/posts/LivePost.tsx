@@ -28,11 +28,13 @@ export interface LivePostProps {
   post: PostItem;
   /** The page it is drawn on, if it is one of the four. */
   here?: PageRef;
+  /** It stands at its own address, whole. */
+  whole?: boolean;
   /** Its author has deleted it (or it was gone already): take it off the screen, say so, and give the focus a place. */
   onGone: (id: string, how: 'deleted' | 'gone') => void;
 }
 
-export function LivePost({ post, here, onGone }: LivePostProps) {
+export function LivePost({ post, here, whole, onGone }: LivePostProps) {
   const { lang, t } = useI18n();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -47,6 +49,7 @@ export function LivePost({ post, here, onGone }: LivePostProps) {
       lang={lang}
       t={t}
       here={here}
+      whole={whole}
       menu={
         <>
           <button
@@ -65,13 +68,16 @@ export function LivePost({ post, here, onGone }: LivePostProps) {
           {open && <PostMenu open id={menuId} post={post} opener={button} onClose={close} onGone={onGone} />}
         </>
       }
+      // At its own address there is no way to it: the plain counts.
       actions={
-        <>
-          <Likes n={post.likes} t={t} />
-          <Link href={postPath(post.id)} prefetch={false} className="inline-flex min-h-11 min-w-11 items-center gap-1.5 text-muted no-underline hover:text-fg" data-testid="post-comments">
-            <CommentsWords n={post.comments} none={t('posts.comments.open')} t={t} />
-          </Link>
-        </>
+        !whole && (
+          <>
+            <Likes n={post.likes} t={t} />
+            <Link href={postPath(post.id)} prefetch={false} className="inline-flex min-h-11 min-w-11 items-center gap-1.5 text-muted no-underline hover:text-fg" data-testid="post-comments">
+              <CommentsWords n={post.comments} none={t('posts.comments.open')} t={t} />
+            </Link>
+          </>
+        )
       }
     />
   );

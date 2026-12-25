@@ -148,6 +148,51 @@ it('each photo has a size, says what is known of it, and leads to the post’s a
   expect(markup).toContain('>Before the work<');
 });
 
+describe.each(['bn', 'en'] as const)('at its own address, whole (%s)', (lang) => {
+  const says = lang === 'bn' ? 'নথি যা বলে তা-ই দেখানো হলো। কেন দেরি বা কার দোষ, নথি তা বলে না।' : 'This is what the record says. The record does not say why it is late or who is at fault.';
+
+  it('its name is the heading of the page, and under the strip stands what a record can say (C23, §5)', () => {
+    const markup = draw(post({ comments: 1 }), lang, { whole: true });
+    expect(markup).toMatch(/<h1[^>]*>রিনা পরীক্ষা<\/h1>/);
+    expect(markup).not.toMatch(/<h[2-6]/);
+    const strip = text(from(markup, 'record-strip')!);
+    expect(strip).toBe(lang === 'bn' ? `নথিতে: কাজ শেষ রাস্তা ${says} ১টি মন্তব্য` : `In the record: Completed Road ${says} 1 comment`);
+  });
+
+  it('without a strip there is no such line, and in a list there never is (C30)', () => {
+    const gone = post({ strip: null, page: { kind: 'work', id: 'C-1', titleBn: 'পরীক্ষার সড়ক', titleEn: 'The test road', gone: true } });
+    expect(text(draw(gone, lang, { whole: true }))).not.toContain(says);
+    expect(text(draw(gone, lang, { whole: true }))).toContain(lang === 'bn' ? 'এই পাতাটি এখন আর নথিতে নেই।' : 'This page is no longer in the record.');
+    expect(text(draw(post(), lang))).not.toContain(says);
+  });
+
+  it('its photos are the large copies in their own shape, each with where it was taken, and lead nowhere', () => {
+    const photos = [photo(1), photo(2, { atSite: true, rough: false, tag: 'after' }), photo(3, { placeBn: null, placeEn: null, width: 900 })];
+    const markup = draw(post({ photos }), lang, { whole: true });
+    const images = markup.match(/<img[^>]*>/g)!;
+    expect(images).toHaveLength(3);
+    for (const [i, image] of images.entries()) {
+      expect(image).toContain(`src="/api/posts/photo/${photos[i]!.id}?v=ab12"`);
+      expect(image).toContain(`width="${photos[i]!.width}" height="1200"`);
+      expect(image).toContain(`loading="${i === 0 ? 'eager' : 'lazy'}"`);
+    }
+    // The place is read once, under the photo, and not in its name too.
+    expect(images[0]).toContain(lang === 'bn' ? 'alt="ছবি ১/৩, তুলেছেন রিনা পরীক্ষা"' : 'alt="Photo 1/3 by রিনা পরীক্ষা"');
+    const captions = [...markup.matchAll(/<figure[\s\S]*?<\/figure>/g)].map(([figure]) => text(figure!));
+    expect(captions).toEqual(
+      lang === 'bn'
+        ? ['তোলার জায়গা: পরীক্ষা উপজেলা, ফোনের অবস্থান অনুযায়ী', 'কাজ শেষে কাজের জায়গায় তোলা, ফোনের অবস্থান অনুযায়ী', '']
+        : ['Taken in Test Upazila, by the phone’s position', 'After the work Taken at the work’s site, by the phone’s position', ''],
+    );
+    expect(markup).not.toContain('href="/p/');
+  });
+
+  it('two photos of one place say so under each', () => {
+    const markup = draw(post({ photos: [photo(1), photo(2)] }), lang, { whole: true });
+    expect(markup.match(/data-testid="post-photo-place"/g)).toHaveLength(2);
+  });
+});
+
 it('the two slots take the place of nothing and of the plain counts', () => {
   expect(text(draw(post()))).toMatch(/রাস্তা এখনো মন্তব্য নেই$/); // no likes are not counted (C32)
   expect(draw(post())).not.toMatch(/<button|<a [^>]*href="\/p\//);

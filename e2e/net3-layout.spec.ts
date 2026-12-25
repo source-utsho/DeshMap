@@ -4,7 +4,7 @@ import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
-import { cleanPosts, seedPost } from '../src/lib/posts/testing';
+import { cleanPosts, seedPost, type SeedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
 
 // Network step 3, check C69: every screen of the step on a phone, 360 px wide, in Bangla and in
@@ -70,6 +70,25 @@ async function workPath(): Promise<string> {
     select w.anchor_record_id as id from pub.work w join pub.work_place p using (work_id)
      where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1`;
   return `/w/${id}`;
+}
+
+/** A member with a long name reads their own post on a work at its own address: a long word, and photos of three shapes. */
+async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['open']>[1], over: Partial<SeedPost> = {}): Promise<Locator> {
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  const picture = await sharp(await makeJpeg(1600, 1200)).webp().toBuffer();
+  const { postId } = await seedPost({
+    accountId: member.accountId,
+    page: { kind: 'work', id: (await workPath()).slice(3) },
+    body: `রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}`,
+    photos: [{ placeId: 'U-166', rough: true, tag: 'during', picture }, { atSite: true, picture }],
+    likeCount: 12,
+    ...over,
+  });
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  await page.goto(`/p/${postId}`);
+  return page.locator('main');
 }
 
 const SCREENS: Screen[] = [
@@ -155,6 +174,44 @@ const SCREENS: Screen[] = [
       await older.getByRole('button').click();
       await expect(older.getByRole('alert')).not.toBeEmpty();
       return section;
+    },
+  },
+
+  // card 5b, a post at its own address
+  {
+    name: 'a post at its own address',
+    async open(page, at) {
+      const main = await openAddress(page, at);
+      await expect(main.getByTestId('post-strip-line')).toBeVisible();
+      return main;
+    },
+  },
+  {
+    name: 'a hidden post at its address, as its author',
+    async open(page, at) {
+      const main = await openAddress(page, at, { state: 'hidden', photos: [] });
+      await main.getByTestId('post-menu-button').click();
+      await expect(main.getByTestId('post-delete')).toBeVisible();
+      return main;
+    },
+  },
+  {
+    name: 'a removed post at its address',
+    async open(page, at) {
+      const main = await openAddress(page, at, { state: 'removed' });
+      await expect(main.getByTestId('post-closed')).toBeVisible();
+      return main;
+    },
+  },
+  {
+    name: 'a post deleted at its address',
+    async open(page, at) {
+      const main = await openAddress(page, at);
+      await main.getByTestId('post-menu-button').click();
+      await main.getByTestId('post-delete').click();
+      await main.getByTestId('post-delete-yes').click();
+      await expect(main.getByTestId('post-gone').getByRole('link')).toBeVisible();
+      return main;
     },
   },
 

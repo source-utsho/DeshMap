@@ -100,10 +100,13 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
     >
       {step === 'rows' && (
         <>
-          <button type="button" className={SHARE_ROW} onClick={() => void share()} data-testid="post-share">
-            <Share2 aria-hidden className="size-5 flex-none text-accent" />
-            {t('share.button')}
-          </button>
+          {/* Of a post that waits or is hidden its address tells others nothing: it is not sent round. */}
+          {post.state === 'public' && (
+            <button type="button" className={SHARE_ROW} onClick={() => void share()} data-testid="post-share">
+              <Share2 aria-hidden className="size-5 flex-none text-accent" />
+              {t('share.button')}
+            </button>
+          )}
           {post.mine && (
             <button type="button" className={cn(SHARE_ROW, 'text-st-overdue')} onClick={() => setStep('delete')} data-testid="post-delete">
               <Trash2 aria-hidden className="size-5 flex-none" />

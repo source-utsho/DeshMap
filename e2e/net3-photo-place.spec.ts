@@ -78,7 +78,7 @@ test.describe('network step 3: where a photo was taken', () => {
       for (const number of numbers) expect(text.includes(number), `${what} holds the spot`).toBe(false);
       searched.push(what);
     };
-    /** The pages and answers that show this place. A post's own page joins them when it is there. */
+    /** The pages and answers that show this place. The post's own page joins them once there is one. */
     const ofThePlace = [place.union, place.upazila].flatMap((p) => [`/place/${p}?lang=bn`, `/place/${p}?lang=en`, `/?place=${p}`, `/api/posts/page?kind=place&id=${p}`, `/api/now?place=${p}&reach=upazila`]);
     // Without a post the numbers are in none of them, so afterwards they could only come from it.
     for (const address of ofThePlace) await search(`${address}, before the post`, await visitor.request.get(address, { headers }));
@@ -121,6 +121,7 @@ test.describe('network step 3: where a photo was taken', () => {
       const addresses = [
         ...post.photos.flatMap((f) => [`/api/posts/photo/${f.id}?v=${f.v}`, `/api/posts/photo/${f.id}?size=thumb&v=${f.v}`]),
         ...ofThePlace,
+        ...['bn', 'en'].map((lang) => `/p/${id}?lang=${lang}`),
         '/me',
       ];
       for (const address of addresses) {

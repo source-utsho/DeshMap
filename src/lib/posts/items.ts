@@ -5,8 +5,9 @@
 import 'server-only';
 import { currentAccount } from '../auth/session';
 import type { Lang, Translator } from '../i18n';
+import { IDENTITY_ID } from '../identity/token';
 import { postsLive } from './live';
-import { postsCount, postsOfPage, type PostViewer } from './read';
+import { getPost, postsCount, postsOfPage, type PostViewer } from './read';
 import { stripsOf } from './strip';
 import type { PageRef, PostItem, PostItemList, PostList, PostView } from './types';
 
@@ -26,6 +27,18 @@ export async function postItems(views: readonly PostView[], reader: Reader): Pro
 /** One request's part of a list, ready to draw. */
 export async function postItemList({ posts, ...rest }: PostList, reader: Reader): Promise<PostItemList> {
   return { posts: await postItems(posts, reader), ...rest };
+}
+
+/**
+ * The post at an address, for whoever reads: what getPost answers, with its strip. There is none while
+ * posts are off, nor where the address holds no id; then the database is not asked, the session neither.
+ */
+export async function postAt(id: string, reader: Reader): Promise<PostItem | 'hidden' | 'removed' | null> {
+  if (!postsLive() || !IDENTITY_ID.test(id)) return null;
+  const post = await getPost(id, await currentAccount());
+  if (post === null || typeof post === 'string') return post;
+  const [item] = await postItems([post], reader);
+  return item!;
 }
 
 /** What PostsSection draws, and the link to it at the top of the page. */
