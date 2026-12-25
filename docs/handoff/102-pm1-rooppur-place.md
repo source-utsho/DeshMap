@@ -1,6 +1,6 @@
 # 102 · PM1: Rooppur nuclear plant works in the right upazila
 
-Branch `pm1-rooppur`. Builder session, 25 Dec 2026. No migration; a refresh from step 35 is needed.
+Branch `pm1-rooppur`. Builder session, 25 Dec 2026. No migration; a full refresh is needed (corrected by the lead, 25 Dec 2026: not "from step 35").
 
 ## What was wrong
 

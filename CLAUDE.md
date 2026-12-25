@@ -23,8 +23,14 @@ warehouse copy), LOCATE (the location engine), ARCHITECTURE (where the code is) 
   closed citizen-report / RTI / ACC columns of `gov_projects`, national ID numbers. See the allow-list
   in `docs/DATA.md`. When unsure whether a column may be shown, leave it out and say so in your report.
 - **Location honesty.** A record is drawn as a pin or a line only when its precision is P1 or P2.
-  Everything else belongs to a shaded place and carries a precision badge. Never jitter, never invent
-  coordinates, never put a pin on a centroid.
+  Everything else belongs to a shaded place and carries a precision badge. Never jitter, never
+  invent coordinates, never put a pin on a centroid. One exception (owner, 25 December 2026): a
+  work whose institution two independent readers agreed on, where only one list gives that
+  institution's position, may also show an "about here" marker (প্রায় এখানে) at that list's own
+  point, never moved. It looks unlike a pin, says "about here, not exact", keeps the work's shaded
+  place and badge, is not counted as drawn, and shows only while its gate `agent_site_about` is open
+  on a passing measured read. Never from another work's pin or LGED's school survey, never on a
+  place centre.
 - **Indicators are not accusations.** Wording is neutral and factual, the source record is always linked.
 - **A visitor's GPS position stays on their device** unless they deliberately attach it to a report.
   One exception (owner, 25 December 2026): a signed-in member who presses "Where I am now" or turns on

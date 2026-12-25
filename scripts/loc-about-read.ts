@@ -8,8 +8,9 @@
 // `sample` reads bld.about_would (step 65 writes it at every build) and writes
 //   $DESHMAP_EXPORT_DIR/loc/about/<seed>/a/<seed>-a.jsonl    reader a's file; b's likewise
 //   $DESHMAP_EXPORT_DIR/loc/about-keys/<seed>.key.json       which item is which work: never shown to a reader
-// It leaves out the items of the --exclude files (one `record_id<TAB>part` a line, # for comments), of
-// app.loc_audit and of the samples drawn before; lines that are no candidate now go to
+// It leaves out the items of the --exclude files (one `record_id<TAB>part` a line, # for comments) and
+// every marker of a work any of whose records a file names (pub.record), the records of app.loc_audit
+// and the works of the samples drawn before; lines that are no candidate now go to
 // loc/about-keys/<seed>.unmatched.tsv. A reader answers in <seed>-a.answers.jsonl beside its
 // file (docs/specs/about-here/READ-SHEET.md).
 //
@@ -29,8 +30,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
-  ABOUT_FLOOR, ABOUT_METHOD, ABOUT_N, ABOUT_SEEDS, aboutLine, drawSample, excluder, gateArgs, HALVES, KeySchema, NotShowable, parseAnswers, parseExclude, perList, readerId,
-  readerItems, readerOrder, scoreRead, seedProblem, sizeProblem, splitMatched, WouldRowSchema, type AboutAnswer, type Half, type ItemRef, type Key, type RecordedRead, type WouldRow,
+  ABOUT_FLOOR, ABOUT_METHOD, ABOUT_N, ABOUT_SEEDS, aboutLine, drawSample, excludeFileTests, excluder, gateArgs, HALVES, KeySchema, NotShowable, parseAnswers, parseExclude, perList, readerId,
+  readerItems, readerOrder, sampleExcluder, scoreRead, seedProblem, sizeProblem, splitMatched, WouldRowSchema, type AboutAnswer, type Half, type ItemRef, type Key, type RecordedRead, type WouldRow,
 } from '../src/lib/loc/about-read.ts';
 import { locDir } from '../src/lib/loc/files.ts';
 import type { CandidateRow } from '../src/lib/loc/item.ts';
@@ -124,12 +125,27 @@ async function sample(argv: string[], holder: { current?: Sql }): Promise<void> 
     const split = lists.map((l) => ({ ...l, ...splitMatched(l.items, candidates) }));
     const strange = split.find((l) => !l.matched.length);
     if (strange) throw new Error(`${strange.file}: none of its ${strange.items.length} lines is an item of ${table}: the wrong list?`);
-    const sources = [
-      ...split.map((l) => ({ what: `${l.file} (${l.items.length} lines: ${l.matched.length} matched an item, ${l.unmatched.length} did not)`, items: l.items, records: [] as string[] })),
-      { what: `app.loc_audit (${audits.length} records)`, items: [], records: audits },
-      ...earlier.map((k) => ({ what: `the sample ${k.seed} (${k.n} items)`, items: k.items.map((i) => ({ recordId: i.record_id, part: i.part })), records: [] })),
-    ].map((x) => ({ what: x.what, test: excluder({ items: x.items, records: x.records, anchors }) }));
+    // the work of every record the exclude files name, so that no record or part of a judged work comes back
+    const named = [...new Set(lists.flatMap((l) => l.items.map((i) => i.recordId)))];
+    const workOf = new Map((await tx<{ record_id: string; work_id: string }[]>`
+      select record_id, work_id::text as work_id from pub.record where record_id = any(${named})`).map((r) => [r.record_id, r.work_id]));
+    const files = split.map((l) => ({ ...l, ...excludeFileTests(l.items, anchors, workOf) }));
+    type Rule = (r: WouldRow) => boolean;
+    const sources: { what: string; test: Rule; item?: Rule }[] = [
+      ...files.map((l) => ({ what: `${l.file} (${l.items.length} lines: ${l.matched.length} matched an item, ${l.unmatched.length} did not)`, test: l.all, item: l.item })),
+      { what: `app.loc_audit (${audits.length} records)`, test: excluder({ items: [], records: audits, anchors }) },
+      ...earlier.map((k) => ({ what: `the sample ${k.seed} (${k.n} items)`, test: sampleExcluder(k, anchors) })),
+    ];
     const excluded = (r: WouldRow) => sources.some((x) => x.test(r));
+    // every count by list, the gate's lists all named, so that a list a rule empties shows as 0
+    const byList = (some: WouldRow[]) => perList(Object.fromEntries([...gate.lists].sort().map((l) => [l, some.filter((r) => r.list === l).length])));
+    const split2 = (all: WouldRow[], item: Rule) => `by item ${byList(all.filter(item))}; by work ${byList(all.filter((r) => !item(r)))} more`;
+    const leftOut = (x: (typeof sources)[number]) => {
+      const all = rows.filter(x.test);
+      return `${x.what}: ${byList(all)} would-draw items left out${x.item ? ` (${split2(all, x.item)})` : ''}`;
+    };
+    const fromFiles = rows.filter((r) => files.some((l) => l.all(r)));
+    const together = `the exclude files together: ${split2(fromFiles, (r) => files.some((l) => l.item(r)))} (another part, or another record, of a work they name)`;
 
     // an item whose texts cannot be shown without a coordinate gives way to the next of its list
     const left = new Map<WouldRow, string>();
@@ -154,7 +170,10 @@ async function sample(argv: string[], holder: { current?: Sql }): Promise<void> 
           left.set(row, e.message);
         }
       }
-      if (left.size === before) return { s, lines, unshown: [...left.values()], out: sources.map((x) => `${x.what}: ${rows.filter(x.test).length} would-draw items left out`), unmatched: split.filter((l) => l.unmatched.length) };
+      if (left.size === before) {
+        const out = [...sources.map(leftOut), together];
+        return { s, lines, unshown: [...left.values()], out, unmatched: split.filter((l) => l.unmatched.length) };
+      }
     }
   });
 
@@ -178,7 +197,7 @@ async function sample(argv: string[], holder: { current?: Sql }): Promise<void> 
     await writeFile(readerFile(dir, seed, half), readerOrder(s.items, seed, half).map((i) => `${JSON.stringify({ ...lines.get(i.item), item: readerId(seed, half, i.item) })}\n`).join(''), { flag: 'wx', mode: 0o600 });
   }
   console.log([`would draw: ${perList(s.counts)}`, ...out,
-    ...(unmatched.length ? [`exclude lines that match no item: ${unmatchedPath}`] : []), `left to draw from: ${perList(s.eligible)}`,
+    ...(unmatched.length ? [`exclude lines that match no item: ${unmatchedPath}`] : []), `left to draw from, after every exclusion: ${perList(s.eligible)}`,
     ...(unshown.length ? [`left out, not showable without a coordinate: ${unshown.length}`] : []),
     `drawn with ${seed}: ${perList(s.shares)}`,
     ...HALVES.map((h) => `reader ${h}: ${readerFile(dir, seed, h)}\n  answers: ${answerFile(dir, seed, h)}`),

@@ -3,9 +3,12 @@
 //     hairline boundaries, and a count chip at each place's label point (P3–P5 get no marker);
 //   • the selected place: 2 px accent outline over a soft accent fill;
 //   • P1 pins (28 px, stage colour, work-type glyph) and P2 road lines (stage colour on a casing);
+//   • "about here" markers, only while the server says they may show: an 18 px dashed ring, and a
+//     1 km disc round the chosen one (docs/specs/about-here/SPEC.md §4);
 //   • the visitor's own position, when "near me" found it (drawn only on their screen).
 // Location honesty (CLAUDE.md): only precision 1 is a pin and only precision 2 a line — the tile
-// server never sends anything else as a point or a line.
+// server never sends anything else as a pin or a line. An "about here" marker is neither: it has its
+// own tile layer and its own look.
 //
 // `addDataLayers` runs as soon as a style is ready and again after every restyle (theme, language),
 // so it is safe to run twice on one style. `applyDataState` follows each run and every change of
@@ -19,21 +22,24 @@ import type {
   Map as MapLibreMap,
   MapGeoJSONFeature,
   MapMouseEvent,
+  SymbolLayerSpecification,
   VectorTileSource,
 } from 'maplibre-gl';
 import { TOKENS, stageHex } from '../design/tokens';
 import { STAGE_KEYS, isPlaceTier, type Lang } from '../i18n';
 import type { Theme } from '../theme';
+import { ABOUT_MIN_ZOOM } from '../loc/about';
+import { aboutDisc, addNewPoints, type MarkPoint } from './about-disc';
 import { rampColors } from './choropleth';
 import { BASEMAP_BBOX, type LngLat } from './config';
 import type { Here, MapEvents } from './controller';
 import type { GeoData, GeoFeature, GeoFeatureCollection } from './geojson';
 import type { SelectedChip } from './home-view';
 import { filterQuery } from './home-link';
-import { imageId, paintImage, parseImageId, PIN_SIZE } from './images';
+import { imageId, paintImage, parseImageId, PIN_SIZE, RING_SIZE } from './images';
 import { DEFAULT_METRIC, type MapFilters, type Metric } from './metric';
 import { ANCHOR_AREAS, ANCHOR_MARKS, fontStack, type MapFonts } from './style';
-import { decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
+import { ABOUT_PROPS, decodeBBox, labelProp, PLACE_PROPS, rampProp, SOURCE_LAYER, WORK_PROPS } from './tile-schema';
 import { chooseTap, type TapHit } from './tap';
 import { atMostEvery, cutChips, type ChipBox, type Rect } from './chip-edge';
 import { OVERLAYS_CHANGED } from './overlay-event';
@@ -50,6 +56,10 @@ export interface DataLayerState {
   selectedWork: string | null;
   /** The selected place's chip with the sheet's numbers, drawn at every zoom. */
   selectedChip: SelectedChip | null;
+  /** "About here" markers may show (HomeView.about). */
+  about: boolean;
+  /** Record id of the work whose markers get their disc: the one tapped, or whose preview is open. */
+  aboutWork: string | null;
   filters: MapFilters;
   /** Data version: part of the tile addresses. */
   version: string;
@@ -61,7 +71,7 @@ export type EmitMapEvent = <K extends keyof MapEvents>(event: K, payload: MapEve
 
 /** Road works' line: dashes of two line widths, one width apart (the legend draws the same). */
 export const ROAD_DASH: [number, number] = [2, 1];
-export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-selected', selectedChip: 'dm-selected-chip', here: 'dm-here' } as const;
+export const SOURCES = { places: 'dm-places', works: 'dm-works', selected: 'dm-selected', selectedChip: 'dm-selected-chip', aboutDisc: 'dm-about-disc', here: 'dm-here' } as const;
 
 /** The bases (tiles' `bs`) whose pin has a dotted ring: not typed in the record, matched (an institution, a compound) or chosen. */
 export const DOTTED_BASES: readonly string[] = ['matched', 'compound', 'agent'];
@@ -98,6 +108,11 @@ export const LAYERS = {
   roadsCasing: 'dm-roads-casing',
   roadsSelected: 'dm-roads-selected',
   roads: 'dm-roads-line',
+  aboutDisc: 'dm-about-disc-fill',
+  aboutDiscEdge: 'dm-about-disc-edge',
+  about: 'dm-about',
+  /** The ring's room among the labels: never seen, above every base-map name (aboutRingLayers). */
+  aboutRoom: 'dm-about-room',
   pinsSelected: 'dm-pins-selected',
   pins: 'dm-pins',
   hereHalo: 'dm-here-halo',
@@ -110,6 +125,9 @@ export const LAYERS = {
 
 /** Every layer that draws a place's chip (a tap on one chooses that place). */
 export const CHIP_LAYERS = [LAYERS.chipSelected, LAYERS.chips, LAYERS.chipsLocal] as const;
+
+/** How far from a marker's centre a tap counts, in px: a 44 px target, though the ring is 18. */
+const ABOUT_TAP = 22;
 
 const EMPTY: GeoFeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -351,15 +369,21 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
     const chipLayers = present([...CHIP_LAYERS]);
     // A chip hidden because the edge cut it (hideCutChips) is not there to the finger either.
     const shown = (f: MapGeoJSONFeature) => !f.state?.[CUT_STATE];
-    const near = map
-      .queryRenderedFeatures(
-        [
-          [x - 10, y - 10],
-          [x + 10, y + 10],
-        ],
-        { layers: present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS]) },
-      )
-      .filter(shown);
+    const around = (slack: number, layers: string[]) =>
+      layers.length
+        ? map.queryRenderedFeatures(
+            [
+              [x - slack, y - slack],
+              [x + slack, y + slack],
+            ],
+            { layers },
+          )
+        : [];
+    const near = [
+      ...around(10, present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS])).filter(shown),
+      // the ring's own half counts already: what is drawn inside the box answers
+      ...around(ABOUT_TAP - RING_SIZE / 2, present([LAYERS.about])),
+    ];
     const key = (f: MapGeoJSONFeature) => `${f.layer.id}|${String(f.properties[PLACE_PROPS.id] ?? f.properties[WORK_PROPS.recordId])}`;
     const under = new Set(chipLayers.length ? map.queryRenderedFeatures(event.point, { layers: chipLayers }).filter(shown).map(key) : []);
     const hits = new Map<TapHit, MapGeoJSONFeature>();
@@ -378,12 +402,13 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
     const choice = chooseTap(
       near.map((f) => hit(f, away(f))),
       fills.map((f) => hit(f, 0)),
-      { pins: LAYERS.pins, roads: LAYERS.roads, chips: CHIP_LAYERS, chipSelected: LAYERS.chipSelected },
+      { pins: LAYERS.pins, roads: LAYERS.roads, about: LAYERS.about, chips: CHIP_LAYERS, chipSelected: LAYERS.chipSelected },
     );
     if (!choice) return;
     const chosen = hits.get(choice.hit)!;
     if (choice.kind === 'work') {
-      if (typeof chosen.properties[WORK_PROPS.recordId] === 'string') emit('workClick', { recordId: chosen.properties[WORK_PROPS.recordId] as string, lngLat });
+      const recordId: unknown = chosen.properties[WORK_PROPS.recordId];
+      if (typeof recordId === 'string') emit('workClick', { recordId, lngLat, ...(chosen.layer.id === LAYERS.about ? { about: true } : {}) });
       return;
     }
     const place: MapGeoJSONFeature = chosen;
@@ -408,7 +433,7 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const layers = present([LAYERS.pins, LAYERS.roads, ...CHIP_LAYERS, LAYERS.fill, LAYERS.noData]);
+      const layers = present([LAYERS.pins, LAYERS.roads, LAYERS.about, ...CHIP_LAYERS, LAYERS.fill, LAYERS.noData]);
       const hit = layers.length > 0 && map.queryRenderedFeatures(event.point, { layers }).length > 0;
       map.getCanvas().style.cursor = hit ? 'pointer' : '';
     });
@@ -424,6 +449,9 @@ function listen(map: MapLibreMap, emit: EmitMapEvent) {
   const overlaysChanged = () => hideCutChips(map);
   globalThis.document?.addEventListener(OVERLAYS_CHANGED, overlaysChanged);
   map.on('remove', () => globalThis.document?.removeEventListener(OVERLAYS_CHANGED, overlaysChanged));
+
+  // A chosen marker's disc waits for the tile that holds the marker (a link opens before its tiles).
+  map.on('idle', () => drawAboutDiscs(map));
 
   // Pictures are painted when a layer first asks for them (MapLibre 6: a resolver, not an event).
   map.setMissingStyleImageResolver((id) => {
@@ -637,6 +665,93 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
     layout: chipLayout(state, 'selected') as never,
     paint: { 'text-color': palette.chipTextSelected },
   });
+  if (state.about) addAboutLayers(map, state);
+}
+
+/* ───────────────────────── "about here" markers ───────────────────────── */
+
+/** The chosen work whose discs are drawn, and round which of its markers. */
+const discs = new WeakMap<MapLibreMap, { work: string | null; points: MarkPoint[] }>();
+
+/**
+ * The ring's two symbol layers, both on the works tiles' "about" layer: no other source, no other
+ * tile. MapLibre places symbols layer by layer from the top of the stack down, and a symbol placed
+ * later gives way to one placed earlier unless its overlap is "always" (6.21: pauseable_placement.ts,
+ * collision_index.ts). The base-map names lie above all of DeshMap's marks, so a ring with overlap
+ * "never" lost to any name over it: not drawn, and a tap there opened the union (AH6 review).
+ * - `ring` is what is seen and tapped: below roads, chips and pins (A3), overlap "always" so nothing
+ *   hides it, placement ignored so it takes no room from what is placed after it.
+ *   queryRenderedFeatures still finds it: ignored boxes keep a grid of their own.
+ * - `room` is never seen (opacity 0): the same picture high in the stack, placed before the names and
+ *   not ignored, so a name that would lie over a ring gives way. The ring itself never moves.
+ */
+export function aboutRingLayers(theme: Theme): { ring: SymbolLayerSpecification; room: SymbolLayerSpecification } {
+  const base = { type: 'symbol', source: SOURCES.works, 'source-layer': SOURCE_LAYER.about, minzoom: ABOUT_MIN_ZOOM } as const;
+  const image: ExpressionSpecification = ['concat', 'dm-ring:', theme, ':', ['get', ABOUT_PROPS.stage]];
+  return {
+    ring: { ...base, id: LAYERS.about, layout: { 'icon-image': image, 'icon-overlap': 'always', 'icon-ignore-placement': true, 'symbol-sort-key': STAGE_ORDER } },
+    // padding 0: the ring's own 18 px box, and no more, is taken from the labels
+    room: { ...base, id: LAYERS.aboutRoom, layout: { 'icon-image': image, 'icon-overlap': 'always', 'icon-padding': 0 }, paint: { 'icon-opacity': 0 } },
+  };
+}
+
+/**
+ * The disc and the ring lie above the shading and the outlines and below every road line, chip and pin:
+ * "about here" never covers anything exact (A3). The ring is always drawn, and base-map names give way
+ * to it (aboutRingLayers).
+ */
+function addAboutLayers(map: MapLibreMap, state: DataLayerState) {
+  discs.delete(map);
+  map.addSource(SOURCES.aboutDisc, { type: 'geojson', data: EMPTY as never });
+  map.addLayer(
+    {
+      id: LAYERS.aboutDisc,
+      type: 'fill',
+      source: SOURCES.aboutDisc,
+      minzoom: ABOUT_MIN_ZOOM,
+      paint: { 'fill-color': stageColorExpression(state.theme), 'fill-opacity': 0.1 },
+    },
+    LAYERS.roadsSelected,
+  );
+  map.addLayer(
+    {
+      id: LAYERS.aboutDiscEdge,
+      type: 'line',
+      source: SOURCES.aboutDisc,
+      minzoom: ABOUT_MIN_ZOOM,
+      paint: { 'line-color': stageColorExpression(state.theme), 'line-width': 1, 'line-dasharray': [4, 4], 'line-opacity': 0.8 },
+    },
+    LAYERS.roadsSelected,
+  );
+  const { ring, room } = aboutRingLayers(state.theme);
+  map.addLayer(ring, LAYERS.roadsSelected);
+  // under the selected place's chip, the top layer: above every base-map label
+  map.addLayer(room, LAYERS.chipSelected);
+}
+
+function removeAboutLayers(map: MapLibreMap) {
+  for (const id of [LAYERS.aboutRoom, LAYERS.about, LAYERS.aboutDiscEdge, LAYERS.aboutDisc]) map.removeLayer(id);
+  map.removeSource(SOURCES.aboutDisc);
+  discs.delete(map);
+}
+
+/**
+ * The disc of the chosen work's markers (a work with two institutions has two), from the tiles the
+ * map holds. A disc once drawn stays while its work is chosen, also when the tile has left the screen.
+ */
+function drawAboutDiscs(map: MapLibreMap) {
+  const now = applied.get(map);
+  if (!now?.about || !map.getSource(SOURCES.aboutDisc)) return;
+  let drawn = discs.get(map);
+  if (!drawn || drawn.work !== now.aboutWork) {
+    if (drawn?.points.length) setGeo(map, SOURCES.aboutDisc, EMPTY);
+    discs.set(map, (drawn = { work: now.aboutWork, points: [] }));
+  }
+  if (!drawn.work) return;
+  const found = map
+    .querySourceFeatures(SOURCES.works, { sourceLayer: SOURCE_LAYER.about, filter: ['==', ['get', ABOUT_PROPS.recordId], drawn.work] })
+    .flatMap((f): MarkPoint[] => (f.geometry.type === 'Point' ? [{ at: f.geometry.coordinates as LngLat, stage: String(f.properties[ABOUT_PROPS.stage]) }] : []));
+  if (addNewPoints(drawn.points, found)) setGeo(map, SOURCES.aboutDisc, { type: 'FeatureCollection', features: drawn.points.map((p) => aboutDisc(p.at, p.stage)) });
 }
 
 /* ───────────────────────── changes after the layers exist ───────────────────────── */
@@ -649,6 +764,8 @@ interface Applied {
   outline: GeoFeature | null;
   selectedWork: string | null;
   chip: SelectedChip | null;
+  about: boolean;
+  aboutWork: string | null;
   here: Here | null;
 }
 
@@ -664,6 +781,8 @@ function remember(map: MapLibreMap, state: DataLayerState) {
     outline: state.selectedOutline,
     selectedWork: state.selectedWork,
     chip: state.selectedChip,
+    about: state.about,
+    aboutWork: state.aboutWork,
     here: state.here,
   });
 }
@@ -703,5 +822,10 @@ export function applyDataState(map: MapLibreMap, state: DataLayerState): void {
   }
   if (state.selectedChip !== before.chip) setGeo(map, SOURCES.selectedChip, selectedChipData(state.selectedChip));
   if (state.here !== before.here) setGeo(map, SOURCES.here, hereData(state.here));
+  if (state.about !== before.about) {
+    if (state.about) addAboutLayers(map, state);
+    else removeAboutLayers(map);
+  }
   remember(map, state);
+  if (state.about && (!before.about || state.aboutWork !== before.aboutWork)) drawAboutDiscs(map);
 }

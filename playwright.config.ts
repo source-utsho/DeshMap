@@ -123,6 +123,24 @@ const ABOUT_ENV: Record<string, string> = {
   ...(NET1 || NET2 || NET3 ? {} : { DESHMAP_E2E: '1', E2E_ABOUT_FIXTURE: process.env.E2E_ABOUT_FIXTURE }),
 };
 
+// Browser tests must not write to the live database (docs/ARCHITECTURE.md "Browser tests never write
+// to the live database"): with E2E_DB=read-only, the default for E2E_ABOUT, the database in
+// DATABASE_URL is opened read-only (for the server this file starts and for the tests' own reads)
+// and rate limits are counted in the server's memory. E2E_DB=live is left for the suites that must
+// write (contributions, accounts, moderation, network step 2): they write to DATABASE_URL's database.
+// With posts on that is never the live one (above).
+// A server already running on E2E_PORT is reused as it was started: this file cannot check it.
+const E2E_DB = process.env.E2E_DB?.trim() || (ABOUT ? 'read-only' : 'live');
+// a misspelt value must not quietly mean the live database
+if (E2E_DB !== 'read-only' && E2E_DB !== 'live') throw new Error(`E2E_DB must be "read-only" or "live", not "${E2E_DB}"`);
+const READ_ONLY = E2E_DB === 'read-only';
+const RO_OPTION = 'default_transaction_read_only=on';
+if (READ_ONLY && process.env.DATABASE_URL && !process.env.DATABASE_URL.includes(RO_OPTION)) {
+  // postgres (src/lib/db) sends an unknown URL parameter as a setting of the session
+  process.env.DATABASE_URL += `${process.env.DATABASE_URL.includes('?') ? '&' : '?'}${RO_OPTION}`;
+}
+const READ_ONLY_ENV: Record<string, string> = READ_ONLY ? { DESHMAP_E2E: '1', DESHMAP_RATE_LIMIT: 'memory' } : {};
+
 // The gate is always on in these tests, so that it is tested. Without settings, a throwaway key is used.
 export const PREVIEW_KEY = process.env.DESHMAP_PREVIEW_KEY || 'e2e-preview-key';
 
@@ -208,6 +226,7 @@ export default defineConfig({
         DESHMAP_ORIGIN: '',
         ...ABOUT_ENV,
         ...NET2_ENV,
+        ...READ_ONLY_ENV,
       },
     },
     // Started fresh each run (never reused): it must hold this run's app secret.

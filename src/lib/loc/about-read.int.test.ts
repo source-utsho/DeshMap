@@ -56,7 +56,8 @@ beforeAll(async () => {
       list text not null, licence text not null, geom geometry(Point, 4326) not null, place_id text, union_id text, upazila_id text, district_id text, how jsonb not null,
       primary key (work_id, part));
     create table pub.loc_candidate (record_id text not null, work_id text, task text not null, part smallint not null default 0, n_parts smallint not null default 1,
-      priority integer not null, payload jsonb not null, input_hash text, primary key (record_id, task, part));`);
+      priority integer not null, payload jsonb not null, input_hash text, primary key (record_id, task, part));
+    create table pub.record (record_id text primary key, work_id bigint not null);`);
   let i = 0;
   const would: object[] = [];
   const cand: object[] = [];
@@ -74,9 +75,11 @@ beforeAll(async () => {
   }
   await db`insert into pub.loc_candidate select * from jsonb_populate_recordset(null::pub.loc_candidate, ${db.json(cand as never)})`;
   await db`insert into bld.about_would select (jsonb_populate_record(null::bld.about_would, r || '{"geom":"SRID=4326;POINT(90.00012 20.00012)"}')).* from jsonb_array_elements(${db.json(would as never)}) r`;
+  // every record's work; AC-81 is a second record of AB-81's work that is no candidate
+  await db`insert into pub.record select record_id, work_id::bigint from bld.about_would union all select 'AC-81', 5081`;
   await db`insert into app.loc_audit (record_id, input_hash, task, method, auditor, verdict)
            select record_id, input_hash, 'site', 'agent_site', 'x', 'right' from pub.loc_candidate where record_id in ('AB-1', 'AB-2', 'AB-3')`;
-  writeFileSync(exclude, `# an earlier audit\n${Array.from({ length: 60 }, (_, k) => `AB-${k + 4}\t0`).join('\n')}\nAB-701\t0\nAB-5\t7\nZZ-1\t0\n`);
+  writeFileSync(exclude, `# an earlier audit\n${Array.from({ length: 60 }, (_, k) => `AB-${k + 4}\t0`).join('\n')}\nAB-701\t0\nAB-5\t7\nZZ-1\t0\nAC-81\t0\n`);
 }, 120_000);
 
 afterAll(async () => {
@@ -107,14 +110,18 @@ describe('pnpm loc:about sample', () => {
   it('writes two reader files and a private key, and nothing a reader may not see', () => {
     const r = sample(S1);
     expect(r.err).toBe('');
-    expect(r.out).toContain('app.loc_audit (3 records): 3 would-draw items left out');
-    expect(r.out).toContain('(63 lines: 61 matched an item, 2 did not): 61 would-draw items left out');
-    expect(readFileSync(join(loc, 'about-keys', `${S1}.unmatched.tsv`), 'utf8')).toBe(`# ${exclude}\nAB-5\t7\nZZ-1\t0\n`);
+    expect(r.out).toContain('app.loc_audit (3 records): 3 (dghs_loc 0, nsdi 3, osm 0) would-draw items left out');
+    // AC-81 is no item, but its work is AB-81's: left out by work (AH4b)
+    expect(r.out).toContain('(64 lines: 61 matched an item, 3 did not): 62 (dghs_loc 0, nsdi 61, osm 1) would-draw items left out '
+      + '(by item 61 (dghs_loc 0, nsdi 60, osm 1); by work 1 (dghs_loc 0, nsdi 1, osm 0) more)');
+    expect(r.out).toContain('the exclude files together: by item 61 (dghs_loc 0, nsdi 60, osm 1); by work 1 (dghs_loc 0, nsdi 1, osm 0) more');
+    expect(r.out).toMatch(/left to draw from, after every exclusion: \d+ \(dghs_loc \d+, nsdi \d+, osm \d+\)/);
+    expect(readFileSync(join(loc, 'about-keys', `${S1}.unmatched.tsv`), 'utf8')).toBe(`# ${exclude}\nAB-5\t7\nZZ-1\t0\nAC-81\t0\n`);
     const items = key(S1).items;
     expect(items).toHaveLength(200);
     for (const l of Object.keys(COUNTS)) expect(items.filter((x) => x.list === l).length).toBeGreaterThanOrEqual(30);
     const num = (x: KeyItem) => Number(x.record_id.slice(3));
-    expect(items.filter((x) => num(x) <= 63 || num(x) === 701 || num(x) % 40 === 0)).toEqual([]);
+    expect(items.filter((x) => num(x) <= 63 || num(x) === 701 || num(x) === 81 || num(x) % 40 === 0)).toEqual([]);
 
     const [a, b] = [lines(S1, 'a'), lines(S1, 'b')];
     const listOf = new Map(items.flatMap((x) => [[x.a, x.list], [x.b, x.list]]));
@@ -124,7 +131,10 @@ describe('pnpm loc:about sample', () => {
       expect(file.map((x) => x.item as string).sort()).toEqual(items.map((x) => x[half]).sort());
       expect(file.filter((x, i) => i > 0 && listOf.get(x.item as string) !== listOf.get(file[i - 1].item as string)).length).toBeGreaterThan(50);
       for (const x of file) {
-        expect(Object.keys(x)).toEqual(['item', 'work', 'places', 'institution']);
+        // (changed by AH4b: `others`, here always empty, since each mock item has one candidate, and `look_alikes`)
+        expect(Object.keys(x)).toEqual(['item', 'work', 'places', 'institution', 'others', 'look_alikes']);
+        expect(x.others).toEqual([]);
+        expect(x.look_alikes).toEqual([{ name: 'Kharkhari Girls High School', list: 'BANBEIS' }]);
         expect(Object.keys(x.work as object)).toEqual(['title', 'title_bn', 'description', 'location_words']);
         expect(Object.keys(x.institution as object)).toEqual(['names', 'kind', 'village', 'union', 'upazila', 'list']);
       }
@@ -251,7 +261,7 @@ describe('pnpm loc:about score', () => {
     expect(cli(['sample', '--seed', S1, '--exclude', exclude, '--dir', 'loc-about-other']).err).toContain('already recorded');
     expect(cli(['sample', '--seed', S2, '--exclude', exclude, '--dir', 'loc-about-other']).err).toContain('its key is not in');
 
-    expect(sample(S2).out).toContain(`the sample ${S1} (200 items): 200 would-draw items left out`);
+    expect(sample(S2).out).toMatch(new RegExp(`the sample ${S1} \\(200 items\\): 200 \\(dghs_loc \\d+, nsdi \\d+, osm \\d+\\) would-draw items left out`));
     const first = new Set(key(S1).items.map((x) => x.record_id));
     expect(key(S2).items.filter((x) => first.has(x.record_id))).toEqual([]);
     answer(S2, 'a');

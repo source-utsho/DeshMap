@@ -63,9 +63,18 @@ badge's second line, the preview, the work page, /data).
 | Shape | 28 px filled circle with the work-type glyph, white ring, shadow | **18 px hollow ring**, 2.5 px **dashed** stroke in the stage colour, paper fill (`--surface`, 85%), **no glyph, no white ring, no shadow** | the place shaded, with a count chip at its label point |
 | Colour | the stage tokens `--st-*` (`--st-open`, `--st-underway` …) | the same stage tokens, used for the stroke only | the ramp |
 | From zoom | 10 (half size), full from 13 | **12** (the union tier) | its tier |
-| Crowding | always drawn ("hiding one would hide a work") | **gives way**: where markers crowd, one may hide another. It never hides a pin, a road line or a chip. A hidden marker hides no work, because the work is still counted in its shaded place | — |
-| Clustering | none | none (giving way is enough at 18 px) | — |
-| Layer order | on top | above the road lines, **below** the chips and the pins | bottom |
+| Crowding | always drawn ("hiding one would hide a work") | **always drawn** (lead's ruling, 25 Dec 2026, AH6b): no base-map name, label or other symbol hides it; where markers crowd they overlap. Base-map names give way to it. It never covers a pin, a road line or a chip: those are drawn over it | — |
+| Clustering | none | none (at 18 px overlapping rings stay readable as rings) | — |
+| Layer order | on top | above the shading and outlines, **below** the road lines, the chips and the pins (corrected 25 Dec 2026: A3 governs) | bottom |
+
+**A ring is always visible and tappable; base-map names give way to it; it stays below roads; a tap
+on a ring opens the work before the place.** Where a base-map name would lie over a ring, the name
+is not drawn; the ring is never moved. A pin, a road line or a chip drawn over a ring keeps its own
+tap (a chip only exactly under the finger; the selected place's chip does not: its place is open
+already, so a tap where it lies over a ring opens the ring's work). A count chip whose box would cover a ring gives way to it, as it already gives way to a
+base-map name (the map places the base map's names before the chips); the place stays shaded, its
+tap and its sheet carry the count, and the selected place's chip is never hidden (ruled by the lead,
+25 Dec 2026; built in AH6b).
 
 It also differs from the place hint's 14 px hollow **diamond** (◇) on the work page's small map. That
 diamond is "a place with a similar name", not the work.
@@ -210,6 +219,7 @@ theme where it is visual.
 | A11 | A person never sees a coordinate, a feature id, a list's record id or a reader's label in any text. The map's tiles carry no institution name. |
 | A12 | A person using a screen reader hears "{headline}: about here, not exact" for a marker. |
 | A13 | When a person follows "Know the exact spot? Show us", the pin flow opens as today. No position leaves the phone before "pin it here". |
+| A14 | From zoom 12, a person sees every marker even where a base-map name would lie over it (the name is not drawn there), and a tap on it opens the work, not the place. A pin, a road line or a chip over a marker still takes its own tap. |
 
 ## 8. The gate
 
@@ -234,7 +244,8 @@ theme where it is visual.
 - Strata by list, proportional to the would-draw counts, with at least 30 from each list that will
   draw (so with DGHS in: about 140 NSDI, 30 OpenStreetMap, 30 DGHS).
 - A second read, if one is needed, uses the seed `dm-about-read-2:` and leaves out every item of the
-  first.
+  first, and (added 25 Dec 2026, before any read was drawn) every other part and record of the first
+  one's works.
 
 **Who reads.** Two fresh reader sessions. They are not the original readers, not the auditor and
 not each other. Each gets its own file, in its own order. Neither sees the other's answers, the
@@ -243,16 +254,69 @@ stratum an item is in. Each item shows:
 - the work's title (Bangla and English), its description and location words;
 - the places the record names;
 - the institution as the list gives it: name(s), kind, village, union, upazila;
-- the list's name.
+- the list's name;
+- (added 25 Dec 2026, before any read was drawn) the other candidates the original readers were
+  shown for the item, each in the same form (names, kind, village, union, upazila, list) and without
+  any id, distance or position;
+- (added 25 Dec 2026, before any read was drawn) the look-alikes the original readers were shown:
+  institutions of name-only lists, each with only its name and list.
+
+(added 25 Dec 2026, before any sample was drawn) **Rulings A–H.** The session that will supply the
+readers found four weaknesses in the read as card AH4 built it; the lead ruled on them, and on the
+points of AH4b's review, before any sample was drawn, and card AH4b built the rulings into the tool
+and the sheet. (A) Each item also shows `others`: the other candidates the original readers were
+shown for it, the drawn one left out, each with only its names, kind, village, union, upazila and
+list, sorted by name and then union so that the order tells nothing; when there are more than 12, the
+12 whose names are most like the institution's, and the number left out. (B) Question 1 asks about
+the work's title, description and location words, not only its title; likewise the rule for works
+that name several institutions now speaks of the work's texts, not its title. (C) When the places or
+the texts name an upazila and the institution lies in none of them, or, when the texts name unions,
+in none of those, that is a yes to question 2; an empty field on either side is no reason for unsure and none for yes.
+(D) Spelling, abbreviation and Bangla against English are the same name; another kind, or a
+distinguishing word missing or added, is not a plain yes. (E) The general rule: when another entry
+fits the work's texts as well as this institution, question 1 is unsure; when it fits better, no.
+(F) A marker is also left out when any record of its work is in an exclude file, whatever the part;
+each rule's count is printed by list; a second read leaves out every work of the first. (G) The clear
+cases of E: an entry from another list with the same name and kind and no differing place field is
+the same institution listed twice, and an entry the texts name as another of several institutions is
+not a rival either; a rival has the same or a nearly identical name and the same kind and a differing
+union or village, or stands in the institution's own list; a rival is never ignored but weighed by
+the general rule, and 'another of several' comes before 'a rival'. (H) Each item also shows `look_alikes`, the
+name-only institutions the original readers were shown, each with its name and list only: one with
+this institution's name is ignored, one with another name that fits the texts better makes question 1
+no, as well, unsure. Four more points, raised by the reader session on the final sheet and
+ruled by the lead on what the marker promises ("the work is at this institution"), also before any
+sample was drawn: (I) a union the texts name only inside the institution's own name is the name, not
+a statement of place, and does not by itself make question 2 yes (a union office or union health
+centre that stands in the town beside its union is still that institution); a union named on its own
+does. (J) Status words (Govt., Non-Govt., Registered, Nationalised, Model, Pilot) do not distinguish,
+unless a rival (an entry in the same list, or with a differing union or village) differs only by
+such a word, while such a variant in another list or among the look-alikes is the institution listed
+twice; level words of one stream (Dakhil to Kamil; Junior
+to High; High School against School & College; College against Degree College) are the same
+institution when the rest of the name and the place agree and no other entry fits as well (an
+upgraded institution stands on the same ground); primary against secondary, school against madrasa
+and the health tiers stay different kinds, and so do a union health and family welfare centre and
+a union health centre or sub-centre (a union can have both; same kind only when texts and list
+entry both say family welfare centre, or neither does; otherwise question 1 is unsure). (K) The same-name rule holds for upazila and union names;
+a renamed or carved-out upazila is the same place when the reader is sure of it, otherwise question 2
+is unsure. (L) A work on the institution's own ground (building, quarter, wall, gate, toilet, field,
+inner road) is at the institution; a road to or past it, or a bank, drain, bridge or culvert beside
+it, is the landmark case of question 2. I and J make the read a little less strict than the literal
+words of C and D; they are registered here with their reason.
+The sheet (READ-SHEET.md, "How to judge") holds C, D, E and G to L in full. No bar,
+seed, size, floor or counting rule changed. One limit remains: the readers judge from the texts and
+the list entries, not from the ground.
 
 **What each reader answers, per item:**
-1. *Is the institution the work's title names this institution?* yes / no / unsure.
+1. *Is the institution that the work's title, description or location words name this institution?*
+   yes / no / unsure. (changed 25 Dec 2026, before any read was drawn: it asked about the title only)
 2. *Does anything in the work's texts say the work is somewhere else? For example, another village,
    union or institution, or the institution named only as a landmark along a road, river, embankment
    or drain.* no / yes / unsure.
 
-(added 25 Dec 2026, before any read was drawn) If the work's title names several institutions,
-answer 1 yes when this institution is one of them. The other institutions the title names do not,
+(added 25 Dec 2026, before any read was drawn) If the work's texts name several institutions,
+answer 1 yes when this institution is one of them. The other institutions the texts name do not,
 by themselves, count as 'somewhere else' in question 2.
 
 **Right** = both readers answered 1 *yes* and 2 *no*. Every other combination (a no, a yes to 2, any
