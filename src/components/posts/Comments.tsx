@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/Toast';
 import { formatDateTime } from '@/lib/format';
 import type { CommentList, CommentView, PostItem } from '@/lib/posts/types';
 import { actLine, askComments, dropComment, goOnReading, type ActProblem, type SentComment } from './acts';
-import { countsOf, deletedHere, keepCounts, keepDeleted, useCounts, useMember } from './list';
+import { countsOf, deletedHere, keepCounts, keepDeleted, useCounts } from './list';
 import { useMemberAction } from './member-action';
 import { askName } from './my-name';
 import { Mark } from './PostCard';
@@ -43,7 +43,7 @@ export interface CommentsProps {
   member: boolean;
 }
 
-export function Comments({ post, first, member: drawnFor }: CommentsProps) {
+export function Comments({ post, first, member }: CommentsProps) {
   const { lang, t } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -64,7 +64,6 @@ export function Comments({ post, first, member: drawnFor }: CommentsProps) {
     setShown(goOnReading(shown, first));
   }
   const { comments: n } = useCounts(post);
-  const [member, signedOut] = useMember(drawnFor, post);
 
   const listed = shown.comments.filter((c) => !gone.includes(c.id));
   const mine = added.filter((c) => !gone.includes(c.id) && !shown.comments.some((s) => s.id === c.id));
@@ -75,7 +74,7 @@ export function Comments({ post, first, member: drawnFor }: CommentsProps) {
     if (to) box.current?.querySelector<HTMLElement>(to === 'title' ? 'h2' : `[data-comment="${to}"]`)?.focus();
   }, [shown, gone, added]);
 
-  const { opener, busy, reach, tap, joinSheet } = useMemberAction({
+  const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
     member,
     intent: `comment.${post.id}`,
     lead: t('posts.comment.lead'),
@@ -140,11 +139,8 @@ export function Comments({ post, first, member: drawnFor }: CommentsProps) {
           postId={post.id}
           lang={lang}
           member={member}
-          onSignedOut={() => {
-            signedOut();
-            router.refresh();
-          }}
-          onJoin={tap}
+          waits={busy}
+          onSignIn={member ? signIn : tap}
           onClose={() => setWriting(false)}
           onSent={onSent}
         />

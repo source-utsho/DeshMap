@@ -77,10 +77,10 @@ async function openPostSheet(page: Page, { lang, baseURL, after }: Parameters<Sc
 }
 
 /** A work with a pin: its page has every part a work's page can have. */
-async function workPath(): Promise<string> {
+async function workPath(nth = 0): Promise<string> {
   const [{ id }] = await e2eDb()<{ id: string }[]>`
     select w.anchor_record_id as id from pub.work w join pub.work_place p using (work_id)
-     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1`;
+     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1 offset ${nth}`;
   return `/w/${id}`;
 }
 
@@ -97,7 +97,7 @@ async function openAddress(
   const picture = await sharp(await makeJpeg(1600, 1200)).webp().toBuffer();
   const { postId } = await seedPost({
     accountId: member.accountId,
-    page: { kind: 'work', id: (await workPath()).slice(3) },
+    page: { kind: 'work', id: (await workPath(1)).slice(3) }, // its photos go while other tests look at the first one
     body: `রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}`,
     photos: [{ placeId: 'U-166', rough: true, tag: 'during', picture }, { atSite: true, picture }],
     likeCount: 12,
@@ -339,7 +339,7 @@ const SCREENS: Screen[] = [
     fails: true,
     async open(page, at) {
       const section = await openPosts(page, at, 6);
-      await page.route('**/api/posts/*/like', (route) => route.fulfill({ status: 401, json: { type: 'signed_out' } }));
+      await page.route('**/api/posts/*/like', (route) => route.fulfill({ status: 403, json: { type: 'blocked' } }));
       await section.getByTestId('post-like').first().click();
       await expect(section.getByTestId('post-like-problem').first()).not.toBeEmpty();
       return section;

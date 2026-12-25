@@ -788,6 +788,10 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
     bn: { like: 'লাইক দিতে DeshMap-এ যোগ দিন। কে লাইক দিয়েছেন, তা কাউকে দেখানো হয় না।', comment: 'মন্তব্য করতে DeshMap-এ যোগ দিন। আপনার বেছে নেওয়া নাম মন্তব্যের পাশে থাকবে।' },
     en: { like: 'Join DeshMap to like a post. Nobody is shown who liked it.', comment: 'Join DeshMap to comment. The name you choose will stand beside your comment.' },
   } as const;
+  const OUT = {
+    bn: { heart: 'আপনি বেরিয়ে গেছেন। আগে আবার ঢুকুন।', box: 'আপনি বেরিয়ে গেছেন। মন্তব্য করতে আবার ঢুকুন।' },
+    en: { heart: 'You are signed out. Sign in again first.', box: 'You are signed out. Sign in again to comment.' },
+  } as const;
   let author: E2eAccount;
   let postId: string;
   test.beforeEach(async () => {
@@ -908,6 +912,74 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
       await expect(page.getByTestId('comment-who')).toContainText(member.displayName, { timeout: 30_000 });
       await asItWas(page, `/p/${postId}`);
       expect(await likes()).toEqual({ kept: 0, rows: 0 });
+    });
+
+    test(`signed out meanwhile, a member taps the heart: the sheet opens, and back in there is one like; but none is taken back that way (${lang})`, async ({ page, context, baseURL, allowProblems }) => {
+      allowProblems.value = true; // 401
+      await visitor(context, baseURL!, lang);
+      const member = await account();
+      await signIn(context, baseURL!, member);
+      await page.goto(`/w/${work}`);
+      const line = page.locator(`[data-post="${postId}"]`).getByTestId('post-like-problem');
+      const count = lang === 'bn' ? '১টি লাইক' : '1 like';
+      await context.clearCookies({ name: member.cookie.name });
+      await heart(page).click();
+      await withLead(page, LEAD[lang].like);
+      await expect(line).toHaveText(OUT[lang].heart);
+      await expect(heart(page)).toHaveAttribute('aria-pressed', 'false');
+      expect(await likes()).toEqual({ kept: 0, rows: 0 });
+      await byEmail(page, member.detail);
+      await given(page, count);
+      await expect(line).toBeEmpty();
+      await asItWas(page, `/w/${work}`);
+
+      // Signed out again. This tap takes the like back: whoever signs in next has not asked for one.
+      await context.clearCookies({ name: member.cookie.name });
+      await heart(page).click();
+      await expect(line).toHaveText(OUT[lang].heart);
+      await expect(heart(page)).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 }); // drawn for a visitor
+      await expect(heart(page)).toHaveText(count);
+      await nothingOpens(page);
+      expect(await likes()).toEqual({ kept: 1, rows: 1 });
+      // The next tap is a visitor's. The sheet closed without joining leaves no entry of its own behind: one Back leaves the page.
+      await heart(page).click();
+      await withLead(page, LEAD[lang].like);
+      await expect(line).toBeEmpty();
+      await page.keyboard.press('Escape');
+      await asItWas(page, `/w/${work}`);
+      await page.goBack();
+      expect(page.url()).toBe('about:blank');
+    });
+
+    test(`signed out while writing a comment: the way back in is in the box, and the words are still there (${lang})`, async ({ page, context, baseURL, allowProblems }) => {
+      allowProblems.value = true; // 401
+      await visitor(context, baseURL!, lang);
+      const member = await account();
+      await signIn(context, baseURL!, member);
+      await page.goto(`/p/${postId}`);
+      const [words, who, problem] = [page.getByTestId('comment-words'), page.getByTestId('comment-who'), page.getByTestId('comment-problem')];
+      await page.getByTestId('comment-button').click();
+      await expect(who).toContainText(member.displayName, { timeout: 30_000 });
+      await words.fill('আমার কথা');
+      await context.clearCookies({ name: member.cookie.name });
+      await page.getByTestId('comment-send').click();
+      await expect(problem).toHaveText(OUT[lang].box);
+      await expect(who).not.toContainText(member.displayName);
+      for (const how of ['closed without', 'signed in']) {
+        await page.getByTestId('comment-sign-in').click();
+        await withLead(page, LEAD[lang].comment);
+        if (how === 'signed in') await byEmail(page, member.detail);
+        else await page.keyboard.press('Escape');
+        await asItWas(page, `/p/${postId}`);
+        await expect(words).toHaveValue('আমার কথা');
+      }
+      await expect(who).toContainText(member.displayName, { timeout: 45_000 });
+      await expect(problem).toBeEmpty();
+      await expect(words).toBeFocused();
+      await page.getByTestId('comment-send').click();
+      await expect(page.getByTestId('comment-body')).toHaveText('আমার কথা');
+      await page.goBack();
+      expect(page.url()).toBe('about:blank');
     });
   }
 });

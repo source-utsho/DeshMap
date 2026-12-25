@@ -92,7 +92,7 @@ export const posts: Translation<typeof source> = {
   'comment.delete.done': 'Your comment has been deleted.',
   'comment.delete.gone': 'The comment is no longer there.',
   'comment.delete.notYours': 'The comment was not deleted: another member is signed in here now, and it is not theirs.',
-  'act.signedOut': 'You are signed out. Tap the heart once more to sign in again.',
+  'act.signedOut': 'You are signed out. Sign in again first.',
   'act.blocked': 'Likes and comments from this phone or account are blocked.',
   'act.gone': 'This post is no longer open to everybody.',
   'act.day': 'You have reached the limit of comments for one day. You can comment again in {time}.',

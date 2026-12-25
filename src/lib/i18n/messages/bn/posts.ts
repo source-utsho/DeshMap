@@ -111,7 +111,7 @@ export const posts = {
   'comment.delete.gone': 'মন্তব্যটি আর নেই।',
   'comment.delete.notYours': 'মন্তব্যটি মুছে যায়নি: এখানে এখন অন্য একজন সদস্য ঢুকে আছেন, মন্তব্যটি তাঁর নয়।',
   // Why a like or a comment did not go through. No connection, too many tries and the rest: “delete.offline”, “delete.limit”, …
-  'act.signedOut': 'আপনি বেরিয়ে গেছেন। আবার ঢুকতে হার্টে আরেকবার চাপুন।',
+  'act.signedOut': 'আপনি বেরিয়ে গেছেন। আগে আবার ঢুকুন।',
   'act.blocked': 'এই ফোন বা অ্যাকাউন্ট থেকে লাইক ও মন্তব্য করা বন্ধ আছে।',
   'act.gone': 'পোস্টটি এখন আর সবার জন্য খোলা নেই।',
   'act.day': 'এক দিনে যত মন্তব্য করা যায়, তা হয়ে গেছে। {time} পরে আবার মন্তব্য করতে পারবেন।',

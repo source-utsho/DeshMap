@@ -18,7 +18,7 @@ const WORDS = {
     n: ['০', '১', '২', '৩', '৪', '৫'], count: ['০/৩০০', '৩০১/৩০০', '৩০০/৩০০'], over: '১টি অক্ষর বেশি হয়েছে',
     who: (name: string) => `পাঠালেই সবাই দেখবেন, “${name}” নামে।`, sent: 'মন্তব্য হয়ে গেছে। এখন সবাই দেখতে পাচ্ছেন।',
     deleted: 'আপনার মন্তব্যটি মুছে ফেলা হয়েছে।', notThere: 'মন্তব্যটি আর নেই।', notYours: 'মন্তব্যটি মুছে যায়নি: এখানে এখন অন্য একজন সদস্য ঢুকে আছেন, মন্তব্যটি তাঁর নয়।',
-    signedOutHeart: 'আপনি বেরিয়ে গেছেন। আবার ঢুকতে হার্টে আরেকবার চাপুন।', signedOutBox: 'আপনি বেরিয়ে গেছেন। মন্তব্য করতে আবার ঢুকুন।', signedOutDelete: 'আপনি বেরিয়ে গেছেন। আবার ঢুকে তারপর মুছুন।',
+    signedOutDelete: 'আপনি বেরিয়ে গেছেন। আবার ঢুকে তারপর মুছুন।',
     blocked: 'এই ফোন বা অ্যাকাউন্ট থেকে লাইক ও মন্তব্য করা বন্ধ আছে।', gone: 'পোস্টটি এখন আর সবার জন্য খোলা নেই।',
     day: 'এক দিনে যত মন্তব্য করা যায়, তা হয়ে গেছে। ৯ ঘণ্টা পরে আবার মন্তব্য করতে পারবেন।', limit: 'অনেকবার চেষ্টা হয়েছে। ২ মিনিট পরে আবার চেষ্টা করুন।',
     offline: 'ইন্টারনেট সংযোগ নেই। সংযোগ পেলে আবার চেষ্টা করুন।', network: 'উত্তর আসার আগেই সংযোগ ভেঙে গেছে। আবার চেষ্টা করুন।', failed: 'কিছু একটা কাজ করেনি। আবার চেষ্টা করুন।',
@@ -29,7 +29,7 @@ const WORDS = {
     n: ['0', '1', '2', '3', '4', '5'], count: ['0/300', '301/300', '300/300'], over: '1 letter too many',
     who: (name: string) => `As soon as you send it, everybody sees it, under the name “${name}”.`, sent: 'Your comment is live for everyone now.',
     deleted: 'Your comment has been deleted.', notThere: 'The comment is no longer there.', notYours: 'The comment was not deleted: another member is signed in here now, and it is not theirs.',
-    signedOutHeart: 'You are signed out. Tap the heart once more to sign in again.', signedOutBox: 'You are signed out. Sign in again to comment.', signedOutDelete: 'You are signed out. Sign in again, then delete it.',
+    signedOutDelete: 'You are signed out. Sign in again, then delete it.',
     blocked: 'Likes and comments from this phone or account are blocked.', gone: 'This post is no longer open to everybody.',
     day: 'You have reached the limit of comments for one day. You can comment again in 9 hours.', limit: 'Too many tries. Try again in 2 minutes.',
     offline: 'No internet connection. Try again when you are connected.', network: 'The connection broke before an answer came. Try again.', failed: 'Something did not work. Try again.',
@@ -294,36 +294,6 @@ for (const lang of LANGS) {
     expect((await e2eDb()`select 1 from app.post_comment where post_id = ${postId}`).count).toBe(1);
   });
 
-  test(`signed out while writing: the line, the way back in, and the words are still there (${lang})`, async ({ page, allowProblems }) => {
-    allowProblems.value = true;
-    test.slow();
-    const [author, me] = [await member('e2e লেখক'), await member()];
-    const postId = await seed(author, await workPage(3, lang));
-    await reads(page, lang, me);
-    await page.goto(`/p/${postId}`);
-    await page.getByTestId('comment-button').click();
-    await page.getByTestId('comment-words').fill('আমার কথা');
-    await expect(page.getByTestId('comment-who')).toHaveText(w.who(me.name));
-    await page.context().clearCookies({ name: me.cookie.name });
-    const arrive = await holdBack(page, `/p/${postId}`);
-    await page.getByTestId('comment-send').click();
-    await expect(page.getByTestId('comment-problem')).toHaveText(w.signedOutBox);
-    await page.getByTestId('comment-sign-in').click();
-    await expect(page.getByTestId('join-lead')).toHaveText(w.commentLead, { timeout: 30_000 });
-    arrive();
-    // Back in, as one is by any of the ways: the sheet closes and the page is drawn for the member.
-    await reads(page, lang, me);
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('join-sheet')).toHaveCount(0);
-    await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
-    await expect(page.getByTestId('comment-who')).toHaveText(w.who(me.name), { timeout: 30_000 });
-    await expect(page.getByTestId('comment-problem')).toBeEmpty();
-    await expect(page.getByTestId('comment-words')).toHaveValue('আমার কথা');
-    await expect(page.getByTestId('comment-words')).toBeFocused();
-    await page.getByTestId('comment-send').click();
-    await expect(comments(page)).toHaveCount(1);
-  });
-
   test(`“More comments” brings the next 50 and goes on to the first of them; one’s own new one stands once (${lang})`, async ({ page, allowProblems }) => {
     allowProblems.value = true;
     test.slow();
@@ -447,17 +417,6 @@ for (const lang of LANGS) {
     await expect(problem).toHaveText(w.gone);
     await e2eDb()`update app.post set state = 'public' where post_id = ${postId}`;
 
-    // Signed out meanwhile. The line asks for one more tap, and one is enough, also while the page is still on its way.
-    await page.context().clearCookies({ name: me.cookie.name });
-    const arrive = await holdBack(page, `/w/${at.id}`);
-    await page.waitForTimeout(600);
-    await it.click();
-    await expect(problem).toHaveText(w.signedOutHeart);
-    await page.waitForTimeout(600);
-    await it.click();
-    await expect(page.getByTestId('join-lead')).toHaveText(w.likeLead, { timeout: 30_000 });
-    arrive();
-    await expect(problem).toBeEmpty();
     expect((await e2eDb()`select 1 from app.post_like where post_id = ${postId}`).count).toBe(0);
   });
 }
@@ -571,4 +530,36 @@ test('the box to write in comes only when it is asked for', async ({ page }) => 
   await expect(page.getByTestId('comment-words')).toBeFocused({ timeout: 30_000 });
   expect(await hasBox()).toBe(true);
   expect(names.length).toBeGreaterThan(0);
+});
+
+test('back from another tab where somebody else signed in, or everybody signed out, the box says whose name it is now', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // 401
+  const [author, me, other] = [await member('e2e লেখক'), await member(), await member('e2e সবুজ')];
+  const postId = await seed(author, await workPage(11, 'en'));
+  await reads(page, 'en', me);
+  await page.goto(`/p/${postId}`);
+  await page.getByTestId('comment-button').click();
+  const [who, words] = [page.getByTestId('comment-who'), page.getByTestId('comment-words')];
+  await expect(who).toHaveText(WORDS.en.who(me.name), { timeout: 30_000 });
+  await words.fill('Whose words?');
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await reads(page, 'en', other); // the same phone
+  await comeBack();
+  await expect(who).toHaveText(WORDS.en.who(other.name));
+  // Without a connection what was known stays.
+  await page.route('**/api/auth/account', (route) => route.abort('connectionreset'), { times: 1 });
+  const asked = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/auth/account'));
+  await comeBack();
+  await asked;
+  await expect(who).toHaveText(WORDS.en.who(other.name));
+  await page.context().clearCookies({ name: me.cookie.name });
+  await comeBack();
+  await expect(page.getByTestId('comment-sign-in')).toBeVisible();
+  await expect(page.getByTestId('comment-send')).toHaveCount(0);
+  await reads(page, 'en', me); // back in, in that other tab
+  await comeBack();
+  await expect(who).toHaveText(WORDS.en.who(me.name));
+  await expect(words).toBeFocused();
+  await page.getByTestId('comment-send').click();
+  await expect(comment(page, 'Whose words?').getByTestId('comment-name')).toHaveText(me.name);
 });

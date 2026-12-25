@@ -11,7 +11,7 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { cn } from '@/components/ui/cn';
 import type { PostItem } from '@/lib/posts/types';
 import { actLine, sendLike, type ActProblem } from './acts';
-import { countsOf, keepCounts, useCounts, useMember } from './list';
+import { countsOf, keepCounts, useCounts } from './list';
 import { useMemberAction } from './member-action';
 
 export interface LikeButtonProps {
@@ -20,18 +20,24 @@ export interface LikeButtonProps {
   member: boolean;
 }
 
-export function LikeButton({ post, member: drawnFor }: LikeButtonProps) {
+export function LikeButton({ post, member }: LikeButtonProps) {
   const { lang, t } = useI18n();
   const router = useRouter();
   const { liked, likes } = useCounts(post);
-  const [member, signedOut] = useMember(drawnFor, post);
   /** What the reader has tapped, until the server has said something of it. */
   const [wish, setWish] = useState<boolean | null>(null);
   const [problem, setProblem] = useState<ActProblem | null>(null);
   /** The same, for the one request that runs; null: none does. */
   const wanted = useRef<boolean | null>(null);
 
-  const want = async (on: boolean) => {
+  const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
+    member,
+    intent: `like.${post.id}`,
+    lead: t('posts.like.lead'),
+    run: () => void want(true),
+  });
+
+  async function want(on: boolean): Promise<void> {
     setProblem(null);
     setWish(on);
     const runs = wanted.current !== null;
@@ -47,20 +53,14 @@ export function LikeButton({ post, member: drawnFor }: LikeButtonProps) {
         keepCounts(post.id, { ...countsOf(post), ...answer });
       }
     }
+    const last = wanted.current;
     wanted.current = null;
     setWish(null);
     setProblem(said);
     if (said?.key !== 'signedOut') return;
-    signedOut(); // the next tap opens the Join sheet
-    router.refresh();
-  };
-
-  const { opener, busy, reach, tap, joinSheet } = useMemberAction({
-    member,
-    intent: `like.${post.id}`,
-    lead: t('posts.like.lead'),
-    run: () => void want(true),
-  });
+    if (last) signIn(); // the page comes back for a visitor, the Join sheet opens, and the like is given
+    else router.refresh(); // signing in, perhaps as somebody else, is no way to take a like back
+  }
 
   const on = wish ?? liked;
   const n = likes + Number(on) - Number(liked);
@@ -75,7 +75,7 @@ export function LikeButton({ post, member: drawnFor }: LikeButtonProps) {
         aria-busy={busy || undefined}
         onPointerDown={reach}
         onClick={(event) => {
-          if (event.detail > 1) return; // the second tap of a double tap is no change of mind
+          if (event.detail > 1 || busy) return; // the second tap of a double tap is no change of mind
           if (member) return void want(!on);
           setProblem(null);
           tap();

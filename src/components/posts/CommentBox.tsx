@@ -27,10 +27,10 @@ export interface CommentBoxProps {
   lang: Lang;
   /** The reader is signed in, as far as the page knows. */
   member: boolean;
-  /** The server says they are not: signed out while the box stood open. */
-  onSignedOut: () => void;
-  /** Opens the Join sheet. */
-  onJoin: () => void;
+  /** The way back in, for somebody signed out while the box stood open: the Join sheet, over the words that are still here. */
+  onSignIn: () => void;
+  /** They have asked for it, or have signed in, and the page is on its way. */
+  waits: boolean;
   onClose: () => void;
   onSent: (sent: SentComment) => void;
 }
@@ -57,7 +57,7 @@ async function readName(): Promise<Reader> {
   }
 }
 
-function Box({ postId, lang, member, onSignedOut, onJoin, onSent }: CommentBoxProps) {
+function Box({ postId, lang, member, onSignIn, waits, onSent }: CommentBoxProps) {
   const { t } = useI18n();
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -69,29 +69,33 @@ function Box({ postId, lang, member, onSignedOut, onJoin, onSent }: CommentBoxPr
   const tried = useRef<{ words: string; key: string } | null>(null);
 
   useEffect(() => field.current?.focus(), []);
-  // Asked as it opens, and again when the page is drawn for somebody else: signed out, or back in.
+  // Asked as it opens; again when the page is drawn for a visitor or a member; and when the reader comes
+  // back to this tab: in another one somebody may have signed out, or in, and the words would go under
+  // a name that does not stand here. Without an answer what was known stays.
   useEffect(() => {
     let live = true;
-    void readName().then((who) => {
-      if (!live) return;
+    const ask = async (first: boolean) => {
+      const who = await readName();
+      if (!live || (!first && who.at === 'failed')) return;
       setReader(who);
       if (who.at === 'known') setProblem((p) => (p?.key === 'signedOut' ? null : p));
-    });
+    };
+    const back = () => {
+      if (document.visibilityState === 'visible') void ask(false);
+    };
+    void ask(true);
+    document.addEventListener('visibilitychange', back);
     return () => {
       live = false;
+      document.removeEventListener('visibilitychange', back);
     };
   }, [member]);
 
   const signedOut = reader.at === 'signedOut' || problem?.key === 'signedOut';
-  /** The words are still here: back in, the reader goes on where they were. */
+  /** Back in, the reader goes on where they were: the words are still here. */
   const wasOut = useRef(false);
-  const tell = useRef(onSignedOut);
   useEffect(() => {
-    tell.current = onSignedOut;
-  });
-  useEffect(() => {
-    if (signedOut) tell.current();
-    else if (wasOut.current) field.current?.focus();
+    if (wasOut.current && !signedOut) field.current?.focus();
     wasOut.current = signedOut;
   }, [signedOut]);
 
@@ -150,7 +154,12 @@ function Box({ postId, lang, member, onSignedOut, onJoin, onSent }: CommentBoxPr
         {signedOut ? t('compose.comment.signedOut') : problem ? actLine(problem, t) : tooLong && (over > 0 ? t('compose.comment.over', { n: over }) : t('compose.comment.heavy'))}
       </div>
       {signedOut ? (
-        <Button onClick={onJoin} data-testid="comment-sign-in">
+        <Button
+          onClick={() => waits || onSignIn()}
+          aria-disabled={waits || undefined}
+          icon={waits ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : undefined}
+          data-testid="comment-sign-in"
+        >
           {t('compose.comment.signIn')}
         </Button>
       ) : (

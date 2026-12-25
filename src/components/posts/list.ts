@@ -1,7 +1,7 @@
 // The plain half of PostList and PostMenu: what a list of posts does when the page is drawn again,
 // what this tab remembers of the lists and the posts it has shown, and what the answer to "Delete" is in words.
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang } from '@/lib/i18n/lang';
 import type { CommentsNow, LikesNow, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
@@ -136,17 +136,6 @@ export function useCounts(post: Counted): Counts {
   );
   useEffect(() => keepCounts(post.id, post), [post]);
   return countsOf(post);
-}
-
-/**
- * Whether the reader is a member, for what one button does: as the page was drawn, until the server
- * tells that button that they are signed out. From then on they are a visitor to it, so the next tap
- * opens the Join sheet even while the page is still on its way; a later drawing knows better.
- */
-export function useMember(member: boolean, { readAt }: Pick<PostItem, 'readAt'>): [member: boolean, signedOut: () => void] {
-  const [outAt, setOutAt] = useState<number | null>(null);
-  if (!member && outAt !== null) setOutAt(null);
-  return [member && (outAt === null || readAt > outAt), () => setOutAt(readAt)];
 }
 
 /* ───────────── "Delete" ───────────── */
