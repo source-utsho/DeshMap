@@ -263,8 +263,9 @@ describe('GET /api/posts/photo/[photoId]', () => {
   });
 
   it('finds nothing for a malformed id, an unknown one, a photo with no file, or while posts are off', async () => {
-    const { photoId } = await posted(await member());
-    const { photos } = await seedPost({ accountId: null, photos: [{}] }, db);
+    const me = await member();
+    const { photoId } = await posted(me);
+    const { photos } = await seedPost({ accountId: me, photos: [{}] }, db);
     for (const id of ['x', '..%2f..%2fetc', newIdentityId(), photos[0].photoId]) expect(await says(await get(id))).toBe('404 not_found');
     const ip = newIp();
     await full(LIMITS.postPhotoReadIp, ipKey(ip));
