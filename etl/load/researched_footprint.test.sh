@@ -60,6 +60,19 @@ table_cols="$(q -c "select string_agg(column_name, ',' order by ordinal_position
 [[ "$table_cols" == "$header" ]] && ok "export columns = load columns, in order" \
   || no "export and load columns differ: export $header / load $table_cols"
 
+# the export's own host expression (taken from the file), on addresses and on a reader's words
+host_expr="$(grep -E ' as source_host,$' "$EXPORT" | sed -E 's/^ +//; s/ as source_host,$//')"
+host_of() {  # host_of VALUE -> what the export would copy, <null> for nothing
+  q -v v="$1" <<<"select coalesce($host_expr, '<null>') from (select :'v'::text as source_url) x;"
+}
+for case in 'https://see the notice of Mr X=<null>' 'http://rahim=<null>' 'https://a b@c.org/=<null>' \
+            'warehouse egp_tender_detail tender_id 999001=<null>' 'https://www.example.org page=<null>' \
+            'HTTPS://WWW.Example.gov.bd/a?b=1=www.example.gov.bd' 'http://u:p@host.org:8080/x=host.org' \
+            'https://www.example.org=www.example.org' 'https://docs.example.org#p3=docs.example.org'; do
+  v="${case%=*}"; want="${case##*=}"; got="$(host_of "$v")"
+  [[ "$got" == "$want" ]] && ok "host of '$v' → $want" || no "host of '$v': expected $want, got '$got'"
+done
+
 # --- made-up rows -----------------------------------------------------------------------------
 declare -A BASE=(
   [batch]=t1 [work_id]=999000000000001 [record_id]=t:999001 [record_tie_basis]=tender_in_url
@@ -182,6 +195,11 @@ left_out "a sentence in a code column" "text in a code column" \
 left_out "a long code" "text in a code column" \
   "$(row 't1:999000000000009:R1[0]' source_type=a_source_type_name_longer_than_24)"
 left_out "a host name with a space" "host name not a host name" "$(row 't1:999000000000009:R1[0]' source_host='www.example.org page')"
+left_out "a host name without a dot" "host name not a host name" "$(row 't1:999000000000009:R1[0]' source_host=xyzqrs)"
+left_out "words without punctuation in a code column" "text in a code column" \
+  "$(row 't1:999000000000009:R1[0]' audit_inside='near the river bank')"
+left_out "a name-shaped code" "text in a code column" "$(row 't1:999000000000009:R1[0]' coarse_kind='Mr Xyz Qrs')"
+left_out "words in the position text" "position text not a number" "$(row 't1:999000000000009:R1[0]' lon='90.5 approx')"
 
 # --- hard refusals: the file itself is wrong ---------------------------------------------------
 refused() {  # refused LABEL EXPECTED_WORDS ROW…

@@ -1,6 +1,6 @@
 # 104 — Card RF1: the copy of the researched footprints
 
-Branch `rf1-copy` from `origin/main` at `1f83cdc`, `origin/main` 72efb30 merged in. Step "researched footprints"
+Branch `rf1-copy` from `origin/main` at `1f83cdc`, `origin/main` bea70e1 merged in. Step "researched footprints"
 (`docs/specs/researched-footprints/`), card RF1 of its PLAN. The warehouse table
 `public.researched_footprint` (the sources lane's card S23) is copied into `src.researched_footprint`
 at every full refresh, like `lgcrrp_scheme`. Nothing else: no build step, no gate, no migration, no
@@ -76,10 +76,17 @@ The comment moves with the table into `src`, so the nightly can read it
 | unknown list | `list_name` not one of the contract's ten (empty allowed) |
 | point without a position | `class = 'point'` with `lon_num` or `lat_num` empty |
 | half a position | one of `lon_num`, `lat_num` set without the other (any class) |
+| position text not a number | `lon` or `lat` (the reader's text) set and not `^-?[0-9]+(\.[0-9]+)?$` (0 real rows) |
 | position outside the country box | any row with a position outside 20.5-26.7 N, 88.0-92.7 E (points and any other class) |
 | km mark not a number | `km_from` or `km_to` set and not `^[0-9]+(\.[0-9]+)?$` |
-| text in a code column | the 13 code columns (`record_tie_basis`, `footprint_class`, `reader_kind`, `stated_as`, `printed_decimals`, `source_type`, `reader_confidence`, `audit_quote`, `audit_ties`, `audit_position`, `audit_inside`, `coarse_kind`, `best_precision_today`) outside `[A-Za-z0-9_/ -]` or over 24 characters (the warehouse's loader holds four of them to this already) |
-| host name not a host name | `source_host` outside `^[a-z0-9.-]{1,253}$` |
+| text in a code column | the 13 code columns (`record_tie_basis`, `footprint_class`, `reader_kind`, `stated_as`, `printed_decimals`, `source_type`, `reader_confidence`, `audit_quote`, `audit_ties`, `audit_position`, `audit_inside`, `coarse_kind`, `best_precision_today`) outside `[A-Za-z0-9_/-]` (no space: no real code has one, and a space let short words and names through; fix round) or over 24 characters (the warehouse's loader holds four of them to this already) |
+| host name not a host name | `source_host` not a dotted host name `^[a-z0-9-]+(\.[a-z0-9-]+)+$`, or over 253 characters |
+
+**The export's host expression (fix round).** `source_host` takes only a dotted host followed by the
+end or one of `/ ? # :` (`'^https?://(?:[^/?#@ ]*@)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/?#:]|$)'`, run on
+the warehouse's Postgres with constants first). Before, "https://see the notice of …" gave `see`,
+"http://<name>" gave the name and "https://a b@c.org/" gave `a`. On 25 Dec (2,755 rows not held then)
+the new expression gives a host on 2,085 rows, the old on 2,088: 3 rows lose a fragment.
 
 **Hard refusals of the file** (a fault of the file or of DeshMap's export):
 
@@ -92,14 +99,28 @@ The comment moves with the table into `src`, so the nightly can read it
 
 **What a hard refusal does to the refresh, plainly: it stops the whole copy.** `load_object` fails,
 `copy_stage` says "src is unchanged" and dies, so no `src` table is replaced, no build runs and the
-site keeps yesterday's `pub`. `refresh.sh` has no way to mark an object as optional (checked: nothing
+site keeps yesterday's `pub`.
+
+**Everything that stops the whole nightly copy for this object** (as the reviewer listed it):
+- the four hard refusals above (duplicate row id, held row, header not the column list, more than
+  20% left out);
+- a NULL in one of the NOT NULL columns (14 by my count: `row_id`, `batch`, `work_id`, `class`,
+  `quote_withheld`, `audit_usable`, `held`, `retender`, `prepared_at`, `in_latest_file`,
+  `first_loaded_at`, `loaded_at`, `source_file_sha256`, `parser`; the warehouse declares them NOT NULL
+  too) or a value the column's type refuses: COPY fails;
+- a warehouse column renamed, dropped or changed in type, or the table missing: the export fails;
+- a new batch, class or list name that makes up more than 20% of the file: its rows are left out, and
+  past 20% the file is refused (one batch can be 43% of the table: t3 is 1,101 of 2,577).
+
+`refresh.sh` has no way to mark an object as optional (checked: nothing
 in `copy_stage`, `load_object` or `objects.tsv` does it), and per the orchestrator none is built here.
 **Follow-up, what it would take:** a fourth `objects.tsv` field (`optional`); in `copy_stage`, a failed
 optional load is logged and its table left out of the swap transaction (no `drop table src.<name>` /
 `set schema` for it, so yesterday's rows stay), with a `src.load_log` row of status `kept` (the column
 exists; `copy_stage` writes only `ok` today); `refresh.sh status` and the nightly show the age of a kept copy and
 fail after N days; a test in the `refresh.test.sh` style. About an S card, touching the shared copy
-path, so it needs its own review.
+path, so it needs its own review. **It should be done before tier 4** is loaded: a new tier is the
+likeliest way past the 20% bound.
 
 **"Exported = loaded" stays whole.** `load_object` compares the exported count with the count right
 after the COPY, before the after-copy part runs, so the rows left out never enter that comparison and
@@ -116,20 +137,24 @@ built, and every row passed.
 `etl/load/researched_footprint.test.sh [deshmap_test_<name>]` (default `deshmap_test_rf_load`; creates
 and drops that database, needs no settings file, about 20 s). It sources `etl/lib/common.sh` with a
 throwaway settings file and runs refresh.sh's own `ddl_part`, `copy_in` and `load_object` (taken from
-`refresh.sh` by name, so the test runs the real load path) on made-up files. 27 cases:
+`refresh.sh` by name, so the test runs the real load path) on made-up files. 40 cases:
 - the export names its columns, has `where not held`, copies none of the 16 left-out columns, and its
   columns equal the load's, in order (4);
+- the export's host expression, taken from the file and run in the throwaway database: nothing for
+  "https://see the notice of Mr X", "http://rahim", "https://a b@c.org/", a warehouse reference and
+  "https://www.example.org page"; the host for four real address shapes (9);
 - a good file of 5 invented rows loads, with its key and index, no default or helper function left
   behind, and "0 left out" in the comment (3);
 - 14 per-row cases (bad batch t10 and tier3, a point east and south of the box, a line off the box, a
   point without a position, half a position, km `12+500` and `about 4`, class `area`, an unknown list,
-  a sentence and an over-long code in a code column, a host with a space): the bad row is left out,
+  a sentence, words without punctuation, a name-shaped value and an over-long code in a code column,
+  a host with a space and one without a dot, words in the position text): the bad row is left out,
   the 5 good rows load, the warning names the check, the count and the row id and holds no position,
-  and the comment counts it (14);
+  and the comment counts it (18);
 - hard refusals: a duplicate row id, a held row, 3 bad rows of 14 (21%), a file missing the column
   `audit_inside`, a file with an extra column; and 1 bad row of 5 (exactly 20%) still loads (6).
 
-With the `delete` of the left-out rows removed, 15 cases fail, so the cases test the checks. Every
+With the `delete` of the left-out rows removed, 19 cases fail, so the cases test the checks. Every
 value is invented (`t1:999000000000001:R1[0]`, positions 90.5, 23.5).
 
 Trap found while writing it: `load_object` run as a condition (`if ( load_object … )`, `|| rc=$?` on
@@ -170,8 +195,8 @@ held 2,638 rows, 61 held, 2,577 not held: equal to the export. All rows `in_late
 distinct record ids. The live database was not touched (no read either: the refresh held the lock).
 
 Checks run: `pnpm typecheck`, `pnpm lint`, unit tests (`src/lib/auth` without the settings file:
-167 passed; the rest with it: 1,708 passed after merging `origin/main` 72efb30), `etl/refresh.test.sh` (passed; not touched),
-`etl/load/researched_footprint.test.sh` (27 of 27).
+167 passed; the rest with it: 1,708 passed after merging `origin/main` bea70e1), `etl/refresh.test.sh` (passed; not touched),
+`etl/load/researched_footprint.test.sh` (40 of 40, after the fix round).
 
 ## Not verified
 
@@ -203,6 +228,11 @@ by check, and fail when `left_out` is above a bound (suggested: more than 0 is r
 of `rows` or more than 50 rows fails; the load itself refuses above 20%). Also fail when the comment
 holds no such JSON (the load changed), and compare `rows` with the warehouse's count not held (rows
 reloaded after the copy allowed, as the R1 copy checks do).
+
+**That count must land before RF2's drawings rely on the copy.** An empty or header-only export file
+loads 0 rows silently: "exported = loaded" holds (0 = 0), nothing is left out, the 20% bound does not
+trip, and every researched drawing would vanish at the next build without a failing check. Only a
+count against the warehouse catches it.
 
 ## R2's step table
 

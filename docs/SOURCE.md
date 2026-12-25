@@ -857,7 +857,7 @@ Found by the second independent check of R1 (11 Dec 2026):
   with `in_latest_file` false; `loaded_at` is the checkpoint's load time (the high-water). 2,577 rows
   not held for 1,349 works on 25 Dec 2026 13:44 (61 held, not copied). What is left out and why: the
   top of `etl/export/researched_footprint.sql`. The load **leaves out a row** (it can then never draw)
-  with an unknown batch, class or list, a point without a position, half a position, a position
+  with an unknown batch, class or list, a point without a position, half a position, position text that is not a number, a position
   outside the box 20.5-26.7 N, 88.0-92.7 E, a km mark that is not a decimal number, free text in a
   code column or a bad host name: one warning line per check in the load log, the counts in the
   table's comment ("Left out at the load: {…}"). It **refuses the whole file** (the whole nightly copy

@@ -70,20 +70,25 @@ declare
                                          'document')$$],
     ['point without a position', $$class = 'point' and (lon_num is null or lat_num is null)$$],
     ['half a position', $$(lon_num is null) <> (lat_num is null)$$],
+    -- the position as text is a plain decimal (a reader's words never ride along in it)
+    ['position text not a number', $$lon !~ '^-?[0-9]+(\.[0-9]+)?$' or lat !~ '^-?[0-9]+(\.[0-9]+)?$'$$],
     -- the same box as the warehouse's loader and DeshMap's typed pins
     ['position outside the country box',
      $$lon_num is not null and not (lat_num between 20.5 and 26.7 and lon_num between 88.0 and 92.7)$$],
     -- a km mark is a decimal number of kilometres or empty; anything else is a different notation
     ['km mark not a number', $$km_from !~ '^[0-9]+(\.[0-9]+)?$' or km_to !~ '^[0-9]+(\.[0-9]+)?$'$$],
-    -- columns that hold codes, never free text (the warehouse's loader holds four of them to this)
+    -- columns that hold codes, never free text (the warehouse's loader holds four of them to this);
+    -- no space: no real code has one, and a space lets short words and names through
     ['text in a code column', $$concat_ws('|', record_tie_basis, footprint_class, reader_kind, stated_as,
         printed_decimals, source_type, reader_confidence, audit_quote, audit_ties, audit_position,
-        audit_inside, coarse_kind, best_precision_today) !~ '^[A-Za-z0-9_/ |-]*$'
+        audit_inside, coarse_kind, best_precision_today) !~ '^[A-Za-z0-9_/|-]*$'
       or greatest(length(record_tie_basis), length(footprint_class), length(reader_kind),
         length(stated_as), length(printed_decimals), length(source_type), length(reader_confidence),
         length(audit_quote), length(audit_ties), length(audit_position), length(audit_inside),
         length(coarse_kind), length(best_precision_today)) > 24$$],
-    ['host name not a host name', $$source_host !~ '^[a-z0-9.-]{1,253}$'$$]
+    -- a dotted host name, as the export cuts it
+    ['host name not a host name',
+     $$source_host !~ '^[a-z0-9-]+(\.[a-z0-9-]+)+$' or length(source_host) > 253$$]
   ];
   c text[];
   bad text;

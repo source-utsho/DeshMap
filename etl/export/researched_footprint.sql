@@ -15,11 +15,13 @@
 -- "warehouse <table> <column> <id> (...)" or a sentence), not a web address, and the warehouse's
 -- person screen does not read that column. Only the host name of a web address is copied
 -- (source_host, empty for anything else), which is all the document kind needs (PLAN decision 11).
+-- The host must have a dot and end at / ? # : or the end, so "https://see the notice of ..." or
+-- "http://<a name>" gives nothing rather than the first word.
 -- Never select *: a new warehouse column is never copied without a card.
 select row_id, batch, work_id, record_id, record_tie_basis, tender_id, package_no, tender_ids_all,
        package_nos_all, class, footprint_class, reader_kind, lon, lat, stated_as, printed_decimals,
        list_name, list_id, km_from, km_to, source_type,
-       substring(lower(source_url) from '^https?://(?:[^/?#@ ]*@)?([^/?#:@ ]+)') as source_host,
+       substring(lower(source_url) from '^https?://(?:[^/?#@ ]*@)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/?#:]|$)') as source_host,
        quote_withheld, reader_confidence, audit_quote, audit_ties, audit_position, audit_inside,
        audit_usable, held, retender, coarse_kind, pt_upazila_id, pt_union_id, work_upazila_ids,
        pt_in_work_upazila, near_nsdi_m, near_nsdi_id, near_dghs_m, near_dghs_id, near_osm_m,
