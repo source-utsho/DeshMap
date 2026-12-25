@@ -7,7 +7,7 @@ ran beside this one.) Nothing was deployed, swapped or run against the live `bld
 
 - `etl/refresh.sh from NN [--build-only [--unverified]]` and `etl/build/from.sh`: rebuild from step
   NN on, with the earlier steps' tables copied from the live `pub` or kept by the last full build
-  (docs/ARCHITECTURE.md "ETL: rebuilding from one step"). Starts 30, 35, 36, 37, 40, 50.
+  (docs/ARCHITECTURE.md "ETL: rebuilding from one step"). Starts 30, 35, 36, 37, 40, 50, 65.
 - `etl/build/build.sh` notes which run made each step (`bld.step_run`, `bld.build_run`), keeps the
   tables a later step changes just before each start (`bld.keepNN_<schema>_<table>`), and after
   step 90 fills `pub_next.build_info.build_id` and `steps`; `--resume NN` is what `from` calls.
@@ -100,11 +100,17 @@ Slowest statements of the 25 Dec 2026 run (`journalctl`, `\timing`), and what ch
 | Statement | 25 Dec | Change |
 |---|---|---|
 | `m3_phrase` (`etl.site_phrase` per title) | 697 s | six workers instead of the two a 54 MB table gets |
-| `road_renum_cand` | 547 s | the refused citations `materialized`: inlined, `etl.road_item_text` ran once per (citation, map road) pair |
+| `road_renum_cand` | 547 s | `etl.road_item_text` once per item into `bld.road_renum_item`, then the join on four workers (it ran once per (citation, map road) pair) |
 | `loc_candidate` insert | 230 s | index on `bld.m3_item_payload (record_id)`: the per-item count scanned the whole table |
 | `m3_pair` + `m3_pair1` | 105 + 32 s | one pass: `union all` then `group by`, not `union` then `group by` |
 | `m3_title` + `purchase` update | 90 + 51 s | `etl.is_purchase` in the same parallel pass |
 
 No rule, gate, threshold, method, precision, `etl.loc_*` hash function or payload changed.
-Measured before and after, with the identical-output proof (`record_place`, `m3_item_payload`,
-`loc_candidate`): pending (needs the refresh lock after the 25 Dec nightly).
+Measured before and after, with the identical-output proof: pending (needs the refresh lock after
+the 25 Dec nightly). The proof runs main's step 36 and this branch's on the same seed in private
+schemas and compares, with `qid` left out (its numbering already differs between two runs of
+main's code): every `bld` table step 36 makes (`road_prefix` … `m3_item_payload`) on all its
+columns, `bld.record_place` whole, `pub_next.road` and `road_unit`, `pub_next.loc_candidate`
+ordered with `input_hash`, `pub_next.loc_backtest` when built, and each table's column list (name,
+type, order). Left out: `bld.road_renum_item` (only this branch makes it) and `m3_pair` (main's
+in-between table, gone here).

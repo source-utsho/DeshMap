@@ -1127,14 +1127,22 @@ build has noted them. `from NN` refuses, with every reason, when:
   for it than `pub.build_info.steps` (a failed build or failed checks leave exactly that);
 - a step before NN changed (its file's md5), or a rule it calls, directly or through other rules
   or views (the working copy's rules are installed in a transaction that is rolled back, and
-  compared with the marks), or the migrations;
+  compared with the marks), or the migrations. So the check is not read-only: replacing a view
+  locks it against every reader until the rollback. It waits at most 3 s for a lock
+  (`lock_timeout`) and refuses if it cannot get one;
 - something a step before NN read from outside changed since: `src` (so after any hourly tender
   top-up `from` refuses until the next full refresh), `gz`, an `app` table, a gate it reads by
-  name, or any gate when it reads gates by a computed name. What step NN or later read may change:
+  name (switched on or off, or its `threshold` changed: step 37_lgcrrp reads the tiers there), or
+  any gate when it reads gates by a computed name. What step NN or later read may change:
   that is why one runs `from NN`;
 - a kept copy is missing, has another row count than when it was kept, or was kept with a
   different map of runs;
 - any of these questions cannot be answered (a query fails): it refuses rather than guess.
+
+Each reason ends with the latest start that would not refuse for it ("latest start that takes
+this: from 36"): one that runs the step named again, or that runs the step before a kept copy and
+so keeps it anew. Any earlier start, or a full refresh, takes it too; "only a full refresh takes
+this" when the step comes before every start (or the run noted no marks).
 
 A gate opened or closed is read by the steps that read it: `from 36` after a change to a gate that
 only steps 36 and later read (`gazetteer_a`, `road_cited`, `rhd_stretch`, …) runs, and is how the
@@ -1142,7 +1150,9 @@ change reaches the map; only `typed_coords` (read by step 30) blocks it. `from 3
 refuse after any gate change (step 36 also reads gates by a computed name), and `from 40` / `50`
 after new reader answers or votes (steps 37 and 38 read them): run `from 37` or `from 36` then.
 
-`--build-only` stops after the build and logs `NOT CHECKED AND NOT SWAPPED`; `--unverified` only
+`--build-only` stops after the build and logs `NOT CHECKED AND NOT SWAPPED`. The `pub_next` it
+leaves has passed none of the checks, and `etl/build/swap.sh` run by hand would publish it as it
+is: only `--unverified` marks it so the swap refuses. `--unverified` only
 goes with it, logs every reason it would have refused, and marks the steps it ran `unverified`, so
 no later `from` builds on them; it also marks `pub_next` (a comment on the schema, and
 `build_info.build_mode`), and `swap.sh` refuses to swap such a `pub_next`. A table the plan copies

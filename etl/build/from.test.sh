@@ -20,8 +20,9 @@ create extension postgis; create extension pg_trgm; create extension fuzzystrmat
 create schema app; create schema src; create schema gz; create schema pub; create schema bld;
 create table app.schema_migration (name text primary key);
 insert into app.schema_migration values ('300_location_gates.sql');
-create table app.loc_gate (method text primary key, enabled bool not null);
-insert into app.loc_gate values ('typed_coords', true), ('gazetteer_b', false), ('compound', true);
+create table app.loc_gate (method text primary key, enabled bool not null, threshold jsonb not null default '{}');
+insert into app.loc_gate values ('typed_coords', true, '{}'), ('gazetteer_b', false, '{}'), ('compound', true, '{}'),
+  ('lgcrrp_scheme', true, '{"tiers": ["A"]}');
 create table app.loc_answer (id int); create table app.site_vote (id int);
 create table src.load_log (finished_at timestamptz, mode text);
 insert into src.load_log values ('2026-12-24 19:42+00', 'full');
@@ -91,7 +92,7 @@ refuses 36 'step 30_place: bld holds run full-test, but the live pub was built w
 publish
 # a step run again by hand
 db -c "update bld.step_run set mode = 'dev' where step = '20_record'" >/dev/null
-refuses 36 'step 20_record was last run by full-test \(dev\)' 'a step run by hand'
+refuses 36 'step 20_record was last run by full-test \(dev\).*\(only a full refresh takes this\)$' 'a step run by hand'
 db -c "update bld.step_run set mode = 'full' where step = '20_record'" >/dev/null
 # the code of an earlier step changed
 db -c "update bld.step_run set file_md5 = 'x' where step = '35_sharpen'" >/dev/null
@@ -126,12 +127,20 @@ db -c "insert into app.schema_migration values ('999_new.sql')" >/dev/null
 refuses 36 'read migrations, which changed' 'a new migration'
 db -c "delete from app.schema_migration where name = '999_new.sql'" >/dev/null
 db -c "update app.loc_gate set enabled = false where method = 'typed_coords'" >/dev/null
-refuses 36 'step 30_place read gate:typed_coords' 'a gate an earlier step reads'
+refuses 36 'step 30_place read gate:typed_coords, .*\(latest start that takes this: from 30\)$' 'a gate an earlier step reads'
 db -c "update app.loc_gate set enabled = true where method = 'typed_coords'" >/dev/null
 db -c "update app.loc_gate set enabled = true where method = 'gazetteer_b'" >/dev/null
 pass 36   # step 36 reads that gate itself: from 36 is how it takes effect
 refuses 37 'step 36_locate read gate' 'from 37 after a gate step 36 reads'
 db -c "update app.loc_gate set enabled = false where method = 'gazetteer_b'" >/dev/null
+# a gate's bar changed by hand, the gate left open (step 37_lgcrrp reads threshold -> 'tiers')
+db -c "update app.loc_gate set threshold = '{\"tiers\": [\"A\", \"B\"]}' where method = 'lgcrrp_scheme'" >/dev/null
+for n in 40 50 65; do
+  refuses "$n" 'step 37_lgcrrp read gate:lgcrrp_scheme, which changed' "from $n after a gate's threshold changed"
+done
+pass 36
+db -c "update app.loc_gate set threshold = '{\"tiers\": [\"A\"]}' where method = 'lgcrrp_scheme'" >/dev/null
+! from_check 40 | grep -q lgcrrp_scheme || fail "from 40 still names the lgcrrp_scheme gate after its threshold came back"
 # a gazetteer reload (etl/gz/swap.sql: a new schema renamed in)
 db -c "create schema gz_next" -c "create table gz_next.source (source_id text primary key)" \
    -c "drop schema gz cascade" -c "alter schema gz_next rename to gz" >/dev/null
@@ -141,7 +150,7 @@ MARKS="$(from_marks)"; renote
 
 # the kept copies
 db -c "delete from bld.keep36_bld_record_place where record_id = 'T-2'" >/dev/null
-refuses 36 'the kept copy bld.keep36_bld_record_place has 1 rows, not 2' 'a kept copy cut short'
+refuses 36 'the kept copy bld.keep36_bld_record_place has 1 rows, not 2 \(latest start that takes this: from 35\)' 'a kept copy cut short'
 DESHMAP_RUN_ID="$RUN" from_keep 36
 from_record full-other full "$MARKS" 32_place_sources
 db -c "update pub.build_info set steps = jsonb_set(steps, '{32_place_sources}', '\"full-other\"')" >/dev/null
@@ -178,6 +187,13 @@ db -c "alter table app.loc_gate_away rename to loc_gate" >/dev/null
 db -c "alter table bld.build_run rename column marks to marks_away" >/dev/null
 refuses 36 'the safety check could not read the database' 'the main check query fails'
 db -c "alter table bld.build_run rename column marks_away to marks" >/dev/null
+pass 36
+
+# a reader holding a view the rules check replaces: the check gives up after 3 s and refuses
+db -c "begin" -c "lock table etl.v_tender_record in access share mode" -c "select pg_sleep(8)" -c "commit" >/dev/null &
+sleep 1
+refuses 36 'the rules in etl/build do not install: .*lock timeout' 'a view locked by a reader'
+wait
 pass 36
 
 # the restore: a fresh pub_next with the copied tables (keys, indexes, comment, foreign keys) and the kept one

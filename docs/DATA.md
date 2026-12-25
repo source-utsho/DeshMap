@@ -317,7 +317,9 @@ sharpened row never lowers precision already established, records `source = 'awa
   lots, notice extras and plan links; upserted into `pub` in place.
 - `etl/refresh.sh from NN` — by hand, after a change to step NN: steps NN on, checks, swap, with the
   earlier steps' tables taken from the live build; refuses unless they are that build's and nothing
-  they read has changed (docs/ARCHITECTURE.md "ETL: rebuilding from one step").
+  they read has changed (docs/ARCHITECTURE.md "ETL: rebuilding from one step"). `from NN
+  --build-only` leaves an unchecked `pub_next` that `etl/build/swap.sh` run by hand would publish:
+  never swap it by hand.
 - A refresh that fails any check in §7 leaves the previous `pub` in place and exits non-zero.
 
 ## 7. Checks (`pnpm test:data`)

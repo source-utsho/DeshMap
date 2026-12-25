@@ -160,7 +160,9 @@ select jsonb_build_object(
   -- (nothing writes a gz table in place). Named through pg_class, so a missing gz is a mark too.
   'gz', (select md5(coalesce(string_agg(c.relname || ':' || c.oid, ',' order by c.relname), ''))
            from pg_class c where c.relnamespace = to_regnamespace('gz') and c.relkind in ('r', 'v', 'm')),
-  'gates', (select coalesce(jsonb_object_agg(method, enabled), '{}') from app.loc_gate),
+  -- a gate's bar as well as its switch: step 37_lgcrrp reads threshold -> 'tiers'
+  'gates', (select coalesce(jsonb_object_agg(method, jsonb_build_object('enabled', enabled, 'threshold', threshold)), '{}')
+              from app.loc_gate),
   'rules', (select jsonb_object_agg(name, md5(def)) from ($RULES_SQL) r)
   $app_sql)
 SQL
@@ -240,8 +242,37 @@ on conflict (step) do update set run_id = excluded.run_id, finished_at = now(), 
 SQL
 }
 
-# from_check NN: every reason `from NN` must not run now, one per line (none: it may run)
+# from_check NN: every reason `from NN` must not run now, one per line (none: it may run), each
+# with the start that would take it
 from_check() {
+  local out rc=0
+  out="$(from_reasons "$1")" || rc=$?
+  [[ -z "$out" ]] || from_hint <<<"$out"
+  return "$rc"
+}
+
+# from_hint: on stdin from_reasons' lines; adds to each the latest start that would not refuse for
+# that reason (one that runs the step named again, or keeps a new copy)
+from_hint() {
+  local line s t best
+  while IFS= read -r line; do
+    s=""
+    if [[ "$line" =~ ^step\ ([0-9][0-9])_ ]]; then s="${BASH_REMATCH[1]}"
+    elif [[ "$line" =~ ^the\ kept\ copy\ bld\.keep([0-9][0-9])_ || "$line" =~ kept\ for\ from\ ([0-9][0-9]) ]]; then
+      # a start before NN keeps that copy anew
+      s="$(printf '%02d' "$(( 10#${BASH_REMATCH[1]} - 1 ))")"
+    elif [[ "$line" =~ could\ not\ note ]]; then s=00
+    fi
+    if [[ -z "$s" ]]; then printf '%s\n' "$line"; continue; fi
+    best=""
+    for t in $(from_starts); do [[ "$t" > "$s" ]] || best="$t"; done
+    if [[ -n "$best" ]]; then printf '%s (latest start that takes this: from %s)\n' "$line" "$best"
+    else printf '%s (only a full refresh takes this)\n' "$line"; fi
+  done
+}
+
+# from_reasons NN: the reasons themselves
+from_reasons() {
   local n="$1" s ok=1 have
   if ! from_starts | grep -qx "$n"; then
     echo "from $n is not a step 'from' can start at (it can: $(from_starts | tr '\n' ' '))"; return
@@ -332,7 +363,8 @@ SQL
     [[ -n "$want" && "$got" == "$want" ]] || echo "the kept copy $k has ${got} rows, not ${want:-a recorded number}"
   done
   # The rules those steps call, directly or through other rules, as they read now: installed in a
-  # transaction that is rolled back, so the live rules are untouched whatever the answer.
+  # transaction that is rolled back, so the live rules are unchanged whatever the answer (not
+  # read-only, though: see the lock below).
   if [[ -n "$seeds_sql" ]]; then
     local prelude_names
     prelude_names="$(cd "$FROM_HERE" && grep -ohE 'create or replace (function|view) etl\.[a-z_0-9]+' 00_rules.sql loc_agent_rules.sql hooks/site_place_key.sql hooks/site_confirm.sql views.sql \
@@ -341,7 +373,8 @@ SQL
     set +e
     out="$({
       # (only the definitions' text is compared, so bodies need not be checked against the tables)
-      echo "begin; set local check_function_bodies = off;"
+      # (replacing a view locks it against every reader until the rollback: give up after 3 s)
+      echo "begin; set local check_function_bodies = off; set local lock_timeout = '3s';"
       cat "$FROM_HERE/00_rules.sql" "$FROM_HERE/loc_agent_rules.sql" "$FROM_HERE/hooks/site_place_key.sql" "$FROM_HERE/hooks/site_confirm.sql" "$FROM_HERE/views.sql"
       cat <<SQL
 with recursive defs as ($RULES_SQL),
