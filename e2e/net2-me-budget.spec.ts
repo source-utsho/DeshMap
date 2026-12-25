@@ -7,9 +7,10 @@ import { expect, PRODUCTION, test } from './fixtures';
 // Card C15 item 42: a first-load budget for /me, signed out and for a member with the sign-up switch
 // on (E2E_NET2=1), so growth is seen. Measured as e2e/map-budget.spec.ts measures `/`: every
 // <script src> of the page's HTML, gzip -9, without the noModule polyfill; only on a production
-// build. The two limits are the numbers measured at the gate plus 2 KB: the orchestrator sets them
-// there (these are the builder's placeholders).
-const ME_SIGNED_OUT_KB = 168;
+// build. The two limits are the numbers measured at the gate plus about 2 KB, set by the
+// orchestrator: measured on the production build on 25 December 2026 (card C17), 171.1 KB signed
+// out and 171.1 KB for a member.
+const ME_SIGNED_OUT_KB = 173;
 const ME_MEMBER_KB = 175;
 
 async function firstLoadKb(request: APIRequestContext, html: string): Promise<{ kb: number; files: number }> {

@@ -120,6 +120,7 @@ test.describe('the address /api/auth/here', () => {
   test('only for the member signed in on this browser, from DeshMap’s own page, with a strict body', async ({ context, baseURL }) => {
     const headers = own(baseURL!);
     expect((await context.request.post(HERE, { headers, data: { on: true } })).status()).toBe(401);
+    expect((await context.request.get(HERE, { headers })).status()).toBe(401);
     const m = await member(context, baseURL!);
     const tries: Record<string, string>[] = [{}, { origin: 'https://elsewhere.example.com' }, { 'sec-fetch-site': 'cross-site' }];
     for (const h of tries) {
@@ -129,7 +130,12 @@ test.describe('the address /api/auth/here', () => {
       const r = await context.request.post(HERE, { headers, data });
       expect(r.status(), JSON.stringify(data)).toBe(400);
     }
-    expect((await context.request.get(HERE, { headers })).status()).toBe(405);
+    // GET answers only whether it is on for the member signed in here (card C15c, docs/handoff/91c):
+    // no place, no time, no position, never cached.
+    const asked = await context.request.get(HERE, { headers });
+    expect(asked.status()).toBe(200);
+    expect(asked.headers()['cache-control']).toContain('no-store');
+    expect(await asked.json()).toEqual({ on: false });
     expect((await account(m.accountId)).here_on).toBe(false);
 
     // Blocked: cannot turn it on, can turn it off.
@@ -137,6 +143,9 @@ test.describe('the address /api/auth/here', () => {
     const blocked = await context.request.post(HERE, { headers, data: { on: true } });
     expect(blocked.status()).toBe(403);
     expect((await blocked.json()).type).toBe('blocked');
+    // A blocked member's sender is told to stop, even with the flag still on.
+    await e2eDb()`update app.account set here_on = true where account_id = ${m.accountId}`;
+    expect(await (await context.request.get(HERE, { headers })).json()).toEqual({ on: false });
     expect((await context.request.post(HERE, { headers, data: { on: false } })).status()).toBe(200);
   });
 
@@ -153,6 +162,7 @@ test.describe('the address /api/auth/here', () => {
     expect(await stored(m.accountId)).toHaveLength(0);
 
     expect(await (await context.request.post(HERE, { headers, data: { on: true } })).json()).toEqual({ ok: true, on: true });
+    expect(await (await context.request.get(HERE, { headers })).json()).toEqual({ on: true });
     const r = await context.request.post(POSITION, { headers, data: send(p) });
     expect(r.status()).toBe(200);
     const answer = await r.json();
@@ -167,6 +177,7 @@ test.describe('the address /api/auth/here', () => {
 
     const off = await context.request.post(HERE, { headers, data: { on: false } });
     expect(await off.json()).toEqual({ ok: true, on: false, deleted: true });
+    expect(await (await context.request.get(HERE, { headers })).json()).toEqual({ on: false });
     expect(await stored(m.accountId)).toHaveLength(0);
     expect(await account(m.accountId)).toEqual({ here_on: false, here_place_id: null, area_place_id: far.upazilaId });
     expect(await placeFollows(m.accountId)).toEqual([{ target_id: far.upazilaId, auto: false }]);

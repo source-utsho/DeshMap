@@ -187,12 +187,14 @@ test.describe('joining by code (PLAN §2 d)', () => {
   test('email: a new address joins with a name, then sets and clears the area', async ({ context }) => {
     const ways0 = await context.request.get(WAYS, { headers: OWN_PAGE });
     expect(ways0.status()).toBe(200);
-    const listed = (await ways0.json()) as { ways: string[]; stopped: string[]; signedIn: boolean };
-    expect(Object.keys(listed).sort()).toEqual(['signedIn', 'stopped', 'ways']);
+    const listed = (await ways0.json()) as { ways: string[]; stopped: string[]; signedIn: boolean; joining: boolean };
+    // `joining`: whether this browser holds a join proof waiting for its name (card C15d, docs/handoff/91d).
+    expect(Object.keys(listed).sort()).toEqual(['joining', 'signedIn', 'stopped', 'ways']);
     expect(listed.ways.slice(0, 2)).toEqual(['mobile', 'email']);
     // Which ways are at today's stop depends on every session's sends: only its shape is checked.
     expect(Array.isArray(listed.stopped) && listed.stopped.every((w) => listed.ways.includes(w))).toBe(true);
     expect(listed.signedIn).toBe(false);
+    expect(listed.joining).toBe(false);
 
     // No proof yet.
     expect((await post(context.request, FINISH, { name: 'e2e nobody' })).status()).toBe(401);
@@ -204,6 +206,7 @@ test.describe('joining by code (PLAN §2 d)', () => {
     const checked = await post(context.request, CHECK, { way: 'email', to: email, code: code! });
     expect(await checked.json()).toEqual({ ok: true, next: 'name' });
     const proof = cookiesSet(checked).get('dm_join')!.split(';')[0];
+    expect(await (await context.request.get(WAYS, { headers: OWN_PAGE })).json()).toMatchObject({ signedIn: false, joining: true });
 
     // The name rule (B13) before anything is made.
     const reserved = await post(context.request, FINISH, { name: 'DeshMap AI' });
@@ -227,7 +230,7 @@ test.describe('joining by code (PLAN §2 d)', () => {
     expect(row.masked).toMatch(/^e•••@example\.com$/);
     made.push({ accountId: row.account_id, displayName: name, way: 'email', detail: email, cookie: { name: 'dm_session', value: '' } });
 
-    expect(((await (await context.request.get(WAYS, { headers: OWN_PAGE })).json()) as { signedIn: boolean }).signedIn).toBe(true);
+    expect(await (await context.request.get(WAYS, { headers: OWN_PAGE })).json()).toMatchObject({ signedIn: true, joining: false });
     // The proof is gone: finishing again makes nothing.
     expect((await post(context.request, FINISH, { name })).status()).toBe(401);
 
