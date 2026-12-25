@@ -4417,26 +4417,39 @@ $$;
 -- The districts a title gives by its road division (or public works division): "Natore Road
 -- Division", "Road Division Naogaon & Natore", "RHD Division, Bogra". district_names are the known
 -- spellings of districts, each as public.dm_norm writes it; the names found are returned as given
--- there. Bangla: "নাটোর সড়ক বিভাগ", "সড়ক বিভাগ, নাটোর". "Road Sub-Division X" is not read: a sub-division is a part of a district, often an upazila.
+-- there. Bangla: "নাটোর সড়ক বিভাগ", "সড়ক বিভাগ, নাটোর". "Dohazari Road Division" is the
+-- one road division not named after its district, Chattogram. "Road Sub-Division X" is not read: a sub-division is a part of a district, often an upazila.
 create or replace function etl.named_office_divisions(t text, district_names text[]) returns text[]
 language plpgsql immutable parallel safe as $$
 declare
-  parts text[] := regexp_split_to_array(etl.bn_fold(coalesce(t, '')), '\m(?:roads?|rhd|r\s*&\s*h|pwd|sarak)[\s-]*divi[a-z]*n\M(?:[\s-]*(?:no\.?\s*)?[0-9]\M)?'
+  parts text[] := regexp_split_to_array(etl.bn_fold(regexp_replace(coalesce(t, ''), '\mdohazari\M', 'Chattogram', 'gi')), '\m(?:roads?(?:\s*(?:&|and)\s*highways?)?|rhd|r\s*&\s*h|pwd|sarak)[\s-]*divi[a-z]*ns?\M(?:[\s-]*(?:no\.?\s*)?[0-9]\M)?'
                                               || '|' || etl.bn_fold('সড়ক\s*(?:ও\s*জনপথ\s*)?বিভাগ(?:ের|ে)?(?![ঀ-৿])'), 'i');
-  w text[]; n int; nm text; found text[] := '{}'; hit bool; joined bool;
+  w text[]; n int; len int; found text[] := '{}'; hit bool; anded bool; joined bool;
 begin
   for i in 1 .. cardinality(parts) - 1 loop
     -- the words right before: "Natore", "Cox's Bazar", "Chattogram South". After a comma or a
-    -- full stop they belong to something else ("at Gazipur, Road Division Manikganj")
-    hit := false;
-    w := regexp_split_to_array(btrim(regexp_replace(right(parts[i], 60), '^.*[^[:alpha:]ঀ-৿''’\s-]|-', ' ', 'g')), '\s+');
-    if right(parts[i], 60) !~ '[^[:alpha:]ঀ-৿''’\s-][\s-]*$' then
-      n := cardinality(w);
-      if w[n] ~* '^(north|south|east|west)$' then n := n - 1; end if;
-      foreach nm in array array[public.dm_norm(w[n]), public.dm_norm(w[n - 1] || ' ' || w[n])] loop
-        if nm = any (district_names) then found := found || nm; hit := true; end if;
-      end loop;
-    end if;
+    -- full stop they belong to something else ("at Gazipur, Road Division Manikganj"). Names joined
+    -- to it count too: "Noakhali & Feni", "Pabna, Natore and Bogra" (a comma only once an "and" or "&"
+    -- was read), each a known name, and not the end of a road's name ("Alpha-Noakhali & Feni")
+    hit := false; anded := false;
+    w := regexp_split_to_array(btrim(regexp_replace(regexp_replace(right(parts[i], 90),
+           '[^[:alpha:]ঀ-৿''’\s&,-]+', ' | ', 'g'), '\s*([&,-])\s*', ' \1 ', 'g')), '\s+');
+    n := cardinality(w);
+    while w[n] = '-' loop n := n - 1; end loop;
+    if w[n] ~* '^(north|south|east|west)$' then n := n - 1; end if;
+    loop
+      exit when n < 1 or w[n] !~ '^[[:alpha:]ঀ-৿''’]+$';
+      if w[n - 1] ~ '^[[:alpha:]ঀ-৿''’]+$' and public.dm_norm(w[n - 1] || ' ' || w[n]) = any (district_names) then len := 2;
+      elsif public.dm_norm(w[n]) = any (district_names) then len := 1;
+      else exit; end if;
+      exit when hit and w[n - len] = '-';
+      found := found || public.dm_norm(array_to_string(w[n - len + 1:n], ' ')); hit := true;
+      n := n - len;
+      if w[n] ~* '^(&|and|ও|এবং)$' then anded := true; n := n - 1;
+        if w[n] = ',' then n := n - 1; end if;
+      elsif anded and w[n] = ',' then n := n - 1;
+      else exit; end if;
+    end loop;
     -- "Gazipur Road Division, Dhaka": what follows a division named before the word is its address
     continue when hit;
     -- the words right after, and the names joined to the first by "and", "&" or a comma
@@ -4444,6 +4457,9 @@ begin
     n := 1; joined := true;
     while joined and n <= cardinality(w) loop
       if public.dm_norm(w[n]) = any (district_names) then found := found || public.dm_norm(w[n]); n := n + 1;
+      -- ("সড়ক বিভাগ ফেনীর": the name with its ending)
+      elsif public.dm_norm(regexp_replace(w[n], '(ের|র)$', '')) = any (district_names) then
+        found := found || public.dm_norm(regexp_replace(w[n], '(ের|র)$', '')); n := n + 1;
       elsif public.dm_norm(w[n] || ' ' || w[n + 1]) = any (district_names) then found := found || public.dm_norm(w[n] || ' ' || w[n + 1]); n := n + 2;
       else exit; end if;
       joined := coalesce(w[n] ~* '^(&|and|ও|এবং)$', false);

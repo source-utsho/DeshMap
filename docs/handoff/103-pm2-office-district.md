@@ -75,7 +75,7 @@ The office kind is read from the office's name and organisation (`etl.office_are
 circle whose title names a road division, the office's rows outside the division's district go, and so does a place
 in the office's district that the text names only in a road's name. The division's district takes their place (P5,
 evidence `office_division_in_title`; two divisions, two districts). A work with no place at all gets that district too.
-Functions, with 36 cases on invented titles: `etl.named_office_divisions`, `etl.office_area_kind`,
+Functions, with 52 cases on invented titles: `etl.named_office_divisions`, `etl.office_area_kind`,
 `etl.only_in_road_name`.
 
 Run on a copy of the live rows of all zone, circle and railway works, in a throwaway database:
@@ -92,7 +92,7 @@ Run on a copy of the live rows of all zone, circle and railway works, in a throw
 | Stay: there, and another place by the text's own words | 114 | 3,686 |
 | Stay: another district by the text's own words only (not looked into) | 62 | 1,351 |
 
-- **No work loses a district.** 763 leave one district's page for another's, and one drops only a second place.
+- **No work loses a district.** In the first version 763 leave one district's page for another's, and one drops only a second place.
   14 stand in two districts. 104 (2,583 crore) had an upazila of the office's district and have a district now.
 - Of the eleven works of section 1, the nine of road zones and circles come out in the district the auditor gave.
   The railway work, the six-district project and the twelfth work are not touched.
@@ -100,8 +100,7 @@ Run on a copy of the live rows of all zone, circle and railway works, in a throw
   and no moved work has an item today (the lookup finds 26,004 items elsewhere).
 - Check against other readings of the same titles: the division's district agrees with 645 of 650 districts read in the
   text, 60 of 60 districts of the lot, 21 of 22 of RHD's own package drawings.
-- **Names.** No district spelling belongs to two districts. A division not named after a district (Dohazari) and
-  misspellings no alias has ("Nogaon", "DivisionCumilla") are not read: the work stays as it was. 154 titles of these
+- **Names.** No district spelling belongs to two districts. Misspellings no alias has ("Nogaon", "DivisionCumilla") are not read: the work stays as it was. In the first version 154 titles of these
   offices match the search and give no name; part of them are road dividers. No live title of these offices has the
   Bangla form; it is read, with cases, but proved on invented titles only.
 
@@ -110,9 +109,26 @@ Run on a copy of the live rows of all zone, circle and railway works, in a throw
 runs in 142 of the 242 upazilas the road's name gives there (59%); with one such upazila, in 93 of 136 (68%). A road
 from X to Y, km 30 to 40, is often not in Y. The code is on branch `pm2-upazila-back` should the lead want it.
 
+**After the review (the table above is the first version, 913 works).** The reviewer found that "under A & B Road
+Division" gave only B: 11 works, 321 crore. Now read: "A & B", "A and B", "A, B & C", "Road Divisions", Bangla ও and
+এবং, each name a known district; also "Roads & Highways Division X", "সড়ক বিভাগ ফেনীর", and Dohazari as Chattogram's
+second road division. The same check showed a second gap: of two divisions named, a work that already stood in one
+district did not get the other, while the hourly update gave both. The night now adds it. First version against this one, on the same rows:
+
+| | First version | Now |
+|---|--:|--:|
+| Works that move | 913 | 949 |
+| Crore | 18,892 | 20,038 |
+| Of them had no place at all | 149 | 159 |
+| Works in two districts or more, among those that move | 14 | 51 |
+| Works that lose a district | 0 | 0 |
+
+47 works differ between the two: the 11 (all 11 now have both districts), 26 that keep their place and gain the second
+division's district (987 crore), and 10 of Dohazari that had no place (160 crore). No other work changes.
+
 **The hourly update has the same rule.** `etl/build/tenders.sql` has its own place logic, so rule (a) stands there too,
 on the same functions: a new work of a zone or circle that no upazila phrase places goes to the division's district
-at once. `etl/build/test_tenders_division.sh` runs both files as they are on eight invented tenders in a throwaway
+at once. `etl/build/test_tenders_division.sh` runs both files as they are on eleven invented tenders in a throwaway
 database: the same districts by the hour and by the night, also where the night finds the office's district. With the
 old hourly file it fails on the five division cases. Until the first build after the deploy the functions are
 missing and the hourly update places nothing by this rule. Limit: the night also has the warehouse's reading, so it can
@@ -145,7 +161,7 @@ names. **They would drop from a district to nothing and leave its page and count
 
 ## Tests
 
-`etl/build/test_rules.sql`: 16 stage cases and 1,221 others pass (throwaway database with the live schema, no rows).
+`etl/build/test_rules.sql`: 16 stage cases and 1,237 others pass (throwaway database with the live schema, no rows).
 `src/components/story`: 41 pass. Typecheck and lint of the touched file pass. The step 40 block ran on copied rows.
 
 ## Where this stopped

@@ -37,7 +37,10 @@ insert into public.tcase values
   (5, 'Rajshahi Zone',         'Work under Rajshahi Road Division', 'office_district_in_text', 'D-1'),
   (6, 'Rajshahi Zone',         'Widening of Alpha-Beta-Gamma Road', 'no_location_yet', ''),
   (7, 'Rajshahi Road Division', 'Culvert under Natore Road Division', 'no_location_yet', ''),
-  (8, 'Rajshahi Zone',         'Culvert under Upazila: Alphapur, Road Division Naogaon', 'title_upazila', 'U-1');
+  (8, 'Rajshahi Zone',         'Culvert under Upazila: Alphapur, Road Division Naogaon', 'title_upazila', 'U-1'),
+  (9, 'Rajshahi Zone',         'Paint on Alpha-Beta-Gamma Road under Natore & Naogaon Road Division', 'office_district_road_name', 'D-2,D-3'),
+  (10, 'Rajshahi Zone',        'Paint under Rajshahi & Natore Road Division', 'office_district_in_text', 'D-1,D-2'),
+  (11, 'Rajshahi Zone',        'Culvert under Upazila: Alphapur, Natore & Naogaon Road Division', 'title_upazila', 'U-1');
 insert into src.egp_tender_detail (tender_id, organization, procurement_nature, package, brief_description, captured_at)
 select tender_id, 'Roads & Highways Department (RHD)', 'Works', 'T' || tender_id || ' ' || title, title, now() from public.tcase;
 insert into src.egp_tender_status (tender_id, district_canonical, status) select tender_id, 'Rajshahi', 'live' from public.tcase;
@@ -92,7 +95,7 @@ begin
       bad := bad + 1;
     end if;
   end loop;
-  if bad > 0 or (select count(*) from public.result) <> 8 then raise exception '% case(s) failed', bad; end if;
+  if bad > 0 or (select count(*) from public.result) <> 11 then raise exception '% case(s) failed', bad; end if;
 end $$;
 select count(*) as cases, 'hourly and nightly agree' as result from public.result;
 SQL

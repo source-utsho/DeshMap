@@ -67,7 +67,8 @@ select distinct on (c.work_id) c.work_id, c.record_id, 5, c.office_district_id, 
 --   * a place in the office's district whose name the text gives only as a part of a road's name
 --     (step 30 tests this outside the office's district only), outside the divisions' districts.
 -- A work of such an office with no place at all takes the division's district too. A work with a
--- pin, a line or a union is left as it is, and so is one whose rows all come from its own text.
+-- pin, a line or a union is left as it is, and so is one whose rows all come from its own text (but
+-- of two divisions named, the one it does not stand in is added).
 drop table if exists bld.wide_office_row;
 create table bld.wide_office_row as
 with office as (
@@ -124,6 +125,10 @@ select w.work_id, min(w.record_id) as record_id, min(w.office_district_id) as of
   from bld.wide_office_row w, unnest(w.districts) x
  where exists (select 1 from bld.office_division o where o.work_id = w.work_id)
     or not exists (select 1 from bld.work_rows1 r where r.work_id = w.work_id and r.precision < 6)
+    -- two divisions, both districts: also when the work stands in one of them already (not where
+    -- the title names its upazila as such, which is the closer place, by the hour as at night)
+    or (exists (select 1 from bld.wide_office_row v, unnest(v.districts) y where v.work_id = w.work_id and y <> x)
+        and not exists (select 1 from bld.work_rows1 r where r.work_id = w.work_id and r.evidence = 'title_upazila'))
  group by w.work_id;
 
 delete from bld.work_rows1 c using bld.office_division o
