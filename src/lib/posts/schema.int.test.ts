@@ -211,10 +211,19 @@ describe('files follow rows', () => {
     await db`update app.post_photo set stored_name = ${fourth}, clear_name = ${second} where photo_id = ${photoId}`;
     await db`update app.post_photo set clear_name = null where photo_id = ${photoId}`;
     expect(await trash(second, fourth)).toEqual([second]);
+    // Moved in two updates of one transaction, the clear file is not taken for one nobody names.
+    const fifth = newStoredName();
+    await db.begin(async (tx) => {
+      await tx`update app.post_photo set stored_name = ${fifth} where photo_id = ${photoId}`;
+      await tx`update app.post_photo set clear_name = ${fourth} where photo_id = ${photoId}`;
+    });
+    expect(await trash(fourth, fifth)).toEqual([]);
+    await db`update app.post_photo set stored_name = ${fourth}, clear_name = null where photo_id = ${photoId}`;
+    expect(await trash(fourth, fifth)).toEqual([fifth]);
     // A change of anything else touches no file.
     await db`update app.post_photo set at_site = true, spot = null where photo_id = ${photoId}`;
     expect(await trash(fourth)).toEqual([]);
-    await db`delete from app.photo_trash where stored_name = any(${[first, second, third, fourth]})`;
+    await db`delete from app.photo_trash where stored_name = any(${[first, second, third, fourth, fifth]})`;
   });
 
   it('a photo is in its post by a number, with the time it was taken and a place no wider than an upazila', async () => {
