@@ -66,9 +66,10 @@ describe('what "Where I am now" alone keeps (C15 item 38)', () => {
     expect(row).toContain(`| ${CATALOG.bn.contrib['position.whereNow.kept']} | ${CATALOG.en.contrib['position.whereNow.kept']} |`);
   });
 
-  it('names the account page by its own title in Bangla', () => {
+  it('names the account page by its own title, in Bangla and in English', () => {
     expect(CATALOG.bn.contrib['position.whereNow.kept']).toContain(`“${CATALOG.bn.contrib['me.title']}”`);
-    expect(CATALOG.en.contrib['position.whereNow.kept']).toBe('Only your latest position is kept. You can delete it any time on your account page.');
+    // And in English by its English title, “My page” (fix round, point 3).
+    expect(CATALOG.en.contrib['position.whereNow.kept']).toBe(`Only your latest position is kept. You can delete it any time on “${CATALOG.en.contrib['me.title']}”.`);
   });
 
   it('the stored position’s lead says that deleting it turns “keep” off', () => {

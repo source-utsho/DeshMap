@@ -174,12 +174,13 @@ describe('the sender stops in every tab', () => {
   it('with no BroadcastChannel it asks the switch before every read, and stops on "off" without reading', async () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     const { stopped } = await started();
-    expect(asks()).toHaveLength(1);
+    // Before the read, and again just before the send.
+    expect(asks()).toHaveLength(2);
     expect(posts()).toHaveLength(1);
     hereOn = false;
     const readsThen = reads;
     await aMinuteOn();
-    expect(asks()).toHaveLength(2);
+    expect(asks()).toHaveLength(3);
     expect(reads).toBe(readsThen);
     expect(posts()).toHaveLength(1);
     expect(stopped).toHaveBeenCalledOnce();
@@ -189,7 +190,8 @@ describe('the sender stops in every tab', () => {
 
   it('after the tab was hidden it asks before reading again', async () => {
     const { stopped } = await started();
-    expect(asks()).toHaveLength(0);
+    // The opening's send was asked for, just before it.
+    expect(asks()).toHaveLength(1);
     doc.hidden = true;
     doc.dispatchEvent(new Event('visibilitychange'));
     hereOn = false;
@@ -199,7 +201,7 @@ describe('the sender stops in every tab', () => {
     doc.hidden = false;
     doc.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(10);
-    expect(asks()).toHaveLength(1);
+    expect(asks()).toHaveLength(2);
     expect(reads).toBe(readsThen);
     expect(posts()).toHaveLength(1);
     expect(stopped).toHaveBeenCalledOnce();
@@ -212,17 +214,60 @@ describe('the sender stops in every tab', () => {
     hereOn = false;
     const readsThen = reads;
     await aMinuteOn();
-    expect(asks()).toHaveLength(1);
+    expect(asks()).toHaveLength(2);
     expect(reads).toBe(readsThen);
     expect(posts()).toHaveLength(1);
   });
 
-  it('a visible tab with the channel asks nothing between ordinary minutes', async () => {
+  it('a visible tab with the channel asks nothing while no send is due, and once before each send', async () => {
     await started();
+    expect(asks()).toHaveLength(1);
+    // A minute on without moving: read, nothing due, nothing asked.
+    await vi.advanceTimersByTimeAsync(EVERY_MS + 100);
+    expect(asks()).toHaveLength(1);
+    expect(posts()).toHaveLength(1);
     await aMinuteOn();
+    expect(asks()).toHaveLength(2);
+    expect(posts()).toHaveLength(2);
+    // Each ask came just before its send.
+    const order = calls.filter((c) => c.path === '/api/auth/here' || c.path === '/api/auth/position').map((c) => c.method);
+    expect(order).toEqual(['GET', 'POST', 'GET', 'POST']);
+  });
+
+  it('turned off on another device (no message reaches this one): the ask says off, no POST, the sender stops', async () => {
+    const { stopped } = await started();
+    expect(posts()).toHaveLength(1);
+    hereOn = false;
     await aMinuteOn();
-    expect(asks()).toHaveLength(0);
-    expect(posts()).toHaveLength(3);
+    expect(posts()).toHaveLength(1);
+    expect(stopped).toHaveBeenCalledOnce();
+    const readsThen = reads;
+    await aMinuteOn();
+    expect(reads).toBe(readsThen);
+    expect(asks()).toHaveLength(2);
+  });
+
+  it('the ask before a send fails (offline, 401, 404): no POST, the sender stops', async () => {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    for (const fail of ['network', 401, 404] as const) {
+      vi.resetModules();
+      vi.mocked(fetch).mockImplementation(base);
+      calls = [];
+      const { stopped } = await started();
+      expect(posts()).toHaveLength(1);
+      vi.mocked(fetch).mockImplementation(async (path, init) => {
+        calls.push({ method: init?.method ?? 'GET', path: String(path), body: null });
+        if (String(path) === '/api/auth/here') {
+          if (fail === 'network') throw new TypeError('offline');
+          return answer(fail, { type: 'x' });
+        }
+        return answer(200, { ok: true, here: { placeId: 'U-1' }, followed: true });
+      });
+      await aMinuteOn();
+      expect(posts(), String(fail)).toHaveLength(1);
+      expect(stopped, String(fail)).toHaveBeenCalledOnce();
+      stopSender?.();
+    }
   });
 
   it('when the ask gets no answer (offline) it reads and sends nothing that tick', async () => {

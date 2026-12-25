@@ -26,7 +26,7 @@ No migration, no new dependency. Items 37 and 38 were done first, tests first.
     is "no account data" by design, so I did not put it there.
 - **38.** `contrib.position.whereNow.kept` under the button's lead (sheet and /me, in WhereIAm, also
   in its `aria-describedby`). bn uses the page's real title: “আমার পাতা” থেকে … (the card's
-  “আমার অ্যাকাউন্ট” পাতা is not the title); en as the card wrote it. SPEC §5 has the row
+  “আমার অ্যাকাউন্ট” পাতা is not the title); en by its title too, “My page” (fix round). SPEC §5 has the row
   "Where I am now, what is kept (orchestrator's wording, owner-changeable)", same commit; a unit test
   keeps the words and SPEC equal. `contrib.me.position.lead` now ends "Deleting it turns “Keep my
   area where I am” off." and stands before the button (its `aria-describedby`).
@@ -98,3 +98,29 @@ Bangla digits, its bn joins failed reading `\d{6}`; it now reads them back as C1
 3. /me with two emails, keyboard only: remove one, cancel, add: where focus lands.
 
 Tokens: about 1.0 M processed in all (an estimate: no meter in the session).
+
+## Fix round (after review)
+
+1. **Major, item 37, another device.** A BroadcastChannel reaches only tabs of one browser, so a
+   second device kept posting its position for up to a minute after "keep" went off elsewhere. The
+   sender now asks `GET /api/auth/here` (no position in it) just before every send, in every tab,
+   channel or not; anything but `{ on: true }` (off, 401, 404, no answer) stops the sender and sends
+   nothing. The earlier asks (no channel, hidden, asleep) stay. Unit tests: "asks nothing while no
+   send is due, once before each send" (replaces "asks nothing between ordinary minutes"); "off on
+   another device: no POST, stopped"; "the ask fails (offline, 401, 404): no POST, stopped"; the
+   others' ask counts updated. e2e: two browser contexts of one member, "keep" off on one, the other
+   moved 300 m with its minute passed: zero POSTs, one GET. It failed on the old sender (no GET; it
+   would post), passes on the new one.
+2. **"delete: the other tab" console errors.** Neither the page nor the test's navigation: the
+   machine. Run with failed-request logging, `--repeat-each` 5, 8, then all four item-37 tests × 6
+   on 4 workers (separate browsers). Delete runs that passed logged no failed request at all after
+   the deletion. In the batch with failures, 33 of 35 failed requests (map tiles, the basemap, an
+   RSC fetch, a chunk) fell within the same second in all four tests at once (switch, no-channel,
+   sign-out, delete), as `net::ERR_NETWORK_CHANGED` (and `ERR_FAILED` on basemap tiles): Chromium's
+   answer to a network change on the host, seen by every browser on this shared machine at once.
+   No change to the page or the test; nothing allowed in the console check.
+3. **Words.** en `position.whereNow.kept` ends "You can delete it any time on “My page”.", and the
+   SPEC §5 row says the same; the unit test pins both titles.
+
+Fix round checks: see the reply. Tokens for the fix round: about 0.35 M (estimate).
+

@@ -285,7 +285,7 @@ export const contrib: Translation<typeof source> = {
   // Under the buttons, before any tap (SPEC §5), and what pressing them came to (cards C8 b, C9 b).
   'position.whereNow.lead': 'Your phone will send DeshMap your exact position. DeshMap keeps it locked and shows it to nobody. Your upazila and union are found from it.',
   // SPEC §5 "Where I am now, what is kept" (orchestrator's wording, owner-changeable; C15 item 38).
-  'position.whereNow.kept': 'Only your latest position is kept. You can delete it any time on your account page.',
+  'position.whereNow.kept': 'Only your latest position is kept. You can delete it any time on “My page”.',
   'position.keepHere.lead': 'While DeshMap is open your phone sends your exact position. DeshMap keeps the latest one locked, shows it to nobody, and shows and follows the area you are in then. Earlier positions are not kept. Turning this off deletes the stored position.',
   'position.keepHere.follows': 'While this is on, the place you are in is followed. If you unfollow it, it is followed again when your phone next sends a position there.',
   'position.keepHere.battery': 'Your phone reads its position once a minute while DeshMap is on the screen, which uses some battery. On some phones, such as iPhones, it is sent only after you press this switch or “Where I am now” each time you open DeshMap.',

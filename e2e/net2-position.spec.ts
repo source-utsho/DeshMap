@@ -5,7 +5,7 @@ import { contrib as contribBn } from '../src/lib/i18n/messages/bn/contrib';
 import { contrib as contribEn } from '../src/lib/i18n/messages/en/contrib';
 import { join as joinBn } from '../src/lib/i18n/messages/bn/join';
 import { join as joinEn } from '../src/lib/i18n/messages/en/join';
-import { expect, mapReady, test } from './fixtures';
+import { expect, mapReady, PREVIEW_KEY, test } from './fixtures';
 
 // Network step 2 (sign-up), the position screens: "Where I am now" (card C8 part b; SPEC B30, B32),
 // "Keep my area where I am" (C9 part b; B31, B34, B35), and the account page's area and stored
@@ -576,4 +576,71 @@ test.describe('"keep" off in one tab stops the other tab (item 37)', () => {
       expect(positions).toBe(how === 'sign-out' ? 1 : 0);
     });
   }
+});
+
+// C15 fix round, point 1: two devices of one member (two browser contexts: separate storage, no
+// shared channel). "Keep" turned off on one: the other, moved more than 250 m with its minute
+// passed, asks the switch (one GET, no position) and sends no position at all.
+test.describe('"keep" off on one device stops the other device (item 37, fix round)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1024, 'no layout involved: once is enough');
+  const north = (p: Point, m: number) => ({ longitude: p.lng, latitude: p.lat + m / 111_195, accuracy: 15 });
+
+  test('the other device sends nothing more: zero POSTs, one GET', async ({ page, context, browser, baseURL }) => {
+    const p = await point();
+    const me = await e2eAccount({});
+    made.push(me);
+    details.push({ way: me.way, detail: me.detail });
+    const ip = `198.51.100.${100 + Math.floor(Math.random() * 20)}`;
+    const own = { 'sec-fetch-site': 'same-origin' };
+    // Device one: the fixture's context. Device two: a context of its own, through the preview gate.
+    const second = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    try {
+      expect((await second.request.get(`${baseURL}/?key=${encodeURIComponent(PREVIEW_KEY)}`, { maxRedirects: 0 })).status()).toBe(303);
+      for (const ctx of [context, second]) {
+        await ctx.setExtraHTTPHeaders({ 'x-real-ip': ip, 'x-forwarded-for': ip });
+        await ctx.addCookies([{ ...me.cookie, url: baseURL! }, { name: 'lang', value: 'en', url: baseURL! }]);
+        await ctx.grantPermissions(['geolocation'], { origin: new URL(baseURL!).origin });
+        await ctx.setGeolocation(north(p, 0));
+      }
+      expect((await context.request.post('/api/auth/here', { headers: own, data: { on: true } })).status()).toBe(200);
+
+      const other = await second.newPage();
+      await other.clock.install({ time: Date.now() });
+      const sent: Request[] = [];
+      const asked: Request[] = [];
+      let answered = 0;
+      other.on('request', (r) => {
+        const path = new URL(r.url()).pathname;
+        if (path === POSITION && r.method() === 'POST') sent.push(r);
+        if (path === '/api/auth/here' && r.method() === 'GET') asked.push(r);
+      });
+      other.on('response', (r) => void (new URL(r.url()).pathname === POSITION && r.request().method() === 'POST' && answered++));
+      await other.goto('/');
+      await expect.poll(() => answered, { timeout: 30_000 }).toBe(1);
+      await other.waitForTimeout(500);
+      const sentBefore = sent.length;
+      const askedBefore = asked.length;
+
+      // Device one turns it off on /me.
+      await page.goto('/me');
+      await expect(page.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+      await page.getByTestId('here-switch').click();
+      await expect(page.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 });
+
+      // Device two moves 300 m and its minute passes.
+      await second.setGeolocation(north(p, 300));
+      await other.clock.fastForward('01:05');
+      await expect.poll(() => asked.length - askedBefore, { timeout: 15_000 }).toBe(1);
+      await other.waitForTimeout(1_500);
+      await other.clock.fastForward('01:05');
+      await other.waitForTimeout(1_500);
+      expect(sent.length - sentBefore).toBe(0);
+      expect(asked.length - askedBefore).toBe(1);
+      expect(asked.every((r) => r.postData() === null)).toBe(true);
+      const [{ positions }] = await e2eDb()<{ positions: number }[]>`select count(*)::int as positions from app.member_position where account_id = ${me.accountId}`;
+      expect(positions).toBe(0);
+    } finally {
+      await second.close();
+    }
+  });
 });
