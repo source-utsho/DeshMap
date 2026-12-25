@@ -8,6 +8,7 @@ import type { Sql } from '../db';
 import { MAX_FEED_PAGES, MAX_FEED_PAGES_COUNTRY, sealCursor } from '../data/cursor-seal';
 import { memberMark } from './mark';
 import { getPost, POSTS_PAGE, postsCount, postsOfPage, type PostViewer } from './read';
+import type { StripPost } from './strip';
 import { goneRecordId, seedComment, seedMember, seedPost, type SeedPost } from './testing';
 import type { PageKind, PageRef, PostList, PostView } from './types';
 
@@ -381,7 +382,7 @@ describe('a post', () => {
         ['on a work', work('C-101'), { stageThen: 'planned', planStaleThen: true }],
         ['on a place', place('UN-2'), { stageThen: null, planStaleThen: false }],
       ] as const) {
-        expect(await only(c, ref), name).toMatchObject(then);
+        expect((await only(c, ref)) satisfies StripPost, name).toMatchObject(then);
         expect(await getPost(c.id(name), null, c.db), name).toMatchObject(then);
       }
     });

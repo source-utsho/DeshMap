@@ -33,7 +33,8 @@ let author: E2eAccount;
 /** The newest of the posts, with a photo. */
 let withPhoto: Awaited<ReturnType<typeof seedPost>>;
 
-test.beforeAll(async () => {
+test.beforeAll(async ({}, { project }) => {
+  if (!project.use.isMobile) return; // it runs before a test is skipped, and a second set of posts would stand on the same page
   const db = e2eDb();
   await refuseLive(db);
   works = await db<Work[]>`
@@ -50,7 +51,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (!author) return;
+  if (!author) return; // nothing was made
   await cleanPosts({ accounts: [author.accountId] });
   await cleanSignup({ accounts: [author.accountId], details: [author] });
 });
