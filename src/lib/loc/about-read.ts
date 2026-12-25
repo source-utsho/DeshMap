@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { parseJsonl } from './files';
-import { looksLikeCoordinates, RECORD_ID, renderItem, type Candidate, type CandidateRow } from './item';
+import { looksLikeCoordinates, RECORD_ID, renderItem, type Candidate, type CandidateRow, type SitePayload } from './item';
 import { freeTextProblems } from './validate';
 
 export const ABOUT_METHOD = 'agent_site_about';
@@ -131,6 +131,14 @@ export function excludeFileTests(items: ItemRef[], anchors: ReadonlyMap<string, 
   const all = excluder({ items, records: items.map((i) => i.recordId), anchors, works: worksOf(items, workOf) });
   return { item, all };
 }
+
+/**
+ * The test for an earlier sample: every work it read, whatever the part or record, so that a second
+ * read never shows a reader a work of the first (the lead, 25 Dec). By the key's work ids, and by its
+ * records and their anchors in case a rebuild gave a work another id.
+ */
+export const sampleExcluder = (k: { items: { record_id: string; work_id: string }[] }, anchors: ReadonlyMap<string, string>) =>
+  excluder({ items: [], records: k.items.map((i) => i.record_id), anchors, works: new Set(k.items.map((i) => i.work_id)) });
 
 /** `n` shared out in proportion to `counts`, with at least `floor` each; adds up to `n` (largest remainders). */
 export function allocate(counts: Record<string, number>, n: number, floor: number): Record<string, number> {
@@ -290,13 +298,21 @@ export function otherCandidates(candidates: Candidate[], drawnFeatureId: string,
 /** The item's own texts cannot be shown without a coordinate: it is left out and the next one drawn. */
 export class NotShowable extends Error {}
 
+/**
+ * The look-alikes the original readers were shown (institutions of name-only lists, no position), each
+ * with only its name and its list as they saw it (ruling H of 25 Dec), sorted by name, then list.
+ */
+export const lookAlikes = (alikes: SitePayload['alikes']): { name: string; list: string }[] =>
+  alikes.map((a) => ({ name: a.name, list: a.list.toUpperCase() })).sort((a, b) => byText(a.name, b.name) || byText(a.list, b.list));
+
 const otherFields = ({ others, more }: { others: Other[]; more: number }) => (more ? { others, others_more: more } : { others });
 
 /**
  * One line of a reader's file. `cand` is the item as the first readers had it (pub.loc_candidate):
  * its texts come masked from renderItem. The buying office is not on the spec's list of what an item
  * shows, so it is left out. Every field is named here, so nothing new in a row reaches a reader.
- * `others` are the item's other candidates (otherCandidates); the line's coordinate check covers them.
+ * `others` are the item's other candidates (otherCandidates), `look_alikes` its name-only look-alikes;
+ * the line's coordinate check covers both.
  */
 export function aboutLine(item: string, would: WouldRow, cand: CandidateRow) {
   const p = cand.payload;
@@ -318,6 +334,7 @@ export function aboutLine(item: string, would: WouldRow, cand: CandidateRow) {
     places: p.places.map((x) => ({ name: x.name_bn ? `${x.name_en} (${x.name_bn})` : x.name_en, tier: x.tier })),
     institution: { names, kind: f.kind, village: f.village ?? null, union: f.union ?? null, upazila: f.upazila ?? null, list: f.source_title },
     ...otherFields(otherCandidates(p.candidates, would.feature_id, names)),
+    look_alikes: lookAlikes(p.alikes),
   };
   if (looksLikeCoordinates(JSON.stringify(line))) throw new NotShowable(`${would.record_id}: the item would show a coordinate-like number`);
   return line;

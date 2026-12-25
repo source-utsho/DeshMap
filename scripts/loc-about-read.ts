@@ -10,7 +10,7 @@
 //   $DESHMAP_EXPORT_DIR/loc/about-keys/<seed>.key.json       which item is which work: never shown to a reader
 // It leaves out the items of the --exclude files (one `record_id<TAB>part` a line, # for comments) and
 // every marker of a work any of whose records a file names (pub.record), the records of app.loc_audit
-// and the items of the samples drawn before; lines that are no candidate now go to
+// and the works of the samples drawn before; lines that are no candidate now go to
 // loc/about-keys/<seed>.unmatched.tsv. A reader answers in <seed>-a.answers.jsonl beside its
 // file (docs/specs/about-here/READ-SHEET.md).
 //
@@ -31,7 +31,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
   ABOUT_FLOOR, ABOUT_METHOD, ABOUT_N, ABOUT_SEEDS, aboutLine, drawSample, excludeFileTests, excluder, gateArgs, HALVES, KeySchema, NotShowable, parseAnswers, parseExclude, perList, readerId,
-  readerItems, readerOrder, scoreRead, seedProblem, sizeProblem, splitMatched, WouldRowSchema, type AboutAnswer, type Half, type ItemRef, type Key, type RecordedRead, type WouldRow,
+  readerItems, readerOrder, sampleExcluder, scoreRead, seedProblem, sizeProblem, splitMatched, WouldRowSchema, type AboutAnswer, type Half, type ItemRef, type Key, type RecordedRead, type WouldRow,
 } from '../src/lib/loc/about-read.ts';
 import { locDir } from '../src/lib/loc/files.ts';
 import type { CandidateRow } from '../src/lib/loc/item.ts';
@@ -134,16 +134,18 @@ async function sample(argv: string[], holder: { current?: Sql }): Promise<void> 
     const sources: { what: string; test: Rule; item?: Rule }[] = [
       ...files.map((l) => ({ what: `${l.file} (${l.items.length} lines: ${l.matched.length} matched an item, ${l.unmatched.length} did not)`, test: l.all, item: l.item })),
       { what: `app.loc_audit (${audits.length} records)`, test: excluder({ items: [], records: audits, anchors }) },
-      ...earlier.map((k) => ({ what: `the sample ${k.seed} (${k.n} items)`, test: excluder({ items: k.items.map((i) => ({ recordId: i.record_id, part: i.part })), records: [], anchors }) })),
+      ...earlier.map((k) => ({ what: `the sample ${k.seed} (${k.n} items)`, test: sampleExcluder(k, anchors) })),
     ];
     const excluded = (r: WouldRow) => sources.some((x) => x.test(r));
+    // every count by list, the gate's lists all named, so that a list a rule empties shows as 0
+    const byList = (some: WouldRow[]) => perList(Object.fromEntries([...gate.lists].sort().map((l) => [l, some.filter((r) => r.list === l).length])));
+    const split2 = (all: WouldRow[], item: Rule) => `by item ${byList(all.filter(item))}; by work ${byList(all.filter((r) => !item(r)))} more`;
     const leftOut = (x: (typeof sources)[number]) => {
       const all = rows.filter(x.test);
-      const byItem = x.item ? all.filter(x.item).length : 0;
-      return `${x.what}: ${all.length} would-draw items left out${x.item ? ` (by item ${byItem}; by work ${all.length - byItem} more)` : ''}`;
+      return `${x.what}: ${byList(all)} would-draw items left out${x.item ? ` (${split2(all, x.item)})` : ''}`;
     };
-    const byItem = rows.filter((r) => files.some((l) => l.item(r))).length;
-    const byWork = rows.filter((r) => files.some((l) => l.all(r))).length - byItem;
+    const fromFiles = rows.filter((r) => files.some((l) => l.all(r)));
+    const together = `the exclude files together: ${split2(fromFiles, (r) => files.some((l) => l.item(r)))} (another part, or another record, of a work they name)`;
 
     // an item whose texts cannot be shown without a coordinate gives way to the next of its list
     const left = new Map<WouldRow, string>();
@@ -169,7 +171,7 @@ async function sample(argv: string[], holder: { current?: Sql }): Promise<void> 
         }
       }
       if (left.size === before) {
-        const out = [...sources.map(leftOut), `the exclude files together: by item ${byItem}; by work ${byWork} more (another part, or another record, of a work they name)`];
+        const out = [...sources.map(leftOut), together];
         return { s, lines, unshown: [...left.values()], out, unmatched: split.filter((l) => l.unmatched.length) };
       }
     }

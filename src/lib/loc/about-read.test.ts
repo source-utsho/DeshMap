@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  aboutLine, allocate, answerProblems, drawSample, excludeFileTests, excluder, gateArgs, nameLikeness, NotShowable, OTHERS_MAX, otherCandidates, parseAnswers, parseExclude, readerItems,
-  readerOrder, scoreRead, seedProblem, sizeProblem, splitMatched, worksOf,
+  aboutLine, allocate, answerProblems, drawSample, excludeFileTests, excluder, gateArgs, lookAlikes, nameLikeness, NotShowable, OTHERS_MAX, otherCandidates, parseAnswers, parseExclude, readerItems,
+  readerOrder, sampleExcluder, scoreRead, seedProblem, sizeProblem, splitMatched, worksOf,
   type AboutAnswer, type SampleItem, type WouldRow,
 } from './about-read';
 import type { Candidate } from './item';
@@ -122,6 +122,14 @@ describe('an exclude file', () => {
     expect(out(would(3, 'osm', { part: 2 }))).toBe(true);
     expect(out(would(4, 'osm'))).toBe(false);
   });
+  it('leaves out, for an earlier sample, every work it read: other parts, other records, a work whose id changed', () => {
+    const out = sampleExcluder({ items: [{ record_id: 'T-1', work_id: '1' }, { record_id: 'T-3', work_id: '30' }] }, new Map([['T-2', 'T-1']]));
+    expect(out(would(1, 'nsdi', { record_id: 'T-1', part: 2 }))).toBe(true); // another part
+    expect(out(would(1, 'nsdi', { record_id: 'T-7', part: 0 }))).toBe(true); // another record, by work id
+    expect(out(would(2, 'nsdi', { record_id: 'T-2', part: 1 }))).toBe(true); // another record, by anchor
+    expect(out(would(3, 'nsdi', { record_id: 'T-3', part: 0 }))).toBe(true); // the same record under a new work id
+    expect(out(would(4, 'nsdi'))).toBe(false);
+  });
   it('leaves out every marker of a work any of whose records the file names, whatever the part (by work)', () => {
     // T-2 and T-5 are records of work 1 that are no candidates now; only pub.record knows their work
     const workOf = new Map([['T-2', '1'], ['T-5', '1'], ['T-3', '3']]);
@@ -191,6 +199,7 @@ describe('the line a reader sees', () => {
         { names: ['Kharkhari Govt Primary School'], kind: 'school_primary', village: null, union: 'Rampur', upazila: 'Sadar', list: 'LGED education facilities' },
         { names: ['Kharkhari High School', 'খড়খড়ী উচ্চ বিদ্যালয়'], kind: 'school_secondary', village: null, union: 'Rampur', upazila: 'Sadar', list: 'OpenStreetMap' },
       ],
+      look_alikes: [{ name: 'Kharkhari Girls High School', list: 'BANBEIS' }],
     });
   });
   it('shows no feature id, score, distance, stratum, record or work id', () => {
@@ -226,6 +235,31 @@ describe('the line a reader sees', () => {
     expect(line.institution.names).toEqual(['Rampur Eidgah']);
     expect(line.others).toEqual([]);
     expect(line).not.toHaveProperty('others_more');
+    expect(line.look_alikes).toEqual([]);
+  });
+});
+
+describe('the look-alikes a reader sees', () => {
+  const alikes = [{ name: 'Rampur Girls High School', list: 'banbeis' }, { name: 'Amtali Union Health Centre', list: 'dghs' }, { name: 'Amtali Union Health Centre', list: 'banbeis' }] as const;
+  const payload = (a: typeof SITE.alikes) => row('T-1', { ...SITE, alikes: a });
+  const want = [{ name: 'Amtali Union Health Centre', list: 'BANBEIS' }, { name: 'Amtali Union Health Centre', list: 'DGHS' }, { name: 'Rampur Girls High School', list: 'BANBEIS' }];
+
+  it('are the payload’s, by name then list, whatever their order and whichever candidate was drawn', () => {
+    for (const order of [[...alikes], [...alikes].reverse(), [alikes[1], alikes[0], alikes[2]]]) {
+      for (const c of SITE.candidates.slice(0, 2)) {
+        expect(aboutLine('q1', would(1, 'nsdi', { feature_id: c.feature_id }), payload(order)).look_alikes).toEqual(want);
+      }
+    }
+    expect(lookAlikes([])).toEqual([]);
+  });
+  it('carry a name and a list only: no id or position, whatever else the payload has', () => {
+    const placed = [{ ...alikes[0], id: 'bb:9911', feature_id: 'banbeis:9911', lat: 20.12345, lon: 90.54321 }] as unknown as typeof SITE.alikes;
+    const line = aboutLine('q1', would(1, 'nsdi', { feature_id: 'nsdi:aa11' }), payload(placed));
+    expect(line.look_alikes).toEqual([{ name: 'Rampur Girls High School', list: 'BANBEIS' }]);
+    for (const hidden of ['9911', 'feature_id', '"id"', 'lat', 'lon', '12345', '54321']) expect(JSON.stringify(line.look_alikes)).not.toContain(hidden);
+  });
+  it('make the item not showable when a name holds a coordinate', () => {
+    expect(() => aboutLine('q1', would(1, 'nsdi', { feature_id: 'nsdi:aa11' }), payload([{ name: 'School 20.00012', list: 'banbeis' }]))).toThrow(NotShowable);
   });
 });
 
@@ -386,11 +420,14 @@ describe('the readers’ sheet', () => {
     expect(read('READ-SHEET.md')).toContain(spec!);
     // (AH4b) the sheet tells of the other candidates and holds the rules for judging them
     expect(read('READ-SHEET.md')).toMatch(/^- `others` \(added 25 Dec 2026, before any read was drawn\)/m);
-    expect(read('READ-SHEET.md')).toMatch(/## How to judge\n\n\(added 25 Dec 2026, before any read was drawn\)\n[\s\S]*`others` fits/);
+    expect(read('READ-SHEET.md')).toMatch(/## How to judge\n\n\(added 25 Dec 2026, before any read was drawn\)\n[\s\S]*\*The general rule\.\* If another entry fits/);
     // ruling G: the same institution in another list is no rival, and the sheet names the key to compare
-    expect(read('READ-SHEET.md')).toMatch(/institution listed twice: it is not a rival; ignore it\.\n  - A rival is an entry/);
     expect(read('READ-SHEET.md')).toContain('its `list` differs from the `list` of\n    `institution`');
-    expect(read('SPEC.md')).toMatch(/\(G\) An entry of `others` from another list/);
+    expect(read('SPEC.md')).toMatch(/\(G\) The clear\ncases of E/);
+    // the fix round: the clear cases of the others, and the look-alikes
+    for (const words of ['*Listed twice, not a rival.*', '*Another of several, not a rival.*', '*A rival.*', '*Anything else:* judge by the general rule.', '**Look-alikes.**', '- `look_alikes` (added 25 Dec 2026']) {
+      expect(read('READ-SHEET.md')).toContain(words);
+    }
     const example = /^\{"item".+\}$/m.exec(read('READ-SHEET.md'))![0];
     expect(parseAnswers(example, new Map([[(JSON.parse(example) as { item: string }).item, 'q1']])).problems).toEqual([]);
   });

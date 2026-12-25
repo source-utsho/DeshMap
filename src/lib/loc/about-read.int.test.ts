@@ -110,10 +110,11 @@ describe('pnpm loc:about sample', () => {
   it('writes two reader files and a private key, and nothing a reader may not see', () => {
     const r = sample(S1);
     expect(r.err).toBe('');
-    expect(r.out).toContain('app.loc_audit (3 records): 3 would-draw items left out');
+    expect(r.out).toContain('app.loc_audit (3 records): 3 (dghs_loc 0, nsdi 3, osm 0) would-draw items left out');
     // AC-81 is no item, but its work is AB-81's: left out by work (AH4b)
-    expect(r.out).toContain('(64 lines: 61 matched an item, 3 did not): 62 would-draw items left out (by item 61; by work 1 more)');
-    expect(r.out).toContain('the exclude files together: by item 61; by work 1 more');
+    expect(r.out).toContain('(64 lines: 61 matched an item, 3 did not): 62 (dghs_loc 0, nsdi 61, osm 1) would-draw items left out '
+      + '(by item 61 (dghs_loc 0, nsdi 60, osm 1); by work 1 (dghs_loc 0, nsdi 1, osm 0) more)');
+    expect(r.out).toContain('the exclude files together: by item 61 (dghs_loc 0, nsdi 60, osm 1); by work 1 (dghs_loc 0, nsdi 1, osm 0) more');
     expect(r.out).toMatch(/left to draw from, after every exclusion: \d+ \(dghs_loc \d+, nsdi \d+, osm \d+\)/);
     expect(readFileSync(join(loc, 'about-keys', `${S1}.unmatched.tsv`), 'utf8')).toBe(`# ${exclude}\nAB-5\t7\nZZ-1\t0\nAC-81\t0\n`);
     const items = key(S1).items;
@@ -130,9 +131,10 @@ describe('pnpm loc:about sample', () => {
       expect(file.map((x) => x.item as string).sort()).toEqual(items.map((x) => x[half]).sort());
       expect(file.filter((x, i) => i > 0 && listOf.get(x.item as string) !== listOf.get(file[i - 1].item as string)).length).toBeGreaterThan(50);
       for (const x of file) {
-        // (changed by AH4b: `others`, here always empty, since each mock item has one candidate)
-        expect(Object.keys(x)).toEqual(['item', 'work', 'places', 'institution', 'others']);
+        // (changed by AH4b: `others`, here always empty, since each mock item has one candidate, and `look_alikes`)
+        expect(Object.keys(x)).toEqual(['item', 'work', 'places', 'institution', 'others', 'look_alikes']);
         expect(x.others).toEqual([]);
+        expect(x.look_alikes).toEqual([{ name: 'Kharkhari Girls High School', list: 'BANBEIS' }]);
         expect(Object.keys(x.work as object)).toEqual(['title', 'title_bn', 'description', 'location_words']);
         expect(Object.keys(x.institution as object)).toEqual(['names', 'kind', 'village', 'union', 'upazila', 'list']);
       }
@@ -259,7 +261,7 @@ describe('pnpm loc:about score', () => {
     expect(cli(['sample', '--seed', S1, '--exclude', exclude, '--dir', 'loc-about-other']).err).toContain('already recorded');
     expect(cli(['sample', '--seed', S2, '--exclude', exclude, '--dir', 'loc-about-other']).err).toContain('its key is not in');
 
-    expect(sample(S2).out).toContain(`the sample ${S1} (200 items): 200 would-draw items left out`);
+    expect(sample(S2).out).toMatch(new RegExp(`the sample ${S1} \\(200 items\\): 200 \\(dghs_loc \\d+, nsdi \\d+, osm \\d+\\) would-draw items left out`));
     const first = new Set(key(S1).items.map((x) => x.record_id));
     expect(key(S2).items.filter((x) => first.has(x.record_id))).toEqual([]);
     answer(S2, 'a');

@@ -244,7 +244,8 @@ theme where it is visual.
 - Strata by list, proportional to the would-draw counts, with at least 30 from each list that will
   draw (so with DGHS in: about 140 NSDI, 30 OpenStreetMap, 30 DGHS).
 - A second read, if one is needed, uses the seed `dm-about-read-2:` and leaves out every item of the
-  first.
+  first, and (added 25 Dec 2026, before any read was drawn) every other part and record of the first
+  one's works.
 
 **Who reads.** Two fresh reader sessions. They are not the original readers, not the auditor and
 not each other. Each gets its own file, in its own order. Neither sees the other's answers, the
@@ -256,27 +257,35 @@ stratum an item is in. Each item shows:
 - the list's name;
 - (added 25 Dec 2026, before any read was drawn) the other candidates the original readers were
   shown for the item, each in the same form (names, kind, village, union, upazila, list) and without
-  any id, distance or position.
+  any id, distance or position;
+- (added 25 Dec 2026, before any read was drawn) the look-alikes the original readers were shown:
+  institutions of name-only lists, each with only its name and list.
 
-(added 25 Dec 2026, before any sample was drawn) **Rulings A–G.** The session that will supply the
-readers found four weaknesses in the read as card AH4 built it; the lead ruled on them, and on one
-more point (G), before any sample was drawn, and card AH4b built the rulings into the tool and the
-sheet. (A) Each item also shows `others`: the other candidates the original readers were shown for
-it, the drawn one left out, each with only its names, kind, village, union, upazila and list, sorted
-by name and then union so that the order tells nothing; when there are more than 12, the 12 whose
-names are most like the institution's, and the number left out. (B) Question 1 asks about the work's
-title, description and location words, not only its title. (C) An institution in another upazila
-than the work's, or in another union than the one the work's texts name, is a yes to question 2; an
-empty field is no reason for unsure. (D) Spelling, abbreviation and Bangla against English are the
-same name; another kind, or a distinguishing word missing or added, is not a plain yes. (E) When an
-institution in `others` fits the work's texts as well as this one, question 1 is unsure; when it fits
-better, no. (F) A marker is also left out when any record of its work is in an exclude file, whatever
-the part. (G) An entry of `others` from another list with the same name and kind in the same union or
-village is the same institution listed twice, not a rival; a rival has the same or a nearly identical
-name and the same kind in a different union or village, or is a second such entry in the
-institution's own list. The sheet (READ-SHEET.md, "How to judge") holds C, D, E and G in full. No
-bar, seed, size, floor or counting rule changed. One limit remains: the readers judge from the texts
-and the list entries, not from the ground.
+(added 25 Dec 2026, before any sample was drawn) **Rulings A–H.** The session that will supply the
+readers found four weaknesses in the read as card AH4 built it; the lead ruled on them, and on the
+points of AH4b's review, before any sample was drawn, and card AH4b built the rulings into the tool
+and the sheet. (A) Each item also shows `others`: the other candidates the original readers were
+shown for it, the drawn one left out, each with only its names, kind, village, union, upazila and
+list, sorted by name and then union so that the order tells nothing; when there are more than 12, the
+12 whose names are most like the institution's, and the number left out. (B) Question 1 asks about
+the work's title, description and location words, not only its title; likewise the rule for works
+that name several institutions now speaks of the work's texts, not its title. (C) An institution in
+an upazila that neither the places nor the texts name, or, when the texts name unions, in none of
+them, is a yes to question 2; an empty field on either side is no reason for unsure and none for yes.
+(D) Spelling, abbreviation and Bangla against English are the same name; another kind, or a
+distinguishing word missing or added, is not a plain yes. (E) The general rule: when another entry
+fits the work's texts as well as this institution, question 1 is unsure; when it fits better, no.
+(F) A marker is also left out when any record of its work is in an exclude file, whatever the part;
+each rule's count is printed by list; a second read leaves out every work of the first. (G) The clear
+cases of E: an entry from another list with the same name and kind and no differing place field is
+the same institution listed twice, and an entry the texts name as another of several institutions is
+not a rival either; a rival has the same or a nearly identical name and the same kind and a differing
+union or village, or stands in the institution's own list. (H) Each item also shows `look_alikes`, the
+name-only institutions the original readers were shown, each with its name and list only: one with
+this institution's name is ignored, one with another name that fits the texts better makes question 1
+no, as well, unsure. The sheet (READ-SHEET.md, "How to judge") holds C, D, E, G and H in full. No bar,
+seed, size, floor or counting rule changed. One limit remains: the readers judge from the texts and
+the list entries, not from the ground.
 
 **What each reader answers, per item:**
 1. *Is the institution that the work's title, description or location words name this institution?*
@@ -285,8 +294,8 @@ and the list entries, not from the ground.
    union or institution, or the institution named only as a landmark along a road, river, embankment
    or drain.* no / yes / unsure.
 
-(added 25 Dec 2026, before any read was drawn) If the work's title names several institutions,
-answer 1 yes when this institution is one of them. The other institutions the title names do not,
+(added 25 Dec 2026, before any read was drawn) If the work's texts name several institutions,
+answer 1 yes when this institution is one of them. The other institutions the texts name do not,
 by themselves, count as 'somewhere else' in question 2.
 
 **Right** = both readers answered 1 *yes* and 2 *no*. Every other combination (a no, a yes to 2, any
