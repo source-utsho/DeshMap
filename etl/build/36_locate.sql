@@ -31,7 +31,7 @@
 -- upazila (P4, evidence road_id_upazila) to a record placed no finer than its district, when the
 -- prefix has one upazila.
 
-drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged, bld.road_renum_cand, bld.road_renum;
+drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged, bld.road_renum_item, bld.road_renum_cand, bld.road_renum;
 delete from bld.record_place where method in ('road_cited', 'road_code_renumbered');
 \timing on
 
@@ -168,19 +168,23 @@ select j.record_id, 2, j.checked_upazila, j.geom, j.road_code, 'road_cited',
 -- another item's road agrees). Zero or several agreeing roads: nothing is added and the citation keeps
 -- what it had. bld.road_renum_cand holds every agreeing road, bld.road_renum every
 -- refused citation and its decision (the yields and the hand read come from there).
--- (materialized: inlined, the planner moved etl.road_item_text into the join and cut each item out
--- of its text once per map road in the range, not once per citation; 547 s on 25 Dec 2026, card R2)
+-- (the citing items in a table of their own, then the roads in parallel: written as one query, the
+-- planner cut each item out of its text once per map road in the range, not once per citation, and
+-- a materialized CTE would keep the join from running in parallel; 547 s on 25 Dec 2026, card R2)
+create table bld.road_renum_item as
+select j.record_id, j.seq, j.road_code, etl.road_item_text(c.txt, j.road_code) as item
+  from bld.road_cite_judged j join bld.road_cite c using (record_id, seq)
+ where j.status in ('road_name_differs', 'road_name_unchecked', 'not_in_map')
+   and substr(j.road_code, 6, 1) between '1' and '5';
+alter table bld.road_renum_item set (parallel_workers = 4);
+analyze bld.road_renum_item;
+set max_parallel_workers_per_gather = 4;
+set parallel_setup_cost = 10;
 create table bld.road_renum_cand as
-with refused as materialized (
-  select j.record_id, j.seq, j.road_code, etl.road_item_text(c.txt, j.road_code) as item
-    from bld.road_cite_judged j join bld.road_cite c using (record_id, seq)
-   where j.status in ('road_name_differs', 'road_name_unchecked', 'not_in_map')
-     and substr(j.road_code, 6, 1) between '1' and '5'
-)
 select f.record_id, f.seq, f.road_code, r.road_code as map_code,
        right(r.road_code, 3)::int - right(f.road_code, 3)::int as k,
        etl.road_name_agrees_firmly(r.name, f.item) as firm
-  from refused f
+  from bld.road_renum_item f
   -- (codes are nine digits, so a text range is the serial range, on the road map's key)
   join pub_next.road r
     on r.road_code > f.road_code
@@ -188,6 +192,8 @@ select f.record_id, f.seq, f.road_code, r.road_code as map_code,
  where r.name is not null
    and etl.road_name_agrees(r.name, f.item)
    and not exists (select 1 from bld.road_cite o where o.record_id = f.record_id and o.road_code = r.road_code);
+reset max_parallel_workers_per_gather;
+reset parallel_setup_cost;
 create index on bld.road_renum_cand (record_id, seq);
 
 create table bld.road_renum as
