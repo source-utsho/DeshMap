@@ -1,8 +1,9 @@
 // The plain half of a list of posts (docs/specs/network-3-posts, card 5a).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { forgetReader } from '@/lib/posts/forget-reader';
 import type { PostItem } from '@/lib/posts/types';
-import { beside, countsOf, deletedHere, deletePost, drawnWith, endOf, forgetReader, goOn, keepCounts, keepList, keepMade, keptList, madeHere, readAgain, withOlder, type End, type Shown } from './list';
+import { beside, countsOf, deletedHere, deletePost, drawnWith, endOf, goOn, keepCounts, keepList, keepMade, keptList, madeHere, readAgain, withOlder, type End, type Shown } from './list';
 
 const post = (id: string, body = id) => ({ id, body }) as PostItem;
 const list = (ids: string, next: string | null = null, rest: Partial<Shown> = {}): Shown => ({ posts: [...ids].map((id) => post(id)), next, ...rest });

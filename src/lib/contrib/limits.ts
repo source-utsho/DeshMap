@@ -76,6 +76,9 @@ export const LIMITS = {
   /** Likes given and taken back by one member (key: the account id). */
   likesAccount: { bucket: 'likes:acct', limit: 300, windowSec: 3600 },
   reportsIp: { bucket: 'reports:ip', limit: 60, windowSec: 3600 },
+  /** What "My page" has shown its member: sent once when there is something new on it. */
+  noticesIp: { bucket: 'posts:notices:ip', limit: 600, windowSec: 3600 },
+  noticesAccount: { bucket: 'posts:notices:acct', limit: 120, windowSec: 3600 },
   /** Reading lists of posts and comments, as the feed (bucket feed:ip). */
   postsReadIp: { bucket: 'posts:read:ip', limit: 200, windowSec: 600 },
 } as const satisfies Record<string, Rule>;

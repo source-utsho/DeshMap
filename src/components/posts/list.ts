@@ -5,9 +5,15 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang } from '@/lib/i18n/lang';
 import { forgetSavedWith } from '@/lib/offline/saved';
-import type { CommentsNow, LikesNow, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
+import { onForgetReader } from '@/lib/posts/forget-reader';
+import type { CommentsNow, LikesNow, OwnList, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
 
-/** The posts on screen and where the older ones start. */
+/** A list on screen and where the older ones start: of posts, or on "My page" of one's own posts and comments. */
+export interface Listed<T extends { id: string }> {
+  posts: T[];
+  next: string | null;
+  ended?: true;
+}
 export type Shown = PostItemList;
 
 /**
@@ -16,7 +22,7 @@ export type Shown = PostItemList;
  * far down stays where they were. Where the two do not meet, or the server says that there is
  * nothing older, the list starts again.
  */
-export function goOn(shown: Shown, first: Shown): Shown {
+export function goOn<T extends { id: string }>(shown: Listed<T>, first: Listed<T>): Listed<T> {
   const last = first.next ? shown.posts.findIndex((p) => p.id === first.posts.at(-1)?.id) : -1;
   const older = last < 0 ? [] : shown.posts.slice(last + 1);
   return older.length > 0 ? { ...shown, posts: [...first.posts, ...older] } : first;
@@ -29,7 +35,7 @@ export interface End {
 }
 
 /** Where the older posts start; null when there are none. */
-export function endOf(shown: Shown): End | null {
+export function endOf(shown: Listed<{ id: string }>): End | null {
   return shown.next ? { cursor: shown.next, last: shown.posts.at(-1)?.id ?? null } : null;
 }
 
@@ -38,7 +44,7 @@ export function endOf(shown: Shown): End | null {
  * drawn again while the part was on its way, with a new post on top, and the post it goes on from is no
  * longer among the first. Put together, a post would be missing between them, and nobody would see it.
  */
-export function withOlder(shown: Shown, part: PostItemList, from: End): Shown | null {
+export function withOlder<T extends { id: string }>(shown: Listed<T>, part: Listed<T>, from: End): Listed<T> | null {
   const seen = new Set(shown.posts.map((p) => p.id));
   const meet = shown.next === from.cursor || (from.last !== null && seen.has(from.last)) || part.posts.some((p) => seen.has(p.id));
   return meet ? { ...part, posts: [...shown.posts, ...part.posts.filter((p) => !seen.has(p.id))] } : null;
@@ -49,6 +55,13 @@ export async function askPart(page: PageRef, cursor: string, signal: AbortSignal
   const response = await fetch(`/api/posts/page?${new URLSearchParams({ kind: page.kind, id: page.id, cursor })}`, { signal, credentials: 'same-origin' });
   if (!response.ok) throw new Error(`posts ${response.status}`);
   return (await response.json()) as PostItemList;
+}
+
+/** The next part of what the signed-in member has posted and commented. */
+export async function askOwnPart(cursor: string, signal: AbortSignal): Promise<OwnList> {
+  const response = await fetch(`/api/posts/mine?${new URLSearchParams({ cursor })}`, { signal, credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`own posts ${response.status}`);
+  return (await response.json()) as OwnList;
 }
 
 /** More parts than a list has (C73: 200 posts, 20 at a time). */
@@ -103,7 +116,7 @@ export function keptList(page: PageRef, member: boolean): Shown | null {
   return lists.get(nameOf(page, member)) ?? null;
 }
 
-/** A post its author has deleted in this tab. The copy of a page that Back shows was drawn before that. */
+/** A post, or on "My page" a comment, its author has deleted in this tab. The copy of a page that Back shows was drawn before that. */
 export function keepDeleted(id: string): void {
   deleted.add(id);
 }
@@ -169,11 +182,11 @@ export function useCounts(post: Counted): Counts {
   return countsOf(post);
 }
 
-/** At "Sign out": which posts were the member's own, and which they liked, is nobody else's to see. */
-export function forgetReader(): void {
+// At "Sign out": which posts were the member's own, and which they liked, is nobody else's to see.
+onForgetReader(() => {
   lists.clear();
   counts.clear();
-}
+});
 
 /** The focus is still in this part of the page, or nowhere. Else the reader has gone on, and an answer that comes late leaves it where it is. */
 export function stillIn(box: HTMLElement | null): boolean {

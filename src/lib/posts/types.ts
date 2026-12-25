@@ -179,3 +179,59 @@ export interface CommentsNow {
   comments: number;
   readAt: number;
 }
+
+/* ───────────── card 15: "My page" ───────────── */
+
+/** What a member can be told of a post or a comment (app.member_notice.kind). `report_decided` is about somebody else's, which this member reported: with a rule it was removed by it, without one it stays up. */
+export const NOTICE_KINDS = ['hidden', 'removed', 'blurred', 'removal_asked', 'put_back', 'report_decided', 'let_through', 'refused'] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+/** Something a member was told, as they read it: never who asked or who reported. */
+export interface NoticeView {
+  id: string;
+  kind: NoticeKind;
+  about: 'post' | 'comment';
+  at: string;
+  /** The rule named: a key of ./rule-keys.ts. */
+  rule: string | null;
+  /** The moderator's own words. */
+  note: string | null;
+  /** Not seen before this. */
+  fresh: boolean;
+}
+
+/** A comment of the reader's own. */
+export interface OwnComment {
+  /** The post it stands under. */
+  postId: string;
+  /** That post's page; null while the post is not open to everybody, and then nobody sees the comment. */
+  page: PostPageView | null;
+  body: string;
+}
+
+/** What a member has posted or commented, for that member alone (C27). Once it is removed its words and photos are the moderator's to see (C63): `body` is empty then, and `photos`. */
+interface Own {
+  id: string;
+  at: string;
+  state: PostState;
+  /** Removed: by which rule (./rule-keys.ts). */
+  rule: string | null;
+}
+export type OwnView = Own & ({ kind: 'post'; post: PostView } | { kind: 'comment'; comment: OwnComment });
+/** The same ready to draw, with what they were told of it, the newest first. */
+export type OwnItem = Own & { notices: NoticeView[] } & ({ kind: 'post'; post: PostItem } | { kind: 'comment'; comment: OwnComment });
+
+/** One request's part of them, newest first: the shape of every list of posts. */
+export interface OwnList {
+  posts: OwnItem[];
+  next: string | null;
+}
+
+/** What "My page" shows of posts. */
+export interface MyPosts {
+  first: OwnList;
+  /** Not seen before this, whenever it was posted: the posts and comments something new was told of, and what was told of one that is no longer there or is somebody else's. */
+  news: { posts: OwnItem[]; alone: NoticeView[] };
+  /** Seen before, of what is no longer there. */
+  told: NoticeView[];
+}

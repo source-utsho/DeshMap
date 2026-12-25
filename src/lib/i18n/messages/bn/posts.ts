@@ -121,6 +121,59 @@ export const posts = {
   'act.day': 'এক দিনে যত মন্তব্য করা যায়, তা হয়ে গেছে। {time} পরে আবার মন্তব্য করতে পারবেন।',
 
   // — card 15: My page and the way to it —
+  // The link on every screen, and what its mark says.
+  'me': 'আমার পাতা',
+  'me.news': 'নতুন কিছু আছে',
+  // What the member posted and commented, in every state, on “My page”. A hidden comment: SPEC §5.
+  'mine.title': 'আমার পোস্ট ও মন্তব্য',
+  'mine.settings': 'অ্যাকাউন্ট ও সেটিংস',
+  'mine.none': 'আপনি এখনো কোনো পোস্ট বা মন্তব্য করেননি।',
+  'mine.start': 'পোস্ট করতে ফিডে যান',
+  'mine.news': 'আপনার জন্য নতুন',
+  'mine.all': 'সব পোস্ট ও মন্তব্য',
+  'mine.post': 'আপনার পোস্ট',
+  'mine.comment': 'আপনার মন্তব্য',
+  'mine.comment.on': 'যে পাতার পোস্টে মন্তব্য:',
+  'mine.comment.closed': 'যে পোস্টে মন্তব্যটি করেছেন, সেটি এখন সবার জন্য খোলা নেই। তাই মন্তব্যটিও কেউ দেখছেন না।',
+  'mine.public': 'সবাই দেখতে পাচ্ছেন।',
+  'comment.hidden': 'এই মন্তব্যটি ঢেকে রাখা হয়েছে, যতক্ষণ না একজন মডারেটর দেখেন।',
+  'comment.waiting': 'এই মন্তব্যটি একজন মডারেটর দেখার অপেক্ষায় আছে।',
+  'comment.removed': 'একজন মডারেটর এই মন্তব্যটি সরিয়ে দিয়েছেন।',
+  // By which rule it was removed. One sentence for each rule of SPEC §7 that a post can break.
+  'mine.rule': 'যে নিয়মে: {rule}',
+  'rule.subject': 'পোস্ট হবে সরকারি কাজ, সরকারি টাকা ও নাগরিক বিষয় নিয়ে; রোজকার খবর বা বিজ্ঞাপন নয়।',
+  'rule.private': 'সাধারণ কোনো মানুষের ফোন নম্বর, পরিচয়পত্র নম্বর বা বাড়ির ঠিকানা লেখা যাবে না।',
+  'rule.hate': 'বিদ্বেষ, হুমকি বা অশ্লীল কিছু লেখা যাবে না।',
+  'rule.pretend': 'অন্য কোনো মানুষ, প্রতিষ্ঠান, অফিস বা DeshMap সাজা যাবে না।',
+  'rule.photo': 'ছবি হবে কাজের, মানুষের নয়; নিষেধ থাকলে ছবি তোলা যাবে না।',
+  'rule.crime': 'নাম ধরে কাউকে অপরাধী বললে আদালতের নথি, নিরীক্ষা প্রতিবেদন বা সংবাদ দেখাতে হবে।',
+  'rule.other': 'পোস্টের নিয়মের সাথে মেলে না।',
+  // What a member was told, with its time beside it. “removal_asked”: SPEC §5.
+  'mine.told': 'আপনাকে যা জানানো হয়েছে',
+  'mine.told.before': 'আগে যা জানানো হয়েছে',
+  'mine.fresh': 'নতুন',
+  'mine.note': 'মডারেটর লিখেছেন: “{note}”',
+  'told.hidden': 'সদস্যরা জানানোর পর পোস্টটি ঢেকে রাখা হয়েছে, যেন একজন মডারেটর দেখতে পারেন।',
+  'told.hidden.comment': 'সদস্যরা জানানোর পর মন্তব্যটি ঢেকে রাখা হয়েছে, যেন একজন মডারেটর দেখতে পারেন।',
+  'told.removed': 'একজন মডারেটর পোস্টটি সরিয়ে দিয়েছেন।',
+  'told.removed.comment': 'একজন মডারেটর মন্তব্যটি সরিয়ে দিয়েছেন।',
+  'told.blurred': 'পোস্টের ছবির একটি জায়গা ঝাপসা করা হয়েছে।',
+  'told.removal_asked': 'কেউ এই পোস্টটি সরাতে বলেছেন। একজন মডারেটর এক দিনের মধ্যে সিদ্ধান্ত দেবেন। আপনি মডারেটরকে একবার লিখতে পারেন।',
+  'told.removal_asked.comment': 'কেউ এই মন্তব্যটি সরাতে বলেছেন। একজন মডারেটর এক দিনের মধ্যে সিদ্ধান্ত দেবেন। আপনি মডারেটরকে একবার লিখতে পারেন।',
+  'told.put_back': 'একজন মডারেটর দেখে পোস্টটি রেখে দিয়েছেন।',
+  'told.put_back.comment': 'একজন মডারেটর দেখে মন্তব্যটি রেখে দিয়েছেন।',
+  'told.let_through': 'একজন মডারেটর দেখে পোস্টটি সবার জন্য প্রকাশ করেছেন।',
+  'told.let_through.comment': 'একজন মডারেটর দেখে মন্তব্যটি সবার জন্য প্রকাশ করেছেন।',
+  'told.refused': 'একজন মডারেটর দেখে পোস্টটি প্রকাশ করেননি।',
+  'told.refused.comment': 'একজন মডারেটর দেখে মন্তব্যটি প্রকাশ করেননি।',
+  // To a member who had reported somebody else’s.
+  'told.report_decided': 'আপনি একটি পোস্টের কথা জানিয়েছিলেন। একজন মডারেটর দেখে সেটি রেখে দিয়েছেন।',
+  'told.report_decided.comment': 'আপনি একটি মন্তব্যের কথা জানিয়েছিলেন। একজন মডারেটর দেখে সেটি রেখে দিয়েছেন।',
+  'told.report_removed': 'আপনি একটি পোস্টের কথা জানিয়েছিলেন। একজন মডারেটর সেটি সরিয়ে দিয়েছেন।',
+  'told.report_removed.comment': 'আপনি একটি মন্তব্যের কথা জানিয়েছিলেন। একজন মডারেটর সেটি সরিয়ে দিয়েছেন।',
+  // What was sent for a moderator to approve, below: pins and site checks, which go on, and the rest from before.
+  'mine.map': 'মানচিত্রের জন্য পাঠানো',
+  'mine.before': 'পোস্ট চালুর আগে পাঠানো',
 
   // — card 16: latest posts on the map’s sheets —
   // Under what the sheet of a work or a place shows (C26), and the way to the page’s own section.
