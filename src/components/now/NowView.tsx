@@ -200,8 +200,8 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
   const feed = state.status === 'ready' ? state.feed : null;
   const update = (change: (f: Feed) => Feed) => setFetched((x) => (x && x.key === key && x.state.status === 'ready' ? { ...x, state: { status: 'ready', feed: change(x.state.feed) } } : x));
 
-  // The lists behind the chips. A chip turned on asks anew and covers the list on screen; taken off, the
-  // list it covered is back at once, as it was left.
+  // The lists behind the chips (step 3, C25). A chip turned on asks anew and covers the list on screen;
+  // taken off, the list it covered is back at once, as it was left. While posts are off it is asked anew, as before.
   const lists = useRef<Map<string, LeftList>>(new Map(left?.lists));
   const cover = () => {
     if (!following && !onlyPosts) lists.current.clear();
@@ -213,7 +213,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
     setOnlyPosts(chips.posts);
     setLine(null);
     const next = asks(chips);
-    const was = on ? undefined : lists.current.get(next);
+    const was = on || !posts ? undefined : lists.current.get(next);
     if (!was) return;
     spotWas.current = was.spot;
     setFetched({ key: `${next}#${attempt}`, state: { status: 'ready', feed: was.feed }, again: true });
@@ -270,9 +270,9 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
 
   /** What gets the focus once a deleted post is off the screen. */
   const focus = useRef<string | 'heading' | null>(null);
-  const heard = useRef(shown);
+  const drawn = useRef(shown);
   useEffect(() => {
-    heard.current = shown;
+    drawn.current = shown;
   });
   useEffect(() => {
     const [to, box] = [focus.current, scroller.current];
@@ -285,7 +285,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
   }, [gone]);
   const onGone = (id: string, how: 'deleted' | 'gone') => {
     const { before, after } = beside(
-      heard.current.map((i) => ({ id: i.key })),
+      drawn.current.map((i) => ({ id: i.key })),
       `post:${id}`,
     );
     focus.current = after ?? before ?? 'heading';
