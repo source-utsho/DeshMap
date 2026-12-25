@@ -27,7 +27,7 @@ export interface NewNotice {
   note?: string | null;
 }
 
-/** Tells a member something, in the transaction of the act it tells of: undone with it. */
+/** Tells a member something, in the transaction of the act it tells of: undone with it. That act runs in `quietly` (../db/quietly.ts), or a refused row tells the account and the note in the log. */
 export async function addNotice(tx: Sql, { accountId, kind, postId, commentId = null, rule = null, note = null }: NewNotice): Promise<void> {
   if (accountId === null) return;
   await tx`insert into app.member_notice (account_id, kind, post_id, comment_id, rule, note) values (${accountId}, ${kind}, ${postId}, ${commentId}, ${rule}, ${note})`;

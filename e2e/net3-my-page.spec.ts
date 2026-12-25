@@ -24,6 +24,7 @@ test.use({ serviceWorkers: 'block' }); // a request that goes through it is not 
 
 const WORDS = { bn: wordsBn, en: wordsEn as Record<keyof typeof wordsBn, string> } as const;
 const RENAME = { bn: contribBn['me.rename'], en: contribEn['me.rename'] as string };
+const NAME_FIELD = { bn: contribBn['me.nameLabel'], en: contribEn['me.nameLabel'] as string };
 const RUN = `e2e mine ${testIp()} ${Date.now()}`;
 const NAME = 'e2e শাপলা নিজের';
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
@@ -129,8 +130,8 @@ for (const lang of LANGS) {
     // What can be done with a post elsewhere can be done here: a part of its photo can be blurred, though nobody else sees it.
     await item(page, id.hidden).getByTestId('post-menu-button').click();
     await item(page, id.hidden).getByTestId('post-blur').click();
-    const editor = page.getByTestId('blur-editor');
-    await expect(editor).toBeVisible();
+    const editor = page.getByTestId('blur-sheet');
+    await expect(editor.getByTestId('blur-yes')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(editor).toHaveCount(0);
 
@@ -271,6 +272,51 @@ for (const lang of LANGS) {
     });
     await expect.poll(() => unseen(me)).toBe(0);
     expect(writes, 'once').toEqual(['POST']);
+  });
+
+  test(`the code of the list does not come: it stands there as the server drew it, and the account works (${lang})`, async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the aborted file
+    const me = await member();
+    const id = await seed(me, await workPage(7, lang), { state: 'hidden' });
+    await seedNotice({ accountId: me.accountId, kind: 'hidden', postId: id });
+    let blocking = true;
+    let blocked = 0;
+    await page.route('**/_next/static/**/*.js', async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (!blocking || !/["']own-notice["']/.test(body)) return route.fulfill({ response, body });
+      blocked += 1;
+      return route.abort('internetdisconnected');
+    });
+    /** Read, with the account beside it, by a page whose own code runs. */
+    const stands = async () => {
+      // The page waits for the code a moment before it does without it.
+      await expect(async () => {
+        await page.getByRole('button', { name: RENAME[lang] }).click({ timeout: 1_000 });
+        await expect(page.getByRole('textbox', { name: NAME_FIELD[lang] })).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 20_000 });
+      expect(blocked, 'asked for, and asked for again').toBeGreaterThan(1);
+      await expect(page.getByTestId('error-page')).toHaveCount(0);
+      await expect(item(page, id).getByTestId('own-notice')).toContainText(w['told.hidden']);
+      expect(await unseen(me), 'whether it was seen, nobody has said').toBe(1);
+    };
+    await reads(page, lang, me);
+    await page.goto('/me');
+    await stands();
+
+    // From another page the server has drawn no list that could stay.
+    await page.goto('/about');
+    blocked = 0;
+    await link(page).click();
+    await page.waitForURL('**/me');
+    await stands();
+
+    blocking = false;
+    await expect.poll(() => unseen(me), { timeout: 15_000 }).toBe(0);
+    await item(page, id).getByTestId('post-menu-button').click();
+    await expect(item(page, id).getByTestId('post-delete')).toBeVisible();
+    await expect(items(page)).toHaveCount(1);
+    await expect(page.getByRole('textbox', { name: NAME_FIELD[lang] }), 'the rest of the page is as it was').toBeVisible();
   });
 
   test(`a visitor has no link to it, and My page is as it was for them (${lang})`, async ({ page }) => {

@@ -5,5 +5,36 @@
 // rest of the page, so the list is in the HTML and nothing flashes empty while its code arrives.
 
 import dynamic from 'next/dynamic';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { again } from '@/components/ui/lazy-part';
+import type { MyPosts as Own } from '@/lib/posts/types';
 
-export const MyPosts = dynamic(() => import('./MyPosts').then((m) => m.MyPosts));
+/**
+ * When that code does not come: the list stays there to be read, as the server drew it, the rest of the page
+ * works, and the code is asked for until it is there. A failure that is thrown puts the error page in the
+ * place of all of it, "Sign out" too. On the way here from another page nothing is drawn yet: loaded anew.
+ */
+function AsDrawn(props: Own) {
+  const box = useRef<HTMLDivElement>(null);
+  const [List, setList] = useState<ComponentType<Own> | null>(null);
+  useEffect(() => {
+    if (List) return;
+    if (!box.current?.hasChildNodes()) return location.reload();
+    const timer = setInterval(() => {
+      import('./MyPosts').then(
+        (m) => setList(() => m.MyPosts),
+        () => {},
+      );
+    }, 4_000);
+    return () => clearInterval(timer);
+  }, [List]);
+  if (List) return <List {...props} />;
+  // An empty text, and other content is no mistake: React leaves in the element what it finds there.
+  return (
+    <div ref={box} suppressHydrationWarning>
+      {''}
+    </div>
+  );
+}
+
+export const MyPosts = dynamic(() => again(() => import('./MyPosts').then((m) => m.MyPosts)).catch(() => AsDrawn));
