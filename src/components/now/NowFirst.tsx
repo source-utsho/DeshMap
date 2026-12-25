@@ -15,13 +15,13 @@
 // puts the row for a visitor who follows nothing: the server cannot know what a device follows, so
 // a visitor who does follow something sees the list move up once when the scripts take over.
 // A person's post (step 3, C24) is the same PostCard in both, here without its menu.
-// What only scripts can work (tabs, Join, chips, Follow, Share, "Show more", the room for the row) is
+// What only scripts can work (tabs, "Post", Join, chips, Follow, Share, "Show more", the room for the row) is
 // marked `data-needs-script` and is not drawn in a browser without scripts (globals.css), so
 // nothing there looks tappable and does nothing.
 
-import { ArrowLeft, Building, HardHat } from 'lucide-react';
+import { ArrowLeft, Building, HardHat, PenLine } from 'lucide-react';
 import { MyPageLink } from '@/components/posts/MyPageLink';
-import { CommentsWords, Likes, PostCard } from '@/components/posts/PostCard';
+import { PlainPost } from '@/components/posts/PlainPost';
 import { FollowButton, ShareButton } from '@/components/shell/HomeSheetLazy';
 import { storyPath } from '@/components/story/story-nav';
 import { buttonClass } from '@/components/ui/Button';
@@ -37,8 +37,6 @@ import { stageVar } from '@/lib/design/tokens';
 import { formatDate } from '@/lib/format';
 import { placeName, uiWord, workTypeLabel, type Lang, type Translator } from '@/lib/i18n';
 import type { Reach } from '@/lib/now/rules';
-import { postPath } from '@/lib/posts/paths';
-import type { PostItem } from '@/lib/posts/types';
 import { EndedLine } from './EndedLine';
 import { JoinLine } from './JoinLine';
 import { SuggestionsSkeleton } from './SuggestionsSkeleton';
@@ -116,7 +114,13 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
                   </button>
                 ))}
               </div>
-              {me && <MyPageLink t={t} news={me.news} />}
+              {posts && (
+                <button type="button" className={buttonClass('soft', 'min-h-11 flex-none px-4 text-small')} data-testid="post-button">
+                  <PenLine aria-hidden className="size-5" />
+                  {t('compose.post.button')}
+                </button>
+              )}
+              {me && <MyPageLink t={t} news={me.news} className="-mr-3 -ml-1" />}
             </div>
           </div>
 
@@ -182,7 +186,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
                   {shown.map((item) => (
                     <li key={item.key} className="flex flex-col gap-3" data-key={item.key}>
                       {item.type === 'post' ? (
-                        <FirstPost post={item.post} lang={lang} t={t} />
+                        <PlainPost post={item.post} lang={lang} t={t} />
                       ) : item.type === 'event' ? (
                         <FirstCard item={item} lang={lang} t={t} />
                       ) : (
@@ -210,25 +214,6 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
         </div>
       </section>
     </div>
-  );
-}
-
-/** LivePost as the server draws it: no menu, and the way to its comments a plain link to its own address. */
-function FirstPost({ post, lang, t }: Words & { post: PostItem }) {
-  return (
-    <PostCard
-      post={post}
-      lang={lang}
-      t={t}
-      actions={
-        <>
-          <Likes n={post.likes} t={t} />
-          <a href={postPath(post.id)} className="inline-flex min-h-11 min-w-11 items-center gap-1.5 text-muted no-underline hover:text-fg" data-testid="post-comments">
-            <CommentsWords n={post.comments} none={t('posts.comments.open')} t={t} />
-          </a>
-        </>
-      }
-    />
   );
 }
 

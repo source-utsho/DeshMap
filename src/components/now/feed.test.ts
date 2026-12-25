@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NowItem, NowList, NowPage } from '@/lib/data/now';
-import { fromList, goOn, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed } from './feed';
+import { fromList, goOn, holds, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed } from './feed';
 
 // What the list of the feed becomes when a page comes in under it, when it is asked for again behind the
 // reader, and when a post of it is deleted; and what this tab remembers of it (cards/13a-feed-screen.md).
@@ -105,6 +105,14 @@ describe('what is drawn', () => {
     expect(shownParts(feed, [])).toEqual({ recent: [post('9'), event('a')], earlier: [post('2'), event('z')] });
     expect(shownParts(feed, ['9', '2'])).toEqual({ recent: [event('a')], earlier: [event('z')] });
     expect(shownParts(page([post('9')]), ['9'])).toEqual({ recent: [], earlier: [] });
+  });
+});
+
+describe('a post just made', () => {
+  it('is looked for in the list as it is drawn: a quiet place shows the wider area’s', () => {
+    expect([holds(page([event('a'), post('9')]), '9'), holds(page([event('a'), event('9')]), '9'), holds(page([]), '9')]).toEqual([true, false, false]);
+    const wider = (feed: Feed) => ({ ...feed, head: { ...feed.head, fallback: { items: [post('9')] } } }) as Feed;
+    expect([holds(wider(page([])), '9'), holds(wider(page([post('8')])), '9')], 'the wider area stands in for an empty list only').toEqual([true, false]);
   });
 });
 

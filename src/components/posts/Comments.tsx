@@ -17,10 +17,11 @@ import { Button, buttonClass } from '@/components/ui/Button';
 import { partOr } from '@/components/ui/lazy-part';
 import { useToast } from '@/components/ui/Toast';
 import { formatDateTime } from '@/lib/format';
-import type { CommentList, CommentView, PostItem } from '@/lib/posts/types';
+import { forgetSavedWith } from '@/lib/offline/saved';
+import type { CommentList, CommentsNow, CommentView, PostItem } from '@/lib/posts/types';
 import { actLine, askComments, dropComment, goOnReading, type ActProblem, type SentComment } from './acts';
-import { countsOf, keepCounts, useCounts } from './list';
-import { useMemberAction } from './member-action';
+import { countsOf, keepCounts, stillIn, useCounts } from './list';
+import { show, useMemberAction } from './member-action';
 import { askName } from './my-name';
 import { Mark } from './PostCard';
 
@@ -48,8 +49,8 @@ export function Comments({ post, first, member }: CommentsProps) {
   const router = useRouter();
   const toast = useToast();
   const box = useRef<HTMLElement>(null);
-  /** What gets the focus once it is drawn: a comment by its id, or the heading. */
-  const focus = useRef<string | 'title' | null>(null);
+  /** What gets the focus once it is drawn: a comment by its id, or the heading. `stays`: nothing, and what has it stays in sight. */
+  const focus = useRef<string | 'title' | 'stays' | null>(null);
   const titleId = useId();
 
   const [shown, setShown] = useState(first);
@@ -71,7 +72,9 @@ export function Comments({ post, first, member }: CommentsProps) {
   useEffect(() => {
     const to = focus.current;
     focus.current = null;
-    if (to) box.current?.querySelector<HTMLElement>(to === 'title' ? 'h2' : `[data-comment="${to}"]`)?.focus();
+    // Fifty more above the box somebody is writing in push it off the screen.
+    if (to === 'stays') show(box.current?.querySelector<HTMLElement>('textarea:focus') ?? null);
+    else if (to) box.current?.querySelector<HTMLElement>(to === 'title' ? 'h2' : `[data-comment="${to}"]`)?.focus();
   }, [shown, gone, added]);
 
   const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
@@ -94,19 +97,20 @@ export function Comments({ post, first, member }: CommentsProps) {
     router.refresh();
   };
 
-  const onGone = (id: string, left: { comments: number; readAt: number } | null) => {
+  const onGone: OnGone = (id, left, follow) => {
     if (left) keepCounts(post.id, { ...countsOf(post), ...left });
     const all = [...listed, ...mine];
-    focus.current = all[all.findIndex((c) => c.id === id) + 1]?.id ?? 'title';
+    if (follow) focus.current = all[all.findIndex((c) => c.id === id) + 1]?.id ?? 'title';
     setGone((ids) => [...ids, id]);
+    void forgetSavedWith(id); // nor does it stay on the phone, for reading offline
     toast(t(left ? 'posts.comment.delete.done' : 'posts.comment.delete.gone'), SAID);
     router.refresh();
   };
 
-  const onPart = (part: CommentList) => {
+  const onPart = (part: CommentList, follow: boolean) => {
     const seen = new Set(shown.comments.map((c) => c.id));
     const fresh = part.comments.filter((c) => !seen.has(c.id));
-    focus.current = fresh.find((c) => !gone.includes(c.id))?.id ?? 'title';
+    focus.current = !follow ? 'stays' : (fresh.find((c) => !gone.includes(c.id))?.id ?? 'title');
     setShown({ ...part, comments: [...shown.comments, ...fresh] });
   };
 
@@ -156,7 +160,10 @@ export function Comments({ post, first, member }: CommentsProps) {
 
 /* ───────────── one comment ───────────── */
 
-function Comment({ comment, onGone }: { comment: CommentView; onGone: (id: string, left: { comments: number; readAt: number } | null) => void }) {
+/** `left`: the post's comments without it; null: it was not there any more. `follow`: the focus is still at the question, so it goes on to the next one. */
+type OnGone = (id: string, left: CommentsNow | null, follow: boolean) => void;
+
+function Comment({ comment, onGone }: { comment: CommentView; onGone: OnGone }) {
   const { lang, t } = useI18n();
   const [asking, setAsking] = useState(false);
   const again = useRef<HTMLButtonElement>(null);
@@ -204,7 +211,7 @@ function Comment({ comment, onGone }: { comment: CommentView; onGone: (id: strin
 }
 
 /** The question before a comment is deleted. It starts at "Keep it"; the dangerous answer looks like one, as for a post (PostMenu). */
-export function DeleteComment({ id, onGone, onKeep }: { id: string; onGone: (id: string, left: { comments: number; readAt: number } | null) => void; onKeep: () => void }) {
+export function DeleteComment({ id, onGone, onKeep }: { id: string; onGone: OnGone; onKeep: () => void }) {
   const { lang, t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ActProblem | null>(null);
@@ -221,8 +228,8 @@ export function DeleteComment({ id, onGone, onKeep }: { id: string; onGone: (id:
     setBusy(true);
     setProblem(null);
     const answer = await dropComment(id, lang);
-    if (!('key' in answer)) return onGone(id, answer);
-    if (answer.key === 'gone') return onGone(id, null);
+    if (!('key' in answer)) return onGone(id, answer, stillIn(group.current));
+    if (answer.key === 'gone') return onGone(id, null, stillIn(group.current));
     setProblem(answer);
     setBusy(false);
   };
@@ -262,8 +269,10 @@ export function DeleteComment({ id, onGone, onKeep }: { id: string; onGone: (id:
 
 /* ───────────── the next ones ───────────── */
 
-function MoreComments({ postId, cursor, onPart }: { postId: string; cursor: string; onPart: (part: CommentList) => void }) {
+/** `follow`: the focus is still at the button, so it goes on to the first of the new ones. */
+function MoreComments({ postId, cursor, onPart }: { postId: string; cursor: string; onPart: (part: CommentList, follow: boolean) => void }) {
   const { lang, t } = useI18n();
+  const box = useRef<HTMLLIElement>(null);
   const [busy, setBusy] = useState(false);
   /** What the last try ended in. It stays while the next one runs: nothing moves under the finger. */
   const [problem, setProblem] = useState<ActProblem | null>(null);
@@ -282,11 +291,11 @@ function MoreComments({ postId, cursor, onPart }: { postId: string; cursor: stri
     setTries((n) => n + 1);
     if ('key' in answer) return setProblem(answer);
     setProblem(null);
-    now.current(answer);
+    now.current(answer, stillIn(box.current));
   };
 
   return (
-    <li className="flex flex-col items-center gap-2 py-1" data-testid="comments-more">
+    <li ref={box} className="flex flex-col items-center gap-2 py-1" data-testid="comments-more">
       <p role="alert" className="text-center text-small text-balance text-fg empty:absolute" data-testid="comments-more-problem">
         {/* The key makes it a new line each time, so it is said again. */}
         {problem && <span key={tries}>{actLine(problem, t)}</span>}

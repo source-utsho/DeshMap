@@ -147,6 +147,25 @@ function drawnAgain(page: Page, path: string): string[] {
   return all;
 }
 const posting = (url: URL) => url.pathname === '/api/posts';
+/** A new drawing of the page at `path` takes this long, as on a slow connection. */
+const slowly = (page: Page, path: string, ms: number) =>
+  page.route((url) => url.pathname === path, async (route) => {
+    if (route.request().headers().rsc) await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.continue().catch(() => {}); // the test may be over
+  });
+/** Holds what is asked of this address until it is let go: what then becomes of it is for `act` to say. */
+async function hold(page: Page, address: Parameters<Page['route']>[0], act: (route: Route) => Promise<void> = (route) => route.continue()): Promise<() => void> {
+  let letGo: () => void = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(address, async (route) => {
+    await held;
+    await act(route);
+  });
+  return letGo;
+}
+const toast = (page: Page, words: string) => page.locator('.dm-toast').filter({ hasText: words });
+/** What this tab keeps of a post. */
+const waiting = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('deshmap.words') ?? 'null') as { [name: string]: unknown } | null);
 const answer = (status: number, type: string, more: object = {}) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ type, title: type, status, ...more }) });
 
@@ -273,10 +292,14 @@ for (const lang of LANGS) {
     await box(page).fill(said);
     const again = { key: w.again };
     const from = (ms: number) => formatTime(Math.round((Date.now() + ms) / 60_000) * 60_000, lang);
+    // The day ends at midnight in Dhaka, six hours ahead of UTC. The clock alone would say "12:00 am", as if it were over.
+    const midnight = (Math.floor((Date.now() + 6 * 3_600_000) / 86_400_000) + 1) * 86_400_000 - 6 * 3_600_000;
+    const tonight = lang === 'bn' ? `আজ ${formatTime(midnight, lang)}` : `${formatTime(midnight, lang)} tonight`;
     const lines: [string, (route: Route) => Promise<void>, { line: RegExp | string; key?: string; waits?: true }][] = [
       ['cut', (route) => route.abort('connectionreset'), { line: lang === 'bn' ? 'সংযোগ ভেঙে গেছে' : 'The connection broke', ...again }],
       ['server', answer(500, 'x'), { line: lang === 'bn' ? 'কিছু একটা কাজ করেনি' : 'Something did not work', ...again }],
       ['hour', answer(429, 'posts_per_hour', { retryAfter: 600 }), { line: lang === 'bn' ? 'এক ঘণ্টায়' : 'one hour', key: w.post }],
+      ['day', (route) => answer(429, 'posts_per_day', { retryAfter: Math.round((midnight - Date.now()) / 1000) })(route), { line: tonight, key: w.post }],
       ['address', answer(429, 'rate_limited', { retryAfter: 600 }), { line: lang === 'bn' ? 'ইন্টারনেট সংযোগ থেকে' : 'internet connection', key: w.post }],
       ['blocked', answer(403, 'blocked'), { line: lang === 'bn' ? 'বন্ধ আছে' : 'is blocked', key: w.post, waits: true }],
       ['gone', answer(404, 'no_such_page'), { line: lang === 'bn' ? 'আর নথিতে নেই' : 'no longer in the record', key: w.post, waits: true }],
@@ -530,6 +553,152 @@ test('closed while the post is on its way: a line says what became of it', async
   await openSheet(page, who.displayName);
   await expect(box(page)).toHaveValue('');
   expect(await postsOf(who)).toEqual(['e2e on its way']);
+  await page.unroute(posting);
+
+  // Where another tap on "Post" cannot help, the line does not ask for one.
+  await box(page).fill('e2e in vain');
+  for (const [refusal, line] of [
+    [answer(403, 'blocked'), 'Posting from this phone or account is blocked.'],
+    [answer(404, 'no_such_page'), 'This page is no longer in the record'],
+    [answer(429, 'posts_per_hour', { retryAfter: 600 }), 'You have reached the limit for one hour.'],
+  ] as const) {
+    const letGo = await hold(page, posting, refusal);
+    await send(page).click();
+    await expect(send(page)).toHaveText('Posting…');
+    await page.keyboard.press('Escape');
+    await expect(sheet(page)).toHaveCount(0);
+    letGo();
+    await expect(toast(page, line)).toBeVisible();
+    await page.unroute(posting);
+    await openSheet(page, who.displayName);
+    await expect(box(page)).toHaveValue('e2e in vain');
+  }
+});
+
+test('the page is left while the post is on its way: the words wait there with their key, and it is posted once', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the cuts
+  const who = await memberOn(page, 'en');
+  const sent = tries(page);
+  // The sheet is closed and a link followed; the server has made the post, and only then its answer is lost.
+  await page.goto(freshFirm());
+  await openSheet(page, who.displayName);
+  const lose = await hold(page, posting, async (route) => {
+    await route.fetch();
+    await route.abort('connectionreset');
+  });
+  await box(page).fill('e2e left behind');
+  await send(page).click();
+  await expect(send(page)).toHaveText('Posting…');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await page.locator('main a[href^="/w/"]').first().click();
+  await page.waitForURL(/\/w\//, { timeout: 45_000 });
+  lose();
+  await expect(toast(page, 'may not have gone through')).toBeVisible();
+  expect(await postsOf(who)).toEqual(['e2e left behind']);
+  await page.unroute(posting);
+  await page.goBack();
+  await openSheet(page, who.displayName);
+  await expect(box(page)).toHaveValue('e2e left behind');
+  await send(page).click();
+  await expect(page.getByTestId('post-title')).toHaveText(WORDS.en.sent, { timeout: 30_000 });
+  expect(sent.map((one) => one.key)).toEqual([sent[0]!.key, sent[0]!.key]);
+  expect(await postsOf(who)).toEqual(['e2e left behind']);
+  expect(await waiting(page)).toBeNull();
+
+  // Loaded again in the middle of "Posting…", before the server was reached.
+  const firm = freshFirm();
+  await page.goto(firm);
+  await openSheet(page, who.displayName);
+  await hold(page, posting);
+  await box(page).fill('e2e loaded again');
+  await send(page).click();
+  await expect(send(page)).toHaveText('Posting…');
+  await page.goto(firm);
+  await page.unroute(posting);
+  await openSheet(page, who.displayName);
+  await expect(box(page)).toHaveValue('e2e loaded again');
+  await send(page).click();
+  await expect(page.getByTestId('post-title')).toHaveText(WORDS.en.sent, { timeout: 30_000 });
+  expect(sent[3]!.key).toBe(sent[2]!.key);
+  expect(await postsOf(who)).toEqual(['e2e left behind', 'e2e loaded again']);
+
+  // Left by a link, and this time the answer comes: Back shows the page as it was drawn before, which asks for itself again.
+  await page.goto(freshFirm());
+  await openSheet(page, who.displayName);
+  const arrive = await hold(page, posting);
+  await box(page).fill('e2e heard elsewhere');
+  await send(page).click();
+  await expect(send(page)).toHaveText('Posting…');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await page.locator('main a[href^="/w/"]').first().click();
+  await page.waitForURL(/\/w\//, { timeout: 45_000 });
+  arrive();
+  await expect(toast(page, WORDS.en.sent)).toBeVisible();
+  await page.goBack();
+  await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e heard elsewhere'], { timeout: 30_000 });
+  await openSheet(page, who.displayName);
+  await expect(box(page)).toHaveValue('');
+});
+
+test('words that wait are nobody else’s: not under another name, and gone with “Sign out”', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the cuts
+  const first = await memberOn(page, 'en');
+  const firm = freshFirm();
+  const fails = async (who: E2eAccount) => {
+    await page.route(posting, (route) => route.abort('connectionreset'));
+    await openSheet(page, who.displayName);
+    await expect(box(page)).toHaveValue('');
+    await box(page).fill(`e2e of ${who.displayName}`);
+    await send(page).click();
+    await expect(send(page)).toHaveText('Try again');
+    expect(await waiting(page)).toMatchObject({ words: `e2e of ${who.displayName}`, by: who.displayName });
+  };
+  await page.goto(firm);
+  await fails(first);
+  const second = await memberOn(page, 'en'); // the same phone, in another tab
+  await page.goto(firm);
+  await fails(second);
+  await page.goto('/me');
+  await page.getByTestId('signout').click();
+  await expect(page.getByTestId('account-signed-out')).toBeVisible({ timeout: 30_000 });
+  expect(await waiting(page)).toBeNull();
+});
+
+test('after “Posted” the page does not say that it has no posts; and under another sheet it is drawn anew once that one is closed', async ({ page }) => {
+  const who = await memberOn(page, 'en');
+  const firm = freshFirm();
+  await page.goto(firm);
+  const none = page.getByTestId('posts-none');
+  await expect(none).toBeVisible();
+  await slowly(page, firm, 1_500);
+  await openSheet(page, who.displayName);
+  await box(page).fill('e2e first');
+  await send(page).click();
+  await expect(page.getByTestId('post-title')).toHaveText(WORDS.en.sent, { timeout: 30_000 });
+  expect(await none.count()).toBe(0);
+  await page.getByTestId('post-done').click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await cards(page).count(), 'its new drawing is still on its way').toBe(0);
+  expect(await none.count()).toBe(0);
+  await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e first'], { timeout: 30_000 });
+
+  const letGo = await hold(page, posting);
+  await openSheet(page, who.displayName);
+  await box(page).fill('e2e second');
+  await send(page).click();
+  await expect(send(page)).toHaveText('Posting…');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await page.evaluate(() => Object.assign(document.body.appendChild(document.createElement('dialog')), { id: 'other' }).showModal());
+  const again = drawnAgain(page, firm);
+  letGo();
+  await expect(toast(page, WORDS.en.sent)).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(again).toEqual([]);
+  await page.evaluate(() => (document.getElementById('other') as HTMLDialogElement).close());
+  await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e second', 'e2e first'], { timeout: 30_000 });
 });
 
 test('a post that not everybody can see is not said to be live', async ({ page }) => {
@@ -596,7 +765,10 @@ test('signing in again on Facebook leaves the page: the words come back too, onc
   await expect(send(page)).toHaveText(WORDS.bn.signIn);
   await send(page).click();
   await expect(page.getByTestId('join-facebook')).toBeVisible({ timeout: 45_000 });
-  expect(await page.evaluate(() => sessionStorage.getItem('deshmap.words'))).toBeNull(); // only when the page is left
+  // Since the try they wait in this tab as theirs, and nothing more of the post. Once the page is left they are for whoever comes back signed in.
+  const kept = await waiting(page);
+  expect(kept).toMatchObject({ words: 'e2e ফেসবুক ঘুরে', by: who.displayName });
+  expect(Object.keys(kept!).sort()).toEqual(['at', 'by', 'page', 'tried', 'words']);
   const facebook = `9${Date.now()}`;
   await page.route(`${FAKE}/v27.0/dialog/oauth**`, (route) => {
     const url = new URL(route.request().url());
@@ -615,32 +787,51 @@ test('signing in again on Facebook leaves the page: the words come back too, onc
   await expect(sheet(page)).toBeVisible({ timeout: 45_000 });
   await expect(page.getByTestId('post-name-line')).toHaveText(WORDS.bn.everybody('e2e নতুন নাম'), { timeout: 30_000 });
   await expect(box(page)).toHaveValue('e2e ফেসবুক ঘুরে');
-  expect(await page.evaluate(() => sessionStorage.getItem('deshmap.words'))).toBeNull();
+  expect(await waiting(page)).toBeNull();
   const [account] = await e2eDb()<{ id: string }[]>`select account_id as id from app.account where display_name = 'e2e নতুন নাম' order by created_at desc limit 1`;
   members.push({ ...who, accountId: account!.id, way: 'facebook', detail: facebook });
   thirdParty.length = 0; // the fake Facebook
 });
 
-test('back from another tab, where somebody else signed in or everybody signed out: the sheet says whose name it is now', async ({ page, context, allowProblems }) => {
-  allowProblems.value = true; // 401
+test('back from another tab: no name stands there, and nothing can be posted, until the server has said who is signed in now', async ({ page, context, allowProblems }) => {
+  allowProblems.value = true; // 401, the cut
   const first = await memberOn(page, 'en');
   await page.goto(freshFirm());
   await openSheet(page, first.displayName);
   await box(page).fill('e2e whose words');
   const second = await memberOn(page, 'en'); // the same phone
   const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const nameLine = page.getByTestId('post-name-line');
+  const letGo = await hold(page, '**/api/auth/account');
   await comeBack();
-  await expect(page.getByTestId('post-name-line')).toHaveText(WORDS.en.everybody(second.displayName));
-  // Without a connection what was known stays.
+  await expect(nameLine).toHaveCount(0);
+  await expect(send(page)).toBeDisabled();
+  letGo();
+  await expect(nameLine).toHaveText(WORDS.en.everybody(second.displayName));
+  await expect(send(page)).toBeEnabled();
+  await page.unroute('**/api/auth/account');
+  // Without an answer nobody knows under whose name it would go.
   await page.route('**/api/auth/account', (route) => route.abort('connectionreset'));
   await comeBack();
-  await page.waitForTimeout(300);
-  await expect(page.getByTestId('post-name-line')).toHaveText(WORDS.en.everybody(second.displayName));
-  await expect(send(page)).toBeEnabled();
+  await expect(problem(page)).toHaveText('Your name could not be loaded. Check the internet connection and try again.');
+  await expect(nameLine).toHaveCount(0);
+  await expect(send(page)).toHaveText('Try again');
   await page.unroute('**/api/auth/account');
   await signOut(context);
   await comeBack();
   await expect(send(page)).toHaveText('Sign in');
+  // Signed in again over there: here nobody is asked to any more, though it was sending that found them signed out.
+  await signIn(context, second);
+  await comeBack();
+  await expect(problem(page)).toBeEmpty();
+  await signOut(context);
+  await send(page).click();
+  await expect(problem(page)).toContainText('You are signed out.');
+  await signIn(context, second);
+  await comeBack();
+  await expect(problem(page)).toBeEmpty();
+  await expect(nameLine).toHaveText(WORDS.en.everybody(second.displayName));
+  await expect(send(page)).toHaveText('Post');
   await expect(box(page)).toHaveValue('e2e whose words');
 });
 
@@ -693,7 +884,7 @@ test('with the phone’s keyboard open, what is written and “Post” are both 
   expect(words!.height, 'room for a few lines').toBeGreaterThanOrEqual(100);
 });
 
-test('“See your post” leads to it, and one step back is the page with the post on it', async ({ page }) => {
+test('“See your post” leads to it, and one step back is the page, at once and where it stood; then the post is on it', async ({ page }) => {
   const who = await memberOn(page, 'en');
   const firm = freshFirm();
   await page.goto(firm);
@@ -703,12 +894,19 @@ test('“See your post” leads to it, and one step back is the page with the po
   await box(page).fill('e2e a way to it');
   await send(page).click();
   await expect(page.getByTestId('post-see')).toBeVisible({ timeout: 30_000 });
+  const stood = await page.evaluate(() => window.scrollY);
+  expect(stood).toBeGreaterThan(0); // or this would say nothing
+  await slowly(page, firm, 2_500);
   await page.getByTestId('post-see').click();
   await page.waitForURL(/\/p\/[\w-]{22}$/, { timeout: 30_000 });
   await expect(page.getByTestId('open-post').getByTestId('post-body')).toHaveText('e2e a way to it', { timeout: 30_000 });
   await expect(sheet(page)).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${firm}$`));
+  await expect(page.getByTestId('posts-section')).toBeInViewport({ timeout: 1_500 }); // sooner than its new drawing
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - stood)).toBeLessThan(60);
+  expect(await cards(page).count()).toBe(0);
+  expect(await page.getByTestId('posts-none').count()).toBe(0);
   await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e a way to it'], { timeout: 30_000 });
   await expect(sheet(page)).toHaveCount(0);
   expect(await entryIndex(page)).toBe(first); // the post took the place of the sheet's own entry

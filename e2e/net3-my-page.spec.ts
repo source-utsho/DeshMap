@@ -20,6 +20,7 @@ import { expect, OWN_PAGE, test } from './fixtures';
 // src/lib/posts/notices.int.test.ts. Run with E2E_NET3=1 (playwright.config.ts).
 
 test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
+test.use({ serviceWorkers: 'block' }); // a request that goes through it is not seen by page.route
 
 const WORDS = { bn: wordsBn, en: wordsEn as Record<keyof typeof wordsBn, string> } as const;
 const RENAME = { bn: contribBn['me.rename'], en: contribEn['me.rename'] as string };
@@ -302,12 +303,18 @@ for (const lang of LANGS) {
     await expect(mine(page).getByTestId('posts-older-button')).toHaveCount(0);
 
     // A comment, from the place where its state is said: at the post a hidden one is not to be seen.
+    const count = item(page, ids[19]!).getByTestId('post-comments');
+    await expect(count).not.toHaveText(w['comments.open']);
+    await page.evaluate(async (id) => (await caches.open('dm-pages-v1')).put('/w/e2e-with-it', new Response(`<li data-comment="${id}">`)), ids[20]!);
     await item(page, ids[20]!).getByTestId('comment-delete').click();
     await item(page, ids[20]!).getByTestId('comment-delete-yes').click();
     await expect(mine(page).getByTestId('post-gone-line')).toHaveText(w['comment.delete.done']);
     await expect(item(page, ids[20]!)).toHaveCount(0);
     await expect(item(page, ids[19]!)).toBeFocused();
     expect((await e2eDb()`select 1 from app.post_comment where comment_id = ${ids[20]!}`).count).toBe(0);
+    // Its post, which is on this screen too, counts it no more, and the phone keeps no page with it for reading offline.
+    await expect(count).toHaveText(w['comments.open']);
+    await expect.poll(() => page.evaluate(async () => !!(await (await caches.open('dm-pages-v1')).match('/w/e2e-with-it')))).toBe(false);
 
     // A post.
     await item(page, ids[1]!).getByTestId('post-menu-button').click();

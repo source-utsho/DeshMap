@@ -182,11 +182,11 @@ async function steer(page: Page, user: string) {
   });
 }
 
-async function answerOnFacebook(page: Page, answer: 'yes' | 'no') {
+async function answerOnFacebook(page: Page, answer: 'yes' | 'no', backTo = /^\/w\//) {
   await page.getByTestId('join-facebook').click();
   await page.waitForURL(`${FAKE}/**`, { timeout: 45_000 });
   await page.getByTestId(`fake-facebook-${answer}`).click();
-  await page.waitForURL((url) => url.pathname.startsWith('/w/'), { timeout: 45_000 });
+  await page.waitForURL((url) => backTo.test(url.pathname), { timeout: 45_000 });
   await page.locator('html[data-hydrated]').waitFor({ state: 'attached', timeout: 60_000 });
 }
 
@@ -862,17 +862,46 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
     onlyTheFake(thirdParty);
   });
 
-  test('joining from the heart of an older post gives the like there, and the list stays as long as it was', async ({ page, context, baseURL }) => {
-    // A page of its own: 22 newer posts would push those of the other tests out of the first 20.
-    const [{ id }] = await e2eDb()<{ id: string }[]>`select anchor_record_id as id from pub.work where anchor_record_id like 'C-%' and upazila_id is not null order by work_id desc limit 1 offset 400`;
+  // "Post" stands beside the hearts there, and step 2's Join line: one of them reads the address (card 13b).
+  for (const way of ['a code', 'Facebook'] as const) {
+    test(`joining from a heart in the feed gives exactly one like there, by ${way}`, async ({ page, context, baseURL, thirdParty }) => {
+      const [{ upazila }] = await e2eDb()<{ upazila: string }[]>`select upazila_id as upazila from pub.work where anchor_record_id = ${work}`;
+      const feed = `/?place=${upazila}&pane=stories`;
+      await visitor(context, baseURL!, 'en');
+      const member = await account(way === 'Facebook' ? 'facebook' : 'email');
+      await page.goto(feed);
+      await expect(page.getByTestId('feed-join')).toBeVisible({ timeout: 30_000 });
+      await heart(page).click();
+      await withLead(page, LEAD.en.like);
+      expect((await now(page)).at).toBe(`${feed}&do=like.${postId}`);
+      if (way === 'a code') await byEmail(page, member.detail);
+      else {
+        await steer(page, member.detail);
+        await answerOnFacebook(page, 'yes', /^\/$/);
+        onlyTheFake(thirdParty);
+      }
+      await given(page, '1 like');
+      await asItWas(page, feed);
+      await expect(page.getByTestId('feed-join')).toHaveCount(0);
+    });
+  }
+
+  /** A work's page of its own, where 22 newer posts have pushed this one out of the first 20; open, with the older ones loaded. */
+  async function amongTheOlder(page: Page, nth: number): Promise<string> {
+    const [{ id }] = await e2eDb()<{ id: string }[]>`select anchor_record_id as id from pub.work where anchor_record_id like 'C-%' and upazila_id is not null order by work_id desc limit 1 offset ${400 + nth}`;
     const yesterday = Date.now() - 86_400_000;
     const seed = async (minute: number) => (await seedPost({ accountId: author.accountId, page: { kind: 'work', id }, body: `e2e minute ${minute}`, createdAt: new Date(yesterday + minute * 60_000) })).postId;
     postId = await seed(0);
     for (let minute = 1; minute <= 22; minute++) await seed(minute);
-    await visitor(context, baseURL!, 'en');
     await page.goto(`/w/${id}`);
     await page.getByTestId('posts-older-button').click();
     await expect(page.getByTestId('post-card')).toHaveCount(23);
+    return id;
+  }
+
+  test('joining from the heart of an older post gives the like there, and the list stays as long as it was', async ({ page, context, baseURL }) => {
+    await visitor(context, baseURL!, 'en');
+    const id = await amongTheOlder(page, 0);
     const member = await account();
     await heart(page).click();
     await withLead(page, LEAD.en.like);
@@ -881,6 +910,39 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
     await expect(page.getByTestId('post-card')).toHaveCount(23);
     await asItWas(page, `/w/${id}`);
   });
+
+  for (const who of ['a member', 'somebody new'] as const) {
+    test(`from there by Facebook the page comes back without that post: the like is given at the post’s own address (${who})`, async ({ page, context, baseURL, thirdParty }) => {
+      await visitor(context, baseURL!, 'en');
+      const id = await amongTheOlder(page, who === 'a member' ? 1 : 2);
+      await steer(page, who === 'a member' ? (await account('facebook')).detail : newDetail('facebook'));
+      await heart(page).click();
+      await withLead(page, LEAD.en.like);
+      if (who === 'a member') {
+        // "No" at first: the Join sheet opens again, at another button of the page, without that one's own line.
+        await answerOnFacebook(page, 'no');
+        await expect(page.getByTestId('join-way-email')).toBeVisible({ timeout: 30_000 });
+        await expect(joinSheet(page)).toContainText(WORDS.en.facebookNo);
+        await expect(page.getByTestId('join-lead')).toHaveCount(0);
+        await expect.poll(() => now(page).then(({ at }) => at)).toBe(`/w/${id}?do=like.${postId}`);
+      }
+      await answerOnFacebook(page, 'yes');
+      if (who === 'somebody new') {
+        await chooseName(page, newName());
+        await expect(heart(page)).toHaveCount(0);
+        await notNow(page);
+      }
+      await page.waitForURL(`**/p/${postId}`, { timeout: 45_000 });
+      await given(page, '1 like');
+      await asItWas(page, `/p/${postId}`);
+      await page.goBack(); // one step, to the page where it was tapped
+      await page.waitForURL(`**/w/${id}`);
+      await expect(page.getByTestId('post-card').first()).toBeVisible();
+      await asItWas(page, `/w/${id}`);
+      await nothingOpens(page);
+      onlyTheFake(thirdParty);
+    });
+  }
 
   test('an address with a like in it gives none, to a member or a visitor', async ({ page, context, baseURL }) => {
     await visitor(context, baseURL!, 'en');
@@ -950,7 +1012,7 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
       expect(await likes()).toEqual({ kept: 0, rows: 0 });
       await byEmail(page, member.detail);
       await given(page, count);
-      await expect(line).toHaveCount(0);
+      await expect(line).toBeEmpty();
       await asItWas(page, `/w/${work}`);
 
       // Signed out again. This tap takes the like back: whoever signs in next has not asked for one.
@@ -961,10 +1023,18 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
       await expect(heart(page)).toHaveText(count);
       await nothingOpens(page);
       expect(await likes()).toEqual({ kept: 1, rows: 1 });
+      // Signed in again elsewhere on the page or in another tab, nobody is told any more that they are signed out.
+      await signIn(context, baseURL!, member);
+      await refresh(page);
+      await expect(heart(page)).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+      await expect(line).toBeEmpty();
+      await context.clearCookies({ name: member.cookie.name });
+      await refresh(page);
+      await expect(heart(page)).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 });
       // The next tap is a visitor's. The sheet closed without joining leaves no entry of its own behind: one Back leaves the page.
       await heart(page).click();
       await withLead(page, LEAD[lang].like);
-      await expect(line).toHaveCount(0);
+      await expect(line).toBeEmpty();
       await page.keyboard.press('Escape');
       await asItWas(page, `/w/${work}`);
       await page.goBack();

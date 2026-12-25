@@ -1264,7 +1264,7 @@ release.
 | C61 | 28 | `worker/jobs/post-alerts.int.test.ts`: one push for each removal ask, blur ask and hidden post within the next loop; no email or text |
 | C62 | 27 | `src/lib/posts/messages.int.test.ts`: told which post, why and which rule; one message of 500 letters per notice; after a removal the answer is final |
 | C63 | 27 | `worker/jobs/posts.int.test.ts`: a removed post kept 30 days for the moderator, then destroyed with photos and spot |
-| C64 | 32 | `src/lib/auth/delete-posts.int.test.ts` and `e2e/net3-delete.spec.ts`: the choice with nothing marked; "delete" removes all at once; "keep" shows "A citizen", positions destroyed; likes go |
+| C64 | 32 | `src/lib/auth/delete-posts.int.test.ts` and `e2e/net3-delete.spec.ts`: the choice with nothing marked; "delete" removes all at once; "keep" shows "A citizen", positions destroyed; likes go, and each post's `like_count` falls with them |
 | C65 | 32 | `src/lib/auth/delete-posts.int.test.ts`: approved photos and reports from before the step stay, marked "a citizen" |
 | C66 | 11 | `e2e/net3-old-forms.spec.ts`: the old kinds and uploads answer `closed`; no screen says they can be sent without an account |
 | C67 | 11 | `e2e/net3-old-forms.spec.ts`: "Help find" with "I know where this is" (pin, no photo), "Place" and "Site check" work with no account and wait |
@@ -1399,8 +1399,8 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | 10 | | | | |
 | 11 | | | | |
 | 12 | 0.49 (10.36) | 0.41 (6.14) | | |
-| 13a | | | | |
-| 13b | | | | |
+| 13a | 2.01 (39.11), with 13b | | | |
+| 13b | with 13a | | | |
 | 14 | 1.21 (20.55) | 0.58 (9.38) | | |
 | 15 | | | | |
 | 16 | 0.42 (9.66) | | | |

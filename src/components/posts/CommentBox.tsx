@@ -3,14 +3,14 @@
 // The box a member writes a comment in (docs/specs/network-3-posts, C31): code of its own, with its own
 // words, fetched on pointer-down. Nothing typed is changed, cut or lost: past 300 letters the count
 // says by how many, and after a try that failed the words are still here. The name it will stand under
-// is asked for as the box opens, because no page holds it (./my-name.ts); so somebody who has been
-// signed out meanwhile learns it before writing, not after.
+// has to be here before it can be sent (./reader.ts).
 
 import { Eye, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { cleanText, letterCount } from '@/lib/contrib/rules';
 import { formatCount } from '@/lib/format';
 import type { Lang } from '@/lib/i18n/lang';
@@ -18,7 +18,7 @@ import { compose as composeBn } from '@/lib/i18n/messages/bn/compose';
 import { compose as composeEn } from '@/lib/i18n/messages/en/compose';
 import { checkCommentText, MAX_COMMENT_LETTERS } from '@/lib/posts/text';
 import { actLine, newKey, sendComment, type ActProblem, type SentComment } from './acts';
-import { takeName } from './my-name';
+import { useReader } from './reader';
 
 export interface CommentBoxProps {
   /** Always true while it is shown: partOr's stand-in tries again while it is. */
@@ -43,55 +43,21 @@ export function CommentBox(props: CommentBoxProps) {
   );
 }
 
-/** Under which name: being asked, known, not to be had, or nobody's any more. */
-type Reader = { at: 'asked' | 'failed' | 'signedOut' } | { at: 'known'; name: string };
-
-async function readName(): Promise<Reader> {
-  try {
-    const answer = await takeName();
-    if (answer.status === 401) return { at: 'signedOut' };
-    const said = answer.ok ? ((await answer.json()) as { displayName?: unknown } | null) : null;
-    return typeof said?.displayName === 'string' ? { at: 'known', name: said.displayName } : { at: 'failed' };
-  } catch {
-    return { at: 'failed' };
-  }
-}
-
 function Box({ postId, lang, member, onSignIn, waits, onSent }: CommentBoxProps) {
   const { t } = useI18n();
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const [words, setWords] = useState('');
-  const [reader, setReader] = useState<Reader>({ at: 'asked' });
   const [problem, setProblem] = useState<ActProblem | null>(null);
+  const { reader, look } = useReader(() => setProblem((p) => (p?.key === 'signedOut' ? null : p)), member);
   const [busy, setBusy] = useState(false);
   /** The last try whose comment is not known to be there: the same words go under the same key. */
   const tried = useRef<{ words: string; key: string } | null>(null);
 
   useEffect(() => field.current?.focus(), []);
-  // Asked as it opens; again when the page is drawn for a visitor or a member; and when the reader comes
-  // back to this tab: in another one somebody may have signed out, or in, and the words would go under
-  // a name that does not stand here. Without an answer what was known stays.
-  useEffect(() => {
-    let live = true;
-    const ask = async (first: boolean) => {
-      const who = await readName();
-      if (!live || (!first && who.at === 'failed')) return;
-      setReader(who);
-      if (who.at === 'known') setProblem((p) => (p?.key === 'signedOut' ? null : p));
-    };
-    const back = () => {
-      if (document.visibilityState === 'visible') void ask(false);
-    };
-    void ask(true);
-    document.addEventListener('visibilitychange', back);
-    return () => {
-      live = false;
-      document.removeEventListener('visibilitychange', back);
-    };
-  }, [member]);
 
   const signedOut = reader.at === 'signedOut' || problem?.key === 'signedOut';
+  const nameless = !signedOut && reader.at === 'failed';
   /** Back in, the reader goes on where they were: the words are still here. */
   const wasOut = useRef(false);
   useEffect(() => {
@@ -103,9 +69,16 @@ function Box({ postId, lang, member, onSignIn, waits, onSent }: CommentBoxProps)
   const letters = letterCount(cleanText(words));
   const tooLong = !check.ok && check.reason === 'too_long';
   const over = letters - MAX_COMMENT_LETTERS;
+  const waitsHere = !nameless && (!check.ok || reader.at !== 'known');
 
+  const askAgain = async () => {
+    if (busy) return;
+    setBusy(true);
+    await look();
+    setBusy(false);
+  };
   const send = async () => {
-    if (busy || !check.ok) return field.current?.focus();
+    if (busy || !check.ok || reader.at !== 'known') return field.current?.focus();
     if (tried.current?.words !== check.text) tried.current = { words: check.text, key: newKey() };
     setBusy(true);
     setProblem(null);
@@ -146,12 +119,22 @@ function Box({ postId, lang, member, onSignIn, waits, onSent }: CommentBoxProps)
       />
       <p id={`${id}-who`} className="flex min-h-6 gap-2 text-small text-fg" data-testid="comment-who">
         <Eye aria-hidden className="mt-1 size-4 flex-none text-muted" />
-        <span className="own-words min-w-0">
-          {!signedOut && reader.at === 'known' ? t('compose.comment.everybody', { name: reader.name }) : reader.at !== 'asked' && t('compose.comment.everybody.nameless')}
-        </span>
+        {reader.at === 'asked' ? (
+          <Skeleton className="mt-1 h-4 w-10/12" />
+        ) : (
+          <span className="own-words min-w-0">
+            {!signedOut && reader.at === 'known' ? t('compose.comment.everybody', { name: reader.name }) : t('compose.comment.everybody.nameless')}
+          </span>
+        )}
       </p>
       <div role="alert" className="text-small text-fg empty:absolute" data-testid="comment-problem">
-        {signedOut ? t('compose.comment.signedOut') : problem ? actLine(problem, t) : tooLong && (over > 0 ? t('compose.comment.over', { n: over }) : t('compose.comment.heavy'))}
+        {signedOut
+          ? t('compose.comment.signedOut')
+          : nameless
+            ? t('compose.sheet.nameless')
+            : problem
+              ? actLine(problem, t)
+              : tooLong && (over > 0 ? t('compose.comment.over', { n: over }) : t('compose.comment.heavy'))}
       </div>
       {signedOut ? (
         <Button
@@ -164,13 +147,13 @@ function Box({ postId, lang, member, onSignIn, waits, onSent }: CommentBoxProps)
         </Button>
       ) : (
         <Button
-          onClick={() => void send()}
-          aria-disabled={busy || !check.ok || undefined}
-          className={cn(!check.ok && 'opacity-60')}
+          onClick={() => void (nameless ? askAgain() : send())}
+          aria-disabled={busy || waitsHere || undefined}
+          className={cn(waitsHere && 'opacity-60')}
           icon={busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : undefined}
           data-testid="comment-send"
         >
-          {t(busy ? 'compose.comment.sending' : 'compose.comment.send')}
+          {t(nameless ? 'common.action.retry' : busy ? 'compose.comment.sending' : 'compose.comment.send')}
         </Button>
       )}
     </div>

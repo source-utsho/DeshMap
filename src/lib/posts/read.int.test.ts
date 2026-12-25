@@ -4,6 +4,7 @@
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { testSql } from '../../test/db';
+import { slowed } from '../../test/slowed';
 import type { Sql } from '../db';
 import { MAX_FEED_PAGES, MAX_FEED_PAGES_COUNTRY, sealCursor } from '../data/cursor-seal';
 import { memberMark } from './mark';
@@ -522,6 +523,10 @@ describe('a post at its own address', () => {
       expect(listed.readAt).toBeGreaterThanOrEqual((post as PostView).readAt);
       expect(post).toEqual({ ...listed, readAt: (post as PostView).readAt });
       expect(post).toMatchObject({ id, state: 'public', mine: true, at: new Date(START).toISOString(), body: 'রাস্তাটি ভালো হয়েছে', page: { kind: 'work', id: 'C-101' }, photos: [{ placeEn: 'Shimultoli Union, Alopara Upazila' }] });
+      // A like that is given while the answer is on its way is newer than the answer.
+      const slow = slowed(c.db);
+      const [view] = await postViews([id], null, slow.db);
+      expect(view!.readAt).toBeLessThanOrEqual(slow.asked.at(-1)!);
     });
   });
 

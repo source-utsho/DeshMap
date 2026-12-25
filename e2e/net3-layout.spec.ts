@@ -109,8 +109,8 @@ async function openAddress(
   return page.locator('main');
 }
 
-/** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. */
-async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number, posts: number): Promise<Locator> {
+/** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. `work`: such a work is open on the map. */
+async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number, posts: number, work = false): Promise<Locator> {
   const [area] = await e2eDb()<{ id: string; work: string }[]>`
     select upazila_id as id, min(anchor_record_id) as work from pub.work
      where signed_at > now() - interval '25 days' and anchor_record_id like 'C-%' and upazila_id like 'U-%' and upazila_id not in ('U-166', 'U-213')
@@ -132,10 +132,18 @@ async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen[
   await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
   const since = new Date(Date.now() - 86_400_000).toISOString();
   await page.addInitScript((store) => localStorage.setItem('dm-follow-v1', JSON.stringify(store)), { v: 1, items: [{ kind: 'place', id: area!.id, since }], seen: {}, sync: false, pending: [], lastVisit: since });
-  await page.goto(`/?place=${area!.id}&pane=stories`);
+  await page.goto(`/?place=${area!.id}${work ? `&work=${area!.work}` : ''}&pane=stories`);
   const view = page.getByTestId('now-view');
   await expect(view).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
   return view;
+}
+
+/** "Post" in that feed, tapped: the sheet asks which page it is for, and offers the work and the place on the map. */
+async function openQuestion(page: Page, at: Parameters<Screen['open']>[1], screen: number): Promise<Locator> {
+  await openFeed(page, at, screen, 0, true);
+  await page.getByTestId('feed-pane').getByTestId('post-button').click();
+  await expect(page.getByTestId('post-near')).toHaveCount(2, { timeout: 30_000 });
+  return page.getByTestId('post-sheet');
 }
 
 /** The foot of a sheet on the map, drawn up to its full height: three posts on a work, by a member with a long name, one of them with photos. */
@@ -163,6 +171,19 @@ async function openSheet(page: Page, { lang, after }: Parameters<Screen['open']>
     sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
   });
   return section;
+}
+
+/** What stands too close: controls whose words stand out of them, and those that something else covers at an edge, where a finger then meets another one. */
+function crowded(controls: Locator): Promise<string[]> {
+  return controls.evaluateAll((all) =>
+    all.flatMap((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+      const edges = [[x, top + 1], [x, bottom - 1], [left + 1, y], [right - 1, y]] as const;
+      const name = el.getAttribute('data-testid') ?? el.textContent;
+      return [...(el.scrollWidth > el.clientWidth ? [`${name}: its words stand out`] : []), ...(edges.some(([px, py]) => !el.contains(document.elementFromPoint(px, py))) ? [`${name}: covered at an edge`] : [])];
+    }),
+  );
 }
 
 /** A member with something new on "My page", signed in here: one hidden post. */
@@ -394,6 +415,47 @@ const SCREENS: Screen[] = [
       return page.getByTestId('now-posts-none').locator('..');
     },
   },
+  {
+    name: 'the head of the feed',
+    async open(page, at) {
+      await openFeed(page, at, 3, 0);
+      return page.getByTestId('feed-tabs').locator('..');
+    },
+  },
+  {
+    name: 'the question which page a post is for',
+    open: (page, at) => openQuestion(page, at, 4),
+  },
+  {
+    name: 'that question with what was found',
+    async open(page, at) {
+      const sheet = await openQuestion(page, at, 5);
+      await sheet.getByTestId('post-search').fill('Dhaka');
+      for (const kind of ['place', 'work', 'firm', 'office']) await expect(sheet.locator(`[data-page^="${kind}:"]`).first()).toBeAttached({ timeout: 30_000 });
+      return sheet;
+    },
+  },
+  {
+    name: 'the post sheet for the page that was chosen',
+    async open(page, at) {
+      const sheet = await openQuestion(page, at, 6);
+      await sheet.getByTestId('post-near').first().click();
+      await expect(sheet.getByTestId('post-name-line')).toBeVisible({ timeout: 30_000 });
+      return sheet;
+    },
+  },
+  {
+    name: 'the line that says where a post is',
+    async open(page, at) {
+      const sheet = await openQuestion(page, at, 7);
+      await sheet.getByTestId('post-search').fill('Dhaka');
+      await sheet.locator('[data-page^="office:"]').first().click({ timeout: 30_000 });
+      await sheet.getByTestId('post-words').fill('কাজ শুরু হয়নি।');
+      await sheet.getByTestId('post-send').click({ timeout: 30_000 });
+      await sheet.getByTestId('post-done').click({ timeout: 30_000 });
+      return page.getByTestId('now-posted-where');
+    },
+  },
 
   // — card 14: comments and likes —
   {
@@ -482,21 +544,9 @@ const SCREENS: Screen[] = [
     async open(page, at) {
       await toldMember(page, at);
       await page.goto('/?place=U-166');
-      const buttons = page.getByTestId('place-actions').locator('a, button');
-      await expect(buttons, 'Follow and Share come with the page’s code').toHaveCount(3);
-      expect(await buttons.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)), 'words that stand out of their button').toEqual([]);
-      // The link reaches beyond the line it stands in: a finger at any edge of it, or of what is around it, meets the right one.
-      const missed = await page
-        .getByTestId('sheet')
-        .locator('[data-testid="place-close"], [data-testid="my-page-link"], [data-testid="place-actions"] :is(a, button)')
-        .evaluateAll((all) =>
-          all.filter((el) => {
-            const { left, right, top, bottom } = el.getBoundingClientRect();
-            const [x, y] = [(left + right) / 2, (top + bottom) / 2];
-            return ([[x, top + 1], [x, bottom - 1], [left + 1, y], [right - 1, y]] as const).some(([px, py]) => !el.contains(document.elementFromPoint(px, py)));
-          }).map((el) => el.outerHTML.slice(0, 120)),
-        );
-      expect(missed, 'covered at an edge').toEqual([]);
+      await expect(page.getByTestId('place-actions').locator('a, button'), 'Follow and Share come with the page’s code').toHaveCount(3);
+      // The link reaches beyond the line it stands in.
+      expect(await crowded(page.getByTestId('sheet').locator('[data-testid="place-close"], [data-testid="my-page-link"], [data-testid="place-actions"] :is(a, button)'))).toEqual([]);
       return page.getByTestId('my-page-link').locator('xpath=../..');
     },
   },
@@ -526,7 +576,11 @@ const SCREENS: Screen[] = [
     async open(page, at) {
       await toldMember(page, at);
       await page.goto('/?pane=stories');
-      return page.getByTestId('feed-pane').getByTestId('feed-tabs').locator('..');
+      const head = page.getByTestId('feed-pane').getByTestId('feed-tabs').locator('..');
+      await expect(head.locator('a, button'), 'two tabs, “Post”, and this link').toHaveCount(4);
+      expect(await crowded(head.locator('a, button'))).toEqual([]);
+      expect(await head.evaluate((el) => Math.round(el.getBoundingClientRect().height)), 'one line of words each').toBeLessThanOrEqual(50);
+      return head;
     },
   },
 
@@ -622,6 +676,8 @@ async function faults(page: Page, part: Locator): Promise<string[]> {
 }
 
 test.describe('network step 3: every screen at 360 px', () => {
+  // Else it now and then takes the page's requests over before page.route sees them ("a like that was refused").
+  test.use({ serviceWorkers: 'block' });
   test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
   for (const screen of SCREENS) {

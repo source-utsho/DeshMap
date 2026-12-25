@@ -11,12 +11,13 @@
 // taken off the screen and drawn anew on the way back: it is remembered (feed.ts), stands as it was
 // left, and is asked for again behind the reader.
 
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GoneLine } from '@/components/posts/GoneLine';
 import { beside, deletedHere } from '@/components/posts/list';
-import { LivePost } from '@/components/posts/LivePost';
+import { LivePostLazy } from '@/components/posts/LivePostLazy';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { rememberOpener } from '@/components/story/queue';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -29,8 +30,9 @@ import type { HomeView } from '@/lib/map/home-view';
 import { defaultReach, fetchFollowing, fetchFollowingFold, fetchNowFold, fetchNowPage, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
 import { followMark, followTargets } from '@/lib/now/follow-mark';
 import { widerReach, type Reach } from '@/lib/now/rules';
+import { postPath } from '@/lib/posts/paths';
 import { EndedLine } from './EndedLine';
-import { fromList, goOn, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed, type KeptFeed, type LeftList, type Spot } from './feed';
+import { fromList, goOn, holds, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed, type KeptFeed, type LeftList, type Posted, type Spot } from './feed';
 import { NowFold } from './NowFold';
 import { NowItemCard, NowMark } from './NowItemCard';
 import { OnOffChip, ReachRow } from './ReachRow';
@@ -45,6 +47,8 @@ export interface NowViewProps {
   posts?: boolean;
   /** The reader is signed in: only then can a post be theirs. */
   member?: boolean;
+  /** The post the reader has just made from this feed: the list is read again, and begins with it, or a line says where it is. */
+  posted?: Posted | null;
   /** The Join line for who could join: it stands under "Pages to follow", wherever that row is. */
   join?: ReactNode;
   onOpen: (recordId: string, queue: readonly string[]) => void;
@@ -82,7 +86,7 @@ function WiderButton({ to, onChoose }: { to: Reach; onChoose: (to: Reach) => voi
   );
 }
 
-export function NowView({ view, first, posts = false, member = false, join, onOpen, onClose }: NowViewProps) {
+export function NowView({ view, first, posts = false, member = false, posted = null, join, onOpen, onClose }: NowViewProps) {
   const { t, lang } = useI18n();
   const router = useRouter();
   const placeId = view.place?.placeId ?? 'BD';
@@ -122,6 +126,14 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
     setFetched((x) => x && { ...x, again: true });
   }
   const nothingFollowed = following && targets.length === 0;
+  /** The reader's new post, once this list has been looked through for it: it is in it, or a line says where it is. That goes with the list. */
+  const [own, setOwn] = useState<{ post: Posted; here: boolean } | null>(null);
+  const [known, setKnown] = useState(posted);
+  if (known !== posted) {
+    setKnown(posted);
+    setOwn(posted && nothingFollowed ? { post: posted, here: false } : null);
+    setFetched((x) => x && { ...x, again: true });
+  }
   const mine = fetched?.key === key ? fetched.state : null;
   // A Follow while "Following" is open asks for the list again. The list on screen stays until the
   // new one is here, so the row a finger is on is not taken away and the pane does not jump.
@@ -140,6 +152,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
     setOpened({ placeId, top: targets.length === 0 });
     setSeeAll(null);
     setLine(null);
+    setOwn(null);
   }
   const rowAtTop = following ? nothingFollowed || fromEmpty : opened.placeId === placeId ? opened.top : targets.length === 0;
   const allAnswer = seeAll === placeId ? suggestAnswerOf(placeId) : null;
@@ -161,14 +174,24 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
     const item = spot.item && itemAt(box, spot.item.key);
     if (item) box.scrollTop += below(box, item) - spot.item!.below;
   }, [fetched]);
+  // The new post, or its line, is in view whole: what stands above the list can leave little room for it. One that is taller than the view begins at its top.
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!own || !box) return;
+    const part = own.here ? itemAt(box, `post:${own.post.id}`) : box.querySelector<HTMLElement>('[data-testid="now-posted-where"]');
+    if (part) box.scrollBy({ top: Math.max(0, Math.min(below(box, part), below(box, part) + part.offsetHeight + 12 - box.clientHeight)) });
+  }, [own]);
 
   /** A page of the list on screen: its first, or the one that starts at `cursor`. */
   const ask = (page: { older?: boolean; cursor?: string | null }, signal?: AbortSignal): Promise<NowList> =>
     following ? fetchFollowing(targets, { ...page, posts: onlyPosts }, signal) : fetchNowPage(nowUrl({ place: placeId, reach, ...page, posts: onlyPosts }), signal);
 
+  /** The post of the reader's that a list has been looked through for. */
+  const sought = useRef(posted);
   useEffect(() => {
-    // Behind the list on screen, which stays: it was given back, or somebody else reads it now.
+    // Behind the list on screen, which stays: it was given back, somebody else reads it now, or the reader has posted.
     const behind = fetched?.key === key;
+    if (nothingFollowed) sought.current = posted; // there is no list, and the line has said it
     if (nothingFollowed || (behind && !fetched.again)) return;
     const abort = new AbortController();
     const refresh = !!kept;
@@ -177,10 +200,18 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
       const first = fromList(following ? null : (page as NowPage), page);
       return shown ? readAgain(first, shown, (next) => ask(next, abort.signal)) : first;
     });
+    // After a post the list is shown from its start: there it stands, or the line that says where it is.
+    const seek = (feed: Feed | null) => {
+      if (!posted || sought.current === posted) return false;
+      sought.current = posted;
+      setOwn({ post: posted, here: feed !== null && holds(feed, posted.id) });
+      return true;
+    };
     request.then(
       (feed) => {
         if (abort.signal.aborted) return;
-        if (behind && scroller.current) spotWas.current = spotOf(scroller.current);
+        if (seek(feed)) spotWas.current = { top: 0, item: null };
+        else if (behind && scroller.current) spotWas.current = spotOf(scroller.current);
         // The new list can be longer or shorter above the row a finger is on: remember where the row is.
         if (refresh) rowWas.current = rowTop();
         setFetched((x) => ({ key, state: { status: 'ready', feed: behind && x?.state.status === 'ready' ? goOn(x.state.feed, feed) : feed } }));
@@ -188,6 +219,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
       },
       () => {
         if (abort.signal.aborted) return;
+        if (seek(null)) scroller.current?.scrollTo({ top: 0 });
         // No answer behind the list on screen: it stays as it is.
         setFetched((x) => (behind && x ? { key: x.key, state: x.state } : { key, state: { status: 'error' } }));
       },
@@ -195,7 +227,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
     return () => abort.abort();
     // `fetched` is read only to skip an answer already here; `targets` is in `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, nothingFollowed, fetched?.again]);
+  }, [key, nothingFollowed, fetched?.again, posted]);
 
   const feed = state.status === 'ready' ? state.feed : null;
   const update = (change: (f: Feed) => Feed) => setFetched((x) => (x && x.key === key && x.state.status === 'ready' ? { ...x, state: { status: 'ready', feed: change(x.state.feed) } } : x));
@@ -212,6 +244,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
     setFollowing(chips.following);
     setOnlyPosts(chips.posts);
     setLine(null);
+    setOwn(null);
     const next = asks(chips);
     const was = on || !posts ? undefined : lists.current.get(next);
     if (!was) return;
@@ -296,6 +329,8 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
   };
   const said = line && t(`posts.delete.${line.how}`);
   const goneLine = said && <GoneLine how={line.how} words={said} />;
+  const elsewhere = own && !own.here ? own.post : null;
+  const where = elsewhere && t('now.posts.where', { page: elsewhere.page.name });
 
   // The answer of "People's posts" says nothing of a wider reach: no event of the record was read for it.
   const wider = widerReach(reach);
@@ -308,6 +343,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
 
   const choose = (to: Reach) => {
     setLine(null);
+    setOwn(null);
     setFollowing(false);
     setChoice({ placeId, reach: to });
   };
@@ -326,7 +362,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
         <Fragment key={item.key}>
           <li data-key={item.key}>
             {item.type === 'post' ? (
-              <LivePost post={item.post} member={member} note={mark(item) && <NowMark />} onGone={onGone} />
+              <LivePostLazy post={item.post} member={member} note={mark(item) && <NowMark />} onGone={onGone} />
             ) : item.type === 'event' ? (
               <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />
             ) : (
@@ -383,6 +419,7 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
           // The key makes it a new line after a second post, so it is said again.
           <p role="status" className="sr-only">
             {said && <span key={gone.length}>{said}</span>}
+            {where && <span key={elsewhere.id}>{where}</span>}
           </p>
         )}
 
@@ -404,6 +441,15 @@ export function NowView({ view, first, posts = false, member = false, join, onOp
         )}
         {rowAtTop && !following && state.status !== 'error' && suggestions}
         {rowAtTop && join}
+        {elsewhere && (
+          <div className="rounded-card border border-dashed border-line px-4 pt-3 pb-1 text-small" data-testid="now-posted-where">
+            <p className="break-words text-fg">{where}</p>
+            <Link href={postPath(elsewhere.id)} className="inline-flex min-h-11 items-center gap-1.5 font-medium text-accent">
+              {t('now.posts.where.see')}
+              <ArrowRight aria-hidden className="size-4" />
+            </Link>
+          </div>
+        )}
 
         {state.status === 'loading' && (
           <div aria-busy="true" aria-label={t('now.loading')} className="flex flex-col gap-3">

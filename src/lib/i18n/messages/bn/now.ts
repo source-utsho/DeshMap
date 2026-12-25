@@ -68,6 +68,9 @@ export const now = {
   'posts.end': 'গত ১৮০ দিনে এখানে এই পোস্টগুলোই আছে।',
   'posts.ended': 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না। আরও পুরোনো পোস্ট পাবেন “মানুষের পোস্ট” চাপলে।',
   'posts.ended.open': 'মানুষের পোস্ট দেখুন',
+  // After a post from the feed, when this list does not hold it.
+  'posts.where': 'আপনার পোস্টটি আছে “{page}” পাতায়।',
+  'posts.where.see': 'আপনার পোস্টটি দেখুন',
 
   // Pages to follow (card C6): every reason is a number from the record, never a count of people.
   'suggest.all': 'সব দেখুন',

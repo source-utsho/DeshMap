@@ -12,7 +12,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import type { PageRef, PostItemList } from '@/lib/posts/types';
 import { GoneLine } from './GoneLine';
-import { askPart, beside, deletedHere, endOf, goOn, keepList, keptList, readAgain, withOlder, type End } from './list';
+import { askPart, beside, deletedHere, drawnWith, endOf, goOn, keepList, keptList, readAgain, useMade, withOlder, type End } from './list';
 import { LivePost } from './LivePost';
 import { OlderPosts } from './OlderPosts';
 
@@ -54,6 +54,11 @@ export function PostList({ page, first, member }: PostListProps) {
   useEffect(() => {
     now.current = { shown, posts };
   });
+
+  // The page is older than what this tab knows: a post was made here since, or all that it shows were deleted.
+  const missing = useMade(page);
+  const old = missing || first.posts.some((p) => gone.includes(p.id));
+  useEffect(() => drawnWith(first.posts), [first]);
 
   const { kind, id } = page;
   useEffect(() => keepList({ kind, id }, member, shown), [kind, id, member, shown]);
@@ -121,7 +126,7 @@ export function PostList({ page, first, member }: PostListProps) {
           ))}
         </ul>
       )}
-      {posts.length === 0 && !end && (
+      {posts.length === 0 && !end && !old && (
         <p className="rounded-card border border-dashed border-line px-4 py-5 text-center text-body text-fg" data-testid="posts-none">
           {t('posts.none')}
         </p>

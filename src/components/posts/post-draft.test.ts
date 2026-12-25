@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_ID } from '@/lib/identity/token';
 import { keepIntent } from '@/lib/posts/intent';
-import type { PageRef } from '@/lib/posts/types';
-import { keepWords, PostDraft, takeWords } from './post-draft';
+import { keepWords, takeWords } from '@/lib/posts/kept-words';
+import type { PostPage } from '@/lib/posts/types';
+import { PostDraft } from './post-draft';
 
 // What the post sheet does with the words, the key and the answers (docs/specs/network-3-posts, C5,
 // C6, C8). The screen is e2e/net3-post-sheet.spec.ts.
 
-const PAGE: PageRef = { kind: 'place', id: 'U-166' };
+const PAGE: PostPage = { kind: 'place', id: 'U-166', name: 'কাপাসিয়া উপজেলা' };
 const NOW = Date.UTC(2026, 11, 25, 8, 20, 30); // 2:20:30 pm in Dhaka
 
 type Answer = Response | 'cut' | 'silent';
@@ -23,7 +24,7 @@ const keys = () => sent.map((one) => one.body.key);
 
 function draft(words = 'রাস্তার কাজ বন্ধ'): PostDraft {
   const one = new PostDraft();
-  one.open(PAGE); // a sheet shows it
+  one.open(); // a sheet shows it
   one.write(words);
   return one;
 }
@@ -50,8 +51,8 @@ describe('sending', () => {
   it('sends the page and the words, and says what became of the post', async () => {
     const one = draft('<b>শুরু</b>\nhttps://example.com');
     // A page that comes with more than its kind and id: the address refuses anything else.
-    await one.send({ ...PAGE, name: 'কাপাসিয়া' } as PageRef);
-    expect(sent).toEqual([{ url: '/api/posts', method: 'POST', body: { key: expect.stringMatching(IDENTITY_ID), page: PAGE, body: '<b>শুরু</b>\nhttps://example.com' } }]);
+    await one.send(PAGE);
+    expect(sent).toEqual([{ url: '/api/posts', method: 'POST', body: { key: expect.stringMatching(IDENTITY_ID), page: { kind: 'place', id: 'U-166' }, body: '<b>শুরু</b>\nhttps://example.com' } }]);
     expect(one.get()).toEqual({ words: '', sending: false, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' } });
   });
 
@@ -111,7 +112,7 @@ describe('a sheet that was closed while the post was on its way', () => {
     one.close();
     expect(await became).toEqual({ key: 'network' });
     expect(one.get()).toMatchObject({ words: 'এক', sending: false });
-    one.open(PAGE);
+    one.open();
     expect(one.get()).toEqual({ words: 'এক', sending: false, problem: null, sent: null });
   });
 
@@ -119,7 +120,7 @@ describe('a sheet that was closed while the post was on its way', () => {
     const one = draft();
     const became = one.send(PAGE);
     one.close();
-    one.open(PAGE);
+    one.open();
     expect(one.get().sending).toBe(true);
     await became;
     expect(one.get().sent).not.toBeNull();
@@ -174,7 +175,7 @@ describe('the key: one post for the same words, however often they are sent', ()
     await one.send(PAGE);
     one.write('এক, দুই');
     await one.send(PAGE);
-    await one.send({ kind: 'place', id: 'U-402' });
+    await one.send({ kind: 'place', id: 'U-402', name: 'কালীগঞ্জ' });
     const [first, second, third, fourth] = keys();
     expect(second).toBe(first);
     expect(new Set([first, third, fourth]).size).toBe(3);
@@ -258,29 +259,30 @@ describe('what went wrong', () => {
     answers = [problem(429, 'posts_per_hour', 600)];
     const one = draft();
     await one.send(PAGE);
-    one.open(PAGE);
+    one.open();
     expect(one.get().problem).toMatchObject({ key: 'hour' });
     vi.setSystemTime(NOW + 11 * 60_000);
-    one.open(PAGE);
+    one.open();
     expect(one.get()).toEqual({ words: 'রাস্তার কাজ বন্ধ', sending: false, problem: null, sent: null });
 
     answers = [problem(403, 'blocked'), made()];
     await one.send(PAGE);
-    one.open(PAGE);
+    one.open();
     expect(one.get()).toMatchObject({ words: 'রাস্তার কাজ বন্ধ', problem: null });
     await one.send(PAGE);
     expect(one.get().sent).not.toBeNull();
-    one.open(PAGE);
+    one.open();
     expect(one.get()).toEqual({ words: '', sending: false, problem: null, sent: null });
   });
 });
 
-describe('the words of somebody who leaves the page to sign in on Facebook', () => {
-  const tab = () => {
-    const kept = new Map<string, string>();
-    return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), kept };
-  };
+/** What a browser keeps for one tab. */
+const tab = () => {
+  const kept = new Map<string, string>();
+  return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), kept };
+};
 
+describe('the words of somebody who leaves the page to sign in on Facebook', () => {
   it('are kept if the page is left with “Post” still tapped, on the map too; not if the Join sheet was closed, or the post sheet is open again', () => {
     for (const [address, tapped, again, words] of [
       ['/place/U-166?do=post', '/place/U-166', false, 'এক'],
@@ -300,51 +302,132 @@ describe('the words of somebody who leaves the page to sign in on Facebook', () 
       const one = draft('এক');
       one.leaveToSignIn(PAGE);
       one.close();
-      if (again) one.open(PAGE);
+      if (again) one.open();
       for (const act of leaving) act();
-      expect(takeWords(PAGE), address).toBe(words);
+      expect(takeWords(PAGE, 'whoever has signed in')?.words ?? null, address).toBe(words);
+    }
+  });
+});
+
+describe('the page is left while a post is on its way, or before anybody knows that it is there', () => {
+  let store: ReturnType<typeof tab>;
+  beforeEach(() => {
+    store = tab();
+    vi.stubGlobal('window', { sessionStorage: store });
+  });
+  /** The page is opened anew, and its sheet, by this member. */
+  const again = (name = 'Alo') => {
+    const one = new PostDraft();
+    one.open();
+    one.readBy(name, PAGE);
+    return one;
+  };
+  const by = (name: string, words: string) => {
+    const one = again(name);
+    one.write(words);
+    return one;
+  };
+
+  it('the words are there again, and go under the same key: one post, whatever became of the first try', async () => {
+    answers = ['silent', made()];
+    void by('Alo', 'এক').send(PAGE); // “Posting…”, and the page is loaded again
+    const one = again();
+    expect(one.get()).toEqual({ words: 'এক', sending: false, problem: null, sent: null });
+    expect(store.kept.size).toBe(0);
+    await one.send(PAGE);
+    expect(keys()[1]).toBe(keys()[0]);
+    expect(store.kept.size).toBe(0); // it is there: nothing waits any more
+    expect(again().get().words).toBe('');
+  });
+
+  it('so are they when no answer came, or a refusal, and the page is left after that', async () => {
+    for (const answer of ['cut', problem(401, 'signed_out'), problem(429, 'posts_per_hour', 600)] as const) {
+      sent = [];
+      answers = [answer, made()];
+      await by('Alo', 'এক').send(PAGE);
+      const one = again();
+      expect(one.get().words).toBe('এক');
+      await one.send(PAGE);
+      expect(keys()[1]).toBe(keys()[0]);
     }
   });
 
-  it('come back once, on the same page, within half an hour', () => {
-    const store = tab();
-    keepWords(PAGE, 'রাস্তার\nকাজ', NOW, store);
-    expect(takeWords(PAGE, NOW + 29 * 60_000, store)).toBe('রাস্তার\nকাজ');
-    expect(store.kept.size).toBe(0);
-    expect(takeWords(PAGE, NOW + 29 * 60_000, store)).toBeNull();
+  it('they wait for whoever wrote them, on their page, and give way to newer ones', async () => {
+    answers = ['cut'];
+    await by('Alo', 'এক').send(PAGE);
+    const elsewhere = new PostDraft();
+    elsewhere.open();
+    elsewhere.readBy('Alo', { kind: 'firm', id: '7' });
+    expect(elsewhere.get().words).toBe('');
+    const quick = new PostDraft();
+    quick.open();
+    quick.write('দুই'); // typed before the name came
+    quick.readBy('Alo', PAGE);
+    expect(quick.get().words).toBe('দুই');
+    expect(again('Badal').get().words).toBe('');
+    expect(again('Alo').get().words).toBe('');
   });
 
-  it('are thrown away on another page, later, or when they are not ours', () => {
-    const store = tab();
-    keepWords(PAGE, 'x', NOW, store);
-    expect(takeWords({ kind: 'place', id: 'U-402' }, NOW, store)).toBeNull();
+  it('what the member takes out does not come back', async () => {
+    answers = ['cut'];
+    const one = by('Alo', 'এক');
+    await one.send(PAGE);
+    one.write('এ');
+    expect(store.kept.size).toBe(1);
+    one.write('');
     expect(store.kept.size).toBe(0);
-    keepWords(PAGE, 'x', NOW, store);
-    expect(takeWords(PAGE, NOW + 31 * 60_000, store)).toBeNull();
-    for (const odd of ['{', '7', 'null', '{"page":"place:U-166","at":1}']) {
-      store.setItem('deshmap.words', odd);
-      expect(takeWords(PAGE, NOW, store)).toBeNull();
-      expect(store.kept.size).toBe(0);
-    }
   });
 
-  it('nothing is kept of nothing, and a browser without storage does without', () => {
+  it('“signed out” goes once a name is there again: signed in, in another tab', async () => {
+    answers = [problem(401, 'signed_out')];
+    const one = by('Alo', 'এক');
+    await one.send(PAGE);
+    expect(one.get().problem).toEqual({ key: 'signedOut' });
+    one.readBy('Alo', PAGE);
+    expect(one.get()).toEqual({ words: 'এক', sending: false, problem: null, sent: null });
+    answers = [problem(403, 'blocked')];
+    await one.send(PAGE);
+    one.readBy('Alo', PAGE);
+    expect(one.get().problem).toEqual({ key: 'blocked' });
+  });
+});
+
+// A sheet that stands on no page, as in the feed (card 13): the member chooses the page.
+describe('the page of the words', () => {
+  const other: PostPage = { kind: 'firm', id: '7', name: 'ABC Traders' };
+
+  it('is remembered with the words, and without words the sheet asks again', async () => {
+    const one = new PostDraft();
+    one.turnTo(PAGE);
+    expect(one.pageOfWords()).toBeNull(); // chosen, and closed before a word was typed
+    one.open();
+    one.write('এক');
+    one.close();
+    expect(one.pageOfWords()).toEqual(PAGE);
+    one.turnTo(null); // another one is being chosen
+    expect(one.pageOfWords()).toBeNull();
+    expect(one.get().words).toBe('এক');
+    one.turnTo(other);
+    one.open();
+    expect(one.get().words).toBe('এক');
+    await one.send(other);
+    expect(sent.map((s) => s.body.page)).toEqual([{ kind: 'firm', id: '7' }]);
+    expect(one.pageOfWords()).toBeNull();
+  });
+
+  it('comes back with words that waited for the way back, and they stay for that page', () => {
     const store = tab();
-    keepWords(PAGE, ' ', NOW, store);
+    vi.stubGlobal('window', { sessionStorage: store });
+    keepWords({ page: PAGE, words: 'রাস্তা' });
+    const one = new PostDraft();
+    expect(one.pageOfWords()).toEqual(PAGE);
+    one.open();
+    one.readBy('Alo', PAGE);
+    expect(one.get().words).toBe('রাস্তা');
     expect(store.kept.size).toBe(0);
-    const refusing = {
-      getItem: () => {
-        throw new Error('no');
-      },
-      setItem: () => {
-        throw new Error('no');
-      },
-      removeItem: () => {
-        throw new Error('no');
-      },
-    };
-    expect(() => keepWords(PAGE, 'x', NOW, refusing)).not.toThrow();
-    expect(takeWords(PAGE, NOW, refusing)).toBeNull();
-    expect(takeWords(PAGE, NOW, null)).toBeNull();
+    one.close();
+    expect(one.pageOfWords()).toEqual(PAGE); // the sheet closed and opened again: still for that page
+    keepWords({ page: other, words: 'x' }, Date.now() - 31 * 60_000, store);
+    expect(new PostDraft().pageOfWords()).toBeNull();
   });
 });

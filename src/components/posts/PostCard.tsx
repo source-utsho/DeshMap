@@ -4,7 +4,7 @@
 //
 // No hook and no client component in here but next/link: on `/` the first feed is server HTML, and
 // the map's first JavaScript has no room for more (PLAN §2 q). What needs a tap comes in through
-// the two slots, and only LivePost fills them. The menu's box and the row at the foot are there
+// the two slots, and only LivePost fills them with that. The menu's box and the row at the foot are there
 // without them too, so the server's copy of a post and the living one take the same room.
 
 import { Building, Hammer, HardHat, Heart, MapPin, MessageCircle, UserRound, type LucideIcon } from 'lucide-react';

@@ -44,6 +44,25 @@ export async function forgetSavedPages(): Promise<void> {
   }
 }
 
+/**
+ * Forgets each saved page that shows this post or comment, which its member has just deleted: its own
+ * address and every page it stood on. The page on screen is saved again, as it is now.
+ */
+export async function forgetSavedWith(id: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    if (!(await caches.has(PAGES_CACHE))) return;
+    const cache = await caches.open(PAGES_CACHE);
+    for (const key of await cache.keys()) {
+      const copy = await cache.match(key, { ignoreVary: true });
+      if (copy && (await copy.text()).includes(id)) await cache.delete(key, { ignoreVary: true });
+    }
+    savePage();
+  } catch {
+    // Storage refused: nothing was saved there either.
+  }
+}
+
 /** When the saved copy of a page was saved (ISO), or null when there is none. */
 export async function savedCopyAt(href: string): Promise<string | null> {
   if (typeof caches === 'undefined') return null;

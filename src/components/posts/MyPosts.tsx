@@ -14,17 +14,19 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { paneHref } from '@/components/shell/panes';
 import { buttonClass } from '@/components/ui/Button';
 import { formatDateTime } from '@/lib/format';
+import { forgetSavedWith } from '@/lib/offline/saved';
 import { postPath } from '@/lib/posts/paths';
-import type { MyPosts as Own, NoticeView, OwnItem } from '@/lib/posts/types';
+import type { CommentsNow, MyPosts as Own, NoticeView, OwnItem } from '@/lib/posts/types';
 import { DeleteComment } from './Comments';
 import { GoneLine } from './GoneLine';
-import { askOwnPart, beside, deletedHere, endOf, goOn, keepDeleted, withOlder, type End, type Listed } from './list';
+import { askOwnPart, beside, countsOf, deletedHere, endOf, goOn, keepCounts, keepDeleted, withOlder, type End, type Listed } from './list';
 import { LivePost } from './LivePost';
 import { OlderPosts } from './OlderPosts';
 import { OwnState, Told } from './OwnParts';
 import { PageName } from './PostCard';
 
-type Gone = (item: OwnItem, how: 'deleted' | 'gone') => void;
+/** `left`: of a comment, the comments its post has without it. `follow`: the focus is still at the question, so it goes on to the next item. */
+type Gone = (item: OwnItem, how: 'deleted' | 'gone', comment?: { left: CommentsNow | null; follow: boolean }) => void;
 
 /** Says that these were on the screen. When it does not arrive they are new the next time as well. */
 function tellSeen(seen: string[]): void {
@@ -95,9 +97,13 @@ export function MyPosts({ first, news, told }: Own) {
     el?.focus({ preventScroll: to !== 'title' });
   }, [shown, gone]);
 
-  const onGone: Gone = ({ kind, id }, how) => {
+  const onGone: Gone = (item, how, { left, follow } = { left: null, follow: true }) => {
+    const { kind, id } = item;
     const next = beside(all, id);
-    focus.current = next.after ?? next.before ?? 'title';
+    if (follow) focus.current = next.after ?? next.before ?? 'title';
+    // The post it stood under may be the member's own, and on this screen.
+    const under = kind === 'comment' ? all.find((o) => o.id === item.comment.postId) : undefined;
+    if (left && under?.kind === 'post') keepCounts(under.id, { ...countsOf(under.post), ...left });
     changed.current = true;
     setGone((ids) => [...ids, id]);
     const done = how === 'deleted' ? 'done' : 'gone';
@@ -259,9 +265,10 @@ function OwnCommentCard({ item, onGone }: { item: Extract<OwnItem, { kind: 'comm
         (asking ? (
           <DeleteComment
             id={item.id}
-            onGone={(id, left) => {
+            onGone={(id, left, follow) => {
               keepDeleted(id);
-              onGone(item, left ? 'deleted' : 'gone');
+              void forgetSavedWith(id); // nor does it stay on the phone, for reading offline
+              onGone(item, left ? 'deleted' : 'gone', { left, follow });
             }}
             onKeep={() => {
               setAsking(false);

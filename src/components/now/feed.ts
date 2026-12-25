@@ -4,6 +4,7 @@
 
 import type { NowItem, NowList, NowPage } from '@/lib/data/now';
 import type { Reach } from '@/lib/now/rules';
+import type { PostPage } from '@/lib/posts/types';
 
 /** One answer and the pages added under it ("Show more", "Older"). */
 export interface Feed {
@@ -18,6 +19,15 @@ export interface Feed {
   busy: boolean;
   failed: boolean;
 }
+
+/** A post that the reader has made from this feed, and the page it is on. */
+export interface Posted {
+  id: string;
+  page: PostPage;
+}
+
+/** Whether the list that is drawn from this answer holds the post: the answer's own items, or those of the wider area that stands in for a quiet one. */
+export const holds = (feed: Feed, id: string): boolean => (feed.items.length > 0 ? feed.items : (feed.head?.fallback?.items ?? [])).some((item) => item.key === `post:${id}`);
 
 export const fromList = (head: NowPage | null, list: NowList): Feed => ({
   head,
