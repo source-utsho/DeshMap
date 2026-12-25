@@ -525,3 +525,17 @@ pair right only when both say right; bar 380 of 400 (precision ≥ 0.95, Wilson 
 position, and every length the title or the name gives for it is within 15% of the drawing*. If
 it fails, method 11 ships with its gate closed and the gate stays closed. Samples 1 to 3 are
 unchanged.
+
+**Read 4 result (25 Dec 2026, 09:52): FAILED, 376 of 400** right by both readers (0.940, Wilson
+lower bound 0.912; readers alone 385 and 378; four readers, two per half of 200). Nobody called a
+pair wrong; no length contradiction. The 24 not-right pair numbers: sibling-locality names 21, 85,
+93, 108, 131, 150, 162, 187, 217, 278, 279, 332; link road not drawn 2, 102, 173; marker item not
+in the title, other kind or two places 95, 188, 189; road-safety section rows 146, 172; ward differs
+284, 298; chainage position drawn as a length 208; main road and links under one chainage 358.
+Nothing was recorded with `loc_gate_eval.sh`. **The method ships with the gate closed and is
+parked; no fifth read.** A final review of the round 5 diff (rules loaded as the nightly loads them,
+16 + 1,095 rule cases, the step run privately: 3,041 drawings in 1,549 works, gate closed 0 rows)
+said SHIP. If the owner ever reopens it: the reviewer's three optional items (a "(NmX…)" dimension
+in a name is not read, scheme 732; a "Section N (Protective Works)" marker naming two bylanes; a few
+chainage fragments in comments are verbatim) and a proof of position that does not rest on the
+names near the drawing.

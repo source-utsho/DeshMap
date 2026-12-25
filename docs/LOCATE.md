@@ -2205,6 +2205,18 @@ reading standard: *a line is right when the scheme is an item of this work, noth
 position, and every length the title or the name gives for it is within 15% of the drawing*. If
 read 4 fails, method 11 ships with its gate closed, and the gate stays closed.
 
+**Read 4 failed (25 Dec 2026): 376 of 400** right by both readers (0.940, Wilson lower bound 0.912;
+the two readers alone 385 and 378). No pair was called wrong and no length contradiction was found;
+the 24 not-right pairs are doubts: every nearby name belongs to a sibling item of the same package
+and nothing of the scheme's own is near (12), a link road in the scheme's name is not drawn (3), a
+marker whose item is not in the title, differs in kind or covers two places (3), a road-safety
+section row of an item (2), the ward differs between the scheme and the title (2), a chainage
+position drawn as a length (1), a main road and its links under one chainage (1). Nothing was
+recorded. **Method 11 is parked: the gate `lgcrrp_scheme` is closed and stays closed; there is no
+fifth read on this evidence.** Half of the doubts are about which of two neighbouring items a
+drawing belongs to, which text rules cannot settle; opening the method again needs another kind of
+proof (for example a second source for the item's position) and the owner's word.
+
 **Dry run** (25 Dec 2026, private schemas against the pub of 25 Dec, gate closed; card LG1's
 handoff, docs/handoff/81): 2,637 of 2,880 copied packages match a record (2,620 strongly); 2,770
 works; 7,244 drawings; 6,305 pass the three parts in 2,435 works (2,434 not drawn today); photo tier
