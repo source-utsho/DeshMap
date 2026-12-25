@@ -74,6 +74,9 @@ function dayByDay(items: NowItem[], some: FoundPost[]): string[] {
   return days.flatMap((day) => [...some.filter((p) => p.date === day).map((p) => `post:${p.id}`), ...keys(items.filter((i) => i.date === day))]);
 }
 
+/** What a cursor holds: the last group of events and the last post shown so far. */
+const said = (cursor: string) => JSON.parse(Buffer.from(cursor.split('.')[0]!, 'base64url').toString()) as ['N', group: unknown, post: unknown];
+
 let lists: [string, Ask, older: boolean][];
 let quiet: string;
 let busiest: Ask;
@@ -111,6 +114,7 @@ afterAll(async () => {
 
 describe('posts and events in one list', () => {
   it('every post and every event once, day by day, to the end of the list', async () => {
+    const handedOn = { groups: 0, posts: 0 };
     for (const [name, ask, older] of lists) {
       made.posts = [];
       const alone = (await walk(ask)).flatMap((p) => p.items);
@@ -123,11 +127,19 @@ describe('posts and events in one list', () => {
       expect(seen, name).toEqual(all.slice(0, seen.length));
       if (name === 'the country') expect(pages, name).toHaveLength(MAX_FEED_PAGES_COUNTRY);
       if (!pages.at(-1)!.ended) expect(seen.length, `${name}: all of them`).toBe(all.length);
+      // A page that shows nothing of one of the two hands its part of the cursor on as it was.
+      const cursors = pages.flatMap((p) => p.nextCursor ?? []).map(said);
+      for (let i = 1; i < cursors.length; i++) {
+        const shown = pages[i]!.items.filter((item) => item.type === 'post').length;
+        if (shown === 0 && ++handedOn.posts) expect(cursors[i]![2], `${name}, page ${i + 1}`).toEqual(cursors[i - 1]![2]);
+        if (shown === pages[i]!.items.length && ++handedOn.groups) expect(cursors[i]![1], `${name}, page ${i + 1}`).toEqual(cursors[i - 1]![1]);
+      }
     }
+    expect(Math.min(handedOn.groups, handedOn.posts), 'pages of posts alone, and of events alone').toBeGreaterThan(0);
   }, 120_000);
 
   it('a post made between two pages waits for a new look; one that is hidden is gone from the next page', async () => {
-    let tried = 0;
+    const tried: string[] = [];
     for (const [name, ask, older] of lists) {
       // The first page holds no post at all, so the second starts its posts from the newest.
       const alone = (await walk(ask)).flatMap((p) => p.items);
@@ -135,7 +147,7 @@ describe('posts and events in one list', () => {
       made.posts = onDays({ [from]: 4 });
       const first = await ask({ posts });
       if (!first.nextCursor || first.items.some((i) => i.type === 'post')) continue; // a short list: all on one page
-      tried += 1;
+      tried.push(name);
       const [gone] = made.posts.splice(1, 1);
       const came = onDays({ [first.items[0]!.date]: 1, [first.items.at(-1)!.date]: 2 });
       made.posts = [...came, ...made.posts];
@@ -150,7 +162,7 @@ describe('posts and events in one list', () => {
       expect([...keys(first.items), ...rest], name).toEqual(all.slice(0, first.items.length + rest.length));
       expect(keys((await ask({ posts })).items), `${name}: a new look`).toEqual(expect.arrayContaining(came.slice(0, 1).map((p) => `post:${p.id}`)));
     }
-    expect(tried, 'lists that were long enough').toBeGreaterThan(2);
+    expect(tried, 'the lists that are long enough').toEqual(expect.arrayContaining(['an upazila, older', 'a district', 'the country']));
   }, 120_000);
 
   it('an event written since, on a day the posts have passed, waits for a new look too', async () => {
@@ -172,9 +184,13 @@ describe('posts and events in one list', () => {
     const pages = await walk(busiest, only);
     expect(pages.flatMap((p) => keys(p.items))).toEqual(made.posts.map((p) => `post:${p.id}`));
     expect(pages[0]!.items).toHaveLength(NOW_PAGE);
-    const country = await walk(async (o) => (await getNowPage('BD', { reach: 'country', now, ...o }))!, only);
-    expect(country).toHaveLength(MAX_FEED_PAGES_COUNTRY);
-    expect(country.at(-1)).toMatchObject({ ended: true, nextCursor: null });
+    const country: Ask = async (o) => (await getNowPage('BD', { reach: 'country', now, ...o }))!;
+    const followed: Ask = (o) => getNowFollowing([{ kind: 'place', id: 'BD' }], { now, ...o });
+    for (const ask of [country, followed]) {
+      const all = await walk(ask, only);
+      expect(all).toHaveLength(MAX_FEED_PAGES_COUNTRY);
+      expect(all.at(-1)).toMatchObject({ ended: true, nextCursor: null });
+    }
     made.posts = [];
     const none = await getNowPage(quiet, { reach: 'union', now, posts: only });
     expect(none).toMatchObject({ reach: 'union', items: [], nextCursor: null });

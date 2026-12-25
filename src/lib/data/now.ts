@@ -345,7 +345,7 @@ interface Streams {
 async function readMerged(
   { events, posts }: Streams,
   scope: string,
-  { older, cursor, today, now, reader, pages }: { older: boolean; cursor?: string | null; today: string; now: Date; reader: NowPosts; pages: number },
+  { older, cursor, today, now, reader, country }: { older: boolean; cursor?: string | null; today: string; now: Date; reader: NowPosts; country: boolean },
 ): Promise<NowList & { events: number }> {
   const from = continueMerged(cursor, scope);
   if (!from) return { ...EMPTY, events: 0 };
@@ -373,7 +373,8 @@ async function readMerged(
   const group = lastGroup ? packKey(lastGroup) : from.group && [from.group.d, from.group.k, from.group.o];
   const more = used.groups < record.groups.length || used.posts < found.length;
   const raw = more ? pack(['N', group, lastPost && [lastPost.at, lastPost.id]]) : null;
-  const nextCursor = from.depth + 1 < pages ? sealCursor(raw, scope, from.depth + 1) : null;
+  // As every list with posts, the whole country's ends after five requests (C73).
+  const nextCursor = from.depth + 1 < (country ? MAX_FEED_PAGES_COUNTRY : MAX_FEED_PAGES) ? sealCursor(raw, scope, from.depth + 1) : null;
   return raw && !nextCursor ? { items, nextCursor, ended: true, events: record.events } : { items, nextCursor, events: record.events };
 }
 
@@ -430,9 +431,7 @@ async function readTarget(target: Target, older: boolean, cursor: string | null,
     events: (after, days) => remember(`events|${days.to}|${after ? pack([after.d, after.k, after.o]) : ''}`, () => readEvents(placeWhere(placeId, tier), days, today, after, openOf)),
     posts: (part) => postsOfReach(target.place, part),
   };
-  // Like every list of posts, the country's ends after five requests (C73).
-  const pages = placeId === 'BD' ? MAX_FEED_PAGES_COUNTRY : MAX_FEED_PAGES;
-  return page(await readMerged(streams, scope, { older, cursor, today, now, reader: posts, pages }));
+  return page(await readMerged(streams, scope, { older, cursor, today, now, reader: posts, country: placeId === 'BD' }));
 }
 
 /** The works of one fold, at most 50, newest id first. */
@@ -488,7 +487,7 @@ export async function getNowFollowing(follows: FollowTarget[], options: Omit<Now
     posts: (part) => postsOfFollows(scope, part),
   };
   const list = posts
-    ? await readMerged(streams, name, { older, cursor, today, now, reader: posts, pages: MAX_FEED_PAGES })
+    ? await readMerged(streams, name, { older, cursor, today, now, reader: posts, country: scope.country })
     : await readList(scope.where, name, { older, cursor, today }, openOf);
   const { events: _events, ...rest } = list;
   void _events;
