@@ -20,6 +20,15 @@ export interface PostPage extends PageRef {
   name: string;
 }
 
+/** Where the post of a photo of no work goes (C15): the page of the union, else the upazila, its first photo was taken in. Only the server knows which that is; the phone has these words for it. */
+export interface HerePage {
+  kind: 'here';
+  id: '';
+  name: string;
+}
+/** What a post sheet can be for. */
+export type SheetPage = PostPage | HerePage;
+
 /**
  * The states of a post and of a comment (PLAN §2 a): seen by everybody; waiting under a hold;
  * hidden by two members' reports; removed by a moderator. A deleted one has no state: its row is

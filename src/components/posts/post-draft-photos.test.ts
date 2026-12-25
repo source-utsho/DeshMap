@@ -158,7 +158,7 @@ describe('sending photos', () => {
         },
       },
     ]);
-    expect(one.get()).toEqual({ words: '', photos: [], upload: null, sending: false, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' } });
+    expect(one.get()).toEqual({ words: '', photos: [], upload: null, sending: false, site: null, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' } });
   });
 
   it('photos alone are a post; words that are too long are none', async () => {

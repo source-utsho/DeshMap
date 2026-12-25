@@ -30,7 +30,8 @@ export interface CompassReading {
 export type SensorTrouble = 'denied' | 'unavailable' | 'unsupported';
 
 export interface SensorHandlers {
-  fix(fix: Fix): void;
+  /** `timestamp`: the reading's own time, which can be older than its coming. */
+  fix(fix: Fix, timestamp: number): void;
   /** Only before the first fix (afterwards a lost signal just means no new fixes). */
   trouble(kind: SensorTrouble): void;
   heading(reading: CompassReading): void;
@@ -192,7 +193,7 @@ export class LiveSensors {
     // Paused (hidden): the fix is shown when the page comes back; it neither polls nor watches.
     if (this.mode === 'watch' && motion === 'still') this.poll();
     else if (this.mode === 'poll' && motion === 'moving') this.watch();
-    this.on.fix(fix);
+    this.on.fix(fix, p.timestamp);
   };
 
   private readonly failure = (error: GeolocationPositionError): void => {

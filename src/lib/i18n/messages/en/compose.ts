@@ -133,6 +133,48 @@ export const compose: Translation<typeof source> = {
   'blur.limit': 'Too many tries. Try again in {time}.',
 
   // — card 10: the camera-first flow —
+  // The question (SPEC C15), and what is offered under it. “which.rough”: no list of works by a position that could mean another one.
+  'which.title': 'Which work is this photo of?', // SPEC C15
+  'which.photo': 'The photo taken just now',
+  'which.looking': 'Looking for works near the photo…',
+  'which.near': 'Near where the photo was taken',
+  'which.distance.m': 'about {n} m away',
+  'which.distance.near': 'very near',
+  'which.more': 'Show {n} more',
+  'which.nothing': 'No work whose exact site is known lies within 300 m of the photo. Search for the work below.',
+  'which.rough': 'The phone’s position was rough when the photo was taken (± {distance}), so the works near it cannot be told. Search for the work below.',
+  'which.failed': 'The works near the photo could not be loaded. Try again, or search for the work below.',
+  'which.road': 'Works whose title names this road: {road}',
+  'which.road.basis': 'The photo was taken on this road, by LGED’s road map. The exact site of these works is not known: choose one only if the photo is of it.',
+  'which.road.all': '{n} in all: search for the others below.',
+  'which.search': 'Search for a work',
+  'which.search.or': 'Or search for a work',
+  'which.notFound': 'No work was found for “{q}”. You can also type a part of its name, or of a road or an institution.',
+  'which.none': 'None of these', // SPEC C15
+  'which.none.note': 'The post then stands on the page of the union or upazila where the photo was taken.',
+  // The page of such a post, in the place of its name: only the server knows which it is.
+  'here.name': 'the union or upazila where the photo was taken',
+  'here.needsPhoto': 'Without a photo the place is not known. Take a photo again, or choose another page.',
+  // The work's site.
+  'pin.label': 'Pin it here', // SPEC C16
+  'pin.then': 'If a moderator approves, the map will show the work at this spot.', // SPEC §5
+  'pin.spot': 'The spot: where the phone was when the photo was taken, accurate to about {m} m.',
+  'pin.rough': 'The phone’s position was rough when the photo was taken (± {m} m): not exact enough for a pin. Take another photo in the open.',
+  'site.question': 'Is this the site?', // contrib “confirm.question”
+  'site.yes': 'Yes, this is it',
+  'site.no': 'No',
+  'site.not_sure': 'Not sure',
+  'site.note': 'Your answer goes right after the post. It counts only once a moderator has looked at it.',
+  // Under “Posted”.
+  'sent.pin.waits': 'Your pin waits for a moderator to check it.',
+  'sent.pin.notTaken': 'The pin was not taken. The post stands without it.',
+  'sent.site.going': 'Sending your answer about the site…',
+  'sent.site.waits': 'Your answer about the site waits for a moderator to check it.',
+  'sent.site.already': 'You had answered about this site before, so the new answer was not taken.',
+  'sent.site.failed': 'Your answer about the site could not be sent. The post stands.',
+  // At the camera view's shutter and on /capture.
+  'shot.joined': 'You are signed in. You can take the photo now.',
+  'shot.finish': 'Finish your post',
 
   // — card 11: the old forms close —
 

@@ -2,29 +2,46 @@
 // of a work, "Is this the site?", "Pin it here". Opened from the Find it list (?work=<record id>,
 // &know=1 for "I know where this is") and used as the test page of the flow the camera pane's
 // shutter opens (src/components/capture/CaptureFlow.tsx). Owner: capture (X4).
+//
+// While people's posts are on (network step 3, C15) a photo is a member's post: the post camera, then the
+// post sheet (src/components/capture/PhotoPost.tsx).
 
 import type { Metadata } from 'next';
 import { CaptureFlow } from '@/components/capture/CaptureFlow';
+import { PhotoPost } from '@/components/capture/PhotoPost';
+import { workPage } from '@/components/capture/which-work';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
+import { currentAccount } from '@/lib/auth/session';
 import { captureWork } from '@/lib/data/capture';
 import { getT } from '@/lib/i18n/server';
 import { parseRecordId } from '@/lib/ids/record';
+import { postsLive } from '@/lib/posts/live';
+import { photoLimits } from '@/lib/posts/settings';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t('capture.page.title'), robots: { index: false } };
+  return { title: t(postsLive() ? 'compose.photo.add' : 'capture.page.title'), robots: { index: false } };
 }
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function CapturePage({ searchParams }: Props) {
   const query = await searchParams;
-  const { t } = await getT();
+  const { t, lang } = await getT();
   const record = typeof query.work === 'string' ? parseRecordId(query.work) : null;
   const work = record ? await captureWork(record.id) : null;
+  if (postsLive()) {
+    const member = (await currentAccount()) !== null;
+    return (
+      <PageFrame>
+        <h1 className="text-page font-bold text-fg">{t('compose.photo.add')}</h1>
+        <PhotoPost work={work && { page: workPage(work, lang), sites: work.sites, purchase: work.purchase }} member={member} limits={photoLimits()} label={t('compose.post.button')} lead={t('compose.lead.post')} />
+      </PageFrame>
+    );
+  }
   return (
     <PageFrame>
       <h1 className="text-page font-bold text-fg">{t('capture.page.title')}</h1>

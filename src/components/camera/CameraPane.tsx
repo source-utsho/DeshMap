@@ -16,15 +16,21 @@
 // the GPS and compass stop while it is open. The flow fetches the works and the LGED roads of the same
 // nine zoom-12 tiles (/api/near/12/x/y, /api/roads/12/x/y: tile numbers only); the photo, and the position only as a pin the person turned
 // on, leave the phone when "পাঠান" is pressed, never before.
+//
+// While people's posts are on (`posts`), all of that ends in a member's post instead (network step 3, C15):
+// ./PostShutter.tsx has the shutter, which waits for a position, and opens the post sheet; the camera and
+// the position are off while a sheet is open. The start card then says what goes with a photo.
 
-import { ArrowUp, Camera, CircleHelp, List, Map as MapIcon, X } from 'lucide-react';
+import { ArrowUp, Camera, CircleHelp, Eye, List, Map as MapIcon, MapPin, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type ComponentType } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { askCompass } from '@/components/live/permissions';
 import { AreaFinder } from '@/components/live/area';
 import { approach, easeAngle, compassPoor, spokenDistance } from '@/components/live/geo-math';
 import { LiveSensors, type Fix, type SensorTrouble } from '@/components/live/sensors';
+import { NO_POSITION, withReading } from '@/components/posts/photo-fix';
+import { insideAnotherApp } from '@/components/posts/post-cam';
 import { storyPath } from '@/components/story/story-nav';
 import { WORK_TYPE_ICONS } from '@/components/ui/icons';
 import { Button } from '@/components/ui/Button';
@@ -41,8 +47,10 @@ import { camera as cameraEn } from '@/lib/i18n/messages/en/camera';
 import { isPlaceTier, placeName, uiWord, type Lang, type Translator } from '@/lib/i18n';
 import type { MessageBundle } from '@/lib/i18n/core';
 import { cameraTilePath, tileBlock, type CameraTile, type CameraWork } from '@/lib/map/camera-tile';
+import type { Signup } from '@/lib/map/last-place';
 import type { NearPlace } from '@/lib/map/nearme';
 import { layoutCards, listReason, readCompass, SHUTTER_M, THIS_ROAD_M, visibleFov, worksNear, type Near, type OrientationLike } from './ar-math';
+import { CameraReturnLazy, PostShutterLazy } from './PostShutterLazy';
 import { grabFrame, shotFix } from './shutter';
 
 export interface CameraPaneProps {
@@ -58,6 +66,8 @@ export interface CameraPaneProps {
   openStory?: (recordId: string, queue: readonly string[]) => void;
   /** The tray's "List": the union's sheet on the map. */
   onPlace?: (choice: PlaceChoice) => void;
+  /** People's posts are on: a photo is a member's post. */
+  posts?: Signup['posts'];
 }
 
 type Phase = 'start' | 'starting' | 'on' | 'refused' | 'nocamera';
@@ -133,7 +143,7 @@ export function CameraPane(props: CameraPaneProps) {
   );
 }
 
-function CameraView({ active, onList, onMap, version, openStory, onPlace }: CameraPaneProps) {
+function CameraView({ active, onList, onMap, version, openStory, onPlace, posts }: CameraPaneProps) {
   const { lang, t } = useI18n();
   const [phase, setPhase] = useState<Phase>(() => (wanted ? 'starting' : 'start'));
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
@@ -171,7 +181,9 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   // nothing of the camera runs under it, and Back to the map's address starts it again (X2 check).
   const uncovered = usePathname() === '/';
   const shown = active && uncovered;
-  const running = shown && visible && phase !== 'start';
+  // Posts: a sheet is open over the camera (the Join sheet, the post sheet, which has a camera of its own).
+  const [held, setHeld] = useState(false);
+  const running = shown && visible && phase !== 'start' && !held;
   const runningRef = useRef(running);
   useEffect(() => {
     runningRef.current = running;
@@ -241,11 +253,25 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, openCamera]);
 
-  /* ───────────── position and compass (they stay here) ───────────── */
+  /* ───────────── position and compass (they stay here, but for the position a posted photo carries) ───────────── */
+
+  // Posts: the newest position by the phone's clock, for the photo; and "Try again" after there was none.
+  const [timed, read] = useReducer(withReading, NO_POSITION);
+  const [tries, setTries] = useState(0);
+  const limits = useRef(posts?.limits);
+  useEffect(() => {
+    limits.current = posts?.limits;
+  }, [posts]);
 
   useEffect(() => {
     if (!sensing) return;
-    const sensors = new LiveSensors({ fix: setFix, trouble: setTrouble, heading: () => undefined });
+    const took = (at: Fix, timestamp: number) => {
+      setFix(at);
+      if (!limits.current) return;
+      setTrouble(null);
+      read({ reading: { lng: at.lngLat[0], lat: at.lngLat[1], accuracy: at.accuracy, timestamp }, now: Date.now(), limits: limits.current });
+    };
+    const sensors = new LiveSensors({ fix: took, trouble: setTrouble, heading: () => undefined });
     sensors.start();
     const absolute = 'ondeviceorientationabsolute' in window;
     const type = absolute ? 'deviceorientationabsolute' : 'deviceorientation';
@@ -264,7 +290,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
       window.removeEventListener(type, onOrientation);
       window.clearTimeout(timer);
     };
-  }, [sensing]);
+  }, [sensing, tries]);
 
   const lngLat = fix?.lngLat;
   // Tiles and the union are looked up again only when the phone has moved a little (rounded to ~100 m).
@@ -301,7 +327,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   /* ───────────── the frame loop: cards follow the heading (low-pass), written straight to the DOM ───────────── */
 
   useEffect(() => {
-    if (!floating || !shown || capturing) return;
+    if (!floating || !shown || capturing || held) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let smooth: number | null = null;
     let then = performance.now();
@@ -353,7 +379,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [floating, shown, capturing, t, cardW]);
+  }, [floating, shown, capturing, held, t, cardW]);
 
   /* ───────────── what is drawn ───────────── */
 
@@ -464,6 +490,27 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
   const round = `pressable flex size-11 items-center justify-center rounded-full ${surface}`;
   const named = place ? placeName({ tier: placeTier, nameBn: place.nameBn, nameEn: place.nameEn }, lang, 'in') : '';
 
+  const toMap = (
+    <button type="button" onClick={onMap ?? onList} aria-label={t('camera.control.map')} className={round} data-testid="camera-map">
+      <MapIcon aria-hidden className="size-5" />
+    </button>
+  );
+  const cardsOrList =
+    phase === 'on' && reason === null ? (
+      <button
+        type="button"
+        onClick={() => setChosenList((v) => !v)}
+        aria-label={t(chosenList ? 'camera.control.cards' : 'camera.control.list')}
+        aria-pressed={chosenList}
+        className={round}
+        data-testid="camera-toggle"
+      >
+        {chosenList ? <Camera aria-hidden className="size-5" /> : <List aria-hidden className="size-5" />}
+      </button>
+    ) : (
+      <span className="size-11" />
+    );
+
   return (
     <div ref={root} className="relative h-full w-full overflow-hidden" style={{ background: showVideo ? '#000' : 'var(--bg)' }} data-testid="camera-pane" data-phase={phase} data-active={active || undefined} data-running={running || undefined} data-floating={floating || undefined}>
       {/* The picture is only shown, never animated; the shutter's still leaves only on "পাঠান". */}
@@ -474,7 +521,21 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
           <div className="flex max-w-[24rem] flex-col items-center gap-3 rounded-card border border-line bg-surface px-6 py-8 text-center" data-testid="camera-start">
             <h2 className="text-title font-semibold text-fg">{t('camera.start.title')}</h2>
             <p className="text-body text-muted">{t('camera.start.body')}</p>
-            <p className="text-small text-muted">{t('camera.start.private')}</p>
+            {posts ? (
+              <>
+                <ul className="flex flex-col gap-2 text-left text-small text-fg" data-testid="camera-start-rules">
+                  {([[MapPin, 'rule'], [Eye, 'sent'], [Camera, 'live']] as const).map(([Icon, line]) => (
+                    <li key={line} className="flex gap-2">
+                      <Icon aria-hidden className="mt-0.5 size-4 flex-none text-muted" />
+                      <span>{t(`camera.start.${line}`)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <CameraReturnLazy posts={posts} onJoined={() => root.current?.querySelector<HTMLElement>('[data-testid="camera-start-button"]')?.focus()} />
+              </>
+            ) : (
+              <p className="text-small text-muted">{t('camera.start.private')}</p>
+            )}
             <Button onClick={start} className="mt-2 px-6" data-testid="camera-start-button">
               {t('camera.start.button')}
             </Button>
@@ -549,7 +610,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
                     {(phase === 'refused' || phase === 'nocamera') && (
                       <div className="mb-3" data-testid="camera-refused">
                         <h2 className="text-body font-semibold">{t(phase === 'refused' ? 'camera.refused.title' : 'camera.nocamera.title')}</h2>
-                        <p className="text-small text-muted">{t(phase === 'refused' ? 'camera.refused.body' : 'camera.nocamera.body')}</p>
+                        <p className="text-small text-muted">{t(posts && insideAnotherApp() ? 'camera.refused.otherApp' : phase === 'refused' ? 'camera.refused.body' : 'camera.nocamera.body')}</p>
                       </div>
                     )}
                     {phase === 'on' && !chosenList && reasonText && (
@@ -598,46 +659,50 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
                   </button>
                 </div>
               )}
-              <div className="flex items-center justify-between">
-                <button type="button" onClick={onMap ?? onList} aria-label={t('camera.control.map')} className={round} data-testid="camera-map">
-                  <MapIcon aria-hidden className="size-5" />
-                </button>
-                {/* The one primary action: a still of the video, then the capture flow (usable whenever the video plays). */}
-                <button
-                  ref={shutter}
-                  type="button"
-                  onClick={() => void takePhoto()}
-                  disabled={phase !== 'on'}
-                  aria-label={shutterWork ? t('camera.shutter', { headline: headlineOf(shutterWork, lang) }) : t('camera.shutter.take')}
-                  aria-describedby={shutterHint ? hintId : undefined}
-                  aria-busy={taking || undefined}
-                  title={shutterHint ?? undefined}
-                  className="pressable flex size-16 items-center justify-center rounded-full border-4 border-white bg-black/70 shadow-[var(--float-shadow)] disabled:border-white/60 disabled:bg-black/50"
-                  data-testid="camera-shutter"
-                  data-record-id={shutterWork?.rid}
-                >
-                  <span className={`size-11 rounded-full ${phase === 'on' ? 'bg-white' : 'bg-white/40'}`} />
-                  {shutterHint && (
-                    <span id={hintId} className="sr-only" data-testid="camera-shutter-hint">
-                      {shutterHint}
-                    </span>
-                  )}
-                </button>
-                {phase === 'on' && reason === null ? (
+              {posts ? (
+                <PostShutterLazy
+                  posts={posts}
+                  on={phase === 'on' && running}
+                  video={video}
+                  position={timed.position}
+                  trouble={trouble}
+                  label={shutterWork ? t('camera.shutter', { headline: headlineOf(shutterWork, lang) }) : t('camera.shutter.take')}
+                  hint={shutterHint}
+                  before={toMap}
+                  after={cardsOrList}
+                  onHold={setHeld}
+                  onAgain={() => {
+                    setTrouble(null);
+                    setTries((n) => n + 1);
+                  }}
+                />
+              ) : (
+                <div className="flex items-center justify-between">
+                  {toMap}
+                  {/* The one primary action: a still of the video, then the capture flow (usable whenever the video plays). */}
                   <button
+                    ref={shutter}
                     type="button"
-                    onClick={() => setChosenList((v) => !v)}
-                    aria-label={t(chosenList ? 'camera.control.cards' : 'camera.control.list')}
-                    aria-pressed={chosenList}
-                    className={round}
-                    data-testid="camera-toggle"
+                    onClick={() => void takePhoto()}
+                    disabled={phase !== 'on'}
+                    aria-label={shutterWork ? t('camera.shutter', { headline: headlineOf(shutterWork, lang) }) : t('camera.shutter.take')}
+                    aria-describedby={shutterHint ? hintId : undefined}
+                    aria-busy={taking || undefined}
+                    title={shutterHint ?? undefined}
+                    className="pressable flex size-16 items-center justify-center rounded-full border-4 border-white bg-black/70 shadow-[var(--float-shadow)] disabled:border-white/60 disabled:bg-black/50"
+                    data-testid="camera-shutter"
+                    data-record-id={shutterWork?.rid}
                   >
-                    {chosenList ? <Camera aria-hidden className="size-5" /> : <List aria-hidden className="size-5" />}
+                    <span className={`size-11 rounded-full ${phase === 'on' ? 'bg-white' : 'bg-white/40'}`} />
+                    {shutterHint && (
+                      <span id={hintId} className="sr-only" data-testid="camera-shutter-hint">
+                        {shutterHint}
+                      </span>
+                    )}
                   </button>
-                ) : (
-                  <span className="size-11" />
-                )}
-              </div>
+  {cardsOrList}
+                </div>
+              )}
             </div>
           </div>
 
@@ -657,7 +722,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace }: Came
                 </h2>
                 <p className="mt-2 text-small">{t('camera.help.gps')}</p>
                 <p className="mt-2 text-small">{t('camera.help.shown')}</p>
-                <p className="mt-2 text-small">{t('camera.help.private')}</p>
+                <p className="mt-2 text-small">{t(posts ? 'camera.help.posts' : 'camera.help.private')}</p>
                 <Button autoFocus onClick={() => setHelp(false)} className="mt-4 w-full" data-testid="camera-help-close">
                   {t('camera.help.close')}
                 </Button>

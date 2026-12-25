@@ -4,11 +4,13 @@
 // open, so a sheet that was closed by mistake has lost nothing. A photo stays on the phone until
 // "Post", and so does the position it was taken on.
 
+import { call } from '@/lib/contrib/client';
+import type { ConfirmAnswer } from '@/lib/contrib/confirm';
 import { MAX_PHOTOS, type PhotoTag } from '@/lib/contrib/rules';
 import { keptIntent, pageOf } from '@/lib/posts/intent';
 import { forgetWords, keepWords, keptPage, takeWords, type Tried } from '@/lib/posts/kept-words';
 import { checkPostText } from '@/lib/posts/text';
-import { POST_STATES, type PageRef, type PostPage, type PostState } from '@/lib/posts/types';
+import { POST_STATES, type PostState, type SheetPage } from '@/lib/posts/types';
 import type { TimedPosition } from './photo-fix';
 import { overAt, uploadPhoto } from './photo-upload';
 
@@ -37,6 +39,23 @@ export interface DraftPhoto extends Required<TakenPhoto> {
   id: string;
   /** The server has this picture already, under this id, and it is not sent again. */
   photoId: string | null;
+  /** "Pin it here" is ticked for it (C16): where it was taken is offered as the work's site. */
+  pinHere: boolean;
+}
+
+/** The member's own answer to "Is this the site?" (PLAN §2 u): beside the post, and no part of it. It goes once the post is there, and waits for a moderator as every such answer. */
+export interface SiteAnswer {
+  placeKey: string;
+  answer: ConfirmAnswer;
+}
+
+export interface SentPost {
+  id: string;
+  state: PostState;
+  /** What the server said of the pin that was ticked. Nothing, when none was, or when it had the post from an earlier try whose answer was lost: nobody knows then. */
+  pin?: 'waits' | 'notTaken';
+  /** What has become of the answer to "Is this the site?". */
+  site?: 'going' | 'waits' | 'already' | 'failed';
 }
 
 export interface DraftState {
@@ -47,7 +66,8 @@ export interface DraftState {
   /** Which photo is on its way, and how much of it has gone. */
   upload: { nth: number; of: number; pct: number } | null;
   problem: DraftProblem | null;
-  sent: { id: string; state: PostState } | null;
+  site: SiteAnswer | null;
+  sent: SentPost | null;
 }
 
 /** After this long without an answer the member can try again. */
@@ -62,7 +82,7 @@ const REASONS: Record<string, PhotoReason> = { outside: 'outside', too_coarse: '
 const NONE = '[]';
 
 let made = 0;
-const inDraft = ({ tag = null, ...taken }: TakenPhoto): DraftPhoto => ({ ...taken, tag, id: `photo-${++made}`, photoId: null });
+const inDraft = ({ tag = null, ...taken }: TakenPhoto): DraftPhoto => ({ ...taken, tag, pinHere: false, id: `photo-${++made}`, photoId: null });
 
 export class PostDraft {
   #now: DraftState;
@@ -77,11 +97,11 @@ export class PostDraft {
 
   /** A sheet shows it now. If none does, whoever sent it says what became of it. */
   shown = false;
-  #page: PostPage | null = null;
+  #page: SheetPage | null = null;
 
   /** `first`: a photo that was taken before the sheet opened. */
   constructor(first?: TakenPhoto) {
-    this.#now = { words: '', photos: first ? [inDraft(first)] : [], sending: false, upload: null, problem: null, sent: null };
+    this.#now = { words: '', photos: first ? [inDraft(first)] : [], sending: false, upload: null, problem: null, site: null, sent: null };
   }
 
   get = (): DraftState => this.#now;
@@ -95,13 +115,15 @@ export class PostDraft {
   }
 
   /** In a sheet that asks for the page: the member has chosen it for these words and photos, or wants another. */
-  turnTo(page: PostPage | null): void {
+  turnTo(page: SheetPage | null): void {
     this.#page = page;
-    // Before, during and after are said of a work alone.
+    // The pin and the answer about the site were for the work before this one; before, during and after are said of a work alone.
+    this.answerSite(null);
+    this.pin(null);
     if (page && page.kind !== 'work') this.#change((photos) => photos.map((photo) => ({ ...photo, tag: null })));
   }
   /** The page such a sheet begins with: that of the words and photos in hand, or of words that waited for the way back. Without any it is null, and the sheet asks. */
-  pageOfWords(): PostPage | null {
+  pageOfWords(): SheetPage | null {
     return this.#now.words || this.#now.photos.length > 0 ? this.#page : keptPage();
   }
 
@@ -111,13 +133,16 @@ export class PostDraft {
     this.#forget();
   }
   /** The sheet has heard who is signed in. Words of theirs that waited for the way back are here again, with their key, unless there are newer ones. */
-  readBy(name: string, page: PageRef): void {
+  readBy(name: string, page: Pick<SheetPage, 'kind' | 'id'>): void {
     const another = this.#by !== undefined && this.#by !== name;
     this.#by = name;
     const { words, sending, problem } = this.#now;
     if (problem?.key === 'signedOut') this.#set({ problem: null });
     // With a photo goes the spot where the one who took it stood, and nobody else has been told so.
-    if (another) this.#change(() => []);
+    if (another) {
+      this.#change(() => []);
+      this.answerSite(null);
+    }
     if (words || sending) return;
     const was = takeWords(page, name);
     if (!was) return;
@@ -160,6 +185,14 @@ export class PostDraft {
   mark(id: string, tag: PhotoTag | null): void {
     this.#change((photos) => photos.map((photo) => (photo.id === id ? { ...photo, tag } : photo)));
   }
+  /** "Pin it here" for this photo and no other; null: for none. */
+  pin(id: string | null): void {
+    if (this.#now.photos.some((photo) => photo.pinHere !== (photo.id === id))) this.#change((photos) => photos.map((photo) => ({ ...photo, pinHere: photo.id === id })));
+  }
+  /** "Is this the site?" of the work the post is for; null: no answer. */
+  answerSite(site: SiteAnswer | null): void {
+    if (!this.#now.sending && this.#now.site !== site) this.#set({ site });
+  }
   /** The picture blurred on the phone takes the place of the clear one, also where a first try had sent that. */
   blur(id: string, picture: Blob): void {
     this.#change((photos) => photos.map((photo) => (photo.id === id ? { ...photo, picture, photoId: null } : photo)));
@@ -178,7 +211,7 @@ export class PostDraft {
   /* ───────────── sending ───────────── */
 
   /** Sends the photos, one by one, and then the post, once, however often it is called meanwhile. What became of it is in the state for a sheet that is open, and else for whoever sent it. */
-  async send(page: PostPage): Promise<DraftState['sent'] | DraftProblem> {
+  async send(page: SheetPage): Promise<SentPost | DraftProblem | null> {
     const { words, sending } = this.#now;
     const check = checkPostText(words);
     const wordless = !check.ok && check.reason === 'empty' && this.#now.photos.length > 0;
@@ -192,8 +225,8 @@ export class PostDraft {
       const stopped = await this.#upload();
       if (stopped) return this.#failed(stopped);
     }
-    const post = { page: { kind: page.kind, id: page.id }, body: check.ok ? check.text : '' };
-    const photos = this.#now.photos.map(({ photoId, position, takenAt, tag }) => ({ photoId, position, takenAt, ...(tag && { tag }) }));
+    const post = { page: page.kind === 'here' ? { kind: page.kind } : { kind: page.kind, id: page.id }, body: check.ok ? check.text : '' };
+    const photos = this.#now.photos.map(({ photoId, position, takenAt, tag, pinHere }) => ({ photoId, position, takenAt, ...(tag && { tag }), ...(pinHere && { pinHere }) }));
     const same = { post: JSON.stringify(post), photos: JSON.stringify(photos) };
     if (this.#tried?.post !== same.post || this.#tried.photos !== same.photos) this.#tried = { ...same, key: newKey() };
     // Now with the key: the words alone, sent again when the page was loaded anew, are not a second post if this one is there.
@@ -209,10 +242,16 @@ export class PostDraft {
       return this.#failed(photo ? { key: 'refused', photo: photo.id, reason: became.reason } : { key: 'failed' });
     }
     if (!('id' in became)) return this.#failed(became);
+    const { site } = this.#now;
     this.#tried = null;
     this.#letGo();
-    this.#set({ sending: false, words: '', photos: [], sent: this.shown ? became : null });
-    return became;
+    this.#page = null; // The next photo is of a post to come.
+    const sent: SentPost = site ? { ...became, site: 'going' } : became;
+    this.#set({ sending: false, words: '', photos: [], site: null, sent: this.shown ? sent : null });
+    if (!site) return sent;
+    const told = { ...sent, site: await giveAnswer(page.id, site) };
+    if (this.#now.sent?.id === sent.id) this.#set({ sent: told });
+    return told;
   }
   /** Sends the photos that the server does not have, up to the first that does not go through. */
   async #upload(): Promise<DraftProblem | null> {
@@ -235,7 +274,7 @@ export class PostDraft {
   }
 
   /** The member goes to sign in again. On the way to Facebook the page is left, and the words wait in this tab for whoever comes back signed in. */
-  leaveToSignIn(page: PostPage): void {
+  leaveToSignIn(page: SheetPage): void {
     this.#stay();
     this.#left = () => {
       if (keptIntent(pageOf(window.location)) === 'post') keepWords({ page, words: this.#now.words, tried: this.#tried ?? undefined });
@@ -249,7 +288,7 @@ export class PostDraft {
 }
 
 /** The post is there; or the server does not know its photos; or does not take one of them; or something else is in the way. */
-type Became = { id: string; state: PostState } | { lost: true } | { refused: string; reason: PhotoReason } | DraftProblem;
+type Became = SentPost | { lost: true } | { refused: string; reason: PhotoReason } | DraftProblem;
 
 /** One try, and what became of it. Only an answer of our own server is one: a tunnel or a hotel's sign-in page can answer in its place. */
 async function ask(post: object): Promise<Became> {
@@ -264,10 +303,11 @@ async function ask(post: object): Promise<Became> {
       cache: 'no-store',
       signal: stop.signal,
     });
-    const said = (await answer.json().catch(() => null)) as { id?: unknown; state?: unknown; type?: unknown; retryAfter?: unknown; photoId?: unknown } | null;
+    const said = (await answer.json().catch(() => null)) as { id?: unknown; state?: unknown; pinOffered?: unknown; type?: unknown; retryAfter?: unknown; photoId?: unknown } | null;
     if (answer.ok) {
       const state = POST_STATES.find((one) => one === said?.state);
-      return typeof said?.id === 'string' && state ? { id: said.id, state } : { key: 'network' };
+      if (typeof said?.id !== 'string' || !state) return { key: 'network' };
+      return { id: said.id, state, ...(typeof said.pinOffered === 'boolean' && { pin: said.pinOffered ? 'waits' : 'notTaken' }) };
     }
     if (answer.status === 429) {
       const key = said?.type === 'posts_per_hour' ? 'hour' : said?.type === 'posts_per_day' ? 'day' : 'address';
@@ -284,6 +324,14 @@ async function ask(post: object): Promise<Became> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The answer about the work's site, as today's waiting one. Whatever becomes of it, the post is there. */
+async function giveAnswer(recordId: string, site: SiteAnswer): Promise<SentPost['site']> {
+  const late = new Promise<null>((done) => setTimeout(() => done(null), PATIENCE_MS));
+  const became = await Promise.race([call('/api/contrib', { body: { kind: 'confirm', recordId, ...site } }).catch(() => null), late]);
+  if (became?.ok) return 'waits';
+  return became?.code === 'already_answered' ? 'already' : 'failed';
 }
 
 /** 128 random bits as the address takes them (src/lib/identity/token.ts). */

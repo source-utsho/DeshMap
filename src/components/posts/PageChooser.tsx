@@ -8,7 +8,7 @@
 // of PostSheet.tsx, which it goes on with.
 
 import { Building2, ChevronRight, FileText, HardHat, MapPin } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { enterChoice } from '@/components/join/area-client';
 import { Field } from '@/components/join/parts';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -16,10 +16,11 @@ import { FirmRow, OfficeRow, PlaceRow, WorkRow } from '@/components/search/rows'
 import { searchable, useInstantSearch } from '@/components/search/useInstantSearch';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
-import type { PageKind, PostPage } from '@/lib/posts/types';
+import type { PageKind, PostPage, SheetPage } from '@/lib/posts/types';
+import { ComposeWords } from './ComposeWords';
 import { pagesFound, type FoundPage } from './page-results';
 import { PostDraft } from './post-draft';
-import { ComposeWords, PostSheet } from './PostSheet';
+import { PostSheet } from './PostSheet';
 import type { PostSheetPartProps } from './PostSheetLazy';
 
 const ICONS = { work: FileText, place: MapPin, office: Building2, firm: HardHat } as const satisfies Record<PageKind, unknown>;
@@ -48,7 +49,7 @@ function Choose({ near = [], draft: given, ...frame }: PostSheetPartProps) {
   const question = t('compose.choose.title');
   useEffect(() => onTitle(page ? null : question), [onTitle, page, question]);
 
-  const turnTo = (to: PostPage | null) => {
+  const turnTo = (to: SheetPage | null) => {
     draft.turnTo(to);
     setByHand(to !== null);
     setPage(to);
@@ -57,7 +58,44 @@ function Choose({ near = [], draft: given, ...frame }: PostSheetPartProps) {
   return <PageChooser near={offered} written={draft.get().words.trim() !== ''} onChoose={turnTo} />;
 }
 
-function PageChooser({ near, written, onChoose }: { near: readonly PostPage[]; written: boolean; onChoose: (page: PostPage) => void }) {
+export interface PageRowProps {
+  page: PostPage;
+  /** Under its name. */
+  line: ReactNode;
+  onChoose: (page: PostPage) => void;
+  'data-testid': string;
+}
+/** A page that is offered before anything is searched. */
+export function PageRow({ page, line, onChoose, ...rest }: PageRowProps) {
+  const Icon = ICONS[page.kind];
+  return (
+    <button
+      type="button"
+      onClick={() => onChoose(page)}
+      className="pressable flex min-h-14 w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left hover:bg-surface-2"
+      data-page={`${page.kind}:${page.id}`}
+      {...rest}
+    >
+      <Icon aria-hidden className="size-5 flex-none text-accent" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="clamp-2 text-body font-semibold break-words text-fg">{page.name}</span>
+        <span className="text-small text-muted">{line}</span>
+      </span>
+      <ChevronRight aria-hidden className="size-5 flex-none text-muted" />
+    </button>
+  );
+}
+
+export interface PageChooserProps {
+  near: readonly PostPage[];
+  /** Words are written already. */
+  written: boolean;
+  onChoose: (page: PostPage) => void;
+  /** For a photo that came first: works alone are found; what stands over all of it, over the search while nothing is searched, and at the end. */
+  photo?: { top: ReactNode; offered: ReactNode; end: ReactNode };
+}
+
+export function PageChooser({ near, written, onChoose, photo }: PageChooserProps) {
   const { t, lang } = useI18n();
   const [query, setQuery] = useState('');
   // From the first tap into the box on, the sheet is as tall as it can be: it does not grow and shrink with the answers while somebody types.
@@ -65,36 +103,23 @@ function PageChooser({ near, written, onChoose }: { near: readonly PostPage[]; w
   const { state, retry } = useInstantSearch(query, true);
   const searching = searchable(query);
   const data = searching && state.status !== 'idle' ? state.data : null;
-  const found = data ? pagesFound(data, lang) : [];
-  const none = searching && state.status === 'done' && found.length === 0 ? t('compose.choose.none', { q: state.q.trim() }) : null;
+  const found = data ? pagesFound(data, lang).filter(({ page }) => !photo || page.kind === 'work') : [];
+  const none = searching && state.status === 'done' && found.length === 0 ? t(photo ? 'compose.which.notFound' : 'compose.choose.none', { q: state.q.trim() }) : null;
+  const offers = near.length > 0 || Boolean(photo?.offered);
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain', tall && 'basis-[100dvh]')} data-testid="post-chooser">
       <div className="flex flex-col gap-4 px-4 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
         {written && <p className="text-small text-muted">{t('compose.sheet.wordsStay')}</p>}
+        {photo?.top}
+        {!searching && photo?.offered}
         {near.length > 0 && !searching && (
           <ul className="flex flex-col gap-2">
-            {near.map((page) => {
-              const Icon = ICONS[page.kind];
-              return (
-                <li key={page.kind}>
-                  <button
-                    type="button"
-                    onClick={() => onChoose(page)}
-                    className="pressable flex min-h-14 w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left hover:bg-surface-2"
-                    data-testid="post-near"
-                    data-page={`${page.kind}:${page.id}`}
-                  >
-                    <Icon aria-hidden className="size-5 flex-none text-accent" />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="clamp-2 text-body font-semibold break-words text-fg">{page.name}</span>
-                      <span className="text-small text-muted">{t('compose.choose.near', { kind: t(`common.page.kind.${page.kind}`) })}</span>
-                    </span>
-                    <ChevronRight aria-hidden className="size-5 flex-none text-muted" />
-                  </button>
-                </li>
-              );
-            })}
+            {near.map((page) => (
+              <li key={page.kind}>
+                <PageRow page={page} line={t('compose.choose.near', { kind: t(`common.page.kind.${page.kind}`) })} onChoose={onChoose} data-testid="post-near" />
+              </li>
+            ))}
           </ul>
         )}
         <form
@@ -109,7 +134,7 @@ function PageChooser({ near, written, onChoose }: { near: readonly PostPage[]; w
             id="post-search"
             data-testid="post-search"
             type="search"
-            label={t(near.length > 0 && !searching ? 'compose.choose.search.or' : 'compose.choose.search')}
+            label={t(`compose.${photo ? 'which' : 'choose'}.search${offers && !searching ? '.or' : ''}`)}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onFocus={() => setTall(true)}
@@ -159,6 +184,7 @@ function PageChooser({ near, written, onChoose }: { near: readonly PostPage[]; w
               </section>
             );
           })}
+        {photo?.end}
       </div>
     </div>
   );

@@ -8,9 +8,9 @@
 import { BookOpenText, Eye, LoaderCircle, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { SAID } from '@/components/join/join-client';
-import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
+import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -19,34 +19,24 @@ import { cleanText, letterCount } from '@/lib/contrib/rules';
 import { dhakaParts, formatCount, formatDateTime, formatPercent, formatTime } from '@/lib/format';
 import type { Translator } from '@/lib/i18n';
 import type { Lang } from '@/lib/i18n/lang';
-import { compose as composeBn } from '@/lib/i18n/messages/bn/compose';
-import { compose as composeEn } from '@/lib/i18n/messages/en/compose';
 import { postPath } from '@/lib/posts/paths';
 import { checkPostText, MAX_POST_LETTERS } from '@/lib/posts/text';
-import type { PostState } from '@/lib/posts/types';
+import type { PostState, SheetPage } from '@/lib/posts/types';
+import { ComposeWords } from './ComposeWords';
 import { keepMade } from './list';
-import { PostDraft, tryAgain, type DraftProblem, type DraftState } from './post-draft';
+import { PostDraft, tryAgain, type DraftProblem, type DraftState, type SentPost } from './post-draft';
 import { PostPhotos } from './PostPhotos';
-import type { PostPage, PostSheetPartProps } from './PostSheetLazy';
+import type { PostSheetPartProps } from './PostSheetLazy';
 import { useReader } from './reader';
 
-const WORDS = { bn: { compose: composeBn }, en: { compose: composeEn } };
-
-/** The sheet's words, which come with its code and not with the page. */
-export function ComposeWords({ children }: { children: React.ReactNode }) {
-  const { lang } = useI18n();
-  return (
-    <I18nProvider lang={lang} messages={WORDS[lang]}>
-      {children}
-    </I18nProvider>
-  );
-}
-
-export interface PostSheetOwnProps extends PostSheetPartProps {
+export interface PostSheetOwnProps extends Omit<PostSheetPartProps, 'page'> {
+  page?: SheetPage;
   /** The page was chosen in the sheet a moment ago: on with the words. Else the title has the focus, and no keyboard hides what is to be read first. */
   toWords?: boolean;
   /** Chosen in the sheet, and another one can be. */
   onAnother?: () => void;
+  /** Of the work's site, under the page: "Pin it here", "Is this the site?" (../capture/WhichWork.tsx). */
+  site?: ReactNode;
 }
 
 /** For a page. The frame takes PageChooser.tsx where there is none. */
@@ -62,6 +52,8 @@ export function PostSheet({ page, ...props }: PostSheetOwnProps) {
 
 /** Only a post that everybody can see is said to be live. */
 const saidOf = (state: PostState) => (state === 'public' ? 'compose.sheet.sent' : 'compose.sheet.sent.notShown');
+const pinSaid = ({ pin }: SentPost, t: Translator) => pin && t(`compose.sent.pin.${pin}`);
+const siteSaid = ({ site }: SentPost, t: Translator) => site && t(`compose.sent.site.${site}`);
 
 function problemLine(problem: DraftProblem, photos: DraftState['photos'], lang: Lang, t: Translator): string {
   switch (problem.key) {
@@ -91,7 +83,7 @@ function onceClear(act: () => void): void {
   sheet.addEventListener('close', () => setTimeout(() => onceClear(act), 400), { once: true });
 }
 
-function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, onSignIn, close, onSent, toWords, onAnother }: PostSheetOwnProps & { page: PostPage }) {
+function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, onSignIn, close, onSent, toWords, onAnother, site }: PostSheetOwnProps & { page: SheetPage }) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const router = useRouter();
@@ -125,7 +117,9 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
   const tooLong = !check.ok && check.reason === 'too_long';
   const signedOut = reader.at === 'signedOut' || problem?.key === 'signedOut';
   const nameless = !signedOut && reader.at === 'failed';
-  const nothing = !check.ok && (tooLong || photos.length === 0);
+  // Where "here" is, only a photo says.
+  const placeless = kind === 'here' && photos.length === 0;
+  const nothing = placeless || (!check.ok && (tooLong || photos.length === 0));
   const waits = reader.at !== 'known' || nothing || (problem !== null && ['blocked', 'gone', 'refused'].includes(problem.key));
   const busy = sending || asking;
   const line = signedOut
@@ -136,14 +130,14 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
 
   const post = async () => {
     const became = await draft.send(page);
-    if (became && 'id' in became && became.state === 'public') {
+    if (became && 'id' in became && became.state === 'public' && page.kind !== 'here') {
       keepMade(became.id, page);
       onPosted?.(became.id, page);
     }
     if (!became || draft.shown) return;
     // The sheet was closed while the post was on its way.
     if ('id' in became) {
-      toast(t(saidOf(became.state)), SAID);
+      toast([t(saidOf(became.state)), pinSaid(became, t), siteSaid(became, t)].filter(Boolean).join(' '), SAID);
       onceClear(() => router.refresh());
     } else {
       // "Tap Post again" only where that can help.
@@ -167,6 +161,15 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
   if (sent) {
     return (
       <div className="flex flex-none flex-col gap-2 px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]" data-testid="post-sent">
+        {sent.pin && (
+          <p className="text-body text-fg" data-testid="post-sent-pin">
+            {pinSaid(sent, t)}
+          </p>
+        )}
+        {/* It changes once the answer is there. */}
+        <p role="status" className="text-body text-fg empty:absolute" data-testid="post-sent-site">
+          {siteSaid(sent, t)}
+        </p>
         {/* In place of the sheet's own history entry, so that one step back is the page. It is drawn anew once the post is left (OpenPost.tsx): a refresh here would hold up that step back. */}
         <Link href={postPath(sent.id)} replace prefetch={false} className={buttonClass('outline', 'w-full no-underline')} data-testid="post-see">
           {t('compose.sheet.see')}
@@ -192,6 +195,7 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
             </button>
           )}
         </div>
+        {site}
         <div>
           {/* The count stands above the box: below it, the phone's keyboard would hide it. */}
           <div className="flex items-end justify-between gap-3 text-small">
@@ -258,7 +262,7 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
       <div className="flex-none border-t border-line px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
         {/* Why "Post" waits, and what went wrong: beside the button, in sight above the keyboard. */}
         <p role="status" className="text-small font-medium text-st-overdue not-empty:mb-2" data-testid="post-over">
-          {tooLong ? (letters > MAX_POST_LETTERS ? t('compose.sheet.over', { n: letters - MAX_POST_LETTERS }) : t('compose.sheet.heavy')) : ''}
+          {placeless ? t('compose.here.needsPhoto') : tooLong ? (letters > MAX_POST_LETTERS ? t('compose.sheet.over', { n: letters - MAX_POST_LETTERS }) : t('compose.sheet.heavy')) : ''}
         </p>
         <p role="alert" className="text-small font-medium text-st-overdue not-empty:mb-2" data-testid="post-problem">
           {line ?? ''}
