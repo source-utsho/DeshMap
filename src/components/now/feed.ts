@@ -43,16 +43,16 @@ export const withPage = (feed: Feed, list: NowList, older: boolean): Feed => ({
 });
 
 /**
- * The list after its first page was asked for again: the newest as the server has them now and, under the
- * last of them, what was loaded below it before, so that a reader far down stays where they are. Where
- * the two do not meet the list starts again: put together, items would be missing between them, and
- * nobody would see it.
+ * The list after it was asked for again: the newest as the server has them now and, under the last of
+ * them, what was loaded below it before and did not come again, so that a reader far down stays where they
+ * are. Where the two do not meet the list starts again: put together, items would be missing between
+ * them, and nobody would see it.
  */
 export function goOn(shown: Feed, fresh: Feed): Feed {
   let from: number;
   if (fresh.cursor === null) {
-    // All of the last 30 days is in the answer: only the older days are kept.
-    if (shown.olderFrom === null) return fresh;
+    // Read to its very end, or the older days were not open: this is all there is.
+    if (fresh.older || shown.olderFrom === null) return fresh;
     from = shown.olderFrom;
   } else {
     const last = fresh.items.at(-1)?.key;
@@ -63,8 +63,30 @@ export function goOn(shown: Feed, fresh: Feed): Feed {
     ...shown,
     head: fresh.head,
     items: [...fresh.items, ...shown.items.slice(from)],
-    olderFrom: shown.olderFrom === null ? null : shown.olderFrom - from + fresh.items.length,
+    olderFrom: fresh.olderFrom ?? (shown.olderFrom === null ? null : shown.olderFrom - from + fresh.items.length),
   };
+}
+
+/** More pages than a list has (ten). */
+const MAX_PAGES = 10;
+
+/**
+ * The pages that were loaded under the first, read again after it. What stands on screen is older than its
+ * page: a post may have been hidden since (C36), and somebody else may be reading now, whose posts
+ * are others. The older days are read only if they were open. A page that does not come ends it there.
+ */
+export async function readAgain(first: Feed, shown: Feed, ask: (page: { older: boolean; cursor: string | null }) => Promise<NowList>): Promise<Feed> {
+  let feed = first;
+  for (let pages = 1; pages < MAX_PAGES && feed.items.length < shown.items.length; pages++) {
+    const older = feed.cursor ? feed.older : true;
+    if (!feed.cursor && (feed.older || !shown.older)) break;
+    try {
+      feed = withPage(feed, await ask({ older, cursor: feed.cursor }), older);
+    } catch {
+      break;
+    }
+  }
+  return feed;
 }
 
 /** What is drawn: the last 30 days, and what "Older" brought. A post deleted in this tab is in neither. */

@@ -22,14 +22,15 @@ import { rememberOpener } from '@/components/story/queue';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
-import type { NowEventItem, NowItem, NowList } from '@/lib/data/now';
+import type { NowEventItem, NowItem, NowList, NowPage } from '@/lib/data/now';
 import { useFollowState } from '@/lib/follow/client';
 import { placeName } from '@/lib/i18n';
 import type { HomeView } from '@/lib/map/home-view';
 import { defaultReach, fetchFollowing, fetchFollowingFold, fetchNowFold, fetchNowPage, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
 import { followMark, followTargets } from '@/lib/now/follow-mark';
 import { widerReach, type Reach } from '@/lib/now/rules';
-import { fromList, goOn, keepFeed, keptFeed, shownParts, withPage, type Feed, type KeptFeed, type LeftList, type Spot } from './feed';
+import { EndedLine } from './EndedLine';
+import { fromList, goOn, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed, type KeptFeed, type LeftList, type Spot } from './feed';
 import { NowFold } from './NowFold';
 import { NowItemCard, NowMark } from './NowItemCard';
 import { OnOffChip, ReachRow } from './ReachRow';
@@ -44,6 +45,8 @@ export interface NowViewProps {
   posts?: boolean;
   /** The reader is signed in: only then can a post be theirs. */
   member?: boolean;
+  /** The Join line for who could join: it stands under "Pages to follow", wherever that row is. */
+  join?: ReactNode;
   onOpen: (recordId: string, queue: readonly string[]) => void;
   onClose: () => void;
 }
@@ -69,7 +72,17 @@ function spotOf(box: HTMLElement): Spot {
   return { top: box.scrollTop, item: seen ? { key: seen.dataset.key!, below: below(box, seen) } : null };
 }
 
-export function NowView({ view, first, posts = false, member = false, onOpen, onClose }: NowViewProps) {
+/** To the next wider reach, under a line that says there is little or nothing here. */
+function WiderButton({ to, onChoose }: { to: Reach; onChoose: (to: Reach) => void }) {
+  const { t } = useI18n();
+  return (
+    <button type="button" onClick={() => onChoose(to)} className={buttonClass('outline')} data-testid="now-wider">
+      {t(`now.wider.${to as Exclude<Reach, 'union'>}`)}
+    </button>
+  );
+}
+
+export function NowView({ view, first, posts = false, member = false, join, onOpen, onClose }: NowViewProps) {
   const { t, lang } = useI18n();
   const router = useRouter();
   const placeId = view.place?.placeId ?? 'BD';
@@ -92,15 +105,15 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
 
   /** What the chips ask for, by which a list is known. */
   const asks = (chips: { following: boolean; posts: boolean }) => (chips.following ? `following:${chips.posts ? 'posts' : 'all'}:${targetsKey}` : nowUrl({ place: placeId, reach, posts: chips.posts }));
-  const url = asks({ following, posts: onlyPosts });
+  const asked = asks({ following, posts: onlyPosts });
   const [attempt, setAttempt] = useState(0);
-  const key = `${url}#${attempt}`;
+  const key = `${asked}#${attempt}`;
 
   // Anything older than the request of now reads as loading (no state reset in an effect).
-  const [back] = useState(() => left?.lists.get(url) ?? null);
+  const [back] = useState(() => left?.lists.get(asked) ?? null);
   const [fetched, setFetched] = useState<Fetched | null>(() => {
     if (back) return { key, state: { status: 'ready', feed: back.feed }, again: true };
-    return first && first.url === url ? { key, state: { status: 'ready', feed: fromList(first.page, first.page) } } : null;
+    return first && first.url === asked ? { key, state: { status: 'ready', feed: fromList(first.page, first.page) } } : null;
   });
   // Joined with the feed open: the posts are read again, for some may be the reader's own.
   const [reader, setReader] = useState(member);
@@ -149,15 +162,21 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
     if (item) box.scrollTop += below(box, item) - spot.item!.below;
   }, [fetched]);
 
+  /** A page of the list on screen: its first, or the one that starts at `cursor`. */
+  const ask = (page: { older?: boolean; cursor?: string | null }, signal?: AbortSignal): Promise<NowList> =>
+    following ? fetchFollowing(targets, { ...page, posts: onlyPosts }, signal) : fetchNowPage(nowUrl({ place: placeId, reach, ...page, posts: onlyPosts }), signal);
+
   useEffect(() => {
     // Behind the list on screen, which stays: it was given back, or somebody else reads it now.
     const behind = fetched?.key === key;
     if (nothingFollowed || (behind && !fetched.again)) return;
     const abort = new AbortController();
     const refresh = !!kept;
-    const request = following
-      ? fetchFollowing(targets, { posts: onlyPosts }, abort.signal).then((list) => fromList(null, list))
-      : fetchNowPage(url, abort.signal).then((page) => fromList(page, page));
+    const shown = behind && fetched.state.status === 'ready' ? fetched.state.feed : null;
+    const request = ask({}, abort.signal).then((page) => {
+      const first = fromList(following ? null : (page as NowPage), page);
+      return shown ? readAgain(first, shown, (next) => ask(next, abort.signal)) : first;
+    });
     request.then(
       (feed) => {
         if (abort.signal.aborted) return;
@@ -186,7 +205,7 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
   const lists = useRef<Map<string, LeftList>>(new Map(left?.lists));
   const cover = () => {
     if (!following && !onlyPosts) lists.current.clear();
-    if (mine?.status === 'ready' && scroller.current) lists.current.set(url, { feed: { ...mine.feed, busy: false, failed: false }, spot: spotOf(scroller.current) });
+    if (mine?.status === 'ready' && scroller.current) lists.current.set(asked, { feed: { ...mine.feed, busy: false, failed: false }, spot: spotOf(scroller.current) });
   };
   const turn = (chips: { following: boolean; posts: boolean }, on: boolean) => {
     cover();
@@ -224,7 +243,7 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
     const { cursor, older: wasOlder } = feed;
     update((f) => ({ ...f, busy: true, failed: false }));
     try {
-      const list: NowList = following ? await fetchFollowing(targets, { older, cursor, posts: onlyPosts }) : await fetchNowPage(nowUrl({ place: placeId, reach, older, cursor, posts: onlyPosts }));
+      const list = await ask({ older, cursor });
       // Asked for again meanwhile, the list may have started anew: this page does not go on from there.
       update((f) => (f.cursor === cursor && f.older === wasOlder ? withPage(f, list, older) : f));
     } catch {
@@ -292,38 +311,37 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
     setFollowing(false);
     setChoice({ placeId, reach: to });
   };
-  /** The button to the next wider reach, under a line that says there is little or nothing here. */
-  const widen = (to: Reach) => (
-    <button type="button" onClick={() => choose(to)} className={buttonClass('outline')} data-testid="now-wider">
-      {t(`now.wider.${to as Exclude<Reach, 'union'>}`)}
-    </button>
-  );
+  /** From a button of the list, which goes with the list: what it has chosen, at the top, has the focus then. */
+  const chooseBelow = (to: Reach | 'posts') => {
+    if (to === 'posts') turn({ following, posts: true }, true);
+    else choose(to);
+    if (posts) scroller.current?.querySelector<HTMLElement>(to === 'posts' ? '[data-testid="now-posts-chip"]' : `[data-reach="${to}"]`)?.focus();
+  };
 
   const suggestions = <Suggestions placeId={placeId} onSeeAll={() => setSeeAll(placeId)} />;
-  const list = (items: NowItem[], withSuggestions = true): ReactNode => {
-    // After the second item; after the only one when there is no second.
-    const rowAfter = withSuggestions && !rowAtTop ? Math.min(1, items.length - 1) : -1;
-    return (
-      <ul className="flex flex-col gap-3">
-        {withSuggestions && line?.after === null && goneLine}
-        {items.map((item, i) => (
-          <Fragment key={item.key}>
-            <li className="flex flex-col gap-3" data-key={item.key}>
-              {item.type === 'post' ? (
-                <LivePost post={item.post} note={mark(item) && <NowMark />} onGone={onGone} />
-              ) : item.type === 'event' ? (
-                <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />
-              ) : (
-                <NowFold fold={item} marked={mark(item)} load={loadFold} markOf={mark} onOpen={open} />
-              )}
-              {i === rowAfter && suggestions}
-            </li>
-            {line?.after === item.key && goneLine}
-          </Fragment>
-        ))}
-      </ul>
-    );
-  };
+  const list = (items: NowItem[], atTop = false): ReactNode => (
+    <ul className="flex flex-col gap-3">
+      {atTop && line?.after === null && goneLine}
+      {items.map((item) => (
+        <Fragment key={item.key}>
+          <li data-key={item.key}>
+            {item.type === 'post' ? (
+              <LivePost post={item.post} note={mark(item) && <NowMark />} onGone={onGone} />
+            ) : item.type === 'event' ? (
+              <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />
+            ) : (
+              <NowFold fold={item} marked={mark(item)} load={loadFold} markOf={mark} onOpen={open} />
+            )}
+          </li>
+          {line?.after === item.key && goneLine}
+        </Fragment>
+      ))}
+    </ul>
+  );
+  // The row goes after the second item, or after the only one; first when there is none. It stands between
+  // two lists, not in an item: it is not drawn afresh, nor a sheet closed that was opened from it, when
+  // another item comes to stand there.
+  const cut = rowAtTop ? 0 : Math.min(2, recent.length);
 
   return (
     <div ref={scroller} className="dm-pane-scroll" data-testid="now-view" data-status={state.status} data-mode={following ? 'following' : 'place'}>
@@ -385,6 +403,7 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
           </div>
         )}
         {rowAtTop && !following && state.status !== 'error' && suggestions}
+        {rowAtTop && join}
 
         {state.status === 'loading' && (
           <div aria-busy="true" aria-label={t('now.loading')} className="flex flex-col gap-3">
@@ -412,6 +431,7 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
             }
           />
         )}
+        {state.status === 'error' && !rowAtTop && join}
 
         {feed && !nothingFollowed && (
           <>
@@ -420,7 +440,7 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
                 <p className="text-body text-fg" data-testid="now-thin">
                   {t('now.thin')}
                 </p>
-                {head.wider && widen(head.wider)}
+                {head.wider && <WiderButton to={head.wider} onChoose={chooseBelow} />}
               </div>
             )}
             {onlyPosts && recent.length === 0 && (
@@ -428,7 +448,7 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
                 <p className="text-body text-fg" data-testid="now-posts-none">
                   {t(following ? 'now.posts.none.following' : 'now.posts.none')}
                 </p>
-                {!following && wider && widen(wider)}
+                {!following && wider && <WiderButton to={wider} onChoose={chooseBelow} />}
               </div>
             )}
             {following && !onlyPosts && feed.items.length === 0 && <p className="text-body text-muted">{t('now.following.none')}</p>}
@@ -438,24 +458,27 @@ export function NowView({ view, first, posts = false, member = false, onOpen, on
               </p>
             )}
 
-            {/* No newer item to hang the row under: it goes first, also once Older has brought its list. */}
-            {recent.length === 0 && !rowAtTop && suggestions}
-            {list(recent)}
+            {cut > 0 && list(recent.slice(0, cut), true)}
+            {!rowAtTop && suggestions}
+            {!rowAtTop && join}
+            {(recent.length > cut || cut === 0) && list(recent.slice(cut), cut === 0)}
             {earlier.length > 0 && (
               <>
                 <h3 className="text-title font-semibold text-fg" data-testid="now-older-heading">
                   {t(onlyPosts ? 'now.posts.older' : 'now.older.heading')}
                 </h3>
-                {list(earlier, false)}
+                {list(earlier)}
               </>
             )}
 
             {/* Under the wider area's items, Older still asks for the place's own; once asked, it is done. */}
             {(!fallback || !feed.older) &&
               (feed.ended ? (
-                <p className="text-small text-muted" data-testid="now-ended">
-                  {t('now.ended')}
-                </p>
+                <EndedLine t={t} posts={posts && !onlyPosts}>
+                  <button type="button" onClick={() => chooseBelow('posts')} className={buttonClass('outline')} data-testid="now-posts-open">
+                    {t('now.posts.ended.open')}
+                  </button>
+                </EndedLine>
               ) : feed.cursor || !feed.older ? (
                 <button type="button" onClick={() => void more()} disabled={feed.busy} aria-busy={feed.busy || undefined} className={buttonClass('outline', 'self-center')} data-testid={feed.cursor ? 'now-more' : 'now-older'}>
                   {feed.failed ? t('now.retry') : feed.cursor ? t('now.more') : t('now.older')}

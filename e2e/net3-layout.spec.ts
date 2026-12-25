@@ -279,21 +279,28 @@ const SCREENS: Screen[] = [
 
   // — card 13: posts in the feed, the screen —
   {
-    name: 'the feed with posts',
+    name: 'a post in the feed',
     async open(page, at) {
-      const view = await openFeed(page, at, 0, 2);
-      await expect(view.locator('li[data-key^="post:"]').first().getByTestId('now-mark')).toBeVisible();
-      return page.getByTestId('feed-pane');
+      const post = (await openFeed(page, at, 0, 2)).locator('li[data-key^="post:"]').first();
+      await expect(post.getByTestId('now-mark')).toBeVisible();
+      return post;
+    },
+  },
+  {
+    name: 'the chips of the feed',
+    async open(page, at) {
+      await openFeed(page, at, 1, 1);
+      await page.getByTestId('now-posts-chip').click();
+      return page.getByTestId('reach-row').locator('..');
     },
   },
   {
     name: 'the feed, people’s posts alone, none here',
     async open(page, at) {
-      const view = await openFeed(page, at, 1, 0);
+      await openFeed(page, at, 2, 0);
       await page.getByTestId('now-posts-chip').click();
-      await expect(page.getByTestId('now-posts-none')).toBeVisible();
       await expect(page.getByTestId('now-wider')).toBeVisible();
-      return view;
+      return page.getByTestId('now-posts-none').locator('..');
     },
   },
 

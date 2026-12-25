@@ -38,6 +38,7 @@ import { placeName, uiWord, workTypeLabel, type Lang, type Translator } from '@/
 import type { Reach } from '@/lib/now/rules';
 import { postPath } from '@/lib/posts/paths';
 import type { PostItem } from '@/lib/posts/types';
+import { EndedLine } from './EndedLine';
 import { JoinLine } from './JoinLine';
 import { SuggestionsSkeleton } from './SuggestionsSkeleton';
 
@@ -75,6 +76,15 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
   const heading =
     headingPlace && headingPlace.placeId !== 'BD' && reach !== 'country' ? t('now.heading.place', { place: placeName(headingPlace, lang, 'in') }) : t('now.heading.country');
 
+  const joinLine = (bar: boolean) =>
+    join && (
+      <JoinLine bar={bar} lead={t('now.join.lead')}>
+        <button type="button" className={buttonClass('primary', 'flex-none px-4')}>
+          {t('now.join.button')}
+        </button>
+      </JoinLine>
+    );
+
   return (
     // Its own `.dm-panes` frame, drawn as Panes draws the open feed pane (globals.css), so it is
     // the same box on a phone and the same dialog over the dimmed map on a wide screen.
@@ -104,13 +114,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
             </div>
           </div>
 
-          {join && (
-            <JoinLine lead={t('now.join.lead')}>
-              <button type="button" className={buttonClass('primary', 'flex-none px-4')}>
-                {t('now.join.button')}
-              </button>
-            </JoinLine>
-          )}
+          {!posts && joinLine(true)}
 
           <div role="tabpanel" aria-label={t('now.tab.now')} className="min-h-0 flex-1">
             <div className="dm-pane-scroll">
@@ -154,6 +158,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
                 <div data-needs-script="">
                   <SuggestionsSkeleton />
                 </div>
+                {posts && joinLine(false)}
 
                 {page.thin && (
                   <div className="flex flex-col items-start gap-2">
@@ -183,7 +188,11 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
 
                 {!fallback &&
                   (page.ended ? (
-                    <p className="text-small text-muted">{t('now.ended')}</p>
+                    <EndedLine t={t} posts={posts}>
+                      <button type="button" data-needs-script="" className={buttonClass('outline')}>
+                        {t('now.posts.ended.open')}
+                      </button>
+                    </EndedLine>
                   ) : (
                     <button type="button" data-needs-script="" className={buttonClass('outline', 'self-center')}>
                       {page.nextCursor ? t('now.more') : t('now.older')}

@@ -19,11 +19,11 @@ test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
 const WORDS = {
   bn: {
-    chip: 'মানুষের পোস্ট', intro: /মানুষের পোস্ট/, only: /নিজের কথা/, none: 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।', wider: 'পুরো উপজেলা দেখুন', noneFollowed: 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
+    chip: 'মানুষের পোস্ট', intro: /নথির খবর আর মানুষের পোস্ট/, only: /নিজের কথা/, end: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না।', ended: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না। আরও পুরোনো পোস্ট পাবেন “মানুষের পোস্ট” চাপলে।', open: 'মানুষের পোস্ট দেখুন', none: 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।', wider: 'পুরো উপজেলা দেখুন', noneFollowed: 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
     union: 'ইউনিয়ন', upazila: 'উপজেলা', district: 'জেলা', mark: 'আপনি অনুসরণ করেন', older: 'আগের পোস্ট, ১৮০ দিন পর্যন্ত', deleted: 'আপনার পোস্টটি মুছে ফেলা হয়েছে।', likes: '৪০টি লাইক',
   },
   en: {
-    chip: 'People’s posts', intro: /people’s posts/, only: /own words/, none: 'No posts here in the last 30 days.', wider: 'See the whole upazila', noneFollowed: 'No posts about what you follow in the last 30 days.',
+    chip: 'People’s posts', intro: /The record and people’s posts/, only: /own words/, end: 'Nothing older is shown here.', ended: 'Nothing older is shown here. Older posts are under “People’s posts”.', open: 'See people’s posts', none: 'No posts here in the last 30 days.', wider: 'See the whole upazila', noneFollowed: 'No posts about what you follow in the last 30 days.',
     union: 'Union', upazila: 'Upazila', district: 'District', mark: 'You follow', older: 'Earlier posts, back to 180 days', deleted: 'Your post has been deleted.', likes: '40 likes',
   },
 } as const;
@@ -249,6 +249,14 @@ for (const lang of LANGS) {
     await expect(item(view, other)).toHaveCount(0);
     await expect(card(view, theirs).getByTestId('now-mark')).toBeVisible();
     await expect(view.getByTestId('now-item').first(), 'its works’ events too').toBeVisible();
+    // To the post and back: still what is followed.
+    const [all, where] = [await keys(view), await onScreen(view)];
+    await card(view, theirs).getByTestId('post-comments').click();
+    await expect(page.getByTestId('open-post')).toBeVisible({ timeout: 30_000 });
+    await page.goBack();
+    await ready(page);
+    expect([await keys(view), await onScreen(view)]).toEqual([all, where]);
+    await expect(page.getByTestId('now-following-chip')).toHaveAttribute('aria-pressed', 'true');
     await chip(page).click();
     await expect.poll(() => keys(view)).toEqual([`post:${theirs}`]);
     await e2eDb()`update app.post set state = 'hidden' where post_id = ${theirs}`;
@@ -284,12 +292,27 @@ for (const lang of LANGS) {
     const [all, where] = [await keys(view), await onScreen(view)];
     await card(view, ids[6]!).getByTestId('post-comments').click();
     await expect(page.getByTestId('open-post')).toBeVisible({ timeout: 30_000 });
+    // Meanwhile a post further down is hidden: at the next look it is gone (C36), and nothing moves.
+    await e2eDb()`update app.post set state = 'hidden' where post_id = ${old}`;
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { __seen: string[] }).__seen = seen;
+      const sample = () => {
+        if (document.querySelector('[data-testid="now-first"]')) seen.push('the server’s copy');
+        const scrolled = document.querySelector('[data-testid="now-view"]')?.scrollTop;
+        if (scrolled !== undefined) seen.push(String(Math.round(scrolled)));
+        if (seen.length < 4000) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
 
     await page.goBack();
     await ready(page);
     expect(await onScreen(view)).toEqual(where);
-    await page.waitForLoadState('networkidle');
+    await expect(item(view, old)).toHaveCount(0);
+    all.pop();
     expect([await keys(view), await onScreen(view)]).toEqual([all, where]);
+    expect([...new Set(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen))], 'one picture from the first frame on').toHaveLength(1);
     await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
 
     await card(view, ids[6]!).getByTestId('post-comments').click();
@@ -304,6 +327,25 @@ for (const lang of LANGS) {
     await expect(card(view, ids[5]!)).toBeInViewport();
     await page.waitForLoadState('networkidle');
     expect(await keys(view)).toEqual(all.filter((k) => k !== `post:${ids[6]}`));
+  });
+
+  test(`where the list ends for good, the way on to people’s posts (${lang})`, async ({ page }) => {
+    const area = await areaOf(10, lang);
+    const id = await seed(await member(), { kind: 'place', id: area.upazila }, 1);
+    // The country’s list ends after five pages; here its end comes with the older days.
+    await page.route(/\/api\/now\?.*older=1/, (route) => route.fulfill({ json: { items: [], nextCursor: null, ended: true, older: true } }));
+    const view = await open(page, area.upazila, lang);
+    await page.getByTestId('now-older').click();
+    await expect(page.getByTestId('now-ended')).toHaveText(w.ended);
+    await expect(page.getByTestId('now-posts-open')).toHaveText(w.open);
+    await page.getByTestId('now-posts-open').click();
+    await expect.poll(() => keys(view)).toEqual([`post:${id}`]);
+    await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page), 'the button has gone with its list').toBeFocused();
+    // Its own list has an end as well: nothing to lead to from there.
+    await page.getByTestId('now-older').click();
+    await expect(page.getByTestId('now-ended')).toHaveText(w.end);
+    await expect(page.getByTestId('now-posts-open')).toHaveCount(0);
   });
 
   test(`a post deleted in the feed: a quiet line in its place, and the next item has the focus (${lang})`, async ({ page }) => {
@@ -397,7 +439,7 @@ test('who joins with the feed open keeps their place, and their own posts can be
   await expect(page.getByTestId('feed-join')).toHaveCount(0, { timeout: 30_000 });
   await card(view, ids[4]!).getByTestId('post-menu-button').click();
   await expect(card(view, ids[4]!).getByTestId('post-delete')).toBeVisible();
+  // The Join line above has gone and taken its room with it; the list itself was not thrown to its top.
   expect(was).toBeGreaterThan(0);
-  // The Join line above the list has gone; the list itself was not thrown to its top.
-  expect(Math.abs((await top()) - before)).toBeLessThan(100);
+  expect(Math.abs((await top()) - before)).toBeLessThan(120);
 });

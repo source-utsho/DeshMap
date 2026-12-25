@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NowItem, NowList, NowPage } from '@/lib/data/now';
-import { fromList, goOn, keepFeed, keptFeed, shownParts, withPage, type Feed } from './feed';
+import { fromList, goOn, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed } from './feed';
 
 // What the list of the feed becomes when a page comes in under it, when it is asked for again behind the
 // reader, and when a post of it is deleted; and what this tab remembers of it (cards/13a-feed-screen.md).
@@ -53,11 +53,49 @@ describe('the list asked for again', () => {
     expect(keys(goOn(recent, page([event('a')]))), 'nothing older was open: the answer is all there is').toEqual(['a']);
   });
 
+  it('that was read to its very end is all there is: a last post that was hidden does not stay', () => {
+    const old = withPage(page([post('9')]), list([post('1')]), true);
+    const fresh = withPage(page([post('9')]), list([]), true);
+    expect(goOn(old, fresh)).toBe(fresh);
+  });
+
   it('starts again where the two do not meet, so that no hole is left between them', () => {
     const long = withPage(first, list([event('c')], 'c2'), false);
     const fresh = page([post('20'), post('19')], 'n1');
     expect(goOn(long, fresh)).toEqual(fresh);
     expect(goOn(first, page([post('10'), post('9'), event('a'), event('b')], 'n1')).cursor, 'nothing was loaded under it').toBe('n1');
+  });
+});
+
+describe('the pages under it read again', () => {
+  const pages: Record<string, NowList> = { 'false c1': list([event('c')]), 'true null': list([post('2')], 'c3'), 'true c3': list([post('1')], null, true) };
+  const ask = vi.fn(async ({ older, cursor }: { older: boolean; cursor: string | null }) => {
+    const answer = pages[`${older} ${cursor}`];
+    if (!answer) throw new Error('503');
+    return answer;
+  });
+  const first = page([post('9'), event('b')], 'c1');
+  afterEach(() => ask.mockClear());
+
+  it('until as many are here as were loaded, through the older days, and no further', async () => {
+    const many = (n: number, older = true) => ({ ...first, items: Array.from({ length: n }, (_, i) => event(`e${i}`)), older });
+    expect([keys(await readAgain(first, first, ask)), ask.mock.calls.length]).toEqual([['post:9', 'b'], 0]);
+    expect([keys(await readAgain(first, many(3), ask)), ask.mock.calls.length]).toEqual([['post:9', 'b', 'c'], 1]);
+    ask.mockClear();
+    expect(keys(await readAgain(first, many(9, false), ask)), 'the older days were not open').toEqual(['post:9', 'b', 'c']);
+    ask.mockClear();
+    const all = await readAgain(first, many(9), ask);
+    expect([keys(all), all.olderFrom, all.ended, ask.mock.calls.length]).toEqual([['post:9', 'b', 'c', 'post:2', 'post:1'], 3, true, 3]);
+  });
+
+  it('a post that was hidden since is out of the older days too, and a page that does not come leaves what was there', async () => {
+    const shown = withPage(withPage(withPage(first, list([event('c')]), false), list([post('hidden'), post('2')], 'c3'), true), list([post('1')], null, true), true);
+    expect(shown.items).toHaveLength(6);
+    expect(keys(goOn(shown, await readAgain(first, shown, ask)))).toEqual(['post:9', 'b', 'c', 'post:2', 'post:1']);
+    // The last page fails: what was loaded of it stays under the rest.
+    const broken = await readAgain(first, shown, ({ older, cursor }) => (cursor === 'c3' ? Promise.reject(new Error('503')) : ask({ older, cursor })));
+    const kept = goOn(shown, broken);
+    expect([keys(kept), kept.olderFrom, kept.ended]).toEqual([['post:9', 'b', 'c', 'post:2', 'post:1'], 3, true]);
   });
 });
 

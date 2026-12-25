@@ -63,6 +63,15 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
     if (next === 'all') setSeenAll(true);
   };
   const tabs: Tab[] = ['now', 'all'];
+  // One Join line, wherever the reader is: two buttons would both answer an address that comes back from Facebook.
+  const joinLine = (bar: boolean) =>
+    signup?.join &&
+    !joined && (
+      <JoinLine bar={bar} lead={t('now.join.lead')}>
+        <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} />
+      </JoinLine>
+    );
+  const joinInNow = !!signup?.posts && tab === 'now';
 
   return (
     <div className="flex h-full flex-col" data-testid="feed-pane" data-tab={tab}>
@@ -108,14 +117,10 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
 
       {/* A member back from Facebook (#join=done): no Join button here to read it (card C10b). */}
       {signup && !signup.join && <JoinReturn done={t('now.join.done')} />}
-      {signup?.join && !joined && (
-        <JoinLine lead={t('now.join.lead')}>
-          <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} />
-        </JoinLine>
-      )}
+      {!joinInNow && joinLine(true)}
 
       <div id="feed-panel-now" role="tabpanel" aria-labelledby="feed-tab-now" hidden={tab !== 'now'} className="min-h-0 flex-1">
-        <NowView view={view} first={first} posts={!!signup?.posts} member={!!signup?.posts?.member} onOpen={onOpen} onClose={onClose} />
+        <NowView view={view} first={first} posts={!!signup?.posts} member={!!signup?.posts?.member} join={joinInNow && joinLine(false)} onOpen={onOpen} onClose={onClose} />
       </div>
       <div id="feed-panel-all" role="tabpanel" aria-labelledby="feed-tab-all" hidden={tab !== 'all'} className="min-h-0 flex-1">
         {seenAll && <StoriesPane view={view} active={active && tab === 'all'} onOpen={onOpen} onClose={onClose} />}
