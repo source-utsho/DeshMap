@@ -370,7 +370,7 @@ test('another page after the words are written: they stay, and the post is on th
   await expect(where(page)).toContainText(other.name.bn, { timeout: 30_000 });
 });
 
-test.describe('answers that are held back', () => {
+test.describe('answers that come late, not at all, or are made up', () => {
   test.use({ serviceWorkers: 'block' }); // a request that goes through it is not seen by page.route
 
   test('Enter chooses only from the answer to what stands in the box, and a slow answer to older words is dropped', async ({ page }) => {
@@ -406,6 +406,46 @@ test.describe('answers that are held back', () => {
     expect(await found(page).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.page))).toEqual(list);
     await page.keyboard.press('Enter');
     await expect(sheet(page).getByTestId('post-for')).toHaveAttribute('data-page', list[0]!);
+  });
+
+  test('the feed cannot be read again after a post: it stays as it was, and the line leads to the post', async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the cut
+    const area = await areaOf(9, 'en');
+    const who = await memberOn(page, 'en');
+    const view = await openFeed(page, feedOf(area.id));
+    const before = await keys(view);
+    await page.route((url) => url.pathname === '/api/now', (route) => route.abort('connectionreset'));
+    await ask(page, 'en');
+    await near(page).click();
+    await post(page, 'en', 'e2e cut off');
+    await page.getByTestId('post-done').click();
+    await expect(where(page)).toContainText(WORDS.en.where(area.name.en), { timeout: 30_000 });
+    expect(await keys(view)).toEqual(before);
+    const [mine] = await postsOf(who);
+    await where(page).getByRole('link').click();
+    await expect(page).toHaveURL(new RegExp(`/p/${mine!.id}$`), { timeout: 30_000 });
+    await expect(page.getByTestId('post-body')).toHaveText('e2e cut off');
+  });
+
+  test('a post that waits for a moderator is not looked for in the feed: the sheet has said so', async ({ page }) => {
+    const area = await areaOf(10, 'en');
+    await memberOn(page, 'en');
+    const view = await openFeed(page, feedOf(area.id));
+    const before = await keys(view);
+    let asked = 0;
+    page.on('request', (r) => void (asked += Number(new URL(r.url()).pathname === '/api/now')));
+    await page.route((url) => url.pathname === '/api/posts', (route) => route.fulfill({ status: 201, json: { id: 'e2eEntryWaits_01234567', state: 'waiting' } }));
+    await ask(page, 'en');
+    await near(page).click();
+    await box(page).fill('e2e waits');
+    await send(page).click({ timeout: 30_000 });
+    await expect(page.getByTestId('post-done')).toBeVisible({ timeout: 30_000 });
+    await expect(title(page)).not.toHaveText(WORDS.en.sent);
+    await page.getByTestId('post-done').click();
+    await expect(sheet(page)).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    await expect(where(page)).toHaveCount(0);
+    expect([await keys(view), asked]).toEqual([before, 0]);
   });
 });
 
