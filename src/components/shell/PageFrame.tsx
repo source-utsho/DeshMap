@@ -37,7 +37,7 @@ export async function PageFrame({ children, stub = false, width = 'page', mapPla
       <header className="sticky top-0 z-20 border-b border-line bg-bg/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur supports-[backdrop-filter]:bg-bg/80">
         <div className={cn('mx-auto flex h-14 items-center gap-2 px-4', width === 'wide' ? 'max-w-5xl' : 'max-w-2xl')}>
           <BackToMapLink placeId={mapPlaceId ?? null} label={t('common.nav.backToMap')} tight={me !== null} />
-          <div className="flex-1" />
+          {!me && <div className="flex-1" />}
           <FollowingLink />
           {me && <MyPageLink t={t} news={me.news} />}
           <LanguageSwitch variant="other" />

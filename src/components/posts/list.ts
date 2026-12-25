@@ -3,10 +3,11 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { roundedWait } from '@/components/join/join-client';
+import type { Translator } from '@/lib/i18n';
 import type { Lang } from '@/lib/i18n/lang';
 import { forgetSavedWith } from '@/lib/offline/saved';
 import { onForgetReader } from '@/lib/posts/forget-reader';
-import type { CommentsNow, LikesNow, OwnList, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
+import type { CommentsNow, LikesNow, OwnItem, OwnList, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
 
 /** A list on screen and where the older ones start: of posts, or on "My page" of one's own posts and comments. */
 export interface Listed<T extends { id: string }> {
@@ -68,16 +69,16 @@ export async function askOwnPart(cursor: string, signal: AbortSignal): Promise<O
 const MAX_PARTS = 10;
 
 /**
- * A page's first part, as it was drawn just now, and the older posts under it read again, until there are
- * `many`. What was loaded before is older than the page: a moderator may have taken a post away since, or
+ * A page's first part, as it was drawn just now, and the older posts under it read again (`ask`), until there
+ * are `many`. What was loaded before is older than the page: a moderator may have taken a post away since, or
  * another member may be signed in, who can delete other posts.
  */
-export async function readAgain(page: PageRef, first: Shown, many: number, signal: AbortSignal): Promise<Shown> {
+export async function readAgain<T extends { id: string }>(ask: (cursor: string, signal: AbortSignal) => Promise<Listed<T>>, first: Listed<T>, many: number, signal: AbortSignal): Promise<Listed<T>> {
   let list = first;
   for (let parts = 1; parts < MAX_PARTS && list.posts.length < many; parts++) {
     const end = endOf(list);
     if (!end) break;
-    list = withOlder(list, await askPart(page, end.cursor, signal), end) ?? list;
+    list = withOlder(list, await ask(end.cursor, signal), end) ?? list;
   }
   return list;
 }
@@ -93,6 +94,8 @@ export function beside(posts: readonly { id: string }[], id: string): { before: 
 // In memory alone: gone when the page is loaded anew. A phone is often shared, so nothing of it is written down.
 
 const lists = new Map<string, Shown>();
+/** On "My page": the member's own. */
+let own: Listed<OwnItem> | null = null;
 const deleted = new Set<string>();
 /** Posts made in this tab, each with its page, until a drawing of that page has brought them. */
 const made = new Map<string, string>();
@@ -114,6 +117,14 @@ export function keepList(page: PageRef, member: boolean, shown: Shown): void {
 
 export function keptList(page: PageRef, member: boolean): Shown | null {
   return lists.get(nameOf(page, member)) ?? null;
+}
+
+export function keepOwn(shown: Listed<OwnItem>): void {
+  own = shown;
+}
+
+export function keptOwn(): Listed<OwnItem> | null {
+  return own;
 }
 
 /** A post, or on "My page" a comment, its author has deleted in this tab. The copy of a page that Back shows was drawn before that. */
@@ -185,6 +196,7 @@ export function useCounts(post: Counted): Counts {
 // At "Sign out": which posts were the member's own, and which they liked, is nobody else's to see.
 onForgetReader(() => {
   lists.clear();
+  own = null;
   counts.clear();
 });
 
@@ -232,6 +244,11 @@ export async function deletePost(id: string, lang: Lang): Promise<'deleted' | 'g
     default:
       return { key: 'failed' };
   }
+}
+
+/** The line that says so. */
+export function deleteLine(problem: DeleteProblem, t: Translator): string {
+  return problem.key === 'limit' ? t('posts.delete.limit', { time: problem.time }) : t(`posts.delete.${problem.key}`);
 }
 
 async function whyRefused(response: Response): Promise<'notYours' | 'failed'> {

@@ -106,6 +106,8 @@ export const posts: Translation<typeof source> = {
   'mine.title': 'My posts and comments',
   'mine.settings': 'Account and settings',
   'mine.none': 'You have not posted or commented yet.',
+  'mine.failed': 'Your posts and comments cannot be shown just now. Try again in a little while.',
+  'mine.asleep': 'The buttons here do not work yet: a part of this page has not arrived. It is being asked for again.',
   'mine.start': 'Go to the feed to post',
   'mine.news': 'New for you',
   'mine.all': 'All posts and comments',

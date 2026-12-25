@@ -17,7 +17,7 @@ import { postPath, postPhotoPath } from '@/lib/posts/paths';
 import type { PostItem, PostPhotoView } from '@/lib/posts/types';
 import { blurPhoto } from './blur-photo';
 import { BlurEditorLazy, preloadBlurEditor } from './BlurEditorLazy';
-import { deletePost, type DeleteProblem } from './list';
+import { deleteLine, deletePost, type DeleteProblem } from './list';
 
 export interface PostMenuProps {
   /** Always true while it is shown: partOr's stand-in tries again while it is. */
@@ -172,7 +172,7 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
             </Button>
           </div>
           <div role="alert" className="text-small text-fg empty:absolute" data-testid="post-delete-problem">
-            {problem && <p className="mt-3">{problem.key === 'limit' ? t('posts.delete.limit', { time: problem.time }) : t(`posts.delete.${problem.key}`)}</p>}
+            {problem && <p className="mt-3">{deleteLine(problem, t)}</p>}
             {problem?.key === 'signedOut' && (
               <Link href="/me" className={buttonClass('soft', 'mt-2 w-full no-underline')}>
                 {t('posts.delete.signIn')}
