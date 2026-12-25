@@ -1,6 +1,6 @@
 # Card 15 — My page and the way to it
 
-Read [00-build](00-build.md) first. Size M. Beside card 10; stands on cards 4, 5a, 5b, 13a and 14.
+Read [00-build](00-build.md) first. Size M. Beside cards 10, 11 and 16; stands on cards 4, 5a, 5b, 13a and 14.
 
 **Goal.** "My page" lists what the member posted, in every state, and what they were told. Every screen has a
 way to it, with a mark when something there is new.

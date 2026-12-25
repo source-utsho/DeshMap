@@ -1,7 +1,7 @@
 # Card 10 — The camera-first flow ends in a post
 
-Read [00-build](00-build.md) first. Size L: the largest card of part 1; keep to it. Beside card 15; stands on
-cards 8, 9a, 9b and 13b.
+Read [00-build](00-build.md) first. Size L: the largest card of part 1; keep to it. The same session then builds
+card 11. Beside cards 15 and 16; stands on cards 8, 9a, 9b and 13b.
 
 **Goal.** The map's camera, `/capture` and "Help find → Add a photo" all end in a member's post: the photo
 first, then "Which work is this photo of?".

@@ -1,6 +1,7 @@
 # Card 13a — Posts in the feed: the screen
 
-Read [00-build](00-build.md) first. Size M. Beside cards 9, 13b and 14; stands on cards 5a and 12.
+Read [00-build](00-build.md) first. Size M. The same session then builds card 13b. Beside cards 9 and 14; stands
+on cards 5a and 12.
 
 **Goal.** The feed shows people's posts among the record's items, and a chip that shows posts only.
 
@@ -42,5 +43,5 @@ quiet union; "Show more" across a page with posts; the feed without scripts stil
 `net1-following` pass with posts off, and with posts on (`E2E_POSTS=on`); `net3-off` passes; the budget test
 passes; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 
-**Yours:** branch `net3-c13a-feed-screen` · worktree `.claude/worktrees/net3-c13a` · port 3263 · handoff
+**Yours:** branch `net3-c13-feed` · worktree `.claude/worktrees/net3-c13` · port 3263 · handoff
 `docs/handoff/113a-net3-c13a-feed-screen.md`.

@@ -1,6 +1,7 @@
 # Card 9a — The member's own blur
 
-Read [00-build](00-build.md) first. Size M. Beside cards 9b, 13a, 13b and 14; stands on cards 5a, 8a and 8.
+Read [00-build](00-build.md) first. Size M. The same session then builds card 9b. Beside cards 13 and 14; stands
+on cards 5a, 8a and 8.
 
 **Goal.** A member marks any part of their own photo, and it is blurred: on the phone before the photo is
 sent, and on the server afterwards.
@@ -50,5 +51,5 @@ blur; another member has no such menu.
 and so does card 5a's; `net3-off` passes; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass; look at a
 screenshot of a blurred face-sized part and of a large one, and say in the handoff what can still be seen.
 
-**Yours:** branch `net3-c9a-blur-editor` · worktree `.claude/worktrees/net3-c9a` · port 3266 · handoff
+**Yours:** branch `net3-c9-blur-camera` · worktree `.claude/worktrees/net3-c9` · port 3266 · handoff
 `docs/handoff/109a-net3-c9a-blur-editor.md`.

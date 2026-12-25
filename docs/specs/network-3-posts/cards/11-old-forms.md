@@ -1,6 +1,7 @@
 # Card 11 — The old forms close, the helpers stay open
 
-Read [00-build](00-build.md) first. Size M. Beside card 16; stands on cards 6 and 10.
+Read [00-build](00-build.md) first. Size M. After card 10, in the same session. Beside cards 15 and 16; stands
+on cards 6 and 10.
 
 **Goal.** With posts on, the old photo, report and open-report forms take nothing new, and no screen offers a
 file or the gallery. What needs no account stays as it is.
@@ -41,5 +42,5 @@ still cannot send a pin.
 **Done means:** your specs pass with `E2E_NET3=1` in both languages at 360×740; the contribution specs of today
 pass unchanged (posts off); `net3-off` passes; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 
-**Yours:** branch `net3-c11-old-forms` · worktree `.claude/worktrees/net3-c11` · port 3261 · handoff
+**Yours:** branch `net3-c10-camera-first` · worktree `.claude/worktrees/net3-c10` · port 3260 · handoff
 `docs/handoff/111-net3-c11-old-forms.md`.

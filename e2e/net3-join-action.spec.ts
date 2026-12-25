@@ -338,7 +338,9 @@ test.describe('an address that this tab did not make', () => {
       if (who === 'a member') await signIn(context, baseURL!, await account());
       const writes: string[] = [];
       page.on('request', (r) => {
-        if (!['GET', 'HEAD'].includes(r.method()) && !r.url().includes('/_next/') && !r.url().includes('__nextjs')) writes.push(`${r.method()} ${r.url()}`);
+        // A work's page asks for its AI text by itself, with a server action (src/components/ai/actions.ts).
+        const own = r.url().includes('/_next/') || r.url().includes('__nextjs') || 'next-action' in r.headers();
+        if (!['GET', 'HEAD'].includes(r.method()) && !own) writes.push(`${r.method()} ${r.url()}`);
       });
       const asked = asksForWays(page);
       for (const address of ADDRESSES) {

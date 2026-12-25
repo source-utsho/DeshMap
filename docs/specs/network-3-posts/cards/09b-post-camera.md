@@ -1,6 +1,7 @@
 # Card 9b — The post camera
 
-Read [00-build](00-build.md) first. Size M. Beside cards 9a, 13a, 13b and 14; stands on cards 7 and 8.
+Read [00-build](00-build.md) first. Size M. After card 9a, in the same session. Beside cards 13 and 14; stands
+on cards 7 and 8.
 
 **Goal.** The post sheet takes up to four photos with the live camera, each with the phone's position.
 
@@ -12,7 +13,7 @@ camera, the camera, under a photo), §7 rule 3; the handoffs of cards 7 and 8; `
 `src/components/contrib/upload.ts` or wherever `uploadPhoto` lives; `e2e/camera.spec.ts` (the fake camera).
 
 **Touch:** new `src/components/posts/PostCamera.tsx` with its lazy wrapper; `PostSheet.tsx` (photos;
-`initialPhoto`, which card 10 uses; the editor of card 9a, by the props in its brief, once it is merged);
+`initialPhoto`, which card 10 uses; the editor of card 9a);
 `src/components/live/sensors.ts` only if a fix's own time cannot be had otherwise; `compose` words under your
 marker; `CLAUDE.md` (rule 3, the approved sentences of SPEC §7, no others); new `e2e/net3-photo.spec.ts`;
 your screens in `e2e/net3-layout.spec.ts`.
@@ -55,5 +56,5 @@ the tab hidden and shown; the uploaded request holds the position of that photo.
 and `capture` specs pass unchanged (posts off); `net3-off` passes; `pnpm typecheck`, `pnpm lint` and
 `pnpm test` pass; look at your own screenshots of each step and say in the handoff what you saw.
 
-**Yours:** branch `net3-c9b-post-camera` · worktree `.claude/worktrees/net3-c9b` · port 3267 · handoff
+**Yours:** branch `net3-c9-blur-camera` · worktree `.claude/worktrees/net3-c9` · port 3266 · handoff
 `docs/handoff/109b-net3-c9b-post-camera.md`.

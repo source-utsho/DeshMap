@@ -1,13 +1,13 @@
 # Card 16 — Latest posts on the map's sheets; the budget
 
-Read [00-build](00-build.md) first. Size S. Beside card 11; stands on cards 4, 5a, 5b and 15.
+Read [00-build](00-build.md) first. Size S. Beside cards 10, 11 and 15; stands on cards 4, 5a and 5b.
 
 **Goal.** A work's and a place's sheet on the map shows its latest three posts. The map itself gains nothing,
 and its first load stays within its budget.
 
 **Checks:** C26, C71.
 
-**Read:** PLAN §2 q and u, §6 "Card 16"; SPEC C26 and C71; the handoffs of cards 4, 5a and 15; `HomeSheet.tsx`
+**Read:** PLAN §2 q and u, §6 "Card 16"; SPEC C26 and C71; the handoffs of cards 4 and 5a; `HomeSheet.tsx`
 `PlaceBody`, `WorkBody`; `src/app/page.tsx`; `e2e/map-budget.spec.ts`.
 
 **Touch:** new `src/components/posts/MapSheetPosts.tsx` (server); `HomeSheet.tsx`; `src/app/page.tsx`; `posts`

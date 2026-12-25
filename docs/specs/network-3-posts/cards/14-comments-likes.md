@@ -1,6 +1,6 @@
 # Card 14 — Comments and likes
 
-Read [00-build](00-build.md) first. Size M. Beside cards 9, 13a and 13b; stands on cards 2, 4, 5b and 6.
+Read [00-build](00-build.md) first. Size M. Beside cards 9 and 13; stands on cards 2, 4, 5b and 6.
 
 **Goal.** A member comments on a post and can like it. Everybody reads the comments and the count; nobody
 sees who liked.

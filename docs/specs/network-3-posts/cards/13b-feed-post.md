@@ -1,6 +1,7 @@
 # Card 13b — "Post" in the feed
 
-Read [00-build](00-build.md) first. Size M. Beside cards 9, 13a and 14; stands on cards 6 and 7.
+Read [00-build](00-build.md) first. Size M. After card 13a, in the same session. Beside cards 9 and 14; stands
+on cards 6 and 7.
 
 **Goal.** The feed has the same "Post" button. The member first says which page the post is for.
 
@@ -42,5 +43,5 @@ visitor.
 **Done means:** your spec passes with `E2E_NET3=1` in both languages at 360×740, and so do cards 6's and 7's;
 `net3-off` passes; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 
-**Yours:** branch `net3-c13b-feed-post` · worktree `.claude/worktrees/net3-c13b` · port 3264 · handoff
+**Yours:** branch `net3-c13-feed` · worktree `.claude/worktrees/net3-c13` · port 3263 · handoff
 `docs/handoff/113b-net3-c13b-feed-post.md`.
