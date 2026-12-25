@@ -23,7 +23,7 @@ import { officeNameFor } from '../ai/organizations';
 import type { Account } from '../auth/session';
 import type { PhotoTag } from '../contrib/rules';
 import { openCursor, sealCursor } from '../data/cursor-seal';
-import { placeWhere } from '../data/now';
+import { placeWhere } from '../data/now-scope';
 import type { PlanStale } from '../data/types';
 import { sql, type Sql } from '../db';
 import { normaliseFollowId } from '../follow/types';
@@ -45,7 +45,7 @@ export type PostViewer = Pick<Account, 'accountId'> | null;
  * Where a list stopped: the last post shown. The time is text with its microseconds; through a
  * JavaScript date they would be lost, and a post could be shown twice or never.
  */
-interface PostKey {
+export interface PostKey {
   at: string;
   id: string;
 }
@@ -56,19 +56,28 @@ function packKey({ at, id }: PostKey): string {
   return Buffer.from(JSON.stringify([at, id])).toString('base64url');
 }
 
+/** A key as a cursor holds it, `[at, id]`; null for anything else. */
+export function postKeyOf(value: unknown): PostKey | null {
+  if (!Array.isArray(value) || value.length !== 2) return null;
+  const [at, id] = value as unknown[];
+  return typeof at === 'string' && KEY_TIME.test(at) && typeof id === 'string' && IDENTITY_ID.test(id) ? { at, id } : null;
+}
+
+/** A post's time as its key holds it. */
+export function keyTime(createdAt: Fragment): Fragment {
+  return sql`to_char(${createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+}
+
 function unpackKey(raw: string): PostKey | null {
   try {
-    const value: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    if (!Array.isArray(value) || value.length !== 2) return null;
-    const [at, id] = value as unknown[];
-    return typeof at === 'string' && KEY_TIME.test(at) && typeof id === 'string' && IDENTITY_ID.test(id) ? { at, id } : null;
+    return postKeyOf(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
   } catch {
     return null;
   }
 }
 
 /** The place that stands for `was` now, as its page does: itself, or the one that replaced it (never replaced itself: etl/build/30_place.sql). */
-const PLACE_NOW = sql`coalesce(case when was.status <> 'current' then was.successor_id end, was.place_id)`;
+export const PLACE_NOW = sql`coalesce(case when was.status <> 'current' then was.successor_id end, was.place_id)`;
 
 /** The newest `take` posts after a key: one request of a list. */
 interface Part {
@@ -156,7 +165,7 @@ export async function postsOfPage(ref: PageRef, { cursor, viewer = null, limit =
   const size = Math.min(limit, POSTS_PAGE);
   const take = size + 1; // one more, to know whether the list goes on
   const found = await db<PostKey[]>`
-    select l.post_id as id, to_char(l.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+    select l.post_id as id, ${keyTime(sql`l.created_at`)} as at
       from (${listed({ after: from.after, take })}) l
      order by l.created_at desc, l.post_id desc
      limit ${take}`;

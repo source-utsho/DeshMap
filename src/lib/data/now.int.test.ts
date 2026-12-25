@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from '../db';
 import { eventsOf, NOW_EVENTS, NOW_PAGE, nowWindow, type NowEvent } from '../now/rules';
 import { feedClock } from './sections';
-import { getNowFold, getNowFollowing, getNowFollowingFold, getNowPage, type NowEventItem, type NowItem, type NowList, type NowPage } from './now';
+import { getNowFold, getNowFollowing, getNowFollowingFold, getNowPage, type NowEventItem, type NowFoldItem, type NowItem, type NowList, type NowPage, type NowRecordItem } from './now';
 
 const today = feedClock().today;
 
@@ -34,10 +34,13 @@ afterAll(async () => {
 
 const ORDER = (e: NowEvent) => NOW_EVENTS.indexOf(e);
 
+/** All there is: no test here asks for posts (now-with-posts.int.test.ts does). */
+const recorded = (items: NowItem[]) => items as NowRecordItem[];
+
 function assertFeedOrder(items: NowItem[]) {
   for (let i = 1; i < items.length; i++) {
-    const a = items[i - 1]!;
-    const b = items[i]!;
+    const a = recorded(items)[i - 1]!;
+    const b = recorded(items)[i]!;
     expect(a.date >= b.date, `newest first at ${i}`).toBe(true);
     if (a.date === b.date) expect(ORDER(a.event) <= ORDER(b.event), `kind order at ${i}`).toBe(true);
   }
@@ -114,7 +117,7 @@ describe('a place page', () => {
     let complete = false;
     for (let i = 0; i < 10; i++) {
       const page: NowPage = (await getNowPage(busyUpazila, { reach: 'upazila', cursor }))!;
-      for (const item of page.items) if (item.event === 'due') seen += item.type === 'fold' ? item.n : 1;
+      for (const item of recorded(page.items)) if (item.event === 'due') seen += item.type === 'fold' ? item.n : 1;
       cursor = page.nextCursor;
       if (!cursor) {
         complete = !page.ended;
@@ -177,7 +180,7 @@ describe('item fields are card fields', () => {
   it('an item carries the work card and ids the card already shows, nothing else', async () => {
     const pages = [(await getNowPage(busyUpazila, { reach: 'upazila' }))!, (await getNowPage(busyDistrict, { reach: 'district' }))!];
     let folds = 0;
-    for (const item of pages.flatMap((p) => p.items)) {
+    for (const item of pages.flatMap((p) => recorded(p.items))) {
       if (item.type === 'fold') {
         folds++;
         for (const k of Object.keys(item)) expect(FOLD_KEYS, `fold key ${k}`).toContain(k);
@@ -201,11 +204,11 @@ describe('item fields are card fields', () => {
 
 describe('folds', () => {
   it('more than 3 of one kind from one office on one day fold, and the fold opens to at most 50 of exactly those', async () => {
-    let fold: Extract<NowItem, { type: 'fold' }> | undefined;
+    let fold: NowFoldItem | undefined;
     for (const [place, reach] of [[busyDistrict, 'district'], ['BD', 'country']] as const) {
       for (const older of [false, true]) {
         const page = (await getNowPage(place, { reach, older }))!;
-        fold = page.items.find((i): i is Extract<NowItem, { type: 'fold' }> => i.type === 'fold');
+        fold = page.items.find((i): i is NowFoldItem => i.type === 'fold');
         if (fold) break;
       }
       if (fold) break;
@@ -262,9 +265,9 @@ describe('following', () => {
 
   it('a fold of the followed list opens with the same list', async () => {
     const list = [{ kind: 'office', id: busyOffice }];
-    let fold: Extract<NowItem, { type: 'fold' }> | undefined;
+    let fold: NowFoldItem | undefined;
     for (const older of [false, true]) {
-      fold = (await getNowFollowing(list, { older })).items.find((i): i is Extract<NowItem, { type: 'fold' }> => i.type === 'fold');
+      fold = (await getNowFollowing(list, { older })).items.find((i): i is NowFoldItem => i.type === 'fold');
       if (fold) break;
     }
     if (!fold) return; // the busiest office folded nothing in 180 days: nothing to open

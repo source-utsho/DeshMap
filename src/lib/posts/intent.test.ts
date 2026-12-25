@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newIdentityId } from '../identity/token';
-import { arrivalOf, carriesIntent, forgetIntent, intentOf, isIntent, keepIntent, KEPT_MS, keptIntent, withIntent, type Intent } from './intent';
+import { arrivalOf, carriesIntent, forgetIntent, intentOf, isIntent, keepIntent, KEPT_MS, keptIntent, pageOf, withIntent, type Intent } from './intent';
 
 // C1's rule about addresses (docs/specs/network-3-posts, card 6): an address never acts for a member.
 
@@ -80,6 +80,25 @@ describe('the address', () => {
   });
 });
 
+describe('the page a tap belongs to', () => {
+  it('is its path, and on the map what is open there', () => {
+    for (const [address, page] of [
+      ['/w/C-1', '/w/C-1'],
+      ['/w/C-1?record=C-2&do=post', '/w/C-1'],
+      ['/place/T-4?place=U-1', '/place/T-4'],
+      ['/', '/'],
+      ['/?pane=now&do=post', '/'],
+      ['/?place=U-166&pane=now&do=post', '/?place=U-166'],
+      ['/?work=C-1&place=U-166', '/?place=U-166&work=C-1'],
+      ['/?place=&work=', '/'],
+    ]) {
+      const url = new URL(address, 'https://deshmap.invalid');
+      expect(pageOf(url), address).toBe(page);
+    }
+    expect(pageOf(new URL('https://deshmap.invalid/?place=U-166'))).not.toBe(pageOf(new URL('https://deshmap.invalid/?place=U-167')));
+  });
+});
+
 describe('what this tab holds', () => {
   const now = Date.UTC(2026, 11, 25, 8);
 
@@ -111,7 +130,7 @@ describe('what this tab holds', () => {
     keepIntent('post', WORK, now, store);
     const [key] = store.held.keys();
     const at = now;
-    for (const raw of ['', 'post', 'null', '1', '[]', '{}', '{', JSON.stringify({ do: 'junk', path: WORK, at }), JSON.stringify({ do: 'post', path: WORK }), JSON.stringify({ do: 'post', path: WORK, at: String(at) }), JSON.stringify({ do: ['post'], path: WORK, at }), JSON.stringify({ do: 'post', at })]) {
+    for (const raw of ['', 'post', 'null', '1', '[]', '{}', '{', JSON.stringify({ do: 'junk', page: WORK, at }), JSON.stringify({ do: 'post', page: WORK }), JSON.stringify({ do: 'post', page: WORK, at: String(at) }), JSON.stringify({ do: ['post'], page: WORK, at }), JSON.stringify({ do: 'post', at })]) {
       store.held.set(key, raw);
       expect(keptIntent(WORK, now, store), raw).toBeNull();
     }

@@ -52,6 +52,18 @@ closing drops it. A page that opens with a `do` takes it out of the address, onc
 - **Card 14:** after joining, `run` is called by itself: it gives a like and never takes one back. **Card 18:** put `report.<id>` in a part drawn
   with the page, not in a menu drawn when it opens, or nothing goes on. What nobody but the reader may see (a hidden post) carries `data-dm-private`.
 
+## Changed after the review, by the lead
+
+- **The reader stays where they were.** Facebook brings a page back standing at its top: the tapped button is brought into view before
+  anything opens (`show`). And a sheet's history entry carries Next's mark `__NA`: without it, after a tap on a link within the page, the
+  router took the sheet's address for the page's, and the page jumped to its top when it was drawn again. Do the same in a sheet of yours.
+- **The second tap of a double tap** does nothing in the Join sheet in its first half second (`detail`), as in the post sheet.
+- **While one action goes on after joining,** a tap on another button of the page opens nothing (two sheets could stand open).
+- Facebook gets the address the sheet was given (`returnTo`), not the address bar's: a refresh under the open sheet takes `do` out of that.
+- **On the map a tap belongs to the place or work that is open there** (`pageOf`), for cards 13b and 14.
+- Known and left, each one more tap for the reader: the page's refresh after joining fails (Next then loads the page anew: signed in, at
+  its top, the tap forgotten); the page loaded again between the account and the sheet's end (one Back that does nothing).
+
 ## Not run, and doubtful
 
 - No production build, no whole e2e suite. Only Chromium and the stand-in Facebook: no iPhone, no Facebook app that opens another browser.
