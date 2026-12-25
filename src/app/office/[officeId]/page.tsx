@@ -18,7 +18,8 @@ import { DominantNotes } from '@/components/firm/DominantNotes';
 import { JumpNav, type JumpLink } from '@/components/place/PlaceKeyNumbers';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
-import { NextFact, PageHeader } from '@/components/page/PageHeader';
+import { OfficeFacts, officeWords } from '@/components/page/facts';
+import { PageHeader } from '@/components/page/PageHeader';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { Money } from '@/components/ui/Money';
 import { StatBlock } from '@/components/ui/StatBlock';
@@ -55,6 +56,7 @@ export default async function OfficePage({ params }: Props) {
   ]);
   const count = (n: number) => t('common.count.works', { n });
   const name = officeNameFor(office.name, lang);
+  const facts = officeWords(office, lang);
   const districtLink = office.district && <Link href={placePath(office.district)}>{placeName(office.district, lang)}</Link>;
 
   const links: JumpLink[] = [{ id: 'works', label: t('place.nav.works') }];
@@ -74,14 +76,7 @@ export default async function OfficePage({ params }: Props) {
                 id={office.officeId}
                 name={name}
                 shareTitle={office.name}
-                facts={
-                  (office.organization || districtLink) && (
-                    <>
-                      {office.organization}
-                      {office.organization && districtLink ? <NextFact>{districtLink}</NextFact> : districtLink}
-                    </>
-                  )
-                }
+                facts={facts && <OfficeFacts {...facts} />}
               />
               {(office.ministry || office.address) && (
                 <dl className="flex flex-col gap-1 text-small">

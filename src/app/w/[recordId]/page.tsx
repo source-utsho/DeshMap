@@ -15,6 +15,7 @@ import { CitizenMedia } from '@/components/contrib/CitizenMedia';
 import { ContributeEntry } from '@/components/contrib/ContributeEntry';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { ReadAloud } from '@/components/offline/ReadAloud';
+import { WorkFacts } from '@/components/page/facts';
 import { PageHeader } from '@/components/page/PageHeader';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
@@ -179,15 +180,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
               id={work.recordId}
               name={headline}
               nameNote={originalTitle}
-              facts={
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <StageChip stage={card.stage} lang={lang} planStale={card.planStale} />
-                  <span className="inline-flex items-center gap-1.5">
-                    <TypeIcon aria-hidden className="size-4 flex-none" />
-                    {workTypeLabel(card.workType, lang)}
-                  </span>
-                </span>
-              }
+              facts={<WorkFacts stage={card.stage} planStale={card.planStale} workType={card.workType} lang={lang} />}
             />
           </div>
         ) : (
