@@ -91,26 +91,52 @@ Gates and answers are not a blocker in the same way:
   steps 36 and 51 read every gate (`gate:*`).
 - A full build now copies `bld.record_place` three times (keeps for starts 35, 36, 37) and
   `pub_next.loc_candidate` three times (37, 40, 50); `build.sh` logs the seconds of each keep.
-  Measured cost: pending.
+  Measured by the same copy into a private schema (24 Dec data): `bld.record_place` 10.2 s
+  (462 MB), `loc_candidate` 0.5 s, so about 32 s a full build.
 
 ## Step 36
 
-Slowest statements of the 25 Dec 2026 run (`journalctl`, `\timing`), and what changed:
+Measured 25 Dec 2026, 22:18 to 23:38 (Dhaka), on one seed taken from the live build of 22:12
+(main 0a29e2c's rules, the gate `road_code_derived` open): main's step 36 (`etl/build/36_locate.sql`
+at 0a29e2c, unchanged since 1f9a3fd) and this branch's, one after the other under the refresh lock,
+in the private schemas `r2_bld` / `r2_pn` (dropped afterwards). Seconds per statement (`psql -e`,
+`\timing`):
 
-| Statement | 25 Dec | Change |
-|---|---|---|
-| `m3_phrase` (`etl.site_phrase` per title) | 697 s | six workers instead of the two a 54 MB table gets |
-| `road_renum_cand` | 547 s | `etl.road_item_text` once per item into `bld.road_renum_item`, then the join on four workers (it ran once per (citation, map road) pair) |
-| `loc_candidate` insert | 230 s | index on `bld.m3_item_payload (record_id)`: the per-item count scanned the whole table |
-| `m3_pair` + `m3_pair1` | 105 + 32 s | one pass: `union all` then `group by`, not `union` then `group by` |
-| `m3_title` + `purchase` update | 90 + 51 s | `etl.is_purchase` in the same parallel pass |
+| Statement | main | branch | Change |
+|---|---|---|---|
+| `m3_phrase` (`etl.site_phrase` per title) | 690 | 302 | six workers instead of the two a 54 MB table gets |
+| `road_renum_cand` | 552 | 10 + 276 | `etl.road_item_text` once per item into `bld.road_renum_item`, then the join on four workers (it ran once per (citation, map road) pair) |
+| `loc_candidate` insert | 365 | 0.5 | index on `bld.m3_item_payload (record_id)`: the per-item count scanned the whole table |
+| `m3_pair` + `m3_pair1` | 107 + 33 | 64 | one pass: `union all` then `group by`, not `union` then `group by` |
+| `m3_title` + `purchase` update | 90 + 51 | 114 | `etl.is_purchase` in the same parallel pass |
+| `m3_kcand` | 99 | 74 | unchanged SQL |
+| `road_derived_cand` (RD1) | 389 | 380 | unchanged; now the slowest statement |
+| **whole step** | **2,894** | **1,730** | 40% less |
 
-No rule, gate, threshold, method, precision, `etl.loc_*` hash function or payload changed.
-Measured before and after, with the identical-output proof: pending (needs the refresh lock after
-the 25 Dec nightly). The proof runs main's step 36 and this branch's on the same seed in private
-schemas and compares, with `qid` left out (its numbering already differs between two runs of
-main's code): every `bld` table step 36 makes (`road_prefix` … `m3_item_payload`) on all its
-columns, `bld.record_place` whole, `pub_next.road` and `road_unit`, `pub_next.loc_candidate`
-ordered with `input_hash`, `pub_next.loc_backtest` when built, and each table's column list (name,
-type, order). Left out: `bld.road_renum_item` (only this branch makes it) and `m3_pair` (main's
-in-between table, gone here).
+The 25 Dec morning run's 2,261 s came from older code and other inputs; compare the two columns
+above, which share one seed.
+
+No rule, gate, threshold, method, precision, `etl.loc_*` hash function or payload changed. **The
+output is identical.** The proof compares the two runs with `qid` left out (its numbering already
+differs between two runs of main's own code: tested twice, the same tables move):
+
+- 40 tables compared on all their columns: every `bld` table step 36 makes (`road_prefix`,
+  `road_cite`, `road_cite_judged`, `road_renum_cand`, `road_renum`, `road_unit_cite`,
+  `road_derived_cand`, `road_derived`, `loc_conflict`, `m3_rec` … `m3_item_payload`),
+  `bld.record_place` whole, `pub_next.road`, `road_unit` and `loc_candidate`. Same column lists
+  (name, type, order), same row counts, same qid-free hashes in all 40;
+- in sorted order, row for row: `record_place` (2,579,683 rows), `m3_item_payload` (39,442),
+  `loc_candidate` (39,442, whole rows and with `input_hash` and payload), `road` (88,697) and
+  `road_unit` (479);
+- the RD1 block ran in both runs (`road_unit_cite` 2,158, `road_derived_cand` 24,047,
+  `road_derived` 48,108 rows): the proof fails if either run skipped it;
+- only `qid` moved, in `m3_accept`, `m3_best`, `m3_cand`, `m3_item`, `m3_item_cand`, `m3_item_cj`,
+  `m3_item_payload`, `m3_judged` and `m3_query`; no reader or map table carries a `qid`;
+- left out: `bld.road_renum_item` (only this branch makes it), `m3_pair` (main drops it itself),
+  `pub_next.loc_backtest` (only a LOC_EVAL build makes it);
+- what step 36 reads outside those schemas (the gates with their thresholds, `gz`,
+  `etl.rules_md5()`) was the same before the first run and after the second.
+
+Two earlier proof runs that day skipped the RD1 block in both versions (a fault of the measuring
+scripts, not of step 36: the block's guard names `'pub_next'` in a string). Everything else
+matched in them too; the scripts now check every guard before running.
