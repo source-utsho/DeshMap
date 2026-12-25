@@ -436,8 +436,9 @@ today. The others wait for tier 3 to finish and later tiers.
   `earlier_tender_or_package` (re-tender rows never draw), and the names beside ids
   (`pt_upazila_name`, `pt_union_name`, the five `near_*_name`, `near_admin_centre_what`): DeshMap
   reads names from its own tables by id;
-- copied: ids, codes, classes, the reader's position as stored and as numbers, km marks, the
-  document's web address (to tell the document's kind; never shown), the audit's findings, the flags,
+- copied: ids, codes, classes, the reader's position as stored and as numbers, km marks, the host
+  name of the document's web address (to tell the document's kind; never shown; the address itself
+  is not copied, because readers wrote words in it that no screen read), the audit's findings, the flags,
   the computed facts (metres, ids, counts), value and provenance;
 - held rows: **not copied at all** (decision D2).
 
