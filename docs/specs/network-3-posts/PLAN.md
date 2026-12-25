@@ -1397,8 +1397,8 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | 8 | 1.10 (13.36) | 0.37 (5.18) | by the lead | 1.47 (18.54) |
 | 9a | 1.92 (30.47), with 9b | 0.76 (10.16) | | |
 | 9b | with 9a | | | |
-| 10 | | | | |
-| 11 | | | | |
+| 10 | 2.38 (28.89) | | | |
+| 11 | with 10 | with 10 | | |
 | 12 | 0.49 (10.36) | 0.41 (6.14) | | |
 | 13a | 2.01 (39.11), with 13b | 0.83 (17.68) | | |
 | 13b | with 13a | | | |
