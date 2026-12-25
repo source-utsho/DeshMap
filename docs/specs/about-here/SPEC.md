@@ -296,7 +296,9 @@ twice; level words of one stream (Dakhil to Kamil; Junior
 to High; High School against School & College; College against Degree College) are the same
 institution when the rest of the name and the place agree and no other entry fits as well (an
 upgraded institution stands on the same ground); primary against secondary, school against madrasa
-and the health tiers stay different kinds. (K) The same-name rule holds for upazila and union names;
+and the health tiers stay different kinds, and so do a union health and family welfare centre and
+a union health centre or sub-centre (a union can have both; same kind only when texts and list
+entry both say family welfare centre, or neither does; otherwise question 1 is unsure). (K) The same-name rule holds for upazila and union names;
 a renamed or carved-out upazila is the same place when the reader is sure of it, otherwise question 2
 is unsure. (L) A work on the institution's own ground (building, quarter, wall, gate, toilet, field,
 inner road) is at the institution; a road to or past it, or a bank, drain, bridge or culvert beside

@@ -67,6 +67,10 @@ unsure, a missing answer) counts as **wrong**.
     against Degree College.
   - *A different kind stays different:* primary against any secondary level; school against madrasa;
     community clinic, union health centre and upazila health complex against one another.
+    A Union Health & Family Welfare Centre (UH&FWC) against a Union Health Centre or Union
+    Sub-centre is a different kind too, because a union can have both: they are the same kind only
+    when the work's texts and the institution's own name or kind both say family welfare centre, or
+    neither does. Otherwise answer question 1 unsure.
 - **The others.**
   - *The general rule.* If another entry fits the work's texts as well as this institution, answer
     question 1 unsure; if it fits better, answer no.
