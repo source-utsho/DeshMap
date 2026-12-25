@@ -172,19 +172,23 @@ describe('the posts of a reach', () => {
     });
   });
 
-  it('newest first, and on from the last one shown: two of one moment, and a like changes nothing', async () => {
+  it('newest first, and on from the last one shown: six of one moment, and a like changes nothing', async () => {
     await inCountry(async (c) => {
+      // Without the index, which has this order by itself and would hide that the query forgot to ask for it.
+      for (const way of ['indexscan', 'indexonlyscan', 'bitmapscan']) await c.db.unsafe(`set local enable_${way} = off`);
       const together = { createdAt: new Date('2026-12-05T06:00:00.123Z') };
       await c.post('older, liked', page('work', 'T-102'), { likeCount: 900 });
-      await c.post('one', page('place', 'UN-1'), together);
-      await c.post('two', page('work', 'C-101'), together);
+      // Six, by their ids: with two, a list without this order would come out right every second time.
+      const six = ['1', '2', '3', '4', '5', '6'];
+      for (const [i, name] of six.entries()) await c.post(name, i % 2 ? page('work', 'C-101') : page('place', 'UN-1'), together);
+      const byId = c.names(await c.db<FoundPost[]>`select post_id as id from app.post where created_at = ${together.createdAt} order by post_id desc`);
       await c.post('newest', page('place', 'U-1'), { createdAt: new Date('2026-12-05T06:00:00.124Z') });
       const all = await c.reach('U-1');
-      expect([all[0], all[3], [...all.slice(1, 3)].sort()]).toEqual(['newest', 'older, liked', ['one', 'two']]);
+      expect(all).toEqual(['newest', ...byId, 'older, liked']);
 
       const walked: string[] = [];
       let after: PostsPart['after'] = null;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 8; i++) {
         const [found, ...more] = await postsOfReach({ placeId: 'U-1', tier: 'upazila' }, { ...DAYS, after, take: 1 }, c.db);
         expect(more).toEqual([]);
         walked.push(...c.names([found!]));
@@ -214,7 +218,8 @@ describe('the posts of a reach', () => {
         work: { officeId: '11', firmId: '21', placeIds: ['UN-1', 'U-1', 'D-1'] },
         'work without a place': { officeId: '12', firmId: null, placeIds: [] },
         union: { officeId: null, firmId: null, placeIds: ['UN-1', 'U-1', 'D-1', 'DIV-1'] },
-        'old union': { officeId: null, firmId: null, placeIds: ['PS-1', 'U-1', 'D-1', 'DIV-1'] },
+        // Its own old id too: who followed that page has its posts in "Following".
+        'old union': { officeId: null, firmId: null, placeIds: ['UN-9', 'PS-1', 'U-1', 'D-1', 'DIV-1'] },
         district: { officeId: null, firmId: null, placeIds: ['D-2', 'DIV-1'] },
         office: { officeId: '21', firmId: null, placeIds: [] },
         firm: { officeId: null, firmId: '21', placeIds: [] },
