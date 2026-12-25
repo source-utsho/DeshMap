@@ -24,6 +24,7 @@ row on comments, in the words of SPEC §7); new `e2e/net3-comments-likes.spec.ts
 - A visitor who taps either joins first (`do=comment.<id>`, `do=like.<id>`) and goes on.
 
 **Mind**
+- `memberMark(accountId)` of card 4 is the colour mark beside a comment's name too.
 - Writing follows card 2 (`src/lib/posts/store.ts`): the order of refusals, the `key`, the limit from
   `postSettings()`, and the locks in one order: the account's row, its limits (`countAct`), the post's row,
   the comment or like. `requireMember` says who asks, `limitReached` answers 429. As with posts, a blocked

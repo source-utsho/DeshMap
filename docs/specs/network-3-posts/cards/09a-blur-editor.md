@@ -29,7 +29,7 @@ editor there, with the props below.
 **Mind**
 - **What the member sees is what is sent.** The editor shows the blurred parts as they will be, before "Done".
 - In `phone` mode the clear picture never leaves the phone, and is dropped from memory once replaced.
-- Afterwards the address of the photo changes with its content (`v`, cards 4 and 8): the page must show the
+- Afterwards the address of the photo changes with its content (`v`, card 4's `photoVersion`): the page must show the
   new picture without a reload, in the list and on the post's address.
 - A mark can be made without a drag: a button adds one in the middle, arrow keys move it, plus and minus
   change its size. Each mark has a name a screen reader can say, and "Remove".

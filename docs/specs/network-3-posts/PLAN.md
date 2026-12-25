@@ -1294,9 +1294,12 @@ release.
    year, more with clear copies kept for blur asks. The backup status line on the console shows the
    disk; the owner decides on a cap if it grows. Removed posts' files go after 30 days, deleted ones
    within a minute.
-5. **The feed query.** Posts are read fresh on every request, outside the memo, joined to
-   `pub.work_place` for the reach. With few posts this is cheap; at many thousands a district or the
-   country could slow. Card 12 measures it with 10,000 seeded posts in `deshmap_test`; if it is
+5. **The feed query, and a place's list.** Posts are read fresh on every request, outside the memo,
+   joined to `pub` for the reach. With few posts this is cheap; at many thousands it slows. Card 4
+   measured the lists of a page with 1.29 million works: under 75 ms at 5,000 posts, up to 0.56 s at
+   50,000 for a count or a list that does not fill. **Before there are about 20,000 posts, the places,
+   the office and the firm of a post's work are to be kept beside the post** and renewed after each
+   build. Card 12 measures it with 10,000 seeded posts in `deshmap_test`; if it is
    over 200 ms the fallback is a per-reach index table of posts kept by the posting transaction
    (a second card, said to the owner first). With the switch on, `/api/now` is no longer cached for
    a minute, so every opening of the feed runs both reads; the record's events for a district or

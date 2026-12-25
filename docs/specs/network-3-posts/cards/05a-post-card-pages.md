@@ -22,6 +22,8 @@ display-name row, in the words of SPEC §7); new `e2e/net3-pages.spec.ts`, `e2e/
 
 **What to make**
 - `postItems(views, …)`: `PostView` with its strip. The section, "Older" and the later screens all use it.
+  A first request without `next` is the whole list, so its posts are the count: ask `postsCount`, which looks
+  at every post there is, only when there is more.
 - `PostCard`: the mark and the name; the time; the page it is for, when shown away from that page; the
   words; the photos and where they were taken (C12, C13, the words of §5); the strip; and two slots, `menu`
   and `actions`. With nothing in them it shows the counts of likes and comments as plain text.
@@ -41,9 +43,9 @@ display-name row, in the words of SPEC §7); new `e2e/net3-pages.spec.ts`, `e2e/
 - **Where the section stands.** Before any list that grows by itself as one scrolls (the works of an office
   or a firm): nothing below such a list can be reached. It is the first link of the page's `JumpNav`, with
   the count. On a work's page it follows "Have you seen this work yourself?".
-- **The strip on a card.** `stripsOf` takes what the post kept of that day (`then` in `PostView`) and gives null
-  when the page has left the data: then the card shows the title it kept, as plain text, and one line that
-  the page is no longer in the record (C30; such posts are only at their own address and on "My page"). An
+- **The strip on a card.** `stripsOf(views, …)` takes card 4's views as they are, and gives null when the page
+  has left the data: then the card shows the title it kept, as plain text, and one line that the page is no
+  longer in the record (C30; such posts are only at their own address and on "My page"). An
   address of eight lines is cut to three on a card by CSS, so a screen reader still has it whole. The chip
   "Tender closed" almost matches the strip's background in the light theme: give it an edge there.
 - `RecordStrip` is a link and holds a `<p>` for a firm: never inside a link or a paragraph.

@@ -24,6 +24,8 @@ marker; new `e2e/net3-post-page.spec.ts`; your page in `e2e/net3-layout.spec.ts`
 - For a record that is gone: the title the post kept, and that it is no longer in the data (C30).
 
 **Mind**
+- `getPost(id, viewer)` of card 4 answers with the view, `'hidden'`, `'removed'`, or null (there is none, or it
+  waits for a moderator, which only its author is told). `postItems` of card 5a adds the strip.
 - `robots: { index: false, follow: false }`.
 - The share card and its title are the page's own (`shareMetadata`), never the member's words: a preview in
   a chat app cannot be hidden again.

@@ -86,7 +86,8 @@ Tests
     country's feed).
 21. If you change a screen or an address that an earlier card of this step tests, run that card's
     specs too and bring them up to date in the same commit.
-22. Each spec with a screen runs in Bangla and English at 360×740.
+22. Each spec with a screen runs in Bangla and English at 360×740. One that seeds in `beforeAll` returns early
+    there for a project it skips: Playwright runs `beforeAll` in the skipped desktop project too.
 
 ## Rules for every card
 

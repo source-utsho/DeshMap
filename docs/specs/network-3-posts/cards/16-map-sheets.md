@@ -19,6 +19,7 @@ the words of each cut after a few lines, and "All posts on this page", which lea
 no post: nothing, not even the title.
 
 **Mind**
+- `postsOfPage(ref, { limit: 3 })` of card 4 is the read; `postItems` of card 5a adds the strip.
 - Server HTML only: no client part, no word in the client's first bundle.
 - The sheet's first view on a phone must not lose what it shows today: the section stands below the
   record's facts and the works.

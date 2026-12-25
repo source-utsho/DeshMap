@@ -26,6 +26,9 @@ and its test; both routes; `src/app/page.tsx` (hand the option on, nothing drawn
   map's page give it while `postsLive()`. `only` is the chip "People's posts": no events are read.
 
 **Mind**
+- `postViews(ids, viewer)` of card 4 gives posts in the order asked, without those that are not shown: find the
+  ids here, then ask it once. As card 4 did, hold the join from posts to works (`offset 0`): left free,
+  Postgres began with the works of a whole division and took seconds.
 - **Without the option nothing changes:** the same SQL, cursor and answer. Before the first edit save the
   answers of several places, reaches, "older" and second pages; compare them at the end.
 - **Which posts are in which reach.** A work's post: wherever `placeWhere` puts the work, and always the
