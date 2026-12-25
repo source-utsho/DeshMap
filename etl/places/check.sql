@@ -11,10 +11,24 @@ set client_min_messages = warning;
 \set place :"schema".place:suffix
 \set place_alias :"schema".place_alias:suffix
 \set road :"schema".road:suffix
+\set road_unit :"schema".road_unit:suffix
 
 create temp view v_place as select * from :place;
 create temp view v_alias as select * from :place_alias;
+-- A road map from before card RD1 (a pub not rebuilt since, or after a rollback) has no code_basis and
+-- no road_unit: its roads are all the file's, and the RD1 checks below are skipped.
+select exists (select 1 from information_schema.columns
+                where table_schema = :'schema' and table_name = 'road' || :'suffix' and column_name = 'code_basis') as rd1_roads,
+       to_regclass(:'schema' || '.road_unit' || :'suffix') is not null as rd1_units,
+       :'suffix' = '__build' as rd1_before_step_36 \gset
+\if :rd1_roads
 create temp view v_road as select * from :road;
+\else
+create temp view v_road as select r.*, 'file'::text as code_basis from :road r;
+\endif
+\if :rd1_units
+create temp view v_road_unit as select * from :road_unit;
+\endif
 
 create temp table t_fail (name text, detail text);
 
@@ -244,9 +258,40 @@ where not exists (
 
 -- 10. roads ------------------------------------------------------------------------------------
 insert into t_fail
-select 'road count', format('%s roads for %s road codes in the LGED segments', (select count(*) from v_road),
+select 'road count', format('%s roads for %s road codes in the LGED segments', (select count(*) from v_road where code_basis = 'file'),
                             (select count(distinct road_code) from src.lged_road_segments where road_code ~ '^[0-9]{9}$'))
-where (select count(*) from v_road) < 0.99 * (select count(distinct road_code) from src.lged_road_segments where road_code ~ '^[0-9]{9}$');
+where (select count(*) from v_road where code_basis = 'file') < 0.99 * (select count(distinct road_code) from src.lged_road_segments where road_code ~ '^[0-9]{9}$');
+
+\if :rd1_roads
+-- the uncoded units' roads (card RD1): one per (district, upazila, lgedcode) of the segments without
+-- a code, under a key that is no LGED ID; nothing is derived before step 36 (the __build tables of
+-- the places step), and on a built pub a derived code is nine digits on a road of basis 'derived'
+insert into t_fail
+select 'uncoded road count', format('%s roads for %s uncoded road groups in the LGED segments', (select count(*) from v_road where code_basis <> 'file'),
+                                    (select count(distinct (district, upazila, lgedcode)) from src.lged_road_segments where road_code is null))
+where (select count(*) from v_road where code_basis <> 'file')
+      < 0.99 * (select count(distinct (district, upazila, lgedcode)) from src.lged_road_segments where road_code is null);
+
+insert into t_fail
+select 'uncoded road keys', count(*)::text
+from v_road
+where (code_basis = 'file') <> (road_code ~ '^[0-9]{9}$')
+   or (code_basis <> 'file' and (road_code !~ '^lged2014:[0-9a-f]{8}:[0-9]{4}$' or unit_district is null or unit_upazila is null))
+   or (:'rd1_before_step_36'::bool and (code_basis = 'derived' or code_derived is not null or code_refused is not null))
+   or (code_basis <> 'file' and unit_share is null)
+   or ((code_basis = 'derived') <> (code_derived is not null))
+   or code_derived !~ '^[0-9]{9}$'
+having count(*) > 0;
+\endif
+
+-- The census prefix must still say what the file says on the coded units (349 of 380 on 25 Dec
+-- 2026): if outlines or P-codes change so that it does not, no uncoded unit may lean on it.
+\if :rd1_units
+insert into t_fail
+select 'road unit census prefix', format('%s of %s coded units', count(*) filter (where bbs_prefix = file_prefix), count(*))
+from v_road_unit where coded
+having count(*) filter (where bbs_prefix = file_prefix) < 0.85 * count(*);
+\endif
 
 -- every road a work_location record is placed on (road_in_map) is among them
 insert into t_fail
@@ -286,6 +331,11 @@ from v_place group by tier
 order by array_position(array['national', 'division', 'district', 'upazila', 'city_corporation', 'pourashava', 'union'], tier);
 
 select (select count(*) from v_alias) as aliases, (select count(*) from v_road) as roads, (select count(*) from t_spot) as known_spots_checked;
+\if :rd1_units
+select coded, count(*) as units, count(*) filter (where share >= 0.8) as share_08, count(*) filter (where bbs_prefix = file_prefix) as census_prefix_is_file,
+       (select count(*) from v_road r where (r.code_basis <> 'file') = not u.coded) as roads
+  from v_road_unit u group by coded order by coded;
+\endif
 
 do $$
 declare n int; msg text;

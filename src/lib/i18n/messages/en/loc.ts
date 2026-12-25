@@ -30,10 +30,28 @@ export const loc: Translation<typeof source> = {
   'how.road.citedNoName': 'The title gives LGED road ID {code}; the line is that road in LGED’s road map.',
   // method 1, renumbered codes (card B5b): {map} is the 2014 map's code, {k} how many places later
   'how.road.renumbered': 'The title gives LGED road ID {code}. LGED’s road map is from 2014 and numbers the roads of the time: there this road is {map}, {k} places later in the list. The line is that road, {road}, because its name is the road the title names.',
+  // method 1 on an uncoded upazila's roads (card RD1): the number DeshMap derived is never shown
+  'how.road.derived': 'The title gives LGED road ID {code}. LGED’s road map is from 2014 and gives the roads of this upazila no numbers, so DeshMap looked for the ID among the upazila’s roads in the order of the map. The line is the road whose name is the road the title names: {road}.',
   // method 6 (card K7): RHD's own GIS lines; {road} is an RHD road number (N3), {band} metres
   'how.rhd.package': 'The record’s package number {pkg} is a package the Roads and Highways Department (RHD) draws on its own map of works; the line is that drawing, on RHD road {road}.',
   'how.rhd.packageNoRoad': 'The record’s package number {pkg} is a package the Roads and Highways Department (RHD) draws on its own map of works; the line is that drawing.',
   'how.rhd.stretch': 'The title gives RHD road {road} and km {km}; the line is that part of the road on RHD’s own road map, {band} m longer at each end because a km figure is not exact.',
+  // method 11 (card LG1): the town engineer's own drawing in LGED's urban programme (LGCRRP). The
+  // programme's website was switched off on 31 Dec 2026, so the words name it and the day of the copy
+  // instead of a link. {scheme} and {town} are the site's own (English) words; {place} from placeName.
+  'how.lgcrrp.line': 'The town’s engineer drew this line for “{scheme}” (package {pkg}, {town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.lineNoName': 'The town’s engineer drew this line for package {pkg} ({town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.marker': 'The town’s engineer marked this point for “{scheme}” (package {pkg}, {town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.markerNoName': 'The town’s engineer marked this point for package {pkg} ({town}) on the website of LGED’s urban programme, LGCRRP.',
+  'how.lgcrrp.copied': 'That website was due to close on 31 December 2026; DeshMap copied the drawing on {date}.',
+  'how.lgcrrp.checks': 'DeshMap checked it three ways: the engineer marked it as correct, it lies inside {place}, and its length on the map, {drawn} m, is close to the {stated} m the scheme states.',
+  'how.lgcrrp.checksNoLength': 'DeshMap checked it: the engineer marked it as correct, and it lies inside {place}. No length is stated to compare.',
+  'how.lgcrrp.workUpazila': 'the work’s upazila',
+  'how.lgcrrp.photoOn': 'One of the engineer’s photos of the work was taken on it.',
+  'how.lgcrrp.parts': 'This package has {n} parts in the programme’s list; {m} are drawn here.',
+  'how.lgcrrp.photoNear': 'One of the engineer’s photos of the work was taken {m} m from it.',
+  'how.lgcrrp.photoFar': 'The engineer’s nearest photo of the work was taken {m} m from it.',
+  'how.lgcrrp.photoNone': 'The engineer’s photos give no position.',
   'how.road.prefixNamed': 'The ID’s first five digits are the code of {place}, which the record names too.',
   'how.road.prefix': 'The ID’s first five digits are the code of {place}.',
   'how.road.upazila': 'The title gives LGED road ID {code}, but the road is not drawn ({why}). The ID’s first five digits are the code of {place}, so the work is shown there.',

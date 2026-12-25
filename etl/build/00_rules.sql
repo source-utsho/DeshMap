@@ -1669,6 +1669,110 @@ language sql immutable parallel safe as $$
     from (select etl.road_name_agrees(road_name, t) as a, etl.road_name_ends_found(road_name, t) as r) x
 $$;
 
+-- The roads of the 2014 file's uncoded units (card RD1, docs/LOCATE.md "Roads of the uncoded
+-- upazilas"): may a unit's roads carry a derived code, and if not, why. Its prefix is the census one
+-- (etl/places/build_road.sql: LGED's division digit + the P-code's district and upazila digits of
+-- the upazila holding most of its segments); it is given only when
+--   * that upazila holds 80% of the unit's segments or more (below, the unit is split between
+--     upazilas, as Amtali with Taltali: which numbering its roads follow is not known);
+--   * no road of the file itself carries the prefix (Lohajang's 35944 is the file's Srinagar: 100
+--     of its 135 roads would take a file road's number), and no other uncoded unit derives it;
+--   * the titles of works placed in that upazila cite it most, at least 20 times and in at least half
+--     of their citations. That is the check the census digits need: LGED numbers some upazilas
+--     itself (mostly newer ones: Kamalnagar's titles cite 45174, not the census 45133). On the 380
+--     coded units (25 Dec 2026), the rule run as if they had no codes gives 345 a prefix, 336 of them
+--     the file's own; the 9 others are units whose lines lie in an upazila whose titles cite the
+--     census prefix, not the file's (Pabna's Ishwardi, Matlab Dakkhin, …). The 18 units LGED
+--     numbers itself are all refused.
+-- 'file' for a coded unit. Tests: test_rules.sql.
+create or replace function etl.road_unit_status(coded boolean, share numeric, bbs_prefix text, prefix_in_file boolean,
+                                                units_same_prefix int, cited_prefix text, cited_n int, cited_total int)
+returns text language sql immutable parallel safe as $$
+  select case when coded then 'file'
+              when bbs_prefix is null or bbs_prefix !~ '^[1-6][0-9]{4}$' then 'no_census_prefix'
+              when share is null or share < 0.8 then 'unit_split'
+              when prefix_in_file is not false then 'prefix_in_file'
+              when coalesce(units_same_prefix, 1) > 1 then 'prefix_shared'
+              when coalesce(cited_n, 0) < 20 then 'titles_too_few'
+              when cited_prefix is distinct from bbs_prefix then 'titles_cite_another_prefix'
+              when cited_n < 0.5 * cited_total then 'titles_unclear'
+              else 'derived' end
+$$;
+
+-- The derived code of an uncoded road: the unit's prefix and the four digits of its lgedcode, the
+-- tail of its key ('lged2014:<unit>:<lgedcode>', etl/places/build_road.sql). DeshMap's reading of
+-- the number, never an LGED ID: it only says where a cited code may be looked for, and the road's
+-- name decides (36_locate.sql, road_code_derived). Null for a key or prefix of another shape.
+create or replace function etl.road_code_derived(prefix text, road_key text) returns text
+language sql immutable parallel safe as $$
+  select case when prefix ~ '^[1-6][0-9]{4}$' and road_key ~ '^lged2014:[0-9a-f]{8}:[0-9]{4}$' then prefix || right(road_key, 4) end
+$$;
+
+-- Why an uncoded unit's road gets no derived code (card RD1; step 36), or null when it gets one:
+-- the unit's own status when the unit is refused ('unit_split', 'titles_cite_another_prefix', …,
+-- etl.road_unit_status); 'line_outside_unit_upazila' when under half the road's line lies in the
+-- unit's upazila (unit_share, etl/places/build_road.sql: the unit passed, but this road lies mostly
+-- in the next upazila, and the unit's numbering says nothing about where it is); 'no_code' when no
+-- code can be formed (etl.road_code_derived null); 'code_of_a_file_road' when the derived code is a
+-- file road's own (refused, never merged). Tests: test_rules.sql.
+create or replace function etl.road_code_refused(unit_status text, unit_share numeric, derived_code text, collides boolean)
+returns text language sql immutable parallel safe as $$
+  select case when unit_status is distinct from 'derived' then coalesce(unit_status, 'unit_unknown')
+              when unit_share is null or unit_share < 0.5 then 'line_outside_unit_upazila'
+              when derived_code is null then 'no_code'
+              when collides is not false then 'code_of_a_file_road'
+              end
+$$;
+
+-- A title without the tags that say where the work is: e-GP's "[Jhenaidah-S]", "[Upazila-Sadar,
+-- District-Kushtia]", "under Jhenaidah Sadar Upazila", "of Rajbari District", "District: Cumilla".
+-- They hold the upazila's or the district's own name, which is also the end of many roads
+-- ("Jhenidah (Hamdah) to Narikelbaria Gc"), so a road's end found only there is no sign the title
+-- names that road (RD1 review: P-1931249, "Narikelbaria GC-Hatgopalpur GC [JHENAIDAH-S]", agreed
+-- with that road on Jhenaidah and Narikelbaria). A word or two before "Upazila", "District", "Zila"
+-- goes with it, so a road named after its upazila ("Kaliganj Upazila Road") loses that word too:
+-- the reader below then only asks for more.
+create or replace function etl.title_without_place_tag(t text) returns text
+language sql immutable parallel safe as $$
+  select regexp_replace(regexp_replace(regexp_replace(coalesce(t, ''),
+           '\[[^\]]{0,80}\]', ' ', 'g'),
+           '(?:\m(?:under|in|at|of)\s+)?(?:[A-Za-z.]+\s+){1,2}?(?:sadar\s+)?(?:upazila|upazilla|upozila|upojila|district|zila|zilla)\M\.?', ' ', 'gi'),
+           '\m(?:upazila|upazilla|upozila|upojila|district|dist|zila|zilla)\s*[:-]\s*[A-Za-z.]+(?:\s+sadar)?', ' ', 'gi')
+$$;
+
+-- The name check of a derived code (method 1, road_code_derived, card RD1), on top of
+-- etl.road_name_agrees_firmly: false when one of the road's first and last ends is found in the
+-- text only inside its place tags (etl.road_name_ends_found on the text with and without them) and,
+-- without the tags, fewer than two of the name's ends are found: nothing but the other terminus
+-- says it is this road. A terminus the title also writes outside the tag counts as before
+-- ("Jhenaidah-Narikelbaria road … [JHENAIDAH-S]"), and so does a road with two more ends found.
+-- Only for derived codes: road_code_renumbered keeps the check it was measured with. null as
+-- etl.road_name_agrees (no name). Tests: test_rules.sql.
+create or replace function etl.road_name_beyond_tag(road_name text, t text) returns bool
+language sql immutable parallel safe as $$
+  select case when coalesce(btrim(road_name), '') = '' then null
+              when f[3] = 1 and w[3] = 0 and w[1] < 2 then false
+              else true end
+    from (select etl.road_name_ends_found(road_name, t) as f,
+                 etl.road_name_ends_found(road_name, etl.title_without_place_tag(t)) as w) x
+$$;
+
+-- Method 9 on the uncoded units' roads (gate road_named_uncoded, card RD1): a title that lists
+-- several roads is no title of one road. One line cannot stand for a package (C-186464 lists 10
+-- roads in 6 upazilas, and one of them was linked in Gouripur): two road codes or more (as method 1
+-- reads them, etl.road_ids, or any nine-digit number starting 1-6), or two item marks or more (the
+-- marks etl.road_item_text cuts at).
+create or replace function etl.road_title_lists_roads(t text) returns bool
+language sql immutable parallel safe as $$
+  select (select count(distinct c) from (
+            select r.road_code as c from etl.road_ids(t) r
+            union all
+            select m[1] from regexp_matches(translate(coalesce(t, ''), '০১২৩৪৫৬৭৮৯', '0123456789'), '(?<![0-9])([1-6][0-9]{8})(?![0-9])', 'g') m) x) >= 2
+      or (select count(*) from regexp_split_to_table(coalesce(t, ''),
+                                                     '(?:' || etl.title_item_split_re() || '|' || etl.title_item_bare_split_re() || ')', 'i') q(x)
+           where x ~ etl.title_item_mark_re() or x ~* etl.title_item_bare_mark_re()) >= 2
+$$;
+
 -- Method 2. A purchase: goods or services bought for an office, with no building site of their own
 -- (medicine, vehicles, computers and office supplies, food, consultancy, other goods and
 -- services, electrical goods, the repair of vehicles, vessels and machines). About 44% of current
@@ -3207,6 +3311,16 @@ language sql immutable parallel safe as $$
   ) x
 $$;
 
+-- Method 9 on the uncoded units' roads (gate road_named_uncoded, card RD1; with
+-- etl.road_title_lists_roads): a title that cites an RHD road number ("(Z-8804)", "N-8",
+-- etl.rhd_road_nos) or names a road division is about RHD's road, not LGED's, whatever LGED road of
+-- the upazila shares its ends (16 Galachipa works on "Golachipa-Badura-Sakharia Road (Z-8804)" were
+-- linked to an LGED road of Amtali's unit).
+create or replace function etl.road_title_rhd(t text) returns bool
+language sql immutable parallel safe as $$
+  select cardinality(etl.rhd_road_nos(t)) > 0 or coalesce(t, '') ~* '\mroads?\s+(sub-?)?division\M'
+$$;
+
 -- A chainage figure in metres, or null when it cannot be told: a decimal is km unless metres follow
 -- ("Ch 5.900 Km", "Ch 0.5 m"); a whole number of 1000 or more is metres even when "km" follows
 -- ("Ch. 7000 km to 133000km" is km 7 to 133), and so is one written with four digits or more
@@ -3434,6 +3548,626 @@ create or replace function etl.rhd_near(a geometry, b geometry, m float8) return
 language sql immutable parallel safe as $$
   select st_dwithin(a, b, m / 111320.0)
       or (st_dwithin(a, b, m / 95000.0) and st_dwithin(a::geography, b::geography, m))
+$$;
+
+-- ------------------------------------------------------------------------------------------
+-- Method 11, LGED's urban schemes (docs/LOCATE.md "Method 11 — LGED urban schemes", card LG1).
+-- LGED's urban programme (LGCRRP) numbers a package LGCRRP/<town>/<year>/W-<number>; e-GP and the
+-- programme's own site write the same number with other spacing, dashes, commas, zero padding,
+-- "Pourashava" or not, and town spellings a letter or two apart. etl.lgcrrp_key reads the parts
+-- both sides share: the prefix (the first part, letters only), the town (the second part, letters
+-- only, a trailing POURASHAVA / PAURASHAVA / MUNICIPALITY / CITYCORPORATION / CC / PS dropped), the
+-- year (the first "20yy-yy", "20yy-20yy" or "20yy/yy", as 20yy-yy), the kind (letters right before
+-- the closing number; '?' when there are none), the number (zero padding dropped) and a one-letter
+-- suffix ('' when none). Null parts when there is no year or no number at the end. When the parts
+-- before the year have no '/' between prefix and town ("LGCRRP-NABIGANJ-2022-23"), dashes and
+-- spaces split them. Step 37_lgcrrp confirms a town spelling a letter or two off by the contract
+-- amount; this function only reads.
+create or replace function etl.lgcrrp_key(p text, out prefix text, out town text, out year text,
+                                          out kind text, out num int, out suf text)
+language plpgsql immutable parallel safe as $f$
+declare
+  yre constant text := '(20\d\d)\s*[-/]\s*(?:20)?(\d\d)(?!\d)';
+  s text; y text[]; head text; tail text; t text[]; parts text[];
+begin
+  s := translate(upper(coalesce(p, '')), E'\\–—_,', '/---/');
+  y := regexp_match(s, yre);
+  if y is null then return; end if;
+  head := left(s, regexp_instr(s, yre) - 1);
+  tail := substr(s, regexp_instr(s, yre, 1, 1, 1));
+  t := regexp_match(tail, '([A-Z]*)[\s./-]*0*(\d+)\s*([A-Z]?)[\s.]*$');
+  if t is null or length(t[2]) > 9 then return; end if;
+  parts := array(select regexp_replace(x, '[^A-Z]', '', 'g') from unnest(string_to_array(head, '/')) with ordinality u(x, i)
+                  where regexp_replace(x, '[^A-Z]', '', 'g') <> '' order by i);
+  if cardinality(parts) = 0 then return; end if;
+  prefix := parts[1];
+  town := coalesce(parts[2], '');
+  if town = '' then
+    parts := array(select regexp_replace(x, '[^A-Z]', '', 'g') from unnest(regexp_split_to_array(head, '[-/ ]+')) with ordinality u(x, i)
+                    where regexp_replace(x, '[^A-Z]', '', 'g') <> '' order by i);
+    if cardinality(parts) >= 2 then prefix := parts[1]; town := parts[2]; end if;
+  end if;
+  town := coalesce(nullif(regexp_replace(town, '(POURASHAVA|PAURASHAVA|MUNICIPALITY|CITYCORPORATION|CC|PS)$', ''), ''), town);
+  year := y[1] || '-' || y[2];
+  kind := coalesce(nullif(t[1], ''), '?');
+  num := t[2]::int;
+  suf := t[3];
+end
+$f$;
+
+-- A DeshMap record's package number is the urban programme's when its prefix is LGCRRP give or
+-- take two letters ("LGCRP", "LGCCRRP"); "LGED/…" and the other programmes' numbers are not.
+create or replace function etl.lgcrrp_prefix_ok(prefix text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(levenshtein(prefix, 'LGCRRP') <= 2, false)
+$$;
+
+-- Part 3 of the check: the drawn length (on the sphere) within 0.8 to 1.25 of the length the scheme
+-- states. Null when there is nothing to compare (markers only, no stated length, no drawn line):
+-- then this part does not refuse.
+create or replace function etl.lgcrrp_length_ok(n_lines int, stated_m float8, drawn_m float8) returns bool
+language sql immutable parallel safe as $$
+  select case when coalesce(n_lines, 0) > 0 and stated_m > 0 and drawn_m > 0
+              then drawn_m / stated_m between 0.8 and 1.25 end
+$$;
+
+-- The three-part check of one scheme's drawing against the work it is matched to, first refusal
+-- that applies: (1) the town engineer ticked the drawing as correct; (a point outside Bangladesh's
+-- box is refused here too); (2) the whole drawing (every line, every marker) lies inside one upazila
+-- DeshMap holds for the work (none known: refused); (3) the drawn length agrees with the stated one
+-- where both exist.
+-- 'lgcrrp_scheme' passes.
+create or replace function etl.lgcrrp_verdict(geo_tags_correct bool, in_bangladesh_box bool, has_upazila bool,
+                                              all_inside bool, length_ok bool) returns text
+language sql immutable parallel safe as $$
+  select case when geo_tags_correct is not true then 'lgcrrp_not_marked_correct'
+              when in_bangladesh_box is not true then 'lgcrrp_outside_bangladesh'
+              when not coalesce(has_upazila, false) then 'lgcrrp_no_upazila'
+              when all_inside is not true then 'lgcrrp_outside_upazila'
+              when length_ok is false then 'lgcrrp_length_differs'
+              else 'lgcrrp_scheme' end
+$$;
+
+-- The second, independent signal: how far the engineer's nearest photo position is from the
+-- drawing. A within 100 m; B no photo position; C 100 to 500 m; D every photo over 500 m. Which
+-- tiers are drawn is the gate's threshold (app.loc_gate 'lgcrrp_scheme', key "tiers").
+create or replace function etl.lgcrrp_photo_tier(nearest_m float8) returns text
+language sql immutable parallel safe as $$
+  select case when nearest_m is null then 'B' when nearest_m <= 100 then 'A' when nearest_m <= 500 then 'C' else 'D' end
+$$;
+
+-- The district the site names for a scheme against the district of the upazila the drawing lies
+-- in: a town name stands in two districts (Durgapur, Faridpur, Gopalpur, Pirganj, Sherpur,
+-- Shibganj) and the package key has no district. Letters only, lower case, the site's spellings
+-- made BBS's ("…gonj" for "…ganj", Laxmipur, Jhalokathi …). Unknown on either side: not agreeing.
+create or replace function etl.lgcrrp_district_key(name text) returns text
+language sql immutable parallel safe as $$
+  select case k when 'laxmipur' then 'lakshmipur' when 'jhalokathi' then 'jhalokati'
+                when 'khagrachari' then 'khagrachhari' when 'moulovibazar' then 'moulvibazar'
+                when 'netrokona' then 'netrakona' when 'panchagar' then 'panchagarh'
+                when 'chapainawabganj' then 'chapainababganj' else k end
+    from (select regexp_replace(regexp_replace(lower(name), '[^a-z]', '', 'g'), 'gonj$', 'ganj') as k) x
+   where nullif(x.k, '') is not null
+$$;
+create or replace function etl.lgcrrp_district_agrees(site_district text, place_district text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(etl.lgcrrp_district_key(site_district) = etl.lgcrrp_district_key(place_district), false)
+$$;
+
+-- The ward numbers a scheme's name gives ("ward no. 09", "Ward No08", "wardno09", "word no 08",
+-- "ward 3 & 4", "ward no 2, 5"), as a sorted set. The site's names lost their dashes, so a range
+-- ("ward no 1-9" became "19") is not read as one; a number followed by a unit ("ward no 05, 50 m")
+-- is a length, not a ward. Since the third gate read, a pair that lost its dash ("Ward No 0103",
+-- "Ward No0305": four digits, two wards of two each, the second past the first) is two wards.
+create or replace function etl.lgcrrp_name_wards(name text) returns int[]
+language sql immutable parallel safe as $$
+  select coalesce(array_agg(distinct d order by d), '{}')
+    from (select d::int as d
+            from regexp_matches(coalesce(name, ''),
+                   '\m(?:ward|word)s?\s*(?:no|nos|number)?\s*[.:]?\s*((?:\d{1,2}(?!\d|\s*(?:m|mtr|meter|metre|ft|km|nos?)\M)\s*(?:,|&|and)?\s*)+)', 'gi') m
+           cross join lateral regexp_split_to_table(m[1], '[^0-9]+') d
+           where d <> '' and d::int > 0
+          union all
+          select unnest(array[m[1]::int, m[2]::int])
+            from regexp_matches(coalesce(name, ''),
+                   '\m(?:ward|word)s?\s*(?:no|nos|number)?\s*[.:]?\s*(\d{2})(\d{2})(?!\d|\s*(?:m|mtr|meter|metre|ft|km|nos?)\M)', 'gi') m
+           where m[1]::int > 0 and m[2]::int > m[1]::int) x
+$$;
+
+-- How many separate pieces a scheme's name lists (since the second gate read), counted
+-- conservatively: when in doubt, several. The most of: lettered or numbered sub-items ("(a)", "a)",
+-- "A)", "A. … B.", "(i)", "ii)", "(1)"; one alone is the scheme's own number in the title);
+-- stretches "… to …" (not a number "to" a number, not "up to", "next to", "adjacent to" and the
+-- like); chainages from zero (each separate piece has its own zero: "Ch 0+1300 to 2540" goes on
+-- along the same road); lengths "L 25 m"; places "in front of" or "opposite", or one such (or
+-- "near", "at") naming "X and Y". A link, branch or connecting road joins the road it serves, so
+-- its own stretch and chainage add no separate piece; a road and its drain, one length each, run
+-- side by side: one piece. A single piece is 1; null when there is no name.
+create or replace function etl.lgcrrp_name_pieces(name text) returns int
+language plpgsql immutable parallel safe as $$
+declare n text; items int; tos int; chs int; fronts int; ls int; link_to int; link_ch int;
+begin
+  if nullif(btrim(name), '') is null then return null; end if;
+  select count(distinct lower(regexp_replace(coalesce(x[1], x[2], x[3]), '[^a-z0-9]', '', 'gi'))) into items
+    from regexp_matches(name, '(\(\s*(?:[a-h]|i{1,3}|iv|vi{0,3}|\d{1,2})\s*\))|(?:^|[\s,;.])((?:[a-h]|i{1,3}|iv|vi{0,3})\))|(?:^|[\s,;])([A-H]\.)(?=\s)', 'gi') x;
+  n := regexp_replace(name, '([0-9.]|link|road|drain|lane|part|length)(ch)(?=[.:\s]*[0-9])', '\1 \2', 'gi');
+  -- the stretch and the chainage each link word brings (the text up to the next link word)
+  n := regexp_replace(n, '([0-9]m?)\s*,\s*(?=0+\.0*[1-9]|0{2,}[1-9])', '\1, ch ', 'gi');
+  select count(*) filter (where seg ~* '^[^;()]{0,80}\mto\M'), count(*) filter (where seg ~* '^[^;]{0,80}\mch[.:\s]*\(?\s*0')
+    into link_to, link_ch
+    from unnest((regexp_split_to_array(n, '\m(?:link|branch|connecting)', 'i'))[2:]) seg;
+  n := regexp_replace(name, '[0-9][0-9.]*\s*m?\s*(?:to|upto)\s*(?:ch[.:\s]*)?[0-9]', ' ', 'gi');
+  n := regexp_replace(n, '\m(?:up|next|adjacent|beside|besides|opposite|close|parallel|attached|due|connecting|connected|according|leading|lead|way|going|linked|front)\s+to\M', ' ', 'gi');
+  select count(*) - link_to into tos from regexp_matches(n, '\mto\M', 'gi');
+  n := regexp_replace(name, '([0-9.]|link|road|drain|lane|part|length)(ch)(?=[.:\s]*[0-9])', '\1 \2', 'gi');
+  n := regexp_replace(n, '(\mch[.:\s]*0+(?:\.0+)?)\s*m?\s*(?:(?:to|upto)\s*(?:ch[.:\s]*)?|ch[.:\s]*)(?=[0-9])', '\1', 'gi');
+  n := regexp_replace(n, '([0-9]m?)\s*,\s*(?=0+\.0*[1-9]|0{2,}[1-9])', '\1, ch ', 'gi');
+  n := regexp_replace(n, '\m(?:effective|total)\s*(?:length|chainage|ch)?[.:=\s]*[0-9]', ' ', 'gi');
+  select count(*) - link_ch into chs from regexp_matches(n, '\m(?:chainage|ch)[.:\s]*\(?\s*0', 'gi');
+  select count(*) into ls from regexp_matches(name, '\mL\s*[=:]?\s*\d{1,4}(?:\.\d{1,2})?\s*m\M', 'g');
+  -- "Road L160.00m Drain L160.00m", "Road (Ch0118m) Drain (Ch0113.45m)": one piece, side by side
+  if chs + ls = 2 and name ~* '\mroads?\M' and name ~* '\mdrains?\M' then chs := 1; ls := 0; end if;
+  select count(*) into fronts from regexp_matches(name, '\m(?:in\s*front|infront|opposite)\M', 'gi');
+  if name ~* '\m(?:in\s*front(?:\s+of)?|infront(?:\s+of)?|opposite(?:\s+of)?|near|at)\s+(?!wards?\M|words?\M|w\d)[^,;()]{2,60}?\s(?:and|&)\s' then
+    fronts := greatest(fronts, 2);
+  end if;
+  return greatest(1, case when items >= 2 then items else 1 end, tos, chs, ls, fronts);
+end $$;
+
+-- A scheme that is no site of its own, for a line as for a marker (since the third gate read): the
+-- environmental and social safeguard items (sector or sub-sector "E&S Safeguard", "Environmental
+-- (and Social) Management work(s)", "Environment Management for …", "Social Management"), the
+-- mechanical and electrical works of a subproject, the site's own facilities ("General site
+-- facilities", "General, Site Facilities and Safety") and signboards. Such an item is booked against
+-- the road of another item of the package, or against none, so its drawing is no work someone could
+-- find; a name that ties it to one road ("… road (Ch 0.00500) (Environmental Management Work)") is
+-- refused all the same: the road's own item draws the road.
+create or replace function etl.lgcrrp_line_not_site(sector text, sub_sector text, scheme_name text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(sector, '') ~* '^\s*E\s*&\s*S\M' or coalesce(sub_sector, '') ~* '^\s*E\s*&\s*S\M'
+      or coalesce(sector, '') ~* '^(mechanical|electrical)\s+works?' or coalesce(sub_sector, '') ~* '^(mechanical|electrical)\s+works?'
+      or coalesce(scheme_name, '') ~* '(site\s+facilit|sign\s*-?\s*board|safeguard|\mE\s*&\s*S\M)'
+      or coalesce(scheme_name, '') ~* '\m(environment(al)?|social)\s*(and\s+|&\s*)?(social\s*)?management'
+$$;
+
+-- A marker-only scheme that is not a place to put a pin on: an item that is no site of its own
+-- (etl.lgcrrp_line_not_site); and (since the first gate read) a name that gives no
+-- single place: "different / various / several / multiple places (locations, areas, spots, sites,
+-- wards, roads, mohallas)", "as per (the) (site) list", two or more ward numbers, "all wards",
+-- "(19) no ward" (a count of wards), "ward no 1 to 9"; or a plural item (markets, drains, roads,
+-- lights, meters, tube wells, toilets, culverts, dustbins, poles, lamps) with no word that names
+-- where (at, near, beside, in front of, opposite, adjacent, behind, inside); or (since the second
+-- read) a name of two or more pieces (etl.lgcrrp_name_pieces), and (since the third) a count of
+-- two or more items at two chainages or more ("02nos … at ch.460.0m ch,1790.0m"): one marker cannot place them. The
+-- marker then shows where the item was booked, not a work someone could find.
+create or replace function etl.lgcrrp_marker_not_site(sector text, sub_sector text, scheme_name text) returns bool
+language sql immutable parallel safe as $$
+  select etl.lgcrrp_line_not_site(sector, sub_sector, scheme_name)
+      or coalesce(scheme_name, '') ~* '\m(different|diffrent|various|several|multiple)\s+(places?|locations?|areas?|spots?|points?|sites?|wards?|roads?|mohall?as?|moholl?as?)\M'
+      or coalesce(scheme_name, '') ~* '\mas\s+per\s+(the\s+)?(site\s+)?list'
+      or cardinality(etl.lgcrrp_name_wards(scheme_name)) >= 2
+      or coalesce(scheme_name, '') ~* '\mall\s+wards?\M|\(?\m\d{1,3}\s*\)?\s*nos?\.?\s*wards?\M|\mwards?\s*(no\.?)?\s*\d{1,2}\s*(to|upto)\s*\d{1,2}\M'
+      or (coalesce(scheme_name, '') ~* '\m(markets|drains|roads|lights|meters|miters|tube\s*wells|tubewells|toilets|culverts|dustbins|poles|lamps)\M'
+          and coalesce(scheme_name, '') !~* '\m(at|near|beside|besides|infront|front|opposite|adjacent|behind|inside)\M')
+      or coalesce(etl.lgcrrp_name_pieces(scheme_name), 1) >= 2
+      -- "Box Culvert Work 02nos … at ch.460.0m ch,1790.0m": two or more items at two chainages or more
+      or (coalesce(scheme_name, '') ~* '\m0*[2-9]\s*nos\M'
+          and (select count(*) from regexp_matches(coalesce(scheme_name, ''), '\mch[.:,\s]*\(?\s*\d', 'gi')) >= 2)
+$$;
+
+-- The length unit the scheme states, as a length or not: a metre or kilometre unit is one; a count
+-- ("nos", "each", "number"), an area ("sqm") or a lump sum is not, and the stated figure is then no
+-- length to compare. Null: no unit stated.
+create or replace function etl.lgcrrp_unit_is_length(unit text) returns bool
+language sql immutable parallel safe as $$
+  select case when nullif(btrim(unit), '') is null then null
+              else lower(btrim(unit)) ~ '^(m|mtr|rm|rmt|r\.?m\.?|meters?|metres?|running\s+met(er|re)s?|km|kilomet(er|re)s?)$' end
+$$;
+
+-- One number of a scheme name's chainage or total as the site wrote it, in metres: 0 for a chainage
+-- of zeros only (a start), null when it cannot be read reliably. The site's names lost every dash
+-- and plus, so "Ch 0.00-300.00" became "Ch 0.00300.00" and "0+000-0+300" became "00000300": a
+-- number that starts at zero is read as its end once the leading zeros and points are taken off.
+-- A number that does not start at zero is read only where a plain length is expected (a total),
+-- with at most four digits before the point. Not read: an end with three decimals (a kilometre
+-- reading), an end under 10 m.
+create or replace function etl.lgcrrp_read_m(run text, plain_ok bool) returns numeric
+language plpgsql immutable parallel safe as $$
+declare t text := regexp_replace(coalesce(run, ''), '[\smM]', '', 'g'); e text;
+begin
+  if t ~ '^0' then
+    e := regexp_replace(t, '^[0.]*', '');
+    if e = '' then return 0; end if;
+  elsif plain_ok and coalesce(run, '') !~ '\d\s+\d' then
+    e := t;
+  else
+    return null;
+  end if;
+  if e !~ '^\d{1,4}(\.\d{0,2})?$' and e !~ '^\d{1,4}\.$' then return null; end if;
+  if rtrim(e, '.')::numeric < 10 then return null; end if;
+  return rtrim(e, '.')::numeric;
+end $$;
+
+-- A chainage section that does not start at zero, as the site wrote it without its dash, in
+-- metres (end - start), or null when it cannot be split one way only (since the second gate read).
+-- "Ch. 250420m" was "250-420" (170 m): of its splits only 250 | 420 has a start of two digits or
+-- more, an end of at least as many digits that does not begin with 0, and an end past the start.
+-- Where a space or an "m" stands between two numbers ("Ch 210 590", "Ch.150m210m"), only that split
+-- is tried. A run that is itself one number ("Ch 1250.00", "at Ch 140.00m") is no section.
+create or replace function etl.lgcrrp_read_section(run text) returns numeric
+language plpgsql immutable parallel safe as $$
+declare r text := btrim(regexp_replace(coalesce(run, ''), '[mM]', ' ', 'g')); t text; i int; x text; y text; got numeric; n int := 0;
+  st constant text := '^[1-9]\d{1,3}(\.\d{1,2})?$'; en constant text := '^[1-9]\d{0,3}(\.\d{1,2})?$';
+begin
+  if r ~ '\d\s+[\d.]' then
+    if cardinality(regexp_split_to_array(r, '\s+')) <> 2 then return null; end if;
+    x := rtrim(split_part(regexp_replace(r, '\s+', ' ', 'g'), ' ', 1), '.');
+    y := rtrim(split_part(regexp_replace(r, '\s+', ' ', 'g'), ' ', 2), '.');
+    if x ~ st and y ~ en and y::numeric - x::numeric >= 10 then return y::numeric - x::numeric; end if;
+    return null;
+  end if;
+  t := regexp_replace(r, '\s', '', 'g');
+  if t ~ '^\d{1,4}(\.\d{0,2})?$' or t !~ '^[0-9.]+$' or length(regexp_replace(t, '[^0-9]', '', 'g')) < 5 then return null; end if;
+  for i in 2 .. length(t) - 1 loop
+    x := rtrim(left(t, i), '.'); y := substr(t, i + 1);
+    if x ~ st and y ~ en and length(split_part(x, '.', 1)) <= length(split_part(y, '.', 1)) and y::numeric > x::numeric then
+      n := n + 1; got := y::numeric - x::numeric;
+    end if;
+  end loop;
+  return case when n = 1 and got >= 10 then got end;
+end $$;
+
+-- The length a scheme's name states, in metres, or null when it cannot be read reliably (then no
+-- refusal follows from it). Its totals ("Total Length 147.00m", "Effective length 222m", "Total
+-- Ch. 0000280m"; several are added; "L 25.00 m", "L=120 m", "(L270m)") and the sum of its other
+-- chainages: from zero ("Ch. 0090", "Ch 0030.00", "ch00.30.00m", "Ch.0.00640.m", "Ch.0.00m92.00m",
+-- "Ch0. 00.00  300.00m", "Ch00.00Ch147.00m", "ch0.00m to Ch 610.00m", "ch0.00m to 108.0m",
+-- "Link 0.0075.0m", "Link 90m", "Branch 0.0060.0, 0.0030.00", "Ch.00193m.LinkCh.00176m"); since
+-- the second gate read, also sections not from zero, end - start ("Ch. 250420m", "Ch 10.00 to
+-- 50.00", "Ch550Ch700"; etl.lgcrrp_read_section), and a plain "Ch 300m" as 0 to 300 when it is
+-- the name's only chainage, has three digits at most, and no word makes it a position ("at",
+-- "from", "upto", "to", "starting" before it, "starting" or "from" after it). When totals and chainages are both there they must restate each other (within 1%), else the
+-- name is not read. Nor is a name with a road and a drain and two lengths or more (the drawing may
+-- follow either). Of three chainages or more, a last one that is the sum of the others (within 1%)
+-- is the name's total, not one more part ("(Ch 0.001710.00m) … (Ch0.00140.00) … (Ch.
+-- 0.001850.00m)"). A "link" or "branch" with a number not from zero and no unit ("Link1", "Link 2
+-- road") is a label. Not read (the whole name then gives no length): a position ("at Ch 140.00m",
+-- "Ch.72.00m starting from …"), a run that splits more ways than one, any number lgcrrp_read_m
+-- cannot read. (Since the third read, a bracket may open after the chainage word: "Ch. (0.00621.00
+-- m)", "ch(00170m)", "Ch (072m)"; a plain "Length 372.00 m" is a total, and "Length" twice or more
+-- is added up only when the name lists that many pieces (etl.lgcrrp_name_pieces), else not read;
+-- "(Road Safety Work)" names no road.) The lengths come as an array: one, the name's length; two,
+-- its chainages and its totals when they do not restate each other (etl.lgcrrp_name_split_ok).
+create or replace function etl.lgcrrp_name_lengths(name text) returns numeric[]
+language plpgsql immutable parallel safe as $$
+declare
+  n text; m text[]; v numeric; w numeric; totals numeric := 0; n_tot int := 0; chs numeric := 0; n_ch int := 0; parts numeric[] := '{}';
+  plain bool := false; n_frag int := 0;
+  num constant text := '([0-9](?:[0-9.]|\s+(?=[0-9.])|[mM](?=\.?[0-9]))*)';
+begin
+  if name is null then return null; end if;
+  -- "…LinkCh.00176m", "Ch00.00Ch147.00m", "DrainCh170": a chainage glued to the number or word before
+  -- it (not "Branch 0.0060.0", nor "each 10 m")
+  n := regexp_replace(name, '([0-9.]|link|road|drain|lane|part|length)(ch)(?=[.:\s]*[0-9])', '\1 \2', 'gi');
+  -- "Ch 0.00 (m) (to) (Ch) 147.00": a range from zero written as two numbers, as one
+  n := regexp_replace(n, '(\mch[.:\s]*0+(?:\.0+)?)\s*m?\s*(?:(?:to|upto)\s*(?:ch[.:\s]*)?|ch[.:\s]*)(?=[0-9])', '\1', 'gi');
+  -- "Ch550Ch700": a range not from zero written as two chainages, as "Ch550 to 700"
+  n := regexp_replace(n, '(\mch[.:\s]*[1-9][0-9.]*)\s*m?\s*ch[.:\s]*(?=[1-9])', '\1 to ', 'gi');
+  -- "Branch 0.0060.0, 0.0030.00", "Ch.546.00800.00,900.00972.00": one more chainage after a comma
+  n := regexp_replace(n, '([0-9]m?)\s*,\s*(?=0+\.0*[1-9]|0{2,}[1-9])', '\1, ch ', 'gi');
+  n := regexp_replace(n, '(\mch[.:\s]*[0-9][0-9.]*m?)\s*,\s*(?=[1-9])', '\1, ch ', 'gi');
+  for m in select regexp_matches(n, '\m(?:effective|total)\s*(?:length|chainage|ch)?[.:=\s]*' || num || '\s*(km)?', 'gi') loop
+    v := etl.lgcrrp_read_m(m[1], true);
+    if v is null then return null; end if;
+    totals := totals + case when m[2] is not null then v * 1000 else v end;
+    n_tot := n_tot + 1;
+  end loop;
+  n := regexp_replace(n, '\m(?:effective|total)\s*(?:length|chainage|ch)?[.:=\s]*' || num, ' ', 'gi');
+  -- "Length 372.00 m" (since the third read); twice or more only for a name of as many pieces
+  if (select count(*) from regexp_matches(n, '\mlength\s*[=:-]?\s*\d', 'gi')) >= 2
+     and coalesce(etl.lgcrrp_name_pieces(name), 1) < 2 then return null; end if;
+  for m in select regexp_matches(n, '\mlength\s*[=:-]?\s*(\d{1,4}(?:\.\d{1,2})?)\s*(km|m)\M', 'gi') loop
+    v := case when lower(m[2]) = 'km' then m[1]::numeric * 1000 else etl.lgcrrp_read_m(m[1], true) end;
+    if v is null then return null; end if;
+    totals := totals + v;
+    n_tot := n_tot + 1;
+  end loop;
+  n := regexp_replace(n, '\mlength\s*[=:-]?\s*\d{1,4}(?:\.\d{1,2})?\s*(?:km|m)\M', ' ', 'gi');
+  -- groups: 1 a word before that makes it a position, 2 the word, 3 the number, 4 its unit, 5 a
+  -- "to" and 6 the number it runs to, 7 a word after that makes it a position
+  for m in select regexp_matches(n, '(\m(?:at|from|upto|to|starting|st)[.:]?\s*)?\m(chainage|ch|link|branch)[.:\s]*\(?\s*' || num
+                                    || '(\s*(?:m|mtr|meters?|metres?)\M)?(\s*m?\s*(?:to|upto)\s*(?:ch[.:\s]*)?' || num || ')?'
+                                    || '(\s*(?:starting|start|from)\M)?', 'gi') loop
+    if lower(m[2]) in ('link', 'branch') and m[3] !~ '^0' then
+      -- "Link 90m" is a length; "Link1", "Link 2 road" a link's label
+      if m[4] is null or m[5] is not null then continue; end if;
+      v := etl.lgcrrp_read_m(m[3], true);
+    elsif m[5] is not null then
+      -- "Ch 10.00 to 50.00": a section
+      v := etl.lgcrrp_read_m(m[3], true); w := etl.lgcrrp_read_m(m[6], true);
+      v := case when w - v >= 10 then w - v end;
+    elsif m[3] ~ '^0' then
+      v := etl.lgcrrp_read_m(m[3], false);
+    else
+      v := etl.lgcrrp_read_section(m[3]);
+      -- "Ch 300m": three digits at most (four may be a section that lost its dash, "Ch.2090" for
+      -- 20-90), no word that makes it a position, and alone (beside other chainages it may be a
+      -- position: "Xdrain Ch.100m … road Ch 0-2025")
+      if v is null and m[1] is null and m[7] is null and regexp_replace(m[3], '[\smM]', '', 'g') ~ '^[1-9]\d{0,2}(\.\d{1,2})?$' then
+        v := etl.lgcrrp_read_m(m[3], true); plain := true;
+      end if;
+    end if;
+    if v is null then return null; end if;
+    n_frag := n_frag + 1;
+    if v > 0 then parts := parts || v; end if;
+  end loop;
+  if plain and n_frag > 1 then return null; end if;
+  n_ch := cardinality(parts);
+  chs := coalesce((select sum(x) from unnest(parts) x), 0);
+  -- a last chainage that is the sum of the others is the total
+  if n_ch >= 3 and abs(parts[n_ch] - (chs - parts[n_ch])) <= 0.01 * parts[n_ch] then
+    chs := parts[n_ch];
+  end if;
+  for m in select regexp_matches(n, '\mL\s*[=:]?\s*(\d{1,4}(?:\.\d{1,2})?)\s*m\M', 'g') loop
+    v := etl.lgcrrp_read_m(m[1], true);
+    if v is null then return null; end if;
+    totals := totals + v;
+    n_tot := n_tot + 1;
+  end loop;
+  -- a road and a drain, each with its length ("Road Ch 00.00Ch 452.00m … Drain Ch 00.00Ch
+  -- 355.00m"): they mostly run side by side, and the drawing may follow either, so not read
+  if regexp_replace(name, '\mroads?\s+safety', ' ', 'gi') ~* '\mroads?\M' and name ~* '\mdrains?\M' and n_tot + n_ch >= 2 then
+    return null;
+  end if;
+  -- a total and chainages both: they restate each other or the name gives no one length ("Ch.
+  -- 0025.00 … L 25.00 m" is 25 m; "Ch 0.00m to 55.00m with … old Drain (L45.00m)" could be 55 m
+  -- or 100 m): both are returned
+  if n_tot > 0 and n_ch > 0 then
+    return case when abs(chs - totals) <= 0.01 * totals then array[totals] else array[chs, totals] end;
+  end if;
+  return case when n_tot > 0 then array[totals] when n_ch > 0 then array[chs] end;
+end $$;
+
+-- The length a scheme's name states (etl.lgcrrp_name_lengths), or null: none, or two that differ.
+create or replace function etl.lgcrrp_name_m(name text) returns numeric
+language sql immutable parallel safe as $$
+  select case when cardinality(a) = 1 then a[1] end from (select etl.lgcrrp_name_lengths(name) as a) x
+$$;
+
+-- A drawn length against a length the record gives for the scheme (its name's, its title item's):
+-- since the third gate read 0.85 to 1.15 (the readers' standard: within 15%), or, for a length under
+-- 40 m, within 5 m and within half of it (a click or two on a small scheme: the stricter of the two
+-- metre clauses proposed); null when there is no such length or nothing is drawn.
+create or replace function etl.lgcrrp_length_agrees(witness_m numeric, drawn_m float8) returns bool
+language sql immutable parallel safe as $$
+  select case when witness_m > 0 and drawn_m > 0 then
+           case when witness_m < 40 then abs(drawn_m - witness_m) <= least(5, 0.5 * witness_m)
+                else drawn_m / witness_m between 0.85 and 1.15 end end
+$$;
+
+-- A name whose chainages and total differ (etl.lgcrrp_name_lengths gives two lengths) and neither
+-- agrees with the drawing (since the third gate read): false, a refusal; else null (one of them may
+-- be right: no length witness from the name, and no refusal).
+create or replace function etl.lgcrrp_name_split_ok(name text, drawn_m float8) returns bool
+language sql immutable parallel safe as $$
+  select case when cardinality(a) = 2 and drawn_m > 0
+               and not coalesce(etl.lgcrrp_length_agrees(a[1], drawn_m) or etl.lgcrrp_length_agrees(a[2], drawn_m), false)
+              then false end
+    from (select etl.lgcrrp_name_lengths(name) as a) x
+$$;
+
+-- The drawn length against the length the name states (etl.lgcrrp_length_agrees).
+create or replace function etl.lgcrrp_name_length_ok(name_m numeric, drawn_m float8) returns bool
+language sql immutable parallel safe as $$
+  select etl.lgcrrp_length_agrees(name_m, drawn_m)
+$$;
+
+-- A line scheme whose name lists two or more pieces (etl.lgcrrp_name_pieces) is drawn only when
+-- the drawing has at least as many separate parts (pieces that touch, within 2 m, are one) and an
+-- engineer's photo lies within 100 m of each part (since the second gate read); one piece: true.
+create or replace function etl.lgcrrp_pieces_ok(pieces int, n_sep_parts int, photo_per_sep_ok bool) returns bool
+language sql immutable parallel safe as $$
+  select case when coalesce(pieces, 1) < 2 then true else coalesce(n_sep_parts >= pieces and photo_per_sep_ok, false) end
+$$;
+
+-- The lengths the record gives for a line, independent of the drawing (since the third gate read): the
+-- name's (etl.lgcrrp_name_m) and, for a scheme of one piece, its title item's (etl.lgcrrp_title_item_m;
+-- the item of a scheme of several pieces may be one of them). The stated length is none: the site
+-- fills it from the drawing. 'name', 'title', 'both', or null: no witness, and the line is not drawn.
+create or replace function etl.lgcrrp_witness(name_m numeric, title_item_m numeric, pieces int) returns text
+language sql immutable parallel safe as $$
+  select case when name_m > 0 and title_item_m > 0 and coalesce(pieces, 1) = 1 then 'both'
+              when name_m > 0 then 'name'
+              when title_item_m > 0 and coalesce(pieces, 1) = 1 then 'title' end
+$$;
+
+-- Of the witnesses (etl.lgcrrp_witness), the length nearest the drawn one.
+create or replace function etl.lgcrrp_witness_m(name_m numeric, title_item_m numeric, pieces int, drawn_m float8) returns numeric
+language sql immutable parallel safe as $$
+  select case etl.lgcrrp_witness(name_m, title_item_m, pieces)
+           when 'both' then case when abs(drawn_m - name_m) <= abs(drawn_m - title_item_m) then name_m else title_item_m end
+           when 'name' then name_m when 'title' then title_item_m end
+$$;
+
+-- A sibling's length against the scheme's own (since the third gate read): false when a length the
+-- package gives for another of its schemes, or an item of the work's own texts gives, lies nearer the
+-- drawn length than the scheme's own witness does, and the own witness is more than 5% off (the
+-- drawing may be the sibling's: "(c) … 330 m" drawn 350 m, "(d) … 350 m"); null without a witness.
+create or replace function etl.lgcrrp_sibling_length_ok(witness_m numeric, sibling_m numeric, drawn_m float8) returns bool
+language sql immutable parallel safe as $$
+  select case when witness_m > 0 and drawn_m > 0 then
+           not coalesce(sibling_m > 0 and abs(drawn_m - sibling_m) < abs(drawn_m - witness_m) and abs(drawn_m - witness_m) > 0.05 * witness_m, false) end
+$$;
+
+-- A line drawn in more separate parts (pieces that touch, within 2 m, are one) than its name lists
+-- pieces (since the third gate read): one named road in six separate bits is no drawing of it.
+create or replace function etl.lgcrrp_separate_ok(pieces int, n_sep_parts int) returns bool
+language sql immutable parallel safe as $$
+  select case when n_sep_parts is not null then n_sep_parts <= coalesce(pieces, 1) end
+$$;
+
+-- A scheme's or a text item's own work, the first of road, drain, footpath, culvert, bridge, light
+-- its words name ("Construction of RCC Road Side Drain" is a drain), for telling a road's item from
+-- its drain's along the same lane; null: none named.
+create or replace function etl.lgcrrp_work_word(txt text) returns text
+language sql immutable parallel safe as $$
+  select (regexp_match(regexp_replace(regexp_replace(lower(coalesce(txt, '')), 'road\s*-?\s*side', 'roadside', 'g'),
+                                      'foot\s*-?\s*path', 'footpath', 'g'),
+                       '\m(road|drain|footpath|culvert|bridge|light)s?\M'))[1]
+$$;
+
+-- A work's text cut into its items at its own item marks ("(a)", "a)", "a. …", "(1)", "1)", "(i)", "1. …"),
+-- for the item that names a scheme; a text without marks is one item. A ward number before a
+-- bracket ("(Ward 6)" broken across a line) is no mark.
+create or replace function etl.lgcrrp_title_items(txt text) returns text[]
+language sql immutable parallel safe as $$
+  select array(select btrim(x) from regexp_split_to_table(
+           -- "(Ward 6)" broken across a line is no item mark "6)" (since the third read)
+           regexp_replace(regexp_replace(coalesce(txt, ''), '(\mward\s*(?:no\.?)?\s*[-:]?\s*\d{1,2})\)', '\1 )', 'gi'),
+                          '(\(\s*(?:[a-h]|\d{1,2}|i{1,3}|iv|vi{0,3}|ix|x)\s*\)|(?:^|(?<=[\s,;.]))(?:[a-h]|\d{1,2}|i{1,3}|iv|vi{0,3}|ix|x)\)|(?:^|(?<=[\s,;.]))\d{1,2}\.(?=\s*[a-z])|(?:^|(?<=[\s,;]))[a-h]\.(?=\s))',
+                          E'\x01\\1', 'gi'), E'\x01') x
+          where btrim(x) <> '')
+$$;
+
+-- The length a work's own text (with its dashes, as e-GP keeps them) states for one item, in metres,
+-- or null when it cannot be read: chainage ranges ("Ch 0+00-1+550 m" is 1,550 m, "(Ch.00-203m)",
+-- "Ch:0+000-0+090m", "Ch:- 00+00 to 0+283 km", "Ch (00+00 to 00+370)Km", "(Ch.0.00m-220.00m)",
+-- "Ch:+ 0.00m to +55.00m"; "0+370" is km + m; several are added), links ("Link-60.0m", "Link 17m")
+-- and stated lengths ("Road Length = 785m", "Total Drain Length = 107.00m", "(length 1.90Km)",
+-- "L=120m", "(93m)", "(71mX0.452m)"). Ranges and stated lengths both: they restate each other
+-- (within 1%) or nothing is read. Not read either: a road and a drain with two lengths or more, a
+-- range that goes on with "+" ("0.00-560.00+10.00+…", "ch00-430.0m+330.0m"), a range in
+-- kilometres without "+", an item with any other metre figure or chainage left over ("Ch 320.m";
+-- a width "W-3.0m" or a dimension "X0.45m" aside: a form not read is a length not counted), and an
+-- item that names links or branches with fewer ranges than the road and its links ("… & Link-01,
+-- H/O A to H/O B, Ch. 0.0-80.0m": whose 80 m?).
+create or replace function etl.lgcrrp_text_m(txt text) returns numeric
+language plpgsql immutable parallel safe as $$
+declare m text[]; x numeric; y numeric; chs numeric := 0; n_ch int := 0; tot numeric := 0; n_tot int := 0; rest text;
+  numt constant text := '(\d{1,4}(?:\s*\+\s*\d{1,4})?(?:\.\d{1,3})?)';
+  rng constant text := '\mch(?:ainage)?\s*[.:=]?[\s-]*\(?\s*\+?\s*(\d{1,4}(?:\s*\+\s*\d{1,4})?(?:\.\d{1,3})?)\s*m?\s*(?:-|=|to|upto)\s*(?:ch\s*[.:]?\s*)?\+?\s*(\d{1,4}(?:\s*\+\s*\d{1,4})?(?:\.\d{1,3})?)\s*m?(\s*\+|\s*km)?';
+  lnk constant text := '\mlink\s*[-:=]?\s*(\d{1,4}(?:\.\d{1,2})?)\s*m\M';
+  len constant text := '(?:\mlength\s*[=:-]?\s*|\mL\s*[=:]\s*|\(\s*)(\d{1,4}(?:\.\d{1,3})?)\s*(km|m)(?:\M|(?=x))';
+begin
+  if nullif(btrim(txt), '') is null then return null; end if;
+  for m in select regexp_matches(txt, rng, 'gi') loop
+    if m[3] is not null and (m[3] ~ '\+' or m[2] !~ '\+') then return null; end if;
+    x := case when m[1] ~ '\+' then split_part(m[1], '+', 1)::numeric * 1000 + split_part(m[1], '+', 2)::numeric else m[1]::numeric end;
+    y := case when m[2] ~ '\+' then split_part(m[2], '+', 1)::numeric * 1000 + split_part(m[2], '+', 2)::numeric else m[2]::numeric end;
+    if y - x < 10 then return null; end if;
+    chs := chs + (y - x); n_ch := n_ch + 1;
+  end loop;
+  for m in select regexp_matches(txt, lnk, 'gi') loop
+    chs := chs + m[1]::numeric; n_ch := n_ch + 1;
+  end loop;
+  for m in select regexp_matches(txt, len, 'gi') loop
+    tot := tot + m[1]::numeric * case when lower(m[2]) = 'km' then 1000 else 1 end; n_tot := n_tot + 1;
+  end loop;
+  rest := regexp_replace(regexp_replace(regexp_replace(txt, rng, ' ', 'gi'), lnk, ' ', 'gi'), len, ' ', 'gi');
+  if rest ~* '(?<![wx×./0-9-])\+?\d+(?:\.\d*)?\s*(?:m|mtr|meters?|metres?|km)\M' or rest ~* '\mch[.:\s-]*\(?\s*\d' then return null; end if;
+  -- a link or branch named, but fewer lengths than the road and its links: whose length is it?
+  if n_tot = 0 and n_ch < 1 + (select count(*) from regexp_matches(txt, '\m(?:link|branch)', 'gi')) then return null; end if;
+  if regexp_replace(txt, '\mroads?\s+safety', ' ', 'gi') ~* '\mroads?\M' and txt ~* '\mdrains?\M' and n_ch + n_tot >= 2 then return null; end if;
+  if n_ch > 0 and n_tot > 0 then return case when abs(chs - tot) <= 0.01 * tot then tot end; end if;
+  return case when n_ch > 0 then chs when n_tot > 0 then tot end;
+end $$;
+
+-- The length the work's own text states for the item that names the scheme: the items
+-- (etl.lgcrrp_title_items) of its complete texts, from texts with two items or more (or any text
+-- when the package has one scheme); the item holding most of the scheme's distinctive words (two at
+-- least and half of them, and two more than any other item), and the length that item states
+-- (etl.lgcrrp_text_m). Only when that is unambiguous: every item tied for most must state the same
+-- length (within 1%, a title and its description repeat each other); else null, and no refusal
+-- follows. Since the third read, only the items of the scheme's own work (etl.lgcrrp_work_word: a
+-- drain's items, not the road's along the same lane, which name the same places) and those that
+-- name no work are weighed.
+create or replace function etl.lgcrrp_title_item_m(words text[], texts text[], one_scheme bool, kind text) returns numeric
+language plpgsql immutable parallel safe as $$
+declare r numeric;
+begin
+  if coalesce(cardinality(words), 0) < 2 then return null; end if;
+  with it as (
+    select i.item from unnest(texts) t(txt)
+     cross join lateral (select etl.lgcrrp_title_items(t.txt) as items) x
+     cross join lateral unnest(x.items) i(item)
+     where (cardinality(x.items) >= 2 or one_scheme)
+       and (kind is null or coalesce(etl.lgcrrp_work_word(i.item), kind) = kind)
+  ), sc as (select etl.lgcrrp_words_found(words, item) as hits, etl.lgcrrp_text_m(item) as m from it),
+  top as (select * from sc where hits = (select max(hits) from sc))
+  select case when (select max(hits) from sc) >= greatest(2, ceil(cardinality(words) / 2.0))
+               and not exists (select 1 from sc where hits < (select max(hits) from sc) and hits > (select max(hits) from sc) - 2)
+               and not exists (select 1 from top where m is null)
+               and (select max(m) from top) <= 1.01 * (select min(m) from top)
+              then (select min(m) from top) end
+    into r;
+  return r;
+end $$;
+
+-- The drawn length against the length the work's own title item states for the scheme
+-- (etl.lgcrrp_title_item_m), as etl.lgcrrp_length_agrees; only for a scheme of one piece (a scheme
+-- of several pieces spans several title items); null when the item states none.
+create or replace function etl.lgcrrp_title_length_ok(pieces int, title_item_m numeric, drawn_m float8) returns bool
+language sql immutable parallel safe as $$
+  select case when coalesce(pieces, 1) = 1 then etl.lgcrrp_name_length_ok(title_item_m, drawn_m) end
+$$;
+
+-- The distinctive words of a scheme's name, for the test that the work's own title names it: words
+-- of four letters or more, without the generic words of works, places and units below and without
+-- the words of the town's and district's names.
+create or replace function etl.lgcrrp_name_words(name text, town text) returns text[]
+language sql immutable parallel safe as $$
+  select coalesce(array_agg(distinct w order by w), '{}')
+    from regexp_split_to_table(lower(coalesce(name, '')), '[^a-z]+') w
+   where length(w) >= 4
+     and w <> all (array[
+       'construction', 'constraction', 'constrution', 'construct', 'reconstruction', 'rehabilitation', 'improvement',
+       'upgrading', 'upgradation', 'repair', 'repairing', 'renovation', 'maintenance', 'development', 'extension',
+       'widening', 'raising', 'road', 'roads', 'drain', 'drains', 'footpath', 'walkway', 'culvert', 'culverts', 'bridge',
+       'pipe', 'line', 'water', 'supply', 'distribution', 'street', 'light', 'lights', 'market', 'toilet', 'public',
+       'under', 'from', 'with', 'starting', 'start', 'ending', 'near', 'beside', 'infront', 'front', 'house', 'home',
+       'bari', 'para', 'mohalla', 'more', 'dokan', 'ward', 'word', 'wardno', 'pourashava', 'paurashava', 'pourosova',
+       'pourasava', 'poura', 'municipality', 'city', 'corporation', 'district', 'upazila', 'dist', 'package', 'year',
+       'lgcrrp', 'phase', 'part', 'link', 'main', 'existing', 'area', 'side', 'place', 'different', 'various',
+       'chainage', 'meter', 'metre', 'length', 'total', 'effective', 'brick', 'block', 'uniblock', 'carpeting', 'dense',
+       'bituminous', 'surface', 'into', 'upto', 'including', 'other', 'works', 'work', 'school', 'mosque', 'masjid',
+       'office', 'bazar', 'bazaar', 'college', 'madrasha', 'madrasa'])
+     and w not in (select x from regexp_split_to_table(lower(coalesce(town, '')), '[^a-z]+') x)
+$$;
+
+-- How many of those words a work's text holds: the same word, one letter apart for five letters or
+-- more (the site and e-GP spell names their own ways), or, for five letters or more, inside the text
+-- with its spaces and marks taken out (e-GP writes "TestgramMosjid", "By-pass", "Dist- Testzila"
+-- where the site writes "Testgram Mosjid", "Bypass", "DistTestzila").
+create or replace function etl.lgcrrp_words_found(words text[], txt text) returns int
+language sql immutable parallel safe as $$
+  select count(*)::int from unnest(words) w
+   where exists (select 1 from regexp_split_to_table(lower(coalesce(txt, '')), '[^a-z]+') x
+                  where length(x) >= 4 and (x = w or (length(w) >= 5 and public.levenshtein(x, w) <= 1)))
+      or (length(w) >= 5 and strpos(regexp_replace(lower(coalesce(txt, '')), '[^a-z]+', '', 'g'), w) > 0)
+$$;
+
+-- The scheme is not in the work's title: the name has three or more distinctive words and the work's
+-- texts hold none of them, while the work has a complete text that lists items (`text_complete`,
+-- etl.lgcrrp_text_lists_items: a title or description not cut at e-GP's limits, titles 500
+-- letters and descriptions 2,000, naming its items; a general title, "roads and drains under X
+-- Pourashava", or one that counts unnamed items, "14 Nos RCC road", refuses nothing).
+create or replace function etl.lgcrrp_text_lists_items(complete_txt text, town text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(cardinality(etl.lgcrrp_name_words(complete_txt, town)) >= 3
+                  and complete_txt !~* '\m\d+\s*\)?\s*nos?\M\.?', false)
+$$;
+create or replace function etl.lgcrrp_not_in_title(n_words int, n_found int, text_complete bool) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(n_words >= 3 and n_found = 0 and text_complete, false)
+$$;
+
+-- The scheme's name as the "how we know" line may give it, or null: a name holding a number of the
+-- shape of a coordinate (two digits, a point, four or more: the site's chainages lose their dash,
+-- "Ch 00.0019.50m") would trip the nightly check that no such text holds one, and a name the
+-- warehouse cut a phone number out of ("[removed]") reads badly. The line then names the package only.
+create or replace function etl.lgcrrp_name_shown(name text) returns text
+language sql immutable parallel safe as $$
+  select case when name ~ '\d{2}\.\d{4,}' or name ilike '%[removed]%' then null else nullif(btrim(name), '') end
 $$;
 
 -- ------------------------------------------------------------------------------------------

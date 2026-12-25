@@ -175,6 +175,28 @@ describe('how we know where', () => {
     expect(parseHow({ method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 0 })).toBeNull();
     expect(howLine({ ...p, how: { method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 5 } }, 'en', en)).toBeNull();
   });
+  it('a derived code on an uncoded upazila\'s road (method 1, card RD1): the cited ID and the road, never the derived number', () => {
+    const how = parseHow({ method: 'road_code_derived', code: '361521023', map_code: '361521025', k: 2,
+      road_name: 'Testpur-Demohat Road.', road_type: 'VR-B', length_m: 1980, checked_by: 'named_upazila', prefix: '36152' });
+    expect(how).toEqual({ method: 'road_code_derived', code: '361521023', map_code: '361521025', k: 2,
+      road_name: 'Testpur-Demohat Road.', road_type: 'VR-B', length_m: 1980, checked_by: 'named_upazila', prefix: '36152' });
+    const p = place({ precision: 2, evidence: 'road_code_derived', source: 'title_text', method: 'road_code_derived', roadCode: 'lged2014:0a1b2c3d:1025', how });
+    expect(howLine(p, 'en', en)).toBe(
+      'The title gives LGED road ID 361521023. LGED’s road map is from 2014 and gives the roads of this upazila no numbers, so DeshMap looked for the ID among the upazila’s roads in the order of the map. The line is the road whose name is the road the title names: Testpur-Demohat Road.',
+    );
+    expect(howLine(p, 'bn', bn)).toBe(
+      'শিরোনামে এলজিইডির রাস্তার আইডি 361521023 দেওয়া আছে। এলজিইডির রাস্তার মানচিত্রটি ২০১৪ সালের, তাতে এই উপজেলার রাস্তাগুলোর কোনো নম্বর নেই; তাই দেশম্যাপ মানচিত্রের ক্রম ধরে উপজেলার রাস্তাগুলোর মধ্যে আইডিটি খুঁজেছে। রেখাটি সেই রাস্তা, যার নামই শিরোনামে লেখা রাস্তার নাম: Testpur-Demohat Road।',
+    );
+    // neither the derived number nor the map's key is said
+    expect(howLine(p, 'en', en)).not.toMatch(/361521025|lged2014/);
+    // k 0 is the cited number itself; drawn by its name, so lighter like method 9's lines
+    expect(parseHow({ ...how, k: 0 })).toMatchObject({ method: 'road_code_derived', k: 0 });
+    expect(basisOf(2, 'road_code_derived')).toBe('named');
+    // no derived number, a negative k, or no name: nothing to say
+    expect(parseHow({ method: 'road_code_derived', code: '361521023', k: 2 })).toBeNull();
+    expect(parseHow({ method: 'road_code_derived', code: '361521023', map_code: '361521025', k: -1 })).toBeNull();
+    expect(howLine({ ...p, how: { method: 'road_code_derived', code: '361521023', map_code: '361521025', k: 2 } }, 'en', en)).toBeNull();
+  });
   it('an RHD package (method 6a, card K7): the package number and the road, credited to RHD', () => {
     const how = parseHow({ method: 'rhd_package', package_no: 'e-GP/01/PMP/Test/2022-23', roads: ['N3', 'bad'], n_parts: 2, division: 'Testpur' });
     expect(how).toEqual({ method: 'rhd_package', package_no: 'e-GP/01/PMP/Test/2022-23', roads: ['N3'], n_parts: 2, division: 'Testpur' });
@@ -210,6 +232,70 @@ describe('how we know where', () => {
     expect(parseHow({ method: 'rhd_stretch', road_no: '333325073', band_m: 300, ranges: [{ from_km: 1, to_km: 2 }] })).toBeNull();
     // the fallback for a P2 code says nothing of LGED for an RHD number
     expect(howLine({ ...p, how: null, method: null }, 'en', en)).toBeNull();
+  });
+  it('an LGED urban scheme (method 11, card LG1): the engineer’s drawing, the copy, the three checks, the photo', () => {
+    const raw = {
+      method: 'lgcrrp_scheme', scheme_id: 101, scheme_name: 'Construction of RCC Road from Testpur Bazar to Demo School',
+      town: 'Testpur Paurashava', package_no: 'LGCRRP/TESTPUR/2022-23/W-03', sector: 'Road', drawing: 'line',
+      stated_m: 1200, drawn_m: 1180, length: 'agrees', photo_tier: 'A', photo_m: 35, parts: 3, parts_drawn: 3, copied: '2026-12-25',
+    };
+    const how = parseHow(raw);
+    expect(how).toEqual(raw);
+    const p = place({ precision: 2, evidence: 'lgcrrp_scheme', source: 'lgcrrp_mis', method: 'lgcrrp_scheme', how });
+    expect(howLine(p, 'en', en)).toBe(
+      'The town’s engineer drew this line for “Construction of RCC Road from Testpur Bazar to Demo School” (package LGCRRP/TESTPUR/2022-23/W-03, Testpur Paurashava) on the website of LGED’s urban programme, LGCRRP. That website was due to close on 31 December 2026; DeshMap copied the drawing on 25 December 2026. DeshMap checked it three ways: the engineer marked it as correct, it lies inside Kapasia Upazila, and its length on the map, 1,180 m, is close to the 1,200 m the scheme states. One of the engineer’s photos of the work was taken 35 m from it.',
+    );
+    expect(howLine(p, 'bn', bn)).toBe(
+      'এই রেখাটি শহরের প্রকৌশলী এঁকেছেন এলজিইডির নগর কর্মসূচি LGCRRP-এর ওয়েবসাইটে, “Construction of RCC Road from Testpur Bazar to Demo School” কাজের জন্য (প্যাকেজ LGCRRP/TESTPUR/2022-23/W-03, Testpur Paurashava)। ওয়েবসাইটটি ৩১ ডিসেম্বর ২০২৬ বন্ধ হওয়ার কথা ছিল; দেশম্যাপ আঁকাটি ২৫ ডিসেম্বর ২০২৬ কপি করে রেখেছে। দেশম্যাপ তিনভাবে মিলিয়ে দেখেছে: প্রকৌশলী আঁকাটিকে সঠিক বলে চিহ্নিত করেছেন, এটি কাপাসিয়া উপজেলার ভেতরে, আর মানচিত্রে এর দৈর্ঘ্য ১,১৮০ মিটার, প্রকল্পে লেখা ১,২০০ মিটারের কাছাকাছি। প্রকৌশলীর তোলা কাজের একটি ছবির অবস্থান এখান থেকে ৩৫ মিটারের মধ্যে।',
+    );
+    // the source's own drawing for the record's own package: typed, like RHD's
+    expect(basisOf(2, 'lgcrrp_scheme')).toBe('typed');
+  });
+  it('an LGED urban scheme marker: no length to compare, no photo position, no name; listed under a union', () => {
+    const how = parseHow({ method: 'lgcrrp_scheme', scheme_id: 7, town: 'Testpur Paurashava', package_no: 'LGCRRP/TESTPUR/2022-23/W-04',
+      drawing: 'marker', length: 'agrees', photo_tier: 'B', photo_m: 12, copied: '2026-12-25' });
+    // (a length "agrees" with no figures to show is not said; tier B has no photo distance)
+    expect(how).toMatchObject({ length: 'not_stated', photo_m: null, scheme_name: null });
+    const union: PlaceRef = { placeId: 'N-1', tier: 'union', nameBn: 'ঘাগটিয়া', nameEn: 'Ghagotia', slug: 'ghagotia' };
+    const p = place({ precision: 1, evidence: 'lgcrrp_scheme', source: 'lgcrrp_mis', method: 'lgcrrp_scheme', how, place: union });
+    expect(howLine(p, 'en', en)).toBe(
+      'The town’s engineer marked this point for package LGCRRP/TESTPUR/2022-23/W-04 (Testpur Paurashava) on the website of LGED’s urban programme, LGCRRP. That website was due to close on 31 December 2026; DeshMap copied the drawing on 25 December 2026. DeshMap checked it: the engineer marked it as correct, and it lies inside Ghagotia Union. No length is stated to compare. The engineer’s photos give no position.',
+    );
+    expect(howLine(p, 'bn', bn)).toContain('ঘাগটিয়া ইউনিয়নের ভেতরে');
+  });
+  it('an LGED urban scheme: a photo on the drawing, and the parts of the package not drawn here', () => {
+    const how = parseHow({ method: 'lgcrrp_scheme', scheme_id: 11, town: 'Testpur Paurashava', package_no: 'LGCRRP/TESTPUR/2022-23/W-05',
+      drawing: 'line', stated_m: 300, drawn_m: 310, length: 'agrees', photo_tier: 'A', photo_m: 4, parts: 5, parts_drawn: 2, copied: '2026-12-25' });
+    const p = place({ precision: 2, evidence: 'lgcrrp_scheme', source: 'lgcrrp_mis', method: 'lgcrrp_scheme', how });
+    const en1 = howLine(p, 'en', en)!;
+    expect(en1).toContain('One of the engineer’s photos of the work was taken on it. This package has 5 parts in the programme’s list; 2 are drawn here.');
+    expect(en1).not.toContain('4 m');
+    const bn1 = howLine(p, 'bn', bn)!;
+    expect(bn1).toContain('ছবির অবস্থান ঠিক এর ওপরেই। কর্মসূচির তালিকায় এই প্যাকেজের ৫টি অংশ আছে; এখানে আঁকা আছে ২টি।');
+    // 10 m is said in metres; all parts drawn, or the counts missing, says nothing of parts
+    const at10 = parseHow({ ...(how as object), photo_m: 10, parts_drawn: 5 });
+    const l10 = howLine(place({ precision: 2, method: 'lgcrrp_scheme', evidence: 'lgcrrp_scheme', how: at10 }), 'en', en)!;
+    expect(l10).toContain('taken 10 m from it.');
+    expect(l10).not.toContain('parts');
+    const noCount = parseHow({ ...(how as object), parts: null, parts_drawn: null });
+    expect(howLine(place({ precision: 2, method: 'lgcrrp_scheme', evidence: 'lgcrrp_scheme', how: noCount }), 'en', en)).not.toContain('parts');
+  });
+  it('an LGED urban scheme: a long name is cut at a word; a farther photo is said as the nearest; bad shapes say nothing', () => {
+    const long = `Construction of drain ${'and road works at ward '.repeat(10)}end`;
+    const how = parseHow({ method: 'lgcrrp_scheme', scheme_id: 9, scheme_name: long, town: 'Testpur Paurashava', package_no: 'P-1',
+      drawing: 'line', photo_tier: 'C', photo_m: 240, copied: '2026-12-25' });
+    const line = howLine(place({ precision: 2, method: 'lgcrrp_scheme', evidence: 'lgcrrp_scheme', how }), 'en', en)!;
+    expect(line).toMatch(/“Construction of drain and road works at ward [a-z ]+…”/);
+    expect(line.indexOf('…') - line.indexOf('“')).toBeLessThanOrEqual(141);
+    expect(line).toContain('The engineer’s nearest photo of the work was taken 240 m from it.');
+    // no package, no town, an unknown drawing or tier, or no copy date: not a known shape
+    expect(parseHow({ method: 'lgcrrp_scheme', scheme_id: 9, town: 'T', drawing: 'line', photo_tier: 'A', copied: '2026-12-25' })).toBeNull();
+    expect(parseHow({ method: 'lgcrrp_scheme', scheme_id: 9, package_no: 'P', drawing: 'line', photo_tier: 'A', copied: '2026-12-25' })).toBeNull();
+    expect(parseHow({ method: 'lgcrrp_scheme', scheme_id: 9, town: 'T', package_no: 'P', drawing: 'polygon', photo_tier: 'A', copied: '2026-12-25' })).toBeNull();
+    expect(parseHow({ method: 'lgcrrp_scheme', scheme_id: 9, town: 'T', package_no: 'P', drawing: 'line', photo_tier: 'E', copied: '2026-12-25' })).toBeNull();
+    expect(parseHow({ method: 'lgcrrp_scheme', scheme_id: 9, town: 'T', package_no: 'P', drawing: 'line', photo_tier: 'A', copied: 'Dec 25' })).toBeNull();
+    // an area row of the method (none is written) says nothing
+    expect(howLine(place({ precision: 4, method: 'lgcrrp_scheme', how }), 'en', en)).toBeNull();
   });
   it('km text: three decimals at most, a point once, the page’s digits', () => {
     expect(kmText([{ from_km: 0.3, to_km: 1.23456 }], 'en')).toBe('0.3–1.235');

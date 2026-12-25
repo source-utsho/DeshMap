@@ -6,7 +6,7 @@
 // X, whose office is in Y."). Pure functions; the page passes its translator.
 
 import type { PlaceRef } from '@/lib/data/types';
-import { toDigits } from '@/lib/format';
+import { formatDate, formatNumber, toDigits } from '@/lib/format';
 import { isPlaceTier, placeName, type AnyPlaceTier, type Lang, type Translator } from '@/lib/i18n';
 
 /**
@@ -30,6 +30,8 @@ export const BASIS_BY_EVIDENCE: Readonly<Record<string, Basis>> = {
   road_named: 'named',
   // (method 1's renumbered codes: the code only says where to look, the road's name places it)
   road_code_renumbered: 'named',
+  // (method 1 on an uncoded upazila's roads, card RD1: the same, with a number DeshMap derived)
+  road_code_derived: 'named',
 };
 
 /**
@@ -97,6 +99,23 @@ export interface RoadCitedHow {
  */
 export interface RoadRenumberedHow {
   method: 'road_code_renumbered';
+  code: string;
+  map_code: string;
+  k: number;
+  road_name?: string | null;
+  road_type?: string | null;
+  length_m?: number | null;
+  checked_by?: 'named_upazila' | 'named_district' | 'office_district' | null;
+  prefix?: string | null;
+}
+
+/**
+ * `work_place.how` of a row method 1 gave on an uncoded upazila's road (36_locate.sql, bld.road_derived,
+ * card RD1): the title cites `code`; LGED's 2014 map has no numbers there, and `map_code` is the number
+ * DeshMap derived for the road (the unit's prefix, class and serial), `k` serials higher (0 or more).
+ */
+export interface RoadDerivedHow {
+  method: 'road_code_derived';
   code: string;
   map_code: string;
   k: number;
@@ -200,6 +219,38 @@ export interface RhdStretchHow {
   band_m: number;
 }
 
+/**
+ * `work_place.how` of a row method 11 gave (37_lgcrrp.sql, card LG1): a scheme of the record's own
+ * package in LGED's urban programme (LGCRRP); the line (or the point, `drawing` 'marker') is the one
+ * the town's engineer drew on the programme's website, which DeshMap copied on `copied` before the
+ * site closes (31 Dec 2026). Every such row passed the three-part check: marked correct by the engineer, the whole
+ * drawing inside the upazila it is listed under, and (`length` 'agrees') a drawn length close to the
+ * stated one.
+ */
+export interface LgcrrpSchemeHow {
+  method: 'lgcrrp_scheme';
+  scheme_id: number;
+  scheme_name: string | null;
+  /** The town (pourashava or city corporation) as the site names it. */
+  town: string;
+  package_no: string;
+  sector: string | null;
+  drawing: 'line' | 'marker';
+  stated_m: number | null;
+  drawn_m: number | null;
+  /** 'agrees': drawn 0.8 to 1.25 times the stated length; 'not_stated': nothing to compare. */
+  length: 'agrees' | 'not_stated';
+  /** The photo signal (etl.lgcrrp_photo_tier): A a photo within 100 m, B no photo position, C 100-500 m, D farther. */
+  photo_tier: 'A' | 'B' | 'C' | 'D';
+  /** Metres from the drawing to the engineer's nearest photo position; null with none. */
+  photo_m: number | null;
+  /** The schemes the package lists in the programme, and how many of them are drawn for this work. */
+  parts: number | null;
+  parts_drawn: number | null;
+  /** The day DeshMap copied the drawing (YYYY-MM-DD). */
+  copied: string;
+}
+
 /** Any other method's facts (4-8 add theirs); kept so the page can ignore what it cannot say yet. */
 export interface OtherHow {
   method: string;
@@ -210,11 +261,13 @@ export type LocHow =
   | TypedCoordsHow
   | RoadCitedHow
   | RoadRenumberedHow
+  | RoadDerivedHow
   | RoadNamedHow
   | GazetteerHow
   | CompoundHow
   | RhdPackageHow
   | RhdStretchHow
+  | LgcrrpSchemeHow
   | OtherHow;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
@@ -265,6 +318,24 @@ export function parseHow(value: unknown): LocHow | null {
     const mapCode = str(o.map_code);
     const k = num(o.k);
     if (!code || !mapCode || !/^\d{9}$/.test(code) || !/^\d{9}$/.test(mapCode) || k == null || k < 1) return null;
+    const checked = o.checked_by === 'named_upazila' || o.checked_by === 'named_district' || o.checked_by === 'office_district' ? o.checked_by : null;
+    return {
+      method,
+      code,
+      map_code: mapCode,
+      k,
+      road_name: str(o.road_name),
+      road_type: str(o.road_type),
+      length_m: num(o.length_m),
+      checked_by: checked,
+      prefix: str(o.prefix),
+    };
+  }
+  if (method === 'road_code_derived') {
+    const code = str(o.code);
+    const mapCode = str(o.map_code);
+    const k = num(o.k);
+    if (!code || !mapCode || !/^\d{9}$/.test(code) || !/^\d{9}$/.test(mapCode) || k == null || k < 0) return null;
     const checked = o.checked_by === 'named_upazila' || o.checked_by === 'named_district' || o.checked_by === 'office_district' ? o.checked_by : null;
     return {
       method,
@@ -354,6 +425,36 @@ export function parseHow(value: unknown): LocHow | null {
     const ranges = Array.isArray(o.ranges) ? o.ranges.map(kmRange) : [];
     if (!road || !RHD_ROAD.test(road) || band == null || ranges.length === 0 || ranges.some((r) => r == null)) return null;
     return { method, road_no: road, road_name: str(o.road_name), ranges: ranges as KmRange[], band_m: band };
+  }
+  if (method === 'lgcrrp_scheme') {
+    const pkg = str(o.package_no);
+    const town = str(o.town);
+    const id = num(o.scheme_id);
+    const drawing = o.drawing === 'line' || o.drawing === 'marker' ? o.drawing : null;
+    const tier = o.photo_tier === 'A' || o.photo_tier === 'B' || o.photo_tier === 'C' || o.photo_tier === 'D' ? o.photo_tier : null;
+    const copied = typeof o.copied === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.copied) ? o.copied : null;
+    if (!pkg || !town || id == null || !drawing || !tier || !copied) return null;
+    const stated = num(o.stated_m);
+    const drawn = num(o.drawn_m);
+    // (a length is said to agree only with both figures to show)
+    const agrees = o.length === 'agrees' && stated != null && drawn != null;
+    return {
+      method,
+      scheme_id: id,
+      scheme_name: str(o.scheme_name),
+      town,
+      package_no: pkg,
+      sector: str(o.sector),
+      drawing,
+      stated_m: stated,
+      drawn_m: drawn,
+      length: agrees ? 'agrees' : 'not_stated',
+      photo_tier: tier,
+      photo_m: tier === 'B' ? null : num(o.photo_m),
+      parts: num(o.parts),
+      parts_drawn: num(o.parts_drawn),
+      copied,
+    };
   }
   return { ...o, method };
 }
@@ -450,6 +551,16 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     return t('loc.how.road.renumbered', { code: r.code, map: r.map_code, k: toDigits(r.k, lang), road });
   }
 
+  if (how?.method === 'road_code_derived' && p.precision === 2) {
+    const h = parseHow(how);
+    if (h?.method !== 'road_code_derived') return null;
+    const d = h as RoadDerivedHow;
+    const road = d.road_name?.replace(/[\s.]+$/, '');
+    if (!road) return null;
+    // (the derived number is never said: it is DeshMap's reading, not LGED's)
+    return t('loc.how.road.derived', { code: d.code, road });
+  }
+
   if (how?.method === 'road_named' && p.precision === 2) {
     const h = how as RoadNamedHow;
     const place = p.place ? placeName(p.place, lang, lang === 'bn' ? 'of' : 'plain') : null;
@@ -476,6 +587,13 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     if (h?.method !== 'rhd_stretch') return null;
     const r = h as RhdStretchHow;
     return t('loc.how.rhd.stretch', { road: r.road_no, km: kmText(r.ranges, lang), band: toDigits(r.band_m, lang) });
+  }
+
+  // method 11 (card LG1): the town engineer's own drawing in LGED's urban programme, copied before
+  // the programme's website closes on 31 Dec 2026 (so no link: the source and the day of the copy are named)
+  if (how?.method === 'lgcrrp_scheme' && (p.precision === 1 || p.precision === 2)) {
+    const h = parseHow(how);
+    return h?.method === 'lgcrrp_scheme' ? lgcrrpLine(h as LgcrrpSchemeHow, p, lang, t) : null;
   }
 
   if (how?.method === 'gazetteer') {
@@ -559,6 +677,45 @@ function gazetteerLine(h: GazetteerHow, lang: Lang, t: Translator): string {
       ? t('loc.how.matched.village')
       : null;
   return more ? `${first} ${more}` : first;
+}
+
+/**
+ * A scheme drawing (method 11): who drew it and where, when DeshMap copied it, the three checks
+ * (the length only when the scheme states one), how far the engineer's nearest photo was taken, and
+ * when the package has schemes not drawn here, how many. A scheme name runs to several hundred
+ * letters on some packages: the sentence keeps about 140.
+ */
+function lgcrrpLine(h: LgcrrpSchemeHow, p: HowPlace, lang: Lang, t: Translator): string {
+  const scheme = h.scheme_name ? shorten(h.scheme_name, 140) : null;
+  const first = t(`loc.how.lgcrrp.${h.drawing}${scheme ? '' : 'NoName'}`, { scheme: scheme ?? '', pkg: h.package_no, town: h.town });
+  const copied = t('loc.how.lgcrrp.copied', { date: formatDate(h.copied, lang) });
+  // (a line's row is listed under the upazila that holds all of it, a point's under the union or
+  // pourashava that holds it: either way "it lies inside" the place named is literally true)
+  const area = p.place ? placeName(p.place, lang, lang === 'bn' ? 'of' : 'plain') : t('loc.how.lgcrrp.workUpazila');
+  const checks = h.length === 'agrees' && h.stated_m != null && h.drawn_m != null
+    ? t('loc.how.lgcrrp.checks', { place: area, drawn: formatNumber(h.drawn_m, lang), stated: formatNumber(h.stated_m, lang) })
+    : t('loc.how.lgcrrp.checksNoLength', { place: area });
+  const photo = h.photo_m == null
+    ? t('loc.how.lgcrrp.photoNone')
+    : h.photo_m < PHOTO_ON_M
+      ? t('loc.how.lgcrrp.photoOn')
+      : t(h.photo_tier === 'A' ? 'loc.how.lgcrrp.photoNear' : 'loc.how.lgcrrp.photoFar', { m: formatNumber(h.photo_m, lang) });
+  const parts = h.parts != null && h.parts_drawn != null && h.parts_drawn >= 1 && h.parts_drawn < h.parts
+    ? ` ${t('loc.how.lgcrrp.parts', { n: formatNumber(h.parts, lang), m: formatNumber(h.parts_drawn, lang) })}`
+    : '';
+  return `${first} ${copied} ${checks} ${photo}${parts}`;
+}
+
+/** Closer than this, a photo position is "on" the drawing: metres are noise at that distance. */
+const PHOTO_ON_M = 10;
+
+/** At most n letters, cut at a word, with an ellipsis. */
+function shorten(text: string, n: number): string {
+  const s = text.replace(/\s+/g, ' ').trim();
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > n / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.(-]+$/, '')}…`;
 }
 
 const COMPOUND_KINDS = [

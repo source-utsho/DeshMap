@@ -111,6 +111,14 @@ it leaves out and why; the source's own published fields, never a person's priva
   is **not copied** (vision-read rows with private persons' and MPs' names). `ddm_local_orders`:
   office, title, programme, date, links.
 - `agency_project_pipeline`: everything, projects and components only.
+- `lgcrrp_scheme` (LGED's urban programme, card LG1; a location aid, makes no records): the scheme's
+  name, town, district, division, package number, sector, sub-sector, work type, contracted amount,
+  dates, stated and drawn lengths, the engineer's "drawing correct" tick, the drawing (lines,
+  markers), and the photo flags with their positions and times; never the site's status codes,
+  file bookkeeping, or a person (the table has no staff, contractor or remark field; 9 scheme names
+  carry `[removed]` where a phone-shaped number stood). The site states no licence; by the owner's
+  rule (25 Dec 2026) it is a private matching aid: its rows never leave DeshMap, its passing
+  drawings may be drawn on the site (licence `lgcrrp-mis`).
 - **Suppliers and winners** (World Bank, AIIB, IsDB, BPPA) are shown only when the name reads as a
   firm (`etl.firm_name_shown`: an individual consultant is a private person; the World Bank's
   "INDIVIDUAL CONSULTANT" is not a name; since the second independent check of R1 an official's
@@ -365,6 +373,24 @@ key another table holds on them is dropped with them and must be re-created by i
   road map's own codes say which upazila a code's first five digits stand for (`bld.road_prefix`). `scattered = true`
   (1,780 roads of the 25,622 matched ones; 4,881 of all 70,377 since round 2) means the pieces under one code lie much further apart than the road is long —
   the code was reused in the source; do not draw those as one line without looking.
+  **The uncoded upazilas (card RD1).** 72,477 segments of the 2014 file (88 (district, upazila) units, whole upazilas:
+  all of Mymensingh, Kishoreganj, Jhenaidah, Panchagarh, Narsingdi, Gopalganj, Pirojpur, …) have no `road_code`, only the
+  four-digit `lgedcode` (class + serial). Their 16,496 roads (9,898 named) are in `road` too, one per (unit, `lgedcode`),
+  under a key that is no LGED ID: `road_code = 'lged2014:<8 hex of the unit>:<lgedcode>'`, with `code_basis`
+  (`file` | `none` | `derived`), `code_derived` (nine digits, DeshMap's reading, only when `derived`), `unit_district`,
+  `unit_upazila` (the unit as the file spells it), `unit_share` (share of the line's length inside the unit's upazila) and
+  `code_refused` (step 36: why a `none` road has no derived code: the unit's status, or `line_outside_unit_upazila` when
+  `unit_share` is under 0.5). `code_basis = 'file'` exactly when `road_code` is nine digits (a check
+  constraint). Step 36 sets `derived` and `code_derived` (prefix + `lgedcode`) for the units `etl.road_unit_status`
+  passes. Nothing public reads a non-file road while the gates `road_code_derived` and `road_named_uncoded` are closed:
+  `bld.road_prefix`, renumbered codes and method 9's `work_road` keep to `file` rows, and the camera tile (`/api/roads`)
+  and open reports to nine-digit keys. docs/LOCATE.md "Roads of the uncoded upazilas".
+- **`road_unit`** (card RD1): one row per (district, upazila) unit of the 2014 file (468: 380 coded, 88 not):
+  `coded`, `file_prefix`, `n_segments`, `n_in_upazila` (segments, by a point on each, inside an upazila outline),
+  `place_id` and `share` (the upazila holding most of them), `bbs_prefix` (LGED's division digit for the census
+  division, from the coded units, + the P-code's district and upazila digits); step 36 adds `cited_prefix`,
+  `cited_n`, `cited_total` (the prefixes the titles of works placed in `place_id` cite), `status` and
+  `derived_prefix`. Never shown.
 
 ### Outlines
 
@@ -742,6 +768,8 @@ heading; a title that is a link ("CLICK AND DOWNLOAD http://…") is not a work.
 | `road` with `road_in_map` | 2 **only when LGED's road map names the road the record names** (`etl.road_name_agrees`, since the independent check of L1, 10 Dec 2026: the code-to-line link is unreliable; else P4 at the upazila, evidence `road_name_differs` or, for a map road with no name, `road_name_unchecked`; docs/LOCATE.md method 1) (line = `pub.road.geom`; for a `scattered` road only the pieces touching the named upazila; none → P4, evidence `road_code_scattered_outside_upazila`, 78 rows; a road network → P4, `road_network`) |
 | (no warehouse row: DeshMap's step 52) `road_named` | 2: a work with no P1/P2 whose title names the two ends of one LGED road of its upazila (`pub.work_road`, `n_roads = 1`), drawn as that road's pieces inside the upazila; replaces the work's P4/P5 rows there, keeps its union rows; gate `road_named`; docs/LOCATE.md method 9 |
 | (no warehouse row: DeshMap's step 36) `road_code_renumbered` | 2: a record with no P1/P2 whose title cites an LGED road code that LGED's 2014 road map numbers N+k (same first six digits, k 1-60) and whose name there agrees with the citing item (two of its ends found, at most one missing, never its first or last), the only such road, and the item citing the code is clear; drawn as that road (`road_code` = the map's code, `how.code` the cited one, `how.k`), licence `lged-renum` (site only: out of the bulk / OCDS file and the API until the owner rules), basis `named`; gate `road_code_renumbered`; docs/LOCATE.md method 1 "Renumbered codes" |
+| (no warehouse row: DeshMap's step 37) `lgcrrp_scheme` | 1 (a single marker) or 2 (a line): an e-GP record with no P1/P2 in its work whose package number is a package of LGED's urban programme (`etl.lgcrrp_key`, town spelling confirmed by the amount), one row per scheme drawing of that package that passes the three-part check (the engineer's tick, the whole drawing inside one upazila of the work's P3/P4 rows, drawn length 0.8-1.25 of the stated one), whose district agrees, and whose photo tier the gate names (`feature_id` `lgcrrp:<scheme_id>`); licence `lgcrrp-mis` (site only, never handed on), basis `typed`; gate `lgcrrp_scheme`; docs/LOCATE.md method 11 |
+| (no warehouse row: DeshMap's step 36) `road_code_derived` | 2: as `road_code_renumbered`, on a road of an upazila the 2014 map gives no codes (card RD1): the title's code looked for among the roads whose derived code (`pub.road.code_derived`) is 0-60 serials higher, drawn only when one road's name agrees firmly with the citing item; `road_code` = the map's `lged2014:` key (never shown as an ID), `how.code` the cited one, `how.map_code` the derived one; licence `lged-renum`, basis `named`; gate `road_code_derived` (closed); docs/LOCATE.md "Roads of the uncoded upazilas" |
 | (no warehouse row: DeshMap's step 37) `rhd_package`, `road_stretch_rhd` | 2: an RHD record (no award, order or project kind) with no P1/P2 in its work, drawn from RHD's own GIS (`src.rhd_work_package`, `src.rhd_road_line`): 6a the drawing of its own package number (`feature_id` `rhd_pkg:<key>`), 6b the km a title gives on the one RHD road number it gives, plus a band (`stretch_m`); within 5 km of the buying office's district and of the place its text names; licence `rhd-gis` (site only, never handed on), basis `typed`; gates `rhd_package`, `rhd_stretch`; docs/LOCATE.md method 6 |
 | `union` | 3 |
 | `upazila`, `city_corporation` (all evidences incl. `office_upazila`, `office_territory`) | 4 |
@@ -1356,6 +1384,8 @@ steps. Ids and kinds: "Ids" above. Not copied: ADB (non-commercial terms; owner)
 §2 names as unusable.
 
 **RHD's GIS (card K7)** is copied too, but makes no records: `rhd_work_package` (layer PMP_All, rows with a package number) and `rhd_road_line` (the 2025 field layer, rows with a road number) only give lines to RHD records (docs/LOCATE.md method 6). Columns left out: `contractor` (a firm's name, not needed to place a work), the raw `attributes`, and the bookkeeping columns (`etl/export/rhd_*.sql`). RHD states no reuse licence, so the geometry carries licence `rhd-gis` and never leaves the site (`UNPUBLISHABLE_LICENCES`). Copy counts: reconcile "RHD GIS copy".
+
+**LGED's urban schemes (card LG1)** are copied too and make no records either: `lgcrrp_scheme`, one row per scheme of LGED's urban programme (LGCRRP) with the line or marker the town's engineer drew on the programme's website, copied once by the warehouse on 25 Dec 2026, before the site closes on 31 Dec 2026 (frozen: 7,945 rows, 7,709 with a drawing). It only gives lines and points to e-GP records whose package number is a programme package (docs/LOCATE.md method 11). Columns: §2. Its terms, in the source's own words: none stated. The owner's rule: a private matching aid, the rows never leave DeshMap, the lines may be drawn; licence `lgcrrp-mis` (`UNPUBLISHABLE_LICENCES`).
 
 **One work, never two.** A record about a work DeshMap already has joins it (`bld.member.link`):
 

@@ -19,6 +19,10 @@ describe('geometry in the open files', () => {
     expect(geometryPublishable('rhd-gis')).toBe(false);
     expect(PUBLISHABLE_SQL).toContain(`'rhd-gis'`);
   });
+  it('keeps LGED urban programme drawings (card LG1, no licence stated, a private matching aid) out', () => {
+    expect(geometryPublishable('lgcrrp-mis')).toBe(false);
+    expect(PUBLISHABLE_SQL).toContain(`'lgcrrp-mis'`);
+  });
   it('keeps DGHS facility coordinates (site-only, owner 24 Dec 2026) out', () => {
     expect(geometryPublishable('dghs-site')).toBe(false);
     expect(PUBLISHABLE_SQL).toContain(`'dghs-site'`);
