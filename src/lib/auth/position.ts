@@ -18,7 +18,7 @@ import type { PlaceOfPoint } from '../contrib/store';
 import { sql as defaultSql, type Sql } from '../db';
 import type { LastPlace } from '../map/last-place';
 import { COUNTRY } from '../map/nearme';
-import { areaPlace, setArea, setHere } from './area';
+import { areaPlace, setArea, setHere, type SetArea } from './area';
 import { contactKeys, lock, type ContactKeys } from './contact';
 
 /** What a position is sent for: the area ("Where I am now"), or "here now" (refused unless "Keep my area where I am" is on). */
@@ -144,11 +144,17 @@ export async function receivePosition(
       return { ok: true, use: 'here', here: set.place!, followed: set.followed };
     })) as ReceivedPosition;
   }
-  const set = await setArea(owner, target, db);
+  // The area and the position in one transaction, under the lock setArea takes, as for 'here': a
+  // "Delete it" pressed at the same moment waits for both and then deletes the position, or comes
+  // first and the position is kept after it, never deleted in between (C16 A3, review m5).
+  const set = (await db.begin(async (t) => {
+    const tx = t as unknown as Sql;
+    const done = await setArea(owner, target, tx);
+    if (done.ok && done.area) await storePosition(owner.accountId, checked.position, { db: tx, keys });
+    return done;
+  })) as SetArea;
   if (!set.ok) return { ok: false, reason: set.reason === 'not_a_place' ? 'outside' : set.reason };
   if (!set.area) return { ok: false, reason: 'outside' };
-  // Area, then position, in two transactions: if the store fails the area has changed and no position is kept, which errs toward keeping less.
-  await storePosition(owner.accountId, checked.position, { db, keys });
   const union = place.unionId ? await areaPlace(place.unionId) : null;
   return { ok: true, use: 'area', area: set.area, followed: set.followed, union };
 }
