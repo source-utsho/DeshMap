@@ -4365,6 +4365,28 @@ language sql immutable parallel safe as $$
 $$;
 
 -- ------------------------------------------------------------------------------------------
+-- Rooppur Nuclear Power Plant and its housing, Green City, stand in Ishwardi upazila. The only place
+-- of that spelling among the names is Ruppur union of Bera, another upazila of the district, so the sharpening
+-- of step 35 read "Rooppur NPP, Ishwardi, Pabna" as that union (card PM1, 25 Dec 2026). True when a
+-- text (the location typed, title, project and office of one record) names the plant: "RNPP", or
+-- Rooppur in any spelling together with nuclear / atomic power, NPP or Green City. False when the text
+-- is about the union after all: it says "Ruppur Union" / "Ruppur UP" / "Union: Ruppur", or names Bera.
+-- (In Bangla বেড়া is also a fence: it is Bera only before উপজেলা or পাবনা.)
+create or replace function etl.names_rooppur_plant(t text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(
+    (x ~ '\mrnpp\M'
+     or (x ~ ('\m' || n || '\M|' || b)
+         and x ~ ('\mnpp\M|\mn[eu]+cl[ea]+r\s+power|\matomic\s+power|\mgreen\s*city\M'
+                  || '|(পারমা[ণন]বিক|পরমা[ণন]ু)\s*বিদ্যু|গ্র[িী]ন\s*সিটি')))
+    and x !~ ('\m' || n || '\s*[-(]?\s*(union|u[./]?\s?p)\M(?!\s*to\M)|\munion\s*[-:]*\s*' || n || '\M')
+    -- (bn_fold: one spelling of য় and ড় in the text and in the patterns)
+    and x !~ etl.bn_fold(b || '\s*(ইউনিয়ন|ইউপি)|ইউনিয়ন\s*[-:ঃ]*\s*' || b)
+    and x !~ etl.bn_fold('\mbera\M|বেড়া\s*(উপজেলা|,?\s*পাবনা)'), false)
+    from (select etl.bn_fold(lower(t)) as x, 'r(oo|ou|u|o)?p+\s?(oo|ou|u|o)+r'::text as n, 'র[ূু]প\s?পুর'::text as b) q
+$$;
+
+-- ------------------------------------------------------------------------------------------
 -- Fingerprint of the rules: every function in schema etl. The build stores it in
 -- pub.build_info; the hourly update (tenders.sh) runs only while the rules in etl are the ones
 -- the live pub was built with, so a nightly build that installed new rules and then failed never
