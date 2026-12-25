@@ -49,6 +49,88 @@ export const compose: Translation<typeof source> = {
   // — card 8: photos on the server —
 
   // — card 9: the post camera and the member’s own blur —
+  // Photos in the post sheet.
+  'photo.add': 'Add a photo',
+  'photo.title': 'Photos',
+  'photo.nth': 'Photo {n}',
+  'photo.when': 'When was photo {n} taken?',
+  'photo.before': 'Before',
+  'photo.during': 'During',
+  'photo.after': 'After',
+  'photo.blur': 'Blur',
+  'photo.blur.nth': 'Blur part of photo {n}',
+  'photo.remove': 'Remove',
+  'photo.remove.nth': 'Remove photo {n}',
+  'photo.sending': 'Sending photo {n} of {total}…',
+  'photo.offline': 'No internet connection. Everything is still here. Try again when you are connected.',
+  'photo.failed': 'Something did not work. Everything is still here. Try again.',
+  'photo.stay': 'The photos stay only while this page is open. Signing in with Facebook leaves the page.',
+  'photo.hour': 'You have reached the limit of photos for one hour. You can post photos again from {time}. Without the photos, words can be posted now.',
+  'photo.unsent': 'Too many of your photos have reached DeshMap without being posted. They are deleted after a day, and then you can post photos again. Without the photos, words can be posted now.',
+  // The server does not take one of them, and says why.
+  'photo.refused.unusable': 'DeshMap cannot use photo {n}. Remove it, and take it again if you like.',
+  'photo.refused.position': 'Photo {n} cannot be posted: its position cannot be read. Remove it and take it again.',
+  'photo.refused.outside': 'Photo {n} cannot be posted: by the phone’s position it was taken outside Bangladesh. Remove it to post the rest.',
+  'photo.refused.rough': 'Photo {n} cannot be posted: its position is too rough. Remove it and take it again in the open.',
+  'photo.refused.stale': 'Photo {n} cannot be posted: its position was too old when it was taken. Remove it and take it again.',
+  'photo.refused.clock': 'Photo {n} cannot be posted: by DeshMap’s clock its time is still to come. This phone says it is now {time}. If that is wrong, set the phone’s clock right, then remove the photo and take it again.',
+  'photo.refused.old': 'Photo {n} cannot be posted: by DeshMap’s clock it was taken more than a day ago. This phone says it is now {time}. If that is wrong, set the phone’s clock right, then remove the photo and take it again.',
+  // The camera, and the way to it. No line here may say that the position stays on the phone: it goes with the photo.
+  'camera.rule': 'A photo needs the phone’s position. Without it you can post words only.', // SPEC §5
+  'camera.sent': 'Your phone’s exact position goes to DeshMap with the photo. Everybody sees only the name of the union or upazila; only the moderator sees the exact spot.', // SPEC §5
+  'camera.live': 'Live camera only. Old photos from the gallery are not taken.', // SPEC §5
+  'camera.open': 'Open the camera',
+  'camera.title': 'Camera',
+  'camera.picture': 'What the camera sees now',
+  'camera.shutter': 'Take a photo',
+  'camera.done': 'Done',
+  'camera.looking': 'Finding the phone’s position…',
+  'camera.starting': 'Opening the camera…',
+  'camera.ready': 'Tap the round button to take a photo. A post takes up to {n}.',
+  'camera.taken': '{n} of {total} photos taken.',
+  'camera.full': '{n} photos taken. A post takes no more.',
+  'camera.wait.old': 'The phone’s last position is more than {n} seconds old. Waiting for a new one…',
+  'camera.wait.rough': 'The phone’s position is still rough (± {distance}). A photo needs ± {limit} or better. Waiting…',
+  'camera.wait.outside': 'The phone’s position is outside Bangladesh now, so no photo can be taken.',
+  'camera.m': '{n} m',
+  'camera.km': '{n} km',
+  // Why there is no camera. That words can be posted is said by “camera.rule”, which stands above.
+  'camera.no.refused': 'The phone’s position is not allowed, so no photo can be taken. To allow it, tap the sign beside the address in your browser, turn on “Location” and try again.',
+  'camera.no.nowhere': 'The phone’s position was not found, so no photo can be taken. Try again in the open or by a window.',
+  'camera.no.rough': 'The phone’s position is too rough (± {distance}), so no photo can be taken. It needs ± {limit} or better. Allow the phone’s exact location and try again in the open.',
+  'camera.no.outside': 'The phone’s position is outside Bangladesh, so no photo can be taken.',
+  'camera.no.cameraRefused': 'The camera is not allowed, so no photo can be taken. To allow it, tap the sign beside the address in your browser, turn on “Camera” and try again.',
+  'camera.no.noCamera': 'No camera was found on this phone or computer, so no photo can be taken.',
+  'camera.no.cameraBroken': 'The camera did not open, or it stopped. Close other apps that use it and try again.',
+  'camera.no.otherBrowser': 'The camera cannot open here. To add photos, open DeshMap in your phone’s own browser, such as Chrome.',
+  // The blur editor. “blur.forGood” stands there before a photo of a post is blurred, “blur.onPhone” before one is sent, “blur.wasSent” when a first try had sent it already.
+  'blur.photo': 'The photo, to mark parts on',
+  'blur.hint': 'Draw a finger over the part to blur. Tap a mark to take it away.',
+  'blur.keys': 'The arrow keys move the mark, + and - make it larger or smaller.',
+  'blur.mark': 'Blurred part {n}, remove',
+  'blur.undo': 'Undo',
+  'blur.add': 'Add a mark',
+  'blur.count': { one: '{n} part will be blurred.', other: '{n} parts will be blurred.' },
+  'blur.full': 'That is the most at one time. You can blur more afterwards.',
+  'blur.forGood': 'The clear picture is then destroyed. It cannot be brought back.',
+  'blur.onPhone': 'The clear picture does not leave your phone.',
+  'blur.wasSent': 'The clear picture went to DeshMap with your last try. It is in no post, nobody else sees it, and it is deleted after a day.',
+  'blur.yes': 'Blur these parts',
+  'blur.use': 'Done',
+  'blur.busy': 'Blurring…',
+  'blur.done': 'Blurred. The clear picture is gone.',
+  // Said on the page when the sheet was closed before the answer came.
+  'blur.late': 'The photo may not have been blurred. Try again from the post’s menu.',
+  'blur.missing': 'The photo could not be loaded. Check the internet connection and try again.',
+  // What can go wrong. No line says that nothing was blurred when no answer came: nobody knows.
+  'blur.signedOut': 'You are signed out. Sign in again and come back here: your marks stay.',
+  'blur.signIn': 'Sign in',
+  'blur.blocked': 'Changing photos from this phone or account is blocked. You can still delete the post.',
+  'blur.gone': 'The photo is no longer there, or another member is signed in here now.',
+  'blur.offline': 'No internet connection. Your marks are still here. Try again when you are connected.',
+  'blur.network': 'The connection broke before an answer came. Your marks are still here. Try again.',
+  'blur.failed': 'Something did not work. Your marks are still here. Try again.',
+  'blur.limit': 'Too many tries. Try again in {time}.',
 
   // — card 10: the camera-first flow —
 

@@ -32,7 +32,10 @@ warehouse copy), LOCATE (the location engine), ARCHITECTURE (where the code is) 
   on a passing measured read. Never from another work's pin or LGED's school survey, never on a
   place centre.
 - **Indicators are not accusations.** Wording is neutral and factual, the source record is always linked.
-- **A visitor's GPS position stays on their device** unless they deliberately attach it to a report.
+- **A visitor's GPS position stays on their device** unless they deliberately attach it to a report or a
+  post. A photo in a member's post always carries the position of the phone at the moment it is taken
+  (owner, 25 December 2026); without a position a member can post words only. Everybody sees the name of
+  the union or upazila it was taken in; only moderators see the exact spot.
   One exception (owner, 25 December 2026): a signed-in member who presses "Where I am now" or turns on
   "Keep my area where I am" sends their exact position. DeshMap keeps only the latest one, locked, shows
   it to nobody, and deletes it when the member turns that off or deletes the account.

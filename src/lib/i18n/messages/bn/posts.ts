@@ -83,6 +83,10 @@ export const posts = {
   // — card 8: photos on the server —
 
   // — card 9: the post camera and the member’s own blur —
+  // In the menu of one’s own post with photos.
+  'blur': 'ছবির অংশ ঝাপসা করুন',
+  'blur.which': 'কোন ছবির?',
+  'blur.photo': 'ছবি {n}/{total}',
 
   // — card 10: the camera-first flow —
 

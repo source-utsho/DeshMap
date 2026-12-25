@@ -8,7 +8,7 @@ import { PAGE_KINDS, type PageRef, type PostPage } from './types';
 
 /** A try whose post is not known to be there: the same post goes under the same key. */
 export interface Tried {
-  /** What was sent, letter by letter. */
+  /** What was sent, letter by letter, but for its photos. */
   post: string;
   key: string;
 }
@@ -26,7 +26,8 @@ const KEY = 'deshmap.words';
 export function keepWords({ page: { kind, id, name }, words, by, tried }: KeptWords, now = Date.now(), store: Store | null = tab()): void {
   if (!words.trim()) return;
   try {
-    store?.setItem(KEY, JSON.stringify({ page: { kind, id, name }, words, by, tried, at: now }));
+    // Of a try its words and its key alone, whatever else is handed over with it: the photos of a post are part of it, with where they were taken.
+    store?.setItem(KEY, JSON.stringify({ page: { kind, id, name }, words, by, tried: tried && { post: tried.post, key: tried.key }, at: now }));
   } catch {
     // Not kept: there is no storage in this browser.
   }

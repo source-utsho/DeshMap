@@ -6,6 +6,7 @@ import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { cleanPosts, seedComment, seedNotice, seedPost, type SeedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
+import { madeUpPhone } from './made-up-phone';
 
 // Network step 3, check C69: every screen of the step on a phone, 360 px wide, in Bangla and in
 // English: nothing scrolls sideways, and everything a finger presses is at least 44 px each way.
@@ -107,6 +108,38 @@ async function openAddress(
   await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
   await page.goto(`/p/${postId}`);
   return page.locator('main');
+}
+
+/** The blur editor over a post's own address, with a mark the size of a finger in the corner and one in the middle. */
+async function openBlur(page: Page, at: Parameters<Screen['open']>[1]): Promise<Locator> {
+  const main = await openAddress(page, at);
+  await main.getByTestId('post-menu-button').click();
+  await main.getByTestId('post-blur').click();
+  await main.getByTestId('post-blur-photo').first().click();
+  const sheet = page.getByTestId('blur-sheet');
+  await sheet.getByTestId('blur-photo').tap({ position: { x: 3, y: 3 } });
+  await sheet.getByTestId('blur-add').click();
+  await expect(sheet.getByTestId('blur-mark')).toHaveCount(2);
+  return sheet;
+}
+
+/** The camera over the post sheet on a work's page, with a good position and so many photos taken. */
+async function openCamera(page: Page, { baseURL, after }: Parameters<Screen['open']>[1], photos: number) {
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  const phone = await madeUpPhone(page);
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  await page.goto(await workPath());
+  await page.getByTestId('contribute-entry').getByTestId('post-button').click();
+  await expect(page.getByTestId('post-name-line')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('photo-add').click();
+  await page.getByTestId('cam-open').click({ timeout: 30_000 });
+  await phone.give({ lat: 24, lng: 90 });
+  for (let n = 1; n <= photos; n++) {
+    await page.getByTestId('cam-shutter').click();
+    await expect(page.getByTestId('cam-count')).toHaveText(new RegExp(`^(${n}|${'০১২৩৪'[n]})/`));
+  }
+  return { phone, sheet: page.getByTestId('post-sheet'), camera: page.getByTestId('cam-sheet') };
 }
 
 /** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. `work`: such a work is open on the map. */
@@ -382,6 +415,74 @@ const SCREENS: Screen[] = [
   // — card 8: photos on the server —
 
   // — card 9: the post camera and the member’s own blur —
+  {
+    name: 'which photo to blur',
+    async open(page, at) {
+      const main = await openAddress(page, at);
+      await main.getByTestId('post-menu-button').click();
+      await main.getByTestId('post-blur').click();
+      await expect(main.getByTestId('post-blur-photo')).toHaveCount(2);
+      return main;
+    },
+  },
+  {
+    name: 'blurring parts of a photo',
+    async open(page, at) {
+      return openBlur(page, at);
+    },
+  },
+  {
+    name: 'a blur that did not go through',
+    fails: true,
+    async open(page, at) {
+      const sheet = await openBlur(page, at);
+      // Signed out meanwhile: a long line, with a link under it.
+      await page.route('**/blur', (route) => route.fulfill({ status: 401, json: { type: 'signed_out' } }));
+      await sheet.getByTestId('blur-yes').click();
+      await expect(sheet.getByTestId('blur-problem').getByRole('link')).toBeVisible();
+      return sheet;
+    },
+  },
+
+  {
+    name: 'the camera’s card, which says why there is no camera',
+    async open(page, { baseURL, after }) {
+      const member = await e2eAccount();
+      after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+      const phone = await madeUpPhone(page);
+      await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+      await page.goto(await workPath());
+      await page.getByTestId('contribute-entry').getByTestId('post-button').click();
+      await page.getByTestId('photo-add').click({ timeout: 30_000 });
+      await page.getByTestId('cam-open').click({ timeout: 30_000 });
+      await phone.refuse(1);
+      await expect(page.getByTestId('cam-trouble')).not.toBeEmpty();
+      return page.getByTestId('post-sheet');
+    },
+  },
+  {
+    name: 'the camera, whose shutter waits',
+    async open(page, at) {
+      const { phone, camera } = await openCamera(page, at, 1);
+      await phone.give({ lat: 24, lng: 90, accuracy: 12_345 }); // the longest line
+      await expect(camera.getByTestId('cam-shutter')).toHaveAttribute('aria-disabled', 'true');
+      return camera;
+    },
+  },
+  {
+    name: 'photos in the post sheet, one of them not taken by the server',
+    fails: true,
+    async open(page, at) {
+      const { sheet, camera } = await openCamera(page, at, 3);
+      await camera.getByTestId('cam-done').click();
+      await sheet.getByTestId('photo-during').first().click();
+      await page.route('**/api/posts/photo', (route) => route.fulfill({ status: 201, json: { photoId: 'AAAAAAAAAAAAAAAAAAAAAA' } }));
+      await page.route('**/api/posts', (route) => route.fulfill({ status: 422, json: { type: 'old', photoId: 'AAAAAAAAAAAAAAAAAAAAAA' } }));
+      await sheet.getByTestId('post-send').click();
+      await expect(sheet.getByTestId('post-problem')).not.toBeEmpty();
+      return sheet;
+    },
+  },
 
   // — card 10: the camera-first flow —
 

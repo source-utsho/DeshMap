@@ -126,6 +126,7 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
               member={posts.member}
               label={posts.label}
               lead={posts.lead}
+              limits={posts.limits}
               variant="soft"
               className="min-h-11 flex-none px-4 text-small"
               onPosted={(id, page) => {

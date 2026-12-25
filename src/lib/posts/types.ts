@@ -28,6 +28,14 @@ export interface PostPage extends PageRef {
 export const POST_STATES = ['public', 'waiting', 'hidden', 'removed'] as const;
 export type PostState = (typeof POST_STATES)[number];
 
+/** What a photo's position must keep to: the owner's settings, handed to the phone by the page (photoLimits in settings.ts). */
+export interface PhotoLimits {
+  /** Metres: the roughest one. */
+  maxAccuracyM: number;
+  /** How far its time may lie from the photo's. */
+  maxAgeSec: number;
+}
+
 /* ───────────── card 3: the strip ───────────── */
 
 /**

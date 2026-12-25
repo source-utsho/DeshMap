@@ -307,10 +307,10 @@ describe('every place a member ends sending in the browser says "stop" first (it
     }
   });
 
-  it('only the sender listens, and only here-now.ts and here-stop.ts open the channel', () => {
+  it('only the sender listens, and onHereStop for the others; only here-now.ts and here-stop.ts open the channel', () => {
     const opening = files.filter(([, src]) => /new BroadcastChannel\(/.test(src)).map(([name]) => name);
     expect(opening.sort()).toEqual(['components/join/here-now.ts', 'components/join/here-stop.ts']);
     const listening = files.filter(([, src]) => /\.onmessage\s*=|addEventListener\(\s*['"]message['"]/.test(src) && /HERE_CHANNEL/.test(src)).map(([name]) => name);
-    expect(listening).toEqual(['components/join/here-now.ts']);
+    expect(listening.sort()).toEqual(['components/join/here-now.ts', 'components/join/here-stop.ts']);
   });
 });

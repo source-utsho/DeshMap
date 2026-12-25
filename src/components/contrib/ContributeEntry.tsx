@@ -12,6 +12,7 @@ import { currentAccount } from '@/lib/auth/session';
 import { contributePath } from '@/lib/contrib/paths';
 import { getT } from '@/lib/i18n/server';
 import { postsLive } from '@/lib/posts/live';
+import { photoLimits } from '@/lib/posts/settings';
 import { KIND_ICONS } from './ContributionCard';
 
 export interface ContributeEntryProps {
@@ -43,7 +44,7 @@ export async function ContributeEntry({ recordId, name, canConfirm = false, clas
       {posts ? (
         <>
           <p className="mt-1 text-small text-muted">{t('compose.entry.note')}</p>
-          <PostButton page={{ kind: 'work', id: recordId, name }} member={member} label={t('compose.post.button')} lead={t('compose.lead.post')} className="mt-3 w-full sm:w-auto" />
+          <PostButton page={{ kind: 'work', id: recordId, name }} member={member} limits={photoLimits()} label={t('compose.post.button')} lead={t('compose.lead.post')} className="mt-3 w-full sm:w-auto" />
           <p className="mt-4 text-small text-muted">{t('compose.entry.map')}</p>
         </>
       ) : (

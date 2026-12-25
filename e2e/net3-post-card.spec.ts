@@ -290,7 +290,7 @@ for (const lang of LANGS) {
     await post.getByTestId('post-menu-button').click();
     await post.getByTestId('post-delete').click();
     const yes = post.getByRole('button', { name: w.yes });
-    const line = post.getByRole('alert');
+    const line = post.getByTestId('post-delete-problem'); // the heart has a line of its own (card 14)
     const address = `**/api/posts/${postId}`;
 
     await setOffline(page, true);
