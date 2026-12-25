@@ -30,7 +30,8 @@ const WORDS = {
 
 const made: E2eAccount[] = [];
 const details: { way: Way; detail: string }[] = [];
-/** A work with a pin, one without, by their record ids. */
+/** A work with a pin, one without, by their record ids. Tests that run beside each other have a work of their own: a
+    post one of them writes would push down the post another one is looking at. */
 let work: string;
 let unplaced: string;
 
@@ -38,13 +39,14 @@ test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
 test.beforeAll(async () => {
   const db = e2eDb();
+  const mine = test.info().parallelIndex;
   [{ work }] = await db<{ work: string }[]>`
     select w.anchor_record_id as work from pub.work w join pub.work_place p using (work_id)
-     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1`;
+     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id offset ${mine} limit 1`;
   [{ unplaced }] = await db<{ unplaced: string }[]>`
     select w.anchor_record_id as unplaced from pub.work w
      where w.anchor_record_id like 'C-%' and w.stage = 'under_way'
-       and not exists (select 1 from pub.work_place p where p.work_id = w.work_id and p.precision <= 2) order by w.work_id limit 1`;
+       and not exists (select 1 from pub.work_place p where p.work_id = w.work_id and p.precision <= 2) order by w.work_id offset ${mine} limit 1`;
 });
 test.afterAll(async () => {
   await cleanSignup({ accounts: made.map((a) => a.accountId), details: [...made.map(({ way, detail }) => ({ way, detail })), ...details] });
