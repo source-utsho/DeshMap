@@ -9,6 +9,10 @@ export const posts = {
   // — card 2: posting: words, delete, limits —
 
   // — card 3: the strip and the page facts —
+  // SPEC §5: “নথিতে: {facts}”. RecordStrip draws the facts after the colon.
+  'strip.record': 'নথিতে:',
+  // A work’s stage on the day of the post, after the stage it has now.
+  'strip.thatDay': 'সেদিন: {stage}',
 
   // — card 4: reading posts —
 

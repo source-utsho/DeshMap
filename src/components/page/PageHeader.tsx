@@ -74,18 +74,3 @@ export async function PageHeader({ kind, id, name, nameNote, facts, aside, share
     </header>
   );
 }
-
-/**
- * The next fact of the facts line, after a middle dot. The dot stays with the fact it leads, so a
- * wrapped line never ends or starts on a lone dot.
- */
-export function NextFact({ children }: { children: ReactNode }) {
-  return (
-    <span className="whitespace-nowrap">
-      <span aria-hidden className="mx-1.5">
-        ·
-      </span>
-      {children}
-    </span>
-  );
-}

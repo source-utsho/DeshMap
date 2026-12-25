@@ -5,6 +5,8 @@ export const posts: Translation<typeof source> = {
   // — card 2: posting: words, delete, limits —
 
   // — card 3: the strip and the page facts —
+  'strip.record': 'In the record:',
+  'strip.thatDay': 'that day: {stage}',
 
   // — card 4: reading posts —
 
