@@ -15,6 +15,13 @@ Checked by the orchestrator on 25 December 2026 against the spec and against the
 C74 stands in exactly one card and has a named test, and every existing file and function named
 below is in that code.
 
+Checked again on 25 December 2026 against `main` at `9b53c63`. Step 2 is whole there (pull request
+#34) and switched on in the private preview. The result is the same: every file and function named
+below is in that code, and migrations 170 and 171 are free. Three things from step 2's last cards
+are taken in: a locked spot is bound to its own photo (decision f, cards 8 and 24), the detail of
+the docs goes into a file of its own (card 33, now size M), and the work after the cards has a
+figure (section 6, "After the cards").
+
 Words: a **post** is what a member puts on one **page** (a work, a place, an office or a firm). A
 **photo** belongs to one post; its **spot** is the phone's position when it was taken, stored
 locked. An **ask** is a removal request or a blur request, made by anybody. A **notice** is what a
@@ -34,7 +41,7 @@ checks are C1 … C74, so a card is never called C.
 | Text rules | `src/lib/contrib/rules.ts` `cleanText`, `letterCount`, `clipLetters` (graphemes, NFC, control and bidi marks out) | 500, 300 and 1,000 letters (C3, C31, C39) |
 | Photo pipeline | `src/lib/contrib/image.ts` `processPhoto`, `withDecodeSlot` (sharp `^0.35.6`, WebP 1,600 px q80 and 480 px q72, no metadata, original never written); `src/lib/contrib/storage.ts` `newStoredName`, `writePhotoFiles`, `readPhotoFile`, `deletePhotoFiles`, `uploadsDir` | post photos are made exactly as today (C11); a new table holds them (decision f) |
 | Live camera | `src/components/camera/CameraPane.tsx` (`getUserMedia`, phases `start … nocamera`); `src/components/camera/shutter.ts` `grabFrame`, `shotFix`; `src/components/live/sensors.ts` `LiveSensors` (`watchPosition`, a `Fix` with `at`) | the post camera and the camera-first flow (C9 to C11, C15) |
-| Locking | `src/lib/auth/contact.ts` `contactKeys`, `lock`, `unlock` (AES-256-GCM, kind in the associated data) | a new lock kind `photo` for spots (C14). `unlock` has no caller yet and its comment asks for the owner's word: rule 3 of spec §7 ("only moderators see the exact spot"), approved on 25 December 2026, is that word, and the console card says so in its pull request |
+| Locking | `src/lib/auth/contact.ts` `contactKeys`, `lock`, `unlock` (AES-256-GCM, kind in the associated data) | a new lock kind `photo` for spots (C14), bound to the photo's id as well (decision f). `unlock` has no caller yet and its comment asks for the owner's word: rule 3 of spec §7 ("only moderators see the exact spot"), approved on 25 December 2026, is that word, and the console card says so in its pull request |
 | Point to place, without logging the point | `src/lib/auth/position.ts` `placeOfPosition` (runs `placeAtPoint` of `src/lib/contrib/places.ts` with parameter logging off); `COUNTRY` of `src/lib/map/nearme` | the union or upazila under a photo (C12) |
 | Distance to a drawn site | `src/lib/contrib/confirm.ts` `distanceToSite` (P1 point or P2 line) | "Taken at the work's site" (C13) and the console's distance (C58) |
 | "Pin it here" | `CaptureFlow.tsx` pin step; `PIN_HERE_MAX_ACCURACY_METRES` 50; `createContribution` kind `pin` (`src/lib/contrib/store.ts:266`) | C16 sends the same waiting `pin` |
@@ -88,9 +95,10 @@ cached feed.
 **b. Migrations (decision 2).** Two files, one for each part of the build: `170_posts.sql`
 (part 1: posts, photos, comments, likes, notices, tally, trash) and `171_posts_safety.sql` (part 2:
 reports, asks, holds, moderators, alerts, messages, the log's new actions, the console session's
-account). 161 is step 2's; nothing on any branch holds 162 to 199; 162 to 169 are left for step 2's
-fixes, which would also reach for 162. `scripts/migrate.ts` applies files by name and skips the
-applied ones, so a step 2 fix numbered 162 that lands after 170 still applies. The numbers are fixed
+account). 161 and 162 are step 2's (162 came with the fixes from its whole-step review); `main`
+holds nothing from 163 to 199, and 163 to 169 are left for step 2's later fixes.
+`scripts/migrate.ts` applies files by name and skips the applied ones, so a step 2 fix numbered
+163 that lands after 170 still applies. The numbers are fixed
 when the step branch `net3-step` is cut: if a file of 170 or 171 exists by then, the next free pair
 is taken and this plan is corrected in the same commit. Alternative weighed: one migration for the
 step. Not chosen: part 2 may wait for the owner's word on the cost, and a table nobody uses for
@@ -160,9 +168,15 @@ What the server cannot prove, and the plan does not pretend to: that the positio
 the photo came from the camera and not from a program, and that the two times are the phone's real
 clock. It proves only that the photo arrived with a position of the required kind. The spot is
 stored with `lock('photo', …)` (a new `LockKind`, so it never opens as a member's area position),
-is read only by the console (the first caller of `unlock`), and is deleted with the photo row. A
-photo's position never changes the member's area and the area position is never used for a post
-(C14). Coordinates never enter an address, a limit key or a log (the rule of `position.ts`).
+is read only by the console (the first caller of `unlock`), and is deleted with the photo row. The
+lock binds the spot to its own photo: the photo's id goes into the associated data beside the
+kind, so a locked spot copied into another photo's row does not open. Step 2's whole-step review
+asks for this before anything is built that unlocks a value (`docs/SIGNUP.md`, "Before the gate is
+lifted", item 6 of the review's list), and the console is the first thing that does. The locked
+values of step 2 (contact details, a member's area position) keep their form: nothing in this
+step unlocks them. A photo's position never changes the member's area and the area position is
+never used for a post (C14). Coordinates never enter an address, a limit key or a log (the rule
+of `position.ts`).
 
 **g. Blur (decision 7).** On the phone, before posting: `BlurEditor` draws the photo on a canvas,
 the member marks rectangles, and each is pixelated in place (drawn down to one sixteenth and back
@@ -498,7 +512,7 @@ in `CLIENT_NAMESPACES`.
 | 30 | The rules for posts and their numbers | C52, C53 | 32 | M | 0.45M |
 | 31 | Terms and Privacy | C54 | — | M | 0.45M |
 | 32 | Leaving: the member's choice | C64, C65 | 30 | M | 0.45M |
-| 33 | Docs for the switch going on | — | — | S | 0.2M |
+| 33 | Docs for the switch going on | — | — | M | 0.45M |
 
 **Order, in waves** (cards in one wave touch different files and may run side by side; the second
 to finish merges the step branch in, as in step 2):
@@ -510,16 +524,34 @@ to finish merges the step branch in, as in step 2):
   private preview before part 2 is done. The owner looks at the measured cost (§9) before part 2
   starts.
 - Part 2: 17 → (18 ∥ 19 ∥ 22) → (20 ∥ 23) → (21 ∥ 24 ∥ 28) → 25 → (26 ∥ 27) → 29 → (30 ∥ 32) → 31
-  → 33, then the gates and the walk.
+  → 33, then the sweep, the review of the whole step, the gates and the walk ("After the cards"
+  below).
 
 **Tokens.** The rates are S 0.2M, M 0.45M and L 0.65M a card (builder, reviewer and fix rounds
 together), set from what step 2's cards took. Part 1 is 16 cards, about **7.7M** tokens (9 M, 5 L,
-2 S); part 2 is 17 cards, about **7.55M** (13 M, 2 L, 2 S); the step is 33 cards, about **15.25M**
-tokens (call it 15M). How sure: step 2's table (its §9 at `8456f2d`, the sessions' own counts)
+2 S); part 2 is 17 cards, about **7.8M** (14 M, 2 L, 1 S); the step is 33 cards, about **15.5M**
+tokens. How sure: step 2's table (its §9 at `8456f2d`, the sessions' own counts)
 has twenty card parts. Sixteen took about 0.34M each; four builder sessions ran to 0.9M, 1.1M,
 1.1M and 3M, which makes 0.6M a part over all twenty. At 0.34M a card this step would be about
-11M, at 0.6M about 20M. The gates at each merge, the walk of 74 checks in two languages and the
-orchestrator's own work are not in these figures.
+11M, at 0.6M about 20M. These figures are for the 33 cards alone.
+
+**After the cards.** Step 2 needed three kinds of work after its planned cards, and this step is
+planned to need them too: sweep cards that take in the reviewers' small findings (step 2's card
+15, in four parts), the fixes from one review of the whole step (its card 16), and the fixes from
+the walk (its cards 17 and 18, after two walks). By step 2's finished table (its §9 on `main` at
+`9b53c63`, the sessions' own counts), its planned cards took about 9.1M tokens against 4.3M
+planned, and this later work about 6.7M more: 2.9M for the sweeps, 0.25M counted for the review's
+fixes, 3.55M for the walks' fixes. That is about three quarters on top of the cards. On the same
+pattern this step is about **27M** tokens in all (between about 19M and 34M), about 11M of it
+after the cards. It is the pattern of one step, not a rule. The reviewers, the whole-step review
+and the walks themselves stand in step 2's table only by the size of their last context (about 3M
+together), and the orchestrator's own work is not in it, so neither is in these figures.
+
+To keep the later work small: each card's brief takes in what step 2's sweeps, review and walks
+found (cards 15 to 17 in its `cards/` folder); a sweep runs at the end of each part, not once at
+the end of the step; and part 1 is walked on a test server with the switch on before part 2
+starts, so that what the walk finds in posting and reading is fixed before the console is built
+on it.
 
 **Every card** obeys C69 to C74, whatever its own checks: words in bn and en in the namespaces of §4;
 360 px with no sideways scrolling and 44 px buttons (the card adds its screens to
@@ -531,9 +563,9 @@ addresses to `e2e/net3-requests.spec.ts`); lists are paged and sealed; photos ar
 `GET /api/posts/photo/[photoId]`. Tests use invented people, `@example.com`, made-up points and the
 test address ranges `203.0.113.0/24` and `198.51.100.0/24`; each spec removes only what it made.
 The blocks below follow the order of building (card 32 before card 31).
-`docs/ARCHITECTURE.md` and `docs/DESIGN.md` are written once, by card 33, so that cards running
-side by side never meet in them. The rows of `docs/SPEC.md` and the sentences of `CLAUDE.md`
-change with their cards (table below), in at most one card of a wave.
+`docs/ARCHITECTURE.md`, `docs/DESIGN.md` and the step's own docs file are written once, by card
+33, so that cards running side by side never meet in them. The rows of `docs/SPEC.md` and the
+sentences of `CLAUDE.md` change with their cards (table below), in at most one card of a wave.
 
 **The written rules, and the card that changes each** (the builder writes the approved words of
 spec §7 and no others):
@@ -703,8 +735,11 @@ spec §7 and no others):
   `src/app/api/media/route.ts` and `[id]/route.ts` (headers); `src/lib/contrib/rules.ts`
   `mediaAccess`; `src/lib/auth/position.ts`; `src/lib/auth/contact.ts`; `confirm.ts`
   `distanceToSite`; `worker/jobs/index.ts`.
-- Touch: `src/lib/auth/contact.ts` (`LockKind` adds `'photo'`; + test: a photo lock never opens as
-  `position`); new `src/lib/posts/photo-position.ts` (`checkPhotoPosition`, + test); new
+- Touch: `src/lib/auth/contact.ts` (`LockKind` adds `'photo'`; `lock` and `unlock` take the id of
+  the row a value belongs to and put it in the associated data: required for `photo`, not given
+  for step 2's kinds, whose stored values open as before; + test: a photo lock never opens as
+  `position`, nor under another photo's id, nor with no id); new
+  `src/lib/posts/photo-position.ts` (`checkPhotoPosition`, + test); new
   `src/lib/posts/photos.ts` (`storePostPhoto`, `attachPhotos` with the place, `rough`, `at_site`,
   the locked spot, `pinHere` → a waiting `pin` through `createContribution`; the `here` page: the
   union or upazila of the first photo; `photoAccess`; + `photo.int.test.ts`); new
@@ -718,7 +753,8 @@ spec §7 and no others):
   time, in the future, outside the country: refused; edges pass. `at-site.test.ts` — 299 m at 100 m
   accuracy yes; 301 m no; 50 m at 101 m accuracy no; a P2 line measured to the line; a work with
   no drawn site never. `photo.int.test.ts` — the stored file has no metadata and is WebP at two
-  sizes; the spot column holds no coordinate as text or bytes, unlocks to the sent point; the place
+  sizes; the spot column holds no coordinate as text or bytes, and unlocks to the sent point under
+  its own photo's id and under no other; the place
   is the union at 1 km and the upazila above; access: public post anybody, hidden post author and
   moderator, removed post moderator, unattached its uploader; `Cache-Control: private, no-cache`;
   an id is 22 random characters; no photo is blurred by any path but a request (C46 is proved in
@@ -981,8 +1017,9 @@ spec §7 and no others):
   and for a photo the spot on DeshMap's own map and the distance to a drawn site.
 - Read: `QueueItemCard.tsx` (the outside map link at line 26); `MiniMap.tsx` (the basemap);
   `src/lib/auth/contact.ts` `unlock`.
-- Touch: new `src/lib/posts/item.ts` (`itemFacts`: unlocks the spot, the first caller of `unlock`,
-  with the owner's ruling named in the comment; distance by `distanceToSite`; + int test); new
+- Touch: new `src/lib/posts/item.ts` (`itemFacts`: unlocks the spot with its photo's id, the first
+  caller of `unlock`, with the owner's ruling named in the comment; distance by `distanceToSite`;
+  + int test); new
   `src/components/admin/SpotMap.tsx` (lazy client); `PostQueueItem.tsx`; `QueueItemCard.tsx` (with
   the switch on: no outside map link; the position drawn on `SpotMap`); `admin` words; new
   `e2e/net3-console-item.spec.ts`.
@@ -1114,11 +1151,14 @@ spec §7 and no others):
 
 ### Card 33 — Docs for the switch going on
 - Goal: the docs say how things are with posts. No code.
-- Touch: `docs/SPEC.md` (§8, the routes, and whatever the cards' rows left), `docs/ARCHITECTURE.md`
-  (the posts tables, the addresses, the settings, the worker jobs, the cache rules, the
-  "Performance budget" figure), `docs/DESIGN.md` (the post card, the sheet, the lines of spec §5),
-  `docs/README.md`, `docs/specs/README.md` (the step's state), `.env.example` (notes), this plan's
-  §9.
+- Touch: `docs/SPEC.md` (§8, the routes, and whatever the cards' rows left); new `docs/POSTS.md`,
+  the step's own file as step 2 has `docs/SIGNUP.md` (the posts tables, every address and its
+  answers, the settings, the limits, the worker jobs, the cache rules, the console, switching
+  posts on and off, known and not built); `docs/ARCHITECTURE.md` (the module map's lines, a
+  pointer to `POSTS.md`, the "Performance budget" figure, and no more: step 2's docs card had to
+  move its detail out of this file, which is 120 KB); `docs/DESIGN.md` (the post card, the sheet,
+  the lines of spec §5); `docs/README.md` (the row for `POSTS.md` and the task row);
+  `docs/specs/README.md` (the step's state); `.env.example` (notes); this plan's §9.
 - Out of bounds: any code; `CLAUDE.md` (cards 9, 26 and 29 change it).
 
 ## 7. Tests
@@ -1207,16 +1247,18 @@ suite.
 
 ## 8. Risks
 
-1. **Step 2 is still moving.** This plan was written at `7dd17b8` and checked at `8456f2d`, after
-   step 2's sheet sweep (`JoinSheet.tsx`, `JoinSheetLazy.tsx`, the `join` words: cards 6 and 32)
-   and its docs card (`docs/ARCHITECTURE.md`, `docs/DESIGN.md`, `docs/SPEC.md`, `.env.example`:
-   cards 1, 5, 11, 14, 28, 29 and 33) were merged. One step 2 branch was still open then,
-   `origin/net2-c15c-me-position-sweep`; of its files step 3 also touches `DeleteAccountPanel.tsx`
-   (card 32), `src/lib/contrib/limits.ts` (card 1), the `contrib` words (card 11) and
-   `src/lib/follow/store.ts`. The step branch `net3-step` is cut only when step 2 has passed its
-   gates and its walk and is on `main`; card 1 starts by reading those files as they then are. A
-   step 2 fix after the cut that touches a shared file is merged into `net3-step` before the next
-   card starts. A step 2 migration fix takes 162 to 169 (decision b).
+1. **Step 2 landed after this plan was written.** The plan was written at `7dd17b8` of `net2-step`
+   and checked at `8456f2d`. Step 2 then passed its gates and its walks and was merged (pull
+   request #34), with its last cards: two more sweeps, the fixes from its whole-step review and
+   the fixes from two walks. Checked again at `main` `9b53c63`: every file and function named here
+   is still there. Of the files this plan touches, those last cards and one fix after the merge
+   (pull request #37) changed `JoinSheet.tsx` and `JoinSheetLazy.tsx` (card 6), the Terms and
+   Privacy contents and their test (card 31), `src/lib/contrib/limits.ts` (card 1),
+   `src/lib/auth/contact.ts` (card 8), `src/lib/follow/store.ts` and the docs (card 33, and the
+   cards that change a row of `docs/SPEC.md`). The step branch `net3-step` is cut from `main`;
+   each card starts by reading its files as they then are. A step 2 fix after the cut that touches
+   a shared file is merged into `net3-step` before the next card starts. A step 2 migration fix
+   takes 163 to 169 (decision b).
 2. **The lawyer's reading** comes before opening (ruling 16). Read after the build, a change to the
    rules page, the Terms, the Privacy page or the age question is a word change; a change to who may
    ask, what is kept or for how long is a card.
@@ -1246,7 +1288,10 @@ suite.
    switch stays off in the preview until card 29 has landed.
 8. **Blur at once by anybody** (C47) can be misused to blur photos for no reason: five a day from a
    device, thirty an hour from an address, and a new device costs a cleared cookie. The moderator
-   puts the clear picture back. This is the owner's ruling; the numbers are settings.
+   puts the clear picture back. This is the owner's ruling; the numbers are settings. Over IPv6 a
+   new address is as cheap as a new cookie until step 2's open item on limits by address is built
+   (`docs/SIGNUP.md`, "Before the gate is lifted", item 2 of the review's list). That item is due
+   before the public opening, and it matters more once posts are on.
 9. **One moderator.** "Within a day" rests on the owner's daily time (spec §8). The plan builds the
    second moderator's way in (card 22's script) but names nobody.
 
@@ -1335,6 +1380,10 @@ Filled in as cards finish (tokens in millions; builder, reviewer, fix rounds).
 | 31 | | | | |
 | 32 | | | | |
 | 33 | | | | |
+| Sweep, part 1 | | | | |
+| Sweep, part 2 | | | | |
+| Review of the whole step, and its fixes | | | | |
+| Walks, and their fixes | | | | |
 
 Before the cards (the harness's count for each session, then in brackets the session's own count
 where it gave one). For the spec: research 131k, its re-check 96k, the independent review 129k.
