@@ -1,4 +1,4 @@
-# 107 · AH2c: rule 11, no marker where a look-alike fits the work's words better
+# 107 · AH2c: rules 11 and 12, no marker where a look-alike fits better or another district is named
 
 After read 1 of the "about here" markers failed (seed `dm-about-read-1`, 25 Dec 2026: 193 of 200 right, NSDI 6
 wrong of 140, OpenStreetMap 1 of 30, DGHS 0 of 30). Branch `ah2c-name-fit` from main c22b163. Builder session, 25 Dec
@@ -8,29 +8,44 @@ wrong of 140, OpenStreetMap 1 of 30, DGHS 0 of 30). Branch `ah2c-name-fit` from 
 
 - **A (5).** The work's texts carry a word the list's name for the picked institution lacks (a village, a person's
   name, a pair of initials), while a look-alike of a name-only list, shown to the readers, has it. One of the five
-  the other way round: the list's name carries a word more and a look-alike matches the texts exactly.
+  the other way round: the list's name carries a word more (the upazila's name) and a look-alike matches the texts
+  exactly.
 - **B (1).** The names differ by one letter that makes another place name; a look-alike matches the texts exactly.
 - **C (1).** The record's location words name another upazila and district than the places it resolved to.
 
 ## What was built
 
-- **`etl.about_alike_fits_better(payload, pick)`** (`00_rules.sql`) with three helpers, `etl.about_word_key`,
-  `etl.about_initials`, `etl.about_keys_close` and `etl.about_words_missing`. Refused: some look-alike (`alikes`) has
-  more of the phrase's words (`phrase.core`, as the readers were asked about it) than every name of the picked
-  candidate. Words are `etl.inst_core`'s, so kind, level and status words do not count (sheet rules D and J). Spelling
-  does not count: consonant skeleton without h, one consonant more or less (keys of three or more), two words written
-  as one or one as two, a word of the name that begins with the phrase's word (four letters or more), a run of initials
-  as one word, the usual spellings of the four directions and "middle"; a kind word the phrase puts first and a title
-  before a person's name are never lacking. One consonant for another counts (pattern B). Reads only the payload.
-  A pick missing from the candidates is refused (fail closed); no look-alike, no refusal.
-- **`etl.about_rows`**: rule 11 refuses in `good`, like rule 6, so rule 7 still counts the pick and rule 10 takes the
-  work's other parts with it. Comment block updated.
-- **`etl/check/about.ts`**: "about-here markers where a look-alike fits the work's words better than the institution",
-  on the marker's item; needs `loc_candidate` and the rule function (a pub checked before the next build loads the
-  rules reads as "cannot be read"). Prints while the gate is closed, blocks once open, as the others.
-- SPEC section 5 rule 11, section 9 paragraph on read 1; PLAN's table of checks.
+- **Rule 11, `etl.about_alike_fits_better(payload, pick)`** (`00_rules.sql`) with helpers `etl.about_word_key`,
+  `etl.about_initials`, `etl.about_keys_close` and `etl.about_words_fit` (the last two in plpgsql: as one query over
+  word pairs it took 70 ms an item, now under 1 ms). `about_words_fit(q, n)` gives {words of the phrase the name
+  lacks, words of the name the phrase lacks}. Refused when some look-alike (`alikes`) beats every name of the picked
+  candidate: (a) fewer phrase words lacking, or (b) both lack none and the look-alike has fewer extra words (the
+  coordinator's addition: the reversed case). Words are `etl.inst_core`'s, so kind, level and status words do not
+  count (sheet rules D and J). Spelling does not count, the same way on both sides: consonant skeleton without h, one
+  consonant more or less (keys of three or more), two words written as one or one as two, a word of the name that
+  begins with the phrase's word (four letters or more), a run of initials as one word, the usual spellings of the four
+  directions and "middle"; titles before a person's name and a kind word the phrase puts first never count; in the
+  name, misspelt kind words `inst_core` keeps (Grils, Dakil, Schul …) and Woman, Mohila, Dak. never count as extra. One
+  consonant for another counts (pattern B). Reads only the payload. A pick missing from the candidates is refused
+  (fail closed); no look-alike, no refusal.
+- **Rule 12, `etl.about_district_elsewhere(found, districts, district_id, own_names)`** with
+  `etl.about_names_found(text, names)`. In `about_rows`: the district names are `pub_next.place_alias` at tier
+  district, of one district only, four letters or more (as step 60's `bld.district_word`, without its one-word limit);
+  the item's location words are matched as whole words after `dm_norm`; refused when one or more are named and none is
+  the marker's district. A name that is also one of the work's own unions' or upazilas' names (`place_alias` of
+  `work_place` union_id / upazila_id at precision 3-4) does not count. The comment and SPEC call it blunt, as the
+  coordinator asked.
+- **`etl.about_rows`**: both refuse in `good`, like rule 6, so rule 7 still counts the pick and rule 10 takes the
+  work's other parts with them. `good` now joins the item (`%1$s`) instead of a subselect; a marker with no item was
+  already impossible (step 37's `ok`).
+- **`etl/check/about.ts`**: the rule 11 check (unchanged label, now both halves) and a new one, "about-here markers
+  whose location words name another district", which reads the names again from the schema's `place_alias` and
+  `work_place`. Prints while the gate is closed, blocks once open, as the others.
+- SPEC section 5 rules 11 and 12, section 9 paragraph on read 1; PLAN's table of checks.
 
 ## How it was chosen (read-only on live; read 1's 200 as a tuning set)
+
+Rule 11, first half (from the first round):
 
 | Formulation | read-1 wrong refused | read-1 right refused | would-draw refused | NSDI / OSM / DGHS |
 |---|---|---|---|---|
@@ -42,48 +57,62 @@ wrong of 140, OpenStreetMap 1 of 30, DGHS 0 of 30). Branch `ah2c-name-fit` from 
 | **F6 chosen: F1 with the spelling allowances above** | **5 of 7** | **0 of 193** | **339 (2.2%)** | **330 / 9 / 0** |
 | F7 F6 + one consonant for another (keys of 4+) | 4 of 7 | 0 of 193 | 324 | not built: loses B |
 
-F1-F4 by a scratch script over the exported payloads with the live database's `dm_norm`, `inst_core` and skeletons;
-F5-F7 by the functions themselves in a throwaway database holding the exported payloads. F2/F3 catch the "word more"
-case of A and miss the initials case; the extra words are mostly typos or kind words a list's name keeps, so they cost
-right markers. The 4 right markers F1 refused were spelling (directions, two words as one, a glued word); the
-allowances took them back, and two draws of 15 refused markers outside read 1 showed more spelling (h, initials,
-titles), also allowed for. The read-1 split is on the tuning set: read 2 is the test.
+Second round (the coordinator's two additions, conservative: one more read is allowed, at most 2 wrong a list):
+
+| Rule | read-1 wrong refused | read-1 right refused | would-draw refused (own) | NSDI / OSM / DGHS |
+|---|---|---|---|---|
+| 11 (b) alone, the allowances on both sides | 1 (the reversed case) | 1 | 139 | 137 / 2 / 0 |
+| 11 (b), Woman / Mohila / Dak. not extra (built) | 1 | 1 | 128 | 126 / 2 / 0 |
+| **11, both halves (built)** | **6 of 7** | **1 of 193** | **467 (3.0%)** | 456 / 11 / 0 |
+| 12 without the own-union/upazila exception | 1 (pattern C) | 0 | 44 | 33 / 6 / 5 |
+| **12 with it (built)** | **1** | **0** | **17** | 10 / 2 / 5 |
+| **11 and 12 together** | **7 of 7** | **1 of 193** | **484 (3.2%)** | 466 / 13 / 5 |
+
+Well under the 6% stop line. The one right marker refused is a list's name with a word more (a village and a
+misspelt kind word) and a look-alike without them: the price of (b). Rule 12 refuses nothing that rule 11 does. The
+SQL run of rule 12 in the throwaway database matched a scratch script over the export (44 and 17). The read-1 split
+is on the tuning set: read 2 is the test.
 
 ## What it does to the markers (today's `bld.about_would`, rule 10 applied)
 
 | | markers | works | NSDI | OpenStreetMap | DGHS |
 |---|---|---|---|---|---|
 | before | 15,359 | 15,149 | 13,230 | 1,072 | 1,057 |
-| **after** | **15,017** | **14,810** | 12,897 | 1,063 | 1,057 |
-| gone | 342 | 339 | 333 | 9 | 0 |
+| after rule 11 (a) only (first round) | 15,017 | 14,810 | 12,897 | 1,063 | 1,057 |
+| **after rules 11 and 12** | **14,872** | **14,666** | **12,761** | **1,059** | **1,052** |
+| gone | 487 | 483 | 469 | 13 | 5 |
 
-(339 refused, 3 more parts of the same works.) A third draw of 15 refused markers outside read 1, judged by the builder
-from the payload texts: 6 rightly refused, 3 wrongly (a typo in the list's name: a letter for another, a glued word),
-6 cannot tell (initials swapped, one consonant for another, a place word the institution's union holds). The rule
-costs some right markers to remove the pattern of read 1's wrong ones; at 2.2% that is far under the 15% line.
+(484 refused, 3 more parts of the same works.)
 
-Run time: about 9 s over 15,359 markers in the throwaway database, with the machine busy.
+## Judged by the builder from the payload texts (refused markers outside read 1)
 
-## Pattern C: no rule
+- First round, rule 11 (a), third draw of 15: 6 rightly refused, 3 wrongly, 6 cannot tell.
+- Second round, a fresh draw of 15 refused only by the new parts (12 by rule 11 (b), 3 by rule 12): **3 rightly
+  refused** (two whose texts contradict each other on the district, one where the texts and the look-alike name a
+  girls' school and the list's point is a high school), **9 wrongly** (the list's name adds the union's, upazila's
+  or district's name: 4; a typo, other initials or a stream such as BM: 4; a division's name standing for an old district: 1),
+  **3 cannot tell** (a village word before the name). The same draw before Woman / Mohila / Dak. were exempted held 4
+  more wrongly refused (one college's "Woman College" against the look-alike's "Women's College"). Half (b) costs mostly right markers, as expected: read 1's one
+  wrong item of that kind had its upazila's name as the extra word too, so an exception for place words would lose
+  it.
 
-No clean signal in the build. Measured:
-- the record's best place came from the buying office (`office_upazila`): 1,307 works (8.5%), 14 rows of read 1 with
-  1 wrong;
-- the location words name districts (step 60's district words), none the marker's district: 44 markers, read 1's wrong
-  item among them and no right one, but read by hand only about 8 of the 44 contradict; most are upazilas that share
-  a district's or a division's name, or a district name inside an institution's or union's name.
-
-A reader of named places that knows upazila, district and division names apart would be new work, not built here.
+Run time: rule 11 under 1 s over 15,359 markers in the throwaway database (machine load about 40); rule 12 well under.
 
 ## Tests
 
-- `test_rules.sql` through the throwaway database: 1,281 cases plus 16 stage cases, all pass (rule 11: 44 new).
-- `about.int.test.ts`: 36 of 36. New: four works (a look-alike with a word more; one of the same name spelt otherwise
-  and one with a status word; one part refused takes the other; a look-alike with a word the phrase lacks), the step 37
-  list, and the check failing alone on an item that gains a better look-alike. Without the rule 10 tests fail.
+- `test_rules.sql` through the throwaway database: 1,302 cases plus 16 stage cases, all pass (`about_words_fit` both
+  counts; (b) refuses, does not refuse when the look-alike has a word more, when either lacks a phrase word, or for a
+  misspelt kind word; names found as whole words; the district rule with the own district, none, the own union's
+  name, no own names, no district).
+- `about.int.test.ts`: 37 of 37. New works: the reversed case; a location word naming another district; another and
+  the own; a district named like the work's own union; a name two districts share. The step 37 list, and the checks
+  failing alone on: an item whose picked name gains a word more; an item whose location words gain another district;
+  the work's union losing the name it shares with a district. Switched off in `about_rows`: rule 11 whole, 10 tests
+  fail; rule 11 (b), 6; rule 12, 10; rule 12's exception, 6.
 - `pnpm typecheck`, `pnpm lint`; unit tests 167 (auth, no settings) and 1,768 (the rest, with settings).
 
 ## Not done
 
-- The real build with this rule has not run (the build lock was held), and `reconcile.ts` was not run.
-- Patterns A's "word more" case and C get no rule; read 2 may meet them again.
+- The real build with these rules has not run (the build lock was held), and `reconcile.ts` was not run.
+- Rule 12 is blunt on purpose; a reader of named places that tells upazila, district and division names apart (and an
+  old district from a new one) would be new work.
