@@ -18,6 +18,7 @@ import { placeName } from '@/lib/i18n';
 import { PLACE_BUTTON, type AreaChoice } from './area-client';
 import { post, type Line } from './join-client';
 import { geolocationLine, positionProblemLine, readPositionOnce } from './position-client';
+import { sayPosition, useOtherPositionSaid } from './position-said';
 import { useSay } from './parts';
 
 /** What "Where I am now" came to: the area set (and followed, unless the list was full), and its union. */
@@ -44,6 +45,10 @@ export function WhereIAm({
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
   const live = useRef(true);
+  // Another control stored or deleted the position: a line about this button's last press is stale (C18 item 1).
+  useOtherPositionSaid('where', () => {
+    if (!busy) setLine(null);
+  });
   useEffect(() => {
     // Set again on every mount: React's development double mount runs the cleanup once in between.
     live.current = true;
@@ -73,6 +78,7 @@ export function WhereIAm({
     setBusy(false);
     if (!answer.ok) return setLine(positionProblemLine(answer.problem.type));
     setLine(null);
+    sayPosition('stored', 'where');
     const { area, followed, union } = answer.data;
     // The server follows the area with the account; the device's list shows it at once too.
     if (followed) followItem('place', area.placeId);
@@ -134,6 +140,10 @@ export function PlacedArea({
 }) {
   const { t, lang } = useI18n();
   const name = placeName(placed.area, lang);
+  // The press stored a position; the switch or "Delete it" may delete it while this is still shown,
+  // and store one again: the line says only what is true now (C18 item 1).
+  const [stored, setStored] = useState(true);
+  useOtherPositionSaid('where', (said) => setStored(said.state === 'stored'));
   return (
     <div className="flex flex-col gap-4" data-testid="where-i-am-placed" data-place-id={placed.area.placeId}>
       <p role="status" className="flex items-start gap-3 rounded-card border border-accent bg-accent-soft px-4 py-3 text-body text-fg">
@@ -141,9 +151,11 @@ export function PlacedArea({
         <span className="min-w-0 break-words">{t(placed.followed ? 'contrib.position.area' : 'contrib.position.area.full', { place: name })}</span>
       </p>
       {/* The press stored a position: said here, with where to delete it, now that the lines under the button are gone (C17 item 9). */}
-      <p className="-mt-2 text-small text-muted" data-testid="where-i-am-stored">
-        {t(done === 'continue' ? 'contrib.position.stored' : 'contrib.position.stored.me')}
-      </p>
+      {stored && (
+        <p className="-mt-2 text-small text-muted" data-testid="where-i-am-stored">
+          {t(done === 'continue' ? 'contrib.position.stored' : 'contrib.position.stored.me')}
+        </p>
+      )}
       {placed.union && (
         <button
           type="button"

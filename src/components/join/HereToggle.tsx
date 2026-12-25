@@ -14,7 +14,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { cn } from '@/components/ui/cn';
 import { placeName } from '@/lib/i18n';
@@ -24,6 +24,7 @@ import type { HERE_EVENT, HereEvent } from './here-now';
 import type { Line } from './join-client';
 import { useSay } from './parts';
 import { geolocationLine, positionProblemLine, readPositionOnce } from './position-client';
+import { sayPosition, useOtherPositionSaid } from './position-said';
 
 // here-now.ts's HERE_EVENT, written out so the switch does not load the sender to listen; the type
 // keeps the two equal.
@@ -39,7 +40,20 @@ export interface HereState {
 
 type Shown = { place: AreaChoice | LastPlace; followed: boolean | null } | null;
 
-export function HereToggle({ initial, refresh = true }: { initial: HereState; /** The sheet reads the page again only when it closes: a refresh now would drop it. */ refresh?: boolean }) {
+/** What the switch shows now: on, and the place it is in when known (with whether it is followed, when known). */
+export type HereShown = { on: boolean; place: AreaChoice | LastPlace | null; followed: boolean | null };
+
+export function HereToggle({
+  initial,
+  refresh = true,
+  onShown,
+}: {
+  initial: HereState;
+  /** The sheet reads the page again only when it closes: a refresh now would drop it. */
+  refresh?: boolean;
+  /** Told whenever on/off or the place changes: the area step goes on with it (C18 item 2). */
+  onShown?: (shown: HereShown) => void;
+}) {
   const { t, lang } = useI18n();
   const say = useSay();
   const router = useRouter();
@@ -54,6 +68,26 @@ export function HereToggle({ initial, refresh = true }: { initial: HereState; /*
     setOn(initial.on);
     if (!initial.on) setShown(null);
   }
+
+  // Another control stored or deleted the position: what this switch last said about it is stale
+  // ("deleted" beside a new "stored"), so it goes. "Delete it" also turned the switch off on the
+  // server: it shows off at once, before the page's refresh (C18 item 1).
+  useOtherPositionSaid('here', (said) => {
+    if (busy) return;
+    setLines([]);
+    if (said.state === 'deleted' && said.from === 'row') {
+      setOn(false);
+      setShown(null);
+    }
+  });
+
+  const tell = useRef(onShown);
+  useEffect(() => {
+    tell.current = onShown;
+  });
+  useEffect(() => {
+    tell.current?.({ on, place: on ? (shown?.place ?? null) : null, followed: on ? (shown?.followed ?? null) : null });
+  }, [on, shown]);
 
   useEffect(() => {
     if (!on) return;
@@ -77,6 +111,7 @@ export function HereToggle({ initial, refresh = true }: { initial: HereState; /*
     if (sent.kind === 'place') {
       setShown({ place: sent.place, followed: sent.followed });
       setLines([]);
+      sayPosition('stored', 'here');
     } else if (sent.kind === 'refused') {
       setLines([{ key: 'contrib.position.here.none' }, positionProblemLine(sent.reason)]);
     } else if (sent.kind === 'off') {
@@ -97,6 +132,7 @@ export function HereToggle({ initial, refresh = true }: { initial: HereState; /*
     setOn(false);
     setShown(null);
     setLines([{ key: turned.deleted ? 'contrib.position.here.off.deleted' : 'contrib.position.here.off' }]);
+    if (turned.deleted) sayPosition('deleted', 'here');
     if (refresh) router.refresh();
   };
 

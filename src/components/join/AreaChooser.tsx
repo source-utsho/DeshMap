@@ -8,7 +8,7 @@
 // same five tiers. It only draws and calls `onChoose`; the caller sends the place to
 // POST /api/auth/area. Nothing here reads the phone's position: WhereIAm does, only when pressed.
 
-import { MapPin } from 'lucide-react';
+import { ChevronRight, MapPin } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { searchable, useInstantSearch } from '@/components/search/useInstantSearch';
@@ -46,22 +46,28 @@ export function AreaChooser({ busy, onChoose, whereIAm, autoFocus = true }: Area
   return (
     <div className="flex flex-col gap-4">
       {offered && !searching && (
+        // A thing to tap, with a verb and a chevron; the filled "chosen" look only once it is chosen (C18 item 3).
         <button
           type="button"
           data-testid="join-area-offered"
           data-place-id={offered.placeId}
+          data-chosen={chosen === offered.placeId ? 'true' : 'false'}
           aria-busy={busy && chosen === offered.placeId}
           disabled={busy}
           // The one-tap answer has the focus; with no place to offer, the search field has it.
           autoFocus={autoFocus}
           onClick={() => choose(offered)}
-          className={cn(PLACE_BUTTON, 'border-accent bg-accent-soft hover:brightness-[0.97]')}
+          className={cn(
+            PLACE_BUTTON,
+            chosen === offered.placeId ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:bg-surface-2',
+          )}
         >
           <MapPin aria-hidden className="size-5 flex-none text-accent" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-body font-semibold break-words">{placeName(offered, lang)}</span>
+            <span className="text-body font-semibold break-words">{t('join.area.offered.choose', { place: placeName(offered, lang) })}</span>
             <span className="text-small text-muted">{t('join.area.offered')}</span>
           </span>
+          <ChevronRight aria-hidden data-testid="join-area-offered-chevron" className="size-5 flex-none text-muted" />
         </button>
       )}
 

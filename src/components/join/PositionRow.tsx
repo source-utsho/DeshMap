@@ -16,13 +16,24 @@ import { broadcastHereStop } from './here-stop';
 import type { Line } from './join-client';
 import { useSay } from './parts';
 import { positionProblemLine } from './position-client';
+import { sayPosition, useOtherPositionSaid } from './position-said';
 
-export function PositionRow({ sentAt }: { sentAt: string | null }) {
+export function PositionRow({ sentAt: given }: { sentAt: string | null }) {
   const { t, lang } = useI18n();
   const say = useSay();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
+  // What this page's own controls did since the server last said (C18 item 1): the row changes at
+  // once, not after the page's refresh; the server's next word replaces it.
+  const [now, setNow] = useState<{ given: string | null; sentAt: string | null } | null>(null);
+  const sentAt = now && now.given === given ? now.sentAt : given;
+  useOtherPositionSaid('row', (said) => {
+    setNow({ given, sentAt: said.state === 'stored' ? new Date(said.at).toISOString() : null });
+    // "Deleted" beside a position stored since is stale; so is a problem with an earlier press.
+    if (!busy) setLine(null);
+    router.refresh();
+  });
 
   const remove = async () => {
     setBusy(true);
@@ -38,7 +49,9 @@ export function PositionRow({ sentAt }: { sentAt: string | null }) {
       }
       // The sender of this tab stops too (on the map's pages it would get "off" at its next send anyway).
       void import('./here-now').then((m) => m.stopHereNow());
+      setNow({ given, sentAt: null });
       setLine({ key: 'contrib.me.position.deleted' });
+      sayPosition('deleted', 'row');
       router.refresh();
     } finally {
       setBusy(false);

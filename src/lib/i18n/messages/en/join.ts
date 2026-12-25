@@ -109,6 +109,7 @@ export const join: Translation<typeof source> = {
   'area.helper': 'DeshMap will open on this area’s map and feed.', // SPEC §5
   'area.follows': 'Choosing it also adds it to what you follow.', // C11c
   'area.offered': 'The place you were looking at on the map',
+  'area.offered.choose': 'Choose {place}', // the offered place as a button with a verb (C18 item 3)
   'area.search.label': 'Or search for another place',
   'area.search.first': 'Search for your area',
   'area.search.hint': 'Type the name of a district, upazila, union, city or pourashava',
@@ -118,6 +119,7 @@ export const join: Translation<typeof source> = {
   'area.search.failed': 'The search did not work.',
   'area.search.again': 'Search again',
   'area.skip': 'Not now',
+  'area.continue': 'Continue', // "Keep my area where I am" on, the place known (C18 item 2)
   'area.later': 'You can choose one later on “My page” too.',
   'area.not.place': 'This place cannot be an area. Choose a district, upazila or union.',
   'area.blocked': 'An area cannot be chosen on this account now.',
@@ -132,6 +134,10 @@ export const join: Translation<typeof source> = {
   'offer.cancelled': 'No passkey was added. Try again, or choose “Not now”.',
   'offer.area': 'Your area is {place}. You now follow it: it is on your Following page.',
   'offer.area.full': 'Your area is {place}. Your list of follows is full, so it was not followed.',
+  // Where the member is now ("Keep my area where I am"), in the switch's own words (contrib position.here.*): the area step's card and the passkey offer; not a chosen area (C18 item 2).
+  'here.place': 'Here now: {place}. You follow it while you are there.',
+  'here.place.full': 'Here now: {place}. Your list of follows is full, so it is not followed.',
+  'here.now': 'Here now: {place}.',
 
   'done.joined': 'Welcome to DeshMap, {name}.',
   'done.signed.in': 'You are signed in.',

@@ -96,3 +96,18 @@ export function registrationProblem(error: unknown): Problem {
   if (name === 'InvalidStateError') return { type: 'already_registered' };
   return { type: 'try_again' };
 }
+
+/**
+ * The words for an area after the area step: a chosen area ("Your area is …"), or, with `here`,
+ * where the member is now ("Keep my area where I am" on), in the switch's own words, never "your
+ * area" (C18 item 2). Whether it is followed may be unknown for `here` (null).
+ */
+export function areaOfferKey(area: { followed: boolean | null; here?: boolean }) {
+  if (area.here) return area.followed === false ? 'join.here.place.full' : area.followed ? 'join.here.place' : 'join.here.now';
+  return area.followed ? 'join.offer.area' : 'join.offer.area.full';
+}
+
+/** The same words for the place "here now" in the area step's card (C18 item 2). */
+export function hereKey(followed: boolean | null) {
+  return areaOfferKey({ followed, here: true });
+}
