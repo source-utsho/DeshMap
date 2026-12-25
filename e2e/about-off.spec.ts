@@ -42,7 +42,9 @@ test.describe('about here, switched off', () => {
   test('the map’s key at the union tier has no row for it', async ({ page }) => {
     await page.goto(`/?place=${works[0].unionId}`);
     await mapReady(page);
-    await expect(page.getByTestId('map-legend')).toBeAttached();
+    // over a marker, close enough that it would show
+    const { lon, lat } = works[0].rows[0];
+    await page.evaluate((center) => window.__deshmap!.getMap().jumpTo({ center, zoom: 13 }), [lon, lat] as [number, number]);
     await expect(page.getByTestId('legend-marks')).toBeAttached();
     await expect(page.locator('body')).not.toContainText(WORDS);
   });

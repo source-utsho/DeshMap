@@ -190,7 +190,7 @@ export interface AboutWork {
 /**
  * Writes the "about here" markers the test server shows in place of pub.work_about (playwright.config.ts
  * E2E_ABOUT; src/lib/data/about-fixture.ts) and gives them back: three real works, read only, that are
- * placed at a union and have a place hint, each in its own union, with markers of made-up
+ * placed at a union, have a place hint and are in a stage the map shows by default, each in its own union, with markers of made-up
  * institutions at made-up points inside it. One list each, the last work with two parts. Every
  * worker writes the same rows, and the file changes in one step, so tests may run side by side.
  */
@@ -198,14 +198,14 @@ export async function writeAboutFixture(): Promise<AboutWork[]> {
   const path = process.env.E2E_ABOUT_FIXTURE;
   if (!path) throw new Error('E2E_ABOUT_FIXTURE is not set (playwright.config.ts sets it)');
   const picked = await e2eDb()<{ work_id: string; record_id: string; union_id: string; union_name: string; upazila_name: string | null; points: [number, number][] }[]>`
-    with some as materialized (
+    with candidates as materialized (
       select w.work_id, w.anchor_record_id as record_id, wp.union_id
         from pub.place_hint h
-        join pub.work w on w.anchor_record_id = h.work_id and w.best_precision = 3 and w.stage = 'under_way' and coalesce(w.site_kind, '') <> 'purchase'
-        join pub.work_place wp on wp.work_id = w.work_id and wp.seq = 1 and wp.union_id like 'UN-%'
+        join pub.work w on w.anchor_record_id = h.work_id and w.best_precision = 3 and coalesce(w.site_kind, '') <> 'purchase'
+        join pub.work_place wp on wp.work_id = w.work_id and wp.seq = 1 and wp.stage = 'under_way' and wp.union_id like 'UN-%'
        where h.source = 'osm' and h.part = 0 and h.n_places = 1
        order by h.work_id limit 30),
-    three as (select * from (select distinct on (union_id) * from some order by union_id, work_id) s order by work_id limit 3)
+    three as (select * from (select distinct on (union_id) * from candidates order by union_id, work_id) s order by work_id limit 3)
     select t.work_id, t.record_id, t.union_id, u.name_en as union_name, z.name_en as upazila_name,
            (select json_agg(json_build_array(st_x(d.geom), st_y(d.geom)) order by d.path) from st_dump(st_generatepoints(u.geom, 2, 1)) d) as points
       from three t join pub.place u on u.place_id = t.union_id left join pub.place z on z.place_id = u.parent_id
