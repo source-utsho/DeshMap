@@ -56,8 +56,8 @@ with no matching item in `pub.loc_candidate` (two builds).
 
 **What `score` does:** run it only when both readers are done. The two files have different item ids, so
 an answer file belongs to one reader: the other reader's file, or one file given twice, is refused (equal
-verdicts are not). A malformed line goes back to its reader. A missing answer counts as wrong, and how
-many were missing is printed. **The first score fixes the answers:** changed files are refused after it,
+verdicts are not). A malformed line goes back to its reader. A file with answers
+missing is refused; `--allow-missing` scores it dry (missing = wrong) and fixes no hash; it is never recorded. **The first score fixes the answers:** changed files are refused after it,
 with or without `--record`. The bar is judged only by `etl/build/loc_gate_eval.sh`, with
 `LOC_GATE_ROLLBACK=1` unless `--record`. The recorded detail has the strata, the seed and both sha256.
 

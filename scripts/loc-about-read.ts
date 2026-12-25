@@ -2,7 +2,7 @@
 // the sample of would-draw markers for two fresh readers, and scores what they answered.
 //
 //   pnpm loc:about sample --seed dm-about-read-1 --n 200 --floor 30 --exclude <file> [--exclude <file> …]
-//   pnpm loc:about score <dir> [--record]
+//   pnpm loc:about score <dir> [--record | --allow-missing]
 //   … --test-db --dir loc-about-test        # dry run on the test database
 //
 // `sample` reads bld.about_would (step 65 writes it at every build) and writes
@@ -16,7 +16,8 @@
 // The second seed is drawn and recorded only on the first one's failure recorded in app.loc_gate_eval.
 //
 // `score <dir>` takes the <seed> folder. Run it when both readers are done: the first score fixes the
-// answers by their sha256 (loc/about-keys/<seed>.answers.json) and changed files are refused after it. The bar is judged by etl/build/loc_gate_eval.sh alone:
+// answers by their sha256 (loc/about-keys/<seed>.answers.json) and changed files are refused after it.
+// Files with answers missing are refused; --allow-missing scores them dry (missing = wrong), fixing nothing. The bar is judged by etl/build/loc_gate_eval.sh alone:
 // without --record it is run with LOC_GATE_ROLLBACK=1 (judges, prints, records nothing), with
 // --record it stores the measurement and opens or closes the gate.
 
@@ -197,7 +198,7 @@ async function fixAnswers(path: string, sha256: Record<Half, string>): Promise<v
 }
 
 async function score(argv: string[], holder: { current?: Sql }): Promise<void> {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { 'test-db': COMMON_OPTIONS['test-db'], record: { type: 'boolean', default: false } } });
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { 'test-db': COMMON_OPTIONS['test-db'], record: { type: 'boolean', default: false }, 'allow-missing': { type: 'boolean', default: false } } });
   if (positionals.length !== 1) throw new Error('score takes one folder: the one `sample` wrote the readers’ files under');
   const dir = resolve(positionals[0]);
   const key = await readKey(join(keysDir(dirname(dirname(dir))), `${basename(dir)}.key.json`));
@@ -216,11 +217,19 @@ async function score(argv: string[], holder: { current?: Sql }): Promise<void> {
     }
     sha256[half] = createHash('sha256').update(text, 'utf8').digest('hex');
     const r = parseAnswers(text, readerItems(key.items, key.seed, half));
+    if (r.problems.length) bad.push(`reader ${half}: ${r.problems.length} line${r.problems.length > 1 ? 's' : ''} with a problem`);
     bad.push(...r.problems.slice(0, SHOWN).map((p) => `reader ${half}, ${p}`), ...(r.problems.length > SHOWN ? [`reader ${half}: ${r.problems.length - SHOWN} more lines`] : []));
     answers[half] = r.answers;
   }
   if (sha256.a === sha256.b) throw new Error('not scored: both readers have the same answer file');
   if (bad.length) throw new Error(`not scored: these lines go back to their reader\n  ${bad.join('\n  ')}`);
+  const missing = HALVES.flatMap((h) => {
+    const ids = key.items.filter((i) => !answers[h].has(i.item)).map((i) => i[h]);
+    return ids.length ? [`reader ${h}: no answer for ${ids.length} of ${key.n} items (${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ', …' : ''})`] : [];
+  });
+  if (missing.length && (values.record || !values['allow-missing'])) {
+    throw new Error(`not scored${values.record ? ' (a read with answers missing is never recorded)' : ''}:\n  ${missing.join('\n  ')}`);
+  }
 
   const db = (holder.current = await openDb(values['test-db']));
   const database = await databaseOf(db);
@@ -234,7 +243,7 @@ async function score(argv: string[], holder: { current?: Sql }): Promise<void> {
     if (problem) throw new Error(problem);
   }
   // before anything of the result is shown, so that no answer can be changed after seeing it
-  await fixAnswers(join(keysDir(dirname(dirname(dir))), `${key.seed}.answers.json`), sha256);
+  if (!missing.length) await fixAnswers(join(keysDir(dirname(dirname(dir))), `${key.seed}.answers.json`), sha256);
 
   const where = new Map(key.items.map((i) => [i.item, `${i.record_id} part ${i.part}, ${i.a} and ${i.b}`]));
   const said = (a: AboutAnswer | null) => (a ? `${a.q1}/${a.q2}${a.note ? ` "${a.note}"` : ''}` : 'no answer');
@@ -253,5 +262,5 @@ run(async (holder) => {
   const [command, ...rest] = process.argv.slice(2);
   if (command === 'sample') return sample(rest, holder);
   if (command === 'score') return score(rest, holder);
-  throw new Error('pnpm loc:about sample --seed <seed> --exclude <file> … | pnpm loc:about score <dir> [--record]');
+  throw new Error('pnpm loc:about sample --seed <seed> --exclude <file> … | pnpm loc:about score <dir> [--record | --allow-missing]');
 });

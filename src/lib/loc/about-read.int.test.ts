@@ -185,6 +185,54 @@ describe('pnpm loc:about score', () => {
     expect(cli(['score', dir(S1)]).out).toMatch(/agent_site_about \| f .*\| f\s*$/m);
   }, 60_000);
 
+  describe('with answers missing', () => {
+    const cut = () => {
+      answer(S1, 'b');
+      const all = readFileSync(answers(S1, 'b'), 'utf8').trim().split('\n');
+      writeFileSync(answers(S1, 'b'), `${all.slice(7).join('\n')}\n`);
+      rmSync(join(loc, 'about-keys', `${S1}.answers.json`), { force: true });
+      return all.slice(0, 7).map((l) => (JSON.parse(l) as { item: string }).item);
+    };
+    const nothingKept = async () => {
+      expect(readdirSync(join(loc, 'about-keys')).filter((f) => f.endsWith('.answers.json'))).toEqual([]);
+      expect(await gate()).toEqual({ enabled: false, evals: 0 });
+    };
+
+    it('is refused, naming how many and the first few, and remembers nothing; so is an item not in the sample', async () => {
+      const gone = cut();
+      const r = cli(['score', dir(S1)]);
+      expect(r).toMatchObject({ status: 1, out: '' });
+      expect(r.err).toContain('reader b: no answer for 7 of 200 items');
+      expect(gone.filter((id) => r.err.includes(id))).toHaveLength(5);
+      answer(S1, 'b');
+      writeFileSync(answers(S1, 'b'), `${readFileSync(answers(S1, 'b'), 'utf8')}{"item":"b00000000","q1":"yes","q2":"no"}\n`);
+      for (const more of [[], ['--allow-missing']]) {
+        const x = cli(['score', dir(S1), ...more]);
+        expect(x).toMatchObject({ status: 1, out: '' });
+        expect(x.err).toMatch(/reader b: 1 line .*\n.*b00000000/);
+      }
+      await nothingKept();
+    }, 60_000);
+
+    it('runs dry with --allow-missing, counts them as wrong and fixes no hash', async () => {
+      cut();
+      const r = cli(['score', dir(S1), '--allow-missing']);
+      expect(r.status).toBe(0);
+      expect(r.out).toContain('193 of 200 right');
+      expect(r.err).toContain('ROLLED BACK');
+      await nothingKept();
+    }, 60_000);
+
+    it('is never recorded, with the flag or without', async () => {
+      cut();
+      for (const more of [[], ['--allow-missing']]) {
+        expect(cli(['score', dir(S1), '--record', ...more])).toMatchObject({ status: 1, out: '', err: expect.stringContaining('no answer for 7 of 200') });
+      }
+      await nothingKept();
+      answer(S1, 'b', key(S1).items.filter((x) => x.list === 'osm').slice(0, 3).map((x) => x.b));
+    }, 60_000);
+  });
+
   it('refuses settings that would send the verdict elsewhere, and lists that changed', async () => {
     expect(cli(['score', dir(S1), '--record'], { LOC_GATE_ROLLBACK: '1' }).err).toContain('do not go together');
     expect(cli(['score', dir(S1)], { LOC_GATE_DB: 'deshmap_test' }).err).toContain('LOC_GATE_DB');
