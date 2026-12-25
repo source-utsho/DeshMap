@@ -7,6 +7,7 @@ import { defineConfig } from '@playwright/test';
 // 3221. Both are started here unless they are already running (then the running ones are used, and
 // DESHMAP_PREVIEW_KEY in this shell must be the key that server was started with:
 //   set -a; . ~/services/deshmap/deshmap.env; set +a; pnpm test:e2e ).
+// With posts on (E2E_NET3, E2E_POSTS below) a site that is already running stops the run instead.
 //
 // E2E_PROD=1 runs them against a production build instead (`next build && next start`, same port):
 // what only a production build does — offline loading through the service worker, for one — is
@@ -54,18 +55,29 @@ const NET2_TESTS = /net2-(?!off)[^/]*\.spec\.ts$/;
 // E2E_POSTS=on, beside E2E_NET1=1 or E2E_NET2=1, runs the tests of steps 1 and 2 with posts on (and
 // sign-up, without which posts do nothing). Alone it runs the normal suite: steps 1 and 2 are off
 // there, so net3-off checks that the switch does nothing by itself.
-const NET3 = process.env.E2E_NET3 === '1';
+const NET3 = postsFlag('E2E_NET3', '1');
 const NET3_TESTS = /net3-(?!off)[^/]*\.spec\.ts$/;
 const NET3_OFF = /net3-off\.spec\.ts$/;
-const POSTS = NET3 || process.env.E2E_POSTS === 'on';
+const POSTS = postsFlag('E2E_POSTS', 'on') || NET3;
+
+/** These two count as written here or are left out. With any other value (E2E_POSTS=1) a run would leave posts off, pass, and prove nothing. */
+function postsFlag(name: 'E2E_NET3' | 'E2E_POSTS', on: string): boolean {
+  const value = process.env[name];
+  if (value && value !== on) throw new Error(`${name}="${value}" switches nothing on: write ${name}=${on}, or leave it out.`);
+  return value === on;
+}
 
 // These tests post, report and remove: never in the live database (`deshmap`), and never in one
-// this file cannot name (without a name postgres takes the user's, which is the same word).
+// this file cannot name. Without a name postgres takes the user's, which is the same word; and
+// postgres.js opens the database of a `database` parameter (…?database=…), whatever the path says.
 if (POSTS) {
   const url = process.env.DATABASE_URL;
-  const database = url && URL.canParse(url) ? decodeURIComponent(new URL(url).pathname.slice(1)) : '';
-  if (!database || database === 'deshmap') {
-    throw new Error(`With posts on, DATABASE_URL must name a scratch database (scripts/x4-scratch-db.sh), never the live one; it names ${database ? `"${database}"` : 'none'}.`);
+  const address = url && URL.canParse(url) ? new URL(url) : undefined;
+  const database = address ? decodeURIComponent(address.pathname.slice(1)) : '';
+  const parameter = address?.searchParams.has('database');
+  if (parameter || !database || database === 'deshmap') {
+    const named = parameter ? 'one in a `database` parameter, which counts before the path' : database ? `"${database}"` : 'none';
+    throw new Error(`With posts on, DATABASE_URL must name a scratch database in its path (scripts/x4-scratch-db.sh), never the live one; it names ${named}.`);
   }
 }
 
@@ -167,7 +179,8 @@ export default defineConfig({
     {
       command: PRODUCTION ? `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}` : `pnpm exec next dev --hostname 127.0.0.1 --port ${PORT}`,
       url: `${BASE_URL}/api/health`,
-      reuseExistingServer: true,
+      // With posts on, this run's own: one that is already there may be on any database, the live one too.
+      reuseExistingServer: !POSTS,
       timeout: PRODUCTION ? 400_000 : 120_000,
       // DESHMAP_ORIGIN blank ("none configured"): the server takes the host each request came to.
       // With the settings loaded it was the deployed site's, and every POST from a test page was

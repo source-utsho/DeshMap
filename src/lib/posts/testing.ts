@@ -100,6 +100,9 @@ const storedName = () => {
   return `${name.slice(0, 2)}/${name}`;
 };
 
+/** The posts seedPost() made in this process: whose each is, and its photos' files. A post that is gone tells neither any more. */
+const seeded = new Map<string, { accountId: string | null; files: string[] }>();
+
 /** A post in any state, with its photos. */
 export async function seedPost(post: SeedPost, db: Sql = e2eDb()): Promise<SeededPost> {
   await refuseLive(db);
@@ -125,6 +128,7 @@ export async function seedPost(post: SeedPost, db: Sql = e2eDb()): Promise<Seede
                 ${photo.spot === undefined ? randomBytes(80) : photo.spot}, ${createdAt})`;
     }
   });
+  seeded.set(postId, { accountId: post.accountId, files: photos.flatMap((p) => (p.clearName ? [p.storedName, p.clearName] : [p.storedName])) });
   return { postId, photos: photos.map(({ photoId, storedName: stored, clearName }) => ({ photoId, storedName: stored, clearName })) };
 }
 
@@ -172,16 +176,21 @@ export async function e2ePost({ author, ...post }: Omit<SeedPost, 'accountId'> &
  * uploaded, commented and were told, with their photo files. A post takes its comments, photos and
  * likes with it. The accounts themselves stay: delete them AFTER this, because an account deleted
  * first leaves its posts up under no name, and nothing finds them again.
+ *
+ * A post the test has deleted itself is cleaned up after as well: what others were told of it, and
+ * the files seedPost() gave it. Files the app made for it (an upload, a blur) are then named nowhere
+ * but in app.photo_trash: a test that deletes such a post reads their names first and removes them.
  */
 export async function cleanPosts({ posts = [], comments = [], accounts = [] }: { posts?: string[]; comments?: string[]; accounts?: string[] }, db: Sql = e2eDb()): Promise<void> {
   await refuseLive(db);
-  const files = (
-    await db<{ name: string }[]>`
-      select n.name from app.post_photo f left join app.post p on p.post_id = f.post_id
-       cross join lateral unnest(array[f.stored_name, f.clear_name]) as n (name)
-       where n.name is not null and (p.post_id = any(${posts}) or p.account_id = any(${accounts}) or f.account_id = any(${accounts}))`
-  ).map((r) => r.name);
-  const gone = (await db<{ post_id: string }[]>`delete from app.post where post_id = any(${posts}) or account_id = any(${accounts}) returning post_id`).map((r) => r.post_id);
+  const known = [...seeded].filter(([id, post]) => posts.includes(id) || (post.accountId !== null && accounts.includes(post.accountId)));
+  const named = await db<{ name: string }[]>`
+    select n.name from app.post_photo f left join app.post p on p.post_id = f.post_id
+     cross join lateral unnest(array[f.stored_name, f.clear_name]) as n (name)
+     where n.name is not null and (p.post_id = any(${posts}) or p.account_id = any(${accounts}) or f.account_id = any(${accounts}))`;
+  const files = [...known.flatMap(([, post]) => post.files), ...named.map((r) => r.name)];
+  const deleted = await db<{ post_id: string }[]>`delete from app.post where post_id = any(${posts}) or account_id = any(${accounts}) returning post_id`;
+  const gone = [...posts, ...known.map(([id]) => id), ...deleted.map((r) => r.post_id)];
   await db`delete from app.post_comment where comment_id = any(${comments}) or account_id = any(${accounts})`;
   await db`delete from app.post_photo where account_id = any(${accounts})`; // uploads that are in no post
   await db`delete from app.member_notice where account_id = any(${accounts}) or post_id = any(${gone}) or comment_id = any(${comments})`;

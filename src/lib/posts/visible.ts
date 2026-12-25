@@ -2,8 +2,10 @@
 // One rule, in one file, compared when a row is read: a post is gone from every page, feed and photo
 // address at the next request after it is hidden, with no job in between (C36, C74).
 //
-// Every query under src and worker that reads app.post, app.post_comment or app.post_photo carries
-// one of these two (./visible.test.ts reads the code and says where one does not):
+// Under src and worker, every read of app.post and of app.post_comment has its own call of one of these
+// two in the same query, and app.post_photo is read with its post. So a list of posts with the number of
+// their comments takes both, and the two halves of a union take one each (./visible.test.ts reads the
+// code and says where one is missing):
 //
 //   sql`select … from app.post p where p.page_id = ${id} and ${shownWhere('p')}`
 //   sql`select … from app.post_photo f join app.post p using (post_id) where ${shownWhere('p')}`

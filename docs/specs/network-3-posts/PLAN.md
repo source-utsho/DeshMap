@@ -1139,7 +1139,8 @@ spec §7 and no others):
 - Goal: "Delete my account" asks what happens to posts and comments, with neither choice marked.
 - Read: `src/lib/auth/delete.ts`; `src/app/api/auth/account/delete/route.ts`; `DeleteAccountPanel.tsx`;
   `delete-client.ts`; `src/lib/auth/delete.int.test.ts`.
-- Touch: `src/lib/auth/delete.ts` (`posts` option); the delete route (strict body with `posts` while
+- Touch: `src/lib/auth/delete.ts` (`posts` option; uploads that are in no post yet are deleted with the
+  account, either way); the delete route (strict body with `posts` while
   on); `DeleteAccountPanel.tsx`, `delete-client.ts` (the two choices, none marked; the section 5
   "what happens" line while on); `join` words; new `src/lib/auth/delete-posts.int.test.ts`; new
   `e2e/net3-delete.spec.ts`.
@@ -1147,7 +1148,7 @@ spec §7 and no others):
   files in `photo_trash`; "keep": posts and comments stay with no account, shown "A citizen", every
   spot null, nothing links them to the person; likes gone either way and counts lowered; reports
   stay without the account; a body without `posts` is refused while on and today's body works while
-  off; approved contributions from before stay "a citizen". `net3-delete.spec.ts` — neither radio is
+  off; approved contributions from before stay "a citizen"; an upload in no post is gone. `net3-delete.spec.ts` — neither radio is
   checked; the button stays off until one is.
 - Out of bounds: the Privacy words (card 31).
 
@@ -1368,7 +1369,7 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 
 | # | Builder | Reviewer | Fix | Total |
 |---|---|---|---|---|
-| 1 | 0.84 (15.38) | | | |
+| 1 | 0.84 (15.38) | 0.63 (12.12) | 0.32 (2.43) | 1.79 (29.93) |
 | 2 | | | | |
 | 3a | 0.41 (3.87) | 0.06 (0.51) | none | 0.47 (4.38) |
 | 3 | | | | |
