@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forgetReader } from '@/lib/posts/forget-reader';
-import type { PostItem } from '@/lib/posts/types';
-import { beside, countsOf, deletedHere, deletePost, drawnWith, endOf, goOn, keepCounts, keepList, keepMade, keptList, madeHere, readAgain, withOlder, type End, type Shown } from './list';
+import type { OwnList, PostItem } from '@/lib/posts/types';
+import { askPart, beside, countsOf, deletedHere, deletePost, drawnWith, endOf, goOn, keepCounts, keepList, keepMade, keepOwn, keptList, keptOwn, madeHere, readAgain, withOlder, type End, type Shown } from './list';
 
 const post = (id: string, body = id) => ({ id, body }) as PostItem;
 const list = (ids: string, next: string | null = null, rest: Partial<Shown> = {}): Shown => ({ posts: [...ids].map((id) => post(id)), next, ...rest });
@@ -80,28 +80,29 @@ describe('the older posts under a page that was drawn again', () => {
     return asked;
   };
   const { signal } = new AbortController();
+  const ask = (cursor: string) => askPart(page, cursor, signal);
 
   it('are read again as far down as the reader had come, and no further', async () => {
     const asked = serve({ n1: list('cd', 'n2'), n2: list('ef', 'n3') });
-    expect(await readAgain(page, list('ab', 'n1'), 5, signal)).toEqual(list('abcdef', 'n3'));
+    expect(await readAgain(ask, list('ab', 'n1'), 5, signal)).toEqual(list('abcdef', 'n3'));
     expect(asked).toEqual(['firm F-1 n1', 'firm F-1 n2']);
   });
 
   it('leave out what has gone since, and end where the list ends', async () => {
     serve({ n1: list('d', null, { ended: true }) });
-    const again = await readAgain(page, list('ab', 'n1'), 4, signal);
+    const again = await readAgain(ask, list('ab', 'n1'), 4, signal);
     expect(again).toEqual(list('abd', null, { ended: true }));
     expect(goOn(list('abcd', 'far'), again)).toEqual(again);
   });
 
   it('do not take away what "Older" brought meanwhile', async () => {
     serve({ n1: list('cd', 'n2') });
-    expect(goOn(list('abcdef', 'far'), await readAgain(page, list('ab', 'n1'), 4, signal))).toEqual(list('abcdef', 'far'));
+    expect(goOn(list('abcdef', 'far'), await readAgain(ask, list('ab', 'n1'), 4, signal))).toEqual(list('abcdef', 'far'));
   });
 
   it('stay as they are without an answer', async () => {
     serve({ n1: 500 });
-    await expect(readAgain(page, list('ab', 'n1'), 4, signal)).rejects.toThrow('500');
+    await expect(readAgain(ask, list('ab', 'n1'), 4, signal)).rejects.toThrow('500');
   });
 });
 
@@ -113,6 +114,10 @@ it('remembers a list for Back: for this page, and for this kind of reader', () =
   // Signed out since: "Delete" stood on some of those posts.
   expect(keptList(page, false)).toBeNull();
   expect(keptList({ kind: 'work', id: 'C-2' }, true)).toBeNull();
+  const own = { posts: [{ id: 'a' }], next: null } as unknown as OwnList;
+  expect(keptOwn()).toBeNull();
+  keepOwn(own);
+  expect(keptOwn()).toBe(own);
 });
 
 it('names the posts beside one', () => {
@@ -222,9 +227,11 @@ describe('the hearts and comments of a post, of which this tab holds more than o
   it('are forgotten when a member signs out, and with them the lists that say what was the member’s own', () => {
     const page = { kind: 'work', id: 'C-9' } as const;
     keepList(page, true, list('ab', 'far'));
+    keepOwn({ posts: [], next: null });
     keepCounts('ours', copy('ours', 1, 200, true));
     forgetReader();
     expect(keptList(page, true)).toBeNull();
+    expect(keptOwn()).toBeNull();
     const old = copy('ours', 0, 100);
     expect(countsOf(old)).toBe(old);
   });

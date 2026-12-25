@@ -35,6 +35,9 @@ export type PostState = (typeof POST_STATES)[number];
  */
 export const WRITTEN_BY = 'x-deshmap-member';
 
+/** The most notices that are looked for, or said to be seen, at once. */
+export const MAX_NOTICES = 100;
+
 /** What a photo's position must keep to: the owner's settings, handed to the phone by the page (photoLimits in settings.ts). */
 export interface PhotoLimits {
   /** Metres: the roughest one. */

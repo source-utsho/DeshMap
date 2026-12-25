@@ -9,17 +9,18 @@
 import { MessageCircle, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { paneHref } from '@/components/shell/panes';
 import { buttonClass } from '@/components/ui/Button';
 import { formatDateTime } from '@/lib/format';
 import { forgetSavedWith } from '@/lib/offline/saved';
 import { postPath } from '@/lib/posts/paths';
-import type { CommentsNow, MyPosts as Own, NoticeView, OwnItem } from '@/lib/posts/types';
+import { MAX_NOTICES, type CommentsNow, type MyPosts as Own, type NoticeView, type OwnItem } from '@/lib/posts/types';
 import { DeleteComment } from './Comments';
+import { DeleteQuestion } from './DeleteQuestion';
 import { GoneLine } from './GoneLine';
-import { askOwnPart, beside, countsOf, deletedHere, endOf, goOn, keepCounts, keepDeleted, withOlder, type End, type Listed } from './list';
+import { askOwnPart, beside, countsOf, deletedHere, deleteLine, deletePost, endOf, goOn, keepCounts, keepDeleted, keepOwn, keptOwn, readAgain, withOlder, type End, type Listed } from './list';
 import { LivePost } from './LivePost';
 import { OlderPosts } from './OlderPosts';
 import { OwnState, Told } from './OwnParts';
@@ -28,10 +29,16 @@ import { PageName } from './PostCard';
 /** `left`: of a comment, the comments its post has without it. `follow`: the focus is still at the question, so it goes on to the next item. */
 type Gone = (item: OwnItem, how: 'deleted' | 'gone', comment?: { left: CommentsNow | null; follow: boolean }) => void;
 
-/** Says that these were on the screen. When it does not arrive they are new the next time as well. */
-function tellSeen(seen: string[]): void {
-  void fetch('/api/posts/notices', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seen }) }).catch(() => {});
+/** Says that these were on the screen, and answers whether the server knows it now. When not, they are new the next time as well. */
+async function tellSeen(ids: string[]): Promise<boolean> {
+  const parts = Array.from({ length: Math.ceil(ids.length / MAX_NOTICES) }, (_, i) => ids.slice(i * MAX_NOTICES, (i + 1) * MAX_NOTICES));
+  const tell = (seen: string[]) => fetch('/api/posts/notices', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seen }) });
+  const answers = await Promise.all(parts.map(tell)).catch(() => null);
+  return answers?.every((answer) => answer.ok) ?? false;
 }
+
+/** Whether it is gone with one of these: it was deleted itself, or it is a comment and its post was. */
+const goneWith = (ids: readonly string[]) => (item: OwnItem) => ids.includes(item.id) || (item.kind === 'comment' && ids.includes(item.comment.postId));
 
 /** What was new when the page was opened stays on top while it is open, with what has come since. */
 function withNews(before: Own['news'], now: Own['news']): Own['news'] {
@@ -45,7 +52,8 @@ export function MyPosts({ first, news, told }: Own) {
   const box = useRef<HTMLDivElement>(null);
   /** What gets the focus once it is drawn: an item by its id, or the section's title. */
   const focus = useRef<string | 'title' | null>(null);
-  const [shown, setShown] = useState<Listed<OwnItem>>(first);
+  // Back brings the ones that were loaded, too, so that the reader finds the one they left from. As in PostList.
+  const [shown, setShown] = useState<Listed<OwnItem>>(() => goOn(keptOwn() ?? first, first));
   const [top, setTop] = useState(news);
   const [drawn, setDrawn] = useState(first);
   const [gone, setGone] = useState(deletedHere);
@@ -58,35 +66,46 @@ export function MyPosts({ first, news, told }: Own) {
     setTop(withNews(top, news));
   }
 
-  const newOnes = top.posts.filter((o) => !gone.includes(o.id));
-  const others = shown.posts.filter((o) => !gone.includes(o.id) && !top.posts.some((n) => n.id === o.id));
+  const isGone = goneWith(gone);
+  const newOnes = top.posts.filter((o) => !isGone(o));
+  const others = shown.posts.filter((o) => !isGone(o) && !top.posts.some((n) => n.id === o.id));
   const all = [...newOnes, ...others];
   // Drawn again, the page counts what stands on top among what was told before.
   const before = told.filter((n) => !top.alone.some((a) => a.id === n.id));
 
+  // Back shows a page as it was drawn before, with the mark and what was deleted here. So it is asked for
+  // again when the reader has left, as soon as the server knows. Not without a connection: the page that
+  // stands there would be thrown away, and nothing would come in its place.
+  const changed = useRef(false);
+  const left = useRef(false);
+  const askForOthers = useCallback(() => {
+    if (changed.current && left.current && navigator.onLine) router.refresh();
+  }, [router]);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      askForOthers();
+    };
+  }, [askForOthers]);
+
   // Seen, once each: when they are on a screen that somebody has in front of them.
   const sent = useRef(new Set<string>());
-  /** Something here has changed what other screens show. */
-  const changed = useRef(false);
   useEffect(() => {
     const seen = () => {
       const ids = [...news.posts.flatMap((o) => o.notices), ...news.alone].filter((n) => n.fresh && !sent.current.has(n.id)).map((n) => n.id);
       if (ids.length === 0 || document.visibilityState !== 'visible') return;
       for (const id of ids) sent.current.add(id);
-      changed.current = true;
-      tellSeen(ids);
+      void tellSeen(ids).then((known) => {
+        if (!known) return;
+        changed.current = true;
+        askForOthers();
+      });
     };
     seen();
     document.addEventListener('visibilitychange', seen);
     return () => document.removeEventListener('visibilitychange', seen);
-  }, [news]);
-  // Back shows a page as it was drawn before, with the mark and what was deleted here: it is asked for again on leaving.
-  useEffect(
-    () => () => {
-      if (changed.current) router.refresh();
-    },
-    [router],
-  );
+  }, [news, askForOthers]);
 
   useEffect(() => {
     const to = focus.current;
@@ -99,7 +118,10 @@ export function MyPosts({ first, news, told }: Own) {
 
   const onGone: Gone = (item, how, { left, follow } = { left: null, follow: true }) => {
     const { kind, id } = item;
-    const next = beside(all, id);
+    // The comments of a post go with it, one's own too.
+    const went = goneWith([id]);
+    const stay = (list: OwnItem[]) => list.filter((o) => o.id === id || !went(o));
+    const next = beside(stay(all), id);
     if (follow) focus.current = next.after ?? next.before ?? 'title';
     // The post it stood under may be the member's own, and on this screen.
     const under = kind === 'comment' ? all.find((o) => o.id === item.comment.postId) : undefined;
@@ -108,19 +130,31 @@ export function MyPosts({ first, news, told }: Own) {
     setGone((ids) => [...ids, id]);
     const done = how === 'deleted' ? 'done' : 'gone';
     const isNew = newOnes.some((o) => o.id === id);
-    setLine({ words: t(kind === 'comment' ? `posts.comment.delete.${done}` : `posts.delete.${done}`), how: done, list: isNew ? 'new' : 'all', after: beside(isNew ? newOnes : others, id).before });
+    setLine({ words: t(kind === 'comment' ? `posts.comment.delete.${done}` : `posts.delete.${done}`), how: done, list: isNew ? 'new' : 'all', after: beside(stay(isNew ? newOnes : others), id).before });
   };
 
   const now = useRef({ shown, all });
   useEffect(() => {
     now.current = { shown, all };
   });
+  useEffect(() => keepOwn(shown), [shown]);
+  // Under a page that was just drawn, the older ones are as they were: read again, without a word.
+  useEffect(() => {
+    const many = now.current.shown.posts.length;
+    if (many <= first.posts.length) return;
+    const request = new AbortController();
+    readAgain(askOwnPart, first, many, request.signal).then(
+      (list) => request.signal.aborted || setShown((shown) => goOn(shown, list)),
+      () => {}, // no answer: they stay as they are
+    );
+    return () => request.abort();
+  }, [first]);
   const onPart = (part: Listed<OwnItem>, from: End, follow: boolean): boolean => {
     const list = withOlder(now.current.shown, part, from);
     if (!list) return false;
     if (follow) {
       const here = new Set(now.current.all.map((o) => o.id));
-      const fresh = list.posts.slice(now.current.shown.posts.length).find((o) => !gone.includes(o.id) && !here.has(o.id));
+      const fresh = list.posts.slice(now.current.shown.posts.length).find((o) => !isGone(o) && !here.has(o.id));
       focus.current = (fresh ?? now.current.all.at(-1))?.id ?? 'title';
     }
     setShown((shown) => withOlder(shown, part, from) ?? shown);
@@ -146,6 +180,10 @@ export function MyPosts({ first, news, told }: Own) {
   const someNew = top.alone.length > 0 || Boolean(listOfNew);
   return (
     <div ref={box} className="flex flex-col gap-6">
+      {/* Seen only inside MyPostsLazy's stand-in, while the code of this list does not come: until then nothing here answers a tap. */}
+      <p className="hidden rounded-xl bg-surface-2 px-3 py-2.5 text-small text-fg in-data-asleep:block" data-testid="my-posts-asleep">
+        {t('posts.mine.asleep')}
+      </p>
       <p role="status" className="sr-only empty:absolute">
         {line && <span key={gone.length}>{line.words}</span>}
       </p>
@@ -207,6 +245,7 @@ function Item({ item, onGone }: { item: OwnItem; onGone: Gone }) {
         <Card title={t('posts.mine.post')} at={item.at}>
           <PageName post={item.post} lang={lang} t={t} />
           <OwnState item={item} t={t} />
+          <OwnDelete item={item} onGone={onGone} />
         </Card>
       ) : (
         <LivePost post={item.post} member note={<OwnState item={item} t={t} />} onGone={(_, how) => onGone(item, how)} />
@@ -242,8 +281,6 @@ function Card({ title, at, children }: { title: string; at: string; children: Re
 function OwnCommentCard({ item, onGone }: { item: Extract<OwnItem, { kind: 'comment' }>; onGone: Gone }) {
   const { lang, t } = useI18n();
   const { page, postId, body } = item.comment;
-  const [asking, setAsking] = useState(false);
-  const again = useRef<HTMLButtonElement>(null);
   return (
     <Card title={t('posts.mine.comment')} at={item.at}>
       {page && (
@@ -261,32 +298,55 @@ function OwnCommentCard({ item, onGone }: { item: Extract<OwnItem, { kind: 'comm
           {body}
         </p>
       )}
-      {item.state !== 'removed' &&
-        (asking ? (
-          <DeleteComment
-            id={item.id}
-            onGone={(id, left, follow) => {
-              keepDeleted(id);
-              void forgetSavedWith(id); // nor does it stay on the phone, for reading offline
-              onGone(item, left ? 'deleted' : 'gone', { left, follow });
-            }}
-            onKeep={() => {
-              setAsking(false);
-              requestAnimationFrame(() => again.current?.focus());
-            }}
-          />
-        ) : (
-          <button
-            ref={again}
-            type="button"
-            onClick={() => setAsking(true)}
-            className="pressable -mb-2 -ml-2.5 inline-flex min-h-11 min-w-11 items-center gap-1.5 self-start rounded-full px-2.5 text-small text-st-overdue"
-            data-testid="comment-delete"
-          >
-            <Trash2 aria-hidden className="size-4 flex-none" />
-            {t('posts.delete')}
-          </button>
-        ))}
+      <OwnDelete item={item} onGone={onGone} />
     </Card>
+  );
+}
+
+/** "Delete" at the foot of a card that has no menu, in every state (C7: at any time), and the question in its place. */
+function OwnDelete({ item, onGone }: { item: OwnItem; onGone: Gone }) {
+  const { lang, t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  const again = useRef<HTMLButtonElement>(null);
+  const { kind, id } = item;
+  if (!asking) {
+    return (
+      <button
+        ref={again}
+        type="button"
+        onClick={() => setAsking(true)}
+        className="pressable -mb-2 -ml-2.5 inline-flex min-h-11 min-w-11 items-center gap-1.5 self-start rounded-full px-2.5 text-small text-st-overdue"
+        data-testid={`${kind}-delete`}
+      >
+        <Trash2 aria-hidden className="size-4 flex-none" />
+        {t('posts.delete')}
+      </button>
+    );
+  }
+  const onKeep = () => {
+    setAsking(false);
+    requestAnimationFrame(() => again.current?.focus());
+  };
+  return kind === 'comment' ? (
+    <DeleteComment
+      id={id}
+      onGone={(_, left, follow) => {
+        keepDeleted(id);
+        void forgetSavedWith(id); // nor does it stay on the phone, for reading offline
+        onGone(item, left ? 'deleted' : 'gone', { left, follow });
+      }}
+      onKeep={onKeep}
+    />
+  ) : (
+    <DeleteQuestion
+      what="post"
+      onDelete={async (stillHere) => {
+        const answer = await deletePost(id, lang);
+        if (typeof answer === 'object') return { line: deleteLine(answer, t), signedOut: answer.key === 'signedOut' };
+        onGone(item, answer, { left: null, follow: stillHere() });
+        return null;
+      }}
+      onKeep={onKeep}
+    />
   );
 }

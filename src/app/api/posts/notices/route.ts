@@ -7,9 +7,10 @@ import { z } from 'zod';
 import { currentAccount } from '@/lib/auth/session';
 import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
-import { badRequest, notFound } from '@/lib/http';
+import { notFound, readJson } from '@/lib/http';
 import { postsLive } from '@/lib/posts/live';
-import { markSeen, MAX_NOTICES } from '@/lib/posts/notices';
+import { markSeen } from '@/lib/posts/notices';
+import { MAX_NOTICES } from '@/lib/posts/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,8 +25,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!account) return refuse(401, 'signed_out');
   const limited = await limitByKey(account.accountId, LIMITS.noticesAccount);
   if (limited) return limited;
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return badRequest('Not a list of notices.');
-  await markSeen(account.accountId, parsed.data.seen);
+  const input = await readJson(request, bodySchema);
+  if (!input.ok) return input.response;
+  await markSeen(account.accountId, input.data.seen);
   return new Response(null, { status: 204, headers: { 'cache-control': 'private, no-store' } });
 }

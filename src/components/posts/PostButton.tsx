@@ -7,6 +7,7 @@
 import { LoaderCircle, PenLine } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { buttonClass, type ButtonVariant } from '@/components/ui/Button';
+import { FOLDS, Folding } from '@/components/ui/Folding';
 import type { PhotoLimits } from '@/lib/posts/types';
 import { focusBack, useMemberAction } from './member-action';
 import type { PostDraft } from './post-draft';
@@ -25,6 +26,8 @@ export interface PostButtonProps {
   lead: string;
   variant?: ButtonVariant;
   className?: string;
+  /** More stands beside it than a phone may have room for (Folding): soft, and its look is not to be changed. */
+  folds?: boolean;
   /** Everybody can see the post from now on. */
   onPosted?: (id: string, page: PostPage) => void;
 }
@@ -36,7 +39,7 @@ function leaveSheet(id: string): void {
   if (sheetOf === id) sheetOf = null;
 }
 
-export function PostButton({ page, near, member, limits, label, lead, variant = 'primary', className, onPosted }: PostButtonProps) {
+export function PostButton({ page, near, member, limits, label, lead, variant = 'primary', className, folds = false, onPosted }: PostButtonProps) {
   const id = useId();
   // A sheet with words in it stays open, whatever a refresh says of the reader.
   const [open, setOpen] = useState(false);
@@ -55,6 +58,7 @@ export function PostButton({ page, near, member, limits, label, lead, variant = 
   });
   useEffect(() => () => leaveSheet(id), [id]);
 
+  const sign = busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : <PenLine aria-hidden className="size-5" />;
   return (
     <>
       <button
@@ -65,10 +69,16 @@ export function PostButton({ page, near, member, limits, label, lead, variant = 
         aria-busy={busy || undefined}
         onPointerDown={reach}
         onClick={tap}
-        className={buttonClass(variant, className)}
+        className={folds ? FOLDS : buttonClass(variant, className)}
       >
-        {busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : <PenLine aria-hidden className="size-5" />}
-        {label}
+        {folds ? (
+          <Folding sign={sign} words={label} />
+        ) : (
+          <>
+            {sign}
+            {label}
+          </>
+        )}
       </button>
       {joinSheet}
       {open && (
