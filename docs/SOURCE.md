@@ -850,6 +850,25 @@ Found by the second independent check of R1 (11 Dec 2026):
   like coordinates; `scheme_status` and `is_road_map` are the site's codes with no stated meaning and
   are not copied. Its terms: none stated (licence `lgcrrp-mis`, a private matching aid: the rows
   never leave DeshMap).
+- **Researched footprints (card RF1).** `researched_footprint`: one row per audited finding "this
+  contract's site is here" (the sources lane's card S23), key `row_id` (`<batch>:<work_id>:R<n>[<i>]`,
+  stable between reloads). Batches `pilot`, `t1` (100 crore and more), `t2` (50-100), `t3` (25-50),
+  later `t4`-`t9`. The warehouse reloads it at each reading checkpoint: a row a newer file drops stays,
+  with `in_latest_file` false; `loaded_at` is the checkpoint's load time (the high-water). 2,577 rows
+  not held for 1,349 works on 25 Dec 2026 13:44 (61 held, not copied). What is left out and why: the
+  top of `etl/export/researched_footprint.sql`. The load refuses the whole file (the copy stops, `src`
+  keeps the last good copy) on an unknown batch, class or list, a held row, a point without a position,
+  a position outside the box 20.5-26.7 N, 88.0-92.7 E, a km mark that is not a decimal number, free
+  text in a code column, or a duplicate row id; it assumes no row count. Traps:
+  `work_id` is the work at the time of reading, not the key of the fact: join by `record_id` (a
+  build's work id is not stable); `pt_in_work_upazila` empty means unknown (most of these works have
+  no upazila in DeshMap), and like `near_*_m`, `shared_point_n` and `line_crosses_work_upazila` it is
+  the warehouse's computation on its own lists, never proof; `lon` and `lat` are text exactly as the
+  reader stored them (`lon_num`, `lat_num` are the numbers), and a point a reader stored for an
+  OpenStreetMap way or an outline is that object's worked-out centre, not a site; `km_from`/`km_to`
+  are text as stated; `source_host` is empty when the reader wrote a warehouse reference or words
+  instead of a web address (624 rows); `near_*` are the nearest object of the same coarse kind, not
+  the same institution.
 
 ## 3. Joins (measured in DeshMap's database)
 

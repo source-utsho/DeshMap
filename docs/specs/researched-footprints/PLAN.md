@@ -84,9 +84,10 @@ row the table calls shared is refused even if DeshMap's count says 1) and to cro
     tool), `n_min` 67, `wilson_lo` 0.92, `precision` 0.95, `stratum_wrong_max` 2, and **no
     `lists` key** (that key would make `loc_gate_eval.sh` require strata by list; RF strata are by
     batch). The lists a class may use are named `pin_lists` or `marker_lists`.
-11. **The document kind is derived, never copied as text.** `etl.rf_tie_kind(source_url)` →
+11. **The document kind is derived, never copied as text.** `etl.rf_tie_kind(source_host)` →
     `record_page` (e-GP), `lender_doc` (ADB, World Bank, AIIB, IsDB, JICA hosts), `gov_doc`
-    (`gov.bd`), `notice_copy` (a warehouse address), `web_page` (any other). Five words, bn and en.
+    (`gov.bd`), `notice_copy` (no host: a warehouse reference), `web_page` (any other). Five words,
+    bn and en. (RF1 copies the host name only, not `source_url`: see section 3.)
 12. **Method 12; migration 313 widens `method_no` to 12** with no gate row; each class's gate is its
     own migration (314-319).
 13. **The read tool is one CLI over all classes,** `pnpm loc:rf sample|score --class <c>`, built on
@@ -98,22 +99,27 @@ row the table calls shared is refused even if DeshMap's count says 1) and to cro
 ### The copy: `src.researched_footprint`
 
 `etl/export/researched_footprint.sql`: one plain COPY of named columns, `where not held`, no join
-(about 2,000 rows). Columns (the table's own names and order):
+(2,577 rows on 25 Dec 2026 13:44). Columns (the table's own names and order, as built by RF1):
 
 `row_id, batch, work_id, record_id, record_tie_basis, tender_id, package_no, tender_ids_all,
-package_nos_all, class, footprint_class, reader_kind, lon, lat, lon_num, lat_num, stated_as,
-printed_decimals, list_name, list_id, km_from, km_to, source_type, source_url, quote_withheld,
+package_nos_all, class, footprint_class, reader_kind, lon, lat, stated_as,
+printed_decimals, list_name, list_id, km_from, km_to, source_type, source_host, quote_withheld,
 reader_confidence, audit_quote, audit_ties, audit_position, audit_inside, audit_usable, held,
 retender, coarse_kind, pt_upazila_id, pt_union_id, work_upazila_ids, pt_in_work_upazila,
 near_nsdi_m, near_nsdi_id, near_dghs_m, near_dghs_id, near_osm_m, near_osm_id, near_overture_m,
 near_overture_id, near_sitelist_m, near_sitelist_id, shared_point_n, near_admin_centre_m,
-line_crosses_work_upazila, value_crore, best_precision_today, prepared_at, in_latest_file,
-first_loaded_at, loaded_at, source_file_sha256, parser`
+line_crosses_work_upazila, value_crore, best_precision_today, prepared_at, lon_num, lat_num,
+in_latest_file, first_loaded_at, loaded_at, source_file_sha256, parser`
+
+`source_host` is the lower-cased host name of `source_url` when it is a web address, else empty. RF1
+found that 581 of 2,382 `source_url` values were a reader's words ("warehouse <table> <column> <id>
+(…)" or a sentence), not addresses, and the warehouse's person screen does not read that column, so
+the address itself is not copied (handoff 104).
 
 Left out (comment in the export file, as LG1's): `tie_quote`, `label`, `audit_note`,
 `quote_address`, `held_reason`, `licence_note`, `earlier_tender_or_package`, `pt_upazila_name`,
 `pt_union_name`, `near_nsdi_name`, `near_dghs_name`, `near_osm_name`, `near_overture_name`,
-`near_sitelist_name`, `near_admin_centre_what`.
+`near_sitelist_name`, `near_admin_centre_what`, and `source_url` (above).
 
 `etl/load/researched_footprint.sql`: `src_next.researched_footprint`, primary key `row_id`, checks
 that fail the load (never the build): `batch ~ '^(pilot|t[1-9])$'`; `class` and `list_name` in their
