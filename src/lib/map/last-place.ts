@@ -111,4 +111,6 @@ export interface Signup {
   start: LastPlace | null;
   /** "Keep my area where I am" is on (C9): Panes loads here-now. */
   here?: true;
+  /** People's posts are on (step 3, postsLive()), and whether the reader is signed in. Not there while they are off. */
+  posts?: { member: boolean };
 }

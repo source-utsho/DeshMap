@@ -102,6 +102,15 @@ it('names the page only away from it', () => {
   expect(from(draw(post(), 'bn', { here: { kind: 'work', id: 'C-2' } }), 'post-page')).not.toBeNull();
 });
 
+it('a note stands under the name of its page, not by the member’s: nobody follows a member', () => {
+  const markup = draw(post(), 'en', { note: createElement('span', { 'data-testid': 'note' }, 'You follow') });
+  const at = (id: string) => markup.indexOf(`data-testid="${id}"`);
+  expect(at('post-page')).toBeGreaterThan(at('post-time'));
+  expect(at('note')).toBeGreaterThan(at('post-page'));
+  expect(at('note')).toBeLessThan(at('post-body'));
+  expect(draw(post(), 'en', { note: false })).toBe(draw(post(), 'en'));
+});
+
 it('the words are text and nothing else: no tag, no link, their lines kept', () => {
   const markup = from(draw(post({ body: 'দেখুন https://example.com ও <b onclick="x()">এটা</b>\n\nশেষ', strip: null, page: { ...post().page, gone: true } })), 'post-body')!;
   expect(markup).toContain('>দেখুন https://example.com ও &lt;b onclick=&quot;x()&quot;&gt;এটা&lt;/b&gt;\n\nশেষ</p>');

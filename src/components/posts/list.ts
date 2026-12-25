@@ -68,8 +68,8 @@ export async function readAgain(page: PageRef, first: Shown, many: number, signa
   return list;
 }
 
-/** The posts on both sides of one: `before` is null for the first, `after` for the last. */
-export function beside(posts: readonly PostItem[], id: string): { before: string | null; after: string | null } {
+/** The posts on both sides of one: `before` is null for the first, `after` for the last. The feed asks it of all its items. */
+export function beside(posts: readonly { id: string }[], id: string): { before: string | null; after: string | null } {
   const at = posts.findIndex((p) => p.id === id);
   return { before: posts[at - 1]?.id ?? null, after: at < 0 ? null : (posts[at + 1]?.id ?? null) };
 }

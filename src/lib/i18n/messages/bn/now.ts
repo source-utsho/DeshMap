@@ -57,6 +57,18 @@ export const now = {
   error: 'ফিড আনা যায়নি।',
   retry: 'আবার চেষ্টা করুন',
 
+  // People's posts among them (network step 3, card 13); the lines above stay as they are while posts are off.
+  'posts.chip': 'মানুষের পোস্ট',
+  // One line each on a phone: the chip under them stays where the finger is.
+  'posts.intro': 'নথির খবর আর মানুষের পোস্ট, নতুনগুলো আগে।',
+  'posts.only': 'মানুষের নিজের কথা, নথির কথা নয়।',
+  'posts.none': 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।',
+  'posts.none.following': 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
+  'posts.older': 'আগের পোস্ট, ১৮০ দিন পর্যন্ত',
+  'posts.end': 'গত ১৮০ দিনে এখানে এই পোস্টগুলোই আছে।',
+  'posts.ended': 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না। আরও পুরোনো পোস্ট পাবেন “মানুষের পোস্ট” চাপলে।',
+  'posts.ended.open': 'মানুষের পোস্ট দেখুন',
+
   // Pages to follow (card C6): every reason is a number from the record, never a count of people.
   'suggest.all': 'সব দেখুন',
   'suggest.close': 'বন্ধ করুন',

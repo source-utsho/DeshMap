@@ -109,6 +109,35 @@ async function openAddress(
   return page.locator('main');
 }
 
+/** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. */
+async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number, posts: number): Promise<Locator> {
+  const [area] = await e2eDb()<{ id: string; work: string }[]>`
+    select upazila_id as id, min(anchor_record_id) as work from pub.work
+     where signed_at > now() - interval '25 days' and anchor_record_id like 'C-%' and upazila_id like 'U-%' and upazila_id not in ('U-166', 'U-213')
+     group by 1 having count(*) between 4 and 12 order by md5(upazila_id || 'layout') offset ${screen * 2 + LANGS.indexOf(lang)} limit 1`;
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  const photo = { placeId: area!.id, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
+  for (let i = 0; i < posts; i++) {
+    await seedPost({
+      accountId: member.accountId,
+      page: i > 0 ? { kind: 'place', id: area!.id } : { kind: 'work', id: area!.work },
+      body: i > 0 ? 'কাজ শুরু হয়নি।' : `রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}`,
+      photos: i > 0 ? [] : [photo, photo, photo],
+      likeCount: i > 0 ? 0 : 12,
+      createdAt: new Date(Date.now() - (i + 1) * 60_000),
+    });
+  }
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  await page.addInitScript((store) => localStorage.setItem('dm-follow-v1', JSON.stringify(store)), { v: 1, items: [{ kind: 'place', id: area!.id, since }], seen: {}, sync: false, pending: [], lastVisit: since });
+  await page.goto(`/?place=${area!.id}&pane=stories`);
+  const view = page.getByTestId('now-view');
+  await expect(view).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  return view;
+}
+
 /** The foot of a sheet on the map, drawn up to its full height: three posts on a work, by a member with a long name, one of them with photos. */
 async function openSheet(page: Page, { lang, after }: Parameters<Screen['open']>[1], kind: 'work' | 'place'): Promise<Locator> {
   // Another place for each language, as they are opened side by side.
@@ -329,6 +358,31 @@ const SCREENS: Screen[] = [
   // — card 12: posts in the feed, the server —
 
   // — card 13: posts in the feed, the screen —
+  {
+    name: 'a post in the feed',
+    async open(page, at) {
+      const post = (await openFeed(page, at, 0, 2)).locator('li[data-key^="post:"]').first();
+      await expect(post.getByTestId('now-mark')).toBeVisible();
+      return post;
+    },
+  },
+  {
+    name: 'the chips of the feed',
+    async open(page, at) {
+      await openFeed(page, at, 1, 1);
+      await page.getByTestId('now-posts-chip').click();
+      return page.getByTestId('reach-row').locator('..');
+    },
+  },
+  {
+    name: 'the feed, people’s posts alone, none here',
+    async open(page, at) {
+      await openFeed(page, at, 2, 0);
+      await page.getByTestId('now-posts-chip').click();
+      await expect(page.getByTestId('now-wider')).toBeVisible();
+      return page.getByTestId('now-posts-none').locator('..');
+    },
+  },
 
   // — card 14: comments and likes —
   {
