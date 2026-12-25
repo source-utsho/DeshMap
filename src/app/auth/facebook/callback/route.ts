@@ -83,7 +83,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   const redirectUri = siteOrigin(request) + CALLBACK_PATH;
   const identity = await facebookIdentity(code, { config, redirectUri });
   if (!identity.ok) return back(request, flow, 'retry');
-  const sealed = sealDetail('facebook', identity.userId, contactKeys());
+  // Facebook's yes proves the way itself (C16 A1: the way made from it says so).
+  const sealed = { ...sealDetail('facebook', identity.userId, contactKeys()), provedBy: 'facebook' };
 
   if (flow.purpose === 'add') {
     const account = await currentAccount();

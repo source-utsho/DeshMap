@@ -220,8 +220,9 @@ describe('Facebook sign-in', () => {
     expect(sealed.masked).toBeNull();
     expect(sealed.mark).not.toContain('10987654321');
     expect(sealed.locked.toString('latin1')).not.toContain('10987654321');
-    // What account_way stores of a way: the mark, the locked copy and the shortened form (none here).
-    expect(source('src/lib/auth/ways.ts')).toMatch(/insert into app\.account_way \(account_id, way, mark, locked, masked, last_used_at\)/);
+    // What account_way stores of a way: the mark, the locked copy and the shortened form (none here),
+    // and the word for what proved it (C16 A1: a sender's name or facebook, nothing of the person).
+    expect(source('src/lib/auth/ways.ts')).toMatch(/insert into app\.account_way \(account_id, way, mark, locked, masked, last_used_at, proved_by\)/);
   });
 });
 

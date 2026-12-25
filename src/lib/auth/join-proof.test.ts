@@ -60,6 +60,23 @@ describe('the join proof', () => {
     expect(decoded).not.toContain(email.split('@')[0]);
   });
 
+  it('says which sender carried the code it was made from (C16 A1)', () => {
+    const value = joinProofValue({ ...proof(), provedBy: 'alphasms' }, { key, now });
+    expect(readJoinProof(value, { key, now })?.provedBy).toBe('alphasms');
+    expect(readJoinProof(joinProofValue({ ...proof(), provedBy: 'facebook' }, { key, now }), { key, now })?.provedBy).toBe('facebook');
+  });
+
+  it('a proof made before it said so (no sender) is read as proved by the screen, never as real', () => {
+    const value = joinProofValue(proof(), { key, now });
+    const body = JSON.parse(Buffer.from(value.split('.')[0], 'base64url').toString('utf8'));
+    expect(body).not.toHaveProperty('t');
+    expect(readJoinProof(value, { key, now })?.provedBy).toBe('screen');
+  });
+
+  it('a sender that is not a plain word makes the proof unreadable', () => {
+    expect(readJoinProof(joinProofValue({ ...proof(), provedBy: 'Not a word' }, { key, now }), { key, now })).toBeNull();
+  });
+
   it('fits in a cookie with the longest locked email', () => {
     const long = `${'a'.repeat(64)}@${'b'.repeat(180)}.example.com`;
     const s = sealDetail('email', long, contact);

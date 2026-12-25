@@ -25,7 +25,7 @@ vi.mock('@/lib/http/rate-limit', () => ({ rateLimit: (r: never) => rateLimit(r),
 vi.mock('@/lib/auth/code', () => ({ checkCode: () => checkCode() }));
 vi.mock('@/lib/auth/send', () => ({ senderFor: () => ({}) }));
 vi.mock('@/lib/auth/session', () => ({ currentAccount: async () => account }));
-vi.mock('@/lib/auth/ways', () => ({ addWay: () => addWay(), waysOf: async () => [{ wayId: 5, way: 'email', masked: 'e•••@example.com' }], removeWay: async () => 'ok' }));
+vi.mock('@/lib/auth/ways', () => ({ addWay: () => addWay(), takeBackWay: async () => false, waysOf: async () => [{ wayId: 5, way: 'email', masked: 'e•••@example.com' }], removeWay: async () => 'ok' }));
 const { POST } = await import('./route');
 const { DELETE } = await import('../[id]/route');
 const { LIMITS } = await import('@/lib/contrib/limits');

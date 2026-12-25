@@ -32,12 +32,18 @@ describe('a code', () => {
     const keys = contactKeys(randomBytes(32).toString('hex'));
     const a = markOf('email', 'e2e-a@example.com', keys);
     const b = markOf('email', 'e2e-b@example.com', keys);
-    expect(codeHash(a, '123456', keys)).not.toBe(codeHash(b, '123456', keys));
-    expect(codeHash(a, '123456', keys)).toBe(codeHash(a, '123456', keys));
-    expect(codeHash(a, '123456', keys)).not.toContain('123456');
-    expect(codeHash(a, '123456', keys)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(codeHash(a, '123456', keys, 'file')).not.toBe(codeHash(b, '123456', keys, 'file'));
+    expect(codeHash(a, '123456', keys, 'file')).toBe(codeHash(a, '123456', keys, 'file'));
+    expect(codeHash(a, '123456', keys, 'file')).not.toContain('123456');
+    expect(codeHash(a, '123456', keys, 'file')).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const other = contactKeys(randomBytes(32).toString('hex'));
-    expect(codeHash(a, '123456', other)).not.toBe(codeHash(a, '123456', keys));
+    expect(codeHash(a, '123456', other, 'file')).not.toBe(codeHash(a, '123456', keys, 'file'));
+  });
+
+  it('is bound to the sender that carried it: a code shown on the screen is not a texted one (C16 A1)', () => {
+    const keys = contactKeys(randomBytes(32).toString('hex'));
+    const a = markOf('mobile', '+8801712345678', keys);
+    expect(codeHash(a, '123456', keys, 'screen')).not.toBe(codeHash(a, '123456', keys, 'alphasms'));
   });
 });
 

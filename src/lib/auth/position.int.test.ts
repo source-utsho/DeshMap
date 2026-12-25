@@ -3,8 +3,9 @@
 // made up (a point on the surface of a union's outline, computed at run time, or plainly in the sea).
 
 import { randomBytes } from 'node:crypto';
+import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { testSql } from '../../test/db';
+import { testDatabaseUrl, testSql } from '../../test/db';
 import { sql as live, type Sql } from '../db';
 import { createIdentity } from '../identity';
 import { contactKeys, unlock } from './contact';
@@ -13,6 +14,8 @@ import { deletePosition, placeOfPosition, positionInfo, receivePosition, storePo
 import { columnsHolding } from './testing/in-clear';
 
 const db = testSql() as unknown as Sql;
+// Room for a request, a delete and the test's own blocking transaction at once (C16 A3).
+const wide = postgres(testDatabaseUrl(), { max: 6, onnotice: () => {} }) as unknown as Sql;
 const keys = contactKeys(randomBytes(32).toString('hex'));
 const accounts: string[] = [];
 const identities: string[] = [];
@@ -60,6 +63,7 @@ afterAll(async () => {
   await db`delete from app.follow where account_id = any(${accounts}::text[])`;
   await db`delete from app.account where account_id = any(${accounts}::text[])`;
   await db`delete from app.identity where identity_id = any(${identities}::text[])`;
+  await wide.end({ timeout: 5 });
   await db.end({ timeout: 5 });
 });
 
@@ -237,5 +241,102 @@ describe('receiving a position for "here now" (B31)', () => {
     const [a] = await db<{ here_on: boolean; here_place_id: string | null }[]>`select here_on, here_place_id from app.account where account_id = ${owner.accountId}`;
     expect(a).toEqual({ here_on: false, here_place_id: null });
     expect(await db`select 1 from app.follow where account_id = ${owner.accountId}`).toHaveLength(0);
+  });
+});
+
+/** Waits until a statement of this database matching `like` waits for a lock (another statement holds it). */
+async function waitingOn(like: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    const [{ n }] = await db<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity
+       where datname = current_database() and wait_event_type = 'Lock' and query ilike ${like}`;
+    if (n > 0) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`nothing waited on ${like}`);
+}
+
+/**
+ * The client `db`, and every transaction begun on it, with one change: the statement that writes
+ * app.member_position first says it is there (`reached`) and waits for `gate`.
+ */
+function heldAtStore(db: Sql, gate: Promise<void>, reached: () => void): Sql {
+  return new Proxy(db, {
+    apply(target, self, args: unknown[]) {
+      const text = Array.isArray(args[0]) ? (args[0] as string[]).join('') : '';
+      if (!text.includes('insert into app.member_position')) return Reflect.apply(target, self, args);
+      reached();
+      return gate.then(() => Reflect.apply(target, self, args));
+    },
+    get(target, prop) {
+      if (prop === 'begin') return (fn: (tx: Sql) => unknown) => target.begin((tx) => fn(heldAtStore(tx as unknown as Sql, gate, reached)));
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as Sql;
+}
+
+/** A transaction of the test's own, held open until `release` is called. */
+function holding(work: (tx: Sql) => Promise<unknown>): { ready: Promise<void>; release: () => void; done: Promise<unknown> } {
+  let release!: () => void;
+  let ready!: () => void;
+  const readyP = new Promise<void>((r) => (ready = r));
+  const gate = new Promise<void>((r) => (release = r));
+  let failed: unknown = null;
+  const done = wide
+    .begin(async (tx) => {
+      await work(tx as unknown as Sql);
+      ready();
+      await gate;
+      // Rolled back: the blocker leaves nothing behind.
+      throw new Error('rollback');
+    })
+    .catch((e) => {
+      if (!(e instanceof Error && e.message === 'rollback')) failed = e;
+      ready();
+    });
+  return { ready: readyP.then(() => { if (failed) throw failed; }), release, done };
+}
+
+// Review m5: "Where I am now" stored the position outside the account lock, so "Delete it" pressed
+// in between left a position stored after the member deleted it.
+describe('"Where I am now" and "Delete it" at the same moment (C16 A3)', () => {
+  it('a delete pressed while a position is being kept waits for it, and then leaves none', async () => {
+    const owner = await account();
+    // The test holds the store back at the moment it is about to write (`reached`), until `open`.
+    let open!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const atStore = new Promise<void>((r) => (reached = r));
+    const received = receivePosition(owner, body(inland), { db: heldAtStore(wide, gate, reached), keys });
+    await atStore;
+    let deleteDone = false;
+    const deleted = deletePosition(owner.accountId, wide).then((r) => ((deleteDone = true), r));
+    // The delete cannot finish while the position is half kept: it waits for the account.
+    await new Promise((r) => setTimeout(r, 300));
+    const finishedEarly = deleteDone;
+    open();
+    expect(await received).toMatchObject({ ok: true, use: 'area' });
+    await deleted;
+    expect(finishedEarly).toBe(false);
+    expect(await rows(owner.accountId)).toEqual([]);
+  });
+
+  it('a position that comes while a delete is under way is kept after it (the newer press wins)', async () => {
+    const owner = await account();
+    await storePosition(owner.accountId, ODD, { db, keys });
+    // The test holds the delete back: it locks the stored row, so the delete waits on it.
+    const blocker = holding((tx) => tx`select 1 from app.member_position where account_id = ${owner.accountId} for update`);
+    await blocker.ready;
+    const deleted = deletePosition(owner.accountId, wide);
+    await waitingOn('%delete from app.member_position%');
+    const received = receivePosition(owner, body(inland), { db: wide, keys });
+    await new Promise((r) => setTimeout(r, 300));
+    blocker.release();
+    await blocker.done;
+    expect(await deleted).toBe(true);
+    expect(await received).toMatchObject({ ok: true, use: 'area' });
+    const [row] = await rows(owner.accountId);
+    expect(JSON.parse(unlock('position', row.locked, keys))).toMatchObject({ lat: inland.lat, lng: inland.lng });
   });
 });

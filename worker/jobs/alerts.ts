@@ -67,20 +67,26 @@ export function alertTargets(follows: readonly { kind: string; target_id: string
 }
 
 /**
- * Each follower of a target with alerts on, and since when they follow it. A follow made on another
- * device of the same account counts for every device of that account that has alerts on.
+ * Each follower of a target with alerts on, and since when they follow it. A device's own follows
+ * (no account) go to that device. An account's follows go to every device with alerts on that is
+ * signed in to the account at `now` (a live app.session on it), and to no other: the device a follow
+ * row was written on may have signed out since, or been sold or shared (network step 2, C16 A2).
+ * A follow "Keep my area where I am" made (`auto`) sends nothing at all, on any device: its digests
+ * would tell whoever holds the phone where the member is now. A member who also follows that place
+ * by hand has a row that is not `auto` (an add by hand clears the mark), so that follow does send.
  */
-function followers(app: ISql) {
+function followers(app: ISql, now: Date) {
   return app<{ identity_id: string; kind: string; target_id: string; followed_at: Date }[]>`
     select identity_id, kind, target_id, min(created_at) as followed_at from (
       select s.identity_id, f.kind, f.target_id, f.created_at
         from app.follow f join app.push_subscription s on s.identity_id = f.identity_id
+       where f.account_id is null
       union all
       select s.identity_id, f.kind, f.target_id, f.created_at
         from app.follow f
-        join app.follow mine on mine.account_id = f.account_id
-        join app.push_subscription s on s.identity_id = mine.identity_id
-       where f.account_id is not null
+        join app.session ses on ses.account_id = f.account_id and ses.expires_at > ${now}
+        join app.push_subscription s on s.identity_id = ses.identity_id
+       where f.account_id is not null and not f.auto
     ) x where kind = any(${[...ALERT_KINDS]}::text[]) group by identity_id, kind, target_id`;
 }
 
@@ -195,7 +201,7 @@ export async function runAlerts(deps: AlertsDeps): Promise<AlertsReport> {
   await app`update app.push_log set status = 'failed' where status = 'sending' and sent_at < ${new Date(now.getTime() - 3_600_000)}`;
 
   // 1. What to watch.
-  const list = alertTargets(await followers(app));
+  const list = alertTargets(await followers(app, now));
   report.targets = list.length;
 
   const idsOf = (kind: AlertKind) => list.filter((t) => t.kind === kind).map((t) => t.targetId);
@@ -211,18 +217,20 @@ export async function runAlerts(deps: AlertsDeps): Promise<AlertsReport> {
     if (found === null) report.baselined++;
     else if (typeof found === 'number') report.events += found;
   }
-  // Targets nobody with alerts follows any more are forgotten (their seen items go with them).
+  // Targets nobody with alerts follows any more are forgotten (their seen items go with them): the
+  // same two kinds of follower as followers() above.
   await app`delete from app.watch_target w where not exists (
               select 1 from app.follow f join app.push_subscription s on s.identity_id = f.identity_id
-               where f.kind = w.kind and f.target_id = w.target_id)
+               where f.account_id is null and f.kind = w.kind and f.target_id = w.target_id)
             and not exists (
-              select 1 from app.follow f join app.follow mine on mine.account_id = f.account_id
-                join app.push_subscription s on s.identity_id = mine.identity_id
-               where f.account_id is not null and f.kind = w.kind and f.target_id = w.target_id)`;
+              select 1 from app.follow f
+                join app.session ses on ses.account_id = f.account_id and ses.expires_at > ${now}
+                join app.push_subscription s on s.identity_id = ses.identity_id
+               where f.account_id is not null and not f.auto and f.kind = w.kind and f.target_id = w.target_id)`;
 
   // 3. Digests.
   const due = await app<{ identity_id: string; kind: FollowKind; target_id: string; followed_at: Date; last_event: string | null; last_at: Date | null; max_event: string }[]>`
-    with follower as (${followers(app)})
+    with follower as (${followers(app, now)})
     select fo.identity_id, fo.kind, fo.target_id, fo.followed_at, l.last_event::text as last_event, l.last_at, e.max_event::text as max_event
       from follower fo
       left join lateral (

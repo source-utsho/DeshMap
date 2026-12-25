@@ -63,13 +63,17 @@ async function countOf(accountId: string): Promise<number> {
   return (await listPasskeys(accountId, db)).length + (await waysOf(accountId, db)).length;
 }
 
+/** The senders these checks run under (the code's hash is bound to its sender, C16 A1). */
+const TRANSPORT = { mobile: 'screen', email: 'file' } as const;
+const env = { DESHMAP_SMS_TRANSPORT: TRANSPORT.mobile, DESHMAP_EMAIL_TRANSPORT: TRANSPORT.email };
+
 /** A code for `to` as C2's requestCode leaves it, written straight (no sender, no limits). */
 async function plantCode(way: Exclude<Way, 'facebook'>, to: string): Promise<string> {
   const code = newCode();
   const mark = markOf(way, to, keys);
   marks.push(mark);
   await db`insert into app.login_code (way, mark, code_hash, tries, created_at, expires_at)
-           values (${way}, ${mark}, ${codeHash(mark, code, keys)}, 0, now(), now() + make_interval(secs => ${CODE_TTL_SEC}))
+           values (${way}, ${mark}, ${codeHash(mark, code, keys, TRANSPORT[way])}, 0, now(), now() + make_interval(secs => ${CODE_TTL_SEC}))
            on conflict (way, mark) do update set code_hash = excluded.code_hash, tries = 0, created_at = now(), expires_at = excluded.expires_at`;
   return code;
 }
@@ -209,7 +213,7 @@ describe('adding a way after a right code (the steps of POST /api/auth/way/add)'
     const { accountId, credentials } = await passkeyAccount(1);
     const number = mobile();
     const code = await plantCode('mobile', number);
-    const checked = await checkCode('mobile', number, code, { db, keys });
+    const checked = await checkCode('mobile', number, code, { db, keys, env });
     expect(checked.ok).toBe(true);
     if (!checked.ok) return;
     const added = await addWay(accountId, checked.sealed, db);
@@ -225,12 +229,12 @@ describe('adding a way after a right code (the steps of POST /api/auth/way/add)'
     const { accountId } = await passkeyAccount(1);
     const code = await plantCode('email', other.detail);
     const wrong = code === '000000' ? '000001' : '000000';
-    expect(await checkCode('email', other.detail, wrong, { db, keys })).toMatchObject({ ok: false, why: 'wrong_code' });
-    const checked = await checkCode('email', other.detail, code, { db, keys });
+    expect(await checkCode('email', other.detail, wrong, { db, keys, env })).toMatchObject({ ok: false, why: 'wrong_code' });
+    const checked = await checkCode('email', other.detail, code, { db, keys, env });
     if (!checked.ok) throw new Error(checked.why);
     expect(await addWay(accountId, checked.sealed, db)).toEqual({ ok: false, reason: 'way_taken' });
     expect(await waysOf(accountId, db)).toEqual([]);
     // The code was used up: a second try with it finds nothing.
-    expect(await checkCode('email', other.detail, code, { db, keys })).toMatchObject({ ok: false, why: 'code_gone' });
+    expect(await checkCode('email', other.detail, code, { db, keys, env })).toMatchObject({ ok: false, why: 'code_gone' });
   });
 });
