@@ -95,7 +95,12 @@ function goOn(): void {
 function arrive(): void {
   const [first] = parts.values();
   const { pathname: path, search, hash } = window.location;
-  if (!first || sheetOf !== null || !carriesIntent(search)) return;
+  if (!first || sheetOf !== null) return;
+  if (!carriesIntent(search)) {
+    // Whoever tapped has gone on to another page, not to Facebook and back: the tap is spent.
+    if (!next) forgetIntent();
+    return;
+  }
 
   const arrival = arrivalOf({ search, hash, kept: keptIntent(path), member: first.member });
   const until = Date.now() + GOES_ON_MS;

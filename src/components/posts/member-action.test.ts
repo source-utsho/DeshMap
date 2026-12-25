@@ -41,7 +41,7 @@ function open(address: string, { state = {}, kept }: { state?: object; kept?: { 
 
 /** A button of the page, as useMemberAction puts it in. */
 function button(id: string, member: boolean, intent: Intent = 'post') {
-  const part = { intent, member, run: vi.fn(), join: vi.fn() } satisfies Part;
+  const part = { intent, member, run: vi.fn(), join: vi.fn((_back: string, _ours: boolean) => void desk.takeSheet(id)) } satisfies Part;
   return { ...part, id, leave: desk.enter(id, part) };
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -142,8 +142,30 @@ describe('a page that opens with a `do`', () => {
       await settled();
       expect(b.join).not.toHaveBeenCalled();
       expect(writes).toEqual([]); // `#join=` alone is JoinButton’s and JoinReturn’s
+      // And the tap is spent: its visitor has gone on to another page, not to Facebook and back.
+      expect(held.size).toBe(0);
       b.leave();
     }
+  });
+
+  it('but a tap whose Join sheet is on its way is not spent by a button that comes in meanwhile', async () => {
+    open('/w/C-1', { kept: { do: 'post' } });
+    desk.takeSheet('1');
+    button('2', false);
+    await settled();
+    expect(held.size).toBe(1);
+  });
+
+  it('nor while its Join sheet waits for a heart that is drawn later than the other buttons', async () => {
+    open(`/w/C-1?do=${LIKE}#join=no`, { kept: { do: LIKE } });
+    button('1', false);
+    await settled();
+    button('2', false);
+    await settled();
+    const heart = button('3', false, LIKE);
+    await settled();
+    expect(heart.join.mock.calls).toEqual([['#join=no', true]]);
+    expect(held.size).toBe(1); // for a second try with Facebook
   });
 
   it('back from Facebook without a yes: this tab’s visitor gets the Join sheet again, once, with the answer', async () => {

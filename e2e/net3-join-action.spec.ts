@@ -87,6 +87,9 @@ async function asItWas(page: Page, at: string) {
   await expect.poll(() => now(page)).toEqual({ at, kept: null });
 }
 
+/** Which of the tab's history entries is shown: a sheet takes one more and gives it back, so that Back never has to be pressed twice. */
+const entryIndex = (page: Page) => page.evaluate(() => (window as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index);
+
 /** Next draws the page anew from the server, as after a follow or a sign-in. The address must not come back. */
 async function refresh(page: Page) {
   const answer = page.waitForResponse((r) => r.request().headers().rsc === '1' && new URL(r.url()).pathname === new URL(page.url()).pathname);
@@ -212,7 +215,9 @@ for (const lang of LANGS) {
       };
       expect(await code()).toBe(0);
       await page.evaluate(() => Object.assign(window, { __same: true }));
+      const first = await entryIndex(page);
       await tapPost(page, lang);
+      expect(await entryIndex(page)).toBe(first + 1);
       expect(await code()).toBeGreaterThan(0);
 
       // Why, said with the sheet's title to a screen reader too. The tap is in the address, for Facebook, and in this tab.
@@ -229,6 +234,7 @@ for (const lang of LANGS) {
 
       await goesOn(page, name);
       await asItWas(page, at);
+      expect(await entryIndex(page)).toBe(first + 1); // the post sheet's own
       expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true); // never left
       await shot(page, `${lang}-3-post-sheet`);
 
@@ -236,6 +242,7 @@ for (const lang of LANGS) {
       await page.getByTestId('post-close').click();
       await expect(postSheet(page)).toHaveCount(0);
       await expect(postButton(page)).toBeFocused();
+      await expect.poll(() => entryIndex(page)).toBe(first);
       await refresh(page);
       await asItWas(page, at);
       await page.reload();
@@ -288,6 +295,21 @@ for (const lang of LANGS) {
     });
   });
 }
+
+test('a link with a web address in it, which Facebook is not asked to bring back: the new account still gets its name step, and goes on', async ({ page, context, baseURL, thirdParty }) => {
+  test.slow();
+  await visitor(context, baseURL!);
+  await steer(page, newDetail('facebook'));
+  await page.goto(`/w/${work}?from=https%3A%2F%2Fexample.com%2Fnews`);
+  await tapPost(page);
+  await answerOnFacebook(page, 'yes');
+  const name = newName();
+  await chooseName(page, name);
+  await notNow(page);
+  await goesOn(page, name);
+  await asItWas(page, `/w/${work}`);
+  onlyTheFake(thirdParty);
+});
 
 /* ───────────── an address never acts ───────────── */
 
@@ -372,6 +394,7 @@ test.describe('without joining', () => {
     ];
     for (const [name, close] of ways) {
       await test.step(name, async () => {
+        const first = await entryIndex(page);
         await tapPost(page);
         expect((await now(page)).at).toBe(`/w/${work}?record=${work}&do=post`);
         await close();
@@ -381,6 +404,7 @@ test.describe('without joining', () => {
         await page.waitForTimeout(300); // Chrome looks at the fragment a frame or two later
         await expect(postButton(page)).toBeFocused();
         await expect(postButton(page)).toBeInViewport();
+        expect(await entryIndex(page)).toBe(first);
       });
     }
 
@@ -415,6 +439,7 @@ test.describe('without joining', () => {
     await signIn(context, baseURL!, member);
     const asked = asksForWays(page);
     await page.goto(`/w/${work}#records`);
+    const first = await entryIndex(page);
     const ways = [() => page.getByTestId('post-close').click(), () => page.keyboard.press('Escape'), () => page.touchscreen.tap(180, 12), () => page.goBack()];
     for (const close of ways) {
       await postButton(page).dblclick(); // a double tap opens one, and its second tap does not close it
@@ -424,6 +449,7 @@ test.describe('without joining', () => {
       await asItWas(page, `/w/${work}#records`);
       await page.waitForTimeout(300);
       await expect(postButton(page)).toBeFocused();
+      expect(await entryIndex(page)).toBe(first);
     }
     expect(asked).toEqual([]);
   });
