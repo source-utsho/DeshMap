@@ -16,6 +16,8 @@ export const ABOUT_METHOD = 'agent_site_about';
 export const ABOUT_TEST_SET = 'hand_read_200';
 /** The seeds the spec pre-registers: the read, and the one repeat allowed after a failed one. */
 export const ABOUT_SEEDS = ['dm-about-read-1', 'dm-about-read-2'] as const;
+export const ABOUT_N = 200;
+export const ABOUT_FLOOR = 30;
 export const HALVES = ['a', 'b'] as const;
 export type Half = (typeof HALVES)[number];
 
@@ -41,13 +43,31 @@ const total = (c: Record<string, number>) => Object.values(c).reduce((a, b) => a
 // ---------------------------------------------------------------------------------------------
 // The sample
 
-/** Why a live read may not use this seed, or null. `drawn` holds the seeds already drawn. */
-export function seedProblem(seed: string, drawn: readonly string[]): string | null {
-  if (drawn.includes(seed)) return `a sample with the seed ${seed} was already drawn: a read is never drawn twice`;
-  if (!(ABOUT_SEEDS as readonly string[]).includes(seed)) return `${seed} is not a pre-registered seed (${ABOUT_SEEDS.join(', ')})`;
-  if (seed === ABOUT_SEEDS[1] && !drawn.includes(ABOUT_SEEDS[0])) return `${seed} leaves out the first read's items, and no first read's key was found`;
+/** A read of this gate recorded in app.loc_gate_eval. */
+export interface RecordedRead {
+  seed: string;
+  passed: boolean;
+}
+
+/**
+ * Why a sample with this seed may be neither drawn nor recorded, or null. The second read exists only
+ * for a first one that failed, and the database must say so: a key file alone would let a failed first
+ * read go unrecorded. After two failed reads the step goes back to the owner, so there is no third.
+ */
+export function seedProblem(seed: string, recorded: readonly RecordedRead[], live: boolean): string | null {
+  const [first, second] = ABOUT_SEEDS;
+  if (live && seed !== first && seed !== second) return `${seed} is not a pre-registered seed (${first}, ${second}); after two failed reads the step goes back to the owner`;
+  if (recorded.some((r) => r.seed === seed)) return `${seed} is already recorded: a read is never drawn or scored again`;
+  if (seed !== second) return null;
+  const one = recorded.filter((r) => r.seed === first);
+  if (!one.length) return `${second} is only for a failed ${first}, which is not recorded in app.loc_gate_eval: score it with --record first`;
+  if (one.some((r) => r.passed)) return `${second} is only for a failed ${first}, which passed`;
   return null;
 }
+
+/** Why a live sample may not have this size or floor, or null: both are pre-registered. */
+export const sizeProblem = (n: number, floor: number, live: boolean): string | null =>
+  live && (n !== ABOUT_N || floor !== ABOUT_FLOOR) ? `the registered read has ${ABOUT_N} items and a floor of ${ABOUT_FLOOR}; other values run only with --test-db` : null;
 
 export interface ItemRef {
   recordId: string;
@@ -73,6 +93,12 @@ export function parseExclude(text: string, name: string): ItemRef[] {
   });
   if (!out.length) throw new Error(`${name} names no item`);
   return out;
+}
+
+/** The items that are candidates now and those that are not (`candidates` holds "record part"). */
+export function splitMatched(items: ItemRef[], candidates: ReadonlySet<string>): { matched: ItemRef[]; unmatched: ItemRef[] } {
+  const is = (i: ItemRef) => candidates.has(`${i.recordId} ${i.part}`);
+  return { matched: items.filter(is), unmatched: items.filter((i) => !is(i)) };
 }
 
 /**
@@ -160,6 +186,16 @@ export function drawSample(o: { rows: WouldRow[]; seed: string; n: number; floor
   return { items, counts, eligible, shares };
 }
 
+/** The id an item has in one reader's file. The two files share none, so an answer file belongs to one reader. */
+export const readerId = (seed: string, half: Half, item: string) => `${half}${md5(`${seed}:id:${half}:${item}`).slice(0, 8)}`;
+
+/** One reader's ids, each with the item it stands for. */
+export function readerItems(items: { item: string }[], seed: string, half: Half): Map<string, string> {
+  const m = new Map(items.map((i) => [readerId(seed, half, i.item), i.item]));
+  if (m.size !== items.length) throw new Error('two items have one id');
+  return m;
+}
+
 /** The items in one reader's order. */
 export function readerOrder(items: SampleItem[], seed: string, half: Half): SampleItem[] {
   const at = new Map(items.map((i) => [i.item, md5(`${seed}:${half}:${i.item}`)]));
@@ -210,7 +246,7 @@ export const KeySchema = z.object({
   n: z.number().int().positive(),
   floor: z.number().int().positive(),
   lists: z.array(z.string()).min(1),
-  items: z.array(z.object({ item: z.string(), work_id: z.string(), record_id: z.string().regex(RECORD_ID), part: z.number().int(), feature_id: z.string(), list: z.string() })).min(1),
+  items: z.array(z.object({ item: z.string(), a: z.string(), b: z.string(), work_id: z.string(), record_id: z.string().regex(RECORD_ID), part: z.number().int(), feature_id: z.string(), list: z.string() })).min(1),
 }).refine((k) => k.items.length === k.n && new Set(k.items.map((i) => i.item)).size === k.n, 'the items are not the n of the sample');
 export type Key = z.infer<typeof KeySchema>;
 
@@ -225,19 +261,19 @@ export type AboutAnswer = z.infer<typeof AboutAnswerSchema>;
 /** A note follows the rules of every reader's note: no position of any kind, no link, 200 characters. */
 export const answerProblems = (a: AboutAnswer): string[] => freeTextProblems('note', a.note).map((p) => p.message);
 
-/** A reader's answers by item. A line with a problem goes back to the reader; it is never scored as a wrong. */
-export function parseAnswers(text: string, known: ReadonlySet<string>): { answers: Map<string, AboutAnswer>; problems: string[] } {
+/** A reader's answers by item; `known` has the ids of that reader's file. A line with a problem goes back to the reader; it is never scored as a wrong. */
+export function parseAnswers(text: string, known: ReadonlyMap<string, string>): { answers: Map<string, AboutAnswer>; problems: string[] } {
   const answers = new Map<string, AboutAnswer>();
   const problems: string[] = [];
   for (const { line, value, error } of parseJsonl(text)) {
     const r = AboutAnswerSchema.safeParse(value);
     const why = error ? [error]
       : !r.success ? [r.error.issues.map((i) => `${i.path.join('.') || '(line)'}: ${i.message}`).join('; ')]
-        : !known.has(r.data.item) ? [`${r.data.item} is not an item of this read`]
-          : answers.has(r.data.item) ? [`${r.data.item} is answered twice`]
+        : !known.has(r.data.item) ? [`${r.data.item} is not an item of this reader's file`]
+          : answers.has(known.get(r.data.item)!) ? [`${r.data.item} is answered twice`]
             : answerProblems(r.data);
     if (why.length) problems.push(`line ${line}: ${why.join('; ')}`);
-    else answers.set(r.data!.item, r.data!);
+    else answers.set(known.get(r.data!.item)!, r.data!);
   }
   return { answers, problems };
 }
@@ -273,10 +309,10 @@ export function scoreRead(items: { item: string; list: string }[], lists: string
   return { n: items.length, right: items.length - wrong.length, strata, wrong, missing: { a: missing(a), b: missing(b) } };
 }
 
-/** The arguments of etl/build/loc_gate_eval.sh, which alone judges the bar. The note starts with the seed (`--record` looks for it). */
-export function gateArgs(seed: string, s: Score): string[] {
+/** The arguments of etl/build/loc_gate_eval.sh, which alone judges the bar. The note and the detail carry the seed, which seedProblem goes by. */
+export function gateArgs(seed: string, s: Score, sha256: Record<Half, string>): string[] {
   const note = `${seed}: two readers, ${s.right} of ${s.n} right; missing answers ${s.missing.a} and ${s.missing.b}`;
-  return [ABOUT_METHOD, ABOUT_TEST_SET, String(s.n), String(s.right), note, JSON.stringify({ strata: s.strata })];
+  return [ABOUT_METHOD, ABOUT_TEST_SET, String(s.n), String(s.right), note, JSON.stringify({ strata: s.strata, seed, answers_sha256: sha256 })];
 }
 
 /** The totals of a per-list count, for printing. */

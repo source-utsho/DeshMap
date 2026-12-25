@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  aboutLine, allocate, answerProblems, drawSample, excluder, gateArgs, NotShowable, parseAnswers, parseExclude, readerOrder, scoreRead, seedProblem,
+  aboutLine, allocate, answerProblems, drawSample, excluder, gateArgs, NotShowable, parseAnswers, parseExclude, readerItems, readerOrder, scoreRead, seedProblem, sizeProblem,
+  splitMatched,
   type AboutAnswer, type SampleItem, type WouldRow,
 } from './about-read';
 import { MULTI_PARTS, row, SITE } from './test-fixtures';
@@ -75,6 +76,13 @@ describe('the drawn sample', () => {
   it('refuses rows of a list the gate does not name: the build is older than the gate', () => {
     expect(() => draw({ lists: ['nsdi', 'osm'] })).toThrow(/dghs_loc/);
   });
+  it('keeps both items of a two-part work: it never de-duplicates by work', () => {
+    const parts = Array.from({ length: 100 }, (_, i) => [1, 2].map((part) => would(i + 1, 'nsdi', { part, feature_id: `nsdi:f${i}p${part}` }))).flat();
+    const s = draw({ rows: parts, lists: ['nsdi'] });
+    expect(s.counts).toEqual({ nsdi: 200 });
+    expect(new Set(s.items.map((x) => `${x.row.work_id} ${x.row.part}`)).size).toBe(200);
+    expect(new Set(s.items.map((x) => x.row.work_id)).size).toBe(100);
+  });
   it('gives each item its own opaque id', () => {
     const s = draw().items;
     expect(new Set(s.map((x) => x.item)).size).toBe(200);
@@ -115,13 +123,34 @@ describe('an exclude file', () => {
   });
 });
 
-describe('the seeds of the live read', () => {
-  it('are the two pre-registered ones, the second only after the first', () => {
-    expect(seedProblem('dm-about-read-1', [])).toBeNull();
-    expect(seedProblem('dm-about-read-2', ['dm-about-read-1'])).toBeNull();
-    expect(seedProblem('dm-about-read-2', [])).toMatch(/first/);
-    expect(seedProblem('dm-about-read-3', ['dm-about-read-1', 'dm-about-read-2'])).toMatch(/pre-registered/);
-    expect(seedProblem('dm-about-read-1', ['dm-about-read-1'])).toMatch(/already/);
+describe('the seeds of the read', () => {
+  const [one, two, other] = ['dm-about-read-1', 'dm-about-read-2', 'dm-about-read-3'];
+  it('are live only the two pre-registered ones, whatever is recorded', () => {
+    expect(seedProblem(one, [], true)).toBeNull();
+    for (const r of [[], [{ seed: one, passed: false }], [{ seed: one, passed: false }, { seed: two, passed: false }]]) expect(seedProblem(other, r, true)).toMatch(/pre-registered/);
+    expect(seedProblem(other, [], false)).toBeNull();
+  });
+  it.each([true, false])('are each used once, and the second only on the first one’s recorded failure (live: %s)', (live) => {
+    expect(seedProblem(one, [{ seed: one, passed: false }], live)).toMatch(/already recorded/);
+    expect(seedProblem(two, [{ seed: one, passed: false }, { seed: two, passed: false }], live)).toMatch(/already recorded/);
+    expect(seedProblem(two, [{ seed: one, passed: false }], live)).toBeNull();
+    expect(seedProblem(two, [], live)).toMatch(/not recorded/);
+    expect(seedProblem(two, [{ seed: one, passed: true }], live)).toMatch(/passed/);
+    expect(seedProblem(two, [{ seed: one, passed: false }, { seed: one, passed: true }], live)).toMatch(/passed/);
+  });
+  it('go live with the registered size and floor only', () => {
+    expect(sizeProblem(200, 30, true)).toBeNull();
+    for (const [n, f] of [[201, 30], [400, 30], [200, 31], [200, 29], [199, 30]]) {
+      expect(sizeProblem(n, f, true)).toMatch(/200.*30/);
+      expect(sizeProblem(n, f, false)).toBeNull();
+    }
+  });
+});
+
+describe('the lines of an exclude file against the candidates', () => {
+  it('are split into matched and not, by record and part', () => {
+    const items = parseExclude('T-1\t0\nT-1\t2\nT-9\t0\n', 'f');
+    expect(splitMatched(items, new Set(['T-1 0', 'T-2 0']))).toEqual({ matched: [items[0]], unmatched: [items[1], items[2]] });
   });
 });
 
@@ -175,24 +204,39 @@ describe('the line a reader sees', () => {
   });
 });
 
+describe('the two readers’ ids', () => {
+  const s = drawSample({ rows: many({ nsdi: 900, osm: 100, dghs_loc: 90 }), seed: SEED, n: 200, floor: 30, lists: LISTS, excluded: none }).items;
+  it('are never the same, so an answer file belongs to one side', () => {
+    const [a, b] = [readerItems(s, SEED, 'a'), readerItems(s, SEED, 'b')];
+    for (const [h, m] of [['a', a], ['b', b]] as const) {
+      expect([...m.values()].sort()).toEqual(s.map((x) => x.item).sort());
+      for (const id of m.keys()) expect(id).toMatch(new RegExp(`^${h}[0-9a-f]{8}$`));
+    }
+    const text = [...b.keys()].map((item) => JSON.stringify({ item, q1: 'yes', q2: 'no' })).join('\n');
+    expect(parseAnswers(text, b).problems).toEqual([]);
+    expect(parseAnswers(text, a).answers.size).toBe(0);
+    expect(parseAnswers(text, a).problems).toHaveLength(200);
+  });
+});
+
 describe('an answer file', () => {
-  const known = new Set(['q1', 'q2']);
+  const known = new Map([['a1', 'q1'], ['a2', 'q2']]);
   const l = (o: object) => JSON.stringify(o);
   it('is one line an item', () => {
-    const r = parseAnswers(`${l({ item: 'q1', q1: 'yes', q2: 'no', note: '' })}\n${l({ item: 'q2', q1: 'unsure', q2: 'yes' })}\n`, known);
+    const r = parseAnswers(`${l({ item: 'a1', q1: 'yes', q2: 'no', note: '' })}\n${l({ item: 'a2', q1: 'unsure', q2: 'yes' })}\n`, known);
     expect(r.problems).toEqual([]);
-    expect(r.answers.get('q2')).toEqual({ item: 'q2', q1: 'unsure', q2: 'yes' });
+    expect(r.answers.get('q2')).toEqual({ item: 'a2', q1: 'unsure', q2: 'yes' });
   });
   it.each([
-    ['another word', l({ item: 'q1', q1: 'Yes', q2: 'no' })], ['a missing question', l({ item: 'q1', q1: 'yes' })], ['an unknown field', l({ item: 'q1', q1: 'yes', q2: 'no', x: 1 })],
+    ['another word', l({ item: 'a1', q1: 'Yes', q2: 'no' })], ['a missing question', l({ item: 'a1', q1: 'yes' })], ['an unknown field', l({ item: 'a1', q1: 'yes', q2: 'no', x: 1 })],
     ['an item not in the read', l({ item: 'q9', q1: 'yes', q2: 'no' })], ['broken JSON', '{"item":'],
-    ['a note with a position', l({ item: 'q1', q1: 'no', q2: 'no', note: 'at 20.0001, 90.0001' })], ['a note with a link', l({ item: 'q1', q1: 'no', q2: 'no', note: 'see www.example.org' })],
-    ['a note over 200 characters', l({ item: 'q1', q1: 'no', q2: 'no', note: 'x'.repeat(201) })],
+    ['a note with a position', l({ item: 'a1', q1: 'no', q2: 'no', note: 'at 20.0001, 90.0001' })], ['a note with a link', l({ item: 'a1', q1: 'no', q2: 'no', note: 'see www.example.org' })],
+    ['a note over 200 characters', l({ item: 'a1', q1: 'no', q2: 'no', note: 'x'.repeat(201) })],
   ])('is sent back for %s', (_, text) => {
     expect(parseAnswers(text, known).problems).toHaveLength(1);
   });
   it('is sent back for an item answered twice', () => {
-    const one = l({ item: 'q1', q1: 'yes', q2: 'no' });
+    const one = l({ item: 'a1', q1: 'yes', q2: 'no' });
     expect(parseAnswers(`${one}\n${one}`, known).problems[0]).toMatch(/line 2.*twice/);
   });
   it('reads notes by the readers’ rules', () => {
@@ -235,8 +279,8 @@ describe('the score', () => {
   });
   it('goes to the gate script as whole numbers a list', () => {
     const s = scoreRead([...key(2), ...key(1, 'osm', 2)], ['osm', 'nsdi'], new Map([ans('q0'), ans('q2')]), new Map([ans('q0'), ans('q2')]));
-    expect(gateArgs(SEED, s)).toEqual(['agent_site_about', 'hand_read_200', '3', '2', expect.stringMatching(/^dm-about-read-1: /),
-      '{"strata":{"nsdi":{"n":2,"wrong":1},"osm":{"n":1,"wrong":0}}}']);
+    expect(gateArgs(SEED, s, { a: 'x', b: 'y' })).toEqual(['agent_site_about', 'hand_read_200', '3', '2', expect.stringMatching(/^dm-about-read-1: /),
+      '{"strata":{"nsdi":{"n":2,"wrong":1},"osm":{"n":1,"wrong":0}},"seed":"dm-about-read-1","answers_sha256":{"a":"x","b":"y"}}']);
   });
 });
 
@@ -245,8 +289,9 @@ describe('the readers’ sheet', () => {
     const read = (p: string) => readFileSync(new URL(`../../../docs/specs/about-here/${p}`, import.meta.url), 'utf8');
     const spec = /\*\*What each reader answers, per item:\*\*\n([\s\S]*?)\n\n\*\*The bar/.exec(read('SPEC.md'))?.[1];
     expect(spec).toContain('**Right** =');
+    expect(spec).toContain('added 25 Dec 2026, before any read was drawn');
     expect(read('READ-SHEET.md')).toContain(spec!);
     const example = /^\{"item".+\}$/m.exec(read('READ-SHEET.md'))![0];
-    expect(parseAnswers(example, new Set([(JSON.parse(example) as { item: string }).item])).problems).toEqual([]);
+    expect(parseAnswers(example, new Map([[(JSON.parse(example) as { item: string }).item, 'q1']])).problems).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@ else about these items: no database, no map, no internet, no other file. Judge o
 shows.
 
 Each line has:
-- `item`: the item's id. Copy it.
+- `item`: the item's id in your file. Copy it.
 - `work`: the work's title (English, and Bangla when there is one), its description and its location
   words. A typed position is replaced with "[coordinate removed]".
 - `places`: the places the record names.
@@ -20,6 +20,10 @@ Each line has:
    union or institution, or the institution named only as a landmark along a road, river, embankment
    or drain.* no / yes / unsure.
 
+(added 25 Dec 2026, before any read was drawn) If the work's title names several institutions,
+answer 1 yes when this institution is one of them. The other institutions the title names do not,
+by themselves, count as 'somewhere else' in question 2.
+
 **Right** = both readers answered 1 *yes* and 2 *no*. Every other combination (a no, a yes to 2, any
 unsure, a missing answer) counts as **wrong**.
 
@@ -28,7 +32,7 @@ unsure, a missing answer) counts as **wrong**.
 Write one line of JSON for each item, for every item, to the answer file you were given:
 
 ```
-{"item":"q0a1b2c3d","q1":"yes","q2":"no","note":""}
+{"item":"a0b1c2d3e","q1":"yes","q2":"no","note":""}
 ```
 
 `q1` is `yes`, `no` or `unsure`; `q2` is `no`, `yes` or `unsure`, in small letters. A note is optional,

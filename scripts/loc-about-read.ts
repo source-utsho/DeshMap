@@ -9,22 +9,27 @@
 //   $DESHMAP_EXPORT_DIR/loc/about/<seed>/a/<seed>-a.jsonl    reader a's file; b's likewise
 //   $DESHMAP_EXPORT_DIR/loc/about-keys/<seed>.key.json       which item is which work: never shown to a reader
 // It leaves out the items of the --exclude files (one `record_id<TAB>part` a line, # for comments), of
-// app.loc_audit and of the samples drawn before. A reader answers in <seed>-a.answers.jsonl beside its
+// app.loc_audit and of the samples drawn before; lines that are no candidate now go to
+// loc/about-keys/<seed>.unmatched.tsv. A reader answers in <seed>-a.answers.jsonl beside its
 // file (docs/specs/about-here/READ-SHEET.md).
 //
-// `score <dir>` takes the <seed> folder. The bar is judged by etl/build/loc_gate_eval.sh alone:
+// The second seed is drawn and recorded only on the first one's failure recorded in app.loc_gate_eval.
+//
+// `score <dir>` takes the <seed> folder. Run it when both readers are done: the first score fixes the
+// answers by their sha256 (loc/about-keys/<seed>.answers.json) and changed files are refused after it. The bar is judged by etl/build/loc_gate_eval.sh alone:
 // without --record it is run with LOC_GATE_ROLLBACK=1 (judges, prints, records nothing), with
 // --record it stores the measurement and opens or closes the gate.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
-  ABOUT_METHOD, ABOUT_TEST_SET, aboutLine, drawSample, excluder, gateArgs, HALVES, KeySchema, NotShowable, parseAnswers, parseExclude, perList, readerOrder,
-  scoreRead, seedProblem, WouldRowSchema, type AboutAnswer, type Half, type ItemRef, type Key, type WouldRow,
+  ABOUT_FLOOR, ABOUT_METHOD, ABOUT_N, ABOUT_SEEDS, aboutLine, drawSample, excluder, gateArgs, HALVES, KeySchema, NotShowable, parseAnswers, parseExclude, perList, readerId,
+  readerItems, readerOrder, scoreRead, seedProblem, sizeProblem, splitMatched, WouldRowSchema, type AboutAnswer, type Half, type ItemRef, type Key, type RecordedRead, type WouldRow,
 } from '../src/lib/loc/about-read.ts';
 import { locDir } from '../src/lib/loc/files.ts';
 import type { CandidateRow } from '../src/lib/loc/item.ts';
@@ -33,12 +38,17 @@ import type { Sql } from '../src/lib/db/index.ts';
 import { COMMON_OPTIONS, candidatesTable, openDb, run } from './loc-common.ts';
 
 const GATE_SCRIPT = fileURLToPath(new URL('../etl/build/loc_gate_eval.sh', import.meta.url));
-const ThresholdSchema = z.object({ lists: z.array(z.string().min(1)).min(1), n_min: z.number().int().optional(), stratum_n_min: z.number().int().optional() });
+const ThresholdSchema = z.object({ lists: z.array(z.string().min(1)).min(1), });
 
 const keysDir = (locFolder: string) => join(locFolder, 'about-keys');
 const readerFile = (dir: string, seed: string, half: Half) => join(dir, half, `${seed}-${half}.jsonl`);
 const answerFile = (dir: string, seed: string, half: Half) => join(dir, half, `${seed}-${half}.answers.jsonl`);
 const databaseOf = async (db: Sql) => (await db<{ name: string }[]>`select current_database() as name`)[0].name;
+/** Live unless it is a --test-db run on a database that is not the live one. */
+const isLive = async (db: Sql, testDb: boolean) => !testDb || (await databaseOf(db)) === 'deshmap';
+/** The reads of this gate on record; the seed is in the detail and starts the note. */
+const recordedReads = async (db: Sql): Promise<RecordedRead[]> =>
+  db<RecordedRead[]>`select coalesce(detail ->> 'seed', split_part(note, ':', 1), '') as seed, passed from app.loc_gate_eval where method = ${ABOUT_METHOD}`;
 const threshold = async (db: Sql) => ThresholdSchema.parse(await gateThreshold(db, ABOUT_METHOD));
 
 async function readKey(path: string): Promise<Key> {
@@ -60,18 +70,20 @@ const names = async (dir: string) => {
 
 /** The keys of every sample drawn before. A reader folder with no key stops the draw: its items are not known. */
 async function earlierKeys(locFolder: string): Promise<Key[]> {
-  const keys = await Promise.all((await names(keysDir(locFolder))).map((f) => readKey(join(keysDir(locFolder), f))));
+  const keys = await Promise.all((await names(keysDir(locFolder))).filter((f) => f.endsWith('.key.json')).map((f) => readKey(join(keysDir(locFolder), f))));
   const lost = (await names(join(locFolder, 'about'))).filter((d) => !keys.some((k) => k.seed === d));
   if (lost.length) throw new Error(`${join(locFolder, 'about', lost[0])} has no key in ${keysDir(locFolder)}: which items it held is not known`);
   return keys;
 }
 
+/** Problem lines printed for one reader's file. */
+const SHOWN = 20;
 const Count = z.string().regex(/^[1-9][0-9]{0,4}$/).transform(Number);
 
 async function sample(argv: string[], holder: { current?: Sql }): Promise<void> {
   const { values } = parseArgs({
     args: argv,
-    options: { ...COMMON_OPTIONS, seed: { type: 'string' }, n: { type: 'string', default: '200' }, floor: { type: 'string', default: '30' }, exclude: { type: 'string', multiple: true } },
+    options: { ...COMMON_OPTIONS, seed: { type: 'string' }, n: { type: 'string', default: String(ABOUT_N) }, floor: { type: 'string', default: String(ABOUT_FLOOR) }, exclude: { type: 'string', multiple: true } },
   });
   const testDb = values['test-db'];
   const seed = values.seed ?? '';
@@ -88,28 +100,31 @@ async function sample(argv: string[], holder: { current?: Sql }): Promise<void> 
 
   const locFolder = locDir(values.dir);
   const earlier = await earlierKeys(locFolder);
-  const drawn = earlier.map((k) => k.seed);
-  const problem = testDb ? (drawn.includes(seed) ? `a sample with the seed ${seed} was already drawn` : null) : seedProblem(seed, drawn);
-  if (problem) throw new Error(problem);
+  if (earlier.some((k) => k.seed === seed)) throw new Error(`a sample with the seed ${seed} was already drawn: a read is never drawn twice`);
 
   const db = (holder.current = await openDb(testDb));
+  const live = await isLive(db, testDb);
+  const problem = sizeProblem(n, floor, live) ?? seedProblem(seed, await recordedReads(db), live)
+    ?? (seed === ABOUT_SEEDS[1] && !earlier.some((k) => k.seed === ABOUT_SEEDS[0]) ? `${seed} leaves out the first read's items, and its key is not in ${keysDir(locFolder)}` : null);
+  if (problem) throw new Error(problem);
   const table = await candidatesTable(db, values.candidates);
   const [{ ok }] = await db<{ ok: boolean }[]>`select to_regclass('bld.about_would') is not null as ok`;
   if (!ok) throw new Error('bld.about_would does not exist: no build with step 65 yet');
 
   // one read-only snapshot, so that the markers, the items and the gate's lists are of one moment
-  const { s, lines, unshown, out } = await db.begin('isolation level repeatable read read only', async (t) => {
+  const { s, lines, unshown, out, unmatched } = await db.begin('isolation level repeatable read read only', async (t) => {
     const tx = t as unknown as Sql;
     const gate = await threshold(tx);
-    if (n < (gate.n_min ?? 0) || floor < (gate.stratum_n_min ?? 0)) {
-      throw new Error(`the gate needs at least ${gate.n_min ?? 0} items and ${gate.stratum_n_min ?? 0} from each list; a sample of ${n} with a floor of ${floor} could not pass`);
-    }
     const rows: WouldRow[] = (await tx`select work_id::text as work_id, part::int as part, record_id, feature_id, list, how from bld.about_would`).map((r) => WouldRowSchema.parse(r));
     const anchors = new Map((await tx<{ record_id: string; work_id: string }[]>`
       select distinct record_id, work_id from ${tx(table)} where work_id is not null`).map((r) => [r.record_id, r.work_id]));
     const audits = (await tx<{ record_id: string }[]>`select distinct record_id from app.loc_audit`).map((r) => r.record_id);
+    const candidates = new Set((await tx<{ record_id: string; part: number }[]>`select record_id, part from ${tx(table)} where task = 'site'`).map((r) => `${r.record_id} ${r.part}`));
+    const split = lists.map((l) => ({ ...l, ...splitMatched(l.items, candidates) }));
+    const strange = split.find((l) => !l.matched.length);
+    if (strange) throw new Error(`${strange.file}: none of its ${strange.items.length} lines is an item of ${table}: the wrong list?`);
     const sources = [
-      ...lists.map((l) => ({ what: `${l.file} (${l.items.length} items)`, items: l.items, records: [] as string[] })),
+      ...split.map((l) => ({ what: `${l.file} (${l.items.length} lines: ${l.matched.length} matched an item, ${l.unmatched.length} did not)`, items: l.items, records: [] as string[] })),
       { what: `app.loc_audit (${audits.length} records)`, items: [], records: audits },
       ...earlier.map((k) => ({ what: `the sample ${k.seed} (${k.n} items)`, items: k.items.map((i) => ({ recordId: i.record_id, part: i.part })), records: [] })),
     ].map((x) => ({ what: x.what, test: excluder({ items: x.items, records: x.records, anchors }) }));
@@ -126,40 +141,59 @@ async function sample(argv: string[], holder: { current?: Sql }): Promise<void> 
         cands.set(`${r.record_id} ${r.part}`, toRow(r as never));
       }
       for (const id of want) asked.add(id);
-      const lines = new Map<string, string>();
+      const lines = new Map<string, ReturnType<typeof aboutLine>>();
       const before = left.size;
       for (const { item, row } of s.items) {
         const cand = cands.get(`${row.record_id} ${row.part}`);
         if (!cand) throw new Error(`${row.record_id} part ${row.part} has a marker and no item in ${table} (two different builds?)`);
         try {
-          lines.set(item, JSON.stringify(aboutLine(item, row, cand)));
+          lines.set(item, aboutLine(item, row, cand));
         } catch (e) {
           if (!(e instanceof NotShowable)) throw e;
           left.set(row, e.message);
         }
       }
-      if (left.size === before) return { s, lines, unshown: [...left.values()], out: sources.map((x) => `${x.what}: ${rows.filter(x.test).length} would-draw items left out`) };
+      if (left.size === before) return { s, lines, unshown: [...left.values()], out: sources.map((x) => `${x.what}: ${rows.filter(x.test).length} would-draw items left out`), unmatched: split.filter((l) => l.unmatched.length) };
     }
   });
 
   const key: Key = {
     seed, database: await databaseOf(db), n, floor, lists: Object.keys(s.counts),
-    items: s.items.map(({ item, row }) => ({ item, work_id: row.work_id, record_id: row.record_id, part: row.part, feature_id: row.feature_id, list: row.list })),
+    items: s.items.map(({ item, row }) => ({
+      item, a: readerId(seed, 'a', item), b: readerId(seed, 'b', item), work_id: row.work_id, record_id: row.record_id, part: row.part, feature_id: row.feature_id, list: row.list,
+    })),
   };
   const dir = join(locFolder, 'about', seed);
   // the key first, and never over another one: readers' files without a key could not be scored
   await mkdir(keysDir(locFolder), { recursive: true, mode: 0o700 });
   const keyPath = join(keysDir(locFolder), `${seed}.key.json`);
   await writeFile(keyPath, `${JSON.stringify(KeySchema.parse(key), null, 1)}\n`, { flag: 'wx', mode: 0o600 });
+  const unmatchedPath = join(keysDir(locFolder), `${seed}.unmatched.tsv`);
+  if (unmatched.length) {
+    await writeFile(unmatchedPath, unmatched.map((l) => `# ${l.file}\n${l.unmatched.map((i) => `${i.recordId}\t${i.part}\n`).join('')}`).join(''), { flag: 'wx', mode: 0o600 });
+  }
   for (const half of HALVES) {
     await mkdir(join(dir, half), { recursive: true, mode: 0o700 });
-    await writeFile(readerFile(dir, seed, half), readerOrder(s.items, seed, half).map((i) => `${lines.get(i.item)}\n`).join(''), { flag: 'wx', mode: 0o600 });
+    await writeFile(readerFile(dir, seed, half), readerOrder(s.items, seed, half).map((i) => `${JSON.stringify({ ...lines.get(i.item), item: readerId(seed, half, i.item) })}\n`).join(''), { flag: 'wx', mode: 0o600 });
   }
-  console.log([`would draw: ${perList(s.counts)}`, ...out, `left to draw from: ${perList(s.eligible)}`,
+  console.log([`would draw: ${perList(s.counts)}`, ...out,
+    ...(unmatched.length ? [`exclude lines that match no item: ${unmatchedPath}`] : []), `left to draw from: ${perList(s.eligible)}`,
     ...(unshown.length ? [`left out, not showable without a coordinate: ${unshown.length}`] : []),
     `drawn with ${seed}: ${perList(s.shares)}`,
     ...HALVES.map((h) => `reader ${h}: ${readerFile(dir, seed, h)}\n  answers: ${answerFile(dir, seed, h)}`),
     `key, never for a reader: ${keyPath}`].join('\n'));
+}
+
+/** Writes the hashes of the answers at the first score; later scores must be of the same files. */
+async function fixAnswers(path: string, sha256: Record<Half, string>): Promise<void> {
+  try {
+    await writeFile(path, `${JSON.stringify(sha256)}\n`, { flag: 'wx', mode: 0o600 });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    const first = JSON.parse(await readFile(path, 'utf8')) as Record<Half, string>;
+    const changed = HALVES.filter((h) => first[h] !== sha256[h]);
+    if (changed.length) throw new Error(`not scored: the answers of reader ${changed.join(' and ')} changed after the first score (${path})`);
+  }
 }
 
 async function score(argv: string[], holder: { current?: Sql }): Promise<void> {
@@ -169,7 +203,7 @@ async function score(argv: string[], holder: { current?: Sql }): Promise<void> {
   const key = await readKey(join(keysDir(dirname(dirname(dir))), `${basename(dir)}.key.json`));
   if (key.seed !== basename(dir)) throw new Error(`the key is of the sample ${key.seed}`);
 
-  const known = new Set(key.items.map((i) => i.item));
+  const sha256 = {} as Record<Half, string>;
   const answers = {} as Record<Half, Map<string, AboutAnswer>>;
   const bad: string[] = [];
   for (const half of HALVES) {
@@ -180,10 +214,12 @@ async function score(argv: string[], holder: { current?: Sql }): Promise<void> {
     } catch {
       throw new Error(`reader ${half} has no answers yet: ${path}`);
     }
-    const r = parseAnswers(text, known);
-    bad.push(...r.problems.map((p) => `reader ${half}, ${p}`));
+    sha256[half] = createHash('sha256').update(text, 'utf8').digest('hex');
+    const r = parseAnswers(text, readerItems(key.items, key.seed, half));
+    bad.push(...r.problems.slice(0, SHOWN).map((p) => `reader ${half}, ${p}`), ...(r.problems.length > SHOWN ? [`reader ${half}: ${r.problems.length - SHOWN} more lines`] : []));
     answers[half] = r.answers;
   }
+  if (sha256.a === sha256.b) throw new Error('not scored: both readers have the same answer file');
   if (bad.length) throw new Error(`not scored: these lines go back to their reader\n  ${bad.join('\n  ')}`);
 
   const db = (holder.current = await openDb(values['test-db']));
@@ -193,20 +229,23 @@ async function score(argv: string[], holder: { current?: Sql }): Promise<void> {
   if (values.record && process.env.LOC_GATE_ROLLBACK !== undefined) throw new Error('--record and LOC_GATE_ROLLBACK do not go together: unset it');
   const s = scoreRead(key.items, (await threshold(db)).lists, answers.a, answers.b);
   if (values.record) {
-    const [done] = await db`select 1 from app.loc_gate_eval where method = ${ABOUT_METHOD} and test_set = ${ABOUT_TEST_SET} and starts_with(note, ${`${key.seed}: `})`;
-    if (done) throw new Error(`${key.seed} is already recorded: the same sample is never scored again (docs/specs/about-here/SPEC.md section 9)`);
+    const live = await isLive(db, values['test-db']);
+    const problem = sizeProblem(key.n, key.floor, live) ?? seedProblem(key.seed, await recordedReads(db), live);
+    if (problem) throw new Error(problem);
   }
+  // before anything of the result is shown, so that no answer can be changed after seeing it
+  await fixAnswers(join(keysDir(dirname(dirname(dir))), `${key.seed}.answers.json`), sha256);
 
-  const where = new Map(key.items.map((i) => [i.item, `${i.record_id} part ${i.part}`]));
+  const where = new Map(key.items.map((i) => [i.item, `${i.record_id} part ${i.part}, ${i.a} and ${i.b}`]));
   const said = (a: AboutAnswer | null) => (a ? `${a.q1}/${a.q2}${a.note ? ` "${a.note}"` : ''}` : 'no answer');
   console.log([`${key.seed}: ${s.right} of ${s.n} right (both readers: 1 yes, 2 no)`,
     ...Object.entries(s.strata).map(([l, x]) => `  ${l}: ${x.n} read, ${x.wrong} wrong`),
     ...(s.missing.a + s.missing.b ? [`  answers missing, counted as wrong: reader a ${s.missing.a}, reader b ${s.missing.b}`] : []),
-    ...s.wrong.map((w) => `  wrong ${w.item} (${w.list}, ${where.get(w.item)}): a ${said(w.a)}; b ${said(w.b)}`)].join('\n'));
+    ...s.wrong.map((w) => `  wrong ${where.get(w.item)} (${w.list}): a ${said(w.a)}; b ${said(w.b)}`)].join('\n'));
 
   // the gate script's own verdict, on the database this run read; it says itself what it did
   const env: NodeJS.ProcessEnv = { ...process.env, LOC_GATE_DB: database, LOC_GATE_ROLLBACK: values.record ? '0' : '1' };
-  const r = spawnSync(GATE_SCRIPT, gateArgs(key.seed, s), { env, stdio: ['ignore', 'inherit', 'inherit'] });
+  const r = spawnSync(GATE_SCRIPT, gateArgs(key.seed, s, sha256), { env, stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.status !== 0) throw new Error(`loc_gate_eval.sh failed (${r.error?.message ?? `exit ${r.status}`}): nothing was judged`);
 }
 
