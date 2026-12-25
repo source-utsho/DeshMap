@@ -126,7 +126,7 @@ async function resolveTarget(placeId: string, reach: Reach): Promise<Target | nu
 }
 
 /** Which works a place's feed reads: those with a place row in it (a work in two unions counts once). */
-function placeWhere(placeId: string, tier: string): Fragment {
+export function placeWhere(placeId: string, tier: string): Fragment {
   switch (tier) {
     case 'union':
     case 'pourashava':

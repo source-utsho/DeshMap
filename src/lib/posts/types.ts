@@ -1,6 +1,8 @@
 // The words of posts that the server, the screens and the tests share (docs/specs/network-3-posts).
 // No server import: a screen may read this file.
 
+import type { PhotoTag } from '../contrib/rules';
+
 /** The four kinds of page a post can be for (SPEC C2). A page's id is checked by normaliseFollowId (src/lib/follow/types.ts): the same four kinds. */
 export const PAGE_KINDS = ['work', 'place', 'office', 'firm'] as const;
 export type PageKind = (typeof PAGE_KINDS)[number];
@@ -18,3 +20,71 @@ export interface PageRef {
  */
 export const POST_STATES = ['public', 'waiting', 'hidden', 'removed'] as const;
 export type PostState = (typeof POST_STATES)[number];
+
+// — card 4: reading posts —
+
+/** The page a post is for, as it is now. */
+export interface PostPage extends PageRef {
+  /** The page's own heading today. */
+  titleBn: string;
+  titleEn: string;
+  /** The page is no longer in the data: `id` and the titles are those of the day of the post (C30). */
+  gone: boolean;
+}
+
+/** A photo of a post. Where it was taken is said in words only; the exact spot is for the moderator (C12, C14). */
+export interface PostPhotoView {
+  /** In its address: /api/posts/photo/<id>. */
+  id: string;
+  /** Goes into the address too (`?v=`): it changes when the picture does, so a blurred photo is never the old one from a cache. */
+  v: string;
+  width: number;
+  height: number;
+  thumbWidth: number;
+  thumbHeight: number;
+  tag: PhotoTag | null;
+  /** When the phone took it (ISO). */
+  takenAt: string;
+  /** "Shimultoli Union, Alopara Upazila", or the upazila alone when `rough`; null when that place is no longer in the data. */
+  placeBn: string | null;
+  placeEn: string | null;
+  rough: boolean;
+  /** Taken at the work's drawn site (C13). */
+  atSite: boolean;
+}
+
+/**
+ * A post as every screen gets it (./read.ts makes it). It goes to the browser, so it holds what a
+ * reader may know and no more: no account id, no coordinate, nothing of who reported it.
+ */
+export interface PostView {
+  id: string;
+  /** `public` in every list. At its own address its author also reads it `waiting` or `hidden`; one that the clock has hidden is `hidden`. */
+  state: PostState;
+  /** The name its member has now; null for a post left up by a member who has gone: "A citizen". */
+  name: string | null;
+  /** The member's colour, 0 to 7 (./mark.ts); null without a member. */
+  mark: number | null;
+  /** This reader wrote it. */
+  mine: boolean;
+  /** When it was posted (ISO). */
+  at: string;
+  page: PostPage;
+  /** As typed: plain text. */
+  body: string;
+  photos: PostPhotoView[];
+  likes: number;
+  /** This reader likes it. */
+  liked: boolean;
+  /** The comments everybody can see. */
+  comments: number;
+}
+
+/** One request's part of a list of posts, newest first. */
+export interface PostList {
+  posts: PostView[];
+  /** The cursor of the older ones; null: there are none, or `ended`. */
+  next: string | null;
+  /** There are older ones, but no list goes deeper (C73): they are read at their own addresses. */
+  ended?: true;
+}
