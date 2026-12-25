@@ -86,7 +86,18 @@ Not built, by the card: m1, m8, m9, m15, m16.
   after "Where I am now" in the sheet and on `/me`, m14's label. `net2-facebook*.spec.ts`: the 303,
   the page (200, noindex, nothing of Facebook's answer), its button opens the ways with the line.
   `join-client.test.ts`: the promise and the returning line per set of ways.
-- Results: see the final report of the session (counts are in the hand-back).
+- Results (after merging `origin/net2-step` at ad870dd): typecheck and lint clean; `pnpm test`
+  152 files, 1749 passed; `net2-off` 12 passed (unchanged spec). Whole net2 e2e: 301 passed, 30
+  failed, 46 skipped. Of the 30: C17's own (area-passkey "Skip" after a sign-out, the Privacy
+  word in console-legal, the position search line) were fixed and pass on rerun; the
+  ERR_NETWORK_CHANGED ones pass on one rerun. **11 per project still fail and are not C17's**
+  (specs and routes this branch does not touch; they fail on `net2-step` as it stands):
+  `net2-ways-request` ×7 (its `plantCode` hashes `mark:code`, C16 now binds the sender,
+  `mark:transport:code`, so 422), `net2-here` :120 (GET now answers 200, the spec expects 405),
+  `net2-delete-request` :107 (refused mark reason `blocked`, the spec expects the block reason),
+  `net2-codes` :187 (the ways answer now has `joining`).
+- JS (one production build): `/` 169.5 KB of 170 (unchanged). `/me` signed out 171.1 KB (the
+  placeholder 168 fails, constant left as told), `/me` member 171.1 KB (within 175).
 
 ## Screens
 
