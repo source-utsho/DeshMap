@@ -671,9 +671,9 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
 const discs = new WeakMap<MapLibreMap, { work: string | null; points: MarkPoint[] }>();
 
 /**
- * The ring stands above the road lines and below the chips and the pins, and gives way to them and to
- * other rings: a hidden ring hides no work, its shaded place still counts it. The disc lies under the
- * road lines: it is a ground, not a mark.
+ * The disc and the ring lie above the shading and the outlines and below every road line, chip and pin:
+ * "about here" never covers anything exact (A3). The ring gives way to chips, pins and other rings: a
+ * hidden ring hides no work, its shaded place still counts it.
  */
 function addAboutLayers(map: MapLibreMap, state: DataLayerState) {
   discs.delete(map);
@@ -711,7 +711,7 @@ function addAboutLayers(map: MapLibreMap, state: DataLayerState) {
         'symbol-sort-key': STAGE_ORDER,
       },
     },
-    LAYERS.chips,
+    LAYERS.roadsSelected,
   );
 }
 

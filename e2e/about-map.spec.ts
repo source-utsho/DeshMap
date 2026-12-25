@@ -194,6 +194,44 @@ test.describe('about here, the map', () => {
     expect(await clicked).toEqual({ recordId: 'C-1' });
   });
 
+  test('a road over a marker is drawn on top of the ring and takes the tap; the ring still shows', async ({ page }, info) => {
+    test.slow();
+    const work = works[0];
+    await page.goto(`/?place=${work.unionId}`);
+    await mapReady(page);
+    const [lon, lat] = point(work);
+    // the road layers themselves, reading the test's line: same look, same place in the order, same taps
+    await page.evaluate(({ lon, lat }) => {
+      const map = window.__deshmap!.getMap();
+      map.addSource('test-road', {
+        type: 'geojson',
+        data: { type: 'Feature', properties: { rid: 'C-1', st: 'under_way', wt: 'road', bs: 'typed' }, geometry: { type: 'LineString', coordinates: [[lon - 0.01, lat - 0.004], [lon + 0.01, lat + 0.004]] } },
+      });
+      for (const id of ['dm-roads-casing', 'dm-roads-line']) {
+        const layers = map.getStyle().layers;
+        const i = layers.findIndex((l) => l.id === id);
+        const copy: Record<string, unknown> = { ...layers[i], source: 'test-road' };
+        delete copy['source-layer'];
+        map.removeLayer(id);
+        map.addLayer(copy as never, layers[i + 1].id);
+      }
+    }, { lon, lat });
+    for (const zoom of [13, 16]) {
+      await show(page, [lon, lat], zoom);
+      expect(await rings(page, work.recordId)).toBe(1);
+      const top = await page.evaluate((at) => {
+        const map = window.__deshmap!.getMap();
+        return map.queryRenderedFeatures(map.project(at), { layers: ['dm-about', 'dm-roads-line'] })[0].layer.id;
+      }, [lon, lat] as [number, number]);
+      expect(top).toBe('dm-roads-line');
+      await page.screenshot({ path: `${SCREENSHOTS}/about-map-under-road-z${zoom}-${info.project.name}.png` });
+    }
+    const clicked = page.evaluate(() => new Promise<unknown>((resolve) => window.__deshmap!.on('workClick', ({ recordId, about }) => resolve({ recordId, about }))));
+    await page.route(/work=C-1|\/s\/C-1/, (route) => route.abort());
+    await press(page, [lon, lat]);
+    expect(await clicked).toEqual({ recordId: 'C-1' });
+  });
+
   test('"Show us" opens the pin flow, and no position leaves the phone before "pin it here"', async ({ page, context }) => {
     // A13, from the block's own link on the work page
     const here = { latitude: 23.98765, longitude: 90.12345 };

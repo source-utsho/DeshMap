@@ -65,7 +65,7 @@ badge's second line, the preview, the work page, /data).
 | From zoom | 10 (half size), full from 13 | **12** (the union tier) | its tier |
 | Crowding | always drawn ("hiding one would hide a work") | **gives way**: where markers crowd, one may hide another. It never hides a pin, a road line or a chip. A hidden marker hides no work, because the work is still counted in its shaded place | — |
 | Clustering | none | none (giving way is enough at 18 px) | — |
-| Layer order | on top | above the road lines, **below** the chips and the pins | bottom |
+| Layer order | on top | above the shading and outlines, **below** the road lines, the chips and the pins (corrected 25 Dec 2026: A3 governs) | bottom |
 
 It also differs from the place hint's 14 px hollow **diamond** (◇) on the work page's small map. That
 diamond is "a place with a similar name", not the work.

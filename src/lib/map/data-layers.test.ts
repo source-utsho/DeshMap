@@ -110,6 +110,7 @@ describe('about-here layers', () => {
     const data = new Map<string, unknown>();
     const handlers: [string, (event?: unknown) => void][] = [];
     let tiles: unknown[] = [];
+    let drawn: { layer: { id: string } }[] = [];
     const sources = new Set<string>();
     const map = new Proxy(
       {
@@ -124,7 +125,8 @@ describe('about-here layers', () => {
         removeLayer: (id: string) => layers.splice(layers.findIndex((l) => l.id === id), 1),
         getLayer: (id: string) => layers.find((l) => l.id === id),
         querySourceFeatures: () => tiles,
-        queryRenderedFeatures: () => [],
+        queryRenderedFeatures: (_: unknown, o?: { layers: string[] }) => drawn.filter((d) => o?.layers.includes(d.layer.id)),
+        project: () => ({ x: 100, y: 100 }),
         getCanvas: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 740 }) }),
         getContainer: () => ({ ownerDocument: { querySelectorAll: () => [] } }),
         on: (event: string, f: (event?: unknown) => void) => handlers.push([event, f]),
@@ -137,6 +139,11 @@ describe('about-here layers', () => {
       layer: (id: string) => layers.find((l) => l.id === id),
       discs: () => (data.get(SOURCES.aboutDisc) as { features: unknown[] }).features,
       setTiles: (at: [number, number][]) => (tiles = at.map((coordinates) => ({ properties: { st: 'under_way' }, geometry: { type: 'Point', coordinates } }))),
+      click: (features: { layer: { id: string } }[]) => {
+        drawn = features;
+        handlers.filter(([event]) => event === 'click').forEach(([, h]) => h({ point: { x: 100, y: 100 }, lngLat: { lng: 90, lat: 24 } }));
+        drawn = [];
+      },
       idle: () => handlers.filter(([event]) => event === 'idle').forEach(([, f]) => f()),
     };
   }
@@ -157,7 +164,7 @@ describe('about-here layers', () => {
     expect(fresh.ids()).toEqual(expect.arrayContaining(mine));
   });
 
-  it('draw the ring from zoom 12, giving way, above the road lines and below the chips and the pins', () => {
+  it('draw the ring from zoom 12, giving way, above the shading and the outline and below all that is exact (A3)', () => {
     const f = fakeMap();
     addDataLayers(f.map, on as never, () => {});
     const ring = f.layer(LAYERS.about)!;
@@ -167,8 +174,10 @@ describe('about-here layers', () => {
     // 18 px at every zoom: coming closer does not make it look more exact
     expect(ring.layout?.['icon-size']).toBeUndefined();
     const at = (id: string) => f.ids().indexOf(id);
-    expect(at(LAYERS.about)).toBeGreaterThan(at(LAYERS.roads));
-    for (const above of [LAYERS.chips, LAYERS.chipsLocal, LAYERS.pins, LAYERS.chipSelected]) expect(at(LAYERS.about)).toBeLessThan(at(above));
+    for (const id of [LAYERS.aboutDisc, LAYERS.aboutDiscEdge, LAYERS.about])
+      for (const below of [LAYERS.fill, LAYERS.noData, LAYERS.line, LAYERS.selectedFill, LAYERS.selectedCasing, LAYERS.selectedLine]) expect(at(id)).toBeGreaterThan(at(below));
+    expect(at(LAYERS.about)).toBeGreaterThan(at(LAYERS.aboutDiscEdge));
+    for (const above of [LAYERS.roadsSelected, LAYERS.roadsCasing, LAYERS.roads, LAYERS.pinsSelected, LAYERS.chips, LAYERS.chipsLocal, LAYERS.pins, LAYERS.chipSelected]) expect(at(LAYERS.about)).toBeLessThan(at(above));
     for (const id of [LAYERS.aboutDisc, LAYERS.aboutDiscEdge]) {
       expect(at(id)).toBeLessThan(at(LAYERS.roadsSelected));
       expect(f.layer(id)?.minzoom).toBe(12);
@@ -191,6 +200,24 @@ describe('about-here layers', () => {
     expect(f.discs()).toHaveLength(2);
     applyDataState(f.map, on as never);
     expect(f.discs()).toEqual([]);
+  });
+
+  it('leave a tap where a ring and a road or a pin overlap to the exact one, whichever the map names first', () => {
+    for (const exact of [LAYERS.roads, LAYERS.pins]) {
+      const drawn = [
+        { layer: { id: LAYERS.about }, properties: { rid: 'C-1', st: 'under_way' }, geometry: { type: 'Point', coordinates: [90, 24] } },
+        { layer: { id: exact }, properties: { rid: 'C-2', st: 'under_way' }, geometry: exact === LAYERS.pins ? { type: 'Point', coordinates: [90, 24] } : { type: 'LineString', coordinates: [[90, 24], [90, 25]] } },
+      ];
+      for (const order of [drawn, [...drawn].reverse()]) {
+        const f = fakeMap();
+        const emitted: unknown[] = [];
+        addDataLayers(f.map, on as never, (event, payload) => emitted.push([event, payload]));
+        f.click(order);
+        expect(emitted).toEqual([['workClick', { recordId: 'C-2', lngLat: [90, 24] }]]);
+        f.click([drawn[0]]);
+        expect(emitted[1]).toEqual(['workClick', { recordId: 'C-1', lngLat: [90, 24], about: true }]);
+      }
+    }
   });
 
   it('take no camera closer than zoom 14: no frame of a place or a work goes past it', () => {

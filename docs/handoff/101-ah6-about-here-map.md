@@ -16,7 +16,7 @@ session adds it itself. Only the matching comment in `glossary.ts` is here.
   for up to 65 minutes. If the answer changes during a visit, the next navigation adds or removes them.
 - **The ring** (`images.ts`, `dm-ring:<theme>:<stage>`): 18 px, eight dashes of 2.5 px in the stage
   colour over the paper at 85%. No glyph, white ring or shadow. From zoom 12, the same size at every
-  zoom, above the road lines, below the chips and pins, `icon-overlap: never`.
+  zoom, above the shading and outlines, below the road lines, chips and pins, `icon-overlap: never`.
 - **The disc** (`about-disc.ts`): 1,000 m round each marker of the chosen work, 10% fill, dashed edge.
 - **Taps** (`tap.ts`): pin, road, marker, then chip or place. A marker answers within 22 px.
 - **The key's row** (`map.legend.about`), at the union tier.
@@ -29,9 +29,9 @@ session adds it itself. Only the matching comment in `glossary.ts` is here.
   while the disc still covers it. The points come from the map's own tiles, never from the page.
 - **No new zoom cap.** No link frames a marker: a place or work is framed at 12.5 at most
   (`frameMaxZoom`), under the plan's 14. A test holds that for every tier. `map-return.ts` is untouched.
-- **A3 and the layer order disagree on roads.** SPEC section 4 puts the ring above the road lines, A3
-  says it never covers one. The order was followed: a ring on a road hides 18 px of it. Pins and
-  chips it really gives way to.
+- **Layer order.** SPEC section 4 had the ring above the road lines, against A3. The lead ruled on
+  25 Dec 2026 that A3 governs: ring and disc lie under road lines, chips and pins, and a tap on an
+  overlap goes to the exact drawing. The spec's line is corrected.
 - **A12**: marks on a canvas have no accessible name of their own (pins neither), so the words are in
   the preview. On a phone a tap opens the story, whose place line (AH7) says it.
 
