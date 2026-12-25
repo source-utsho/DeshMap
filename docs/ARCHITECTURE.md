@@ -1099,7 +1099,8 @@ start it says how each earlier table comes back:
 `etl/build/steps.ts` reads every step's SQL (the tables it names after `from`, `join`, `update`,
 `insert into`, `create table`, the gates it reads) and `steps.test.ts` fails while the table in
 `from.sh` says otherwise. After changing which tables a step reads or writes, paste the table that
-`pnpm exec tsx etl/build/steps.ts` prints. Starts 51 and later are not offered: they would need a
+`pnpm exec tsx etl/build/steps.ts` prints. Its first line names every step file; while a step file
+is added, renamed or removed and the table is not pasted again, `from` refuses every start. Starts 51 and later are not offered: they would need a
 kept copy of `pub_next.work` and `work_place`, about as large as the steps they save.
 
 **How a reused table is known to be the live build's.** After each step, `build.sh` notes which

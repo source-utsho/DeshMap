@@ -72,6 +72,13 @@ refuses() {  # refuses NN PATTERN WHY
 
 pass 36
 refuses 38 'not a step' 'a start with no plan'
+# a step file the table was not made with (a new step: 37_new.sql), or a step gone: every start refuses
+TABLE_AS_MADE="$STEP_TABLE"
+STEP_TABLE="$(sed '/^steps /s/ 37_rhd//' <<<"$TABLE_AS_MADE")"
+refuses 50 'step files and from.sh.s step table differ \(37_rhd\)' 'a step file the table does not know'
+STEP_TABLE="$(sed '/^steps /s/$/ 37_gone/' <<<"$TABLE_AS_MADE")"
+refuses 36 'differ \(37_gone\)' 'a step the table knows and no file has'
+STEP_TABLE="$TABLE_AS_MADE"
 
 # the build that made bld is not the live one
 db -c "update pub.build_info set steps = jsonb_set(steps, '{30_place}', '\"full-older\"')" >/dev/null

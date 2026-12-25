@@ -275,6 +275,8 @@ export function renderTable(steps: Step[], starts: string[]): string {
     const list = [...items].sort();
     if (list.length) lines.push(`${head} ${list.join(' ')}`);
   };
+  // every step by name, so that from.sh can refuse a step file the table was not made with
+  lines.push(`steps ${steps.map((s) => s.name).join(' ')}`);
   for (const s of steps) {
     add(`${s.name} needs`, s.effects.needs);
     add(`${s.name} changes`, s.effects.changes);
