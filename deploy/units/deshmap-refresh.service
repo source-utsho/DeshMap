@@ -9,4 +9,6 @@ Environment=PATH=@HOME@/services/deshmap/node/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/bin/bash @HOME@/services/deshmap/app/etl/refresh.sh full
 Nice=10
 IOSchedulingClass=idle
-TimeoutStartSec=3h
+# The limit covers the whole run, the wait for the refresh lock (up to 2 h) included. At 3 h the run of
+# 25 Dec 2026 was killed during its checks, on good data: other work on the machine had slowed the build.
+TimeoutStartSec=6h

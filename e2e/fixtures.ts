@@ -1,6 +1,10 @@
+import { randomBytes } from 'node:crypto';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { expect, test as base, type CDPSession, type Page } from '@playwright/test';
 import { PREVIEW_KEY } from '../playwright.config';
-import { testIp } from '../src/lib/contrib/testing/e2e';
+import { e2eDb, testIp } from '../src/lib/contrib/testing/e2e';
+import type { AboutFixtureRow } from '../src/lib/data/about-fixture';
 
 export { expect, PREVIEW_KEY };
 export const SCREENSHOTS = 'e2e/screenshots';
@@ -173,4 +177,73 @@ export async function drawnPlaceNames(page: Page, layers: string[] = HOME_LABELS
         .map((feature) => String(feature.properties.name)),
     layers,
   );
+}
+
+/** A real work given made-up "about here" markers, one per part. */
+export interface AboutWork {
+  recordId: string;
+  workId: string;
+  unionId: string;
+  rows: AboutFixtureRow[];
+}
+
+/**
+ * Writes the "about here" markers the test server shows in place of pub.work_about (playwright.config.ts
+ * E2E_ABOUT; src/lib/data/about-fixture.ts) and gives them back: three real works, read only, that are
+ * placed at a union, have a place hint and are in a stage the map shows by default, each in its own union, with markers of made-up
+ * institutions at made-up points inside it. One list each, the last work with two parts. Every
+ * worker writes the same rows, and the file changes in one step, so tests may run side by side.
+ */
+export async function writeAboutFixture(): Promise<AboutWork[]> {
+  const path = process.env.E2E_ABOUT_FIXTURE;
+  if (!path) throw new Error('E2E_ABOUT_FIXTURE is not set (playwright.config.ts sets it)');
+  const picked = await e2eDb()<{ work_id: string; record_id: string; union_id: string; union_name: string; upazila_name: string | null; points: [number, number][] }[]>`
+    with candidates as materialized (
+      select w.work_id, w.anchor_record_id as record_id, wp.union_id
+        from pub.place_hint h
+        join pub.work w on w.anchor_record_id = h.work_id and w.best_precision = 3 and coalesce(w.site_kind, '') <> 'purchase'
+        join pub.work_place wp on wp.work_id = w.work_id and wp.seq = 1 and wp.stage = 'under_way' and wp.union_id like 'UN-%'
+       where h.source = 'osm' and h.part = 0 and h.n_places = 1
+       order by h.work_id limit 30),
+    three as (select * from (select distinct on (union_id) * from candidates order by union_id, work_id) s order by work_id limit 3)
+    select t.work_id, t.record_id, t.union_id, u.name_en as union_name, z.name_en as upazila_name,
+           (select json_agg(json_build_array(st_x(d.geom), st_y(d.geom)) order by d.path) from st_dump(st_generatepoints(u.geom, 2, 1)) d) as points
+      from three t join pub.place u on u.place_id = t.union_id left join pub.place z on z.place_id = u.parent_id
+     order by t.work_id`;
+  if (picked.length < 3) throw new Error('fewer than three works to give "about here" markers');
+  const lists = [
+    { list: 'nsdi', licence: 'nsdi-none' },
+    { list: 'osm', licence: 'ODbL-1.0' },
+    { list: 'dghs_loc', licence: 'dghs-site' },
+  ];
+  const works = picked.map((p, i): AboutWork => {
+    const parts = i === 2 ? [1, 2] : [0];
+    return {
+      recordId: p.record_id,
+      workId: p.work_id,
+      unionId: p.union_id,
+      rows: parts.map((part, k) => ({
+        workId: p.work_id,
+        part,
+        nParts: parts.length,
+        ...lists[(i + k) % lists.length],
+        lon: p.points[k][0],
+        lat: p.points[k][1],
+        feature: { name_en: `Made-up Institution ${i + 1}-${k + 1}`, name_bn: `বানানো প্রতিষ্ঠান ${i + 1}-${k + 1}`, kind: 'school_primary', union: p.union_name, upazila: p.upazila_name },
+      })),
+    };
+  });
+  await mkdir(dirname(path), { recursive: true });
+  const draft = `${path}.${randomBytes(4).toString('hex')}`;
+  await writeFile(draft, JSON.stringify(works.flatMap((w) => w.rows)));
+  await rename(draft, path);
+  return works;
+}
+
+/** The address of the works tile that holds a point. */
+export function worksTileAt(z: number, lon: number, lat: number): string {
+  const n = 2 ** z;
+  const r = (lat * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+  return `/api/tiles/works/${z}/${Math.floor(((lon + 180) / 360) * n)}/${y}`;
 }

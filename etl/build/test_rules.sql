@@ -849,6 +849,34 @@ insert into check_case values
   ('hint_source_ok: OpenStreetMap does', etl.hint_source_ok('osm')::text, 'true'),
   ('hint_source_ok: NSDI does', etl.hint_source_ok('nsdi')::text, 'true');
 
+-- "about here" markers (card AH1): which lists may carry one, and the place-centre test. The gate's
+-- lists as migration 312 writes them; the centre is a made-up point on the equator, not a place.
+create temp table about_centre (c geometry(Point, 4326));
+insert into about_centre values (st_setsrid(st_point(0, 0), 4326));
+insert into check_case values
+  ('about_list_ok: NSDI', etl.about_list_ok('nsdi', '{"layer":"Education"}', '["nsdi","osm","dghs_loc"]')::text, 'true'),
+  ('about_list_ok: OpenStreetMap', etl.about_list_ok('osm', '{"osm_type":"node"}', '["nsdi","osm","dghs_loc"]')::text, 'true'),
+  ('about_list_ok: DGHS''s located facilities (SPEC D1, in by default)', etl.about_list_ok('dghs_loc', '{"facility_id":1}', '["nsdi","osm","dghs_loc"]')::text, 'true'),
+  ('about_list_ok: DGHS left out of the gate''s lists', etl.about_list_ok('dghs_loc', '{"facility_id":1}', '["nsdi","osm"]')::text, 'false'),
+  ('about_list_ok: NSDI left out of the gate''s lists', etl.about_list_ok('nsdi', '{}', '["osm","dghs_loc"]')::text, 'false'),
+  ('about_list_ok: another work''s typed pin, never', etl.about_list_ok('deshmap_pin', '{}', '["nsdi","osm","dghs_loc"]')::text, 'false'),
+  ('about_list_ok: another work''s typed pin, never, even when listed', etl.about_list_ok('deshmap_pin', '{}', '["deshmap_pin","nsdi"]')::text, 'false'),
+  ('about_list_ok: LGED''s school survey, never', etl.about_list_ok('lged_edu', '{}', '["nsdi","osm","dghs_loc"]')::text, 'false'),
+  ('about_list_ok: LGED''s school survey, never, even when listed', etl.about_list_ok('lged_edu', '{}', '["lged_edu","osm"]')::text, 'false'),
+  ('about_list_ok: an OpenStreetMap point whose source says LGED', etl.about_list_ok('osm', '{"source":"LGED"}', '["nsdi","osm","dghs_loc"]')::text, 'false'),
+  ('about_list_ok: an OpenStreetMap point whose source_name says LGED school survey', etl.about_list_ok('osm', '{"source_name":"lged_school_survey_2005"}', '["nsdi","osm","dghs_loc"]')::text, 'false'),
+  ('about_list_ok: an OpenStreetMap point copied from the Survey of Bangladesh is still OpenStreetMap', etl.about_list_ok('osm', '{"source":"Survey of Bangladesh"}', '["nsdi","osm","dghs_loc"]')::text, 'true'),
+  ('about_list_ok: a name-only list (DGHS registry)', etl.about_list_ok('dghs', '{}', '["nsdi","osm","dghs_loc","dghs"]')::text, 'false'),
+  ('about_list_ok: a name-only list (BANBEIS)', etl.about_list_ok('banbeis', null, '["nsdi","osm","dghs_loc"]')::text, 'false'),
+  ('about_list_ok: no lists allows nothing', etl.about_list_ok('nsdi', '{}', null)::text, 'false'),
+  ('about_list_ok: lists not an array allows nothing', etl.about_list_ok('nsdi', '{}', '{"nsdi":true}')::text, 'false'),
+  ('about_list_ok: no source', etl.about_list_ok(null, '{}', '["nsdi","osm","dghs_loc"]')::text, 'false'),
+  ('near_place_centre: 10 m from a centre', etl.near_place_centre(st_setsrid(st_point(0.00009, 0), 4326), 'about_centre')::text, 'true'),
+  ('near_place_centre: on the centre', etl.near_place_centre(st_setsrid(st_point(0, 0), 4326), 'about_centre')::text, 'true'),
+  ('near_place_centre: 50 m from a centre', etl.near_place_centre(st_setsrid(st_point(0.00045, 0), 4326), 'about_centre')::text, 'false'),
+  ('near_place_centre: 50 m north of a centre', etl.near_place_centre(st_setsrid(st_point(0, 0.00045), 4326), 'about_centre')::text, 'false'),
+  ('near_place_centre: no point counts as on a centre', etl.near_place_centre(null, 'about_centre')::text, 'true');
+
 -- method 7's items (card L4-c)
 insert into check_case values
   ('m3_item_version: a rules version, not a date', (etl.m3_item_version() !~ '^[0-9]{4}-')::text, 'true'),
