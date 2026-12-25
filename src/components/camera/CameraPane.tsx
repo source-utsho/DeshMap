@@ -318,6 +318,9 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
   }, [cell, version]);
 
   const near = useMemo(() => (lngLat ? worksNear(lngLat, Object.values(tiles).flatMap((tile) => tile.works)).slice(0, 30) : []), [lngLat, tiles]);
+  /** Every square around has answered. Before that nothing is said of works that are not there: on a slow connection it takes seconds. */
+  const looked = useMemo(() => lngLat !== undefined && tileBlock(lngLat).every(([x, y]) => tiles[`${x}/${y}`]), [lngLat, tiles]);
+  const noWorks = near.length > 0 || !fix ? null : looked ? t('camera.none') : failed ? t('camera.loadFailed') : null;
   const placeCounts = useMemo(() => (place ? Object.values(tiles).flatMap((tile) => tile.areas).find((a) => a.id === place.placeId) : undefined), [place, tiles]);
   const reason = listReason({ seen: compass.seen || !waited, accuracy: compass.accuracy }, fix?.accuracy ?? null);
   const floating = phase === 'on' && !chosenList && reason === null;
@@ -394,7 +397,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
   // Not on a rough position (X2 check): "the nearest within 300 m" of a fix off by hundreds of metres may be another work.
   const shutterWork = reason !== 'gps' && near[0] && near[0].metres <= SHUTTER_M ? near[0].work : null;
   // Why the flow will ask which work it is: a hint on the shutter, never a reason to refuse the photo.
-  const shutterHint = shutterWork || !fix ? null : t(shotFix(fix) ? 'camera.shutter.none' : 'camera.shutter.rough');
+  const shutterHint = shutterWork || !fix ? null : !shotFix(fix) ? t('camera.shutter.rough') : looked ? t('camera.shutter.none') : null;
 
   /* ───────────── the shutter: a still of the video, then the capture flow over the camera ───────────── */
 
@@ -603,7 +606,11 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
                   {t('camera.start.starting')}
                 </p>
               )}
-              {floating && fix && near.length === 0 && <p className={`absolute inset-x-3 top-1/3 rounded-card p-3 text-center text-small ${surface}`}>{t('camera.none')}</p>}
+              {floating && noWorks && (
+                <p className={`absolute inset-x-3 top-1/3 rounded-card p-3 text-center text-small ${surface}`} data-testid="camera-no-works">
+                  {noWorks}
+                </p>
+              )}
 
               {/* The list: no camera, poor sensors, or chosen. Distances only, nearest first. */}
               {!floating && phase !== 'starting' && (
@@ -631,7 +638,9 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
                     ) : !fix ? (
                       <p className="mt-1 text-small text-muted">{t('camera.locating')}</p>
                     ) : near.length === 0 ? (
-                      <p className="mt-1 text-small text-muted">{failed ? t('camera.loadFailed') : t('camera.none')}</p>
+                      <p className="mt-1 text-small text-muted" data-testid="camera-no-works">
+                        {noWorks}
+                      </p>
                     ) : (
                       <ul className="mt-2 flex flex-col gap-2">
                         {near.map((n) => (

@@ -810,6 +810,28 @@ test('a visitor at the shutter joins with Facebook: back at the camera view’s 
   thirdParty.length = 0;
 });
 
+test('of works near by nothing is said before all squares around have answered: on a slow connection that takes seconds', async ({ page }) => {
+  await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  let asked = 0;
+  await page.route('**/api/tiles/cards/**', async (route) => {
+    asked += 1;
+    if (asked === 9) await held;
+    await route.fulfill({ json: { works: [], areas: [] } });
+  });
+  await toPane(page, phone, beside(empty.at(-1)!, 0));
+  await expect.poll(() => asked).toBe(9);
+  await page.waitForTimeout(500);
+  const none = page.getByTestId('camera-no-works');
+  await expect(none).toHaveCount(0);
+  await expect(page.getByTestId('camera-shutter-hint')).toHaveCount(0);
+  arrive();
+  await expect(none).toHaveText(fill(cameraEn.none, 'en'));
+  await expect(page.getByTestId('camera-shutter-hint')).toHaveText(fill(cameraEn['shutter.none'], 'en'));
+});
+
 test('a visitor on /capture joins first, and then the camera is there', async ({ page }) => {
   const work = unplaced.pop()!;
   const who = await account({ way: 'email' });
