@@ -105,7 +105,29 @@ only outside a production build or with `DESHMAP_E2E=1`, and then only on a loop
   a blocked account is deleted; it outlives the account and refuses that way at join and add.
 - `app.send_count`: codes sent per `(day in Dhaka, way, transport)`: the daily stop and the console.
 
-**`auto` follows.** Only a follow still marked `auto` is deleted when "Keep my area" moves on or is
+`162_way_proved_by.sql` (C16, review M1) adds `app.account_way.proved_by`: what proved the way, the
+sender that carried the checked code (`screen`, `file`, `postmark`, `alphasms`) or `facebook`; null for
+a way made before it. The rules are in `src/lib/auth/proved.ts`: only `postmark` and `alphasms`
+carry a code to whoever holds the address, so an email or number proved by `screen`, `file` or
+nothing recorded is only *claimed* (Facebook ways never are: Facebook proved them, null or not).
+- The first right code a real sender carried for a claimed address takes the way back
+  (`takeBackWay`, `ways.ts`), in one transaction under the account's locks: the way row goes, every
+  session of that account ends, and if the account is left with no way and no passkey its stored
+  position and "keep" go too (`setHere` off). The account, its name and its contributions stay. The
+  person who proved the address goes on as a new person (`code/check` answers `next: 'name'`, as for
+  an address nobody holds); one line goes to the server log (`[auth] way taken back: …`: the kind of
+  way, the senders, the account id, what ended; never the address or the mark).
+- In `way/add` it is the same for another account's claimed way; the member's own claimed way is
+  upgraded in place to the real sender instead of being refused as already added. A second code by
+  `screen` changes nothing: `proved_by` stays as it is.
+- `join/finish` takes back a claimed way first when its proof is real, and a proof that was only a
+  claim never signs in to a way that was really proved (`maySignInByProof`).
+
+**`auto` follows.** They are not counted in a page's follower number (`followerCount`) and send no
+push and no digest (`worker/jobs/alerts.ts` `followers()`): both would show where the member is now
+(C16, review M4). An account's other follows go only to the devices signed in to it at that moment
+(a live `app.session` on the device), never to a device that once was. A device's own follows (no
+account) go to that device, as before. Only a follow still marked `auto` is deleted when "Keep my area" moves on or is
 turned off. A member's own follow tap of that place (`POST /api/follow`, `applyFollowOps(…, { byHand:
 true })`) clears `auto`, so a place the member followed is never removed. Not by hand: the whole list
 sent again by the alerts card (`POST /api/push`) and the adds a device re-sends when it starts to
@@ -119,7 +141,10 @@ follow.
 `mark:v1` and `lock:v1`):
 - **Keyed hashes** (cannot be turned back): the mark, `HMAC-SHA256(mark key, way + ':' + normal
   form)`, base64url, 43 letters, in `account_way.mark`, `login_code.mark` and `refused_mark.mark`;
-  the stored code, `HMAC(mark key, mark + ':' + code)`, in `login_code.code_hash`.
+  the stored code, `HMAC(mark key, mark + ':' + transport + ':' + code)`, in `login_code.code_hash`:
+  bound to the sender that carried it (C16), so a code `screen` showed does not check out once the
+  server runs a real sender, and `checkCode` answers with the transport that sent the code. Codes
+  alive when a release with this change starts (at most ten minutes' worth) answer as wrong.
 - **Encrypted** (AES-256-GCM under the lock key): the email, the number and the Facebook id in
   `account_way.locked`, the position in `member_position.locked`. One `bytea`: the key-version byte
   (`KEY_VERSION`, 1 now), a fresh 12-byte nonce, the ciphertext, the 16-byte tag. The kind is bound
@@ -149,8 +174,9 @@ where tries < 5 returning`, a constant-time compare, then `delete … returning`
 under parallel guesses and a right code works once.
 
 A right code (or Facebook's yes) for an unknown mark sets `dm_join` (httpOnly, SameSite Lax, 900 s,
-signed with `DESHMAP_SESSION_KEY` under `join:v1`): way, mark, masked form and the locked detail,
-never the detail in clear. `join/finish` makes the account and its way in one transaction (no account
+signed with `DESHMAP_SESSION_KEY` under `join:v1`): way, mark, masked form, the locked detail and
+`t`, what proved it (the code's transport, or `facebook`), never the detail in clear. A proof signed
+before `t` existed is read as proved by `screen`, never as real. `join/finish` makes the account and its way in one transaction (no account
 without a name), then signs in. The Facebook flow rides in the same cookie under its own purpose
 (`join:facebook:v1`, 600 s: state, purpose, return path, the account for "add"). `/privacy` lists
 `dm_join` only while the switch is on.
@@ -337,6 +363,49 @@ up by itself):
 **Proved against fakes only.** Postmark and Alpha SMS were tested with a fake `fetch` and Facebook
 with the fake server; none of the three real services has been called. Each way must be tried once
 on a real phone and account before it is trusted.
+
+## Before the gate is lifted (operator and later cards)
+
+**Ways proved only by a claim (C16 A1).** Before `DESHMAP_PREVIEW_KEY` is removed, count the ways
+that were never proved by their holder and tell the owner how many accounts hang on them. Read only:
+
+```
+docker exec deshmap-pg psql -U deshmap -d deshmap -c "set default_transaction_read_only = on" -c "
+  select way, coalesce(proved_by, 'nothing recorded') as proved_by, count(*) as ways, count(distinct account_id) as accounts
+    from app.account_way where proved_by is null or proved_by in ('screen', 'file')
+   group by 1, 2 order by 1, 2"
+```
+
+Facebook rows with nothing recorded are not claims (Facebook proved them). The rest stay usable
+until the real holder of each address proves it with a real code; then they fall away one by one,
+as above. Nothing has to be deleted by hand.
+
+**Found by the whole-step review (25 Dec 2026), built in a later card before the public opening or
+before a real sender is switched on:**
+1. (M2) An outsider can lock a person out of code sign-in: spend their per-address limit, and spoil
+   each code with wrong guesses. Bind a code to the browser that asked for it (a random cookie, its
+   hash on the code row; a check from another browser answers like a wrong code and touches nothing),
+   and key most of the send allowance by address plus browser.
+2. (M3) Per-network-address limits are cheap to pass with IPv6 (they are per /64). Also limit per
+   /56 and /48, cap wrong tries per address per day across codes, and put a challenge on
+   `code/send` before a real sender is switched on.
+3. (M1, the rest) "Sign out everywhere" on `/me`; removing a way ends the sessions made by it: a
+   way taken back ends its account's sessions, but a member has no button for it.
+4. (m1) The join proof is a 15-minute bearer sign-in that works again if copied: make it one-use and
+   tie it to the device identity.
+5. (m2) `__Host-` cookie names for the session, the join proof and the Facebook flow, so a sibling
+   subdomain cannot set them (signs every member out once).
+6. (m3) The lock binds a value to its row (the mark, or the account id), not only to its kind, before
+   anything is built that unlocks one: today a row's locked value could be swapped with another's.
+7. (m4) A mobile number the operator hands on to a new person brings them into the old account: say
+   so in Privacy, and offer item 3.
+8. A blocked member can sign in by a code but not by Facebook: make them agree (PLAN §2 p says a
+   blocked account still signs in and reads).
+9. Cloudflare's cache rules were not checked by the review: check that nothing under `/me`, `/` for
+   a member, or `/api/auth/` is ever cached at the edge.
+
+The deploy refuses settings that carry `DESHMAP_E2E` (it would turn on the file sender and the
+loopback Facebook test hosts on the live site).
 
 ## Known, not built
 
