@@ -10,11 +10,15 @@
 --   docker exec -i deshmap-pg psql -X -U deshmap -d deshmap -v n=200 < etl/build/lgcrrp_sample.sql
 --
 -- Variables: b (bld), pn (pub), gzs (gz), n (200), seed (the default below; a fresh read takes a new
--- seed), tbl (lgcrrp_sample; the second read's lgcrrp_sample2), exclude (optional: a table of
--- (anchor_record_id, scheme_id) pairs already read, left out; the second read excludes the first's).
+-- seed), tbl (lgcrrp_sample; the later reads' lgcrrp_sample2, lgcrrp_sample3), exclude (optional:
+-- a table, or a parenthesised query, of (anchor_record_id, scheme_id) pairs already read, left out).
 --
--- The first read (seed lg1-lgcrrp-read-20261225, 25 Dec 2026): 188 of 200, failed. The second:
+-- The first read (seed lg1-lgcrrp-read-20261225, 25 Dec 2026): 188 of 200, failed. The second
+-- (190 of 200, failed):
 --   -v seed=lg1-lgcrrp-read2-20261225 -v tbl=lgcrrp_sample2 -v exclude=bld.lgcrrp_sample
+-- The third, out of both:
+--   -v seed=lg1-lgcrrp-read3-20261225 -v tbl=lgcrrp_sample3
+--   -v exclude='(select anchor_record_id, scheme_id from bld.lgcrrp_sample union all select anchor_record_id, scheme_id from bld.lgcrrp_sample2)'
 
 \set ON_ERROR_STOP on
 \if :{?b}
@@ -71,6 +75,9 @@ select p.pair_no, p.anchor_record_id, p.scheme_id,
        -- work has a complete text that lists its items
        round(p.name_m)::int as name_m, p.n_line_parts, p.max_part_gap_m, p.photo_per_part_ok,
        round(p.n_words_found::numeric / nullif(p.n_name_words, 0), 2) as title_agreement, p.title_complete,
+       -- (since the second read) the pieces the name lists, the drawing's separate parts and a photo
+       -- by each, and the length the work's own title item states for the scheme (empty: none)
+       p.name_pieces, p.n_sep_parts, p.photo_per_sep_ok, round(p.title_item_m)::int as title_item_m,
        -- how far the drawing's farthest point lies outside its town's pourashava or city corporation
        -- (0: inside; null: no polygon of that name in the upazila)
        tw.outside_m as outside_town_m,
@@ -124,6 +131,6 @@ select p.pair_no, p.anchor_record_id, p.scheme_id,
 
 select pair_no, anchor_record_id, scheme_id, work_title, office, value_taka, upazila, scheme_name, town, sector, drawing,
        stated_m, drawn_m, name_m, length_check, n_photo_pos, photo_min_m, photo_tier, n_line_parts, photo_per_part_ok,
-       title_agreement, title_complete, outside_town_m, near_lged_road, near_lged_road_m,
+       title_agreement, title_complete, name_pieces, n_sep_parts, title_item_m, outside_town_m, near_lged_road, near_lged_road_m,
        near_place, near_place_kind, near_place_m, near_village, near_village_m, in_union, package_schemes, package_schemes_drawn
   from :b.:tbl order by pair_no;

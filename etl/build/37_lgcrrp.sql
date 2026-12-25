@@ -28,6 +28,9 @@
 --                 drawn one; a line in parts far apart, or naming two wards, has a photo by each part;
 --                 a marker's name names one place; the work's complete title names the scheme; a
 --                 stated figure in a count unit is no length
+--   since the     (second gate read, 190 of 200) a name of several pieces (etl.lgcrrp_name_pieces)
+--   second read   needs as many separate drawn parts, a photo by each; the length the work's own
+--                 title item states for the scheme (etl.lgcrrp_title_item_m) agrees with the drawn one
 --   photo tier     the engineer's nearest photo position to the drawing (etl.lgcrrp_photo_tier);
 --                  the gate's threshold "tiers" names the tiers drawn (none named: A only)
 -- Variables (for a private run): b (bld), pn (pub_next), sx (src).
@@ -254,7 +257,9 @@ update :b.lgcrrp_judged j
 create temp table lgcrrp_text as
 select r.work_id, string_agg(coalesce(r.title_en, '') || ' ' || coalesce(r.description, ''), ' ') as txt,
        concat_ws(' ', string_agg(case when length(r.title_en) < 498 then r.title_en end, ' '),
-                 string_agg(case when length(r.description) < 1990 then r.description end, ' ')) as complete_txt
+                 string_agg(case when length(r.description) < 1990 then r.description end, ' ')) as complete_txt,
+       array_remove(array_agg(case when length(r.title_en) < 498 then r.title_en end)
+                    || array_agg(case when length(r.description) < 1990 then r.description end), null) as complete_texts
   from :pn.record r where r.work_id in (select work_id from :b.lgcrrp_judged where verdict = 'lgcrrp_scheme') group by 1;
 update :b.lgcrrp_judged j
    set n_name_words = cardinality(w.words), n_words_found = etl.lgcrrp_words_found(w.words, t.txt),
@@ -265,6 +270,35 @@ update :b.lgcrrp_judged j
 update :b.lgcrrp_judged
    set not_in_title = etl.lgcrrp_not_in_title(n_name_words, n_words_found, title_complete)
  where verdict = 'lgcrrp_scheme';
+-- since the second gate read: the pieces the name lists against the drawing's separate parts
+-- (pieces that touch, within 2 m, are one part) and a photo by each part; the length the work's
+-- own title item states for this scheme against the drawing
+alter table :b.lgcrrp_judged add column name_pieces int, add column n_sep_parts int, add column photo_per_sep_ok bool,
+  add column pieces_ok bool, add column title_item_m numeric, add column title_length_ok bool;
+update :b.lgcrrp_judged j set name_pieces = etl.lgcrrp_name_pieces(s.scheme_name)
+  from :b.lgcrrp_sch s where s.scheme_id = j.scheme_id and j.verdict = 'lgcrrp_scheme';
+create temp table lgcrrp_sep as
+select x.work_id, x.scheme_id, x.sep, st_collect(x.geom) as geom
+  from (select p.work_id, p.scheme_id, p.geom,
+               st_clusterdbscan(st_transform(p.geom, 32646), eps := 2, minpoints := 1) over (partition by p.work_id, p.scheme_id) as sep
+          from lgcrrp_piece p) x
+ group by 1, 2, 3;
+update :b.lgcrrp_judged j
+   set n_sep_parts = x.n, photo_per_sep_ok = x.ok
+  from (select a.work_id, a.scheme_id, count(*)::int as n,
+               bool_and(exists (select 1 from :b.lgcrrp_sch s cross join lateral st_dump(s.photos) ph
+                                 where s.scheme_id = a.scheme_id and st_dwithin(ph.geom::geography, a.geom::geography, 100))) as ok
+          from lgcrrp_sep a group by 1, 2) x
+ where (x.work_id, x.scheme_id) = (j.work_id, j.scheme_id);
+update :b.lgcrrp_judged set pieces_ok = etl.lgcrrp_pieces_ok(name_pieces, n_sep_parts, photo_per_sep_ok)
+ where n_lines > 0 and verdict = 'lgcrrp_scheme';
+update :b.lgcrrp_judged j
+   set title_item_m = etl.lgcrrp_title_item_m(w.words, t.complete_texts, j.n_schemes = 1)
+  from :b.lgcrrp_sch s, lgcrrp_text t,
+       lateral (select etl.lgcrrp_name_words(s.scheme_name, s.unit_name || ' ' || s.district_name) as words) w
+ where s.scheme_id = j.scheme_id and t.work_id = j.work_id and j.verdict = 'lgcrrp_scheme' and j.n_lines > 0;
+update :b.lgcrrp_judged set title_length_ok = etl.lgcrrp_title_length_ok(name_pieces, title_item_m, drawn_m)
+ where n_lines > 0 and verdict = 'lgcrrp_scheme';
 
 -- what becomes of each: the three-part verdict first, then the rules every drawn place keeps
 alter table :b.lgcrrp_judged add column status text, add column place_id text;
@@ -285,6 +319,8 @@ update :b.lgcrrp_judged j
                        then 'point_on_place_centre'
                      when j.n_lines > 0 and j.name_length_ok is false then 'lgcrrp_name_length_differs'
                      when j.n_lines > 0 and j.photo_per_part_ok is false then 'lgcrrp_scattered_parts'
+                     when j.n_lines > 0 and j.pieces_ok is false then 'lgcrrp_pieces_not_drawn'
+                     when j.n_lines > 0 and j.title_length_ok is false then 'lgcrrp_title_length_differs'
                      when j.not_in_title then 'lgcrrp_not_in_title'
                      else 'lgcrrp_scheme' end;
 -- the place a row is listed under: a pin's union or pourashava in the work's upazila, else the upazila
