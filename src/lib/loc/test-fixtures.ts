@@ -42,9 +42,10 @@ export const SITE: SitePayload = {
     { place_id: 'u-rampur', tier: 'union', name_en: 'Rampur', name_bn: 'রামপুর', precision: 3, ancestors: ['z-sadar', 'd-x', 'v-y'] },
   ],
   candidates: [
-    cand({ feature_id: 'lged_edu:aa11', names: ['Kharkhari High School'], village: 'Kharkhari', between_m: { 'osm:n7': 40, 'lged_edu:bb22': 2300 }, same_place: ['OpenStreetMap'] }),
-    cand({ feature_id: 'osm:n7', names: ['Kharkhari High School', 'খড়খড়ী উচ্চ বিদ্যালয়'], source: 'osm', source_title: 'OpenStreetMap', source_year: 2026, between_m: { 'lged_edu:aa11': 40, 'lged_edu:bb22': 2310 }, same_place: ['LGED education facilities'] }),
-    cand({ feature_id: 'lged_edu:bb22', names: ['Kharkhari Govt Primary School'], kind: 'school_primary', outside_union_m: 1200, s_name: 0.7, type_match: 'rejected', between_m: { 'lged_edu:aa11': 2300, 'osm:n7': 2310 } }),
+    // (an NSDI point: LGED's survey, the source of bb22, is a name aid a reader never picks)
+    cand({ feature_id: 'nsdi:aa11', names: ['Kharkhari High School'], source: 'nsdi', source_title: 'Survey of Bangladesh NSDI named points', source_year: null, village: 'Kharkhari', between_m: { 'osm:n7': 40, 'lged_edu:bb22': 2300 }, same_place: ['OpenStreetMap'] }),
+    cand({ feature_id: 'osm:n7', names: ['Kharkhari High School', 'খড়খড়ী উচ্চ বিদ্যালয়'], source: 'osm', source_title: 'OpenStreetMap', source_year: 2026, between_m: { 'nsdi:aa11': 40, 'lged_edu:bb22': 2310 }, same_place: ['Survey of Bangladesh NSDI named points'] }),
+    cand({ feature_id: 'lged_edu:bb22', names: ['Kharkhari Govt Primary School'], kind: 'school_primary', outside_union_m: 1200, s_name: 0.7, type_match: 'rejected', between_m: { 'nsdi:aa11': 2300, 'osm:n7': 2310 } }),
   ],
   alikes: [{ name: 'Kharkhari Girls High School', list: 'banbeis' }],
 };

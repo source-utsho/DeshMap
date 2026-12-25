@@ -13,9 +13,14 @@
 -- back-test items live in pub_next.loc_backtest, which this step never reads.
 --
 -- An agreed site becomes a row only when: the feature is still in gz with site_ok and a point and no
--- flag; the record has no pin or line (best place P3 or coarser); the feature lies inside the record's
--- best place (rule "only finer, only inside"): for a union (P3), in that union or within 2 km of its
--- outline (the search area of method 3 and of the sheet's rule 4); for an upazila (P4), in that
+-- flag, and is not from LGED's school survey (nor copied from it into OpenStreetMap); the feature is
+-- not only a landmark of a line or area work (etl.loc_landmark_only on the item's title, card K11e:
+-- river-bank protection, an embankment with a chainage, or any work whose title has "road", an RHD
+-- road number and a chainage, at any kind; power lines and khal work only at a market or
+-- growth_centre); the record has
+-- no pin or line (best place P3 or coarser); the feature lies inside the record's best place (rule
+-- "only finer, only inside"): for a union (P3), in that union or within 2 km of its outline (the
+-- search area of method 3 and of the sheet's rule 4); for an upazila (P4), in that
 -- upazila; every part of a multi-site work is agreed, each on its own feature; and the pin checks
 -- hold (30_place.sql): no feature agreed for records whose best places are two different unions
 -- or upazilas (shared_point; a gazetteer feature is a site, so two works at one school are fine
@@ -63,8 +68,20 @@ begin
         from pl p
         join best b using (record_id)
         join gz.feature f on f.feature_id = p.feature_id
+        join pub_next.loc_candidate c on c.record_id = p.record_id and c.task = 'site' and c.part = p.part and c.input_hash = p.input_hash
         left join pub_next.place u on u.place_id = b.union_id
        where f.site_ok and f.pt is not null and coalesce(cardinality(f.flags), 0) = 0
+         -- never a point of LGED's school survey (200-500 m off; owner 23 Dec 2026: a name aid only),
+         -- nor an OpenStreetMap point copied from it, by its source or source_name tag (as
+         -- etl.m3_point_list reads them, but any 'lged' in them: fail closed); validate.ts refuses
+         -- the pick, this holds for answers loaded before that check
+         and f.source_id <> 'lged_edu'
+         and not (f.source_id = 'osm'
+                  and coalesce(f.ext_ids ->> 'source', '') || ' ' || coalesce(f.ext_ids ->> 'source_name', '') ~* 'lged')
+         -- a bazar named in a river-bank protection, embankment or highway title is where the
+         -- line passes, not the site; readers picked it as the site (8 of 10 wrong in the full
+         -- reading's audit, card K11e). The sheet and the hashes are unchanged, so it is refused here.
+         and not etl.loc_landmark_only(f.kind, concat_ws(' ', c.payload -> 'work' ->> 'title_en', c.payload -> 'work' ->> 'title_bn'))
          and not exists (select 1 from bld.record_place r where r.record_id = p.record_id and r.precision <= 2)
          and case when b.union_id is not null
                   then f.union_id = b.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
