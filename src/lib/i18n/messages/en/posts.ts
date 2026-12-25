@@ -47,10 +47,19 @@ export const posts: Translation<typeof source> = {
   'delete.gone': 'The post is no longer there.',
   'delete.signedOut': 'You are signed out. Sign in again, then delete it.',
   'delete.signIn': 'Sign in',
+  'delete.notYours': 'The post was not deleted: another member is signed in here now, and it is not theirs.',
   'delete.limit': 'Too many tries. Try again in {time}.',
   'delete.offline': 'No internet connection. Try again when you are connected.',
   'delete.network': 'The connection broke before an answer came. Try again.',
   'delete.failed': 'Something did not work. Try again.',
+  'strip.says': 'This is what the record says. The record does not say why it is late or who is at fault.',
+  'hidden': 'This post is hidden until a moderator looks.',
+  'removed': 'A moderator has removed this post.',
+  'waiting': 'This post is waiting for a moderator to look.',
+  'onlyYou': 'Only you and the moderator can see it now.',
+  'address.title': 'Post: {page}',
+  'address.closed': 'Post',
+  'address.toPage': 'Go to the page it was on',
 
   // — card 6: join before acting —
 

@@ -400,7 +400,7 @@ own-pages-only by the proxy; all answer `private, no-store` except the photo).
 | Address | Who | What | Card |
 |---|---|---|---|
 | `POST /api/posts` | member, not blocked | make a post: `{ page, body, photos: [{ photoId, position, takenAt, tag?, pinHere? }] }`; answers the post's address and state | 2, 8 |
-| `DELETE /api/posts/[postId]` | its author | delete at once, with its comments (C7) | 2 |
+| `DELETE /api/posts/[postId]` | its author | delete at once, with its comments (C7); 403 `not_yours` for somebody else's that everybody can read, else 404 | 2 |
 | `GET /api/posts/page?kind&id&cursor` | anybody | 20 posts of a page, newest first, sealed cursor | 4 |
 | `POST /api/posts/photo` | member | upload one photo (raw bytes ≤ `MAX_UPLOAD_BYTES`), unattached | 8 |
 | `GET /api/posts/photo/[photoId]?size=thumb` | by state (decision f, C74) | the WebP, `private, no-cache`, `ETag` | 8 |

@@ -2,24 +2,30 @@
 
 // "Older" at the foot of a list of posts (docs/specs/network-3-posts, C18): it asks for the next 20
 // and hands them to PostList. A tap, never the scrolling itself: what stands under the posts must
-// stay in reach. PostList gives it the cursor as its key, so an answer for a list that has started
-// again is dropped with it.
+// stay in reach. The page may be drawn again while an answer is on its way: the tap is not lost.
 
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import type { PageRef, PostItemList } from '@/lib/posts/types';
+import { askPart, type End } from './list';
+
+/** The list has to change under every one of them: more tries than anybody can delete or post meanwhile. */
+const MAX_TRIES = 4;
 
 export interface OlderPostsProps {
   page: PageRef;
-  /** Where the older posts start: `next` of the part before. */
-  cursor: string;
-  /** `follow`: the focus is still at the button, so it goes on to the first of the new posts. */
-  onPart: (part: PostItemList, follow: boolean) => void;
+  /** Where the older posts start. */
+  end: End;
+  /**
+   * `follow`: the focus is still at the button, so it goes on to the first of the new posts. The answer is
+   * false when the part does not fit under the list any more: then it is asked for from where that ends now.
+   */
+  onPart: (part: PostItemList, from: End, follow: boolean) => boolean;
 }
 
-export function OlderPosts({ page, cursor, onPart }: OlderPostsProps) {
+export function OlderPosts({ page, end, onPart }: OlderPostsProps) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   /** What the last try ended in. It stays while the next one runs: nothing moves under the finger. */
@@ -27,17 +33,24 @@ export function OlderPosts({ page, cursor, onPart }: OlderPostsProps) {
   const box = useRef<HTMLDivElement>(null);
   const asking = useRef<AbortController | null>(null);
   useEffect(() => () => asking.current?.abort(), []);
+  const now = useRef({ end, onPart });
+  useEffect(() => {
+    now.current = { end, onPart };
+  });
 
   const ask = async () => {
     if (asking.current) return;
     const request = (asking.current = new AbortController());
     setBusy(true);
     try {
-      const response = await fetch(`/api/posts/page?${new URLSearchParams({ kind: page.kind, id: page.id, cursor })}`, { signal: request.signal, credentials: 'same-origin' });
-      if (!response.ok) throw new Error(`posts ${response.status}`);
-      const part = (await response.json()) as PostItemList;
-      const at = document.activeElement;
-      onPart(part, at === document.body || !!box.current?.contains(at));
+      for (let tries = 1; ; tries++) {
+        const from = now.current.end;
+        const part = await askPart(page, from.cursor, request.signal);
+        const at = document.activeElement;
+        if (now.current.onPart(part, from, at === document.body || !!box.current?.contains(at))) break;
+        if (tries === MAX_TRIES) throw new Error('the list keeps changing');
+      }
+      setProblem(null);
     } catch (error) {
       if (request.signal.aborted) return;
       // fetch() rejects with a TypeError only when no answer came.

@@ -86,7 +86,11 @@ test.describe('about here, in words', () => {
           await expect(map.locator('[data-area]')).toHaveCount(1);
           await expect(map.getByTestId('minimap-about')).toHaveCount(work.rows.length);
           await expect(map.locator('[data-about-disc]')).toHaveCount(work.rows.length);
-          expect(await look(map)).toEqual({ inShade: work.rows.map(() => true), names: 1, nameUnderRing: false, nameCut: false, smallDiscs: [] });
+          // the place's name is kept, or moved to a clean spot, or left out where there is none (AH7 fix
+          // round 3, the lead's ruling): never under a ring, never cut
+          const seen = await look(map);
+          expect(seen.names).toBeLessThanOrEqual(1);
+          expect({ ...seen, names: undefined }).toEqual({ inShade: work.rows.map(() => true), names: undefined, nameUnderRing: false, nameCut: false, smallDiscs: [] });
           await expect(map.locator('[data-pin]')).toHaveCount(0);
           await expect(map.getByRole('img', { name: say.notExact })).toHaveCount(work.rows.length);
           const box = (await map.getByTestId('minimap-about').first().boundingBox())!;

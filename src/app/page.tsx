@@ -15,7 +15,7 @@ import { hereOf, startPlaceOf } from '@/lib/auth/area';
 import { signupLive } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
 import { getPlace, getPlaceAncestors, getPlaceFeed, getWork, type PlaceDetail } from '@/lib/data';
-import { getAboutForWork } from '@/lib/data/about';
+import { aboutSource, getAboutForWork } from '@/lib/data/about';
 import { getNowPage } from '@/lib/data/now';
 import { nowPosts } from '@/lib/data/now-posts';
 import { placeName } from '@/lib/i18n';
@@ -61,12 +61,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   const [place, work] = await Promise.all([currentPlace(state), state.work ? getWork(state.work) : Promise.resolve(null)]);
   const placeId = place?.placeId ?? 'BD';
-  const [feed, now, legend, version, ancestors] = await Promise.all([
+  const [feed, now, legend, version, ancestors, aboutShown] = await Promise.all([
     work ? Promise.resolve(null) : getPlaceFeed(placeId, { filters }),
     placeNow(placeId, filters),
     mapLegend(filters),
     mapDataVersion(),
     place ? getPlaceAncestors(place.placeId) : Promise.resolve([]),
+    aboutSource().then((source) => (source.kind === 'none' ? null : t('loc.about.legend'))),
   ]);
   const numbers: NowNumbers = now ?? { n: 0, taka: null, perPerson: null, byStage: [] };
 
@@ -92,6 +93,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     metric: state.metric,
     legend,
     version,
+    about: aboutShown,
     chip,
   };
 

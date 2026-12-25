@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostItem } from '@/lib/posts/types';
-import { beside, deletePost, goOn, withOlder, type Shown } from './list';
+import { beside, deletedHere, deletePost, endOf, goOn, keepList, keptList, readAgain, withOlder, type End, type Shown } from './list';
 
 const post = (id: string, body = id) => ({ id, body }) as PostItem;
 const list = (ids: string, next: string | null = null, rest: Partial<Shown> = {}): Shown => ({ posts: [...ids].map((id) => post(id)), next, ...rest });
@@ -41,10 +41,77 @@ describe('a list whose page is drawn again', () => {
 });
 
 describe('the next part of a list', () => {
+  const from: End = { cursor: 'n1', last: 'b' };
+
   it('goes under it, each post once, with where it goes on', () => {
-    expect(withOlder(list('ab', 'n1'), list('bcd', 'n2'))).toEqual(list('abcd', 'n2'));
-    expect(withOlder(list('ab', 'n1'), list('cd', null, { ended: true }))).toEqual(list('abcd', null, { ended: true }));
+    expect(endOf(list('ab', 'n1'))).toEqual(from);
+    expect(endOf(list('ab'))).toBeNull();
+    expect(withOlder(list('ab', 'n1'), list('bcd', 'n2'), from)).toEqual(list('abcd', 'n2'));
+    expect(withOlder(list('ab', 'n1'), list('cd', null, { ended: true }), from)).toEqual(list('abcd', null, { ended: true }));
   });
+
+  it('fits under a list that was drawn again meanwhile, where no post can be missing between the two', () => {
+    // "a" was deleted: the first part reaches one further, to "c".
+    expect(withOlder(list('bc', 'n2'), list('cde', 'n5'), from)).toEqual(list('bcde', 'n5'));
+    // "b" was deleted, from which the part goes on: "c" is in both.
+    expect(withOlder(list('ac', 'n3'), list('cde', 'n5'), from)).toEqual(list('acde', 'n5'));
+    // The last one was deleted by somebody else and nothing else changed: asked with the same cursor.
+    expect(withOlder(list('a', 'n1'), list('cd', 'n4'), from)).toEqual(list('acd', 'n4'));
+  });
+
+  it('does not fit when a new post has pushed the last one out: "b" would be missing', () => {
+    expect(withOlder(list('Na', 'n0'), list('cd', 'n4'), from)).toBeNull();
+    expect(withOlder(list('Na', 'n0'), list('', null), from)).toBeNull();
+  });
+});
+
+describe('the older posts under a page that was drawn again', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const page = { kind: 'firm', id: 'F-1' } as const;
+  const serve = (parts: Record<string, Shown | number>) => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (address: string) => {
+      const query = new URL(address, 'https://deshmap.invalid').searchParams;
+      asked.push(`${query.get('kind')} ${query.get('id')} ${query.get('cursor')}`);
+      const part = parts[query.get('cursor')!];
+      return typeof part === 'number' ? new Response('{}', { status: part }) : Response.json(part);
+    });
+    return asked;
+  };
+  const { signal } = new AbortController();
+
+  it('are read again as far down as the reader had come, and no further', async () => {
+    const asked = serve({ n1: list('cd', 'n2'), n2: list('ef', 'n3') });
+    expect(await readAgain(page, list('ab', 'n1'), 5, signal)).toEqual(list('abcdef', 'n3'));
+    expect(asked).toEqual(['firm F-1 n1', 'firm F-1 n2']);
+  });
+
+  it('leave out what has gone since, and end where the list ends', async () => {
+    serve({ n1: list('d', null, { ended: true }) });
+    const again = await readAgain(page, list('ab', 'n1'), 4, signal);
+    expect(again).toEqual(list('abd', null, { ended: true }));
+    expect(goOn(list('abcd', 'far'), again)).toEqual(again);
+  });
+
+  it('do not take away what "Older" brought meanwhile', async () => {
+    serve({ n1: list('cd', 'n2') });
+    expect(goOn(list('abcdef', 'far'), await readAgain(page, list('ab', 'n1'), 4, signal))).toEqual(list('abcdef', 'far'));
+  });
+
+  it('stay as they are without an answer', async () => {
+    serve({ n1: 500 });
+    await expect(readAgain(page, list('ab', 'n1'), 4, signal)).rejects.toThrow('500');
+  });
+});
+
+it('remembers a list for Back: for this page, and for this kind of reader', () => {
+  const page = { kind: 'work', id: 'C-1' } as const;
+  expect(keptList(page, true)).toBeNull();
+  keepList(page, true, list('abc', 'n1'));
+  expect(keptList({ ...page }, true)).toEqual(list('abc', 'n1'));
+  // Signed out since: "Delete" stood on some of those posts.
+  expect(keptList(page, false)).toBeNull();
+  expect(keptList({ kind: 'work', id: 'C-2' }, true)).toBeNull();
 });
 
 it('names the posts beside one', () => {
@@ -73,11 +140,20 @@ describe('the answer to “Delete”', () => {
   it.each([
     [404, 'gone'],
     [401, { key: 'signedOut' }],
-    [403, { key: 'failed' }],
+    [403, { key: 'failed' }], // blocked, or not from a page of DeshMap's
     [500, { key: 'failed' }],
   ] as const)('%i', async (status, expected) => {
     answer(async () => new Response('{}', { status }));
     expect(await deletePost('p1', 'en')).toEqual(expected);
+  });
+
+  it('somebody else’s post, because they have signed in here since: it says so, and the post is still there', async () => {
+    answer(async () => Response.json({ type: 'not_yours', title: 'Refused', status: 403 }, { status: 403 }));
+    expect(await deletePost('p2', 'en')).toEqual({ key: 'notYours' });
+    expect(deletedHere()).not.toContain('p2');
+    answer(async () => new Response(null, { status: 204 }));
+    await deletePost('p2', 'en');
+    expect(deletedHere()).toContain('p2');
   });
 
   it('429 says when to try again, in the reader’s language', async () => {

@@ -10,6 +10,7 @@ runInNewContext(source, scope);
 
 type Route = (request: { method: string; url: string; mode: string; headers: Headers }, origin: string) => string | null;
 const route = scope.route as Route;
+const deletedPost = scope.deletedPost as (url: URL, status: number) => boolean;
 const storable = scope.storable as (response: Response | { ok: boolean; type: string; status: number } | null) => boolean;
 
 const ORIGIN = 'https://deshmap.example';
@@ -53,6 +54,13 @@ describe('service worker routing (public/sw.js)', () => {
     expect(route(req('/api/reports', { method: 'POST' }), ORIGIN)).toBeNull();
     expect(route(req('/', { method: 'POST', mode: 'navigate' }), ORIGIN)).toBeNull();
     expect(route(req('/_next/static/x.js', { origin: 'https://elsewhere.example' }), ORIGIN)).toBeNull();
+  });
+
+  it('forgets the copy of a post its member has deleted, and of nothing else', () => {
+    const at = (path: string) => new URL(path, ORIGIN);
+    expect(deletedPost(at('/p/AbCdEfGhIjKlMnOpQrSt-_?lang=en'), 404)).toBe(true);
+    for (const status of [200, 304, 500, 503]) expect(deletedPost(at('/p/AbCdEfGhIjKlMnOpQrSt-_'), status), String(status)).toBe(false);
+    for (const path of ['/w/C-1', '/place/U-1', '/', '/privacy']) expect(deletedPost(at(path), 404), path).toBe(false);
   });
 
   it('keeps only complete, same-origin, successful answers: never a redirect, an error page or a part', () => {

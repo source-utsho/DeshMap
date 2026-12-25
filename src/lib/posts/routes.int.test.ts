@@ -182,10 +182,12 @@ describe('POST /api/posts', () => {
 });
 
 describe('DELETE /api/posts/[postId]', () => {
-  it('refuses in the same order, and somebody else’s post, an unknown id and a malformed one alike', async () => {
+  it('refuses in the same order; somebody else’s post by its name, and a hidden one, an unknown and a malformed id alike', async () => {
     const me = await member();
     const mine = (await seedPost({ accountId: me }, db)).postId;
-    const theirs = (await seedPost({ accountId: await member() }, db)).postId;
+    const other = await member();
+    const theirs = (await seedPost({ accountId: other }, db)).postId;
+    const hidden = (await seedPost({ accountId: other, state: 'hidden' }, db)).postId;
     const ip = newIp();
     await rateLimit({ ...LIMITS.postsIp, key: ipKey(ip), cost: LIMITS.postsIp.limit }, db);
     const says = async (ask: Ask = {}) => {
@@ -203,9 +205,12 @@ describe('DELETE /api/posts/[postId]', () => {
     expect(await says()).toBe('429 rate_limited');
     await db`delete from app.rate_limit where bucket = ${LIMITS.postsDeleteAccount.bucket} and window_start < '2006-01-01'`;
     const answers = [];
-    for (const postId of [theirs, newIdentityId(), 'x', `${mine}\u0000`]) answers.push(await remove(postId));
+    for (const postId of [hidden, newIdentityId(), 'x', `${mine}\u0000`]) answers.push(await remove(postId));
     for (const { status, body } of answers) expect([status, body]).toEqual([404, { type: 'not_found', title: 'Not found', status: 404 }]);
-    expect(await db`select post_id from app.post where post_id = any(${[mine, theirs]})`).toHaveLength(2);
+    // Everybody can read this one: that it is not theirs is no secret, and the member learns that somebody else is signed in.
+    const refused = await remove(theirs);
+    expect([refused.status, refused.body.type]).toEqual([403, 'not_yours']);
+    expect(await db`select post_id from app.post where post_id = any(${[mine, theirs, hidden]})`).toHaveLength(3);
   });
 
   it('answers 204 once, also to a member who may not post for now; after that there is no such post', async () => {

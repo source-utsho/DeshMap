@@ -17,15 +17,26 @@ import { placeName, placeTierLabel, workTypeLabel, type Lang, type StageKey, typ
 import { placePath } from '@/lib/ids';
 
 /**
- * The next fact of the facts line, after a middle dot. The dot is drawn behind a space, which takes
- * no room where a line breaks: so a wrapped line neither ends nor starts on a lone dot.
+ * The next fact of the facts line, after a middle dot. In the header the dot stays with the fact it
+ * leads. The narrow strip often breaks its line there, and a line would start on a lone dot: so there it is
+ * drawn behind a space, which takes no room where a line breaks.
  */
-function NextFact({ children }: { children: ReactNode }) {
+function NextFact({ strip, children }: { strip: boolean; children: ReactNode }) {
+  if (strip) {
+    return (
+      <>
+        <span className="fact-dot"> </span>
+        <span className="whitespace-nowrap">{children}</span>
+      </>
+    );
+  }
   return (
-    <>
-      <span className="fact-dot"> </span>
-      <span className="whitespace-nowrap">{children}</span>
-    </>
+    <span className="whitespace-nowrap">
+      <span aria-hidden className="mx-1.5">
+        ·
+      </span>
+      {children}
+    </span>
   );
 }
 
@@ -72,11 +83,16 @@ export function placeWords(place: Pick<PlaceDetail, 'tier' | 'population'>, pare
   return { where, population };
 }
 
-export function PlaceFacts({ where, population }: PlaceWords) {
+export interface PlaceFactsProps extends PlaceWords {
+  /** On a post's strip, as OfficeFacts has it. */
+  plain?: boolean;
+}
+
+export function PlaceFacts({ where, population, plain = false }: PlaceFactsProps) {
   return (
     <>
       {where}
-      {population && <NextFact>{population}</NextFact>}
+      {population && <NextFact strip={plain}>{population}</NextFact>}
     </>
   );
 }
@@ -96,7 +112,7 @@ export function officeWords(office: Pick<OfficeDetail, 'organization' | 'distric
 }
 
 export interface OfficeFactsProps extends OfficeWords {
-  /** The district as plain text, where the facts stand inside a link of their own. */
+  /** On a post's strip: the district as plain text, for the strip is a link of its own. */
   plain?: boolean;
 }
 
@@ -105,7 +121,7 @@ export function OfficeFacts({ organization, district, plain = false }: OfficeFac
   return (
     <>
       {organization}
-      {organization && districtFact ? <NextFact>{districtFact}</NextFact> : districtFact}
+      {organization && districtFact ? <NextFact strip={plain}>{districtFact}</NextFact> : districtFact}
     </>
   );
 }

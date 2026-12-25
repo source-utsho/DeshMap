@@ -2,7 +2,7 @@
 
 import type { PostPhotoView } from './types';
 
-/** A post's own address (C23). Its page comes with card 5b. */
+/** A post's own address (C23). */
 export function postPath(postId: string): string {
   return `/p/${postId}`;
 }

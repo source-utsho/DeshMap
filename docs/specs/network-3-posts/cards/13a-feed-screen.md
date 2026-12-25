@@ -34,7 +34,12 @@ code), `src/lib/now/client.ts`, `src/lib/now/follow-mark.ts` with its test; `now
   feed does.
 - Taking a chip off gives back the list as it was, scrolled where it was.
 - After a like, a comment or a new post elsewhere, order never changes: it is the time only.
-- A post opens at its own address; coming back, the feed is where it was.
+- A post opens at its own address; coming back, the feed is where it was. A post deleted there (its id is in `deletedHere()`,
+  `components/posts/list.ts`) is not drawn again.
+- Card 12 left a filter on `'post'` in `NowView` (`list`) and `NowFirst`: both pass over posts until you take it out. The
+  first answer in the page's HTML holds them already.
+- The chip is `posts=1` on `GET /api/now` and `{ posts: true }` on `POST /api/now/following`. Its answers say nothing of
+  `thin`, `wider` or `fallback`: when they are empty, offer the next reach yourself.
 
 **Tests first:** those of the PLAN block that are about the list, the chip and the mark, and: an empty chip in a
 quiet union; "Show more" across a page with posts; the feed without scripts still reads the post.

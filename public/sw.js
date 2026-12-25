@@ -93,6 +93,11 @@ function storable(response) {
   return !!response && response.ok && response.type === 'basic' && response.status !== 206;
 }
 
+/** The address of a post its member has deleted: the copy this phone kept goes too. Other pages do not come and go. */
+function deletedPost(url, status) {
+  return status === 404 && url.pathname.startsWith('/p/');
+}
+
 /** A page that shows the viewer's own items (src/components/contrib/CitizenMedia.tsx, /corrections). */
 function isPrivatePage(html) {
   return /\bdata-dm-private\b/.test(html);
@@ -210,6 +215,11 @@ async function trim(kind) {
   for (let i = 0; i < excess && i < candidates.length; i++) await cache.delete(candidates[i]);
 }
 
+async function forget(kind, request) {
+  const cache = await caches.open(CACHES[kind]);
+  await cache.delete(request, MATCH);
+}
+
 async function saved(kind, request) {
   return caches.match(request, { ...MATCH, cacheName: CACHES[kind] });
 }
@@ -238,7 +248,7 @@ async function page(event) {
     if (storable(response)) {
       event.waitUntil(save('pages', event.request, response.clone()));
       for (const path of companionPages(new URL(event.request.url))) event.waitUntil(ensureSaved(path));
-    }
+    } else if (deletedPost(new URL(event.request.url), response.status)) event.waitUntil(forget('pages', event.request));
     return response;
   } catch (error) {
     const copy = (await saved('pages', event.request)) || (await offlinePage());
@@ -308,6 +318,7 @@ async function fetchAndSave(kind, request) {
   if (kind !== 'pages' && (await saved(kind, request))) return;
   const response = await fetch(request);
   if (storable(response)) await save(kind, request, response);
+  else if (deletedPost(new URL(request.url), response.status)) await forget(kind, request);
 }
 
 async function saveOfflinePage() {

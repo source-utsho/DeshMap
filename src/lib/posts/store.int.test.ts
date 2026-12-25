@@ -332,19 +332,22 @@ describe('deleting a post', () => {
     for (const accountId of [reader, me, null]) await seedComment({ postId, accountId }, db);
     await db`insert into app.post_like (post_id, account_id) values (${postId}, ${reader})`;
     expect(await left(postId)).toEqual({ posts: 1, comments: 3, photos: 2, likes: 1 });
-    expect(await deletePost({ accountId: me, postId }, { db })).toBe(true);
+    expect(await deletePost({ accountId: me, postId }, { db })).toBe('deleted');
     expect(await left(postId)).toEqual({ posts: 0, comments: 0, photos: 0, likes: 0 });
-    expect(await deletePost({ accountId: me, postId }, { db })).toBe(false);
+    expect(await deletePost({ accountId: me, postId }, { db })).toBe('not_there');
   });
 
-  it('is its author’s alone: somebody else’s post, one of nobody, an unknown and a malformed id are not there', async () => {
-    const theirs = (await seedPost({ accountId: await member() }, db)).postId;
+  it('is its author’s alone: of somebody else’s it tells whose it is not, and of one that nobody may see nothing', async () => {
+    const other = await member();
+    const theirs = (await seedPost({ accountId: other }, db)).postId;
+    const unseen = await Promise.all((['waiting', 'hidden', 'removed'] as const).map(async (state) => (await seedPost({ accountId: other, state }, db)).postId));
     const nobodys = (await seedPost({ accountId: null }, db)).postId;
     try {
-      for (const postId of [theirs, nobodys, newIdentityId(), '', 'x', `${theirs}\u0000`, `${theirs}' or '1'='1`]) {
-        expect(await deletePost({ accountId: me, postId }, { db }), JSON.stringify(postId)).toBe(false);
+      for (const postId of [theirs, nobodys]) expect(await deletePost({ accountId: me, postId }, { db })).toBe('not_yours');
+      for (const postId of [...unseen, newIdentityId(), '', 'x', `${theirs}\u0000`, `${theirs}' or '1'='1`]) {
+        expect(await deletePost({ accountId: me, postId }, { db }), JSON.stringify(postId)).toBe('not_there');
       }
-      for (const postId of [theirs, nobodys]) expect(await left(postId)).toMatchObject({ posts: 1 });
+      for (const postId of [theirs, nobodys, ...unseen]) expect(await left(postId)).toMatchObject({ posts: 1 });
     } finally {
       await cleanPosts({ posts: [nobodys] }, db);
     }
@@ -354,7 +357,7 @@ describe('deleting a post', () => {
     const env = { DESHMAP_POSTS_PER_HOUR: '2' };
     for (const second of [0, 1]) {
       const postId = await made({ env, now: at(0, second) });
-      expect(await deletePost({ accountId: me, postId }, { db })).toBe(true);
+      expect(await deletePost({ accountId: me, postId }, { db })).toBe('deleted');
     }
     expect(await post({ env, now: at(0, 2) })).toMatchObject({ ok: false, reason: 'posts_per_hour' });
     expect(await countedToday()).toBe(2);

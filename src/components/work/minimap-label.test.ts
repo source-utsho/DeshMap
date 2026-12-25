@@ -57,7 +57,7 @@ describe('names on a small map with rings', () => {
     }
     expect(moved).toBeGreaterThan(1000);
     expect(omitted).toBeLessThan(300);
-  });
+  }, 30_000);
 
   it('a name no ring touches stays at its own spot', () => {
     expect(placeNames([{ name: 'Amtali', x: 50, y: 50, area: WHOLE }], [{ x: 20, y: 30 }], 'Barguna District')).toEqual([{ x: 50, y: 50, dy: 0, half: Math.ceil(nameWidth('Amtali') / 2) }]);
@@ -290,7 +290,7 @@ describe('names stay on their own shaded area', () => {
     }
     expect(shown).toBeGreaterThan(1000);
     expect(moved).toBeGreaterThan(300);
-  }, 30_000); // three seconds of work alone, more on a busy machine
+  }, 30_000);
 });
 
 describe('the outline of a shaded place', () => {

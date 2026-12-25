@@ -100,6 +100,9 @@ class Controller implements MapController {
   private selectedOutline: GeoFeature | null = null;
   private selectedWork: string | null = null;
   private selectedChip: SelectedChip | null = null;
+  private about = false;
+  /** The "about here" marker tapped last: on a phone its story opens and no work is selected here. */
+  private tappedAbout: string | null = null;
   private filters: MapFilters = {};
   private version: string;
   private here: Here | null = null;
@@ -135,6 +138,8 @@ class Controller implements MapController {
       if (!this.destroyed) this.setups.styleLoaded();
     });
     if (data) this.setups.add((m) => addDataLayers(m, this.dataState(), (event, payload) => this.emitter.emit(event, payload)));
+    this.on('workClick', (click) => this.setTappedAbout(click.about ? click.recordId : null));
+    this.on('placeClick', () => this.setTappedAbout(null));
   }
 
   private dataState(): DataLayerState {
@@ -146,6 +151,8 @@ class Controller implements MapController {
       selectedOutline: this.selectedOutline,
       selectedWork: this.selectedWork,
       selectedChip: this.selectedChip,
+      about: this.about,
+      aboutWork: this.tappedAbout ?? this.selectedWork,
       filters: this.filters,
       version: this.version,
       here: this.here,
@@ -214,6 +221,8 @@ class Controller implements MapController {
     const id = placeId === 'BD' ? null : placeId;
     if (id === this.selectedPlaceId) return;
     this.selectedPlaceId = id;
+    // Another place, or none: the marker tapped before is no longer what is looked at.
+    this.tappedAbout = null;
     // Until the outline arrives, no line at all is better than the previous place's.
     this.selectedOutline = null;
     this.applyState();
@@ -228,6 +237,19 @@ class Controller implements MapController {
   setSelectedWork(recordId: string | null): void {
     if (recordId === this.selectedWork) return;
     this.selectedWork = recordId;
+    this.tappedAbout = null;
+    this.applyState();
+  }
+
+  private setTappedAbout(recordId: string | null): void {
+    if (recordId === this.tappedAbout) return;
+    this.tappedAbout = recordId;
+    this.applyState();
+  }
+
+  setAbout(on: boolean): void {
+    if (on === this.about) return;
+    this.about = on;
     this.applyState();
   }
 

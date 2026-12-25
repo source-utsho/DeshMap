@@ -41,6 +41,13 @@ export interface HomeView {
   legend: Legend;
   /** The data version of `pub` (tile addresses carry it). */
   version: string;
+  /**
+   * "About here" markers may show, and these are their words in the map's key; null while they may not
+   * (then not one word of them is in the page). The server asked their switch, their gate and their table
+   * (src/lib/data/about.ts aboutSource). Not the switch alone: a browser may keep a tile with
+   * markers for up to 65 minutes after they were turned off.
+   */
+  about: string | null;
   /** The selected place's chip; null for the country or a place without a label point. */
   chip: SelectedChip | null;
 }

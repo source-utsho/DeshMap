@@ -347,7 +347,7 @@ describe('a post with photos', () => {
   it('takes its photos along when it is deleted, their files into the trash (C7)', async () => {
     const { postId, photos } = await made({ photos: [taken(await upload()), taken(await upload())] });
     const names = photos.map((f) => f.stored_name);
-    expect(await deletePost({ accountId: me, postId }, { db })).toBe(true);
+    expect(await deletePost({ accountId: me, postId }, { db })).toBe('deleted');
     expect(await rowOf(photos[0].photo_id)).toBeUndefined();
     expect((await trash(names)).sort()).toEqual([...names].sort());
     await db`delete from app.photo_trash where stored_name = any(${names})`;
