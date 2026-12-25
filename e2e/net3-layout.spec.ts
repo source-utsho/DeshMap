@@ -595,8 +595,11 @@ const SCREENS: Screen[] = [
     async open(page, at) {
       const section = await openPosts(page, at, 6);
       await page.route('**/api/posts/*/like', (route) => route.fulfill({ status: 403, json: { type: 'blocked' } }));
-      await section.getByTestId('post-like').first().click();
-      await expect(section.getByTestId('post-like-problem').first()).not.toBeEmpty();
+      // The page answers before the code of its hearts is there, on a fast page: a tap in that moment is lost.
+      await expect(async () => {
+        await section.getByTestId('post-like').first().click();
+        await expect(section.getByTestId('post-like-problem').first()).not.toBeEmpty({ timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
       return section;
     },
   },
