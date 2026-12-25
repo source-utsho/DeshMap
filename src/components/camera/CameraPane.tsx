@@ -702,7 +702,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
                       </span>
                     )}
                   </button>
-  {cardsOrList}
+                  {cardsOrList}
                 </div>
               )}
             </div>

@@ -3,7 +3,8 @@
 // The shutter of the camera view while people's posts are on (docs/specs/network-3-posts, C1, C10, C11,
 // C15): a member's photo, with the position and the time of its moment, and then the post sheet, which asks
 // which work it is of (../capture/WhichWork.tsx). A visitor's tap opens the Join sheet, and takes no photo:
-// on the way to Facebook the page is left, and a picture in memory would be gone.
+// on the way to Facebook the page is left, and a picture in memory would be gone. So does the tap of a
+// member who was signed out meanwhile: who is signed in is asked each time the camera comes on.
 //
 // The view itself stays open to everybody, with no position. The shutter alone waits for one, and a line
 // over it says what it waits for. What was taken stays in the draft while the pane is there: "Finish your
@@ -19,6 +20,7 @@ import { focusBack, useMemberAction } from '@/components/posts/member-action';
 import { waitsFor } from '@/components/posts/photo-fix';
 import { PostDraft } from '@/components/posts/post-draft';
 import { PostSheetLazy, preloadPostSheet } from '@/components/posts/PostSheetLazy';
+import { useReader } from '@/components/posts/reader';
 import { useNow } from '@/components/posts/use-now';
 import { MAX_PHOTOS } from '@/lib/contrib/rules';
 import type { CameraReturnProps, PostShutterProps } from './PostShutterLazy';
@@ -37,6 +39,14 @@ const PHOTO_FIRST = {};
 const heldHere = () => {};
 const preload = () => preloadPostSheet(undefined, true);
 
+/** What is taken here is theirs, before the sheet has asked for a name. */
+function WhoIsIn({ draft, onOut }: { draft: PostDraft; onOut: (out: boolean) => void }) {
+  const { reader } = useReader((by) => draft.readBy(by));
+  const out = reader.at === 'signedOut';
+  useEffect(() => onOut(out), [out, onOut]);
+  return null;
+}
+
 function Shutter({ posts, on, video, position, trouble, label, hint, before, after, onHold, onAgain }: PostShutterProps) {
   const { t, lang } = useI18n();
   const id = useId();
@@ -47,6 +57,8 @@ function Shutter({ posts, on, video, position, trouble, label, hint, before, aft
   const [open, setOpen] = useState(false);
   const [taking, setTaking] = useState(false);
   const [joined, setJoined] = useState(false);
+  /** A member, said the page; nobody, says the server now. */
+  const [out, setOut] = useState(false);
   const { opener, busy, reach, tap, signIn, joinSheet } = useMemberAction({
     member,
     intent: 'post',
@@ -65,9 +77,10 @@ function Shutter({ posts, on, video, position, trouble, label, hint, before, aft
   const now = useNow(on);
   const full = photos.length >= MAX_PHOTOS;
   const wait = waitsFor(position, now, limits);
-  const ready = on && !taking && !busy && (!member || (!full && !sending && !trouble && wait === null));
+  const ready = on && !taking && !busy && (!member || out || (!full && !sending && !trouble && wait === null));
   const why = (): string => {
     if (!on || !member) return '';
+    if (out) return t('compose.sheet.signedOut');
     if (sending) return t('compose.sheet.sending');
     if (full) return t('compose.camera.full', { n: photos.length });
     if (trouble) return t(trouble === 'denied' ? 'compose.camera.no.refused' : 'compose.camera.no.nowhere');
@@ -89,13 +102,14 @@ function Shutter({ posts, on, video, position, trouble, label, hint, before, aft
 
   return (
     <>
+      {member && on && <WhoIsIn draft={draft} onOut={setOut} />}
       <div className={line ? 'flex flex-col gap-2 rounded-card border border-line bg-surface p-2.5 shadow-[var(--float-shadow)]' : 'absolute'}>
         <p id={`${id}-line`} role="status" className="text-small text-fg" data-testid="shot-line">
           {line}
         </p>
-        {trouble && member && on && (
-          <button type="button" onClick={onAgain} className="pressable min-h-11 self-start rounded-full border border-line px-4 text-small font-medium text-fg" data-testid="shot-again">
-            {t('common.action.retry')}
+        {(out || trouble) && member && on && (
+          <button type="button" onClick={out ? signIn : onAgain} className="pressable min-h-11 self-start rounded-full border border-line px-4 text-small font-medium text-fg" data-testid={out ? 'shot-sign-in' : 'shot-again'}>
+            {t(out ? 'compose.sheet.signIn' : 'common.action.retry')}
           </button>
         )}
       </div>
@@ -107,7 +121,7 @@ function Shutter({ posts, on, video, position, trouble, label, hint, before, aft
           ref={opener}
           type="button"
           onPointerDown={reach}
-          onClick={ready ? () => void (member ? take() : tap()) : undefined}
+          onClick={ready ? () => void (!member ? tap() : out ? signIn() : take()) : undefined}
           aria-disabled={!ready || undefined}
           aria-busy={taking || busy || undefined}
           aria-label={label}

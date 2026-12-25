@@ -6,7 +6,8 @@ unchanged.
 ## What was built
 - **The camera view** (`CameraPane`, new `PostShutter`): the start card has SPEC §5's three lines in the place of "your position stays on this phone". The view opens for
   everybody without a position, as today. A member's shutter waits for a position that will do, with a line that says for what, and "Try again" after a refusal. A visitor's
-  tap opens the Join sheet and takes no photo. Camera, position and compass are off under any sheet.
+  tap opens the Join sheet and takes no photo. Who is signed in is asked each time the camera comes on: a member who was signed out meanwhile is told so, and signs in
+  before the photo. Camera, position and compass are off under any sheet.
 - **"Which work is this photo of?"** (`WhichWork`, a part of the post sheet): the works within 300 m, nearest first, five until "Show more"; those that name the LGED road;
   the search (works alone); "None of these", which sends `page: { kind: 'here' }`: the server's union or upazila gets the post.
 - **The site**: near a known site "Is this the site?", sent after the post as today's waiting `confirm`; where no site is known "Pin it here", from 50 m or better, with
@@ -16,8 +17,8 @@ unchanged.
 - **Under "Posted"** a line for the pin (waits / not taken) and for the answer (waits / given before / not sent).
 
 ## The checks, and where
-- C15, C16, C10 and C1 at the camera view: `e2e/net3-camera-first.spec.ts` (23 tests, four journeys in both languages). What the draft sends: `post-draft-first.test.ts`.
-  What is asked by which position: `which-work.test.ts`. Seven screens in `net3-layout`. Twelve breaks made on purpose, each found by its own test.
+- C15, C16, C10 and C1 at the camera view: `e2e/net3-camera-first.spec.ts` (25 tests, four journeys in both languages). What the draft sends: `post-draft-first.test.ts`.
+  What is asked by which position: `which-work.test.ts`. Seven screens in `net3-layout`. Thirteen breaks made on purpose, each found by its own test.
 - This scratch database holds no LGED roads and no cancelled work: "On an LGED road" (`capture`) and three cases of `capture.int.test.ts` fail as before.
 
 ## What I decided
@@ -38,8 +39,7 @@ unchanged.
 ## In the merge of net3-step at 59d795c (the review fixes of 9a, 9b, 13a, 13b, 16)
 - The pin and `page: here` are part of what is compared letter by letter. The answer about the site is not: it goes after a post. After "An earlier try has made this post"
   it stays beside what is still here.
-- When another member comes, that answer goes with the photos. On `/capture` the name is known before the photo, and the draft is told (`readBy(member)` without a page); a
-  photo of the camera view belongs to the first one the sheet hears of.
+- When another member comes, that answer goes with the photos. At both cameras the name is known before the photo, and the draft is told (`readBy(member)` without a page).
 
 ## Files outside the card's list, and why
 `post-draft.ts`, `kept-words.ts`, `types.ts` (pin, answer, `here`); `PostSheet`, `PostSheetLazy`, `PageChooser` (the slot, the first question); `PostCamera`, `photo-fix.ts`

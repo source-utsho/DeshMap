@@ -123,8 +123,8 @@ async function account(options: Parameters<typeof e2eAccount>[0] = {}): Promise<
   return who;
 }
 const read = (page: Page, lang: Lang) => page.context().addCookies([{ name: LANG_COOKIE, value: lang, url: origin() }]);
-async function memberOn(page: Page, lang: Lang): Promise<E2eAccount> {
-  const who = await account();
+async function memberOn(page: Page, lang: Lang, options?: Parameters<typeof account>[0]): Promise<E2eAccount> {
+  const who = await account(options);
   await read(page, lang);
   await page.context().addCookies([{ ...who.cookie, url: origin() }]);
   return who;
@@ -204,6 +204,26 @@ async function posted(page: Page, lang: Lang) {
   await send(page).click();
   await expect(title(page)).toHaveText(SPEC[lang].posted, { timeout: 45_000 });
 }
+
+/** In the Join sheet that is open. */
+async function signInByCode(page: Page, who: E2eAccount) {
+  await page.getByTestId('join-way-email').click({ timeout: 30_000 });
+  await page.getByTestId('join-address-input').fill(who.detail);
+  const since = Date.now();
+  await page.getByTestId('join-send').click();
+  await expect(page.getByTestId('join-code-input')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('join-code-input').fill((await readOutbox(who.detail, { since })).code!);
+  await expect(page.getByTestId('join-sheet')).toHaveCount(0, { timeout: 45_000 });
+}
+/** The reader turns to another tab and comes back; the page hears of it as of the browser. */
+const away = (page: Page) =>
+  page.evaluate(() => {
+    for (const hidden of [true, false]) {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+  });
 
 /** What this page sends to the address of posts, in order. */
 function tries(page: Page): Request[] {
@@ -700,14 +720,7 @@ test('a visitor at the shutter joins with a code: back at the camera, signed in,
   await expect(page.getByTestId('join-lead')).toHaveText(SPEC.bn.lead, { timeout: 30_000 });
   await resting(phone);
   await shot(page, 'bn-20-join');
-  await page.getByTestId('join-way-email').click({ timeout: 30_000 });
-  await page.getByTestId('join-address-input').fill(who.detail);
-  const since = Date.now();
-  await page.getByTestId('join-send').click();
-  await expect(page.getByTestId('join-code-input')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('join-code-input').fill((await readOutbox(who.detail, { since })).code!);
-
-  await expect(page.getByTestId('join-sheet')).toHaveCount(0, { timeout: 45_000 });
+  await signInByCode(page, who);
   await expect(sheet(page)).toHaveCount(0);
   await resting(phone, false);
   await phone.give(beside(site, 40));
@@ -718,6 +731,53 @@ test('a visitor at the shutter joins with a code: back at the camera, signed in,
   await near(page).click();
   await posted(page, 'bn');
   expect(await postsOf(who)).toMatchObject([{ page: `work:${site.id}`, photos: 1 }]);
+});
+
+test('signed out meanwhile, a member at the shutter is told so, and signs in before the photo, not after it', async ({ page, context, allowProblems }) => {
+  allowProblems.value = true; // 401
+  const who = await memberOn(page, 'en', { way: 'email' });
+  const phone = await madeUpPhone(page);
+  await toStart(page);
+  await context.clearCookies({ name: 'dm_session' });
+  await page.getByTestId('camera-start-button').click();
+  await expect(line(page)).toHaveText(say('en', 'sheet.signedOut'), { timeout: 30_000 });
+  await expect(page.getByTestId('shot-sign-in')).toHaveText(say('en', 'sheet.signIn'));
+  await phone.give(beside(empty.at(-1)!, 0));
+  await shot(page, 'en-22-signed-out');
+  await shutter(page).click();
+  await expect(page.getByTestId('join-lead')).toHaveText(SPEC.en.lead, { timeout: 45_000 });
+  await expect(page.getByTestId('shot-finish'), 'no photo was taken').toHaveCount(0);
+  await signInByCode(page, who);
+  await expect(line(page)).toHaveText(say('en', 'shot.joined'), { timeout: 45_000 });
+  await shoot(page, 'en');
+  await page.getByTestId('which-none').click();
+  await posted(page, 'en');
+  expect(await postsOf(who)).toMatchObject([{ photos: 1 }]);
+});
+
+test('signed out meanwhile on /capture: the camera’s card says so, and the photo that was taken is still there after signing in', async ({ page, context, allowProblems }) => {
+  allowProblems.value = true; // 401
+  const who = await memberOn(page, 'bn', { way: 'email' });
+  const phone = await madeUpPhone(page);
+  await page.goto('/capture');
+  await photoOnPage(page, phone, beside(empty.at(-1)!, 0));
+  await page.getByTestId('which-none').click();
+  await expect(page.getByTestId('post-name-line')).toBeVisible();
+  await page.getByTestId('post-close').click();
+  await expect(page.getByTestId('shot-finish')).toBeVisible();
+  await context.clearCookies({ name: 'dm_session' });
+  await away(page);
+  const card = page.getByTestId('photo-post-signed-out');
+  await expect(card).toContainText(say('bn', 'sheet.signedOut'), { timeout: 30_000 });
+  await expect(page.getByTestId('cam-open')).toHaveCount(0);
+  await shot(page, 'bn-23-capture-signed-out');
+  await card.getByRole('button').click();
+  await signInByCode(page, who);
+  await expect(sheet(page)).toBeVisible({ timeout: 45_000 });
+  await expect(postFor(page)).toContainText(say('bn', 'here.name'));
+  await expect(rows(page)).toHaveCount(1);
+  await posted(page, 'bn');
+  expect(await postsOf(who)).toMatchObject([{ photos: 1 }]);
 });
 
 test('a visitor at the shutter joins with Facebook: back at the camera view’s first card, with the button to go on', async ({ page, thirdParty }) => {
