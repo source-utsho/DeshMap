@@ -47,7 +47,7 @@ All behind `postsLive()`. No migration, no new dependency. New addresses: `GET, 
 
 ## Not done, or in doubt
 
-- **A heart below the newest 20 posts of a page:** who joins by Facebook comes back to a page without that post, and no like is given, without a word (I tried it). By code it is given.
+- **A heart below the newest 20 posts of a page:** mended after the review, see the end.
 - **Signed out in the box and back in by Facebook,** the words are gone with the page (card 7 keeps a post's words for that).
 - **13b:** on `/`, `JoinButton` and `JoinReturn` still take `#join=` out of the address first (card 6's note).
 - "Delete" on a comment when signed out leads to `/me`, as for a post.
@@ -56,3 +56,20 @@ All behind `postsLive()`. No migration, no new dependency. New addresses: `GET, 
 - Not run: a production build, the whole e2e suite, a real phone, a screen reader.
 
 **Reviewer, first:** `createComment` and `setLike` with their "at one moment" tests; then `want` in `LikeButton.tsx`; then `keepCounts` with "a like and its number outlive an older answer".
+
+## Changed after the review, by the lead
+
+- **A tap whose button is not on the page that Facebook brings back** (`member-action.tsx`, `without`): after 2 seconds (`SEEKS_MS`; a heart may be drawn later
+  than the others) any button of the page opens the Join sheet, so a new account always reaches its name step; and a like is given at the post's own
+  address, `/p/<id>`, where its reader sees it. While the post is on the page and only its heart is still to come, it is waited for. `Part.join` takes
+  what goes on afterwards (`then`) and there is a `Part.go`. A post hidden between the tap and the way back has no button at its own address: that page
+  says that it is hidden, and nothing more happens. **18:** `report.…` needs the same way out if its row is not on the page.
+- **A late answer takes the focus from nobody** (`stillIn` in `list.ts`): "More comments" and "Delete" move it on only from where they were tapped.
+  The box somebody is writing in is brought back into sight when fifty more comments come in above it.
+- **The box sends nothing before the name stands in it** (`reader.ts`): back in the tab the name is unknown until the server has said it again; without
+  an answer the button is "Try again". The words for that are the post sheet's.
+- "You are signed out" under a heart goes once the page is drawn for a member; its line is on the page beforehand, for screen readers.
+- **At "Sign out"** the tab forgets the lists and hearts it knew (`forgetReader`); a deleted comment goes from the phone's saved pages too.
+- Two tests more hold `readAt` to the moment before the look (`src/test/slowed.ts`).
+- **Left as they are:** comments beyond the 500th can be written but not read; those loaded beyond the first 50 are not read again after signing in; a
+  server whose clock is set back can make a heart go back until the next drawing; an account's deletion leaves its likes in the counts (**32**, C64).

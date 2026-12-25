@@ -24,9 +24,10 @@ import { compose as composeEn } from '@/lib/i18n/messages/en/compose';
 import { postPath } from '@/lib/posts/paths';
 import { checkPostText, MAX_POST_LETTERS } from '@/lib/posts/text';
 import type { PostState } from '@/lib/posts/types';
-import { takeName } from './my-name';
-import { keepWords, PostDraft, type DraftProblem } from './post-draft';
+import { keepMade } from './list';
+import { PostDraft, tryAgain, type DraftProblem } from './post-draft';
 import type { PostPage, PostSheetPartProps } from './PostSheetLazy';
+import { useReader } from './reader';
 
 const WORDS = { bn: { compose: composeBn }, en: { compose: composeEn } };
 
@@ -58,20 +59,6 @@ export function PostSheet({ page, ...props }: PostSheetOwnProps) {
   );
 }
 
-/** Whose name the post will stand under: a member has to have seen it before they can post. */
-type Reader = { at: 'asked' } | { at: 'known'; name: string } | { at: 'signedOut' } | { at: 'failed' };
-
-async function readName(): Promise<Reader> {
-  try {
-    const answer = await takeName();
-    if (answer.status === 401) return { at: 'signedOut' };
-    const said = answer.ok ? ((await answer.json()) as { displayName?: unknown } | null) : null;
-    return typeof said?.displayName === 'string' ? { at: 'known', name: said.displayName } : { at: 'failed' };
-  } catch {
-    return { at: 'failed' };
-  }
-}
-
 /** Only a post that everybody can see is said to be live. */
 const saidOf = (state: PostState) => (state === 'public' ? 'compose.sheet.sent' : 'compose.sheet.sent.notShown');
 
@@ -82,16 +69,26 @@ function problemLine(problem: DraftProblem, lang: Lang, t: Translator): string {
   return t(`compose.sheet.${problem.key}`, { time: tonight ? t('compose.sheet.tonight', { time }) : time });
 }
 
+/**
+ * Does it once no sheet is open. A refresh under one would leave that one's history entry behind, and
+ * its closing, a step back in the history, throws away a refresh that is on its way.
+ */
+function onceClear(act: () => void): void {
+  const sheet = document.querySelector('dialog[open]');
+  if (!sheet) return act();
+  sheet.addEventListener('close', () => setTimeout(() => onceClear(act), 400), { once: true });
+}
+
 function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent, toWords, onAnother }: PostSheetOwnProps & { page: PostPage }) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const router = useRouter();
   const [draft] = useState(() => given ?? new PostDraft());
   const { words, sending, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
-  const [reader, setReader] = useState<Reader>({ at: 'asked' });
+  const { kind, id } = page;
+  const { reader, look } = useReader((name) => draft.readBy(name, { kind, id }));
   const [asking, setAsking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  const { kind, id } = page;
 
   useEffect(() => {
     if (toWords) box.current?.focus();
@@ -99,25 +96,9 @@ function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent,
 
   useEffect(() => {
     onDraft(draft);
-    draft.open({ kind, id });
+    draft.open();
     return () => draft.close();
-  }, [draft, onDraft, kind, id]);
-
-  // Asked as the sheet opens, and again when the member comes back to this tab: in another one somebody
-  // may have signed out, or in, and the post would go under a name that does not stand here.
-  useEffect(() => {
-    let live = true;
-    const ask = (first: boolean) => void readName().then((who) => live && (first || who.at !== 'failed') && setReader(who));
-    const back = () => {
-      if (document.visibilityState === 'visible') ask(false);
-    };
-    ask(true);
-    document.addEventListener('visibilitychange', back);
-    return () => {
-      live = false;
-      document.removeEventListener('visibilitychange', back);
-    };
-  }, []);
+  }, [draft, onDraft]);
 
   const sentLine = sent && t(saidOf(sent.state));
   useEffect(() => {
@@ -139,26 +120,26 @@ function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent,
 
   const post = async () => {
     const became = await draft.send(page);
-    if (became && 'id' in became && became.state === 'public') onPosted?.(became.id, page);
+    if (became && 'id' in became && became.state === 'public') {
+      keepMade(became.id, page);
+      onPosted?.(became.id, page);
+    }
     if (!became || draft.shown) return;
     // The sheet was closed while the post was on its way.
     if ('id' in became) {
       toast(t(saidOf(became.state)), SAID);
-      // Under another sheet that is open by now a refresh would leave that one's history entry behind.
-      if (!document.querySelector('dialog[open]')) router.refresh();
+      onceClear(() => router.refresh());
     } else {
-      keepWords(page, draft.get().words); // The page may have been left as well.
-      toast(t('compose.sheet.later'), SAID);
+      // "Tap Post again" only where that can help.
+      toast(tryAgain(became) ? t('compose.sheet.later') : problemLine(became, lang, t), SAID);
     }
   };
 
   /** Asks again who is signed in: somebody may have signed in meanwhile, in another tab. */
   const askAgain = async () => {
     setAsking(true);
-    const who = await readName();
+    const who = await look();
     setAsking(false);
-    setReader(who);
-    if (who.at === 'known') draft.open(page);
     return who;
   };
   const signIn = async () => {
@@ -170,8 +151,8 @@ function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent,
   if (sent) {
     return (
       <div className="flex flex-none flex-col gap-2 px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]" data-testid="post-sent">
-        {/* In place of the sheet's own history entry, so that one step back is the page; and that page is drawn anew. */}
-        <Link href={postPath(sent.id)} replace prefetch={false} onNavigate={() => void setTimeout(() => router.refresh())} className={buttonClass('outline', 'w-full no-underline')} data-testid="post-see">
+        {/* In place of the sheet's own history entry, so that one step back is the page. It is drawn anew once the post is left (OpenPost.tsx): a refresh here would hold up that step back. */}
+        <Link href={postPath(sent.id)} replace prefetch={false} className={buttonClass('outline', 'w-full no-underline')} data-testid="post-see">
           {t('compose.sheet.see')}
         </Link>
         <button type="button" onClick={() => close()} className={buttonClass('primary', 'w-full')} data-testid="post-done">
@@ -275,7 +256,7 @@ function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent,
             ? t('compose.sheet.sending')
             : signedOut
               ? t('compose.sheet.signIn')
-              : nameless || (problem && ['offline', 'network', 'failed'].includes(problem.key))
+              : nameless || tryAgain(problem)
                 ? t('common.action.retry')
                 : t('compose.post.button')}
         </button>

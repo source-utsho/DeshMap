@@ -9,6 +9,7 @@ import { useEffect, useId, useState } from 'react';
 import { broadcastHereStop } from '@/components/join/here-stop';
 import { JoinButton } from '@/components/join/JoinButton';
 import type { WaysPanelProps } from '@/components/join/WaysPanel';
+import { forgetReader } from '@/components/posts/list';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -16,6 +17,7 @@ import { useToast } from '@/components/ui/Toast';
 import { call } from '@/lib/contrib/client';
 import { DISPLAY_NAME_MAX } from '@/lib/contrib/rules';
 import { formatDate } from '@/lib/format';
+import { forgetWords } from '@/lib/posts/kept-words';
 
 // Its own chunk, loaded only where it is drawn: a member's /me with the sign-up switch on (C15
 // item 34). Rendered on the server like the rest of the panel, so the rows are in the HTML and
@@ -142,7 +144,11 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
       // Every tab's "Keep my area" sender stops before this browser is signed out (C15 item 37).
       broadcastHereStop();
       const result = await call('/api/auth/logout');
-      if (result.ok) await forgetSavedPages();
+      if (result.ok) {
+        forgetWords();
+        forgetReader();
+        await forgetSavedPages();
+      }
       return result.ok ? null : result.code;
     });
 

@@ -11,6 +11,7 @@
 // and saved pages are cleared (PLAN §2 p) and /me is loaded afresh, signed out.
 
 import { useEffect, useRef, useState } from 'react';
+import { forgetReader } from '@/components/posts/list';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { call } from '@/lib/contrib/client';
@@ -19,6 +20,7 @@ import { EMPTY_STATE } from '@/lib/follow/state';
 import { join as joinBn } from '@/lib/i18n/messages/bn/join';
 import { join as joinEn } from '@/lib/i18n/messages/en/join';
 import { forgetSavedPages } from '@/lib/offline/saved';
+import { forgetWords } from '@/lib/posts/kept-words';
 import { DELETED_HASH, deleteLineFor, leftUnclear, markJustDeleted } from './delete-client';
 import { broadcastHereStop } from './here-stop';
 import type { Line } from './join-client';
@@ -76,6 +78,8 @@ function Panel({ blocked, onClose }: DeleteAccountPanelProps) {
     const result = await call('/api/auth/account/delete', { body: { confirm: true } });
     if (result.ok) {
       updateFollowState(() => EMPTY_STATE);
+      forgetWords();
+      forgetReader();
       await forgetSavedPages();
       // The one-time flag the signed-out stub needs to say "your account was deleted".
       markJustDeleted();

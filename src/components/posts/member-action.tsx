@@ -8,11 +8,16 @@
 // history entry the Join sheet takes for itself (JoinSheet `address`). The page's own entry never has
 // it, so however the sheet closes, it is gone. A page that opens with a `do` has it taken out at
 // once, and only one that this very tab put there goes on.
+//
+// A page that comes back from Facebook is loaded anew, with its newest posts alone: the heart that was
+// tapped may not be on it. Then any other button opens the Join sheet, and the like is given at the
+// post's own address.
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { JoinSheetLazy, MARK, preloadJoinSheet } from '@/components/join/JoinSheetLazy';
 import { arrivalOf, carriesIntent, forgetIntent, keepIntent, keptIntent, pageOf, withIntent, type Intent } from '@/lib/posts/intent';
+import { postPath } from '@/lib/posts/paths';
 
 /* ───────────── what the buttons of one page share ───────────── */
 
@@ -24,22 +29,30 @@ export interface Part {
   run: () => void;
   /** Brings the button into view: a page that comes back from Facebook stands at its top. */
   show: () => void;
-  /** Opens the Join sheet. `ours`: for a tap made in this tab, so the action goes on after it. */
-  join: (back: string, ours: boolean) => void;
+  /** Opens the Join sheet. `then`: what was tapped in this tab, here or at another button, and goes on after it; null: nothing does. */
+  join: (back: string, then: Intent | null) => void;
+  /** To another page of the site. */
+  go: (path: string) => void;
 }
 
 /** Signed in, the page has this long to come back drawn for a member. Later, nobody expects a sheet to open. */
 export const GOES_ON_MS = 30_000;
+/** A button that is drawn later than the others of its page has this long. */
+export const SEEKS_MS = 2_000;
 
 interface Next {
   intent: Intent;
-  /** Where it was tapped (`pageOf`). */
+  /** Where it was tapped (`pageOf`), or where the reader is being taken for it. */
   page: string;
+  /** The page they are still on until that one is here. */
+  from?: string;
   until: number;
   /** The button that was tapped; null after a way back, when it is not known. */
   by: string | null;
   /** Not the action itself but the Join sheet for it. */
-  join?: { back: string; ours: boolean };
+  join?: { back: string; then: Intent | null };
+  /** Its button is not on the page: being waited for, or waited for long enough. */
+  missed?: 'waits' | 'enough';
 }
 
 /** In the page's order. */
@@ -80,7 +93,8 @@ export function goOnAfter(by: string, intent: Intent): void {
 
 /** Something tapped a moment ago is on its way, here on this page. */
 function onItsWay(): boolean {
-  if (next && (Date.now() > next.until || pageOf(window.location) !== next.page)) next = null;
+  const here = pageOf(window.location);
+  if (next && (Date.now() > next.until || (here !== next.page && here !== next.from))) next = null;
   return next !== null;
 }
 
@@ -88,22 +102,45 @@ function onItsWay(): boolean {
 export function joinAfter(by: string, intent: Intent): void {
   const page = pageOf(window.location);
   keepIntent(intent, page);
-  next = { intent, by, page, until: Date.now() + GOES_ON_MS, join: { back: '', ours: true } };
+  next = { intent, by, page, until: Date.now() + GOES_ON_MS, join: { back: '', then: intent } };
 }
 
 const partFor = (intent: Intent) => [...parts.values()].find((part) => part.intent === intent);
 
-/** Does what is waiting, once, at one button, if there is one for it. */
+/** Does what is waiting, once, at one button. */
 function goOn(): void {
   if (!onItsWay() || !next) return;
-  const part = (next.by !== null && parts.get(next.by)) || partFor(next.intent);
+  const { intent, by, join } = next;
   // The Join sheet is for a page drawn for a visitor, the action for one drawn for a member.
-  if (!part || part.member === (next.join !== undefined)) return;
-  const { join } = next;
+  const fits = (part: Part) => part.member === (join === undefined);
+  const own = by === null ? undefined : parts.get(by); // it may have opened the sheet for another one
+  const part = (own?.intent === intent ? own : partFor(intent)) ?? without(next, [...parts.values()].find(fits));
+  if (!part || !fits(part)) return;
   next = null;
   part.show();
-  if (join) part.join(join.back, join.ours);
+  if (join) part.join(join.back, join.then);
   else part.run();
+}
+
+/** Its button is not on the page. The answer is another one that can do what is waiting in its place. */
+function without(waiting: Next, other: Part | undefined): Part | undefined {
+  if (!other) return undefined;
+  if (!waiting.missed) {
+    waiting.missed = 'waits';
+    setTimeout(() => {
+      waiting.missed = 'enough';
+      goOn();
+    }, SEEKS_MS);
+  }
+  if (waiting.missed === 'waits') return undefined;
+  // A new account has to reach its name step, whatever has become of the post.
+  if (waiting.join) return other;
+  const id = /^like\.(.+)$/.exec(waiting.intent)?.[1];
+  // The post is on the page, or this is its own address: its heart is still to come, or the page says why there is none.
+  if (!id || postPath(id) === waiting.page || document.querySelector(`[data-post="${id}"]`)) return undefined;
+  next = { intent: waiting.intent, by: null, page: postPath(id), from: waiting.page, until: Date.now() + GOES_ON_MS };
+  other.go(postPath(id));
+  return undefined;
 }
 
 /** Reads a `do` out of the address and takes it away. An open Join sheet's own entry is not read. */
@@ -121,7 +158,7 @@ function arrive(): void {
   const arrival = arrivalOf({ search, hash, kept: keptIntent(page), member: first.member });
   const until = Date.now() + GOES_ON_MS;
   if (arrival.act === 'join') {
-    next = { intent: arrival.intent, by: null, page, until, join: { back: arrival.back, ours: true } };
+    next = { intent: arrival.intent, by: null, page, until, join: { back: arrival.back, then: arrival.intent } };
     // Loaded again with the sheet open: this is still the sheet's entry, and the sheet takes it back.
     if (history.state?.[MARK] !== true) clean(!partFor(arrival.intent));
     return;
@@ -133,7 +170,7 @@ function arrive(): void {
   if (arrival.act === 'ask') {
     void isJoining().then((yes) => {
       if (!yes) return;
-      next = { intent: arrival.intent, by: null, page, until, join: { back: arrival.back, ours: false } };
+      next = { intent: arrival.intent, by: null, page, until, join: { back: arrival.back, then: null } };
       goOn();
     });
   }
@@ -178,10 +215,11 @@ export function focusBack(opener: HTMLElement | null): void {
   requestAnimationFrame(look);
 }
 
-function show(button: HTMLElement | null): void {
-  if (!button) return;
-  const { top, bottom } = button.getBoundingClientRect();
-  if (top < 0 || bottom > window.innerHeight) button.scrollIntoView({ block: 'center', behavior: 'instant' });
+/** Into the middle of the screen, when it is not on it. */
+export function show(part: HTMLElement | null): void {
+  if (!part) return;
+  const { top, bottom } = part.getBoundingClientRect();
+  if (top < 0 || bottom > window.innerHeight) part.scrollIntoView({ block: 'center', behavior: 'instant' });
 }
 
 /* ───────────── one button ───────────── */
@@ -207,25 +245,26 @@ export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ mem
   const id = useId();
   const router = useRouter();
   const opener = useRef<E>(null);
-  const [sheet, setSheet] = useState<{ back: string; address?: string } | null>(null);
+  const [sheet, setSheet] = useState<{ back: string; then: Intent | null; address?: string } | null>(null);
   /** The page is on its way back, drawn for a member or for a visitor. */
   const [comes, setComes] = useState<'member' | 'visitor' | null>(null);
   const act = useRef(run);
 
   const join = useCallback(
-    (back: string, ours: boolean) => {
+    (back: string, then: Intent | null) => {
       if (!takeSheet(id)) return false;
       const { pathname, search } = window.location;
-      setSheet({ back, address: ours ? pathname + withIntent(search, intent) : undefined });
+      setSheet({ back, then, address: then ? pathname + withIntent(search, then) : undefined });
       return true;
     },
-    [id, intent],
+    [id],
   );
+  const go = useCallback((path: string) => router.push(path), [router]);
 
   useEffect(() => {
     act.current = run;
   });
-  useEffect(() => enter(id, { intent, member, run: () => act.current(), show: () => show(opener.current), join }), [id, intent, member, join]);
+  useEffect(() => enter(id, { intent, member, run: () => act.current(), show: () => show(opener.current), join, go }), [id, intent, member, join, go]);
   useEffect(() => () => leaveSheet(id), [id]);
   useEffect(() => {
     if (!comes) return;
@@ -239,7 +278,7 @@ export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ mem
     if (busy) return;
     if (member) run();
     // One thing at a time: not while another button of the page, or this one, goes on after joining.
-    else if (!onItsWay() && join('', true)) keepIntent(intent, pageOf(window.location));
+    else if (!onItsWay() && join('', intent)) keepIntent(intent, pageOf(window.location));
   };
 
   const signIn = () => {
@@ -254,8 +293,8 @@ export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ mem
     setSheet(null);
     forgetIntent();
     focusBack(opener.current);
-    if (!signedIn || !sheet?.address) return;
-    goOnAfter(id, intent);
+    if (!signedIn || !sheet?.then) return;
+    goOnAfter(id, sheet.then);
     setComes('member');
   };
 
@@ -265,6 +304,7 @@ export function useMemberAction<E extends HTMLElement = HTMLButtonElement>({ mem
     reach: member ? preload : preloadJoinSheet,
     tap,
     signIn,
-    joinSheet: sheet && <JoinSheetLazy open lead={lead} back={sheet.back} address={sheet.address} onClose={closed} />,
+    // For another button's tap its line would be the wrong one.
+    joinSheet: sheet && <JoinSheetLazy open lead={sheet.then === intent ? lead : undefined} back={sheet.back} address={sheet.address} onClose={closed} />,
   };
 }

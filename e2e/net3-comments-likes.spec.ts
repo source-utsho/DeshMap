@@ -551,11 +551,54 @@ test('the box to write in comes only when it is asked for', async ({ page }) => 
   expect(names).toEqual([]);
   await page.getByTestId('comment-button').click();
   await expect(page.getByTestId('comment-words')).toBeFocused({ timeout: 30_000 });
-  expect(await hasBox()).toBe(true);
-  expect(names.length).toBeGreaterThan(0);
+  await expect.poll(hasBox).toBe(true);
+  await expect.poll(() => names.length).toBeGreaterThan(0);
 });
 
-test('back from another tab where somebody else signed in, or everybody signed out, the box says whose name it is now', async ({ page, allowProblems }) => {
+test('an answer that comes late takes the focus from nobody who is writing: more comments, and one that is deleted', async ({ page }) => {
+  test.slow();
+  const [author, me] = [await member('e2e লেখক'), await member()];
+  const postId = await seed(author, await workPage(12, 'en'));
+  await e2eDb()`
+    insert into app.post_comment (comment_id, post_id, account_id, body, created_at)
+    select left(md5(${postId} || n), 22), ${postId}, ${author.accountId}, 'no. ' || n || ';', now() - (300 - n) * interval '1 minute' from generate_series(1, 60) n`;
+  const mine = await say(postId, me, 'my old one', 400);
+  await reads(page, 'en', me);
+  await page.goto(`/p/${postId}`);
+  await expect(comments(page)).toHaveCount(50);
+  // What the phone has saved of it for reading offline, as the service worker does it.
+  const saved = (path: string) => page.evaluate(async (path) => !!(await (await caches.open('dm-pages-v1')).match(path)), path);
+  await page.evaluate(async (id) => {
+    const cache = await caches.open('dm-pages-v1');
+    await cache.put('/w/e2e-with-it', new Response(`<li data-comment="${id}">`));
+    await cache.put('/w/e2e-without', new Response('<li>'));
+  }, mine);
+
+  const [words, more] = [page.getByTestId('comment-words'), page.getByTestId('comments-more-button')];
+  let arrive = await holdBack(page, `/api/posts/${postId}/comments`);
+  await more.click();
+  await page.getByTestId('comment-button').click();
+  await expect(words).toBeFocused({ timeout: 30_000 });
+  await page.keyboard.type('I am still ');
+  arrive();
+  await expect(comments(page)).toHaveCount(61);
+  await expect(words).toBeFocused();
+  await expect(words).toBeInViewport({ ratio: 1 });
+
+  arrive = await holdBack(page, `/api/comments/${mine}`);
+  await comment(page, 'my old one').getByTestId('comment-delete').click();
+  await page.getByTestId('comment-delete-yes').click();
+  await words.focus();
+  arrive();
+  await expect(comments(page)).toHaveCount(60);
+  await expect(words).toBeFocused();
+  await page.keyboard.type('writing');
+  await expect(words).toHaveValue('I am still writing');
+  await expect.poll(() => saved('/w/e2e-with-it')).toBe(false);
+  expect(await saved('/w/e2e-without')).toBe(true);
+});
+
+test('back from another tab where somebody else signed in, or everybody signed out, nothing goes out before the box says whose name it is now', async ({ page, allowProblems }) => {
   allowProblems.value = true; // 401
   const [author, me, other] = [await member('e2e লেখক'), await member(), await member('e2e সবুজ')];
   const postId = await seed(author, await workPage(11, 'en'));
@@ -565,24 +608,36 @@ test('back from another tab where somebody else signed in, or everybody signed o
   const [who, words] = [page.getByTestId('comment-who'), page.getByTestId('comment-words')];
   await expect(who).toHaveText(WORDS.en.who(me.name), { timeout: 30_000 });
   await words.fill('Whose words?');
+  const [send, problem] = [page.getByTestId('comment-send'), page.getByTestId('comment-problem')];
   const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await reads(page, 'en', other); // the same phone
+  const arrive = await holdBack(page, '/api/auth/account');
   await comeBack();
+  await expect(who).toBeEmpty();
+  await expect(send).toHaveAttribute('aria-disabled', 'true');
+  await send.click({ force: true });
+  await expect(words).toBeFocused();
+  arrive();
   await expect(who).toHaveText(WORDS.en.who(other.name));
-  // Without a connection what was known stays.
+  await expect(send).not.toHaveAttribute('aria-disabled');
+  // Without a connection no name is known. The way on is to ask again.
   await page.route('**/api/auth/account', (route) => route.abort('connectionreset'), { times: 1 });
-  const asked = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/auth/account'));
   await comeBack();
-  await asked;
+  await expect(problem).toHaveText('Your name could not be loaded. Check the internet connection and try again.');
+  await expect(who).not.toContainText(other.name);
+  await expect(send).toHaveText('Try again');
+  await send.click();
   await expect(who).toHaveText(WORDS.en.who(other.name));
+  await expect(problem).toBeEmpty();
+  expect((await e2eDb()`select 1 from app.post_comment where post_id = ${postId}`).count, 'nothing was sent yet').toBe(0);
   await page.context().clearCookies({ name: me.cookie.name });
   await comeBack();
   await expect(page.getByTestId('comment-sign-in')).toBeVisible();
-  await expect(page.getByTestId('comment-send')).toHaveCount(0);
+  await expect(send).toHaveCount(0);
   await reads(page, 'en', me); // back in, in that other tab
   await comeBack();
   await expect(who).toHaveText(WORDS.en.who(me.name));
   await expect(words).toBeFocused();
-  await page.getByTestId('comment-send').click();
+  await send.click();
   await expect(comment(page, 'Whose words?').getByTestId('comment-name')).toHaveText(me.name);
 });

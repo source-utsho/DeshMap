@@ -187,3 +187,27 @@ test('the map gains nothing: no layer, no source, no marker', async ({ page }) =
     expect(drawn.markers).toBe(0);
   }
 });
+
+test('a post deleted at its own address is not on the sheet under the feed either, which Back shows as it was drawn before', async ({ page }) => {
+  const me = await e2eAccount({ displayName: 'e2e me' });
+  try {
+    const { postId } = await seedPost({ accountId: me.accountId, page: { kind: 'place', id: QUIET }, body: `${SAID} mine` });
+    await page.context().addCookies([{ ...me.cookie, url: new URL(test.info().project.use.baseURL!).origin }]);
+    const section = await open(page, `place=${QUIET}&pane=stories`, 'en');
+    await expect(section).toHaveCount(1, { timeout: 30_000 });
+    const inFeed = page.getByTestId('now-view').locator(`li[data-key="post:${postId}"]`);
+    await inFeed.getByTestId('post-comments').click({ timeout: 30_000 });
+    const post = page.getByTestId('open-post');
+    await post.getByTestId('post-menu-button').click({ timeout: 30_000 });
+    await post.getByTestId('post-delete').click();
+    await post.getByTestId('post-delete-yes').click();
+    await expect(page.getByTestId('post-gone')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('now-view')).toBeVisible({ timeout: 30_000 });
+    await expect(inFeed).toHaveCount(0);
+    await expect(section).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    await cleanPosts({ accounts: [me.accountId] });
+    await cleanSignup({ accounts: [me.accountId], details: [me] });
+  }
+});

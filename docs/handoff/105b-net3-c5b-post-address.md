@@ -49,9 +49,8 @@ Calm; the same card as in the lists. A tall photo is 850 px high on a wide scree
 
 ## Not done, or in doubt
 
-- **A phone that has read a post keeps its page for reading offline, also after the post was deleted**: `public/sw.js` replaces a saved page when a new
-  one arrives, but an answer of 404 leaves the old copy, until 40 newer pages push it out. A hidden or removed post is replaced by its line. This is so
-  for every page of the site; forgetting a page on 404 is a change of two lines in `sw.js`, which is not this card's.
+- **A phone that has read a post keeps its page for reading offline.** Mended by the lead: on the phone of the member who deletes it every saved copy goes
+  at once (handoff 107, "Changed after the review"); on other phones when the address is opened again (`public/sw.js`, `deletedPost`).
 - Not run: a production build, the whole e2e suite.
 
 **Reviewer, first:** open a post from a work's page, delete it, go Back; then a hidden post as its author, a visitor and another member.
