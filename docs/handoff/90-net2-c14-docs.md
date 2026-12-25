@@ -104,3 +104,43 @@ No docs test exists for these files (the tests that read docs read DATA.md and A
 ## Tokens
 
 About 280k (one context window).
+
+## Second pass (25 December 2026, after the review and C15 parts b, c, d)
+
+Merged `origin/net2-step` first (C15b, C15c with its fix round, C15d), then the card's nine points,
+each checked in the code:
+
+1. **Addresses intro.** Rewritten by group, as the routes run: code, join, area, position, here
+   (POST) and delete check own page after `guardWrite`; `way/add` and `way/<id>` have no own-page
+   check and take `way:acct` after the sign-in check; `facebook/start` answers 404 when Facebook is
+   not set up before `guardWrite`; the two GETs check only the switch.
+2. **`docs/SIGNUP.md`** (new, 29 KB) holds all the sign-up detail; ARCHITECTURE keeps a short
+   section that points to it (ARCHITECTURE 138 → 114 KB, still past the 100 KB mark it was past
+   before this step: 113 KB). `docs/README.md`: SIGNUP in the map, every doc size recounted, the
+   total (over 700 KB) and the handoffs (780 KB) corrected. References in SPEC, specs/README and
+   `.env.example` point to SIGNUP. `CLAUDE.md` not changed.
+3. **Table.** `code/check` 400 `not_set_up`; `position` 400 `invalid`; the identity 429 on
+   `code/check`, `join/finish`, `area`, `position`. **Not on `way/add`:** it never calls
+   `identityOrRefusal` (the review listed it; the code does not). `way:acct` 429 on both way rows.
+4. **Buckets.** Says which are defined in `limits.ts` and that `code:mark` / `code:mark:day` are keyed
+   by `<way>:<mark>` and applied in `code.ts`; `code:not_known` is defined in `code.ts`.
+5. **`DESHMAP_ORIGIN`** must be set for Facebook (both addresses use `siteOrigin(request)`): the
+   Facebook paragraph, the operator steps (new step 3), the owner table and `.env.example`.
+6. **SPEC §1**: the owner's paragraph is back line for line as before C14 (`git diff 3a1dea4`
+   shows no removed line there); "Keep my area" starts on its own line after it. The area from a
+   position is worded as `placeAtPoint` answers: the upazila, else the city corporation, else the
+   district; the union or pourashava offered (SPEC §1, DESIGN, SIGNUP).
+7. **Known, not built** updated: the `/following` point is settled (C15d `pullFollows`); `/me` has
+   `net2-me-budget.spec.ts` with placeholder limits (168 / 175 KB); the other-device point now reads
+   as the code is after C15c's fix round (asks before every send: nothing leaves the phone, it stops
+   at its next due send); added: a blocked member signs in by code but not by Facebook.
+8. **C15 b/c/d**: Alpha SMS balance (POST, then once the documented GET, both `no-store`, 2 s);
+   sheet fixes (chunk-failed dialog, lines kept laid out, ways words per set, preview code kept per
+   address, passkey lines, WebOTP stop, `#join=name` only with `joining`, signed-out area step,
+   `pullFollows`, `JoinReturn`); `joining` on `GET /api/auth/ways`; `GET /api/auth/here`; the
+   `dm-here-stop` BroadcastChannel and the ask before every send (C15c fix round, merged: written
+   as the code now is); `resend` on follow ops; the give-back on `way:acct`; SPEC §5's "what is kept"
+   line in DESIGN's area step; the `/me` budget spec; Facebook test addresses loopback only.
+9. HKDF, WebOTP, `debug_token` and associated data are explained in plain words at first use in SIGNUP.
+
+Tokens for the second pass: about 150k.

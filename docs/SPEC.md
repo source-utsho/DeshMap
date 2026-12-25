@@ -83,13 +83,14 @@ visitors without the key.
   member who presses **Where I am now** while choosing their area sends their exact position in the
   body of `POST /api/auth/position`; the server finds the upazila and union itself, keeps only the
   latest position, locked, shows it to nobody, and deletes it with `DELETE /api/auth/position` or the
-  account (docs/specs/network-2-sign-up, B30, B32). **Keep my area where I am** (same switch, on
-  `/me` and in the area step, off until the member turns it on): while DeshMap is open and the
-  phone already allows the position, it sends one fix on opening and then only after moving 250 m,
-  at most once a minute; the map then opens on the upazila (else the district) they are in, ahead
-  of the chosen area, and that place is followed (a follow made this way is the only one moving on removes). Turning it off,
-  the stored position's delete button and deleting the account all delete the position. A visitor,
-  and a member who turned nothing on, send nothing.
+  account (docs/specs/network-2-sign-up, B30, B32).
+  **Keep my area where I am** (same switch, on `/me` and in the area step, off until the member
+  turns it on): while DeshMap is open and the phone already allows the position, it sends one fix on
+  opening and then only after moving 250 m, at most once a minute. The map then opens on the upazila
+  the member is in (a city corporation where no upazila holds the point, else the district), ahead of
+  the chosen area, and that place is followed; a follow made this way is the only one moving on
+  removes. Turning it off, the stored position's delete button and deleting the account all delete
+  the position and stop the sending. A visitor, and a member who turned nothing on, send nothing.
 - Filters: stage, work type, fiscal year (slider), value range. Filters are in the URL.
 - Done when: on a 360×740 phone, from cold load to "works in my upazila" takes two taps; the feed and
   the map always agree; with location refused everything is still reachable.
@@ -264,7 +265,7 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   password. The email, number and Facebook identity are shown to nobody and are kept locked
   (docs/specs/network-2-sign-up/SPEC.md B10, B17, B21). Contributing
   without an account is allowed from a device-bound anonymous identity, rate-limited.
-- **Accounts** (network step 2, switch on; docs/ARCHITECTURE.md "Sign-up (network step 2)"):
+- **Accounts** (network step 2, switch on; docs/SIGNUP.md):
   - Joining: "Join DeshMap" on the Feed, `/following` and `/me` opens one sheet: mobile number,
     email or Facebook (only the ways set up on the server; a way at its daily stop is shut for the
     day), then a 6-digit code (10 minutes, 5 tries, a new one after a minute), then a name for a new
