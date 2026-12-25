@@ -165,4 +165,26 @@ export const loc: Translation<typeof source> = {
   'hint.dghs_loc': '◇ Place position: Directorate General of Health Services (DGHS)',
   'hint.ask': 'Know where the work is? Show us',
   'hint.more': 'A place on an open list may be it: see the work’s page',
+
+  // "About here" (docs/specs/about-here): the words never claim an exact site
+  'about.name': 'About here',
+  'about.notExact': 'About here, not exact',
+  'about.badgeLine': 'About here: {name}',
+  'about.lead': 'The work is at {name}. {list} shows the institution here.',
+  'about.notChecked': 'Not checked on the ground',
+  'about.caveat': 'Not checked on the ground. Two lists usually put the same institution within a kilometre of each other, sometimes further apart.',
+  'about.how': 'Two separate machine readings of the work’s texts chose the same institution: {name}. Only {list} gives its position, so the mark says “about here”, not a pin.',
+  // where no mark is drawn beside the words (the story)
+  'about.howNoMark': 'Two separate machine readings of the work’s texts chose the same institution: {name}. Only {list} gives its position, so we do not call it the exact place.',
+  'about.ask': 'Know the exact spot? Show us',
+  'about.wrong': 'Wrong institution? Tell us',
+  'about.list.short.nsdi': 'NSDI',
+  'about.list.short.osm': 'OpenStreetMap',
+  'about.list.short.dghs_loc': 'DGHS',
+  'about.list.long.nsdi': 'the Survey of Bangladesh’s list (NSDI)',
+  'about.list.long.osm': 'OpenStreetMap',
+  'about.list.long.dghs_loc': 'the health directorate’s list (DGHS)',
+  'about.credit.osm': '◯ Position: © OpenStreetMap contributors',
+  'about.credit.nsdi': '◯ Position: Survey of Bangladesh (NSDI)',
+  'about.credit.dghs_loc': '◯ Position: Directorate General of Health Services (DGHS)',
 };

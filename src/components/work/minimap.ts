@@ -197,6 +197,43 @@ export function markAt(fit: { bounds: Bounds; width: number; height: number } | 
   return toPercent([x, y], proj);
 }
 
+/** Metres of one degree of latitude, for a disc on a small map (0.5% off at worst in Bangladesh). */
+const METRES_PER_DEGREE = 111_195;
+
+/** The radius, in units of the box, of a disc of `metres` on the ground: the same in every direction. */
+export function discRadius(proj: Projection, metres: number): number {
+  return (Math.abs(proj.project([0, 0])[1] - proj.project([0, 1])[1]) * metres) / METRES_PER_DEGREE;
+}
+
+/** Where an "about here" ring and its disc go on a drawing: the ring in percent, the disc in units of the box. */
+export interface RingAt {
+  left: string;
+  top: string;
+  disc: { x: number; y: number; r: number };
+}
+
+/** As markAt, with the disc of `metres` round the point; null outside the box. */
+export function ringAt(fit: { bounds: Bounds; width: number; height: number } | undefined, point: Position, metres: number): RingAt | null {
+  const at = markAt(fit, point);
+  if (!fit || !at) return null;
+  const proj = fitProjection(fit.bounds, fit.width, fit.height, FRAME_PAD);
+  const [x, y] = proj.project(point);
+  const tenth = (v: number) => Math.round(v * 10) / 10;
+  return { ...at, disc: { x: tenth(x), y: tenth(y), r: tenth(discRadius(proj, metres)) } };
+}
+
+/** `bounds` grown just enough to hold every point; the same object when they are inside already. */
+export function holdPoints(bounds: Bounds, points: readonly Position[]): Bounds {
+  const outside = points.some(([x, y]) => x < bounds.west || x > bounds.east || y < bounds.south || y > bounds.north);
+  if (!outside) return bounds;
+  return {
+    west: Math.min(bounds.west, ...points.map((p) => p[0])),
+    east: Math.max(bounds.east, ...points.map((p) => p[0])),
+    south: Math.min(bounds.south, ...points.map((p) => p[1])),
+    north: Math.max(bounds.north, ...points.map((p) => p[1])),
+  };
+}
+
 export function parseGeometry(json: string | null | undefined): GeoJsonGeometry | null {
   if (!json) return null;
   try {

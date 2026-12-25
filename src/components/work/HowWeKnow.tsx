@@ -8,10 +8,11 @@ import { CircleCheck, Info, MapPinCheck, ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import { contributePath } from '@/lib/contrib/paths';
 import { cn } from '@/components/ui/cn';
+import type { AboutMark } from '@/lib/data/about';
 import type { WorkFull } from '@/lib/data/works';
 import type { Lang, Translator } from '@/lib/i18n';
 import { officeNameFor } from '@/lib/ai/organizations';
-import { howLines, purchaseLines } from '@/lib/loc/how';
+import { aboutLine, howLines, purchaseLines } from '@/lib/loc/how';
 
 export interface HowWeKnowProps {
   work: Pick<WorkFull, 'places' | 'siteKind' | 'office' | 'recordId' | 'sitesHidden' | 'sitesGateOpen'>;
@@ -26,9 +27,13 @@ export interface HowWeKnowProps {
   fallback?: readonly string[];
   /** false where a heading above already says "how we know where" (the story's part). */
   titled?: boolean;
+  /** The work's "about here" markers: a sentence each, after how its shaded place is known. */
+  about?: readonly AboutMark[];
+  /** false where no small map with their marks is shown (the story). */
+  aboutMarked?: boolean;
 }
 
-export function HowWeKnow({ work, lang, t, className, fallback = [], titled = true }: HowWeKnowProps) {
+export function HowWeKnow({ work, lang, t, className, fallback = [], titled = true, about = [], aboutMarked = true }: HowWeKnowProps) {
   const purchase = work.siteKind === 'purchase';
   const lines = howLines(
     work.places.map((p) => ({
@@ -47,7 +52,7 @@ export function HowWeKnow({ work, lang, t, className, fallback = [], titled = tr
     ? purchaseLines(work.office ? { name: officeNameFor(work.office.name, lang) } : null, work.office?.place ?? null, lang, t)
     : [];
   const fallen = !lines.length && !bought.length;
-  const shown = fallen ? fallback.filter(Boolean) : lines;
+  const shown = [...(fallen ? fallback.filter(Boolean) : lines), ...new Set(about.map((a) => aboutLine(a, lang, t, aboutMarked)))];
   // Citizen confirmation (docs/LOCATE.md method 8): said only while its gate is open.
   const confirmed = work.places.filter((p) => p.basis === 'confirmed' && p.confirm);
   const people = Math.max(0, ...confirmed.map((p) => p.confirm!.yes));
