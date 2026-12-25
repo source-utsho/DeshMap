@@ -76,3 +76,7 @@ photos in the sheet with their buttons; a refusal with the phone's date and time
   position is a watch that ends with its first answer, so it stops with "Done" and with the sheet. What a try had sent is remembered without its positions.
 - **The camera taken away by a call** (`mute`): the shutter waits, and after 10 seconds a line says that the camera has gone, with "Try again".
 - Two rules that no test held have one now: after "Done" a late answer about the position is not used, and the tab is not listened to any more.
+- **Whoever leaves the camera takes the photo along that is being made** (`making` of `PhotoDialog.tsx`, found by the last gates on a busy computer): a
+  slow phone needs a second or two for a picture. Whoever tapped the shutter and "Done" at once was out of the camera before the photo was in the post: on
+  /capture the sheet did not open, and in the sheet "Post" could be tapped without the photo. "Done", X, Escape, the backdrop and Android's Back now
+  close the camera once that photo is in the post. A step back in the browser closes at once; the photo then comes a moment later.
