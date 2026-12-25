@@ -22,7 +22,8 @@ your marker.
   or this device, as `/api/contrib` does.
 - `resolvePage(ref)`: what a post keeps of its page, or null when there is none. The page's own id (a
   work's own record id, where any of its record ids leads; the successor of a place that was
-  replaced); its name in Bangla and English as the page's heading gives it, at most 300 letters; for a
+  replaced); its name in Bangla and English as the page's heading gives it, cut at 300 letters (the
+  table refuses more, and one work in ten has a longer title in the record: take the headline); for a
   work, today's stage and stale plan, read through `loadCardsAligned`. Card 3's strip reads the same
   function, so the two cannot disagree.
 - `createPost(…)` and `deletePost(…)`, each taking the database and `now`.

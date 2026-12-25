@@ -1370,7 +1370,7 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 |---|---|---|---|---|
 | 1 | 0.84 (15.38) | | | |
 | 2 | | | | |
-| 3a | | | | |
+| 3a | 0.41 (3.87) | 0.06 (0.51) | none | 0.47 (4.38) |
 | 3 | | | | |
 | 4 | | | | |
 | 5a | | | | |

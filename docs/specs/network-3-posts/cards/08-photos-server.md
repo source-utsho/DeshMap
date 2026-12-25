@@ -42,6 +42,9 @@ kept inside the photo, and grown around its middle to at least a fiftieth of the
 covered by tiny marks: no cell is finer than the rule.
 
 **Mind**
+- **A blur can lose to a deletion.** When the update of the photo's row changes nothing, no row names the new
+  files, so the trash will not get them: delete them there. Both names change in one update, or in two that
+  stand in one transaction.
 - **The point travels in clear only inside `placeOfPosition`** (its transaction keeps it out of the logs). No
   address, limit key, error or log line carries it. Look places up before the post's transaction, not in it.
 - **Just outside an outline.** Embankments, ghats and chars lie at the edge of the outlines we have, and
