@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Account } from '../auth/session';
+
+// Who may post (docs/specs/network-3-posts, C1): a signed-in member, unless their account or this
+// device is blocked. The session and the device are mocked; which of the two is asked first does
+// not matter, the answer does.
+
+let account: Account | null;
+let device: { identityId: string; createdAt: Date; blocked: boolean } | null;
+vi.mock('../auth/session', () => ({ currentAccount: async () => account }));
+vi.mock('../identity', () => ({ currentIdentity: async () => device }));
+const { limitReached, requireMember } = await import('./member');
+
+const member = (blocked = false): Account => ({ accountId: 'acct-e2e', displayName: 'e2e', createdAt: '2026-12-25T00:00:00.000Z', blocked });
+const phone = (blocked = false) => ({ identityId: 'dev-e2e', createdAt: new Date(0), blocked });
+async function refusal() {
+  const answer = await requireMember();
+  if (!(answer instanceof Response)) throw new Error('not refused');
+  return { status: answer.status, type: (await answer.json()).type };
+}
+
+beforeEach(() => {
+  account = member();
+  device = null;
+});
+
+describe('requireMember', () => {
+  it('gives the signed-in member, on a device DeshMap has never seen or on one it knows', async () => {
+    expect(await requireMember()).toEqual(member());
+    device = phone();
+    expect(await requireMember()).toEqual(member());
+  });
+
+  it('refuses somebody who is not signed in: 401 signed_out, whatever the device', async () => {
+    account = null;
+    expect(await refusal()).toEqual({ status: 401, type: 'signed_out' });
+    device = phone(true);
+    expect(await refusal()).toEqual({ status: 401, type: 'signed_out' });
+  });
+
+  it('refuses a blocked member, and any member on a blocked device: 403 blocked', async () => {
+    account = member(true);
+    expect(await refusal()).toEqual({ status: 403, type: 'blocked' });
+    account = member();
+    device = phone(true);
+    expect(await refusal()).toEqual({ status: 403, type: 'blocked' });
+  });
+});
+
+describe('limitReached', () => {
+  it('names the limit and says in how many seconds the member can go on', async () => {
+    const answer = limitReached('posts_per_day', 7_201);
+    expect(answer.status).toBe(429);
+    expect(answer.headers.get('retry-after')).toBe('7201');
+    expect(answer.headers.get('cache-control')).toBe('no-store');
+    expect(await answer.json()).toMatchObject({ type: 'posts_per_day', status: 429, retryAfter: 7_201 });
+  });
+});
