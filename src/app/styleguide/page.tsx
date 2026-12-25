@@ -6,6 +6,7 @@ import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { FeedSection } from '@/components/feed/FeedSection';
 import { FeedSkeleton } from '@/components/feed/FeedSkeleton';
 import { FollowButton } from '@/components/follow/FollowButton';
+import { PostButton } from '@/components/posts/PostButton';
 import { ShareButton } from '@/components/share/ShareButton';
 import { Card } from '@/components/ui/Card';
 import { IndicatorList } from '@/components/work/IndicatorList';
@@ -26,11 +27,13 @@ import { StageChip } from '@/components/ui/StageChip';
 import { StatBlock } from '@/components/ui/StatBlock';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { Timeline } from '@/components/ui/Timeline';
+import { currentAccount } from '@/lib/auth/session';
 import { TOKENS, type TokenName } from '@/lib/design/tokens';
 import { formatCount, formatDateTime, formatFiscalYear, formatPercent, formatTaka, formatTakaExact } from '@/lib/format';
 import type { FeedSection as FeedSectionData, WorkCardData } from '@/lib/data/types';
 import { INDICATOR_CODES, PRECISIONS, STAGE_KEYS, stageLabel, uiWord, WORK_TYPES, workTypeLabel, type Lang } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
+import { postsLive } from '@/lib/posts/live';
 import { SearchDemo, SheetDemo, ToastDemo } from './Demos';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -240,6 +243,7 @@ export default async function Styleguide() {
   const themeChoice = await getThemeChoice();
   const s = SAMPLE[lang];
   const sec = s.sections;
+  const post = postsLive() ? { page: { kind: 'place', id: 'U-166' } as const, member: (await currentAccount())?.displayName ?? null, label: t('compose.post.button'), lead: t('compose.lead.post') } : null;
 
   // Sample work cards in the data layer's shape (src/lib/data/types.ts): what a real card is given.
   const place = (placeId: string, tier: 'union' | 'upazila' | 'district', nameBn: string, nameEn: string) => ({ placeId, tier, nameBn, nameEn, slug: placeId.toLowerCase() });
@@ -573,6 +577,16 @@ export default async function Styleguide() {
           ]}
         />
       </Section>
+
+      {/* Two, as a page can hold them: whichever is tapped, one sheet opens (e2e/net3-join-action.spec.ts). */}
+      {post && (
+        <Section id="post" title={post.label}>
+          <div className="flex flex-wrap items-center gap-3">
+            <PostButton {...post} />
+            <PostButton {...post} variant="soft" />
+          </div>
+        </Section>
+      )}
 
       <Section id="empty" title={sec.empty}>
         <EmptyState

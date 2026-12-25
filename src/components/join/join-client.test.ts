@@ -121,6 +121,13 @@ describe('returnCandidates', () => {
     expect(returnCandidates('/w/abc', '?x=1')).toEqual(['/w/abc?x=1', '/w/abc', '/']);
     expect(returnCandidates('/', '')).toEqual(['/']);
   });
+
+  it('keeps what was tapped where the rest of the query is refused (network step 3, C1)', () => {
+    expect(returnCandidates('/w/abc', '?do=post')).toEqual(['/w/abc?do=post', '/w/abc', '/']);
+    expect(returnCandidates('/w/abc', '?from=a%2Fb&do=post')).toEqual(['/w/abc?from=a%2Fb&do=post', '/w/abc?do=post', '/w/abc', '/']);
+    // Not one of the actions: nothing is asked that was not asked before.
+    expect(returnCandidates('/w/abc', '?from=a%2Fb&do=junk')).toEqual(['/w/abc?from=a%2Fb&do=junk', '/w/abc', '/']);
+  });
 });
 
 describe('lineFor', () => {

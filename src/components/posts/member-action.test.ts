@@ -1,0 +1,328 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Intent } from '@/lib/posts/intent';
+import type { Part } from './member-action';
+
+// What the buttons of one page share (docs/specs/network-3-posts, C1, card 6): one Join sheet at a
+// time, and one tap, or one `do` in the address, does one thing, at one button. The buttons
+// themselves, in a browser, are in e2e/net3-join-action.spec.ts.
+
+const LIKE: Intent = 'like.AbCdEfGhIjKlMnOpQrSt-_';
+/** The mark of the Join sheet's own history entry, as step 2 writes it. */
+const MARK = '__deshmapJoin';
+
+let desk: typeof import('./member-action');
+/** Every write to the history: the address, and whether Next's router is told (it takes a state without `__NA` as somebody else's). */
+let writes: { url: string; told: boolean }[];
+let where: { pathname: string; search: string; hash: string };
+let held: Map<string, string>;
+const fetched = vi.fn();
+
+function open(address: string, { state = {}, kept }: { state?: object; kept?: { do: Intent; path?: string; at?: number } } = {}) {
+  const set = (to: string) => {
+    const url = new URL(to, 'https://deshmap.invalid');
+    where = { pathname: url.pathname, search: url.search, hash: url.hash };
+    return where;
+  };
+  set(address);
+  held = new Map();
+  if (kept) held.set('deshmap.do', JSON.stringify({ path: where.pathname, at: Date.now(), ...kept }));
+  const history = {
+    state: { __NA: true, tree: 'next', ...state } as Record<string, unknown>,
+    replaceState(next: Record<string, unknown>, _: string, url: string) {
+      writes.push({ url, told: !next.__NA });
+      history.state = { ...next, __NA: true };
+      Object.assign(window.location, set(url));
+    },
+  };
+  const sessionStorage = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) };
+  vi.stubGlobal('window', { location: { ...where }, sessionStorage, history });
+  vi.stubGlobal('history', history);
+}
+
+/** A button of the page, as useMemberAction puts it in. */
+function button(id: string, member: boolean, intent: Intent = 'post') {
+  const part = { intent, member, run: vi.fn(), join: vi.fn<Part['join']>(() => void desk.takeSheet(id)) } satisfies Part;
+  return { ...part, id, leave: desk.enter(id, part) };
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+beforeEach(async () => {
+  writes = [];
+  fetched.mockReset();
+  vi.stubGlobal('fetch', fetched);
+  vi.resetModules();
+  desk = await import('./member-action');
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('a page that opens with a `do`', () => {
+  it('back from Facebook’s yes: the action goes on once, at the first of two buttons', async () => {
+    open('/w/C-1?record=C-1&do=post#join=done', { kept: { do: 'post' } });
+    const [one, two] = [button('1', true), button('2', true)];
+    expect(one.run).not.toHaveBeenCalled(); // every button of the page is in first
+    await settled();
+    expect(one.run).toHaveBeenCalledTimes(1);
+    expect(two.run).not.toHaveBeenCalled();
+    expect(one.join).not.toHaveBeenCalled();
+    // Out of the address and out of the tab. The router is told, or its next refresh would write it back.
+    expect(writes).toEqual([{ url: '/w/C-1?record=C-1', told: true }]);
+    expect(held.size).toBe(0);
+
+    // Whatever comes later finds nothing: a button more, the same buttons drawn again.
+    const three = button('3', true);
+    one.leave();
+    const again = button('1', true);
+    await settled();
+    for (const b of [one, two, again, three]) expect(b.run).toHaveBeenCalledTimes(b === one ? 1 : 0);
+  });
+
+  it('a like goes on at its own heart, not at another button', async () => {
+    open(`/w/C-1?do=${LIKE}#join=done`, { kept: { do: LIKE } });
+    const [post, heart] = [button('1', true), button('2', true, LIKE)];
+    await settled();
+    expect(post.run).not.toHaveBeenCalled();
+    expect(heart.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('a heart that is drawn a little later still gets it; much later it does not', async () => {
+    for (const [wait, times] of [[2_000, 1], [desk.GOES_ON_MS + 1, 0]]) {
+      vi.resetModules();
+      desk = await import('./member-action');
+      open(`/w/C-1?do=${LIKE}#join=done`, { kept: { do: LIKE } });
+      button('1', true);
+      await settled();
+      vi.useFakeTimers({ now: Date.now() + wait, toFake: ['Date'] });
+      const heart = button('2', true, LIKE);
+      await settled();
+      expect(heart.run, `after ${wait} ms`).toHaveBeenCalledTimes(times);
+      vi.useRealTimers();
+    }
+  });
+
+  it('made by somebody else: nothing runs, nothing opens, and it is gone', async () => {
+    const day = 24 * 3600_000;
+    const foreign: [string, Parameters<typeof open>[1]][] = [
+      ['/w/C-1?do=post', {}],
+      [`/w/C-1?do=${LIKE}`, {}],
+      ['/w/C-1?do=post#join=done', {}],
+      [`/w/C-1?do=${LIKE}#join=done`, {}],
+      [`/w/C-1?do=${LIKE}#join=done`, { kept: { do: 'post' } }],
+      ['/w/C-1?do=post#join=done', { kept: { do: 'post', path: '/w/C-2' } }],
+      ['/w/C-1?do=post#join=done', { kept: { do: 'post', at: Date.now() - day } }],
+      ['/w/C-1?do=post#join=done', { kept: { do: 'post', at: Date.now() + day } }],
+      ['/w/C-1?do=post&do=post#join=done', { kept: { do: 'post' } }],
+      ['/w/C-1?do=junk#join=no', { kept: { do: 'post' } }],
+    ];
+    for (const member of [true, false]) {
+      for (const [address, options] of foreign) {
+        vi.resetModules();
+        desk = await import('./member-action');
+        writes = [];
+        open(address, options);
+        const parts = [button('1', member), button('2', member, LIKE)];
+        await settled();
+        for (const b of parts) {
+          expect(b.run, `${address} ${member}`).not.toHaveBeenCalled();
+          expect(b.join, `${address} ${member}`).not.toHaveBeenCalled();
+        }
+        expect(writes, `${address} ${member}`).toEqual([{ url: '/w/C-1', told: true }]);
+        expect(held.size).toBe(0);
+      }
+    }
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('an address without one is not touched, whatever else it carries', async () => {
+    for (const address of ['/w/C-1', '/w/C-1?record=C-1#records', '/w/C-1#join=done', '/?pane=stories#join=no']) {
+      open(address, { kept: { do: 'post' } });
+      const b = button('1', false);
+      await settled();
+      expect(b.join).not.toHaveBeenCalled();
+      expect(writes).toEqual([]); // `#join=` alone is JoinButton’s and JoinReturn’s
+      // And the tap is spent: its visitor has gone on to another page, not to Facebook and back.
+      expect(held.size).toBe(0);
+      b.leave();
+    }
+  });
+
+  it('but a tap whose Join sheet is on its way is not spent by a button that comes in meanwhile', async () => {
+    open('/w/C-1', { kept: { do: 'post' } });
+    desk.takeSheet('1');
+    button('2', false);
+    await settled();
+    expect(held.size).toBe(1);
+  });
+
+  it('nor while its Join sheet waits for a heart that is drawn later than the other buttons', async () => {
+    open(`/w/C-1?do=${LIKE}#join=no`, { kept: { do: LIKE } });
+    button('1', false);
+    await settled();
+    button('2', false);
+    await settled();
+    const heart = button('3', false, LIKE);
+    await settled();
+    expect(heart.join.mock.calls).toEqual([['#join=no', true]]);
+    expect(held.size).toBe(1); // for a second try with Facebook
+  });
+
+  it('back from Facebook without a yes: this tab’s visitor gets the Join sheet again, once, with the answer', async () => {
+    open('/w/C-1?do=post#join=no', { kept: { do: 'post' } });
+    const [one, two] = [button('1', false), button('2', false)];
+    await settled();
+    expect(one.join.mock.calls).toEqual([['#join=no', true]]);
+    expect(two.join).not.toHaveBeenCalled();
+    // The page's own entry is clean. The router is not told: the sheet stands at the address with
+    // `do`, and its closing puts the router right; a write of the router's in between must not take
+    // `do` from the sheet's entry, or a second try with Facebook would lose it.
+    expect(writes).toEqual([{ url: '/w/C-1', told: false }]);
+    // Kept, for the second try.
+    expect(held.size).toBe(1);
+  });
+
+  it('loaded again with the Join sheet open: the sheet takes its entry back', async () => {
+    open('/w/C-1?do=post', { state: { [MARK]: true }, kept: { do: 'post' } });
+    const one = button('1', false);
+    await settled();
+    expect(one.join.mock.calls).toEqual([['', true]]);
+    expect(writes).toEqual([]);
+  });
+
+  it('loaded again after the sign-in: goes on, and the entry is a page’s again', async () => {
+    open('/w/C-1?do=post', { state: { [MARK]: true, other: 1 }, kept: { do: 'post' } });
+    const one = button('1', true);
+    await settled();
+    expect(one.run).toHaveBeenCalledTimes(1);
+    expect(writes).toEqual([{ url: '/w/C-1', told: true }]);
+    expect(held.size).toBe(0); // spent at once, also where no second button comes in
+    expect(history.state[MARK]).toBeUndefined();
+    expect(history.state.other).toBe(1);
+  });
+
+  it('keeps a fragment that is not the sheet’s', async () => {
+    open('/w/C-1?do=post#records');
+    button('1', true);
+    await settled();
+    expect(writes).toEqual([{ url: '/w/C-1#records', told: true }]);
+  });
+});
+
+describe('a new account that Facebook sent to a tab that holds nothing', () => {
+  const answer = (body: unknown, ok = true) => fetched.mockResolvedValue({ ok, json: async () => body });
+
+  it('gets the name step when the server knows this browser is in the middle of joining', async () => {
+    answer({ joining: true });
+    open('/w/C-1?do=post#join=name');
+    const [one, two] = [button('1', false), button('2', false)];
+    await settled();
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/api/auth/ways']);
+    // `false`: nothing goes on after it. The tap was not made here.
+    expect(one.join.mock.calls).toEqual([['#join=name', false]]);
+    expect(two.join).not.toHaveBeenCalled();
+    expect(writes).toEqual([{ url: '/w/C-1', told: true }]);
+  });
+
+  it('and nothing otherwise: a link, an old address, no network', async () => {
+    const cases = [
+      () => answer({ joining: false }),
+      () => answer({}),
+      () => answer(null),
+      () => answer({ joining: true }, false),
+      () => fetched.mockRejectedValue(new TypeError('no network')),
+    ];
+    for (const set of cases) {
+      vi.resetModules();
+      desk = await import('./member-action');
+      set();
+      open('/w/C-1?do=post#join=name');
+      const one = button('1', false);
+      await settled();
+      expect(one.join).not.toHaveBeenCalled();
+      expect(one.run).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('after the Join sheet has closed signed in', () => {
+  it('goes on once, at the button that was tapped, when the server says the reader is a member', async () => {
+    open('/w/C-1');
+    const [one, two] = [button('1', false), button('2', false)];
+    await settled();
+    desk.goOnAfter('2', 'post');
+    // Drawn again, still for a visitor: nothing runs on the browser's word, and it goes on waiting.
+    two.leave();
+    const twoStill = button('2', false);
+    await settled();
+    expect(twoStill.run).not.toHaveBeenCalled();
+
+    // The refresh: React takes every button out and puts it back, in the page's order.
+    one.leave();
+    two.leave();
+    const [oneNow, twoNow] = [button('1', true), button('2', true)];
+    await settled();
+    expect(oneNow.run).not.toHaveBeenCalled();
+    expect(twoNow.run).toHaveBeenCalledTimes(1);
+    for (const old of [two, twoStill]) expect(old.run).not.toHaveBeenCalled();
+
+    const three = button('3', true);
+    await settled();
+    expect(three.run).not.toHaveBeenCalled();
+    expect(twoNow.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on at another button for the same thing when the tapped one is not drawn for a member', async () => {
+    open('/w/C-1');
+    const [one, two, heart] = [button('1', false), button('2', false), button('3', false, LIKE)];
+    desk.goOnAfter('2', 'post');
+    for (const b of [one, two, heart]) b.leave();
+    const [heartNow, oneNow] = [button('3', true, LIKE), button('1', true)];
+    await settled();
+    expect(oneNow.run).toHaveBeenCalledTimes(1);
+    expect(heartNow.run).not.toHaveBeenCalled();
+  });
+
+  it('is dropped when the page takes too long, or is another page by then', async () => {
+    open('/w/C-1');
+    desk.goOnAfter('1', 'post');
+    vi.useFakeTimers({ now: Date.now() + desk.GOES_ON_MS + 1, toFake: ['Date'] });
+    const late = button('1', true);
+    await settled();
+    expect(late.run).not.toHaveBeenCalled();
+    vi.useRealTimers();
+
+    desk.goOnAfter('1', 'post');
+    open('/w/C-2');
+    const elsewhere = button('1', true);
+    await settled();
+    expect(elsewhere.run).not.toHaveBeenCalled();
+    // Dropped, not waiting for a way back.
+    open('/w/C-1');
+    const back = button('1', true);
+    await settled();
+    expect(back.run).not.toHaveBeenCalled();
+  });
+});
+
+describe('one Join sheet at a time', () => {
+  it('whoever asks first has it, until it closes', () => {
+    expect(desk.takeSheet('1')).toBe(true);
+    expect(desk.takeSheet('1')).toBe(false);
+    expect(desk.takeSheet('2')).toBe(false);
+    desk.leaveSheet('2'); // not its to give
+    expect(desk.takeSheet('2')).toBe(false);
+    desk.leaveSheet('1');
+    expect(desk.takeSheet('2')).toBe(true);
+  });
+
+  it('its own address, with `do` for Facebook, is not read while it is open', async () => {
+    open('/w/C-1?do=post', { state: { [MARK]: true }, kept: { do: 'post' } });
+    desk.takeSheet('1');
+    const later = button('2', false);
+    await settled();
+    expect(later.join).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+    expect(held.size).toBe(1);
+  });
+});
