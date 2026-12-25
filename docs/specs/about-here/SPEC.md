@@ -63,9 +63,17 @@ badge's second line, the preview, the work page, /data).
 | Shape | 28 px filled circle with the work-type glyph, white ring, shadow | **18 px hollow ring**, 2.5 px **dashed** stroke in the stage colour, paper fill (`--surface`, 85%), **no glyph, no white ring, no shadow** | the place shaded, with a count chip at its label point |
 | Colour | the stage tokens `--st-*` (`--st-open`, `--st-underway` …) | the same stage tokens, used for the stroke only | the ramp |
 | From zoom | 10 (half size), full from 13 | **12** (the union tier) | its tier |
-| Crowding | always drawn ("hiding one would hide a work") | **gives way**: where markers crowd, one may hide another. It never hides a pin, a road line or a chip. A hidden marker hides no work, because the work is still counted in its shaded place | — |
-| Clustering | none | none (giving way is enough at 18 px) | — |
-| Layer order | on top | above the road lines, **below** the chips and the pins | bottom |
+| Crowding | always drawn ("hiding one would hide a work") | **always drawn** (lead's ruling, 25 Dec 2026, AH6b): no base-map name, label or other symbol hides it; where markers crowd they overlap. Base-map names give way to it. It never covers a pin, a road line or a chip: those are drawn over it | — |
+| Clustering | none | none (at 18 px overlapping rings stay readable as rings) | — |
+| Layer order | on top | above the shading and outlines, **below** the road lines, the chips and the pins (corrected 25 Dec 2026: A3 governs) | bottom |
+
+**A ring is always visible and tappable; base-map names give way to it; it stays below roads; a tap
+on a ring opens the work before the place.** Where a base-map name would lie over a ring, the name
+is not drawn; the ring is never moved. A pin, a road line or a chip drawn over a ring keeps its own
+tap. A count chip whose box would cover a ring gives way to it, as it already gives way to a
+base-map name (the map places the base map's names before the chips); the place stays shaded, its
+tap and its sheet carry the count, and the selected place's chip is never hidden (ruled by the lead,
+25 Dec 2026; built in AH6b).
 
 It also differs from the place hint's 14 px hollow **diamond** (◇) on the work page's small map. That
 diamond is "a place with a similar name", not the work.
@@ -210,6 +218,7 @@ theme where it is visual.
 | A11 | A person never sees a coordinate, a feature id, a list's record id or a reader's label in any text. The map's tiles carry no institution name. |
 | A12 | A person using a screen reader hears "{headline}: about here, not exact" for a marker. |
 | A13 | When a person follows "Know the exact spot? Show us", the pin flow opens as today. No position leaves the phone before "pin it here". |
+| A14 | From zoom 12, a person sees every marker even where a base-map name would lie over it (the name is not drawn there), and a tap on it opens the work, not the place. A pin, a road line or a chip over a marker still takes its own tap. |
 
 ## 8. The gate
 

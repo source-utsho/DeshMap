@@ -203,7 +203,11 @@ export function precisionBadge(precision: Precision, lang: Lang): string {
   return PRECISION_BADGES[precision][lang];
 }
 
-/** How the precision is drawn. Only 'pin' and 'line' may ever put a mark on the map (CLAUDE.md "Location honesty"). */
+/**
+ * How the precision is drawn. Only 'pin' and 'line' may ever put a work's pin or line on the map
+ * (CLAUDE.md "Location honesty"). The "about here" marker is not a precision shape: the work keeps its
+ * shaded place and this badge (docs/specs/about-here/SPEC.md).
+ */
 export function precisionShape(precision: Precision): PrecisionShape {
   return PRECISION_BADGES[precision].shape;
 }

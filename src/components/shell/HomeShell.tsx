@@ -295,6 +295,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
     map.setSelectedPlace(view.place?.placeId ?? null);
     map.setSelectedWork(view.work?.recordId ?? null);
     map.setSelectedChip(view.chip);
+    map.setAbout(view.about !== null);
   }, [ready, view, metric]);
 
   useEffect(() => {
@@ -506,6 +507,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
           metric={metric}
           tier={tier}
           chosen={Boolean(view.filters.stages?.length)}
+          about={view.about}
           onOpen={() => setFiltersOpen(true)}
           className="absolute bottom-[calc(var(--sheet-cover)+1.75rem)] left-[calc(0.75rem+env(safe-area-inset-left,0px))] z-20 transition-[bottom] duration-300 ease-(--ease-settle) lg:bottom-6 lg:left-[calc(var(--panel-width)+1rem)]"
         />
