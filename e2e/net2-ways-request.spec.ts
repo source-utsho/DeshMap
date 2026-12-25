@@ -1,6 +1,6 @@
-import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { markOf, normaliseDetail, sealDetail, type Way } from '../src/lib/auth/contact';
-import { cleanSignup, e2eAccount, e2eContactKeys, randomDetail, type E2eAccount } from '../src/lib/auth/testing/e2e';
+import { cleanSignup, e2eAccount, e2eCodeHash, e2eContactKeys, randomDetail, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { expect, OWN_PAGE, test } from './fixtures';
 
@@ -33,13 +33,13 @@ function detailOf(way: CodeWay): string {
 /**
  * A code for `to` as C2's requestCode leaves it in app.login_code, written straight: the code
  * addresses (C4) are not on this branch, and this keeps the test off the send limits. The hash is
- * code.ts codeHash (that module is server-only and cannot load here).
+ * code.ts codeHash, which binds the way's transport on the test server (e2eCodeHash, card C16).
  */
 async function plantCode(way: CodeWay, to: string): Promise<string> {
   const keys = e2eContactKeys();
   const code = String(randomInt(0, 1e6)).padStart(6, '0');
   const mark = markOf(way, to, keys);
-  const hash = createHmac('sha256', keys.mark).update(`${mark}:${code}`).digest('base64url');
+  const hash = e2eCodeHash(way, mark, code, keys);
   await e2eDb()`insert into app.login_code (way, mark, code_hash, tries, created_at, expires_at)
                 values (${way}, ${mark}, ${hash}, 0, now(), now() + interval '10 minutes')
                 on conflict (way, mark) do update set code_hash = excluded.code_hash, tries = 0, created_at = now(), expires_at = excluded.expires_at`;

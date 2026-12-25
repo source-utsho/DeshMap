@@ -99,6 +99,33 @@ Not built, by the card: m1, m8, m9, m15, m16.
 - JS (one production build): `/` 169.5 KB of 170 (unchanged). `/me` signed out 171.1 KB (the
   placeholder 168 fails, constant left as told), `/me` member 171.1 KB (within 175).
 
+## Stale request specs brought up to date
+
+A second builder, after the walk fixes. Each of the 11 failures was the spec, not the server: the
+server had changed on purpose in a later card, and the spec now states the new truth (no assertion
+dropped; the new behaviour asserted).
+
+- `net2-ways-request` ×7: the code hash binds the sender (C16, `codeHash(mark, code, keys,
+  transport)`). New helper `e2eCodeHash` and `E2E_TRANSPORT` (`email: file`, `mobile: screen`, as
+  playwright.config.ts NET2_ENV) in `src/lib/auth/testing/e2e.ts`; `plantCode` uses it. No other
+  spec plants codes.
+- `net2-here` (C15c): `GET /api/auth/here` is 401 signed out, 200 `{on:false}` with "keep" off
+  (exactly that body, `no-store`), `{on:true}` after it is turned on, `{on:false}` after off, and
+  `{on:false}` for a blocked member even with the flag on.
+- `net2-delete-request` (C12b): `refused_mark.reason` is `blocked`, and the moderator's words (made
+  unique per run) are in no column of the refused mark.
+- `net2-codes` (C15d): the ways answer has exactly `joining, signedIn, stopped, ways`; `joining`
+  false before a code, true after a right code for a new address, false once the account is made.
+- `readOutbox` skips a message file it cannot parse and looks again: the file sender creates the
+  file and then writes it, so a reader beside another test's send could read it empty (seen once:
+  `Unexpected end of JSON input`).
+- `net2-me-budget`: `ME_SIGNED_OUT_KB = 173`, `ME_MEMBER_KB = 175` (orchestrator's numbers).
+
+Whole suite (`E2E_NET2=1`, port 3241), 25 December 2026: 339 passed, 3 failed, 46 skipped. The
+three (desktop): `net2-area-passkey` :256 (the outbox read above), `net2-facebook` :202 and
+`net2-position` :327 (the map's tiles answered "Failed to fetch" under load, map state `error`).
+`--last-failed`: 3 passed. `net2-off` alone: 12 passed. Typecheck and lint clean.
+
 ## Screens
 
 Every changed state at 360×740 in bn and en, named after the walk's files, in the session's scratch

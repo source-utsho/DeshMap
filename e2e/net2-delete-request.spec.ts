@@ -106,8 +106,10 @@ test.describe('deleting an account, the address', () => {
 
   test('a blocked account, deleted, leaves its mark refused (B20)', async ({ context, baseURL }) => {
     const account = await member();
-    // Blocked as setBlocked does it, on this spec's own account only.
-    await e2eDb()`update app.account set blocked_at = now(), block_reason = 'e2e block' where account_id = ${account.accountId}`;
+    // Blocked as setBlocked does it, on this spec's own account only. The moderator's words are
+    // made unique so that their absence from app.refused_mark below means something.
+    const why = `e2e block ${randomInt(1e8, 1e9)}`;
+    await e2eDb()`update app.account set blocked_at = now(), block_reason = ${why} where account_id = ${account.accountId}`;
     await context.addCookies([{ ...account.cookie, url: baseURL! }]);
     const headers = { ...OWN_PAGE, origin: new URL(baseURL!).origin };
     expect((await context.request.post(PATH, { headers, data: { confirm: true } })).status()).toBe(200);
@@ -115,6 +117,11 @@ test.describe('deleting an account, the address', () => {
     const mark = markOf(account.way, account.detail, e2eContactKeys());
     const rows = await e2eDb()<{ way: string; key_version: number; reason: string }[]>`
       select way, key_version, reason from app.refused_mark where way = ${account.way} and mark = ${mark}`;
-    expect(rows).toEqual([{ way: account.way, key_version: 1, reason: 'e2e block' }]);
+    // The reason is the fixed word "blocked"; the moderator's text is not copied (card C12b,
+    // docs/handoff/88b): it is in no column of the refused mark.
+    expect(rows).toEqual([{ way: account.way, key_version: 1, reason: 'blocked' }]);
+    const [{ n }] = await e2eDb()<{ n: number }[]>`
+      select count(*)::int as n from app.refused_mark r where r::text like ${`%${why}%`}`;
+    expect(n).toBe(0);
   });
 });
