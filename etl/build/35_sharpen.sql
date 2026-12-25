@@ -23,6 +23,8 @@
 --     inside it (inside the warehouse's upazila or district when the record has one); a text
 --     naming two or three places is used only when all of them are kept (a multi-site work is
 --     not shown as one of its unions).
+--  9. "Rooppur" in a record that names the nuclear power plant is the plant's place, Ishwardi
+--     upazila, not Ruppur union of Bera (etl.names_rooppur_plant).
 
 drop table if exists bld.sharp_text, bld.sharp_pick, bld.sharp_new, bld.title_upazila, bld.sharp_title_first;
 delete from bld.record_place where source in ('award_text', 'lot_text', 'title_text');
@@ -255,6 +257,22 @@ select t.record_id as id, t.txt, max(rp.office_district_id) as office_district,
  group by t.record_id, t.txt, t.office_name;
 select etl.read_place();
 create table bld.sharp_pick as select id as record_id, pos, run, place_id, tier from bld.rp_out;
+
+-- Rule 9: a record that names Rooppur Nuclear Power Plant (etl.names_rooppur_plant, 00_rules.sql) in
+-- the location, its title, its project or its office is not in Ruppur union of Bera by the bare word:
+-- "Rooppur" there is the plant's, in Ishwardi upazila. The pick becomes that upazila, so another
+-- place the text names by its own word still counts (a union of Ishwardi replaces it, rule 7). Only
+-- picks of that one union are looked at; the coarser place never makes a record more exact.
+update bld.sharp_pick sp set place_id = ish.place_id, tier = ish.tier
+  from pub_next.place un
+  join pub_next.place bera on bera.place_id = un.parent_id and bera.tier = 'upazila' and bera.name_en = 'Bera'
+  join pub_next.place ish on ish.district_id = un.district_id and ish.tier = 'upazila' and ish.name_en = 'Ishwardi' and ish.status = 'current',
+       pub_next.record r
+ where un.tier = 'union' and un.name_en = 'Ruppur'
+   and sp.place_id = un.place_id and r.record_id = sp.record_id
+   and etl.names_rooppur_plant(concat_ws(' | ',
+         (select string_agg(t.txt, ' | ') from bld.sharp_text t where t.record_id = sp.record_id),
+         r.title_en, r.title_bn, r.project_name, r.organization, r.office_name));
 
 -- per record: the finest places, at most three, each finer than and inside what the record has
 create table bld.sharp_new as

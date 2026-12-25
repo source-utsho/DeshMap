@@ -2,7 +2,6 @@
 // last checked it, and — one tap away — every field it published, as published (docs/SPEC.md §3:
 // "everything published"; docs/DATA.md §2: all of it may be shown). Server component.
 
-import { ExternalLink } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { WorkRecord } from '@/lib/data/works';
 import { formatDateTime } from '@/lib/format';
@@ -10,6 +9,7 @@ import { recordKindLabel, type Lang, type Translator } from '@/lib/i18n';
 import { recordFieldLabel } from '@/lib/i18n/record-fields';
 import { humanizeKey } from './fields';
 import { AsPublished } from './PublishedFields';
+import { SourceLink } from './SourceLink';
 
 /** The columns of `pub.record` worth listing (ids and the detail blob are shown on their own). */
 const COLUMNS: [keyof WorkRecord, string][] = [
@@ -140,10 +140,7 @@ export function RecordList({ records, requested, lang, t }: RecordListProps) {
             </span>
             {r.sourceUrl ? (
               // (above the title that follows: it covered the link's last 6 px; review round 6)
-              <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="tap relative z-10 -my-2 inline-flex items-center gap-1">
-                {t('common.action.viewSource')}
-                <ExternalLink aria-hidden className="size-3.5" />
-              </a>
+              <SourceLink href={r.sourceUrl} t={t} className="relative z-10 -my-2" />
             ) : (
               <span className="text-caption text-muted">{t('work.records.noSource')}</span>
             )}

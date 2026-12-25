@@ -1,4 +1,5 @@
 import { closeE2eDb } from '../src/lib/contrib/testing/e2e';
+import type { Locator } from '@playwright/test';
 import { expect, SCREENSHOTS, test, writeAboutFixture, type AboutWork } from './fixtures';
 
 // "About here" switched on (E2E_ABOUT=1, playwright.config.ts): what the work page, the map's preview
@@ -41,6 +42,13 @@ function noPosition(text: string, work: AboutWork) {
   expect(ascii).not.toMatch(/agent_site|loc\.about|dm-loc/);
 }
 
+/** Whether each disc's middle, the marker's point, is inside the shaded place on the small map. */
+const inShade = (map: Locator) =>
+  map.locator('svg:has([data-area])').evaluate((svg) => {
+    const area = svg.querySelector<SVGGeometryElement>('[data-area]')!;
+    return [...svg.querySelectorAll<SVGCircleElement>('[data-about-disc]')].map((c) => area.isPointInFill(new DOMPoint(c.cx.baseVal.value, c.cy.baseVal.value)));
+  });
+
 test.describe('about here, in words', () => {
   let works: AboutWork[];
   test.beforeAll(async () => {
@@ -65,6 +73,7 @@ test.describe('about here, in words', () => {
           await expect(map.locator('[data-area]')).toHaveCount(1);
           await expect(map.getByTestId('minimap-about')).toHaveCount(work.rows.length);
           await expect(map.locator('[data-about-disc]')).toHaveCount(work.rows.length);
+          expect(await inShade(map)).toEqual(work.rows.map(() => true));
           await expect(map.locator('[data-pin]')).toHaveCount(0);
           await expect(map.getByRole('img', { name: say.notExact })).toHaveCount(work.rows.length);
           const box = (await map.getByTestId('minimap-about').first().boundingBox())!;
@@ -102,4 +111,23 @@ test.describe('about here, in words', () => {
       });
     }
   }
+
+  // SPEC §5 rule 6: up to 2 km outside the union's outline, as the list gives it and never moved in.
+  test('a marker just outside its union is drawn there, beside the shaded union', async ({ page }, info) => {
+    const work = works[1];
+    const lang = info.project.name === 'phone' ? 'bn' : 'en';
+    await page.goto(`/w/${work.recordId}?lang=${lang}`);
+    const map = page.getByTestId('minimap');
+    await expect(map.locator('[data-area]')).toHaveCount(1);
+    // on the map, not cut off at its edge
+    await expect(map.getByTestId('minimap-about')).toBeVisible();
+    const [frame, ring] = [(await map.boundingBox())!, (await map.getByTestId('minimap-about').boundingBox())!];
+    expect(ring.x).toBeGreaterThanOrEqual(frame.x);
+    expect(ring.y).toBeGreaterThanOrEqual(frame.y);
+    expect(ring.x + ring.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(await inShade(map)).toEqual([false]);
+    await expect(map.locator('[data-precision="3"]')).toContainText(SAYS[lang].union);
+    await expect(page.getByTestId('about-here')).toContainText(SAYS[lang].notChecked);
+    await page.locator('section:has(#where-h)').screenshot({ path: `${SHOTS}/work-outside-${info.project.name}-${lang}.png` });
+  });
 });
