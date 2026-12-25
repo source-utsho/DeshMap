@@ -24,6 +24,11 @@ code), `src/lib/now/client.ts`, `src/lib/now/follow-mark.ts` with its test; `now
 - **The map's first JavaScript does not grow.** `NowFirst` is part of the map's page: import no client part
   there beyond what it has. Measure `/` with the production build's budget test at the end, once.
 - What only scripts can work is marked `data-needs-script` in `NowFirst`.
+- **The feed already jumps with sign-up on** (found by card 1). `FeedPane` puts step 2's Join line above the
+  list only when its script runs, 87 px high, and `NowFirst` does not draw it: with `E2E_POSTS=on`,
+  `net1-first` "no jump" fails and `net1-layout` finds one item on the first screen instead of two. Draw the
+  line in `NowFirst` too, for whoever would get it, and low enough for a second item to show. Its words
+  stay.
 - No post in the reach with the chip on: one line that says so, and the wider reach offered, as the thin
   feed does.
 - Taking a chip off gives back the list as it was, scrolled where it was.
