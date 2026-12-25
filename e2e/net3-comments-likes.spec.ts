@@ -94,6 +94,17 @@ async function everybody(browser: Browser, page: Page, path: string): Promise<st
 /** The page asks for itself again after an act: until that is through, nothing else is begun. */
 const drawnAgain = (page: Page) => page.waitForResponse((r) => r.request().headers().rsc === '1' && r.request().method() === 'GET');
 
+/** From here on the page waits at the door when it is asked for again; the answer lets it in. */
+async function holdBack(page: Page, path: string): Promise<() => void> {
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route((url) => url.pathname === path, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return arrive;
+}
+
 for (const lang of LANGS) {
   const w = WORDS[lang];
 
@@ -135,6 +146,7 @@ for (const lang of LANGS) {
 
     const body = '<b>আমিও</b> দেখেছি https://example.com\nদ্বিতীয় লাইন';
     await words.fill(body);
+    const arrive = await holdBack(page, `/p/${postId}`);
     const again = drawnAgain(page);
     await page.getByTestId('comment-send').dblclick();
     await expect(comments(page)).toHaveCount(3);
@@ -144,8 +156,16 @@ for (const lang of LANGS) {
     await expect(page.getByText(w.sent)).toBeVisible();
     await expect(page.getByTestId('comment-box')).toHaveCount(0);
     await counted(page, w.comments(w.n[3]));
+    // The page comes back from the server, now with this comment in its list: what the reader has begun at it stays.
+    await comments(page).last().getByTestId('comment-delete').click();
+    await expect(page.getByTestId('comment-delete-keep')).toBeFocused();
+    arrive();
     await (await again).finished();
+    await page.waitForTimeout(500);
     await expect(comments(page)).toHaveCount(3);
+    await expect(page.getByTestId('comment-delete-keep')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(comments(page).last().getByTestId('comment-delete')).toBeFocused();
     await counted(page, w.comments(w.n[3]));
     expect(sent).toHaveLength(1);
 
@@ -285,12 +305,12 @@ for (const lang of LANGS) {
     await page.getByTestId('comment-words').fill('আমার কথা');
     await expect(page.getByTestId('comment-who')).toHaveText(w.who(me.name));
     await page.context().clearCookies({ name: me.cookie.name });
+    const arrive = await holdBack(page, `/p/${postId}`);
     await page.getByTestId('comment-send').click();
     await expect(page.getByTestId('comment-problem')).toHaveText(w.signedOutBox);
-    await expect(async () => {
-      if ((await page.getByTestId('join-sheet').count()) === 0) await page.getByTestId('comment-sign-in').click();
-      await expect(page.getByTestId('join-lead')).toHaveText(w.commentLead, { timeout: 3_000 });
-    }).toPass({ timeout: 30_000 });
+    await page.getByTestId('comment-sign-in').click();
+    await expect(page.getByTestId('join-lead')).toHaveText(w.commentLead, { timeout: 30_000 });
+    arrive();
     // Back in, as one is by any of the ways: the sheet closes and the page is drawn for the member.
     await reads(page, lang, me);
     await page.keyboard.press('Escape');
@@ -299,6 +319,7 @@ for (const lang of LANGS) {
     await expect(page.getByTestId('comment-who')).toHaveText(w.who(me.name), { timeout: 30_000 });
     await expect(page.getByTestId('comment-problem')).toBeEmpty();
     await expect(page.getByTestId('comment-words')).toHaveValue('আমার কথা');
+    await expect(page.getByTestId('comment-words')).toBeFocused();
     await page.getByTestId('comment-send').click();
     await expect(comments(page)).toHaveCount(1);
   });
@@ -321,7 +342,7 @@ for (const lang of LANGS) {
     await page.getByTestId('comment-words').fill('আমার নতুন');
     const again = drawnAgain(page);
     await page.getByTestId('comment-send').click();
-    await expect(page.getByTestId('comments-mine').getByTestId('comment')).toHaveCount(1);
+    await expect(page.locator('[data-testid=comments-more] ~ [data-testid=comment]')).toHaveCount(1);
     await (await again).finished();
     await counted(page, w.comments(lang === 'bn' ? '১২১' : '121'));
 
@@ -426,15 +447,16 @@ for (const lang of LANGS) {
     await expect(problem).toHaveText(w.gone);
     await e2eDb()`update app.post set state = 'public' where post_id = ${postId}`;
 
-    // Signed out meanwhile: the page is drawn for a visitor, and the next tap opens the Join sheet.
+    // Signed out meanwhile. The line asks for one more tap, and one is enough, also while the page is still on its way.
     await page.context().clearCookies({ name: me.cookie.name });
+    const arrive = await holdBack(page, `/w/${at.id}`);
     await page.waitForTimeout(600);
     await it.click();
     await expect(problem).toHaveText(w.signedOutHeart);
-    await expect(async () => {
-      if ((await page.getByTestId('join-sheet').count()) === 0) await it.click();
-      await expect(page.getByTestId('join-lead')).toHaveText(w.likeLead, { timeout: 3_000 });
-    }).toPass({ timeout: 30_000 });
+    await page.waitForTimeout(600);
+    await it.click();
+    await expect(page.getByTestId('join-lead')).toHaveText(w.likeLead, { timeout: 30_000 });
+    arrive();
     await expect(problem).toBeEmpty();
     expect((await e2eDb()`select 1 from app.post_like where post_id = ${postId}`).count).toBe(0);
   });
@@ -532,15 +554,21 @@ test('the box to write in comes only when it is asked for', async ({ page }) => 
   const [author, me] = [await member('e2e লেখক'), await member()];
   const postId = await seed(author, await workPage(10, 'bn'));
   await reads(page, 'bn', me);
+  const code: Promise<string>[] = [];
   const names: string[] = [];
-  page.on('request', (r) => {
-    if (/CommentBox|\/api\/auth\/account/.test(r.url())) names.push(r.url());
+  page.on('response', (r) => {
+    if (r.request().resourceType() === 'script') code.push(r.text().catch(() => ''));
+    if (r.url().includes('/api/auth/account')) names.push(r.url());
   });
+  const hasBox = async () => (await Promise.all(code)).some((text) => text.includes('comment-words'));
   await page.goto(`/p/${postId}`);
   await expect(page.getByTestId('comment-button')).toBeVisible();
   await page.waitForLoadState('networkidle');
+  expect((await Promise.all(code)).some((text) => text.includes('comment-button')), 'the code of the page is seen').toBe(true);
+  expect(await hasBox()).toBe(false);
   expect(names).toEqual([]);
   await page.getByTestId('comment-button').click();
   await expect(page.getByTestId('comment-words')).toBeFocused({ timeout: 30_000 });
-  expect(names.some((url) => url.includes('CommentBox'))).toBe(true);
+  expect(await hasBox()).toBe(true);
+  expect(names.length).toBeGreaterThan(0);
 });

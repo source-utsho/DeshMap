@@ -11,7 +11,7 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { cn } from '@/components/ui/cn';
 import type { PostItem } from '@/lib/posts/types';
 import { actLine, sendLike, type ActProblem } from './acts';
-import { countsOf, keepCounts, useCounts } from './list';
+import { countsOf, keepCounts, useCounts, useMember } from './list';
 import { useMemberAction } from './member-action';
 
 export interface LikeButtonProps {
@@ -20,10 +20,11 @@ export interface LikeButtonProps {
   member: boolean;
 }
 
-export function LikeButton({ post, member }: LikeButtonProps) {
+export function LikeButton({ post, member: drawnFor }: LikeButtonProps) {
   const { lang, t } = useI18n();
   const router = useRouter();
   const { liked, likes } = useCounts(post);
+  const [member, signedOut] = useMember(drawnFor, post);
   /** What the reader has tapped, until the server has said something of it. */
   const [wish, setWish] = useState<boolean | null>(null);
   const [problem, setProblem] = useState<ActProblem | null>(null);
@@ -49,7 +50,9 @@ export function LikeButton({ post, member }: LikeButtonProps) {
     wanted.current = null;
     setWish(null);
     setProblem(said);
-    if (said?.key === 'signedOut') router.refresh(); // drawn for a visitor: the next tap opens the Join sheet
+    if (said?.key !== 'signedOut') return;
+    signedOut(); // the next tap opens the Join sheet
+    router.refresh();
   };
 
   const { opener, busy, reach, tap, joinSheet } = useMemberAction({

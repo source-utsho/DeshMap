@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/Toast';
 import { formatDateTime } from '@/lib/format';
 import type { CommentList, CommentView, PostItem } from '@/lib/posts/types';
 import { actLine, askComments, dropComment, goOnReading, type ActProblem, type SentComment } from './acts';
-import { countsOf, deletedHere, keepCounts, keepDeleted, useCounts } from './list';
+import { countsOf, deletedHere, keepCounts, keepDeleted, useCounts, useMember } from './list';
 import { useMemberAction } from './member-action';
 import { askName } from './my-name';
 import { Mark } from './PostCard';
@@ -43,7 +43,7 @@ export interface CommentsProps {
   member: boolean;
 }
 
-export function Comments({ post, first, member }: CommentsProps) {
+export function Comments({ post, first, member: drawnFor }: CommentsProps) {
   const { lang, t } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -64,6 +64,7 @@ export function Comments({ post, first, member }: CommentsProps) {
     setShown(goOnReading(shown, first));
   }
   const { comments: n } = useCounts(post);
+  const [member, signedOut] = useMember(drawnFor, post);
 
   const listed = shown.comments.filter((c) => !gone.includes(c.id));
   const mine = added.filter((c) => !gone.includes(c.id) && !shown.comments.some((s) => s.id === c.id));
@@ -111,33 +112,42 @@ export function Comments({ post, first, member }: CommentsProps) {
     setShown({ ...part, comments: [...shown.comments, ...fresh] });
   };
 
+  const one = (comment: CommentView) => <Comment key={comment.id} comment={comment} onGone={onGone} />;
   return (
     <section ref={box} aria-labelledby={titleId} className="mt-3 flex flex-col gap-3" data-testid="comments">
       <h2 id={titleId} tabIndex={-1} className="scroll-mt-20 text-title font-semibold text-fg" data-testid="comments-title">
         {n > 0 ? t('posts.comments', { n }) : t('posts.comments.open')}
       </h2>
-      {listed.length > 0 && (
+      {(listed.length > 0 || mine.length > 0 || shown.next) && (
+        // One list, and one key for a comment wherever it stands: one just written stays the same
+        // element when the server's list has it, with the focus and the question that is open there.
         <ol className="flex flex-col gap-2">
-          {listed.map((comment) => (
-            <Comment key={comment.id} comment={comment} onGone={onGone} />
-          ))}
-        </ol>
-      )}
-      {shown.next && <MoreComments postId={post.id} cursor={shown.next} onPart={onPart} />}
-      {shown.ended && (
-        <p className="text-center text-small text-balance text-muted" data-testid="comments-ended">
-          {t('posts.comments.ended', { n: listed.length })}
-        </p>
-      )}
-      {mine.length > 0 && (
-        <ol className="flex flex-col gap-2" data-testid="comments-mine">
-          {mine.map((comment) => (
-            <Comment key={comment.id} comment={comment} onGone={onGone} />
-          ))}
+          {[
+            ...listed.map(one),
+            shown.next && <MoreComments key="more" postId={post.id} cursor={shown.next} onPart={onPart} />,
+            shown.ended && (
+              <li key="ended" className="py-1 text-center text-small text-balance text-muted" data-testid="comments-ended">
+                {t('posts.comments.ended', { n: listed.length })}
+              </li>
+            ),
+            ...mine.map(one),
+          ]}
         </ol>
       )}
       {writing ? (
-        <CommentBox open postId={post.id} lang={lang} member={member} onJoin={tap} onClose={() => setWriting(false)} onSent={onSent} />
+        <CommentBox
+          open
+          postId={post.id}
+          lang={lang}
+          member={member}
+          onSignedOut={() => {
+            signedOut();
+            router.refresh();
+          }}
+          onJoin={tap}
+          onClose={() => setWriting(false)}
+          onSent={onSent}
+        />
       ) : (
         <button ref={opener} type="button" aria-busy={busy || undefined} onPointerDown={reach} onClick={tap} className={buttonClass('soft', 'w-full')} data-testid="comment-button">
           {busy ? <LoaderCircle aria-hidden className="dm-spinner size-5" /> : <MessageCircle aria-hidden className="size-5" />}
@@ -281,7 +291,7 @@ function MoreComments({ postId, cursor, onPart }: { postId: string; cursor: stri
   };
 
   return (
-    <div className="flex flex-col items-center gap-2" data-testid="comments-more">
+    <li className="flex flex-col items-center gap-2 py-1" data-testid="comments-more">
       <p role="alert" className="text-center text-small text-balance text-fg empty:absolute" data-testid="comments-more-problem">
         {/* The key makes it a new line each time, so it is said again. */}
         {problem && <span key={tries}>{actLine(problem, t)}</span>}
@@ -298,6 +308,6 @@ function MoreComments({ postId, cursor, onPart }: { postId: string; cursor: stri
       <p role="status" className="sr-only">
         {busy && t('posts.comments.loading')}
       </p>
-    </div>
+    </li>
   );
 }

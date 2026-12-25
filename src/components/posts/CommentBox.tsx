@@ -7,7 +7,6 @@
 // signed out meanwhile learns it before writing, not after.
 
 import { Eye, LoaderCircle } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
@@ -26,9 +25,11 @@ export interface CommentBoxProps {
   open: boolean;
   postId: string;
   lang: Lang;
-  /** The reader is signed in, says the page. */
+  /** The reader is signed in, as far as the page knows. */
   member: boolean;
-  /** Opens the Join sheet, for a page drawn for a visitor: they were signed out while the box stood open. */
+  /** The server says they are not: signed out while the box stood open. */
+  onSignedOut: () => void;
+  /** Opens the Join sheet. */
   onJoin: () => void;
   onClose: () => void;
   onSent: (sent: SentComment) => void;
@@ -56,9 +57,8 @@ async function readName(): Promise<Reader> {
   }
 }
 
-function Box({ postId, lang, member, onJoin, onSent }: CommentBoxProps) {
+function Box({ postId, lang, member, onSignedOut, onJoin, onSent }: CommentBoxProps) {
   const { t } = useI18n();
-  const router = useRouter();
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const [words, setWords] = useState('');
@@ -83,9 +83,17 @@ function Box({ postId, lang, member, onJoin, onSent }: CommentBoxProps) {
   }, [member]);
 
   const signedOut = reader.at === 'signedOut' || problem?.key === 'signedOut';
+  /** The words are still here: back in, the reader goes on where they were. */
+  const wasOut = useRef(false);
+  const tell = useRef(onSignedOut);
   useEffect(() => {
-    if (signedOut && member) router.refresh(); // so that "Sign in" finds the page drawn for a visitor
-  }, [signedOut, member, router]);
+    tell.current = onSignedOut;
+  });
+  useEffect(() => {
+    if (signedOut) tell.current();
+    else if (wasOut.current) field.current?.focus();
+    wasOut.current = signedOut;
+  }, [signedOut]);
 
   const check = checkCommentText(words);
   const letters = letterCount(cleanText(words));
@@ -142,7 +150,7 @@ function Box({ postId, lang, member, onJoin, onSent }: CommentBoxProps) {
         {signedOut ? t('compose.comment.signedOut') : problem ? actLine(problem, t) : tooLong && (over > 0 ? t('compose.comment.over', { n: over }) : t('compose.comment.heavy'))}
       </div>
       {signedOut ? (
-        <Button onClick={member ? () => router.refresh() : onJoin} data-testid="comment-sign-in">
+        <Button onClick={onJoin} data-testid="comment-sign-in">
           {t('compose.comment.signIn')}
         </Button>
       ) : (
