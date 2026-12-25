@@ -13,14 +13,16 @@ const PAGES = [
   { kind: 'office', path: '/office/3280778205441099', label: { bn: 'সরকারি ক্রয়কারী অফিস', en: 'Government buying office' } },
 ] as const;
 
+/** With posts on (E2E_POSTS=on) an office's and a firm's page is made from people's posts too: network step 3, C19. */
+const FROM = process.env.E2E_POSTS === 'on' ? { bn: 'সরকারি নথি ও মানুষের পোস্ট', en: 'the public record and people’s posts' } : { bn: 'সরকারি নথি', en: 'the public record' };
 const RECORD = {
   office: {
-    bn: 'এই পাতা সরকারি নথি থেকে তৈরি। এই অফিস এটি চালায় না।',
-    en: 'This page is made from the public record. This office does not run it.',
+    bn: `এই পাতা ${FROM.bn} থেকে তৈরি। এই অফিস এটি চালায় না।`,
+    en: `This page is made from ${FROM.en}. This office does not run it.`,
   },
   firm: {
-    bn: 'এই পাতা সরকারি নথি থেকে তৈরি। এই প্রতিষ্ঠান এটি চালায় না।',
-    en: 'This page is made from the public record. This firm does not run it.',
+    bn: `এই পাতা ${FROM.bn} থেকে তৈরি। এই প্রতিষ্ঠান এটি চালায় না।`,
+    en: `This page is made from ${FROM.en}. This firm does not run it.`,
   },
   work: { bn: 'এই পাতা সরকারি নথি থেকে তৈরি।', en: 'This page is made from the public record.' },
   place: { bn: 'এই পাতা সরকারি নথি থেকে তৈরি।', en: 'This page is made from the public record.' },

@@ -72,7 +72,7 @@ export function PostList({ page, first }: PostListProps) {
   // Seen where the post was; a screen reader hears it from the status line below.
   const place = said && (
     <li aria-hidden className="flex items-center gap-2 rounded-card border border-dashed border-line px-4 py-3 text-small text-muted" data-testid="post-gone-line">
-      <Check className="size-4 flex-none text-accent" />
+      {line.how === 'done' && <Check className="size-4 flex-none text-accent" />}
       {said}
     </li>
   );
