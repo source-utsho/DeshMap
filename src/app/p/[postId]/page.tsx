@@ -10,11 +10,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { Comments } from '@/components/posts/Comments';
 import { OpenPost } from '@/components/posts/OpenPost';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { shareMetadata } from '@/components/share/metadata';
 import { PageFrame } from '@/components/shell/PageFrame';
+import { currentAccount } from '@/lib/auth/session';
 import { getT } from '@/lib/i18n/server';
+import { commentsOf } from '@/lib/posts/comments';
 import { postAt } from '@/lib/posts/items';
 import { postPath } from '@/lib/posts/paths';
 
@@ -59,10 +62,17 @@ export default async function PostPage({ params }: Props) {
       </PageFrame>
     );
   }
+  // Who reads is in no page, only that they are a member (docs/specs/network-3-posts/cards/00-build.md, 16).
+  const viewer = await currentAccount();
+  const member = viewer !== null;
+  const comments = post.state === 'public' ? await commentsOf(post.id, { viewer }) : null;
   return (
     <PageFrame mapPlaceId={post.page.kind === 'place' && !post.page.gone ? post.page.id : undefined}>
       <ClientMessages namespaces={['posts']}>
-        <OpenPost post={post}>{/* Card 14: the comments. Until then the card's foot says how many there are. */}</OpenPost>
+        <OpenPost post={post} member={member}>
+          {/* A post hidden since it was read has none: the next request says so. */}
+          {comments !== null && comments !== 'not_there' && <Comments post={post} first={comments} member={member} />}
+        </OpenPost>
       </ClientMessages>
     </PageFrame>
   );

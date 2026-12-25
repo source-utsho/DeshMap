@@ -8,6 +8,7 @@ import { CountryBody, CountryHeader, PlaceBody, PlaceHeader, WorkBody, WorkHeade
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { MapAttribution } from '@/components/map/MapAttribution';
 import { NowFirst } from '@/components/now/NowFirst';
+import { latestPosts, MapSheetPosts } from '@/components/posts/MapSheetPosts';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref, paneOf } from '@/components/shell/panes';
@@ -20,6 +21,7 @@ import { getNowPage } from '@/lib/data/now';
 import { nowPosts } from '@/lib/data/now-posts';
 import { placeName } from '@/lib/i18n';
 import { getT, getThemeChoice } from '@/lib/i18n/server';
+import { placePath, workPath } from '@/lib/ids';
 import { basemapTileUrl } from '@/lib/map/config';
 import { geometryBBox, unionBBox } from '@/lib/map/geometry';
 import { emptyFeed, withMapTotals } from '@/lib/map/home-feed';
@@ -29,6 +31,8 @@ import type { Signup } from '@/lib/map/last-place';
 import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
 import { defaultReach, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
+import { postsLive } from '@/lib/posts/live';
+import type { PageRef } from '@/lib/posts/types';
 import { netPagesFeed, netSignup } from '@/lib/switches';
 import { mapFontFamilies } from './fonts';
 
@@ -61,13 +65,20 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   const [place, work] = await Promise.all([currentPlace(state), state.work ? getWork(state.work) : Promise.resolve(null)]);
   const placeId = place?.placeId ?? 'BD';
-  const [feed, now, legend, version, ancestors, aboutShown] = await Promise.all([
+  // Network step 3 (C26): the page whose latest posts stand in the sheet. The country's has none.
+  const postsOf: (PageRef & { href: string }) | null = work
+    ? { kind: 'work', id: work.recordId, href: workPath(work.recordId) }
+    : place
+      ? { kind: 'place', id: placeId, href: placePath(place) }
+      : null;
+  const [feed, now, legend, version, ancestors, aboutShown, posts] = await Promise.all([
     work ? Promise.resolve(null) : getPlaceFeed(placeId, { filters }),
     placeNow(placeId, filters),
     mapLegend(filters),
     mapDataVersion(),
     place ? getPlaceAncestors(place.placeId) : Promise.resolve([]),
     aboutSource().then((source) => (source.kind === 'none' ? null : t('loc.about.legend'))),
+    latestPosts(postsOf, { lang, t }),
   ]);
   const numbers: NowNumbers = now ?? { n: 0, taka: null, perPerson: null, byStage: [] };
 
@@ -99,6 +110,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   const keep = { filters, metric: state.metric };
   const countryHref = homeHref(keep);
+  const sheetPosts = postsOf && posts.length > 0 ? <MapSheetPosts page={postsOf} posts={posts} lang={lang} t={t} /> : null;
   let header: React.ReactNode;
   let body: React.ReactNode;
 
@@ -107,13 +119,23 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const backLabel = place ? t('map.work.back', { place: placeName(place, lang, 'in') }) : t('map.work.backCountry');
     header = <WorkHeader lang={lang} t={t} backHref={backHref} backLabel={backLabel} />;
     const about = work.bestPrecision <= 2 ? [] : await getAboutForWork(work.workId);
-    body = <WorkBody lang={lang} t={t} card={work.card} about={about} />;
+    body = <WorkBody lang={lang} t={t} card={work.card} about={about} posts={sheetPosts} />;
   } else if (place) {
     const parent = ancestors[ancestors.length - 1] ?? null;
     const sheetPlace: SheetPlace = { placeId: place.placeId, tier: place.tier, nameBn: place.nameBn, nameEn: place.nameEn, slug: place.slug, parent };
     const parentHref = parent ? homeHref({ ...keep, place: parent.placeId }) : undefined;
     header = <PlaceHeader lang={lang} t={t} place={sheetPlace} now={numbers} chosen={chosen} closeHref={countryHref} parentHref={parentHref} />;
-    body = <PlaceBody lang={lang} t={t} place={sheetPlace} feed={withMapTotals(feed ?? emptyFeed(placeId, filters), numbers.byStage)} now={numbers} chosen={chosen} />;
+    body = (
+      <PlaceBody
+        lang={lang}
+        t={t}
+        place={sheetPlace}
+        feed={withMapTotals(feed ?? emptyFeed(placeId, filters), numbers.byStage)}
+        now={numbers}
+        chosen={chosen}
+        posts={sheetPosts}
+      />
+    );
   } else {
     const notice = state.place ? t('map.place.notFound') : state.work ? t('map.work.notFound') : null;
     header = <CountryHeader lang={lang} t={t} />;
@@ -144,6 +166,28 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     />
   );
 
+  // Network step 2 (sign-up, PLAN §2 l): with its switch on, a signed-in member opens a bare
+  // address on their area (B16). Only the place goes to the browser, which opens it once per visit
+  // as it opens the device's last place, so an address naming a place wins and "Whole country"
+  // stays. Off, the session cookie is not even read here.
+  let signup: Signup | undefined;
+  if (netSignup()) {
+    const account = await currentAccount();
+    const bare = params.place === undefined && params.work === undefined;
+    // A blocked account opens like a visitor's screen without the Join button (review of C3): no
+    // area of its own, and nothing to join. Join only when a way is set up (decision q).
+    const member = account && !account.blocked ? account : null;
+    signup = {
+      join: !account && signupLive(),
+      start: member && bare ? await startPlaceOf(member.accountId) : null,
+    };
+    // "Keep my area where I am" (B31): its sender is loaded only while the member has it on.
+    if (member && (await hereOf(member.accountId)).on) signup.here = true;
+    // People's posts (step 3) stand on sign-up. A blocked member is a member here, as on every page of the
+    // record: what they try is refused with the reason, and no Join sheet opens for them.
+    if (postsLive()) signup.posts = { member: account !== null };
+  }
+
   // The feed opened by its address (C5, SPEC A14, A25): its first page is in this HTML, the same
   // answer /api/now gives NowView for the place at its default reach, and NowView takes it as its
   // own (`first`) instead of asking again. Only on that address: the map's own visits pay nothing.
@@ -155,7 +199,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     const page = await getNowPage(placeId, { reach, posts: await nowPosts() });
     if (page) {
       nowFirst = { url: nowUrl({ place: placeId, reach }), page };
-      feedFirst = <NowFirst lang={lang} t={t} page={page} reach={reach} options={options} place={homePlace} mapHref={here} />;
+      feedFirst = <NowFirst lang={lang} t={t} page={page} reach={reach} options={options} place={homePlace} mapHref={here} join={signup?.join} posts={!!signup?.posts} />;
     }
   }
 
@@ -179,25 +223,6 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   ) : (
     header
   );
-
-  // Network step 2 (sign-up, PLAN §2 l): with its switch on, a signed-in member opens a bare
-  // address on their area (B16). Only the place goes to the browser, which opens it once per visit
-  // as it opens the device's last place, so an address naming a place wins and "Whole country"
-  // stays. Off, the session cookie is not even read here.
-  let signup: Signup | undefined;
-  if (netSignup()) {
-    const account = await currentAccount();
-    const bare = params.place === undefined && params.work === undefined;
-    // A blocked account opens like a visitor's screen without the Join button (review of C3): no
-    // area of its own, and nothing to join. Join only when a way is set up (decision q).
-    const member = account && !account.blocked ? account : null;
-    signup = {
-      join: !account && signupLive(),
-      start: member && bare ? await startPlaceOf(member.accountId) : null,
-    };
-    // "Keep my area where I am" (B31): its sender is loaded only while the member has it on.
-    if (member && (await hereOf(member.accountId)).on) signup.here = true;
-  }
 
   // The live map's words come with this page only (docs/ARCHITECTURE.md "i18n"): in the HTML, not in
   // the map route's JavaScript budget.

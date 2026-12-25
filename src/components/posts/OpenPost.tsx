@@ -15,11 +15,13 @@ import { LivePost } from './LivePost';
 
 export interface OpenPostProps {
   post: PostItem;
+  /** The reader is signed in. */
+  member: boolean;
   /** Under the post: its comments. They go when it goes. */
   children?: ReactNode;
 }
 
-export function OpenPost({ post, children }: OpenPostProps) {
+export function OpenPost({ post, member, children }: OpenPostProps) {
   const { t } = useI18n();
   const router = useRouter();
   const line = useRef<HTMLHeadingElement>(null);
@@ -63,7 +65,7 @@ export function OpenPost({ post, children }: OpenPostProps) {
           </span>
         </p>
       )}
-      <LivePost post={post} whole onGone={(_, how) => setGone(how)} />
+      <LivePost post={post} member={member} whole onGone={(_, how) => setGone(how)} />
       {children}
     </div>
   );

@@ -41,6 +41,7 @@ const post = (over: Partial<PostItem> = {}): PostItem => ({
   comments: 0,
   mine: false,
   liked: false,
+  readAt: 0,
   strip: { kind: 'work', href: '/w/C-1', stage: 'completed', workType: 'road' },
   ...over,
 });
@@ -99,6 +100,15 @@ it('names the page only away from it', () => {
   // An office and a firm may have the same number.
   expect(from(draw(post(), 'bn', { here: { kind: 'firm', id: 'C-1' } }), 'post-page')).not.toBeNull();
   expect(from(draw(post(), 'bn', { here: { kind: 'work', id: 'C-2' } }), 'post-page')).not.toBeNull();
+});
+
+it('a note stands under the name of its page, not by the member’s: nobody follows a member', () => {
+  const markup = draw(post(), 'en', { note: createElement('span', { 'data-testid': 'note' }, 'You follow') });
+  const at = (id: string) => markup.indexOf(`data-testid="${id}"`);
+  expect(at('post-page')).toBeGreaterThan(at('post-time'));
+  expect(at('note')).toBeGreaterThan(at('post-page'));
+  expect(at('note')).toBeLessThan(at('post-body'));
+  expect(draw(post(), 'en', { note: false })).toBe(draw(post(), 'en'));
 });
 
 it('the words are text and nothing else: no tag, no link, their lines kept', () => {

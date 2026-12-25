@@ -4,7 +4,7 @@ import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
-import { cleanPosts, seedPost, type SeedPost } from '../src/lib/posts/testing';
+import { cleanPosts, seedComment, seedPost, type SeedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
 import { madeUpPhone } from './made-up-phone';
 
@@ -78,27 +78,33 @@ async function openPostSheet(page: Page, { lang, baseURL, after }: Parameters<Sc
 }
 
 /** A work with a pin: its page has every part a work's page can have. */
-async function workPath(): Promise<string> {
+async function workPath(nth = 0): Promise<string> {
   const [{ id }] = await e2eDb()<{ id: string }[]>`
     select w.anchor_record_id as id from pub.work w join pub.work_place p using (work_id)
-     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1`;
+     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1 offset ${nth}`;
   return `/w/${id}`;
 }
 
 /** A member with a long name reads their own post on a work at its own address: a long word in it, and two photos. */
-async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['open']>[1], over: Partial<SeedPost> = {}): Promise<Locator> {
+async function openAddress(
+  page: Page,
+  { baseURL, after }: Parameters<Screen['open']>[1],
+  over: Partial<SeedPost> = {},
+  more: (postId: string, accountId: string) => Promise<unknown> = async () => {},
+): Promise<Locator> {
   const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
   after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
   after(() => cleanPosts({ accounts: [member.accountId] }));
   const picture = await sharp(await makeJpeg(1600, 1200)).webp().toBuffer();
   const { postId } = await seedPost({
     accountId: member.accountId,
-    page: { kind: 'work', id: (await workPath()).slice(3) },
+    page: { kind: 'work', id: (await workPath(1)).slice(3) }, // its photos go while other tests look at the first one
     body: `রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}`,
     photos: [{ placeId: 'U-166', rough: true, tag: 'during', picture }, { atSite: true, picture }],
     likeCount: 12,
     ...over,
   });
+  await more(postId, member.accountId);
   await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
   await page.goto(`/p/${postId}`);
   return page.locator('main');
@@ -134,6 +140,62 @@ async function openCamera(page: Page, { baseURL, after }: Parameters<Screen['ope
     await expect(page.getByTestId('cam-count')).toHaveText(new RegExp(`^(${n}|${'০১২৩৪'[n]})/`));
   }
   return { phone, sheet: page.getByTestId('post-sheet'), camera: page.getByTestId('cam-sheet') };
+}
+
+/** The feed of an upazila with works signed these days, for the screens of card 13; a member with a long name has posted there on such a work, and the reader follows the upazila. */
+async function openFeed(page: Page, { lang, baseURL, after }: Parameters<Screen['open']>[1], screen: number, posts: number): Promise<Locator> {
+  const [area] = await e2eDb()<{ id: string; work: string }[]>`
+    select upazila_id as id, min(anchor_record_id) as work from pub.work
+     where signed_at > now() - interval '25 days' and anchor_record_id like 'C-%' and upazila_id like 'U-%' and upazila_id not in ('U-166', 'U-213')
+     group by 1 having count(*) between 4 and 12 order by md5(upazila_id || 'layout') offset ${screen * 2 + LANGS.indexOf(lang)} limit 1`;
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  const photo = { placeId: area!.id, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
+  for (let i = 0; i < posts; i++) {
+    await seedPost({
+      accountId: member.accountId,
+      page: i > 0 ? { kind: 'place', id: area!.id } : { kind: 'work', id: area!.work },
+      body: i > 0 ? 'কাজ শুরু হয়নি।' : `রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}`,
+      photos: i > 0 ? [] : [photo, photo, photo],
+      likeCount: i > 0 ? 0 : 12,
+      createdAt: new Date(Date.now() - (i + 1) * 60_000),
+    });
+  }
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  await page.addInitScript((store) => localStorage.setItem('dm-follow-v1', JSON.stringify(store)), { v: 1, items: [{ kind: 'place', id: area!.id, since }], seen: {}, sync: false, pending: [], lastVisit: since });
+  await page.goto(`/?place=${area!.id}&pane=stories`);
+  const view = page.getByTestId('now-view');
+  await expect(view).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  return view;
+}
+
+/** The foot of a sheet on the map, drawn up to its full height: three posts on a work, by a member with a long name, one of them with photos. */
+async function openSheet(page: Page, { lang, after }: Parameters<Screen['open']>[1], kind: 'work' | 'place'): Promise<Locator> {
+  // Another place for each language, as they are opened side by side.
+  const upazila = { bn: 'U-17', en: 'U-229' }[lang];
+  const [{ id }] = await e2eDb()<{ id: string }[]>`
+    select anchor_record_id as id from pub.work where upazila_id = ${upazila} and anchor_record_id like 'C-%' order by work_id offset ${kind === 'work' ? 0 : 1} limit 1`;
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  const photo = { placeId: upazila, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
+  const bodies = [`রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}\n${'কেউ কিছু বলে না। '.repeat(14)}`, 'কাজ শুরু হয়নি।', 'দীর্ঘশব্দ'.repeat(9)];
+  for (const [i, body] of bodies.entries()) {
+    await seedPost({ accountId: member.accountId, page: { kind: 'work', id }, body, photos: i === 1 ? [{ ...photo, tag: 'during' }, photo] : [], likeCount: i * 12, createdAt: new Date(Date.now() - (i + 1) * 60_000) });
+  }
+  await page.goto(kind === 'work' ? `/?work=${id}` : `/?place=${upazila}`);
+  const section = page.getByTestId('map-sheet-posts');
+  await expect(section.getByTestId('post-card')).toHaveCount(3);
+  await page.getByTestId('sheet-handle').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'full');
+  await section.evaluate((el) => {
+    const sheet = el.closest('.dm-sheet-body')!;
+    sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+  });
+  return section;
 }
 
 const SCREENS: Screen[] = [
@@ -397,12 +459,86 @@ const SCREENS: Screen[] = [
   // — card 12: posts in the feed, the server —
 
   // — card 13: posts in the feed, the screen —
+  {
+    name: 'a post in the feed',
+    async open(page, at) {
+      const post = (await openFeed(page, at, 0, 2)).locator('li[data-key^="post:"]').first();
+      await expect(post.getByTestId('now-mark')).toBeVisible();
+      return post;
+    },
+  },
+  {
+    name: 'the chips of the feed',
+    async open(page, at) {
+      await openFeed(page, at, 1, 1);
+      await page.getByTestId('now-posts-chip').click();
+      return page.getByTestId('reach-row').locator('..');
+    },
+  },
+  {
+    name: 'the feed, people’s posts alone, none here',
+    async open(page, at) {
+      await openFeed(page, at, 2, 0);
+      await page.getByTestId('now-posts-chip').click();
+      await expect(page.getByTestId('now-wider')).toBeVisible();
+      return page.getByTestId('now-posts-none').locator('..');
+    },
+  },
 
   // — card 14: comments and likes —
+  {
+    name: 'the comments of a post, one to be deleted, one written too long',
+    async open(page, at) {
+      const main = await openAddress(page, at, { photos: [] }, async (postId, accountId) => {
+        const long = `রাস্তার কাজ বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}\n${'দীর্ঘশব্দ'.repeat(9)}`;
+        for (let i = 0; i < 51; i++) await seedComment({ postId, accountId, body: i === 0 ? long : `মন্তব্য ${i}`, createdAt: new Date(Date.now() - (60 - i) * 60_000) });
+      });
+      await expect(main.getByTestId('comments-more-button')).toBeVisible();
+      await main.getByTestId('comment-button').click();
+      await main.getByTestId('comment-words').fill('ক্ষি'.repeat(301));
+      await expect(main.getByTestId('comment-who')).toContainText('e2e', { timeout: 30_000 });
+      await expect(main.getByTestId('comment-problem')).not.toBeEmpty();
+      await main.getByTestId('comment-delete').first().click();
+      await expect(main.getByTestId('comment-delete-yes')).toBeVisible();
+      return main;
+    },
+  },
+  {
+    name: 'a comment that did not go through',
+    fails: true,
+    async open(page, at) {
+      const main = await openAddress(page, at, { photos: [] });
+      await page.route('**/api/posts/*/comments', (route) => route.fulfill({ status: 429, headers: { 'retry-after': '30000' }, json: { type: 'comments_per_day' } }));
+      await main.getByTestId('comment-button').click();
+      await main.getByTestId('comment-words').fill('রাস্তার কাজ বন্ধ।');
+      await main.getByTestId('comment-send').click();
+      await expect(main.getByTestId('comment-problem')).not.toBeEmpty();
+      return main;
+    },
+  },
+  {
+    name: 'a like that was refused',
+    fails: true,
+    async open(page, at) {
+      const section = await openPosts(page, at, 6);
+      await page.route('**/api/posts/*/like', (route) => route.fulfill({ status: 403, json: { type: 'blocked' } }));
+      await section.getByTestId('post-like').first().click();
+      await expect(section.getByTestId('post-like-problem').first()).not.toBeEmpty();
+      return section;
+    },
+  },
 
   // — card 15: My page and the way to it —
 
   // — card 16: latest posts on the map’s sheets —
+  {
+    name: 'the latest posts in a work’s sheet on the map',
+    open: (page, at) => openSheet(page, at, 'work'),
+  },
+  {
+    name: 'the latest posts in a place’s sheet on the map',
+    open: (page, at) => openSheet(page, at, 'place'),
+  },
 
   // — card 17: part 2 data, reports —
 

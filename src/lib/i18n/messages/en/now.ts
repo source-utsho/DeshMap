@@ -57,6 +57,18 @@ export const now: Translation<typeof source> = {
   error: 'Could not load the feed.',
   retry: 'Try again',
 
+  // People's posts among them (network step 3, card 13); the lines above stay as they are while posts are off.
+  'posts.chip': 'People’s posts',
+  // One line each on a phone: the chip under them stays where the finger is.
+  'posts.intro': 'The record and people’s posts, newest first.',
+  'posts.only': 'People’s own words, not the record.',
+  'posts.none': 'No posts here in the last 30 days.',
+  'posts.none.following': 'No posts about what you follow in the last 30 days.',
+  'posts.older': 'Earlier posts, back to 180 days',
+  'posts.end': 'Those are all the posts here from the last 180 days.',
+  'posts.ended': 'Nothing older is shown here. Older posts are under “People’s posts”.',
+  'posts.ended.open': 'See people’s posts',
+
   // Pages to follow (card C6): every reason is a number from the record, never a count of people.
   'suggest.all': 'See all',
   'suggest.close': 'Close',

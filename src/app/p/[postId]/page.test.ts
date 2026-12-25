@@ -15,7 +15,7 @@ const ID = 'AbCdEfGhIjKlMnOpQrStU0';
 const post = (state: PostState = 'public', gone = false): PostItem => ({
   id: ID, state, name: 'Test Name', mark: 1, mine: state !== 'public', at: '2026-12-25T00:00:00.000Z',
   page: { kind: 'work', id: 'C-1', titleBn: 'পরীক্ষার সড়ক', titleEn: 'The test road', gone }, stageThen: null, planStaleThen: false, body: 'Test words',
-  photos: [], likes: 0, liked: false, comments: 0, strip: gone ? null : { kind: 'work', href: '/w/C-1', stage: 'completed', workType: 'road' },
+  photos: [], likes: 0, liked: false, comments: 0, readAt: 0, strip: gone ? null : { kind: 'work', href: '/w/C-1', stage: 'completed', workType: 'road' },
 });
 const metadataOf = (answer: PostItem | 'hidden' | 'removed' | null) => {
   asked.post.mockResolvedValue(answer);

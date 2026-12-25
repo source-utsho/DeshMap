@@ -97,10 +97,35 @@ export const posts = {
   // — card 13: posts in the feed, the screen —
 
   // — card 14: comments and likes —
+  // The heart (SPEC C32): the word while there is no like, and for a screen reader what a tap does. The
+  // line over the Join sheet when a visitor taps it; the same for a comment.
+  'like': 'লাইক',
+  'like.do': 'এই পোস্টে লাইক দিন',
+  'like.lead': 'লাইক দিতে DeshMap-এ যোগ দিন। কে লাইক দিয়েছেন, তা কাউকে দেখানো হয় না।',
+  'comment.lead': 'মন্তব্য করতে DeshMap-এ যোগ দিন। আপনার বেছে নেওয়া নাম মন্তব্যের পাশে থাকবে।',
+  'comment.button': 'মন্তব্য লিখুন',
+  'comment.sent': 'মন্তব্য হয়ে গেছে। এখন সবাই দেখতে পাচ্ছেন।',
+  'comments.more': 'আরও মন্তব্য',
+  'comments.loading': 'আরও মন্তব্য আসছে…',
+  // The list ends after ten parts (C73).
+  'comments.ended': 'এখানে প্রথম {n}টি মন্তব্য দেখানো হলো। তালিকা এখানেই শেষ।',
+  'comment.delete.title': 'মন্তব্যটি মুছে ফেলবেন?',
+  'comment.delete.what': 'মন্তব্যটি সবার জন্য একেবারে মুছে যাবে। পরে আর ফেরানো যাবে না।',
+  'comment.delete.done': 'আপনার মন্তব্যটি মুছে ফেলা হয়েছে।',
+  'comment.delete.gone': 'মন্তব্যটি আর নেই।',
+  'comment.delete.notYours': 'মন্তব্যটি মুছে যায়নি: এখানে এখন অন্য একজন সদস্য ঢুকে আছেন, মন্তব্যটি তাঁর নয়।',
+  // Why a like or a comment did not go through. No connection, too many tries and the rest: “delete.offline”, “delete.limit”, …
+  'act.signedOut': 'আপনি বেরিয়ে গেছেন। আগে আবার ঢুকুন।',
+  'act.blocked': 'এই ফোন বা অ্যাকাউন্ট থেকে লাইক ও মন্তব্য করা বন্ধ আছে।',
+  'act.gone': 'পোস্টটি এখন আর সবার জন্য খোলা নেই।',
+  'act.day': 'এক দিনে যত মন্তব্য করা যায়, তা হয়ে গেছে। {time} পরে আবার মন্তব্য করতে পারবেন।',
 
   // — card 15: My page and the way to it —
 
   // — card 16: latest posts on the map’s sheets —
+  // Under what the sheet of a work or a place shows (C26), and the way to the page’s own section.
+  'sheet.title': 'মানুষের সবশেষ পোস্ট',
+  'sheet.all': 'এই পাতার সব পোস্ট',
 
   // — card 17: part 2 data, reports —
 
