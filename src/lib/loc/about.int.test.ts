@@ -5,6 +5,8 @@
 
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ABOUT_CHECKS, ABOUT_DRAWN_CHECK, ABOUT_GATE_CHECK, ABOUT_SAME_CHECK, aboutChecks } from '../../../etl/check/about';
+import { summarise } from '../../../etl/check/summary';
 import { testSql } from '../../test/db';
 import type { Sql } from '../db';
 import { LOC_PROMPT_VERSION } from './prompt';
@@ -145,7 +147,7 @@ async function inWorld(body: (tx: Sql) => Promise<void>): Promise<void> {
     for (const s of ['pub_next', 'bld', 'gz']) await tx`create schema ${tx(s)}`;
     for (const f of aboutRules) await tx.unsafe(f);
 
-    await tx`create table pub_next.place (place_id text primary key, tier text, name_en text, name_bn text, geom geometry)`;
+    await tx`create table pub_next.place (place_id text primary key, tier text, name_en text, name_bn text, geom geometry, status text default 'current', centre geometry)`;
     await tx`insert into pub_next.place values
       ('u-rampur', 'union', 'Rampur', 'রামপুর', st_makeenvelope(90.000, 23.000, 90.010, 23.010, 4326)),
       ('u-kashipur', 'union', 'Kashipur', 'কাশীপুর', st_makeenvelope(90.010, 23.000, 90.020, 23.010, 4326)),
@@ -176,7 +178,7 @@ async function inWorld(body: (tx: Sql) => Promise<void>): Promise<void> {
       else await tx.unsafe(`update gz.feature set geom = ${f.geom ?? 'pt'} where feature_id = '${id}'`);
     }
 
-    await tx`create table pub_next.record (record_id text primary key, work_id bigint)`;
+    await tx`create table pub_next.record (record_id text primary key, work_id bigint, title_en text, title_bn text)`;
     await tx`create table pub_next.work (work_id bigint primary key, site_kind text)`;
     await tx`create table bld.record_place (record_id text, precision smallint, place_id text, geom geometry, evidence text, confidence text, source text,
                differs_from_office boolean, office_district_id text, method text, feature_id text, licence text, role text, how jsonb)`;
@@ -190,7 +192,7 @@ async function inWorld(body: (tx: Sql) => Promise<void>): Promise<void> {
       await tx`insert into pub_next.work values (${workId(name)}, ${w.kind === undefined ? 'site' : w.kind})`;
       for (const r of w.records) {
         ids.push(r.id);
-        await tx`insert into pub_next.record values (${r.id}, ${workId(name)})`;
+        await tx`insert into pub_next.record values (${r.id}, ${workId(name)}, ${r.title ?? SITE.work.title_en})`;
         for (const [p, place] of r.places ?? [[3, 'u-rampur']]) await tx`insert into bld.record_place (record_id, precision, place_id, office_district_id) values (${r.id}, ${p}, ${place}, 'd-x')`;
         for (const [n, pick] of r.picks.entries()) {
           const payload = { ...SITE, work: { ...SITE.work, title_en: r.title ?? SITE.work.title_en, title_bn: null }, candidates: [{ ...SITE.candidates[0], feature_id: pick ?? 'nsdi:none' }] };
@@ -455,4 +457,213 @@ describe('same rule as step 37', () => {
     const pins = new Set(both.step37.map(key));
     expect([...about].filter((k) => !pins.has(k))).toEqual([]);
   });
+});
+
+describe('the nightly checks (etl/check/about.ts)', () => {
+  type Result = { name: string; value: number | string; ok: boolean; note?: string; notice?: boolean };
+  const check = async (tx: Sql, schema = 'pub_next'): Promise<Result[]> => {
+    const out: Result[] = [];
+    await aboutChecks(async (q) => [...(await tx.unsafe(q))], schema, (name, value, _expected, ok, note) => out.push({ name, value, ok, note }),
+      (line) => out.push({ name: line, value: '', ok: true, notice: true }));
+    return out;
+  };
+  const notices = (rs: Result[]) => rs.filter((r) => r.notice).map((r) => r.name);
+  const failed = (rs: Result[]) => rs.filter((r) => !r.ok).map((r) => r.name);
+  const built = (o: { open: boolean }, body: (tx: Sql) => Promise<void>) => inWorld(async (tx) => {
+    if (o.open) await openGate(tx, 'agent_site_about');
+    await tx.unsafe(step('65_about_here.sql'));
+    await body(tx);
+  });
+
+  it('hold with the gate closed (an empty table) and open', async () => {
+    for (const open of [false, true])
+      await built({ open }, async (tx) => {
+        const rs = await check(tx);
+        expect(failed(rs)).toEqual([]);
+        expect(rs.map((r) => r.name)).toEqual([...ABOUT_CHECKS.map((c) => c.label), 'bld.about_would made by step 65', ...(open ? [ABOUT_SAME_CHECK] : []), 'about-here markers by list', 'about-here markers the rules allow, by list (whatever the gate says)']);
+        expect(rs.at(-2)!.value === '0').toBe(!open);
+        expect(rs.at(-1)!.value).toMatch(/^dghs_loc 1, nsdi \d+, osm 1$/);
+      });
+  });
+
+  it('a pub from before step 65 is "not built yet"; a new build without the table fails', async () => {
+    await inWorld(async (tx) => {
+      expect(await check(tx)).toMatchObject([{ name: 'about-here markers (work_about)', value: 'missing', ok: false }]);
+      expect(await check(tx, 'pub')).toMatchObject([{ name: 'about-here markers (work_about)', value: 'not built yet', ok: true }]);
+    });
+  });
+
+  it('without the gazetteer a marker, published or kept back, fails every check that reads it', async () => {
+    for (const open of [false, true])
+      await built({ open }, async (tx) => {
+        await tx`drop schema gz cascade`;
+        const labels = ABOUT_CHECKS.filter((c) => c.needs?.includes('gz')).map((c) => c.label);
+        const rs = await check(tx);
+        expect(failed(rs)).toEqual(open ? labels : []);
+        expect(notices(rs)).toHaveLength(open ? 0 : labels.length);
+        if (!open) expect(notices(rs)[0]).toContain('cannot be read: no gz');
+      });
+  });
+
+  const id = workId;
+  const FAR = "about-here markers not in the work's finest place, or over about 2 km outside it or their record's";
+  const FACTS = '"about here" facts holding coordinates, a feature id, a reader or a key not theirs';
+  const sibling = `insert into pub_next.record values ('Z-2', ${id('nsdi')});
+      insert into pub_next.loc_candidate (record_id, work_id, task, part, n_parts, priority, payload, input_hash) values ('Z-2', 'Z-2', 'site'`;
+  const siblingAnswers = `insert into app.loc_answer (record_id, input_hash, task, session_label, pick, feature_id, reason, model, prompt_version)
+      select 'Z-2', repeat('e', 32), 'site', l, 'c123', 'nsdi:one', 'name_and_type_match', 'test', '${LOC_PROMPT_VERSION}' from unnest(array['s-0', 's-1']) l`;
+  /** [the check that must fail, and no other; what is broken] */
+  const breaks = (A: string): [string, string][] => [
+    ['about-here markers while the about-here gate is closed', `update app.loc_gate set enabled = false where method = 'agent_site_about'`],
+    ['about-here markers without two agreeing readers on the current hash', `delete from app.loc_answer where record_id = 'A-1' and session_label = 's-1'`],
+    ['about-here markers without two agreeing readers on the current hash', `update pub_next.loc_candidate set input_hash = repeat('0', 32) where record_id = 'A-1'`],
+    ['about-here markers without two agreeing readers on the current hash', `update ${A} set part = 2 where work_id = ${id('nsdi')}`],
+    ['about-here markers from an excluded list', `update app.loc_gate set threshold = jsonb_set(threshold, '{lists}', '["nsdi","osm"]') where method = 'agent_site_about'`],
+    ['about-here markers from an excluded list', `update gz.feature set ext_ids = '{"source_name":"LGED"}' where feature_id = 'osm:in'`],
+    ['about-here markers from an excluded list', `update ${A} set list = 'osm' where work_id = ${id('nsdi')}`],
+    ['about-here markers on works drawn exactly', `insert into pub_next.work_place values (${id('nsdi')}, 9, 2, 'u-rampur', 'd-x', 'z-sadar', 'u-rampur')`],
+    // a second record of the work, with a pin that never reached the work's places
+    ['about-here markers of works with a pin or line on any of their records', `insert into pub_next.record values ('Z-1', ${id('nsdi')}); insert into pub_next.record_place values ('Z-1', 1, 'u-rampur')`],
+    ['about-here markers on purchases, or on no work', `update pub_next.work set site_kind = 'purchase' where work_id = ${id('nsdi')}`],
+    ['about-here markers on purchases, or on no work', `delete from pub_next.work where work_id = ${id('nsdi')}`],
+    ['about-here markers within 30 m of a place centre', `update pub_next.place set centre = (select pt from gz.feature where feature_id = 'nsdi:in') where place_id = 'u-dighi'`],
+    ['about-here markers without their list, licence, feature or facts, or not a point', `alter table ${A} alter licence drop not null; update ${A} set licence = null where work_id = ${id('nsdi')}`],
+    ['about-here markers without their list, licence, feature or facts, or not a point', `update ${A} set how = how #- '{feature,kind}' where work_id = ${id('nsdi')}`],
+    ["about-here markers not at their feature's own point", `update ${A} set geom = st_translate(geom, 0.00001, 0) where work_id = ${id('nsdi')}`],
+    ['about-here markers whose feature is gone, flagged, not a site or only an outline', `update gz.feature set flags = '{coarse_point}' where feature_id = 'nsdi:in'`],
+    ['about-here markers whose feature is gone, flagged, not a site or only an outline', `update gz.feature set site_ok = false where feature_id = 'nsdi:in'`],
+    ['about-here markers whose feature is gone, flagged, not a site or only an outline', `update gz.feature set admin_conflict = true where feature_id = 'nsdi:in'`],
+    ['about-here markers whose feature is gone, flagged, not a site or only an outline', `update gz.feature set geom = st_buffer(pt, 0.0002) where feature_id = 'nsdi:in'`],
+    ['about-here markers whose feature is gone, flagged, not a site or only an outline', `delete from gz.feature where feature_id = 'nsdi:in'`],
+    ['about-here markers where the landmark rule holds', `update pub_next.record set title_en = 'River bank protection work of Kalipur River at Rampur Bazar' where record_id = 'F-3'`],
+    // the union 3 km away; the marker in an upazila that does not hold it; a place not the work's own
+    [FAR, `update pub_next.place set geom = st_translate(geom, 0.045, 0) where place_id = 'u-rampur'`],
+    [FAR, `update pub_next.place set geom = st_translate(geom, 1, 0) where place_id = 'z-sadar'`],
+    [FAR, `update pub_next.work_place set place_id = 'u-kashipur' where work_id = ${id('nsdi')}`],
+    // another record that agreed on the feature, itself without a marker, names another place; the works' places differ
+    ['about-here features marking works whose places differ', `update pub_next.record_place set place_id = 'z-sadar', precision = 4 where record_id = 'H-4'; delete from ${A} where work_id = ${id('sameSchoolB')}`],
+    ['about-here features marking works whose places differ', `update pub_next.work_place set place_id = 'z-sadar', precision = 4 where work_id = ${id('sameSchoolB')}; update ${A} set place_id = 'z-sadar' where work_id = ${id('sameSchoolB')}`],
+    ['about-here works with only some of their parts', `delete from ${A} where work_id = ${id('twoParts')} and part = 2`],
+    [FACTS, `update ${A} set how = how || '{"at":"90.123456"}' where work_id = ${id('nsdi')}`],
+    [FACTS, `update ${A} set how = jsonb_set(how, '{feature,id}', '"x"') where work_id = ${id('nsdi')}`],
+    [FACTS, `update ${A} set how = how || '{"ref":"nsdi:in"}' where work_id = ${id('nsdi')}`],
+    // a marker moved to another work of the same union
+    ["about-here markers whose record is not one of the work's", `update ${A} set work_id = ${id('noSite')} where work_id = ${id('nsdi')}`],
+    // rule 10: a part dropped and the count rewritten; a sibling record that agreed on another institution,
+    // or that names two
+    ['about-here markers the readings of the work contradict', `delete from ${A} where work_id = ${id('twoParts')} and part = 2; update ${A} set n_parts = 1 where work_id = ${id('twoParts')}`],
+    ['about-here markers the readings of the work contradict', `${sibling}, 0, 1, 1, '{}', repeat('e', 32)); ${siblingAnswers}`],
+    ['about-here markers the readings of the work contradict', `${sibling}, 1, 2, 1, '{}', repeat('e', 32))`],
+    // rule 6: counted in the upazila while the work has a union far away; the record's own place far away
+    [FAR, `update pub_next.work_place set place_id = 'u-dighi' where work_id = ${id('nsdi')}; insert into pub_next.work_place values (${id('nsdi')}, 9, 4, 'z-sadar', 'd-x', 'z-sadar', null); update ${A} set place_id = 'z-sadar', union_id = null where work_id = ${id('nsdi')}`],
+    [FAR, `update pub_next.record_place set place_id = 'u-dighi' where record_id = 'A-1'`],
+    ["about-here markers whose licence or institution is not the list's", `update ${A} set licence = 'CC0' where work_id = ${id('nsdi')}`],
+    ["about-here markers whose licence or institution is not the list's", `update ${A} set how = jsonb_set(how, '{feature,name_en}', '"Another School"') where work_id = ${id('nsdi')}`],
+    [FACTS, `update ${A} set how = how || '{"readers":["s-0","s-1"]}' where work_id = ${id('nsdi')}`],
+    [FACTS, `update ${A} set how = how || '{"by":"s-0"}' where work_id = ${id('nsdi')}`],
+  ];
+
+  it('each fails, alone, on data broken for it', async () => {
+    expect([...new Set(breaks('').map((b) => b[0]))].sort()).toEqual(ABOUT_CHECKS.map((c) => c.label).sort());
+    await built({ open: true }, async (tx) => {
+      for (const [label, sql] of breaks('pub_next.work_about')) {
+        await tx.unsafe('savepoint broken');
+        await tx.unsafe(sql);
+        // (the same fault in both tables, as a fault of the rules makes it; else they differ, a check of its own)
+        for (const one of sql.split(';').filter((x) => x.includes('pub_next.work_about'))) await tx.unsafe(one.replaceAll('pub_next.work_about', 'bld.about_would'));
+        const rs = await check(tx);
+        expect(failed(rs), sql).toEqual([label]);
+        expect(notices(rs), sql).toEqual([]);
+        await tx.unsafe('rollback to savepoint broken');
+      }
+      expect(failed(await check(tx))).toEqual([]);
+    });
+  }, 60_000);
+
+  it('while the gate is closed each prints one line on the markers kept back, and blocks nothing', async () => {
+    await built({ open: false }, async (tx) => {
+      const clean = summarise(await check(tx));
+      expect(clean).toMatchObject({ failed: 0, notices: [] });
+      const judged = clean.line.split(', ')[0];
+      for (const [label, sql] of breaks('bld.about_would').filter((b) => b[0] !== ABOUT_GATE_CHECK)) {
+        await tx.unsafe('savepoint broken');
+        await tx.unsafe(sql);
+        const rs = await check(tx);
+        expect(failed(rs), sql).toEqual([]);
+        expect(notices(rs), sql).toHaveLength(1);
+        expect(notices(rs)[0], sql).toMatch(/^ABOUT-HERE \(gate closed, not blocking\): .+: \d+; work ids \(up to 5\): \d+(, \d+){0,4}$/);
+        expect(notices(rs)[0], sql).toContain(`: ${label}: `);
+        expect(summarise(rs).line, sql).toBe(`${judged}, 0 failed, 1 ABOUT-HERE not blocking`);
+        await tx.unsafe('rollback to savepoint broken');
+      }
+    });
+  }, 60_000);
+
+  it('with the gate open the published rows must be the rows the rules allow, all of them', async () => {
+    await built({ open: true }, async (tx) => {
+      for (const sql of [
+        'truncate pub_next.work_about',
+        `delete from pub_next.work_about where work_id > ${id('dghs')}`,
+        `delete from bld.about_would where work_id = ${id('nsdi')}`,
+        `update pub_next.work_about set district_id = 'd-y' where work_id = ${id('nsdi')}`,
+      ]) {
+        await tx.unsafe('savepoint broken');
+        await tx.unsafe(sql);
+        const rs = await check(tx);
+        expect(failed(rs), sql).toEqual([ABOUT_SAME_CHECK]);
+        expect(summarise(rs).failed, sql).toBe(1);
+        await tx.unsafe('rollback to savepoint broken');
+      }
+    });
+  });
+
+  it('names at most five works, each once', async () => {
+    await built({ open: false }, async (tx) => {
+      await tx`update bld.about_would set geom = st_translate(geom, 0.00001, 0)`;
+      const ids = [...(await tx<{ w: string }[]>`select distinct work_id as w from bld.about_would order by 1 limit 5`)].map((r) => r.w);
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from bld.about_would`;
+      expect(notices(await check(tx))).toEqual([`ABOUT-HERE (gate closed, not blocking): about-here markers not at their feature's own point: ${n}; work ids (up to 5): ${ids.join(', ')}`]);
+      expect(ids).toHaveLength(5);
+    });
+  });
+
+  it('a build without bld.about_would, or with a marker published behind a closed gate, is blocked', async () => {
+    await built({ open: false }, async (tx) => {
+      await tx`insert into pub_next.work_about select * from bld.about_would limit 1`;
+      expect(failed(await check(tx))).toEqual([ABOUT_GATE_CHECK]);
+      await tx`truncate pub_next.work_about`;
+      await tx`drop table bld.about_would`;
+      expect(failed(await check(tx))).toEqual(['bld.about_would made by step 65']);
+    });
+  });
+
+  it('a marker on a work drawn exactly blocks a new build and is only printed on the live pub; every other check fails there too', async () => {
+    await built({ open: true }, async (tx) => {
+      const all = breaks('pub_next.work_about');
+      const [, drawn] = all.find((b) => b[0] === ABOUT_DRAWN_CHECK)!;
+      await tx.unsafe('savepoint broken');
+      await tx.unsafe(drawn);
+      const next = await check(tx);
+      expect(failed(next)).toEqual([ABOUT_DRAWN_CHECK]);
+      expect(notices(next)).toEqual([]);
+      await tx.unsafe('rollback to savepoint broken');
+
+      await tx`alter schema pub_next rename to pub`;
+      expect(summarise(await check(tx, 'pub'))).toMatchObject({ failed: 0, notices: [] });
+      for (const [label, sql] of all) {
+        await tx.unsafe('savepoint live');
+        await tx.unsafe(sql.replaceAll('pub_next.', 'pub.'));
+        const rs = await check(tx, 'pub');
+        if (label === ABOUT_DRAWN_CHECK) {
+          expect(failed(rs)).toEqual([]);
+          expect(notices(rs)).toEqual([`ABOUT-HERE (live pub, not blocking): ${label}: 1; the site does not show them; work ids (up to 5): ${id('nsdi')}`]);
+          expect(summarise(rs)).toMatchObject({ failed: 0, line: expect.stringContaining(' 0 failed, 1 ABOUT-HERE not blocking') });
+        } else {
+          expect(failed(rs), sql).toEqual([label]);
+          expect(notices(rs), sql).toEqual([]);
+        }
+        await tx.unsafe('rollback to savepoint live');
+      }
+    });
+  }, 60_000);
 });
