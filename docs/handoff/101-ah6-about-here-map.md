@@ -45,3 +45,63 @@ session adds it itself. Only the matching comment in `glossary.ts` is here.
 - The e2e runs count rate limits in `app.rate_limit` of the database in the settings, which is the
   live one. These runs used read-only sessions and a stubbed limiter, in a private copy only.
 - `docs/DESIGN.md` and the other doc sections are card AH9's.
+
+## AH6b: names of the base map no longer hide rings (25 Dec 2026)
+
+The reviewer's finding at 3fe0bcc: a ring under a river's name was not drawn at zoom 14, 15 and 17,
+and a tap there opened the union. Built to the lead's ruling (SPEC §4 line and check A14 added).
+
+- **Why.** MapLibre places symbols one layer at a time from the top of the stack down. A symbol
+  placed later gives way to one placed earlier unless its overlap is `always` (6.21.0, read in
+  `pauseable_placement.ts` and `collision_index.ts`; Context7 docs agree). Base-map names lie above
+  all DeshMap marks, so they were placed first and a ring with `icon-overlap: never` lost to them.
+- **Mechanism: two layers on one source** (`aboutRingLayers` in `data-layers.ts`):
+  - `dm-about`, the ring people see and tap. It stays where it was, below roads, chips and pins (A3),
+    now with `icon-overlap: always` and `icon-ignore-placement: true`. Nothing hides it, and it
+    takes no room from anything. `queryRenderedFeatures` still finds it, because MapLibre keeps
+    ignored boxes in a grid of its own (`ignoredGrid`) and queries both grids.
+  - `dm-about-room`, never seen (`icon-opacity: 0`). It is the same picture with `icon-padding: 0`,
+    `icon-overlap: always` and placement not ignored, just under the selected chip, which is the top
+    layer. It is placed before every base-map name, so a name that would lie over a ring is not
+    drawn. The ring is never moved. Both layers read the works tiles' `about` layer: the tiles are
+    unchanged, and no request is added.
+  - A circle layer was not used: it cannot draw the dashed stroke.
+- **Rings may now overlap each other** where they crowd. Before, one hid the other. The SPEC's
+  crowding cell now says so.
+- **Side effect, for the lead to rule on.** A count chip whose box would cover a ring now gives way
+  to the ring, just as a name does. The chips sit below the base-map labels, so they are placed
+  after them, and the room has to come before the names. No layer order can put the room after the
+  chips and before the names. The place stays shaded and its tap is unchanged, and the selected
+  place's chip (overlap `always`) is never hidden. The only way to keep such chips would be to change
+  how chips and names collide on main, which this card does not do.
+- **Taps** (`tap.ts`): pin, then road, then a chip exactly under the finger, then a marker, then the
+  place. Before, a marker came ahead of a chip under the finger. Now a chip drawn over a ring keeps
+  its tap.
+- **Switch off or gate closed:** `addAboutLayers` is not called, so there is no `dm-about*` layer or
+  source. The existing `about-off` check for any layer starting with `dm-about` covers the new layer.
+  `e2e/about-off.spec.ts` is unchanged.
+
+**Tests.** Unit tests: `tap.test.ts` (marker before place and before a chip that is only near; a
+chip under the finger beats a marker), `data-layers.test.ts` (the ring has overlap `always` and
+ignores placement; the room is an unseen copy on the same source, not ignored, padding 0, just
+under the selected chip and above the pins, chips and roads). In `e2e/about-map.spec.ts`:
+- new: a ring under a base-map name, at zoom 14, 15 and 17. The test finds a drawn name on the open
+  map, puts a test point there (with the ring's own two layers copied onto a GeoJSON source), and
+  checks with `queryRenderedFeatures` that the ring is drawn and no name is left at that spot. It
+  then taps the ring and expects `workClick` with `about: true`, not `placeClick`. It also checks
+  that the room lies above every base-map symbol layer in the real style.
+- changed: a pin over a ring now leaves the ring drawn (before: hidden), and the pin is on top and
+  takes the tap.
+- unchanged: a road over a ring is drawn on top and takes the tap.
+
+**Not run: the browser run.** With the database opened read-only (`DATABASE_URL` with
+`default_transaction_read_only=on`, which `postgres` passes on as a startup setting; checked: a
+write is refused with 25006), the dev server on 3391 served `/api/health` and `/` (200). Every map
+tile gave 500, though. `rateLimit()` (`src/lib/http/rate-limit.ts`) runs
+`insert into app.rate_limit … on conflict … do update` before every `/api/tiles/*` answer (and
+before most other `/api/*` answers), so no map can be drawn read-only. Per the lead's rule I stopped
+there and did not fall back to the normal settings. The smallest change that would let the e2e
+tests run without live writes: in `rateLimit()` and `giveBackHit()`, when `DESHMAP_E2E=1` and, say,
+`DESHMAP_RATE_LIMIT=memory`, count in a per-process `Map` instead of the table (about 15 lines and
+a unit test), with the dev server started read-only as above. The e2e specs were type-checked and
+linted but not run.

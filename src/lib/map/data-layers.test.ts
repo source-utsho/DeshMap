@@ -148,7 +148,7 @@ describe('about-here layers', () => {
     };
   }
   const on = { ...state, about: true, aboutWork: null, version: 'v1', selectedPlaceId: null, selectedWork: null };
-  const mine = [LAYERS.aboutDisc, LAYERS.aboutDiscEdge, LAYERS.about];
+  const mine = [LAYERS.aboutDisc, LAYERS.aboutDiscEdge, LAYERS.about, LAYERS.aboutRoom];
 
   it('are not there while markers may not show, come and go with the answer, and come back after a restyle', () => {
     const f = fakeMap();
@@ -164,12 +164,13 @@ describe('about-here layers', () => {
     expect(fresh.ids()).toEqual(expect.arrayContaining(mine));
   });
 
-  it('draw the ring from zoom 12, giving way, above the shading and the outline and below all that is exact (A3)', () => {
+  it('draw the ring from zoom 12, never hidden, above the shading and the outline and below all that is exact (A3)', () => {
     const f = fakeMap();
     addDataLayers(f.map, on as never, () => {});
     const ring = f.layer(LAYERS.about)!;
     expect(ring.minzoom).toBe(12);
-    expect(ring.layout?.['icon-overlap']).toBe('never');
+    expect(ring.layout?.['icon-overlap']).toBe('always');
+    expect(ring.layout?.['icon-ignore-placement']).toBe(true);
     expect(JSON.stringify(ring.layout?.['icon-image'])).toBe(JSON.stringify(['concat', 'dm-ring:', 'light', ':', ['get', 'st']]));
     // 18 px at every zoom: coming closer does not make it look more exact
     expect(ring.layout?.['icon-size']).toBeUndefined();
@@ -184,6 +185,25 @@ describe('about-here layers', () => {
     }
     expect(f.layer(LAYERS.aboutDisc)?.paint?.['fill-opacity']).toBe(0.1);
     expect(f.layer(LAYERS.aboutDiscEdge)?.paint).toHaveProperty('line-dasharray');
+  });
+
+  // AH6b: a base-map name over a ring hid it (placement goes from the top layer down)
+  it('keep the ring’s room among the labels: an unseen copy placed before them, on the same tiles', () => {
+    const f = fakeMap();
+    addDataLayers(f.map, on as never, () => {});
+    const ring = f.layer(LAYERS.about) as unknown as Record<string, unknown> & Layer;
+    const room = f.layer(LAYERS.aboutRoom) as unknown as Record<string, unknown> & Layer;
+    for (const key of ['type', 'source', 'source-layer', 'minzoom']) expect(room[key]).toEqual(ring[key]);
+    expect(JSON.stringify(room.layout?.['icon-image'])).toBe(JSON.stringify(ring.layout?.['icon-image']));
+    expect(room.layout?.['icon-overlap']).toBe('always');
+    // it takes room: placement not ignored
+    expect(room.layout?.['icon-ignore-placement']).toBeUndefined();
+    expect(room.layout?.['icon-padding']).toBe(0);
+    expect(room.paint?.['icon-opacity']).toBe(0);
+    // the selected chip is the style's top layer, above the base map's labels; the room is just under it
+    const ids = f.ids();
+    expect(ids.indexOf(LAYERS.aboutRoom)).toBe(ids.indexOf(LAYERS.chipSelected) - 1);
+    for (const id of [LAYERS.pins, LAYERS.chips, LAYERS.chipsLocal, LAYERS.roads, LAYERS.about]) expect(ids.indexOf(LAYERS.aboutRoom)).toBeGreaterThan(ids.indexOf(id));
   });
 
   it('draw a disc round the chosen marker only: one a part, once its tile is here, gone with the choice', () => {

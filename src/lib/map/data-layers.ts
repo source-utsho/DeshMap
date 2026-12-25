@@ -22,6 +22,7 @@ import type {
   Map as MapLibreMap,
   MapGeoJSONFeature,
   MapMouseEvent,
+  SymbolLayerSpecification,
   VectorTileSource,
 } from 'maplibre-gl';
 import { TOKENS, stageHex } from '../design/tokens';
@@ -110,6 +111,8 @@ export const LAYERS = {
   aboutDisc: 'dm-about-disc-fill',
   aboutDiscEdge: 'dm-about-disc-edge',
   about: 'dm-about',
+  /** The ring's room among the labels: never seen, above every base-map name (aboutRingLayers). */
+  aboutRoom: 'dm-about-room',
   pinsSelected: 'dm-pins-selected',
   pins: 'dm-pins',
   hereHalo: 'dm-here-halo',
@@ -671,9 +674,31 @@ export function addDataLayers(map: MapLibreMap, state: DataLayerState, emit: Emi
 const discs = new WeakMap<MapLibreMap, { work: string | null; points: MarkPoint[] }>();
 
 /**
+ * The ring's two symbol layers, both on the works tiles' "about" layer: no other source, no other
+ * tile. MapLibre places symbols layer by layer from the top of the stack down, and a symbol placed
+ * later gives way to one placed earlier unless its overlap is "always" (6.21: pauseable_placement.ts,
+ * collision_index.ts). The base-map names lie above all of DeshMap's marks, so a ring with overlap
+ * "never" lost to any name over it: not drawn, and a tap there opened the union (AH6 review).
+ * - `ring` is what is seen and tapped: below roads, chips and pins (A3), overlap "always" so nothing
+ *   hides it, placement ignored so it takes no room from what is placed after it.
+ *   queryRenderedFeatures still finds it: ignored boxes keep a grid of their own.
+ * - `room` is never seen (opacity 0): the same picture high in the stack, placed before the names and
+ *   not ignored, so a name that would lie over a ring gives way. The ring itself never moves.
+ */
+export function aboutRingLayers(theme: Theme): { ring: SymbolLayerSpecification; room: SymbolLayerSpecification } {
+  const base = { type: 'symbol', source: SOURCES.works, 'source-layer': SOURCE_LAYER.about, minzoom: ABOUT_MIN_ZOOM } as const;
+  const image: ExpressionSpecification = ['concat', 'dm-ring:', theme, ':', ['get', ABOUT_PROPS.stage]];
+  return {
+    ring: { ...base, id: LAYERS.about, layout: { 'icon-image': image, 'icon-overlap': 'always', 'icon-ignore-placement': true, 'symbol-sort-key': STAGE_ORDER } },
+    // padding 0: the ring's own 18 px box, and no more, is taken from the labels
+    room: { ...base, id: LAYERS.aboutRoom, layout: { 'icon-image': image, 'icon-overlap': 'always', 'icon-padding': 0 }, paint: { 'icon-opacity': 0 } },
+  };
+}
+
+/**
  * The disc and the ring lie above the shading and the outlines and below every road line, chip and pin:
- * "about here" never covers anything exact (A3). The ring gives way to chips, pins and other rings: a
- * hidden ring hides no work, its shaded place still counts it.
+ * "about here" never covers anything exact (A3). The ring is always drawn, and base-map names give way
+ * to it (aboutRingLayers).
  */
 function addAboutLayers(map: MapLibreMap, state: DataLayerState) {
   discs.delete(map);
@@ -698,25 +723,14 @@ function addAboutLayers(map: MapLibreMap, state: DataLayerState) {
     },
     LAYERS.roadsSelected,
   );
-  map.addLayer(
-    {
-      id: LAYERS.about,
-      type: 'symbol',
-      source: SOURCES.works,
-      'source-layer': SOURCE_LAYER.about,
-      minzoom: ABOUT_MIN_ZOOM,
-      layout: {
-        'icon-image': ['concat', 'dm-ring:', state.theme, ':', ['get', ABOUT_PROPS.stage]],
-        'icon-overlap': 'never',
-        'symbol-sort-key': STAGE_ORDER,
-      },
-    },
-    LAYERS.roadsSelected,
-  );
+  const { ring, room } = aboutRingLayers(state.theme);
+  map.addLayer(ring, LAYERS.roadsSelected);
+  // under the selected place's chip, the top layer: above every base-map label
+  map.addLayer(room, LAYERS.chipSelected);
 }
 
 function removeAboutLayers(map: MapLibreMap) {
-  for (const id of [LAYERS.about, LAYERS.aboutDiscEdge, LAYERS.aboutDisc]) map.removeLayer(id);
+  for (const id of [LAYERS.aboutRoom, LAYERS.about, LAYERS.aboutDiscEdge, LAYERS.aboutDisc]) map.removeLayer(id);
   map.removeSource(SOURCES.aboutDisc);
   discs.delete(map);
 }

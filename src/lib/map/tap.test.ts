@@ -35,11 +35,22 @@ describe('chooseTap', () => {
   });
 
   // docs/specs/about-here, A3 and A4
-  it('an "about here" marker gives way to any pin or road near the finger, and wins over chips and places', () => {
+  it('an "about here" marker gives way to any pin or road near the finger', () => {
     const marker = h('about', 'C-9', 1);
     expect(chooseTap([marker, h('pins', 'T-1', 9)], [h('fill', 'U-1', 0)], layers)?.hit.id).toBe('T-1');
     expect(chooseTap([marker, h('roads', 'C-1', 10)], [h('fill', 'U-1', 0)], layers)?.hit.id).toBe('C-1');
-    expect(chooseTap([marker, h('about', 'C-8', 12), h('chips-local', 'U-2', 0)], [h('fill', 'U-1', 0)], layers)).toEqual({ kind: 'work', hit: marker });
+  });
+
+  // AH6b: the ring is always drawn, under the chips, over the shading
+  it('a marker opens its work before the place under it and before a chip only near, the nearest marker', () => {
+    const marker = h('about', 'C-9', 1);
+    expect(chooseTap([marker], [h('fill', 'U-1', 0)], layers)).toEqual({ kind: 'work', hit: marker });
+    expect(chooseTap([h('about', 'C-8', 12), marker, h('chips-local', 'U-2', 6)], [h('fill', 'U-1', 0)], layers)).toEqual({ kind: 'work', hit: marker });
+    expect(chooseTap([marker, h('chip-selected', 'U-1', 0)], [h('fill', 'U-1', 0)], layers)).toEqual({ kind: 'work', hit: marker });
+  });
+
+  it('a chip drawn over a marker, exactly under the finger, keeps its tap', () => {
+    expect(chooseTap([h('about', 'C-9', 0), h('chips-local', 'U-2', 0)], [h('fill', 'U-1', 0)], layers)).toEqual({ kind: 'place', hit: h('chips-local', 'U-2', 0) });
   });
 
   it('nothing under or near the finger chooses nothing', () => {
