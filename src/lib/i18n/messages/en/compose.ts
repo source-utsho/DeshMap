@@ -57,6 +57,13 @@ export const compose: Translation<typeof source> = {
   // — card 12: posts in the feed, the server —
 
   // — card 13: posts in the feed, the screen —
+  // "Post" where it stands on no page, as in the feed: which page is the post for (SPEC C2)?
+  'choose.title': 'Which page is this post for?',
+  'choose.near': '{kind} · on your map now',
+  'choose.search': 'Search for a work, place, office or firm',
+  'choose.search.or': 'Or search for a work, place, office or firm',
+  'choose.none': 'Nothing was found for “{q}”. You can also type a part of the name of an office or a firm.',
+  'choose.another': 'Another page',
 
   // — card 14: comments and likes —
 

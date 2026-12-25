@@ -61,6 +61,13 @@ export const compose = {
   // — card 12: posts in the feed, the server —
 
   // — card 13: posts in the feed, the screen —
+  // "Post" where it stands on no page, as in the feed: which page is the post for (SPEC C2)?
+  'choose.title': 'পোস্টটি কোন পাতার জন্য?',
+  'choose.near': '{kind} · এখন আপনার মানচিত্রে',
+  'choose.search': 'কাজ, এলাকা, অফিস বা প্রতিষ্ঠান খুঁজুন',
+  'choose.search.or': 'অথবা কাজ, এলাকা, অফিস বা প্রতিষ্ঠান খুঁজুন',
+  'choose.none': '“{q}” লিখে কিছু পাওয়া যায়নি। অফিস বা প্রতিষ্ঠানের নামের একটি অংশ লিখেও খুঁজতে পারেন।',
+  'choose.another': 'অন্য পাতা',
 
   // — card 14: comments and likes —
 
