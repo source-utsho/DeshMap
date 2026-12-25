@@ -402,7 +402,8 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirst
     const startsHere = (target: Element) => {
       if (target.closest('[data-pane-rail]')) return true;
       if (paneRef.current === 'map') return Boolean(target.closest('[data-testid="sheet-handle"]'));
-      return Boolean(target.closest(`.dm-pane[data-side="${paneRef.current}"]`)) && !target.closest('[data-no-swipe]');
+      // A sheet that was opened from the pane is in it, and over all of the screen: what is dragged there is its own.
+      return Boolean(target.closest(`.dm-pane[data-side="${paneRef.current}"]`)) && !target.closest('dialog, [data-no-swipe]');
     };
 
     const onDown = (event: PointerEvent) => {

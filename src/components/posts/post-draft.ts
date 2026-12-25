@@ -5,7 +5,7 @@
 
 import { keptIntent, pageOf, tab, type Store } from '@/lib/posts/intent';
 import { checkPostText } from '@/lib/posts/text';
-import { POST_STATES, type PageRef, type PostState } from '@/lib/posts/types';
+import { PAGE_KINDS, POST_STATES, type PageRef, type PostPage, type PostState } from '@/lib/posts/types';
 
 /** Why a post did not go through: a key of the `compose.sheet` words; at a limit, from when the member can post again. */
 export type DraftProblem = { key: 'offline' | 'network' | 'failed' | 'signedOut' | 'blocked' | 'gone' } | { key: 'hour' | 'day' | 'address'; from: number };
@@ -32,6 +32,7 @@ export class PostDraft {
 
   /** A sheet shows it now. If none does, whoever sent it says what became of it. */
   shown = false;
+  #page: PostPage | null = null;
 
   get = (): DraftState => this.#now;
   subscribe = (look: () => void): (() => void) => {
@@ -41,6 +42,15 @@ export class PostDraft {
   #set(change: Partial<DraftState>): void {
     this.#now = { ...this.#now, ...change };
     for (const look of this.#seen) look();
+  }
+
+  /** In a sheet that asks for the page: the member has chosen it for these words, or wants another. */
+  turnTo(page: PostPage | null): void {
+    this.#page = page;
+  }
+  /** The page such a sheet begins with: that of the words in hand, or of those that waited for the way back. Without words it is null, and the sheet asks. */
+  pageOfWords(): PostPage | null {
+    return this.#now.words ? this.#page : keptPage();
   }
 
   /** A sheet shows it. Words that waited for the way back are here again, unless there are newer ones. */
@@ -88,7 +98,7 @@ export class PostDraft {
   }
 
   /** The member goes to sign in again. On the way to Facebook the page is left, and the words wait in this tab. */
-  leaveToSignIn(page: PageRef): void {
+  leaveToSignIn(page: PostPage): void {
     this.#stay();
     this.#left = () => {
       if (keptIntent(pageOf(window.location)) === 'post') keepWords(page, this.#now.words);
@@ -147,26 +157,40 @@ function newKey(): string {
 const KEY = 'deshmap.words';
 /** As long as what was tapped is kept (KEPT_MS in src/lib/posts/intent.ts). */
 const WORDS_MS = 30 * 60_000;
-const nameOf = ({ kind, id }: PageRef) => `${kind}:${id}`;
 
-export function keepWords(page: PageRef, words: string, now = Date.now(), store: Store | null = tab()): void {
+export function keepWords({ kind, id, name }: PostPage, words: string, now = Date.now(), store: Store | null = tab()): void {
   if (!words.trim()) return;
   try {
-    store?.setItem(KEY, JSON.stringify({ page: nameOf(page), words, at: now }));
+    store?.setItem(KEY, JSON.stringify({ page: { kind, id, name }, words, at: now }));
   } catch {
     // Not kept: there is no storage in this browser.
   }
 }
 
-/** What was kept for this page not long ago. It is read once: whatever was there is gone afterwards. */
-export function takeWords(page: PageRef, now = Date.now(), store: Store | null = tab()): string | null {
+/** What was kept not long ago, and for which page. */
+function wordsKept(now: number, store: Store | null): { page: PostPage; words: string } | null {
   try {
-    const kept = store?.getItem(KEY);
-    if (kept == null) return null;
-    store!.removeItem(KEY);
-    const { page: of, words, at } = JSON.parse(kept) as { page?: unknown; words?: unknown; at?: unknown };
-    return of === nameOf(page) && typeof words === 'string' && typeof at === 'number' && now - at <= WORDS_MS ? words : null;
+    const { page, words, at } = JSON.parse(store?.getItem(KEY) ?? 'null') as { page: { [is in keyof PostPage]?: unknown }; words?: unknown; at?: unknown };
+    const kind = PAGE_KINDS.find((one) => one === page.kind);
+    if (!kind || typeof page.id !== 'string' || typeof page.name !== 'string' || typeof words !== 'string' || typeof at !== 'number' || now - at > WORDS_MS) return null;
+    return { page: { kind, id: page.id, name: page.name }, words };
   } catch {
     return null;
   }
+}
+
+/** The page that words were kept for. They stay where they are, for takeWords(). */
+export function keptPage(now = Date.now(), store: Store | null = tab()): PostPage | null {
+  return wordsKept(now, store)?.page ?? null;
+}
+
+/** What was kept for this page not long ago. It is read once: whatever was there is gone afterwards. */
+export function takeWords(page: PageRef, now = Date.now(), store: Store | null = tab()): string | null {
+  const was = wordsKept(now, store);
+  try {
+    store?.removeItem(KEY);
+  } catch {
+    // Nothing was kept either.
+  }
+  return was && was.page.kind === page.kind && was.page.id === page.id ? was.words : null;
 }

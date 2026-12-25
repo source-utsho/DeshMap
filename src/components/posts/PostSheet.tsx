@@ -8,7 +8,7 @@
 import { BookOpenText, Eye, LoaderCircle, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SAID } from '@/components/join/join-client';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
@@ -26,16 +26,35 @@ import { checkPostText, MAX_POST_LETTERS } from '@/lib/posts/text';
 import type { PostState } from '@/lib/posts/types';
 import { takeName } from './my-name';
 import { keepWords, PostDraft, type DraftProblem } from './post-draft';
-import type { PostSheetPartProps } from './PostSheetLazy';
+import type { PostPage, PostSheetPartProps } from './PostSheetLazy';
 
 const WORDS = { bn: { compose: composeBn }, en: { compose: composeEn } };
 
-export function PostSheet(props: PostSheetPartProps) {
+/** The sheet's words, which come with its code and not with the page. */
+export function ComposeWords({ children }: { children: React.ReactNode }) {
   const { lang } = useI18n();
   return (
     <I18nProvider lang={lang} messages={WORDS[lang]}>
-      <Sheet {...props} />
+      {children}
     </I18nProvider>
+  );
+}
+
+export interface PostSheetOwnProps extends PostSheetPartProps {
+  /** The page was chosen in the sheet a moment ago: on with the words. Else the title has the focus, and no keyboard hides what is to be read first. */
+  toWords?: boolean;
+  /** Chosen in the sheet, and another one can be. */
+  onAnother?: () => void;
+}
+
+/** For a page. The frame takes PageChooser.tsx where there is none. */
+export function PostSheet({ page, ...props }: PostSheetOwnProps) {
+  return (
+    page && (
+      <ComposeWords>
+        <Sheet page={page} {...props} />
+      </ComposeWords>
+    )
   );
 }
 
@@ -63,7 +82,7 @@ function problemLine(problem: DraftProblem, lang: Lang, t: Translator): string {
   return t(`compose.sheet.${problem.key}`, { time: tonight ? t('compose.sheet.tonight', { time }) : time });
 }
 
-function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostSheetPartProps) {
+function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent, toWords, onAnother }: PostSheetOwnProps & { page: PostPage }) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const router = useRouter();
@@ -71,7 +90,12 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
   const { words, sending, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   const [reader, setReader] = useState<Reader>({ at: 'asked' });
   const [asking, setAsking] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
   const { kind, id } = page;
+
+  useEffect(() => {
+    if (toWords) box.current?.focus();
+  }, [toWords]);
 
   useEffect(() => {
     onDraft(draft);
@@ -115,6 +139,7 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
 
   const post = async () => {
     const became = await draft.send(page);
+    if (became && 'id' in became && became.state === 'public') onPosted?.(became.id, page);
     if (!became || draft.shown) return;
     // The sheet was closed while the post was on its way.
     if ('id' in became) {
@@ -159,9 +184,17 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1 pb-3">
-        <p className="text-small text-muted" data-testid="post-for">
-          {t('compose.sheet.page')} <span className="line-clamp-2 text-body font-medium text-fg">{page.name}</span>
-        </p>
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-small text-muted" data-testid="post-for" data-page={`${kind}:${id}`}>
+            {t('compose.sheet.page')} <span className="line-clamp-2 text-body font-medium text-fg">{page.name}</span>
+          </p>
+          {onAnother && (
+            // Not while the post is on its way: it goes to this page.
+            <button type="button" aria-disabled={sending || undefined} onClick={sending ? undefined : onAnother} className={buttonClass('outline', 'min-h-11 flex-none px-4 text-small aria-disabled:opacity-50')} data-testid="post-another">
+              {t('compose.choose.another')}
+            </button>
+          )}
+        </div>
         <div>
           {/* The count stands above the box: below it, the phone's keyboard would hide it. */}
           <div className="flex items-end justify-between gap-3 text-small">
@@ -174,6 +207,7 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
           </div>
           <textarea
             id="post-words"
+            ref={box}
             value={words}
             readOnly={sending}
             onChange={(event) => draft.write(event.target.value)}

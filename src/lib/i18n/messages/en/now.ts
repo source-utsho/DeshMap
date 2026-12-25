@@ -68,6 +68,9 @@ export const now: Translation<typeof source> = {
   'posts.end': 'Those are all the posts here from the last 180 days.',
   'posts.ended': 'Nothing older is shown here. Older posts are under “People’s posts”.',
   'posts.ended.open': 'See people’s posts',
+  // After a post from the feed, when this list does not hold it.
+  'posts.where': 'Your post is on the page “{page}”.',
+  'posts.where.see': 'See your post',
 
   // Pages to follow (card C6): every reason is a number from the record, never a count of people.
   'suggest.all': 'See all',

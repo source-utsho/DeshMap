@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { buttonClass, type ButtonVariant } from '@/components/ui/Button';
+import { carriesIntent } from '@/lib/posts/intent';
 import { JoinSheetLazy, preloadJoinSheet } from './JoinSheetLazy';
 
 export function JoinButton({
@@ -15,12 +16,15 @@ export function JoinButton({
   variant = 'primary',
   className,
   onJoined,
+  besidePost = false,
 }: {
   label: string;
   variant?: ButtonVariant;
   className?: string;
   /** The sheet closed signed in: the host takes its Join line away in that frame, not after the page's refresh (C17 item 2). */
   onJoined?: () => void;
+  /** "Post", or another button that only a member can use (member-action.tsx), is on the same screen: an address that says what a visitor was about to do is for that one to read, `#join=…` with it. */
+  besidePost?: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   // null: closed; otherwise the `#join=` fragment the sheet opens with ("" for a tap).
@@ -28,12 +32,12 @@ export function JoinButton({
 
   useEffect(() => {
     const { hash, pathname, search } = window.location;
-    if (!hash.startsWith('#join=')) return;
+    if (!hash.startsWith('#join=') || (besidePost && carriesIntent(search))) return;
     history.replaceState(history.state, '', pathname + search);
     // The address is read after hydration: the server never sees a fragment.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpen(hash);
-  }, []);
+  }, [besidePost]);
 
   return (
     <>

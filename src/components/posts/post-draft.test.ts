@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_ID } from '@/lib/identity/token';
 import { keepIntent } from '@/lib/posts/intent';
-import type { PageRef } from '@/lib/posts/types';
-import { keepWords, PostDraft, takeWords } from './post-draft';
+import type { PostPage } from '@/lib/posts/types';
+import { keepWords, keptPage, PostDraft, takeWords } from './post-draft';
 
 // What the post sheet does with the words, the key and the answers (docs/specs/network-3-posts, C5,
 // C6, C8). The screen is e2e/net3-post-sheet.spec.ts.
 
-const PAGE: PageRef = { kind: 'place', id: 'U-166' };
+const PAGE: PostPage = { kind: 'place', id: 'U-166', name: 'কাপাসিয়া উপজেলা' };
 const NOW = Date.UTC(2026, 11, 25, 8, 20, 30); // 2:20:30 pm in Dhaka
 
 type Answer = Response | 'cut' | 'silent';
@@ -50,8 +50,8 @@ describe('sending', () => {
   it('sends the page and the words, and says what became of the post', async () => {
     const one = draft('<b>শুরু</b>\nhttps://example.com');
     // A page that comes with more than its kind and id: the address refuses anything else.
-    await one.send({ ...PAGE, name: 'কাপাসিয়া' } as PageRef);
-    expect(sent).toEqual([{ url: '/api/posts', method: 'POST', body: { key: expect.stringMatching(IDENTITY_ID), page: PAGE, body: '<b>শুরু</b>\nhttps://example.com' } }]);
+    await one.send(PAGE);
+    expect(sent).toEqual([{ url: '/api/posts', method: 'POST', body: { key: expect.stringMatching(IDENTITY_ID), page: { kind: 'place', id: 'U-166' }, body: '<b>শুরু</b>\nhttps://example.com' } }]);
     expect(one.get()).toEqual({ words: '', sending: false, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' } });
   });
 
@@ -275,12 +275,13 @@ describe('what went wrong', () => {
   });
 });
 
-describe('the words of somebody who leaves the page to sign in on Facebook', () => {
-  const tab = () => {
-    const kept = new Map<string, string>();
-    return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), kept };
-  };
+/** What a browser keeps for one tab. */
+const tab = () => {
+  const kept = new Map<string, string>();
+  return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), kept };
+};
 
+describe('the words of somebody who leaves the page to sign in on Facebook', () => {
   it('are kept if the page is left with “Post” still tapped, on the map too; not if the Join sheet was closed, or the post sheet is open again', () => {
     for (const [address, tapped, again, words] of [
       ['/place/U-166?do=post', '/place/U-166', false, 'এক'],
@@ -321,8 +322,9 @@ describe('the words of somebody who leaves the page to sign in on Facebook', () 
     expect(store.kept.size).toBe(0);
     keepWords(PAGE, 'x', NOW, store);
     expect(takeWords(PAGE, NOW + 31 * 60_000, store)).toBeNull();
-    for (const odd of ['{', '7', 'null', '{"page":"place:U-166","at":1}']) {
+    for (const odd of ['{', '7', 'null', '{"page":"place:U-166","at":1}', `{"page":{"kind":"place","id":"U-166"},"words":"x","at":${NOW}}`]) {
       store.setItem('deshmap.words', odd);
+      expect(keptPage(NOW, store)).toBeNull();
       expect(takeWords(PAGE, NOW, store)).toBeNull();
       expect(store.kept.size).toBe(0);
     }
@@ -346,5 +348,42 @@ describe('the words of somebody who leaves the page to sign in on Facebook', () 
     expect(() => keepWords(PAGE, 'x', NOW, refusing)).not.toThrow();
     expect(takeWords(PAGE, NOW, refusing)).toBeNull();
     expect(takeWords(PAGE, NOW, null)).toBeNull();
+  });
+});
+
+// A sheet that stands on no page, as in the feed (card 13): the member chooses the page.
+describe('the page of the words', () => {
+  const other: PostPage = { kind: 'firm', id: '7', name: 'ABC Traders' };
+
+  it('is remembered with the words, and without words the sheet asks again', async () => {
+    const one = new PostDraft();
+    one.turnTo(PAGE);
+    expect(one.pageOfWords()).toBeNull(); // chosen, and closed before a word was typed
+    one.open(PAGE);
+    one.write('এক');
+    one.close();
+    expect(one.pageOfWords()).toEqual(PAGE);
+    one.turnTo(null); // another one is being chosen
+    expect(one.pageOfWords()).toBeNull();
+    expect(one.get().words).toBe('এক');
+    one.turnTo(other);
+    one.open(other);
+    expect(one.get().words).toBe('এক');
+    await one.send(other);
+    expect(sent.map((s) => s.body.page)).toEqual([{ kind: 'firm', id: '7' }]);
+    expect(one.pageOfWords()).toBeNull();
+  });
+
+  it('comes back with words that waited for the way back, and they stay for that page', () => {
+    const store = tab();
+    vi.stubGlobal('window', { sessionStorage: store });
+    keepWords(PAGE, 'রাস্তা', Date.now(), store);
+    const one = new PostDraft();
+    expect(one.pageOfWords()).toEqual(PAGE);
+    one.open(PAGE);
+    expect(one.get().words).toBe('রাস্তা');
+    expect(store.kept.size).toBe(0);
+    keepWords(other, 'x', Date.now() - 31 * 60_000, store);
+    expect(new PostDraft().pageOfWords()).toBeNull();
   });
 });
