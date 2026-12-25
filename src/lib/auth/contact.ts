@@ -37,7 +37,12 @@ const MAX_PLAIN_BYTES = 320 - 1 - NONCE_BYTES - TAG_BYTES;
  * DESHMAP_CONTACT_KEY (64 hex characters) and the two keys made from it with HKDF-SHA256. One
  * secret to back up, two keys that never meet: a mark says nothing about the lock key.
  */
-export function contactKeys(raw = process.env.DESHMAP_CONTACT_KEY): ContactKeys {
+export function contactKeys(...given: [raw?: string | undefined]): ContactKeys {
+  // Only a call with no argument reads the server's settings. A caller that passes the key of the
+  // settings it was asked about, and has none, must hear "none": a default parameter would have
+  // answered from this process's settings instead (25 Dec 2026: three tests went red, and
+  // `waysSetUp(env)` listed ways for settings without a key, once the live key was in the shell).
+  const raw = given.length ? given[0] : process.env.DESHMAP_CONTACT_KEY;
   if (!raw || !/^[0-9a-fA-F]{64}$/.test(raw)) {
     throw new Error('DESHMAP_CONTACT_KEY must be set to 64 hex characters (see .env.example)');
   }
