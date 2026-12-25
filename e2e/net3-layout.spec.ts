@@ -103,6 +103,33 @@ async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['op
   return page.locator('main');
 }
 
+/** The foot of a sheet on the map, drawn up to its full height: three posts on a work, by a member with a long name, one of them with photos. */
+async function openSheet(page: Page, { lang, after }: Parameters<Screen['open']>[1], kind: 'work' | 'place'): Promise<Locator> {
+  // Another place for each language, as they are opened side by side.
+  const upazila = { bn: 'U-17', en: 'U-229' }[lang];
+  const [{ id }] = await e2eDb()<{ id: string }[]>`
+    select anchor_record_id as id from pub.work where upazila_id = ${upazila} and anchor_record_id like 'C-%' order by work_id offset ${kind === 'work' ? 0 : 1} limit 1`;
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  const photo = { placeId: upazila, rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
+  const bodies = [`রাস্তার কাজ তিন মাস ধরে বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}\n${'কেউ কিছু বলে না। '.repeat(14)}`, 'কাজ শুরু হয়নি।', 'দীর্ঘশব্দ'.repeat(9)];
+  for (const [i, body] of bodies.entries()) {
+    await seedPost({ accountId: member.accountId, page: { kind: 'work', id }, body, photos: i === 1 ? [{ ...photo, tag: 'during' }, photo] : [], likeCount: i * 12, createdAt: new Date(Date.now() - (i + 1) * 60_000) });
+  }
+  await page.goto(kind === 'work' ? `/?work=${id}` : `/?place=${upazila}`);
+  const section = page.getByTestId('map-sheet-posts');
+  await expect(section.getByTestId('post-card')).toHaveCount(3);
+  await page.getByTestId('sheet-handle').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'full');
+  await section.evaluate((el) => {
+    const sheet = el.closest('.dm-sheet-body')!;
+    sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+  });
+  return section;
+}
+
 const SCREENS: Screen[] = [
   // The example: a page that was there before, opened by a member made for it.
   {
@@ -302,6 +329,14 @@ const SCREENS: Screen[] = [
   // — card 15: My page and the way to it —
 
   // — card 16: latest posts on the map’s sheets —
+  {
+    name: 'the latest posts in a work’s sheet on the map',
+    open: (page, at) => openSheet(page, at, 'work'),
+  },
+  {
+    name: 'the latest posts in a place’s sheet on the map',
+    open: (page, at) => openSheet(page, at, 'place'),
+  },
 
   // — card 17: part 2 data, reports —
 

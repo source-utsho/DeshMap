@@ -12,7 +12,10 @@ import { defineConfig } from '@playwright/test';
 // E2E_PROD=1 runs them against a production build instead (`next build && next start`, same port):
 // what only a production build does — offline loading through the service worker, for one — is
 // then tested fully. Stop a running `pnpm dev` first, or it is the one that gets tested.
+// E2E_BUILT=1 beside it starts the build that is there already: the switches below are read when the
+// site starts, so one build serves every set of them.
 const PRODUCTION = process.env.E2E_PROD === '1';
+const BUILT = process.env.E2E_BUILT === '1';
 // E2E_PORT lets several working copies test side by side (each runs its own server).
 const PORT = Number(process.env.E2E_PORT || 3220);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -149,11 +152,14 @@ const WEBGL_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '-
 // Chromium's made-up camera picture, allowed without asking (as e2e/camera.spec.ts): posts take photos.
 const FAKE_CAMERA_ARGS = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
 
+// The map's budget is kept with sign-up on and with posts on too: e2e/map-budget.spec.ts is in both sets.
+const BUDGET = /map-budget\.spec\.ts$/;
+
 // One step's tests, or all that belong to no step's switched-on set.
 const SELECTED = NET3
-  ? { testMatch: NET3_TESTS }
+  ? { testMatch: [NET3_TESTS, BUDGET] }
   : NET2
-    ? { testMatch: POSTS ? NET2_TESTS : [NET2_TESTS, NET3_OFF] }
+    ? { testMatch: [NET2_TESTS, BUDGET, ...(POSTS ? [] : [NET3_OFF])] }
     : NET1
       ? { testMatch: NET1_TESTS }
       : ABOUT
@@ -211,7 +217,7 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: PRODUCTION ? `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}` : `pnpm exec next dev --hostname 127.0.0.1 --port ${PORT}`,
+      command: PRODUCTION ? `${BUILT ? '' : 'pnpm build && '}pnpm start --hostname 127.0.0.1 --port ${PORT}` : `pnpm exec next dev --hostname 127.0.0.1 --port ${PORT}`,
       url: `${BASE_URL}/api/health`,
       // With posts on, this run's own: one that is already there may be on any database, the live one too.
       reuseExistingServer: !POSTS,
