@@ -144,9 +144,13 @@ for (const lang of LANGS) {
     await expect(left.getByRole('heading')).toHaveText(w.nobody);
     await expect(left.getByTestId('post-mark')).not.toHaveAttribute('data-mark');
 
-    // A visitor's menu: "Share" alone.
-    await post.getByTestId('post-menu-button').click();
+    // A visitor's menu: "Share" alone. It opens by the keyboard too, and does not stay over what the focus goes on to.
+    await post.getByTestId('post-menu-button').press('Enter');
     await expect(post.getByTestId('post-menu').getByRole('button')).toHaveText([w.share]);
+    await expect(post.getByTestId('post-share')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(post.getByTestId('post-menu')).toHaveCount(0);
+    await expect(post.getByTestId('post-page')).toBeFocused();
   });
 
   test(`“Share” sends the page’s name and the post’s address, never the member’s words (${lang})`, async ({ page }) => {

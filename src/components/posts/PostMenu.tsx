@@ -2,7 +2,7 @@
 
 // What opens under a post's "⋯" (docs/specs/network-3-posts, C7, C21, C28): "Share" for everybody
 // and, for its author, "Delete" with a second step. It hangs from the button like the share menu:
-// Escape and a press outside close it. A list of rows, so later cards add theirs here.
+// Escape, a press outside and the focus going on behind it close it. Later cards add their rows here.
 
 import { LoaderCircle, Share2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -89,6 +89,10 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
       ref={panel}
       id={id}
       role="group"
+      onBlur={(event) => {
+        const to = event.relatedTarget;
+        if (to && !busy && !event.currentTarget.contains(to) && to !== opener.current) onClose(false);
+      }}
       aria-label={step === 'ways' ? t('share.menu.label') : step === 'delete' ? t('posts.delete.title') : t('posts.menu')}
       className="absolute top-full right-0 z-10 w-68 scroll-my-3 rounded-card border border-line bg-surface p-2 text-left shadow-float"
       data-testid="post-menu"

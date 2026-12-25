@@ -151,14 +151,17 @@ function shape(photo: PostPhotoView, i: number, of: number): number {
   return of === 3 && i === 0 ? 16 / 9 : 1;
 }
 
-/** The small copies; each opens the post's own address, where they are large. One line says where all of them were taken, or each has its own. */
+/**
+ * The small copies, never drawn wider than they are; each opens the post's own address, where they
+ * are large. One line says where all of them were taken, or each has its own.
+ */
 function Photos({ post, name, lang, t }: { post: PostItem; name: string; lang: Lang; t: Translator }) {
   const { photos } = post;
   const of = photos.length;
   const places = photos.map((photo) => photoPlace(photo, lang, t));
   const together = places.every((place) => place === places[0]);
   return (
-    <div className="mt-3" data-testid="post-photos">
+    <div className="mt-3 max-w-md" data-testid="post-photos">
       <ul className="grid grid-cols-2 gap-2">
         {photos.map((photo, i) => (
           <li key={photo.id} className={cn('min-w-0', of % 2 === 1 && i === 0 && 'col-span-2')}>
