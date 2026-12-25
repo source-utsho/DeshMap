@@ -354,6 +354,31 @@ for (const lang of LANGS) {
   });
 }
 
+test('the only post of a page deleted at its address, and Back: the page does not say that it has none while it still counts one', async ({ page }) => {
+  const at = await workPage(8, 'en');
+  const author = await member();
+  const { postId } = await seed(author, at);
+  await reads(page, 'en', author);
+  await page.goto(`/w/${at.id}`);
+  await card(page).getByTestId('post-comments').click();
+  await expect(page).toHaveURL(new RegExp(`/p/${postId}$`));
+  await card(main(page)).getByTestId('post-menu-button').click();
+  await card(main(page)).getByTestId('post-delete').click();
+  await card(main(page)).getByTestId('post-delete-yes').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(WORDS.en.deleted);
+  // Its new drawing takes a while, as on a slow connection.
+  await page.route((url) => url.pathname === `/w/${at.id}`, async (route) => {
+    if (route.request().headers().rsc) await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue().catch(() => {});
+  });
+  await page.goBack();
+  await expect(page.getByTestId('posts-count')).toHaveText('1', { timeout: 1_300 }); // as it was drawn before
+  expect(await page.getByTestId('posts-none').count()).toBe(0);
+  await expect(page.getByTestId('post-card')).toHaveCount(0);
+  await expect(page.getByTestId('posts-none')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('posts-count')).toHaveCount(0);
+});
+
 test('one address says nothing of the next: two posts made one after the other', async ({ page, baseURL }) => {
   const at = await workPage(6, 'bn');
   const author = await member();

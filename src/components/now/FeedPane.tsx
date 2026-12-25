@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { JoinButton } from '@/components/join/JoinButton';
 import { JoinReturn } from '@/components/join/JoinReturn';
+import { PostButton } from '@/components/posts/PostButton';
 import { StoriesPane } from '@/components/story/StoriesPane';
 import { cn } from '@/components/ui/cn';
 import { now as nowBn } from '@/lib/i18n/messages/bn/now';
@@ -21,6 +22,7 @@ import { posts as postsEn } from '@/lib/i18n/messages/en/posts';
 import type { HomeView } from '@/lib/map/home-view';
 import type { Signup } from '@/lib/map/last-place';
 import type { NowFirstData } from '@/lib/now/client';
+import type { Posted } from './feed';
 import { JoinLine } from './JoinLine';
 import { NowView } from './NowView';
 
@@ -58,6 +60,8 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
   const [seenAll, setSeenAll] = useState(false);
   // Signed in from the sheet: the Join line goes as the sheet closes (C17 item 2).
   const [joined, setJoined] = useState(false);
+  const [posted, setPosted] = useState<Posted | null>(null);
+  const posts = signup?.posts;
   const choose = (next: Tab) => {
     setTab(next);
     if (next === 'all') setSeenAll(true);
@@ -68,10 +72,10 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
     signup?.join &&
     !joined && (
       <JoinLine bar={bar} lead={t('now.join.lead')}>
-        <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} />
+        <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} besidePost={!!posts} />
       </JoinLine>
     );
-  const joinInNow = !!signup?.posts && tab === 'now';
+  const joinInNow = !!posts && tab === 'now';
 
   return (
     <div className="flex h-full flex-col" data-testid="feed-pane" data-tab={tab}>
@@ -79,48 +83,66 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
         {t('now.rail')}
       </span>
       <div className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
-        <div
-          role="tablist"
-          aria-label={t('now.tab.label')}
-          className="mx-auto flex max-w-[60rem] gap-1 px-4"
-          data-testid="feed-tabs"
-          onKeyDown={(event) => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-            const next = tab === 'now' ? 'all' : 'now';
-            choose(next);
-            document.getElementById(`feed-tab-${next}`)?.focus();
-          }}
-        >
-          {tabs.map((id) => {
-            const on = tab === id;
-            return (
-              <button
-                key={id}
-                id={`feed-tab-${id}`}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                aria-controls={`feed-panel-${id}`}
-                tabIndex={on ? 0 : -1}
-                onClick={() => choose(id)}
-                className={cn(
-                  'pressable relative inline-flex min-h-12 items-center px-3 text-body',
-                  on ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
-                )}
-              >
-                {t(`now.tab.${id}`)}
-              </button>
-            );
-          })}
+        <div className="mx-auto flex max-w-[60rem] items-center gap-2 px-4">
+          <div
+            role="tablist"
+            aria-label={t('now.tab.label')}
+            className="flex min-w-0 flex-1 gap-1"
+            data-testid="feed-tabs"
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+              const next = tab === 'now' ? 'all' : 'now';
+              choose(next);
+              document.getElementById(`feed-tab-${next}`)?.focus();
+            }}
+          >
+            {tabs.map((id) => {
+              const on = tab === id;
+              return (
+                <button
+                  key={id}
+                  id={`feed-tab-${id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  aria-controls={`feed-panel-${id}`}
+                  tabIndex={on ? 0 : -1}
+                  onClick={() => choose(id)}
+                  className={cn(
+                    'pressable relative inline-flex min-h-12 items-center px-3 text-body',
+                    on ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
+                  )}
+                >
+                  {t(`now.tab.${id}`)}
+                </button>
+              );
+            })}
+          </div>
+          {posts && (
+            // For the page the member chooses: this is no page of the record (C2). The list then begins with the post, or says where it is.
+            <PostButton
+              near={posts.near}
+              member={posts.member}
+              label={posts.label}
+              lead={posts.lead}
+              limits={posts.limits}
+              variant="soft"
+              className="min-h-11 flex-none px-4 text-small"
+              onPosted={(id, page) => {
+                setPosted({ id, page });
+                choose('now');
+              }}
+            />
+          )}
         </div>
       </div>
 
       {/* A member back from Facebook (#join=done): no Join button here to read it (card C10b). */}
-      {signup && !signup.join && <JoinReturn done={t('now.join.done')} />}
+      {signup && !signup.join && <JoinReturn done={t('now.join.done')} besidePost={!!posts} />}
       {!joinInNow && joinLine(true)}
 
       <div id="feed-panel-now" role="tabpanel" aria-labelledby="feed-tab-now" hidden={tab !== 'now'} className="min-h-0 flex-1">
-        <NowView view={view} first={first} posts={!!signup?.posts} member={!!signup?.posts?.member} join={joinInNow && joinLine(false)} onOpen={onOpen} onClose={onClose} />
+        <NowView view={view} first={first} posts={!!posts} member={!!posts?.member} posted={posted} join={joinInNow && joinLine(false)} onOpen={onOpen} onClose={onClose} />
       </div>
       <div id="feed-panel-all" role="tabpanel" aria-labelledby="feed-tab-all" hidden={tab !== 'all'} className="min-h-0 flex-1">
         {seenAll && <StoriesPane view={view} active={active && tab === 'all'} onOpen={onOpen} onClose={onClose} />}

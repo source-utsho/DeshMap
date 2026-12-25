@@ -15,6 +15,11 @@ export interface PageRef {
   id: string;
 }
 
+/** A page a post is for, with its name as its own header gives it to this reader. */
+export interface PostPage extends PageRef {
+  name: string;
+}
+
 /**
  * The states of a post and of a comment (PLAN §2 a): seen by everybody; waiting under a hold;
  * hidden by two members' reports; removed by a moderator. A deleted one has no state: its row is

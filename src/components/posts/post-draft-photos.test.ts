@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PageRef } from '@/lib/posts/types';
+import { keepIntent } from '@/lib/posts/intent';
+import type { PostPage } from '@/lib/posts/types';
 import { PostDraft, type TakenPhoto } from './post-draft';
 
 // The photos of a post (docs/specs/network-3-posts, C3, C10, C11): kept on the phone until "Post", then
 // sent one by one, once each, and the post after them. The words are post-draft.test.ts, the screen
 // e2e/net3-photo.spec.ts.
 
-const PAGE: PageRef = { kind: 'work', id: 'T-1048576' };
+const PAGE: PostPage = { kind: 'work', id: 'T-1048576', name: 'কাপাসিয়ার সেতু' };
+const PLACE: PostPage = { kind: 'place', id: 'U-166', name: 'কাপাসিয়া উপজেলা' };
 const NOW = Date.UTC(2026, 11, 25, 8, 20, 30);
 
 type Answer = { status: number; body?: object | null; retryAfter?: number } | 'cut' | 'silent';
@@ -68,7 +70,7 @@ const photo = (name: string, change: Partial<TakenPhoto> = {}): TakenPhoto => ({
 });
 function draft(words: string, ...photos: (string | TakenPhoto)[]): PostDraft {
   const one = new PostDraft();
-  one.open(PAGE);
+  one.open();
   one.write(words);
   for (const each of photos) one.add(typeof each === 'string' ? photo(each) : each);
   return one;
@@ -106,7 +108,7 @@ describe('photos in the draft', () => {
     one.blur(idOf(one, 1), new Blob(['blurred']));
     one.remove(idOf(one, 0));
     one.close();
-    one.open(PAGE);
+    one.open();
     expect(one.get().photos).toHaveLength(1);
     expect(sent).toEqual([]);
   });
@@ -147,7 +149,7 @@ describe('sending photos', () => {
       {
         post: {
           key: expect.any(String),
-          page: PAGE,
+          page: { kind: 'work', id: 'T-1048576' },
           body: 'দুটি ছবি',
           photos: [
             { photoId: 'photo-1', position: first.position, takenAt: first.takenAt },
@@ -336,5 +338,114 @@ describe('what the server says to a position', () => {
     expect(one.get().problem).toEqual({ key: 'unsent' });
     one.remove(idOf(one, 0));
     expect(one.get().problem).toBeNull();
+  });
+});
+
+// Without photos: post-draft.test.ts. In the tab wait the words alone, whatever else the post has.
+describe('the page is left while photos are on their way, or before anybody knows that the post is there', () => {
+  let store: { kept: Map<string, string> } & Record<string, unknown>;
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    store = { kept, getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => void kept.set(name, value), removeItem: (name: string) => void kept.delete(name) };
+    vi.stubGlobal('window', { sessionStorage: store });
+  });
+  const waits = () => [...store.kept.values()].join();
+  const by = (name: string, words: string, ...photos: string[]) => {
+    const one = draft('', ...photos);
+    one.readBy(name, PAGE);
+    if (words) one.write(words);
+    return one;
+  };
+
+  it('the words wait from the first upload on, and with a key only once the post itself goes; a photo, its id and its place never do', async () => {
+    photoAnswers = ['silent'];
+    const one = by('Alo', 'এক', 'a', 'b');
+    void one.send(PAGE);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(names()).toEqual(['a']);
+    const page = { kind: 'work', id: 'T-1048576', name: 'কাপাসিয়ার সেতু' };
+    expect(JSON.parse(waits())).toEqual({ page, words: 'এক', by: 'Alo', at: NOW });
+    // The first photo never got an answer. This time both do, and the post's own is lost.
+    await vi.advanceTimersByTimeAsync(30_000);
+    photoAnswers = [took()];
+    postAnswers = ['cut'];
+    await one.send(PAGE);
+    expect(JSON.parse(waits())).toEqual({ page, words: 'এক', by: 'Alo', tried: { post: JSON.stringify({ page: { kind: 'work', id: 'T-1048576' }, body: 'এক' }), key: posts()[0]!.key }, at: expect.any(Number) });
+    for (const never of ['photo', '24.1', '90.5', String(NOW)]) expect(waits().replace(/"at":\d+/, ''), never).not.toContain(never);
+  });
+
+  it('they are not a second post when the first one is there; with new photos they are another', async () => {
+    postAnswers = ['cut'];
+    await by('Alo', 'এক', 'a').send(PAGE);
+    const left = waits();
+    const [first] = posts();
+    for (const [photos, same] of [[[], true], [['c'], false]] as const) {
+      sent = [];
+      store.kept.set('deshmap.words', left);
+      const one = by('Alo', '', ...photos);
+      expect(one.get().words).toBe('এক');
+      await one.send(PAGE);
+      expect(posts()[0]!.key === first!.key).toBe(same);
+    }
+  });
+
+  it('once the post is there nothing waits, and a photo without words leaves nothing at all', async () => {
+    await by('Alo', 'এক', 'a').send(PAGE);
+    expect(waits()).toBe('');
+    postAnswers = ['cut', { status: 201, body: { id: 'x', state: 'public' } }];
+    const one = by('Alo', '', 'a');
+    await one.send(PAGE);
+    expect(waits()).toBe('');
+    await one.send(PAGE);
+    const [, lost, again] = posts();
+    expect(again).toEqual(lost); // the same key, in the sheet that stayed open
+  });
+
+  it('signing in again on Facebook: the words wait without the photos', () => {
+    const leaving = new Set<() => void>();
+    vi.stubGlobal('window', {
+      sessionStorage: store,
+      location: { pathname: '/w/T-1048576', search: '' },
+      addEventListener: (_: 'pagehide', act: () => void) => leaving.add(act),
+      removeEventListener: (_: 'pagehide', act: () => void) => leaving.delete(act),
+    });
+    keepIntent('post', '/w/T-1048576');
+    const one = by('Alo', 'এক', 'a');
+    one.leaveToSignIn(PAGE);
+    for (const act of leaving) act();
+    const words = store.kept.get('deshmap.words');
+    expect(JSON.parse(words!)).toMatchObject({ words: 'এক' });
+    for (const never of ['photo', '24.1', '90.5']) expect(words, never).not.toContain(never);
+  });
+});
+
+describe('whose photos they are, and for which page', () => {
+  it('stay when another page is chosen, and a sheet that asks for the page knows it; what is said of a work goes where there is none', () => {
+    const one = draft('', 'a', 'b');
+    one.turnTo(PAGE);
+    one.mark(idOf(one, 0), 'before');
+    one.close();
+    expect(one.pageOfWords()).toEqual(PAGE);
+    one.turnTo(null); // another one is being chosen
+    expect(one.get().photos.map((each) => each.tag)).toEqual(['before', null]);
+    one.turnTo({ ...PAGE, id: 'T-2097152' });
+    expect(one.get().photos.map((each) => each.tag)).toEqual(['before', null]);
+    one.turnTo(PLACE);
+    expect(one.get().photos.map((each) => each.tag)).toEqual([null, null]);
+    expect(new PostDraft(photo('first')).pageOfWords()).toBeNull(); // taken before any page was chosen
+  });
+
+  it('go with the member who took them: under another name only the words are left', async () => {
+    const one = new PostDraft(photo('first'));
+    one.open();
+    one.readBy('Alo', PAGE);
+    one.write('এক');
+    one.add(photo('second'));
+    one.readBy('Alo', PAGE); // back from another tab, or signed in again
+    expect(one.get().photos).toHaveLength(2);
+    one.readBy('Badal', PAGE);
+    expect(one.get()).toMatchObject({ words: 'এক', photos: [] });
+    await one.send(PAGE);
+    expect(names()).toEqual(['post']);
   });
 });

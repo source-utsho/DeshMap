@@ -6,6 +6,7 @@
 import type { AnyPlaceTier } from '../i18n/glossary';
 import { isPlaceTier } from '../i18n/glossary';
 import { isPlaceId } from '../ids';
+import type { PhotoLimits, PostPage } from '../posts/types';
 import type { BBox } from './config';
 
 const KEY = 'deshmap.lastPlace';
@@ -111,6 +112,16 @@ export interface Signup {
   start: LastPlace | null;
   /** "Keep my area where I am" is on (C9): Panes loads here-now. */
   here?: true;
-  /** People's posts are on (step 3, postsLive()), and whether the reader is signed in. Not there while they are off. */
-  posts?: { member: boolean };
+  /** People's posts are on (step 3, postsLive()). Not there while they are off. */
+  posts?: {
+    /** The reader is signed in. */
+    member: boolean;
+    /** What "Post" in the feed offers before a search (C2): the work that is open on the map, then the place. None for the whole country. */
+    near: PostPage[];
+    /** The button's words, which are not in the browser: `compose.post.button`, and `compose.lead.post` for a visitor. */
+    label: string;
+    lead: string;
+    /** photoLimits(): what the position of a photo must keep to. */
+    limits: PhotoLimits;
+  };
 }

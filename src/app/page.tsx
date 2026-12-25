@@ -12,6 +12,7 @@ import { latestPosts, MapSheetPosts } from '@/components/posts/MapSheetPosts';
 import { HomeShell } from '@/components/shell/HomeShell';
 import { PaneRail } from '@/components/shell/PaneRail';
 import { paneHref, paneOf } from '@/components/shell/panes';
+import { workHeadline } from '@/components/work/WorkCard';
 import { hereOf, startPlaceOf } from '@/lib/auth/area';
 import { signupLive } from '@/lib/auth/send';
 import { currentAccount } from '@/lib/auth/session';
@@ -32,7 +33,8 @@ import { mapDataVersion, mapLegend, placeNow } from '@/lib/map/server/data';
 import { chipText } from '@/lib/map/server/tiles';
 import { defaultReach, nowUrl, reachOptions, type NowFirstData } from '@/lib/now/client';
 import { postsLive } from '@/lib/posts/live';
-import type { PageRef } from '@/lib/posts/types';
+import { photoLimits } from '@/lib/posts/settings';
+import type { PageRef, PostPage } from '@/lib/posts/types';
 import { netPagesFeed, netSignup } from '@/lib/switches';
 import { mapFontFamilies } from './fonts';
 
@@ -185,7 +187,12 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     if (member && (await hereOf(member.accountId)).on) signup.here = true;
     // People's posts (step 3) stand on sign-up. A blocked member is a member here, as on every page of the
     // record: what they try is refused with the reason, and no Join sheet opens for them.
-    if (postsLive()) signup.posts = { member: account !== null };
+    if (postsLive()) {
+      const near: PostPage[] = [];
+      if (work) near.push({ kind: 'work', id: work.recordId, name: workHeadline(work.card, lang) });
+      if (place) near.push({ kind: 'place', id: placeId, name: placeName(place, lang) });
+      signup.posts = { member: account !== null, near, label: t('compose.post.button'), lead: t('compose.lead.post'), limits: photoLimits() };
+    }
   }
 
   // The feed opened by its address (C5, SPEC A14, A25): its first page is in this HTML, the same

@@ -27,6 +27,11 @@ export function LikeButton({ post, member }: LikeButtonProps) {
   /** What the reader has tapped, until the server has said something of it. */
   const [wish, setWish] = useState<boolean | null>(null);
   const [problem, setProblem] = useState<ActProblem | null>(null);
+  const [was, setWas] = useState(member);
+  if (was !== member) {
+    setWas(member);
+    if (member) setProblem(null); // signed in, perhaps elsewhere on the page: "You are signed out" is over
+  }
   /** The same, for the one request that runs; null: none does. */
   const wanted = useRef<boolean | null>(null);
 
@@ -87,11 +92,10 @@ export function LikeButton({ post, member }: LikeButtonProps) {
         {count ? <span data-testid="post-likes">{count}</span> : t('posts.like')}
       </button>
       {joinSheet}
-      {problem && ( // Under the whole row, wherever it stands in it; no empty line waits for it in every post of a list.
-        <p role="alert" className="order-last basis-full pb-2 text-small text-fg" data-testid="post-like-problem">
-          {actLine(problem, t)}
-        </p>
-      )}
+      {/* Under the whole row, wherever it stands in it. Always there, or a screen reader may miss its first words; empty, it takes no room. */}
+      <p role="alert" className="order-last basis-full text-small text-fg not-empty:pb-2 empty:absolute" data-testid="post-like-problem">
+        {problem && actLine(problem, t)}
+      </p>
     </>
   );
 }

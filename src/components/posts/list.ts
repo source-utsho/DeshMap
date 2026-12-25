@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang } from '@/lib/i18n/lang';
+import { forgetSavedWith } from '@/lib/offline/saved';
 import type { CommentsNow, LikesNow, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
 
 /** The posts on screen and where the older ones start. */
@@ -80,9 +81,18 @@ export function beside(posts: readonly { id: string }[], id: string): { before: 
 
 const lists = new Map<string, Shown>();
 const deleted = new Set<string>();
+/** Posts made in this tab, each with its page, until a drawing of that page has brought them. */
+const made = new Map<string, string>();
+const pageName = ({ kind, id }: PageRef) => `${kind} ${id}`;
+const lookers = new Set<() => void>();
+const look = (tell: () => void) => {
+  lookers.add(tell);
+  return () => void lookers.delete(tell);
+};
+const tellAll = () => lookers.forEach((tell) => tell());
 
 /** Whose list it is: the same posts are another list to somebody who has signed out since. */
-const nameOf = (page: PageRef, member: boolean) => `${page.kind} ${page.id} ${member}`;
+const nameOf = (page: PageRef, member: boolean) => `${pageName(page)} ${member}`;
 
 /** For Back to this page: the posts that were loaded, so that the reader finds the one they left from. */
 export function keepList(page: PageRef, member: boolean, shown: Shown): void {
@@ -102,23 +112,44 @@ export function deletedHere(): readonly string[] {
   return [...deleted];
 }
 
+/** A post that everybody can see, made in this tab. What it holds of the post's page was drawn before it. */
+export function keepMade(id: string, page: PageRef): void {
+  made.set(id, pageName(page));
+  tellAll();
+}
+
+/** Whether no drawing of its page has brought this post yet. */
+export function madeHere(id: string): boolean {
+  return made.has(id);
+}
+
+/** Whether a post is missing on this page, which was made here since. */
+export function useMade(page: PageRef): boolean {
+  const name = pageName(page);
+  return useSyncExternalStore(
+    look,
+    () => [...made.values()].includes(name),
+    () => false,
+  );
+}
+
+/** A page was drawn, with these posts on it. */
+export function drawnWith(posts: readonly { id: string }[]): void {
+  if (posts.filter(({ id }) => made.delete(id)).length > 0) tellAll();
+}
+
 /** The hearts and comments of a post, and when the server counted them. */
 export type Counts = LikesNow & CommentsNow;
 type Counted = Counts & Pick<PostItem, 'id'>;
 
 /** Of each post the newest counts this tab has heard of. A page that Back brings again, a list that was kept, an answer that was on its way: each holds a copy of its own time. */
 const counts = new Map<string, Counts>();
-const lookers = new Set<() => void>();
-const look = (tell: () => void) => {
-  lookers.add(tell);
-  return () => void lookers.delete(tell);
-};
 
 /** What the server has just said of a post's counts: with the post, or as its answer to a like or a comment. The newer stays. */
 export function keepCounts(id: string, { liked, likes, comments, readAt }: Counts): void {
   if (readAt <= (counts.get(id)?.readAt ?? -1)) return;
   counts.set(id, { liked, likes, comments, readAt });
-  for (const tell of lookers) tell();
+  tellAll();
 }
 
 /** The counts of a post as they are to be shown: those of this copy, or newer ones. */
@@ -138,6 +169,18 @@ export function useCounts(post: Counted): Counts {
   return countsOf(post);
 }
 
+/** At "Sign out": which posts were the member's own, and which they liked, is nobody else's to see. */
+export function forgetReader(): void {
+  lists.clear();
+  counts.clear();
+}
+
+/** The focus is still in this part of the page, or nowhere. Else the reader has gone on, and an answer that comes late leaves it where it is. */
+export function stillIn(box: HTMLElement | null): boolean {
+  const at = document.activeElement;
+  return at === document.body || !!box?.contains(at);
+}
+
 /* ───────────── "Delete" ───────────── */
 
 /** Why "Delete" did not go through: a key of the `posts` words, and what goes into it. */
@@ -155,6 +198,10 @@ export async function deletePost(id: string, lang: Lang): Promise<'deleted' | 'g
     response = await fetch(`/api/posts/${id}`, { method: 'DELETE', credentials: 'same-origin', cache: 'no-store' });
   } catch {
     return { key: 'network' };
+  }
+  if (response.ok || response.status === 404) {
+    made.delete(id);
+    void forgetSavedWith(id); // nor does it stay on the phone, for reading offline
   }
   if (response.ok) {
     keepDeleted(id);

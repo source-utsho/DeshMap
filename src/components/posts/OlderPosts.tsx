@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import type { PageRef, PostItemList } from '@/lib/posts/types';
-import { askPart, type End } from './list';
+import { askPart, stillIn, type End } from './list';
 
 /** The list has to change under every one of them: more tries than anybody can delete or post meanwhile. */
 const MAX_TRIES = 4;
@@ -46,8 +46,7 @@ export function OlderPosts({ page, end, onPart }: OlderPostsProps) {
       for (let tries = 1; ; tries++) {
         const from = now.current.end;
         const part = await askPart(page, from.cursor, request.signal);
-        const at = document.activeElement;
-        if (now.current.onPart(part, from, at === document.body || !!box.current?.contains(at))) break;
+        if (now.current.onPart(part, from, stillIn(box.current))) break;
         if (tries === MAX_TRIES) throw new Error('the list keeps changing');
       }
       setProblem(null);

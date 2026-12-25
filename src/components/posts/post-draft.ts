@@ -5,9 +5,10 @@
 // "Post", and so does the position it was taken on.
 
 import { MAX_PHOTOS, type PhotoTag } from '@/lib/contrib/rules';
-import { keptIntent, pageOf, tab, type Store } from '@/lib/posts/intent';
+import { keptIntent, pageOf } from '@/lib/posts/intent';
+import { forgetWords, keepWords, keptPage, takeWords, type Tried } from '@/lib/posts/kept-words';
 import { checkPostText } from '@/lib/posts/text';
-import { POST_STATES, type PageRef, type PostState } from '@/lib/posts/types';
+import { POST_STATES, type PageRef, type PostPage, type PostState } from '@/lib/posts/types';
 import type { TimedPosition } from './photo-fix';
 import { overAt, uploadPhoto } from './photo-upload';
 
@@ -51,10 +52,14 @@ export interface DraftState {
 
 /** After this long without an answer the member can try again. */
 const PATIENCE_MS = 30_000;
-/** About one try, and over when the words or photos change. The others are about the member, the page or a photo. */
+/** About one try: another one may go through, and it is over when the words or photos change. The others are about the member, the page or a photo. */
 const OF_THE_TRY = ['offline', 'network', 'failed'];
+export const tryAgain = (problem: DraftProblem | null): boolean => problem !== null && OF_THE_TRY.includes(problem.key);
 /** What the server says of a photo's position. */
 const REASONS: Record<string, PhotoReason> = { outside: 'outside', too_coarse: 'rough', stale: 'stale', clock: 'clock', old: 'old' };
+
+/** As a post without photos has them (#tried). */
+const NONE = '[]';
 
 let made = 0;
 const inDraft = ({ tag = null, ...taken }: TakenPhoto): DraftPhoto => ({ ...taken, tag, id: `photo-${++made}`, photoId: null });
@@ -62,12 +67,17 @@ const inDraft = ({ tag = null, ...taken }: TakenPhoto): DraftPhoto => ({ ...take
 export class PostDraft {
   #now: DraftState;
   #seen = new Set<() => void>();
-  /** The last try whose post is not known to be there: the same post goes under the same key, or it could be made twice. */
-  #tried: { post: string; key: string } | null = null;
+  /** The last try whose post is not known to be there: the same post goes under the same key, or it could be made twice. Its photos stand by themselves, as they never wait in the tab. */
+  #tried: (Tried & { photos: string }) | null = null;
+  /** The name in the sheet, once it is known: whose words these are. */
+  #by: string | undefined;
+  /** The words of this draft that wait in the tab, in case the page is left. */
+  #kept: string | null = null;
   #left: (() => void) | null = null;
 
   /** A sheet shows it now. If none does, whoever sent it says what became of it. */
   shown = false;
+  #page: PostPage | null = null;
 
   /** `first`: a photo that was taken before the sheet opened. */
   constructor(first?: TakenPhoto) {
@@ -84,13 +94,36 @@ export class PostDraft {
     for (const look of this.#seen) look();
   }
 
-  /** A sheet shows it. Words that waited for the way back are here again, unless there are newer ones. */
-  open(page: PageRef): void {
+  /** In a sheet that asks for the page: the member has chosen it for these words and photos, or wants another. */
+  turnTo(page: PostPage | null): void {
+    this.#page = page;
+    // Before, during and after are said of a work alone.
+    if (page && page.kind !== 'work') this.#change((photos) => photos.map((photo) => ({ ...photo, tag: null })));
+  }
+  /** The page such a sheet begins with: that of the words and photos in hand, or of words that waited for the way back. Without any it is null, and the sheet asks. */
+  pageOfWords(): PostPage | null {
+    return this.#now.words || this.#now.photos.length > 0 ? this.#page : keptPage();
+  }
+
+  open(): void {
     this.shown = true;
     this.#stay();
     this.#forget();
-    const kept = takeWords(page);
-    if (kept && !this.#now.words) this.#set({ words: kept });
+  }
+  /** The sheet has heard who is signed in. Words of theirs that waited for the way back are here again, with their key, unless there are newer ones. */
+  readBy(name: string, page: PageRef): void {
+    const another = this.#by !== undefined && this.#by !== name;
+    this.#by = name;
+    const { words, sending, problem } = this.#now;
+    if (problem?.key === 'signedOut') this.#set({ problem: null });
+    // With a photo goes the spot where the one who took it stood, and nobody else has been told so.
+    if (another) this.#change(() => []);
+    if (words || sending) return;
+    const was = takeWords(page, name);
+    if (!was) return;
+    this.#page = was.page;
+    this.#tried = was.tried ? { ...was.tried, photos: NONE } : null;
+    this.#set({ words: was.words });
   }
   close(): void {
     this.shown = false;
@@ -105,7 +138,12 @@ export class PostDraft {
   write(words: string): void {
     const { sending, problem } = this.#now;
     if (sending) return;
-    this.#set({ words, problem: problem && OF_THE_TRY.includes(problem.key) ? null : problem });
+    if (!words.trim()) this.#letGo(); // What a member takes out does not come back.
+    this.#set({ words, problem: tryAgain(problem) ? null : problem });
+  }
+  #letGo(): void {
+    if (this.#kept !== null) forgetWords(this.#kept);
+    this.#kept = null;
   }
 
   /* ───────────── photos ───────────── */
@@ -132,7 +170,7 @@ export class PostDraft {
     const { problem } = this.#now;
     const over =
       problem !== null &&
-      (OF_THE_TRY.includes(problem.key) || (problem.key === 'refused' ? photos.every((photo) => photo.id !== problem.photo) : ['photos', 'unsent'].includes(problem.key) && photos.length === 0));
+      (tryAgain(problem) || (problem.key === 'refused' ? photos.every((photo) => photo.id !== problem.photo) : ['photos', 'unsent'].includes(problem.key) && photos.length === 0));
     this.#set({ photos, problem: over ? null : problem });
     return true;
   }
@@ -140,20 +178,27 @@ export class PostDraft {
   /* ───────────── sending ───────────── */
 
   /** Sends the photos, one by one, and then the post, once, however often it is called meanwhile. What became of it is in the state for a sheet that is open, and else for whoever sent it. */
-  async send({ kind, id }: PageRef): Promise<DraftState['sent'] | DraftProblem> {
+  async send(page: PostPage): Promise<DraftState['sent'] | DraftProblem> {
     const { words, sending } = this.#now;
     const check = checkPostText(words);
     const wordless = !check.ok && check.reason === 'empty' && this.#now.photos.length > 0;
     if (sending || !(check.ok || wordless)) return null;
     if (navigator.onLine === false) return this.#failed({ key: 'offline' });
     this.#set({ sending: true, problem: null });
-    const stopped = await this.#upload();
-    if (stopped) return this.#failed(stopped);
+    // From here on the page can be left, and then nobody hears the answer: until the post is there, its words wait in the tab.
+    this.#kept = words;
+    if (this.#now.photos.length > 0) {
+      keepWords({ page, words, by: this.#by });
+      const stopped = await this.#upload();
+      if (stopped) return this.#failed(stopped);
+    }
+    const post = { page: { kind: page.kind, id: page.id }, body: check.ok ? check.text : '' };
     const photos = this.#now.photos.map(({ photoId, position, takenAt, tag }) => ({ photoId, position, takenAt, ...(tag && { tag }) }));
-    const post = { page: { kind, id }, body: check.ok ? check.text : '', ...(photos.length > 0 && { photos }) };
-    const same = JSON.stringify(post);
-    if (this.#tried?.post !== same) this.#tried = { post: same, key: newKey() };
-    const became = await ask({ key: this.#tried.key, ...post });
+    const same = { post: JSON.stringify(post), photos: JSON.stringify(photos) };
+    if (this.#tried?.post !== same.post || this.#tried.photos !== same.photos) this.#tried = { ...same, key: newKey() };
+    // Now with the key: the words alone, sent again when the page was loaded anew, are not a second post if this one is there.
+    keepWords({ page, words, by: this.#by, tried: this.#tried });
+    const became = await ask({ key: this.#tried.key, ...post, ...(photos.length > 0 && { photos }) });
     if ('lost' in became) {
       // Forgotten after a day, or another member's by now: the next try sends them again.
       this.#set({ photos: this.#now.photos.map((photo) => ({ ...photo, photoId: null })) });
@@ -165,6 +210,7 @@ export class PostDraft {
     }
     if (!('id' in became)) return this.#failed(became);
     this.#tried = null;
+    this.#letGo();
     this.#set({ sending: false, words: '', photos: [], sent: this.shown ? became : null });
     return became;
   }
@@ -188,11 +234,11 @@ export class PostDraft {
     return problem;
   }
 
-  /** The member goes to sign in again. On the way to Facebook the page is left, and the words wait in this tab. */
-  leaveToSignIn(page: PageRef): void {
+  /** The member goes to sign in again. On the way to Facebook the page is left, and the words wait in this tab for whoever comes back signed in. */
+  leaveToSignIn(page: PostPage): void {
     this.#stay();
     this.#left = () => {
-      if (keptIntent(pageOf(window.location)) === 'post') keepWords(page, this.#now.words);
+      if (keptIntent(pageOf(window.location)) === 'post') keepWords({ page, words: this.#now.words, tried: this.#tried ?? undefined });
     };
     window.addEventListener('pagehide', this.#left);
   }
@@ -244,33 +290,4 @@ async function ask(post: object): Promise<Became> {
 function newKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-
-/* ───────────── in this tab, while the page is left ───────────── */
-
-const KEY = 'deshmap.words';
-/** As long as what was tapped is kept (KEPT_MS in src/lib/posts/intent.ts). */
-const WORDS_MS = 30 * 60_000;
-const nameOf = ({ kind, id }: PageRef) => `${kind}:${id}`;
-
-export function keepWords(page: PageRef, words: string, now = Date.now(), store: Store | null = tab()): void {
-  if (!words.trim()) return;
-  try {
-    store?.setItem(KEY, JSON.stringify({ page: nameOf(page), words, at: now }));
-  } catch {
-    // Not kept: there is no storage in this browser.
-  }
-}
-
-/** What was kept for this page not long ago. It is read once: whatever was there is gone afterwards. */
-export function takeWords(page: PageRef, now = Date.now(), store: Store | null = tab()): string | null {
-  try {
-    const kept = store?.getItem(KEY);
-    if (kept == null) return null;
-    store!.removeItem(KEY);
-    const { page: of, words, at } = JSON.parse(kept) as { page?: unknown; words?: unknown; at?: unknown };
-    return of === nameOf(page) && typeof words === 'string' && typeof at === 'number' && now - at <= WORDS_MS ? words : null;
-  } catch {
-    return null;
-  }
 }

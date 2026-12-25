@@ -8,7 +8,7 @@
 import { BookOpenText, Eye, LoaderCircle, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SAID } from '@/components/join/join-client';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
@@ -24,34 +24,40 @@ import { compose as composeEn } from '@/lib/i18n/messages/en/compose';
 import { postPath } from '@/lib/posts/paths';
 import { checkPostText, MAX_POST_LETTERS } from '@/lib/posts/text';
 import type { PostState } from '@/lib/posts/types';
-import { takeName } from './my-name';
-import { keepWords, PostDraft, type DraftProblem, type DraftState } from './post-draft';
+import { keepMade } from './list';
+import { PostDraft, tryAgain, type DraftProblem, type DraftState } from './post-draft';
 import { PostPhotos } from './PostPhotos';
-import type { PostSheetPartProps } from './PostSheetLazy';
+import type { PostPage, PostSheetPartProps } from './PostSheetLazy';
+import { useReader } from './reader';
 
 const WORDS = { bn: { compose: composeBn }, en: { compose: composeEn } };
 
-export function PostSheet(props: PostSheetPartProps) {
+/** The sheet's words, which come with its code and not with the page. */
+export function ComposeWords({ children }: { children: React.ReactNode }) {
   const { lang } = useI18n();
   return (
     <I18nProvider lang={lang} messages={WORDS[lang]}>
-      <Sheet {...props} />
+      {children}
     </I18nProvider>
   );
 }
 
-/** Whose name the post will stand under: a member has to have seen it before they can post. */
-type Reader = { at: 'asked' } | { at: 'known'; name: string } | { at: 'signedOut' } | { at: 'failed' };
+export interface PostSheetOwnProps extends PostSheetPartProps {
+  /** The page was chosen in the sheet a moment ago: on with the words. Else the title has the focus, and no keyboard hides what is to be read first. */
+  toWords?: boolean;
+  /** Chosen in the sheet, and another one can be. */
+  onAnother?: () => void;
+}
 
-async function readName(): Promise<Reader> {
-  try {
-    const answer = await takeName();
-    if (answer.status === 401) return { at: 'signedOut' };
-    const said = answer.ok ? ((await answer.json()) as { displayName?: unknown } | null) : null;
-    return typeof said?.displayName === 'string' ? { at: 'known', name: said.displayName } : { at: 'failed' };
-  } catch {
-    return { at: 'failed' };
-  }
+/** For a page. The frame takes PageChooser.tsx where there is none. */
+export function PostSheet({ page, ...props }: PostSheetOwnProps) {
+  return (
+    page && (
+      <ComposeWords>
+        <Sheet page={page} {...props} />
+      </ComposeWords>
+    )
+  );
 }
 
 /** Only a post that everybody can see is said to be live. */
@@ -75,44 +81,39 @@ function problemLine(problem: DraftProblem, photos: DraftState['photos'], lang: 
   return problem.key === 'photos' ? t('compose.photo.hour', { time }) : t(`compose.sheet.${problem.key}`, { time });
 }
 
-function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onSignIn, close, onSent }: PostSheetPartProps) {
+/**
+ * Does it once no sheet is open. A refresh under one would leave that one's history entry behind, and
+ * its closing, a step back in the history, throws away a refresh that is on its way.
+ */
+function onceClear(act: () => void): void {
+  const sheet = document.querySelector('dialog[open]');
+  if (!sheet) return act();
+  sheet.addEventListener('close', () => setTimeout(() => onceClear(act), 400), { once: true });
+}
+
+function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, onSignIn, close, onSent, toWords, onAnother }: PostSheetOwnProps & { page: PostPage }) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const router = useRouter();
   const [draft] = useState(() => given ?? new PostDraft(initialPhoto));
   const { words, photos, sending, upload, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
-  const [reader, setReader] = useState<Reader>({ at: 'asked' });
-  const [asking, setAsking] = useState(false);
   const { kind, id } = page;
+  const { reader, look } = useReader((name) => draft.readBy(name, { kind, id }));
+  const [asking, setAsking] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (toWords) box.current?.focus();
+  }, [toWords]);
 
   useEffect(() => {
     onDraft(draft);
-    draft.open({ kind, id });
+    draft.open();
     return () => draft.close();
-  }, [draft, onDraft, kind, id]);
-
-  // Asked as the sheet opens, and again when the member comes back to this tab: in another one somebody
-  // may have signed out, or in, and the post would go under a name that does not stand here.
-  useEffect(() => {
-    let live = true;
-    const ask = (first: boolean) => void readName().then((who) => live && (first || who.at !== 'failed') && setReader(who));
-    const back = () => {
-      if (document.visibilityState === 'visible') ask(false);
-    };
-    ask(true);
-    document.addEventListener('visibilitychange', back);
-    return () => {
-      live = false;
-      document.removeEventListener('visibilitychange', back);
-    };
-  }, []);
+  }, [draft, onDraft]);
 
   /** Before the camera comes on again in a tab that was hidden. */
-  const stillIn = useCallback(async () => {
-    const who = await readName();
-    if (who.at !== 'failed') setReader(who);
-    return who.at !== 'signedOut';
-  }, []);
+  const stillIn = useCallback(async () => (await look()).at !== 'signedOut', [look]);
 
   const sentLine = sent && t(saidOf(sent.state));
   useEffect(() => {
@@ -135,25 +136,26 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onSignIn, cl
 
   const post = async () => {
     const became = await draft.send(page);
+    if (became && 'id' in became && became.state === 'public') {
+      keepMade(became.id, page);
+      onPosted?.(became.id, page);
+    }
     if (!became || draft.shown) return;
     // The sheet was closed while the post was on its way.
     if ('id' in became) {
       toast(t(saidOf(became.state)), SAID);
-      // Under another sheet that is open by now a refresh would leave that one's history entry behind.
-      if (!document.querySelector('dialog[open]')) router.refresh();
+      onceClear(() => router.refresh());
     } else {
-      keepWords(page, draft.get().words); // The page may have been left as well.
-      toast(t('compose.sheet.later'), SAID);
+      // "Tap Post again" only where that can help.
+      toast(tryAgain(became) ? t('compose.sheet.later') : problemLine(became, draft.get().photos, lang, t), SAID);
     }
   };
 
   /** Asks again who is signed in: somebody may have signed in meanwhile, in another tab. */
   const askAgain = async () => {
     setAsking(true);
-    const who = await readName();
+    const who = await look();
     setAsking(false);
-    setReader(who);
-    if (who.at === 'known') draft.open(page);
     return who;
   };
   const signIn = async () => {
@@ -165,8 +167,8 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onSignIn, cl
   if (sent) {
     return (
       <div className="flex flex-none flex-col gap-2 px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]" data-testid="post-sent">
-        {/* In place of the sheet's own history entry, so that one step back is the page; and that page is drawn anew. */}
-        <Link href={postPath(sent.id)} replace prefetch={false} onNavigate={() => void setTimeout(() => router.refresh())} className={buttonClass('outline', 'w-full no-underline')} data-testid="post-see">
+        {/* In place of the sheet's own history entry, so that one step back is the page. It is drawn anew once the post is left (OpenPost.tsx): a refresh here would hold up that step back. */}
+        <Link href={postPath(sent.id)} replace prefetch={false} className={buttonClass('outline', 'w-full no-underline')} data-testid="post-see">
           {t('compose.sheet.see')}
         </Link>
         <button type="button" onClick={() => close()} className={buttonClass('primary', 'w-full')} data-testid="post-done">
@@ -179,9 +181,17 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onSignIn, cl
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1 pb-3">
-        <p className="text-small text-muted" data-testid="post-for">
-          {t('compose.sheet.page')} <span className="line-clamp-2 text-body font-medium text-fg">{page.name}</span>
-        </p>
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-small text-muted" data-testid="post-for" data-page={`${kind}:${id}`}>
+            {t('compose.sheet.page')} <span className="line-clamp-2 text-body font-medium text-fg">{page.name}</span>
+          </p>
+          {onAnother && (
+            // Not while the post is on its way: it goes to this page.
+            <button type="button" aria-disabled={sending || undefined} onClick={sending ? undefined : onAnother} className={buttonClass('outline', 'min-h-11 flex-none px-4 text-small aria-disabled:opacity-50')} data-testid="post-another">
+              {t('compose.choose.another')}
+            </button>
+          )}
+        </div>
         <div>
           {/* The count stands above the box: below it, the phone's keyboard would hide it. */}
           <div className="flex items-end justify-between gap-3 text-small">
@@ -194,6 +204,7 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onSignIn, cl
           </div>
           <textarea
             id="post-words"
+            ref={box}
             value={words}
             readOnly={sending}
             onChange={(event) => draft.write(event.target.value)}
@@ -271,7 +282,7 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onSignIn, cl
               : t('compose.sheet.sending')
             : signedOut
               ? t('compose.sheet.signIn')
-              : nameless || (problem && ['offline', 'network', 'failed'].includes(problem.key))
+              : nameless || tryAgain(problem)
                 ? t('common.action.retry')
                 : t('compose.post.button')}
         </button>

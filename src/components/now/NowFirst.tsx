@@ -15,11 +15,11 @@
 // puts the row for a visitor who follows nothing: the server cannot know what a device follows, so
 // a visitor who does follow something sees the list move up once when the scripts take over.
 // A person's post (step 3, C24) is the same PostCard in both, here without its menu.
-// What only scripts can work (tabs, Join, chips, Follow, Share, "Show more", the room for the row) is
+// What only scripts can work (tabs, "Post", Join, chips, Follow, Share, "Show more", the room for the row) is
 // marked `data-needs-script` and is not drawn in a browser without scripts (globals.css), so
 // nothing there looks tappable and does nothing.
 
-import { ArrowLeft, Building, HardHat } from 'lucide-react';
+import { ArrowLeft, Building, HardHat, PenLine } from 'lucide-react';
 import { CommentsWords, Likes, PostCard } from '@/components/posts/PostCard';
 import { FollowButton, ShareButton } from '@/components/shell/HomeSheetLazy';
 import { storyPath } from '@/components/story/story-nav';
@@ -95,22 +95,30 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, 
             {t('now.rail')}
           </span>
           <div data-needs-script="" className="flex-none border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)]">
-            <div role="tablist" aria-label={t('now.tab.label')} className="mx-auto flex max-w-[60rem] gap-1 px-4">
-              {(['now', 'all'] as const).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={id === 'now'}
-                  tabIndex={id === 'now' ? 0 : -1}
-                  className={cn(
-                    'pressable relative inline-flex min-h-12 items-center px-3 text-body',
-                    id === 'now' ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
-                  )}
-                >
-                  {t(`now.tab.${id}`)}
+            <div className="mx-auto flex max-w-[60rem] items-center gap-2 px-4">
+              <div role="tablist" aria-label={t('now.tab.label')} className="flex min-w-0 flex-1 gap-1">
+                {(['now', 'all'] as const).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={id === 'now'}
+                    tabIndex={id === 'now' ? 0 : -1}
+                    className={cn(
+                      'pressable relative inline-flex min-h-12 items-center px-3 text-body',
+                      id === 'now' ? 'font-semibold text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent' : 'text-muted hover:text-fg',
+                    )}
+                  >
+                    {t(`now.tab.${id}`)}
+                  </button>
+                ))}
+              </div>
+              {posts && (
+                <button type="button" className={buttonClass('soft', 'min-h-11 flex-none px-4 text-small')} data-testid="post-button">
+                  <PenLine aria-hidden className="size-5" />
+                  {t('compose.post.button')}
                 </button>
-              ))}
+              )}
             </div>
           </div>
 

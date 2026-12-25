@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import type { PostItem } from '@/lib/posts/types';
+import { madeHere } from './list';
 import { LivePost } from './LivePost';
 
 export interface OpenPostProps {
@@ -28,12 +29,20 @@ export function OpenPost({ post, member, children }: OpenPostProps) {
   const [gone, setGone] = useState<'deleted' | 'gone' | null>(null);
 
   useEffect(() => {
-    if (!gone) return;
-    line.current?.focus();
-    // Back shows a page as it was drawn before, with the post on it: it is asked for again on
-    // leaving here. Not sooner: this address itself is "not found" by now.
-    return () => router.refresh();
-  }, [gone, router]);
+    if (gone) line.current?.focus();
+  }, [gone]);
+  // Back shows a page as it was drawn before: with a post on it that is deleted now, or without one that
+  // was made since. It is asked for again on leaving here. Not sooner: a deleted post's address is "not
+  // found", and a refresh that is on its way holds up the step back.
+  const { id } = post;
+  useEffect(() => {
+    if (!gone && !madeHere(id)) return;
+    const here = window.location.pathname;
+    return () => {
+      // Still here: in development React tries each effect twice.
+      if (window.location.pathname !== here) router.refresh();
+    };
+  }, [gone, id, router]);
 
   if (gone) {
     return (

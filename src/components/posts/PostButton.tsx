@@ -13,8 +13,9 @@ import type { PostDraft } from './post-draft';
 import { PostSheetLazy, preloadPostSheet, type PostPage } from './PostSheetLazy';
 
 export interface PostButtonProps {
-  /** The page the post is for. */
-  page: PostPage;
+  /** The page the post is for. Without one, as in the feed, the sheet asks for it first, and offers `near` before a search. */
+  page?: PostPage;
+  near?: readonly PostPage[];
   /** The reader is a member, says the server. Yes or no and never the name: a page with a member's name in it could not be kept for reading offline (public/sw.js). The sheet asks for it. */
   member: boolean;
   /** photoLimits() of the server (src/lib/posts/settings.ts). */
@@ -24,6 +25,8 @@ export interface PostButtonProps {
   lead: string;
   variant?: ButtonVariant;
   className?: string;
+  /** Everybody can see the post from now on. */
+  onPosted?: (id: string, page: PostPage) => void;
 }
 
 /** The button whose post sheet is open: a page can hold two buttons, and opens one sheet. */
@@ -33,7 +36,7 @@ function leaveSheet(id: string): void {
   if (sheetOf === id) sheetOf = null;
 }
 
-export function PostButton({ page, member, limits, label, lead, variant = 'primary', className }: PostButtonProps) {
+export function PostButton({ page, near, member, limits, label, lead, variant = 'primary', className, onPosted }: PostButtonProps) {
   const id = useId();
   // A sheet with words in it stays open, whatever a refresh says of the reader.
   const [open, setOpen] = useState(false);
@@ -48,7 +51,7 @@ export function PostButton({ page, member, limits, label, lead, variant = 'prima
       sheetOf = id;
       setOpen(true);
     },
-    preload: preloadPostSheet,
+    preload: () => preloadPostSheet(page),
   });
   useEffect(() => () => leaveSheet(id), [id]);
 
@@ -71,10 +74,12 @@ export function PostButton({ page, member, limits, label, lead, variant = 'prima
       {open && (
         <PostSheetLazy
           page={page}
+          near={near}
           title={label}
           draft={draft}
           onDraft={setDraft}
           limits={limits}
+          onPosted={onPosted}
           onSignIn={signIn}
           onClose={() => {
             leaveSheet(id);

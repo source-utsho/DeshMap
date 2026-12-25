@@ -14,6 +14,7 @@ vi.mock('@/lib/db', async () => ({ sql: (await import('@/test/db')).testSql() })
 const { sql } = await import('@/lib/db');
 const db = sql as unknown as Sql;
 const { atOneMoment } = await import('@/test/at-one-moment');
+const { slowed } = await import('@/test/slowed');
 const { testSql } = await import('@/test/db');
 const { createSessionRow, SESSION_COOKIE } = await import('../auth/session');
 const { sessionCookieValue } = await import('../auth/tokens');
@@ -234,6 +235,16 @@ describe('what happens at the same moment', () => {
     expect(await atOneMoment(other, (tx) => tx`delete from app.account where account_id = ${by}`, [() => comment({ by })], 'saved')).toEqual([{ ok: false, reason: 'signed_out' }]);
     expect(await rows()).toBe(0);
   });
+});
+
+it('the number that comes with an answer is as old as the look for it: a comment written while it is on its way is newer', async () => {
+  const slow = slowed(db);
+  const answer = await createComment({ accountId: me, postId, key: newIdentityId(), body: 'এক' }, { db: slow.db, now: at(), env: {} });
+  if (!answer.ok) throw new Error(answer.reason);
+  expect(answer.readAt).toBeLessThanOrEqual(slow.asked.at(-1)!);
+  const left = await deleteComment({ accountId: me, commentId: answer.comment.id }, { db: slow.db });
+  if (typeof left === 'string') throw new Error(left);
+  expect(left.readAt).toBeLessThanOrEqual(slow.asked.at(-1)!);
 });
 
 describe('deleting a comment', () => {
