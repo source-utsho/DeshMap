@@ -42,7 +42,12 @@ the second and third check, one statement holds both queries, so they read one s
   - `pub`'s write counter and row counts were the same at 07:53 and at 08:31.
 - Loose union spelling: the old list (9 rows: C-122646 five times, C-173428, C-2699788, C-607748,
   C-661234) equals the new list. The new query took 7.7 s on its own, while the nightly ran.
-- Agent site items: (filled in below)
+- **Agent site items.**
+  - Read on the `bld.m3_item_payload` that the running nightly's step 36 had just made: 39,442 rows,
+    none with a null `record_id`.
+  - Old and new give the same 26,004 (qid, record_id, part) rows, none differing either way, in one
+    snapshot.
+  - The new count took 4.1 s on its own; the old one, by the proof's time, about 260 s.
 
 ## Looked at, left as they were
 
