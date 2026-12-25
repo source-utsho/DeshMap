@@ -220,7 +220,6 @@ interface PhotoRow {
   thumb_width: number;
   thumb_height: number;
   tag: PhotoTag | null;
-  taken_at: string;
   rough: boolean;
   at_site: boolean;
   tier: string | null;
@@ -279,7 +278,6 @@ function toPhoto(r: PhotoRow): PostPhotoView {
     thumbWidth: r.thumb_width,
     thumbHeight: r.thumb_height,
     tag: r.tag,
-    takenAt: new Date(r.taken_at).toISOString(),
     placeBn: where('bn'),
     placeEn: where('en'),
     rough: r.rough,
@@ -302,7 +300,7 @@ async function readViews(ids: string[], viewer: PostViewer, own: boolean, db: Sq
            exists (select 1 from app.post_like l where l.post_id = p.post_id and l.account_id = ${me}) as liked,
            (select count(*)::int from app.post_comment c where c.post_id = p.post_id and ${commentShownWhere('c')}) as comments,
            (select json_agg(seen order by seen.seq) from (
-              select f.seq, f.photo_id, f.stored_name, f.width, f.height, f.thumb_width, f.thumb_height, f.tag, f.taken_at, f.rough, f.at_site,
+              select f.seq, f.photo_id, f.stored_name, f.width, f.height, f.thumb_width, f.thumb_height, f.tag, f.rough, f.at_site,
                      pl.tier, pl.name_bn as place_bn, pl.name_en as place_en, up.tier as parent_tier, up.name_bn as parent_bn, up.name_en as parent_en
                 from app.post_photo f
                 left join pub.place was on was.place_id = f.place_id

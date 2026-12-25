@@ -20,7 +20,6 @@ const photo = (n: number, over: Partial<PostPhotoView> = {}): PostPhotoView => (
   thumbWidth: 480,
   thumbHeight: 360,
   tag: null,
-  takenAt: '2026-12-01T04:00:00.000Z',
   placeBn: 'পরীক্ষা উপজেলা',
   placeEn: 'Test Upazila',
   rough: true,

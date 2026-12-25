@@ -19,7 +19,7 @@ address in `e2e/net3-requests.spec.ts`.
 **What to make**
 - `PostView`, which cards 5 and 12 to 16 all use: `id`; `state`; `name` (the member's name now, null for "A
   citizen"); `mark` (0 to 7, null without a member); `mine`; `at`; `page` (`kind`, `id`, `title` in both
-  languages, `gone`); `body`; `photos` (`id`, both sizes in pixels, `tag`, `takenAt`, the place's name in both
+  languages, `gone`); `body`; `photos` (`id`, both sizes in pixels, `tag`, the place's name in both
   languages, `rough`, `atSite`, and `v`: a few letters from a hash of the stored name, which go into the
   photo's address so that a blurred photo has a new one); `likes`, `liked`, `comments`. Card 5a adds the
   strip.

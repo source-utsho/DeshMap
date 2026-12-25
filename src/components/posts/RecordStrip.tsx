@@ -23,7 +23,7 @@ export interface RecordStripProps {
 function words(strip: Exclude<Strip, { kind: 'work' }>): ReactNode {
   switch (strip.kind) {
     case 'place':
-      return <PlaceFacts where={strip.where} population={strip.population} />;
+      return <PlaceFacts where={strip.where} population={strip.population} plain />;
     case 'office':
       return <OfficeFacts organization={strip.organization} district={strip.district === null ? null : { name: strip.district, href: strip.href }} plain />;
     case 'firm':

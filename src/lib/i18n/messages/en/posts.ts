@@ -47,6 +47,7 @@ export const posts: Translation<typeof source> = {
   'delete.gone': 'The post is no longer there.',
   'delete.signedOut': 'You are signed out. Sign in again, then delete it.',
   'delete.signIn': 'Sign in',
+  'delete.notYours': 'The post was not deleted: another member is signed in here now, and it is not theirs.',
   'delete.limit': 'Too many tries. Try again in {time}.',
   'delete.offline': 'No internet connection. Try again when you are connected.',
   'delete.network': 'The connection broke before an answer came. Try again.',

@@ -294,9 +294,17 @@
   overflow: hidden;
 }
 
+@utility own-words {
+  /* What a member wrote, a name too. Marks stacked on one letter run far out of its line: they are cut at
+     the box, or they would stand over somebody else's words. The margin is for the tall signs of Bangla. */
+  overflow: clip;
+  overflow-clip-margin: 3px;
+  overflow-wrap: anywhere;
+}
+
 @utility fact-dot {
-  /* The middle dot between two facts of one line, drawn behind the space that parts them: where the
-     line breaks there, a space takes no room, and the dot goes with it (src/components/page/facts.tsx). */
+  /* The middle dot between two facts on a post's strip, drawn behind the space that parts them: where
+     the line breaks there, a space takes no room, and the dot goes with it (src/components/page/facts.tsx). */
   word-spacing: 0.9em;
   background: radial-gradient(circle at 50% 56%, currentColor 0.95px, transparent 1.5px);
 }

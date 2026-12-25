@@ -14,7 +14,9 @@ const district: PlaceRef = { placeId: 'D-1', tier: 'district', nameBn: 'গা�
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 /** What a reader sees: the markup without its tags. */
 const text = (el: ReactElement) => html(el).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, '');
-const dot = (s: string) => `<span class="fact-dot"> </span><span class="whitespace-nowrap">${s}</span>`;
+const dot = (s: string) => `<span class="whitespace-nowrap"><span aria-hidden="true" class="mx-1.5">·</span>${s}</span>`;
+/** On a post's strip the dot goes with the space where the line breaks. */
+const stripDot = (s: string) => `<span class="fact-dot"> </span><span class="whitespace-nowrap">${s}</span>`;
 
 const WORDS = {
   bn: {
@@ -60,7 +62,7 @@ describe.each(['bn', 'en'] as const)('the facts of a page (%s)', (lang) => {
 
   it('an office inside a link of its own: the same words, with no link among them', () => {
     const plain = (organization: string | null, d: PlaceRef | null) => html(createElement(OfficeFacts, { ...officeWords({ organization, district: d }, lang)!, plain: true }));
-    expect(plain('Test Department', district)).toBe(`Test Department${dot(w.district)}`);
+    expect(plain('Test Department', district)).toBe(`Test Department${stripDot(w.district)}`);
     expect(plain('Test Department', null)).toBe('Test Department');
     expect(plain(null, district)).toBe(w.district);
   });

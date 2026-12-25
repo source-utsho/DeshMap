@@ -23,14 +23,14 @@ const WORDS = {
     nobody: 'একজন নাগরিক', likes: '২টি লাইক', comments: '২টি মন্তব্য', none: 'এই পাতায় এখনো কোনো পোস্ট নেই।',
     photo: (n: string, name: string, place: string) => `ছবি ${n}/২, তুলেছেন ${name}. তোলার জায়গা: ${place}, ফোনের অবস্থান অনুযায়ী`,
     share: 'শেয়ার করুন', delete: 'মুছে ফেলুন', question: 'পোস্টটি মুছে ফেলবেন?', keep: 'রেখে দিন', yes: 'হ্যাঁ, মুছে ফেলুন', deleted: 'আপনার পোস্টটি মুছে ফেলা হয়েছে।', gone: 'পোস্টটি আর নেই।',
-    offline: 'ইন্টারনেট সংযোগ নেই। সংযোগ পেলে আবার চেষ্টা করুন।', network: 'উত্তর আসার আগেই সংযোগ ভেঙে গেছে। আবার চেষ্টা করুন।', failed: 'কিছু একটা কাজ করেনি। আবার চেষ্টা করুন।', limit: 'অনেকবার চেষ্টা হয়েছে। ২ মিনিট পরে আবার চেষ্টা করুন।', signedOut: 'আপনি বেরিয়ে গেছেন। আবার ঢুকে তারপর মুছুন।', signIn: 'ঢুকুন',
+    offline: 'ইন্টারনেট সংযোগ নেই। সংযোগ পেলে আবার চেষ্টা করুন।', network: 'উত্তর আসার আগেই সংযোগ ভেঙে গেছে। আবার চেষ্টা করুন।', failed: 'কিছু একটা কাজ করেনি। আবার চেষ্টা করুন।', limit: 'অনেকবার চেষ্টা হয়েছে। ২ মিনিট পরে আবার চেষ্টা করুন।', signedOut: 'আপনি বেরিয়ে গেছেন। আবার ঢুকে তারপর মুছুন।', signIn: 'ঢুকুন', notYours: 'পোস্টটি মুছে যায়নি: এখানে এখন অন্য একজন সদস্য ঢুকে আছেন, পোস্টটি তাঁর নয়।',
     older: 'আরও পুরোনো', retry: 'আবার চেষ্টা করুন', olderOffline: 'সংযোগ পাওয়া যাচ্ছে না, তাই পুরোনো পোস্ট আনা যায়নি।', olderFailed: 'পুরোনো পোস্ট এখন আনা যায়নি। একটু পরে আবার চেষ্টা করুন।', ended: 'এখানে সবচেয়ে নতুন ২০০টি পোস্ট দেখানো হলো। তালিকা এখানেই শেষ।',
   },
   en: {
     nobody: 'A citizen', likes: '2 likes', comments: '2 comments', none: 'No posts on this page yet.',
     photo: (n: string, name: string, place: string) => `Photo ${n}/2 by ${name}. Taken in ${place}, by the phone’s position`,
     share: 'Share', delete: 'Delete', question: 'Delete this post?', keep: 'Keep it', yes: 'Yes, delete it', deleted: 'Your post has been deleted.', gone: 'The post is no longer there.',
-    offline: 'No internet connection. Try again when you are connected.', network: 'The connection broke before an answer came. Try again.', failed: 'Something did not work. Try again.', limit: 'Too many tries. Try again in 2 minutes.', signedOut: 'You are signed out. Sign in again, then delete it.', signIn: 'Sign in',
+    offline: 'No internet connection. Try again when you are connected.', network: 'The connection broke before an answer came. Try again.', failed: 'Something did not work. Try again.', limit: 'Too many tries. Try again in 2 minutes.', signedOut: 'You are signed out. Sign in again, then delete it.', signIn: 'Sign in', notYours: 'The post was not deleted: another member is signed in here now, and it is not theirs.',
     older: 'Older', retry: 'Try again', olderOffline: 'No connection, so the older posts could not be loaded.', olderFailed: 'The older posts could not be loaded just now. Try again in a little while.', ended: 'These are the newest 200 posts. The list ends here.',
   },
 } as const;
@@ -81,6 +81,34 @@ async function open(page: Page, at: PageRef, lang: Lang, as?: E2eAccount): Promi
 }
 const card = (section: Locator, words: string) => section.getByTestId('post-card').filter({ hasText: words });
 const count = (section: Locator) => section.getByTestId('posts-count');
+/** The numbers of the posts on screen, as `many` gives them, from the top. */
+const numbers = (section: Locator) => section.getByTestId('post-body').evaluateAll((all) => all.map((el) => Number(/no\. (\d+);/.exec(el.textContent!)?.[1])));
+const upTo = (last: number, without: number[] = []) => Array.from({ length: last }, (_, i) => i + 1).filter((n) => !without.includes(n));
+/** So many posts, the first of them the newest. */
+const many = (by: E2eAccount, at: PageRef, n: number) => Promise.all(upTo(n).map((i) => seed(by, at, i, { body: `${RUN} no. ${i};` })));
+
+/** The answers with older posts wait until the function that comes back is called. */
+async function holdOlder(page: Page): Promise<() => void> {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/posts/page?**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
+/** Deletes a post through its menu. */
+async function remove(section: Locator, words: string) {
+  const post = card(section, words);
+  await post.getByTestId('post-menu-button').click();
+  await post.getByTestId('post-delete').click();
+  await post.getByTestId('post-delete-yes').click();
+  await expect(post).toHaveCount(0);
+}
+
+/** Next draws the page anew from the server, as after a follow. */
+const drawAgain = (page: Page) => page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
 
 for (const lang of LANGS) {
   const w = WORDS[lang];
@@ -240,14 +268,14 @@ for (const lang of LANGS) {
     await expect(count(section)).toHaveText(digits(2, lang)); // the page was asked for again
     expect(asked, 'a double tap deletes once').toBe(1);
 
-    // The last one of the list: nothing stands after it, so the title gets the focus.
+    // The last one of the list: nothing stands after it, so the one before gets the focus.
     const last = card(section, `${RUN} 3`);
     await (await menuOf(last)).getByTestId('post-delete').click();
     await last.getByRole('button', { name: w.yes }).click();
     await expect(last).toHaveCount(0);
-    await expect(section.getByRole('heading', { level: 2 })).toBeFocused();
-    await expect(section.getByRole('heading', { level: 2 })).toBeInViewport();
+    await expect(card(section, `${RUN} 2`)).toBeFocused();
     await expect(section.getByTestId('post-gone-line')).toHaveCount(1); // the line of the act before is gone
+    await expect(section.getByTestId('post-gone-line')).toBeInViewport();
     await expect(count(section)).toHaveText(digits(1, lang));
     expect(await e2eDb()`select 1 from app.post where account_id = ${author.accountId}`).toHaveLength(0);
   });
@@ -284,7 +312,12 @@ for (const lang of LANGS) {
     await yes.click();
     await expect(line).toContainText(w.signedOut);
     await expect(line.getByRole('link', { name: w.signIn })).toHaveAttribute('href', '/me');
+    // Somebody else has signed in there: nothing false is said of the post, which everybody still reads.
+    await page.context().addCookies([{ ...(await member()).cookie, url: new URL(page.url()).origin }]);
+    await yes.click();
+    await expect(line).toHaveText(w.notYours);
     await expect(post).toHaveCount(1);
+    expect(await e2eDb()`select 1 from app.post where post_id = ${postId}`).toHaveLength(1);
   });
 
   test(`a post that was deleted elsewhere: the card goes and the line says that it is no longer there (${lang})`, async ({ page, allowProblems }) => {
@@ -378,28 +411,19 @@ test('on a strip a long address is cut to three lines for the eye alone, and the
 test('posts deleted while older ones are on their way stay away, and the list keeps what was loaded', async ({ page }) => {
   const at = await firmPage(14);
   const author = await member();
-  await Promise.all(Array.from({ length: 24 }, (_, i) => seed(author, at, i + 1, { body: `${RUN} no. ${i + 1};` })));
+  await many(author, at, 24);
   const section = await open(page, at, 'bn', author);
   const cards = section.getByTestId('post-card');
-  const remove = async (n: number) => {
-    const post = card(section, `no. ${n};`);
-    await post.getByTestId('post-menu-button').click();
-    await post.getByTestId('post-delete').click();
-    await post.getByTestId('post-delete-yes').click();
-    await expect(post).toHaveCount(0);
+  const goes = async (n: number) => {
+    await remove(section, `no. ${n};`);
     await expect(card(section, `no. ${n + 1};`)).toBeFocused();
   };
 
   // The older ones take their time; two posts go meanwhile.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/posts/page?**', async (route) => {
-    await held;
-    await route.continue();
-  });
+  const release = await holdOlder(page);
   await section.getByTestId('posts-older-button').click();
-  await remove(1);
-  await remove(2);
+  await goes(1);
+  await goes(2);
   // Not even for a moment, until the page has been drawn again.
   await section.evaluate((el) => new MutationObserver(() => el.textContent!.includes('no. 1;') && (el.dataset.back = 'yes')).observe(el, { childList: true, subtree: true }));
   release();
@@ -410,10 +434,156 @@ test('posts deleted while older ones are on their way stay away, and the list ke
   await expect(cards.first(), 'the focus is not taken from where the reader is').toBeFocused();
 
   // Far down, past the first 20: the page is drawn again, and what was loaded stays.
-  await remove(23);
+  await goes(23);
   await expect(count(section)).toHaveText(digits(21, 'bn'));
   await expect(cards).toHaveCount(21);
   await expect(card(section, 'no. 24;')).toBeFocused();
+});
+
+test('“Older” is not lost when the page is drawn again before its answer comes, whichever was tapped first', async ({ page }) => {
+  test.slow();
+  const at = await firmPage(15);
+  const author = await member();
+  await many(author, at, 26);
+  const section = await open(page, at, 'bn', author);
+  const button = section.getByTestId('posts-older-button');
+
+  // First "Older", then "Delete", and the page is there again before the older posts are.
+  let release = await holdOlder(page);
+  await button.click();
+  await remove(section, 'no. 1;');
+  await expect(count(section)).toHaveText(digits(25, 'bn'));
+  await expect(section.getByTestId('post-card')).toHaveCount(20); // drawn again: "no. 21" has moved up
+  release();
+  await expect.poll(() => numbers(section)).toEqual(upTo(26, [1]));
+  await expect(card(section, 'no. 2;'), 'the focus is not taken from where the reader is').toBeFocused();
+
+  // First "Delete", then "Older" at once: the button stays under the finger, with the focus, until the posts come.
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.reload();
+  release = await holdOlder(page);
+  await remove(section, 'no. 2;');
+  await button.click();
+  await expect(count(section)).toHaveText(digits(24, 'bn'));
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  release();
+  await expect.poll(() => numbers(section)).toEqual(upTo(26, [1, 2]));
+  await expect(card(section, 'no. 23;'), 'the first that was not there yet').toBeFocused();
+});
+
+test('new posts while older ones are on their way: none is missing between the two, not even when the list starts again', async ({ page }) => {
+  const at = await firmPage(16);
+  const [author, somebody] = [await member(), await member()];
+  await many(author, at, 24);
+  const section = await open(page, at, 'bn', author);
+  const release = await holdOlder(page);
+  await section.getByTestId('posts-older-button').click();
+  // One: it stands on top, and all that was there stays under it.
+  await seed(somebody, at, 0.3, { body: `${RUN} no. 121;` });
+  await drawAgain(page);
+  await expect.poll(() => numbers(section)).toEqual([121, ...upTo(20)]);
+  // Twenty more: nothing of the first drawing is among the newest 20. What is on its way goes on from "no. 20", and would leave a hole.
+  await Promise.all(upTo(20).map((i) => seed(somebody, at, i / 100, { body: `${RUN} no. ${100 + i};` })));
+  await drawAgain(page);
+  const newest = upTo(121).slice(100);
+  await expect.poll(() => numbers(section)).toEqual(newest.slice(0, 20));
+  release();
+  await expect.poll(() => numbers(section)).toEqual([...newest, ...upTo(19)]);
+  await section.getByTestId('posts-older-button').click();
+  await expect.poll(() => numbers(section)).toEqual([...newest, ...upTo(24)]);
+});
+
+test('older posts are read again behind a page that is drawn again: what has gone goes, and “Delete” is for whoever reads now', async ({ page }) => {
+  test.slow();
+  const at = await firmPage(17);
+  const [author, other] = [await member(), await member()];
+  const seeded = await many(author, at, 24);
+  await seed(other, at, 25, { body: `${RUN} no. 25;` });
+  const section = await open(page, at, 'bn', author);
+  await section.getByTestId('posts-older-button').click();
+  await expect.poll(() => numbers(section)).toEqual(upTo(25));
+  const offers = async (n: number) => {
+    const post = card(section, `no. ${n};`);
+    await post.getByTestId('post-menu-button').click();
+    await expect(post.getByTestId('post-share')).toBeVisible();
+    const rows = await post.getByTestId('post-menu').getByRole('button').allTextContents();
+    await page.keyboard.press('Escape');
+    return rows;
+  };
+  expect(await offers(23)).toEqual([WORDS.bn.share, WORDS.bn.delete]);
+
+  // A moderator takes one away far down; another member signs in, in another tab; then something draws the page again.
+  await e2eDb()`update app.post set state = 'removed', removed_at = now(), removed_rule = 'e2e' where post_id = ${seeded[21]!.postId}`;
+  await page.context().addCookies([{ ...other.cookie, url: new URL(page.url()).origin }]);
+  await drawAgain(page);
+  await expect.poll(() => numbers(section)).toEqual(upTo(25, [22]));
+  await expect(count(section)).toHaveText(digits(24, 'bn'));
+  await expect.poll(() => offers(23)).toEqual([WORDS.bn.share]);
+  expect(await offers(25)).toEqual([WORDS.bn.share, WORDS.bn.delete]);
+});
+
+test('Back from a post finds the older ones still there, and the one it left from', async ({ page }) => {
+  const at = await firmPage(18);
+  const author = await member();
+  await many(author, at, 24);
+  const section = await open(page, at, 'bn', author);
+  await section.getByTestId('posts-older-button').click();
+  await expect.poll(() => numbers(section)).toEqual(upTo(24));
+  const from = card(section, 'no. 22;').getByTestId('post-comments');
+  await from.scrollIntoViewIfNeeded();
+  await from.click();
+  await page.waitForURL(/\/p\//);
+  // Deleted there, it is not on the page that Back shows.
+  await expect(page.getByTestId('open-post')).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => numbers(section)).toEqual(upTo(24));
+  await expect(from).toBeInViewport();
+});
+
+test('while a post is being deleted its menu stays, and Escape does nothing else', async ({ page }) => {
+  const at = await firmPage(19);
+  const [author, somebody] = [await member(), await member()];
+  await seed(author, at, 1);
+  await seed(author, at, 2);
+  const section = await open(page, at, 'bn', author);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/posts/*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const unclaimed = () => page.evaluate(() => (window as unknown as { __unclaimed?: number }).__unclaimed ?? 0);
+  await page.evaluate(() => window.addEventListener('keydown', (e) => e.key === 'Escape' && !e.defaultPrevented && Object.assign(window, { __unclaimed: 1 })));
+  const post = card(section, `${RUN} 1`);
+  await post.getByTestId('post-menu-button').click();
+  await post.getByTestId('post-delete').click();
+  await post.getByTestId('post-delete-yes').click();
+  await page.keyboard.press('Escape');
+  await section.getByTestId('posts-intro').click();
+  await expect(post.getByTestId('post-menu')).toBeVisible();
+  expect(await unclaimed(), 'Panes reads an unclaimed Escape as “back to the map”').toBe(0);
+
+  // Somebody posts meanwhile: that does not take away what is said of the reader's own act.
+  await seed(somebody, at, 0.1, { body: `${RUN} new` });
+  release();
+  await expect(post).toHaveCount(0);
+  await expect(card(section, `${RUN} new`)).toBeVisible();
+  await expect(section.getByTestId('post-gone-line')).toHaveText(WORDS.bn.deleted);
+});
+
+test('a page tells the phone that its reader is a member, and not who; marks stacked on a letter stay in their card', async ({ page }) => {
+  const at = await firmPage(20);
+  const tower = `e${'\u0301\u0310\u0352\u0345'.repeat(40)}`;
+  const author = await member();
+  const { postId } = await seed(author, at, 1, { body: `${RUN} ${tower}` });
+  const section = await open(page, at, 'bn', author);
+  for (const part of ['post-name', 'post-body']) await expect(section.getByTestId(part)).toHaveCSS('overflow', 'clip');
+  for (const address of [`/firm/${at.id}`, `/p/${postId}`, `/api/posts/page?kind=firm&id=${at.id}`]) {
+    const answer = await page.evaluate(async (a) => (await fetch(a)).text(), address);
+    expect(answer, address).toContain(postId);
+    expect(answer, address).not.toContain(author.accountId);
+  }
 });
 
 test('a menu whose code does not come says so, and opens at the next tap', async ({ page, allowProblems }) => {

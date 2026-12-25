@@ -44,7 +44,7 @@ export function PostCard({ post, lang, t, here, menu, actions, whole = false }: 
       <header className="flex items-start gap-2.5">
         <Mark name={post.name} mark={post.mark} />
         <div className="min-w-0 flex-1">
-          <Heading className="text-body leading-6 font-semibold [overflow-wrap:anywhere] text-fg" data-testid="post-name">
+          <Heading className="own-words text-body leading-6 font-semibold text-fg" data-testid="post-name">
             {name}
           </Heading>
           <time dateTime={post.at} className="block text-caption text-muted" data-testid="post-time">
@@ -58,7 +58,7 @@ export function PostCard({ post, lang, t, here, menu, actions, whole = false }: 
 
       {/* A post may be photos alone (C3). */}
       {post.body && (
-        <p className={cn('text-body [overflow-wrap:anywhere] whitespace-pre-line text-fg', named ? 'mt-1' : 'mt-2.5')} data-testid="post-body">
+        <p className={cn('own-words text-body whitespace-pre-line text-fg', named ? 'mt-1' : 'mt-2.5')} data-testid="post-body">
           {post.body}
         </p>
       )}

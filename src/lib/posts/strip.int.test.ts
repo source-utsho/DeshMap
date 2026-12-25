@@ -92,6 +92,8 @@ const THAT_DAY = { bn: 'সেদিন:', en: 'that day:' } as const;
 
 /** What a reader sees of a drawing: its markup without the tags. */
 const text = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node)).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, '');
+/** The header writes a dot between two facts; on the strip it is drawn behind the space there. */
+const spaced = (line: string) => line.replaceAll('·', ' ');
 const drawn = (strip: Strip | null, lang: Lang) => text(createElement(RecordStrip, { strip: strip!, lang, t: translator(lang) }));
 
 const post = (kind: PageKind, id: string, stageThen: StageKey | null = null, planStaleThen: StripPost['planStaleThen'] = false): StripPost => ({ page: { kind, id }, stageThen, planStaleThen });
@@ -148,7 +150,7 @@ describe('the strip says what the page’s own header says, and leads to the pag
       const strip = await stripOf(post(kind, found.id), lang);
       const header = await headerOf(kind, found.id, lang);
       // A page whose header has no fact is named: the line never ends at its colon.
-      expect(drawn(strip, lang)).toBe(`${LEAD[lang]} ${text(header.facts) || text(header.name)}`);
+      expect(drawn(strip, lang)).toBe(`${LEAD[lang]} ${spaced(text(header.facts)) || text(header.name)}`);
       const there = await headerOf(kind, decodeURIComponent(strip!.href.split('/').at(-1)!), lang);
       expect(there).toMatchObject({ id: header.id, sentOn: false });
     }

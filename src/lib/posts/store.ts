@@ -20,6 +20,7 @@ import { postSettings } from './settings';
 import { tally } from './tally';
 import { checkPostText } from './text';
 import type { PageRef, PostState } from './types';
+import { shownWhere } from './visible';
 
 /** Where and when it is written, and by which settings: the app's own unless a test gives them. */
 export interface PostContext {
@@ -168,12 +169,15 @@ export async function createPost({ accountId, key, page: ref, body, photos = [],
 
 /**
  * Deletes a member's own post at once, in any state (C7): its comments, photos and likes go with it by
- * the table's own rules, and the photo files into the trash. False when there is no such post of
- * theirs. Nothing is given back to the limits, and the day's count stays (C53).
+ * the table's own rules, and the photo files into the trash. Nothing is given back to the limits, and
+ * the day's count stays (C53). `not_yours`: somebody else's, which everybody can read; of any other there
+ * is nothing to say but that it is not there.
  */
-export async function deletePost({ accountId, postId }: { accountId: string; postId: string }, ctx: PostContext = {}): Promise<boolean> {
-  if (!IDENTITY_ID.test(postId)) return false;
+export async function deletePost({ accountId, postId }: { accountId: string; postId: string }, ctx: PostContext = {}): Promise<'deleted' | 'not_yours' | 'not_there'> {
+  if (!IDENTITY_ID.test(postId)) return 'not_there';
   const { db = defaultSql } = ctx;
   const gone = await db`delete from app.post where post_id = ${postId} and account_id = ${accountId}`;
-  return gone.count === 1;
+  if (gone.count === 1) return 'deleted';
+  const theirs = await db`select 1 from app.post p where p.post_id = ${postId} and ${shownWhere('p')}`;
+  return theirs.count === 1 ? 'not_yours' : 'not_there';
 }

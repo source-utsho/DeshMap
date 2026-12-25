@@ -8,7 +8,7 @@ The server only, all behind `postsLive()`. No screen, no migration, no new depen
 | Name | One line |
 |---|---|
 | `POST /api/posts` | `{ key, page: { kind, id }, body }` → 201 `{ id, path, state }`; a key used before → 200 with that first post |
-| `DELETE /api/posts/[postId]` | 204; somebody else's, an unknown and a malformed id → the same 404 |
+| `DELETE /api/posts/[postId]` | 204; somebody else's that everybody can read → 403 `not_yours` (since card 5a's review); a hidden one, an unknown and a malformed id → the same 404 |
 | `checkPostText`, `checkCommentText`, `checkAskText`, `MAX_…_LETTERS` `src/lib/posts/text.ts` | safe in the browser; the cleaned words, or `empty` / `too_long` |
 | `requireMember()`, `limitReached(name, seconds)` `member.ts` | the account or the refusal; the 429 of a member's own limit |
 | `resolvePage(ref, now?)` `page.ts` | the page's own id, both titles, `stage`, `planStale`; null when there is no such page |
