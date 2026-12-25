@@ -75,3 +75,47 @@ Not built here: m1 (a union with no Bangla name in the data: a data matter, note
 work), m8, m9, m15, m16 (taste; left).
 
 **Yours:** branch `net2-c17-walk-fixes` (from `net2-step`) · worktree `.claude/worktrees/net2-c17` · port 3241 · scratch `/tmp/claude-1000/-home-deshloop/913c916b-7660-4e06-9825-7dcb95400d72/scratchpad/net2/c17` · handoff `docs/handoff/93-net2-c17-walk-fixes.md`.
+
+## Second walk (25 December 2026): what it found, and the ruling
+
+The second walk (140 screenshots, 360×740, bn and en) found all twelve majors fixed on screen, no
+blocker, and three new majors, all in the position part of the area step. One builder
+(branch `net2-c18-second-walk-fixes`, worktree `.claude/worktrees/net2-c18`, port 3243, handoff
+`docs/handoff/94-net2-c18-second-walk-fixes.md`); the orchestrator then looks at the changed
+screens itself. Tests first for 1–3.
+
+1. **A line that says "deleted" beside one that says "stored" (walk N2). Done first: it is a false
+   statement about a member's position.** In the sheet, after the switch was turned off ("বন্ধ। জমা
+   থাকা অবস্থান মুছে ফেলা হয়েছে।") and "Where I am now" then pressed, the old "deleted" line stays
+   under the switch while the new line says the position is stored. On `/me` "Your position is
+   stored" stands above "No position stored" until Done is pressed. Rule: every position line on
+   screen tells the present state. The switch's result line is cleared (or replaced) whenever a
+   position is stored or deleted by another control; the stored-position row on `/me` changes at
+   once when "Where I am now" stores one and when anything deletes it. An e2e walks: switch on →
+   off → "Where I am now" → no "deleted" line anywhere; and on `/me`: "Where I am now" → the row
+   says stored before any other press.
+2. **With the switch on the step has no way forward but "এখন নয়" (walk N1).** When the switch is
+   turned on and the place is known, the step shows what it shows after "Where I am now": the card
+   at the top names the place the member is in ("এখন এখানে: … উপজেলা। আপনি এখানে থাকা পর্যন্ত
+   এটি অনুসরণ করা হচ্ছে।" / the en line that exists), the offered place below it no longer looks
+   chosen, and the primary button "এগিয়ে যান" / "Continue" goes on. The passkey offer's area line
+   then names that place in the same words as the switch's line (it is where the member is now, not
+   a chosen area: say "এখন এখানে", never "আপনার এলাকা"). The server is not changed: "keep" on does
+   not set a chosen area (PLAN §2 m), and "এখন নয়" stays for the person who wants neither.
+3. **The offered place must look like the thing to tap (walk N3).** Before anything is chosen it is
+   a button with a verb and a chevron: "{place} বেছে নিন" / "Choose {place}", with the line "মানচিত্রে
+   আপনি যে এলাকা দেখছিলেন" under it. The filled green "chosen" look appears only after it is
+   chosen. The existing key for its name is not reworded if another screen uses it: add a key.
+
+Minors built: N4 (the add buttons on `/me` share one style and one width); N5 ("হ্যাঁ, এখনই মুছুন"
+is the danger-styled button; "Keep my account" stays the primary one with focus); N7 (the retry
+page's body does not repeat its title; its button reads "ঢোকার উপায়গুলো দেখুন" / "See the ways to
+sign in", since that is what it does); N8 (in the sign-up parts of Privacy, switch on only: "৬
+সংখ্যার", "সব ফোন ও কম্পিউটার থেকে…", the garbled device-identity sentence reworded plainly as
+"এই ব্রাউজারের নিজস্ব পরিচয়টি কোনো অ্যাকাউন্ট নয়"; "থাক" for cancel on the `/me` area chooser;
+"অপেক্ষায় থাকা জমা" in the delete panel → "অপেক্ষায় থাকা পাঠানো তথ্য"); N9 ("নম্বর বদলান" /
+"ইমেইল বদলান" look like links: the accent colour and an underline, 44 px target); N10 (the first
+sentence under "আরও জানুন" does not repeat the lead); N11 (the `/following` banner does not say
+"এই অনুসরণগুলো" when nothing is followed).
+Not built: N6 (the toast's place: it is the site's shared toast and now goes after 6 seconds),
+N12 (two addresses with the same shortened form: the remove button already names the date; left).
