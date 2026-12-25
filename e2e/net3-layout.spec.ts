@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
-import { e2eDb } from '../src/lib/contrib/testing/e2e';
+import { cleanUp, e2eDb, seedBefore } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { cleanPosts, seedComment, seedNotice, seedPost, type SeedPost } from '../src/lib/posts/testing';
@@ -585,6 +585,42 @@ const SCREENS: Screen[] = [
   },
 
   // — card 11: the old forms close —
+  {
+    name: 'an address of the old photo form',
+    async open(page) {
+      const [work] = await e2eDb()<{ id: string }[]>`
+        select w.anchor_record_id as id from pub.work w join pub.work_place p using (work_id)
+         where w.anchor_record_id like 'C-%' and w.stage = 'under_way' and p.precision = 1 and st_geometrytype(p.geom) = 'ST_Point' order by w.work_id limit 1`;
+      await page.goto(`/contribute/${work!.id}?add=photos`);
+      await expect(page.getByRole('tab')).toHaveCount(2);
+      return page.locator('main');
+    },
+  },
+  {
+    name: 'the contribute page with “Place” alone',
+    async open(page) {
+      const [work] = await e2eDb()<{ id: string }[]>`
+        select w.anchor_record_id as id from pub.work w
+         where w.anchor_record_id like 'C-%' and w.site_kind = 'site' and w.stage = 'under_way' and not exists (select 1 from pub.work_place p where p.work_id = w.work_id and p.precision <= 2)
+         order by w.work_id limit 1`;
+      await page.goto(`/contribute/${work!.id}?add=pin`);
+      await expect(page.getByTestId('pin-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+      return page.getByTestId('panel-pin');
+    },
+  },
+  {
+    name: 'an open report from before, with an answer',
+    async open(page, { after }) {
+      const picture = await sharp(await makeJpeg(480, 360)).webp().toBuffer();
+      const report = await seedBefore({ kind: 'open', status: 'approved', placeId: 'UN-3369', picture });
+      after(() => cleanUp({ identities: [report.identityId] }));
+      const answer = await seedBefore({ kind: 'answer', status: 'approved', openReportId: report.id, recordId: 'C-410849' });
+      after(() => cleanUp({ identities: [answer.identityId] }));
+      await page.goto(`/open-report/${report.id}`);
+      await expect(page.getByTestId('report-answer')).toHaveCount(1);
+      return page.getByTestId('open-report-page');
+    },
+  },
 
   // — card 12: posts in the feed, the server —
 
