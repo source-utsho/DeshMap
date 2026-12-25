@@ -66,6 +66,7 @@ publish it. All behind `postsLive()`. No migration, no new dependency. One new a
   "Try again". "You are signed out" goes by itself once a name is there.
 - **A sheet closed on its way**: "tap Post again" is said only where that can help; else the real reason (blocked, page gone, a limit).
 - **"See your post"** no longer refreshes: that held up the step back for 4 to 5 seconds. The post's own page asks for the page behind when it is left.
-- **The tab knows what was made and deleted in it** (`list.ts`: `keepMade`, `useMade`, `drawnWith`, `drawAnew`). While the page is older than that, it does
-  not say that it has no posts, and a page that Back brings asks for itself again. Under another open sheet the refresh waits until that one is closed.
+- **The tab knows what was made and deleted in it** (`list.ts`: `keepMade`, `useMade`, `drawnWith`). While the page is older than that, it does not say
+  that it has no posts. The page behind is asked for when the post's own page is left; under another open sheet the refresh waits until that one is closed.
+- **One rule for the name** (`reader.ts`, `useReader`), for this sheet and card 14's box.
 - **After "Delete"** every saved page of this phone that shows the post is forgotten, and the one on screen saved again (`forgetSavedWith`).

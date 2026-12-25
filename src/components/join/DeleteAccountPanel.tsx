@@ -11,6 +11,7 @@
 // and saved pages are cleared (PLAN §2 p) and /me is loaded afresh, signed out.
 
 import { useEffect, useRef, useState } from 'react';
+import { forgetReader } from '@/components/posts/list';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { call } from '@/lib/contrib/client';
@@ -78,6 +79,7 @@ function Panel({ blocked, onClose }: DeleteAccountPanelProps) {
     if (result.ok) {
       updateFollowState(() => EMPTY_STATE);
       forgetWords();
+      forgetReader();
       await forgetSavedPages();
       // The one-time flag the signed-out stub needs to say "your account was deleted".
       markJustDeleted();

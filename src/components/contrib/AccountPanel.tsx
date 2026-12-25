@@ -9,6 +9,7 @@ import { useEffect, useId, useState } from 'react';
 import { broadcastHereStop } from '@/components/join/here-stop';
 import { JoinButton } from '@/components/join/JoinButton';
 import type { WaysPanelProps } from '@/components/join/WaysPanel';
+import { forgetReader } from '@/components/posts/list';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -145,6 +146,7 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
       const result = await call('/api/auth/logout');
       if (result.ok) {
         forgetWords();
+        forgetReader();
         await forgetSavedPages();
       }
       return result.ok ? null : result.code;

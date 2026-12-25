@@ -8,7 +8,7 @@
 import { BookOpenText, Eye, LoaderCircle, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SAID } from '@/components/join/join-client';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
@@ -24,10 +24,10 @@ import { compose as composeEn } from '@/lib/i18n/messages/en/compose';
 import { postPath } from '@/lib/posts/paths';
 import { checkPostText, MAX_POST_LETTERS } from '@/lib/posts/text';
 import type { PostState } from '@/lib/posts/types';
-import { drawAnew, keepMade } from './list';
-import { takeName } from './my-name';
+import { keepMade } from './list';
 import { PostDraft, tryAgain, type DraftProblem } from './post-draft';
 import type { PostPage, PostSheetPartProps } from './PostSheetLazy';
+import { useReader } from './reader';
 
 const WORDS = { bn: { compose: composeBn }, en: { compose: composeEn } };
 
@@ -59,20 +59,6 @@ export function PostSheet({ page, ...props }: PostSheetOwnProps) {
   );
 }
 
-/** Whose name the post will stand under: a member has to have seen it before they can post. */
-type Reader = { at: 'asked' } | { at: 'known'; name: string } | { at: 'signedOut' } | { at: 'failed' };
-
-async function readName(): Promise<Reader> {
-  try {
-    const answer = await takeName();
-    if (answer.status === 401) return { at: 'signedOut' };
-    const said = answer.ok ? ((await answer.json()) as { displayName?: unknown } | null) : null;
-    return typeof said?.displayName === 'string' ? { at: 'known', name: said.displayName } : { at: 'failed' };
-  } catch {
-    return { at: 'failed' };
-  }
-}
-
 /** Only a post that everybody can see is said to be live. */
 const saidOf = (state: PostState) => (state === 'public' ? 'compose.sheet.sent' : 'compose.sheet.sent.notShown');
 
@@ -99,10 +85,10 @@ function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent,
   const router = useRouter();
   const [draft] = useState(() => given ?? new PostDraft());
   const { words, sending, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
-  const [reader, setReader] = useState<Reader>({ at: 'asked' });
+  const { kind, id } = page;
+  const { reader, look } = useReader((name) => draft.readBy(name, { kind, id }));
   const [asking, setAsking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  const { kind, id } = page;
 
   useEffect(() => {
     if (toWords) box.current?.focus();
@@ -113,34 +99,6 @@ function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent,
     draft.open();
     return () => draft.close();
   }, [draft, onDraft]);
-
-  /** How often it was asked who is signed in: only the last answer counts, and none once the sheet is closed. */
-  const looks = useRef(0);
-  const look = useCallback(async () => {
-    const nth = ++looks.current;
-    const who = await readName();
-    if (nth === looks.current) {
-      setReader(who);
-      if (who.at === 'known') draft.readBy(who.name, { kind, id });
-    }
-    return who;
-  }, [draft, kind, id]);
-  // Asked as the sheet opens, and again when the member comes back to this tab: in another one somebody
-  // may have signed out, or in. Until the answer is there no name stands here, and nothing can be
-  // posted: it would go under a name that the member has not seen.
-  useEffect(() => {
-    const back = () => {
-      if (document.visibilityState !== 'visible') return;
-      setReader({ at: 'asked' });
-      void look();
-    };
-    void look();
-    document.addEventListener('visibilitychange', back);
-    return () => {
-      looks.current += 1;
-      document.removeEventListener('visibilitychange', back);
-    };
-  }, [look]);
 
   const sentLine = sent && t(saidOf(sent.state));
   useEffect(() => {
@@ -170,7 +128,7 @@ function Sheet({ page, draft: given, onDraft, onPosted, onSignIn, close, onSent,
     // The sheet was closed while the post was on its way.
     if ('id' in became) {
       toast(t(saidOf(became.state)), SAID);
-      onceClear(() => drawAnew(router));
+      onceClear(() => router.refresh());
     } else {
       // "Tap Post again" only where that can help.
       toast(tryAgain(became) ? t('compose.sheet.later') : problemLine(became, lang, t), SAID);

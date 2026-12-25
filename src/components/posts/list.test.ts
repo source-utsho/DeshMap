@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostItem } from '@/lib/posts/types';
-import { beside, countsOf, deletedHere, deletePost, drawAnew, drawnWith, endOf, goOn, keepCounts, keepList, keepMade, keptList, madeHere, readAgain, withOlder, type End, type Shown } from './list';
+import { beside, countsOf, deletedHere, deletePost, drawnWith, endOf, forgetReader, goOn, keepCounts, keepList, keepMade, keptList, madeHere, readAgain, withOlder, type End, type Shown } from './list';
 
 const post = (id: string, body = id) => ({ id, body }) as PostItem;
 const list = (ids: string, next: string | null = null, rest: Partial<Shown> = {}): Shown => ({ posts: [...ids].map((id) => post(id)), next, ...rest });
@@ -196,16 +196,6 @@ describe('a page that is older than what this tab knows', () => {
     await deletePost('m2', 'en');
     expect(madeHere('m2')).toBe(false);
   });
-
-  it('is asked for once, though two parts of the screen find it at the same moment', async () => {
-    const router = { refresh: vi.fn() };
-    drawAnew(router);
-    drawAnew(router);
-    expect(router.refresh).toHaveBeenCalledOnce();
-    await Promise.resolve();
-    drawAnew(router);
-    expect(router.refresh).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe('the hearts and comments of a post, of which this tab holds more than one copy', () => {
@@ -226,5 +216,15 @@ describe('the hearts and comments of a post, of which this tab holds more than o
   it('say nothing of a heart that was the reader’s once they read as a visitor', () => {
     keepCounts('mine', copy('mine', 1, 200, true));
     expect(countsOf(copy('mine', 1, 300, false))).toMatchObject({ liked: false });
+  });
+
+  it('are forgotten when a member signs out, and with them the lists that say what was the member’s own', () => {
+    const page = { kind: 'work', id: 'C-9' } as const;
+    keepList(page, true, list('ab', 'far'));
+    keepCounts('ours', copy('ours', 1, 200, true));
+    forgetReader();
+    expect(keptList(page, true)).toBeNull();
+    const old = copy('ours', 0, 100);
+    expect(countsOf(old)).toBe(old);
   });
 });

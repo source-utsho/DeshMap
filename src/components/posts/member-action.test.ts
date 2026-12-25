@@ -6,7 +6,8 @@ import type { Part } from './member-action';
 // time, and one tap, or one `do` in the address, does one thing, at one button. The buttons
 // themselves, in a browser, are in e2e/net3-join-action.spec.ts.
 
-const LIKE: Intent = 'like.AbCdEfGhIjKlMnOpQrSt-_';
+const POST = 'AbCdEfGhIjKlMnOpQrSt-_';
+const LIKE: Intent = `like.${POST}`;
 /** The mark of the Join sheet's own history entry, as step 2 writes it. */
 const MARK = '__deshmapJoin';
 
@@ -17,7 +18,8 @@ let where: { pathname: string; search: string; hash: string };
 let held: Map<string, string>;
 const fetched = vi.fn();
 
-function open(address: string, { state = {}, kept }: { state?: object; kept?: { do: Intent; page?: string; at?: number } } = {}) {
+/** `drawn`: the post is on the page. Its heart may still be on its way. */
+function open(address: string, { state = {}, kept, drawn = false }: { state?: object; kept?: { do: Intent; page?: string; at?: number }; drawn?: boolean } = {}) {
   const set = (to: string) => {
     const url = new URL(to, 'https://deshmap.invalid');
     where = { pathname: url.pathname, search: url.search, hash: url.hash };
@@ -37,19 +39,22 @@ function open(address: string, { state = {}, kept }: { state?: object; kept?: { 
   const sessionStorage = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) };
   vi.stubGlobal('window', { location: { ...where }, sessionStorage, history });
   vi.stubGlobal('history', history);
+  vi.stubGlobal('document', { querySelector: (what: string) => (drawn && what === `[data-post="${POST}"]` ? {} : null) });
 }
 
 /** A button of the page, as useMemberAction puts it in. */
 function button(id: string, member: boolean, intent: Intent = 'post') {
-  const part = { intent, member, run: vi.fn(), show: vi.fn(), join: vi.fn<Part['join']>(() => void desk.takeSheet(id)) } satisfies Part;
+  const part = { intent, member, run: vi.fn(), show: vi.fn(), join: vi.fn<Part['join']>(() => void desk.takeSheet(id)), go: vi.fn() } satisfies Part;
   return { ...part, id, leave: desk.enter(id, part) };
 }
-const settled = () => new Promise((resolve) => setTimeout(resolve));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const settled = () => wait(1);
 
 beforeEach(async () => {
   writes = [];
   fetched.mockReset();
   vi.stubGlobal('fetch', fetched);
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.resetModules();
   desk = await import('./member-action');
 });
@@ -91,18 +96,18 @@ describe('a page that opens with a `do`', () => {
     expect(heart.run).toHaveBeenCalledTimes(1);
   });
 
-  it('a heart that is drawn a little later still gets it; much later it does not', async () => {
-    for (const [wait, times] of [[2_000, 1], [desk.GOES_ON_MS + 1, 0]]) {
+  it('a heart that is drawn later than the others still gets it, one whose code comes slowly too; much later it does not', async () => {
+    for (const [ms, drawn, times] of [[desk.SEEKS_MS - 100, false, 1], [20_000, true, 1], [desk.GOES_ON_MS, true, 0]] as const) {
       vi.resetModules();
       desk = await import('./member-action');
-      open(`/w/C-1?do=${LIKE}#join=done`, { kept: { do: LIKE } });
-      button('1', true);
+      open(`/w/C-1?do=${LIKE}#join=done`, { kept: { do: LIKE }, drawn });
+      const other = button('1', true);
       await settled();
-      vi.useFakeTimers({ now: Date.now() + wait, toFake: ['Date'] });
+      await wait(ms);
       const heart = button('2', true, LIKE);
       await settled();
-      expect(heart.run, `after ${wait} ms`).toHaveBeenCalledTimes(times);
-      vi.useRealTimers();
+      expect(heart.run, `after ${ms} ms`).toHaveBeenCalledTimes(times);
+      expect(other.go).not.toHaveBeenCalled();
     }
   });
 
@@ -180,7 +185,7 @@ describe('a page that opens with a `do`', () => {
     await settled();
     const heart = button('3', false, LIKE);
     await settled();
-    expect(heart.join.mock.calls).toEqual([['#join=no', true]]);
+    expect(heart.join.mock.calls).toEqual([['#join=no', LIKE]]);
     expect(held.size).toBe(1); // for a second try with Facebook
   });
 
@@ -188,7 +193,7 @@ describe('a page that opens with a `do`', () => {
     open('/w/C-1?do=post#join=no', { kept: { do: 'post' } });
     const [one, two] = [button('1', false), button('2', false)];
     await settled();
-    expect(one.join.mock.calls).toEqual([['#join=no', true]]);
+    expect(one.join.mock.calls).toEqual([['#join=no', 'post']]);
     expect(one.show.mock.invocationCallOrder[0]).toBeLessThan(one.join.mock.invocationCallOrder[0]);
     expect(two.join).not.toHaveBeenCalled();
     // The page's own entry is clean. The router is not told: the sheet stands at the address with
@@ -203,7 +208,7 @@ describe('a page that opens with a `do`', () => {
     open('/w/C-1?do=post', { state: { [MARK]: true }, kept: { do: 'post' } });
     const one = button('1', false);
     await settled();
-    expect(one.join.mock.calls).toEqual([['', true]]);
+    expect(one.join.mock.calls).toEqual([['', 'post']]);
     expect(writes).toEqual([]);
   });
 
@@ -235,8 +240,8 @@ describe('a new account that Facebook sent to a tab that holds nothing', () => {
     const [one, two] = [button('1', false), button('2', false)];
     await settled();
     expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/api/auth/ways']);
-    // `false`: nothing goes on after it. The tap was not made here.
-    expect(one.join.mock.calls).toEqual([['#join=name', false]]);
+    // Nothing goes on after it: the tap was not made here.
+    expect(one.join.mock.calls).toEqual([['#join=name', null]]);
     expect(two.join).not.toHaveBeenCalled();
     expect(writes).toEqual([{ url: '/w/C-1', told: true }]);
   });
@@ -259,6 +264,69 @@ describe('a new account that Facebook sent to a tab that holds nothing', () => {
       expect(one.join).not.toHaveBeenCalled();
       expect(one.run).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('a like whose post is not on the page that Facebook brings back, with its newest posts alone', () => {
+  const OWN = `/p/${POST}`;
+  const OTHER: Intent = 'like.zzzzzzzzzzzzzzzzzzzzzz';
+  const buttons = (member: boolean) => [button('1', member), button('2', member, OTHER)];
+  const went = (all: ReturnType<typeof button>[]) => all.flatMap((b) => b.go.mock.calls.flat());
+
+  it('is given at the post’s own address, once', async () => {
+    open(`/w/C-1?do=${LIKE}#join=done`, { kept: { do: LIKE } });
+    const all = buttons(true);
+    await wait(desk.SEEKS_MS - 100); // its heart may be drawn later than the others
+    expect(went(all)).toEqual([]);
+    await wait(200);
+    expect(went(all)).toEqual([OWN]);
+    // Until that page is here, this one is still on screen, and may be drawn again.
+    all.push(button('3', true));
+    await wait(desk.SEEKS_MS * 2);
+    expect(went(all)).toEqual([OWN]);
+    for (const b of all) {
+      expect(b.run).not.toHaveBeenCalled();
+      b.leave();
+    }
+    open(OWN);
+    const heart = button('4', true, LIKE);
+    await settled();
+    expect(heart.run).toHaveBeenCalledTimes(1);
+    expect(heart.go).not.toHaveBeenCalled();
+  });
+
+  it('a visitor joins at any button of the page, and it goes on for what was tapped, not for that button', async () => {
+    open(`/w/C-1?do=${LIKE}#join=no`, { kept: { do: LIKE } });
+    const [one, two] = buttons(false);
+    await wait(desk.SEEKS_MS + 100);
+    expect(one!.join.mock.calls).toEqual([['#join=no', LIKE]]);
+    expect(two!.join).not.toHaveBeenCalled();
+    expect(held.size).toBe(1); // for a second try with Facebook
+
+    // The sheet closes signed in, and the page comes back drawn for a member.
+    desk.leaveSheet('1');
+    desk.goOnAfter('1', LIKE);
+    for (const b of [one!, two!]) b.leave();
+    const all = buttons(true);
+    await wait(desk.SEEKS_MS + 100);
+    for (const b of all) expect(b.run).not.toHaveBeenCalled();
+    expect(went(all)).toEqual([OWN]);
+  });
+
+  it('a new account finds its name step in a tab that holds nothing, too', async () => {
+    fetched.mockResolvedValue({ ok: true, json: async () => ({ joining: true }) });
+    open(`/w/C-1?do=${LIKE}#join=name`);
+    const one = button('1', false);
+    await wait(desk.SEEKS_MS + 100);
+    expect(one.join.mock.calls).toEqual([['#join=name', null]]);
+  });
+
+  it('at the post’s own address nobody is sent anywhere: the page says why it has no heart', async () => {
+    open(`${OWN}?do=${LIKE}#join=done`, { kept: { do: LIKE } });
+    const all = buttons(true);
+    await wait(desk.GOES_ON_MS);
+    expect(went(all)).toEqual([]);
+    for (const b of all) expect(b.run).not.toHaveBeenCalled();
   });
 });
 
@@ -303,11 +371,10 @@ describe('after the Join sheet has closed signed in', () => {
   it('is dropped when the page takes too long, or is another page by then', async () => {
     open('/w/C-1');
     desk.goOnAfter('1', 'post');
-    vi.useFakeTimers({ now: Date.now() + desk.GOES_ON_MS + 1, toFake: ['Date'] });
+    await wait(desk.GOES_ON_MS + 1);
     const late = button('1', true);
     await settled();
     expect(late.run).not.toHaveBeenCalled();
-    vi.useRealTimers();
 
     desk.goOnAfter('1', 'post');
     open('/w/C-2');
@@ -337,7 +404,7 @@ describe('signed out meanwhile, though the page was drawn for a member', () => {
     }
     const [one, two] = [button('1', false), button('2', false)];
     await settled();
-    expect(two.join).toHaveBeenCalledExactlyOnceWith('', true);
+    expect(two.join).toHaveBeenCalledExactlyOnceWith('', 'post');
     expect(one.join).not.toHaveBeenCalled();
     expect(JSON.parse(held.get('deshmap.do')!)).toMatchObject({ do: 'post', page: '/w/C-1' });
   });

@@ -12,7 +12,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import type { PageRef, PostItemList } from '@/lib/posts/types';
 import { GoneLine } from './GoneLine';
-import { beside, deletedHere, drawAnew, drawnWith, endOf, goOn, keepList, keptList, readAgain, useMade, withOlder, type End } from './list';
+import { beside, deletedHere, drawnWith, endOf, goOn, keepList, keptList, readAgain, useMade, withOlder, type End } from './list';
 import { LivePost } from './LivePost';
 import { OlderPosts } from './OlderPosts';
 
@@ -58,11 +58,6 @@ export function PostList({ page, first, member }: PostListProps) {
   // The page is older than what this tab knows: a post was made here since, or all that it shows were deleted.
   const missing = useMade(page);
   const old = missing || first.posts.some((p) => gone.includes(p.id));
-  const wasOld = useRef(old);
-  // So Back can bring it, as it was drawn before.
-  useEffect(() => {
-    if (wasOld.current) drawAnew(router);
-  }, [router]);
   useEffect(() => drawnWith(first.posts), [first]);
 
   const { kind, id } = page;

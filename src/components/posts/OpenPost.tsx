@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import type { PostItem } from '@/lib/posts/types';
-import { drawAnew, madeHere } from './list';
+import { madeHere } from './list';
 import { LivePost } from './LivePost';
 
 export interface OpenPostProps {
@@ -40,7 +40,7 @@ export function OpenPost({ post, member, children }: OpenPostProps) {
     const here = window.location.pathname;
     return () => {
       // Still here: in development React tries each effect twice.
-      if (window.location.pathname !== here) drawAnew(router);
+      if (window.location.pathname !== here) router.refresh();
     };
   }, [gone, id, router]);
 

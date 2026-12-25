@@ -138,15 +138,6 @@ export function drawnWith(posts: readonly { id: string }[]): void {
   if (posts.filter(({ id }) => made.delete(id)).length > 0) tellAll();
 }
 
-let asked = false;
-/** Asks for the page on screen anew: once, though more than one part of the screen can find at the same moment that it is old. */
-export function drawAnew(router: { refresh: () => void }): void {
-  if (asked) return;
-  asked = true;
-  queueMicrotask(() => (asked = false));
-  router.refresh();
-}
-
 /** The hearts and comments of a post, and when the server counted them. */
 export type Counts = LikesNow & CommentsNow;
 type Counted = Counts & Pick<PostItem, 'id'>;
@@ -176,6 +167,18 @@ export function useCounts(post: Counted): Counts {
   );
   useEffect(() => keepCounts(post.id, post), [post]);
   return countsOf(post);
+}
+
+/** At "Sign out": which posts were the member's own, and which they liked, is nobody else's to see. */
+export function forgetReader(): void {
+  lists.clear();
+  counts.clear();
+}
+
+/** The focus is still in this part of the page, or nowhere. Else the reader has gone on, and an answer that comes late leaves it where it is. */
+export function stillIn(box: HTMLElement | null): boolean {
+  const at = document.activeElement;
+  return at === document.body || !!box?.contains(at);
 }
 
 /* ───────────── "Delete" ───────────── */
