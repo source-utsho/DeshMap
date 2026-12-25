@@ -63,7 +63,7 @@ a route makes the device identity (`identityOrRefusal`: `code/check`, `join/fini
 | `POST /api/auth/area` | `{ placeId \| null }` | 200 `{ area, followed }` (`followed: false` at the 200 cap); 422 `not_a_place`, 401 `signed_out`, 403 `blocked`, 429 (identity) | `auth:ip` |
 | `POST /api/auth/position` | `{ lat, lng, accuracy, at, use: area\|here }` | `area`: 200 `{ area, followed, union }`; `here`: 200 `{ here, followed }`; 422 `outside\|too_coarse\|stale`, 400 `invalid`, 409 `here_off`, 401, 403 `blocked`, 429 (identity, or `pos:acct`). Never answers the point | `pos:ip`, `pos:acct` |
 | `DELETE /api/auth/position` | — | 200 `{ ok, deleted }` (also turns "keep" off; allowed when blocked); 401 | `pos:ip` |
-| `GET /api/auth/here` | — | 200 `{ on }` (`no-store`; `{ on: false }` for a blocked member); 401 `signed_out`. Asked by the sender before it reads a position (below) | own pages only |
+| `GET /api/auth/here` | — | 200 `{ on }` (`no-store`; `{ on: false }` for a blocked member); 401 `signed_out`. Asked by the sender just before every send (below) | own pages only |
 | `POST /api/auth/here` | `{ on }` | 200 `{ on: true }` or `{ on: false, deleted }`; 401, 403 `blocked` (on only) | `pos:ip` |
 | `POST /api/auth/way/add` | `{ way: email\|mobile, to, code }` (the code is asked with `code/send`) | 201 `{ way }` (masked); 422 `wrong_code` `{ triesLeft }`, 410 `code_gone`, 422 `invalid`, 409 `not_set_up\|way_taken\|already_added\|too_many_ways`, 401, 403 `blocked`, 429 (`way:acct`). A refused mark answers `way_taken` | `code:check:ip`, `way:acct` |
 | `DELETE /api/auth/way/<id>` | — | 204; 404 `not_found`, 409 `last_way`, 401, 403 `blocked`, 429 (`way:acct`) | `auth:ip`, `way:acct` |
@@ -255,10 +255,13 @@ page's `signup.here` is set. It sends one low-power fix per opening, then only a
 minute, only while the tab is visible and only where the position is already allowed (never a
 prompt on opening). Stopping in every tab: turning "keep" off, deleting the position, signing out and
 deleting the account first post the bare word `stop` on the `BroadcastChannel` `dm-here-stop`
-(`here-stop.ts`; no position, no account id) and every tab's sender stops. Where `BroadcastChannel`
-is missing, and after the tab was hidden or three minutes passed since the last read (`STALE_MS`),
-the sender asks `GET /api/auth/here` before it reads; no answer means no read. A unit test fails if a
-new place in `src/components` ends the session or the position without the stop.
+(`here-stop.ts`; no position, no account id) and every tab of that browser stops at once. A
+message reaches only one browser, so **just before every send, in every tab on every device, the
+sender asks `GET /api/auth/here`** (no position in it); anything but `{ on: true }` (off, signed
+out, 404, no answer) stops it and nothing is sent. It also asks before it reads a fix where
+`BroadcastChannel` is missing, after the tab was hidden, or when three minutes passed since the last
+read (`STALE_MS`, a phone asleep). A unit test fails if a new place in `src/components` ends the
+session or the position without the stop.
 
 ## Deleting an account
 
@@ -349,10 +352,9 @@ on a real phone and account before it is trusted.
   passkey; Facebook's callback refuses it. Only deleting it refuses its ways.
 - Alpha SMS reasons are not stored by day; the console shows only the balance and the sends not
   known.
-- A tab whose sender keeps running asks the server before a read only when `BroadcastChannel` is
-  missing, after it was hidden, or after three minutes; a tab on another device of the same member
-  is not told at once that "keep" was turned off elsewhere. Its next send is refused by the server
-  (409 `here_off`, nothing stored) and the sender stops; the position still leaves that phone once.
+- Another device of the same member is not told at once that "keep" was turned off elsewhere: its
+  sender learns it from `GET /api/auth/here` at its next due send (at most a minute later) and stops
+  without sending. Until then it may read a fix on the phone; nothing leaves the phone.
 - `/me` has its own budget test (`net2-me-budget.spec.ts`), with placeholder limits until the gate.
 - Settled since the first docs: a sign-in in the sheet on `/following` now shows the account's list
   at once (`pullFollows`).
