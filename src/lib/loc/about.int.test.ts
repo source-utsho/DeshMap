@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ABOUT_CHECKS, aboutChecks } from '../../../etl/check/about';
+import { ABOUT_CHECKS, ABOUT_GATE_CHECK, ABOUT_WOULD_CHECK, aboutChecks } from '../../../etl/check/about';
 import { testSql } from '../../test/db';
 import type { Sql } from '../db';
 import { LOC_PROMPT_VERSION } from './prompt';
@@ -477,7 +477,7 @@ describe('the nightly checks (etl/check/about.ts)', () => {
       await built({ open }, async (tx) => {
         const rs = await check(tx);
         expect(failed(rs)).toEqual([]);
-        expect(rs.map((r) => r.name)).toEqual([...ABOUT_CHECKS.map((c) => c.label), 'about-here markers by list', 'about-here markers the rules allow, by list (whatever the gate says)']);
+        expect(rs.map((r) => r.name)).toEqual([...ABOUT_CHECKS.map((c) => c.label), ...(open ? [] : [ABOUT_WOULD_CHECK]), 'about-here markers by list', 'about-here markers the rules allow, by list (whatever the gate says)']);
         expect(rs.at(-2)!.value === '0').toBe(!open);
         expect(rs.at(-1)!.value).toMatch(/^dghs_loc 1, nsdi \d+, osm 1$/);
       });
@@ -490,18 +490,17 @@ describe('the nightly checks (etl/check/about.ts)', () => {
     });
   });
 
-  it('without the gazetteer: an empty table passes, a marker fails every check that reads it', async () => {
+  it('without the gazetteer a marker, published or kept back, fails every check that reads it', async () => {
     for (const open of [false, true])
       await built({ open }, async (tx) => {
         await tx`drop schema gz cascade`;
-        expect(failed(await check(tx))).toEqual(open ? ABOUT_CHECKS.filter((c) => c.needs?.includes('gz')).map((c) => c.label) : []);
+        expect(failed(await check(tx))).toEqual(open ? ABOUT_CHECKS.filter((c) => c.needs?.includes('gz')).map((c) => c.label) : [ABOUT_WOULD_CHECK]);
       });
   });
 
-  const A = 'pub_next.work_about';
   const id = workId;
   /** [the check that must fail, and no other; what is broken] */
-  const BREAKS: [string, string][] = [
+  const breaks = (A: string): [string, string][] => [
     ['about-here markers while the about-here gate is closed', `update app.loc_gate set enabled = false where method = 'agent_site_about'`],
     ['about-here markers without two agreeing readers on the current hash', `delete from app.loc_answer where record_id = 'A-1' and session_label = 's-1'`],
     ['about-here markers without two agreeing readers on the current hash', `update pub_next.loc_candidate set input_hash = repeat('0', 32) where record_id = 'A-1'`],
@@ -538,15 +537,31 @@ describe('the nightly checks (etl/check/about.ts)', () => {
   ];
 
   it('each fails, alone, on data broken for it', async () => {
-    expect([...new Set(BREAKS.map((b) => b[0]))].sort()).toEqual(ABOUT_CHECKS.map((c) => c.label).sort());
+    expect([...new Set(breaks('').map((b) => b[0]))].sort()).toEqual(ABOUT_CHECKS.map((c) => c.label).sort());
     await built({ open: true }, async (tx) => {
-      for (const [label, sql] of BREAKS) {
+      for (const [label, sql] of breaks('pub_next.work_about')) {
         await tx.unsafe('savepoint broken');
         await tx.unsafe(sql);
         expect(failed(await check(tx)), sql).toEqual([label]);
         await tx.unsafe('rollback to savepoint broken');
       }
       expect(failed(await check(tx))).toEqual([]);
+    });
+  }, 60_000);
+
+  it('each fails on the markers a closed gate keeps back, too', async () => {
+    await built({ open: false }, async (tx) => {
+      for (const [label, sql] of breaks('bld.about_would').filter((b) => b[0] !== ABOUT_GATE_CHECK)) {
+        await tx.unsafe('savepoint broken');
+        await tx.unsafe(sql);
+        const rs = await check(tx);
+        expect(failed(rs), sql).toEqual([ABOUT_WOULD_CHECK]);
+        expect(rs.find((r) => !r.ok), sql).toMatchObject({ value: 1, note: expect.stringMatching(/^[^;]+: \d+$/) });
+        expect(rs.find((r) => !r.ok)!.note, sql).toContain(label);
+        await tx.unsafe('rollback to savepoint broken');
+      }
+      await tx`drop table bld.about_would`;
+      expect((await check(tx)).filter((r) => !r.ok)).toMatchObject([{ name: ABOUT_WOULD_CHECK, note: 'bld.about_would is missing' }]);
     });
   }, 60_000);
 });
