@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveWrites, rewriteSchemas, rulesCalled, tableUses, trySchemas } from './try-plan';
+import { liveWrites, rewriteSchemas, rulesCalled, stepFunctions, tableUses, trySchemas } from './try-plan';
 
 const s = trySchemas('r1');
 
@@ -138,5 +138,25 @@ describe('rulesCalled', () => {
     expect(rulesCalled(rewriteSchemas('select * from etl.apply_site_confirm();', s), [hook, rules], s)).toEqual([hook]);
     expect(rulesCalled(rewriteSchemas('select etl.fy(now()::date);', s), [hook, rules], s)).toEqual([rules]);
     expect(rulesCalled(rewriteSchemas('select 1;', s), [hook, rules], s)).toEqual([]);
+  });
+});
+
+describe('stepFunctions', () => {
+  it('takes each dollar-quoted function of a step whole, and nothing else', () => {
+    const sql = `create table bld.a as select 1;
+create or replace function etl.read_place() returns void language plpgsql as $f$
+begin
+  drop table if exists bld.rp_out; -- a ; inside the body
+end $f$;
+insert into bld.a values (2);
+create or replace function etl.firm_key(t text) returns text
+language sql immutable parallel safe as $$
+  select lower(t)
+$$;
+select 3;`;
+    const got = stepFunctions(sql);
+    expect(got).toHaveLength(2);
+    expect(got[0]).toMatch(/^create or replace function etl\.read_place\(\)[\s\S]*end \$f\$;$/);
+    expect(got[1]).toMatch(/^create or replace function etl\.firm_key\(t text\)[\s\S]*\$\$;$/);
   });
 });

@@ -11,7 +11,8 @@
 # What it does (docs/ARCHITECTURE.md "Trying one build step"):
 #   1. takes the refresh lock, or refuses while a refresh or another hand run holds it;
 #   2. makes try_<tag>_pub (stands for pub_next), try_<tag>_bld and try_<tag>_etl, and loads the
-#      rules of this working copy into try_<tag>_etl (00_rules.sql, the hooks, test_rules.sql, views.sql);
+#      rules of this working copy into try_<tag>_etl (00_rules.sql, the hooks, the functions other
+#      steps define, test_rules.sql, views.sql);
 #   3. rewrites the step's SQL so pub_next, bld and etl name the private schemas (etl/lib/try-plan.ts);
 #      it refuses a step that would still write a live schema;
 #   4. seeds the private schemas from the live pub and bld: every table the step reads or changes
@@ -58,7 +59,17 @@ STEP_NAME="$(basename "$STEP_FILE" .sql)"
 P="try_${TAG}_pub" B="try_${TAG}_bld" E="try_${TAG}_etl"
 # the rules of this working copy, in build.sh's order (views.sql last: the views over src)
 RULES=("$BUILD/00_rules.sql" "$BUILD/loc_agent_rules.sql" "$BUILD/hooks/site_place_key.sql" "$BUILD/hooks/site_confirm.sql")
-plan() { "$ROOT/node_modules/.bin/tsx" "$ETL_DIR/lib/try-plan.ts" "$@"; }
+# the other steps, for the functions they define (step 36 calls 35_sharpen.sql's etl.read_place)
+OTHERS=()
+for f in "$BUILD"/[0-9][0-9]_*.sql; do [[ "$f" == "$STEP_FILE" || "$f" == "$BUILD/00_rules.sql" ]] || OTHERS+=("$f"); done
+# tsx from the nearest node_modules up from the repo (a release has its own; a worktree uses its
+# main checkout's, as Node's own module lookup does)
+TSX=""
+for d in "$ROOT" "$ROOT/.." "$ROOT/../.." "$ROOT/../../.." "$ROOT/../../../.."; do
+  [[ -x "$d/node_modules/.bin/tsx" ]] && { TSX="$d/node_modules/.bin/tsx"; break; }
+done
+[[ -n "$TSX" ]] || die "no node_modules/.bin/tsx in or above $ROOT (pnpm install first)"
+plan() { "$TSX" "$ETL_DIR/lib/try-plan.ts" "$@"; }
 # As build.sh: no parallel hash joins (the container's 1 GB of shared memory).
 dm() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning -c enable_parallel_hash=off" "$DM_CONTAINER" \
          psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U "$DM_USER" -d "$DM_DB" "$@"; }
@@ -74,14 +85,14 @@ if [[ -z "${DESHMAP_LOCK_HELD:-}" ]]; then
   export DESHMAP_LOCK_HELD=1
 fi
 
-unsafe="$(plan unsafe "$TAG" "$STEP_FILE" "${RULES[@]}" "$BUILD/views.sql" "$BUILD/test_rules.sql")"
+unsafe="$(plan unsafe "$TAG" "$STEP_FILE" "${RULES[@]}" "$BUILD/views.sql" "$BUILD/test_rules.sql" <(plan functions "$TAG" "${OTHERS[@]}"))"
 [[ -z "$unsafe" ]] || die "$STEP_NAME would still write a live schema after the rewrite; not run:
 $unsafe"
 
 cleanup() {
   if (( KEEP )); then
     # a view over src, pub or bld would block the next copy into src or the swap
-    dm -At -c "select format('drop %s if exists %I.%I cascade', case c.relkind when 'm' then 'materialized view' else 'view' end, n.nspname, c.relname)
+    dm -At -c "select format('drop %s if exists %I.%I cascade;', case c.relkind when 'm' then 'materialized view' else 'view' end, n.nspname, c.relname)
                  from pg_class c join pg_namespace n on n.oid = c.relnamespace
                 where n.nspname in ('$P', '$B', '$E') and c.relkind in ('v', 'm')
                   and exists (select 1 from pg_rewrite w join pg_depend d on d.objid = w.oid
@@ -103,6 +114,7 @@ dm -c "drop schema if exists $P, $B, $E cascade" -c "create schema $P" -c "creat
 for f in "${RULES[@]}"; do
   { echo 'set check_function_bodies = off;'; plan rewrite "$TAG" "$f"; } | dm -f - >/dev/null
 done
+{ echo 'set check_function_bodies = off;'; plan functions "$TAG" "${OTHERS[@]}"; } | dm -f - >/dev/null
 for f in "$BUILD/test_rules.sql" "$BUILD/views.sql"; do
   plan rewrite "$TAG" "$f" | dm -f - >/dev/null
 done
@@ -145,13 +157,13 @@ SQL
 
 t0=$SECONDS
 n_seed=0
-seeds="$(plan tables "$TAG" "$STEP_FILE" "${RULES[@]}")"
+seeds="$(plan tables "$TAG" "$STEP_FILE" "${RULES[@]}" "${OTHERS[@]}")"
 while IFS=$'\t' read -r schema table how; do
   [[ -z "$schema" || "$how" == none ]] && continue
   [[ "$table" =~ ^[a-z_][a-z0-9_]*$ ]] || die "odd table name $table"
   if [[ "$schema" == pub ]]; then live=pub; mine=$P; else live=bld; mine=$B; fi
   t1=$SECONDS
-  got="$(dm -At -c "select $E.try_seed('$live', '$mine', '$table', '$how')")"
+  got="$(dm -At -c "select $E.try_seed('$live', '$mine', '$table', '$how')" < /dev/null)"  # (not the list's stdin)
   log "try: seed $mine.$table: $got ($((SECONDS - t1)) s)"
   n_seed=$((n_seed + 1))
 done <<< "$seeds"

@@ -2,6 +2,8 @@
 // etl, so a rule change can be tried without a refresh and without touching the live build.
 //
 //   tsx etl/lib/try-plan.ts rewrite <tag> <files…>    the files, every pub_next / bld / etl moved to the tag's schemas
+//                                                    (a build step after the first file: its functions only)
+//   tsx etl/lib/try-plan.ts functions <tag> <steps…>   the functions those build steps define, rewritten
 //   tsx etl/lib/try-plan.ts tables <tag> <step> <rule files…>   what to put in the private schemas first
 //   tsx etl/lib/try-plan.ts unsafe <tag> <files…>     statements that would still change a live schema (must be none)
 //
@@ -107,6 +109,26 @@ export function liveWrites(sqlTexts: string[]): string[] {
   return [...new Set(out)];
 }
 
+/** The function definitions in a build step (35_sharpen.sql defines etl.read_place, which step 36
+ *  calls; 60_firm_office.sql etl.firm_key): try.sh loads those of every other step with the rules,
+ *  so a step that calls one finds it in the private etl. */
+export function stepFunctions(sql: string): string[] {
+  const out: string[] = [];
+  const head = /create (?:or replace )?function [a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\s*\(/gi;
+  for (const m of sql.matchAll(head)) {
+    const rest = sql.slice(m.index);
+    // the body is dollar-quoted: from the first $tag$ after the head to the same tag again
+    const open = /\$([a-z_]*)\$/i.exec(rest);
+    if (!open) continue;
+    const close = rest.indexOf(open[0], open.index + open[0].length);
+    if (close < 0) continue;
+    const end = rest.indexOf(';', close + open[0].length);
+    if (end < 0) continue;
+    out.push(rest.slice(0, end + 1));
+  }
+  return out;
+}
+
 /** The rule files whose tables count for a step: those defining a function the step calls
  *  (hooks/site_confirm.sql writes bld.record_place, but only step 38 calls it). */
 export function rulesCalled(step: string, rules: string[], s: TrySchemas): string[] {
@@ -119,8 +141,15 @@ export function rulesCalled(step: string, rules: string[], s: TrySchemas): strin
 if (process.argv[1] && /try-plan\.ts$/.test(process.argv[1])) {
   const [cmd, tag, ...files] = process.argv.slice(2);
   const s = trySchemas(tag ?? '');
-  const texts = files.map((f) => rewriteSchemas(readFileSync(f, 'utf8'), s));
-  if (cmd === 'rewrite') {
+  // another build step counts only for the functions it defines
+  const texts = files.map((f, i) => {
+    const t = rewriteSchemas(readFileSync(f, 'utf8'), s);
+    return i > 0 && /(^|\/)\d\d_[a-z0-9_]+\.sql$/.test(f) ? stepFunctions(t).join('\n\n') : t;
+  });
+  if (cmd === 'functions') {
+    // the functions the given build steps define, rewritten
+    for (const f of files) process.stdout.write(stepFunctions(rewriteSchemas(readFileSync(f, 'utf8'), s)).join('\n\n') + '\n');
+  } else if (cmd === 'rewrite') {
     process.stdout.write(texts.join('\n'));
   } else if (cmd === 'tables') {
     // the step first, then the rule files; one line per table: schema, table, written / read / none (made)
@@ -131,7 +160,7 @@ if (process.argv[1] && /try-plan\.ts$/.test(process.argv[1])) {
   } else if (cmd === 'unsafe') {
     for (const st of liveWrites(texts)) process.stdout.write(`${st}\n`);
   } else {
-    process.stderr.write('usage: try-plan.ts rewrite|tables|unsafe <tag> <files…>\n');
+    process.stderr.write('usage: try-plan.ts rewrite|functions|tables|unsafe <tag> <files…>\n');
     process.exit(2);
   }
 }
