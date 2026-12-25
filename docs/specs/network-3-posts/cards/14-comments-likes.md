@@ -24,7 +24,9 @@ row on comments, in the words of SPEC §7); new `e2e/net3-comments-likes.spec.ts
 - A visitor who taps either joins first (`do=comment.<id>`, `do=like.<id>`) and goes on.
 
 **Mind**
-- `memberMark(accountId)` of card 4 is the colour mark beside a comment's name too.
+- `memberMark(accountId)` of card 4 is the colour mark beside a comment's name too; name and words in `own-words`.
+- On `/p/<id>` the comments are the `children` of `<OpenPost>` (card 5b). There `LivePost` is drawn `whole`, without its
+  `actions`: the heart is needed in both cases. `PostList` and `PagePosts` know `member`, for the hearts.
 - Writing follows card 2 (`src/lib/posts/store.ts`): the order of refusals, the `key`, the limit from
   `postSettings()`, and the locks in one order: the account's row, its limits (`countAct`), the post's row,
   the comment or like. `requireMember` says who asks, `limitReached` answers 429. As with posts, a blocked
@@ -35,7 +37,8 @@ row on comments, in the words of SPEC §7); new `e2e/net3-comments-likes.spec.ts
 - No answer, list or page holds an account id, or says who liked, to anybody, the author included.
 - After joining, card 6 calls `run` by itself: it gives a like and never takes one back.
 - `liked` comes with the post, as `mine` does. A page that Back brings again is the old copy: a like given or taken
-  meanwhile, and its count, are remembered in the tab, so every screen of the visit says the same.
+  meanwhile, and its count, are remembered in the tab, beside `keepDeleted` in `components/posts/list.ts`, so every
+  screen of the visit says the same.
 - The heart answers at once and goes back if the server refuses, with a line. It has a name that says what a
   tap does, and `aria-pressed`. Colour is not the only sign.
 - A comment that is not shown is left out and not counted (card 18 puts a line in a hidden one's place).

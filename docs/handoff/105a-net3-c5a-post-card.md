@@ -8,7 +8,7 @@ and firm pages have a "Posts" section, behind `postsLive()`. No new address, no 
 | Name | One line |
 |---|---|
 | `postItems(views, { lang, t })`, `postItemList(list, …)` `src/lib/posts/items.ts` | `PostView` with its strip: `PostItem`. `GET /api/posts/page` answers these |
-| `pagePosts(page, …)` same file | what a page needs for its section; null while posts are off or cannot be read |
+| `pagePosts(page, …)` same file | what a page needs for its section, with `member` (the reader is one); null while posts are off or cannot be read |
 | `postPath(id)`, `postPhotoPath(photo, 'thumb' \| 'full')` `src/lib/posts/paths.ts` | `/p/<id>`, and a photo's address |
 | `<PostCard post lang t here? menu? actions?>` `src/components/posts/PostCard.tsx` | server HTML, no hook. `here`: the page it stands on. **13a:** on `/` use this one |
 | `<LivePost post here? onGone>` | the same with menu and counts: every screen where scripts run. **14:** the heart goes in its `actions` |
@@ -33,13 +33,26 @@ Client parts need `<ClientMessages namespaces={['posts']}>` around them. The nam
 ## Decided here, not in the plan
 
 - **A page drawn again keeps the older posts that were loaded** (the brief says: start again, as `WorkList`). Otherwise "Delete" far down
-  throws the reader to the top and the next post, which gets the focus, is gone. It starts again when the two parts do not meet.
+  throws the reader to the top and the next post, which gets the focus, is gone.
 - After "Delete" a quiet line stands in the post's place. 404 says "no longer there" and the card goes. No line claims that nothing was deleted.
 - The mark: first letter or digit of the name on one of eight colours; "A citizen" is grey. The time is the date and hour, not "2 h ago".
 - "Share" gives the page's name, never the member's words: a preview in a chat cannot be taken back.
 - Photos: at most 448 px wide together, as the small copy has 480; the place is said once when all share it. `/p/…` links are not prefetched.
-- Every chip on a strip has the edge, not only "Tender closed". The second line of facts no longer begins with a "·", in the header too (`fact-dot`).
+- Every chip on a strip has the edge, not only "Tender closed". The strip's second line of facts no longer begins with a "·".
 - When the posts cannot be read the page opens without the section, and the log says so.
+
+## Changed after the review, by the lead
+
+- **The list never starts again by itself.** A page drawn again (after a post, a deletion, signing in) reads the older posts again behind
+  the drawing (`readAgain`, `list.ts`); two parts that do not meet are asked for again (`withOlder`) and never leave a hole.
+- **Back** shows what was loaded, from the tab's memory (`keepList`). A screen that deletes a post another way calls `keepDeleted(id)`.
+- `PagePosts.member` stands in place of `viewer`: who reads is in no page.
+- `own-words` (`globals.css`) holds a name and words inside their box: letters piled up, a word without an end.
+- `DELETE /api/posts/<id>` answers 403 `not_yours` when another member is signed in by now; the line says so. 404 stays "not there".
+- After "Delete" the focus goes to the next post, else the one before, else the title. The line goes when the reader posts again.
+- The header of the four pages is as it was: the "·" that goes when its line breaks (`fact-dot`) is on the strip alone.
+- No answer says when a photo was taken. The phone forgets its copy of a post that is gone (`sw.js`).
+- Left: when a refresh fails, Next loads the page anew (its top, without the line); a database that hangs holds the whole page.
 
 ## What I saw (360 px, light and dark, bn and en, long names and words, 0 to 4 photos)
 

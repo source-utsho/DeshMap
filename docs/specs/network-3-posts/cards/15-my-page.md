@@ -32,7 +32,8 @@ member's own posts and comments, for that member only); new `MyPosts.tsx` and `M
   nothing wraps or is cut in Bangla.
 - Opening "My page" marks the notices seen, after they are shown, once, by a write the page makes itself: a
   link checker or a prefetch must not clear them.
-- A removed post shows its line and the rule, not its photos.
+- A removed post shows its line and the rule, not its photos. The words `posts.hidden`, `removed`, `waiting` and `onlyYou`
+  are there already; `postAt(id, { lang, t })` in `items.ts` is one post as its author may see it.
 - The list is the member's alone: no address takes an account id.
 - Today's list of contributions on the page stays below, as "Sent before posts" only when there are any.
 - Not here: the message to the moderator (card 27), the reports made (card 25), the choice on leaving (card 32).
