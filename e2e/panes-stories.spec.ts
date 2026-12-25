@@ -308,7 +308,7 @@ test.describe('stories', () => {
     await expect(page.locator('[data-story-part="money"]')).toHaveAccessibleName(/টাকা/);
 
     // Past the last part: the next work of the list, from its first part.
-    for (let i = 1; i < parts; i++) await page.getByTestId('story-next').click();
+    for (let i = 2; i < parts; i++) await page.getByTestId('story-next').click();
     await expect(story).toHaveAttribute('data-index', String(parts - 1));
     await expect(page.getByTestId('story-next')).toContainText('পরের কাজ');
     await page.getByTestId('story-next').click();
