@@ -877,6 +877,98 @@ insert into check_case values
   ('near_place_centre: 50 m north of a centre', etl.near_place_centre(st_setsrid(st_point(0, 0.00045), 4326), 'about_centre')::text, 'false'),
   ('near_place_centre: no point counts as on a centre', etl.near_place_centre(null, 'about_centre')::text, 'true');
 
+-- "about here" rule 11 (card AH2c): a look-alike that fits the work's words better. Every name is made up.
+create function pg_temp.about_item(core text, picked text[], alikes text[]) returns jsonb language sql immutable as $$
+  select jsonb_build_object('phrase', jsonb_build_object('text', core || ' High School', 'core', core),
+           'candidates', jsonb_build_array(jsonb_build_object('feature_id', 'nsdi:1', 'names', to_jsonb(picked)),
+                                           jsonb_build_object('feature_id', 'osm:2', 'names', jsonb_build_array('Other Name High School'))),
+           'alikes', coalesce((select jsonb_agg(jsonb_build_object('name', a, 'list', 'banbeis')) from unnest(alikes) a), '[]'::jsonb)) $$;
+insert into check_case values
+  ('about_word_key: a consonant skeleton (Habib is Hobib)', (etl.about_word_key(public.dm_norm('Habib')) = etl.about_word_key(public.dm_norm('Hobib')))::text, 'true'),
+  ('about_word_key: without h (Ubhal is Ubahal)', (etl.about_word_key(public.dm_norm('Ubhal')) = etl.about_word_key(public.dm_norm('Ubahal')))::text, 'true'),
+  ('about_word_key: a Bangla word by its skeleton', (etl.about_word_key(public.dm_norm('রিম্পা')) = etl.about_word_key(public.dm_norm('Rimpa')))::text, 'true'),
+  ('about_word_key: a run of initials as it is', etl.about_word_key('=bmd'), '=bmd'),
+  ('about_word_key: the middle, spelt maddha', (etl.about_word_key(public.dm_norm('Maddha')) = etl.about_word_key(public.dm_norm('Middle')))::text, 'true'),
+  ('about_initials: runs of single letters are one word', array_to_string(etl.about_initials('{rimpa,b,m,d,nodi,k}'), ' '), 'rimpa =bmd nodi =k'),
+  ('about_initials: no name', array_to_string(etl.about_initials(null), ' '), ''),
+  ('about_keys_close: one consonant more or less', etl.about_keys_close('kolmapur', 'klmpr', 'kolapur', 'klpr')::text, 'true'),
+  ('about_keys_close: not one consonant for another', etl.about_keys_close('dhanipur', 'dnpr', 'dhalipur', 'dlpr')::text, 'false'),
+  ('about_keys_close: not one more in a short key', etl.about_keys_close('abc', 'bc', 'ab', 'b')::text, 'false'),
+  ('about_keys_close: a direction is never one consonant away', etl.about_keys_close('utar', '#n', 'tar', 'tr')::text, 'false'),
+  ('about_keys_close: initials and the word of their letters', etl.about_keys_close('bmd', 'bmd', '=bmd', '=bmd')::text, 'true'),
+  ('about_keys_close: initials and a word of their skeleton', etl.about_keys_close('bibi', 'bb', '=bb', '=bb')::text, 'true'),
+  ('about_keys_close: initials that begin the phrase''s', etl.about_keys_close('=k', '=k', '=kc', '=kc')::text, 'true'),
+  ('about_keys_close: initials one without c, n and s', etl.about_keys_close('=sl', '=sl', '=l', '=l')::text, 'true'),
+  ('about_keys_close: other initials', etl.about_keys_close('=ar', '=ar', '=ra', '=ra')::text, 'false'),
+  ('about_words_fit: a title is never lacking', etl.about_words_fit('{dr,begum,rimpa}', '{rimpa}')::text, '{0,0}'),
+  ('about_words_fit: a kind word the phrase keeps is never lacking', etl.about_words_fit('{madrasa,rimpa}', '{rimpa}')::text, '{0,0}'),
+  ('about_words_fit: initials lacking', etl.about_words_fit('{rimpa,m,u}', '{rimpa}')::text, '{1,0}'),
+  ('about_word_key: one letter that makes another name (Dhanipur is not Dhalipur)', (etl.about_word_key(public.dm_norm('Dhanipur')) = etl.about_word_key(public.dm_norm('Dhalipur')))::text, 'false'),
+  ('about_word_key: a word with no skeleton keys by itself', etl.about_word_key('u'), 'u'),
+  ('about_word_key: every spelling of the south is one', (select count(distinct etl.about_word_key(public.dm_norm(x)))::text
+                                                           from unnest(array['Dakshin', 'Dakkhin', 'Dokkhin', 'Dhokkin', 'Dakhin', 'Daksin', 'South', 'দক্ষিণ']) x), '1'),
+  ('about_word_key: of the north', (select count(distinct etl.about_word_key(public.dm_norm(x)))::text from unnest(array['Uttar', 'Uttor', 'North', 'উত্তর']) x), '1'),
+  ('about_word_key: of the east', (select count(distinct etl.about_word_key(public.dm_norm(x)))::text from unnest(array['Purba', 'Purbo', 'East', 'পূর্ব']) x), '1'),
+  ('about_word_key: of the west', (select count(distinct etl.about_word_key(public.dm_norm(x)))::text from unnest(array['Paschim', 'Poschim', 'Pashchim', 'West', 'পশ্চিম']) x), '1'),
+  ('about_word_key: of the middle', (select count(distinct etl.about_word_key(public.dm_norm(x)))::text from unnest(array['Moddho', 'Madhya', 'Madhyo', 'Middle', 'মধ্য']) x), '1'),
+  ('about_word_key: north is not south', (etl.about_word_key('utar') = etl.about_word_key('daksin'))::text, 'false'),
+  ('about_words_fit: one word lacking', etl.about_words_fit('{kolapara,dr,habib}', '{dr,habib}')::text, '{1,0}'),
+  ('about_words_fit: by skeleton, nothing lacking', etl.about_words_fit('{kolapara,dr,habib}', '{kolapara,dr,habib}')::text, '{0,0}'),
+  ('about_words_fit: one word written as two', etl.about_words_fit('{tilakchor}', '{tilak,char}')::text, '{0,0}'),
+  ('about_words_fit: two words written as one', etl.about_words_fit('{bakul,hat,m,u}', '{bakulhat,m,u}')::text, '{0,0}'),
+  ('about_words_fit: a word glued to the next', etl.about_words_fit('{rimpa,nodi}', '{rimpa,nodigrils}')::text, '{0,0}'),
+  ('about_words_fit: a short word is not a beginning', etl.about_words_fit('{ab,rimpa}', '{abc,rimpa}')::text, '{1,1}'),
+  ('about_words_fit: an empty name lacks every word', etl.about_words_fit('{rimpa,nodi}', '{}')::text, '{2,0}'),
+  ('about_words_fit: a word of the name the phrase lacks', etl.about_words_fit('{kolapara}', '{rimpa,kolapara}')::text, '{0,1}'),
+  ('about_words_fit: a title in the name is never extra', etl.about_words_fit('{kolapara}', '{md,kolapara}')::text, '{0,0}'),
+  ('about_words_fit: a misspelt kind word in the name is never extra', etl.about_words_fit('{kolapara}', '{kolapara,grils}')::text, '{0,0}'),
+  ('about_words_fit: woman, mohila and dak. in the name are never extra', etl.about_words_fit('{kolapara}', '{kolapara,mohila,woman,dak}')::text, '{0,0}'),
+  ('about_words_fit: a word written as one in the name is not extra', etl.about_words_fit('{bakul,hat}', '{bakulhat}')::text, '{0,0}'),
+  ('about_words_fit: a phrase word glued into the name is not extra', etl.about_words_fit('{rimpa}', '{rimpagrils}')::text, '{0,0}'),
+  ('about_alike_fits_better: the look-alike has the word the picked name lacks', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara Dr Habib', '{"Dr. Habib High School"}', '{"Kolapara Dr. Hobib High School"}'), 'nsdi:1')::text, 'true'),
+  ('about_alike_fits_better: one letter, another place name (Dhanipur / Dhalipur)', etl.about_alike_fits_better(
+     pg_temp.about_item('Dhalipur Rahmania', '{"Dhanipur Rahmania Senior Madrasha"}', '{"Dhalipur Rahmania Alim Madrasah"}'), 'nsdi:1')::text, 'true'),
+  ('about_alike_fits_better: a status word (Govt.) does not count', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara', '{"Kolapara High School"}', '{"Kolapara Govt. High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: a look-alike of the same name, spelt otherwise, is ignored', etl.about_alike_fits_better(
+     pg_temp.about_item('Dakkhin Kolapara', '{"Dakshin Kolapara High School"}', '{"Dakkhin Kolapara High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: the picked name has a word the phrase lacks, the look-alike not', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara', '{"Rimpa Kolapara High School"}', '{"Kolapara High School"}'), 'nsdi:1')::text, 'true'),
+  ('about_alike_fits_better: fewer extra words, with a word spelt otherwise', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara Dr Habib', '{"Rimpa Nodi Kolapara Dr. Habib High School"}', '{"Rimpa Kolapara Dr. Hobib High School"}'), 'nsdi:1')::text, 'true'),
+  ('about_alike_fits_better: the look-alike has a word more than the picked name', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara', '{"Kolapara High School"}', '{"Kolapara Bazar High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: fewer extra words count only when both have every phrase word', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara Habib', '{"Rimpa Kolapara High School"}', '{"Kolapara High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: a misspelt kind word is no extra word', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara', '{"Kolapara Grils High School"}', '{"Kolapara High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: the best of the picked names, also for extra words', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara', '{"Rimpa Kolapara High School","Kolapara High School"}', '{"Kolapara Model High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: the best of the picked names counts (Bangla and English)', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara Dr Habib', '{"ড. হাবিব উচ্চ বিদ্যালয়","Kolapara Dr. Habib High School"}', '{"Kolapara Dr. Hobib High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: another candidate is no look-alike', etl.about_alike_fits_better(
+     pg_temp.about_item('Other Name', '{"Kolapara High School"}', '{}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: no look-alike, no refusal', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara Dr Habib', '{"Dr. Habib High School"}', '{}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: a phrase of generic words only is never refused', etl.about_alike_fits_better(
+     pg_temp.about_item('', '{"Dr. Habib High School"}', '{"Kolapara Dr. Hobib High School"}'), 'nsdi:1')::text, 'false'),
+  ('about_alike_fits_better: a pick not among the candidates is refused (fail closed)', etl.about_alike_fits_better(
+     pg_temp.about_item('Kolapara', '{"Kolapara High School"}', '{"Kolapara Bazar High School"}'), 'nsdi:9')::text, 'true');
+
+-- "about here" rule 12 (card AH2c): location words that name another district. Every name is made up.
+insert into check_case values
+  ('about_names_found: whole words only, as dm_norm writes them', array_to_string(etl.about_names_found('Rampur-Sadar, KOLAGANJ', '{rampur,kolaganj,ram}'), ' '), 'kolaganj rampur'),
+  ('about_names_found: not inside a word', array_to_string(etl.about_names_found('Rampurhat', '{rampur}'), ' '), ''),
+  ('about_names_found: no text', array_to_string(etl.about_names_found(null, '{rampur}'), ' '), ''),
+  ('about_district_elsewhere: another district only', etl.about_district_elsewhere('{kolaganj}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{}')::text, 'true'),
+  ('about_district_elsewhere: the own district too', etl.about_district_elsewhere('{kolaganj,rampur}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{}')::text, 'false'),
+  ('about_district_elsewhere: the own district only', etl.about_district_elsewhere('{rampur}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{}')::text, 'false'),
+  ('about_district_elsewhere: no district named', etl.about_district_elsewhere('{}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{}')::text, 'false'),
+  ('about_district_elsewhere: the name of the work''s own upazila is not counted', etl.about_district_elsewhere('{kolaganj}', '{"kolaganj":"d2","rampur":"d1"}', 'd1', '{kolaganj,sadar}')::text, 'false'),
+  ('about_district_elsewhere: no own place names', etl.about_district_elsewhere('{kolaganj}', '{"kolaganj":"d2"}', 'd1', null)::text, 'true'),
+  ('about_district_elsewhere: no place for the marker fails closed', etl.about_district_elsewhere('{kolaganj}', '{"kolaganj":"d2"}', null, '{}')::text, 'true');
+
 -- method 7's items (card L4-c)
 insert into check_case values
   ('m3_item_version: a rules version, not a date', (etl.m3_item_version() !~ '^[0-9]{4}-')::text, 'true'),

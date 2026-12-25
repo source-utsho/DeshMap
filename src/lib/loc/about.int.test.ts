@@ -16,8 +16,13 @@ const db = testSql() as unknown as Sql;
 const build = (f: string) => readFileSync(new URL(`../../../etl/build/${f}`, import.meta.url), 'utf8');
 /** A step's SQL without psql's own commands. */
 const step = (f: string) => build(f).split('\n').filter((l) => !l.startsWith('\\')).join('\n');
-/** The about-here functions of 00_rules.sql (the whole file needs src and the place names' functions). */
-const aboutRules = [...build('00_rules.sql').matchAll(/^create or replace function etl\.(?:about_(?:list_ok|placements|rows)|near_place_centre)\([\s\S]*?^(?:end )?\$\$;$/gm)].map((m) => m[0]);
+/** The about-here functions of 00_rules.sql and the name functions rules 11 and 12 call (the whole file needs src and
+ *  the place names' functions). Each ends at the first line that closes its body ($$ or $re$). */
+const aboutRules = [
+  ...build('00_rules.sql').matchAll(
+    /^create or replace function etl\.(?:about_(?:list_ok|placements|rows|word_key|initials|keys_close|words_fit|alike_fits_better|names_found|district_elsewhere)|near_place_centre|bn_fold|site_shelter_re|site_kind_re|site_kind_of|site_generic_words|inst_core)\([\s\S]*?(?:\$\$|\$re\$);$/gm,
+  ),
+].map((m) => m[0]);
 
 // Two unions side by side in one upazila, each about 1 km square (0.001 degree is about 100 m), and a
 // union of another upazila far away.
@@ -47,6 +52,8 @@ const F: Record<string, Feature> = {
   'nsdi:unionin': { at: [90.003, 23.0099187] }, 'nsdi:unionout': { at: [90.003, 23.0100813], union: null },
   'nsdi:townin': { at: [90.053, 23.0599187], union: 'm-town' }, 'nsdi:townout': { at: [90.053, 23.0600813], union: 'm-town' },
   'nsdi:upazilain': { at: [90.003, 23.0999187], union: null }, 'nsdi:upazilaout': { at: [90.003, 23.1000813], union: null },
+  'nsdi:alike1': {}, 'nsdi:alike2': {}, 'nsdi:alike3': {}, 'nsdi:alike4': {}, 'nsdi:alike5': {}, 'nsdi:alike6': {},
+  'nsdi:d1': {}, 'nsdi:d2': {}, 'nsdi:d3': {}, 'nsdi:d4': { at: [91.003, 23.003], union: 'u-dighi', upazila: 'z-other' },
 };
 
 type Pick = string | null; // a feature two readers picked; null: they did not agree on one
@@ -61,6 +68,11 @@ type Rec = {
   answers?: Pick[];
   stale?: boolean;
   parts?: number;
+  /** rule 11: the phrase the readers were asked about, the name-only look-alikes and the picked institution's
+   *  names (default the fixture's), for part 1 / 0 (by pick) */
+  alike?: ({ core: string; alikes: string[]; names?: string[] } | undefined)[];
+  /** rule 12: the work's location words (default the fixture's, "Rampur, Sadar") */
+  where?: string[];
 };
 type Work = { records: Rec[]; kind?: string | null; places?: [number, string][] };
 
@@ -132,6 +144,21 @@ const WORKS: Record<string, Work> = {
   differRefused: { records: [{ id: 'L-5', picks: ['nsdi:t1'] }, { id: 'L-6', picks: ['deshmap_pin:1'] }] },
   differentParts: { records: [{ id: 'L-7', picks: ['nsdi:m1'] }, { id: 'L-8', picks: ['nsdi:m1', null] }] },
   agreeParts: { records: [{ id: 'L-9', picks: ['nsdi:e1', 'nsdi:e2'] }, { id: 'M-1', picks: ['nsdi:e1', 'nsdi:e2'] }] },
+  // rule 11: a look-alike has the word the picked name lacks; a look-alike of the picked name spelt otherwise,
+  // and one that differs only by a status word, change nothing; one part refused takes the work's other part
+  alikeBetter: one('N-1', 'nsdi:alike1', { alike: [{ core: 'Rimpa Kharkhari', alikes: ['Rimpa Kharkhary High School'] }] }),
+  alikeSame: one('N-2', 'nsdi:alike2', { alike: [{ core: 'Kharkhari', alikes: ['Kharkhary High School', 'Kharkhari Govt. High School'] }] }),
+  alikeOnePart: { records: [{ id: 'N-3', picks: ['nsdi:alike3', 'nsdi:alike4'], alike: [undefined, { core: 'Kharkhari Dr Rimpa', alikes: ['Kharkhari Dr. Rimpa High School'] }] }] },
+  // (the readers' phrase has no word the list's name lacks, and the look-alike adds one: no refusal)
+  alikeLonger: one('N-4', 'nsdi:alike5', { alike: [{ core: 'Kharkhari', alikes: ['Kharkhari Rimpa High School'] }] }),
+  // (the picked name has a word the readers' phrase lacks, the look-alike has none)
+  alikeReversed: one('N-5', 'nsdi:alike6', { alike: [{ core: 'Kharkhari', names: ['Rimpa Kharkhari High School'], alikes: ['Kharkhari High School'] }] }),
+  // rule 12: the location words name another district; that one and the work's own; a district named like
+  // the work's own union; a name of two districts
+  districtElsewhere: one('O-1', 'nsdi:d1', { where: ['Rampur, Baliadanga'] }),
+  districtOwnToo: one('O-2', 'nsdi:d2', { where: ['Rampur, Kolaganj, Baliadanga'] }),
+  districtLikeUnion: one('O-3', 'nsdi:d4', { where: ['Dighi, Other'], places: [[3, 'u-dighi']] }),
+  districtTwoNamed: one('O-4', 'nsdi:d3', { where: ['Twinpur'] }),
 };
 const names = Object.keys(WORKS);
 const workId = (name: string) => names.indexOf(name) + 1;
@@ -169,6 +196,13 @@ async function inWorld(body: (tx: Sql) => Promise<void>): Promise<void> {
     await tx`insert into bld.place_up values ('u-rampur', 'union', 'u-rampur', 'z-sadar', 'd-x'), ('u-kashipur', 'union', 'u-kashipur', 'z-sadar', 'd-x'),
       ('u-dighi', 'union', 'u-dighi', 'z-other', 'd-x'), ('z-sadar', 'upazila', null, 'z-sadar', 'd-x'), ('z-other', 'upazila', null, 'z-other', 'd-x'),
       ('m-town', 'pourashava', 'm-town', 'z-sadar', 'd-x'), ('d-x', 'district', null, null, 'd-x')`;
+    // the places' names as step 10 writes them (dm_norm); districts d-y and d-z are elsewhere, and "Twinpur"
+    // is the name of two districts
+    await tx`create table pub_next.place_alias (alias_norm text, place_id text, alias text, lang text, source text, tier text)`;
+    await tx`insert into pub_next.place_alias values ('rampur', 'u-rampur', 'Rampur', 'en', 'name', 'union'), ('kasipur', 'u-kashipur', 'Kashipur', 'en', 'name', 'union'),
+      ('dighi', 'u-dighi', 'Dighi', 'en', 'name', 'union'), ('sadar', 'z-sadar', 'Sadar', 'en', 'name', 'upazila'), ('other', 'z-other', 'Other', 'en', 'name', 'upazila'),
+      ('kolaganj', 'd-x', 'Kolaganj', 'en', 'name', 'district'), ('baliadanga', 'd-y', 'Baliadanga', 'en', 'name', 'district'),
+      ('dighi', 'd-z', 'Dighi', 'en', 'name', 'district'), ('twinpur', 'd-y', 'Twinpur', 'en', 'name', 'district'), ('twinpur', 'd-z', 'Twinpur', 'en', 'name', 'district')`;
     await tx`create table bld.place_centre (place_id text, tier text, c geometry)`;
     await tx`insert into bld.place_centre values ('u-rampur', 'union', st_point(90.005, 23.009, 4326))`;
 
@@ -205,7 +239,10 @@ async function inWorld(body: (tx: Sql) => Promise<void>): Promise<void> {
         await tx`insert into pub_next.record values (${r.id}, ${workId(name)}, ${r.title ?? SITE.work.title_en})`;
         for (const [p, place] of r.places ?? [[3, 'u-rampur']]) await tx`insert into bld.record_place (record_id, precision, place_id, office_district_id) values (${r.id}, ${p}, ${place}, 'd-x')`;
         for (const [n, pick] of r.picks.entries()) {
-          const payload = { ...SITE, work: { ...SITE.work, title_en: r.title ?? SITE.work.title_en, title_bn: null }, candidates: [{ ...SITE.candidates[0], feature_id: pick ?? 'nsdi:none' }] };
+          const a = r.alike?.[n];
+          const payload = { ...SITE, work: { ...SITE.work, title_en: r.title ?? SITE.work.title_en, title_bn: null, location_words: r.where ?? SITE.work.location_words },
+                            candidates: [{ ...SITE.candidates[0], feature_id: pick ?? 'nsdi:none', names: a?.names ?? SITE.candidates[0].names }],
+                            ...(a ? { phrase: { ...SITE.phrase, core: a.core }, alikes: a.alikes.map((name) => ({ name, list: 'banbeis' })) } : {}) };
           await tx`insert into pub_next.loc_candidate (record_id, work_id, task, part, n_parts, priority, payload)
                    values (${r.id}, ${r.id}, 'site', ${r.picks.length === 1 ? 0 : n + 1}, ${r.picks.length}, 1, ${tx.json(payload as never)})`;
         }
@@ -290,7 +327,8 @@ describe('step 65 (65_about_here.sql)', () => {
 
   it('gives a marker to exactly these works', () => {
     const got = [...new Set(closed.would.map((r) => names[Number(r.work_id) - 1]))];
-    expect(got).toEqual(['nsdi', 'osm', 'dghs', 'offCentre', 'shed', 'unionIn', 'townIn', 'upazilaIn', 'upazila', 'twoUnions', 'sameSchoolA', 'sameSchoolB', 'noKind', 'twoParts', 'agree', 'agreeParts']);
+    expect(got).toEqual(['nsdi', 'osm', 'dghs', 'offCentre', 'shed', 'unionIn', 'townIn', 'upazilaIn', 'upazila', 'twoUnions', 'sameSchoolA', 'sameSchoolB', 'noKind', 'twoParts', 'agree', 'agreeParts', 'alikeSame', 'alikeLonger',
+      'districtOwnToo', 'districtLikeUnion', 'districtTwoNamed']);
   });
 
   it('stops when the table of place centres is empty', async () => {
@@ -418,6 +456,20 @@ describe('etl.about_rows', () => {
     for (const w of ['differ', 'differRefused', 'differentParts']) expect(of(closed.would, w), w).toEqual([]);
   });
 
+  it('rule 11: no marker where a look-alike fits the words the readers were asked about better', () => {
+    for (const w of ['alikeBetter', 'alikeOnePart', 'alikeReversed']) expect(of(closed.would, w), w).toEqual([]);
+    expect(of(closed.would, 'alikeSame')).toEqual(['N-2/0 nsdi:alike2']);
+    expect(of(closed.would, 'alikeLonger')).toEqual(['N-4/0 nsdi:alike5']);
+  });
+
+  it("rule 12: no marker where the location words name another district and not the marker's own", () => {
+    expect(of(closed.would, 'districtElsewhere')).toEqual([]);
+    expect(of(closed.would, 'districtOwnToo')).toEqual(['O-2/0 nsdi:d2']);
+    // (a district named like the work's own union does not count; nor a name of two districts)
+    expect(of(closed.would, 'districtLikeUnion')).toEqual(['O-3/0 nsdi:d4']);
+    expect(of(closed.would, 'districtTwoNamed')).toEqual(['O-4/0 nsdi:d3']);
+  });
+
   it('reads the parts of a work as etl.loc_site_placements does', () => {
     // every column of both, by name
     expect(closed.placements.length).toBeGreaterThan(20);
@@ -469,6 +521,8 @@ describe('same rule as step 37', () => {
       'L-2 nsdi:agree', // rule 10: one marker for two records
       'L-3 nsdi:x1', 'L-4 nsdi:x2', 'L-5 nsdi:t1', 'L-6 deshmap_pin:1', 'L-7 nsdi:m1', // rule 10: the work's records differ
       'M-1 nsdi:e1', 'M-1 nsdi:e2', // rule 10: one marker for two records
+      'N-1 nsdi:alike1', 'N-3 nsdi:alike3', 'N-3 nsdi:alike4', 'N-5 nsdi:alike6', // rule 11, and rule 10 with it
+      'O-1 nsdi:d1', // rule 12
     ]);
     // and no marker where step 37 would refuse the site
     const pins = new Set(both.step37.map(key));
@@ -525,6 +579,8 @@ describe('the nightly checks (etl/check/about.ts)', () => {
   const id = workId;
   const FAR = "about-here markers outside the work's finest place, or far outside their record's";
   const FACTS = '"about here" facts holding coordinates, a feature id, a reader or a key not theirs';
+  const ALIKE = "about-here markers where a look-alike fits the work's words better than the institution";
+  const DISTRICT = 'about-here markers whose location words name another district';
   const sibling = `insert into pub_next.record values ('Z-2', ${id('nsdi')});
       insert into pub_next.loc_candidate (record_id, work_id, task, part, n_parts, priority, payload, input_hash) values ('Z-2', 'Z-2', 'site'`;
   const siblingAnswers = `insert into app.loc_answer (record_id, input_hash, task, session_label, pick, feature_id, reason, model, prompt_version)
@@ -583,6 +639,13 @@ describe('the nightly checks (etl/check/about.ts)', () => {
     ["about-here markers whose licence or institution is not the list's", `update ${A} set how = jsonb_set(how, '{feature,name_en}', '"Another School"') where work_id = ${id('nsdi')}`],
     [FACTS, `update ${A} set how = how || '{"readers":["s-0","s-1"]}' where work_id = ${id('nsdi')}`],
     [FACTS, `update ${A} set how = how || '{"by":"s-0"}' where work_id = ${id('nsdi')}`],
+    // rule 11: the item now asks about a name of two words, and a look-alike has both
+    [ALIKE, `update pub_next.loc_candidate set payload = payload || '{"phrase":{"text":"Rimpa Kharkhari High School","core":"Rimpa Kharkhari","inst_type":"school_secondary","village":null,"union":null,"ward":null},"alikes":[{"name":"Rimpa Kharkhari High School","list":"banbeis"}]}' where record_id = 'A-1'`],
+    // rule 11, the other way: the picked institution's name has a word the phrase lacks, the look-alike not
+    [ALIKE, `update pub_next.loc_candidate set payload = jsonb_set(payload, '{candidates,0,names}', '["Rimpa Kharkhari High School"]') || '{"alikes":[{"name":"Kharkhari High School","list":"banbeis"}]}' where record_id = 'A-1'`],
+    // rule 12: the item's location words name another district; the work's union loses the name it shares with one
+    [DISTRICT, `update pub_next.loc_candidate set payload = jsonb_set(payload, '{work,location_words}', '["Rampur, Baliadanga"]') where record_id = 'A-1'`],
+    [DISTRICT, `delete from pub_next.place_alias where place_id = 'u-dighi'`],
   ];
 
   it('each fails, alone, on data broken for it', async () => {

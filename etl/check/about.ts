@@ -118,6 +118,36 @@ export const ABOUT_CHECKS: AboutCheck[] = [
        where etl.loc_landmark_only(f.kind, concat_ws(' ', r.title_en, r.title_bn))`,
   },
   {
+    // Rule 11 (card AH2c): on the item the marker was read from, as the readers saw it (a marker with no item
+    // fails the check of the two readers)
+    label: "about-here markers where a look-alike fits the work's words better than the institution",
+    needs: ['loc_candidate', 'alike_rule'],
+    sql: (s, t) => `select a.work_id from ${t} a
+       join ${s}.loc_candidate c on c.record_id = a.record_id and c.task = 'site' and c.part = a.part
+       where etl.about_alike_fits_better(c.payload, a.feature_id)`,
+  },
+  {
+    // Rule 12 (card AH2c): the item's location words name a district, none of them the marker's own, and not
+    // as the name of one of the work's own unions or upazilas; the names again from the schema's place_alias
+    label: "about-here markers whose location words name another district",
+    needs: ['loc_candidate', 'district_rule'],
+    sql: (s, t) => `with dname as materialized (
+        select array_agg(name) as names, jsonb_object_agg(name, district_id) as districts
+          from (select a.alias_norm as name, min(a.place_id) as district_id from ${s}.place_alias a
+                 where a.tier = 'district' and length(a.alias_norm) >= 4
+                 group by a.alias_norm having count(distinct a.place_id) = 1) d)
+      select a.work_id from ${t} a
+        join ${s}.loc_candidate c on c.record_id = a.record_id and c.task = 'site' and c.part = a.part
+        cross join dname
+       where etl.about_district_elsewhere(
+               etl.about_names_found((select string_agg(x, ' ') from jsonb_array_elements_text(c.payload -> 'work' -> 'location_words') x),
+                                     coalesce(dname.names, '{}')),
+               dname.districts, a.district_id,
+               (select array_agg(distinct pa.alias_norm) from ${s}.work_place wp
+                  join ${s}.place_alias pa on pa.place_id in (wp.union_id, wp.upazila_id)
+                 where wp.work_id = a.work_id and wp.precision between 3 and 4))`,
+  },
+  {
     label: "about-here markers whose record is not one of the work's",
     sql: (s, t) => `select a.work_id from ${t} a
        where not exists (select 1 from ${s}.record r where r.record_id = a.record_id and r.work_id = a.work_id)`,
@@ -196,6 +226,8 @@ export async function aboutChecks(query: Query, s: string, add: Add, notice: Not
   const [has] = await query(`select to_regclass('${s}.work_about') is not null as about, to_regclass('bld.about_would') is not null as would,
       to_regclass('gz.feature') is not null as gz, to_regclass('${s}.loc_candidate') is not null as loc_candidate,
       to_regprocedure('etl.loc_decisions(regclass)') is not null as decisions,
+      to_regprocedure('etl.about_alike_fits_better(jsonb, text)') is not null as alike_rule,
+      to_regprocedure('etl.about_district_elsewhere(text[], jsonb, text, text[])') is not null as district_rule,
       coalesce((select g.enabled ${GATE}), false) as open`);
   if (!has.about) {
     add('about-here markers (work_about)', s === 'pub' ? 'not built yet' : 'missing', '-', s === 'pub');
