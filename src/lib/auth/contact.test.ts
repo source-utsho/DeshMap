@@ -117,6 +117,16 @@ describe('masks', () => {
 describe('contactKeys', () => {
   it('refuses a missing or weak secret', () => {
     expect(() => contactKeys(undefined)).toThrow(/DESHMAP_CONTACT_KEY/);
+    // Also when this process has a good key of its own: the caller asked about another settings set.
+    const before = process.env.DESHMAP_CONTACT_KEY;
+    process.env.DESHMAP_CONTACT_KEY = 'ab'.repeat(32);
+    try {
+      expect(() => contactKeys(undefined)).toThrow(/DESHMAP_CONTACT_KEY/);
+      expect(contactKeys().version).toBe(KEY_VERSION);
+    } finally {
+      if (before === undefined) delete process.env.DESHMAP_CONTACT_KEY;
+      else process.env.DESHMAP_CONTACT_KEY = before;
+    }
     expect(() => contactKeys('abc')).toThrow(/DESHMAP_CONTACT_KEY/);
     expect(() => contactKeys('g'.repeat(64))).toThrow(/DESHMAP_CONTACT_KEY/);
   });
