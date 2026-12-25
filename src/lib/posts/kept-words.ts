@@ -3,6 +3,7 @@
 // wait in this tab, with the page they are for, whose they are, and the key of their last try, or the
 // same post could be made twice. Nothing else of a post is written down: no photo and no position.
 
+import { WORDS_KEY as KEY } from './forget-reader';
 import { KEPT_MS, tab, type Store } from './intent';
 import { PAGE_KINDS, type PageRef, type PostPage } from './types';
 
@@ -20,8 +21,6 @@ export interface KeptWords {
   by?: string;
   tried?: Tried;
 }
-
-const KEY = 'deshmap.words';
 
 export function keepWords({ page: { kind, id, name }, words, by, tried }: KeptWords, now = Date.now(), store: Store | null = tab()): void {
   if (!words.trim()) return;

@@ -4,7 +4,7 @@
 
 import { ArrowLeft, ArrowRight, Navigation, X } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { FeedSections } from '@/components/feed/FeedSections';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -83,7 +83,17 @@ export function NowSummary({ lang, t, now, chosen, headingId, compact = false }:
           ))}
         </ul>
       )}
-      {money.length > 0 && <p className={cn('num text-small text-muted', !compact && 'mt-1')}>{money.join(' · ')}</p>}
+      {money.length > 0 && (
+        <p className={cn('num text-small text-muted', !compact && 'mt-1')}>
+          {/* Where the line is too short for both, each stays whole. */}
+          {money.map((fact, i) => (
+            <Fragment key={fact}>
+              {i > 0 && ' · '}
+              <span className="inline-block">{fact}</span>
+            </Fragment>
+          ))}
+        </p>
+      )}
       {/* A place's sheet leaves this out (it said the same on every place and pushed the works down;
           the layers panel says it): review round 2. */}
       {!compact && <p className="mt-1.5 text-caption text-muted">{t('map.now.explain')}</p>}
@@ -114,7 +124,8 @@ export function CountryHeader({ t }: Words) {
   );
 }
 
-export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }: Words & { feed: PlaceFeed; now: NowNumbers; chosen: boolean; notice: string | null; themeChoice: ThemeChoice }) {
+/** Every body takes `me`, the link to "My page" for a signed-in member (network step 3, C27): drawn by the page, on the server. */
+export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice, me }: Words & { feed: PlaceFeed; now: NowNumbers; chosen: boolean; notice: string | null; themeChoice: ThemeChoice; me?: ReactNode }) {
   return (
     <div className="flex flex-col gap-6 px-4 pt-1 pb-8">
       <HomeCtas />
@@ -125,6 +136,7 @@ export function CountryBody({ lang, t, feed, now, chosen, notice, themeChoice }:
           <li className="empty:hidden">
             <FollowingLink className="-ml-2.5" />
           </li>
+          {me && <li>{me}</li>}
           <li>
             <Link href="/about" className="inline-flex min-h-11 items-center text-muted hover:text-fg" data-testid="home-about">
               {t('common.nav.about')}
@@ -252,12 +264,24 @@ export function PlaceBody({
   now,
   chosen,
   posts,
-}: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean; posts?: ReactNode }) {
+  me,
+}: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean; posts?: ReactNode; me?: ReactNode }) {
   const name = placeName(place, lang);
+  const summary = <NowSummary lang={lang} t={t} now={now} chosen={chosen} compact />;
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8">
       <NearMeCard placeId={place.placeId} />
-      <NowSummary lang={lang} t={t} now={now} chosen={chosen} compact />
+      {/* The way to "My page" stands at the end of the money line, under the closing cross: the row of
+          buttons below is full at 360 px. Its 44 px reach from the top of the sheet's body, which cuts
+          what stands out of it, to just above those buttons. */}
+      {me ? (
+        <div className="flex items-end gap-1">
+          {summary}
+          <div className="-mt-1 -mr-2 -mb-3 ml-auto">{me}</div>
+        </div>
+      ) : (
+        summary
+      )}
       {/* One row of fixed height: the follow and share buttons arrive after the page (HomeSheetLazy)
           and must not move the feed when they do (no layout shift; review round 1). */}
       <div className="flex h-11 flex-nowrap items-center gap-2 whitespace-nowrap" data-testid="place-actions">
@@ -295,7 +319,13 @@ export function WorkHeader({ t, backHref, backLabel }: Words & { backHref: strin
   );
 }
 
-export function WorkBody({ lang, t, card, about = [], posts }: Words & { card: WorkCardData; about?: readonly AboutMark[]; posts?: ReactNode }) {
+export function WorkBody({ lang, t, card, about = [], posts, me }: Words & { card: WorkCardData; about?: readonly AboutMark[]; posts?: ReactNode; me?: ReactNode }) {
+  const open = (
+    <Link href={workPath(card.recordId)} className={buttonClass('primary', 'w-full')} data-testid="work-open">
+      {t('map.work.open')}
+      <ArrowRight aria-hidden className="size-5" />
+    </Link>
+  );
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8" data-testid="work-preview">
       {/* The map is a picture: what its ring says is said here in words, for a screen reader (about-here A12). */}
@@ -306,10 +336,14 @@ export function WorkBody({ lang, t, card, about = [], posts }: Words & { card: W
       )}
       <WorkCard work={card} lang={lang} headingLevel="h2" />
       <AboutPlaceLine marks={about} lang={lang} t={t} />
-      <Link href={workPath(card.recordId)} className={buttonClass('primary', 'w-full')} data-testid="work-open">
-        {t('map.work.open')}
-        <ArrowRight aria-hidden className="size-5" />
-      </Link>
+      {me ? (
+        <div className="flex items-center gap-2">
+          {open}
+          {me}
+        </div>
+      ) : (
+        open
+      )}
       {posts}
     </div>
   );

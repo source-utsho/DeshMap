@@ -15,7 +15,7 @@ import { e2eDb } from '../contrib/testing/e2e';
 import type { Sql } from '../db';
 import type { StageKey } from '../i18n';
 import { newIdentityId } from '../identity/token';
-import type { PageRef, PostState } from './types';
+import type { NoticeKind, PageRef, PostState } from './types';
 
 /* ───────────── never the live database ───────────── */
 
@@ -164,6 +164,16 @@ export async function seedComment(comment: SeedComment, db: Sql = e2eDb()): Prom
             ${removed ? (comment.removedAt ?? new Date()) : null}, ${removed ? (comment.removedRule ?? 'test_rule') : null},
             ${comment.reportRound ?? 0}, ${comment.clockDueAt ?? null}, ${comment.createdAt ?? new Date()})`;
   return commentId;
+}
+
+/** Something a member was told, as addNotice() of ./notices.ts writes it, which an end-to-end spec cannot load. New unless `seenAt` is given. Its id. */
+export async function seedNotice(notice: { accountId: string; kind: NoticeKind; postId: string; commentId?: string; rule?: string; note?: string; createdAt?: Date; seenAt?: Date }, db: Sql = e2eDb()): Promise<string> {
+  await refuseLive(db);
+  const [{ id }] = await db<{ id: string }[]>`
+    insert into app.member_notice (account_id, kind, post_id, comment_id, rule, note, created_at, seen_at)
+    values (${notice.accountId}, ${notice.kind}, ${notice.postId}, ${notice.commentId ?? null}, ${notice.rule ?? null}, ${notice.note ?? null}, ${notice.createdAt ?? new Date()}, ${notice.seenAt ?? null})
+    returning notice_id::text as id`;
+  return id;
 }
 
 /**
