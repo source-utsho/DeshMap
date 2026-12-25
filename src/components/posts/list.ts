@@ -5,6 +5,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang } from '@/lib/i18n/lang';
 import { forgetSavedWith } from '@/lib/offline/saved';
+import { onForgetReader } from '@/lib/posts/forget-reader';
 import type { CommentsNow, LikesNow, OwnList, PageRef, PostItem, PostItemList } from '@/lib/posts/types';
 
 /** A list on screen and where the older ones start: of posts, or on "My page" of one's own posts and comments. */
@@ -181,11 +182,11 @@ export function useCounts(post: Counted): Counts {
   return countsOf(post);
 }
 
-/** At "Sign out": which posts were the member's own, and which they liked, is nobody else's to see. */
-export function forgetReader(): void {
+// At "Sign out": which posts were the member's own, and which they liked, is nobody else's to see.
+onForgetReader(() => {
   lists.clear();
   counts.clear();
-}
+});
 
 /** The focus is still in this part of the page, or nowhere. Else the reader has gone on, and an answer that comes late leaves it where it is. */
 export function stillIn(box: HTMLElement | null): boolean {

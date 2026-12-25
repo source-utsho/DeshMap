@@ -126,6 +126,14 @@ for (const lang of LANGS) {
     const photo = item(page, id.hidden).getByRole('img');
     await photo.scrollIntoViewIfNeeded();
     await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth), 'the photo of a hidden post').toBe(800);
+    // What can be done with a post elsewhere can be done here: a part of its photo can be blurred, though nobody else sees it.
+    await item(page, id.hidden).getByTestId('post-menu-button').click();
+    await item(page, id.hidden).getByTestId('post-blur').click();
+    const editor = page.getByTestId('blur-editor');
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+
     // Of a removed one there is its page, and what they were told, oldest last; not its words, not its photo.
     const removed = item(page, id.removed);
     await expect(removed).toContainText(at[lang]);
