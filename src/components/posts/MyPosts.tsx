@@ -47,8 +47,8 @@ export function MyPosts({ first, news, told }: Own) {
   const [top, setTop] = useState(news);
   const [drawn, setDrawn] = useState(first);
   const [gone, setGone] = useState(deletedHere);
-  /** The line in the place of the last one that went, under the item `after` (null: at the top). */
-  const [line, setLine] = useState<{ words: string; how: 'done' | 'gone'; after: string | null } | null>(null);
+  /** The line in the place of the last one that went: in which list, and under which item (null: at its top). */
+  const [line, setLine] = useState<{ words: string; how: 'done' | 'gone'; list: 'new' | 'all'; after: string | null } | null>(null);
   // Drawn again: the member has another name now, or something new was told. As in PostList.
   if (drawn !== first) {
     setDrawn(first);
@@ -59,6 +59,8 @@ export function MyPosts({ first, news, told }: Own) {
   const newOnes = top.posts.filter((o) => !gone.includes(o.id));
   const others = shown.posts.filter((o) => !gone.includes(o.id) && !top.posts.some((n) => n.id === o.id));
   const all = [...newOnes, ...others];
+  // Drawn again, the page counts what stands on top among what was told before.
+  const before = told.filter((n) => !top.alone.some((a) => a.id === n.id));
 
   // Seen, once each: when they are on a screen that somebody has in front of them.
   const sent = useRef(new Set<string>());
@@ -94,12 +96,13 @@ export function MyPosts({ first, news, told }: Own) {
   }, [shown, gone]);
 
   const onGone: Gone = ({ kind, id }, how) => {
-    const { before, after } = beside(all, id);
-    focus.current = after ?? before ?? 'title';
+    const next = beside(all, id);
+    focus.current = next.after ?? next.before ?? 'title';
     changed.current = true;
     setGone((ids) => [...ids, id]);
     const done = how === 'deleted' ? 'done' : 'gone';
-    setLine({ words: t(kind === 'comment' ? `posts.comment.delete.${done}` : `posts.delete.${done}`), how: done, after: before });
+    const isNew = newOnes.some((o) => o.id === id);
+    setLine({ words: t(kind === 'comment' ? `posts.comment.delete.${done}` : `posts.delete.${done}`), how: done, list: isNew ? 'new' : 'all', after: beside(isNew ? newOnes : others, id).before });
   };
 
   const now = useRef({ shown, all });
@@ -121,14 +124,20 @@ export function MyPosts({ first, news, told }: Own) {
   const end = endOf(shown);
   // Seen where it was; a screen reader hears it from the status line.
   const place = line && <GoneLine how={line.how} words={line.words} />;
-  const list = (part: OwnItem[]) =>
-    part.map((item) => (
-      <Fragment key={item.id}>
-        <Item item={item} onGone={onGone} />
-        {line?.after === item.id && place}
-      </Fragment>
-    ));
-  const someNew = newOnes.length > 0 || top.alone.length > 0;
+  const list = (name: 'new' | 'all', part: OwnItem[]) =>
+    (part.length > 0 || line?.list === name) && (
+      <ul className="flex flex-col gap-3">
+        {line?.list === name && line.after === null && place}
+        {part.map((item) => (
+          <Fragment key={item.id}>
+            <Item item={item} onGone={onGone} />
+            {line?.after === item.id && place}
+          </Fragment>
+        ))}
+      </ul>
+    );
+  const [listOfNew, listOfAll] = [list('new', newOnes), list('all', others)];
+  const someNew = top.alone.length > 0 || Boolean(listOfNew);
   return (
     <div ref={box} className="flex flex-col gap-6">
       <p role="status" className="sr-only empty:absolute">
@@ -138,19 +147,13 @@ export function MyPosts({ first, news, told }: Own) {
         <div className="flex flex-col gap-3" data-testid="my-news">
           <h3 className="text-body font-semibold text-fg">{t('posts.mine.news')}</h3>
           {top.alone.length > 0 && <ToldAlone notices={top.alone} />}
-          <ul className="flex flex-col gap-3">
-            {line?.after === null && place}
-            {list(newOnes)}
-          </ul>
+          {listOfNew}
         </div>
       )}
-      {(others.length > 0 || end || (line && !someNew)) && (
+      {(listOfAll || end) && (
         <div className="flex flex-col gap-3">
           {someNew && <h3 className="text-body font-semibold text-fg">{t('posts.mine.all')}</h3>}
-          <ul className="flex flex-col gap-3">
-            {line?.after === null && !someNew && place}
-            {list(others)}
-          </ul>
+          {listOfAll}
           {end && <OlderPosts ask={askOwnPart} end={end} onPart={onPart} />}
         </div>
       )}
@@ -165,10 +168,10 @@ export function MyPosts({ first, news, told }: Own) {
           </a>
         </div>
       )}
-      {told.length > 0 && (
+      {before.length > 0 && (
         <div className="flex flex-col gap-3" data-testid="my-told">
           <h3 className="text-body font-semibold text-fg">{t('posts.mine.told.before')}</h3>
-          <ToldAlone notices={told} />
+          <ToldAlone notices={before} />
         </div>
       )}
     </div>

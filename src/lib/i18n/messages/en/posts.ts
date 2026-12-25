@@ -109,7 +109,6 @@ export const posts: Translation<typeof source> = {
   'mine.post': 'Your post',
   'mine.comment': 'Your comment',
   'mine.comment.on': 'On a post for the page:',
-  'mine.comment.open': 'See the post',
   'mine.comment.closed': 'The post it stands under is not open to everybody now, so nobody sees this comment.',
   'mine.public': 'Everybody can see it.',
   'comment.hidden': 'This comment is hidden until a moderator looks.',

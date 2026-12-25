@@ -4,7 +4,9 @@ import { cleanSignup, e2eAccount, type E2eAccount } from '../src/lib/auth/testin
 import { cleanUp, e2eDb, testIp } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
+import { contrib as contribBn } from '../src/lib/i18n/messages/bn/contrib';
 import { posts as wordsBn } from '../src/lib/i18n/messages/bn/posts';
+import { contrib as contribEn } from '../src/lib/i18n/messages/en/contrib';
 import { posts as wordsEn } from '../src/lib/i18n/messages/en/posts';
 import { newIdentityId } from '../src/lib/identity/token';
 import { cleanPosts, refuseLive, seedComment, seedNotice, seedPost, type SeedPost } from '../src/lib/posts/testing';
@@ -20,6 +22,7 @@ import { expect, OWN_PAGE, test } from './fixtures';
 test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
 const WORDS = { bn: wordsBn, en: wordsEn as Record<keyof typeof wordsBn, string> } as const;
+const RENAME = { bn: contribBn['me.rename'], en: contribEn['me.rename'] as string };
 const RUN = `e2e mine ${testIp()} ${Date.now()}`;
 const NAME = 'e2e শাপলা নিজের';
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
@@ -155,7 +158,8 @@ for (const lang of LANGS) {
     const me = await member();
     // Told of an old post, under more than a first part of newer ones; and of one that is no longer there.
     const old = await seed(me, at, { state: 'hidden', body: `${RUN} পুরোনো`, createdAt: ago(60 * 24 * 30) });
-    for (let i = 0; i < 20; i++) await seed(me, undefined, { createdAt: ago(100 + i) });
+    const others: string[] = [];
+    for (let i = 0; i < 21; i++) others.push(await seed(me, undefined, { createdAt: ago(100 + i) }));
     await seedNotice({ accountId: me.accountId, kind: 'hidden', postId: old, createdAt: ago(3) });
     await seedNotice({ accountId: me.accountId, kind: 'removed', postId: newIdentityId(), rule: 'photo', createdAt: ago(2) });
     const writes: string[] = [];
@@ -192,8 +196,23 @@ for (const lang of LANGS) {
     await expect(news).toBeInViewport();
     await expect.poll(() => unseen(me)).toBe(0);
     expect(writes).toHaveLength(1);
-    // Told already, and still there to read.
+    // Told already, and still there to read; also when the page is drawn again, as a new name does it, and once each.
     await expect(news.getByTestId('own-notice')).toHaveCount(2);
+    const account = page.locator('#account');
+    await account.getByRole('button', { name: RENAME[lang] }).click();
+    await account.locator('form input').fill('e2e নতুন নাম');
+    await account.locator('form input').press('Enter');
+    await expect(item(page, others[0]!)).toContainText('e2e নতুন নাম');
+    await expect(news.getByTestId('own-notice')).toHaveCount(2);
+    await expect(mine(page).getByTestId('own-notice')).toHaveCount(2);
+
+    // One of the others is deleted: the line stands where it was, not among what is new.
+    await item(page, others[0]!).getByTestId('post-menu-button').click();
+    await item(page, others[0]!).getByTestId('post-delete').click();
+    await item(page, others[0]!).getByTestId('post-delete-yes').click();
+    await expect(item(page, others[1]!)).toBeFocused();
+    await expect(mine(page).getByTestId('post-gone-line')).toHaveText(w['delete.done']);
+    await expect(news.getByTestId('post-gone-line')).toHaveCount(0);
 
     // The mark is gone: on the screen Back shows, in another tab once it is read again, everywhere.
     await page.goBack();

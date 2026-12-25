@@ -14,7 +14,7 @@ import { WithdrawButton } from '@/components/contrib/WithdrawButton';
 import { AreaRow } from '@/components/join/AreaRow';
 import { DeleteAccount } from '@/components/join/DeleteAccount';
 import { PositionRow } from '@/components/join/PositionRow';
-import { MyPosts } from '@/components/posts/MyPosts';
+import { MyPosts } from '@/components/posts/MyPostsLazy';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { buttonClass } from '@/components/ui/Button';
