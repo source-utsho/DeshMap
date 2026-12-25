@@ -1,0 +1,445 @@
+// "About here" markers (docs/specs/about-here/SPEC.md section 5, rules 1-10): etl.about_rows and build
+// step 65 on mock pub_next / bld / gz tables, inside transactions that are rolled back (the pattern of
+// loc.int.test.ts: the test database has no build schemas, and nobody else sees an open gate). Every
+// place, institution, title and point here is made up.
+
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { testSql } from '../../test/db';
+import type { Sql } from '../db';
+import { LOC_PROMPT_VERSION } from './prompt';
+import { SITE } from './test-fixtures';
+
+const db = testSql() as unknown as Sql;
+const build = (f: string) => readFileSync(new URL(`../../../etl/build/${f}`, import.meta.url), 'utf8');
+/** A step's SQL without psql's own commands. */
+const step = (f: string) => build(f).split('\n').filter((l) => !l.startsWith('\\')).join('\n');
+/** The about-here functions of 00_rules.sql (the whole file needs src and the place names' functions). */
+const aboutRules = [...build('00_rules.sql').matchAll(/^create or replace function etl\.(?:about_(?:list_ok|placements|rows)|near_place_centre)\([\s\S]*?^(?:end )?\$\$;$/gm)].map((m) => m[0]);
+
+// Two unions side by side in one upazila, each about 1 km square (0.001 degree is about 100 m), and a
+// union of another upazila far away.
+type Feature = { at?: [number, number]; list?: string; kind?: string; union?: string | null; upazila?: string; flags?: string[]; siteOk?: boolean; conflict?: boolean; ext?: object; geom?: string };
+const F: Record<string, Feature> = {
+  'nsdi:in': {}, 'osm:in': {}, 'dghs_loc:in': { kind: 'uhc' },
+  'deshmap_pin:1': {}, 'lged_edu:1': {},
+  'osm:lged': { ext: { source: 'LGED' } }, 'osm:lgedname': { ext: { source_name: 'LGED school survey' } },
+  'dghs_loc:dup': { flags: ['duplicate_point'] }, 'dghs_loc:coarse': { flags: ['coarse_point'] },
+  'dghs_loc:centre': { flags: ['on_place_centre'] }, 'dghs_loc:conflict': { conflict: true },
+  'nsdi:notsite': { siteOk: false },
+  'osm:nopoint': { geom: 'null', at: undefined }, 'osm:outline': { geom: 'st_buffer(pt, 0.0002)' },
+  'nsdi:oncentre': { at: [90.0051, 23.009] }, 'nsdi:offcentre': { at: [90.0055, 23.009] },
+  'nsdi:bazar': { kind: 'market' }, 'nsdi:roadschool': {},
+  'nsdi:near': { at: [90.025, 23.005], union: null }, 'nsdi:far': { at: [90.04, 23.005], union: null },
+  'nsdi:otherupazila': { at: [91.005, 23.005], union: 'u-dighi', upazila: 'z-other' },
+  'nsdi:shared': { at: [90.0099, 23.004] }, 'nsdi:sameschool': {},
+  'nsdi:drawn': {}, 'nsdi:road': {}, 'nsdi:goods': {},
+  'nsdi:p1': {}, 'nsdi:p2': {}, 'nsdi:q1': {}, 'nsdi:r1': {}, 'nsdi:s1': {}, 'nsdi:t1': {},
+  'nsdi:x1': {}, 'nsdi:x2': {}, 'nsdi:agree': {}, 'nsdi:m1': {}, 'nsdi:m2': {}, 'nsdi:h1': {}, 'nsdi:w1': {},
+  'nsdi:one': {}, 'nsdi:split': {}, 'nsdi:moved': {}, 'nsdi:lost': {}, 'nsdi:finer': {}, 'nsdi:e1': {}, 'nsdi:e2': {},
+  'nsdi:stale': {}, 'nsdi:recpin': {}, 'nsdi:elsewhere': { at: [90.041, 23.006], union: null },
+  'nsdi:sharedrec': {}, 'nsdi:sharedwork': {}, 'nsdi:two': {},
+};
+
+type Pick = string | null; // a feature two readers picked; null: they did not agree on one
+type Rec = {
+  id: string;
+  /** the picks of parts 1..n (one pick: part 0) */
+  picks: Pick[];
+  title?: string;
+  /** the record's places, finest first; default union Rampur */
+  places?: [number, string][];
+  /** the readers' picks where they are not simply two that agree, for part 1 / 0 */
+  answers?: Pick[];
+  stale?: boolean;
+  parts?: number;
+};
+type Work = { records: Rec[]; kind?: string | null; places?: [number, string][] };
+
+const one = (id: string, pick: string, r: Partial<Rec> = {}, w: Partial<Work> = {}): Work => ({ records: [{ id, picks: [pick], ...r }], ...w });
+const WORKS: Record<string, Work> = {
+  nsdi: one('A-1', 'nsdi:in'), osm: one('A-2', 'osm:in'), dghs: one('A-3', 'dghs_loc:in'),
+  // rule 1
+  oneReader: one('B-1', 'nsdi:one', { answers: ['nsdi:one'] }),
+  disagree: one('B-2', 'nsdi:split', { answers: ['nsdi:split', 'nsdi:one'] }),
+  noSite: one('B-3', 'nsdi:one', { answers: [null, null] }),
+  staleHash: one('B-4', 'nsdi:stale', { stale: true }),
+  // rule 2
+  typedPin: one('C-1', 'deshmap_pin:1'), lgedSurvey: one('C-2', 'lged_edu:1'),
+  lgedTag: one('C-3', 'osm:lged'), lgedNameTag: one('C-4', 'osm:lgedname'),
+  // rule 3, and "an outline and no point: no marker"
+  flagDuplicate: one('D-1', 'dghs_loc:dup'), flagCoarse: one('D-2', 'dghs_loc:coarse'), flagCentre: one('D-3', 'dghs_loc:centre'),
+  adminConflict: one('D-4', 'dghs_loc:conflict'), notSite: one('D-5', 'nsdi:notsite'), gone: one('D-6', 'nsdi:gone'),
+  noPoint: one('D-7', 'osm:nopoint'), outline: one('D-8', 'osm:outline'),
+  // rule 4
+  onCentre: one('E-1', 'nsdi:oncentre'), offCentre: one('E-2', 'nsdi:offcentre'),
+  // rule 5: a bazar named by a river-bank work, a school by a highway work; a shed is at the bazar
+  bank: one('F-1', 'nsdi:bazar', { title: 'Temporary Protective work along the R/B of Kalipur River from km. 72.650 to km. 72.950 at Rampur Bazar' }),
+  highway: one('F-2', 'nsdi:roadschool', { title: 'Construction of drain beside Rampur High School on Rampur-Kashipur Road (Z-4602) at ch. 3+100' }),
+  shed: one('F-3', 'nsdi:bazar', { title: 'Construction of Market Shed at Rampur Bazar' }),
+  // rule 6: 1.5 km and 3 km east of the union; an upazila's own feature and another upazila's
+  near: one('G-1', 'nsdi:near'), far: one('G-2', 'nsdi:far'),
+  upazila: one('G-3', 'nsdi:h1', { places: [[4, 'z-sadar']] }),
+  otherUpazila: one('G-4', 'nsdi:otherupazila', { places: [[4, 'z-sadar']] }),
+  // (the record says upazila, another record of the work gives a union the feature is far from;
+  // the build moved the work to another upazila; the work keeps no union or upazila at all)
+  finerWork: one('G-5', 'nsdi:finer', { places: [[4, 'z-sadar']] }, { places: [[3, 'u-dighi'], [4, 'z-sadar']] }),
+  movedWork: one('G-6', 'nsdi:moved', {}, { places: [[4, 'z-other']] }),
+  // (3 km from the union the record names, though in the upazila the work ended up with)
+  recordElsewhere: one('G-8', 'nsdi:elsewhere', {}, { places: [[4, 'z-sadar']] }),
+  // (a work in two unions: the marker is counted in the one that holds it, not the near one)
+  twoUnions: one('G-9', 'nsdi:two', {}, { places: [[3, 'u-kashipur'], [3, 'u-rampur']] }),
+  districtOnly: one('G-7', 'nsdi:lost', {}, { places: [[5, 'd-x']] }),
+  // rule 7
+  sharedA: one('H-1', 'nsdi:shared'), sharedB: one('H-2', 'nsdi:shared', { places: [[3, 'u-kashipur']] }),
+  // (only the records' best places differ; only the works' places differ)
+  sharedRecA: one('H-5', 'nsdi:sharedrec'), sharedRecB: one('H-6', 'nsdi:sharedrec', { places: [[4, 'z-sadar']] }, { places: [[3, 'u-rampur']] }),
+  sharedWorkA: one('H-7', 'nsdi:sharedwork'), sharedWorkB: one('H-8', 'nsdi:sharedwork', {}, { places: [[3, 'u-kashipur']] }),
+  sameSchoolA: one('H-3', 'nsdi:sameschool'), sameSchoolB: one('H-4', 'nsdi:sameschool'),
+  // rule 8: a pin of its own record; a road-name line step 52 gave the work after step 40; a pin of the record
+  // that the work's places no longer show
+  pinned: one('I-1', 'nsdi:drawn', { places: [[1, 'u-rampur'], [3, 'u-rampur']] }),
+  roadLine: one('I-2', 'nsdi:road', {}, { places: [[2, 'z-sadar'], [3, 'u-rampur']] }),
+  pinnedRecord: one('I-3', 'nsdi:recpin', { places: [[1, 'u-rampur'], [3, 'u-rampur']] }, { places: [[3, 'u-rampur']] }),
+  // rule 9; a work with no kind (the purchase gate off) is not a purchase
+  purchase: one('J-1', 'nsdi:goods', {}, { kind: 'purchase' }), noKind: one('J-2', 'nsdi:w1', {}, { kind: null }),
+  // rule 10: both parts; one accepted; one refused by another rule; one feature for both
+  twoParts: { records: [{ id: 'K-1', picks: ['nsdi:p1', 'nsdi:p2'] }] },
+  halfAgreed: { records: [{ id: 'K-2', picks: ['nsdi:q1', null] }] },
+  halfRefused: { records: [{ id: 'K-3', picks: ['nsdi:r1', 'nsdi:oncentre'] }] },
+  oneForBoth: { records: [{ id: 'K-4', picks: ['nsdi:s1', 'nsdi:s1'] }] },
+  // … and works of two records: the same pick; different picks; a different pick that would itself be
+  // refused; one naming two institutions of which one is agreed; both parts agreed twice
+  agree: { records: [{ id: 'L-2', picks: ['nsdi:agree'] }, { id: 'L-1', picks: ['nsdi:agree'] }] },
+  differ: { records: [{ id: 'L-3', picks: ['nsdi:x1'] }, { id: 'L-4', picks: ['nsdi:x2'] }] },
+  differRefused: { records: [{ id: 'L-5', picks: ['nsdi:t1'] }, { id: 'L-6', picks: ['deshmap_pin:1'] }] },
+  differentParts: { records: [{ id: 'L-7', picks: ['nsdi:m1'] }, { id: 'L-8', picks: ['nsdi:m1', null] }] },
+  agreeParts: { records: [{ id: 'L-9', picks: ['nsdi:e1', 'nsdi:e2'] }, { id: 'M-1', picks: ['nsdi:e1', 'nsdi:e2'] }] },
+};
+const names = Object.keys(WORKS);
+const workId = (name: string) => names.indexOf(name) + 1;
+
+type Row = {
+  work_id: string; part: number; n_parts: number; record_id: string; feature_id: string; list: string; licence: string;
+  place_id: string; union_id: string | null; upazila_id: string; district_id: string; how: Record<string, unknown>; own_point: boolean;
+};
+type World = {
+  would: Row[]; about: Row[];
+  step37: { record_id: string; feature_id: string }[];
+  placements: string[]; parts: string[];
+  nearCentre: { feature_id: string }[];
+};
+class Rollback extends Error {}
+
+/** Builds the mock tables, runs `body`, and rolls everything back. */
+async function inWorld(body: (tx: Sql) => Promise<void>): Promise<void> {
+  await db.begin(async (t) => {
+    const tx = t as unknown as Sql;
+    await tx`create extension if not exists postgis`;
+    for (const s of ['pub_next', 'bld', 'gz']) await tx`create schema ${tx(s)}`;
+    for (const f of aboutRules) await tx.unsafe(f);
+
+    await tx`create table pub_next.place (place_id text primary key, tier text, name_en text, name_bn text, geom geometry)`;
+    await tx`insert into pub_next.place values
+      ('u-rampur', 'union', 'Rampur', 'রামপুর', st_makeenvelope(90.000, 23.000, 90.010, 23.010, 4326)),
+      ('u-kashipur', 'union', 'Kashipur', 'কাশীপুর', st_makeenvelope(90.010, 23.000, 90.020, 23.010, 4326)),
+      ('u-dighi', 'union', 'Dighi', 'দিঘি', st_makeenvelope(91.000, 23.000, 91.010, 23.010, 4326)),
+      ('z-sadar', 'upazila', 'Sadar', 'সদর', st_makeenvelope(89.900, 22.900, 90.100, 23.100, 4326)),
+      ('z-other', 'upazila', 'Other', 'অন্য', st_makeenvelope(90.900, 22.900, 91.100, 23.100, 4326)),
+      ('d-x', 'district', 'X', 'এক্স', null)`;
+    await tx`create table bld.place_up (place_id text primary key, tier text, union_id text, upazila_id text, district_id text)`;
+    await tx`insert into bld.place_up values ('u-rampur', 'union', 'u-rampur', 'z-sadar', 'd-x'), ('u-kashipur', 'union', 'u-kashipur', 'z-sadar', 'd-x'),
+      ('u-dighi', 'union', 'u-dighi', 'z-other', 'd-x'), ('z-sadar', 'upazila', null, 'z-sadar', 'd-x'), ('z-other', 'upazila', null, 'z-other', 'd-x'),
+      ('d-x', 'district', null, null, 'd-x')`;
+    await tx`create table bld.place_centre (place_id text, tier text, c geometry)`;
+    await tx`insert into bld.place_centre values ('u-rampur', 'union', st_point(90.005, 23.009, 4326))`;
+
+    await tx`create table gz.source (source_id text primary key, licence text not null, title text not null)`;
+    await tx`insert into gz.source values ('osm', 'ODbL-1.0', 'OpenStreetMap'), ('nsdi', 'nsdi-none', 'NSDI named points'), ('dghs_loc', 'dghs-site', 'DGHS coordinates'),
+      ('deshmap_pin', 'public_record', 'Typed pins'), ('lged_edu', 'hdx-other', 'LGED school survey')`;
+    await tx`create table gz.feature (feature_id text primary key, source_id text, kind text, site_ok boolean, name_en text, name_bn text, village text,
+               geom geometry, pt geometry(Point, 4326), ext_ids jsonb, union_id text, upazila_id text, district_id text, admin_conflict boolean, flags text[])`;
+    let i = 0;
+    for (const [id, f] of Object.entries(F)) {
+      // spread over Rampur, about 50 m apart, away from the centre
+      const [x, y] = f.at ?? [90.001 + 0.0005 * (i % 14), 23.001 + 0.0005 * Math.floor(i / 14)];
+      i++;
+      await tx`insert into gz.feature values (${id}, ${id.split(':')[0]}, ${f.kind ?? 'school_secondary'}, ${f.siteOk ?? true}, ${`Name ${id.split(':')[1]}`}, 'নাম', 'Kharkhari',
+        null, st_point(${x}, ${y}, 4326), ${f.ext ? tx.json(f.ext as never) : null}, ${f.union === undefined ? 'u-rampur' : f.union}, ${f.upazila ?? 'z-sadar'}, 'd-x', ${f.conflict ?? false}, ${f.flags ?? []})`;
+      if (f.geom === 'null') await tx`update gz.feature set geom = st_buffer(pt, 0.01), pt = null where feature_id = ${id}`;
+      else await tx.unsafe(`update gz.feature set geom = ${f.geom ?? 'pt'} where feature_id = '${id}'`);
+    }
+
+    await tx`create table pub_next.record (record_id text primary key, work_id bigint)`;
+    await tx`create table pub_next.work (work_id bigint primary key, site_kind text)`;
+    await tx`create table bld.record_place (record_id text, precision smallint, place_id text, geom geometry, evidence text, confidence text, source text,
+               differs_from_office boolean, office_district_id text, method text, feature_id text, licence text, role text, how jsonb)`;
+    await tx`create table pub_next.work_place (work_id bigint, seq smallint, precision smallint, place_id text, district_id text, upazila_id text, union_id text, primary key (work_id, seq))`;
+    // the candidates' table is made by step 37 itself; filled as step 36 would
+    const s37 = step('37_loc_agent.sql');
+    await tx.unsafe(s37.slice(0, s37.indexOf('select etl.loc_hash_candidates')));
+    const ids: string[] = [];
+    for (const name of names) {
+      const w = WORKS[name];
+      await tx`insert into pub_next.work values (${workId(name)}, ${w.kind === undefined ? 'site' : w.kind})`;
+      for (const r of w.records) {
+        ids.push(r.id);
+        await tx`insert into pub_next.record values (${r.id}, ${workId(name)})`;
+        for (const [p, place] of r.places ?? [[3, 'u-rampur']]) await tx`insert into bld.record_place (record_id, precision, place_id, office_district_id) values (${r.id}, ${p}, ${place}, 'd-x')`;
+        for (const [n, pick] of r.picks.entries()) {
+          const payload = { ...SITE, work: { ...SITE.work, title_en: r.title ?? SITE.work.title_en, title_bn: null }, candidates: [{ ...SITE.candidates[0], feature_id: pick ?? 'nsdi:none' }] };
+          await tx`insert into pub_next.loc_candidate (record_id, work_id, task, part, n_parts, priority, payload)
+                   values (${r.id}, ${r.id}, 'site', ${r.picks.length === 1 ? 0 : n + 1}, ${r.picks.length}, 1, ${tx.json(payload as never)})`;
+        }
+      }
+      // the work's places: given, or its records' own
+      const places = w.places ?? [...new Set(w.records.flatMap((r) => r.places ?? [[3, 'u-rampur'] as [number, string]]).map((p) => p.join(' ')))].map((p) => p.split(' ') as unknown as [number, string]);
+      for (const [n, [p, place]] of places.entries())
+        await tx`insert into pub_next.work_place select ${workId(name)}, ${n + 1}, ${Number(p)}, ${place}, district_id, upazila_id, union_id from bld.place_up where place_id = ${place}`;
+    }
+    await tx`create table pub_next.record_place as select record_id, precision, place_id, method, feature_id from bld.record_place`;
+
+    await tx`select etl.loc_hash_candidates('pub_next.loc_candidate')`;
+    const hashes = await tx<{ record_id: string; part: number; input_hash: string }[]>`select record_id, part, input_hash from pub_next.loc_candidate`;
+    for (const r of Object.values(WORKS).flatMap((w) => w.records))
+      for (const [n, pick] of r.picks.entries()) {
+        const h = r.stale ? '0'.repeat(32) : hashes.find((x) => x.record_id === r.id && x.part === (r.picks.length === 1 ? 0 : n + 1))!.input_hash;
+        for (const [k, a] of (r.answers ?? [pick, pick]).entries())
+          await tx`insert into app.loc_answer (record_id, input_hash, task, session_label, pick, feature_id, reason, model, prompt_version)
+                   values (${r.id}, ${h}, 'site', ${`s-${k}`}, ${a ? 'c123' : 'none'}, ${a}, ${a ? 'name_and_type_match' : 'type_mismatch'}, 'test', ${LOC_PROMPT_VERSION})`;
+      }
+    await body(tx);
+    throw new Rollback();
+  }).catch((e) => {
+    if (!(e instanceof Rollback)) throw e;
+  });
+}
+
+async function openGate(tx: Sql, method: string) {
+  const [e] = await tx<{ eval_id: string }[]>`insert into app.loc_gate_eval (method, test_set, n_eval, n_hit, passed, note)
+               values (${method}, 'about.int.test', 1, 1, true, 'test only, rolled back') returning eval_id`;
+  await tx`update app.loc_gate set enabled = true, last_eval_id = ${e.eval_id}, changed_by = 'about.int.test' where method = ${method}`;
+}
+
+/** Step 65 (and step 37 before it, in the build's order) with the gates open or closed. */
+async function run(o: { open?: boolean; agentSite?: boolean; lists?: string[] } = {}): Promise<World> {
+  let out!: World;
+  await inWorld(async (tx) => {
+    if (o.open) await openGate(tx, 'agent_site_about');
+    if (o.agentSite) await openGate(tx, 'agent_site');
+    if (o.lists) await tx`update app.loc_gate set threshold = jsonb_set(threshold, '{lists}', ${tx.json(o.lists)}) where method = 'agent_site_about'`;
+    await tx.unsafe(step('37_loc_agent.sql'));
+    await tx.unsafe(step('65_about_here.sql'));
+    const rows = (t: string) => tx<Row[]>`select a.work_id, a.part, a.n_parts, a.record_id, a.feature_id, a.list, a.licence, a.place_id, a.union_id, a.upazila_id, a.district_id, a.how,
+                                              st_equals(a.geom, f.pt) as own_point
+                                         from ${tx(t)} a join gz.feature f using (feature_id) order by a.work_id, a.part`;
+    out = {
+      would: [...(await rows('bld.about_would'))],
+      about: [...(await rows('pub_next.work_about'))],
+      step37: [...(await tx<{ record_id: string; feature_id: string }[]>`select record_id, feature_id from bld.record_place where method = 'agent_site' order by 1, 2`)],
+      placements: (await tx<{ k: string }[]>`select record_id || '/' || part || ' ' || feature_id as k from etl.loc_site_placements('pub_next.loc_candidate') order by 1`).map((r) => r.k),
+      parts: (await tx<{ k: string }[]>`select record_id || '/' || part || ' ' || feature_id as k from etl.about_placements('pub_next.loc_candidate') order by 1`).map((r) => r.k),
+      nearCentre: [...(await tx<{ feature_id: string }[]>`select feature_id from gz.feature where pt is not null and etl.near_place_centre(pt, 'bld.place_centre')`)],
+    };
+  });
+  return out;
+}
+
+const of = (rows: Row[], name: string) => rows.filter((r) => Number(r.work_id) === workId(name)).map((r) => `${r.record_id}/${r.part} ${r.feature_id}`);
+let closed: World;
+let open: World;
+
+beforeAll(async () => {
+  await db`create schema if not exists etl`;
+  await db.unsafe(build('loc_agent_rules.sql'));
+  closed = await run();
+  open = await run({ open: true });
+}, 120_000);
+afterAll(async () => {
+  await db.end();
+});
+
+describe('step 65 (65_about_here.sql)', () => {
+  it('while the gate is closed makes the would-draw rows and an empty work_about', () => {
+    expect(closed.about).toEqual([]);
+    expect(closed.would.length).toBeGreaterThan(0);
+  });
+
+  it('while the gate is open makes one marker row per would-draw row, the same rows', () => {
+    expect(open.about).toEqual(open.would);
+    expect(open.would).toEqual(closed.would);
+  });
+
+  it('gives a marker to exactly these works', () => {
+    const got = [...new Set(closed.would.map((r) => names[Number(r.work_id) - 1]))];
+    expect(got).toEqual(['nsdi', 'osm', 'dghs', 'offCentre', 'shed', 'near', 'upazila', 'twoUnions', 'sameSchoolA', 'sameSchoolB', 'noKind', 'twoParts', 'agree', 'agreeParts']);
+  });
+
+  it('stops when the table of place centres is empty', async () => {
+    await expect(inWorld(async (tx) => {
+      await tx`delete from bld.place_centre`;
+      await tx.unsafe(step('65_about_here.sql'));
+    })).rejects.toThrow(/bld\.place_centre is empty/);
+  });
+
+  it('makes both tables, empty, when the gazetteer is not loaded', async () => {
+    await inWorld(async (tx) => {
+      await openGate(tx, 'agent_site_about');
+      await tx`drop schema gz cascade`;
+      await tx.unsafe(step('65_about_here.sql'));
+      expect([...(await tx`select (select count(*)::int from bld.about_would) as would, (select count(*)::int from pub_next.work_about) as about`)]).toEqual([{ would: 0, about: 0 }]);
+    });
+  });
+
+  it('leaves every other table row for row as it was, gate closed or open', async () => {
+    for (const open of [false, true])
+      await inWorld(async (tx) => {
+        const sums = async () => {
+          const out: Record<string, string> = {};
+          for (const { t } of await tx<{ t: string }[]>`select table_schema || '.' || table_name as t from information_schema.tables
+                                                         where table_schema in ('pub_next', 'bld', 'gz', 'app') and table_type = 'BASE TABLE' order by 1`)
+            out[t] = (await tx<{ h: string }[]>`select count(*) || ' ' || md5(coalesce(string_agg(x::text, chr(10) order by x::text), '')) as h from ${tx(t)} x`)[0].h;
+          return out;
+        };
+        if (open) await openGate(tx, 'agent_site_about');
+        const before = await sums();
+        expect(Object.keys(before)).toContain('pub_next.work_place');
+        await tx.unsafe(step('65_about_here.sql'));
+        const { 'bld.about_would': would, 'pub_next.work_about': about, ...rest } = await sums();
+        expect(rest).toEqual(before);
+        expect(Number(would.split(' ')[0])).toBeGreaterThan(0);
+        expect(Number(about.split(' ')[0]) > 0).toBe(open);
+      });
+  });
+
+  it('writes only its own two tables', () => {
+    const written = [...build('65_about_here.sql').replace(/--.*$/gm, '').matchAll(/\b(?:insert into|update|delete from|truncate(?: table)?|alter table|create table(?: if not exists)?|drop table(?: if exists)?|on)\s+((?:pub_next|pub|bld|app|gz|src)\.\w+)/gi)].map((m) => m[1]);
+    expect([...new Set(written)].sort()).toEqual(['bld.about_would', 'pub_next.work_about']);
+  });
+});
+
+describe('etl.about_rows', () => {
+  it('rule 1: two readers who agree, on the current item', () => {
+    for (const w of ['oneReader', 'disagree', 'noSite', 'staleHash']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
+  it('rule 2: never a typed pin, LGED\'s survey or a copy of it', () => {
+    for (const w of ['typedPin', 'lgedSurvey', 'lgedTag', 'lgedNameTag']) expect(of(closed.would, w), w).toEqual([]);
+    expect(closed.would.map((r) => r.list).filter((l) => !['nsdi', 'osm', 'dghs_loc'].includes(l))).toEqual([]);
+  });
+
+  it('rule 2: only the lists the gate names (decision D1 without a code change)', async () => {
+    const w = await run({ open: true, lists: ['nsdi', 'osm'] });
+    expect(of(w.about, 'dghs')).toEqual([]);
+    expect(of(w.about, 'nsdi')).toEqual(['A-1/0 nsdi:in']);
+    expect((await run({ open: true, lists: [] })).would).toEqual([]);
+  });
+
+  it('rule 3: a site, unflagged, with a point of the list\'s own (no outline)', () => {
+    for (const w of ['flagDuplicate', 'flagCoarse', 'flagCentre', 'adminConflict', 'notSite', 'gone', 'noPoint', 'outline']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
+  it('rule 4: not on a place centre, as etl.near_place_centre says', () => {
+    expect(closed.nearCentre.map((r) => r.feature_id)).toEqual(['nsdi:oncentre']);
+    expect(of(closed.would, 'onCentre')).toEqual([]);
+    expect(of(closed.would, 'offCentre')).toEqual(['E-2/0 nsdi:offcentre']);
+  });
+
+  it('rule 5: not a landmark of a river-bank or highway work; the shed is at the bazar', () => {
+    for (const w of ['bank', 'highway']) expect(of(closed.would, w), w).toEqual([]);
+    expect(of(closed.would, 'shed')).toEqual(['F-3/0 nsdi:bazar']);
+  });
+
+  it('rule 6: inside the best place of the record and of the work', () => {
+    expect(of(closed.would, 'near')).toEqual(['G-1/0 nsdi:near']); // 1.5 km outside the union
+    expect(of(closed.would, 'upazila')).toEqual(['G-3/0 nsdi:h1']);
+    for (const w of ['far', 'otherUpazila', 'finerWork', 'movedWork', 'recordElsewhere', 'districtOnly']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
+  it('rule 7: one feature for two unions marks neither; two works at one school are fine', () => {
+    for (const w of ['sharedA', 'sharedB', 'sharedRecA', 'sharedRecB', 'sharedWorkA', 'sharedWorkB']) expect(of(closed.would, w), w).toEqual([]);
+    for (const w of ['sameSchoolA', 'sameSchoolB']) expect(of(closed.would, w), w).toHaveLength(1);
+  });
+
+  it('rule 8: never beside a pin or a line, whichever step gave it', () => {
+    for (const w of ['pinned', 'roadLine', 'pinnedRecord']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
+  it('rule 8: a pin step 37 itself gives the record leaves no marker', async () => {
+    await inWorld(async (tx) => {
+      await tx`insert into pub_next.record_place (record_id, precision, place_id, method) values ('A-1', 1, 'u-rampur', 'agent_site')`;
+      await tx`update pub_next.work_place set seq = 2 where work_id = ${workId('nsdi')}`;
+      await tx`insert into pub_next.work_place values (${workId('nsdi')}, 1, 1, 'u-rampur', 'd-x', 'z-sadar', 'u-rampur')`;
+      expect([...(await tx`select * from etl.about_rows('pub_next.loc_candidate') where work_id = ${workId('nsdi')}`)]).toEqual([]);
+    });
+  });
+
+  it('rule 9: no purchase', () => {
+    expect(of(closed.would, 'purchase')).toEqual([]);
+    expect(of(closed.would, 'noKind')).toHaveLength(1);
+  });
+
+  it('rule 10: every institution of the work or none', () => {
+    expect(of(closed.would, 'twoParts')).toEqual(['K-1/1 nsdi:p1', 'K-1/2 nsdi:p2']);
+    for (const w of ['halfAgreed', 'halfRefused', 'oneForBoth']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
+  it('rule 10: two records of one work: one marker when they agree, none when they differ', () => {
+    expect(of(closed.would, 'agree')).toEqual(['L-1/0 nsdi:agree']);
+    expect(of(closed.would, 'agreeParts')).toEqual(['L-9/1 nsdi:e1', 'L-9/2 nsdi:e2']);
+    for (const w of ['differ', 'differRefused', 'differentParts']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
+  it('reads the parts of a work as etl.loc_site_placements does', () => {
+    expect(closed.placements.length).toBeGreaterThan(20);
+    expect(closed.parts).toEqual(closed.placements);
+  });
+
+  it('carries the list\'s own point, its licence and the place the marker lies in', () => {
+    expect(closed.would.every((r) => r.own_point)).toBe(true);
+    const row = (w: string) => closed.would.find((r) => Number(r.work_id) === workId(w))!;
+    expect(row('osm')).toMatchObject({ list: 'osm', licence: 'ODbL-1.0', place_id: 'u-rampur', union_id: 'u-rampur', upazila_id: 'z-sadar', district_id: 'd-x', part: 0, n_parts: 1 });
+    expect(row('twoUnions')).toMatchObject({ place_id: 'u-rampur', union_id: 'u-rampur' });
+    expect(row('upazila')).toMatchObject({ place_id: 'z-sadar', union_id: null, upazila_id: 'z-sadar' });
+  });
+
+  it('says how without a coordinate or an id', () => {
+    expect(closed.would[0].how).toEqual({
+      method: 'agent_site_about', part: 0, parts: 1, readers: 2, prompt_version: LOC_PROMPT_VERSION,
+      feature: { name_en: 'Name in', name_bn: 'নাম', kind: 'school_secondary', union: 'Rampur', union_bn: 'রামপুর', upazila: 'Sadar', upazila_bn: 'সদর',
+                 village: 'Kharkhari', source: 'nsdi', source_title: 'NSDI named points' },
+    });
+    for (const r of closed.would) {
+      expect(JSON.stringify(r.how)).not.toMatch(/\d{2}\.\d{4,}/);
+      expect(JSON.stringify(r.how)).not.toMatch(/"id":/);
+      expect(JSON.stringify(r.how)).not.toContain(r.feature_id);
+    }
+  });
+});
+
+describe('same rule as step 37', () => {
+  it('every agent_site pin of step 37 would be a marker too, but for the rules only a marker has', async () => {
+    const both = await run({ open: true, agentSite: true });
+    const key = (r: { record_id: string; feature_id: string }) => `${r.record_id} ${r.feature_id}`;
+    const about = new Set(both.would.map(key));
+    expect(both.step37.length).toBeGreaterThan(20);
+    // step 37 runs before works exist and reads neither the place centres nor the gate's lists
+    expect(both.step37.map(key).filter((k) => !about.has(k))).toEqual([
+      'C-1 deshmap_pin:1', // rule 2: another work's typed pin
+      'D-4 dghs_loc:conflict', // rule 3: the list's own upazila contradicts its point
+      'D-8 osm:outline', // section 5: an outline and no point
+      'E-1 nsdi:oncentre', // rule 4
+      'G-5 nsdi:finer', 'G-6 nsdi:moved', 'G-7 nsdi:lost', // rule 6 on the work's place
+      'H-7 nsdi:sharedwork', 'H-8 nsdi:sharedwork', // rule 7 on the works' places
+      'I-2 nsdi:road', // rule 8: step 52's line
+      'J-1 nsdi:goods', // rule 9
+      'K-3 nsdi:oncentre', 'K-3 nsdi:r1', // rule 10 with rule 4
+      'L-2 nsdi:agree', // rule 10: one marker for two records
+      'L-3 nsdi:x1', 'L-4 nsdi:x2', 'L-5 nsdi:t1', 'L-6 deshmap_pin:1', 'L-7 nsdi:m1', // rule 10: the work's records differ
+      'M-1 nsdi:e1', 'M-1 nsdi:e2', // rule 10: one marker for two records
+    ]);
+    // and no marker where step 37 would refuse the site
+    const pins = new Set(both.step37.map(key));
+    expect([...about].filter((k) => !pins.has(k))).toEqual([]);
+  });
+});
