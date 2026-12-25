@@ -179,6 +179,8 @@ export const loc = {
   'about.notChecked': 'মাঠে যাচাই করা হয়নি',
   'about.caveat': 'মাঠে যাচাই করা হয়নি। একই প্রতিষ্ঠানকে দুটি তালিকা সাধারণত এক কিলোমিটারের মধ্যে দেখায়, কখনো আরও দূরে।',
   'about.how': 'দুটি আলাদা যন্ত্র-পাঠে কাজের লেখা পড়ে একই প্রতিষ্ঠান বাছাই করা হয়েছে: {name}। প্রতিষ্ঠানটির জায়গা শুধু {list}-এ আছে, তাই চিহ্নটি “প্রায় এখানে”, পিন নয়।',
+  // where no mark is drawn beside the words (the story)
+  'about.howNoMark': 'দুটি আলাদা যন্ত্র-পাঠে কাজের লেখা পড়ে একই প্রতিষ্ঠান বাছাই করা হয়েছে: {name}। প্রতিষ্ঠানটির জায়গা শুধু {list}-এ আছে, তাই একে ঠিক জায়গা বলা হচ্ছে না।',
   'about.ask': 'ঠিক জায়গাটি জানেন? দেখিয়ে দিন',
   'about.wrong': 'প্রতিষ্ঠানটি ভুল? জানান',
   // the map's key and, for a screen reader, its preview: here, not in `map`, which every page gets

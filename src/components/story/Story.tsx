@@ -260,6 +260,7 @@ export async function Story({ recordId, mode }: StoryProps) {
           t={t}
           titled={false}
           about={about}
+          aboutMarked={false}
           fallback={whereFallback({ drawing, citizenPin, placeSource, purchase, unplacedReason: why, officeDistrict: work.officeDistrict, printedDistrict: printed, writtenPlace: written, places: work.places }, lang, t)}
         />
         <PlaceHintLine hints={hints} href={`${workPath(work.recordId)}#where-h`} t={t} />

@@ -147,8 +147,10 @@ at every nightly build and the tile reads it live (A8).
 5. **Not a landmark.** The landmark rule holds as it does for exact reader pins: a market or bazar
    named only as a landmark of a river-bank, embankment, road or drain work is not the site. The same
    goes for any institution named in a road title with an RHD number and a chainage.
-6. **Only finer, only inside.** The point lies inside the work's own best place: for a union (P3),
-   in it or within 2 km of its outline; for an upazila (P4), in it.
+6. **Only finer, only inside.** The point lies inside the outline of the work's own finest place: its
+   union or pourashava (P3), else its upazila (P4), with no allowance (tightened 25 Dec 2026, before any
+   read was drawn). The page says "somewhere in this union" and shades it; a mark outside would contradict
+   that. A point outside gets no marker, and the work stays shaded as today.
 7. **Not shared across places.** One feature agreed for records whose best places are different
    unions or upazilas gives no marker to any of them (the `shared_point` rule).
 8. **Not drawn exactly.** A work with any pin or line (P1 or P2), by any method, at any time, never

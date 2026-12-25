@@ -174,6 +174,8 @@ export const loc: Translation<typeof source> = {
   'about.notChecked': 'Not checked on the ground',
   'about.caveat': 'Not checked on the ground. Two lists usually put the same institution within a kilometre of each other, sometimes further apart.',
   'about.how': 'Two separate machine readings of the work’s texts chose the same institution: {name}. Only {list} gives its position, so the mark says “about here”, not a pin.',
+  // where no mark is drawn beside the words (the story)
+  'about.howNoMark': 'Two separate machine readings of the work’s texts chose the same institution: {name}. Only {list} gives its position, so we do not call it the exact place.',
   'about.ask': 'Know the exact spot? Show us',
   'about.wrong': 'Wrong institution? Tell us',
   // the map's key and, for a screen reader, its preview: here, not in `map`, which every page gets

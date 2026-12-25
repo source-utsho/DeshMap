@@ -106,6 +106,7 @@ const BASIS_KIND: Readonly<Record<string, BasisKind>> = {
   text_city_corporation: 'text',
   named_district: 'text',
   district_in_text: 'text',
+  office_division_in_title: 'text', // "under Natore Road Division": the title gives the district
   text_district: 'text',
   project_title_upazila: 'text',
   project_title_district: 'text',

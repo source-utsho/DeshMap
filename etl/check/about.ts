@@ -30,9 +30,9 @@ export const ABOUT_GATE_CHECK = 'about-here markers while the about-here gate is
 export const ABOUT_SAME_CHECK = 'about-here markers published but not allowed by the rules, or allowed and not published';
 const SAME = (a: string, b: string) => `select work_id from ((table ${a} except table ${b}) union all (table ${b} except table ${a})) x`;
 export const ABOUT_DRAWN_CHECK = 'about-here markers on works drawn exactly';
-// Rule 6: the marker lies in place `p`: a union, or within 2 km of its outline (step 65's allowance); an
-// upazila, inside it.
-const OUTSIDE = (p: string) => `(${p}.geom is not null and case when st_intersects(${p}.geom, a.geom) then false
+// Rule 6 on the record's own best place `p`, as step 37 has it: in a union or within 2 km of its outline,
+// in an upazila. (On the work's place there is no allowance: the marker lies inside the outline.)
+const FAR_OUTSIDE = (p: string) => `(${p}.geom is not null and case when st_intersects(${p}.geom, a.geom) then false
                                           when ${p}.tier in ('union', 'pourashava') then not st_dwithin(${p}.geom::geography, a.geom::geography, 2000)
                                           else true end)`;
 
@@ -135,9 +135,9 @@ export const ABOUT_CHECKS: AboutCheck[] = [
       select a.work_id from sibling b join ${t} a on a.work_id = b.work_id and a.part = b.part where a.feature_id <> b.feature_id`,
   },
   {
-    // Rule 6, as step 65 has it: the place the marker is counted in is one of the work's finest (its
-    // unions, else its upazilas), and both that place and the record's own best place hold the point.
-    label: "about-here markers not in the work's finest place, or over about 2 km outside it or their record's",
+    // Rule 6: the place the marker is counted in is one of the work's finest (its unions, else its
+    // upazilas), and its outline holds the point. A place with no outline holds none.
+    label: "about-here markers outside the work's finest place, or far outside their record's",
     sql: (s, t) => `select a.work_id from ${t} a left join ${s}.place p using (place_id)
          left join lateral (select rp.place_id from ${s}.record_place rp where rp.record_id = a.record_id and rp.precision in (3, 4)
                              order by rp.precision, rp.place_id limit 1) best on true
@@ -145,7 +145,7 @@ export const ABOUT_CHECKS: AboutCheck[] = [
        where not exists (select 1 from ${s}.work_place wp
                           where wp.work_id = a.work_id and wp.place_id = a.place_id
                             and wp.precision = (select min(x.precision) from ${s}.work_place x where x.work_id = a.work_id and x.precision in (3, 4)))
-          or p.place_id is null or b.place_id is null or ${OUTSIDE('p')} or ${OUTSIDE('b')}`,
+          or st_intersects(p.geom, a.geom) is not true or b.place_id is null or ${FAR_OUTSIDE('b')}`,
   },
   {
     // Counted over every agreed pick, also one that got no marker: it shows that the name is not

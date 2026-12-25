@@ -33,11 +33,13 @@ a pin or a line is not asked about.
 - `{list}` opens a sentence in `about.lead`, so its first letter is made a capital there.
 - `AboutMark` gained the union's and upazila's Bangla names, which step 65 stores.
 - `src/app/page.tsx` had to change (two lines): it hands the preview its markers.
-- The disc is true to scale, so on a phone it shows as a thin edge round the ring in an
-  upazila's frame, and is hidden under the ring in a district's.
+- The 1 km disc is drawn only where it is larger than the ring (lead's rule, 25 Dec 2026). Where it is
+  smaller, as on a phone's upazila map, the ring alone is shown, which is honest at that scale. Nobody
+  should enlarge the disc beyond 1 km (`discWidth`).
+- A ring never covers a place's name: the name moves (`minimap-label.ts`). A map without a ring is as it was.
+- The story's sentence speaks of no mark (`loc.about.howNoMark`), as its map has none.
 
 ## For the reviewer
 
-The fixture's second work has its marker 800 m outside its union; the others lie at least 500 m inside.
-Try a marker outside its upazila (`holdPoints` has unit tests only), and a work placed at an upazila
+The fixture's markers lie at least 500 m inside their unions. Try a marker outside its upazila (`holdPoints` has unit tests only), and a work placed at an upazila
 (P4), which the fixture does not have.
