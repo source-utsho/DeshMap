@@ -7,7 +7,7 @@ import { MiniMap } from './MiniMap';
 import type { MiniMapDrawing } from './minimap-data';
 
 // The small map's place names, from an invented drawing: without a ring each name is at its own
-// label point exactly as before; with one it stays on its own shaded area or is left out.
+// label point exactly as before; with one in its way it moves onto its own shaded area or is left out.
 const place = (placeId: string, nameEn: string, tier: PlaceRef['tier']): PlaceRef => ({ placeId, tier, nameBn: nameEn, nameEn, slug: placeId });
 const frame = place('X1', 'Invented', 'district');
 const drawing = (label: { left: string; top: string }, path: string): MiniMapDrawing => ({

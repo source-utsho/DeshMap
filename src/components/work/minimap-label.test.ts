@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fitProjection, pathOf } from './minimap';
-import { discWidth, inArea, MAP_WIDTHS, NAME_HALF_HEIGHT, nameRect, nameStyle, nameWidth, onArea, outlineOf, placeNames, ringRect, type NameSpot, type Outline } from './minimap-label';
+import { discWidth, inArea, MAP_WIDTHS, NAME_HALF_HEIGHT, nameOnAreas, nameRect, nameStyle, nameWidth, outlineOf, placeNames, ringRect, type NameSpot, type Outline } from './minimap-label';
 
 /** A rectangle in percent of the picture, as one ring. */
 const rect = (left: number, top: number, right: number, bottom: number): [number, number][] => [
@@ -82,12 +82,53 @@ describe('names on a small map with rings', () => {
 describe('names stay on their own shaded area', () => {
   const name = (x: number, y: number, area: Outline) => ({ name: 'Amtali', x, y, area });
 
-  it('a name whose own spot is under a ring and whose only free spots are off its area is left out', () => {
+  it('a name no ring is in the way of keeps its own spot, as on the map without a ring, even wider than its place', () => {
+    const tiny: Outline = [rect(48, 48, 52, 52)];
+    expect(placeNames([name(50, 50, tiny)], [{ x: 20, y: 30 }], 'Barguna District')).toEqual([{ x: 50, y: 50, dy: 0, half: Math.ceil(nameWidth('Amtali') / 2) }]);
+  });
+
+  it('a name under a ring whose every free spot has its middle off its area is left out', () => {
     // A place just big enough for its name: the ring takes the middle, and every way out is off it.
     const small: Outline = [rect(40, 40, 60, 60)];
     expect(placeNames([name(50, 50, small)], [{ x: 50, y: 50 }], 'Barguna District')).toEqual([null]);
     // The same map with the whole picture as the place: there was room, only not on the place.
     expect(placeNames([name(50, 50, WHOLE)], [{ x: 50, y: 50 }], 'Barguna District')[0]).not.toBeNull();
+  });
+
+  it('prefers more of the name on its place to a nearer spot', () => {
+    // A narrow neck above, a wide body below: above the ring is nearer, below holds the whole name.
+    const neck: Outline = [
+      [
+        [47, 20],
+        [53, 20],
+        [53, 50],
+        [70, 50],
+        [70, 90],
+        [30, 90],
+        [30, 50],
+        [47, 50],
+      ],
+    ];
+    expect(placeNames([name(50, 50, neck)], [{ x: 50, y: 51 }], 'Barguna District')[0]).toMatchObject({ x: 50, y: 51, dy: 22 });
+    // On the whole picture both hold the whole name, and the nearer one, above, wins.
+    expect(placeNames([name(50, 50, WHOLE)], [{ x: 50, y: 51 }], 'Barguna District')[0]).toMatchObject({ x: 50, y: 51, dy: -22 });
+  });
+
+  it('on a map of two places, a moved name never holds more of itself on the other place than on its own', () => {
+    // A narrow place beside a wide one: above or below the ring, most of the name would lie on the wide one.
+    const narrow: Outline = [rect(46, 10, 51, 90)];
+    const wide: Outline = [rect(51, 10, 95, 90)];
+    // With the neighbour unshaded, the name's middle on the narrow place is enough.
+    const [alone] = placeNames([name(48.5, 50, narrow)], [{ x: 48.5, y: 50 }], 'Barguna District');
+    expect(alone).not.toBeNull();
+    // Just above the ring, on a phone, 3 of its points are on its own place and 12 on the other.
+    const above = { x: 48.5, y: 50, dy: -22, half: Math.ceil(nameWidth('Amtali') / 2) };
+    expect(nameOnAreas(nameRect(above, 280), 280, narrow, [wide])).toEqual({ middle: true, own: 3, other: 12 });
+    // With the neighbour shaded too, no spot passes at every width: the name is left out.
+    expect(placeNames([name(48.5, 50, narrow)], [{ x: 48.5, y: 50 }], 'Barguna District', [narrow, wide])).toEqual([null]);
+    // The neighbour's own name is not held to the narrow place's shape.
+    const [, its] = placeNames([name(48.5, 50, narrow), { name: 'Taltali', x: 75, y: 50, area: wide }], [{ x: 48.5, y: 50 }], 'Barguna District', [narrow, wide]);
+    expect(its).toMatchObject({ x: 75, y: 50, dy: 0 });
   });
 
   it('takes the nearest free spot that is on its area', () => {
@@ -117,7 +158,6 @@ describe('names stay on their own shaded area', () => {
       const m = middle(spot!, w);
       expect(inArea(m.x, m.y, ell)).toBe(true);
       expect(m.x > 40 && m.y < 65).toBe(false);
-      expect(onArea(nameRect(spot!, w), w, ell)).toBe(true);
     }
   });
 
@@ -129,7 +169,7 @@ describe('names stay on their own shaded area', () => {
     for (const w of MAP_WIDTHS) {
       const m = middle(spot!, w);
       expect(m.y).toBeGreaterThan(70);
-      expect(onArea(nameRect(spot!, w), w, parts)).toBe(true);
+      expect(inArea(m.x, m.y, parts)).toBe(true);
     }
   });
 
@@ -140,20 +180,20 @@ describe('names stay on their own shaded area', () => {
       expect(inArea(50, 50, area)).toBe(false);
       expect(inArea(20, 50, area)).toBe(true);
       expect(inArea(95, 50, area)).toBe(false);
-      // The name's own spot is in the hole (an enclave): it moves out onto the place, or is left out.
-      const [spot] = placeNames([name(50, 50, area)], [{ x: 80, y: 20 }], 'Barguna District');
+      // A ring on the place's ground just above the hole: the moved name never has its middle in the hole.
+      const [spot] = placeNames([name(50, 25, area)], [{ x: 50, y: 25 }], 'Barguna District');
       expect(spot).not.toBeNull();
       for (const w of MAP_WIDTHS) {
         const m = middle(spot!, w);
         expect(inArea(m.x, m.y, area)).toBe(true);
-        expect(onArea(nameRect(spot!, w), w, area)).toBe(true);
       }
     }
   });
 
-  it('holds at every width: 3,000 random places and rings, never a spot off the area', () => {
+  it('holds at every width: 3,000 random places and rings, a moved name never has its middle off its place or most of it on the other', () => {
     const next = random(25122026);
     let shown = 0;
+    let moved = 0;
     for (let i = 0; i < 3000; i++) {
       // a random box, an L made by cutting a corner off it, or two boxes
       const [l, t] = [5 + next() * 50, 5 + next() * 50];
@@ -175,18 +215,23 @@ describe('names stay on their own shaded area', () => {
             : [rect(l, t, r, b), rect(Math.min(l + 30, 90), Math.min(b + 5, 90), Math.min(r + 30, 99), Math.min(b + 25, 99))];
       const own = { x: l + (r - l) / 4, y: (t + b) / 2 };
       const ring = i % 2 ? { x: own.x + (next() - 0.5) * 10, y: own.y + (next() - 0.5) * 10 } : { x: 7 + next() * 86, y: 7 + next() * 86 };
-      const [spot] = placeNames([{ name: NAMES[i % NAMES.length], ...own, area }], [ring], 'Barguna District');
+      // a second shaded place along its right side
+      const other: Outline = [rect(r, t, Math.min(r + 30, 99), b)];
+      const [spot] = placeNames([{ name: NAMES[i % NAMES.length], ...own, area }], [ring], 'Barguna District', [area, other]);
       if (!spot) continue;
       shown++;
+      const kept = spot.x === own.x && spot.y === own.y && spot.dy === 0;
+      if (!kept) moved++;
       for (const w of MAP_WIDTHS) {
         const box = nameRect(spot, w);
         const c = ringRect(ring, w);
-        const m = middle(spot, w);
         const clash = box.left < c.right && c.left < box.right && box.top < c.bottom && c.top < box.bottom;
-        if (clash || !inArea(m.x, m.y, area) || !onArea(box, w, area)) throw new Error(`map ${i} at ${w}px: ${JSON.stringify({ area, ring, spot })}`);
+        const on = nameOnAreas(box, w, area, [other]);
+        if (clash || (!kept && (!on.middle || on.other > on.own))) throw new Error(`map ${i} at ${w}px: ${JSON.stringify({ area, ring, spot })}`);
       }
     }
-    expect(shown).toBeGreaterThan(300);
+    expect(shown).toBeGreaterThan(1000);
+    expect(moved).toBeGreaterThan(300);
   });
 });
 
@@ -253,7 +298,9 @@ describe('the outline of a shaded place', () => {
     expect(outlineOf('M0 0L10 0 10 10z', 640, 400)).toEqual([]);
     expect(outlineOf('M0 0l10 0 0 10', 640, 400)).toEqual([]);
     expect(outlineOf('', 640, 400)).toEqual([]);
-    expect(placeNames([{ name: 'Amtali', x: 50, y: 50, area: [] }], [{ x: 20, y: 30 }], 'Barguna District')).toEqual([null]);
+    // A name the ring is in the way of has no area to move on; one the ring is not in the way of stays.
+    expect(placeNames([{ name: 'Amtali', x: 50, y: 50, area: [] }], [{ x: 50, y: 50 }], 'Barguna District')).toEqual([null]);
+    expect(placeNames([{ name: 'Amtali', x: 50, y: 50, area: [] }], [{ x: 20, y: 30 }], 'Barguna District')[0]).toMatchObject({ x: 50, y: 50, dy: 0 });
   });
 });
 

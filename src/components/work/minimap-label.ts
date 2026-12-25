@@ -99,12 +99,26 @@ export function outlineOf(d: string, width: number, height: number): Outline {
   return rings.map((r) => r.map(([x, y]) => [(x / width) * 100, (y / height) * 100] as const));
 }
 
+// Each outline's box, worked out once: most points tried are far from the place.
+const areaBounds = new WeakMap<Outline, [number, number, number, number]>();
+function boundsOfArea(area: Outline): [number, number, number, number] {
+  let b = areaBounds.get(area);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const ring of area) for (const [x, y] of ring) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
+    areaBounds.set(area, b);
+  }
+  return b;
+}
+
 /**
  * Inside by the even-odd rule over every ring: a hole is a hole whichever way it is wound, and where
  * two parts overlap the point counts as outside. The SVG fills by nonzero, which shades at least as
  * much, so "inside" here is never ground the map leaves blank.
  */
 export function inArea(x: number, y: number, area: Outline): boolean {
+  const [left, top, right, bottom] = boundsOfArea(area);
+  if (x < left || x > right || y < top || y > bottom) return false;
   let inside = false;
   for (const ring of area) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -116,41 +130,52 @@ export function inArea(x: number, y: number, area: Outline): boolean {
   return inside;
 }
 
-/** The share of a name's letters that must lie on its own shaded area. */
-export const ON_AREA_SHARE = 0.5;
+/** The points a name is read by: 9 across its letters (less its padding) × its middle and 5 px above and below. */
+export const NAME_POINTS = 27;
 
 /**
- * Whether a name's box, in a picture `width` pixels wide, sits on its own place. Both must hold:
- * the middle of the name is inside the shaded area, and at least ON_AREA_SHARE of 27 points spread
- * over its letters (9 across the name less its padding, at the letters' middle and 5 px above and
- * below) are inside. The middle alone lets a long name beside a narrow place hang mostly over the
- * neighbour; a share alone lets a name sit across the boundary with its middle on the neighbour.
- * Measured over 118 upazilas and 7,079 ring points (docs/handoff/100): with both, no name lies
- * wholly off its place or mostly over another; the price is that most upazila names, wider than
- * their upazila on a phone, are left out of a map with a ring (84% there).
+ * How a name's box, in a picture `width` pixels wide, lies on the shaded areas: whether its middle
+ * is inside its own area, how many of its NAME_POINTS points are on its own area, and the most of
+ * them on any one other shaded area of the map.
  */
-export function onArea(box: Rect, width: number, area: Outline): boolean {
+export function nameOnAreas(box: Rect, width: number, own: Outline, others: readonly Outline[] = []): { middle: boolean; own: number; other: number } {
   const h = width * HEIGHT;
-  const at = (px: number, py: number) => inArea((px / width) * 100, (py / h) * 100, area);
   const cy = (box.top + box.bottom) / 2;
-  if (!at((box.left + box.right) / 2, cy)) return false;
-  let inside = 0;
+  const pts: [number, number][] = [];
   for (let i = 0; i < 9; i++) {
     const px = box.left + 2 + ((box.right - box.left - 4) * i) / 8;
-    for (const py of [cy - 5, cy, cy + 5]) if (at(px, py)) inside++;
+    for (const py of [cy - 5, cy, cy + 5]) pts.push([(px / width) * 100, (py / h) * 100]);
   }
-  return inside >= ON_AREA_SHARE * 27;
+  const count = (area: Outline) => pts.filter(([px, py]) => inArea(px, py, area)).length;
+  return {
+    middle: inArea((((box.left + box.right) / 2) / width) * 100, (cy / h) * 100, own),
+    own: count(own),
+    other: others.reduce((most, o) => Math.max(most, count(o)), 0),
+  };
 }
 
 /**
- * A spot for each name, in order: its own where no ring is in the way, else the nearest free one,
- * first just above or below a ring. Every spot lies on the name's own shaded area at every width
- * (onArea): a name on a neighbour's ground would say something false. It is always whole inside the
- * picture and off every ring; clear of the frame's name, the country inset and the other names too
- * where that can be had. Null when no spot on its area is free (the caption under the map names the
- * place): never a spot off the area.
+ * A spot for each name, in order. Its own spot (the label point, where the map without a ring puts
+ * it) is kept whenever no ring is in its way, with no test of its shape: a map with a ring is not
+ * stricter than one without, and like every small map it may let a name wider than its place spill
+ * over the unshaded ground round it. A name a ring is in the way of moves only to a spot where, at
+ * every width in MAP_WIDTHS, the middle of the name is inside its own shaded area (a reader ties a
+ * name to the shaded ground under its middle) and no other shaded area of the map holds more of
+ * the name's points than its own does (on a map of two places a name never reads as the other's).
+ * Unshaded ground does not count: it carries no shade and no name. Of those spots it takes the one
+ * with the most of the name on its own area at the narrowest width that matters (the least count
+ * over all widths), then the nearer, then the first in the list (deterministic). Every spot is whole
+ * inside the picture and off every ring with air; a moved one is clear of the frame's name, the
+ * country inset and the other names where that can be had. Null when no spot passes: the caption
+ * under the map names the place, and a name is never moved to a spot whose middle is off its area.
+ * `shaded`: every shaded area of the map, the names' own among them (told apart by identity).
  */
-export function placeNames(names: { name: string; x: number; y: number; area: Outline }[], rings: { x: number; y: number }[], frameName: string): (NameSpot | null)[] {
+export function placeNames(
+  names: { name: string; x: number; y: number; area: Outline }[],
+  rings: { x: number; y: number }[],
+  frameName: string,
+  shaded: readonly Outline[] = names.map((n) => n.area),
+): (NameSpot | null)[] {
   const placed: NameSpot[] = [];
   const beside = RING_PX / 2 + AIR + NAME_HALF_HEIGHT;
   const corners = (width: number): Rect[] => {
@@ -169,16 +194,49 @@ export function placeNames(names: { name: string; x: number; y: number; area: Ou
     // time up and down from the name's own spot, then every 5% of the picture.
     const steps = [1, 2, 3, 4, 5, 6].flatMap((k) => [spot(x, y, -k * NAME_HALF_HEIGHT), spot(x, y, k * NAME_HALF_HEIGHT)]);
     const grid = Array.from({ length: 19 }, (_, i) => 5 + i * 5).flatMap((gy) => Array.from({ length: 21 }, (_, j) => spot(j * 5, gy)));
-    const byDistance = (list: NameSpot[]) => list.sort((a, b) => far(a) - far(b));
-    const spots = [spot(x, y), ...byDistance(near), ...byDistance([...steps, ...grid])];
-    const free = (s: NameSpot, tidy: boolean) =>
+    const others = shaded.filter((o) => o !== area);
+    const inPicture = (s: NameSpot) =>
       MAP_WIDTHS.every((w) => {
         const box = nameRect(s, w);
-        if (box.top < 0 || box.bottom > w * HEIGHT || rings.some((r) => meet(box, ringRect(r, w, AIR)))) return false;
-        if (!onArea(box, w, area)) return false;
-        return !tidy || ![...corners(w), ...placed.map((p) => nameRect(p, w))].some((o) => meet(box, o));
+        return box.top >= 0 && box.bottom <= w * HEIGHT && !rings.some((r) => meet(box, ringRect(r, w, AIR)));
       });
-    const found = spots.find((s) => free(s, true)) ?? spots.find((s) => free(s, false)) ?? null;
+    const tidy = (s: NameSpot) => MAP_WIDTHS.every((w) => ![...corners(w), ...placed.map((p) => nameRect(p, w))].some((o) => meet(nameRect(s, w), o)));
+    // The least count of the name's points on its own area over all widths, or -1 where it may not go.
+    // `floor`: the best count so far; a spot that cannot beat it is turned away as soon as that shows.
+    const score = (s: NameSpot, floor: number) => {
+      // The middle first, at every width: it alone turns most spots away, and costs one point each.
+      const middleOn = MAP_WIDTHS.every((w) => {
+        const b = nameRect(s, w);
+        return inArea((((b.left + b.right) / 2) / w) * 100, (((b.top + b.bottom) / 2) / (w * HEIGHT)) * 100, area);
+      });
+      if (!middleOn) return -1;
+      let least = NAME_POINTS;
+      for (const w of MAP_WIDTHS) {
+        const on = nameOnAreas(nameRect(s, w), w, area, others);
+        if (on.other > on.own || on.own <= floor) return -1;
+        least = Math.min(least, on.own);
+      }
+      return least;
+    };
+    const own = spot(x, y);
+    let found: NameSpot | null = inPicture(own) ? own : null;
+    if (!found) {
+      // Nearest first, so the first spot with the whole name on its area ends the search.
+      const moved = [...near, ...steps, ...grid].map((s, i) => ({ s, i, d: far(s) })).sort((a, b) => a.d - b.d || a.i - b.i);
+      for (const neat of [true, false]) {
+        let best: { s: NameSpot; n: number } | null = null;
+        for (const { s } of moved) {
+          if (!inPicture(s) || (neat && !tidy(s))) continue;
+          const n = score(s, best?.n ?? -1);
+          if (n > (best?.n ?? -1)) best = { s, n };
+          if (n === NAME_POINTS) break;
+        }
+        if (best) {
+          found = best.s;
+          break;
+        }
+      }
+    }
     if (found) placed.push(found);
     return found;
   });

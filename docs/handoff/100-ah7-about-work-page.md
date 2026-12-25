@@ -42,37 +42,54 @@ a pin or a line is not asked about.
 ## Fix round 1: a name stays on its own place (25 Dec 2026)
 
 The reviewer found that a name giving way to a ring could land on a neighbour's ground (18% of phone
-cases wholly off its area). Now:
+cases wholly off its area). A first strict rule (half the name on its area at every width, own spot
+included) left out 84% of names: with no ring at all, only 24 of 118 upazila names fit their area at
+their own label point on a phone. The lead's ruling (rule v2) is what is built:
 
-- **Rule.** A spot is allowed only if the name sits on its own shaded area at every width in
-  `MAP_WIDTHS`; the nearest allowed spot wins, all earlier conditions stay; if none is allowed the
-  name is left out (`null`), never put off the area. The own spot is judged by the same rule.
-- **"On its area" (`onArea`).** The middle of the name's box is inside the area, and at least half of
-  27 points spread over its letters (9 across, at the middle and 5 px above and below) are inside.
-  Inside is even-odd over every ring (`inArea`), so holes are holes whatever their winding and parts
-  count separately. The area is read from the very path the SVG draws (`outlineOf(a.path)`); a path
-  it does not understand gives no area, and the name is left out.
-- **More spots to try:** beside a ring 3% and 6% to the side, a line at a time up and down from the
-  own spot, and a 5% grid (was 4 columns × 10%). 1.4 ms a map (median), 6 ms at the 99th percentile.
+- **Own spot.** Kept exactly as the map without a ring draws it whenever no ring is in its way, with
+  no test of its shape. Like every small map, a name wider than its place may spill over the
+  unshaded ground round it; a reader ties a name to the shaded area its middle sits on.
+- **A moved name** may go only where, at every width in `MAP_WIDTHS`: (a) the middle of its box is
+  inside its own shaded area (even-odd over every ring, `inArea`: holes are holes whatever their
+  winding, parts count separately); and (b) no other shaded area of the map holds more of its 27
+  points (9 across the letters × middle and 5 px above and below, `nameOnAreas`) than its own does.
+  Unshaded ground does not count. The areas are read from the very paths the SVG draws
+  (`outlineOf(a.path)`); a path it does not understand gives no area, so a name that must move is
+  left out.
+- **Order.** Of the allowed spots: the most of the name on its own area, counted at its worst width
+  (the least count over all widths); then the nearer (distance at 326 px); then the first in the
+  list. Spots clear of the frame's name, the inset and the other names are tried first; the earlier
+  conditions stay (whole inside the picture, off every ring with air).
+- **None allowed:** the name is left out (`null`); the caption names the place.
+- **Spots tried:** beside a ring 3% and 6% to the side, a line at a time up and down from the own
+  spot, and a 5% grid. 5.4 ms a map (median), 10 ms at the 99th percentile, 16 ms at most.
 
 Measured with the reviewer's harness (re-made from the review's log; same 118 upazilas, 7,079 ring
-points, `st_generatepoints(…, 60, 1)`, read-only):
+points, `st_generatepoints(…, 60, 1)`, read-only), one spot serving every width:
 
-| | before | after |
-|---|---|---|
-| name wholly outside its area, 326 px / 640 px | 1,300 / 718 | 0 / 0 |
-| of those, mostly over a neighbour, 326 / 640 | 961 / 628 | 0 / 0 |
-| mostly over a neighbour at all, any width | up to 2,655 (280 px) | 0 at every width |
-| ring covers the name, any width | 0 | 0 |
-| name left out | 0% | **84.0%** at every width (one spot serves all widths) |
+| one-area maps, by width | 280 | 326 | 360 | 450 | 560 | 640 | 700 |
+|---|---|---|---|---|---|---|---|
+| left out | 26.6% | 26.6% | 26.6% | 26.6% | 26.6% | 26.6% | 26.6% |
+| kept at own spot | 10.2% | 10.2% | 10.2% | 10.2% | 10.2% | 10.2% | 10.2% |
+| moved, middle off its drawn area | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| moved, middle off its true outline | 49 | 31 | 30 | 29 | 29 | 29 | 34 |
+| ring covers the name | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| wholly outside its area (reviewer's test) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| mostly over unshaded neighbours (reviewer's test) | 838 | 669 | 547 | 279 | 103 | 97 | 94 |
 
-**The left-out share is high, and that is the rule, not the search.** At phone width most upazila
-names are wider than their upazila: with no ring at all, only 38 of the 118 have any spot where half
-the name is on the place at every width, and only 24 at their own label point. Measured
-alternatives, for the lead to choose from: keep the own spot when the ring is not in the way and
-judge only moved spots (77.9% left out; the names still shown off their area are exactly the ones
-main shows there); require of a moved name only as much of it on its place as at its own spot
-(65.5%); the middle alone (26.6%, but up to 13% of names mostly over a neighbour on phones).
+Before the fix: 1,300 / 718 wholly outside at 326 / 640 px, none left out. The "true outline" row
+is a name whose middle is inside the drawn shade but just outside the unsimplified outline (the
+path is simplified to half a unit and rounded to whole units of 640). The last row is the spill
+over unshaded ground the ruling accepts; at the own spot, main itself has 780 such cases at 326 px.
+
+Two-area maps (each upazila with one touching neighbour in its district, both shaded and named,
+the same rings; 14,158 names): left out 20.9%, kept at own spot 32.9%, moved 46.2%; moved names
+with more of themselves on the other shaded area than on their own: **0 at every width**; ring
+covers a name: 0. Names kept at their own spot (exempt by rule 1) with more on the other area:
+214 / 128 / 34 at 280 / 326 / 640 px (1.5% at most). These are exactly where the map without a ring
+puts them. Measured, not built (for the lead): holding the own spot to (b) as well brings that to
+0 at every width for 0.3 points more left out on two-area maps (21.2%), and changes nothing on
+one-area maps; it would make a two-area map with a ring stricter than the same map without one.
 
 A map without a ring is unchanged: `placeNames` runs only when a ring is drawn, the new
 `minimap-names.test.ts` checks that a no-ring name sits at its label point, and the HTML of 236 maps
