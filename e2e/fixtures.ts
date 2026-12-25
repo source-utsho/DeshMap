@@ -197,7 +197,7 @@ export interface AboutWork {
 export async function writeAboutFixture(): Promise<AboutWork[]> {
   const path = process.env.E2E_ABOUT_FIXTURE;
   if (!path) throw new Error('E2E_ABOUT_FIXTURE is not set (playwright.config.ts sets it)');
-  const picked = await e2eDb()<{ work_id: string; record_id: string; union_id: string; union_name: string; upazila_name: string | null; points: [number, number][] }[]>`
+  const picked = await e2eDb()<{ work_id: string; record_id: string; union_id: string; union_name: string; union_bn: string | null; upazila_name: string | null; upazila_bn: string | null; points: [number, number][] }[]>`
     with candidates as materialized (
       select w.work_id, w.anchor_record_id as record_id, wp.union_id
         from pub.place_hint h
@@ -206,7 +206,7 @@ export async function writeAboutFixture(): Promise<AboutWork[]> {
        where h.source = 'osm' and h.part = 0 and h.n_places = 1
        order by h.work_id limit 30),
     three as (select * from (select distinct on (union_id) * from candidates order by union_id, work_id) s order by work_id limit 3)
-    select t.work_id, t.record_id, t.union_id, u.name_en as union_name, z.name_en as upazila_name,
+    select t.work_id, t.record_id, t.union_id, u.name_en as union_name, u.name_bn as union_bn, z.name_en as upazila_name, z.name_bn as upazila_bn,
            (select json_agg(json_build_array(st_x(d.geom), st_y(d.geom)) order by d.path) from st_dump(st_generatepoints(u.geom, 2, 1)) d) as points
       from three t join pub.place u on u.place_id = t.union_id left join pub.place z on z.place_id = u.parent_id
      order by t.work_id`;
@@ -229,7 +229,7 @@ export async function writeAboutFixture(): Promise<AboutWork[]> {
         ...lists[(i + k) % lists.length],
         lon: p.points[k][0],
         lat: p.points[k][1],
-        feature: { name_en: `Made-up Institution ${i + 1}-${k + 1}`, name_bn: `বানানো প্রতিষ্ঠান ${i + 1}-${k + 1}`, kind: 'school_primary', union: p.union_name, upazila: p.upazila_name },
+        feature: { name_en: `Made-up Institution ${i + 1}-${k + 1}`, name_bn: `বানানো প্রতিষ্ঠান ${i + 1}-${k + 1}`, kind: 'school_primary', union: p.union_name, union_bn: p.union_bn, upazila: p.upazila_name, upazila_bn: p.upazila_bn },
       })),
     };
   });

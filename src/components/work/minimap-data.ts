@@ -11,7 +11,7 @@ import { getPlace, getPlaceChildren, getPlaceOutline, type PlaceDetail, type Wor
 import { memo } from '@/lib/data/memo';
 import type { PlaceRef } from '@/lib/data/types';
 import type { Precision } from '@/lib/i18n/glossary';
-import { boundsOf, fitProjection, FRAME_PAD, MAP_BOX, parseGeometry, pathOf, pointsOf, toPercent, type Bounds, type Projection } from './minimap';
+import { boundsOf, fitProjection, FRAME_PAD, holdPoints, MAP_BOX, parseGeometry, pathOf, pointsOf, toPercent, type Bounds, type Position, type Projection } from './minimap';
 
 export interface MiniMapDrawing {
   precision: Precision;
@@ -59,21 +59,25 @@ function projectionFor(bounds: Bounds, box: Box): Projection {
 
 /** The outline of a frame and its children, projected once and remembered. */
 async function frameDrawing(frame: PlaceDetail, box: Box): Promise<FrameDrawing | null> {
-  return memo(`minimap-frame:${frame.placeId}:${box.width}x${box.height}`, async () => {
-    const coarse = frame.tier === 'national' || frame.tier === 'division';
-    const detail = coarse ? 'z6' : 'z9';
-    const own = parseGeometry(await getPlaceOutline(frame.placeId, detail));
-    const children = await getPlaceChildren(frame.placeId);
-    const childShapes = (await Promise.all(children.map((c) => getPlaceOutline(c.placeId, detail)))).map(parseGeometry);
-    const bounds = boundsOf([own]) ?? boundsOf(childShapes);
-    if (!bounds) return null;
-    const proj = projectionFor(bounds, box);
-    return {
-      bounds,
-      framePath: pathOf(own, proj, 0.5),
-      childrenPath: childShapes.map((g) => pathOf(g, proj, 0.6)).join(''),
-    };
-  });
+  return memo(`minimap-frame:${frame.placeId}:${box.width}x${box.height}`, () => drawFrame(frame, box));
+}
+
+/** Not remembered when it must hold points of its own: those are one work's, not the place's. */
+async function drawFrame(frame: PlaceDetail, box: Box, hold: readonly Position[] = []): Promise<FrameDrawing | null> {
+  const coarse = frame.tier === 'national' || frame.tier === 'division';
+  const detail = coarse ? 'z6' : 'z9';
+  const own = parseGeometry(await getPlaceOutline(frame.placeId, detail));
+  const children = await getPlaceChildren(frame.placeId);
+  const childShapes = (await Promise.all(children.map((c) => getPlaceOutline(c.placeId, detail)))).map(parseGeometry);
+  const land = boundsOf([own]) ?? boundsOf(childShapes);
+  if (!land) return null;
+  const bounds = holdPoints(land, hold);
+  const proj = projectionFor(bounds, box);
+  return {
+    bounds,
+    framePath: pathOf(own, proj, 0.5),
+    childrenPath: childShapes.map((g) => pathOf(g, proj, 0.6)).join(''),
+  };
 }
 
 const INSET = { width: 54, height: 72 };
@@ -114,8 +118,12 @@ async function commonFrame(frames: PlaceDetail[]): Promise<PlaceDetail | null> {
   return getPlace('BD');
 }
 
-/** What the map of a work draws, in a box of the given size (the work page's, or a share card's). */
-export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'places'>, box: Box = MAP_BOX): Promise<MiniMapDrawing | null> {
+/**
+ * What the map of a work draws, in a box of the given size (the work page's, or a share card's).
+ * `hold`: the points of its "about here" markers, which may lie up to 2 km outside its union: the
+ * frame grows to hold them. They are not drawn here (MiniMap `about`), and the work's shading stays.
+ */
+export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'places'>, box: Box = MAP_BOX, hold: readonly Position[] = []): Promise<MiniMapDrawing | null> {
   const precision = work.bestPrecision;
   if (precision === 6) return null;
   const rows = work.places.filter((p) => p.precision === precision && p.place);
@@ -127,8 +135,9 @@ export async function miniMapDrawing(work: Pick<WorkFull, 'bestPrecision' | 'pla
   const frames = (await Promise.all(places.map((p) => frameOf(p, precision)))).filter((p): p is PlaceDetail => p !== null);
   const frame = await commonFrame(frames);
   if (!frame) return null;
-  const drawing = await frameDrawing(frame, box);
-  if (!drawing) return null;
+  const usual = await frameDrawing(frame, box);
+  if (!usual) return null;
+  const drawing = holdPoints(usual.bounds, hold) === usual.bounds ? usual : ((await drawFrame(frame, box, hold)) ?? usual);
   const proj = projectionFor(drawing.bounds, box);
 
   let areas: MiniMapDrawing['areas'] = [];

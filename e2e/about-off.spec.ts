@@ -39,6 +39,17 @@ test.describe('about here, switched off', () => {
     expect(await page.content()).not.toMatch(/Made-up Institution|বানানো প্রতিষ্ঠান/);
   });
 
+  test('the story and the map’s preview of the work say nothing of a marker', async ({ page }) => {
+    await page.goto(`/s/${works[0].recordId}`);
+    await expect(page.getByTestId('story-headline')).toBeVisible();
+    // the story's last part still has its line about the place the title names
+    await expect(page.getByTestId('place-hint-line')).toBeAttached();
+    expect(await page.content()).not.toMatch(WORDS);
+    await page.goto(`/?place=${works[0].unionId}&work=${encodeURIComponent(works[0].recordId)}`);
+    await expect(page.getByTestId('work-preview')).toBeAttached();
+    await expect(page.locator('body')).not.toContainText(WORDS);
+  });
+
   test('the map’s key at the union tier has no row for it', async ({ page }) => {
     await page.goto(`/?place=${works[0].unionId}`);
     await mapReady(page);

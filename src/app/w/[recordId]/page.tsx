@@ -28,6 +28,7 @@ import { StageChip } from '@/components/ui/StageChip';
 import { printedAmount, publishedFields } from '@/components/work/fields';
 import { correctionPath, IndicatorList } from '@/components/work/IndicatorList';
 import { officeNameFor } from '@/lib/ai/organizations';
+import { AboutHere } from '@/components/work/AboutHere';
 import { HowWeKnow } from '@/components/work/HowWeKnow';
 import { Letter } from '@/components/work/Letter';
 import { MiniMap } from '@/components/work/MiniMap';
@@ -35,14 +36,17 @@ import { miniMapDrawing } from '@/components/work/minimap-data';
 import { PlaceHint } from '@/components/work/PlaceHint';
 import { PublishedFields } from '@/components/work/PublishedFields';
 import { RecordList } from '@/components/work/RecordList';
-import { markAt, printedDistrict, projectPlaceSource, unplacedReason, writtenLocation } from '@/components/work/minimap';
+import { markAt, printedDistrict, projectPlaceSource, ringAt, unplacedReason, writtenLocation } from '@/components/work/minimap';
 import { buildStory, estimateComparable } from '@/components/work/story';
 import { StoryTimeline } from '@/components/work/StoryTimeline';
 import { workHeadline } from '@/components/work/WorkCard';
 import { getWork, type WorkFull } from '@/lib/data';
+import { getAboutForWork } from '@/lib/data/about';
 import { getPlaceHintRows } from '@/lib/data/place-hints';
 import { contributePath } from '@/lib/contrib/paths';
+import { DISC_M } from '@/lib/loc/about';
 import { chosenPlace, placeCredit, placeHints } from '@/lib/loc/hint';
+import { aboutName } from '@/lib/loc/how';
 import { daysUntil, formatNumber, formatPercent, formatTaka } from '@/lib/format';
 import { valueKindLabel, placeCrumbName, placeName, stageDateLabel, stageLabel, workTypeLabel, type Lang, type RecordKind, type Translator } from '@/lib/i18n';
 import { estimateDifference, toNumber } from '@/lib/indicators';
@@ -118,8 +122,12 @@ export default async function WorkPage({ params, searchParams }: Props) {
   const kinds: Record<string, RecordKind> = Object.fromEntries(work.records.map((r) => [r.recordId, r.kind]));
   const TypeIcon = WORK_TYPE_ICONS[card.workType];
 
-  // The place the title names (card PH): only for a work with no pin or line of its own.
-  const [drawing, hintRows] = await Promise.all([miniMapDrawing(work), work.bestPrecision <= 2 ? Promise.resolve([]) : getPlaceHintRows(work.recordId)]);
+  // Its "about here" markers (docs/specs/about-here): none while the switch is off or their gate is
+  // closed, nor for a work with a pin or line of its own.
+  const about = work.bestPrecision <= 2 ? [] : await getAboutForWork(work.workId);
+  // The place the title names (card PH): only for a work with no pin or line of its own, and not
+  // beside a marker, so one possibility is said once.
+  const [drawing, hintRows] = await Promise.all([miniMapDrawing(work, undefined, about.map((a) => a.point)), work.bestPrecision <= 2 || about.length > 0 ? Promise.resolve([]) : getPlaceHintRows(work.recordId)]);
   const hints = placeHints(hintRows, lang);
   const drawable = new Set(hints.flatMap((h) => h.places).filter((p) => markAt(drawing?.fit, p.point)).map((p) => p.featureId));
   const chosen = chosenPlace(hints, one(query.place));
@@ -287,10 +295,12 @@ export default async function WorkPage({ params, searchParams }: Props) {
             purchase={work.siteKind === 'purchase'}
             mark={mark}
             markCredit={mark && credit ? t(CREDIT_KEY[credit]) : null}
+            about={about.map((a) => ({ name: aboutName(a, lang, t), at: ringAt(drawing?.fit, a.point, DISC_M) }))}
             lang={lang}
             t={t}
             className="mt-3"
           />
+          <AboutHere marks={about} recordId={work.recordId} sourceUrl={sourceUrls[work.recordId] ?? null} lang={lang} t={t} className="mt-3" />
           <PlaceHint
             hints={hints}
             hrefFor={hintHref}
@@ -301,7 +311,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
             t={t}
             className="mt-3"
           />
-          <HowWeKnow work={work} lang={lang} t={t} className="mt-3" />
+          <HowWeKnow work={work} lang={lang} t={t} about={about} className="mt-3" />
         </section>
 
         <section aria-labelledby="story-h" className="mt-8">

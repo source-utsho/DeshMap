@@ -13,7 +13,7 @@ import type { PlaceRef } from '@/lib/data/types';
 import { stageVar } from '@/lib/design/tokens';
 import { placeName, placeShortName, type Lang, type StageKey, type Translator, type WorkType } from '@/lib/i18n';
 import { placePath } from '@/lib/ids';
-import { MAP_BOX, mapCaption, unplacedSentence, type ProjectPlaceSource, type UnplacedReason } from './minimap';
+import { MAP_BOX, mapCaption, unplacedSentence, type ProjectPlaceSource, type RingAt, type UnplacedReason } from './minimap';
 import type { MiniMapDrawing } from './minimap-data';
 
 export interface MiniMapProps {
@@ -45,6 +45,12 @@ export interface MiniMapProps {
   mark?: { left: string; top: string; name: string; label: string } | null;
   /** The credit of the marked place's source (OpenStreetMap's), shown under the map with it. */
   markCredit?: string | null;
+  /**
+   * The work's "about here" markers (docs/specs/about-here): a dashed hollow ring in the stage colour
+   * at the list's point for the institution, with a soft disc of 1 km round it, never a pin; and a
+   * second line under the badge, which stays the shaded place's.
+   */
+  about?: { name: string; at: RingAt | null }[];
   lang: Lang;
   t: Translator;
   className?: string;
@@ -65,6 +71,7 @@ export function MiniMap({
   purchase = false,
   mark = null,
   markCredit = null,
+  about = [],
   lang,
   t,
   className,
@@ -145,6 +152,25 @@ export function MiniMap({
               />
             </g>
           ))}
+          {about.map(
+            ({ at }, i) =>
+              at && (
+                <circle
+                  key={i}
+                  data-about-disc
+                  cx={at.disc.x}
+                  cy={at.disc.y}
+                  r={at.disc.r}
+                  fill={colour}
+                  fillOpacity={0.1}
+                  stroke={colour}
+                  strokeOpacity={0.6}
+                  strokeWidth={1}
+                  strokeDasharray="3 3"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ),
+          )}
         </svg>
 
         {drawing.areas.map(
@@ -172,6 +198,25 @@ export function MiniMap({
             <TypeIcon className="size-4" strokeWidth={2.25} />
           </span>
         ))}
+
+        {about.map(
+          ({ name, at }, i) =>
+            at && (
+              <span
+                key={i}
+                data-testid="minimap-about"
+                role="img"
+                aria-label={`${t('loc.about.notExact')}: ${name}`}
+                className="pointer-events-none absolute size-[18px] -translate-x-1/2 -translate-y-1/2"
+                style={{ left: at.left, top: at.top }}
+              >
+                {/* Eight dashes round a 15.5 px circle, 2.5 px thick: the big map's marker, hollow and without a glyph. */}
+                <svg aria-hidden viewBox="0 0 18 18" className="block size-full">
+                  <circle cx={9} cy={9} r={7.75} fill="var(--surface)" fillOpacity={0.85} stroke={colour} strokeWidth={2.5} strokeDasharray="3.7 2.387" />
+                </svg>
+              </span>
+            ),
+        )}
 
         {mark && (
           <span
@@ -229,6 +274,13 @@ export function MiniMap({
             </span>
           )}
         </div>
+        {about.length > 0 && (
+          <div className="text-small font-medium break-words text-fg" data-testid="minimap-about-line">
+            {[...new Set(about.map((a) => a.name))].map((name) => (
+              <p key={name}>{t('loc.about.badgeLine', { name })}</p>
+            ))}
+          </div>
+        )}
         <p className="text-small text-fg">{mapCaption(drawing, lang, t, { citizenPin, placeSource, purchase })}</p>
         {drawing.named && drawing.places[0] && (
           <p className="text-small text-muted" data-testid="minimap-named">

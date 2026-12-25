@@ -3047,6 +3047,161 @@ begin
   return hit;
 end $$;
 
+-- "About here": the readers' agreed sites whose work is agreed whole. The same rows as
+-- etl.loc_site_placements (loc_agent_rules.sql; about.int.test.ts holds them equal), read in one
+-- pass instead of once per item: over the 17,439 accepted items of 25 Dec 2026 that function takes
+-- 43 s, and step 65 runs at every build. loc_agent_rules.sql itself stays as it is (the hashes).
+create or replace function etl.about_placements(p_candidates regclass)
+returns table (record_id text, part integer, n_parts integer, input_hash text, feature_id text, labels integer)
+language plpgsql stable rows 20000 as $$
+begin
+  -- (plpgsql: loc_agent_rules.sql, with etl.loc_decisions, is loaded after this file. Windows, not a
+  -- join: the planner takes a function for 1,000 rows and would loop over them for each item. For the
+  -- same reason this one says how many it returns.)
+  return query
+  select d.record_id, d.part, d.n_parts, d.input_hash, d.feature_id, d.labels
+    from (select x.*, count(*) over (partition by x.record_id) as n,
+                 -- the number of different features of the record
+                 dense_rank() over (partition by x.record_id order by x.feature_id)
+                   + dense_rank() over (partition by x.record_id order by x.feature_id desc) - 1 as n_features
+            from etl.loc_decisions(p_candidates) x where x.task = 'site' and x.status = 'accepted') d
+   where d.n = d.n_parts and d.n_features = d.n_parts;
+end $$;
+
+-- "About here" (docs/specs/about-here/SPEC.md section 5; card AH2): the markers that rules 1-10 allow,
+-- one row per work and part, whatever the gate says (step 65, 65_about_here.sql, keeps them as
+-- bld.about_would and publishes them only while agent_site_about is on). Runs after step 60: rule 8
+-- needs every method's pins and lines, rule 9 the work's kind.
+--
+-- The CTE `ok` repeats the conditions of step 37's `ok` (37_loc_agent.sql), which stays untouched;
+-- about.int.test.ts "same rule as step 37" fails when one of the two moves alone. What a marker asks
+-- beyond step 37:
+--   rule 2   the point's list is one the gate names (etl.about_list_ok): no typed pin of another work;
+--   rule 3   no admin_conflict (a DGHS point outside the upazila DGHS itself writes has the column, not
+--            a flag);
+--   sec. 5   the list gives a point: where it gives only an outline (an OpenStreetMap building), the
+--            gazetteer's pt is worked out, and a marker sits at the list's own point or nowhere;
+--   rule 4   not on a place centre (etl.near_place_centre);
+--   rule 6   also inside the finest union or upazila the *work* ended up with (step 40 moves some,
+--            and another record may name a finer place): the marker lies in the place shaded for it;
+--   rule 7   counted over every agreed pick on a current hash, also one another rule refuses (the
+--            lead's ruling of 25 Dec 2026): stricter than step 37's shared_point, which counts what it would draw;
+--   rules 8, 9, 10   on the work: no pin or line, no purchase, its records do not contradict each other.
+-- Rule 10 over several records of a work fails closed: when two of them have different accepted
+-- picks for one part (even a pick another rule refuses), or name different numbers of institutions, the
+-- work gets none; when they agree, the lowest record id stands for them.
+create or replace function etl.about_rows(p_candidates regclass)
+returns table (work_id bigint, part smallint, n_parts smallint, record_id text, feature_id text, list text, licence text,
+               geom geometry(Point, 4326), place_id text, union_id text, upazila_id text, district_id text, how jsonb)
+language plpgsql stable as $$
+declare
+  v_lists jsonb;
+begin
+  if to_regclass('gz.feature') is null then
+    raise notice 'about here: gz is not loaded; no rows';
+    return;
+  end if;
+  -- an empty table would let every centroid through rule 4
+  if not exists (select 1 from bld.place_centre pc where pc.c is not null) then
+    raise exception 'about here: bld.place_centre is empty, so rule 4 (no marker on a place centre) cannot be judged';
+  end if;
+  select g.threshold -> 'lists' into v_lists from app.loc_gate g where g.method = 'agent_site_about';
+
+  return query execute format($q$
+    with pl as materialized (select p.*, r.work_id from etl.about_placements(%1$L) p join pub_next.record r using (record_id)),
+    -- every agreed pick, of works agreed whole or not, with its record's best place as in `best`, or
+    -- the place of the record's pin or line when it has no other (no marker, rule 8, but it counts
+    -- for rule 7). A lookup per pick: the planner takes loc_decisions for 1,000 rows and would loop.
+    dec as materialized (
+      select d.record_id, d.part, d.feature_id, r.work_id,
+             (select rp.place_id from pub_next.record_place rp join bld.place_up up on up.place_id = rp.place_id
+               where rp.record_id = d.record_id and rp.precision between 1 and 4
+               order by rp.precision <= 2, rp.precision, rp.place_id limit 1) as best_place
+        from etl.loc_decisions(%1$L) d join pub_next.record r using (record_id) where d.task = 'site' and d.status = 'accepted'
+    ),
+    -- the record's best place, as step 37 takes it
+    best as (
+      select distinct on (rp.record_id) rp.record_id, rp.place_id, up.union_id, up.upazila_id
+        from pub_next.record_place rp join bld.place_up up on up.place_id = rp.place_id
+       where rp.record_id in (select record_id from pl) and rp.precision between 3 and 4
+       order by rp.record_id, rp.precision, rp.place_id
+    ),
+    ok as materialized (
+      select p.*
+        from pl p
+        join best b using (record_id)
+        join gz.feature f on f.feature_id = p.feature_id
+        join %1$s c on c.record_id = p.record_id and c.task = 'site' and c.part = p.part and c.input_hash = p.input_hash
+        left join pub_next.place u on u.place_id = b.union_id
+       where f.site_ok and f.pt is not null and coalesce(cardinality(f.flags), 0) = 0 and not coalesce(f.admin_conflict, false)
+         and geometrytype(f.geom) = 'POINT'
+         and etl.about_list_ok(f.source_id, f.ext_ids, $1)
+         and not etl.near_place_centre(f.pt, 'bld.place_centre')
+         and not etl.loc_landmark_only(f.kind, concat_ws(' ', c.payload -> 'work' ->> 'title_en', c.payload -> 'work' ->> 'title_bn'))
+         and not exists (select 1 from pub_next.record_place rp where rp.record_id = p.record_id and rp.precision <= 2)
+         and case when b.union_id is not null
+                  then f.union_id = b.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
+                  else f.upazila_id = b.upazila_id end
+    ),
+    -- the place of the work the point lies in: one that holds it before one it is only near
+    placed as materialized (
+      select o.*, wp.place_id, wp.union_id, wp.upazila_id, wp.district_id
+        from ok o
+        join gz.feature f on f.feature_id = o.feature_id
+        cross join lateral (
+          select w.place_id, w.union_id, w.upazila_id, w.district_id
+            from pub_next.work_place w
+            left join pub_next.place u on u.place_id = w.union_id
+           where w.work_id = o.work_id
+             and w.precision = (select min(x.precision) from pub_next.work_place x where x.work_id = o.work_id and x.precision between 3 and 4)
+             and case when w.union_id is not null
+                      then f.union_id = w.union_id or (u.geom is not null and st_dwithin(f.pt::geography, u.geom::geography, 2000))
+                      else f.upazila_id = w.upazila_id end
+           order by coalesce(f.union_id = w.union_id, false) desc, w.seq
+           limit 1) wp
+    ),
+    -- shared_point (rule 7): by the best places of all records that agreed on the feature, and by the
+    -- works' places. A pick that rule 6 refuses for its own record counts too: it shows that the
+    -- name is not unique. (Step 37 counts only the picks that pass its other conditions.)
+    shared as (
+      select feature_id from dec group by feature_id having count(distinct best_place) > 1
+      union
+      select feature_id from placed group by feature_id having count(distinct place_id) > 1
+    ),
+    -- works whose records contradict each other (rule 10)
+    contradicted as (
+      select work_id from dec group by work_id, part having count(distinct feature_id) > 1
+      union
+      select r.work_id from %1$s c join pub_next.record r using (record_id)
+       where c.task = 'site' group by r.work_id having count(distinct c.n_parts) > 1
+    ),
+    good as (
+      select p.*, count(*) over (partition by p.record_id) as n_good
+        from placed p join pub_next.work w on w.work_id = p.work_id
+       where w.site_kind is distinct from 'purchase'
+         and not exists (select 1 from pub_next.work_place x where x.work_id = p.work_id and x.precision <= 2)
+         and p.feature_id not in (select feature_id from shared)
+         and p.work_id not in (select work_id from contradicted)
+    )
+    select distinct on (g.work_id, g.part)
+           g.work_id, g.part::smallint, g.n_parts::smallint, g.record_id, g.feature_id, f.source_id, s.licence, f.pt,
+           g.place_id, g.union_id, g.upazila_id, g.district_id,
+           -- (no id and no coordinate; union and upazila are where the point lies, by name)
+           jsonb_build_object('method', 'agent_site_about', 'part', g.part, 'parts', g.n_parts, 'readers', g.labels,
+                              'prompt_version', etl.loc_prompt_version(),
+                              'feature', jsonb_build_object('name_en', f.name_en, 'name_bn', f.name_bn, 'kind', f.kind, 'village', f.village,
+                                                            'union', un.name_en, 'union_bn', un.name_bn, 'upazila', uz.name_en, 'upazila_bn', uz.name_bn,
+                                                            'source', f.source_id, 'source_title', s.title))
+      from good g
+      join gz.feature f on f.feature_id = g.feature_id
+      join gz.source s on s.source_id = f.source_id
+      left join pub_next.place un on un.place_id = f.union_id
+      left join pub_next.place uz on uz.place_id = f.upazila_id
+     where g.n_good = g.n_parts   -- all of its institutions, or none
+     order by g.work_id, g.part, g.record_id
+  $q$, p_candidates) using v_lists;
+end $$;
+
 -- Method 3: the words of an institution's name that tell two institutions of one place apart and that
 -- etl.inst_core leaves out as generic: girls / boys, technical, model, pilot, zilla, academy,
 -- moddho (middle), central, old, new, cadet … ("Phulpur Pilot Model Govt. High School" is not
