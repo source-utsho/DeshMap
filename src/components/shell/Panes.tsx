@@ -326,7 +326,8 @@ function PaneSet({ view, setStop, storyRef, selectPlace, network, first, onFirst
     if (!copy) return;
     const live = root.current?.querySelector<HTMLElement>('[data-testid="now-view"]');
     const from = copy.querySelector<HTMLElement>('.dm-pane-scroll');
-    if (live && from) live.scrollTop = from.scrollTop;
+    // Not where the copy was left alone: back from a post (step 3), the live list stands where it was.
+    if (live && from && from.scrollTop > 0) live.scrollTop = from.scrollTop;
     if (copy.contains(document.activeElement)) document.getElementById('pane-stories')?.focus({ preventScroll: true });
     onFirstGone?.();
   }, [onFirstGone]);

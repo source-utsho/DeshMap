@@ -7,11 +7,11 @@
 // and are read again behind them. So they do when a visitor signs in far down: what they tapped there
 // goes on at the same post.
 
-import { Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import type { PageRef, PostItemList } from '@/lib/posts/types';
+import { GoneLine } from './GoneLine';
 import { beside, deletedHere, endOf, goOn, keepList, keptList, readAgain, withOlder, type End } from './list';
 import { LivePost } from './LivePost';
 import { OlderPosts } from './OlderPosts';
@@ -101,12 +101,7 @@ export function PostList({ page, first, member }: PostListProps) {
   const end = endOf(shown);
   const said = line && t(`posts.delete.${line.how}`);
   // Seen where the post was; a screen reader hears it from the status line below.
-  const place = said && (
-    <li aria-hidden className="flex items-center gap-2 rounded-card border border-dashed border-line px-4 py-3 text-small text-muted" data-testid="post-gone-line">
-      {line.how === 'done' && <Check className="size-4 flex-none text-accent" />}
-      {said}
-    </li>
-  );
+  const place = said && <GoneLine how={line.how} words={said} />;
   return (
     <div ref={box} className="flex flex-col gap-3" data-testid="post-list">
       {/* The key makes it a new line after a second post, so it is said again. */}

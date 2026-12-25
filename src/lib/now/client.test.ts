@@ -26,4 +26,9 @@ describe('nowUrl', () => {
     expect(nowUrl({ place: 'U-166', reach: 'upazila' })).toBe('/api/now?place=U-166&reach=upazila');
     expect(nowUrl({ place: 'U-166', reach: 'district', older: true, cursor: 'abc' })).toBe('/api/now?place=U-166&reach=district&older=1&cursor=abc');
   });
+
+  it('asks for people’s posts alone only with their chip on (step 3, C25)', () => {
+    expect(nowUrl({ place: 'U-166', reach: 'upazila', posts: true })).toBe('/api/now?place=U-166&reach=upazila&posts=1');
+    expect(nowUrl({ place: 'U-166', reach: 'upazila', posts: false })).toBe('/api/now?place=U-166&reach=upazila');
+  });
 });

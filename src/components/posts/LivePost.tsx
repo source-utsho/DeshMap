@@ -6,7 +6,7 @@
 import { Ellipsis, LoaderCircle } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { partOr } from '@/components/ui/lazy-part';
 import { postPath } from '@/lib/posts/paths';
@@ -30,11 +30,13 @@ export interface LivePostProps {
   here?: PageRef;
   /** It stands at its own address, whole. */
   whole?: boolean;
+  /** Under the name of its page: "You follow" in the feed. */
+  note?: ReactNode;
   /** Its author has deleted it (or it was gone already): take it off the screen, say so, and give the focus a place. */
   onGone: (id: string, how: 'deleted' | 'gone') => void;
 }
 
-export function LivePost({ post, here, whole, onGone }: LivePostProps) {
+export function LivePost({ post, here, whole, note, onGone }: LivePostProps) {
   const { lang, t } = useI18n();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -50,6 +52,7 @@ export function LivePost({ post, here, whole, onGone }: LivePostProps) {
       t={t}
       here={here}
       whole={whole}
+      note={note}
       menu={
         <>
           <button

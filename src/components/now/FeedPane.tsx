@@ -2,8 +2,8 @@
 
 // The feed pane (network step 1, SPEC A1–A2; PLAN §2d): with DESHMAP_NET_PAGES_FEED on, the
 // rail's first pane holds two views, "Now" first and "All works", which is the stories pane exactly
-// as it is with the switch off. Loaded lazily by Panes, with its own words: the `now` namespace is
-// not sent with the map's first load.
+// as it is with the switch off. Loaded lazily by Panes, with its own words: the namespaces `now` and
+// `posts` (step 3: people's posts stand in "Now") are not sent with the map's first load.
 //
 // The props are final for step 1: `first` (the first Now page the server already rendered, C5) is
 // taken now so that card need not change them.
@@ -15,16 +15,19 @@ import { JoinReturn } from '@/components/join/JoinReturn';
 import { StoriesPane } from '@/components/story/StoriesPane';
 import { cn } from '@/components/ui/cn';
 import { now as nowBn } from '@/lib/i18n/messages/bn/now';
+import { posts as postsBn } from '@/lib/i18n/messages/bn/posts';
 import { now as nowEn } from '@/lib/i18n/messages/en/now';
+import { posts as postsEn } from '@/lib/i18n/messages/en/posts';
 import type { HomeView } from '@/lib/map/home-view';
 import type { Signup } from '@/lib/map/last-place';
 import type { NowFirstData } from '@/lib/now/client';
+import { JoinLine } from './JoinLine';
 import { NowView } from './NowView';
 
 export interface FeedPaneProps {
   view: HomeView;
   first?: NowFirstData;
-  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: `join` shows the Join line (C6). */
+  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: `join` shows the Join line (C6), `posts` people's posts (step 3). */
   signup?: Signup;
   /** The pane is the one on screen. */
   active: boolean;
@@ -35,10 +38,12 @@ export interface FeedPaneProps {
 /** The id Panes names its section by, so the pane reads as "Feed". */
 export const FEED_LABEL_ID = 'feed-pane-label';
 
+const WORDS = { bn: { now: nowBn, posts: postsBn }, en: { now: nowEn, posts: postsEn } };
+
 export function FeedPane(props: FeedPaneProps) {
   const { lang } = useI18n();
   return (
-    <I18nProvider lang={lang} messages={{ now: lang === 'bn' ? nowBn : nowEn }}>
+    <I18nProvider lang={lang} messages={WORDS[lang]}>
       <Feed {...props} />
     </I18nProvider>
   );
@@ -104,16 +109,13 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
       {/* A member back from Facebook (#join=done): no Join button here to read it (card C10b). */}
       {signup && !signup.join && <JoinReturn done={t('now.join.done')} />}
       {signup?.join && !joined && (
-        <div className="flex-none border-b border-line bg-surface" data-testid="feed-join">
-          <div className="mx-auto flex max-w-[60rem] items-center gap-3 px-4 py-2.5">
-            <p className="min-w-0 flex-1 text-small text-fg">{t('now.join.lead')}</p>
-            <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} />
-          </div>
-        </div>
+        <JoinLine lead={t('now.join.lead')}>
+          <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} />
+        </JoinLine>
       )}
 
       <div id="feed-panel-now" role="tabpanel" aria-labelledby="feed-tab-now" hidden={tab !== 'now'} className="min-h-0 flex-1">
-        <NowView view={view} first={first} onOpen={onOpen} onClose={onClose} />
+        <NowView view={view} first={first} posts={!!signup?.posts} member={!!signup?.posts?.member} onOpen={onOpen} onClose={onClose} />
       </div>
       <div id="feed-panel-all" role="tabpanel" aria-labelledby="feed-tab-all" hidden={tab !== 'all'} className="min-h-0 flex-1">
         {seenAll && <StoriesPane view={view} active={active && tab === 'all'} onOpen={onOpen} onClose={onClose} />}

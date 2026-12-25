@@ -24,6 +24,8 @@ export interface PostCardProps {
   t: Translator;
   /** The page it is drawn on: a post for that page does not name it again. */
   here?: PageRef;
+  /** What the reader has to do with its page, under that page's name: "You follow" in the feed. */
+  note?: ReactNode;
   /** The button at its top corner; what it opens hangs from the same box. */
   menu?: ReactNode;
   /** In place of the plain counts at its foot, 44 px high. */
@@ -34,7 +36,7 @@ export interface PostCardProps {
 
 const PAGE_ICONS: Record<PageKind, LucideIcon> = { work: Hammer, place: MapPin, office: Building, firm: HardHat };
 
-export function PostCard({ post, lang, t, here, menu, actions, whole = false }: PostCardProps) {
+export function PostCard({ post, lang, t, here, note, menu, actions, whole = false }: PostCardProps) {
   const name = post.name ?? t('posts.nobody');
   const Heading = whole ? 'h1' : 'h3';
   // Its page is named away from that page, and wherever the page is no longer there.
@@ -55,6 +57,7 @@ export function PostCard({ post, lang, t, here, menu, actions, whole = false }: 
       </header>
 
       {named && <PageName post={post} lang={lang} t={t} />}
+      {note && <div className="mb-2">{note}</div>}
 
       {/* A post may be photos alone (C3). */}
       {post.body && (

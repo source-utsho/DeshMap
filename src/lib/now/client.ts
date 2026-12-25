@@ -17,13 +17,16 @@ export interface NowQuery {
   reach: Reach;
   older?: boolean;
   cursor?: string | null;
+  /** The chip "People's posts": posts alone (step 3, C25). */
+  posts?: boolean;
 }
 
 /** The address of one page of a place's feed; the same query gives the same address (the browser caches it a minute). */
-export function nowUrl({ place, reach, older, cursor }: NowQuery): string {
+export function nowUrl({ place, reach, older, cursor, posts }: NowQuery): string {
   const q = new URLSearchParams({ place, reach });
   if (older) q.set('older', '1');
   if (cursor) q.set('cursor', cursor);
+  if (posts) q.set('posts', '1');
   return `/api/now?${q.toString()}`;
 }
 
@@ -52,8 +55,8 @@ async function postFollowing<T>(body: Record<string, unknown>, signal?: AbortSig
   return answer<T>(res);
 }
 
-export function fetchFollowing(items: FollowTarget[], options: { older?: boolean; cursor?: string | null } = {}, signal?: AbortSignal): Promise<NowList & { older: boolean }> {
-  return postFollowing({ items, ...(options.older ? { older: true } : {}), ...(options.cursor ? { cursor: options.cursor } : {}) }, signal);
+export function fetchFollowing(items: FollowTarget[], options: Pick<NowQuery, 'older' | 'cursor' | 'posts'> = {}, signal?: AbortSignal): Promise<NowList & { older: boolean }> {
+  return postFollowing({ items, ...(options.older ? { older: true } : {}), ...(options.cursor ? { cursor: options.cursor } : {}), ...(options.posts ? { posts: true } : {}) }, signal);
 }
 
 export function fetchFollowingFold(items: FollowTarget[], fold: string, signal?: AbortSignal): Promise<NowFold> {

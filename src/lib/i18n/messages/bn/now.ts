@@ -57,6 +57,15 @@ export const now = {
   error: 'ফিড আনা যায়নি।',
   retry: 'আবার চেষ্টা করুন',
 
+  // People's posts among them (network step 3, card 13); the lines above stay as they are while posts are off.
+  'posts.chip': 'মানুষের পোস্ট',
+  'posts.intro': 'গত ৩০ দিনে, নতুনগুলো আগে: নথির খবর আর মানুষের পোস্ট।',
+  'posts.only': 'গত ৩০ দিনে, নতুনগুলো আগে। মানুষের নিজের কথা, নথির নয়।',
+  'posts.none': 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।',
+  'posts.none.following': 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
+  'posts.older': 'আগের পোস্ট, ১৮০ দিন পর্যন্ত',
+  'posts.end': 'গত ১৮০ দিনে এখানে এই পোস্টগুলোই আছে।',
+
   // Pages to follow (card C6): every reason is a number from the record, never a count of people.
   'suggest.all': 'সব দেখুন',
   'suggest.close': 'বন্ধ করুন',

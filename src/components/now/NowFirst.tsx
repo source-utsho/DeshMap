@@ -14,11 +14,13 @@
 // "Pages to follow" has its room here too (SuggestionsSkeleton), at the top, where the live feed
 // puts the row for a visitor who follows nothing: the server cannot know what a device follows, so
 // a visitor who does follow something sees the list move up once when the scripts take over.
-// What only scripts can work (tabs, chips, Follow, Share, "Show more", the room for the row) is
+// A person's post (step 3, C24) is the same PostCard in both, here without its menu.
+// What only scripts can work (tabs, Join, chips, Follow, Share, "Show more", the room for the row) is
 // marked `data-needs-script` and is not drawn in a browser without scripts (globals.css), so
 // nothing there looks tappable and does nothing.
 
 import { ArrowLeft, Building, HardHat } from 'lucide-react';
+import { CommentsWords, Likes, PostCard } from '@/components/posts/PostCard';
 import { FollowButton, ShareButton } from '@/components/shell/HomeSheetLazy';
 import { storyPath } from '@/components/story/story-nav';
 import { buttonClass } from '@/components/ui/Button';
@@ -34,6 +36,9 @@ import { stageVar } from '@/lib/design/tokens';
 import { formatDate } from '@/lib/format';
 import { placeName, uiWord, workTypeLabel, type Lang, type Translator } from '@/lib/i18n';
 import type { Reach } from '@/lib/now/rules';
+import { postPath } from '@/lib/posts/paths';
+import type { PostItem } from '@/lib/posts/types';
+import { JoinLine } from './JoinLine';
 import { SuggestionsSkeleton } from './SuggestionsSkeleton';
 
 interface Words {
@@ -50,6 +55,10 @@ export interface NowFirstProps extends Words {
   place: Pick<PlaceRef, 'placeId' | 'nameBn' | 'nameEn' | 'tier'> | null;
   /** The map's address without the pane: where "Back to the map" goes. */
   mapHref: string;
+  /** The reader could join: the live pane has the Join line for them (step 2). */
+  join?: boolean;
+  /** People's posts are on (step 3). */
+  posts?: boolean;
 }
 
 /** ReachRow's chipClass (a client module's export, which a server component cannot call). */
@@ -59,7 +68,7 @@ const chipClass = (on: boolean) =>
     on ? 'border-accent bg-accent-soft font-medium text-fg' : 'border-line bg-surface text-fg hover:bg-surface-2',
   );
 
-export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowFirstProps) {
+export function NowFirst({ lang, t, page, reach, options, place, mapHref, join, posts }: NowFirstProps) {
   const fallback = page.thin && page.items.length === 0 ? (page.fallback ?? null) : null;
   const shown = fallback ? fallback.items : page.items;
   const headingPlace = page.place ?? place;
@@ -95,6 +104,14 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
             </div>
           </div>
 
+          {join && (
+            <JoinLine lead={t('now.join.lead')}>
+              <button type="button" className={buttonClass('primary', 'flex-none px-4')}>
+                {t('now.join.button')}
+              </button>
+            </JoinLine>
+          )}
+
           <div role="tabpanel" aria-label={t('now.tab.now')} className="min-h-0 flex-1">
             <div className="dm-pane-scroll">
               <header className="mx-auto flex max-w-[60rem] items-start gap-2 px-4 pt-2 pb-1">
@@ -111,7 +128,7 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                 </a>
                 <div className="min-w-0 flex-1 pt-2">
                   <h2 className="text-title font-bold text-fg">{heading}</h2>
-                  <p className="mt-0.5 text-caption text-muted">{t('now.intro')}</p>
+                  <p className="mt-0.5 text-caption text-muted">{t(posts ? 'now.posts.intro' : 'now.intro')}</p>
                 </div>
               </header>
 
@@ -127,6 +144,11 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                   <button type="button" aria-pressed={false} className={chipClass(false)}>
                     {t('now.following.chip')}
                   </button>
+                  {posts && (
+                    <button type="button" aria-pressed={false} className={chipClass(false)}>
+                      {t('now.posts.chip')}
+                    </button>
+                  )}
                 </div>
 
                 <div data-needs-script="">
@@ -146,10 +168,15 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
                 {fallback && <p className="text-small text-muted">{t('now.fallback', { place: placeName(fallback.place, lang) })}</p>}
 
                 <ul className="flex flex-col gap-3">
-                  {/* Card 13a of step 3 draws people's posts. */}
-                  {shown.filter((i) => i.type !== 'post').map((item) => (
-                    <li key={item.key} className="flex flex-col gap-3">
-                      {item.type === 'event' ? <FirstCard item={item} lang={lang} t={t} /> : <FirstFold fold={item} lang={lang} t={t} />}
+                  {shown.map((item) => (
+                    <li key={item.key} className="flex flex-col gap-3" data-key={item.key}>
+                      {item.type === 'post' ? (
+                        <FirstPost post={item.post} lang={lang} t={t} />
+                      ) : item.type === 'event' ? (
+                        <FirstCard item={item} lang={lang} t={t} />
+                      ) : (
+                        <FirstFold fold={item} lang={lang} t={t} />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -168,6 +195,25 @@ export function NowFirst({ lang, t, page, reach, options, place, mapHref }: NowF
         </div>
       </section>
     </div>
+  );
+}
+
+/** LivePost as the server draws it: no menu, and the way to its comments a plain link to its own address. */
+function FirstPost({ post, lang, t }: Words & { post: PostItem }) {
+  return (
+    <PostCard
+      post={post}
+      lang={lang}
+      t={t}
+      actions={
+        <>
+          <Likes n={post.likes} t={t} />
+          <a href={postPath(post.id)} className="inline-flex min-h-11 min-w-11 items-center gap-1.5 text-muted no-underline hover:text-fg" data-testid="post-comments">
+            <CommentsWords n={post.comments} none={t('posts.comments.open')} t={t} />
+          </a>
+        </>
+      }
+    />
   );
 }
 
