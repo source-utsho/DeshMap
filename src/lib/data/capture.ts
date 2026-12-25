@@ -278,7 +278,10 @@ export function roadsCacheControl(changing: boolean): string {
 /**
  * Every LGED road with a line in tile 12/x/y, clipped to the tile, its approved open reports, and the
  * works that name it while the gate road_named is on (`links` overrides the gate, for tests). The
- * phone decides which road it is on: the tile is the same for everyone in it.
+ * phone decides which road it is on: the tile is the same for everyone in it. Only roads with the
+ * 2014 file's own nine-digit code: an uncoded unit's road (key `lged2014:…`, card RD1) has no LGED
+ * ID to show or to attach a report to, and stays out until its gates and a way to name it without a
+ * code exist (by the key's shape, so a pub from before that card reads the same).
  */
 export async function roadTile(x: number, y: number, options: { links?: boolean; now?: Date } = {}): Promise<TileRoad[]> {
   const rows = await sql<{ code: string; name: string | null; type: string | null; geometry: string }[]>`
@@ -287,7 +290,7 @@ export async function roadTile(x: number, y: number, options: { links?: boolean;
       from (select r.road_code, r.name, r.road_type,
                    st_asgeojson(st_simplify(st_collectionextract(st_clipbybox2d(r.geom, env.g::box2d), 2), 0.00005), 5) as geometry
               from pub.road r, env
-             where r.geom && env.g and st_intersects(r.geom, env.g)) a
+             where r.geom && env.g and st_intersects(r.geom, env.g) and r.road_code ~ '^[0-9]{9}$') a
      where geometry is not null
      order by road_code
      limit ${ROADS_MAX}`;

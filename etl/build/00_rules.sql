@@ -1669,6 +1669,45 @@ language sql immutable parallel safe as $$
     from (select etl.road_name_agrees(road_name, t) as a, etl.road_name_ends_found(road_name, t) as r) x
 $$;
 
+-- The roads of the 2014 file's uncoded units (card RD1, docs/LOCATE.md "Roads of the uncoded
+-- upazilas"): may a unit's roads carry a derived code, and if not, why. Its prefix is the census one
+-- (etl/places/build_road.sql: LGED's division digit + the P-code's district and upazila digits of
+-- the upazila holding most of its segments); it is given only when
+--   * that upazila holds 80% of the unit's segments or more (below, the unit is split between
+--     upazilas, as Amtali with Taltali: which numbering its roads follow is not known);
+--   * no road of the file itself carries the prefix (Lohajang's 35944 is the file's Srinagar: 100
+--     of its 135 roads would take a file road's number), and no other uncoded unit derives it;
+--   * the titles of works placed in that upazila cite it most, at least 20 times and in at least half
+--     of their citations. That is the check the census digits need: LGED numbers some upazilas
+--     itself (mostly newer ones: Kamalnagar's titles cite 45174, not the census 45133). On the 380
+--     coded units (25 Dec 2026), the rule run as if they had no codes gives 345 a prefix, 336 of them
+--     the file's own; the 9 others are units whose lines lie in an upazila whose titles cite the
+--     census prefix, not the file's (Pabna's Ishwardi, Matlab Dakkhin, …). The 18 units LGED
+--     numbers itself are all refused.
+-- 'file' for a coded unit. Tests: test_rules.sql.
+create or replace function etl.road_unit_status(coded boolean, share numeric, bbs_prefix text, prefix_in_file boolean,
+                                                units_same_prefix int, cited_prefix text, cited_n int, cited_total int)
+returns text language sql immutable parallel safe as $$
+  select case when coded then 'file'
+              when bbs_prefix is null or bbs_prefix !~ '^[1-6][0-9]{4}$' then 'no_census_prefix'
+              when share is null or share < 0.8 then 'unit_split'
+              when prefix_in_file is not false then 'prefix_in_file'
+              when coalesce(units_same_prefix, 1) > 1 then 'prefix_shared'
+              when coalesce(cited_n, 0) < 20 then 'titles_too_few'
+              when cited_prefix is distinct from bbs_prefix then 'titles_cite_another_prefix'
+              when cited_n < 0.5 * cited_total then 'titles_unclear'
+              else 'derived' end
+$$;
+
+-- The derived code of an uncoded road: the unit's prefix and the four digits of its lgedcode, the
+-- tail of its key ('lged2014:<unit>:<lgedcode>', etl/places/build_road.sql). DeshMap's reading of
+-- the number, never an LGED ID: it only says where a cited code may be looked for, and the road's
+-- name decides (36_locate.sql, road_code_derived). Null for a key or prefix of another shape.
+create or replace function etl.road_code_derived(prefix text, road_key text) returns text
+language sql immutable parallel safe as $$
+  select case when prefix ~ '^[1-6][0-9]{4}$' and road_key ~ '^lged2014:[0-9a-f]{8}:[0-9]{4}$' then prefix || right(road_key, 4) end
+$$;
+
 -- Method 2. A purchase: goods or services bought for an office, with no building site of their own
 -- (medicine, vehicles, computers and office supplies, food, consultancy, other goods and
 -- services, electrical goods, the repair of vehicles, vessels and machines). About 44% of current

@@ -31,8 +31,9 @@
 -- upazila (P4, evidence road_id_upazila) to a record placed no finer than its district, when the
 -- prefix has one upazila.
 
-drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged, bld.road_renum_cand, bld.road_renum;
-delete from bld.record_place where method in ('road_cited', 'road_code_renumbered');
+drop table if exists bld.road_prefix, bld.road_cite, bld.road_cite_judged, bld.road_renum_cand, bld.road_renum,
+                     bld.road_unit_cite, bld.road_derived_cand, bld.road_derived;
+delete from bld.record_place where method in ('road_cited', 'road_code_renumbered', 'road_code_derived');
 \timing on
 
 create table bld.road_prefix as
@@ -43,6 +44,9 @@ select left(r.road_code, 5) as prefix, coalesce(pc.cur_id, r.upazila_id) as upaz
   left join bld.place_cur pc on pc.place_id = r.upazila_id
   left join bld.place_up up on up.place_id = coalesce(pc.cur_id, r.upazila_id)
  where r.upazila_id is not null
+   -- (the file's own codes only: an uncoded unit's road has a lged2014: key, card RD1, and its
+   -- derived prefix is read below, under its own gate)
+   and r.code_basis = 'file'
  group by 1, 2, 3;
 create index on bld.road_prefix (prefix);
 
@@ -183,7 +187,7 @@ select f.record_id, f.seq, f.road_code, r.road_code as map_code,
   join pub_next.road r
     on r.road_code > f.road_code
    and r.road_code <= left(f.road_code, 6) || to_char(least(right(f.road_code, 3)::int + 60, 999), 'FM000')
- where r.name is not null
+ where r.name is not null and r.code_basis = 'file'
    and etl.road_name_agrees(r.name, f.item)
    and not exists (select 1 from bld.road_cite o where o.record_id = f.record_id and o.road_code = r.road_code);
 create index on bld.road_renum_cand (record_id, seq);
@@ -260,6 +264,176 @@ select distinct on (j.record_id, j.prefix_upazila) j.record_id, 4, j.prefix_upaz
    and coalesce((select enabled from app.loc_gate where method = 'road_cited'), false)
  order by j.record_id, j.prefix_upazila, j.seq;
 
+-- Method 1, derived codes (card RD1, 25 Dec 2026; docs/LOCATE.md "Roads of the uncoded upazilas",
+-- gate road_code_derived). 88 units of LGED's 2014 road file (whole upazilas: all of Mymensingh,
+-- Kishoreganj, Jhenaidah, …) carry no road codes, only each road's class and serial; their roads are
+-- in the road map under a key that is no LGED ID (etl/places/build_road.sql, code_basis 'none'). A
+-- unit whose prefix the titles confirm (etl.road_unit_status) gets for each road a derived code,
+-- prefix + class + serial (etl.road_code_derived, code_basis 'derived'). That number is DeshMap's
+-- reading, never proof: as for renumbered codes, a citation is looked for among the unit's roads
+-- whose derived serial is 0 to 60 higher, and is drawn only when exactly one of them has a name that
+-- agrees firmly with the citing item and the line passes every check a cited line passes. The
+-- citation must also lie where the record is: the unit's upazila is one the record names (P3/P4),
+-- or, for a record placed no finer than a district, in that district, or, with no place at all, in
+-- the buying office's district. The units' verdicts and the derived codes are written every build
+-- (pub_next.road_unit, pub_next.road: the facts, whatever the gate); rows go to record_place only
+-- while the gate road_code_derived is on. bld.road_unit_cite holds the titles' prefixes per upazila,
+-- bld.road_derived_cand every agreeing road, bld.road_derived every citation and its decision.
+select to_regclass('pub_next.road_unit') is not null and exists (select 1 from information_schema.columns
+        where table_schema = 'pub_next' and table_name = 'road' and column_name = 'code_basis') as rd1_have_units \gset
+\if :rd1_have_units
+-- The prefixes the titles cite, by the upazilas their records are placed in (not by the P4 a code's
+-- own prefix gave: that would confirm the prefix with itself).
+create table bld.road_unit_cite as
+select u.upazila_id, left(c.road_code, 5) as prefix, count(*)::int as n
+  from bld.road_cite c
+  join (select distinct rp.record_id, up.upazila_id
+          from bld.record_place rp join bld.place_up up using (place_id)
+         where rp.precision between 3 and 4 and up.upazila_id is not null
+           and rp.method is distinct from 'road_cited') u using (record_id)
+ group by 1, 2;
+
+update pub_next.road_unit
+   set cited_prefix = null, cited_n = null, cited_total = null, status = null, derived_prefix = null;
+with top as (
+  select distinct on (upazila_id) upazila_id, prefix, n, sum(n) over (partition by upazila_id)::int as total
+    from bld.road_unit_cite order by upazila_id, n desc, prefix
+), j as (
+  select u.district_2014, u.upazila_2014, t.prefix, t.n, t.total,
+         etl.road_unit_status(u.coded, u.share, u.bbs_prefix,
+                              u.bbs_prefix in (select left(f.road_code, 5) from pub_next.road f where f.code_basis = 'file'),
+                              (count(*) filter (where not u.coded) over (partition by u.bbs_prefix))::int,
+                              t.prefix, t.n::int, t.total) as status,
+         u.bbs_prefix
+    from pub_next.road_unit u left join top t on t.upazila_id = u.place_id
+)
+update pub_next.road_unit u
+   set cited_prefix = j.prefix, cited_n = j.n, cited_total = j.total, status = j.status,
+       derived_prefix = case when j.status = 'derived' then j.bbs_prefix end
+  from j where j.district_2014 = u.district_2014 and j.upazila_2014 = u.upazila_2014;
+
+-- The derived codes (again from nothing: a copied road map keeps last night's). A derived code the
+-- file gives another road is refused, never merged (none while the prefix test holds).
+update pub_next.road set code_basis = 'none', code_derived = null where code_basis = 'derived';
+update pub_next.road r
+   set code_basis = 'derived', code_derived = etl.road_code_derived(u.derived_prefix, r.road_code)
+  from pub_next.road_unit u
+ where r.code_basis = 'none' and u.status = 'derived'
+   and u.district_2014 = r.unit_district and u.upazila_2014 = r.unit_upazila
+   and etl.road_code_derived(u.derived_prefix, r.road_code) is not null
+   and not exists (select 1 from pub_next.road f where f.code_basis = 'file' and f.road_code = etl.road_code_derived(u.derived_prefix, r.road_code));
+create index if not exists road_code_derived_idx on pub_next.road (code_derived) where code_derived is not null;
+analyze pub_next.road;
+
+create table bld.road_derived_cand as
+with cited as materialized (
+  select j.record_id, j.seq, j.road_code, u.place_id as unit_upazila, up.district_id as unit_district,
+         u.district_2014, u.upazila_2014, etl.road_item_text(c.txt, j.road_code) as item
+    from bld.road_cite_judged j
+    join bld.road_cite c using (record_id, seq)
+    join pub_next.road_unit u on u.status = 'derived' and u.derived_prefix = left(j.road_code, 5)
+    join bld.place_up up on up.place_id = u.place_id
+   where j.status = 'prefix_unknown' and substr(j.road_code, 6, 1) between '1' and '5'
+)
+select f.record_id, f.seq, f.road_code, r.road_code as map_key, r.code_derived as map_code,
+       right(r.code_derived, 3)::int - right(f.road_code, 3)::int as k,
+       etl.road_name_agrees_firmly(r.name, f.item) as firm
+  from cited f
+  join pub_next.road r
+    on r.code_derived >= f.road_code
+   and r.code_derived <= left(f.road_code, 6) || to_char(least(right(f.road_code, 3)::int + 60, 999), 'FM000')
+   and r.unit_district = f.district_2014 and r.unit_upazila = f.upazila_2014
+ where r.code_basis = 'derived' and r.name is not null
+   and etl.road_name_agrees(r.name, f.item)
+   and not exists (select 1 from bld.road_cite o where o.record_id = f.record_id and o.road_code = r.code_derived and o.seq <> f.seq);
+create index on bld.road_derived_cand (record_id, seq);
+
+create table bld.road_derived as
+with cited as (
+  select j.record_id, j.seq, j.road_code, j.stated_m, j.best, j.unions, u.place_id as unit_upazila, up.district_id as unit_district
+    from bld.road_cite_judged j
+    join pub_next.road_unit u on u.status = 'derived' and u.derived_prefix = left(j.road_code, 5)
+    join bld.place_up up on up.place_id = u.place_id
+   where j.status = 'prefix_unknown'
+), have as (
+  -- where the record is, as method 1 reads it (road_cite_judged's own "have")
+  select rp.record_id,
+         array_agg(distinct up.upazila_id) filter (where rp.precision between 3 and 4 and up.upazila_id is not null) as upazilas,
+         array_agg(distinct up.district_id) filter (where rp.precision <= 5 and up.district_id is not null) as districts,
+         max(rp.office_district_id) as office_district
+    from bld.record_place rp left join bld.place_up up using (place_id)
+   where rp.record_id in (select record_id from cited) and rp.method is distinct from 'road_cited'
+   group by rp.record_id
+), checked as (
+  select c.*,
+         case when h.upazilas is not null then case when c.unit_upazila = any (h.upazilas) then 'named_upazila' end
+              when h.districts is not null then case when c.unit_district = any (h.districts) then 'named_district' end
+              when h.office_district = c.unit_district then 'office_district' end as checked_by
+    from cited c left join have h using (record_id)
+), n as (
+  select record_id, seq, count(*) as n_agree, count(*) filter (where firm) as n_firm
+    from bld.road_derived_cand group by 1, 2
+), one as (
+  select c.*, etl.road_item_clear(t.txt, c.road_code) as item_clear, n.n_agree, n.n_firm, d.map_key, d.map_code, d.k, d.firm,
+         r.name as road_name, r.road_type, r.length_m, r.n_parts,
+         case when r.road_code is null then null
+              when r.scattered then (select st_multi(st_collect(x.geom))::geometry(MultiLineString, 4326)
+                                       from st_dump(r.geom) x join pub_next.place u on u.place_id = c.unit_upazila
+                                      where u.geom is not null and st_intersects(x.geom, u.geom))
+              else r.geom end as geom
+    from checked c
+    join bld.road_cite t using (record_id, seq)
+    left join n using (record_id, seq)
+    left join bld.road_derived_cand d on d.record_id = c.record_id and d.seq = c.seq and n.n_agree = 1
+    left join pub_next.road r on r.road_code = d.map_key
+)
+select o.record_id, o.seq, o.road_code, o.checked_by, o.unit_upazila as checked_upazila, o.n_agree, o.n_firm,
+       o.map_key, o.map_code, o.k, o.road_name, o.road_type, o.length_m, o.geom,
+       case when substr(o.road_code, 6, 1) not between '1' and '5' then 'derived_not_a_road_class'
+            when o.checked_by is null then 'derived_other_upazila'
+            when not o.item_clear then 'derived_item_unclear'
+            when o.n_agree is null then 'derived_none'
+            when o.n_agree > 1 then 'derived_several'
+            when not o.firm then 'derived_name_weak'
+            when o.n_parts >= 10 or (o.length_m > 20000 and (o.stated_m is null or o.length_m > 10 * o.stated_m)) then 'road_network'
+            when o.geom is null then 'road_code_scattered_outside_upazila'
+            when not exists (select 1 from pub_next.place u where u.place_id = o.unit_upazila and u.geom is not null
+                               and st_dwithin(o.geom, u.geom, 0.02)) then 'road_far_from_named_upazila'
+            when o.unions is not null and not exists (select 1 from pub_next.place u where u.place_id = any (o.unions)
+                                                        and (u.geom is null or st_dwithin(o.geom, u.geom, 0.02))) then 'road_far_from_named_union'
+            else 'road_code_derived' end as status
+  from one o;
+create index on bld.road_derived (record_id);
+
+-- the rows, while the gate is on (a record whose two citations lead to the same road gets it once).
+-- The row's road_code is the map's key ('lged2014:…'), never shown as an LGED ID; `how` keeps the
+-- title's code and the derived one.
+insert into bld.record_place (record_id, precision, place_id, geom, road_code, evidence, confidence, source,
+                              differs_from_office, office_district_id, method, licence, role, how)
+select distinct on (j.record_id, j.map_key) j.record_id, 2, j.checked_upazila, j.geom, j.map_key, 'road_code_derived',
+       'medium', 'title_text',
+       up.district_id is distinct from od.office_district_id, od.office_district_id,
+       'road_code_derived', 'lged-renum', 'site',
+       jsonb_build_object('method', 'road_code_derived', 'code', j.road_code, 'map_code', j.map_code, 'k', j.k,
+                          'road_name', j.road_name, 'road_type', j.road_type, 'length_m', round(j.length_m),
+                          'checked_by', j.checked_by, 'prefix', left(j.road_code, 5))
+  from bld.road_derived j
+  join bld.place_up up on up.place_id = j.checked_upazila
+  left join (select record_id, max(office_district_id) as office_district_id from bld.record_place group by 1) od using (record_id)
+ where j.status = 'road_code_derived'
+   and not exists (select 1 from bld.record_place o where o.record_id = j.record_id and o.precision <= 2)
+   and coalesce((select enabled from app.loc_gate where method = 'road_code_derived'), false)
+ order by j.record_id, j.map_key, j.seq;
+
+\echo step 36: uncoded units of the 2014 road file (card RD1): verdicts, roads given a derived code
+select coded, status, count(*) as units, sum(n_segments) as segments from pub_next.road_unit group by 1, 2 order by 1, 3 desc;
+select code_basis, count(*) as roads, count(name) as named from pub_next.road group by 1 order by 1;
+\echo step 36: derived codes (gate road_code_derived; the would-draw rows are status road_code_derived)
+select status, count(*) as citations, count(distinct record_id) as records from bld.road_derived group by 1 order by 2 desc;
+\else
+\echo step 36: no pub_next.road_unit or code_basis (a road map from before card RD1): no derived codes
+\endif
+
 analyze bld.record_place;
 
 \echo step 36 location engine: method 1, road IDs cited in titles (rows added only while the gate is on)
@@ -271,7 +445,7 @@ select case when k <= 5 then k::text when k <= 10 then '6-10' when k <= 20 then 
        count(*) as citations
   from bld.road_renum where status = 'road_code_renumbered' group by 1 order by min(k);
 select evidence, precision, count(*) as rows, count(distinct record_id) as records
-  from bld.record_place where method in ('road_cited', 'road_code_renumbered') group by 1, 2 order by 1, 2;
+  from bld.record_place where method in ('road_cited', 'road_code_renumbered', 'road_code_derived') group by 1, 2 order by 1, 2;
 
 -- =============================================================================================
 -- Method 3. A named institution matched to a gazetteer point (docs/LOCATE.md "Method 3", "Tiers").

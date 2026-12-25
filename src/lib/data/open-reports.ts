@@ -33,7 +33,8 @@ export async function checkOpenWhere(placeId: string, roadCode: string | null, d
     select tier = any(${[...OPEN_REPORT_TIERS]}) as ok from pub.place where place_id = ${placeId}`;
   if (!place?.ok) return 'no_such_place';
   if (roadCode) {
-    const [road] = await db<{ n: number }[]>`select count(*)::int as n from pub.road where road_code = ${roadCode}`;
+    // (the file's own codes only: an uncoded unit's road, card RD1, is no LGED road ID)
+    const [road] = await db<{ n: number }[]>`select count(*)::int as n from pub.road where road_code = ${roadCode} and road_code ~ '^[0-9]{9}$'`;
     if (!road?.n) return 'no_such_road';
   }
   return 'ok';

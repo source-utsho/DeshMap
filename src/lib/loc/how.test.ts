@@ -175,6 +175,28 @@ describe('how we know where', () => {
     expect(parseHow({ method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 0 })).toBeNull();
     expect(howLine({ ...p, how: { method: 'road_code_renumbered', code: '164864014', map_code: '164864019', k: 5 } }, 'en', en)).toBeNull();
   });
+  it('a derived code on an uncoded upazila\'s road (method 1, card RD1): the cited ID and the road, never the derived number', () => {
+    const how = parseHow({ method: 'road_code_derived', code: '361521023', map_code: '361521025', k: 2,
+      road_name: 'Testpur-Demohat Road.', road_type: 'VR-B', length_m: 1980, checked_by: 'named_upazila', prefix: '36152' });
+    expect(how).toEqual({ method: 'road_code_derived', code: '361521023', map_code: '361521025', k: 2,
+      road_name: 'Testpur-Demohat Road.', road_type: 'VR-B', length_m: 1980, checked_by: 'named_upazila', prefix: '36152' });
+    const p = place({ precision: 2, evidence: 'road_code_derived', source: 'title_text', method: 'road_code_derived', roadCode: 'lged2014:0a1b2c3d:1025', how });
+    expect(howLine(p, 'en', en)).toBe(
+      'The title gives LGED road ID 361521023. LGED’s road map is from 2014 and gives the roads of this upazila no numbers, so DeshMap looked for the ID among the upazila’s roads in the order of the map. The line is the road whose name is the road the title names: Testpur-Demohat Road.',
+    );
+    expect(howLine(p, 'bn', bn)).toBe(
+      'শিরোনামে এলজিইডির রাস্তার আইডি 361521023 দেওয়া আছে। এলজিইডির রাস্তার মানচিত্রটি ২০১৪ সালের, তাতে এই উপজেলার রাস্তাগুলোর কোনো নম্বর নেই; তাই দেশম্যাপ মানচিত্রের ক্রম ধরে উপজেলার রাস্তাগুলোর মধ্যে আইডিটি খুঁজেছে। রেখাটি সেই রাস্তা, যার নামই শিরোনামে লেখা রাস্তার নাম: Testpur-Demohat Road।',
+    );
+    // neither the derived number nor the map's key is said
+    expect(howLine(p, 'en', en)).not.toMatch(/361521025|lged2014/);
+    // k 0 is the cited number itself; drawn by its name, so lighter like method 9's lines
+    expect(parseHow({ ...how, k: 0 })).toMatchObject({ method: 'road_code_derived', k: 0 });
+    expect(basisOf(2, 'road_code_derived')).toBe('named');
+    // no derived number, a negative k, or no name: nothing to say
+    expect(parseHow({ method: 'road_code_derived', code: '361521023', k: 2 })).toBeNull();
+    expect(parseHow({ method: 'road_code_derived', code: '361521023', map_code: '361521025', k: -1 })).toBeNull();
+    expect(howLine({ ...p, how: { method: 'road_code_derived', code: '361521023', map_code: '361521025', k: 2 } }, 'en', en)).toBeNull();
+  });
   it('an RHD package (method 6a, card K7): the package number and the road, credited to RHD', () => {
     const how = parseHow({ method: 'rhd_package', package_no: 'e-GP/01/PMP/Test/2022-23', roads: ['N3', 'bad'], n_parts: 2, division: 'Testpur' });
     expect(how).toEqual({ method: 'rhd_package', package_no: 'e-GP/01/PMP/Test/2022-23', roads: ['N3'], n_parts: 2, division: 'Testpur' });

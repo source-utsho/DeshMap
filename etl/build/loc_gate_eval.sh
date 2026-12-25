@@ -9,8 +9,9 @@
 #
 # The bar: n_hit / n_eval >= threshold.precision (or parser_precision), and n_eval >= n_min when
 # the threshold names one, and the detail's typed_conflict (a share, from the method's back-test) at
-# most typed_conflict_max when the threshold names one (missing: failed). Other parts of a threshold
-# (wilson_lo, disagreement, audits) are measured by their own scripts (scripts/loc-eval.ts) and are
+# most typed_conflict_max when the threshold names one (missing: failed), and the Wilson 95% lower
+# bound of n_hit / n_eval at least wilson_lo_min when the threshold names it (card RD1's gates).
+# Other parts of a threshold (wilson_lo, disagreement, audits) are measured by their own scripts (scripts/loc-eval.ts) and are
 # not judged here: such a method must not use it.
 #
 # The gold set (docs/LOCATE.md "The gold set"): measured on its holdout half unless told otherwise,
@@ -35,7 +36,8 @@ docker exec -i deshmap-pg psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U deshmap 
 begin;
 with g as (
   select method, threshold, coalesce((threshold ->> 'precision')::numeric, (threshold ->> 'parser_precision')::numeric) as bar,
-         (threshold ->> 'n_min')::int as n_min, (threshold ->> 'typed_conflict_max')::numeric as conflict_max
+         (threshold ->> 'n_min')::int as n_min, (threshold ->> 'typed_conflict_max')::numeric as conflict_max,
+         (threshold ->> 'wilson_lo_min')::numeric as wilson_min
     from app.loc_gate where method = :'method'
 ), m as (
   select :'n_eval'::int as n_eval, :'n_hit'::int as n_hit, :'n_hit'::float8 / nullif(:'n_eval'::int, 0) as p
@@ -47,7 +49,11 @@ select g.method, :'test_set', m.n_eval, m.n_hit,
        round(((m.p + 1.96 ^ 2 / (2 * m.n_eval) - 1.96 * sqrt(m.p * (1 - m.p) / m.n_eval + 1.96 ^ 2 / (4 * m.n_eval ^ 2)))
               / (1 + 1.96 ^ 2 / m.n_eval))::numeric, 5),
        g.bar is not null and m.n_eval > 0 and m.n_hit::numeric / m.n_eval >= g.bar and m.n_eval >= coalesce(g.n_min, 0)
-         and (g.conflict_max is null or coalesce((:'detail'::jsonb ->> 'typed_conflict')::numeric <= g.conflict_max, false)),
+         and (g.conflict_max is null or coalesce((:'detail'::jsonb ->> 'typed_conflict')::numeric <= g.conflict_max, false))
+         -- (the same Wilson bound as above, when the threshold names one: card RD1's gates)
+         and (g.wilson_min is null
+              or (m.p + 1.96 ^ 2 / (2 * m.n_eval) - 1.96 * sqrt(m.p * (1 - m.p) / m.n_eval + 1.96 ^ 2 / (4 * m.n_eval ^ 2)))
+                 / (1 + 1.96 ^ 2 / m.n_eval) >= g.wilson_min),
        :'build_ref', :'detail'::jsonb, :'note'
   from g, m
 returning eval_id, passed \gset

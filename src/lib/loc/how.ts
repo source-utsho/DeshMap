@@ -30,6 +30,8 @@ export const BASIS_BY_EVIDENCE: Readonly<Record<string, Basis>> = {
   road_named: 'named',
   // (method 1's renumbered codes: the code only says where to look, the road's name places it)
   road_code_renumbered: 'named',
+  // (method 1 on an uncoded upazila's roads, card RD1: the same, with a number DeshMap derived)
+  road_code_derived: 'named',
 };
 
 /**
@@ -97,6 +99,23 @@ export interface RoadCitedHow {
  */
 export interface RoadRenumberedHow {
   method: 'road_code_renumbered';
+  code: string;
+  map_code: string;
+  k: number;
+  road_name?: string | null;
+  road_type?: string | null;
+  length_m?: number | null;
+  checked_by?: 'named_upazila' | 'named_district' | 'office_district' | null;
+  prefix?: string | null;
+}
+
+/**
+ * `work_place.how` of a row method 1 gave on an uncoded upazila's road (36_locate.sql, bld.road_derived,
+ * card RD1): the title cites `code`; LGED's 2014 map has no numbers there, and `map_code` is the number
+ * DeshMap derived for the road (the unit's prefix, class and serial), `k` serials higher (0 or more).
+ */
+export interface RoadDerivedHow {
+  method: 'road_code_derived';
   code: string;
   map_code: string;
   k: number;
@@ -210,6 +229,7 @@ export type LocHow =
   | TypedCoordsHow
   | RoadCitedHow
   | RoadRenumberedHow
+  | RoadDerivedHow
   | RoadNamedHow
   | GazetteerHow
   | CompoundHow
@@ -265,6 +285,24 @@ export function parseHow(value: unknown): LocHow | null {
     const mapCode = str(o.map_code);
     const k = num(o.k);
     if (!code || !mapCode || !/^\d{9}$/.test(code) || !/^\d{9}$/.test(mapCode) || k == null || k < 1) return null;
+    const checked = o.checked_by === 'named_upazila' || o.checked_by === 'named_district' || o.checked_by === 'office_district' ? o.checked_by : null;
+    return {
+      method,
+      code,
+      map_code: mapCode,
+      k,
+      road_name: str(o.road_name),
+      road_type: str(o.road_type),
+      length_m: num(o.length_m),
+      checked_by: checked,
+      prefix: str(o.prefix),
+    };
+  }
+  if (method === 'road_code_derived') {
+    const code = str(o.code);
+    const mapCode = str(o.map_code);
+    const k = num(o.k);
+    if (!code || !mapCode || !/^\d{9}$/.test(code) || !/^\d{9}$/.test(mapCode) || k == null || k < 0) return null;
     const checked = o.checked_by === 'named_upazila' || o.checked_by === 'named_district' || o.checked_by === 'office_district' ? o.checked_by : null;
     return {
       method,
@@ -448,6 +486,16 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
     const road = r.road_name?.replace(/[\s.]+$/, '');
     if (!road) return null;
     return t('loc.how.road.renumbered', { code: r.code, map: r.map_code, k: toDigits(r.k, lang), road });
+  }
+
+  if (how?.method === 'road_code_derived' && p.precision === 2) {
+    const h = parseHow(how);
+    if (h?.method !== 'road_code_derived') return null;
+    const d = h as RoadDerivedHow;
+    const road = d.road_name?.replace(/[\s.]+$/, '');
+    if (!road) return null;
+    // (the derived number is never said: it is DeshMap's reading, not LGED's)
+    return t('loc.how.road.derived', { code: d.code, road });
   }
 
   if (how?.method === 'road_named' && p.precision === 2) {

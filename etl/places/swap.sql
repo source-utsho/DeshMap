@@ -12,12 +12,14 @@ select set_config('places.schema', :'schema', false) \gset
 begin;
 
 drop table if exists :"schema".road cascade;
+drop table if exists :"schema".road_unit cascade;
 drop table if exists :"schema".place_alias cascade;
 drop table if exists :"schema".place cascade;
 
 alter table :"schema".place__build rename to place;
 alter table :"schema".place_alias__build rename to place_alias;
 alter table :"schema".road__build rename to road;
+alter table :"schema".road_unit__build rename to road_unit;
 
 -- Indexes and constraints lose the __build part of their names too.
 do $$
@@ -46,6 +48,10 @@ comment on column :"schema".place.status is 'From the warehouse: current, or why
 comment on table :"schema".place_alias is
   'Names and spelling variants of places, normalised with public.dm_norm. alias_norm is not unique across places. Built by etl/places/run.sh.';
 comment on table :"schema".road is
-  'Every LGED road code in src.lged_road_segments, one merged line per road_code (docs/DATA.md "Places as built"; docs/LOCATE.md method 1). Built by etl/places/run.sh.';
+  'Every LGED road code in src.lged_road_segments, one merged line per road_code (docs/DATA.md "Places as built"; docs/LOCATE.md method 1), and the roads of the 2014 file''s uncoded units under a lged2014: key (code_basis none / derived; docs/LOCATE.md "Roads of the uncoded upazilas"). Built by etl/places/run.sh.';
+comment on column :"schema".road.code_basis is
+  'file: road_code is the 2014 file''s LGED code. none: a road of an uncoded unit, road_code is a DeshMap key, not an LGED ID. derived: such a road whose unit step 36 gave a prefix (code_derived); used only while the gates road_code_derived / road_named_uncoded say so.';
+comment on table :"schema".road_unit is
+  'The 2014 LGED road file''s (district, upazila) units: where their segments lie, the census prefix, and (step 36) the prefix the titles cite and whether the unit''s roads get a derived code (card RD1).';
 
 commit;
