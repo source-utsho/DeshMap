@@ -102,7 +102,14 @@ export async function readOutbox(to: string, { since = 0, timeoutMs = 10_000 }: 
   for (;;) {
     const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith('.json')).sort().reverse();
     for (const name of names) {
-      const message = JSON.parse(await readFile(join(dir, name), 'utf8')) as OutboxMessage;
+      // The file sender creates the file and then writes it (send/file.ts), so a message another
+      // test's request is writing just now can be read empty or cut short: look again next round.
+      let message: OutboxMessage;
+      try {
+        message = JSON.parse(await readFile(join(dir, name), 'utf8')) as OutboxMessage;
+      } catch {
+        continue;
+      }
       if (message.to === to && Date.parse(message.at) >= since) return { message, code: /\b(\d{6})\b/.exec(message.text)?.[1] ?? null };
     }
     if (Date.now() > end) throw new Error('readOutbox: no message came');
