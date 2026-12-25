@@ -1447,9 +1447,11 @@ pnpm loc:gate --task site|stretch --backtest <table> [--record] ──► app.lo
   flag, never from LGED's school survey (`lged_edu`, nor an OpenStreetMap point whose `source` or
   `source_name` tag says LGED; owner 23 Dec: a name aid only, card K11c), never a feature the title
   names only as a landmark of a line or area work (`etl.loc_landmark_only(kind, title)`,
-  `loc_agent_rules.sql`, card K11e: a river-bank protection, embankment or a drain at a chainage of
-  an RHD road number passes the market, school or mosque it names, whatever its kind; a power line,
-  feeder or transformer job, or a khal dredged, only when the feature is a market, since such a job
+  `loc_agent_rules.sql`, card K11e: a river-bank protection (left, right or both banks), an
+  embankment or polder work with a chainage (places are named after polders and embankments), or any
+  work whose title has "road", an RHD road number and a chainage passes the market, school or mosque
+  it names, whatever its kind; a power line, feeder or transformer job, or a khal dredged, only when
+  the feature is a market (`market` or `growth_centre`), since such a job
   at a health complex is at it; a drain, shed or toilet "at X Bazar" is at the market and keeps its
   pin; 8 of the 10 wrong audits of the full reading, 25 Dec 2026, were this; validate.ts still
   accepts the pick, so the sheet and every answer's hash stay as they were), lying inside the record's

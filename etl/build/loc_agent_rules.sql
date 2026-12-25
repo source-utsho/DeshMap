@@ -101,26 +101,30 @@ $$;
 --
 -- The line or area a works title describes, when a place it names can only be a landmark for it (card
 -- K11e: 8 of the 10 wrong picks of the full reading, 25 Dec 2026, were a market named in such a
--- title): 'embankment' (embankment, dyke, polder, re-sectioning); 'bank_protection' (protective work
--- along a river bank, against erosion, launching apron, geo-bags; a bare "protection work" only
--- with a chainage, since a market's or clinic's own "protection work" is at it); 'highway' (a
--- chainage on an RHD road number: a drain along the road through a bazar is the road's, and method
--- 6 draws it on the road); 'power_line' (feeders, kV lines, LT / HT lines, transformers, tree
--- cutting along lines); 'waterway' (dredging, re-excavation, obstacles cleared, of a khal, canal or
--- river: a pond is at its school); otherwise null. A drain, shed or toilet "at X Bazar" is none of these: it is at the market.
+-- title): 'embankment' (embankment, dyke, polder, re-sectioning, বেড়িবাঁধ, only with a chainage:
+-- schools, mosques and markets are named after polders and embankments, "Pilot Polder Primary
+-- School"); 'bank_protection' (protective work along a river bank, left, right or both, against
+-- erosion, launching apron, geo-bags; a bare "protection work" only with a chainage, since a
+-- market's or clinic's own "protection work" is at it); 'highway' (any work whose title has
+-- "road", an RHD road number and a chainage: a drain along the road through a bazar is the
+-- road's, and method 6 draws it on the road); 'power_line' (feeders, kV lines, LT / HT lines,
+-- transformers, tree cutting along lines); 'waterway' (dredging, re-excavation, obstacles cleared,
+-- of a khal, canal or river: a pond is at its school); otherwise null. A drain, shed or toilet "at
+-- X Bazar" is none of these: it is at the market.
 -- The road number is the capital-and-dash form RHD titles use ("(Z-4602)", "N-5 Road"), not all
 -- that etl.rhd_road_nos reads: this file is loaded alone by loc.int.test.ts.
 create or replace function etl.loc_line_work(t text) returns text language sql immutable parallel safe as $$
   select case
-    when x ~* '\m(embankments?|embkt\.?|dykes?|polders?|re-?sectioning)\M' or x ~ 'বেড়ি\s*বাঁধ|বাঁধ(?:ের)?(?![ঀ-৿])' then 'embankment'
-    when x ~* '\m((bank|river|temporary|precautionary|emergency|preliminary)\s+protect\w*|revetment|launching\s+apron|geo[\s-]*bags?|(left|right)\s+bank|[lr]\s*/\s*b|erosion\s+(of|from|by)|errosion|stock\s+materials?\s+dumping|cc\s+block\s+dumping)\M'
+    when (x ~* '\m(embankments?|embkt\.?|dykes?|polders?|re-?sectioning)\M' or x ~ 'বে(?:ড়|ড়)ি\s*বাঁ?ধ|বাঁধ(?:ের)?(?![ঀ-৿])')
+         and (x ~* '\m(km|ch|chainage|meterage)\M|\d\s*\+\s*\d{3}' or x ~ 'কি\.?\s*মি|কিঃ\s*মিঃ|চেইনেজ|[০-৯0-9]\s*মিটার|[০-৯]\s*\+\s*[০-৯]{3}') then 'embankment'
+    when x ~* '\m((bank|river|temporary|precautionary|emergency|preliminary)\s+protect\w*|revetment|launching\s+apron|geo[\s-]*bags?|(left|right|both)\s+banks?|[lr]\s*/\s*b|erosion\s+(of|from|by)|errosion|stock\s+materials?\s+dumping|cc\s+block\s+dumping)\M'
          or x ~* '\mfrom\s+(the\s+)?erosion\M'
          or x ~* '\mprotect\w*\s+works?\M.*\m(km|ch|chainage|meterage)\M'
          or x ~ 'তীর\s*(সংরক্ষণ|রক্ষা)|নদী\s*ভা(ঙ|ঙ্গ)ন' then 'bank_protection'
     when x ~* '\mroad\M' and x ~ '(?<![A-Za-z0-9])[NRZ]\s?-\s?0*[1-9][0-9]{0,3}(?![0-9])'
          and x ~* '\m(ch|km|chainage)\M|\d\s*\+\s*\d{3}|\m[lr]\s*/\s*s\M' then 'highway'
     when x ~* '\m(\d+\s*kv|feeders?|transformers?|[lh]\.?\s?t\.?\s+lines?|distribution\s+lines?|tree\s+(cutting|branch\w*)|branches)\M'
-         or x ~ 'বিদ্যুৎ\s*লাইন|ফিডার|ট্রান্সফরমার' then 'power_line'
+         or x ~ 'বিদ্যুৎ\s*লাইন|ফিডার|ট্রান্সফর্?মার' then 'power_line'
     when x ~* '\m(dredg\w*|re-?excavat\w*|excavation|removal\s+of\s+obstacles)\M' and x ~* '\m(khal|canal|river|chhara|chara|beel)\M'
          or x ~ '(খাল|নদী)\s*(পুনঃ\s*)?খনন' then 'waterway'
   end
@@ -129,8 +133,9 @@ $$;
 
 -- True when a pick of a feature of this kind is only a landmark of the work the title describes, and
 -- so no site: a river bank, an embankment or a highway is never at a school, mosque or market point,
--- whatever is named; a power line or a khal is a landmark job only for a market (in "Thanchi Bazar
--- area" the lines spread over the bazar), while a transformer at a health complex is at it.
+-- whatever is named; a power line or a khal is a landmark job only for a market (kind market or
+-- growth_centre; in "Thanchi Bazar area" the lines spread over the bazar), while a transformer at
+-- a health complex is at it.
 create or replace function etl.loc_landmark_only(feature_kind text, t text) returns boolean language sql immutable parallel safe as $$
   select case etl.loc_line_work(t)
     when 'embankment' then true

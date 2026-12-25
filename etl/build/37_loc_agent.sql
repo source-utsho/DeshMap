@@ -14,8 +14,10 @@
 --
 -- An agreed site becomes a row only when: the feature is still in gz with site_ok and a point and no
 -- flag, and is not from LGED's school survey (nor copied from it into OpenStreetMap); the feature is
--- not only a landmark of a line or area work (etl.loc_landmark_only on the item's title: a market
--- named in a river-bank protection, embankment or highway drain title, card K11e); the record has
+-- not only a landmark of a line or area work (etl.loc_landmark_only on the item's title, card K11e:
+-- river-bank protection, an embankment with a chainage, or any work whose title has "road", an RHD
+-- road number and a chainage, at any kind; power lines and khal work only at a market or
+-- growth_centre); the record has
 -- no pin or line (best place P3 or coarser); the feature lies inside the record's best place (rule
 -- "only finer, only inside"): for a union (P3), in that union or within 2 km of its outline (the
 -- search area of method 3 and of the sheet's rule 4); for an upazila (P4), in that
@@ -76,7 +78,7 @@ begin
          and f.source_id <> 'lged_edu'
          and not (f.source_id = 'osm'
                   and coalesce(f.ext_ids ->> 'source', '') || ' ' || coalesce(f.ext_ids ->> 'source_name', '') ~* 'lged')
-         -- a bazar named in a river-bank protection, embankment or highway drain title is where the
+         -- a bazar named in a river-bank protection, embankment or highway title is where the
          -- line passes, not the site; readers picked it as the site (8 of 10 wrong in the full
          -- reading's audit, card K11e). The sheet and the hashes are unchanged, so it is refused here.
          and not etl.loc_landmark_only(f.kind, concat_ws(' ', c.payload -> 'work' ->> 'title_en', c.payload -> 'work' ->> 'title_bn'))
