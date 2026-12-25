@@ -25,7 +25,9 @@ on conflict do nothing;
 alter table pub_next.road add column if not exists code_basis text not null default 'file',
                           add column if not exists code_derived text,
                           add column if not exists unit_district text,
-                          add column if not exists unit_upazila text;
+                          add column if not exists unit_upazila text,
+                          add column if not exists unit_share numeric(4, 3),
+                          add column if not exists code_refused text;
 do $$
 begin
   if to_regclass('pub.road_unit') is not null then

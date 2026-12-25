@@ -374,8 +374,10 @@ key another table holds on them is dropped with them and must be re-created by i
   all of Mymensingh, Kishoreganj, Jhenaidah, Panchagarh, Narsingdi, Gopalganj, Pirojpur, …) have no `road_code`, only the
   four-digit `lgedcode` (class + serial). Their 16,496 roads (9,898 named) are in `road` too, one per (unit, `lgedcode`),
   under a key that is no LGED ID: `road_code = 'lged2014:<8 hex of the unit>:<lgedcode>'`, with `code_basis`
-  (`file` | `none` | `derived`), `code_derived` (nine digits, DeshMap's reading, only when `derived`) and `unit_district`,
-  `unit_upazila` (the unit as the file spells it). `code_basis = 'file'` exactly when `road_code` is nine digits (a check
+  (`file` | `none` | `derived`), `code_derived` (nine digits, DeshMap's reading, only when `derived`), `unit_district`,
+  `unit_upazila` (the unit as the file spells it), `unit_share` (share of the line's length inside the unit's upazila) and
+  `code_refused` (step 36: why a `none` road has no derived code: the unit's status, or `line_outside_unit_upazila` when
+  `unit_share` is under 0.5). `code_basis = 'file'` exactly when `road_code` is nine digits (a check
   constraint). Step 36 sets `derived` and `code_derived` (prefix + `lgedcode`) for the units `etl.road_unit_status`
   passes. Nothing public reads a non-file road while the gates `road_code_derived` and `road_named_uncoded` are closed:
   `bld.road_prefix`, renumbered codes and method 9's `work_road` keep to `file` rows, and the camera tile (`/api/roads`)

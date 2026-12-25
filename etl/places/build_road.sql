@@ -80,8 +80,13 @@ create table :"schema".road__build (
   code_derived text check (code_derived ~ '^[0-9]{9}$'),
   unit_district text,                -- an uncoded road's unit as the 2014 file spells it
   unit_upazila text,
+  unit_share numeric(4, 3),          -- an uncoded road: share of its line's length inside its unit's
+                                     --   upazila (road_unit.place_id); 0 when it does not touch it
+  code_refused text,                 -- step 36: why a road of basis 'none' has no derived code
+                                     --   (the unit's status, or etl.road_code_refused's reason)
   check ((code_basis = 'file') = (road_code ~ '^[0-9]{9}$')),
-  check ((code_basis = 'derived') = (code_derived is not null))
+  check ((code_basis = 'derived') = (code_derived is not null)),
+  check (code_refused is null or code_basis = 'none')
 );
 
 insert into :"schema".road__build
@@ -90,7 +95,7 @@ select r.road_code, n.road_name, t.road_type, r.geom,
        pl.upazila_id, pl.district_id, coalesce(pl.upazila_ids, '{}'),
        r.n_segments, ST_NumGeometries(r.geom), coalesce(n.n_names, 0),
        ST_Length(ST_BoundingDiagonal(r.geom)::geography) > 1.5 * ST_Length(r.geom::geography) + 1000,
-       case when u.road_code is null then 'file' else 'none' end, null, u.district, u.upazila
+       case when u.road_code is null then 'file' else 'none' end, null, u.district, u.upazila, null, null
 from t_road r
 left join t_road_name n using (road_code)
 left join t_road_type t using (road_code)
@@ -172,3 +177,15 @@ select u.district, u.upazila, u.coded, u.file_prefix, u.n_segments, u.n_in_upazi
        case when length(u.pcode) = 8 then div.digit || substr(u.pcode, 5, 4) end
   from unit_top u left join div on div.bbs_div = substr(u.pcode, 3, 2);
 analyze :"schema".road_unit__build;
+
+-- Each uncoded road's share inside its unit's upazila: the length of its line within that upazila's
+-- outline over its whole length (both in degrees, as t_road_place measures them). A unit can pass the
+-- share bar while some of its roads lie in the next upazila (the 2,599 rows the warehouse appended on
+-- 25 Dec 2026 for four outline-named units have 174 in another outline); step 36 gives no derived
+-- code to a road under 0.5 (etl.road_code_refused).
+update :"schema".road__build r
+   set unit_share = round(coalesce((select sum(tp.len_in) from t_road_place tp
+                                     where tp.road_code = r.road_code and tp.place_id = u.place_id), 0)::numeric
+                          / nullif(ST_Length(r.geom), 0)::numeric, 3)
+  from :"schema".road_unit__build u
+ where r.code_basis <> 'file' and u.district_2014 = r.unit_district and u.upazila_2014 = r.unit_upazila;

@@ -315,16 +315,23 @@ update pub_next.road_unit u
        derived_prefix = case when j.status = 'derived' then j.bbs_prefix end
   from j where j.district_2014 = u.district_2014 and j.upazila_2014 = u.upazila_2014;
 
--- The derived codes (again from nothing: a copied road map keeps last night's). A derived code the
--- file gives another road is refused, never merged (none while the prefix test holds).
-update pub_next.road set code_basis = 'none', code_derived = null where code_basis = 'derived';
+-- The derived codes (again from nothing: a copied road map keeps last night's), road by road: none
+-- for a road of a refused unit, a road whose line lies mostly outside the unit's upazila, or a code
+-- the file gives another road (refused, never merged); code_refused says which (etl.road_code_refused).
+update pub_next.road set code_basis = 'none', code_derived = null, code_refused = null where code_basis <> 'file';
+update pub_next.road r
+   set code_refused = etl.road_code_refused(u.status, r.unit_share, etl.road_code_derived(u.derived_prefix, r.road_code),
+                                            exists (select 1 from pub_next.road f where f.code_basis = 'file'
+                                                       and f.road_code = etl.road_code_derived(u.derived_prefix, r.road_code)))
+  from pub_next.road_unit u
+ where r.code_basis = 'none' and u.district_2014 = r.unit_district and u.upazila_2014 = r.unit_upazila;
+update pub_next.road set code_refused = 'unit_unknown' where code_basis = 'none' and code_refused is null
+   and not exists (select 1 from pub_next.road_unit u where u.district_2014 = unit_district and u.upazila_2014 = unit_upazila);
 update pub_next.road r
    set code_basis = 'derived', code_derived = etl.road_code_derived(u.derived_prefix, r.road_code)
   from pub_next.road_unit u
- where r.code_basis = 'none' and u.status = 'derived'
-   and u.district_2014 = r.unit_district and u.upazila_2014 = r.unit_upazila
-   and etl.road_code_derived(u.derived_prefix, r.road_code) is not null
-   and not exists (select 1 from pub_next.road f where f.code_basis = 'file' and f.road_code = etl.road_code_derived(u.derived_prefix, r.road_code));
+ where r.code_basis = 'none' and r.code_refused is null and u.status = 'derived'
+   and u.district_2014 = r.unit_district and u.upazila_2014 = r.unit_upazila;
 create index if not exists road_code_derived_idx on pub_next.road (code_derived) where code_derived is not null;
 analyze pub_next.road;
 
@@ -424,7 +431,7 @@ select distinct on (j.record_id, j.map_key) j.record_id, 2, j.checked_upazila, j
 
 \echo step 36: uncoded units of the 2014 road file (card RD1): verdicts, roads given a derived code
 select coded, status, count(*) as units, sum(n_segments) as segments from pub_next.road_unit group by 1, 2 order by 1, 3 desc;
-select code_basis, count(*) as roads, count(name) as named from pub_next.road group by 1 order by 1;
+select code_basis, code_refused, count(*) as roads, count(name) as named from pub_next.road group by 1, 2 order by 1, 3 desc;
 \echo step 36: derived codes (gate road_code_derived; the would-draw rows are status road_code_derived)
 select status, count(*) as citations, count(distinct record_id) as records from bld.road_derived group by 1 order by 2 desc;
 \else

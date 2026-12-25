@@ -1708,6 +1708,22 @@ language sql immutable parallel safe as $$
   select case when prefix ~ '^[1-6][0-9]{4}$' and road_key ~ '^lged2014:[0-9a-f]{8}:[0-9]{4}$' then prefix || right(road_key, 4) end
 $$;
 
+-- Why an uncoded unit's road gets no derived code (card RD1; step 36), or null when it gets one:
+-- the unit's own status when the unit is refused ('unit_split', 'titles_cite_another_prefix', …,
+-- etl.road_unit_status); 'line_outside_unit_upazila' when under half the road's line lies in the
+-- unit's upazila (unit_share, etl/places/build_road.sql: the unit passed, but this road lies mostly
+-- in the next upazila, and the unit's numbering says nothing about where it is); 'no_code' when no
+-- code can be formed (etl.road_code_derived null); 'code_of_a_file_road' when the derived code is a
+-- file road's own (refused, never merged). Tests: test_rules.sql.
+create or replace function etl.road_code_refused(unit_status text, unit_share numeric, derived_code text, collides boolean)
+returns text language sql immutable parallel safe as $$
+  select case when unit_status is distinct from 'derived' then coalesce(unit_status, 'unit_unknown')
+              when unit_share is null or unit_share < 0.5 then 'line_outside_unit_upazila'
+              when derived_code is null then 'no_code'
+              when collides is not false then 'code_of_a_file_road'
+              end
+$$;
+
 -- A title without the tags that say where the work is: e-GP's "[Jhenaidah-S]", "[Upazila-Sadar,
 -- District-Kushtia]", "under Jhenaidah Sadar Upazila", "of Rajbari District", "District: Cumilla".
 -- They hold the upazila's or the district's own name, which is also the end of many roads

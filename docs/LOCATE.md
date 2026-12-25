@@ -762,7 +762,14 @@ Status: **built · both gates off** (migration 311, not yet applied).
   more, no road of the file carries the prefix and no other uncoded unit derives it, and the titles of
   works placed in that upazila (P3/P4 rows, not the P4 a code's own prefix gives) cite it most, 20
   times or more and in half their citations or more. `etl.road_code_derived` = prefix + `lgedcode`;
-  a derived code the file gives another road is refused, never merged.
+  a derived code the file gives another road is refused, never merged. Road by road as well
+  (`etl.road_code_refused`, the reason kept in `pub.road.code_refused`): a road whose line lies mostly
+  outside the unit's upazila gets no derived code (`line_outside_unit_upazila`): `unit_share`, the
+  length of its line inside that upazila's outline over its whole length, under 0.5. The unit bar
+  counts segments, so a unit can pass it while some of its roads lie in the next upazila (the rows the
+  warehouse appended on 25 Dec 2026 for four outline-named units have 174 of 2,599 in another
+  outline). Such a road still serves method 9 from the upazilas its own line crosses, never from its
+  unit's (method 9 never reads the unit).
 - **The control** (25 Dec 2026, on pub of that night). The census prefix equals the file's own on 349
   of the 380 coded units. The 31 others: 19 whose number, in the file and in today's titles alike, is
   LGED's own and not the census one (mostly newer upazilas: Ashuganj 41298, census 41233; Sonaimuri,
@@ -821,18 +828,19 @@ Status: **built · both gates off** (migration 311, not yet applied).
 - **While both are closed** nothing public changes: the roads are in `pub.road` but `bld.road_prefix`,
   renumbered codes and `work_road` keep to `file` rows, and the camera tile (`/api/roads`) and open
   reports keep to nine-digit keys (by the key's shape, so a pub from before RD1 reads the same).
-  Measured: with the gate closed step 52 gives the 17,799 `work_road` rows and 3,707 drawn works of
+  Measured: with the gate closed step 52 gives the 17,818 `work_road` rows and 3,717 drawn works of
   the day's pub in the 233 upazilas these roads touch, row for row.
-- **Measured** (dry run of the review's fix round, 25 Dec 2026, private schema over that day's pub;
-  record places from pub, so "has a pin or line" is the final one): method 1 on derived codes 10,775
-  citations (10,565 records) would draw: **5,686 works**, 5,680 with no pin or line today; k 0: 1,913,
-  1-5: 2,978, 6-20: 3,190, 21-60: 2,694. The rest: `derived_none` 23,782, `derived_item_unclear`
-  4,302, `derived_several` 2,425, `derived_name_weak` 1,998, `derived_end_only_in_tag` 220,
-  `road_network` 93. Method 9: **4,273 works** (all undrawn today; 3,811 on derived roads, 462 on
-  `none` ones); refused 864 `uncoded_title_lists_roads`, 31 `uncoded_title_rhd_road`; no line drawn
-  today is lost (step 52 replayed with the gate closed and open: the 3,707 drawn works and every
-  `work_road` row of a work with a file link are the same). Both: **7,476 works** (7,470 undrawn
-  today). Where both reach a work (2,483), they pick the same road for 2,434 (98.0%).
+- **Measured** (dry run of the review's fix round with the per-road rule, 25 Dec 2026, private schema
+  over that day's pub; record places from pub, so "has a pin or line" is the final one): 14,540 roads
+  derived, 378 refused `line_outside_unit_upazila`. Method 1 on derived codes 10,700 citations (10,493
+  records) would draw: **5,647 works**, 5,641 with no pin or line today; k 0: 1,910, 1-5: 2,973,
+  6-20: 3,158, 21-60: 2,659. The rest: `derived_none` 23,962, `derived_item_unclear` 4,302,
+  `derived_several` 2,377, `derived_name_weak` 1,954, `derived_end_only_in_tag` 209, `road_network`
+  91. Method 9: **4,273 works** (all undrawn today; 3,768 on derived roads, 505 on `none` ones);
+  refused 864 `uncoded_title_lists_roads`, 31 `uncoded_title_rhd_road`; no line drawn today is lost
+  (step 52 replayed with the gate closed and open: the 3,717 drawn works and every `work_road` row of
+  a work with a file link are the same). Both: **7,448 works** (7,442 undrawn today). Where both
+  reach a work (2,472), they pick the same road for 2,427 (98.2%).
 - **The derivation's cheap test**: the name check passes (one road of k 0-60 agrees firmly) for 28.2%
   of the derived-code citations (11,088 of 39,301) against 26.1% when the same rule runs on the file's
   own roads (4,438 of 16,976, a seeded tenth of the coded upazilas' citations, records placed in the

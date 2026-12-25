@@ -277,7 +277,8 @@ select 'uncoded road keys', count(*)::text
 from v_road
 where (code_basis = 'file') <> (road_code ~ '^[0-9]{9}$')
    or (code_basis <> 'file' and (road_code !~ '^lged2014:[0-9a-f]{8}:[0-9]{4}$' or unit_district is null or unit_upazila is null))
-   or (:'rd1_before_step_36'::bool and (code_basis = 'derived' or code_derived is not null))
+   or (:'rd1_before_step_36'::bool and (code_basis = 'derived' or code_derived is not null or code_refused is not null))
+   or (code_basis <> 'file' and unit_share is null)
    or ((code_basis = 'derived') <> (code_derived is not null))
    or code_derived !~ '^[0-9]{9}$'
 having count(*) > 0;

@@ -51,6 +51,8 @@ comment on table :"schema".road is
   'Every LGED road code in src.lged_road_segments, one merged line per road_code (docs/DATA.md "Places as built"; docs/LOCATE.md method 1), and the roads of the 2014 file''s uncoded units under a lged2014: key (code_basis none / derived; docs/LOCATE.md "Roads of the uncoded upazilas"). Built by etl/places/run.sh.';
 comment on column :"schema".road.code_basis is
   'file: road_code is the 2014 file''s LGED code. none: a road of an uncoded unit, road_code is a DeshMap key, not an LGED ID. derived: such a road whose unit step 36 gave a prefix (code_derived); used only while the gates road_code_derived / road_named_uncoded say so.';
+comment on column :"schema".road.code_refused is
+  'Step 36: why a road of basis none has no derived code: the unit''s status (unit_split, titles_cite_another_prefix, …), line_outside_unit_upazila (under half its line, unit_share, lies in the unit''s upazila), no_code, code_of_a_file_road.';
 comment on table :"schema".road_unit is
   'The 2014 LGED road file''s (district, upazila) units: where their segments lie, the census prefix, and (step 36) the prefix the titles cite and whether the unit''s roads get a derived code (card RD1).';
 

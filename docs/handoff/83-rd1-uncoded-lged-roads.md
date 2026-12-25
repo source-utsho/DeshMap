@@ -335,12 +335,30 @@ next full refresh, which brings the 7,428 appended rows.
 - `lged_road_fit` has no fit for them, as for every uncoded unit: their lines are the displaced 2014
   ones (§4);
 - 174 of the 2,599 rows of the four outline-named units lie in another outline (104 with nothing
-  inside their own): the share bar is **per unit** (80% of the unit's segments in the majority
-  upazila), so it refuses a unit, not a road. Per road there is only what the line checks give: method
-  9 links a road from the titles of the upazilas its own line runs through, never by the unit's label;
-  method 1 draws a road only within about 2 km of the citing record's upazila, and of a scattered road
-  only the pieces inside it. A road lying wholly in the next upazila still gets its unit's derived
-  number. In today's dry run 369 of the 14,918 derived roads lie mostly outside their unit's upazila
-  (161 touch it not at all), and 91 would-draw citations are on such roads. A per-road rule (no
-  derived code for a road whose line lies mostly outside its unit's upazila) is cheap and would be
-  fail-closed; not built, for the orchestrator to decide.
+  inside their own). The unit's share bar counts segments, so it refuses a unit, not a road; the
+  **per-road rule** below (orchestrator's decision) refuses the road.
+
+**Per-road rule** (built last in this round). `pub.road.unit_share` = the length of an uncoded road's
+line inside its unit's upazila outline (`road_unit.place_id`) over the line's whole length, both in
+degrees as `build_road.sql` measures them (0 when it does not touch it). Under 0.5, step 36 gives the
+road no derived code: `code_basis` stays `none` with `code_refused = 'line_outside_unit_upazila'`
+(`etl.road_code_refused`, 8 rule cases). Every `none` road now says why in `code_refused`: the
+unit's status (`unit_split` 1,252, `titles_cite_another_prefix` 191, `prefix_in_file` 135) or
+`line_outside_unit_upazila` (**378 roads**, 191 named; 161 of them do not touch the upazila at all;
+the earlier count of 369 was "longest share in another upazila"). Method 9 needs no change: it links
+a road only from the titles of the upazilas its own line crosses, so the 161 are never linked from
+their unit's titles (measured: 0 links), and the rest keep that behaviour.
+
+Numbers after the per-road rule (the pub had moved on by one hourly update, so today's baseline is
+17,818 `work_road` rows and 3,717 drawn works in the 233 upazilas; step 52 with the gate closed
+gives both exactly, 0 differences either way; with it open, 0 of the 3,717 lines lost):
+
+| | Method 1 derived | Method 9 uncoded | Both |
+|---|---|---|---|
+| would draw | 10,700 citations (was 10,775), 10,493 records, **5,647 works** (5,641 undrawn) | **4,273 works** (3,768 derived roads, 505 key-only; 43 on roads refused a code for their line) | **7,448 works** (7,442 undrawn) |
+
+Method 1 lost 75 would-draw citations to the rule; statuses: `derived_none` 23,962, `derived_item_unclear`
+4,302, `derived_several` 2,377, `derived_name_weak` 1,954, `derived_end_only_in_tag` 209, `road_network`
+91. Both methods on one work: 2,472, the same road for 2,427 (98.2%). Samples rebuilt once more with
+the same seed: **2 of 200 cited rows and 0 of 200 named rows** changed against the samples of this
+round's first rebuild.
