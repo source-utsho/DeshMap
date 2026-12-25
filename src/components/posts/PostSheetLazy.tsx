@@ -13,9 +13,9 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import { again } from '@/components/ui/lazy-part';
 import { Skeleton } from '@/components/ui/Skeleton';
-import type { PostPage } from '@/lib/posts/types';
+import type { PhotoLimits, PostPage } from '@/lib/posts/types';
 import { askName } from './my-name';
-import type { PostDraft } from './post-draft';
+import type { PostDraft, TakenPhoto } from './post-draft';
 
 const MARK = '__deshmapPost';
 
@@ -30,6 +30,10 @@ export interface PostSheetProps {
   /** What was being written when the sheet was last closed. Without it the sheet makes one and hands it out: whoever holds it keeps the words. */
   draft?: PostDraft;
   onDraft: (draft: PostDraft) => void;
+  /** What a photo's position must keep to: photoLimits() of the server. */
+  limits: PhotoLimits;
+  /** A photo that was taken before the sheet opened: a new draft begins with it. */
+  initialPhoto?: TakenPhoto;
   /** Everybody can see the post from now on. The sheet may still be open, or closed already. */
   onPosted?: (id: string, page: PostPage) => void;
   /** Signed out meanwhile, and the member wants to sign in again. The sheet has closed. */
@@ -183,9 +187,10 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
         close();
       }}
       // The second click of a double tap on "Post", on the page or in the sheet, lands on whatever took
-      // its place: the backdrop, the cross, "Close". It asks for nothing.
+      // its place: the backdrop, the cross, "Close". It asks for nothing; `data-repeat` is for a button that
+      // is tapped again and again, in a sheet over this one (PhotoDialog.tsx).
       onClickCapture={(event) => {
-        if (event.detail < 2) return;
+        if (event.detail < 2 || (event.target as Element).closest('[data-repeat]')) return;
         event.preventDefault();
         event.stopPropagation();
       }}

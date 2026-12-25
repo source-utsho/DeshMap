@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { postSettings, type PostSettings } from './settings';
+import { photoLimits, postSettings, type PostSettings } from './settings';
 
 /** Each number, its setting and what it is when nobody has set it (SPEC C8, C10, C11, C35, C38, C45; PLAN §2 o). */
 const SETTINGS: [keyof PostSettings, string, number][] = [
@@ -48,5 +48,12 @@ describe('postSettings', () => {
     const example = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
     for (const [, name, value] of SETTINGS) expect(example, name).toMatch(new RegExp(`^# ${name}=${value}\\b`, 'm'));
     expect(example).toMatch(/^DESHMAP_NET_POSTS=off\b/m);
+  });
+});
+
+describe('photoLimits', () => {
+  it('hands the phone the two numbers that the server checks a photo by', () => {
+    expect(photoLimits({})).toEqual({ maxAccuracyM: 5000, maxAgeSec: 60 });
+    expect(photoLimits({ DESHMAP_PHOTO_MAX_ACCURACY_M: '800', DESHMAP_PHOTO_MAX_AGE_SEC: '30' })).toEqual({ maxAccuracyM: 800, maxAgeSec: 30 });
   });
 });

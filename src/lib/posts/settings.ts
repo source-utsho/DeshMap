@@ -3,6 +3,7 @@
 // the number on the screen is the one that is kept to. Named in .env.example.
 
 import 'server-only';
+import type { PhotoLimits } from './types';
 
 type Env = Record<string, string | undefined>;
 
@@ -32,4 +33,10 @@ function numberOf(raw: string | undefined, start: number): number {
 
 export function postSettings(env: Env = process.env): PostSettings {
   return Object.fromEntries(Object.entries(SETTINGS).map(([key, { name, start }]) => [key, numberOf(env[name], start)])) as PostSettings;
+}
+
+/** The two that the phone holds the shutter by: handed to it by the page, so that they are the ones the server checks by. */
+export function photoLimits(env: Env = process.env): PhotoLimits {
+  const { photoMaxAccuracyM, photoMaxAgeSec } = postSettings(env);
+  return { maxAccuracyM: photoMaxAccuracyM, maxAgeSec: photoMaxAgeSec };
 }

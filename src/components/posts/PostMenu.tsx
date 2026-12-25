@@ -1,10 +1,11 @@
 'use client';
 
-// What opens under a post's "⋯" (docs/specs/network-3-posts, C7, C21, C28): "Share" for everybody
-// and, for its author, "Delete" with a second step. It hangs from the button like the share menu:
-// Escape, a press outside and the focus going on behind it close it. Later cards add their rows here.
+// What opens under a post's "⋯" (docs/specs/network-3-posts, C7, C17, C21, C28): "Share" for everybody
+// and, for its author, "Blur part of a photo" and "Delete", each with a second step. It hangs from the
+// button like the share menu: Escape, a press outside and the focus going on behind it close it. Later
+// cards add their rows here.
 
-import { LoaderCircle, Share2, Trash2 } from 'lucide-react';
+import { Blend, LoaderCircle, Share2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
@@ -12,8 +13,10 @@ import { sharedAddress } from '@/components/share/links';
 import { phoneShare, SHARE_ROW, ShareWays } from '@/components/share/ShareWays';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
-import { postPath } from '@/lib/posts/paths';
-import type { PostItem } from '@/lib/posts/types';
+import { postPath, postPhotoPath } from '@/lib/posts/paths';
+import type { PostItem, PostPhotoView } from '@/lib/posts/types';
+import { blurPhoto } from './blur-photo';
+import { BlurEditorLazy, preloadBlurEditor } from './BlurEditorLazy';
 import { deletePost, type DeleteProblem } from './list';
 
 export interface PostMenuProps {
@@ -27,8 +30,8 @@ export interface PostMenuProps {
   onGone: (id: string, how: 'deleted' | 'gone') => void;
 }
 
-/** The rows; the ways to share, where the phone has no share sheet; the question before a post is deleted. */
-type Step = 'rows' | 'ways' | 'delete';
+/** The rows; the ways to share, where the phone has no share sheet; the question before a post is deleted; which of several photos to blur. */
+type Step = 'rows' | 'ways' | 'delete' | 'photo';
 
 export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
   const { lang, t } = useI18n();
@@ -36,6 +39,9 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
   const [step, setStep] = useState<Step>('rows');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<DeleteProblem | null>(null);
+  /** The photo in the blur editor, a sheet of its own in the menu's place. */
+  const [blurring, setBlurring] = useState<PostPhotoView | null>(null);
+  const ownPhotos = post.mine ? post.photos : [];
   // The page's own name, never the member's words: a preview in a chat cannot be taken back.
   const title = lang === 'bn' ? post.page.titleBn : post.page.titleEn;
 
@@ -48,8 +54,9 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
     panel.current?.scrollIntoView({ block: 'nearest' }); // new browsers answer a promise: never returned from here
   }, [step, problem]);
 
-  // While a post is being deleted the menu stays: the answer belongs in it.
+  // While a post is being deleted the menu stays: the answer belongs in it. The blur editor closes itself.
   useEffect(() => {
+    if (blurring) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault(); // Panes reads an unclaimed Escape as "back to the map"
@@ -66,7 +73,7 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
     };
-  }, [busy, onClose, opener]);
+  }, [busy, blurring, onClose, opener]);
 
   const url = () => sharedAddress(window.location.origin, postPath(post.id), lang);
   const share = async () => {
@@ -84,6 +91,10 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
     setBusy(false);
   };
 
+  if (blurring) {
+    return <BlurEditorLazy mode="server" title={t('posts.blur')} picture={postPhotoPath(blurring, 'full')} onDone={(marks) => blurPhoto(blurring, marks, lang)} onClose={onClose} />;
+  }
+
   return (
     <div
       ref={panel}
@@ -93,7 +104,7 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
         const to = event.relatedTarget;
         if (to && !busy && !event.currentTarget.contains(to) && to !== opener.current) onClose(false);
       }}
-      aria-label={step === 'ways' ? t('share.menu.label') : step === 'delete' ? t('posts.delete.title') : t('posts.menu')}
+      aria-label={t(({ rows: 'posts.menu', ways: 'share.menu.label', delete: 'posts.delete.title', photo: 'posts.blur.which' } as const)[step])}
       className="absolute top-full right-0 z-10 w-68 scroll-my-3 rounded-card border border-line bg-surface p-2 text-left shadow-float"
       data-testid="post-menu"
       data-step={step}
@@ -107,6 +118,12 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
               {t('share.button')}
             </button>
           )}
+          {ownPhotos.length > 0 && (
+            <button type="button" className={SHARE_ROW} onPointerDown={preloadBlurEditor} onClick={() => (ownPhotos.length > 1 ? setStep('photo') : setBlurring(ownPhotos[0]!))} data-testid="post-blur">
+              <Blend aria-hidden className="size-5 flex-none text-accent" />
+              {t('posts.blur')}
+            </button>
+          )}
           {post.mine && (
             <button type="button" className={cn(SHARE_ROW, 'text-st-overdue')} onClick={() => setStep('delete')} data-testid="post-delete">
               <Trash2 aria-hidden className="size-5 flex-none" />
@@ -114,6 +131,22 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
             </button>
           )}
         </>
+      )}
+
+      {step === 'photo' && (
+        <div className="p-2">
+          <h4 className="text-body font-semibold text-fg">{t('posts.blur.which')}</h4>
+          <ul className="mt-2 grid grid-cols-2 gap-2">
+            {ownPhotos.map((photo, i) => (
+              <li key={photo.id}>
+                <button type="button" aria-label={t('posts.blur.photo', { n: i + 1, total: ownPhotos.length })} onClick={() => setBlurring(photo)} className="pressable block w-full overflow-hidden rounded-xl bg-surface-2" data-testid="post-blur-photo">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- already a sized WebP; the photo's address checks who may see it */}
+                  <img src={postPhotoPath(photo, 'thumb')} alt="" className="aspect-square w-full object-cover" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {step === 'ways' && <ShareWays title={title} url={url()} onDone={onClose} />}

@@ -6,7 +6,7 @@
 import type { AnyPlaceTier } from '../i18n/glossary';
 import { isPlaceTier } from '../i18n/glossary';
 import { isPlaceId } from '../ids';
-import type { PostPage } from '../posts/types';
+import type { PhotoLimits, PostPage } from '../posts/types';
 import type { BBox } from './config';
 
 const KEY = 'deshmap.lastPlace';
@@ -121,5 +121,7 @@ export interface Signup {
     /** The button's words, which are not in the browser: `compose.post.button`, and `compose.lead.post` for a visitor. */
     label: string;
     lead: string;
+    /** photoLimits(): what the position of a photo must keep to. */
+    limits: PhotoLimits;
   };
 }

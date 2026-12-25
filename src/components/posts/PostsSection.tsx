@@ -8,6 +8,7 @@ import { cn } from '@/components/ui/cn';
 import { formatCount } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import type { PagePosts } from '@/lib/posts/items';
+import { photoLimits } from '@/lib/posts/settings';
 import { PostButton } from './PostButton';
 import { PostList } from './PostList';
 
@@ -36,7 +37,7 @@ export async function PostsSection({ posts, name, className }: PostsSectionProps
             )}
           </h2>
           {name && (
-            <PostButton page={{ ...posts.page, name }} member={posts.member} label={t('compose.post.button')} lead={t('compose.lead.post')} className="flex-none" />
+            <PostButton page={{ ...posts.page, name }} member={posts.member} limits={photoLimits()} label={t('compose.post.button')} lead={t('compose.lead.post')} className="flex-none" />
           )}
         </div>
         <p className="text-small text-muted" data-testid="posts-intro">
