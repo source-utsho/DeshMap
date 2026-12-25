@@ -42,6 +42,11 @@ const F: Record<string, Feature> = {
   'nsdi:stale': {}, 'nsdi:recpin': {}, 'nsdi:elsewhere': { at: [90.041, 23.006], union: null },
   'nsdi:sharedrec': {}, 'nsdi:sharedwork': {}, 'nsdi:two': {},
   'nsdi:three': {}, 'nsdi:halfpick': {}, 'nsdi:pinonly': {},
+  // about 9 m inside and outside the north edge of a union, a pourashava and an upazila. The outside ones
+  // of the last two keep the gazetteer's id of the place: the outline decides, not that id.
+  'nsdi:unionin': { at: [90.003, 23.0099187] }, 'nsdi:unionout': { at: [90.003, 23.0100813], union: null },
+  'nsdi:townin': { at: [90.053, 23.0599187], union: 'm-town' }, 'nsdi:townout': { at: [90.053, 23.0600813], union: 'm-town' },
+  'nsdi:upazilain': { at: [90.003, 23.0999187], union: null }, 'nsdi:upazilaout': { at: [90.003, 23.1000813], union: null },
 };
 
 type Pick = string | null; // a feature two readers picked; null: they did not agree on one
@@ -80,7 +85,11 @@ const WORKS: Record<string, Work> = {
   bank: one('F-1', 'nsdi:bazar', { title: 'Temporary Protective work along the R/B of Kalipur River from km. 72.650 to km. 72.950 at Rampur Bazar' }),
   highway: one('F-2', 'nsdi:roadschool', { title: 'Construction of drain beside Rampur High School on Rampur-Kashipur Road (Z-4602) at ch. 3+100' }),
   shed: one('F-3', 'nsdi:bazar', { title: 'Construction of Market Shed at Rampur Bazar' }),
-  // rule 6: 1.5 km and 3 km east of the union; an upazila's own feature and another upazila's
+  // rule 6: 9 m inside and outside the outline of the work's place
+  unionIn: one('G-10', 'nsdi:unionin'), unionOut: one('G-11', 'nsdi:unionout'),
+  townIn: one('G-12', 'nsdi:townin', { places: [[3, 'm-town']] }), townOut: one('G-13', 'nsdi:townout', { places: [[3, 'm-town']] }),
+  upazilaIn: one('G-14', 'nsdi:upazilain', { places: [[4, 'z-sadar']] }), upazilaOut: one('G-15', 'nsdi:upazilaout', { places: [[4, 'z-sadar']] }),
+  // 1.5 km and 3 km east of the union; an upazila's own feature and another upazila's
   near: one('G-1', 'nsdi:near'), far: one('G-2', 'nsdi:far'),
   upazila: one('G-3', 'nsdi:h1', { places: [[4, 'z-sadar']] }),
   otherUpazila: one('G-4', 'nsdi:otherupazila', { places: [[4, 'z-sadar']] }),
@@ -154,11 +163,12 @@ async function inWorld(body: (tx: Sql) => Promise<void>): Promise<void> {
       ('u-dighi', 'union', 'Dighi', 'দিঘি', st_makeenvelope(91.000, 23.000, 91.010, 23.010, 4326)),
       ('z-sadar', 'upazila', 'Sadar', 'সদর', st_makeenvelope(89.900, 22.900, 90.100, 23.100, 4326)),
       ('z-other', 'upazila', 'Other', 'অন্য', st_makeenvelope(90.900, 22.900, 91.100, 23.100, 4326)),
+      ('m-town', 'pourashava', 'Town', 'টাউন', st_makeenvelope(90.050, 23.050, 90.060, 23.060, 4326)),
       ('d-x', 'district', 'X', 'এক্স', null)`;
     await tx`create table bld.place_up (place_id text primary key, tier text, union_id text, upazila_id text, district_id text)`;
     await tx`insert into bld.place_up values ('u-rampur', 'union', 'u-rampur', 'z-sadar', 'd-x'), ('u-kashipur', 'union', 'u-kashipur', 'z-sadar', 'd-x'),
       ('u-dighi', 'union', 'u-dighi', 'z-other', 'd-x'), ('z-sadar', 'upazila', null, 'z-sadar', 'd-x'), ('z-other', 'upazila', null, 'z-other', 'd-x'),
-      ('d-x', 'district', null, null, 'd-x')`;
+      ('m-town', 'pourashava', 'm-town', 'z-sadar', 'd-x'), ('d-x', 'district', null, null, 'd-x')`;
     await tx`create table bld.place_centre (place_id text, tier text, c geometry)`;
     await tx`insert into bld.place_centre values ('u-rampur', 'union', st_point(90.005, 23.009, 4326))`;
 
@@ -280,7 +290,7 @@ describe('step 65 (65_about_here.sql)', () => {
 
   it('gives a marker to exactly these works', () => {
     const got = [...new Set(closed.would.map((r) => names[Number(r.work_id) - 1]))];
-    expect(got).toEqual(['nsdi', 'osm', 'dghs', 'offCentre', 'shed', 'near', 'upazila', 'twoUnions', 'sameSchoolA', 'sameSchoolB', 'noKind', 'twoParts', 'agree', 'agreeParts']);
+    expect(got).toEqual(['nsdi', 'osm', 'dghs', 'offCentre', 'shed', 'unionIn', 'townIn', 'upazilaIn', 'upazila', 'twoUnions', 'sameSchoolA', 'sameSchoolB', 'noKind', 'twoParts', 'agree', 'agreeParts']);
   });
 
   it('stops when the table of place centres is empty', async () => {
@@ -358,8 +368,14 @@ describe('etl.about_rows', () => {
     expect(of(closed.would, 'shed')).toEqual(['F-3/0 nsdi:bazar']);
   });
 
-  it('rule 6: inside the best place of the record and of the work', () => {
-    expect(of(closed.would, 'near')).toEqual(['G-1/0 nsdi:near']); // 1.5 km outside the union
+  it('rule 6: inside the outline of the work\'s finest place, with no allowance', () => {
+    expect(of(closed.would, 'unionIn')).toEqual(['G-10/0 nsdi:unionin']);
+    expect(of(closed.would, 'townIn')).toEqual(['G-12/0 nsdi:townin']);
+    expect(of(closed.would, 'upazilaIn')).toEqual(['G-14/0 nsdi:upazilain']);
+    for (const w of ['unionOut', 'townOut', 'upazilaOut', 'near']) expect(of(closed.would, w), w).toEqual([]);
+  });
+
+  it('rule 6: and in or near the best place of the record', () => {
     expect(of(closed.would, 'upazila')).toEqual(['G-3/0 nsdi:h1']);
     for (const w of ['far', 'otherUpazila', 'finerWork', 'movedWork', 'recordElsewhere', 'districtOnly']) expect(of(closed.would, w), w).toEqual([]);
   });
@@ -443,6 +459,7 @@ describe('same rule as step 37', () => {
       'D-4 dghs_loc:conflict', // rule 3: the list's own upazila contradicts its point
       'D-8 osm:outline', // section 5: an outline and no point
       'E-1 nsdi:oncentre', // rule 4
+      'G-1 nsdi:near', 'G-11 nsdi:unionout', 'G-13 nsdi:townout', 'G-15 nsdi:upazilaout', // rule 6: 37 allows 2 km, and reads the gazetteer's ids
       'G-5 nsdi:finer', 'G-6 nsdi:moved', 'G-7 nsdi:lost', // rule 6 on the work's place
       'H-10 nsdi:three', 'H-11 nsdi:three', 'H-13 nsdi:halfpick', 'H-15 nsdi:pinonly', // rule 7 over every agreed pick
       'H-7 nsdi:sharedwork', 'H-8 nsdi:sharedwork', // rule 7 on the works' places
@@ -506,7 +523,7 @@ describe('the nightly checks (etl/check/about.ts)', () => {
   });
 
   const id = workId;
-  const FAR = "about-here markers not in the work's finest place, or over about 2 km outside it or their record's";
+  const FAR = "about-here markers outside the work's finest place, or far outside their record's";
   const FACTS = '"about here" facts holding coordinates, a feature id, a reader or a key not theirs';
   const sibling = `insert into pub_next.record values ('Z-2', ${id('nsdi')});
       insert into pub_next.loc_candidate (record_id, work_id, task, part, n_parts, priority, payload, input_hash) values ('Z-2', 'Z-2', 'site'`;
@@ -554,6 +571,11 @@ describe('the nightly checks (etl/check/about.ts)', () => {
     ['about-here markers the readings of the work contradict', `delete from ${A} where work_id = ${id('twoParts')} and part = 2; update ${A} set n_parts = 1 where work_id = ${id('twoParts')}`],
     ['about-here markers the readings of the work contradict', `${sibling}, 0, 1, 1, '{}', repeat('e', 32)); ${siblingAnswers}`],
     ['about-here markers the readings of the work contradict', `${sibling}, 1, 2, 1, '{}', repeat('e', 32))`],
+    // rule 6: 9 m outside, at each tier (the outline pulled in by 18 m); a place with no outline
+    [FAR, `update pub_next.place set geom = st_makeenvelope(90.000, 23.000, 90.010, 23.0098374, 4326) where place_id = 'u-rampur'`],
+    [FAR, `update pub_next.place set geom = st_makeenvelope(90.050, 23.050, 90.060, 23.0598374, 4326) where place_id = 'm-town'`],
+    [FAR, `update pub_next.place set geom = st_makeenvelope(89.900, 22.900, 90.100, 23.0998374, 4326) where place_id = 'z-sadar'`],
+    [FAR, `update pub_next.place set geom = null where place_id = 'm-town'`],
     // rule 6: counted in the upazila while the work has a union far away; the record's own place far away
     [FAR, `update pub_next.work_place set place_id = 'u-dighi' where work_id = ${id('nsdi')}; insert into pub_next.work_place values (${id('nsdi')}, 9, 4, 'z-sadar', 'd-x', 'z-sadar', null); update ${A} set place_id = 'z-sadar', union_id = null where work_id = ${id('nsdi')}`],
     [FAR, `update pub_next.record_place set place_id = 'u-dighi' where record_id = 'A-1'`],
