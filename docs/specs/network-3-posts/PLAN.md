@@ -1397,7 +1397,7 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | 9b | | | | |
 | 10 | | | | |
 | 11 | | | | |
-| 12 | 0.49 (10.36) | | | |
+| 12 | 0.49 (10.36) | 0.41 (6.14) | | |
 | 13a | | | | |
 | 13b | | | | |
 | 14 | | | | |
