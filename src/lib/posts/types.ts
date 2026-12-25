@@ -55,7 +55,7 @@ export interface PhotoLimits {
   maxAgeSec: number;
 }
 
-/* ───────────── card 3: the strip ───────────── */
+/* ───────────── the strip ───────────── */
 
 /**
  * The strip under a post, "In the record: …" (SPEC C22): the facts of the post's page as that
@@ -72,7 +72,7 @@ export type Strip =
   /** An office or a firm whose header has no fact: its name, so that the line does not end at its colon. */
   | { kind: 'name'; href: string; name: string };
 
-/* ───────────── card 4: a post as a reader gets it ───────────── */
+/* ───────────── a post as a reader gets it ───────────── */
 
 /** The page a post is for, as it is now. */
 export interface PostPageView extends PageRef {
@@ -144,7 +144,7 @@ export interface PostList {
   ended?: true;
 }
 
-/* ───────────── card 5: a post as a card draws it ───────────── */
+/* ───────────── a post as a card draws it ───────────── */
 
 /** A post with the strip of its page (./items.ts makes it); null: that page is no longer in the data (C30). */
 export interface PostItem extends PostView {
@@ -190,7 +190,7 @@ export interface CommentsNow {
   readAt: number;
 }
 
-/* ───────────── card 15: "My page" ───────────── */
+/* ───────────── "My page" ───────────── */
 
 /** What a member can be told of a post or a comment (app.member_notice.kind). `report_decided` is about somebody else's, which this member reported: with a rule it was removed by it, without one it stays up. */
 export const NOTICE_KINDS = ['hidden', 'removed', 'blurred', 'removal_asked', 'put_back', 'report_decided', 'let_through', 'refused'] as const;
