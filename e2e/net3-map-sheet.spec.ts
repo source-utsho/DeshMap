@@ -136,13 +136,14 @@ for (const lang of LANGS) {
   });
 }
 
-test('it comes from the server and brings no script; the country’s sheet has none, nor has a page without posts', async ({ page }) => {
+test('it comes from the server and brings no client part; the country’s sheet has none, nor has a page without posts', async ({ page }) => {
   const get = async (query: string) => {
     const response = await page.request.get(`/?${query}lang=en`);
     expect(response.status()).toBe(200);
     const html = await response.text();
-    const scripts = new Set([...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map((m) => m[1]));
-    return { drawn: html.replace(/<script[\s\S]*?<\/script>/g, ''), scripts: [...scripts].sort() };
+    // Each client part of a page is named in the data that comes with its HTML: `5:I[module,[files],"Name"]`.
+    const parts = new Set([...html.matchAll(/:I\[.*?,\\"([^"\\]*)\\"\]\\n/g)].map((m) => m[1]));
+    return { drawn: html.replace(/<script[\s\S]*?<\/script>/g, ''), parts: [...parts].sort() };
   };
   const [work, place, noWork, noPlace, country] = [await get(`work=${busy}&`), await get(`place=${UPAZILA}&`), await get(`work=${quiet}&`), await get(`place=${QUIET}&`), await get('')];
   for (const { drawn } of [work, place]) {
@@ -154,8 +155,9 @@ test('it comes from the server and brings no script; the country’s sheet has n
     expect(drawn).not.toContain('map-sheet-posts');
     expect(drawn).not.toContain(WORDS.en.title);
   }
-  expect(work.scripts).toEqual(noWork.scripts);
-  expect(place.scripts).toEqual(noPlace.scripts);
+  expect(work.parts.length).toBeGreaterThan(5);
+  expect(work.parts).toEqual(noWork.parts);
+  expect(place.parts).toEqual(noPlace.parts);
 });
 
 test('a hidden post is gone from both sheets at the next request', async ({ page }) => {
