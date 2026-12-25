@@ -832,6 +832,17 @@ test('of works near by nothing is said before all squares around have answered: 
   await expect(page.getByTestId('camera-shutter-hint')).toHaveText(fill(cameraEn['shutter.none'], 'en'));
 });
 
+test('the works near by cannot be fetched: the camera view says that, and not that there are none', async ({ page, allowProblems }) => {
+  allowProblems.value = true; // the browser writes down an answer that failed
+  await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  let asked = 0;
+  await page.route('**/api/tiles/cards/**', (route) => route.fulfill(++asked === 9 ? { status: 503 } : { json: { works: [], areas: [] } }));
+  await toPane(page, phone, beside(empty.at(-1)!, 0));
+  await expect(page.getByTestId('camera-no-works')).toHaveText(fill(cameraEn.loadFailed, 'en'));
+  await expect(page.getByTestId('camera-shutter-hint')).toHaveCount(0);
+});
+
 test('a visitor on /capture joins first, and then the camera is there', async ({ page }) => {
   const work = unplaced.pop()!;
   const who = await account({ way: 'email' });
