@@ -119,6 +119,16 @@ it leaves out and why; the source's own published fields, never a person's priva
   carry `[removed]` where a phone-shaped number stood). The site states no licence; by the owner's
   rule (25 Dec 2026) it is a private matching aid: its rows never leave DeshMap, its passing
   drawings may be drawn on the site (licence `lgcrrp-mis`).
+- `researched_footprint` (the sources lane's audited findings of where the largest contracts are,
+  card RF1; a location aid, makes no records): ids and codes, the class, the reader's position as
+  stored and as numbers, the cited list and object id, km marks, the host name of the document's web
+  address (never the address itself: readers wrote words there, and the warehouse's person screen
+  does not read it), the audit's findings, the flags, the computed facts (metres, ids, counts),
+  value and provenance. **Never** its free text (`tie_quote`, `label`, `audit_note`,
+  `quote_address`, `held_reason`, `licence_note`, `earlier_tender_or_package`) nor the names beside
+  ids (`pt_*_name`, `near_*_name`, `near_admin_centre_what`): names come from DeshMap's own tables by
+  id. **Held rows** (resettlement or social documents, waiting for the owner) are not copied at all.
+  Nothing of it is shown or handed on as it is (docs/specs/researched-footprints/SPEC.md §12).
 - **Suppliers and winners** (World Bank, AIIB, IsDB, BPPA) are shown only when the name reads as a
   firm (`etl.firm_name_shown`: an individual consultant is a private person; the World Bank's
   "INDIVIDUAL CONSULTANT" is not a name; since the second independent check of R1 an official's
