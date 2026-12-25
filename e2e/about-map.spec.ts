@@ -157,7 +157,7 @@ test.describe('about here, the map', () => {
       // the pins layer itself, reading the test's point: same look, same place in the order, same taps
       const after = map.getStyle().layers[map.getStyle().layers.findIndex((l) => l.id === 'dm-pins') + 1].id;
       map.removeLayer('dm-pins');
-      const copy = { ...pins, source: 'test-pin' };
+      const copy: Record<string, unknown> = { ...pins, source: 'test-pin' };
       delete copy['source-layer'];
       map.addLayer(copy as never, after);
     }, at);
