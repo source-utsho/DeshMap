@@ -164,13 +164,19 @@ for (const lang of LANGS) {
     await expect(sheet.getByTestId('blur-yes')).toBeDisabled();
 
     // Two marks, up, down and to the side; neither the page nor the photo moves under them. One of them goes with a tap.
-    const photoAt = await sheet.getByTestId('blur-photo').boundingBox();
+    const place = () =>
+      sheet.getByTestId('blur-photo').evaluate(async (el) => {
+        await Promise.allSettled(el.closest('dialog')!.getAnimations({ subtree: true }).map((moving) => moving.finished)); // the sheet has come up
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      });
+    const photoAt = await place();
     await drawPart(page, LEFT);
     await expect(sheet.getByTestId('blur-count')).toHaveText(w.one);
     await drawPart(page, RIGHT);
     await expect(sheet.getByTestId('blur-count')).toHaveText(w.two);
     expect(await page.evaluate(() => [window.scrollY, window.visualViewport!.scale])).toEqual([top, 1]);
-    expect(await sheet.getByTestId('blur-photo').boundingBox()).toEqual(photoAt);
+    expect(await place()).toEqual(photoAt);
     for (const part of [LEFT, RIGHT]) expect(await shows(page, part.within)).toBeLessThan(BLURRED);
     expect(await shows(page, BETWEEN)).toBeGreaterThan(CLEAR);
     await marksOf(page).first().tap();
