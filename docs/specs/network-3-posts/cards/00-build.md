@@ -6,8 +6,8 @@ says how. This page holds what is the same for every card, and what step 2 taugh
 ## Order
 
 Part 1 (the owner's go of 25 December 2026 covers part 1 only):
-(1 ∥ 3a ∥ 8a) → (2 ∥ 3 ∥ 4) → (5a ∥ 6 ∥ 8) → (5b ∥ 7 ∥ 12) → (9 ∥ 13 ∥ 14) → (10 ∥ 15) → (11 ∥ 16) →
-sweep → gates → walk on a test server. Part 2 (17 to 33) starts after the owner has seen the
+(1 ∥ 3a ∥ 8a) → (2 ∥ 3 ∥ 4) → (5a ∥ 6 ∥ 8) → (5b ∥ 7 ∥ 12) → (9a ∥ 9b ∥ 13a ∥ 13b ∥ 14) → (10 ∥ 15) →
+(11 ∥ 16) → sweep → gates → walk on a test server. Part 2 (17 to 33) starts after the owner has seen the
 measured cost.
 
 3a and 8a need nothing from card 1. Card 1 is reviewed before any other card starts. A later card is

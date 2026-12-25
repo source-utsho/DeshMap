@@ -43,7 +43,7 @@ your addresses in `e2e/net3-requests.spec.ts`.
   `outside`.
 - The access rule is `visible.ts`; compare at read time, so a hidden post's photo is gone at the next request.
   `private, no-cache` with an `ETag` made from the stored name (a hash, not the name). The 304 comes after
-  the access check.
+  the access check. The address may carry `v` (card 4): it changes with the picture and is otherwise ignored.
 - A new file is written before the row that names it, and removed again when the row fails.
 - The trash is emptied also while posts are switched off: a deleted photo's file must go. Look first
   whether the table is there: the worker may run before the migration.

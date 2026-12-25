@@ -530,7 +530,8 @@ to finish merges the step branch in, as in step 2):
   shared page facts: `facts.tsx` and the four headers) and **8a** (the photo rules as plain
   functions: the lock, `photo-position.ts`, `at-site.ts`, the blur) need nothing from card 1 and run
   beside it; cards 3 and 8 then build on them. **5a** (the post card and the four pages) runs with 6
-  and 8; **5b** (the post's own address, sharing) runs with 7 and 12. **13a** (post items and the chip
+  and 8; **5b** (the post's own address, sharing) runs with 7 and 12. **9a** (the member's own blur) and
+  **9b** (the post camera) touch different files. **13a** (post items and the chip
   in the feed) and **13b** (the feed's "Post" and the page chooser, which moves there from card 7)
   touch different files. Each check stays with its card.
 - **Part 1 ends after cards 11 and 16.** With the switch on in a test run, members can then post
