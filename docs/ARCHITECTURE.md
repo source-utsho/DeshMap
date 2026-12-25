@@ -1078,7 +1078,7 @@ etl/refresh.sh from 36                          # steps 36.., checks, swap (refu
 etl/refresh.sh from 36 --build-only             # steps 36.. only: no checks, no swap, pub_next stays
 etl/refresh.sh from 36 --build-only --unverified  # the same past the refusals (to measure; never swaps)
 etl/build/from.sh check 36                      # would `from 36` run now? every reason it would not
-etl/build/from.sh starts                        # the steps it can start at: 30 35 36 37 40 50
+etl/build/from.sh starts                        # the steps it can start at: 30 35 36 37 40 50 65
 pnpm exec tsx etl/build/steps.ts                # the table below, as the SQL says it
 ```
 
@@ -1091,7 +1091,8 @@ start it says how each earlier table comes back:
   the keys, indexes, comments and foreign keys), when no step from NN on changes it;
 - `keep`: a step from NN on changes it (for most starts `bld.record_place`, which steps 30 to 38
   all add to; `pub_next.road` and `road_unit`, which step 36 changes; `pub_next.loc_candidate`,
-  which 37 and 50 change). `build.sh` copies it just before step NN into
+  which 37 and 50 change; for `from 65`, `pub_next.firm` and `office`, whose search columns step 90
+  fills in). `build.sh` copies it just before step NN into
   `bld.keepNN_<schema>_<table>`, but only when the same run has just run the step before NN;
   `from NN` puts that copy back (a `pub_next` table shaped as the live `pub`'s, keys, index names
   and foreign keys included, with the kept rows);

@@ -30,7 +30,7 @@ FROM_ETL="$(cd "$FROM_HERE/.." && pwd -P)"
 # changing a step, `pnpm exec tsx etl/build/steps.ts` prints the table to paste here. A new start
 # is a new `start NN copy` line (the test then fills in the rest).
 STEP_TABLE="$(cat <<'TABLE'
-steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharpen 36_locate 37_compound 37_lgcrrp 37_loc_agent 37_rhd 38_site_confirm 40_work_place 50_work 51_place_hint 52_work_road 60_firm_office 70_stats 80_indicator 90_search_index
+steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharpen 36_locate 37_compound 37_lgcrrp 37_loc_agent 37_rhd 38_site_confirm 40_work_place 50_work 51_place_hint 52_work_road 60_firm_office 65_about_here 70_stats 80_indicator 90_search_index
 00_places outside src
 10_links needs pub_next.place_alias
 10_links outside src
@@ -76,6 +76,8 @@ steps 00_places 10_links 12_sources 20_record 30_place 32_place_sources 35_sharp
 60_firm_office needs bld.place_up pub_next.place pub_next.place_alias pub_next.record pub_next.work pub_next.work_place
 60_firm_office changes pub_next.work pub_next.work_place
 60_firm_office outside gate:purchase src
+65_about_here needs bld.place_centre bld.place_up pub_next.loc_candidate pub_next.place pub_next.record pub_next.record_place pub_next.work pub_next.work_place
+65_about_here outside app.loc_answer gate:agent_site_about gz
 70_stats needs bld.place_cur pub_next.place pub_next.work pub_next.work_place
 80_indicator needs pub_next.record pub_next.work
 90_search_index needs bld.build_day pub_next.firm pub_next.office pub_next.work pub_next.work_place
@@ -95,10 +97,13 @@ start 37 keep bld.record_place pub_next.loc_candidate
 start 37 reuse bld.place_centre bld.place_cur bld.place_up
 start 40 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.road pub_next.road_unit
 start 40 keep pub_next.loc_candidate
-start 40 reuse bld.place_cur bld.place_up bld.record_place
+start 40 reuse bld.place_centre bld.place_cur bld.place_up bld.record_place
 start 50 copy pub_next.loc_backtest pub_next.place pub_next.place_alias pub_next.record pub_next.record_place pub_next.road pub_next.road_unit
 start 50 keep pub_next.loc_candidate
-start 50 reuse bld.place_cur bld.place_up bld.work_place
+start 50 reuse bld.place_centre bld.place_cur bld.place_up bld.work_place
+start 65 copy pub_next.loc_backtest pub_next.loc_candidate pub_next.place pub_next.place_alias pub_next.place_hint pub_next.record pub_next.record_place pub_next.road pub_next.road_unit pub_next.work pub_next.work_place pub_next.work_road
+start 65 keep pub_next.firm pub_next.office
+start 65 reuse bld.build_day bld.place_centre bld.place_cur bld.place_up
 TABLE
 )"
 

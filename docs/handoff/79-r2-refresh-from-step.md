@@ -86,8 +86,9 @@ Gates and answers are not a blocker in the same way:
 
 - a gate that only steps 36 and later read never blocks `from 36` (tested: `gazetteer_b`). Only
   `typed_coords`, read by step 30, blocks it;
-- new reader answers or votes block only `from 40` and `from 50`, because steps 37 and 38 read
-  them; `from 37` takes them.
+- new reader answers or votes block only `from 40`, `from 50` and `from 65`, because steps 37 and
+  38 read them (and 50, before 65); `from 37` takes them. `from 65` takes no gate change at all:
+  steps 36 and 51 read every gate (`gate:*`).
 - A full build now copies `bld.record_place` three times (keeps for starts 35, 36, 37) and
   `pub_next.loc_candidate` three times (37, 40, 50); `build.sh` logs the seconds of each keep.
   Measured cost: pending.
