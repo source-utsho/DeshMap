@@ -183,6 +183,9 @@ export const loc = {
   'about.howNoMark': 'দুটি আলাদা যন্ত্র-পাঠে কাজের লেখা পড়ে একই প্রতিষ্ঠান বাছাই করা হয়েছে: {name}। প্রতিষ্ঠানটির জায়গা শুধু {list}-এ আছে, তাই একে ঠিক জায়গা বলা হচ্ছে না।',
   'about.ask': 'ঠিক জায়গাটি জানেন? দেখিয়ে দিন',
   'about.wrong': 'প্রতিষ্ঠানটি ভুল? জানান',
+  // the map's key and, for a screen reader, its preview: here, not in `map`, which every page gets
+  'about.legend': 'প্রায় এখানে — প্রতিষ্ঠানের জায়গা, ঠিক নয়',
+  'about.aria': '{headline}: প্রায় এখানে, ঠিক নয়',
   'about.list.short.nsdi': 'এনএসডিআই',
   'about.list.short.osm': 'ওপেনস্ট্রিটম্যাপ',
   'about.list.short.dghs_loc': 'ডিজিএইচএস',

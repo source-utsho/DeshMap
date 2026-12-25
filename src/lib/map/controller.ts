@@ -44,6 +44,8 @@ export interface WorkClick {
   /** The work's anchor record id (`/w/<recordId>`). */
   recordId: string;
   lngLat: LngLat;
+  /** An "about here" marker was tapped, not a pin or a road. */
+  about?: boolean;
 }
 
 export interface MapMove {
@@ -79,6 +81,11 @@ export interface MapController {
   setSelectedPlace(placeId: string | null): void;
   /** Rings a work's pin or road (its anchor record id); null clears. */
   setSelectedWork(recordId: string | null): void;
+  /**
+   * Whether "about here" markers may show (the server's answer, HomeView.about): their layers and
+   * taps exist only while they may. Off until told otherwise.
+   */
+  setAbout(on: boolean): void;
   /** The selected place's chip, drawn at every zoom with the sheet's numbers; null clears. */
   setSelectedChip(chip: SelectedChip | null): void;
   /** Applies the visitor's filters and metric to the data layers, without rebuilding the map. */
