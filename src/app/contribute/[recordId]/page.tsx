@@ -1,11 +1,15 @@
 // /contribute/[recordId] — add a photo set, the site's pin or a report to a work (docs/SPEC.md §8).
 // Everything sent is pending until a moderator approves it. Owner: the contributions session.
+//
+// While people's posts are on (network step 3, C66, C67) the pin and the site check are what is left, still
+// without an account. An address of the old photo or report form says what those are now, with the way to post.
 
 import { ArrowLeft, Ban, KeyRound, UserRound } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ContributeForms, type ContributeKind } from '@/components/contrib/ContributeForms';
+import { PostButton } from '@/components/posts/PostButton';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -13,13 +17,15 @@ import { PrecisionBadge } from '@/components/ui/PrecisionBadge';
 import { StageChip } from '@/components/ui/StageChip';
 import { workHeadline } from '@/components/work/WorkCard';
 import { currentViewer } from '@/lib/auth/viewer';
-import { defaultPhotoTag } from '@/lib/contrib/rules';
+import { defaultPhotoTag, takenWithPosts } from '@/lib/contrib/rules';
 import { getPlace, getPlaceOutline, getWork, type GeoJsonGeometry } from '@/lib/data';
 import { placeName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { workPath } from '@/lib/ids';
 import type { BBox } from '@/lib/map/config';
 import { basemapTileUrl } from '@/lib/map/config';
+import { postsLive } from '@/lib/posts/live';
+import { photoLimits } from '@/lib/posts/settings';
 import { mapFontFamilies } from '../../fonts';
 
 type Props = { params: Promise<{ recordId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -41,7 +47,9 @@ export default async function ContributePage({ params, searchParams }: Props) {
   const { lang, t } = await getT();
   const work = await getWork(recordId);
   if (!work) notFound();
-  const add = typeof query.add === 'string' && (KINDS as readonly string[]).includes(query.add) ? (query.add as ContributeKind) : null;
+  const asked = typeof query.add === 'string' && (KINDS as readonly string[]).includes(query.add) ? (query.add as ContributeKind) : null;
+  const posts = postsLive();
+  const closed = posts && asked !== null && !takenWithPosts(asked);
 
   const viewer = await currentViewer();
   const blocked = viewer.identityBlocked || Boolean(viewer.account?.blocked);
@@ -77,6 +85,21 @@ export default async function ContributePage({ params, searchParams }: Props) {
         </div>
       </section>
 
+      {closed && !blocked && (
+        <section aria-label={t('compose.post.button')} className="mt-4 rounded-card border border-line bg-surface-2/60 p-4" data-testid="closed-form">
+          <p className="text-body text-fg">{t('compose.closed.form')}</p>
+          <PostButton
+            page={{ kind: 'work', id: work.recordId, name: workHeadline(work.card, lang) }}
+            member={viewer.account !== null}
+            limits={photoLimits()}
+            label={t('compose.post.button')}
+            lead={t('compose.lead.post')}
+            className="mt-3 w-full sm:w-auto"
+          />
+          <p className="mt-4 text-small text-muted">{t('compose.entry.map')}</p>
+        </section>
+      )}
+
       <div className="mt-6">
         {blocked ? (
           <EmptyState icon={Ban} title={t('contrib.page.blocked')} />
@@ -84,10 +107,11 @@ export default async function ContributePage({ params, searchParams }: Props) {
           <ClientMessages namespaces={['contrib']}>
             <ContributeForms
               recordId={work.recordId}
-              initial={add}
+              initial={closed ? null : asked}
               defaultTag={defaultPhotoTag(work.card.stage)}
               map={{ tiles: basemapTileUrl(), fonts: mapFontFamilies, bbox, outline, known }}
               sites={work.places.flatMap((p) => (p.placeKey ? [p.placeKey] : []))}
+              posts={posts}
             />
           </ClientMessages>
         )}

@@ -49,6 +49,8 @@ function errorKey(code: string) {
       return 'contrib.error.no_such_site' as const;
     case 'already_answered':
       return 'contrib.error.already_answered' as const;
+    case 'closed':
+      return 'contrib.error.closed' as const;
     default:
       return 'contrib.error.generic' as const;
   }
@@ -62,6 +64,8 @@ export interface ContributeFormsProps {
   map: { tiles: string; fonts: MapFonts; bbox: BBox | null; outline: string | null; known: GeoJsonGeometry[] };
   /** The work's sites a visitor may answer "Is this the site?" about (docs/LOCATE.md method 8); none: no such tab. */
   sites?: string[];
+  /** People's posts are on: photos and reports are posts (network step 3, C66), and the place and the site check are what is left here. */
+  posts?: boolean;
 }
 
 /**
@@ -69,13 +73,15 @@ export interface ContributeFormsProps {
  * map, or a report. Each is sent on its own and waits for a moderator; the page then says so and
  * offers the next thing. The chosen kind is kept in the address (?add=), so a reload stays put.
  */
-export function ContributeForms({ recordId, initial, defaultTag, map, sites = [] }: ContributeFormsProps) {
+export function ContributeForms({ recordId, initial, defaultTag, map, sites = [], posts = false }: ContributeFormsProps) {
   const { t } = useI18n();
-  const KINDS: ContributeKind[] = sites.length ? ['confirm', ...BASE_KINDS] : BASE_KINDS;
+  const KINDS: ContributeKind[] = posts ? (sites.length ? ['pin', 'confirm'] : ['pin']) : sites.length ? ['confirm', ...BASE_KINDS] : BASE_KINDS;
+  const several = KINDS.length > 1;
+  const first = posts ? 'pin' : 'photos';
   const [site, setSite] = useState<string | null>(sites[0] ?? null);
   const [answer, setAnswer] = useState<ConfirmAnswer | null>(null);
   const id = useId();
-  const [kind, setKind] = useState<ContributeKind>(initial === 'confirm' && !sites.length ? 'photos' : (initial ?? 'photos'));
+  const [kind, setKind] = useState<ContributeKind>(initial === 'confirm' && !sites.length ? first : (initial ?? first));
   const [sent, setSent] = useState<ContributeKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,8 +92,11 @@ export function ContributeForms({ recordId, initial, defaultTag, map, sites = []
   const [missing, setMissing] = useState<'category' | 'text' | null>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const panel = useRef<HTMLDivElement>(null);
+  /** With posts on, the address of an old form stays until something is chosen here: what the page says about it goes with it. */
+  const asCame = useRef(posts);
 
   useEffect(() => {
+    if (asCame.current) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get('add') !== kind) {
       url.searchParams.set('add', kind);
@@ -96,6 +105,7 @@ export function ContributeForms({ recordId, initial, defaultTag, map, sites = []
   }, [kind]);
 
   const choose = (next: ContributeKind) => {
+    asCame.current = false;
     setKind(next);
     setError(null);
     setMissing(null);
@@ -166,15 +176,17 @@ export function ContributeForms({ recordId, initial, defaultTag, map, sites = []
         <h2 className="mt-4 text-title font-semibold text-fg">{t('contrib.sent.title')}</h2>
         <p className="mx-auto mt-2 max-w-md text-body text-muted">{t(sent === 'confirm' ? 'contrib.confirm.sent' : 'contrib.sent.body')}</p>
         <div className="mt-6 flex flex-col items-stretch gap-2 sm:flex-row sm:justify-center">
-          <Button
-            variant="primary"
-            onClick={() => {
-              setSent(null);
-              choose(KINDS[(KINDS.indexOf(sent) + 1) % KINDS.length]);
-            }}
-          >
-            {t('contrib.sent.more')}
-          </Button>
+          {several && (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setSent(null);
+                choose(KINDS[(KINDS.indexOf(sent) + 1) % KINDS.length]);
+              }}
+            >
+              {t('contrib.sent.more')}
+            </Button>
+          )}
           <Link href="/me" className={buttonClass('outline', 'no-underline')}>
             {t('contrib.sent.me')}
           </Link>
@@ -189,39 +201,41 @@ export function ContributeForms({ recordId, initial, defaultTag, map, sites = []
   return (
     <div>
       <h2 className="text-body font-semibold text-fg" id={`${id}-choose`}>
-        {t('contrib.page.choose')}
+        {several ? t('contrib.page.choose') : t(`contrib.kind.${KINDS[0]}`)}
       </h2>
-      <div role="tablist" aria-labelledby={`${id}-choose`} className={cn('mt-2 grid gap-2', KINDS.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
-        {KINDS.map((k, i) => {
-          const selected = kind === k;
-          return (
-            <button
-              key={k}
-              ref={(el) => {
-                tabs.current[i] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`${id}-tab-${k}`}
-              aria-selected={selected}
-              aria-controls={`${id}-panel`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => choose(k)}
-              onKeyDown={(e) => onTabKey(e, i)}
-              data-testid={`tab-${k}`}
-              className={cn(
-                'pressable flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 text-small font-medium',
-                selected ? 'border-accent bg-accent-soft text-fg shadow-[inset_0_0_0_1px_var(--accent)]' : 'border-line bg-surface text-muted hover:text-fg',
-              )}
-            >
-              <span className={cn(selected ? 'text-accent' : 'text-muted')}>{KIND_ICON_NODES[k]}</span>
-              {t(`contrib.kind.${k}`)}
-            </button>
-          );
-        })}
-      </div>
+      {several && (
+        <div role="tablist" aria-labelledby={`${id}-choose`} className={cn('mt-2 grid gap-2', KINDS.length === 4 ? 'grid-cols-4' : KINDS.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
+          {KINDS.map((k, i) => {
+            const selected = kind === k;
+            return (
+              <button
+                key={k}
+                ref={(el) => {
+                  tabs.current[i] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`${id}-tab-${k}`}
+                aria-selected={selected}
+                aria-controls={`${id}-panel`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => choose(k)}
+                onKeyDown={(e) => onTabKey(e, i)}
+                data-testid={`tab-${k}`}
+                className={cn(
+                  'pressable flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 text-small font-medium',
+                  selected ? 'border-accent bg-accent-soft text-fg shadow-[inset_0_0_0_1px_var(--accent)]' : 'border-line bg-surface text-muted hover:text-fg',
+                )}
+              >
+                <span className={cn(selected ? 'text-accent' : 'text-muted')}>{KIND_ICON_NODES[k]}</span>
+                {t(`contrib.kind.${k}`)}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      <div ref={panel} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${kind}`} className="mt-5" data-testid={`panel-${kind}`}>
+      <div ref={panel} role={several ? 'tabpanel' : 'group'} id={`${id}-panel`} aria-labelledby={several ? `${id}-tab-${kind}` : `${id}-choose`} className={several ? 'mt-5' : 'mt-1'} data-testid={`panel-${kind}`}>
         <p className="mb-4 text-small text-muted">
           {kind === 'photos' ? t('contrib.photos.howTo') : kind === 'pin' ? t('contrib.pin.howTo') : kind === 'confirm' ? t('contrib.confirm.mapNote') : t('contrib.page.rules')}
         </p>
@@ -246,7 +260,7 @@ export function ContributeForms({ recordId, initial, defaultTag, map, sites = []
             <p className="mt-4 text-caption text-muted">{t('contrib.photos.privacy')}</p>
           </>
         )}
-        {kind === 'pin' && <PinPicker {...map} value={pin} onChange={setPin} />}
+        {kind === 'pin' && <PinPicker {...map} posts={posts} value={pin} onChange={setPin} />}
         {kind === 'report' && (
           <ReportFields
             category={category}

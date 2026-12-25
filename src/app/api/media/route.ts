@@ -2,6 +2,9 @@
 // and GPS are read, it is re-encoded to WebP without metadata and stored; the answer is its id,
 // which the photo set then names (POST /api/contrib). One photo per request, so on a slow
 // connection each photo arrives (or is retried) on its own.
+//
+// Closed while people's posts are on (network step 3, C9, C66): a photo is a member's post then, taken with
+// the live camera, and comes by /api/posts/photo.
 
 import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
@@ -13,12 +16,14 @@ import { MAX_UNATTACHED_UPLOADS, MAX_UPLOAD_BYTES } from '@/lib/contrib/rules';
 import { countUnattached } from '@/lib/contrib/store';
 import { json, payloadTooLarge } from '@/lib/http';
 import { identityOrRefusal } from '@/lib/identity';
+import { postsLive } from '@/lib/posts/live';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest): Promise<Response> {
   const refused = await guardWrite(request, LIMITS.uploadIp);
   if (refused) return refused;
+  if (postsLive()) return refuse(403, 'closed');
 
   // Refused before a byte is read when the browser says it is too big.
   const declared = Number(request.headers.get('content-length') ?? 0);

@@ -20,6 +20,7 @@ export type UploadProblemKey =
   | 'contrib.error.too_many_unsent'
   | 'contrib.page.blocked'
   | 'contrib.error.offline'
+  | 'contrib.error.closed'
   | 'contrib.error.generic';
 
 export interface PickedPhoto {
@@ -54,6 +55,7 @@ export function uploadProblem(code: string): UploadProblemKey {
   if (code === 'too_many_unsent') return 'contrib.error.too_many_unsent';
   if (code === 'blocked') return 'contrib.page.blocked';
   if (code === 'offline') return 'contrib.error.offline';
+  if (code === 'closed') return 'contrib.error.closed';
   return 'contrib.error.generic';
 }
 

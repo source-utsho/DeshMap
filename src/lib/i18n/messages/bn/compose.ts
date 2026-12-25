@@ -187,6 +187,8 @@ export const compose = {
   'shot.finish': 'পোস্টটি শেষ করুন',
 
   // — card 11: the old forms close —
+  // পুরোনো ছবি বা খবরের ফর্মের ঠিকানায়।
+  'closed.form': 'কাজের ছবি আর খবর এখন পোস্ট হিসেবে দেওয়া হয়। পোস্ট করলেই সবাই দেখবেন, আপনার বেছে নেওয়া নামে।',
 
   // — card 12: posts in the feed, the server —
 

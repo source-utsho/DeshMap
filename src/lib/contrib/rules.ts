@@ -10,6 +10,12 @@ import { BANGLADESH_BBOX, insideBBox, type LngLat } from '../map/config';
 export const CONTRIBUTION_KINDS = ['pin', 'photos', 'report', 'confirm', 'open', 'answer'] as const;
 export type ContributionKind = (typeof CONTRIBUTION_KINDS)[number];
 
+/**
+ * What still takes something new while people's posts are on (docs/specs/network-3-posts, C66, C67): where a work
+ * is, from anybody, without an account, after a moderator. A photo or a few words about a work is a member's post.
+ */
+export const takenWithPosts = (kind: ContributionKind): boolean => kind === 'pin' || kind === 'confirm';
+
 export const CONTRIBUTION_STATUSES = ['pending', 'approved', 'rejected', 'removed', 'withdrawn'] as const;
 export type ContributionStatus = (typeof CONTRIBUTION_STATUSES)[number];
 

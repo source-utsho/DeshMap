@@ -183,6 +183,8 @@ export const compose: Translation<typeof source> = {
   'shot.finish': 'Finish your post',
 
   // — card 11: the old forms close —
+  // At an address of the old photo or report form.
+  'closed.form': 'Photos and words about a work are posts now. As soon as you post, everybody sees it, under the name you choose.',
 
   // — card 12: posts in the feed, the server —
 

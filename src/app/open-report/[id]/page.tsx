@@ -4,7 +4,8 @@
 // line, and never part of any official record. Owner: the contributions session.
 //
 // Under the photos, "Which work is this?" (src/lib/contrib/answer.ts): every approved answer, by the
-// work it names, and on an approved report the chooser to give one's own (one per device).
+// work it names, and on an approved report the chooser to give one's own (one per device). While people's
+// posts are on (network step 3, C66) the report and its answers stay to be read, and no answer is taken.
 
 import { MapPin, MessageSquareReply, Route, Users } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -25,6 +26,7 @@ import { formatDate } from '@/lib/format';
 import { placeName, type Precision } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { placePath, workPath } from '@/lib/ids';
+import { postsLive } from '@/lib/posts/live';
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -46,7 +48,8 @@ export default async function OpenReportPage({ params }: Props) {
   const date = formatDate(report.createdAt.slice(0, 10), lang);
   const answers = report.status === 'approved' ? await reportAnswers(id, authorOf(viewer)) : null;
   const offer = answerOffer({ reportStatus: report.status, photosUp: photos.length, own: answers?.own?.status ?? null });
-  const choices = offer === 'open' && report.open ? await answerChoices({ placeId: report.open.placeId, roadCode: report.open.roadCode }) : null;
+  const closed = postsLive();
+  const choices = offer === 'open' && report.open && !closed ? await answerChoices({ placeId: report.open.placeId, roadCode: report.open.roadCode }) : null;
 
   return (
     <PageFrame mapPlaceId={place?.placeId}>
@@ -110,7 +113,8 @@ export default async function OpenReportPage({ params }: Props) {
           )}
         </dl>
 
-        {answers && (
+        {/* While closed, a question that nobody has answered is not asked. */}
+        {answers && (!closed || answers.groups.length > 0 || answers.own) && (
           <section aria-labelledby="or-answers" className="flex flex-col gap-3" data-testid="report-answers" data-offer={offer}>
             <h2 id="or-answers" className="flex items-center gap-2 text-title font-semibold text-fg">
               <MessageSquareReply aria-hidden className="size-5 flex-none text-muted" />

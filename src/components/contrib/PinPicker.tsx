@@ -30,6 +30,8 @@ export interface PinPickerProps {
   outline: string | null;
   /** Points and lines the records already give (P1 / P2), drawn quietly for reference. */
   known: GeoJsonGeometry[];
+  /** People's posts are on: nothing else can be sent from here if the map does not open. */
+  posts?: boolean;
   value: Pin | null;
   onChange: (pin: Pin | null) => void;
 }
@@ -58,7 +60,7 @@ function cssVar(name: string): string {
  * until then the page says to come closer. The map is the same engine as the home map, loaded
  * after first paint; the coordinates leave the phone only when the pin is sent.
  */
-export function PinPicker({ tiles, fonts: { bn: fontBn, latin: fontLatin }, bbox, outline, known, value, onChange }: PinPickerProps) {
+export function PinPicker({ tiles, fonts: { bn: fontBn, latin: fontLatin }, bbox, outline, known, posts, value, onChange }: PinPickerProps) {
   const { lang, t } = useI18n();
   const theme = useTheme();
   const container = useRef<HTMLDivElement>(null);
@@ -248,7 +250,7 @@ export function PinPicker({ tiles, fonts: { bn: fontBn, latin: fontLatin }, bbox
         )}
         {state === 'error' && (
           <p role="alert" className="absolute inset-x-4 top-1/3 rounded-card border border-line bg-surface p-4 text-center text-small text-muted">
-            {t('contrib.pin.mapError')}
+            {t(posts ? 'contrib.pin.mapError.posts' : 'contrib.pin.mapError')}
           </p>
         )}
         {state === 'ready' && (

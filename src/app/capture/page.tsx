@@ -4,15 +4,18 @@
 // shutter opens (src/components/capture/CaptureFlow.tsx). Owner: capture (X4).
 //
 // While people's posts are on (network step 3, C15) a photo is a member's post: the post camera, then the
-// post sheet (src/components/capture/PhotoPost.tsx).
+// post sheet (src/components/capture/PhotoPost.tsx). "I know where this is" takes the pin with no photo (C67):
+// it goes on to "Place" on the contribute page, from the Find it list and from an address of before.
 
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { CaptureFlow } from '@/components/capture/CaptureFlow';
 import { PhotoPost } from '@/components/capture/PhotoPost';
 import { workPage } from '@/components/capture/which-work';
 import { ClientMessages } from '@/components/providers/ClientMessages';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { currentAccount } from '@/lib/auth/session';
+import { contributePath } from '@/lib/contrib/paths';
 import { captureWork } from '@/lib/data/capture';
 import { getT } from '@/lib/i18n/server';
 import { parseRecordId } from '@/lib/ids/record';
@@ -34,6 +37,7 @@ export default async function CapturePage({ searchParams }: Props) {
   const record = typeof query.work === 'string' ? parseRecordId(query.work) : null;
   const work = record ? await captureWork(record.id) : null;
   if (postsLive()) {
+    if (work && query.know === '1') redirect(contributePath(work.rid, 'pin'));
     const member = (await currentAccount()) !== null;
     return (
       <PageFrame>
