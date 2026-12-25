@@ -69,7 +69,7 @@ export async function withDecodeSlot<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** Upright, at most PHOTO_MAX_SIDE, decoded once: both copies are made from these pixels. */
-async function decode(input: Buffer) {
+export async function decode(input: Buffer) {
   const { data, info } = await sharp(input, { limitInputPixels: MAX_UPLOAD_PIXELS, failOn: 'error', autoOrient: true })
     .resize({ width: PHOTO_MAX_SIDE, height: PHOTO_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
     .raw()
@@ -77,7 +77,7 @@ async function decode(input: Buffer) {
   return { data, raw: { width: info.width, height: info.height, channels: info.channels } };
 }
 
-async function encode(pixels: Awaited<ReturnType<typeof decode>>, maxSide: number, quality: number): Promise<EncodedImage> {
+export async function encode(pixels: Awaited<ReturnType<typeof decode>>, maxSide: number, quality: number): Promise<EncodedImage> {
   const { data, info } = await sharp(pixels.data, { raw: pixels.raw })
     .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
     // Raw pixels carry no EXIF, XMP, IPTC or ICC block, and none is written (sRGB, as decoded).
