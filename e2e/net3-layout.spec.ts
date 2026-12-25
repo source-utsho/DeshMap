@@ -4,7 +4,7 @@ import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
-import { cleanPosts, seedPost, type SeedPost } from '../src/lib/posts/testing';
+import { cleanPosts, seedComment, seedPost, type SeedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
 
 // Network step 3, check C69: every screen of the step on a phone, 360 px wide, in Bangla and in
@@ -73,7 +73,12 @@ async function workPath(): Promise<string> {
 }
 
 /** A member with a long name reads their own post on a work at its own address: a long word in it, and two photos. */
-async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['open']>[1], over: Partial<SeedPost> = {}): Promise<Locator> {
+async function openAddress(
+  page: Page,
+  { baseURL, after }: Parameters<Screen['open']>[1],
+  over: Partial<SeedPost> = {},
+  more: (postId: string, accountId: string) => Promise<unknown> = async () => {},
+): Promise<Locator> {
   const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
   after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
   after(() => cleanPosts({ accounts: [member.accountId] }));
@@ -86,6 +91,7 @@ async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['op
     likeCount: 12,
     ...over,
   });
+  await more(postId, member.accountId);
   await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
   await page.goto(`/p/${postId}`);
   return page.locator('main');
@@ -251,6 +257,47 @@ const SCREENS: Screen[] = [
   // — card 13: posts in the feed, the screen —
 
   // — card 14: comments and likes —
+  {
+    name: 'the comments of a post, one to be deleted, one written too long',
+    async open(page, at) {
+      const main = await openAddress(page, at, { photos: [] }, async (postId, accountId) => {
+        const long = `রাস্তার কাজ বন্ধ।\nhttps://example.com/${'long-'.repeat(12)}\n${'দীর্ঘশব্দ'.repeat(9)}`;
+        for (let i = 0; i < 51; i++) await seedComment({ postId, accountId, body: i === 0 ? long : `মন্তব্য ${i}`, createdAt: new Date(Date.now() - (60 - i) * 60_000) });
+      });
+      await expect(main.getByTestId('comments-more-button')).toBeVisible();
+      await main.getByTestId('comment-button').click();
+      await main.getByTestId('comment-words').fill('ক্ষি'.repeat(301));
+      await expect(main.getByTestId('comment-who')).toContainText('e2e', { timeout: 30_000 });
+      await expect(main.getByTestId('comment-problem')).not.toBeEmpty();
+      await main.getByTestId('comment-delete').first().click();
+      await expect(main.getByTestId('comment-delete-yes')).toBeVisible();
+      return main;
+    },
+  },
+  {
+    name: 'a comment that did not go through',
+    fails: true,
+    async open(page, at) {
+      const main = await openAddress(page, at, { photos: [] });
+      await page.route('**/api/posts/*/comments', (route) => route.fulfill({ status: 429, headers: { 'retry-after': '30000' }, json: { type: 'comments_per_day' } }));
+      await main.getByTestId('comment-button').click();
+      await main.getByTestId('comment-words').fill('রাস্তার কাজ বন্ধ।');
+      await main.getByTestId('comment-send').click();
+      await expect(main.getByTestId('comment-problem')).not.toBeEmpty();
+      return main;
+    },
+  },
+  {
+    name: 'a like that was refused',
+    fails: true,
+    async open(page, at) {
+      const section = await openPosts(page, at, 6);
+      await page.route('**/api/posts/*/like', (route) => route.fulfill({ status: 401, json: { type: 'signed_out' } }));
+      await section.getByTestId('post-like').first().click();
+      await expect(section.getByTestId('post-like-problem').first()).not.toBeEmpty();
+      return section;
+    },
+  },
 
   // — card 15: My page and the way to it —
 

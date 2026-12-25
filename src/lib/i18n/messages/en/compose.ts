@@ -32,6 +32,15 @@ export const compose: Translation<typeof source> = {
   // — card 13: posts in the feed, the screen —
 
   // — card 14: comments and likes —
+  'comment.words': 'Your comment',
+  'comment.over': { one: '{n} letter too many', other: '{n} letters too many' },
+  'comment.heavy': 'One comment cannot hold so many signs. Make it a little shorter.',
+  'comment.everybody': 'As soon as you send it, everybody sees it, under the name “{name}”.',
+  'comment.everybody.nameless': 'As soon as you send it, everybody sees it, under the name you chose.',
+  'comment.send': 'Send',
+  'comment.sending': 'Sending…',
+  'comment.signedOut': 'You are signed out. Sign in again to comment.',
+  'comment.signIn': 'Sign in',
 
   // — card 15: My page and the way to it —
 

@@ -70,6 +70,8 @@ export const LIMITS = {
    */
   postPhotoReadIp: { bucket: 'posts:photo:read:ip', limit: 6000, windowSec: 600 },
   commentsIp: { bucket: 'comments:ip', limit: 200, windowSec: 3600 },
+  /** Comments deleted by one member (key: the account id): in an hour as many as they may write in a day. */
+  commentsDeleteAccount: { bucket: 'comments:acct:delete', limit: 100, windowSec: 3600 },
   likesIp: { bucket: 'likes:ip', limit: 600, windowSec: 3600 },
   /** Likes given and taken back by one member (key: the account id). */
   likesAccount: { bucket: 'likes:acct', limit: 300, windowSec: 3600 },

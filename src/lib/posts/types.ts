@@ -99,6 +99,8 @@ export interface PostView {
   liked: boolean;
   /** The comments everybody can see. */
   comments: number;
+  /** When the server looked, in milliseconds. A tab can hold several copies of one post (Back shows an old page): the counts of the newest are the ones to show. */
+  readAt: number;
 }
 
 /** One request's part of a list of posts, newest first. */
@@ -120,4 +122,38 @@ export interface PostItem extends PostView {
 /** One request's part of a list, ready to draw. */
 export interface PostItemList extends Omit<PostList, 'posts'> {
   posts: PostItem[];
+}
+
+/* ───────────── comments ───────────── */
+
+/** A comment as its readers get it: never whose account it is. */
+export interface CommentView {
+  id: string;
+  /** The name the member has now; null for somebody who has left. */
+  name: string | null;
+  /** Their colour, as on a post. */
+  mark: number | null;
+  /** It is the reader's own: they can delete it. */
+  mine: boolean;
+  at: string;
+  body: string;
+}
+
+/** One request's part of the comments of a post, oldest first. */
+export interface CommentList {
+  comments: CommentView[];
+  /** For the next request; null: there are no more, or the list ends here (`ended`). */
+  next: string | null;
+  ended?: true;
+}
+
+/** What one's own act has made of a post's counts, and when the server counted. */
+export interface LikesNow {
+  liked: boolean;
+  likes: number;
+  readAt: number;
+}
+export interface CommentsNow {
+  comments: number;
+  readAt: number;
 }
