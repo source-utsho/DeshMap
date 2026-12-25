@@ -17,6 +17,7 @@ import { FollowButton } from '@/components/follow/FollowButton';
 import { ReadAloud } from '@/components/offline/ReadAloud';
 import { WorkFacts } from '@/components/page/facts';
 import { PageHeader } from '@/components/page/PageHeader';
+import { PostsSection } from '@/components/posts/PostsSection';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
@@ -55,6 +56,7 @@ import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, placePath, workPath } from '@/lib/ids';
 import { parseRecordId } from '@/lib/ids/record';
 import { workSpeechText } from '@/lib/offline/speech';
+import { pagePosts } from '@/lib/posts/items';
 import { netPagesFeed } from '@/lib/switches';
 
 type Props = {
@@ -128,7 +130,11 @@ export default async function WorkPage({ params, searchParams }: Props) {
   const about = work.bestPrecision <= 2 ? [] : await getAboutForWork(work.workId);
   // The place the title names (card PH): only for a work with no pin or line of its own, and not
   // beside a marker, so one possibility is said once.
-  const [drawing, hintRows] = await Promise.all([miniMapDrawing(work, undefined, about.map((a) => a.point)), work.bestPrecision <= 2 || about.length > 0 ? Promise.resolve([]) : getPlaceHintRows(work.recordId)]);
+  const [drawing, hintRows, posts] = await Promise.all([
+    miniMapDrawing(work, undefined, about.map((a) => a.point)),
+    work.bestPrecision <= 2 || about.length > 0 ? Promise.resolve([]) : getPlaceHintRows(work.recordId),
+    pagePosts({ kind: 'work', id: work.recordId }, { lang, t }),
+  ]);
   const hints = placeHints(hintRows, lang);
   const drawable = new Set(hints.flatMap((h) => h.places).filter((p) => markAt(drawing?.fit, p.point)).map((p) => p.featureId));
   const chosen = chosenPlace(hints, one(query.place));
@@ -335,6 +341,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
 
         <CitizenMedia workId={work.workId} className="mt-8" />
         <ContributeEntry recordId={work.recordId} canConfirm={work.places.some((p) => p.placeKey)} className="mt-8" />
+        {posts && <PostsSection posts={posts} className="mt-8" />}
         <Letter work={work} lang={lang} t={t} className="mt-8" />
 
         <aside className="mt-8 rounded-card border border-line bg-surface-2 p-4" data-testid="correction-entry">

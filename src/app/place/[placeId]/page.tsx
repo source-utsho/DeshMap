@@ -16,6 +16,7 @@ import { PlaceParties, PlacePartiesSkeleton } from '@/components/place/PlacePart
 import { PerPersonSection } from '@/components/place/PerPerson';
 import { PlacePrecision, PlacePrecisionSkeleton } from '@/components/place/PlacePrecision';
 import { PlaceWorks } from '@/components/place/PlaceWorks';
+import { postsLink, PostsSection } from '@/components/posts/PostsSection';
 import { shareMetadata } from '@/components/share/metadata';
 import { PageFrame } from '@/components/shell/PageFrame';
 import {
@@ -38,6 +39,7 @@ import { placeName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { placePath } from '@/lib/ids';
 import { placeNow } from '@/lib/map/server/data';
+import { pagePosts } from '@/lib/posts/items';
 
 type Props = { params: Promise<{ placeId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -77,7 +79,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
   const id = place.placeId;
   const ancestors = await getPlaceAncestors(id, { includeNational: true });
   const coarser = coarserPlaces(place, ancestors);
-  const [builtSummary, byYear, byType, builtByStage, children, feed, siblings, childShapes, coarserSummaries, builtAt, now] = await Promise.all([
+  const [builtSummary, byYear, byType, builtByStage, children, feed, siblings, childShapes, coarserSummaries, builtAt, now, posts] = await Promise.all([
     getPlaceSummary(id),
     getPlaceStats(id, 'year'),
     getPlaceStats(id, 'type'),
@@ -89,6 +91,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
     Promise.all(coarser.map((c) => getPlaceSummary(c.placeId))),
     pubBuiltAt(),
     placeNow(id, {}).catch(() => null),
+    pagePosts({ kind: 'place', id }, { lang, t }),
   ]);
   // Open tenders as the map counts them now, not as the build left them (review round 4).
   const { summary, byStage } = withLiveOpenTenders(builtSummary, builtByStage, now?.byStage.find((s) => s.stage === 'tender_open')?.n ?? null);
@@ -96,7 +99,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
   const base = placePath(place);
   const unplacedOffice = place.tier === 'district' ? (summary?.nUnplacedOffice ?? 0) : place.tier === 'division' ? children.reduce((s, c) => s + c.nUnplacedOffice, 0) : 0;
 
-  const links: JumpLink[] = [{ id: 'works', label: t('place.nav.works') }];
+  const links: JumpLink[] = [...(posts ? [await postsLink(posts)] : []), { id: 'works', label: t('place.nav.works') }];
   if (summary) links.push({ id: 'per-person', label: t('place.nav.perPerson') });
   if (byStage.length) links.push({ id: 'stages', label: t('place.nav.stages') });
   if (byYear.length) links.push({ id: 'years', label: t('place.nav.years') });
@@ -134,6 +137,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
           <p>{t('place.footer.asOf', { when: formatDate(builtAt.slice(0, 10), lang) })}</p>
         </div>
 
+        {posts && <PostsSection posts={posts} className="border-t border-line pt-6" />}
         {feed && <PlaceWorks feed={feed} base={base} />}
       </article>
     </PageFrame>

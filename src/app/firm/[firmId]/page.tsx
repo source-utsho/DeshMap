@@ -17,6 +17,7 @@ import { FollowButton } from '@/components/follow/FollowButton';
 import { JumpNav, type JumpLink } from '@/components/place/PlaceKeyNumbers';
 import { FirmFacts, firmWords } from '@/components/page/facts';
 import { PageHeader } from '@/components/page/PageHeader';
+import { postsLink, PostsSection } from '@/components/posts/PostsSection';
 import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
 import { PageFrame } from '@/components/shell/PageFrame';
@@ -27,6 +28,7 @@ import { getFirmProfile, getShapes } from '@/lib/data/profiles';
 import { dhakaParts, formatCount, formatDate, formatTaka, toDigits } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath } from '@/lib/ids';
+import { pagePosts } from '@/lib/posts/items';
 import { netPagesFeed } from '@/lib/switches';
 
 type Props = { params: Promise<{ firmId: string }> };
@@ -47,11 +49,12 @@ export default async function FirmPage({ params }: Props) {
   const firm = await getFirm(firmId);
   if (!firm) notFound();
   const clock = feedClock();
-  const [profile, works, districts, builtAt] = await Promise.all([
+  const [profile, works, districts, builtAt, posts] = await Promise.all([
     getFirmProfile(firm.firmId),
     getWorksByFirm(firm.firmId),
     getShapes('BD', { districts: true }),
     pubBuiltAt(),
+    pagePosts({ kind: 'firm', id: firm.firmId }, { lang, t }),
   ]);
   const facts = firmWords(firm, t);
   const contracts = (n: number) => t('place.parties.contracts', { n });
@@ -59,7 +62,7 @@ export default async function FirmPage({ params }: Props) {
   const first = year(firm.firstSigned);
   const last = year(firm.lastSigned);
 
-  const links: JumpLink[] = [{ id: 'works', label: t('place.nav.works') }];
+  const links: JumpLink[] = [...(posts ? [await postsLink(posts)] : []), { id: 'works', label: t('place.nav.works') }];
   if (profile?.stages.length) links.push({ id: 'stages', label: t('place.nav.stages') });
   if (profile?.byYear.length) links.push({ id: 'years', label: t('place.nav.years') });
   if (profile?.districts.length) links.push({ id: 'where', label: t('firm.where.heading') });
@@ -171,6 +174,8 @@ export default async function FirmPage({ params }: Props) {
         {profile && <DominantNotes notes={profile.dominant} side="firm" lang={lang} t={t} />}
 
         <p className="text-caption text-muted">{t('place.footer.asOf', { when: formatDate(builtAt.slice(0, 10), lang) })}</p>
+
+        {posts && <PostsSection posts={posts} className="border-t border-line pt-6" />}
 
         <section id="works" aria-labelledby="works-h" className="flex scroll-mt-16 flex-col gap-3 border-t border-line pt-6">
           <header className="flex flex-col gap-1">

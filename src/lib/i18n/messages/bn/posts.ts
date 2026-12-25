@@ -17,6 +17,51 @@ export const posts = {
   // — card 4: reading posts —
 
   // — card 5: the post card and the pages —
+  // The section on a page. Its line, and the two under an office’s and a firm’s header: SPEC §5.
+  'title': 'পোস্ট',
+  'nav': 'পোস্ট ({n})',
+  'intro': 'পোস্ট মানুষের নিজের কথা, তাঁদের বেছে নেওয়া নামে। DeshMap আগে থেকে যাচাই করে না।',
+  'none': 'এই পাতায় এখনো কোনো পোস্ট নেই।',
+  'header.office': 'এই পাতা সরকারি নথি ও মানুষের পোস্ট থেকে তৈরি। এই অফিস এটি চালায় না।',
+  'header.firm': 'এই পাতা সরকারি নথি ও মানুষের পোস্ট থেকে তৈরি। এই প্রতিষ্ঠান এটি চালায় না।',
+  'older': 'আরও পুরোনো',
+  'older.loading': 'পুরোনো পোস্ট আসছে…',
+  'older.offline': 'সংযোগ পাওয়া যাচ্ছে না, তাই পুরোনো পোস্ট আনা যায়নি।',
+  'older.failed': 'পুরোনো পোস্ট এখন আনা যায়নি। একটু পরে আবার চেষ্টা করুন।',
+  // A list ends at the page’s newest 200 (C73).
+  'ended': 'এখানে সবচেয়ে নতুন {n}টি পোস্ট দেখানো হলো। তালিকা এখানেই শেষ।',
+  // One post. “A citizen” and the two lines under a photo: SPEC §5.
+  'by': 'পোস্ট করেছেন {name}',
+  'nobody': 'একজন নাগরিক',
+  'about': 'যে পাতার জন্য পোস্ট:',
+  'gone': 'এই পাতাটি এখন আর নথিতে নেই।',
+  'photo.place': 'তোলার জায়গা: {place}, ফোনের অবস্থান অনুযায়ী',
+  'photo.site': 'কাজের জায়গায় তোলা, ফোনের অবস্থান অনুযায়ী',
+  'photo.alt': 'ছবি, তুলেছেন {name}',
+  'photo.alt.of': 'ছবি {n}/{total}, তুলেছেন {name}',
+  'photo.before': 'কাজের আগে',
+  'photo.during': 'কাজ চলাকালে',
+  'photo.after': 'কাজ শেষে',
+  'likes': '{n}টি লাইক',
+  'comments': '{n}টি মন্তব্য',
+  'comments.none': 'এখনো মন্তব্য নেই',
+  // The way to a post’s own address, where its comments are, while there are none.
+  'comments.open': 'মন্তব্য',
+  // The menu of a post, and taking away one’s own.
+  'menu': 'এই পোস্টের মেনু',
+  'delete': 'মুছে ফেলুন',
+  'delete.title': 'পোস্টটি মুছে ফেলবেন?',
+  'delete.what': 'পোস্টটি, এর ছবি, মন্তব্য ও লাইক সবার জন্য একেবারে মুছে যাবে। পরে আর ফেরানো যাবে না।',
+  'delete.keep': 'রেখে দিন',
+  'delete.yes': 'হ্যাঁ, মুছে ফেলুন',
+  'delete.done': 'আপনার পোস্টটি মুছে ফেলা হয়েছে।',
+  'delete.gone': 'পোস্টটি আর নেই।',
+  'delete.signedOut': 'আপনি বেরিয়ে গেছেন। আবার ঢুকে তারপর মুছুন।',
+  'delete.signIn': 'ঢুকুন',
+  'delete.limit': 'অনেকবার চেষ্টা হয়েছে। {time} পরে আবার চেষ্টা করুন।',
+  'delete.offline': 'ইন্টারনেট সংযোগ নেই। সংযোগ পেলে আবার চেষ্টা করুন।',
+  'delete.network': 'উত্তর আসার আগেই সংযোগ ভেঙে গেছে। আবার চেষ্টা করুন।',
+  'delete.failed': 'কিছু একটা কাজ করেনি। আবার চেষ্টা করুন।',
 
   // — card 6: join before acting —
 

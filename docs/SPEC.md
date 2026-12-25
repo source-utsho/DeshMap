@@ -298,8 +298,9 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   also take one photo of a set down. A pin counts only when it was put down or looked at from zoom
   15 or closer. Photos upload one at a time before the set is sent; a 480 px copy is kept besides
   the 1,600 px one. The capture day of a photo is shown with it; the place stored in it is shown to
-  moderators only, as its distance from the work's place. The display name is seen by its owner
-  and moderators only — contributions appear as "a citizen". Authors can take back an item that is
+  moderators only, as its distance from the work's place. Contributions appear as "a citizen", and
+  the display name is seen by its owner and moderators only; with posts on (network step 3) the
+  chosen name stands beside a member's posts and comments. Authors can take back an item that is
   still waiting; at most 20 wait per author. Blocking a sender also blocks the accounts it used
   and rejects what it has waiting. Signing out also forgets the device identity. The last way in
   of an account cannot be removed: its passkeys and its email addresses, mobile numbers and

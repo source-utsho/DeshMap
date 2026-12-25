@@ -1,0 +1,140 @@
+'use client';
+
+// What opens under a post's "⋯" (docs/specs/network-3-posts, C7, C21, C28): "Share" for everybody
+// and, for its author, "Delete" with a second step. It hangs from the button like the share menu:
+// Escape and a press outside close it. A list of rows, so later cards add theirs here.
+
+import { Share2, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useI18n } from '@/components/providers/I18nProvider';
+import { sharedAddress } from '@/components/share/links';
+import { phoneShare, SHARE_ROW, ShareWays } from '@/components/share/ShareWays';
+import { Button } from '@/components/ui/Button';
+import { cn } from '@/components/ui/cn';
+import { postPath } from '@/lib/posts/paths';
+import type { PostItem } from '@/lib/posts/types';
+import { deletePost, type DeleteProblem } from './list';
+
+export interface PostMenuProps {
+  /** Always true while it is shown: partOr's stand-in tries again while it is. */
+  open: boolean;
+  id: string;
+  post: PostItem;
+  /** The button it hangs from. */
+  opener: RefObject<HTMLButtonElement | null>;
+  onClose: (refocus?: boolean) => void;
+  onGone: (id: string, how: 'deleted' | 'gone') => void;
+}
+
+/** The rows; the ways to share, where the phone has no share sheet; the question before a post is deleted. */
+type Step = 'rows' | 'ways' | 'delete';
+
+export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
+  const { lang, t } = useI18n();
+  const panel = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState<Step>('rows');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<DeleteProblem | null>(null);
+  // The page's own name, never the member's words: a preview in a chat cannot be taken back.
+  const title = lang === 'bn' ? post.page.titleBn : post.page.titleEn;
+
+  // Each step starts at its first control; the question at "Keep it". All of it comes into view.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: 'nearest' });
+    panel.current?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
+  }, [step]);
+
+  useEffect(() => {
+    // While a post is being deleted the menu stays: the answer belongs in it.
+    if (busy) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); // Panes reads an unclaimed Escape as "back to the map"
+      onClose();
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!panel.current?.contains(target) && !opener.current?.contains(target)) onClose(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [busy, onClose, opener]);
+
+  const url = () => sharedAddress(window.location.origin, postPath(post.id), lang);
+  const share = async () => {
+    if (await phoneShare({ title, text: t('share.text', { title }), url: url() })) onClose();
+    else setStep('ways');
+  };
+
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    const answer = await deletePost(post.id, lang);
+    if (typeof answer === 'string') return onGone(post.id, answer);
+    setProblem(answer);
+    setBusy(false);
+  };
+
+  return (
+    <div
+      ref={panel}
+      id={id}
+      role="group"
+      aria-label={step === 'ways' ? t('share.menu.label') : step === 'delete' ? t('posts.delete.title') : t('posts.menu')}
+      className="absolute top-full right-0 z-10 w-68 scroll-my-3 rounded-card border border-line bg-surface p-2 text-left shadow-float"
+      data-testid="post-menu"
+      data-step={step}
+    >
+      {step === 'rows' && (
+        <>
+          <button type="button" className={SHARE_ROW} onClick={() => void share()} data-testid="post-share">
+            <Share2 aria-hidden className="size-5 flex-none text-accent" />
+            {t('share.button')}
+          </button>
+          {post.mine && (
+            <button type="button" className={cn(SHARE_ROW, 'text-st-overdue')} onClick={() => setStep('delete')} data-testid="post-delete">
+              <Trash2 aria-hidden className="size-5 flex-none" />
+              {t('posts.delete')}
+            </button>
+          )}
+        </>
+      )}
+
+      {step === 'ways' && <ShareWays title={title} url={url()} onDone={onClose} />}
+
+      {step === 'delete' && (
+        <div className="flex flex-col p-2">
+          <h4 className="text-body font-semibold text-fg">{t('posts.delete.title')}</h4>
+          <p className="mt-1 text-small text-muted">{t('posts.delete.what')}</p>
+          <div className="mt-3 flex flex-col gap-2">
+            <Button onClick={() => onClose()} aria-disabled={busy || undefined} data-testid="post-delete-keep">
+              {t('posts.delete.keep')}
+            </Button>
+            {/* The dangerous answer looks like one: the red outline of "Delete account". */}
+            <Button variant="outline" className="border-st-overdue! text-st-overdue!" onClick={() => void remove()} aria-disabled={busy || undefined} aria-busy={busy || undefined} data-testid="post-delete-yes">
+              {t('posts.delete.yes')}
+            </Button>
+          </div>
+          <div role="alert" className="text-small text-fg empty:absolute" data-testid="post-delete-problem">
+            {problem && (
+              <p className="mt-3">
+                {problem.key === 'limit' ? t('posts.delete.limit', { time: problem.time }) : t(`posts.delete.${problem.key}`)}{' '}
+                {problem.key === 'signedOut' && (
+                  <Link href="/me" className="inline-flex min-h-11 items-center font-medium">
+                    {t('posts.delete.signIn')}
+                  </Link>
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

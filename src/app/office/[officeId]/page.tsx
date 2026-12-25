@@ -20,6 +20,7 @@ import { shareMetadata } from '@/components/share/metadata';
 import { ShareButton } from '@/components/share/ShareButton';
 import { OfficeFacts, officeWords } from '@/components/page/facts';
 import { PageHeader } from '@/components/page/PageHeader';
+import { postsLink, PostsSection } from '@/components/posts/PostsSection';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { Money } from '@/components/ui/Money';
 import { StatBlock } from '@/components/ui/StatBlock';
@@ -29,6 +30,7 @@ import { formatCount, formatDate, formatTaka } from '@/lib/format';
 import { placeName } from '@/lib/i18n';
 import { getT } from '@/lib/i18n/server';
 import { firmPath, officePath, placePath } from '@/lib/ids';
+import { pagePosts } from '@/lib/posts/items';
 import { netPagesFeed } from '@/lib/switches';
 
 type Props = { params: Promise<{ officeId: string }> };
@@ -48,18 +50,19 @@ export default async function OfficePage({ params }: Props) {
   const office = await getOffice(officeId);
   if (!office) notFound();
   const clock = feedClock();
-  const [profile, works, districts, builtAt] = await Promise.all([
+  const [profile, works, districts, builtAt, posts] = await Promise.all([
     getOfficeProfile(office.officeId),
     getWorksByOffice(office.officeId),
     getShapes('BD', { districts: true }),
     pubBuiltAt(),
+    pagePosts({ kind: 'office', id: office.officeId }, { lang, t }),
   ]);
   const count = (n: number) => t('common.count.works', { n });
   const name = officeNameFor(office.name, lang);
   const facts = officeWords(office, lang);
   const districtLink = office.district && <Link href={placePath(office.district)}>{placeName(office.district, lang)}</Link>;
 
-  const links: JumpLink[] = [{ id: 'works', label: t('place.nav.works') }];
+  const links: JumpLink[] = [...(posts ? [await postsLink(posts)] : []), { id: 'works', label: t('place.nav.works') }];
   if (profile?.stages.length) links.push({ id: 'stages', label: t('place.nav.stages') });
   if (profile?.byYear.length) links.push({ id: 'years', label: t('place.nav.years') });
   if (profile?.firms.length) links.push({ id: 'firms', label: t('office.firms.heading') });
@@ -164,6 +167,8 @@ export default async function OfficePage({ params }: Props) {
         )}
 
         <p className="text-caption text-muted">{t('place.footer.asOf', { when: formatDate(builtAt.slice(0, 10), lang) })}</p>
+
+        {posts && <PostsSection posts={posts} className="border-t border-line pt-6" />}
 
         <section id="works" aria-labelledby="works-h" className="flex scroll-mt-16 flex-col gap-3 border-t border-line pt-6">
           <header className="flex flex-col gap-1">
