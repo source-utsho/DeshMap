@@ -26,7 +26,16 @@ const AGREED = (s: string) => `agreed as materialized (
        where d.task = 'site' and d.status = 'accepted' and d.feature_id is not null)`;
 
 export const ABOUT_GATE_CHECK = 'about-here markers while the about-here gate is closed';
+/** Gate open: a row in one of the two tables and not in the other (one empty or half written would else pass). */
+export const ABOUT_SAME_CHECK = 'about-here markers published but not allowed by the rules, or allowed and not published';
+const SAME = (a: string, b: string) => `select work_id from ((table ${a} except table ${b}) union all (table ${b} except table ${a})) x`;
 export const ABOUT_DRAWN_CHECK = 'about-here markers on works drawn exactly';
+// Rule 6: the marker lies in place `p`: a union, or within 2 km of its outline (step 65's allowance); an
+// upazila, inside it.
+const OUTSIDE = (p: string) => `(${p}.geom is not null and case when st_intersects(${p}.geom, a.geom) then false
+                                          when ${p}.tier in ('union', 'pourashava') then not st_dwithin(${p}.geom::geography, a.geom::geography, 2000)
+                                          else true end)`;
+
 export const ABOUT_CHECKS: AboutCheck[] = [
   {
     label: ABOUT_GATE_CHECK,
@@ -109,15 +118,34 @@ export const ABOUT_CHECKS: AboutCheck[] = [
        where etl.loc_landmark_only(f.kind, concat_ws(' ', r.title_en, r.title_bn))`,
   },
   {
-    // (the place the marker is counted in must be one of the work's own, and hold it: a union give or
-    // take 2 km, an upazila exactly)
-    label: "about-here markers more than about 2 km outside the work's place",
+    label: "about-here markers whose record is not one of the work's",
+    sql: (s, t) => `select a.work_id from ${t} a
+       where not exists (select 1 from ${s}.record r where r.record_id = a.record_id and r.work_id = a.work_id)`,
+  },
+  {
+    // Rule 10, over all records of the work: an item that names another number of institutions, or
+    // another feature agreed for the same part.
+    label: 'about-here markers the readings of the work contradict',
+    needs: ['loc_candidate', 'decisions'],
+    sql: (s, t) => `with ${AGREED(s)},
+      sibling as materialized (select r.work_id, d.part, d.feature_id from agreed d join ${s}.record r using (record_id))
+      select a.work_id from ${t} a join ${s}.record r on r.work_id = a.work_id
+        join ${s}.loc_candidate c on c.record_id = r.record_id and c.task = 'site' where c.n_parts <> a.n_parts
+      union
+      select a.work_id from sibling b join ${t} a on a.work_id = b.work_id and a.part = b.part where a.feature_id <> b.feature_id`,
+  },
+  {
+    // Rule 6, as step 65 has it: the place the marker is counted in is one of the work's finest (its
+    // unions, else its upazilas), and both that place and the record's own best place hold the point.
+    label: "about-here markers not in the work's finest place, or over about 2 km outside it or their record's",
     sql: (s, t) => `select a.work_id from ${t} a left join ${s}.place p using (place_id)
-       where not exists (select 1 from ${s}.work_place wp where wp.work_id = a.work_id and wp.place_id = a.place_id and wp.precision in (3, 4))
-          or p.place_id is null
-          or (p.geom is not null and case when st_intersects(p.geom, a.geom) then false
-                                          when p.tier in ('union', 'pourashava') then not st_dwithin(p.geom::geography, a.geom::geography, 2000)
-                                          else true end)`,
+         left join lateral (select rp.place_id from ${s}.record_place rp where rp.record_id = a.record_id and rp.precision in (3, 4)
+                             order by rp.precision, rp.place_id limit 1) best on true
+         left join ${s}.place b on b.place_id = best.place_id
+       where not exists (select 1 from ${s}.work_place wp
+                          where wp.work_id = a.work_id and wp.place_id = a.place_id
+                            and wp.precision = (select min(x.precision) from ${s}.work_place x where x.work_id = a.work_id and x.precision in (3, 4)))
+          or p.place_id is null or b.place_id is null or ${OUTSIDE('p')} or ${OUTSIDE('b')}`,
   },
   {
     // Counted over every agreed pick, also one that got no marker: it shows that the name is not
@@ -141,9 +169,19 @@ export const ABOUT_CHECKS: AboutCheck[] = [
                        having count(*) <> max(n_parts) or min(n_parts) <> max(n_parts) or count(distinct feature_id) <> count(*)`,
   },
   {
-    // (a number with four or more decimals looks like a coordinate)
-    label: '"about here" facts holding coordinates or a feature id',
-    sql: (s, t) => String.raw`select work_id from ${t} where how::text ~ '\d{2}\.\d{4,}' or how -> 'feature' -> 'id' is not null or strpos(how::text, feature_id) > 0`,
+    label: "about-here markers whose licence or institution is not the list's",
+    needs: ['gz'],
+    sql: (_s, t) => `select a.work_id from ${t} a join gz.feature f using (feature_id) join gz.source src on src.source_id = f.source_id
+       where a.licence <> src.licence or a.how -> 'feature' ->> 'name_en' is distinct from f.name_en
+          or a.how -> 'feature' ->> 'name_bn' is distinct from f.name_bn or a.how -> 'feature' ->> 'source' is distinct from f.source_id`,
+  },
+  {
+    // (a number with four or more decimals looks like a coordinate; the readers are a number, never their labels)
+    label: '"about here" facts holding coordinates, a feature id, a reader or a key not theirs',
+    sql: (_s, t) => String.raw`select work_id from ${t} where how::text ~ '\d{2}\.\d{4,}' or strpos(how::text, feature_id) > 0
+          or how - array['method', 'part', 'parts', 'readers', 'prompt_version', 'feature'] <> '{}'
+          or (how -> 'feature') - array['name_en', 'name_bn', 'kind', 'village', 'union', 'union_bn', 'upazila', 'upazila_bn', 'source', 'source_title'] <> '{}'
+          or jsonb_typeof(how -> 'readers') is distinct from 'number'`,
   },
 ];
 
@@ -178,12 +216,15 @@ export async function aboutChecks(query: Query, s: string, add: Add, notice: Not
     if (bad && s === 'pub' && c.label === ABOUT_DRAWN_CHECK) notice(`${ABOUT_LIVE_PREFIX} ${c.label}: ${bad}; the site does not show them; ${note}`);
     else add(c.label, bad, 0, bad === 0, note);
   }
-  // (while the gate is open the two tables hold the same rows, so they are not read twice; a check of
-  // the live pub leaves bld alone: it may be of another build)
-  if (s !== 'pub' && !has.open) {
+  // (a check of the live pub leaves bld alone: it may be of another build)
+  if (s !== 'pub') {
     // step 65 makes the table before work_about, so without it the build is broken: that blocks
     add('bld.about_would made by step 65', has.would ? 'yes' : 'missing', '-', Boolean(has.would));
-    if (has.would)
+    if (has.would && has.open) {
+      // the same rows, so the rules are not run on them twice
+      const { bad, note } = await badIn({ label: ABOUT_SAME_CHECK, sql: () => SAME(`${s}.work_about`, 'bld.about_would') }, '');
+      add(ABOUT_SAME_CHECK, bad, 0, bad === 0, note);
+    } else if (has.would)
       for (const c of ABOUT_CHECKS.filter((x) => x.label !== ABOUT_GATE_CHECK)) {
         const { bad, note } = await badIn(c, 'bld.about_would');
         if (bad) notice(`${ABOUT_CLOSED_PREFIX} ${c.label}: ${bad}; ${note}`);
