@@ -270,7 +270,7 @@ function AboutSite({ work, draft }: { work: WorkSites; draft: PostDraft }) {
                 disabled={sending}
                 aria-pressed={on}
                 // The same again takes it back.
-                onClick={() => draft.answerSite(on ? null : { placeKey: asked.key, answer })}
+                onClick={() => draft.answerSite(on ? undefined : { placeKey: asked.key, answer })}
                 className={cn('pressable flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-1.5 text-center text-small font-medium text-fg', on ? 'border-accent bg-accent-soft' : 'border-line')}
                 data-testid={`site-${answer}`}
               >

@@ -1,8 +1,8 @@
 // The colour beside a member's name (C21): the same everywhere for one member, and spread over the
-// eight colours, so two members of one name differ seven times in eight.
+// eight colours, so two members of one name differ seven times in eight. And the tag that is theirs alone.
 
 import { describe, expect, it } from 'vitest';
-import { MEMBER_MARKS, memberMark } from './mark';
+import { MEMBER_MARKS, memberMark, memberTag } from './mark';
 
 describe('memberMark', () => {
   it('is worked out from the account id alone, so it is the same on every screen and after every release', () => {
@@ -21,5 +21,17 @@ describe('memberMark', () => {
       expect(n, `mark ${mark}`).toBeLessThan(600);
     }
     expect(members.every((m) => Number.isInteger(m) && m >= 0 && m < MEMBER_MARKS)).toBe(true);
+  });
+});
+
+describe('memberTag', () => {
+  it('is one member’s alone, the same each time, and tells nothing of the account’s id', () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => `member-${i}`);
+    const tags = ids.map(memberTag);
+    expect(new Set(tags).size).toBe(ids.length);
+    expect(ids.map(memberTag)).toEqual(tags);
+    expect(tags.every((tag) => /^[A-Za-z0-9_-]{22}$/.test(tag))).toBe(true);
+    // `printf tag:<id> | sha256sum`, not of the id alone: the tag says nothing about the colour either.
+    expect(memberTag('AAAAAAAAAAAAAAAAAAAAAA')).toBe('acXdvY8Odhb3D_CQf0J7OG');
   });
 });

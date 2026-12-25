@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (refused) return refused;
   const input = await readJson(request, BlurBody);
   if (!input.ok) return input.response;
-  const member = await requireMember();
+  const member = await requireMember(request);
   if (member instanceof Response) return member;
   const limited = await limitByKey(member.accountId, LIMITS.postPhotoBlurAccount);
   if (limited) return limited;

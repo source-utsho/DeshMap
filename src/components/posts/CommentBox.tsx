@@ -82,7 +82,9 @@ function Box({ postId, lang, member, onSignIn, waits, onSent }: CommentBoxProps)
     if (tried.current?.words !== check.text) tried.current = { words: check.text, key: newKey() };
     setBusy(true);
     setProblem(null);
-    const answer = await sendComment(postId, { key: tried.current.key, body: check.text }, lang);
+    const answer = await sendComment(postId, { key: tried.current.key, body: check.text }, reader.member, lang);
+    // Their name stands here before anything can go out under it.
+    if ('key' in answer && answer.key === 'another') await look();
     setBusy(false);
     if ('key' in answer) return setProblem(answer);
     onSent(answer);

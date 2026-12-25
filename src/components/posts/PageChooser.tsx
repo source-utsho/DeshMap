@@ -122,8 +122,10 @@ export function PageChooser({ near, written, onChoose, photo }: PageChooserProps
             ))}
           </ul>
         )}
+        {/* It stays in reach over a long list of answers. */}
         <form
           role="search"
+          className="sticky top-0 z-10 -mx-4 bg-bg px-4 pb-1"
           onSubmit={(event) => {
             event.preventDefault();
             const first = enterChoice(state, found);

@@ -39,6 +39,9 @@ export const compose: Translation<typeof source> = {
   'sheet.signedOut': 'You are signed out. Sign in again to post.',
   'sheet.wordsStay': 'Your words will not be lost.',
   'sheet.signIn': 'Sign in',
+  'sheet.another': 'Another member is signed in here now. Look at the name before you post.',
+  // An answer was lost, and what was sent had been changed by the next try.
+  'sheet.already': 'An earlier try had been posted after all, as it was then. What you have changed since is not in it. If you tap “Post” now, this becomes a second post.',
   'sheet.blocked': 'Posting from this phone or account is blocked.',
   'sheet.gone': 'This page is no longer in the record, so nothing can be posted on it.',
   'sheet.hour': 'You have reached the limit for one hour. You can post again from {time}.',
@@ -64,6 +67,8 @@ export const compose: Translation<typeof source> = {
   'photo.sending': 'Sending photo {n} of {total}…',
   'photo.offline': 'No internet connection. Everything is still here. Try again when you are connected.',
   'photo.failed': 'Something did not work. Everything is still here. Try again.',
+  'photo.gone.left': 'The photos did not stay when the page was left. Take them again if you like.',
+  'photo.gone.another': 'The photos are gone: they were taken when another member was signed in.',
   'photo.stay': 'The photos stay only while this page is open. Signing in with Facebook leaves the page.',
   'photo.hour': 'You have reached the limit of photos for one hour. You can post photos again from {time}. Without the photos, words can be posted now.',
   'photo.unsent': 'Too many of your photos have reached DeshMap without being posted. They are deleted after a day, and then you can post photos again. Without the photos, words can be posted now.',
@@ -103,7 +108,7 @@ export const compose: Translation<typeof source> = {
   'camera.no.noCamera': 'No camera was found on this phone or computer, so no photo can be taken.',
   'camera.no.cameraBroken': 'The camera did not open, or it stopped. Close other apps that use it and try again.',
   'camera.no.otherBrowser': 'The camera cannot open here. To add photos, open DeshMap in your phone’s own browser, such as Chrome.',
-  // The blur editor. “blur.forGood” stands there before a photo of a post is blurred, “blur.onPhone” before one is sent, “blur.wasSent” when a first try had sent it already.
+  // The blur editor. What it says of the clear picture: “blur.forGood” of a photo in a post, “blur.onPhone” of one that was never sent, “blur.wasSent” of one that a first try had sent, “blur.unheard” when no answer to that came.
   'blur.photo': 'The photo, to mark parts on',
   'blur.hint': 'Draw a finger over the part to blur. Tap a mark to take it away.',
   'blur.keys': 'The arrow keys move the mark, + and - make it larger or smaller.',
@@ -114,7 +119,8 @@ export const compose: Translation<typeof source> = {
   'blur.full': 'That is the most at one time. You can blur more afterwards.',
   'blur.forGood': 'The clear picture is then destroyed. It cannot be brought back.',
   'blur.onPhone': 'The clear picture does not leave your phone.',
-  'blur.wasSent': 'The clear picture went to DeshMap with your last try. It is in no post, nobody else sees it, and it is deleted after a day.',
+  'blur.wasSent': 'The clear picture went to DeshMap with your last try. It is destroyed there too, and cannot be brought back.',
+  'blur.unheard': 'The clear picture may have reached DeshMap with your last try. It is in no post, nobody else sees it, and it is deleted after a day.',
   'blur.yes': 'Blur these parts',
   'blur.use': 'Done',
   'blur.busy': 'Blurring…',
@@ -199,6 +205,7 @@ export const compose: Translation<typeof source> = {
   'comment.sending': 'Sending…',
   'comment.signedOut': 'You are signed out. Sign in again to comment.',
   'comment.signIn': 'Sign in',
+  'comment.another': 'Another member is signed in here now. Look at the name before you send it.',
 
   // — card 15: My page and the way to it —
 

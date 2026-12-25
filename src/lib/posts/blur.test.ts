@@ -72,18 +72,18 @@ describe('blurRegions', () => {
     expect(spread(thumb, 250, 0, 480, 360)).toBeGreaterThan(200);
   });
 
-  it('leaves 10 cells across of a whole photo', async () => {
+  it('leaves 5 cells across of a whole photo', async () => {
     const whole = [{ x: 0, y: 0, w: 1, h: 1 }];
-    // Bars two to a cell average out: with even 20 cells across they would stand.
-    const fine = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 20) / W) % 2 ? 255 : 0)), whole)).full.data);
+    // Bars two to a cell average out: with even 10 cells across they would stand.
+    const fine = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 10) / W) % 2 ? 255 : 0)), whole)).full.data);
     expect(spread(fine, 0, 0, W, H)).toBeLessThan(12);
     // Bars of one cell each stay, softer: the photo is not simply painted over.
-    const coarse = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 10) / W) % 2 ? 255 : 0)), whole)).full.data);
+    const coarse = await pixels((await blurRegions(await picture((x) => (Math.floor((x * 5) / W) % 2 ? 255 : 0)), whole)).full.data);
     expect(spread(coarse, 0, 0, W, H)).toBeGreaterThan(150);
   });
 
   it('makes no cell smaller than a fiftieth of the photo', async () => {
-    // A mark in one square of 32 px, black and white halves together; 12 cells of 2 px would show both.
+    // A mark in one square of 32 px, black and white halves together; 5 cells of 5 px would show both.
     const out = await blurRegions(await picture((x) => (x < 816 ? 0 : 255)), [{ x: 804 / W, y: 600 / H, w: 24 / W, h: 4 / H }]);
     const [lo, hi] = range(await pixels(out.full.data), 806, 600, 826, 604);
     expect([lo > 100, hi < 155]).toEqual([true, true]);
@@ -109,10 +109,10 @@ describe('blurRegions', () => {
   it('does not bring detail back where a small mark lies in a larger one', async () => {
     // Bars of 64 px: gone in the large mark's cells, still there in the small mark's if it read the clear photo.
     const bars = await picture((x) => (Math.floor(x / 64) % 2 ? 255 : 0));
-    const small = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }; // 640–960 × 480–720, cells of 32 px
+    const small = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }; // 640–960 × 480–720, cells of 64 px
     const alone = await pixels((await blurRegions(bars, [small])).full.data);
     expect(spread(alone, 656, 496, 944, 704)).toBeGreaterThan(80);
-    const both = await pixels((await blurRegions(bars, [{ x: 0, y: 0, w: 0.8, h: 0.8 }, small])).full.data); // cells of 128 px: two bars
+    const both = await pixels((await blurRegions(bars, [{ x: 0, y: 0, w: 0.8, h: 0.8 }, small])).full.data); // cells of 256 px: four bars
     expect(spread(both, 656, 496, 944, 704)).toBeLessThan(12);
   });
 

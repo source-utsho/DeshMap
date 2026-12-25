@@ -82,9 +82,16 @@ describe('nothing', () => {
     expect(store.kept.size).toBe(0);
   });
 
-  it('is kept but the page, the words, the name and the try', () => {
-    keep({ page: { ...PAGE, position: [90.4, 23.8] } as PostPage, by: 'Alo', tried: TRIED, photos: ['x'] } as Partial<KeptWords>);
-    expect(JSON.parse([...store.kept.values()][0]!)).toEqual({ page: PAGE, words: 'রাস্তার\nকাজ', by: 'Alo', tried: TRIED, at: NOW });
+  it('is kept but the page, the words, whose they are and the try; of photos only that there were some', () => {
+    const more = { page: { ...PAGE, position: [90.4, 23.8] } as PostPage, by: 'Alo', tried: { ...TRIED, photos: '[["id",null]]' } };
+    const waits = () => JSON.parse([...store.kept.values()][0]!) as object;
+    keep({ ...more, photos: [{ position: { lat: 23.8 } }] } as unknown as Partial<KeptWords>);
+    expect(waits()).toEqual({ page: PAGE, words: 'রাস্তার\nকাজ', by: 'Alo', tried: TRIED, at: NOW });
+    keep({ ...more, photos: true });
+    expect(waits()).toEqual({ page: PAGE, words: 'রাস্তার\nকাজ', by: 'Alo', photos: true, tried: TRIED, at: NOW });
+    expect(takeWords(PAGE, 'Alo', NOW, store)).toMatchObject({ photos: true });
+    keep({ ...more, photos: false });
+    expect(waits()).not.toHaveProperty('photos');
   });
 
   it('is lost where a browser has no storage', () => {

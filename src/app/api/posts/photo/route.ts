@@ -23,7 +23,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (refused) return refused;
   // Before a byte is read, when the browser itself says it is too big.
   if (Number(request.headers.get('content-length') ?? 0) > MAX_UPLOAD_BYTES) return tooLarge();
-  const member = await requireMember();
+  const member = await requireMember(request);
   if (member instanceof Response) return member;
   const limited = await limitByKey(member.accountId, LIMITS.postPhotoAccount);
   if (limited) return limited;

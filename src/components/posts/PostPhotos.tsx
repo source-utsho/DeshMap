@@ -13,13 +13,16 @@ import { MAX_PHOTOS, PHOTO_TAGS } from '@/lib/contrib/rules';
 import { formatCount } from '@/lib/format';
 import type { PhotoLimits } from '@/lib/posts/types';
 import { BlurEditorLazy, preloadBlurEditor } from './BlurEditorLazy';
+import { blurPhoto } from './blur-photo';
 import { Picture } from './Picture';
-import type { DraftPhoto, PostDraft } from './post-draft';
+import type { DraftPhoto, DraftState, PostDraft } from './post-draft';
 import { PostCameraLazy, preloadPostCamera } from './PostCameraLazy';
 
 export interface PostPhotosProps {
   draft: PostDraft;
   photos: readonly DraftPhoto[];
+  /** There were some, and they are gone. */
+  gone: DraftState['photosGone'];
   /** The post is for a work: before, during or after it. */
   ofWork: boolean;
   limits: PhotoLimits;
@@ -33,14 +36,14 @@ export interface PostPhotosProps {
 /** What gets the focus once the photos are drawn anew: the photo at this place, or the one before it; or "Add a photo". */
 type Next = number | 'add';
 
-export function PostPhotos({ draft, photos, ofWork, limits, still, refused, stillIn }: PostPhotosProps) {
+export function PostPhotos({ draft, photos, gone, ofWork, limits, still, refused, stillIn }: PostPhotosProps) {
   const { t, lang } = useI18n();
   const id = useId();
   const root = useRef<HTMLElement>(null);
   const next = useRef<Next | null>(null);
   const [adding, setAdding] = useState(false);
-  const [blurring, setBlurring] = useState<string | null>(null);
-  const blurred = photos.findIndex((photo) => photo.id === blurring);
+  /** The photo in the blur editor, as it was when that opened. It can go meanwhile: another member has signed in. */
+  const [blurring, setBlurring] = useState<{ photo: DraftPhoto; n: number } | null>(null);
   const full = photos.length >= MAX_PHOTOS;
   const closed = useCallback(() => {
     next.current = 'add';
@@ -70,7 +73,8 @@ export function PostPhotos({ draft, photos, ofWork, limits, still, refused, stil
             </span>
           </div>
           <ul className="flex flex-col gap-2.5">
-            {photos.map(({ id: photo, picture, tag }, i) => {
+            {photos.map((one, i) => {
+              const { id: photo, picture, tag } = one;
               const n = i + 1;
               return (
                 <li key={photo} className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2" data-testid="photo-row">
@@ -82,18 +86,18 @@ export function PostPhotos({ draft, photos, ofWork, limits, still, refused, stil
                   <div className="flex min-w-0 flex-col gap-1">
                     {ofWork && (
                       <div role="group" aria-label={t('compose.photo.when', { n })} className="grid grid-cols-3 gap-0.5 rounded-full bg-surface-2 p-0.5">
-                        {PHOTO_TAGS.map((one) => (
+                        {PHOTO_TAGS.map((when) => (
                           <button
-                            key={one}
+                            key={when}
                             type="button"
                             disabled={still}
-                            aria-pressed={tag === one}
+                            aria-pressed={tag === when}
                             // The same again takes the mark off.
-                            onClick={() => draft.mark(photo, tag === one ? null : one)}
-                            className={cn('pressable min-h-11 rounded-full px-1 text-center text-small font-medium', tag === one ? 'bg-surface text-fg shadow-[0_0_0_1.5px_var(--accent)]' : 'text-muted')}
-                            data-testid={`photo-${one}`}
+                            onClick={() => draft.mark(photo, tag === when ? null : when)}
+                            className={cn('pressable min-h-11 rounded-full px-1 text-center text-small font-medium', tag === when ? 'bg-surface text-fg shadow-[0_0_0_1.5px_var(--accent)]' : 'text-muted')}
+                            data-testid={`photo-${when}`}
                           >
-                            {t(`compose.photo.${one}`)}
+                            {t(`compose.photo.${when}`)}
                           </button>
                         ))}
                       </div>
@@ -105,7 +109,7 @@ export function PostPhotos({ draft, photos, ofWork, limits, still, refused, stil
                         aria-label={t('compose.photo.blur.nth', { n })}
                         aria-haspopup="dialog"
                         onPointerDown={preloadBlurEditor}
-                        onClick={() => setBlurring(photo)}
+                        onClick={() => setBlurring({ photo: one, n })}
                         className={cn(small, 'text-accent')}
                         data-testid="photo-blur"
                       >
@@ -134,6 +138,9 @@ export function PostPhotos({ draft, photos, ofWork, limits, still, refused, stil
           </ul>
         </>
       )}
+      <p role="status" className="text-small text-fg empty:absolute" data-testid="photos-gone">
+        {gone ? t(`compose.photo.gone.${gone}`) : ''}
+      </p>
       {!full && !adding && (
         <button type="button" disabled={still} onPointerDown={preloadPostCamera} onClick={() => setAdding(true)} className={buttonClass('outline', 'w-full')} data-testid="photo-add">
           <ImagePlus aria-hidden className="size-5" />
@@ -150,13 +157,14 @@ export function PostPhotos({ draft, photos, ofWork, limits, still, refused, stil
           onClose={closed}
         />
       )}
-      {blurred >= 0 && (
+      {blurring && (
         <BlurEditorLazy
-          mode="phone"
-          title={t('compose.photo.blur.nth', { n: blurred + 1 })}
-          picture={photos[blurred]!.picture}
-          sent={photos[blurred]!.photoId !== null}
-          onDone={(picture) => draft.blur(photos[blurred]!.id, picture)}
+          title={t('compose.photo.blur.nth', { n: blurring.n })}
+          leave={photos.every((photo) => photo.id !== blurring.photo.id)}
+          picture={blurring.photo.picture}
+          {...(blurring.photo.photoId
+            ? { mode: 'sent', onDone: (picture, marks) => draft.blurSent(blurring.photo.id, picture, (id, by) => blurPhoto({ id, by }, marks, lang)) }
+            : { mode: 'phone', unheard: blurring.photo.unheard, onDone: (picture) => draft.blur(blurring.photo.id, picture) })}
           onClose={() => setBlurring(null)}
         />
       )}

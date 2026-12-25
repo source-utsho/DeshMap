@@ -70,3 +70,6 @@ publish it. All behind `postsLive()`. No migration, no new dependency. One new a
   that it has no posts. The page behind is asked for when the post's own page is left; under another open sheet the refresh waits until that one is closed.
 - **One rule for the name** (`reader.ts`, `useReader`), for this sheet and card 14's box.
 - **After "Delete"** every saved page of this phone that shows the post is forgotten, and the one on screen saved again (`forgetSavedWith`).
+
+**After the review of cards 9a and 9b:** the words kept in the tab carry the member's tag, not the name (two people can choose one name), and whether there
+were photos. A lost answer is followed up with the same key whatever has changed since: 109b.

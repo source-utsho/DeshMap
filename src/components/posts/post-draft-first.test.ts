@@ -106,7 +106,7 @@ describe('"Pin it here"', () => {
       draft.pin(draft.get().photos[0]!.id);
       draft.answerSite(SITE);
       draft.turnTo(page);
-      expect([draft.get().photos[0]!.pinHere, draft.get().site], String(page?.kind)).toEqual([false, null]);
+      expect([draft.get().photos[0]!.pinHere, draft.get().site], String(page?.kind)).toEqual([false, undefined]);
     }
     draft.turnTo(OTHER);
     await draft.send(OTHER);
@@ -160,7 +160,7 @@ describe('the answer to "Is this the site?"', () => {
     expect(answers).toEqual([{ kind: 'confirm', recordId: WORK.id, ...SITE }]);
     expect(states).toContain('going'); // "Posted" does not wait for it
     expect(draft.get().sent).toMatchObject({ site: 'waits' });
-    expect(draft.get().site).toBeNull();
+    expect(draft.get().site).toBeUndefined();
   });
 
   it('does not go when the post did not: it waits for the next try', async () => {
@@ -204,5 +204,49 @@ it('after a post the next photo is for no page yet, and another member finds nei
   draft.readBy('one', WORK);
   draft.answerSite(SITE);
   draft.readBy('another', WORK);
-  expect([draft.get().photos, draft.get().site]).toEqual([[], null]);
+  expect(draft.get()).toMatchObject({ photos: [], photosGone: 'another', site: undefined });
+});
+
+it('the camera on a page of its own knows whose photo it is before the sheet does, and takes no words that wait', async () => {
+  postAnswers = ['cut'];
+  const first = withPhoto();
+  first.readBy('one', WORK);
+  first.write('সেতুর রেলিং ভাঙা');
+  await first.send(WORK);
+
+  const draft = withPhoto();
+  draft.readBy('one');
+  expect(draft.get()).toMatchObject({ words: '', photos: [{}] });
+  draft.readBy('one', WORK);
+  expect(draft.get()).toMatchObject({ words: 'সেতুর রেলিং ভাঙা', photos: [{}] });
+
+  const theirs = withPhoto();
+  theirs.readBy('one');
+  theirs.readBy('another', WORK);
+  expect(theirs.get()).toMatchObject({ words: '', photos: [], photosGone: 'another' });
+});
+
+it('an answer was lost, and then the pin was ticked or the page was turned: no second post, and it says so', async () => {
+  const there: Answer = { status: 200, body: { id: 'e2ePostMade_0123456789', state: 'public' } };
+  const changes: [(draft: PostDraft) => void, PostPage | HerePage][] = [
+    [(draft) => draft.pin(draft.get().photos[0]!.id), WORK],
+    [(draft) => draft.turnTo(HERE), HERE],
+  ];
+  for (const [change, page] of changes) {
+    postAnswers = ['cut', there, made()];
+    const draft = withPhoto();
+    draft.turnTo(WORK);
+    draft.answerSite(SITE);
+    expect(await draft.send(WORK)).toEqual({ key: 'network' });
+    change(draft);
+    expect(await draft.send(page)).toEqual({ key: 'already', post: 'e2ePostMade_0123456789' });
+    expect(posts.at(-1)!.key).toBe(posts.at(-2)!.key);
+    // Nothing was said of the site: that goes with the post it stands beside.
+    expect(answers).toEqual([]);
+    expect(draft.get().photos).toHaveLength(1);
+    // Sent once more it is another post, under a key of its own.
+    expect(await draft.send(page)).toMatchObject({ state: 'public' });
+    expect(posts.at(-1)!.key).not.toBe(posts.at(-2)!.key);
+    answers.length = 0;
+  }
 });

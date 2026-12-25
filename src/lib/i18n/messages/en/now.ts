@@ -66,7 +66,8 @@ export const now: Translation<typeof source> = {
   'posts.none.following': 'No posts about what you follow in the last 30 days.',
   'posts.older': 'Earlier posts, back to 180 days',
   'posts.end': 'Those are all the posts here from the last 180 days.',
-  'posts.ended': 'Nothing older is shown here. Older posts are under “People’s posts”.',
+  'posts.end.none': 'None in the last 180 days either.',
+  'posts.ended': 'Nothing older is shown here. If there are older posts, they are under “People’s posts”.',
   'posts.ended.open': 'See people’s posts',
   // After a post from the feed, when this list does not hold it.
   'posts.where': 'Your post is on the page “{page}”.',

@@ -39,7 +39,7 @@ function open(address: string, { state = {}, kept, drawn = false }: { state?: ob
   const sessionStorage = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) };
   vi.stubGlobal('window', { location: { ...where }, sessionStorage, history });
   vi.stubGlobal('history', history);
-  vi.stubGlobal('document', { querySelector: (what: string) => (drawn && what === `[data-post="${POST}"]` ? {} : null) });
+  vi.stubGlobal('document', { querySelector: (what: string) => (drawn && what === `[data-post="${POST}"]:not([data-heartless] *)` ? {} : null) });
 }
 
 /** A button of the page, as useMemberAction puts it in. */

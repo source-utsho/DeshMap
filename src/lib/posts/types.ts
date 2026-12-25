@@ -37,6 +37,13 @@ export type SheetPage = PostPage | HerePage;
 export const POST_STATES = ['public', 'waiting', 'hidden', 'removed'] as const;
 export type PostState = (typeof POST_STATES)[number];
 
+/**
+ * The header under which a screen says whose the words or the photo are that it sends: the tag of the
+ * member it has shown (memberTag, from GET /api/auth/account). Another tab may have signed somebody else
+ * in since, and then nothing is taken (requireMember).
+ */
+export const WRITTEN_BY = 'x-deshmap-member';
+
 /** What a photo's position must keep to: the owner's settings, handed to the phone by the page (photoLimits in settings.ts). */
 export interface PhotoLimits {
   /** Metres: the roughest one. */

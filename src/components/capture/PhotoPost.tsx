@@ -38,7 +38,6 @@ export function PhotoPost(props: PhotoPostProps) {
 }
 
 const heldHere = () => {};
-const nobody = () => {};
 
 function PhotoFirst({ work, member, limits, label, lead }: PhotoPostProps) {
   const { t } = useI18n();
@@ -104,7 +103,8 @@ function PhotoFirst({ work, member, limits, label, lead }: PhotoPostProps) {
 
 function MemberCamera({ draft, photos, limits, onDone, onSignIn }: { draft: PostDraft; photos: readonly DraftPhoto[]; limits: PhotoLimits; onDone: () => void; onSignIn: () => void }) {
   const { t } = useI18n();
-  const { reader, look } = useReader(nobody);
+  // What is taken here is theirs, before the sheet has asked for a name.
+  const { reader, look } = useReader((by) => draft.readBy(by));
   const stillIn = useCallback(async () => (await look()).at !== 'signedOut', [look]);
   useEffect(() => preloadPostSheet(undefined, true), []);
   if (reader.at === 'signedOut') {

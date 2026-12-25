@@ -54,3 +54,10 @@ for?". No migration, no address, no new dependency.
 - **For card 14:** "a like that was refused" in `net3-layout` fell now and then: the service worker had taken the page over, and `page.route` never saw
   the request. It is kept out of that spec now. `net3-comments-likes` holds requests back too, with the worker on.
 - **Reviewer, first:** `seek` and `own` in `NowView.tsx`; then `Choose` in `PageChooser.tsx` with "another page after the words are written".
+
+## Changed after the review, by the lead
+
+- In the chooser the box to search in stays in reach over a long list of answers; one long word no longer makes the sheet scroll sideways.
+- Two rules that no test held have one now: the places on offer are those of the moment the question was asked, though the map moves behind it; and the
+  line that says where a post is goes when another reach is chosen.
+- `net3-join-action`: its clean-up no longer fails where a test is not run (the desktop project).

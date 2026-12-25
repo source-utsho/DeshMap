@@ -78,8 +78,8 @@ describe('blurring the pixels', () => {
   });
 
   it('softens the cells: black beside white has no hard line, and is still darker and lighter', () => {
-    // One cell of the whole photo is 5 squares.
-    const out = blurred(picture((x) => (Math.floor(x / 80) % 2 ? 255 : 0)), [WHOLE]);
+    // One cell of the whole photo is 10 squares.
+    const out = blurred(picture((x) => (Math.floor(x / 160) % 2 ? 255 : 0)), [WHOLE]);
     const row = Array.from({ length: PHOTO.width }, (_, x) => out[(300 * PHOTO.width + x) * 4]!);
     expect(Math.max(...row.slice(1).map((v, x) => Math.abs(v - row[x]!)))).toBeLessThan(16);
     expect(Math.min(...row)).toBeLessThan(40);

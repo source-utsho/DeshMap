@@ -9,7 +9,8 @@ import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { compose as composeBn } from '../src/lib/i18n/messages/bn/compose';
 import { compose as composeEn } from '../src/lib/i18n/messages/en/compose';
 import { cleanPosts, refuseLive } from '../src/lib/posts/testing';
-import { expect, test } from './fixtures';
+import { WRITTEN_BY } from '../src/lib/posts/types';
+import { expect, PREVIEW_KEY, test } from './fixtures';
 import { madeUpPhone, type Given, type MadeUpPhone } from './made-up-phone';
 
 // Network step 3, card 9b: photos in the post sheet, by the live camera and with the phone's position
@@ -106,6 +107,8 @@ async function memberOn(page: Page, lang: Lang): Promise<E2eAccount> {
   ]);
   return who;
 }
+/** By what the server tells the member who is signed in on this page from another. */
+const tagHere = (page: Page) => page.evaluate(async () => ((await (await fetch('/api/auth/account')).json()) as { member: string }).member);
 const freshWork = () => `/w/${works.pop()!}`;
 const freshFirm = () => `/firm/${firms.pop()!}`;
 
@@ -158,6 +161,18 @@ const pathsOf = (requests: Request[]) => requests.map((r) => new URL(r.url()).pa
 const photosOf = (requests: Request[]) => (requests.at(-1)!.postDataJSON() as { photos: PostedPhoto[] }).photos;
 const refusal = (status: number, type: string, more: object = {}) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ type, title: type, status, ...more }) });
+/** The server does what it was asked, and nobody hears of it. */
+const cut = async (route: Route) => {
+  await route.fetch();
+  await route.abort('connectionreset');
+};
+/** Whose each request says it is. */
+const byWhom = (requests: Request[]) => Promise.all(requests.map((r) => r.headerValue(WRITTEN_BY)));
+/** How far apart dark and light are, in a square of 32 px at this place of a picture of 1280×720: over 200 in the bars of the camera's picture, and next to nothing in one grey. */
+async function spread(picture: Buffer, left: number, top: number): Promise<number> {
+  const grey = await sharp(picture).extract({ left, top, width: 32, height: 32 }).greyscale().raw().toBuffer();
+  return Math.max(...grey) - Math.min(...grey);
+}
 
 /** The tab is hidden, or seen again, as far as the page can tell. */
 const seen = (page: Page, visible: boolean) =>
@@ -411,14 +426,96 @@ for (const lang of LANGS) {
     await expect(page.getByTestId('post-title')).toHaveText(w.live4all, { timeout: 45_000 });
 
     expect(uploads, 'sent once').toHaveLength(1);
-    /** How far apart dark and light are, in a square of 32 px at this place. */
-    const spread = async (left: number, top: number) => {
-      const grey = await sharp(uploads[0]!).extract({ left, top, width: 32, height: 32 }).greyscale().raw().toBuffer();
-      return Math.max(...grey) - Math.min(...grey);
-    };
     expect(await sharp(uploads[0]!).metadata()).toMatchObject({ width: 1280, height: 720, format: 'jpeg' });
-    expect(await spread(16, 16), 'the bars of the clear picture').toBeGreaterThan(200);
-    expect(await spread(624, 344), 'one grey in the middle').toBeLessThan(60);
+    expect(await spread(uploads[0]!, 16, 16), 'the bars of the clear picture').toBeGreaterThan(200);
+    expect(await spread(uploads[0]!, 624, 344), 'one grey in the middle').toBeLessThan(60);
+  });
+
+  test(`photos are nobody else’s and do not stay in the tab: each time they go, a line says so (${lang})`, async ({ page, context, allowProblems }) => {
+    allowProblems.value = true; // the cut, and 409
+    const first = await memberOn(page, lang);
+    const phone = await madeUpPhone(page);
+    const requests = leaving(page);
+    const work = freshWork();
+    await page.goto(work);
+    const firstTag = await tagHere(page);
+    await openSheet(page);
+    await words(page).fill('e2e whose');
+    await toCamera(page, phone);
+    await shoot(page, lang, 1);
+    await page.getByTestId('cam-done').click();
+    await page.route('**/api/posts/photo', (route) => route.abort('connectionreset'), { times: 1 });
+    await send(page).click();
+    await expect(problem(page)).toHaveText(say(lang, 'sheet.network'), { timeout: 30_000 });
+    // Loaded again: the words waited in the tab.
+    await page.goto(work);
+    await openSheet(page);
+    const gone = page.getByTestId('photos-gone');
+    await expect(words(page)).toHaveValue('e2e whose');
+    await expect(rows(page)).toHaveCount(0);
+    await expect(gone).toHaveText(say(lang, 'photo.gone.left'));
+    await shot(page, `${lang}-12-photos-left`);
+    await toCamera(page, phone);
+    await shoot(page, lang, 1);
+    await page.getByTestId('cam-done').click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(gone).toBeEmpty();
+
+    // Another member signs in, in a window beside this one, which hears nothing of it.
+    const second = await e2eAccount({ displayName: `e2e c9 ${randomBytes(3).toString('hex')}` });
+    members.push(second);
+    await context.addCookies([{ ...second.cookie, url: origin() }]);
+    await send(page).click();
+    await expect(problem(page)).toHaveText(say(lang, 'sheet.another'));
+    await expect(gone).toHaveText(say(lang, 'photo.gone.another'));
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByTestId('post-name-line')).toContainText(second.displayName);
+    await expect(words(page)).toHaveValue('e2e whose');
+    await shot(page, `${lang}-13-another-member`);
+    expect(await e2eDb()`select 1 from app.post_photo where account_id = ${second.accountId}`, 'nothing of the first went out in their name').toHaveLength(0);
+    // The words are on the screen, over the second one's name: they may be sent as theirs.
+    await send(page).click();
+    await expect(page.getByTestId('post-title')).toHaveText(w.live4all, { timeout: 45_000 });
+    const secondTag = await tagHere(page);
+    expect(secondTag).not.toBe(firstTag);
+    expect(await byWhom(requests)).toEqual([firstTag, firstTag, secondTag]);
+    expect(await e2eDb()`select account_id, photo_count from app.post where account_id in (${first.accountId}, ${second.accountId})`).toEqual([{ account_id: second.accountId, photo_count: 0 }]);
+  });
+
+  test(`changed after a lost answer: the sheet says that the first try stands, and what is here is a second post only on a new tap (${lang})`, async ({ page, context, allowProblems }) => {
+    allowProblems.value = true; // the cut
+    const who = await memberOn(page, lang);
+    const phone = await madeUpPhone(page);
+    const requests = leaving(page);
+    await page.goto(freshWork());
+    await openSheet(page);
+    await words(page).fill('e2e first');
+    await toCamera(page, phone);
+    await shoot(page, lang, 1);
+    await page.getByTestId('cam-done').click();
+    await page.route('**/api/posts', cut, { times: 1 });
+    await send(page).click();
+    await expect(problem(page)).toHaveText(say(lang, 'sheet.network'), { timeout: 30_000 });
+    await words(page).fill('e2e second');
+    await expect(problem(page)).toBeEmpty();
+    await send(page).click();
+    await expect(problem(page)).toHaveText(say(lang, 'sheet.already'), { timeout: 30_000 });
+    const posts = () => e2eDb()<{ id: string; body: string; photos: number }[]>`select post_id as id, body, photo_count as photos from app.post where account_id = ${who.accountId} order by created_at`;
+    const [first, ...more] = await posts();
+    expect([first, more]).toEqual([{ id: expect.any(String), body: 'e2e first', photos: 1 }, []]);
+    await expect(words(page)).toHaveValue('e2e second');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(send(page)).toHaveText(say(lang, 'post.button'));
+    await shot(page, `${lang}-14-already`);
+    const [its] = await Promise.all([context.waitForEvent('page'), page.getByTestId('post-already').click()]);
+    await expect(its.getByTestId('post-body')).toHaveText('e2e first', { timeout: 45_000 });
+    expect(new URL(its.url()).pathname).toBe(`/p/${first!.id}`);
+    await its.close();
+    // A post has photos of its own: this one's is sent again.
+    await send(page).click();
+    await expect(page.getByTestId('post-title')).toHaveText(w.live4all, { timeout: 45_000 });
+    expect(await posts()).toEqual([first, { id: expect.any(String), body: 'e2e second', photos: 1 }]);
+    expect(pathsOf(requests)).toEqual(['/api/posts/photo', '/api/posts', '/api/posts', '/api/posts/photo', '/api/posts']);
   });
 
   test(`what the server does not take, it says why: the photo is named, and the rest stays (${lang})`, async ({ page, allowProblems }) => {
@@ -526,6 +623,77 @@ test('the network is lost at the second photo: “Try again” sends only what h
   expect(pathsOf(requests)).toEqual([...Array<string>(4).fill('/api/posts/photo'), '/api/posts']);
   expect(await e2eDb()`select photo_count from app.post where account_id = ${who.accountId}`).toMatchObject([{ photo_count: 3 }]);
   expect(await e2eDb()`select 1 from app.post_photo where account_id = ${who.accountId}`, 'no upload is left over').toHaveLength(3);
+});
+
+// The post is public at once, so everybody may have the clear picture while its member has only heard “Try again”.
+test('blurred after a lost answer: everybody’s copy is blurred before the editor closes, and “Try again” ends in one post', async ({ page, browser, allowProblems }) => {
+  allowProblems.value = true; // the cuts
+  const who = await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  const requests = leaving(page);
+  await page.goto(freshWork());
+  await openSheet(page);
+  await toCamera(page, phone);
+  await shoot(page, 'en', 1);
+  await page.getByTestId('cam-done').click();
+  await page.route('**/api/posts', cut, { times: 1 });
+  await send(page).click();
+  await expect(problem(page)).toHaveText(say('en', 'sheet.network'), { timeout: 30_000 });
+  const visitor = await browser.newContext();
+  await visitor.request.get(`${origin()}/?key=${encodeURIComponent(PREVIEW_KEY)}`, { maxRedirects: 0 });
+  const [{ id }] = await e2eDb()<{ id: string }[]>`select photo_id as id from app.post_photo where account_id = ${who.accountId}`;
+  const everybodys = async () => (await visitor.request.get(`${origin()}/api/posts/photo/${id}`, { headers: { 'sec-fetch-site': 'same-origin' } })).body();
+  expect(await spread(await everybodys(), 624, 344), 'the clear picture is public').toBeGreaterThan(200);
+
+  const inSheet = await entryIndex(page);
+  await rows(page).getByTestId('photo-blur').click();
+  const editor = page.getByTestId('blur-sheet');
+  await expect(editor.getByTestId('blur-clear')).toHaveText(say('en', 'blur.wasSent'), { timeout: 30_000 });
+  await editor.getByTestId('blur-add').click();
+  await shot(page, 'en-15-blur-was-sent');
+  // No connection at first: the editor stays, says so, and nothing is said to be blurred.
+  await page.route('**/api/posts/photo/*/blur', (route) => route.abort('internetdisconnected'), { times: 1 });
+  await editor.getByTestId('blur-yes').click();
+  await expect(editor.getByTestId('blur-problem')).not.toBeEmpty();
+  expect(await spread(await everybodys(), 624, 344)).toBeGreaterThan(200);
+  await editor.getByTestId('blur-yes').click();
+  await expect(editor).toHaveCount(0, { timeout: 30_000 });
+  expect(await spread(await everybodys(), 624, 344), 'one grey in the middle').toBeLessThan(60);
+  expect(await spread(await everybodys(), 16, 16)).toBeGreaterThan(200);
+  await expect.poll(() => entryIndex(page)).toBe(inSheet);
+  await expect(rows(page).getByTestId('photo-blur')).toBeFocused();
+  await expect(problem(page)).toBeEmpty();
+
+  await send(page).click();
+  await expect(page.getByTestId('post-title')).toHaveText(SPEC.en.live4all, { timeout: 45_000 });
+  expect(await e2eDb()`select photo_count from app.post where account_id = ${who.accountId}`).toEqual([{ photo_count: 1 }]);
+  expect(pathsOf(requests)).toEqual(['/api/posts/photo', '/api/posts', `/api/posts/photo/${id}/blur`, `/api/posts/photo/${id}/blur`, '/api/posts']);
+  await visitor.close();
+});
+
+test('another member comes in while the blur editor is open: it goes with its photo, and Back still closes one thing', async ({ page, context }) => {
+  await memberOn(page, 'en');
+  const phone = await madeUpPhone(page);
+  await page.goto(freshFirm());
+  await openSheet(page);
+  await toCamera(page, phone);
+  await shoot(page, 'en', 1);
+  await page.getByTestId('cam-done').click();
+  await expect(camera(page)).toHaveCount(0); // and with it its step in the history
+  const inSheet = await entryIndex(page);
+  await rows(page).getByTestId('photo-blur').click();
+  await expect(page.getByTestId('blur-clear')).toBeVisible({ timeout: 30_000 });
+  const second = await e2eAccount({ displayName: `e2e c9 ${randomBytes(3).toString('hex')}` });
+  members.push(second);
+  await seen(page, false);
+  await context.addCookies([{ ...second.cookie, url: origin() }]);
+  await seen(page, true);
+  await expect(page.getByTestId('blur-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('photos-gone')).toHaveText(say('en', 'photo.gone.another'));
+  await expect(page.getByTestId('post-name-line')).toContainText(second.displayName);
+  await expect.poll(() => entryIndex(page)).toBe(inSheet);
+  await page.goBack();
+  await expect(sheet(page)).toHaveCount(0);
 });
 
 test('closed while a photo is on its way: a line says what became of it, the reason too', async ({ page, allowProblems }) => {

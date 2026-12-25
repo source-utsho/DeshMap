@@ -69,11 +69,11 @@ export function withReading(was: Timed, { reading, now, limits }: { reading: Rea
 
 export type Wait = 'none' | 'old' | 'outside' | 'rough';
 
-/** What the shutter waits for with this as the newest position; null when a photo can be taken now. Written so that a limit that is no number lets nothing through. */
+/** What the shutter waits for with this as the newest position; null when a photo can be taken now. Written so that a limit that is no number lets nothing through. A rough position does not say yet on which side of the border the phone is. */
 export function waitsFor(position: TimedPosition | null, now: number, { maxAccuracyM, maxAgeSec }: PhotoLimits): Wait | null {
   if (!position) return 'none';
   if (!(Math.abs(now - position.at) <= maxAgeSec * 1000)) return 'old';
+  if (!(position.accuracy <= maxAccuracyM)) return 'rough';
   const [w, s, e, n] = COUNTRY;
-  if (!(position.lng >= w && position.lng <= e && position.lat >= s && position.lat <= n)) return 'outside';
-  return position.accuracy <= maxAccuracyM ? null : 'rough';
+  return position.lng >= w && position.lng <= e && position.lat >= s && position.lat <= n ? null : 'outside';
 }

@@ -43,6 +43,9 @@ export const compose = {
   'sheet.signedOut': 'আপনি বেরিয়ে গেছেন। পোস্ট করতে আবার ঢুকুন।',
   'sheet.wordsStay': 'আপনার লেখা হারাবে না।',
   'sheet.signIn': 'ঢুকুন',
+  'sheet.another': 'এখানে এখন অন্য একজন সদস্য ঢুকে আছেন। পোস্ট করার আগে নামটি দেখে নিন।',
+  // An answer was lost, and what was sent had been changed by the next try.
+  'sheet.already': 'আগের একটি চেষ্টা আসলে পোস্ট হয়ে গেছে, তখন যেমন ছিল তেমনই। এরপর যা বদলেছেন, তা ওই পোস্টে নেই। এখন “পোস্ট করুন” চাপলে এটি আরেকটি পোস্ট হবে।',
   'sheet.blocked': 'এই ফোন বা অ্যাকাউন্ট থেকে পোস্ট করা বন্ধ আছে।',
   'sheet.gone': 'এই পাতাটি এখন আর নথিতে নেই, তাই এখানে পোস্ট করা যাচ্ছে না।',
   'sheet.hour': 'এক ঘণ্টায় যত পোস্ট করা যায়, তা হয়ে গেছে। {time} থেকে আবার পোস্ট করতে পারবেন।',
@@ -68,6 +71,8 @@ export const compose = {
   'photo.sending': '{total}টির মধ্যে ছবি {n} যাচ্ছে…',
   'photo.offline': 'ইন্টারনেট সংযোগ নেই। সবই এখানে আছে, সংযোগ পেলে আবার চেষ্টা করুন।',
   'photo.failed': 'কিছু একটা কাজ করেনি। সবই এখানে আছে, আবার চেষ্টা করুন।',
+  'photo.gone.left': 'পাতা ছেড়ে যাওয়ায় ছবিগুলো আর নেই। চাইলে আবার তুলুন।',
+  'photo.gone.another': 'ছবিগুলো আর নেই: অন্য একজন সদস্য ঢুকে থাকার সময় সেগুলো তোলা হয়েছিল।',
   'photo.stay': 'ছবিগুলো থাকবে শুধু এই পাতা খোলা থাকা পর্যন্ত। Facebook দিয়ে ঢুকলে পাতাটি ছেড়ে যেতে হয়।',
   'photo.hour': 'এক ঘণ্টায় যত ছবি দেওয়া যায়, তা হয়ে গেছে। {time} থেকে আবার ছবি দিতে পারবেন। ছবি বাদ দিলে লেখা এখনই পোস্ট করা যায়।',
   'photo.unsent': 'আপনার অনেক ছবি DeshMap-এ এসেছে, কিন্তু পোস্ট হয়নি। এক দিন পর সেগুলো মুছে যায়, তারপর আবার ছবি দিতে পারবেন। ছবি বাদ দিলে লেখা এখনই পোস্ট করা যায়।',
@@ -107,7 +112,7 @@ export const compose = {
   'camera.no.noCamera': 'এই ফোনে বা কম্পিউটারে কোনো ক্যামেরা পাওয়া গেল না, তাই ছবি তোলা যাচ্ছে না।',
   'camera.no.cameraBroken': 'ক্যামেরা খোলা গেল না, অথবা বন্ধ হয়ে গেছে। অন্য কোনো অ্যাপ ক্যামেরা ব্যবহার করলে সেটি বন্ধ করে আবার চেষ্টা করুন।',
   'camera.no.otherBrowser': 'এখানে ক্যামেরা খোলা যায় না। ছবি দিতে DeshMap আপনার ফোনের নিজের ব্রাউজারে (যেমন Chrome) খুলুন।',
-  // The blur editor. “blur.forGood” stands there before a photo of a post is blurred, “blur.onPhone” before one is sent, “blur.wasSent” when a first try had sent it already.
+  // The blur editor. What it says of the clear picture: “blur.forGood” of a photo in a post, “blur.onPhone” of one that was never sent, “blur.wasSent” of one that a first try had sent, “blur.unheard” when no answer to that came.
   'blur.photo': 'ছবি, যার ওপর দাগ দেওয়া যায়',
   'blur.hint': 'যে অংশ ঝাপসা করতে চান, তার ওপর আঙুল টানুন। দাগ তুলতে দাগের ওপর চাপ দিন।',
   'blur.keys': 'তীর চিহ্নের বোতামে দাগটি সরে, + ও - বোতামে বড় বা ছোট হয়।',
@@ -118,7 +123,8 @@ export const compose = {
   'blur.full': 'একবারে এর বেশি নয়। বাকিটা পরে আবার করতে পারবেন।',
   'blur.forGood': 'এরপর পরিষ্কার ছবিটি একেবারে মুছে যাবে, আর ফেরানো যাবে না।',
   'blur.onPhone': 'পরিষ্কার ছবিটি আপনার ফোন থেকে কোথাও যায় না।',
-  'blur.wasSent': 'আগের চেষ্টায় পরিষ্কার ছবিটি DeshMap-এ গেছে। সেটি কোনো পোস্টে নেই, আর কেউ দেখেন না, এক দিন পর মুছে যায়।',
+  'blur.wasSent': 'আগের চেষ্টায় পরিষ্কার ছবিটি DeshMap-এ গেছে। সেখান থেকেও সেটি একেবারে মুছে যাবে, আর ফেরানো যাবে না।',
+  'blur.unheard': 'আগের চেষ্টায় পরিষ্কার ছবিটি DeshMap-এ গিয়ে থাকতে পারে। সেটি কোনো পোস্টে নেই, আর কেউ দেখেন না, এক দিন পর মুছে যায়।',
   'blur.yes': 'এই অংশগুলো ঝাপসা করুন',
   'blur.use': 'ঠিক আছে',
   'blur.busy': 'ঝাপসা হচ্ছে…',
@@ -204,6 +210,7 @@ export const compose = {
   'comment.sending': 'মন্তব্য যাচ্ছে…',
   'comment.signedOut': 'আপনি বেরিয়ে গেছেন। মন্তব্য করতে আবার ঢুকুন।',
   'comment.signIn': 'ঢুকুন',
+  'comment.another': 'এখানে এখন অন্য একজন সদস্য ঢুকে আছেন। পাঠানোর আগে নামটি দেখে নিন।',
 
   // — card 15: My page and the way to it —
 

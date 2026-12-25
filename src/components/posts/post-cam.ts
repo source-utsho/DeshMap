@@ -29,6 +29,8 @@ const LOOK_MS = 60_000;
 const COARSE_AFTER_MS = 5_000;
 /** A phone that lies still may say nothing new: after this long without a word it is asked again. */
 const STILL_MS = 20_000;
+/** A picture that stands still for this long is not waited for any more. */
+const MUTED_MS = 10_000;
 const FRESH = { maximumAge: 0 };
 const PERMISSION_DENIED = 1;
 
@@ -133,12 +135,24 @@ export class PostCam {
       if (failed.watch && failed.coarse) this.#fail('nowhere');
       else askCoarse();
     };
+    /** One question beside the watch, a watch itself that ends with its first answer: getCurrentPosition cannot be taken back, and would go on asking the phone after everything is switched off. */
+    let aside: number | null = null;
+    const endAside = () => {
+      if (aside !== null) geolocation.clearWatch(aside);
+      aside = null;
+    };
     /** Its answer is not used once everything was switched off, or when another came first. */
     const once = (precise: boolean, lost: PositionErrorCallback) => {
+      endAside();
       const before = heard;
-      geolocation.getCurrentPosition(
-        (position) => void (turn === this.#turn && heard === before && take(position)),
-        (error) => void (turn === this.#turn && heard === before && lost(error)),
+      const answered = (hear: () => void) => {
+        if (turn !== this.#turn) return;
+        endAside();
+        if (heard === before) hear();
+      };
+      aside = geolocation.watchPosition(
+        (position) => answered(() => take(position)),
+        (error) => answered(() => lost(error)),
         { ...FRESH, enableHighAccuracy: precise, timeout: STILL_MS },
       );
     };
@@ -167,6 +181,7 @@ export class PostCam {
     ];
     this.#off.push(
       () => geolocation.clearWatch(watch),
+      endAside,
       () => clearTimeout(still),
       () => timers.forEach(clearTimeout),
     );
@@ -204,9 +219,23 @@ export class PostCam {
     // Closed or hidden while the phone was asking: let go at once.
     if (turn !== this.#turn) return off();
     this.#off.push(off);
-    // Not said when it is switched off here: another app took it, or the permission is gone.
-    for (const track of picture.getTracks()) track.addEventListener('ended', () => turn === this.#turn && this.#fail('cameraBroken'));
-    this.#set({ at: 'on', picture, shown: true });
+    let muted: ReturnType<typeof setTimeout> | undefined;
+    this.#off.push(() => clearTimeout(muted));
+    /** A call can take the picture from an iPhone, and a switch of the phone's can cover it: it stands still, and no photo is taken of it, until it goes on. */
+    const look = () => {
+      if (turn !== this.#turn) return;
+      const still = picture.getTracks().some((track) => track.muted);
+      clearTimeout(muted);
+      if (still) muted = setTimeout(() => this.#fail('cameraBroken'), MUTED_MS);
+      this.#set({ at: still ? 'camera' : 'on', picture, shown: true });
+    };
+    for (const track of picture.getTracks()) {
+      // Not said when it is switched off here: another app took it, or the permission is gone.
+      track.addEventListener('ended', () => turn === this.#turn && this.#fail('cameraBroken'));
+      track.addEventListener('mute', look);
+      track.addEventListener('unmute', look);
+    }
+    look();
   }
 }
 
