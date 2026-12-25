@@ -58,8 +58,17 @@ export const LIMITS = {
    * bucket of its own, so a member at the limit of posting can still delete.
    */
   postsDeleteAccount: { bucket: 'posts:acct:delete', limit: 60, windowSec: 3600 },
-  /** Uploading a photo for a post, as today's upload. */
+  /** Uploading a photo for a post, as today's upload: per network address, and per member (key: the account id). */
   postPhotoIp: { bucket: 'posts:photo:ip', limit: 60, windowSec: 3600 },
+  postPhotoAccount: { bucket: 'posts:photo:acct', limit: 30, windowSec: 3600 },
+  /** Blurring a photo of one's own (C17): buckets apart, so that no number of uploads stops anybody from hiding a face. */
+  postPhotoBlurIp: { bucket: 'posts:photo:blur:ip', limit: 60, windowSec: 3600 },
+  postPhotoBlurAccount: { bucket: 'posts:photo:blur:acct', limit: 30, windowSec: 3600 },
+  /**
+   * Reading photos of posts. Far more than `mediaIp`: the browser asks again for each photo each time
+   * it is shown (`no-cache`, C74), and this is what `postsReadIp` lists of 20 posts show.
+   */
+  postPhotoReadIp: { bucket: 'posts:photo:read:ip', limit: 6000, windowSec: 600 },
   commentsIp: { bucket: 'comments:ip', limit: 200, windowSec: 3600 },
   likesIp: { bucket: 'likes:ip', limit: 600, windowSec: 3600 },
   /** Likes given and taken back by one member (key: the account id). */

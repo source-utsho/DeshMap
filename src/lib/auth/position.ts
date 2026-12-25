@@ -86,7 +86,7 @@ export async function logNoValues(tx: Sql): Promise<void> {
  * has the nearest upazila within so many metres, because embankments and chars lie at the edge of the
  * outlines and phones are off by metres. A member's area does without it.
  */
-export async function placeOfPosition(position: Pick<Position, 'lat' | 'lng'>, db: Sql = defaultSql, { nearM = 0 }: { nearM?: number } = {}): Promise<PlaceOfPoint> {
+export async function placeOfPosition(position: Position, db: Sql = defaultSql, { nearM = 0 }: { nearM?: number } = {}): Promise<PlaceOfPoint> {
   try {
     return (await db.begin(async (raw) => {
       const tx = raw as unknown as Sql;

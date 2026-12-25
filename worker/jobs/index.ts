@@ -6,6 +6,7 @@ import { pruneSessions } from '../../src/lib/auth/session';
 import { backupHealth, backupLogLine, lastGoodBackup } from '../../src/lib/backup/status';
 import { purgeMedia } from '../../src/lib/contrib/media';
 import { pruneIdentities } from '../../src/lib/identity';
+import { photosToSweep, sweepPhotos } from '../../src/lib/posts/photos';
 import { sendQueueAlert } from '../../src/lib/push/admin';
 import { dhakaDay, queueAlertDue } from '../../src/lib/push/admin-alert';
 import { vapidConfig } from '../../src/lib/push/config';
@@ -116,4 +117,18 @@ const queueAlert: Job = {
   },
 };
 
-export const JOBS: Job[] = [alerts, housekeeping, contributions, queueAlert];
+/**
+ * The photo files of posts (docs/specs/network-3-posts, C7, C17): every round, those that a deletion or
+ * a blur has put into app.photo_trash, and uploads that went into no post for a day. Also while posts
+ * are switched off: the file of a deleted photo has to go. Runs only when there is something to do.
+ */
+const posts: Job = {
+  name: 'posts',
+  due: (ctx) => photosToSweep(ctx.now, ctx.sql),
+  async run(ctx) {
+    const r = await sweepPhotos(ctx.now, { db: ctx.sql });
+    return `photo files destroyed ${r.destroyed}, failed ${r.failed}, uploads in no post ${r.unsent}`;
+  },
+};
+
+export const JOBS: Job[] = [alerts, housekeeping, contributions, queueAlert, posts];
