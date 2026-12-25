@@ -63,14 +63,14 @@ const usedThisHour = (by = me) => hitsNow({ bucket: 'posts:acct', key: by, windo
 
 /**
  * Lets requests meet at one moment: `hold` takes a lock they need, each one is started and waits (for
- * the lock, or for one that waits) before the next starts, and then the lock is let go, with nothing
- * written.
+ * the lock, or for one that waits) before the next starts, and then the lock is let go. What `hold`
+ * wrote is undone, unless it is to be saved.
  */
-async function atOneMoment<T>(hold: (tx: Sql) => Promise<unknown>, starts: (() => Promise<T>)[]): Promise<T[]> {
+async function atOneMoment<T>(hold: (tx: Sql) => Promise<unknown>, starts: (() => Promise<T>)[], end: 'undone' | 'saved' = 'undone'): Promise<T[]> {
   const running: Promise<T>[] = [];
   const letGo = new Error('let go');
-  await expect(
-    other.begin(async (raw) => {
+  await other
+    .begin(async (raw) => {
       const [{ holder }] = await raw<{ holder: number }[]>`select pg_backend_pid() as holder`;
       await hold(raw as unknown as Sql);
       for (const start of starts) {
@@ -83,9 +83,11 @@ async function atOneMoment<T>(hold: (tx: Sql) => Promise<unknown>, starts: (() =
           expect(n, 'requests that wait').toBe(running.length);
         }, 10_000);
       }
-      throw letGo;
-    }),
-  ).rejects.toBe(letGo);
+      if (end === 'undone') throw letGo;
+    })
+    .catch((error: unknown) => {
+      if (error !== letGo) throw error;
+    });
   return Promise.all(running);
 }
 
@@ -170,6 +172,24 @@ describe('a post', () => {
     expect(await post()).toEqual({ ok: false, reason: 'blocked' });
     expect(await posts()).toEqual([]);
     expect(await usedThisHour()).toBe(0);
+  });
+
+  it('waits for a block or a deletion of the account that is under way, and is then refused', async () => {
+    const leaver = await member();
+    const block = (tx: Sql) => tx`update app.account set blocked_at = now(), block_reason = 'e2e block' where account_id = ${me}`;
+    expect(await atOneMoment(block, [() => post()], 'saved')).toEqual([{ ok: false, reason: 'blocked' }]);
+    expect(await atOneMoment((tx) => tx`delete from app.account where account_id = ${leaver}`, [() => post({ by: leaver })], 'saved')).toEqual([{ ok: false, reason: 'signed_out' }]);
+    expect(await posts()).toEqual([]);
+  });
+
+  it('holds back a block that comes while it is being saved, so whoever blocks finds it', async () => {
+    const block = async () => {
+      await db`update app.account set blocked_at = now(), block_reason = 'e2e block' where account_id = ${me}`;
+      return posts();
+    };
+    const [result, found] = await atOneMoment<CreatePost | string[]>((tx) => tally(tx, 'made', at()), [() => post(), block]);
+    expect(result).toMatchObject({ ok: true, made: true });
+    expect(found).toEqual([(result as { postId: string }).postId]);
   });
 });
 
