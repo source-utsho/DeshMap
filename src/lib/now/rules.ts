@@ -145,8 +145,9 @@ export function mergeDays<Post extends { date: string }>(groups: readonly EventG
       used.posts += 1;
       continue;
     }
-    const add = group ? itemsOf(group) : [];
-    if (!group || items.length + add.length > max) break;
+    if (!group) break;
+    const add = itemsOf(group);
+    if (items.length + add.length > max) break;
     items.push(...add);
     used.groups += 1;
   }

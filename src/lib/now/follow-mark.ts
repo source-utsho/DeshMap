@@ -17,9 +17,9 @@ export function followTargets(items: readonly FollowItem[]): FollowTarget[] {
 
 /**
  * True when the work, its buying office, its firm or one of its places (union, upazila, district)
- * is followed, or the whole country is. A post is marked as an event of its work would be; one on
- * another page when that page is followed, or a place above it. A fold has only an office: no place can mark it, but the
- * country still does, since everything is in it.
+ * is followed, or the whole country is. A post on a work is marked as the work's events are; one on
+ * another page when that page is followed, or a place above it. A fold has only an office: no place
+ * can mark it, but the country still does, since everything is in it.
  */
 export function followMark(item: NowItem, follows: readonly FollowTarget[]): boolean {
   if (follows.length === 0) return false;
