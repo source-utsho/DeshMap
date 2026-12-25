@@ -13,7 +13,7 @@ and firm pages have a "Posts" section, behind `postsLive()`. No new address, no 
 | `<PostCard post lang t here? menu? actions?>` `src/components/posts/PostCard.tsx` | server HTML, no hook. `here`: the page it stands on. **13a:** on `/` use this one |
 | `<LivePost post here? onGone>` | the same with menu and counts: every screen where scripts run. **14:** the heart goes in its `actions` |
 | `<PostMenu>` | rows are `SHARE_ROW` buttons, a further step is a `Step`. **Reports, block:** add rows here |
-| `<PostsSection posts action? className?>`, `postsLink(posts)` | **7:** "Post" goes in `action`, beside the title. After posting `router.refresh()` puts the new post on top |
+| `<PostsSection posts action? className?>`, `postsLink(posts)` | **7:** card 6's `PostButton` goes in `action`, beside the title. After posting, `router.refresh()` puts the new post on top |
 | `Mark`, `Likes`, `CommentsWords`, `photoPlace`, `initial` in `PostCard.tsx` | **5b, 14:** the same mark for comments |
 | `sharedAddress(origin, path, lang)` `components/share/links.ts`, `<ShareWays>`, `phoneShare` | **5b:** share any address; `ShareButton` uses them too |
 
@@ -51,7 +51,7 @@ line that there are none yet.
 
 - `/p/<id>` answers 404 until card 5b: the comments link, the photos and "Share" lead there.
 - 500 letters with many line breaks make a tall card: there is no "read more" (the SPEC names none).
-- "Sign in" in the delete line leads to `/me`; card 6's sheet could open there instead.
+- "Sign in" in the delete line leads to `/me`; card 6's Join sheet could open there instead.
 - Not run: a production build, the whole e2e suite. The section brings at most 8.4 kB gz to a page's scripts, the menu 3.6 kB on the first
   tap (measured with esbuild, the parts shared with the rest of the site counted in).
 
