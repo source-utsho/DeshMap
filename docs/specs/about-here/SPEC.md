@@ -249,6 +249,10 @@ stratum an item is in. Each item shows:
    union or institution, or the institution named only as a landmark along a road, river, embankment
    or drain.* no / yes / unsure.
 
+(added 25 Dec 2026, before any read was drawn) If the work's title names several institutions,
+answer 1 yes when this institution is one of them. The other institutions the title names do not,
+by themselves, count as 'somewhere else' in question 2.
+
 **Right** = both readers answered 1 *yes* and 2 *no*. Every other combination (a no, a yes to 2, any
 unsure, a missing answer) counts as **wrong**.
 
