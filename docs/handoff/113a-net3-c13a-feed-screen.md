@@ -20,9 +20,10 @@ people's posts, and the chip "মানুষের পোস্ট" / "People's
   with the same words, frame by frame; the chip, its reach, off again; the quiet union; "You follow", "Following" and both chips; 54 posts and
   "Show more"; where a list ends; the feed without scripts. **C5** "in the feed at once" is its first test. **C7** delete in the feed. **C36** a post
   hidden meanwhile is out of the list at the next look, the older days too.
-- `net3-layout`: 3 screens in two languages. `feed.test.ts` (11), `client.test.ts`, `PostCard.test.ts` (the note).
+- `net3-layout`: 3 screens in two languages. `feed.test.ts` (10), `client.test.ts`, `PostCard.test.ts` (the note).
 - With `E2E_POSTS=on`: `net1-first`, `net1-feed`, `net1-following`, `net1-layout`, `net1-suggest`, and `net2-join`, `net2-facebook` (the Join
-  line has another place). With posts off: the same of step 1, `net2-join`, `net3-off`.
+  line has another place). With posts off: the same of step 1, `net2-join`, `net3-off`. Of step 3 also `net3-post-card`, `net3-post-page`,
+  `net3-pages`, `net3-now-api`, `net3-map-sheet` (`PostList`, `PostCard` and `LivePost` were touched). All of it again after `net3-step` was merged in.
 - 16 mistakes made on purpose in the code, one at a time: 15 fail a browser test. The 16th (a guard of mine in `Panes`) changed nothing, so the guard went.
 
 ## Decided here, not in the plan
