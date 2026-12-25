@@ -122,6 +122,45 @@
   unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 
+/* The mark beside a member's name (docs/specs/network-3-posts, C21): one of eight colours, the same
+   for one member everywhere. It tells two people of one name apart and says nothing else, so it is
+   none of the stage colours. Its letter is drawn in --surface. Not in tokens.ts, which the map's
+   first JavaScript carries; src/components/posts/marks.test.ts holds the blocks together. */
+:root {
+  --mark-0: #2c3e94;
+  --mark-1: #0b5563;
+  --mark-2: #35560c;
+  --mark-3: #704818;
+  --mark-4: #6e1230;
+  --mark-5: #b52a5c;
+  --mark-6: #96299a;
+  --mark-7: #4f1a78;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mark-0: #c3ceff;
+    --mark-1: #90e6f5;
+    --mark-2: #cbe58a;
+    --mark-3: #ffd2a6;
+    --mark-4: #d98799;
+    --mark-5: #ffb0c8;
+    --mark-6: #ee86dd;
+    --mark-7: #d6aeff;
+  }
+}
+
+[data-theme="dark"] {
+  --mark-0: #c3ceff;
+  --mark-1: #90e6f5;
+  --mark-2: #cbe58a;
+  --mark-3: #ffd2a6;
+  --mark-4: #d98799;
+  --mark-5: #ffb0c8;
+  --mark-6: #ee86dd;
+  --mark-7: #d6aeff;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -253,6 +292,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
+}
+
+@utility fact-dot {
+  /* The middle dot between two facts of one line, drawn behind the space that parts them: where the
+     line breaks there, a space takes no room, and the dot goes with it (src/components/page/facts.tsx). */
+  word-spacing: 0.9em;
+  background: radial-gradient(circle at 50% 56%, currentColor 0.95px, transparent 1.5px);
 }
 
 @utility tap {

@@ -14,7 +14,7 @@ const district: PlaceRef = { placeId: 'D-1', tier: 'district', nameBn: 'গা�
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 /** What a reader sees: the markup without its tags. */
 const text = (el: ReactElement) => html(el).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, '');
-const dot = (s: string) => `<span class="whitespace-nowrap"><span aria-hidden="true" class="mx-1.5">·</span>${s}</span>`;
+const dot = (s: string) => `<span class="fact-dot"> </span><span class="whitespace-nowrap">${s}</span>`;
 
 const WORDS = {
   bn: {
