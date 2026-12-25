@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PlaceRef } from '@/lib/data/types';
 import { translator } from '@/lib/i18n/messages';
-import { aboutLead, aboutLine, aboutName, basisOf, BASIS_BY_EVIDENCE, BASIS_SQL, howLine, howLines, kmText, parseHow, parseStretch, purchaseLines, type HowPlace } from './how';
+import { aboutDetails, aboutLead, aboutLine, aboutName, basisOf, BASIS_BY_EVIDENCE, BASIS_SQL, howLine, howLines, kmText, parseHow, parseStretch, purchaseLines, type HowPlace } from './how';
 
 const bn = translator('bn');
 const en = translator('en');
@@ -581,7 +581,7 @@ describe('about here (docs/specs/about-here)', () => {
   // a whole marker, its point included: none of it may reach the words
   const row = {
     part: 0, nParts: 1, list: 'dghs_loc' as const, licence: 'dghs-site', point: [90.12345, 23.54321] as [number, number],
-    nameEn: 'Made-up Clinic', nameBn: 'বানানো ক্লিনিক', kind: 'community_clinic', unionName: 'Union', upazilaName: 'Upazila',
+    nameEn: 'Made-up Clinic', nameBn: 'বানানো ক্লিনিক', kind: 'community_clinic', unionName: 'Rampur', unionNameBn: 'রামপুর', upazilaName: 'Sadar', upazilaNameBn: null,
   };
   it("the about line names the list's name, never a coordinate", () => {
     expect(aboutLine(row, 'en', en)).toBe(
@@ -597,6 +597,11 @@ describe('about here (docs/specs/about-here)', () => {
   });
   it('the lead starts its second sentence with a capital', () => {
     expect(aboutLead(row, 'en', en)).toBe('The work is at Made-up Clinic. The health directorate’s list (DGHS) shows the institution here.');
+  });
+  it('the kind and places are in the page’s language where the list has it', () => {
+    expect(aboutDetails(row, 'en', en)).toBe('community clinic · Rampur · Sadar');
+    expect(aboutDetails(row, 'bn', bn)).toBe('কমিউনিটি ক্লিনিক · রামপুর · Sadar');
+    expect(aboutDetails({ kind: null, unionName: 'Sadar', unionNameBn: null, upazilaName: 'Sadar', upazilaNameBn: null }, 'en', en)).toBe('Sadar');
   });
   it('uses the other language’s name, then the kind, when the list has no name', () => {
     expect(aboutName({ ...row, nameBn: null }, 'bn', bn)).toBe('Made-up Clinic');

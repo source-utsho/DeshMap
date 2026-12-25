@@ -11,7 +11,7 @@ import { cn } from '@/components/ui/cn';
 import { contributePath } from '@/lib/contrib/paths';
 import type { AboutMark } from '@/lib/data/about';
 import type { Lang, Translator } from '@/lib/i18n';
-import { aboutKind, aboutLead } from '@/lib/loc/how';
+import { aboutDetails, aboutLead } from '@/lib/loc/how';
 import { correctionPath } from './IndicatorList';
 
 interface AboutProps {
@@ -31,7 +31,7 @@ export function AboutHere({ marks, recordId, sourceUrl, lang, t, className }: Ab
         {t('loc.about.name')}
       </h3>
       {marks.map((m) => {
-        const details = [aboutKind(m, t), ...new Set([m.unionName, m.upazilaName])].filter(Boolean).join(' · ');
+        const details = aboutDetails(m, lang, t);
         return (
           <div key={m.part} className="mt-2 text-small" data-testid="about-here-part" data-list={m.list}>
             <p className="break-words text-fg">{aboutLead(m, lang, t)}</p>
@@ -43,7 +43,7 @@ export function AboutHere({ marks, recordId, sourceUrl, lang, t, className }: Ab
         {t('loc.about.caveat')}
       </p>
       <Credits credits={aboutCredits(marks, t)} className="mt-2" />
-      <ul className="mt-2 flex flex-col gap-2" data-testid="about-here-links">
+      <ul className="mt-1 flex flex-col" data-testid="about-here-links">
         <li>
           <Link href={contributePath(recordId, 'pin')} className={linkClass}>
             {t('loc.about.ask')} →

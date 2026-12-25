@@ -22,7 +22,7 @@ const RowSchema = z.object({
   lon: z.number(),
   lat: z.number(),
   /** As `work_about.how -> 'feature'`. */
-  feature: z.object({ name_en: text, name_bn: text, kind: text, union: text, upazila: text }),
+  feature: z.object({ name_en: text, name_bn: text, kind: text, union: text, union_bn: text, upazila: text, upazila_bn: text }),
 });
 export type AboutFixtureRow = z.infer<typeof RowSchema>;
 

@@ -53,6 +53,8 @@ export interface AboutMark {
   kind: string | null;
   unionName: string | null;
   upazilaName: string | null;
+  unionNameBn: string | null;
+  upazilaNameBn: string | null;
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
@@ -71,6 +73,8 @@ function markOf(r: { part: number; nParts: number; list: string; licence: string
     kind: str(f.kind),
     unionName: str(f.union),
     upazilaName: str(f.upazila),
+    unionNameBn: str(f.union_bn),
+    upazilaNameBn: str(f.upazila_bn),
   };
 }
 

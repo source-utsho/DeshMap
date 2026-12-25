@@ -805,6 +805,17 @@ export function aboutName(row: Omit<AboutRow, 'list'>, lang: Lang, t: Translator
   return (lang === 'bn' ? row.nameBn ?? row.nameEn : row.nameEn ?? row.nameBn) ?? aboutKind(row, t) ?? t('loc.kind.other');
 }
 
+/** "primary school · Rampur · Sadar": the kind and the union and upazila it lies in, in the page's language. */
+export function aboutDetails(
+  row: Pick<AboutMark, 'kind' | 'unionName' | 'unionNameBn' | 'upazilaName' | 'upazilaNameBn'>,
+  lang: Lang,
+  t: Translator,
+): string {
+  const own = (en: string | null, bn: string | null) => (lang === 'bn' ? bn ?? en : en ?? bn);
+  const places = new Set([own(row.unionName, row.unionNameBn), own(row.upazilaName, row.upazilaNameBn)]);
+  return [aboutKind(row, t), ...places].filter(Boolean).join(' · ');
+}
+
 /** "The work is at …. … shows the institution here.": the marker's own block. */
 export function aboutLead(row: AboutRow, lang: Lang, t: Translator): string {
   const list = t(aboutListKeys(row.list)!.long);
