@@ -8,7 +8,7 @@ editor blurs a photo on the phone before it is sent; its place is the post sheet
 
 | Name | One line |
 |---|---|
-| `<BlurEditorLazy mode picture title onDone onClose>` `components/posts/BlurEditorLazy.tsx` | the sheet, over whatever is open, with a history entry of its own. `mode: 'phone'`: `picture` a Blob, `onDone(blurred)` gets a new JPEG. `mode: 'server'`: `picture` an address, `onDone(marks)` answers null (done) or a `BlurProblem` |
+| `<BlurEditorLazy mode picture title onDone onClose>` `components/posts/BlurEditorLazy.tsx` | the sheet, over whatever is open, with a history entry of its own. `mode: 'phone'`: `picture` a Blob, `onDone(blurred)` gets a new JPEG; `sent`: a first try had sent the clear one. `mode: 'server'`: `picture` an address, `onDone(marks)` answers null (done) or a `BlurProblem`. Since card 9b its frame is `PhotoDialog.tsx` and its waiting for code `LazyPart.tsx` (see 109b) |
 | `preloadBlurEditor()` same file | its code, when a finger comes down |
 | `usePictures(post)`, `picturesNow(post)`, `blurPhoto(photo, marks, lang)` `components/posts/blur-photo.ts` | the pictures a post has now, after a blur in this tab. `LivePost` asks it, so a screen that draws with `LivePost` needs nothing more; one that draws `PostCard` alone shows the old picture until it is drawn again |
 | `blurPixels`, `boxed`, `markBetween`, `FINGER` `components/posts/blur-canvas.ts` | the blur on plain pixels, and where a mark goes. **Card 21:** the marking of "Ask for a blur" can stand on these; its limit of a quarter of the shorter side is not in them |
@@ -18,13 +18,14 @@ editor blurs a photo on the phone before it is sent; its place is the post sheet
 - **C17, afterwards:** `net3-blur-own` "a member marks parts…" (the served photo is blurred at both sizes, the clear picture's files are gone,
   one request for a double tap), "at the post's own address, and Back" (the list, the kept list and the address show the new picture without a
   reload, also after a second blur), "without a finger", "what goes wrong" (seven lines, the marks stay), "an answer that was lost", "closing",
-  "what does not come", "nobody else has it". `blur-photo.test.ts` (10).
+  "what does not come", "nobody else has it". `blur-photo.test.ts` (9).
 - **C17, how coarse:** `blur-canvas.test.ts` (16): under a sixteenth of the detail; the same is left of two photos whose squares have the same
   average; a small mark in a large one; the edge; a mark is the box that `markBox` gives, and read again it takes the same squares.
 - **C17, before sending** is card 9b's: `net3-photo`.
 - C69: three screens in `net3-layout`. C70: `net3-off`, unchanged.
 - 12 mistakes made on purpose in the pixels, the marks and the request: 11 failed a test; for the 12th (a mark not widened to its box) one is
-  stricter now.
+  stricter now. Three more on the screen each failed a test of `net3-blur-own`.
+- Card 5b's `net3-post-page` knows the new row in the menu of a post that waits or is hidden: its author can blur there too.
 
 ## Decided here, not in the plan
 
@@ -50,4 +51,7 @@ editor blurs a photo on the phone before it is sent; its place is the post sheet
 - Preview and stored photo have the same cells; the edges between them are softened by two slightly different means.
 - Not run: a production build, the whole e2e suite.
 
-**Reviewer, first:** `BlurEditor.tsx` `finish` and the unmount effect (Back while the server works), then `BlurEditorLazy.tsx` `closed`.
+- The map's sheet of a work or a place (card 16) draws `PostCard` without scripts. On Back to one that was open before the blur, the member's own
+  browser can still show the clear picture that it has, until the page is read anew. Nobody else gets it: the server has only the blurred one.
+
+**Reviewer, first:** `BlurEditor.tsx` `finish` and the unmount effect (Back while the server works), then `PhotoDialog.tsx` `closed`.
