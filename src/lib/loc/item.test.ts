@@ -126,7 +126,7 @@ describe('a queue line', () => {
   it('shows names, kinds and distances in words, never a feature id, a score or a coordinate', () => {
     const line = renderItem(r, 'loc-queue-site-20261211-1405-001-a');
     const text = JSON.stringify(line);
-    for (const hidden of ['lged_edu:', 'osm:n7', 's_name', 'type_match', 'inside_area', 'site_ok', 'between_m']) expect(text).not.toContain(hidden);
+    for (const hidden of ['lged_edu:', 'nsdi:', 'osm:n7', 's_name', 'type_match', 'inside_area', 'site_ok', 'between_m']) expect(text).not.toContain(hidden);
     const cands = line.candidates as { id: string; from_named_union: string; to_other_candidates: Record<string, string> }[];
     expect(cands.map((c) => c.from_named_union).sort()).toEqual(['about 1.2 km outside', 'inside', 'inside']);
     expect(Object.values(cands[0].to_other_candidates).every((d) => /^(under|about) /.test(d))).toBe(true);
