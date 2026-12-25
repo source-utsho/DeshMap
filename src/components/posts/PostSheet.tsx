@@ -1,14 +1,14 @@
 'use client';
 
-// What a member writes and sends (docs/specs/network-3-posts, C4 to C6, C8): the page the post is for,
-// the words, and before anything is typed who will see them, under which name, and what must not be in
-// them. Nothing typed is blocked, changed or cut, and nothing is lost: post-draft.ts holds it. The
-// frame around it, with every way to close it, is PostSheetLazy.tsx.
+// What a member writes and sends (docs/specs/network-3-posts, C3 to C6, C8): the page the post is for,
+// the words, the photos (PostPhotos.tsx), and before anything is typed who will see them, under which
+// name, and what must not be in them. Nothing typed is blocked, changed or cut, and nothing is lost:
+// post-draft.ts holds it. The frame around it, with every way to close it, is PostSheetLazy.tsx.
 
 import { BookOpenText, Eye, LoaderCircle, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { SAID } from '@/components/join/join-client';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
@@ -16,7 +16,7 @@ import { cn } from '@/components/ui/cn';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { cleanText, letterCount } from '@/lib/contrib/rules';
-import { dhakaParts, formatCount, formatTime } from '@/lib/format';
+import { dhakaParts, formatCount, formatDateTime, formatPercent, formatTime } from '@/lib/format';
 import type { Translator } from '@/lib/i18n';
 import type { Lang } from '@/lib/i18n/lang';
 import { compose as composeBn } from '@/lib/i18n/messages/bn/compose';
@@ -25,7 +25,8 @@ import { postPath } from '@/lib/posts/paths';
 import { checkPostText, MAX_POST_LETTERS } from '@/lib/posts/text';
 import type { PostState } from '@/lib/posts/types';
 import { takeName } from './my-name';
-import { keepWords, PostDraft, type DraftProblem } from './post-draft';
+import { keepWords, PostDraft, type DraftProblem, type DraftState } from './post-draft';
+import { PostPhotos } from './PostPhotos';
 import type { PostSheetPartProps } from './PostSheetLazy';
 
 const WORDS = { bn: { compose: composeBn }, en: { compose: composeEn } };
@@ -56,19 +57,30 @@ async function readName(): Promise<Reader> {
 /** Only a post that everybody can see is said to be live. */
 const saidOf = (state: PostState) => (state === 'public' ? 'compose.sheet.sent' : 'compose.sheet.sent.notShown');
 
-function problemLine(problem: DraftProblem, lang: Lang, t: Translator): string {
+function problemLine(problem: DraftProblem, photos: DraftState['photos'], lang: Lang, t: Translator): string {
+  switch (problem.key) {
+    case 'refused':
+      // With the phone's date and time: a clock that is wrong is what the member can put right.
+      return t(`compose.photo.refused.${problem.reason}`, { n: photos.findIndex((photo) => photo.id === problem.photo) + 1, time: formatDateTime(Date.now(), lang) });
+    case 'unsent':
+      return t('compose.photo.unsent');
+    case 'offline':
+    case 'failed':
+      return t(`compose.${photos.length > 0 ? 'photo' : 'sheet'}.${problem.key}`);
+  }
   if (!('from' in problem)) return t(`compose.sheet.${problem.key}`);
-  const time = formatTime(problem.from, lang);
+  const at = formatTime(problem.from, lang);
   const tonight = dhakaParts(problem.from)?.day !== dhakaParts(Date.now())?.day;
-  return t(`compose.sheet.${problem.key}`, { time: tonight ? t('compose.sheet.tonight', { time }) : time });
+  const time = tonight ? t('compose.sheet.tonight', { time: at }) : at;
+  return problem.key === 'photos' ? t('compose.photo.hour', { time }) : t(`compose.sheet.${problem.key}`, { time });
 }
 
-function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostSheetPartProps) {
+function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onSignIn, close, onSent }: PostSheetPartProps) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const router = useRouter();
-  const [draft] = useState(() => given ?? new PostDraft());
-  const { words, sending, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
+  const [draft] = useState(() => given ?? new PostDraft(initialPhoto));
+  const { words, photos, sending, upload, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   const [reader, setReader] = useState<Reader>({ at: 'asked' });
   const [asking, setAsking] = useState(false);
   const { kind, id } = page;
@@ -95,6 +107,13 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
     };
   }, []);
 
+  /** Before the camera comes on again in a tab that was hidden. */
+  const stillIn = useCallback(async () => {
+    const who = await readName();
+    if (who.at !== 'failed') setReader(who);
+    return who.at !== 'signedOut';
+  }, []);
+
   const sentLine = sent && t(saidOf(sent.state));
   useEffect(() => {
     if (sentLine) onSent(sentLine, () => router.refresh());
@@ -105,13 +124,14 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
   const tooLong = !check.ok && check.reason === 'too_long';
   const signedOut = reader.at === 'signedOut' || problem?.key === 'signedOut';
   const nameless = !signedOut && reader.at === 'failed';
-  const waits = reader.at !== 'known' || !check.ok || problem?.key === 'blocked' || problem?.key === 'gone';
+  const nothing = !check.ok && (tooLong || photos.length === 0);
+  const waits = reader.at !== 'known' || nothing || (problem !== null && ['blocked', 'gone', 'refused'].includes(problem.key));
   const busy = sending || asking;
   const line = signedOut
-    ? `${t('compose.sheet.signedOut')}${words.trim() ? ` ${t('compose.sheet.wordsStay')}` : ''}`
+    ? [t('compose.sheet.signedOut'), words.trim() && t('compose.sheet.wordsStay'), photos.length > 0 && t('compose.photo.stay')].filter(Boolean).join(' ')
     : nameless
       ? t('compose.sheet.nameless')
-      : problem && problemLine(problem, lang, t);
+      : problem && problemLine(problem, photos, lang, t);
 
   const post = async () => {
     const became = await draft.send(page);
@@ -187,7 +207,15 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
             data-testid="post-words"
           />
         </div>
-        {/* The photos stand here (card 9), and are part of the draft: its key goes with them, and "Post" need not wait for words. */}
+        <PostPhotos
+          draft={draft}
+          photos={photos}
+          ofWork={kind === 'work'}
+          limits={limits}
+          still={sending || signedOut}
+          refused={problem?.key === 'refused' ? problem.photo : null}
+          stillIn={stillIn}
+        />
         <ul className="flex flex-col gap-2 text-small text-fg">
           <li className="flex gap-2">
             <Eye aria-hidden className="mt-0.5 size-4 flex-none text-muted" />
@@ -238,7 +266,9 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
         >
           {busy && <LoaderCircle aria-hidden className="dm-spinner size-5" />}
           {sending
-            ? t('compose.sheet.sending')
+            ? upload
+              ? `${t('compose.photo.sending', { n: upload.nth, total: upload.of })} ${formatPercent(upload.pct / 100, lang)}`
+              : t('compose.sheet.sending')
             : signedOut
               ? t('compose.sheet.signIn')
               : nameless || (problem && ['offline', 'network', 'failed'].includes(problem.key))

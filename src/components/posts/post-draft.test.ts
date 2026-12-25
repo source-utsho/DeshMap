@@ -52,7 +52,7 @@ describe('sending', () => {
     // A page that comes with more than its kind and id: the address refuses anything else.
     await one.send({ ...PAGE, name: 'কাপাসিয়া' } as PageRef);
     expect(sent).toEqual([{ url: '/api/posts', method: 'POST', body: { key: expect.stringMatching(IDENTITY_ID), page: PAGE, body: '<b>শুরু</b>\nhttps://example.com' } }]);
-    expect(one.get()).toEqual({ words: '', sending: false, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' } });
+    expect(one.get()).toEqual({ words: '', photos: [], upload: null, sending: false, problem: null, sent: { id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' } });
   });
 
   it('gives the state as it is: only the sheet says what is live', async () => {
@@ -101,7 +101,7 @@ describe('a sheet that was closed while the post was on its way', () => {
     const became = one.send(PAGE);
     one.close();
     expect(await became).toEqual({ id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' });
-    expect(one.get()).toEqual({ words: '', sending: false, problem: null, sent: null });
+    expect(one.get()).toEqual({ words: '', photos: [], upload: null, sending: false, problem: null, sent: null });
   });
 
   it('or what went wrong, and the words are there', async () => {
@@ -112,7 +112,7 @@ describe('a sheet that was closed while the post was on its way', () => {
     expect(await became).toEqual({ key: 'network' });
     expect(one.get()).toMatchObject({ words: 'এক', sending: false });
     one.open(PAGE);
-    expect(one.get()).toEqual({ words: 'এক', sending: false, problem: null, sent: null });
+    expect(one.get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null });
   });
 
   it('opened again while it is still on its way, the sheet hears it itself', async () => {
@@ -203,7 +203,7 @@ describe('what went wrong', () => {
     answers = [answer];
     const one = draft();
     await one.send(PAGE);
-    expect(one.get()).toEqual({ words: 'রাস্তার কাজ বন্ধ', sending: false, problem: { key }, sent: null });
+    expect(one.get()).toEqual({ words: 'রাস্তার কাজ বন্ধ', photos: [], upload: null, sending: false, problem: { key }, sent: null });
   });
 
   it('without a connection nothing is sent', async () => {
@@ -262,7 +262,7 @@ describe('what went wrong', () => {
     expect(one.get().problem).toMatchObject({ key: 'hour' });
     vi.setSystemTime(NOW + 11 * 60_000);
     one.open(PAGE);
-    expect(one.get()).toEqual({ words: 'রাস্তার কাজ বন্ধ', sending: false, problem: null, sent: null });
+    expect(one.get()).toEqual({ words: 'রাস্তার কাজ বন্ধ', photos: [], upload: null, sending: false, problem: null, sent: null });
 
     answers = [problem(403, 'blocked'), made()];
     await one.send(PAGE);
@@ -271,7 +271,7 @@ describe('what went wrong', () => {
     await one.send(PAGE);
     expect(one.get().sent).not.toBeNull();
     one.open(PAGE);
-    expect(one.get()).toEqual({ words: '', sending: false, problem: null, sent: null });
+    expect(one.get()).toEqual({ words: '', photos: [], upload: null, sending: false, problem: null, sent: null });
   });
 });
 

@@ -5,8 +5,8 @@
 // photo shows each part blurred at once, as it will be: the same squares and cells as on the server
 // (./blur-canvas.ts). Without a finger: "Add a part", then the arrow keys, plus and minus.
 //
-// Before a photo is sent the new picture is made here, from what is on screen, and the clear one goes from
-// memory with this sheet. Of a photo in a post the marks go to the server, which destroys the clear picture.
+// Before a photo is in a post the new picture is made here, from what is on screen, and the clear one goes
+// from memory with this sheet. Of a photo in a post the marks go to the server, which destroys the clear picture.
 
 import { LoaderCircle, Plus, Undo2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -298,7 +298,7 @@ function Editor(props: BlurPartProps) {
         </p>
         <div>
           <p className="mb-2 text-small text-muted" data-testid="blur-clear">
-            {t(mode === 'server' ? 'compose.blur.forGood' : 'compose.blur.onPhone')}
+            {t(props.mode === 'server' ? 'compose.blur.forGood' : props.sent ? 'compose.blur.wasSent' : 'compose.blur.onPhone')}
           </p>
           <div role="alert" className="text-small text-fg empty:absolute" data-testid="blur-problem">
             {problem && (
