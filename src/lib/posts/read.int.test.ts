@@ -64,8 +64,8 @@ interface Country {
   id(name: string): string;
   /** The names of these posts, in their order. */
   names(posts: PostView[]): string[];
-  /** The posts a page lists, from the first to the last request. */
-  walk(page: PageRef, viewer?: PostViewer): Promise<{ names: string[]; requests: number; ended: boolean }>;
+  /** The names of the posts a page lists, in its order. */
+  on(page: PageRef, viewer?: PostViewer): Promise<string[]>;
 }
 
 const START = Date.UTC(2026, 11, 1, 6);
@@ -84,16 +84,10 @@ async function inCountry<T>(body: (c: Country) => Promise<T>, client: Sql = db):
       },
       id: (name) => made[name]!,
       names,
-      async walk(page, viewer = null) {
-        const all: PostView[] = [];
-        let cursor: string | null = null;
-        for (let requests = 1; ; requests++) {
-          const list: PostList | null = await postsOfPage(page, { cursor, viewer }, t);
-          if (!list) throw new Error(`request ${requests} of ${page.kind} ${page.id} was refused`);
-          all.push(...list.posts);
-          cursor = list.next;
-          if (!cursor) return { names: names(all), requests, ended: list.ended === true };
-        }
+      async on(page, viewer = null) {
+        const list = await postsOfPage(page, { viewer }, t);
+        expect(list, 'one request holds them all').toMatchObject({ next: null });
+        return names(list!.posts);
       },
     });
     await tx.rollback();
@@ -142,7 +136,7 @@ describe('the posts a page lists', () => {
   it('are its own and, for a place, an office and a firm, those of its works: each once, newest first', async () => {
     await inCountry(async (c) => {
       await onePerPage(c);
-      for (const [ref, names] of ON_PAGE) expect((await c.walk(ref)).names, `${ref.kind} ${ref.id}`).toEqual(names);
+      for (const [ref, names] of ON_PAGE) expect(await c.on(ref), `${ref.kind} ${ref.id}`).toEqual(names);
     });
   });
 
@@ -162,8 +156,8 @@ describe('the posts a page lists', () => {
       await c.post('as a contract', work('C-101'));
       await c.post('of another work', work('T-102'));
       const all = ['as a contract', 'as a tender', 'as a plan'];
-      for (const id of ['P-101', 'T-101', 'C-101']) expect((await c.walk(work(id))).names, id).toEqual(all);
-      expect((await c.walk(page('firm', '21'))).names).toEqual(all);
+      for (const id of ['P-101', 'T-101', 'C-101']) expect(await c.on(work(id)), id).toEqual(all);
+      expect(await c.on(page('firm', '21'))).toEqual(all);
       // Each says the page it is for by the work's own address, so a page knows its own posts.
       const list = await postsOfPage(place('UN-1'), {}, c.db);
       expect(list!.posts.map((p) => p.page.id)).toEqual(['T-102', 'C-101', 'C-101', 'C-101']);
@@ -193,7 +187,7 @@ describe('the posts a page lists', () => {
       await c.post('clock run out', ref, { by: author, clockDueAt: new Date(Date.now() - 1000) });
       await c.post('clock running', ref, { by: author, clockDueAt: new Date(Date.now() + 3_600_000) });
       for (const viewer of [null, { accountId: author }]) {
-        for (const at of [ref, place('UN-1'), place('BD'), page('office', '11'), page('firm', '21')]) expect((await c.walk(at, viewer)).names, `${at.kind} ${at.id}`).toEqual(['clock running', 'public']);
+        for (const at of [ref, place('UN-1'), place('BD'), page('office', '11'), page('firm', '21')]) expect(await c.on(at, viewer), `${at.kind} ${at.id}`).toEqual(['clock running', 'public']);
       }
       expect(await postsCount(ref, c.db)).toBe(2);
     });
@@ -218,9 +212,8 @@ describe('the posts a page lists', () => {
   it('can be the latest few', async () => {
     await inCountry(async (c) => {
       await onePerPage(c);
-      const latest = async (limit: number) => c.names((await postsOfPage(place('BD'), { limit }, c.db))!.posts);
-      expect(await latest(3)).toEqual(['BD', 'work 4', 'work 3']);
-      expect(await latest(100)).toHaveLength(5);
+      const latest = await postsOfPage(place('BD'), { limit: 3 }, c.db);
+      expect(c.names(latest!.posts)).toEqual(['BD', 'work 4', 'work 3']);
     });
   });
 });
@@ -261,6 +254,8 @@ describe('a long list', () => {
       expect(pages.map((p) => p.length)).toEqual(Array(MAX_FEED_PAGES).fill(20));
       expect(pages.flat()).toEqual(Array.from({ length: 200 }, (_, i) => 215 - i));
       expect(ended).toBe(true);
+      // Nobody gets more at once.
+      expect((await postsOfPage(work('C-101'), { limit: 100 }, c.db))!.posts).toHaveLength(20);
       // All are counted, the older ones too.
       expect(await postsCount(work('C-101'), c.db)).toBe(215);
     });
