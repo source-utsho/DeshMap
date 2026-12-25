@@ -5,7 +5,7 @@
 
 import type { Metadata } from 'next';
 import { FollowingView } from '@/components/follow/FollowingView';
-import { JoinButton } from '@/components/join/JoinButton';
+import { JoinBanner } from '@/components/join/JoinBanner';
 import { JoinReturn } from '@/components/join/JoinReturn';
 import { PageFrame } from '@/components/shell/PageFrame';
 import { signupLive } from '@/lib/auth/send';
@@ -28,10 +28,12 @@ export default async function FollowingPage() {
       <h1 className="text-page font-bold text-fg">{t('follow.page.title')}</h1>
       <p className="mt-1 text-body text-muted">{t('follow.page.intro')}</p>
       {join && (
-        <div className="mt-4 flex items-center gap-3 rounded-card border border-line bg-surface p-3" data-testid="following-join">
-          <p className="min-w-0 flex-1 text-small text-fg">{t('join.entry.following')}</p>
-          <JoinButton label={t('join.entry.button')} className="flex-none px-4" />
-        </div>
+        <JoinBanner
+          lead={t('join.entry.following')}
+          label={t('join.entry.button')}
+          className="mt-4 flex items-center gap-3 rounded-card border border-line bg-surface p-3"
+          testId="following-join"
+        />
       )}
       {/* A member back from Facebook (#join=done) is told so here too (card C10b). */}
       {live && !join && <JoinReturn done={t('join.done.signed.in')} />}

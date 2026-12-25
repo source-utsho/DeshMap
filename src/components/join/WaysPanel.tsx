@@ -22,7 +22,7 @@ import { partOr } from '@/components/ui/lazy-part';
 import { useToast } from '@/components/ui/Toast';
 import { call } from '@/lib/contrib/client';
 import { formatDate } from '@/lib/format';
-import type { Line, Way } from './join-client';
+import { SAID, type Line, type Way } from './join-client';
 import { FacebookButton } from './FacebookButton';
 import { useSay } from './parts';
 import { canAddContact, canRemove, maskedFor, meBackOf, wayLabel, type WayKind } from './ways-client';
@@ -83,7 +83,7 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
     const back = meBackOf(hash, max);
     if (!back) return;
     history.replaceState(history.state, '', pathname + search);
-    if ('toast' in back) toast(say(back.toast));
+    if ('toast' in back) toast(say(back.toast), SAID);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     else setLine(back.line);
   }, [max, say, toast]);
@@ -99,7 +99,7 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
     setConfirm(null);
     if (result.ok) {
       focusTo.current = HEADING;
-      toast(t('contrib.me.way.removed'));
+      toast(t('contrib.me.way.removed'), SAID);
       router.refresh();
       return;
     }
@@ -119,14 +119,22 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
     if (code === 'not_found' || code === 'last_way' || code === 'last_passkey') router.refresh();
   };
 
-  // `which` names the row (its shortened value and the date added), so two alike are told apart.
+  // `which` names the row (its shortened value and the date added), so two alike are told apart. On
+  // screen the row itself shows them just above, so only a screen reader hears it again (C17 m11).
   const rowConfirm = (key: string, which: string, question: string, url: string) => (
     <div className="flex w-full flex-wrap items-center justify-end gap-2" data-testid="way-confirm">
       <p className="min-w-0 flex-1 basis-48 text-small text-fg">
-        <span className="block font-semibold [overflow-wrap:anywhere]">{which}</span>
+        <span className="sr-only">{which}. </span>
         {question}
       </p>
-      <Button variant="outline" className="h-11" onClick={() => void remove(key, url)} busy={busy === key} data-testid={key.startsWith('p:') ? 'passkey-remove-confirm' : 'way-remove-confirm'}>
+      {/* Removing is the dangerous answer: a red outline (C17 m11). */}
+      <Button
+        variant="outline"
+        className="h-11 border-st-overdue! text-st-overdue!"
+        onClick={() => void remove(key, url)}
+        busy={busy === key}
+        data-testid={key.startsWith('p:') ? 'passkey-remove-confirm' : 'way-remove-confirm'}
+      >
         {t('contrib.me.passkey.remove')}
       </Button>
       <Button
@@ -231,7 +239,7 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
                 {dates(p.createdAt, p.lastUsedAt)}
               </div>
               {confirming
-                ? rowConfirm(key, `${name} · ${added(p.createdAt)}`, t('contrib.me.passkey.removeConfirm'), `/api/auth/passkeys/${encodeURIComponent(p.credentialId)}`)
+                ? rowConfirm(key, `${name} · ${added(p.createdAt)}`, t('contrib.me.passkey.removeConfirm.ways'), `/api/auth/passkeys/${encodeURIComponent(p.credentialId)}`)
                 : removeButton(key, `${name}, ${added(p.createdAt)}`, 'passkey-remove')}
             </li>
           );
@@ -270,7 +278,7 @@ export function WaysPanel({ ways, passkeys, setUp, max, blocked, children }: Way
               onDone={(way) => {
                 focusTo.current = HEADING;
                 setAdding(null);
-                toast(t(way === 'email' ? 'contrib.me.way.added.email' : 'contrib.me.way.added.mobile'));
+                toast(t(way === 'email' ? 'contrib.me.way.added.email' : 'contrib.me.way.added.mobile'), SAID);
                 router.refresh();
               }}
             />

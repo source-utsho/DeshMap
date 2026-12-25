@@ -24,6 +24,7 @@ export function WaysStep({
   passkey,
   busy,
   error,
+  facebookError,
   onWay,
   onPasskey,
   onLine,
@@ -35,6 +36,8 @@ export function WaysStep({
   passkey: boolean;
   busy: boolean;
   error: string | null;
+  /** Facebook's line: under its button (C17 m4). */
+  facebookError: string | null;
   onWay: (way: Way) => void;
   onPasskey: () => void;
   /** The line under the ways, set by the Facebook button (card C10b). */
@@ -54,9 +57,14 @@ export function WaysStep({
   return (
     <div className="flex flex-col gap-4" data-testid="join-ways">
       {words.under && (
-        <p className="text-body text-muted" data-testid="join-under">
-          {t(words.under)}
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="text-body text-muted" data-testid="join-under">
+            {t(words.under)}
+          </p>
+          <p className="text-small text-muted" data-testid="join-returning">
+            {t(words.returning)}
+          </p>
+        </div>
       )}
 
       <div className="flex flex-col gap-2.5">
@@ -94,6 +102,7 @@ export function WaysStep({
           })
         )}
         {facebook && <FacebookButton purpose="join" disabled={busy} onLine={onLine} onOff={onFacebookOff} />}
+        <ErrorLine text={facebookError} />
       </div>
 
       {state !== null && codeWays.length === 0 && !facebook && <p className="text-small text-muted">{t('join.way.none')}</p>}
@@ -112,8 +121,12 @@ export function WaysStep({
             {t('join.or')}
             <span className="h-px flex-1 bg-line" />
           </div>
-          <Button variant="ghost" icon={<KeyRound aria-hidden className="size-5" />} busy={busy} onClick={onPasskey} data-testid="join-passkey" className="w-full">
-            {t('join.passkey')}
+          {/* Two lines: what it is for is said under the label (C17 m18). */}
+          <Button variant="ghost" icon={<KeyRound aria-hidden className="size-5" />} busy={busy} onClick={onPasskey} data-testid="join-passkey" className="w-full py-1.5">
+            <span className="flex flex-col items-start">
+              <span>{t('join.passkey')}</span>
+              <span className="text-caption font-normal text-muted">{t('join.passkey.hint')}</span>
+            </span>
           </Button>
         </>
       )}

@@ -133,7 +133,7 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
       if (!options.ok) return options.code;
       const response = await startRegistration({ optionsJSON: options.data });
       const verified = await call('/api/auth/register/verify', { body: { response } });
-      if (verified.ok && displayName === undefined) toast(t('contrib.me.passkey.added'));
+      if (verified.ok && displayName === undefined) toast(t('contrib.me.passkey.added'), ways ? { duration: 6000 } : undefined);
       return verified.ok ? null : verified.code;
     });
 
@@ -166,12 +166,14 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
     </p>
   );
 
+  // With the sign-up switch on (the ways list): "Add a passkey" while there is none, "another" after (C17 item 10).
+  const first = passkeys.length === 0;
   const addPasskey = supported && (
     <div>
       <Button variant="soft" onClick={() => void register()} busy={busy === 'add'} disabled={busy !== null} icon={<Plus aria-hidden className="size-5" />} data-testid="add-passkey">
-        {t('contrib.me.passkey.add')}
+        {t(first ? 'contrib.me.passkey.add.first' : 'contrib.me.passkey.add')}
       </Button>
-      <p className="mt-1.5 text-caption text-muted">{t('contrib.me.passkey.addHint')}</p>
+      <p className="mt-1.5 text-caption text-muted">{t(first ? 'contrib.me.passkey.addHint.first' : 'contrib.me.passkey.addHint.ways')}</p>
     </div>
   );
 
@@ -277,7 +279,7 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
             <p className="truncate text-title font-semibold text-fg" data-testid="account-name">
               {account.displayName}
             </p>
-            <p className="text-small text-muted">{t('contrib.me.signedInNote')}</p>
+            <p className="text-small text-muted">{t(ways ? 'contrib.me.signedInNote.ways' : 'contrib.me.signedInNote')}</p>
           </div>
         )}
         {!renaming && (
@@ -347,7 +349,7 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
 
       <div className="border-t border-line pt-4">
         <Button variant="outline" onClick={() => void signOut()} busy={busy === 'signout'} icon={<LogOut aria-hidden className="size-5" />} data-testid="signout">
-          {t('contrib.me.signOut')}
+          {t(ways ? 'contrib.me.signOut.ways' : 'contrib.me.signOut')}
         </Button>
       </div>
     </div>

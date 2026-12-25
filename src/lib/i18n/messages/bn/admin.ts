@@ -193,7 +193,7 @@ export const admin = {
   'signup.total': 'মোট',
   'signup.made.mobile': 'মোবাইল নম্বর',
   'signup.made.email': 'ইমেইল',
-  'signup.made.facebook': 'ফেসবুক',
+  'signup.made.facebook': 'Facebook', // in Latin letters, as everywhere (C17 m17)
   'signup.made.passkey': 'পাসকি',
   'signup.ofMax': 'আজ {n} / {max}',
   'signup.noSender': 'কোনো প্রেরক বসানো নেই',

@@ -892,9 +892,10 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
   empty answer or status line stays laid out (`empty:absolute`, never `display: none`), so screen
   readers hear it when it fills; on the area step the line is scrolled into sight. If the sheet's
   code cannot be fetched (twice), a small dialog says so with "Try again" and "Close".
-  - Ways: full-width buttons in the order mobile, email, "Continue with Facebook" (the blue "f",
-    drawn inline), then "or" and "Sign in with a passkey" as a ghost button, then the promise in
-    muted text. A way not set up is absent, and the line under the title and the promise name only
+  - Ways: under the title the ways line and, smaller, "Joined before? Use the same … to sign in";
+    full-width buttons in the order mobile, email, "Continue with Facebook" (the blue "f", drawn
+    inline; its lines right under it), then "or" and "Sign in with a passkey" as a ghost button with
+    "If you made a passkey before" under its label, then the promise in muted text. A way not set up is absent, and the line under the title and the promise name only
     the ways set up; a way at its daily stop is shut with "closed today" under its label.
   - Code: the field is `inputmode=numeric autocomplete=one-time-code` and signs in at six digits
     (Bangla digits too); "Send a new code" counts down the minute. The preview code is drawn large
@@ -903,11 +904,11 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
     one focused tap, a search field with results that say where each place lies ("কাপাসিয়া উপজেলা,
     গাজীপুর"), "Where I am now" beside the search inside its form (hidden while a search is typed)
     with SPEC's two lines under it before any tap (what is sent; "Only your latest position is
-    kept…"), "Skip for now". After "Where I am now": the upazila (or city corporation) found and
+    kept…"), "Not now". After "Where I am now": the upazila (or city corporation) found and
     followed, the union or pourashava one tap away with "{place} stays in what you follow." under
-    it, then "Continue". Under the choice, "Keep my area
-    where I am" as a 48 px switch (`role="switch"`) with SPEC's line, the follow line and the
-    battery line under it.
+    it, "Your position is stored (only the latest)…" under the place, then "Continue". Under the choice, "Keep my area
+    where I am" as a 48 px switch (`role="switch"`), what it came to directly under it, then SPEC's
+    line, then "আরও জানুন" / "More" (a `<details>`) folding the follow and battery lines.
 - Area and position on `/me` (two sections after the account, h2 like it): the area or "none" with
   Choose / Change (opens the chooser in place) and the switch; the position row says only "Stored,
   last sent <date, time>" or "No position stored", with "Delete it". Never the point.
@@ -953,8 +954,12 @@ sent only with the sheet's chunk), the Feed's join line `now.join.*`, `/me`'s wa
 the console's `admin.signup.*`. The words that are part of a rule are SPEC "Words on screen" of
 `docs/specs/network-2-sign-up/SPEC.md` §5, used as written. The two position buttons are
 `contrib.position.whereNow` and `contrib.position.keepHere`, which Privacy also names: change them
-together. The sheet and `/me` spell ইমেইল (as SPEC §5), Privacy and Terms ই-মেইল: not yet one
-spelling. An answer that has an account is never told apart from
+together. One word list for everything sign-up shows (the sheet, `/me` with the switch on, the
+sign-up parts of Privacy and Terms, the console; C17): ঢুকুন / ঢুকে আছেন / বের হোন / ঢোকার কোড /
+ঢোকার উপায়; ইমেইল (never ই-মেইল); সবশেষ; ঠিক, except "সঠিক অবস্থান" for the exact position;
+Facebook in Latin letters; the account page is “আমার পাতা” / “My page”. Privacy and Terms keep their
+দেশম্যাপ. A screen also seen with the switch off keeps its words there and takes a new key when the
+switch is on. An answer that has an account is never told apart from
 one that has none until the code is right.
 
 ## Performance budget

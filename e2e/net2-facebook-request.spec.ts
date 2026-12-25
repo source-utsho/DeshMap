@@ -237,8 +237,9 @@ test.describe('sign-in with Facebook, at request level', () => {
       const href = new URL(yes);
       spoil(href);
       const r = await back(context.request, href.href);
-      // This browser holds no Facebook flow: the plain retry page, and the proof is untouched.
-      expect(r.status).toBe(400);
+      // This browser holds no Facebook flow: the retry page, and the proof is untouched.
+      expect(r.status).toBe(303);
+      expect(r.location).toBe(`${new URL(baseURL!).origin}/auth/facebook/retry`);
       expect((await cookie(context, 'dm_join'))?.value).toBe(proof.value);
       expect(await cookie(context, 'dm_session')).toBeUndefined();
     }
@@ -279,7 +280,7 @@ test.describe('sign-in with Facebook, at request level', () => {
     expect(await cookie(context, 'dm_session')).toBeUndefined();
   });
 
-  test('no cookie (another browser, an in-app one) or an ended one: a plain page with a way to try again, in Bangla and English', async ({ context, baseURL }) => {
+  test('no cookie (another browser, an in-app one) or an ended one: DeshMap’s retry page with a way to try again (C17 item 11)', async ({ context, baseURL }) => {
     const { yes } = await dialog(context.request, await start(context.request, baseURL!), { fake_user: facebookId() });
     const ended = flowValue(
       { state: new URL(yes).searchParams.get('state')!, purpose: 'join', returnTo: '/following', accountId: null },
@@ -289,14 +290,17 @@ test.describe('sign-in with Facebook, at request level', () => {
       await context.clearCookies({ name: 'dm_join' });
       if (value) await context.addCookies([{ name: 'dm_join', value, url: baseURL! }]);
       const r = await back(context.request, yes);
-      expect(r.status).toBe(400);
-      expect(r.response.headers()['content-type']).toMatch(/^text\/html/);
-        expect(r.body).toContain('lang="bn"');
-      expect(r.body).toContain('lang="en"');
-      expect(r.body).toContain('Facebook');
-      expect(r.body).toContain('href="/?pane=stories#join=retry"');
-      expect(r.body).not.toContain('<script');
-      expect(r.body).not.toMatch(/at \w+ \(|Error:|E2Ecode|node_modules/);
+      // Nothing of the request rides on the way to the page: a fixed address.
+      expect(r.status).toBe(303);
+      expect(r.location).toBe(`${new URL(baseURL!).origin}/auth/facebook/retry`);
+      const page = await context.request.get(r.location);
+      expect(page.status()).toBe(200);
+      const body = await page.text();
+      expect(body).toContain('data-testid="facebook-retry"');
+      expect(body).toContain('Facebook');
+      expect(body).toContain('href="/?pane=stories#join=retry"');
+      expect(body).toContain('noindex');
+      expect(body).not.toContain(new URL(yes).searchParams.get('code')!); // nothing of Facebook’s answer
       expect(await cookie(context, 'dm_session')).toBeUndefined();
     }
   });

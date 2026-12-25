@@ -208,7 +208,15 @@ export const contrib = {
   'me.way.already': 'এটি আগেই আপনার অ্যাকাউন্টে যোগ করা আছে।',
   'me.way.tooMany': 'একটি অ্যাকাউন্টে ইমেইল, নম্বর ও Facebook মিলিয়ে {n}টি পর্যন্ত রাখা যায়। নতুন যোগ করতে আগে একটি সরান।',
   'me.way.blocked': 'আপনার অ্যাকাউন্ট আটকানো আছে, তাই ঢোকার উপায় যোগ করা বা সরানো যাচ্ছে না।',
-  'me.way.signedOut': 'আপনি সাইন আউট হয়ে গেছেন। আবার ঢুকে চেষ্টা করুন।',
+  'me.way.signedOut': 'আপনি বেরিয়ে গেছেন। আবার ঢুকে চেষ্টা করুন।',
+  // With the sign-up switch on, /me speaks the sheet's words (C17 item 6, 10); the keys above stay as
+  // they were for the switch off.
+  'me.signedInNote.ways': 'ঢুকে আছেন',
+  'me.signOut.ways': 'বের হোন',
+  'me.passkey.add.first': 'পাসকি যোগ করুন',
+  'me.passkey.addHint.first': 'তাহলে কোড ছাড়াই ফোনের আঙুলের ছাপ, মুখ বা স্ক্রিন লক দিয়ে ঢুকতে পারবেন।',
+  'me.passkey.addHint.ways': 'অন্য ফোন থেকেও আঙুলের ছাপ বা স্ক্রিন লক দিয়ে ঢুকতে চাইলে।',
+  'me.passkey.removeConfirm.ways': 'এই পাসকি সরাবেন? এটি দিয়ে আর ঢোকা যাবে না।',
   'me.way.notSetUp': 'এই উপায়টি এখন যোগ করা যাচ্ছে না।',
   'me.way.fb.no': 'Facebook-এর পাতায় আপনি রাজি হননি, তাই কিছু যোগ হয়নি।',
   'me.way.fb.retry': 'Facebook যুক্ত করা শেষ হয়নি। আবার চেষ্টা করুন।',
@@ -291,7 +299,8 @@ export const contrib = {
   'error.no_such_report': 'এই খবরটি আর পাওয়া যাচ্ছে না।',
   'error.report_answered': 'এই খবর নিয়ে আপনি আগেই উত্তর দিয়েছেন।',
   'facebook.retry.title': 'Facebook দিয়ে ঢোকা শেষ হয়নি',
-  'facebook.retry.body': 'এই ব্রাউজারে শুরু করা ঢোকার খোঁজ পাওয়া যায়নি, বা সময় পেরিয়ে গেছে। Facebook-এর ভেতরের ব্রাউজারে খুললে এমন হয়। DeshMap আপনার ফোনের ব্রাউজারে খুলে আবার চেষ্টা করুন।',
+  'facebook.retry.body': 'Facebook দিয়ে ঢোকা মাঝপথে থেমে গেছে, বা অনেক সময় পেরিয়ে গেছে। আবার চেষ্টা করুন।',
+  'facebook.retry.inApp': 'বারবার এমন হলে DeshMap ফোনের নিজের ব্রাউজারে (যেমন Chrome) খুলুন। Facebook-এর ভেতরে খুললে প্রায়ই এমন হয়।',
   'facebook.retry.link': 'আবার চেষ্টা করুন',
   // The two buttons that send a member's position (SPEC §5; cards C8 b and C9 b use these keys, and
   // /privacy#position reads them, so the page names the buttons exactly as the screens do).
@@ -302,15 +311,21 @@ export const contrib = {
   // SPEC §5 "Where I am now, what is kept" (orchestrator's wording, owner-changeable; C15 item 38).
   'position.whereNow.kept': 'শুধু সবশেষ অবস্থানটি জমা থাকে। “আমার পাতা” থেকে যেকোনো সময় মুছে ফেলতে পারবেন।',
   'position.keepHere.lead': 'DeshMap খোলা থাকলে আপনার ফোন আপনার সঠিক অবস্থান পাঠাবে। DeshMap সবশেষ অবস্থানটি তালাবদ্ধ করে রাখে, কাউকে দেখায় না, এবং আপনি তখন যে এলাকায় আছেন সেটি দেখায় ও অনুসরণ করে। আগের অবস্থান রাখা হয় না। বন্ধ করলে জমা অবস্থান মুছে যায়।',
-  'position.keepHere.follows': 'এটি চালু থাকলে আপনি যে এলাকায় আছেন সেটি অনুসরণ করা হয়। অনুসরণ বন্ধ করলেও ফোন সেখান থেকে আবার অবস্থান পাঠালে আবার অনুসরণ হবে।',
-  'position.keepHere.battery': 'DeshMap পর্দায় খোলা থাকলে ফোন মিনিটে একবার অবস্থান দেখে, এতে কিছুটা ব্যাটারি খরচ হয়। কিছু ফোনে (যেমন আইফোন) DeshMap যতবার খুলবেন, এই সুইচ বা “আমি এখন যেখানে আছি” চাপার পরেই কেবল পাঠানো হয়।',
+  // Folded behind "আরও জানুন" under the switch (C17 item 8): short plain sentences.
+  'position.more': 'আরও জানুন',
+  'position.keepHere.follows': 'চালু থাকলে আপনি যে এলাকায় আছেন, সেটি অনুসরণ করা হয়। সেই এলাকার অনুসরণ বন্ধ করলেও, ফোন সেখান থেকে আবার অবস্থান পাঠালে আবার অনুসরণ হবে।',
+  'position.keepHere.battery': 'DeshMap পর্দায় খোলা থাকলে ফোন মিনিটে একবার অবস্থান দেখে। এতে কিছুটা ব্যাটারি খরচ হয়। কিছু ফোনে (যেমন আইফোন) প্রতিবার DeshMap খোলার পর এই সুইচ বা “আমি এখন যেখানে আছি” চাপলে তবেই অবস্থান যায়।',
+  // On /me the place to delete it is the section below (C17 m13); after "Where I am now" (item 9).
+  'position.whereNow.kept.me': 'শুধু সবশেষ অবস্থানটি জমা থাকে। নিচের “জমা রাখা অবস্থান” থেকে যেকোনো সময় মুছে ফেলতে পারবেন।',
+  'position.stored': 'আপনার অবস্থান জমা হয়েছে (শুধু সবশেষটি)। “আমার পাতা” থেকে মুছে ফেলতে পারবেন।',
+  'position.stored.me': 'আপনার অবস্থান জমা হয়েছে (শুধু সবশেষটি)। নিচের “জমা রাখা অবস্থান” থেকে মুছে ফেলতে পারবেন।',
   'position.locating': 'আপনি কোথায় আছেন খোঁজা হচ্ছে…',
   'position.denied': 'আপনার ফোন DeshMap-কে অবস্থান দেখার অনুমতি দেয়নি, তাই কিছু পাঠানো হয়নি। এর বদলে এলাকার নাম লিখে খুঁজুন।',
   'position.denied.here': 'আপনার ফোন DeshMap-কে অবস্থান দেখার অনুমতি দেয়নি, তাই এটি বন্ধ থাকল।',
   'position.unavailable': 'আপনার ফোন আপনার অবস্থান খুঁজে পায়নি। খোলা জায়গায় গিয়ে আবার চেষ্টা করুন, অথবা এলাকার নাম লিখে খুঁজুন।',
   'position.unavailable.here': 'আপনার ফোন আপনার অবস্থান খুঁজে পায়নি, তাই এটি বন্ধ থাকল। খোলা জায়গায় গিয়ে আবার চেষ্টা করুন।',
   'position.outside': 'এই অবস্থান বাংলাদেশের বাইরে, তাই কিছু বদলানো হয়নি।',
-  'position.too_coarse': 'ফোনের অবস্থান যথেষ্ট সঠিক ছিল না, তাই কিছু বদলানো হয়নি। খোলা জায়গায় গিয়ে আবার চেষ্টা করুন।',
+  'position.too_coarse': 'ফোনের অবস্থান যথেষ্ট ঠিক ছিল না, তাই কিছু বদলানো হয়নি। খোলা জায়গায় গিয়ে আবার চেষ্টা করুন।',
   'position.stale': 'ফোনের অবস্থানটি অনেক পুরোনো ছিল, তাই কিছু বদলানো হয়নি। আবার চেষ্টা করুন।',
   'position.rate_limited': 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
   'position.signedOut': 'আপনি বেরিয়ে গেছেন। আবার ঢুকে আরেকবার চেষ্টা করুন।',

@@ -251,15 +251,15 @@ describe('waysWords', () => {
   };
 
   it('keeps the spec’s words when every way is set up', () => {
-    expect(waysWords(['mobile', 'email', 'facebook'])).toEqual({ under: 'join.under', promise: 'join.promise' });
-    expect(waysWords(['facebook', 'email', 'mobile'])).toEqual({ under: 'join.under', promise: 'join.promise' });
+    expect(waysWords(['mobile', 'email', 'facebook'])).toEqual({ under: 'join.under', promise: 'join.promise', returning: 'join.returning' });
+    expect(waysWords(['facebook', 'email', 'mobile'])).toEqual({ under: 'join.under', promise: 'join.promise', returning: 'join.returning' });
   });
 
   it('names only the ways set up, in both languages', () => {
     for (const ways of subsets) {
       const words = waysWords(ways);
       for (const lang of ['bn', 'en'] as const) {
-        for (const key of [words.under, words.promise]) {
+        for (const key of [words.under, words.promise, words.returning]) {
           expect(key, ways.join('+')).not.toBeNull();
           const line = text(lang, key!);
           expect(line, `${lang} ${key}`).not.toBe('');
@@ -272,8 +272,19 @@ describe('waysWords', () => {
   });
 
   it('has nothing to promise when no way is set up', () => {
-    expect(waysWords([])).toEqual({ under: null, promise: null });
-    expect(waysWords(['passkey'])).toEqual({ under: null, promise: null });
+    expect(waysWords([])).toEqual({ under: null, promise: null, returning: null });
+    expect(waysWords(['passkey'])).toEqual({ under: null, promise: null, returning: null });
+  });
+
+  // C17 item 5: DeshMap sends nothing to a number or address but codes, so the promise says only that.
+  it('promises only to let the person sign in again, never to write to them', () => {
+    for (const ways of subsets) {
+      const { promise } = waysWords(ways);
+      expect(text('bn', promise!), ways.join('+')).toMatch(/শুধু আপনাকে আবার ঢুকতে দেওয়ার জন্য।$/);
+      expect(text('en', promise!), ways.join('+')).toMatch(/only to let you sign in again\.$/);
+      expect(text('bn', promise!)).not.toContain('যোগাযোগ');
+      expect(text('en', promise!)).not.toContain('reach you');
+    }
   });
 });
 

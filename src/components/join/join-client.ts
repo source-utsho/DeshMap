@@ -9,6 +9,9 @@ import type { Lang } from '@/lib/i18n/lang';
 
 export type Way = 'mobile' | 'email';
 
+/** How long a sign-up toast stays (card C17 item 1): about six seconds, then it goes by itself. */
+export const SAID = { duration: 6000 } as const;
+
 export interface Problem {
   type: string;
   retryAfter?: number;
@@ -223,14 +226,26 @@ const PROMISE = {
   email: 'join.promise.email',
   facebook: 'join.promise.facebook',
 } as const satisfies Record<WaysKey, string>;
+/** "Joined before? The same … signs you in" (card C17 item 12): the sheet is also the way back in. */
+const RETURNING = {
+  'mobile.email.facebook': 'join.returning',
+  'mobile.email': 'join.returning.no.facebook',
+  'mobile.facebook': 'join.returning.mobile.facebook',
+  'email.facebook': 'join.returning.email.facebook',
+  mobile: 'join.returning.mobile',
+  email: 'join.returning.email',
+  facebook: 'join.returning.facebook',
+} as const satisfies Record<WaysKey, string>;
+
+type Words = { under: (typeof UNDER)[WaysKey]; promise: (typeof PROMISE)[WaysKey]; returning: (typeof RETURNING)[WaysKey] };
 
 /**
- * The line under the title and the promise, naming only the ways set up on this server (from
- * GET /api/auth/ways), in the spec's order. No way at all: nothing to promise, both null.
+ * The line under the title, the returning member's line and the promise, naming only the ways set
+ * up on this server (from GET /api/auth/ways), in the spec's order. No way at all: nothing to say.
  */
-export function waysWords(ways: readonly string[]): { under: (typeof UNDER)[WaysKey] | null; promise: (typeof PROMISE)[WaysKey] | null } {
+export function waysWords(ways: readonly string[]): Words | { under: null; promise: null; returning: null } {
   const key = (['mobile', 'email', 'facebook'] as const).filter((w) => ways.includes(w)).join('.') as WaysKey | '';
-  return key ? { under: UNDER[key], promise: PROMISE[key] } : { under: null, promise: null };
+  return key ? { under: UNDER[key], promise: PROMISE[key], returning: RETURNING[key] } : { under: null, promise: null, returning: null };
 }
 
 /** A JSON request to an auth address. POST by default; GET without a body. */

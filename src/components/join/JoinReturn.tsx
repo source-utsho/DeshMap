@@ -16,7 +16,7 @@ export function JoinReturn({ done }: { done: string }) {
     const { hash, pathname, search } = window.location;
     if (!hash.startsWith('#join=')) return;
     history.replaceState(history.state, '', pathname + search);
-    if (hash === '#join=done') toast(done);
+    if (hash === '#join=done') toast(done, { duration: 6000 });
   }, [done, toast]);
   return null;
 }

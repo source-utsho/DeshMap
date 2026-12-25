@@ -219,18 +219,35 @@ for (const lang of ['bn', 'en'] as const) {
       await expect(page.getByTestId('here-switch')).toContainText(c(lang, 'position.keepHere'));
       await expect(page.getByTestId('here-switch')).toHaveAttribute('aria-checked', 'false');
       await expect(page.getByTestId('here-toggle-lead')).toHaveText(c(lang, 'position.keepHere.lead'));
-      await expect(page.getByTestId('here-toggle-help')).toContainText(c(lang, 'position.keepHere.follows'));
+      // The rest is folded behind a real disclosure, and opens (C17 item 8); the §5 lines stay out.
+      const more = page.getByTestId('here-toggle-more');
+      await expect(more).not.toHaveAttribute('open');
+      await expect(more.locator('summary')).toHaveText(c(lang, 'position.more'));
+      await expect(page.getByTestId('here-toggle-help')).toBeHidden();
+      await expect(page.getByTestId('here-toggle-lead')).toBeVisible();
+      await expect(page.getByTestId('where-i-am-kept')).toBeVisible();
       await expect(page.getByTestId('join-area-follows')).toHaveText(j(lang, 'area.follows'));
       expect(await reads(page)).toBe(0);
       expect(seen.positions()).toHaveLength(0);
       await fits(page, 'join-sheet');
       await shot(page, `${lang}-01-sheet-area-lines`);
+      await more.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      await expect(more).toHaveAttribute('open');
+      await expect(page.getByTestId('here-toggle-help')).toBeVisible();
+      await expect(page.getByTestId('here-toggle-help')).toContainText(c(lang, 'position.keepHere.follows'));
+      await expect(page.getByTestId('here-toggle-help')).toContainText(c(lang, 'position.keepHere.battery'));
+      await shot(page, `${lang}-01b-sheet-area-more`, 'here-toggle-help');
+      await page.keyboard.press('Enter');
+      await expect(more).not.toHaveAttribute('open');
 
       // The new line still shows with the search's list open, at 360 × 740 (the skip may scroll).
       await page.getByTestId('join-area-search').fill(lang === 'bn' ? 'কাপাসিয়া' : 'Kapasia');
       await expect(page.getByTestId('join-area-results')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('where-i-am')).toBeHidden();
       await expect(page.getByTestId('join-area-follows')).toBeInViewport();
+      // The offered place is hidden while searching: no "Or" with nothing above it (C17 m14).
+      await expect(page.locator('label[for="join-area-search"]')).toHaveText(j(lang, 'area.search.first'));
       await shot(page, `${lang}-02-sheet-search-open`);
       await page.getByTestId('join-area-search').fill('');
 
@@ -244,6 +261,8 @@ for (const lang of ['bn', 'en'] as const) {
       // The place's name as the screen writes it (with its tier word), then the line's own words.
       await expect(page.getByTestId('where-i-am-union-stays')).toContainText(lang === 'bn' ? p.upazilaBn : p.upazilaEn);
       await expect(page.getByTestId('where-i-am-union-stays')).toContainText(c(lang, 'position.union.stays').replace('{place} ', ''));
+      // Stored, only the latest, and where to delete it, now that the lines under the button are gone (C17 item 9).
+      await expect(page.getByTestId('where-i-am-stored')).toHaveText(c(lang, 'position.stored'));
       expect(await reads(page)).toBe(1);
       await fits(page, 'join-sheet');
       await shot(page, `${lang}-03-sheet-where-placed`, 'where-i-am-placed');
@@ -350,8 +369,8 @@ for (const lang of ['bn', 'en'] as const) {
       await page.getByTestId('area-row-change').click();
       await expect(page.getByTestId('join-area-search')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('where-i-am-lead')).toHaveText(c(lang, 'position.whereNow.lead'));
-      // What "Where I am now" alone keeps, and where to delete it (C15 item 38; SPEC §5).
-      await expect(page.getByTestId('where-i-am-kept')).toHaveText(c(lang, 'position.whereNow.kept'));
+      // What "Where I am now" alone keeps, and where to delete it: on /me, the section below (C17 m13).
+      await expect(page.getByTestId('where-i-am-kept')).toHaveText(c(lang, 'position.whereNow.kept.me'));
       await page.getByTestId('join-area-search').fill(lang === 'bn' ? 'কাপাসিয়া' : 'Kapasia');
       await expect(page.getByTestId('join-area-results')).toBeVisible({ timeout: 30_000 });
       await shot(page, `${lang}-09-me-chooser-search`, 'join-area-search');
@@ -365,6 +384,7 @@ for (const lang of ['bn', 'en'] as const) {
       await page.getByTestId('area-row-change').click();
       await page.getByTestId('where-i-am').click();
       await expect(page.getByTestId('where-i-am-placed')).toHaveAttribute('data-place-id', p.upazilaId, { timeout: 30_000 });
+      await expect(page.getByTestId('where-i-am-stored')).toHaveText(c(lang, 'position.stored.me'));
       await shot(page, `${lang}-11-me-where-placed`, 'where-i-am-placed');
       await page.getByTestId('where-i-am-done').click();
       await expect(page.getByTestId('area-row-place')).toHaveAttribute('data-place-id', p.upazilaId, { timeout: 30_000 });

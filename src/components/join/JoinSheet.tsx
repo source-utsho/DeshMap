@@ -43,6 +43,7 @@ import {
   passkeyLine,
   passkeyProblem,
   post,
+  SAID,
   shownFor,
   whereOf,
   type KeptCodes,
@@ -72,7 +73,8 @@ export interface JoinSheetProps {
   /** The `#join=…` fragment the address came with ("" for a tap). Card C10b fills the Facebook ones. */
   back: string;
   open?: boolean;
-  onClose: () => void;
+  /** `signedIn`: the sheet closed with the person signed in (joined, or back in), so its host can go at once (C17 item 2). */
+  onClose: (signedIn?: boolean) => void;
 }
 
 export function JoinSheet(props: JoinSheetProps) {
@@ -103,8 +105,10 @@ function Sheet({ back, onClose }: JoinSheetProps) {
   // The sheet renders only in the browser (ssr: false), so this is read once, at once.
   const [passkey] = useState(() => browserSupportsWebAuthn());
   const [busy, setBusy] = useState(false);
-  // Back from Facebook with no for an answer (#join=no, refused, …): its line waits on the ways step.
-  const [line, setLine] = useState<Line | null>(() => backLine(backOf(back)));
+  const [line, setLine] = useState<Line | null>(null);
+  // Facebook's own line (back with a no, #join=refused, …, or the button's answer) sits under the
+  // Facebook button, not under the passkey (C17 m4); it waits there on the ways step.
+  const [facebookLine, setFacebookLine] = useState<Line | null>(() => backLine(backOf(back)));
   const [note, setNote] = useState<string | null>(null);
   const [other, setOther] = useState<Way | null>(null);
   const [address, setAddress] = useState<Record<Way, string>>({ mobile: '', email: '' });
@@ -148,7 +152,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
     (message: string) => {
       shareFollows();
       done.current = () => {
-        toast(message);
+        toast(message, SAID);
         router.refresh();
       };
       close();
@@ -179,7 +183,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
       }
       setWays(found);
       // #join=name with no proof behind it: a name form here could not work, so the ways, and start again.
-      if (named) setLine({ key: 'join.facebook.retry' });
+      if (named) setFacebookLine({ key: 'join.facebook.retry' });
     },
     [back, finish, lang, say, t],
   );
@@ -248,11 +252,12 @@ function Sheet({ back, onClose }: JoinSheetProps) {
     } else {
       after?.();
     }
-    onClose();
+    onClose(after !== null);
   };
 
   const go = (next: Step) => {
     setLine(null);
+    setFacebookLine(null);
     setNote(null);
     setOther(null);
     setAgain(false);
@@ -356,7 +361,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
         // The account is made and signed in: closing the sheet from here on still shows the member.
         shareFollows();
         done.current = () => {
-          toast(welcome);
+          toast(welcome, SAID);
           router.refresh();
         };
         go({ at: 'area', welcome });
@@ -385,7 +390,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
           signedOut.current = true;
           const said = say(problem);
           done.current = () => {
-            toast(said);
+            toast(said, SAID);
             router.refresh();
           };
         }
@@ -395,7 +400,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
         // Signed in again meanwhile (another tab), and the area was taken: the welcome stands.
         signedOut.current = false;
         done.current = () => {
-          toast(welcome);
+          toast(welcome, SAID);
           router.refresh();
         };
       }
@@ -434,6 +439,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
   const signInWithPasskey = () =>
     run(async () => {
       setLine(null);
+      setFacebookLine(null);
       try {
         const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/login/options');
         if (!options.ok) return setLine(lineFor('passkey', options.problem, 'email', lang));
@@ -519,9 +525,13 @@ function Sheet({ back, onClose }: JoinSheetProps) {
                 passkey={passkey}
                 busy={busy}
                 error={error}
+                facebookError={facebookLine ? say(facebookLine) : null}
                 onWay={(way) => go({ at: 'address', way })}
                 onPasskey={signInWithPasskey}
-                onLine={setLine}
+                onLine={(next) => {
+                  setLine(null);
+                  setFacebookLine(next);
+                }}
                 onFacebookOff={() => setWays((w) => (w ? { ...w, ways: w.ways.filter((x) => x !== 'facebook') } : w))}
               />
             )}

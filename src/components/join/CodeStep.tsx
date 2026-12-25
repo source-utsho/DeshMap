@@ -105,6 +105,12 @@ export function CodeStep({
     >
       <p className="text-body text-fg" data-testid="join-code-sent">
         {t('join.code.sent', { where })}
+        {/* A mail can land in spam; a text cannot (C17 m7). */}
+        {way === 'email' && !shown && (
+          <span className="mt-1 block text-small text-muted" data-testid="join-code-spam">
+            {t('join.code.spam')}
+          </span>
+        )}
       </p>
       {shown && (
         <p className="rounded-card bg-accent-soft p-3 text-small text-fg" data-testid="join-preview">
@@ -150,11 +156,19 @@ export function CodeStep({
         {note ?? ''}
       </p>
       <div className="flex flex-col items-stretch gap-1">
-        <Button type="button" variant="ghost" disabled={left > 0 || busy} onClick={onResend} data-testid="join-resend" className="w-full text-small">
+        {/* While it counts down it is a line to read, not a faded button: the muted colour, full strength (C17 m5). */}
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={left > 0 || busy}
+          onClick={onResend}
+          data-testid="join-resend"
+          className={left > 0 ? 'w-full text-small text-muted! disabled:opacity-100!' : 'w-full text-small'}
+        >
           {left > 0 ? t('join.code.resend.wait', { n: left }) : t('join.code.resend')}
         </Button>
         <Button type="button" variant="ghost" onClick={onChange} data-testid="join-change" className="w-full text-small text-muted">
-          {t('join.code.change')}
+          {t(way === 'mobile' ? 'join.code.change.mobile' : 'join.code.change.email')}
         </Button>
       </div>
     </form>

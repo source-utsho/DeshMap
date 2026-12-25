@@ -187,9 +187,14 @@ describe('/privacy with sign-up on', () => {
     expect(part(en.sections, 'remove')).toContain('/privacy#delete-account');
   });
 
-  it('writes Bangla as the review asked: one spelling of ই-মেইল, plain words', () => {
+  it('writes Bangla as the review asked: one spelling of ইমেইল, the sheet’s words, plain words', () => {
     const bnText = [all(bn.sections), ...Object.values(bn.cookies.rows), all(termsContent('bn', true).sections)].join('\n');
-    expect(bnText).not.toContain('ইমেইল');
+    // The sheet's and /me's word list (C17 item 6): ইমেইল, ঢোকা and বের হওয়া, ঢোকার কোড; সবশেষ.
+    expect(bnText).not.toContain('ই-মেইল');
+    expect(bnText).not.toContain('সাইন ইনের কোড');
+    expect(bnText).not.toContain('সর্বশেষ');
+    // Only the moderators' own sign-in (a cookie of the console) keeps its word.
+    expect(bnText.split('\n').filter((l) => /সাইন (ইন|আউট)/.test(l))).toEqual([bn.cookies.rows.admin]);
     // The new words only: the older page keeps its own (it is word for word as before with sign-up off).
     const offLines = new Set([...texts(privacyContent('bn', false, FULL).sections), privacyContent('bn', false, FULL).cookies.rows.session]);
     const newText = [...texts(bn.sections), bn.cookies.rows.session, bn.cookies.rows.join].filter((l) => !offLines.has(l)).join('\n');
@@ -313,12 +318,13 @@ describe('/privacy, a member’s position (network step 2, B32)', () => {
       expect(member(lang)).toContain(`**${t(lang, 'contrib.position.keepHere')}**`);
     }
     expect(member('en')).toMatch(/signed in, and you press \*\*Where I am now\*\* or turn on \*\*Keep my area where I am\*\*, your phone sends your exact position/);
-    expect(member('bn')).toMatch(/সাইন ইন করা অবস্থায়/);
+    expect(member('bn')).toMatch(/যোগ দিয়ে ঢুকে থাকা অবস্থায়/);
+    expect(member('bn')).toMatch(/ফোন আপনার সঠিক অবস্থান পাঠায়/);
   });
 
   it('says only the latest one is kept, locked, shown to nobody', () => {
     expect(member('en')).toMatch(/keeps only the latest one, locked, and shows it to nobody/);
-    expect(member('bn')).toMatch(/রাখে শুধু সর্বশেষটি, তালাবদ্ধ করে, আর কাউকে দেখায় না/);
+    expect(member('bn')).toMatch(/রাখে শুধু সবশেষটি, তালাবদ্ধ করে, আর কাউকে দেখায় না/);
   });
 
   it('names every way it is deleted', () => {
@@ -328,12 +334,14 @@ describe('/privacy, a member’s position (network step 2, B32)', () => {
 
   it('says plainly that a visitor who is not signed in is not touched', () => {
     expect(positionLines('en', true)).toContain('If you are not signed in, none of this applies to you: your position is sent only in the cases above, when you choose it yourself.');
-    expect(positionLines('bn', true).some((l) => l.startsWith('সাইন ইন না করে থাকলে এর কিছুই আপনার বেলায় খাটে না'))).toBe(true);
+    expect(positionLines('bn', true).some((l) => l.startsWith('না ঢুকে থাকলে এর কিছুই আপনার বেলায় খাটে না'))).toBe(true);
   });
 
   it('keeps the part as it was, and says nothing of this with sign-up off', () => {
     for (const lang of ['bn', 'en'] as const) {
-      for (const line of positionLines(lang, false)) expect(positionLines(lang, true)).toContain(line);
+      // One word changes in Bangla with sign-up on: "exact position" is সঠিক অবস্থান, as the screens say (C17 m2).
+      const same = (line: string) => (lang === 'bn' ? line.replace('আপনার ঠিক অবস্থান', 'আপনার সঠিক অবস্থান') : line);
+      for (const line of positionLines(lang, false)) expect(positionLines(lang, true)).toContain(same(line));
       expect(positionLines(lang, true)).toHaveLength(positionLines(lang, false).length + 2);
       expect(positionLines(lang, false).join('\n')).not.toContain(t(lang, 'contrib.position.whereNow'));
       expect(positionLines(lang, false).join('\n')).not.toContain(t(lang, 'contrib.position.keepHere'));

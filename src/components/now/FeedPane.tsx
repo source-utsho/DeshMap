@@ -51,6 +51,8 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
   const [tab, setTab] = useState<Tab>('now');
   // All works loads the first time it is chosen, then stays, with its scroll, while Now is shown.
   const [seenAll, setSeenAll] = useState(false);
+  // Signed in from the sheet: the Join line goes as the sheet closes (C17 item 2).
+  const [joined, setJoined] = useState(false);
   const choose = (next: Tab) => {
     setTab(next);
     if (next === 'all') setSeenAll(true);
@@ -101,11 +103,11 @@ function Feed({ view, first, signup, active, onOpen, onClose }: FeedPaneProps) {
 
       {/* A member back from Facebook (#join=done): no Join button here to read it (card C10b). */}
       {signup && !signup.join && <JoinReturn done={t('now.join.done')} />}
-      {signup?.join && (
+      {signup?.join && !joined && (
         <div className="flex-none border-b border-line bg-surface" data-testid="feed-join">
           <div className="mx-auto flex max-w-[60rem] items-center gap-3 px-4 py-2.5">
             <p className="min-w-0 flex-1 text-small text-fg">{t('now.join.lead')}</p>
-            <JoinButton label={t('now.join.button')} className="flex-none px-4" />
+            <JoinButton label={t('now.join.button')} className="flex-none px-4" onJoined={() => setJoined(true)} />
           </div>
         </div>
       )}
