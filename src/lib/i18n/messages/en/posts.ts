@@ -80,7 +80,7 @@ export const posts: Translation<typeof source> = {
   // — card 14: comments and likes —
   'like': 'Like',
   'like.do': 'Like this post',
-  'like.lead': 'Join DeshMap to like a post. Nobody is shown who liked it.',
+  'like.lead': 'Join DeshMap to like a post. Who liked it is shown to nobody.',
   'comment.lead': 'Join DeshMap to comment. The name you choose will stand beside your comment.',
   'comment.button': 'Write a comment',
   'comment.sent': 'Your comment is live for everyone now.',
