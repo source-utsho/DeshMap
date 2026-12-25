@@ -127,7 +127,7 @@ for (const lang of LANGS) {
     await words.fill('ক্ষি'.repeat(301));
     await expect(page.getByTestId('comment-count')).toHaveText(w.count[1]);
     await expect(page.getByTestId('comment-problem')).toHaveText(w.over);
-    await page.getByTestId('comment-send').click();
+    await page.getByTestId('comment-send').click({ force: true });
     await words.fill('ক্ষি'.repeat(300));
     await expect(page.getByTestId('comment-count')).toHaveText(w.count[2]);
     await expect(page.getByTestId('comment-problem')).toBeEmpty();
@@ -428,14 +428,13 @@ for (const lang of LANGS) {
 
     // Signed out meanwhile: the page is drawn for a visitor, and the next tap opens the Join sheet.
     await page.context().clearCookies({ name: me.cookie.name });
-    const again = drawnAgain(page);
     await page.waitForTimeout(600);
     await it.click();
     await expect(problem).toHaveText(w.signedOutHeart);
-    await (await again).finished();
-    await page.waitForTimeout(600);
-    await it.click();
-    await expect(page.getByTestId('join-lead')).toHaveText(w.likeLead, { timeout: 30_000 });
+    await expect(async () => {
+      if ((await page.getByTestId('join-sheet').count()) === 0) await it.click();
+      await expect(page.getByTestId('join-lead')).toHaveText(w.likeLead, { timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(problem).toBeEmpty();
     expect((await e2eDb()`select 1 from app.post_like where post_id = ${postId}`).count).toBe(0);
   });

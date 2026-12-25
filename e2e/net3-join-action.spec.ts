@@ -4,6 +4,7 @@ import { cleanSignup, e2eAccount, randomDetail, readOutbox, type E2eAccount } fr
 import type { Way } from '../src/lib/auth/contact';
 import { closeE2eDb, e2eDb } from '../src/lib/contrib/testing/e2e';
 import { LANGS, type Lang } from '../src/lib/i18n/lang';
+import { cleanPosts, seedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
 
 // Network step 3, check C1 (docs/specs/network-3-posts, card 6): a visitor who taps "Post" joins over
@@ -778,4 +779,133 @@ test('“Have you seen this work yourself?” offers a post, the place and the s
   await page.goto(`/w/${unplaced}`);
   expect(await offered()).toEqual(['post-button', 'contribute-pin']);
   expect(await kept()).toBe(true);
+});
+
+/* ───────────── a heart, a comment (card 14) ───────────── */
+
+test.describe('a visitor taps a heart, or the box for a comment', () => {
+  const LEAD = {
+    bn: { like: 'লাইক দিতে DeshMap-এ যোগ দিন। কে লাইক দিয়েছেন, তা কাউকে দেখানো হয় না।', comment: 'মন্তব্য করতে DeshMap-এ যোগ দিন। আপনার বেছে নেওয়া নাম মন্তব্যের পাশে থাকবে।' },
+    en: { like: 'Join DeshMap to like a post. Nobody is shown who liked it.', comment: 'Join DeshMap to comment. The name you choose will stand beside your comment.' },
+  } as const;
+  let author: E2eAccount;
+  let postId: string;
+  test.beforeEach(async () => {
+    test.slow();
+    author = await e2eAccount();
+    ({ postId } = await seedPost({ accountId: author.accountId, page: { kind: 'work', id: work }, body: `e2e heart ${author.accountId}` }));
+  });
+  test.afterEach(async () => {
+    await cleanPosts({ accounts: [author.accountId] });
+    await cleanSignup({ accounts: [author.accountId], details: [author] });
+  });
+
+  const heart = (page: Page) => page.locator(`[data-post="${postId}"]`).getByTestId('post-like');
+  const likes = async () => {
+    const [row] = await e2eDb()<{ kept: number; rows: number }[]>`
+      select like_count as kept, (select count(*)::int from app.post_like l where l.post_id = p.post_id) as rows from app.post p where post_id = ${postId}`;
+    return row;
+  };
+  async function withLead(page: Page, lead: string) {
+    await expect(page.getByTestId('join-way-email')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('join-lead')).toHaveText(lead);
+    await expect(joinSheet(page)).toHaveCount(1);
+  }
+  async function given(page: Page, words: string) {
+    await expect(heart(page)).toHaveAttribute('aria-pressed', 'true', { timeout: 45_000 });
+    await expect(heart(page)).toHaveText(words);
+    await expect(heart(page)).toBeInViewport();
+    await nothingOpens(page);
+    expect(await likes()).toEqual({ kept: 1, rows: 1 });
+  }
+
+  for (const lang of LANGS) {
+    test(`joining from the heart gives exactly one like, by a code (${lang})`, async ({ page, context, baseURL }) => {
+      await visitor(context, baseURL!, lang);
+      await page.goto(`/w/${work}`);
+      const member = await account();
+      await heart(page).click();
+      await withLead(page, LEAD[lang].like);
+      expect((await now(page)).at).toBe(`/w/${work}?do=like.${postId}`);
+      expect(await likes()).toEqual({ kept: 0, rows: 0 });
+      await byEmail(page, member.detail);
+      await given(page, lang === 'bn' ? '১টি লাইক' : '1 like');
+      await expect(heart(page)).toBeFocused();
+      await asItWas(page, `/w/${work}`);
+      await refresh(page);
+      await given(page, lang === 'bn' ? '১টি লাইক' : '1 like');
+    });
+  }
+
+  test('joining from the heart by Facebook gives one, and never takes back one that was given before', async ({ page, context, baseURL, thirdParty }) => {
+    await visitor(context, baseURL!, 'en');
+    const member = await account('facebook');
+    await steer(page, member.detail);
+    for (const before of ['none yet', 'one given before']) {
+      await test.step(before, async () => {
+        await page.goto(`/w/${work}`);
+        await expect(heart(page)).toHaveAttribute('aria-pressed', 'false');
+        await heart(page).click();
+        await withLead(page, LEAD.en.like);
+        await answerOnFacebook(page, 'yes');
+        await given(page, '1 like');
+        await asItWas(page, `/w/${work}`);
+        await context.clearCookies({ name: member.cookie.name });
+      });
+    }
+    onlyTheFake(thirdParty);
+  });
+
+  test('an address with a like in it gives none, to a member or a visitor', async ({ page, context, baseURL }) => {
+    await visitor(context, baseURL!, 'en');
+    for (const who of ['a visitor', 'a member']) {
+      if (who === 'a member') await signIn(context, baseURL!, await account());
+      for (const path of [`/p/${postId}`, `/w/${work}`]) {
+        for (const act of [`like.${postId}`, `comment.${postId}`]) {
+          for (const end of ['', '#join=done']) {
+            await page.goto(`${path}?do=${act}${end}`);
+            await asItWas(page, path);
+            await expect(heart(page)).toHaveAttribute('aria-pressed', 'false');
+          }
+        }
+      }
+      await nothingOpens(page);
+      await expect(page.getByTestId('comment-box')).toHaveCount(0);
+      expect(await likes(), who).toEqual({ kept: 0, rows: 0 });
+    }
+  });
+
+  test('two things to tap on one page: the sheet’s own address says what was tapped last', async ({ page, context, baseURL }) => {
+    await visitor(context, baseURL!);
+    await page.goto(`/w/${work}`);
+    await tapPost(page);
+    expect((await now(page)).at).toBe(`/w/${work}?do=post`);
+    await page.goBack();
+    await expect(joinSheet(page)).toHaveCount(0);
+    // Forward leads to the entry the first sheet has left behind, with nothing open on it.
+    await page.goForward();
+    await nothingOpens(page);
+    await heart(page).click();
+    await withLead(page, LEAD.bn.like);
+    await expect.poll(() => now(page).then(({ at }) => at)).toBe(`/w/${work}?do=like.${postId}`);
+    const member = await account();
+    await byEmail(page, member.detail);
+    await given(page, '১টি লাইক'); // and no post sheet
+  });
+
+  for (const lang of LANGS) {
+    test(`joining from “Write a comment” opens the box, under the member’s name (${lang})`, async ({ page, context, baseURL }) => {
+      await visitor(context, baseURL!, lang);
+      await page.goto(`/p/${postId}`);
+      const member = await account();
+      await page.getByTestId('comment-button').click();
+      await withLead(page, LEAD[lang].comment);
+      expect((await now(page)).at).toBe(`/p/${postId}?do=comment.${postId}`);
+      await byEmail(page, member.detail);
+      await expect(page.getByTestId('comment-words')).toBeFocused({ timeout: 45_000 });
+      await expect(page.getByTestId('comment-who')).toContainText(member.displayName, { timeout: 30_000 });
+      await asItWas(page, `/p/${postId}`);
+      expect(await likes()).toEqual({ kept: 0, rows: 0 });
+    });
+  }
 });

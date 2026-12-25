@@ -98,6 +98,18 @@ describe('a like', () => {
     expect(await counted()).toEqual({ kept: 1, rows: 1 });
   });
 
+  it('says when it was counted: once it is there for everybody, so that a copy read before it is known to be older', async () => {
+    let freed = 0;
+    const before = async () => {
+      await db`select 1 from app.post where post_id = ${postId} for update`;
+      freed = Date.now();
+      return null;
+    };
+    const [, answer] = await atOneMoment<Awaited<ReturnType<typeof like>> | null>(other, (tx) => tx`select 1 from app.post where post_id = ${postId} for update`, [before, () => like()]);
+    expect(answer).toMatchObject({ ok: true, likes: 1 });
+    expect(answer!.ok && answer!.readAt).toBeGreaterThanOrEqual(freed);
+  });
+
   it('while others comment on the same post: nobody waits for ever', async () => {
     const crowd = await Promise.all(Array.from({ length: 8 }, member));
     const answers = await Promise.all(
