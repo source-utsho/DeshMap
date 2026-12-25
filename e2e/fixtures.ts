@@ -102,6 +102,9 @@ export const test = base.extend<Fixtures>({
 
     await provide(page);
 
+    // A request that a test held back or slowed down may still be on its way. Let go of it, or its end is charged to the next test.
+    if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
+
     // The whole product must work from its own origin, and quietly.
     expect(thirdParty, 'requests to other hosts').toEqual([]);
     if (!allowProblems.value) expect(problems, 'console errors').toEqual([]);
