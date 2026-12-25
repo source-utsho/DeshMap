@@ -198,20 +198,20 @@ comment on table app.photo_trash is 'Photo files to destroy. Filled by the trigg
 -- Files follow rows. A name that leaves app.post_photo goes into the trash in the same transaction,
 -- whatever took it away: the photo's row deleted (alone, with its post, with a member's choice, after
 -- the 30 days), or a blur that puts another file in its place. So no code path has to remember it.
--- And the trash never holds a name that a row has: an asked blur moves the clear file from
--- stored_name to clear_name, and putting it back moves it again, in one update or in two.
+-- And the trash never holds a name that a row has, this row or another: an asked blur moves the clear
+-- file from stored_name to clear_name, and putting it back moves it again. Two updates for that stand
+-- in ONE TRANSACTION: between two transactions the worker could destroy the clear file.
 create function app.post_photo_to_trash() returns trigger language plpgsql as $$
 begin
+  -- `old` is null for a new row, `new` for a deleted one; a null name is no file.
   insert into app.photo_trash (stored_name)
   select gone.name
     from unnest(array[old.stored_name, old.clear_name]) as gone (name)
    where gone.name is not null
-     -- `new` is null when the row is deleted, so then both names go.
-     and gone.name is distinct from new.stored_name
-     and gone.name is distinct from new.clear_name
+     and not exists (select 1 from app.post_photo f where f.stored_name = gone.name or f.clear_name = gone.name)
   on conflict (stored_name) do nothing;
   delete from app.photo_trash where stored_name in (new.stored_name, new.clear_name);
   return null;
 end $$;
-create trigger post_photo_to_trash after delete or update of stored_name, clear_name on app.post_photo
+create trigger post_photo_to_trash after insert or delete or update of stored_name, clear_name on app.post_photo
   for each row execute function app.post_photo_to_trash();
