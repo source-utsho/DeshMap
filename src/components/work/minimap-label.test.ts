@@ -79,6 +79,38 @@ describe('names on a small map with rings', () => {
   });
 });
 
+describe('a moved name and a name that keeps its own spot', () => {
+  const meets = (p: NameSpot, q: NameSpot) =>
+    MAP_WIDTHS.some((w) => {
+      const [a, b] = [nameRect(p, w), nameRect(q, w)];
+      return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    });
+  const A = { name: 'Amtali', x: 50, y: 50, area: WHOLE };
+  const ring = [{ x: 50, y: 50 }];
+
+  it('the moved name keeps clear of a later name that stays, and the order of the names changes nothing', () => {
+    // B keeps its own spot, up and to the left, right where A would go above the ring on a phone.
+    const B = { name: 'Taltali', x: 30, y: 30, area: WHOLE };
+    const [a, b] = placeNames([A, B], ring, 'Barguna District');
+    const [b2, a2] = placeNames([B, A], ring, 'Barguna District');
+    expect(b).toMatchObject({ x: 30, y: 30, dy: 0 });
+    expect(a).not.toMatchObject({ x: 50, y: 50, dy: -22 });
+    expect(meets(a!, b!)).toBe(false);
+    expect([a2, b2]).toEqual([a, b]);
+  });
+
+  it('never lands on the other name, in either order: B anywhere on a grid round A', () => {
+    for (let i = -20; i <= 20; i += 2)
+      for (let j = -20; j <= 20; j += 2) {
+        const B = { name: 'Taltali', x: 50 + i, y: 50 + j, area: WHOLE };
+        const [a, b] = placeNames([A, B], ring, 'Barguna District');
+        const [b2, a2] = placeNames([B, A], ring, 'Barguna District');
+        expect([a2, b2]).toEqual([a, b]);
+        if (a && b && b.dy === 0 && b.x === B.x && b.y === B.y) expect(meets(a, b)).toBe(false);
+      }
+  });
+});
+
 describe('names stay on their own shaded area', () => {
   const name = (x: number, y: number, area: Outline) => ({ name: 'Amtali', x, y, area });
 

@@ -91,6 +91,31 @@ puts them. Measured, not built (for the lead): holding the own spot to (b) as we
 0 at every width for 0.3 points more left out on two-area maps (21.2%), and changes nothing on
 one-area maps; it would make a two-area map with a ring stricter than the same map without one.
 
+### Fix round 2 (review of 2c5a895)
+
+- **Names on names.** The names that keep their own spot are worked out first (that depends on the
+  rings alone) and every moved name keeps clear of them; the moved names go in an order of their own
+  (by name, then position), so the result no longer depends on the order of the names. Reviewer's
+  probe (A under a ring, B on a 41×41 grid round it): 424 overlaps at 2c5a895, 0 now, the same in
+  both orders. Two-area maps (7,079 maps), the two names overlapping at 280 / 326 / 640 px: both
+  kept at their own spots, as on main, 186 / 163 / 86; involving a moved name 873 / 675 / 181.
+  Every one of the latter is a name with no clean spot (clear of the frame's name, the inset and the
+  other name) that took the existing "where that can be had" fallback: with that fallback removed
+  (measured on a copy, not built) they are 0, at the cost of left out rising from 20.9% to 30.5%
+  on two-area maps and from 26.6% to 30.9% on one-area maps. Left out, middle off area (0) and ring
+  over a name (0) are as in round 1.
+- **Speed.** `inArea` skips every ring whose box does not hold the point (exact: such a ring
+  crosses the point's ray an even number of times). The largest real outlines as the small map
+  draws them (the 8 upazilas with most points and most parts, alone and with their two largest
+  siblings shaded, the 5 unions with most points and most parts, the 5 districts with most points
+  in their division frame; 1,404 maps, read-only): 3.6 ms median, 13 ms at the 99th percentile,
+  25 ms worst (measured with other jobs running). Drawn outlines stay under about 1,000 points
+  because the path is simplified at half a unit. Synthetic: 400 small rings of 19 points 4 ms
+  median, 9 ms worst; one ring of 6,000 points still 109 ms median, 160 ms worst (the ring box does
+  not help a single ring); no real drawn outline comes near that size.
+- **Not measured:** a map whose shaded area fills the whole frame (the closest case is three
+  siblings shaded together), and the synthetic cases against 2c5a895.
+
 A map without a ring is unchanged: `placeNames` runs only when a ring is drawn, the new
 `minimap-names.test.ts` checks that a no-ring name sits at its label point, and the HTML of 236 maps
 (118 drawings from the extract, half with two areas, Bangla and English) is byte for byte the same
