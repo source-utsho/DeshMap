@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { testSql } from '../../test/db';
+import { PHOTO_TAGS } from '../contrib/rules';
 import { newStoredName } from '../contrib/storage';
 import type { Sql } from '../db';
 import { normaliseFollowId } from '../follow/types';
@@ -109,6 +110,14 @@ describe('a post and a comment', () => {
     await expect(post({ page: { kind: 'firm', id: '1' }, planStaleThen: true })).rejects.toThrow(/post_stage_of_a_work/);
     const { postId } = await post();
     await expect(db`update app.post set stage_then = 'late' where post_id = ${postId}`).rejects.toThrow(/post_stage_then_check/);
+  });
+
+  it('keep the page’s title, 1 to 300 letters in each language', async () => {
+    for (const n of [1, 300]) await post({ titleBn: 'ক'.repeat(n), titleEn: 'a'.repeat(n) });
+    for (const n of [0, 301]) {
+      await expect(post({ titleBn: 'ক'.repeat(n) }), `${n} letters`).rejects.toThrow(/post_title_bn_check/);
+      await expect(post({ titleEn: 'a'.repeat(n) }), `${n} letters`).rejects.toThrow(/post_title_en_check/);
+    }
   });
 
   it('hold the longest words allowed, 4 code points a letter, and no more', async () => {
@@ -240,6 +249,21 @@ describe('files follow rows', () => {
     await expect(
       db`insert into app.post_photo (photo_id, post_id, seq, taken_at, stored_name, width, height, bytes, thumb_width, thumb_height, thumb_bytes) values (${newIdentityId()}, ${postId}, 1, now(), ${newStoredName()}, 1, 1, 1, 1, 1, 1)`,
     ).rejects.toThrow(/post_photo_post_id_seq_key/);
+  });
+});
+
+describe('a photo', () => {
+  it('has files of its own: no two photos name one, clear or blurred', async () => {
+    const { photos } = await post({ photos: [{ clear: true }, { clear: true }] });
+    const [first, second] = photos;
+    await expect(db`update app.post_photo set stored_name = ${first.storedName} where photo_id = ${second.photoId}`).rejects.toThrow(/post_photo_stored_name_key/);
+    await expect(db`update app.post_photo set clear_name = ${first.clearName} where photo_id = ${second.photoId}`).rejects.toThrow(/post_photo_clear_name_key/);
+  });
+
+  it('has one of the three tags, or none', async () => {
+    const { photos } = await post({ photos: [...PHOTO_TAGS.map((tag) => ({ tag })), {}] });
+    expect(photos).toHaveLength(4);
+    await expect(db`update app.post_photo set tag = 'later' where photo_id = ${photos[0].photoId}`).rejects.toThrow(/post_photo_tag_check/);
   });
 });
 
