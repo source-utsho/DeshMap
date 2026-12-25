@@ -25,6 +25,7 @@ const ROOT = new URL('../../../', import.meta.url);
 const MAY_READ: { file: string; query?: string; why: string }[] = [
   { file: 'src/lib/posts/visible.ts', query: 'post_of_comment', why: 'the rule itself' },
   { file: 'src/lib/posts/testing.ts', why: 'test helpers: they find what a test made, to remove it' },
+  { file: 'src/lib/posts/store.ts', query: 'and client_key = ', why: 'a second try of a member’s own post: its id and state, for that member alone' },
 ];
 
 /** Files that build a table's name at run time, which this test cannot follow. */
