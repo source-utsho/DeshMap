@@ -14,8 +14,8 @@ import { PostSheetLazy, preloadPostSheet } from './PostSheetLazy';
 export interface PostButtonProps {
   /** The page the post is for. */
   page: PageRef;
-  /** The member's name, told by the server; null for a visitor. */
-  member: string | null;
+  /** The reader is a member, says the server. Yes or no and never the name: a page with a member's name in it could not be kept for reading offline (public/sw.js). The sheet asks for it. */
+  member: boolean;
   /** t('compose.post.button') and t('compose.lead.post'): not in the client's words. */
   label: string;
   lead: string;
@@ -32,16 +32,16 @@ function leaveSheet(id: string): void {
 
 export function PostButton({ page, member, label, lead, variant = 'primary', className }: PostButtonProps) {
   const id = useId();
-  // The name it was opened under: a sheet with words in it stays, whatever a refresh says of the reader.
-  const [open, setOpen] = useState<string | null>(null);
+  // A sheet with words in it stays open, whatever a refresh says of the reader.
+  const [open, setOpen] = useState(false);
   const { opener, busy, reach, tap, joinSheet } = useMemberAction({
-    member: member !== null,
+    member,
     intent: 'post',
     lead,
     run: () => {
       if (sheetOf !== null) return;
       sheetOf = id;
-      setOpen(member);
+      setOpen(true);
     },
     preload: preloadPostSheet,
   });
@@ -55,8 +55,6 @@ export function PostButton({ page, member, label, lead, variant = 'primary', cla
         data-testid="post-button"
         aria-haspopup="dialog"
         aria-busy={busy || undefined}
-        // A page that carries the member's name is not kept for reading offline: a phone is often shared (public/sw.js).
-        data-dm-private={member === null ? undefined : ''}
         onPointerDown={reach}
         onClick={tap}
         className={buttonClass(variant, className)}
@@ -65,14 +63,13 @@ export function PostButton({ page, member, label, lead, variant = 'primary', cla
         {label}
       </button>
       {joinSheet}
-      {open !== null && (
+      {open && (
         <PostSheetLazy
           page={page}
-          member={member ?? open}
           title={label}
           onClose={() => {
             leaveSheet(id);
-            setOpen(null);
+            setOpen(false);
             focusBack(opener.current);
           }}
         />

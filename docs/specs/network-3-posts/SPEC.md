@@ -269,6 +269,8 @@ The rules for posts, in substance. The lawyer settles the words (section 8).
 | The strip, when the stage has changed since the post (C22) | সেদিন: {stage} | that day: {stage} |
 | Under the strip, on an opened post | নথি যা বলে তা-ই দেখানো হলো। কেন দেরি বা কার দোষ, নথি তা বলে না। | This is what the record says. The record does not say why it is late or who is at fault. |
 | A visitor taps "Post" | পোস্ট করতে DeshMap-এ যোগ দিন। আপনার বেছে নেওয়া নাম পোস্টের পাশে থাকবে। | Join DeshMap to post. The name you choose will stand beside your post. |
+| On a work's page, under "Have you seen this work yourself?" | যা দেখেছেন লিখুন। আপনার পোস্ট এই পাতায় থাকবে, আপনার বেছে নেওয়া নামে। | Write what you saw. Your post stands on this page, under the name you choose. |
+| The same, over "Place" and "Site check" | অথবা মানচিত্রে সাহায্য করুন। একজন মডারেটর দেখে অনুমোদন দিলে তবেই সবাই দেখতে পাবেন। | Or help the map. Others see what you add only after a moderator has approved it. |
 | Post sheet, who sees it | পোস্ট করলেই সবাই দেখবেন, “{name}” নামে। | As soon as you post, everybody sees it, under the name “{name}”. |
 | Post sheet, private details | সাধারণ কোনো মানুষের ফোন নম্বর, পরিচয়পত্র নম্বর বা বাড়ির ঠিকানা লিখবেন না। | Do not write a private person's phone number, ID number or home address. |
 | Before the camera, the rule | ছবির জন্য ফোনের অবস্থান লাগে। অবস্থান না দিলে শুধু লেখা পোস্ট করা যায়। | A photo needs the phone's position. Without it you can post words only. |

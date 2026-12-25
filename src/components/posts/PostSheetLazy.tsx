@@ -14,8 +14,6 @@ const MARK = '__deshmapPost';
 export interface PostSheetProps {
   /** The page the post is for. */
   page: PageRef;
-  /** The name it will stand under. */
-  member: string;
   title: string;
   onClose: () => void;
 }
@@ -23,7 +21,7 @@ export interface PostSheetProps {
 /** Fetches the sheet's code. The stand-in has none of its own. */
 export function preloadPostSheet(): void {}
 
-export function PostSheetLazy({ page, member, title, onClose }: PostSheetProps) {
+export function PostSheetLazy({ page, title, onClose }: PostSheetProps) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close();
@@ -61,7 +59,6 @@ export function PostSheetLazy({ page, member, title, onClose }: PostSheetProps) 
       aria-labelledby="post-heading"
       data-testid="post-sheet"
       data-page={`${page.kind}:${page.id}`}
-      data-member={member}
       className="m-0 h-[100dvh] max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-black/40"
     >
       <div className="pointer-events-none flex h-full items-end justify-center sm:items-center sm:p-6">

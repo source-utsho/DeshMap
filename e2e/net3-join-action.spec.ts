@@ -152,7 +152,10 @@ async function goesOn(page: Page, name: string, id = work) {
   await expect(postSheet(page)).toBeVisible({ timeout: 45_000 });
   await expect(postSheet(page)).toHaveCount(1);
   await expect(postSheet(page)).toHaveAttribute('data-page', `work:${id}`);
-  await expect(postSheet(page)).toHaveAttribute('data-member', name);
+  // Signed in as this member, and the page does not tell the name: it is kept for reading offline, and a phone is often shared.
+  const read = async (address: string) => (await page.request.get(address)).text();
+  expect(await read('/me')).toContain(name);
+  expect(await read(page.url())).not.toContain(name);
   await expect(joinSheet(page)).toHaveCount(0);
 }
 
@@ -658,8 +661,7 @@ test('“Have you seen this work yourself?” offers a post, the place and the s
   await expect(entry.getByTestId('contribute-pin')).toHaveAttribute('href', new RegExp(`${work}.*pin`));
   await expect(entry.getByTestId('contribute-confirm')).toHaveAttribute('href', new RegExp(`${work}.*confirm`));
 
-  // The phone keeps the pages it has seen for reading offline, but none with a member's name in it:
-  // a phone is often shared (public/sw.js isPrivatePage).
+  // The phone keeps the pages it has seen for reading offline (public/sw.js isPrivatePage), a member's too.
   const kept = async () => !/\bdata-dm-private\b/.test(await (await page.request.get(`/w/${work}`)).text());
   expect(await kept()).toBe(true);
 
@@ -667,5 +669,5 @@ test('“Have you seen this work yourself?” offers a post, the place and the s
   await signIn(context, baseURL!, await account());
   await page.goto(`/w/${unplaced}`);
   expect(await offered()).toEqual(['post-button', 'contribute-pin']);
-  expect(await kept()).toBe(false);
+  expect(await kept()).toBe(true);
 });

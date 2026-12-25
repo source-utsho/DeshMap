@@ -941,7 +941,8 @@ spec §7 and no others):
 ### Card 18 — Reporting on screen; hidden lines
 - Goal: "Report this post" in every menu but the author's; the lines of a hidden post and comment;
   the author still sees it.
-- Read: `PostMenu.tsx`; `/p/[postId]`; `MyPosts.tsx`; card 6's `useMemberAction`.
+- Read: `PostMenu.tsx`; `/p/[postId]`; `MyPosts.tsx`; card 6's `useMemberAction`: a visitor comes back to a
+  page where the menu is closed, so the part with `report.<id>` is drawn with the post, not in the menu.
 - Touch: new `src/components/posts/ReportForm.tsx` (lazy); `PostMenu.tsx`; `PostCard.tsx` and
   `Comments.tsx` (the hidden comment's line); `src/app/p/[postId]/page.tsx` (the hidden line and
   nothing else); `MyPosts.tsx` (marked hidden, photos shown to the author); `asks` words;
@@ -1386,7 +1387,7 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | 4 | 0.81 (16.78) | 0.35 (4.08) | by the lead | 1.16 (20.86) |
 | 5a | | | | |
 | 5b | | | | |
-| 6 | | | | |
+| 6 | 1.34 (17.63) | | | |
 | 7 | | | | |
 | 8a | 0.14 (1.16) | 0.11 (0.65) | none | 0.25 (1.81) |
 | 8 | 1.10 (13.36) | 0.37 (5.18) | by the lead | 1.47 (18.54) |

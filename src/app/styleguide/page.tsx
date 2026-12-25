@@ -243,7 +243,7 @@ export default async function Styleguide() {
   const themeChoice = await getThemeChoice();
   const s = SAMPLE[lang];
   const sec = s.sections;
-  const post = postsLive() ? { page: { kind: 'place', id: 'U-166' } as const, member: (await currentAccount())?.displayName ?? null, label: t('compose.post.button'), lead: t('compose.lead.post') } : null;
+  const post = postsLive() ? { page: { kind: 'place', id: 'U-166' } as const, member: (await currentAccount()) !== null, label: t('compose.post.button'), lead: t('compose.lead.post') } : null;
 
   // Sample work cards in the data layer's shape (src/lib/data/types.ts): what a real card is given.
   const place = (placeId: string, tier: 'union' | 'upazila' | 'district', nameBn: string, nameEn: string) => ({ placeId, tier, nameBn, nameEn, slug: placeId.toLowerCase() });

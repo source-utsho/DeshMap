@@ -11,8 +11,8 @@ the handoffs of cards 2, 5a and 6; in `src/components/join/JoinSheet.tsx` the sh
 entry, Escape, the focus, the heading); `JoinSheetLazy.tsx` for what shows when the code does not come.
 
 **Touch:** `PostSheetLazy.tsx` (the real one), new `PostSheet.tsx`, `PostButton.tsx`, `PostsSection.tsx` and the
-four page files (only to put "Post" in the section's slot, with the member's name); `compose` words under
-your marker; new `e2e/net3-post-sheet.spec.ts`; your sheet in `e2e/net3-layout.spec.ts`.
+four page files (only to put "Post" in the section's slot); `GET` in `src/app/api/auth/account/route.ts`;
+`compose` words under your marker; new `e2e/net3-post-sheet.spec.ts`; your sheet in `e2e/net3-layout.spec.ts`.
 
 **What to make.** The sheet for a page that is given: which page it is for; the words box with its count;
 under it, before anything is typed, the lines of §5 (everybody sees it, under this name; no private
@@ -32,7 +32,14 @@ live for everyone now.", a way to the post, and "Close"; behind the sheet the pa
   which the member can post again, in Dhaka time; a page that is gone.
 - The answer also carries `state`. Only `public` is said to be live: a hold (card 29) adds its own line.
 - With a phone's keyboard open at 360×740 the words and "Post" are both in reach.
-- One history entry; X, Escape, the backdrop and Back close the sheet and stay on the page.
+- One history entry; X, Escape, the backdrop and Back close the sheet and stay on the page. Keep card 6's
+  `event.detail < 2`: the second tap of a double tap on "Post" lands on the new sheet's backdrop.
+- **The page is drawn again only when the sheet has closed**: a refresh under an open sheet wipes its mark
+  from the history entry, and closing then leaves that entry behind.
+- **The page tells the button that the reader is a member, not their name** (00-build, 16). The sheet asks for it:
+  `GET /api/auth/account` → `{ displayName }`, 401 `signed_out`, not there while posts are off; fetched with the
+  sheet's code on pointer-down. "Post" waits until the name has been shown, for the member has to know it (C5).
+  So whoever has been signed out meanwhile learns it before writing, not after.
 - `/post-rules` is card 30's: the link leads nowhere until then. Say so in the handoff.
 - The sheet is code of its own, fetched on pointer-down. Nothing of it is in a page's first JavaScript.
 

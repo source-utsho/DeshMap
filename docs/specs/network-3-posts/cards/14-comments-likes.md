@@ -33,6 +33,9 @@ row on comments, in the words of SPEC §7); new `e2e/net3-comments-likes.spec.ts
 - **A like is counted by what changed.** `{ on: true }` twice adds one; `{ on: false }` without a like takes
   nothing. The row and `like_count` change in one transaction under the post's lock.
 - No answer, list or page holds an account id, or says who liked, to anybody, the author included.
+- After joining, card 6 calls `run` by itself: it gives a like and never takes one back.
+- `liked` comes with the post, as `mine` does. A page that Back brings again is the old copy: a like given or taken
+  meanwhile, and its count, are remembered in the tab, so every screen of the visit says the same.
 - The heart answers at once and goes back if the server refuses, with a line. It has a name that says what a
   tap does, and `aria-pressed`. Colour is not the only sign.
 - A comment that is not shown is left out and not counted (card 18 puts a line in a hidden one's place).

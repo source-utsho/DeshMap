@@ -17,7 +17,7 @@ export const compose = {
   // — card 6: join before acting —
   'post.button': 'পোস্ট করুন', // SPEC C2
   'lead.post': 'পোস্ট করতে DeshMap-এ যোগ দিন। আপনার বেছে নেওয়া নাম পোস্টের পাশে থাকবে।', // SPEC §5
-  // On a work's page, under "Have you seen this work yourself?" (contrib entry.heading).
+  // SPEC §5, on a work's page, under "Have you seen this work yourself?" (contrib entry.heading).
   'entry.note': 'যা দেখেছেন লিখুন। আপনার পোস্ট এই পাতায় থাকবে, আপনার বেছে নেওয়া নামে।',
   'entry.map': 'অথবা মানচিত্রে সাহায্য করুন। একজন মডারেটর দেখে অনুমোদন দিলে তবেই সবাই দেখতে পাবেন।',
 

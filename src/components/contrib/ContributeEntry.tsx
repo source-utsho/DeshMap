@@ -25,7 +25,7 @@ export interface ContributeEntryProps {
 export async function ContributeEntry({ recordId, canConfirm = false, className }: ContributeEntryProps) {
   const { t } = await getT();
   const posts = postsLive();
-  const member = posts ? ((await currentAccount())?.displayName ?? null) : null;
+  const member = posts && (await currentAccount()) !== null;
   const KINDS = posts
     ? canConfirm
       ? (['pin', 'confirm'] as const)
