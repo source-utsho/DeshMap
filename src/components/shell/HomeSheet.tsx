@@ -320,6 +320,12 @@ export function WorkHeader({ t, backHref, backLabel }: Words & { backHref: strin
 }
 
 export function WorkBody({ lang, t, card, about = [], posts, me }: Words & { card: WorkCardData; about?: readonly AboutMark[]; posts?: ReactNode; me?: ReactNode }) {
+  const open = (
+    <Link href={workPath(card.recordId)} className={buttonClass('primary', 'w-full')} data-testid="work-open">
+      {t('map.work.open')}
+      <ArrowRight aria-hidden className="size-5" />
+    </Link>
+  );
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8" data-testid="work-preview">
       {/* The map is a picture: what its ring says is said here in words, for a screen reader (about-here A12). */}
@@ -330,13 +336,14 @@ export function WorkBody({ lang, t, card, about = [], posts, me }: Words & { car
       )}
       <WorkCard work={card} lang={lang} headingLevel="h2" />
       <AboutPlaceLine marks={about} lang={lang} t={t} />
-      <div className="flex items-center gap-2">
-        <Link href={workPath(card.recordId)} className={buttonClass('primary', 'min-w-0 flex-1')} data-testid="work-open">
-          {t('map.work.open')}
-          <ArrowRight aria-hidden className="size-5" />
-        </Link>
-        {me}
-      </div>
+      {me ? (
+        <div className="flex items-center gap-2">
+          {open}
+          {me}
+        </div>
+      ) : (
+        open
+      )}
       {posts}
     </div>
   );
