@@ -187,10 +187,12 @@ phone browsers lack it). On the server, afterwards and on request: `blurRegions(
 `src/lib/posts/blur.ts`: each rectangle in turn, on the same decoded pixels, is replaced by the
 averages of its cells, computed in our own code (sharp's reduction also weighs the pixels around a
 cell) and then softened with sharp; encoded as today, the thumb made again from the blurred photo.
-How coarse is one rule for the phone and the server, `blurCells` in `src/lib/posts/blur-cells.ts`: at
-most 12 cells along the rectangle's longer side, and no cell smaller than one fiftieth of the
-photo's longer side. A mark smaller than such a cell grows to one, by `markBox` in the same file, or
-many tiny marks would leave a face readable (found by card 8a's review). (This plan first said one eighth and one sixteenth of the size: in a large
+How coarse is one rule for the phone and the server, `markBox` in `src/lib/posts/blur-cells.ts`. A
+grid of squares lies over the photo, each a fiftieth of its longer side. A mark takes every square it
+touches, and its cells are whole squares, at most 12 cells along its longer side. So whatever the
+marks, no more is left there than the average of each square: many tiny marks beside each other once
+left a face readable (card 8a's review), and marks of a few pixels moved on step by step gave up the
+strips between them by plain arithmetic (card 8's review). (This plan first said one eighth and one sixteenth of the size: in a large
 rectangle that leaves a face 100 pixels wide, which a reader would still know.)
 The member's own blur has no limit of size or number (C17, "any part"); afterwards it replaces
 both files and destroys the clear ones at once (`photo_trash`). A blur asked by
@@ -368,7 +370,7 @@ ids only, with no foreign key into `pub`.
 | `app.post_like` | `post_id` → post cascade, `account_id` → account cascade, `created_at`; pk `(post_id, account_id)`. No read of it lists accounts | one like per member, nobody sees who (C32) |
 | `app.member_notice` | `notice_id` bigint identity; `account_id` → account cascade; `kind` (`hidden, removed, blurred, removal_asked, put_back, report_decided, let_through, refused`); `post_id`, `comment_id` text (no foreign key: a notice may outlive a removed post's 30 days); `rule` text; `note` text (≤ 500); `created_at`, `seen_at`. Index `(account_id, created_at desc)` | "My page" is where a member is told (decision 26), and its mark is "a notice not seen" |
 | `app.post_tally` | `day` date, `what` text, `n` int; pk `(day, what)` | the 30-day numbers (decision t) |
-| `app.photo_trash` | `stored_name` text pk, `since` | files of deleted photos are destroyed by the `posts` job within a minute, while access ends at once (the row is gone). A trigger on `app.post_photo` fills it, so no path that deletes a photo can leave its file behind |
+| `app.photo_trash` | `stored_name` text pk, `since` | files of deleted photos are destroyed by the `posts` job within a minute, while access ends at once (the row is gone). A trigger on `app.post_photo` fills it, so no path that deletes a photo can leave its file behind. A new file's name stands here first, due in an hour, until its row is written: a server that stops in between leaves no picture for good (card 8's review) |
 
 **`171_posts_safety.sql` (part 2)**
 
@@ -1387,7 +1389,7 @@ re-reads from the cache, which cost about a tenth each. `a` and `b` are the two 
 | 6 | | | | |
 | 7 | | | | |
 | 8a | 0.14 (1.16) | 0.11 (0.65) | none | 0.25 (1.81) |
-| 8 | 1.10 (13.36) | | | |
+| 8 | 1.10 (13.36) | 0.37 (5.18) | by the lead | 1.47 (18.54) |
 | 9a | | | | |
 | 9b | | | | |
 | 10 | | | | |

@@ -57,6 +57,13 @@ describe('checkPhotoPosition', () => {
     expect(reason({ takenAt, at: takenAt - 10_001 }, { ...limits, maxAgeSec: 10 })).toBe('stale');
   });
 
+  it('keeps no time in the future, from a phone whose clock is a few minutes fast', () => {
+    const [soon, sooner] = [limits.now + 9 * 60_000, limits.now + 8 * 60_000];
+    expect(checkPhotoPosition({ ...good, at: sooner, takenAt: sooner }, limits)).toEqual({ ok: true, value: { ...good, at: limits.now, takenAt: limits.now } });
+    // Its age is judged by the phone's own two times, before that.
+    expect(checkPhotoPosition({ ...good, at: soon, takenAt: soon - 120_000 }, { ...limits, maxAgeSec: 60 })).toEqual({ ok: false, reason: 'stale' });
+  });
+
   it('allows a phone clock ten minutes ahead, for either time', () => {
     const edge = NOW + MAX_SKEW_MS;
     expect(MAX_SKEW_MS).toBe(600_000);

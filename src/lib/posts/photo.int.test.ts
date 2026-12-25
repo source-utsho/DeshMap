@@ -16,6 +16,7 @@ import { columnsHolding } from '../auth/testing/in-clear';
 import { PhotoError } from '../contrib/image';
 import { LIMITS } from '../contrib/limits';
 import { MAX_PENDING_PER_IDENTITY } from '../contrib/rules';
+import { writePhotoFiles } from '../contrib/storage';
 import { createContribution } from '../contrib/store';
 import { makeJpeg } from '../contrib/testing/images';
 import { sql as live, type Sql } from '../db';
@@ -35,6 +36,11 @@ vi.mock('./blur', async (importOriginal) => {
 vi.mock('../contrib/store', async (importOriginal) => {
   const store = await importOriginal<typeof import('../contrib/store')>();
   return { ...store, createContribution: vi.fn(store.createContribution) };
+});
+
+vi.mock('../contrib/storage', async (importOriginal) => {
+  const storage = await importOriginal<typeof import('../contrib/storage')>();
+  return { ...storage, writePhotoFiles: vi.fn(storage.writePhotoFiles) };
 });
 
 vi.mock('./tally', async (importOriginal) => {
@@ -186,6 +192,31 @@ describe('an uploaded photo', () => {
     expect(told).toContain('post_photo_account_id_fkey');
     expect(told).not.toContain(nobody);
     expect(await files()).toEqual(before);
+  });
+
+  it('is in the trash, due in an hour, until its row is written: a server that stops in between leaves no picture for good', async () => {
+    const waiting = async () => (await db<{ name: string; due: boolean }[]>`select stored_name as name, since between now() + interval '55 minutes' and now() + interval '65 minutes' as due from app.photo_trash`).map((r) => ({ ...r }));
+    await db`delete from app.photo_trash`;
+    let between: Awaited<ReturnType<typeof waiting>> = [];
+    let onDisk: string[] = [];
+    const before = await files();
+    vi.mocked(writePhotoFiles).mockImplementationOnce(async (stored, full, thumb, to) => {
+      await (await vi.importActual<typeof import('../contrib/storage')>('../contrib/storage')).writePhotoFiles(stored, full, thumb, to);
+      [between, onDisk] = [await waiting(), await files()];
+    });
+    const { photoId } = await storePostPhoto(picture, me, { db, dir });
+    const { stored_name: name } = await rowOf(photoId);
+    expect(between).toEqual([{ name, due: true }]);
+    expect(onDisk.filter((f) => !before.includes(f)).sort()).toEqual([`${name}.t.webp`, `${name}.webp`]);
+    expect(await waiting()).toEqual([]);
+    // The same for a blurred one, whose name the row takes only afterwards.
+    vi.mocked(writePhotoFiles).mockImplementationOnce(async (stored, full, thumb, to) => {
+      await (await vi.importActual<typeof import('../contrib/storage')>('../contrib/storage')).writePhotoFiles(stored, full, thumb, to);
+      between = await waiting();
+    });
+    const blurred = await blurOwnPhoto({ accountId: me, photoId, spots: [{ x: 0.2, y: 0.2, w: 0.2, h: 0.2 }] }, { db, dir });
+    expect(between).toEqual([{ name: blurred!.storedName, due: true }]);
+    expect(await waiting()).toEqual([]);
   });
 });
 

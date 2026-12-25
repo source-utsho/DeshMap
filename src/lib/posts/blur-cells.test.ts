@@ -1,75 +1,95 @@
 import { describe, expect, it } from 'vitest';
-import { blurCells, markBox } from './blur-cells';
+import { drawCells, markBox, type BlurRect, type MarkBox } from './blur-cells';
 
-describe('blurCells', () => {
-  it('leaves at most 12 cells along the longer side, whatever the size', () => {
-    expect(blurCells(1600, 1200, 1600)).toEqual({ cols: 12, rows: 9 });
-    expect(blurCells(1200, 1600, 1600)).toEqual({ cols: 9, rows: 12 });
-    expect(blurCells(800, 800, 1600)).toEqual({ cols: 12, rows: 12 });
-    expect(blurCells(1600, 10, 1600)).toEqual({ cols: 12, rows: 1 });
-  });
+const W = 1600;
+const H = 1200;
+/** A mark in pixels of a photo of `width` × `height`. */
+const mark = (x: number, y: number, w: number, h: number, width = W, height = H): BlurRect => ({ x: x / width, y: y / height, w: w / width, h: h / height });
+const box = (x: number, y: number, w: number, h: number) => markBox(mark(x, y, w, h), W, H)!;
+const sizes = (lines: readonly number[]) => lines.slice(1).map((to, i) => to - lines[i]);
 
-  it('makes no cell smaller than a fiftieth of the photo', () => {
-    expect(blurCells(384, 384, 1600)).toEqual({ cols: 12, rows: 12 }); // 32 px each, the limit
-    expect(blurCells(383, 383, 1600)).toEqual({ cols: 11, rows: 11 });
-    expect(blurCells(64, 63, 1600)).toEqual({ cols: 2, rows: 1 });
-  });
+const PHOTOS = [[W, H], [1200, 1600], [1600, 900], [1201, 777], [480, 360], [247, 240], [1000, 12], [31, 30]] as const;
+/** The lines of the photo's squares along one side, found by marking each pixel alone. */
+function squareLines(width: number, height: number, side: 'xs' | 'ys'): number[] {
+  const long = side === 'xs' ? width : height;
+  const lines = new Set<number>();
+  for (let p = 0; p < long; p++) {
+    const one = markBox(side === 'xs' ? mark(p, 0, 1, 1, width, height) : mark(0, p, 1, 1, width, height), width, height)!;
+    expect(one[side]).toHaveLength(2);
+    expect(one[side][0] <= p && p < one[side][1]).toBe(true);
+    one[side].forEach((line) => lines.add(line));
+  }
+  return [...lines].sort((a, b) => a - b);
+}
 
-  it('keeps both rules for every size', () => {
-    for (let w = 1; w <= 1600; w += 7) {
-      for (let h = 1; h <= 1200; h += 31) {
-        const { cols, rows } = blurCells(w, h, 1600);
-        expect(Math.max(cols, rows)).toBeLessThanOrEqual(12);
-        expect(cols === 1 || w / cols >= 32).toBe(true);
-        expect(rows === 1 || h / rows >= 32).toBe(true);
+describe('the squares of a photo', () => {
+  it('cover it without a gap, none smaller than a fiftieth of its longer side', () => {
+    for (const [width, height] of PHOTOS) {
+      const least = Math.max(width, height) / 50;
+      for (const [side, length] of [['xs', width], ['ys', height]] as const) {
+        const lines = squareLines(width, height, side);
+        expect([lines[0], lines.at(-1)], `${width}×${height}`).toEqual([0, length]);
+        // No taller than the photo: a photo of 12 pixels has one row, of 12.
+        for (const size of sizes(lines)) expect(size, `${width}×${height}`).toBeGreaterThanOrEqual(Math.min(least, length));
+        expect(Math.max(...sizes(lines)), `${width}×${height}`).toBeLessThan(Math.max(2 * Math.ceil(least), length < 2 * least ? length + 1 : 0));
       }
     }
-  });
-
-  it('never leaves fewer than one', () => {
-    expect(blurCells(3, 3, 1600)).toEqual({ cols: 1, rows: 1 });
-    expect(blurCells(0, 0, 1600)).toEqual({ cols: 1, rows: 1 }); // a finger that has not moved yet
+    expect(squareLines(W, H, 'xs')).toHaveLength(51);
   });
 });
 
 describe('markBox', () => {
-  const W = 1600;
-  const H = 1200; // no cell under 32 pixels
-  const box = (x: number, y: number, w: number, h: number) => markBox({ x: x / W, y: y / H, w: w / W, h: h / H }, W, H);
-
-  it('is the pixels the mark touches, rounded outwards', () => {
-    expect(box(400, 300, 800, 600)).toEqual({ left: 400, top: 300, width: 800, height: 600 });
-    expect(box(400.2, 300.7, 100, 100)).toEqual({ left: 400, top: 300, width: 101, height: 101 });
-  });
-
-  it('grows a mark of 4 pixels, and one of next to nothing, around its middle to a whole cell', () => {
-    expect(box(800, 600, 4, 4)).toEqual({ left: 786, top: 586, width: 32, height: 32 });
-    // 0.5 + 1e-16 is 0.5: a mark all the same, not one that hides nothing.
-    expect(markBox({ x: 0.5, y: 0.5, w: 1e-16, h: 1e-16 }, W, H)).toEqual({ left: 784, top: 584, width: 32, height: 32 });
-    expect(box(400, 600, 300, 4)).toEqual({ left: 400, top: 586, width: 300, height: 32 }); // one side alone
+  it('takes the whole squares that the mark touches, and no others', () => {
+    expect(box(400, 300, 800, 600)).toMatchObject({ left: 384, top: 291, width: 832, height: 617 }); // rows of 32 and 33: 37 in 1200
+    expect(box(320, 0, 64, 32)).toMatchObject({ left: 320, top: 0, width: 64, height: 32 }); // on the lines already
+    for (const tiny of [box(800, 0, 4, 4), box(831, 31, 1, 1), markBox({ x: 0.5, y: 0, w: 1e-16, h: 1e-16 }, W, H)!]) {
+      expect(tiny).toEqual({ left: 800, top: 0, width: 32, height: 32, xs: [800, 832], ys: [0, 32] });
+    }
+    expect(box(831, 0, 2, 4)).toMatchObject({ left: 800, width: 64 }); // over a line
   });
 
   it('keeps it inside the photo at each edge and corner', () => {
-    expect(box(0, 600, 4, 4)).toEqual({ left: 0, top: 586, width: 32, height: 32 });
-    expect(box(W - 4, 600, 4, 4)).toEqual({ left: W - 32, top: 586, width: 32, height: 32 });
-    expect(box(800, 0, 4, 4)).toEqual({ left: 786, top: 0, width: 32, height: 32 });
-    expect(box(800, H - 4, 4, 4)).toEqual({ left: 786, top: H - 32, width: 32, height: 32 });
-    expect(box(W - 1, H - 1, 50, 50)).toEqual({ left: W - 32, top: H - 32, width: 32, height: 32 });
-    expect(box(-800, 900, 1200, 9999)).toEqual({ left: 0, top: 900, width: 400, height: 300 });
-    expect(markBox({ x: 0, y: 0, w: 1, h: 1 }, 1000, 12)).toEqual({ left: 0, top: 0, width: 1000, height: 12 }); // no taller than the photo
+    expect(box(-800, 900, 1200, 9999)).toMatchObject({ left: 0, width: 416, top: 875, height: 325 });
+    expect(box(W - 1, H - 1, 50, 50)).toMatchObject({ left: W - 32, width: 32, top: H - 33, height: 33 });
+    expect(markBox({ x: 0, y: 0, w: 1, h: 1 }, 1000, 12)).toMatchObject({ left: 0, top: 0, width: 1000, height: 12, ys: [0, 12] });
   });
 
-  it('covers its mark, and leaves no cell finer than the rule, whatever the mark and the photo', () => {
-    for (const [width, height] of [[W, H], [1200, 1600], [1201, 777], [480, 360], [247, 240]]) {
-      const least = Math.max(width, height) / 50;
-      for (let i = 0; i < 4000; i++) {
-        const [x, y] = [(i * 37) % width, (i * 61) % height];
-        const [w, h] = [0.3 + ((i * 7) % 150), 0.3 + ((i * 11) % 90)];
-        const b = markBox({ x: x / width, y: y / height, w: w / width, h: h / height }, width, height)!;
-        const { cols, rows } = blurCells(b.width, b.height, Math.max(width, height));
-        const covers = b.left <= x && b.top <= y && b.left + b.width >= Math.min(width, x + w) - 1e-9 && b.top + b.height >= Math.min(height, y + h) - 1e-9;
-        const inside = b.left >= 0 && b.top >= 0 && b.left + b.width <= width && b.top + b.height <= height && Object.values(b).every(Number.isInteger);
-        expect([covers, inside, b.width / cols >= least, b.height / rows >= least], `${x},${y} ${w}×${h} of ${width}×${height}`).toEqual([true, true, true, true]);
+  it('has at most 12 cells along its longer side, each of as few squares as that allows', () => {
+    const across = (squares: number) => sizes(markBox(mark(0, 0, squares * 32, 32), W, H)!.xs).map((size) => size / 32);
+    expect(across(12)).toEqual(Array(12).fill(1));
+    expect(across(13)).toEqual([2, 2, 2, 2, 2, 2, 1]);
+    expect(across(24)).toEqual(Array(12).fill(2));
+    expect(across(50)).toEqual(Array(10).fill(5));
+    // As coarse the other way: a long mark is not finer across its narrow side.
+    const whole = markBox({ x: 0, y: 0, w: 1, h: 1 }, W, H)!;
+    expect([whole.xs.length - 1, whole.ys.length - 1]).toEqual([10, 8]);
+  });
+
+  it('covers its mark with cells of whole squares, whatever the mark and the photo', () => {
+    for (const [width, height] of PHOTOS) {
+      const lines = { xs: new Set(squareLines(width, height, 'xs')), ys: new Set(squareLines(width, height, 'ys')) };
+      for (let i = 0; i < 3000; i++) {
+        const [x, y] = [((i * 37.3) % width), ((i * 61.7) % height)];
+        const [w, h] = [0.3 + ((i * 7) % (width / 2)), 0.3 + ((i * 11) % (height / 2))];
+        const b = markBox(mark(x, y, w, h, width, height), width, height)!;
+        const what = `${x},${y} ${w}×${h} of ${width}×${height}`;
+        const [right, bottom] = [Math.min(width, x + w), Math.min(height, y + h)];
+        expect(b.left <= x + 0.01 && b.top <= y + 0.01 && b.left + b.width >= right - 0.01 && b.top + b.height >= bottom - 0.01, `covers ${what}`).toBe(true);
+        for (const side of ['xs', 'ys'] as const) {
+          expect(b[side].every((line) => lines[side].has(line)), `whole squares ${what}`).toBe(true);
+          expect(b[side].length - 1, what).toBeLessThanOrEqual(12);
+          expect(Math.min(...sizes(b[side])), `in order ${what}`).toBeGreaterThan(0);
+        }
+        expect([b.xs[0], b.xs.at(-1), b.ys[0], b.ys.at(-1)], what).toEqual([b.left, b.left + b.width, b.top, b.top + b.height]);
+      }
+    }
+  });
+
+  it('gives a box its own box again: what the phone shows is what the server takes', () => {
+    for (const [width, height] of PHOTOS) {
+      for (let i = 0; i < 500; i++) {
+        const b = markBox(mark((i * 37) % width, (i * 61) % height, 1 + ((i * 7) % 150), 1 + ((i * 11) % 90), width, height), width, height)!;
+        expect(markBox(mark(b.left, b.top, b.width, b.height, width, height), width, height), JSON.stringify(b)).toEqual(b);
       }
     }
   });
@@ -78,6 +98,46 @@ describe('markBox', () => {
     const good = { x: 0.1, y: 0.1, w: 0.1, h: 0.1 };
     for (const bad of [{ w: 0 }, { h: 0 }, { w: -0.1 }, { x: 1 }, { y: 1.2 }, { x: -0.1 }, { x: NaN }, { w: Infinity }]) {
       expect(markBox({ ...good, ...bad }, W, H), JSON.stringify(bad)).toBeNull();
+    }
+  });
+});
+
+describe('drawCells', () => {
+  const cells: MarkBox = { left: 1, top: 0, width: 3, height: 2, xs: [1, 3, 4], ys: [0, 2] };
+
+  it('gives each cell the average of its pixels, channel by channel, and touches nothing else', () => {
+    // Five pixels a row, two rows, two channels.
+    const data = new Uint8ClampedArray([1, 9, 10, 0, 20, 0, 30, 5, 7, 7, 2, 8, 30, 0, 40, 4, 41, 5, 6, 6]);
+    drawCells(data, 5, 2, cells);
+    expect([...data]).toEqual([1, 9, 25, 1, 25, 1, 36, 5, 7, 7, 2, 8, 25, 1, 25, 1, 36, 5, 6, 6]);
+  });
+
+  it('leaves the same of two pictures that differ only inside the squares, whatever the marks', () => {
+    // Marks that move on by a few pixels each time gave up the strip between two of them (card 8's review).
+    const [width, height] = [500, 500]; // squares of 10
+    const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const next = random(7);
+    const one = Uint8Array.from({ length: width * height }, () => Math.floor(next() * 256));
+    /** Each square turned around: the same pixels in it, in other places. */
+    const other = one.map((_, i) => {
+      const [x, y] = [i % width, Math.floor(i / width)];
+      return one[(Math.floor(y / 10) * 10 + 9 - (y % 10)) * width + Math.floor(x / 10) * 10 + 9 - (x % 10)];
+    });
+    const steps: BlurRect[] = [];
+    for (let y = 100; y < 300; y += 7) for (let x = 100; x < 300; x += 3) steps.push(mark(x, y, 3, 7, width, height));
+    const anywhere = Array.from({ length: 300 }, () => mark(next() * width, next() * height, next() * 160, next() * 160, width, height));
+    for (const marks of [steps, [...steps].reverse(), anywhere]) {
+      const [a, b] = [one.slice(), other.slice()];
+      const taken = new Uint8Array(width * height);
+      for (const m of marks) {
+        const b0 = markBox(m, width, height)!;
+        drawCells(a, width, 1, b0);
+        drawCells(b, width, 1, b0);
+        for (let y = b0.top; y < b0.top + b0.height; y++) taken.fill(1, y * width + b0.left, y * width + b0.left + b0.width);
+      }
+      const differ = Array.from(a.keys()).filter((i) => a[i] !== b[i]);
+      expect(differ.filter((i) => taken[i])).toEqual([]);
+      expect(differ.length).toBeGreaterThan(1000); // where no mark was
     }
   });
 });
