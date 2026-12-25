@@ -4,6 +4,7 @@
 
 import type { NowItem, NowList, NowPage } from '@/lib/data/now';
 import type { Reach } from '@/lib/now/rules';
+import { onForgetReader } from '@/lib/posts/forget-reader';
 import type { PostPage } from '@/lib/posts/types';
 
 /** One answer and the pages added under it ("Show more", "Older"). */
@@ -51,6 +52,13 @@ export const withPage = (feed: Feed, list: NowList, older: boolean): Feed => ({
   busy: false,
   failed: false,
 });
+
+/**
+ * The page that was asked for from this end of the list, under it. Asked for again meanwhile, the list may
+ * have started anew: then this page does not go on from there, and it is left out.
+ */
+export const underIt = (feed: Feed, from: Pick<Feed, 'cursor' | 'older'>, list: NowList, older: boolean): Feed =>
+  feed.cursor === from.cursor && feed.older === from.older ? withPage(feed, list, older) : feed;
 
 /**
  * The list after it was asked for again: the newest as the server has them now and, under the last of
@@ -132,6 +140,10 @@ export interface KeptFeed {
 
 // In memory alone, and one feed: gone when the page is loaded anew. A phone is often shared, so nothing of it is written down.
 let kept: KeptFeed | null = null;
+// Whoever signs in next is a member too: which of these posts were the last one's, and which they liked, is not for them.
+onForgetReader(() => {
+  kept = null;
+});
 
 export function keepFeed(feed: KeptFeed): void {
   kept = feed;

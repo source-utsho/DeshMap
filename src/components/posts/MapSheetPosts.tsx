@@ -3,7 +3,8 @@
 // posts: no pin, no layer, no count (PLAN §2 u).
 //
 // Server HTML and no more, as the first JavaScript of `/` is full (PLAN §2 q). So the card is the bare
-// one: a post's menu and its heart are on the page, and there its words are whole.
+// one: a post's menu and its heart are on the page, and there its words are whole. `data-heartless` says so
+// to a like that looks for its heart after joining (member-action.tsx).
 
 import 'server-only';
 import { ArrowRight } from 'lucide-react';
@@ -49,7 +50,7 @@ export interface MapSheetPostsProps extends Reader {
 
 export function MapSheetPosts({ page, posts, lang, t }: MapSheetPostsProps) {
   return (
-    <section aria-labelledby="sheet-posts-h" className="flex flex-col gap-3 border-t border-line pt-5" data-testid="map-sheet-posts">
+    <section aria-labelledby="sheet-posts-h" className="flex flex-col gap-3 border-t border-line pt-5" data-heartless data-testid="map-sheet-posts">
       <h2 id="sheet-posts-h" className="text-title font-semibold text-fg">
         {t('posts.sheet.title')}
       </h2>

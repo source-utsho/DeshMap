@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NowItem, NowList, NowPage } from '@/lib/data/now';
-import { fromList, goOn, holds, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed } from './feed';
+import { forgetReader } from '@/lib/posts/forget-reader';
+import { fromList, goOn, holds, keepFeed, keptFeed, readAgain, shownParts, underIt, withPage, type Feed } from './feed';
 
 // What the list of the feed becomes when a page comes in under it, when it is asked for again behind the
 // reader, and when a post of it is deleted; and what this tab remembers of it (cards/13a-feed-screen.md).
@@ -23,6 +24,16 @@ describe('a page under the list', () => {
     expect([three.items.length, three.cursor, three.older, three.olderFrom]).toEqual([4, 'c3', true, 3]);
     const four = withPage({ ...three, busy: true, failed: true }, list([event('z')], null, true), true);
     expect([four.olderFrom, four.ended, four.busy, four.failed]).toEqual([3, true, false, false]);
+  });
+
+  it('that comes when the list has started anew does not go under it: items would be missing between the two, unseen', () => {
+    const one = page([post('9'), event('a')], 'c1');
+    const next = list([event('b')], 'c2');
+    // Only the hearts, or a new post on top, have changed: it goes on from the same end.
+    const read = goOn({ ...one, busy: true }, page([post('10'), post('9'), event('a')], 'n1'));
+    expect(keys(underIt({ ...one, busy: true }, one, next, false))).toEqual(['post:9', 'a', 'b']);
+    for (const anew of [page([post('30'), post('29')], 'n1'), page([post('9')]), { ...one, older: true }]) expect(underIt(anew, one, next, false)).toBe(anew);
+    expect(keys(read)).toEqual(['post:10', 'post:9', 'a']);
   });
 });
 
@@ -128,5 +139,11 @@ describe('what this tab remembers', () => {
     expect(keptFeed('U-2', false)).toBeNull();
     keepFeed({ ...kept, place: 'U-2' });
     expect(keptFeed('U-1', false)).toBeNull();
+  });
+
+  it('and nothing after “Sign out”: whoever signs in next is a member too', () => {
+    keepFeed({ place: 'U-1', member: true, chips: { reach: 'district', following: false, posts: true, fromEmpty: false }, lists: new Map() });
+    forgetReader();
+    expect(keptFeed('U-1', true)).toBeNull();
   });
 });

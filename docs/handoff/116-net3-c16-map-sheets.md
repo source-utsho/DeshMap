@@ -58,3 +58,9 @@ One production build, at 8b13366 (before card 7 was merged in), 11 files; 0.68 K
 - Not run: the whole e2e suite. `docs/ARCHITECTURE.md` (budget, `E2E_BUILT`) is left to card 33.
 
 **Reviewer, first:** `/?place=U-166` with a post on it, and a thumb; then "Show more" above the posts.
+
+## Changed after the review, by the lead
+
+- **`data-heartless`** on this section: its copies of a post never get a heart. A visitor's like of an older post in the feed waited for that copy's heart after
+  joining by Facebook, for ever and without a word, when the post was also among the three in the sheet that lies under the feed. It now goes to the
+  post's own address, as wherever the post is not on the page (`without` in `member-action.tsx`).

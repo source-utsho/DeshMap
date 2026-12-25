@@ -32,7 +32,7 @@ import { followMark, followTargets } from '@/lib/now/follow-mark';
 import { widerReach, type Reach } from '@/lib/now/rules';
 import { postPath } from '@/lib/posts/paths';
 import { EndedLine } from './EndedLine';
-import { fromList, goOn, holds, keepFeed, keptFeed, readAgain, shownParts, withPage, type Feed, type KeptFeed, type LeftList, type Posted, type Spot } from './feed';
+import { fromList, goOn, holds, keepFeed, keptFeed, readAgain, shownParts, underIt, type Feed, type KeptFeed, type LeftList, type Posted, type Spot } from './feed';
 import { NowFold } from './NowFold';
 import { NowItemCard, NowMark } from './NowItemCard';
 import { OnOffChip, ReachRow } from './ReachRow';
@@ -63,6 +63,9 @@ interface Fetched {
   state: State;
   again?: true;
 }
+
+/** So long a new post is looked for in the list. Then a line says where it is, and the list stays as it was. */
+const POST_SOUGHT_MS = 20_000;
 
 const itemAt = (box: HTMLElement, key: string) => [...box.querySelectorAll<HTMLElement>('li[data-key]')].find((li) => li.dataset.key === key);
 /** How far a part of the list is below the top edge of the box it scrolls in. */
@@ -126,8 +129,8 @@ export function NowView({ view, first, posts = false, member = false, posted = n
     setFetched((x) => x && { ...x, again: true });
   }
   const nothingFollowed = following && targets.length === 0;
-  /** The reader's new post, once this list has been looked through for it: it is in it, or a line says where it is. That goes with the list. */
-  const [own, setOwn] = useState<{ post: Posted; here: boolean } | null>(null);
+  /** The reader's new post, once this list has been looked through for it: it is in it, or a line says where it is. That goes with the list. `aside`: the reader has gone on down the list meanwhile, and stays there. */
+  const [own, setOwn] = useState<{ post: Posted; here: boolean; aside?: boolean } | null>(null);
   const [known, setKnown] = useState(posted);
   if (known !== posted) {
     setKnown(posted);
@@ -177,7 +180,7 @@ export function NowView({ view, first, posts = false, member = false, posted = n
   // The new post, or its line, is in view whole: what stands above the list can leave little room for it. One that is taller than the view begins at its top.
   useLayoutEffect(() => {
     const box = scroller.current;
-    if (!own || !box) return;
+    if (!own || own.aside || !box) return;
     const part = own.here ? itemAt(box, `post:${own.post.id}`) : box.querySelector<HTMLElement>('[data-testid="now-posted-where"]');
     if (part) box.scrollBy({ top: Math.max(0, Math.min(below(box, part), below(box, part) + part.offsetHeight + 12 - box.clientHeight)) });
   }, [own]);
@@ -194,22 +197,30 @@ export function NowView({ view, first, posts = false, member = false, posted = n
     if (nothingFollowed) sought.current = posted; // there is no list, and the line has said it
     if (nothingFollowed || (behind && !fetched.again)) return;
     const abort = new AbortController();
+    /** Taken off the screen, or something else is asked for by now: nobody waits for this answer. */
+    let left = false;
     const refresh = !!kept;
+    const stood = scroller.current?.scrollTop ?? 0;
     const shown = behind && fetched.state.status === 'ready' ? fetched.state.feed : null;
     const request = ask({}, abort.signal).then((page) => {
       const first = fromList(following ? null : (page as NowPage), page);
       return shown ? readAgain(first, shown, (next) => ask(next, abort.signal)) : first;
     });
-    // After a post the list is shown from its start: there it stands, or the line that says where it is.
+    // After a post the list is shown from its start: there it stands, or the line that says where it is. Not to a
+    // reader who has gone on down the list while the answer was on its way.
+    const seeks = !!posted && sought.current !== posted;
+    const limit = seeks ? setTimeout(() => abort.abort(), POST_SOUGHT_MS) : undefined;
     const seek = (feed: Feed | null) => {
-      if (!posted || sought.current === posted) return false;
+      if (!seeks) return false;
+      clearTimeout(limit);
       sought.current = posted;
-      setOwn({ post: posted, here: feed !== null && holds(feed, posted.id) });
-      return true;
+      const aside = Math.abs((scroller.current?.scrollTop ?? 0) - stood) > 8;
+      setOwn({ post: posted, here: feed !== null && holds(feed, posted.id), aside });
+      return !aside;
     };
     request.then(
       (feed) => {
-        if (abort.signal.aborted) return;
+        if (left) return;
         if (seek(feed)) spotWas.current = { top: 0, item: null };
         else if (behind && scroller.current) spotWas.current = spotOf(scroller.current);
         // The new list can be longer or shorter above the row a finger is on: remember where the row is.
@@ -218,13 +229,17 @@ export function NowView({ view, first, posts = false, member = false, posted = n
         if (!behind && !refresh) scroller.current?.scrollTo({ top: 0 });
       },
       () => {
-        if (abort.signal.aborted) return;
+        if (left) return;
         if (seek(null)) scroller.current?.scrollTo({ top: 0 });
         // No answer behind the list on screen: it stays as it is.
         setFetched((x) => (behind && x ? { key: x.key, state: x.state } : { key, state: { status: 'error' } }));
       },
     );
-    return () => abort.abort();
+    return () => {
+      left = true;
+      clearTimeout(limit);
+      abort.abort();
+    };
     // `fetched` is read only to skip an answer already here; `targets` is in `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, nothingFollowed, fetched?.again, posted]);
@@ -273,12 +288,11 @@ export function NowView({ view, first, posts = false, member = false, posted = n
   const more = async () => {
     if (!feed || feed.busy || kept) return;
     const older = feed.cursor ? feed.older : true;
-    const { cursor, older: wasOlder } = feed;
+    const from = feed;
     update((f) => ({ ...f, busy: true, failed: false }));
     try {
-      const list = await ask({ older, cursor });
-      // Asked for again meanwhile, the list may have started anew: this page does not go on from there.
-      update((f) => (f.cursor === cursor && f.older === wasOlder ? withPage(f, list, older) : f));
+      const list = await ask({ older, cursor: from.cursor });
+      update((f) => underIt(f, from, list, older));
     } catch {
       update((f) => ({ ...f, busy: false, failed: true }));
     }
@@ -531,7 +545,7 @@ export function NowView({ view, first, posts = false, member = false, posted = n
                 </button>
               ) : (
                 <p className="text-small text-muted" data-testid="now-end">
-                  {t(onlyPosts ? 'now.posts.end' : 'now.end')}
+                  {t(!onlyPosts ? 'now.end' : shown.length > 0 ? 'now.posts.end' : 'now.posts.end.none')}
                 </p>
               ))}
           </>
