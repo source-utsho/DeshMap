@@ -10,7 +10,7 @@ import { MAX_TRACKED } from './watch';
 const isoDate = z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), 'not a date');
 
 export const followOpSchema = z
-  .object({ op: z.enum(['add', 'remove']), kind: z.enum(FOLLOW_KINDS), id: z.string().max(64), at: isoDate })
+  .object({ op: z.enum(['add', 'remove']), kind: z.enum(FOLLOW_KINDS), id: z.string().max(64), at: isoDate, resend: z.literal(true).optional() })
   .transform((value, ctx) => {
     const id = normaliseFollowId(value.kind, value.id);
     if (!id) {

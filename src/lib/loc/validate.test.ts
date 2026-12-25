@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { candidateIds, startIsEnd1 } from './item';
+import { candidateIds, startIsEnd1, type Candidate, type SitePayload } from './item';
 import { row, MULTI_PARTS, SITE, STRETCH } from './test-fixtures';
-import { freeTextProblems, hasWords, modelProblems, validateAnswer, type Checked } from './validate';
+import { freeTextProblems, hasWords, latinSkeleton, modelProblems, namedAsOtherKind, numbersOf, pickable, sameNameRespelt, shortWords, validateAnswer, type Checked } from './validate';
 
 const SALT = 'loc-queue-site-20261211-1405-001-a';
 const r = row('C-1', SITE);
 const ids = candidateIds(SALT, SITE.candidates.map((c) => c.feature_id));
-const HS = ids.get('lged_edu:aa11')!; // the high school, village Kharkhari, two sources
+const HS = ids.get('nsdi:aa11')!; // the high school, village Kharkhari, two sources
 const OSM = ids.get('osm:n7')!; // the same school in OpenStreetMap
 const PRIMARY = ids.get('lged_edu:bb22')!; // a primary school 1.2 km outside the union
 
@@ -18,11 +18,11 @@ describe('a site answer', () => {
   it('maps the file’s id to the feature it stands for', () => {
     const c = validateAnswer(line(HS, 'name_and_type_match'), r, SALT);
     expect(rules(c)).toEqual([]);
-    expect(c.ok && c.answer).toMatchObject({ pick: HS, featureId: 'lged_edu:aa11', coarserPlaceId: null, note: null });
+    expect(c.ok && c.answer).toMatchObject({ pick: HS, featureId: 'nsdi:aa11', coarserPlaceId: null, note: null });
   });
 
   it('is refused when its id belongs to the other reader’s file', () => {
-    const other = candidateIds('loc-queue-site-20261211-1405-001-b', SITE.candidates.map((c) => c.feature_id)).get('lged_edu:aa11')!;
+    const other = candidateIds('loc-queue-site-20261211-1405-001-b', SITE.candidates.map((c) => c.feature_id)).get('nsdi:aa11')!;
     expect(rules(validateAnswer(line(other, 'name_and_type_match'), r, SALT))[0]).toMatch(/^pick: .* none of this item's candidate ids/);
   });
 
@@ -49,9 +49,10 @@ describe('a site answer', () => {
     // two candidates lie in the union: not the only one
     expect(rules(validateAnswer(line(HS, 'only_candidate_in_union'), r, SALT))).toEqual(['reason: "only_candidate_in_union" does not hold: 2 candidates lie inside the named union']);
     const alone = row('C-1', { ...SITE, candidates: SITE.candidates.filter((c) => c.feature_id !== 'osm:n7') });
-    const aloneId = candidateIds(SALT, alone.payload.task === 'site' ? alone.payload.candidates.map((c) => c.feature_id) : []).get('lged_edu:aa11')!;
+    const aloneId = candidateIds(SALT, alone.payload.task === 'site' ? alone.payload.candidates.map((c) => c.feature_id) : []).get('nsdi:aa11')!;
     expect(rules(validateAnswer({ ...line(aloneId, 'only_candidate_in_union'), input_hash: alone.inputHash }, alone, SALT))).toEqual([]);
-    const weak = row('C-1', { ...SITE, candidates: SITE.candidates.map((c) => ({ ...c, s_name: 0.5 })) });
+    // (a name of its own: the same name respelt would carry it, below)
+    const weak = row('C-1', { ...SITE, candidates: SITE.candidates.map((c) => ({ ...c, s_name: 0.5, names: ['Kharkhari Adarsha High School'] })) });
     // the refusal does not tell the hidden score, only that the facts do not carry the reason
     expect(rules(validateAnswer({ ...line(HS, 'name_and_type_match'), input_hash: weak.inputHash }, weak, SALT))).toEqual(['reason: "name_and_type_match" does not hold: the facts of this item do not support it']);
     expect(rules(validateAnswer(line(HS, 'several_alike'), r, SALT))[0]).toMatch(/a candidate takes one of name_and_type_match/);
@@ -59,13 +60,13 @@ describe('a site answer', () => {
 
   it('never takes a candidate without the institution\'s name, whatever the reason (independent check of L4)', () => {
     // s_name 0.1 and a compatible kind: two_sources_agree used to carry it
-    const far = row('C-1', { ...SITE, candidates: SITE.candidates.map((c) => (c.feature_id === 'lged_edu:aa11' ? { ...c, s_name: 0.1, type_match: 'compatible' as const } : c)) });
+    const far = row('C-1', { ...SITE, candidates: SITE.candidates.map((c) => (c.feature_id === 'nsdi:aa11' ? { ...c, s_name: 0.1, type_match: 'compatible' as const } : c)) });
     for (const reason of ['two_sources_agree', 'village_matches', 'name_and_type_match']) {
       const p = rules(validateAnswer({ ...line(HS, reason), input_hash: far.inputHash }, far, SALT));
       expect(p).toContain(`candidate: ${HS} does not have the name of "Kharkhari High School" (sheet rule: same name), whatever the reason`);
     }
     const alone = row('C-1', { ...SITE, candidates: [{ ...SITE.candidates[0], s_name: 0.3 }] });
-    const id = candidateIds(SALT, ['lged_edu:aa11']).get('lged_edu:aa11')!;
+    const id = candidateIds(SALT, ['nsdi:aa11']).get('nsdi:aa11')!;
     expect(rules(validateAnswer({ ...line(id, 'only_candidate_in_union'), input_hash: alone.inputHash }, alone, SALT))[0]).toMatch(/does not have the name/);
   });
 
@@ -118,6 +119,213 @@ describe('a site answer', () => {
     expect(rules(validateAnswer(line(HS, 'two_sources_agree', { model: 'claude-opus-5-5' }), r, SALT))).toEqual([]);
     expect(modelProblems('gpt-5.1')).toEqual([]);
     expect(freeTextProblems('note', 'fine')).toEqual([]);
+  });
+});
+
+// Items shaped like the K11b import faults (25 Dec 2026); names and places invented.
+describe('the K11b import faults', () => {
+  const at = (payload: SitePayload) => {
+    const rw = row('C-7', payload);
+    const id = (f: string) => candidateIds(SALT, payload.candidates.map((c) => c.feature_id)).get(f)!;
+    const ask = (pick: string, reason: string, extra: Record<string, unknown> = {}) =>
+      rules(validateAnswer({ record_id: 'C-7', input_hash: rw.inputHash, task: 'site', pick, reason, model: 'test', ...extra }, rw, SALT));
+    return { id, ask };
+  };
+  const base = SITE.candidates[0];
+
+  // C-183415: the only same-name candidate is an LGED survey point (flagged legacy_converted)
+  const lgedOnly: SitePayload = {
+    ...SITE,
+    work: { ...SITE.work, title_en: 'Repair of Purba Rampur GPS, Rampur Union' },
+    phrase: { text: 'Purba Rampur GPS', inst_type: 'school_primary', core: 'Purba Rampur', village: null, union: 'Rampur', ward: null },
+    candidates: [
+      { ...base, feature_id: 'lged_edu:901', names: ['PURBA RAMPUR', 'Purba Rampur'], kind: 'school_primary', source: 'lged_edu', source_title: 'LGED education facilities', flags: ['legacy_converted'], same_place: [], between_m: {} },
+      { ...base, feature_id: 'nsdi:902', names: ['Rampur Govt Primary School'], kind: 'school_primary', source: 'nsdi', s_name: 0.45, village: null, same_place: [], between_m: {} },
+    ],
+  };
+
+  it('lets an item whose only same-name candidate cannot be picked be answered "no site"', () => {
+    const { id, ask } = at(lgedOnly);
+    expect(ask(id('lged_edu:901'), 'name_and_type_match').join('\n')).toMatch(/flagged \(legacy_converted\)[\s\S]*LGED's school survey, a name aid only/);
+    expect(ask('none', 'names_differ')).toEqual([]);
+    expect(ask('coarser', 'names_differ', { coarser_place_id: 'u-rampur' })).toEqual([]);
+  });
+
+  it('never takes a pick of an LGED survey point, flagged or not', () => {
+    const unflagged = { ...lgedOnly, candidates: lgedOnly.candidates.map((c) => ({ ...c, flags: [] })) };
+    const { id, ask } = at(unflagged);
+    for (const reason of ['name_and_type_match', 'only_candidate_in_union', 'two_sources_agree']) {
+      expect(ask(id('lged_edu:901'), reason), reason).toContain(`candidate: ${id('lged_edu:901')} is from LGED's school survey, a name aid only: its points are never a site`);
+    }
+    expect(ask('none', 'names_differ')).toEqual([]);
+  });
+
+  it('still refuses "names differ" when a same-name candidate could be picked', () => {
+    const both: SitePayload = { ...lgedOnly, candidates: [...lgedOnly.candidates, { ...base, feature_id: 'osm:n903', names: ['Purba Rampur Govt. Primary School'], kind: 'school_primary', source: 'osm', same_place: [], between_m: {} }] };
+    expect(at(both).ask('none', 'names_differ')[0]).toMatch(/same name in the named place/);
+    // outside the search area or flagged, it could not be picked: no refusal
+    for (const cut of [{ inside_area: false }, { flags: ['duplicate_point'] }]) {
+      const gone = { ...both, candidates: both.candidates.map((c) => (c.feature_id === 'osm:n903' ? { ...c, ...cut } : c)) };
+      expect(at(gone).ask('none', 'names_differ'), JSON.stringify(cut)).toEqual([]);
+    }
+  });
+
+  // C-103456: a list tags a girls' high school a college, for a women's college
+  const college: SitePayload = {
+    ...SITE,
+    work: { ...SITE.work, title_en: 'Construction of academic building at Rampur Govt. Women College' },
+    phrase: { text: 'Rampur Govt. Women College', inst_type: 'college', core: 'Rampur', village: null, union: null, ward: null },
+    places: [{ place_id: 'z-sadar', tier: 'upazila', name_en: 'Sadar', name_bn: 'সদর', precision: 4, ancestors: ['d-x', 'v-y'] }],
+    candidates: [{ ...base, feature_id: 'osm:w904', names: ['Rampur Government Girls High School'], kind: 'college', source: 'osm', outside_union_m: null, village: null, same_place: [], between_m: {} }],
+  };
+
+  it('takes "type mismatch" when a candidate\'s own name is another kind, and then no pick of it, whatever the reason', () => {
+    const { id, ask } = at(college);
+    expect(ask('none', 'type_mismatch')).toEqual([]);
+    expect(ask('coarser', 'type_mismatch', { coarser_place_id: 'z-sadar' })).toEqual([]);
+    // exactly one honest answer: the full-score name still refutes "names differ"
+    expect(ask('none', 'names_differ')[0]).toMatch(/same name in the named place/);
+    const said = `candidate: ${id('osm:w904')}'s name says it is another kind than "Rampur Govt. Women College"`;
+    expect(ask(id('osm:w904'), 'name_and_type_match')).toEqual([said]);
+    // the reasons that do not test the kind used to carry it
+    const carried = { ...college, work: { ...college.work, title_en: `${college.work.title_en}, village Kharkhari` },
+      candidates: [{ ...college.candidates[0], village: 'Kharkhari', same_place: ['Survey of Bangladesh NSDI named points'] }] };
+    for (const reason of ['two_sources_agree', 'village_matches']) expect(at(carried).ask(id('osm:w904'), reason), reason).toEqual([said]);
+  });
+
+  it('keeps refusing "type mismatch" for a candidate whose name has the phrase\'s kind', () => {
+    for (const name of ['Rampur Govt. Women College', 'Rampur Girls School and College', 'Rampur Mohila College', 'Rampur Women']) {
+      const same = { ...college, candidates: [{ ...college.candidates[0], names: [name] }] };
+      expect(at(same).ask('none', 'type_mismatch'), name).toEqual(['reason: "type_mismatch" does not hold: every candidate is of the kind the phrase names, by its list and by its name']);
+    }
+  });
+
+  // C-351646: one madrasa, its name spelt two ways
+  const respelt: SitePayload = {
+    ...SITE,
+    work: { ...SITE.work, title_en: 'Construction of academic building of Kolapara Abdul Karim Dhakhil Madrasha' },
+    phrase: { text: 'Kolapara Abdul Karim Dhakhil Madrasha', inst_type: 'madrasa', core: 'Kolapara Abdul Karim Dhakhil', village: null, union: null, ward: null },
+    candidates: [{ ...base, feature_id: 'nsdi:905', names: ['Kalapara Abdul Karim Dakhil Madrasha'], kind: 'madrasa', source: 'nsdi', s_name: 0.548, outside_union_m: null, village: null, same_place: [], between_m: {} }],
+  };
+
+  it('takes "name and type match" for the whole name respelt, above the pick floor and of the exact kind only', () => {
+    const { id, ask } = at(respelt);
+    expect(ask(id('nsdi:905'), 'name_and_type_match')).toEqual([]);
+    const variants: [string, Partial<Candidate>][] = [
+      ['another name', { names: ['Kalapara Abdur Rahim Dakhil Madrasha'] }],
+      ['a word after', { names: ['Kalapara Abdul Karim Dakhil Madrasha Bazar'] }],
+      ['a word more', { names: ['Kalapara Abdul Karim Girls Dakhil Madrasha'] }],
+      ['a compatible kind', { type_match: 'compatible' }],
+    ];
+    for (const [what, v] of variants) {
+      const off = { ...respelt, candidates: [{ ...respelt.candidates[0], ...v }] };
+      expect(at(off).ask(id('nsdi:905'), 'name_and_type_match'), what).toEqual([expect.stringMatching(/^reason: "name_and_type_match" does not hold/)]);
+    }
+    const low = { ...respelt, candidates: [{ ...respelt.candidates[0], s_name: 0.45 }] };
+    expect(at(low).ask(id('nsdi:905'), 'name_and_type_match').join()).toMatch(/does not have the name of/);
+    // a vowel more in a word: "Pilot" and "Poilot"
+    const pilot = { ...respelt, phrase: { ...respelt.phrase, text: 'Kolapara Poilot High School', inst_type: 'school_secondary', core: 'Kolapara Poilot' },
+      candidates: [{ ...respelt.candidates[0], names: ['Kalapara Pilot High School'], kind: 'school_secondary' }] };
+    expect(at(pilot).ask(id('nsdi:905'), 'name_and_type_match')).toEqual([]);
+  });
+
+  // review of K11c: a respelt whole name must be the same institution, not a sibling or a namesake
+  const school = (text: string, core: string, name: string, s = 0.55): SitePayload => ({
+    ...respelt,
+    phrase: { ...respelt.phrase, text, core, inst_type: 'school_primary' },
+    candidates: [{ ...respelt.candidates[0], names: [name], kind: 'school_primary', s_name: s }],
+  });
+  const refusedAsRespelt = (pl: SitePayload) => at(pl).ask(at(pl).id('nsdi:905'), 'name_and_type_match');
+  const NO = ['reason: "name_and_type_match" does not hold: the facts of this item do not support it'];
+
+  it('refuses a respelt name whose core is under three consonants ("Aralia" / "Aral", C-744018)', () => {
+    expect(refusedAsRespelt(school('Aralia High School', 'Aralia', 'Aral High School', 0.5))).toEqual(NO);
+  });
+
+  it('refuses a numbered sibling ("Kodalpur-2" / "Kodalpur-5"), and takes the same number written another way', () => {
+    expect(refusedAsRespelt(school('Kodalpur-2 Govt. Primary School', 'Kodalpur 2', 'Kodalpur-5 Govt. Primary School', 0.563))).toEqual(NO);
+    expect(refusedAsRespelt(school('Kodalpur-2 Govt. Primary School', 'Kodalpur 2', 'Kodalpur 02 Govt Primary School'))).toEqual([]);
+    expect(refusedAsRespelt(school('Kodalpur Govt. Primary School', 'Kodalpur', 'Kodalpur-1 Govt. Primary School'))).toEqual(NO);
+  });
+
+  it('refuses a sibling told apart by a short word ("(Ka)" / "(Kha)")', () => {
+    expect(refusedAsRespelt(school('Rampur (Ka) Govt. Primary School', 'Rampur Ka', 'Rampur (Kha) Govt. Primary School'))).toEqual(NO);
+    expect(refusedAsRespelt(school('Rampur (Ka) Govt. Primary School', 'Rampur Ka', 'Rampoor (Ka) Govt Primary School'))).toEqual([]);
+  });
+
+  it('refuses a respelt pick when another candidate of the exact kind has a near-perfect name (C-260033)', () => {
+    const one = school('Kolapara Poilot Govt. Primary School', 'Kolapara Poilot', 'Kalapara Pilot Govt. Primary School');
+    const better = { ...one, candidates: [...one.candidates, { ...one.candidates[0], feature_id: 'osm:n906', names: ['Kolapara Poilot Govt. Primary School'], source: 'osm', s_name: 0.9 }] };
+    expect(refusedAsRespelt(one)).toEqual([]);
+    expect(refusedAsRespelt(better)).toEqual(NO);
+    // only of the exact kind: a near-perfect name of another kind does not stand in the way
+    const otherKind = { ...better, candidates: better.candidates.map((x) => (x.feature_id === 'osm:n906' ? { ...x, type_match: 'compatible' as const } : x)) };
+    expect(refusedAsRespelt(otherKind)).toEqual([]);
+  });
+});
+
+describe('the name rules', () => {
+  const c = (names: string[]): Candidate => ({ ...SITE.candidates[0], names });
+
+  it('latinSkeleton keeps the consonants two romanisations share (public.dm_skel)', () => {
+    expect(latinSkeleton('Keorjori')).toBe(latinSkeleton('Keyarjor'));
+    expect(latinSkeleton('Kapasia')).toBe('kps');
+    expect(latinSkeleton('Nolchira Dhakhil')).toBe(latinSkeleton('Nalchira Dakhil'));
+    expect(latinSkeleton('Phulbari Chhatak')).toBe(latinSkeleton('Fulbari Chatak'));
+    expect(latinSkeleton('Rampur')).not.toBe(latinSkeleton('Rajpur'));
+    expect(latinSkeleton('খড়খড়ী উচ্চ বিদ্যালয়')).toBe('');
+  });
+
+  it('sameNameRespelt compares whole names and never an empty skeleton', () => {
+    const at = (text: string, core: string, cand: Candidate) => ({ ...SITE, phrase: { ...SITE.phrase, text, core }, candidates: [cand] });
+    const k = c(['x', 'Kalapara Dakhil Madrasha']);
+    expect(sameNameRespelt(at('Kolapara Dhakhil Madrasha', 'Kolapara Dhakhil', k), k)).toBe(true);
+    const bazar = c(['Kalapara Dakhil Madrasha Bazar']);
+    expect(sameNameRespelt(at('Kolapara Dhakhil Madrasha', 'Kolapara Dhakhil', bazar), bazar)).toBe(false);
+    const bn = c(['খড়খড়ী উচ্চ বিদ্যালয়']);
+    expect(sameNameRespelt(at('খড়খড়ী উচ্চ বিদ্যালয়', 'খড়খড়ী', bn), bn)).toBe(false);
+  });
+
+  it('numbersOf reads numbers as numbers, Bangla digits too; shortWords keeps Ka and Kha apart', () => {
+    expect(numbersOf('Kodalpur No-02 GPS')).toEqual([2]);
+    expect(numbersOf('Kodalpur No. 2 GPS')).toEqual([2]);
+    expect(numbersOf('কোদালপুর ০২ নং')).toEqual([2]);
+    expect(numbersOf('Rampur GPS')).toEqual([]);
+    expect(shortWords('Rampur (Ka) GPS')).toEqual(['gps', 'ka']);
+    expect(shortWords('Rampur (Kha) GPS')).not.toEqual(shortWords('Rampur (Ka) GPS'));
+    expect(shortWords('Rampur Primary School')).toEqual([]);
+  });
+
+  it('namedAsOtherKind reads school, college and madrasa words only', () => {
+    expect(namedAsOtherKind('college', c(['Rampur Girls High School']))).toBe(true);
+    expect(namedAsOtherKind('college', c(['Rampur Girls High School', 'রামপুর বালিকা কলেজ']))).toBe(false);
+    expect(namedAsOtherKind('school_secondary', c(['Rampur Degree College']))).toBe(true);
+    expect(namedAsOtherKind('school_college', c(['Rampur High School']))).toBe(false);
+    expect(namedAsOtherKind('school_primary', c(['Rampur GPS']))).toBe(false);
+    expect(namedAsOtherKind('madrasa', c(['Rampur Dakhil Madrasah']))).toBe(false);
+    expect(namedAsOtherKind('madrasa', c(['Rampur Govt. Primary School']))).toBe(true);
+    expect(namedAsOtherKind('school_secondary', c(['Rampur']))).toBe(false); // no kind word: nothing said
+    expect(namedAsOtherKind('mosque', c(['Rampur High School']))).toBe(false); // a kind it does not read
+    // Bangla, other spellings and glued words
+    expect(namedAsOtherKind('college', c(['রামপুর স্কুল']))).toBe(true);
+    expect(namedAsOtherKind('college', c(['রামপুর উচ্চবিদ্যালয়']))).toBe(true);
+    expect(namedAsOtherKind('school_secondary', c(['Rampur Degreecollege']))).toBe(true);
+    expect(namedAsOtherKind('school_secondary', c(['Rampur Madrassah']))).toBe(true);
+    expect(namedAsOtherKind('school_secondary', c(['রামপুর দাখিল মাদ্রাছা']))).toBe(true);
+    expect(namedAsOtherKind('madrasa', c(['রামপুর আলিম মাদরাসা']))).toBe(false);
+    // a school and college is both
+    expect(namedAsOtherKind('college', c(['রামপুর স্কুল এন্ড কলেজ']))).toBe(false);
+    expect(namedAsOtherKind('school_primary', c(['রামপুর স্কুল এন্ড কলেজ']))).toBe(false);
+    expect(namedAsOtherKind('madrasa', c(['রামপুর স্কুল এন্ড কলেজ']))).toBe(true);
+    // a place named after a school is no school ("Schoolpara")
+    expect(namedAsOtherKind('college', c(['Schoolpara']))).toBe(false);
+  });
+
+  it('pickable is every pick check but the name and the reason', () => {
+    expect(pickable(SITE.candidates[0])).toBe(true);
+    for (const v of [{ type_match: 'rejected' as const }, { site_ok: false }, { inside_area: false }, { flags: ['generic_name'] }, { source: 'lged_edu' }]) {
+      expect(pickable({ ...SITE.candidates[0], ...v }), JSON.stringify(v)).toBe(false);
+    }
   });
 });
 

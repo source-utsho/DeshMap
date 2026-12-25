@@ -21,7 +21,7 @@ import { placeName } from '@/lib/i18n';
 import type { MapController, MapPadding } from '@/lib/map/controller';
 import { homeHref } from '@/lib/map/home-link';
 import { activeFilterCount, type HomeView } from '@/lib/map/home-view';
-import { readLastPlace, saveLastPlace, takeRestore } from '@/lib/map/last-place';
+import { readLastPlace, saveLastPlace, startPlace, takeRestore, type Signup } from '@/lib/map/last-place';
 import type { Metric } from '@/lib/map/metric';
 import type { MapFonts } from '@/lib/map/style';
 import type { NowFirstData } from '@/lib/now/client';
@@ -50,6 +50,8 @@ export interface HomeShellProps {
   feedFirst?: ReactNode;
   /** The same page as data, handed to the feed pane so it starts from it. */
   nowFirst?: NowFirstData;
+  /** Network step 2, only while DESHMAP_NET_SIGNUP is on: the member's start place, and for FeedPane. */
+  signup?: Signup;
 }
 
 // The panels load when first opened: they are not needed to read the map, and the first load of
@@ -109,7 +111,7 @@ interface Opening {
  * "near me" — each is a navigation the server renders the sheet for, while the map stays (it is
  * never rebuilt by a navigation) and moves at once.
  */
-export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, attribution, network = false, feedFirst, nowFirst }: HomeShellProps) {
+export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, attribution, network = false, feedFirst, nowFirst, signup }: HomeShellProps) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const router = useRouter();
@@ -332,8 +334,10 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
     // An address that names a place counts as this visit's place too: closing it later (offline that
     // is a full page load of the bare map) must not bring it back (review round 3).
     if (!takeRestore(new URLSearchParams(window.location.search))) return;
+    // A signed-in member's area (B16) comes ahead of the device's last place and of the live map.
+    const given = signup?.start;
     restoreLast.current = () => {
-      const last = readLastPlace();
+      const last = startPlace(given, readLastPlace());
       if (!last || viewRef.current.place) return;
       setStop('half');
       setOpening({ placeId: last.placeId, name: placeName(last, lang) });
@@ -341,7 +345,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
     };
     // A device that allowed location before opens on the live map, following (never asking: the
     // live layer starts only if the browser still says "granted", else it opens the last place).
-    if (liveAllowed()) liveTap('auto');
+    if (!given && liveAllowed()) liveTap('auto');
     else restoreLast.current();
     // Only on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -530,7 +534,7 @@ export function HomeShell({ tiles, fonts, view, sheetHeader, children, rail, att
           />
         )}
 
-        <Panes view={view} setStop={setStop} storyRef={story} selectPlace={selectPlace} network={network} first={nowFirst} onFirstGone={firstGone} />
+        <Panes view={view} setStop={setStop} storyRef={story} selectPlace={selectPlace} network={network} first={nowFirst} onFirstGone={firstGone} signup={signup} />
         {/* After the panes, so it is drawn over their still empty feed pane until Panes drops it. */}
         {firstUp && feedFirst}
 

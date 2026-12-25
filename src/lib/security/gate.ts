@@ -59,6 +59,14 @@ export function decideGate({ key, pathname, search, cookie }: GateInput): GateDe
 }
 
 /**
+ * True while the site is the private preview: the same test as decideGate (a key that is not
+ * empty). The preview sender of sign-up codes (src/lib/auth/send/screen.ts) works only then.
+ */
+export function previewGateOn(env: Record<string, string | undefined> = process.env): boolean {
+  return !!env.DESHMAP_PREVIEW_KEY;
+}
+
+/**
  * The address without a trailing slash or doubled slashes ("/w/C-1/" → "/w/C-1", "//api/feed" →
  * "/api/feed"), or null when it is already so. Next.js made this redirect itself, before the gate
  * ran: a 308 without the security headers, telling anyone without the key that a Next.js site is

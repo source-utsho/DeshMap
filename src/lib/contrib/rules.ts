@@ -148,6 +148,133 @@ export function checkDisplayName(input: string): TextCheck {
   return { ok: true, text };
 }
 
+export type PublicNameCheck = TextCheck | { ok: false; reason: 'reserved' };
+
+// The look-alikes a name can hide "DeshMap" or "moderator" behind: Cyrillic and Greek letters,
+// digits and signs. Applied after NFKD (full-width forms, accents) and lower-casing. This list is a
+// floor, not a wall: it stops the obvious ways round; reports and the moderator catch the rest.
+const LOOKALIKES: Record<string, string> = {
+  а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', ѕ: 's', і: 'i', ј: 'j', һ: 'h', ԁ: 'd',
+  α: 'a', ε: 'e', η: 'n', ι: 'i', κ: 'k', μ: 'm', ν: 'v', ο: 'o', ρ: 'p', τ: 't', ɛ: 'e', ı: 'i', l: 'i',
+  '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', $: 's', '|': 'i', '!': 'i',
+};
+
+// The Bangla letters of the reserved forms (দেশম্যাপ, মডারেটর, অ্যাডমিন and their spellings), as
+// Latin, letters that sound alike made one and every independent vowel made "a". Vowel signs,
+// hasanta and ya-phala are dropped before, so Bangla gives a skeleton of consonants: দেশম্যাপ,
+// দেস ম্যাপ and ডেশম্যাপ are all "dsmp". Other Bangla letters stand as "#": they match nothing.
+const BANGLA_LATIN: Record<string, string> = {
+  দ: 'd', ড: 'd', ঢ: 'd', ধ: 'd', শ: 's', ষ: 's', স: 's', ত: 't', ট: 't', ঠ: 't', থ: 't', ৎ: 't', প: 'p', ফ: 'p',
+  র: 'r', ন: 'n', ণ: 'n', ম: 'm', য: 'y', হ: 'h',
+  অ: 'a', আ: 'a', ই: 'a', ঈ: 'a', উ: 'a', ঊ: 'a', ঋ: 'a', এ: 'a', ঐ: 'a', ও: 'a', ঔ: 'a',
+};
+
+/** One word of a name, folded to Latin letters; `bangla` when any of them came from Bangla. */
+interface FoldedWord {
+  text: string;
+  bangla: boolean;
+}
+
+/**
+ * A name as folded words: case, accents, full-width forms and look-alikes folded, Bangla letters
+ * written in Latin (so a name that mixes scripts folds to one skeleton), split at spaces, signs and
+ * other digits. With `splitCase`, "DeshMapOfficial" is three words; with `digitsSplit`, digits are
+ * not look-alikes but split words ("admin123"). Runs of single letters ("D e s h M a p") are joined
+ * into one word.
+ */
+function foldWords(text: string, splitCase: boolean, digitsSplit: boolean): FoldedWord[] {
+  let s = text
+    .normalize('NFC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\u09CD\u09AF/g, '')
+    .replace(/[\u09DC\u09DD]|[\u09A1\u09A2]\u09BC/g, 'র')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '');
+  if (splitCase) s = s.replace(/([a-z])(?=[A-Z])/g, '$1 ');
+  const words: FoldedWord[] = [];
+  let word: FoldedWord = { text: '', bangla: false };
+  for (const c of s.toLowerCase()) {
+    const fromBangla = /[\u0980-\u09FF]/.test(c);
+    const latin = BANGLA_LATIN[c] ?? (digitsSplit && /\d/.test(c) ? ' ' : LOOKALIKES[c]) ?? c;
+    if (/^[a-z]$/.test(latin) || /\p{L}/u.test(c)) {
+      word.text += /^[a-z]$/.test(latin) ? latin : '#';
+      word.bangla ||= fromBangla;
+    } else if (word.text) {
+      words.push(word);
+      word = { text: '', bangla: false };
+    }
+  }
+  if (word.text) words.push(word);
+  // "D e s h M a p": a run of one-letter words is one word.
+  const joined: FoldedWord[] = [];
+  let run = false;
+  for (const w of words) {
+    const last = joined.at(-1);
+    if (last && run && w.text.length === 1) {
+      last.text += w.text;
+      last.bangla ||= w.bangla;
+    } else {
+      joined.push({ ...w });
+      run = w.text.length === 1;
+    }
+  }
+  return joined;
+}
+
+const collapse = (s: string) => s.replace(/(.)\1+/g, '$1');
+/** Latin, vowels kept: doubled letters one, "sh" as "s" ("Deeshmaap" and "Desmap" are "desmap"). */
+const latinForm = (s: string) => collapse(collapse(s).replace(/sh/g, 's'));
+/** Consonants only (a first vowel stays as "a"): Bangla does not write its inherent vowel. */
+function consonantForm(s: string): string {
+  const c = collapse(s.replace(/h/g, ''));
+  return collapse(c.charAt(0).replace(/[aeiouy]/, 'a') + c.slice(1).replace(/[aeiouy]/g, ''));
+}
+
+/** A reserved form in Latin (for a word of Latin letters) and as consonants (when Bangla is in it). */
+interface ReservedForm {
+  latin: string;
+  consonants: string;
+}
+const DESHMAP: ReservedForm = { latin: 'desmap', consonants: 'dsmp' };
+const RESERVED: ReservedForm[] = [DESHMAP, { latin: 'moderator', consonants: 'mdrtr' }, { latin: 'admin', consonants: 'admn' }];
+/** Refused anywhere inside one word too ("DeshMapOfficial", "deshmap_support"), in Latin. */
+const RESERVED_INSIDE = ['desmap', 'moderator'];
+
+/**
+ * Whether a word (or two words read as one) is a reserved form. Latin is compared with its vowels,
+ * so "Desh Mapu" and "Adman" pass; Bangla only as consonants, as it is written, and so only as the
+ * whole word: "আদমনগর" contains অদমন but is not "admin".
+ */
+function isForm(word: FoldedWord, form: ReservedForm): boolean {
+  return word.bangla ? consonantForm(word.text) === form.consonants : latinForm(word.text) === form.latin;
+}
+
+/**
+ * The public name of a member (network step 2, B13): checkDisplayName's rules, and no name that
+ * claims to be DeshMap itself or its moderators ("DeshMap", "দেশম্যাপ", "DeshMap AI", "moderator",
+ * "admin" and close forms: case, spaces, accents, Bangla spellings, mixed scripts and Latin
+ * look-alikes). Reserved forms are matched on whole words, so a word boundary in an ordinary name
+ * ("Rajdesh Mapa", "সুদেশ মপা") never makes one; "DeshMap" may also be the two words "Desh Map".
+ * Two people may have the same name; this is not a uniqueness rule.
+ */
+export function checkPublicName(input: string): PublicNameCheck {
+  const name = checkDisplayName(input);
+  if (!name.ok) return name;
+  for (const words of [foldWords(name.text, true, false), foldWords(name.text, false, false), foldWords(name.text, true, true)]) {
+    for (const [i, word] of words.entries()) {
+      if (RESERVED.some((form) => isForm(word, form))) return { ok: false, reason: 'reserved' };
+      if (RESERVED_INSIDE.some((r) => latinForm(word.text).includes(r))) return { ok: false, reason: 'reserved' };
+      const next = words[i + 1];
+      if (!next) continue;
+      const pair = { text: word.text + next.text, bangla: word.bangla || next.bangla };
+      // Two Latin words are compared with their vowels, so any form may be split ("Mode-rator");
+      // with Bangla in them only "Desh Map" is: consonants alone across two words match too much.
+      if (pair.bangla ? isForm(pair, DESHMAP) : RESERVED.some((form) => isForm(pair, form))) return { ok: false, reason: 'reserved' };
+    }
+  }
+  return name;
+}
+
 /* ───────────── pins ───────────── */
 
 /** A pin must be in Bangladesh (the country's box: islands included). */

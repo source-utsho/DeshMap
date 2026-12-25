@@ -18,6 +18,8 @@ LOG=$S/deploy.log
   # timer enabled below would fail every night). Checked before anything is changed.
   ( set -a; . "$S/deshmap.env"; set +a
     case "${DESHMAP_ORIGIN:-}" in https://?*) ;; *) echo "SETTINGS: DESHMAP_ORIGIN must be the site's https:// address"; exit 1 ;; esac
+    # A test switch (C16 A4): it turns on the file sender and Facebook's test hosts on loopback.
+    [ -z "${DESHMAP_E2E+set}" ] || { echo "SETTINGS: DESHMAP_E2E must not be in the live settings (tests only)"; exit 1; }
     [ -r "${DESHMAP_BACKUP_KEY_FILE:-/nonexistent}" ] && age-keygen -y "$DESHMAP_BACKUP_KEY_FILE" >/dev/null 2>&1 \
       || { echo "SETTINGS: DESHMAP_BACKUP_KEY_FILE must name a readable age key (deploy/install.sh makes one)"; exit 1; }
     # Said every deploy, not refused (where copies go is the owner's choice): without a remote every

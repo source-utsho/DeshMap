@@ -19,6 +19,8 @@ export interface LegalDocProps {
   testId: string;
   title: string;
   lead: string;
+  /** A sentence of its own under the lead, when the page has one to say first (sign-up: wording not final). */
+  notice?: string;
   checked: string;
   contentsLabel: string;
   sections: LegalSection[];
@@ -48,12 +50,17 @@ export function LegalText({ text }: { text: string }) {
   );
 }
 
-export function LegalDoc({ testId, title, lead, checked, contentsLabel, sections, slots = {}, more, moreLabel }: LegalDocProps) {
+export function LegalDoc({ testId, title, lead, notice, checked, contentsLabel, sections, slots = {}, more, moreLabel }: LegalDocProps) {
   return (
     <article data-testid={testId} className="flex flex-col gap-8">
       <header>
         <h1 className="text-page font-bold text-fg">{title}</h1>
         <p className="mt-3 text-[1.125rem] leading-8 text-fg">{lead}</p>
+        {notice && (
+          <p className="mt-3 rounded-card border border-line bg-surface p-3 text-small text-fg" data-testid="legal-notice">
+            {notice}
+          </p>
+        )}
         <p className="mt-2 text-small text-muted" data-testid="legal-checked">
           {checked}
         </p>

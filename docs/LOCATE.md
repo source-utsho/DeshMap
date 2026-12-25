@@ -1444,7 +1444,18 @@ pnpm loc:gate --task site|stretch --backtest <table> [--record] ──► app.lo
   feature's licence, `how = {method: 'agent_site', task, part, parts, readers, prompt_version, feature:
   {id, name_en, name_bn, kind, source, source_title}}` (`37_loc_agent.sql`, only while `agent_site` is
   on, only for records with no pin or line, only for a feature still `site_ok` with a point and no
-  flag lying inside the record's best place: for a union (P3) in it or within 2 km of its outline, for
+  flag, never from LGED's school survey (`lged_edu`, nor an OpenStreetMap point whose `source` or
+  `source_name` tag says LGED; owner 23 Dec: a name aid only, card K11c), never a feature the title
+  names only as a landmark of a line or area work (`etl.loc_landmark_only(kind, title)`,
+  `loc_agent_rules.sql`, card K11e: a river-bank protection (left, right or both banks), an
+  embankment or polder work with a chainage (places are named after polders and embankments), or any
+  work whose title has "road", an RHD road number and a chainage passes the market, school or mosque
+  it names, whatever its kind; a power line, feeder or transformer job, or a khal dredged, only when
+  the feature is a market (`market` or `growth_centre`), since such a job
+  at a health complex is at it; a drain, shed or toilet "at X Bazar" is at the market and keeps its
+  pin; 8 of the 10 wrong audits of the full reading, 25 Dec 2026, were this; validate.ts still
+  accepts the pick, so the sheet and every answer's hash stay as they were), lying inside the record's
+  best place: for a union (P3) in it or within 2 km of its outline, for
   an upazila (P4) in it; never a feature agreed for records whose best places differ (the shared-point
   pin check, run here since step 36 never sees these rows); a multi-site work whole or not at all;
   tested on mock tables in a rolled-back transaction by `loc.int.test.ts`, which also showed the
@@ -1453,15 +1464,30 @@ pnpm loc:gate --task site|stretch --backtest <table> [--record] ──► app.lo
 - **Validators** (`src/lib/loc/validate.ts` + test): the hash is in the current candidates (else
   **stale**, nothing else checked; drop the line); the pick is one of *this file's* candidate ids or a
   word; the picked candidate's type is not ruled out, it is `site_ok`, inside the search area,
-  unflagged, and has the institution's name (`s_name ≥ 0.5`, `PICK_NAME_FLOOR`) whatever reason is
+  unflagged, not from LGED's school survey (`lged_edu`, flagged or not: a name aid only), not named
+  as another kind (below), and has the institution's name (`s_name ≥ 0.5`, `PICK_NAME_FLOOR`) whatever reason is
   given (before the fix round `two_sources_agree` carried a candidate of another name); a refusal
   names the rule broken but not a hidden score; `coarser_place_id` is one of the record's places or their ancestors and only with
   `coarser`; the reason goes with the pick (sheet rule 6) and holds on the facts:
   `only_candidate_in_union` exactly one candidate inside the named union and it is the pick;
   `village_matches` the pick's village as whole words in the work's texts; `two_sources_agree` another
-  source shows the pick; `name_and_type_match` `s_name ≥ 0.6` and kind exact; `type_mismatch` some
-  candidate's kind is not exact; `road_landmark_not_site` the text names a road; `names_differ` no
-  candidate of the exact kind with `s_name ≥ 0.95` inside the named place; `several_alike` two or more
+  source shows the pick; `name_and_type_match` kind exact and either `s_name ≥ 0.6` or one of the
+  pick's names is the phrase's whole name respelt (`sameNameRespelt`: equal Latin consonant
+  skeletons of the whole names, the rules of `public.dm_skel`; equal numbers, read as numbers; equal
+  words of three letters or fewer, unfolded, so "(Ka)" is not "(Kha)"; a phrase core of three
+  consonants or more, as method 3 asks of the core skeleton; and no other candidate of the exact kind
+  with `s_name ≥ 0.9`. Method 3 scores an equal core skeleton 0.9, but a generic word spelt two ways,
+  "Dakhil" / "Dhakhil", keeps the cores apart; the whole-name test is not stricter than the core test
+  by itself, hence the four extra conditions, found in review: "Aralia" / "Aral", "Kodalpur-2" /
+  "-5", "(Ka)" / "(Kha)", a second point beside a perfect match);
+  `type_mismatch` some candidate's kind is not exact, or some candidate's own names say another kind
+  (`namedAsOtherKind`: a school, college or madrasa word, in English or Bangla, also glued to the
+  word before, "Degreecollege", "উচ্চবিদ্যালয়", and none of the phrase's: "… Girls High School"
+  listed as a college, for a women's college; such a candidate is never picked, whatever the reason);
+  `road_landmark_not_site` the text names a road;
+  `names_differ` no candidate a reader could pick (`pickable()`: all the pick checks above but the
+  name) of the exact kind with `s_name ≥ 0.95` inside the named place, so an item whose only
+  same-name candidate is an LGED survey point can be answered (K11b); `several_alike` two or more
   candidates of a possible kind; `several_sites` the work names two or more institutions;
   `meets_higher_class_road` that end, and only that end, meets a higher class; `end_name_matches` the
   road's first-end name is at that end and not at the other (a feature whose name holds the whole

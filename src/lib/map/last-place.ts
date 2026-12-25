@@ -90,3 +90,25 @@ export function takeRestore(search: URLSearchParams, storage: KeyValue | null = 
   markRestored(storage);
   return restore;
 }
+
+/**
+ * The place a visit opens on, of a bare map address (network step 2, B16): the signed-in member's
+ * place, which the server hands in (their "here now" place or their area), ahead of the place this
+ * device looked at last.
+ */
+export function startPlace(given: LastPlace | null | undefined, last: LastPlace | null): LastPlace | null {
+  return given ?? last;
+}
+
+/**
+ * What the map route tells its client parts about sign-up (network step 2, PLAN §4), only while
+ * DESHMAP_NET_SIGNUP is on: from src/app/page.tsx through HomeShell and Panes to FeedPane.
+ */
+export interface Signup {
+  /** The Join button may be offered: signed out (C6 adds "and a way is set up", decision q). */
+  join: boolean;
+  /** Where a bare address opens for this member (startPlaceOf); null when signed out or none. */
+  start: LastPlace | null;
+  /** "Keep my area where I am" is on (C9): Panes loads here-now. */
+  here?: true;
+}
