@@ -53,6 +53,13 @@ export const withPage = (feed: Feed, list: NowList, older: boolean): Feed => ({
 });
 
 /**
+ * The page that was asked for from this end of the list, under it. Asked for again meanwhile, the list may
+ * have started anew: then this page does not go on from there, and it is left out.
+ */
+export const underIt = (feed: Feed, from: Pick<Feed, 'cursor' | 'older'>, list: NowList, older: boolean): Feed =>
+  feed.cursor === from.cursor && feed.older === from.older ? withPage(feed, list, older) : feed;
+
+/**
  * The list after it was asked for again: the newest as the server has them now and, under the last of
  * them, what was loaded below it before and did not come again, so that a reader far down stays where they
  * are. Where the two do not meet the list starts again: put together, items would be missing between

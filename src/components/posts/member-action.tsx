@@ -137,7 +137,8 @@ function without(waiting: Next, other: Part | undefined): Part | undefined {
   if (waiting.join) return other;
   const id = /^like\.(.+)$/.exec(waiting.intent)?.[1];
   // The post is on the page, or this is its own address: its heart is still to come, or the page says why there is none.
-  if (!id || postPath(id) === waiting.page || document.querySelector(`[data-post="${id}"]`)) return undefined;
+  // The copy in the map's sheet, which lies under the feed, never gets one.
+  if (!id || postPath(id) === waiting.page || document.querySelector(`[data-post="${id}"]:not([data-heartless] *)`)) return undefined;
   next = { intent: waiting.intent, by: null, page: postPath(id), from: waiting.page, until: Date.now() + GOES_ON_MS };
   other.go(postPath(id));
   return undefined;

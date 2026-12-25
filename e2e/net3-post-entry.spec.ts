@@ -252,8 +252,9 @@ for (const lang of LANGS) {
     await shot(page, `${lang}-6-elsewhere`);
     await expect(where(page).getByRole('link')).toHaveText(w.see);
     await expect(where(page).getByRole('link')).toHaveAttribute('href', `/p/${mine!.id}`);
-    // The line goes with its list.
-    await page.getByTestId('now-posts-chip').click();
+    // The line goes with its list: at another reach, and at another chip.
+    if (lang === 'en') await page.getByTestId('reach-row').getByRole('radio', { name: 'District', exact: true }).click();
+    else await page.getByTestId('now-posts-chip').click();
     await expect(where(page)).toHaveCount(0);
     // On the firm's own page it stands with its name.
     await page.goto(`/firm/${firm.id}`);
@@ -274,6 +275,11 @@ for (const lang of LANGS) {
     await page.keyboard.press('Enter');
     await expect(title(page)).toHaveText(w.which);
     await shot(page, `${lang}-8-none`);
+    // One long word, as a pasted tender number or address is.
+    const long = 'zzqqxxyy'.repeat(8);
+    await search(page).fill(long);
+    await expect(page.getByTestId('post-none')).toContainText(long, { timeout: 30_000 });
+    expect(await page.getByTestId('post-chooser').evaluate((el) => el.scrollWidth - el.clientWidth), 'nothing to scroll sideways').toBe(0);
   });
 
   test(`a visitor joins and is back at the question; the map’s own address stays (${lang})`, async ({ page, context }) => {
@@ -334,6 +340,36 @@ test('with a work open on the map the work comes first, then the place; each nam
   await page.goto(`/w/${area.work}`);
   expect(name).toBe(await page.getByRole('heading', { level: 1 }).innerText());
   await expect(page.getByTestId('posts-section').getByTestId('post-body').first()).toHaveText('e2e about this work');
+});
+
+test('over a long list of answers the box to search in stays in reach', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 400 }); // the keyboard is open
+  await memberOn(page, 'en');
+  await openFeed(page, feedOf(null));
+  await ask(page, 'en');
+  await search(page).fill('road');
+  await expect(found(page).nth(8)).toBeAttached({ timeout: 30_000 });
+  const chooser = page.getByTestId('post-chooser');
+  await chooser.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(found(page).last()).toBeInViewport();
+  await expect(search(page)).toBeInViewport({ ratio: 1 });
+  expect(await chooser.evaluate((el) => el.scrollTop), 'the list is longer than the sheet').toBeGreaterThan(200);
+  await search(page).click();
+  await page.keyboard.type('s');
+  await expect(search(page)).toHaveValue('roads');
+});
+
+test('the map moves while the question stands there: the places it was asked with stay under the finger', async ({ page }) => {
+  const [area, other] = [await areaOf(11, 'en'), await areaOf(12, 'en')];
+  await memberOn(page, 'en');
+  await openFeed(page, feedOf(area.id));
+  await ask(page, 'en');
+  await expect(near(page)).toHaveAttribute('data-page', `place:${area.id}`);
+  // As "Keep my area where I am" does it.
+  await page.evaluate((to) => (window as unknown as { next: { router: { replace: (to: string) => void } } }).next.router.replace(to), feedOf(other.id));
+  await expect(page.getByTestId('now-heading')).toContainText(other.name.en, { timeout: 45_000 });
+  await expect(page.getByTestId('post-chooser')).toBeVisible();
+  await expect(near(page)).toHaveAttribute('data-page', `place:${area.id}`);
 });
 
 test('another page after the words are written: they stay, and the post is on that page alone; closed by mistake, both are there again', async ({ page }) => {
@@ -425,6 +461,46 @@ test.describe('answers that come late, not at all, or are made up', () => {
     await where(page).getByRole('link').click();
     await expect(page).toHaveURL(new RegExp(`/p/${mine!.id}$`), { timeout: 30_000 });
     await expect(page.getByTestId('post-body')).toHaveText('e2e cut off');
+  });
+
+  test('the feed is read again late, or never: a reader who has gone on down the list stays there, and a line says where the post is', async ({ page }) => {
+    await page.clock.install();
+    const area = await areaOf(13, 'en');
+    await memberOn(page, 'en');
+    const view = await openFeed(page, feedOf(area.id));
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let held = 0;
+    await page.route((url) => url.pathname === '/api/now', async (route) => {
+      held += 1;
+      if (held > 1) return; // never
+      await answered;
+      await route.continue();
+    });
+    const postOne = async (words: string) => {
+      await ask(page, 'en');
+      await near(page).click();
+      await post(page, 'en', words);
+      await page.getByTestId('post-done').click();
+      await expect(sheet(page)).toHaveCount(0);
+    };
+    await postOne('e2e late');
+    await expect.poll(() => held).toBe(1);
+    await view.evaluate((el) => (el.scrollTop = 500));
+    const read = () => view.evaluate((el) => [...el.querySelectorAll<HTMLElement>('li[data-key]')].filter((li) => li.getBoundingClientRect().bottom > el.getBoundingClientRect().top).slice(0, 1).map((li) => [li.dataset.key, Math.round(li.getBoundingClientRect().top)])[0]);
+    const before = await read();
+    answer();
+    await expect(view.locator('li[data-key]').first()).toContainText('e2e late', { timeout: 30_000 });
+    expect(await read(), 'the item being read has not moved').toEqual(before);
+
+    // At the top, and no answer ever comes.
+    await view.evaluate((el) => (el.scrollTop = 0));
+    await postOne('e2e never');
+    await expect.poll(() => held).toBe(2);
+    await expect(where(page)).toHaveCount(0);
+    await page.clock.fastForward(21_000);
+    await expect(where(page)).toContainText(WORDS.en.where(area.name.en));
+    await expect(view.locator('li[data-key]').first()).toContainText('e2e late');
   });
 
   test('a post that waits for a moderator is not looked for in the feed: the sheet has said so', async ({ page }) => {

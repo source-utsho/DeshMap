@@ -19,11 +19,11 @@ test.skip(({ isMobile }) => !isMobile, 'the phone screen is the one checked');
 
 const WORDS = {
   bn: {
-    post: 'পোস্ট করুন', chip: 'মানুষের পোস্ট', intro: /নথির খবর আর মানুষের পোস্ট/, only: /নিজের কথা/, end: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না।', ended: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না। আরও পুরোনো পোস্ট পাবেন “মানুষের পোস্ট” চাপলে।', open: 'মানুষের পোস্ট দেখুন', none: 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।', wider: 'পুরো উপজেলা দেখুন', noneFollowed: 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
+    post: 'পোস্ট করুন', chip: 'মানুষের পোস্ট', intro: /নথির খবর আর মানুষের পোস্ট/, only: /নিজের কথা/, end: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না।', ended: 'এর চেয়ে পুরোনো কিছু এখানে দেখানো হয় না। আরও পুরোনো পোস্ট থাকলে “মানুষের পোস্ট” চাপলে পাবেন।', noneAtAll: 'গত ১৮০ দিনেও কোনো পোস্ট নেই।', open: 'মানুষের পোস্ট দেখুন', none: 'গত ৩০ দিনে এখানে কোনো পোস্ট নেই।', wider: 'পুরো উপজেলা দেখুন', noneFollowed: 'আপনি যা অনুসরণ করেন, তা নিয়ে গত ৩০ দিনে কোনো পোস্ট নেই।',
     union: 'ইউনিয়ন', upazila: 'উপজেলা', district: 'জেলা', mark: 'আপনি অনুসরণ করেন', older: 'আগের পোস্ট, ১৮০ দিন পর্যন্ত', deleted: 'আপনার পোস্টটি মুছে ফেলা হয়েছে।', likes: '৪০টি লাইক',
   },
   en: {
-    post: 'Post', chip: 'People’s posts', intro: /The record and people’s posts/, only: /own words/, end: 'Nothing older is shown here.', ended: 'Nothing older is shown here. Older posts are under “People’s posts”.', open: 'See people’s posts', none: 'No posts here in the last 30 days.', wider: 'See the whole upazila', noneFollowed: 'No posts about what you follow in the last 30 days.',
+    post: 'Post', chip: 'People’s posts', intro: /The record and people’s posts/, only: /own words/, end: 'Nothing older is shown here.', ended: 'Nothing older is shown here. If there are older posts, they are under “People’s posts”.', noneAtAll: 'None in the last 180 days either.', open: 'See people’s posts', none: 'No posts here in the last 30 days.', wider: 'See the whole upazila', noneFollowed: 'No posts about what you follow in the last 30 days.',
     union: 'Union', upazila: 'Upazila', district: 'District', mark: 'You follow', older: 'Earlier posts, back to 180 days', deleted: 'Your post has been deleted.', likes: '40 likes',
   },
 } as const;
@@ -237,6 +237,8 @@ for (const lang of LANGS) {
     await expect(page.getByTestId('now-posts-none')).toHaveText(w.none);
     await expect(view.locator('li[data-key]')).toHaveCount(0);
     await expect(page.getByTestId('now-wider')).toHaveText(w.wider);
+    await page.getByTestId('now-older').click();
+    await expect(page.getByTestId('now-end')).toHaveText(w.noneAtAll);
     await page.getByTestId('now-wider').click();
     await expect.poll(() => keys(view)).toEqual([`post:${above}`]);
     await expect(page.getByTestId('now-posts-none')).toHaveCount(0);

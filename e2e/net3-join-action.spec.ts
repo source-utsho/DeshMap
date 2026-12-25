@@ -800,6 +800,7 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
     ({ postId } = await seedPost({ accountId: author.accountId, page: { kind: 'work', id: work }, body: `e2e heart ${author.accountId}` }));
   });
   test.afterEach(async () => {
+    if (!author) return; // not run on this screen
     await cleanPosts({ accounts: [author.accountId] });
     await cleanSignup({ accounts: [author.accountId], details: [author] });
   });
@@ -943,6 +944,25 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
       onlyTheFake(thirdParty);
     });
   }
+
+  // The map's sheet of the place lies under the feed, and its copy of the post never gets a heart (card 16).
+  test('nor does a copy in the map’s sheet keep the like of an older post in the feed waiting', async ({ page, context, baseURL, thirdParty }) => {
+    const [{ id: place }] = await e2eDb()<{ id: string }[]>`
+      select place_id as id from pub.place p where tier = 'upazila' and status = 'current' and not exists (select 1 from app.post o where o.page_kind = 'place' and o.page_id = p.place_id)
+       order by md5(place_id || 'heartless') limit 1`;
+    ({ postId } = await seedPost({ accountId: author.accountId, page: { kind: 'place', id: place }, body: 'e2e forty days ago', createdAt: new Date(Date.now() - 40 * 86_400_000) }));
+    await visitor(context, baseURL!, 'en');
+    await steer(page, (await account('facebook')).detail);
+    await page.goto(`/?place=${place}&pane=stories`);
+    await expect(page.getByTestId('map-sheet-posts').locator(`[data-post="${postId}"]`)).toBeAttached({ timeout: 30_000 });
+    await page.getByTestId('now-older').click({ timeout: 30_000 });
+    await heart(page).click();
+    await withLead(page, LEAD.en.like);
+    await answerOnFacebook(page, 'yes', /^\/$/);
+    await page.waitForURL(`**/p/${postId}`, { timeout: 45_000 });
+    await given(page, '1 like');
+    onlyTheFake(thirdParty);
+  });
 
   test('an address with a like in it gives none, to a member or a visitor', async ({ page, context, baseURL }) => {
     await visitor(context, baseURL!, 'en');

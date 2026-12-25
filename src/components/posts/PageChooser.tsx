@@ -97,8 +97,10 @@ function PageChooser({ near, written, onChoose }: { near: readonly PostPage[]; w
             })}
           </ul>
         )}
+        {/* It stays in reach over a long list of answers. */}
         <form
           role="search"
+          className="sticky top-0 z-10 -mx-4 bg-bg px-4 pb-1"
           onSubmit={(event) => {
             event.preventDefault();
             const first = enterChoice(state, found);
@@ -125,7 +127,7 @@ function PageChooser({ near, written, onChoose }: { near: readonly PostPage[]; w
           {none ?? (searching && state.status === 'done' ? t('search.results', { n: found.length }) : '')}
         </p>
         {none && (
-          <p aria-hidden className="text-body text-fg" data-testid="post-none">
+          <p aria-hidden className="text-body break-words text-fg" data-testid="post-none">
             {none}
           </p>
         )}
