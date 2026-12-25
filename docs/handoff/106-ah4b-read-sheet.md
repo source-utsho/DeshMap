@@ -117,3 +117,7 @@ paragraph:
 - L: a work on the institution's own ground is at the institution; a road to it, or a bank, drain or
   bridge beside it, is the landmark case.
 - I and J loosen the literal words; SPEC section 9 gives the reason (what the marker promises).
+- After the reviewer's check: a status-word variant counts against the institution only when it is a
+  rival in `others`; in another list or among the look-alikes it is the institution listed twice
+  (the name-only lists very often write "Govt.", and the payload keeps the drawn institution's own
+  entry among the look-alikes).

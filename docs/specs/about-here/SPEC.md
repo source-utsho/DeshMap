@@ -290,7 +290,9 @@ sample was drawn: (I) a union the texts name only inside the institution's own n
 a statement of place, and does not by itself make question 2 yes (a union office or union health
 centre that stands in the town beside its union is still that institution); a union named on its own
 does. (J) Status words (Govt., Non-Govt., Registered, Nationalised, Model, Pilot) do not distinguish,
-unless another entry differs only by such a word; level words of one stream (Dakhil to Kamil; Junior
+unless a rival (an entry in the same list, or with a differing union or village) differs only by
+such a word, while such a variant in another list or among the look-alikes is the institution listed
+twice; level words of one stream (Dakhil to Kamil; Junior
 to High; High School against School & College; College against Degree College) are the same
 institution when the rest of the name and the place agree and no other entry fits as well (an
 upgraded institution stands on the same ground); primary against secondary, school against madrasa

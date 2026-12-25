@@ -56,10 +56,13 @@ unsure, a missing answer) counts as **wrong**.
   or a distinguishing word missing or added (a village, 'Girls', 'East', a number), is not a plain yes:
   answer no, or unsure when the texts cannot settle it.
   - *Status words* (Govt., Non-Govt., Registered, Nationalised, Model, Pilot), missing or added, are
-    not distinguishing words. The exception: another entry in `others` or `look_alikes` whose name
-    differs from this institution's only by such a word. Weigh that entry by the general rule below.
+    not distinguishing words. The exception: another entry in `others` whose name differs from this
+    institution's only by such a word and which is a rival (it is in the same list, or its union or
+    village differs): weigh it by the general rule below. An entry from another list with no
+    differing place field, or a look-alike, that differs only by a status word is this institution
+    listed twice: ignore it.
   - *Level words of one stream* are the same institution when the rest of the name and the place
-    agree and no other entry fits the texts as well: Dakhil, Alim, Fazil, Kamil (a madrasa); Junior,
+    agree (an empty field does not differ) and no other entry fits the texts as well: Dakhil, Alim, Fazil, Kamil (a madrasa); Junior,
     Lower Secondary, Secondary, High (a school); High School against School & College; College
     against Degree College.
   - *A different kind stays different:* primary against any secondary level; school against madrasa;
