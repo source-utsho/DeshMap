@@ -110,6 +110,14 @@ Run on a copy of the live rows of all zone, circle and railway works, in a throw
 runs in 142 of the 242 upazilas the road's name gives there (59%); with one such upazila, in 93 of 136 (68%). A road
 from X to Y, km 30 to 40, is often not in Y. The code is on branch `pm2-upazila-back` should the lead want it.
 
+**The hourly update has the same rule.** `etl/build/tenders.sql` has its own place logic, so rule (a) stands there too,
+on the same functions: a new work of a zone or circle that no upazila phrase places goes to the division's district
+at once. `etl/build/test_tenders_division.sh` runs both files as they are on eight invented tenders in a throwaway
+database: the same districts by the hour and by the night, also where the night finds the office's district. With the
+old hourly file it fails on the five division cases. Until the first build after the deploy the functions are
+missing and the hourly update places nothing by this rule. Limit: the night also has the warehouse's reading, so it can
+still give a finer place, or a place the text names in its own words (62 of the 3,260 works stand only there).
+
 ### (b) Measured, not built on its own: a place named only as a road's end
 
 Where the title names a division, (a) covers it. Without one: 254 works of zones and circles have such an
@@ -147,5 +155,4 @@ names. **They would drop from a district to nothing and leave its page and count
 - The seeded sample was made for (a) only: 50 moved works with title, old and new place, in the private scratch folder
   (`sample50_moved.csv`, `verdict` empty). It has not been read by a second person. (b) and (c) have no sample.
 - Office kinds are read from names. `pub.work`'s office was used for the counts, the record's own office in the rule.
-- The hourly update (`etl/build/tenders.sql`) does not carry the rule: a new tender of a zone gets it at the next full build.
 - PM1 is under this one, now in `main`.
