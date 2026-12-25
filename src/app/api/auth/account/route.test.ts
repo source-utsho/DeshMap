@@ -18,12 +18,14 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe('GET /api/auth/account', () => {
-  it('tells a member their own name and nothing more, and nobody keeps it', async () => {
+  it('tells a member their own name, a tag that is not their account’s id, and nothing more; and nobody keeps it', async () => {
     currentAccount.mockResolvedValue({ accountId: 'AbCdEfGhIjKlMnOpQrStUv', displayName: 'e2e রিনা', blocked: false });
     const answer = await GET();
     expect(answer.status).toBe(200);
     expect(answer.headers.get('cache-control')).toBe('private, no-store');
-    expect(await answer.json()).toEqual({ displayName: 'e2e রিনা' });
+    const said = await answer.json();
+    expect(said).toEqual({ displayName: 'e2e রিনা', member: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/) });
+    expect(said.member).not.toContain('AbCdEf');
   });
 
   it('tells a visitor that nobody is signed in', async () => {

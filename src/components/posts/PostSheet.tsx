@@ -96,9 +96,9 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
   const toast = useToast();
   const router = useRouter();
   const [draft] = useState(() => given ?? new PostDraft(initialPhoto));
-  const { words, photos, sending, upload, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
+  const { words, photos, photosGone, sending, upload, problem, sent } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   const { kind, id } = page;
-  const { reader, look } = useReader((name) => draft.readBy(name, { kind, id }));
+  const { reader, look } = useReader((member) => draft.readBy(member, { kind, id }));
   const [asking, setAsking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -140,6 +140,11 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
       keepMade(became.id, page);
       onPosted?.(became.id, page);
     }
+    const key = became && 'key' in became ? became.key : null;
+    // The post of an earlier try is not on the page behind yet.
+    if (key === 'already') onceClear(() => router.refresh());
+    // Under whose name it would stand now, before anything can be tapped again.
+    if (key === 'another' && draft.shown) await askAgain();
     if (!became || draft.shown) return;
     // The sheet was closed while the post was on its way.
     if ('id' in became) {
@@ -221,6 +226,7 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
         <PostPhotos
           draft={draft}
           photos={photos}
+          gone={photosGone}
           ofWork={kind === 'work'}
           limits={limits}
           still={sending || signedOut}
@@ -263,6 +269,12 @@ function Sheet({ page, draft: given, initialPhoto, limits, onDraft, onPosted, on
         <p role="alert" className="text-small font-medium text-st-overdue not-empty:mb-2" data-testid="post-problem">
           {line ?? ''}
         </p>
+        {problem?.key === 'already' && !signedOut && !nameless && (
+          // In a tab of its own: what is written here stays.
+          <a href={postPath(problem.post)} target="_blank" className={buttonClass('outline', 'mb-2 w-full no-underline')} data-testid="post-already">
+            {t('compose.sheet.see')}
+          </a>
+        )}
         <button
           type="button"
           // Waiting for an answer it keeps the focus, which a disabled button would lose.

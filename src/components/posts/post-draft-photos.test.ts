@@ -14,6 +14,8 @@ const NOW = Date.UTC(2026, 11, 25, 8, 20, 30);
 type Answer = { status: number; body?: object | null; retryAfter?: number } | 'cut' | 'silent';
 /** What left the phone, in order: photos with their picture, posts with their body. */
 let sent: ({ photo: string; type: string } | { post: Record<string, unknown> })[];
+/** Whose each was, by the header that says so. */
+let whose: (string | null)[];
 let photoAnswers: Answer[];
 let postAnswers: Answer[];
 let ids: number;
@@ -32,7 +34,7 @@ class FakeRequest {
   status = 0;
   response: unknown = null;
   #to = '';
-  #type = '';
+  #headers = new Headers();
   #retryAfter: number | undefined;
   constructor() {
     requests.push(this);
@@ -41,12 +43,13 @@ class FakeRequest {
     this.#to = `${method} ${url}`;
   }
   setRequestHeader(name: string, value: string) {
-    if (name === 'content-type') this.#type = value;
+    this.#headers.set(name, value);
   }
   getResponseHeader = (name: string) => (name === 'retry-after' ? (this.#retryAfter?.toString() ?? null) : null);
   async send(picture: Blob) {
     expect(this.#to).toBe('POST /api/posts/photo');
-    sent.push({ photo: await picture.text(), type: this.#type });
+    whose.push(this.#headers.get('x-deshmap-member'));
+    sent.push({ photo: await picture.text(), type: this.#headers.get('content-type')! });
     const answer = next(photoAnswers);
     if (answer === 'silent') return;
     if (answer === 'cut') return this.onerror!();
@@ -82,6 +85,7 @@ const idOf = (one: PostDraft, n: number) => one.get().photos[n]!.id;
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   sent = [];
+  whose = [];
   requests = [];
   ids = 0;
   photoAnswers = [took()];
@@ -90,6 +94,7 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('XMLHttpRequest', FakeRequest);
   vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    whose.push(new Headers(init.headers).get('x-deshmap-member'));
     sent.push({ post: JSON.parse(init.body as string) as Record<string, unknown> });
     const answer = next(postAnswers);
     if (answer === 'cut' || answer === 'silent') throw new TypeError('Failed to fetch');
@@ -234,31 +239,45 @@ describe('“Try again” sends no photo a second time', () => {
     expect(one.get().sent).toEqual({ id: 'x', state: 'public' });
   });
 
-  it('one more photo, or a mark, makes it another post: under another key, and only the new photo is sent', async () => {
-    postAnswers = ['cut'];
+  it.each<[string, (one: PostDraft) => void, string[]]>([
+    ['one more', (one) => void one.add(photo('b')), ['b']],
+    ['one less', (one) => one.remove(idOf(one, 0)), []],
+    ['a mark', (one) => one.mark(idOf(one, 0), 'after'), []],
+  ])('changed after a lost answer (%s), it goes under the same key: what the first try had made is not left beside a second post, unsaid', async (_, change, more) => {
+    postAnswers = ['cut', { status: 200, body: { id: 'first', state: 'public' } }, { status: 201, body: { id: 'second', state: 'public' } }];
+    const one = draft('এক', 'a');
+    await one.send(PAGE);
+    change(one);
+    expect(one.get().problem).toBeNull();
+    const here = one.get().photos.length;
+    expect(await one.send(PAGE)).toEqual({ key: 'already', post: 'first' });
+    expect(names()).toEqual(['a', 'post', ...more, 'post']);
+    expect(posts()[1]!.key).toBe(posts()[0]!.key);
+    expect(one.get()).toMatchObject({ words: 'এক', sent: null, problem: { key: 'already' } });
+    expect(one.get().photos).toHaveLength(here);
+    // “Post” once more: a second post, which cannot have the photos of the first. They are sent anew.
+    const key = posts()[0]!.key;
+    sent = [];
+    await one.send(PAGE);
+    expect(names()).toEqual([...['a', 'b'].slice(0, here), 'post']);
+    expect(posts()[0]!.key).not.toBe(key);
+    expect(one.get().sent).toEqual({ id: 'second', state: 'public' });
+  });
+
+  it('or none of the tries had arrived: the last one is the post, with all that is here now', async () => {
+    postAnswers = ['cut', 'cut', { status: 201, body: { id: 'x', state: 'public' } }];
     const one = draft('এক', 'a');
     await one.send(PAGE);
     one.add(photo('b'));
-    expect(one.get().problem).toBeNull();
     await one.send(PAGE);
     one.mark(idOf(one, 0), 'after');
     await one.send(PAGE);
     expect(names()).toEqual(['a', 'post', 'b', 'post', 'post']);
-    expect(new Set(posts().map((each) => each.key)).size).toBe(3);
+    expect(new Set(posts().map((each) => each.key)).size).toBe(1);
+    expect(one.get()).toMatchObject({ words: '', photos: [], sent: { id: 'x' } });
   });
 
-  it('blurred after a first try had sent it: the blurred one is sent, and goes into the post', async () => {
-    postAnswers = ['cut', { status: 201, body: { id: 'x', state: 'public' } }];
-    const one = draft('', 'clear', 'b');
-    await one.send(PAGE);
-    expect(one.get().photos.map((each) => each.photoId)).toEqual(['photo-1', 'photo-2']);
-    one.blur(idOf(one, 0), new Blob(['blurred'], { type: 'image/jpeg' }));
-    await one.send(PAGE);
-    expect(names()).toEqual(['clear', 'b', 'post', 'blurred', 'post']);
-    expect(posts()[1]).toMatchObject({ photos: [{ photoId: 'photo-3' }, { photoId: 'photo-2' }] });
-  });
-
-  it('the server has forgotten them (after a day), or another member signed in: then they are sent again', async () => {
+  it('the server has forgotten them (after a day): then they are sent again', async () => {
     postAnswers = [says(409, 'photos_not_found'), { status: 201, body: { id: 'x', state: 'public' } }];
     const one = draft('', 'a', 'b');
     await one.send(PAGE);
@@ -266,6 +285,88 @@ describe('“Try again” sends no photo a second time', () => {
     await one.send(PAGE);
     expect(names()).toEqual(['a', 'b', 'post', 'a', 'b', 'post']);
     expect(one.get().sent).not.toBeNull();
+  });
+});
+
+// A post is public at once, so after a lost answer its picture may be on everybody's screen.
+describe('blurred after a try had sent it', () => {
+  const blurred = new Blob(['blurred'], { type: 'image/jpeg' });
+  /** Where the marks go, and what comes back. */
+  const there = (answer: Awaited<ReturnType<PostDraft['blurSent']>> = null) => vi.fn<(id: string, by: string | undefined) => Promise<typeof answer>>(async () => answer);
+  const pictures = (one: PostDraft) => Promise.all(one.get().photos.map((each) => each.picture.text()));
+
+  it('it is blurred at the server first, and then here: the photo keeps its id and the post its key, so no clear picture and no second post are left', async () => {
+    postAnswers = ['cut', { status: 200, body: { id: 'x', state: 'public' } }];
+    const one = draft('', 'clear', 'b');
+    one.readBy('Alo', PAGE);
+    await one.send(PAGE);
+    const blur = there();
+    expect(await one.blurSent(idOf(one, 0), blurred, blur)).toBeNull();
+    expect(blur).toHaveBeenCalledExactlyOnceWith('photo-1', 'Alo');
+    expect(await pictures(one)).toEqual(['blurred', 'b']);
+    expect(one.get().problem, 'of the try before').toBeNull();
+    await one.send(PAGE);
+    expect(names()).toEqual(['clear', 'b', 'post', 'post']);
+    expect(posts()[1]).toEqual(posts()[0]);
+    expect(one.get()).toMatchObject({ photos: [], sent: { id: 'x' } });
+  });
+
+  it.each(['offline', 'network', 'failed', 'signedOut', 'blocked'] as const)('no word that it is done (%s): the picture here stays as it is, and the reason is told', async (key) => {
+    postAnswers = ['cut'];
+    const one = draft('', 'clear');
+    await one.send(PAGE);
+    expect(await one.blurSent(idOf(one, 0), blurred, there({ key }))).toEqual({ key });
+    expect(await pictures(one)).toEqual(['clear']);
+    expect(one.get().photos[0]!.photoId).toBe('photo-1');
+  });
+
+  it('not there any more, after a day or with its post: the blurred one is sent anew, never the clear one', async () => {
+    postAnswers = ['cut', { status: 201, body: { id: 'x', state: 'public' } }];
+    const one = draft('', 'clear');
+    await one.send(PAGE);
+    expect(await one.blurSent(idOf(one, 0), blurred, there({ key: 'gone' }))).toBeNull();
+    await one.send(PAGE);
+    expect(names()).toEqual(['clear', 'post', 'blurred', 'post']);
+    expect(posts()[1]).toMatchObject({ key: posts()[0]!.key, photos: [{ photoId: 'photo-2' }] });
+  });
+
+  it('it is in the post of an earlier try, and another post is being made: both have it blurred', async () => {
+    postAnswers = ['cut', { status: 200, body: { id: 'first', state: 'public' } }, { status: 201, body: { id: 'second', state: 'public' } }];
+    const one = draft('এক', 'clear');
+    await one.send(PAGE);
+    one.write('এক, দুই');
+    await one.send(PAGE);
+    const blur = there();
+    await one.blurSent(idOf(one, 0), blurred, blur);
+    expect(blur).toHaveBeenCalledWith('photo-1', undefined);
+    await one.send(PAGE);
+    expect(names()).toEqual(['clear', 'post', 'post', 'blurred', 'post']);
+    expect(posts()[2]).toMatchObject({ photos: [{ photoId: 'photo-2' }] });
+  });
+
+  it('another member is signed in: it is not blurred under their name, and it goes from here', async () => {
+    postAnswers = ['cut'];
+    const one = draft('এক', 'clear');
+    one.readBy('Alo', PAGE);
+    await one.send(PAGE);
+    expect(await one.blurSent(idOf(one, 0), blurred, there({ key: 'another' }))).toEqual({ key: 'another' });
+    expect(one.get()).toMatchObject({ words: 'এক', photos: [], photosGone: 'another', problem: { key: 'another' } });
+  });
+
+  it('an upload that got no answer may have arrived, in no post: said of that photo alone, and the blurred one is sent', async () => {
+    photoAnswers = [took(), 'cut', took()];
+    ids = 0;
+    const one = draft('', 'a', 'clear', 'c');
+    await one.send(PAGE);
+    expect(one.get().photos.map(({ photoId, unheard }) => [photoId, unheard ?? false])).toEqual([['photo-1', false], [null, true], [null, false]]);
+    one.blur(idOf(one, 1), blurred);
+    await one.send(PAGE);
+    expect(names()).toEqual(['a', 'clear', 'blurred', 'c', 'post']);
+    // A refusal is an answer: nothing was kept there.
+    photoAnswers = [says(429, 'rate_limited')];
+    const other = draft('', 'a');
+    await other.send(PAGE);
+    expect(other.get().photos[0]!.unheard ?? false).toBe(false);
   });
 });
 
@@ -364,28 +465,58 @@ describe('the page is left while photos are on their way, or before anybody know
     await vi.advanceTimersByTimeAsync(0);
     expect(names()).toEqual(['a']);
     const page = { kind: 'work', id: 'T-1048576', name: 'কাপাসিয়ার সেতু' };
-    expect(JSON.parse(waits())).toEqual({ page, words: 'এক', by: 'Alo', at: NOW });
+    expect(JSON.parse(waits())).toEqual({ page, words: 'এক', by: 'Alo', photos: true, at: NOW });
     // The first photo never got an answer. This time both do, and the post's own is lost.
     await vi.advanceTimersByTimeAsync(30_000);
     photoAnswers = [took()];
     postAnswers = ['cut'];
     await one.send(PAGE);
-    expect(JSON.parse(waits())).toEqual({ page, words: 'এক', by: 'Alo', tried: { post: JSON.stringify({ page: { kind: 'work', id: 'T-1048576' }, body: 'এক' }), key: posts()[0]!.key }, at: expect.any(Number) });
-    for (const never of ['photo', '24.1', '90.5', String(NOW)]) expect(waits().replace(/"at":\d+/, ''), never).not.toContain(never);
+    expect(JSON.parse(waits())).toEqual({ page, words: 'এক', by: 'Alo', photos: true, tried: { post: JSON.stringify({ page: { kind: 'work', id: 'T-1048576' }, body: 'এক' }), key: posts()[0]!.key }, at: expect.any(Number) });
+    for (const never of ['photo-', '24.1', '90.5', String(NOW)]) expect(waits().replace(/"at":\d+/, ''), never).not.toContain(never);
+    // The page is left while a third try sends one more photo: the key is there from before.
+    photoAnswers = ['silent'];
+    one.add(photo('c'));
+    void one.send(PAGE);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(waits())).toMatchObject({ tried: { key: posts()[0]!.key } });
   });
 
-  it('they are not a second post when the first one is there; with new photos they are another', async () => {
+  it('back on the page: the words are here, the photos are not, and it says so until there are new ones or the sheet closes', async () => {
+    postAnswers = ['cut'];
+    await by('Alo', 'এক', 'a').send(PAGE);
+    const left = waits();
+    const back = () => {
+      store.kept.set('deshmap.words', left);
+      return by('Alo', '');
+    };
+    const one = back();
+    expect(one.get()).toMatchObject({ words: 'এক', photos: [], photosGone: 'left' });
+    one.write('এক, দুই');
+    expect(one.get().photosGone).toBe('left');
+    one.close();
+    one.open();
+    expect(one.get().photosGone).toBeUndefined();
+    const other = back();
+    other.add(photo('b'));
+    expect(other.get().photosGone).toBeUndefined();
+    // Words that had none lose none.
+    await by('Alo', 'এক').send(PAGE);
+    expect(by('Alo', '').get()).toEqual({ words: 'এক', photos: [], upload: null, sending: false, problem: null, sent: null });
+  });
+
+  it('they are not a second post when the first one is there; with new photos it says that the first one stands', async () => {
     postAnswers = ['cut'];
     await by('Alo', 'এক', 'a').send(PAGE);
     const left = waits();
     const [first] = posts();
-    for (const [photos, same] of [[[], true], [['c'], false]] as const) {
+    postAnswers = [{ status: 200, body: { id: 'x', state: 'public' } }];
+    for (const [photos, became] of [[[], { id: 'x', state: 'public' }], [['c'], { key: 'already', post: 'x' }]] as const) {
       sent = [];
       store.kept.set('deshmap.words', left);
       const one = by('Alo', '', ...photos);
       expect(one.get().words).toBe('এক');
-      await one.send(PAGE);
-      expect(posts()[0]!.key === first!.key).toBe(same);
+      expect(await one.send(PAGE)).toEqual(became);
+      expect(posts()[0]!.key).toBe(first!.key);
     }
   });
 
@@ -414,8 +545,7 @@ describe('the page is left while photos are on their way, or before anybody know
     one.leaveToSignIn(PAGE);
     for (const act of leaving) act();
     const words = store.kept.get('deshmap.words');
-    expect(JSON.parse(words!)).toMatchObject({ words: 'এক' });
-    for (const never of ['photo', '24.1', '90.5']) expect(words, never).not.toContain(never);
+    expect(JSON.parse(words!)).toEqual({ page: PAGE, words: 'এক', photos: true, at: NOW });
   });
 });
 
@@ -435,7 +565,7 @@ describe('whose photos they are, and for which page', () => {
     expect(new PostDraft(photo('first')).pageOfWords()).toBeNull(); // taken before any page was chosen
   });
 
-  it('go with the member who took them: under another name only the words are left', async () => {
+  it('go with the member who took them: under another one’s name only the words are left, and it says so', async () => {
     const one = new PostDraft(photo('first'));
     one.open();
     one.readBy('Alo', PAGE);
@@ -443,9 +573,75 @@ describe('whose photos they are, and for which page', () => {
     one.add(photo('second'));
     one.readBy('Alo', PAGE); // back from another tab, or signed in again
     expect(one.get().photos).toHaveLength(2);
+    expect(one.get().photosGone).toBeUndefined();
     one.readBy('Badal', PAGE);
-    expect(one.get()).toMatchObject({ words: 'এক', photos: [] });
+    expect(one.get()).toMatchObject({ words: 'এক', photos: [], photosGone: 'another' });
     await one.send(PAGE);
     expect(names()).toEqual(['post']);
+    // The next ones are Badal's.
+    one.write('দুই');
+    one.add(photo('third'));
+    one.readBy('Badal', PAGE);
+    expect(one.get()).toMatchObject({ photos: [{ tag: null }] });
+    expect(one.get().photosGone).toBeUndefined();
+  });
+
+  it('another member signs in while the second photo is on its way, and that breaks: the next tap sends no photo of the first one', async () => {
+    photoAnswers = [took(), 'silent'];
+    ids = 0;
+    const one = draft('এক', 'a', 'b');
+    one.readBy('Alo', PAGE);
+    const sending = one.send(PAGE);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(names()).toEqual(['a', 'b']);
+    one.readBy('Badal', PAGE);
+    expect(one.get().photos, 'they stand still while they are on their way').toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await sending).toEqual({ key: 'network' });
+    expect(one.get()).toMatchObject({ words: 'এক', photos: [], photosGone: 'another' });
+    await one.send(PAGE);
+    expect(names()).toEqual(['a', 'b', 'post']);
+    expect(posts()[0]).not.toHaveProperty('photos');
+    expect(whose).toEqual(['Alo', 'Alo', 'Badal']);
+  });
+
+  it.each<[string, () => void, string[]]>([
+    ['at the first photo', () => (photoAnswers = [says(409, 'another_member')]), ['a']],
+    ['at the post', () => (postAnswers = [says(409, 'another_member')]), ['a', 'b', 'post']],
+  ])('two windows, and the sheet has not heard of it: the server refuses, %s, and the photos go', async (_, refuses, left) => {
+    refuses();
+    const one = draft('এক', 'a', 'b');
+    one.readBy('Alo', PAGE);
+    expect(await one.send(PAGE)).toEqual({ key: 'another' });
+    expect(names()).toEqual(left);
+    expect(one.get()).toMatchObject({ words: 'এক', photos: [], photosGone: 'another', problem: { key: 'another' }, sending: false });
+    one.readBy('Badal', PAGE); // the sheet asks at once
+    expect(one.get()).toMatchObject({ photosGone: 'another', problem: { key: 'another' } });
+  });
+
+  it('refused with the sheet closed: it says that they are gone when it opens again', async () => {
+    postAnswers = [says(409, 'another_member')];
+    const one = draft('এক', 'a');
+    one.readBy('Alo', PAGE);
+    const sending = one.send(PAGE);
+    one.close();
+    await sending;
+    one.open();
+    one.readBy('Badal', PAGE);
+    expect(one.get()).toMatchObject({ words: 'এক', photos: [], photosGone: 'another', problem: null });
+  });
+
+  it('posted while another member signs in: they went in the name of the one who took them, and the next ones are the other’s', async () => {
+    const one = draft('এক', 'a');
+    one.readBy('Alo', PAGE);
+    const sending = one.send(PAGE);
+    one.readBy('Badal', PAGE);
+    await sending;
+    expect(whose).toEqual(['Alo', 'Alo']);
+    one.add(photo('b'));
+    postAnswers = ['cut'];
+    await one.send(PAGE);
+    expect(one.get()).toMatchObject({ photos: [{ photoId: 'photo-2' }] });
+    expect(whose.slice(2)).toEqual(['Badal', 'Badal']);
   });
 });

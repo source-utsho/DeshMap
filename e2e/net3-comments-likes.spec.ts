@@ -457,50 +457,54 @@ test('a post that waits or is hidden, as its author reads it, has no heart to ta
   }
 });
 
-test('a like and its number outlive an older answer that was on its way, and the older posts that are read again', async ({ page }) => {
-  test.slow();
-  const at = await workPage(8, 'en');
-  const [author, me] = [await member('e2e লেখক'), await member()];
-  const ids: string[] = [];
-  for (let i = 0; i < 24; i++) ids.push(await seed(author, at, { body: `${RUN} no. ${24 - i};`, createdAt: new Date(Date.now() - (30 - i) * 60_000) }));
-  await reads(page, 'en', me);
-  await page.goto(`/w/${at.id}`);
-  await page.getByTestId('posts-older-button').click();
-  await expect(page.getByTestId('post-card')).toHaveCount(24);
-  const far = heart(card(page, `${RUN} no. 23;`));
+test.describe('an answer that is held back', () => {
+  test.use({ serviceWorkers: 'block' }); // a request that goes through it is not seen by page.route
 
-  // The page is drawn again; the older posts are read behind it, and their answer waits at the door.
-  let go = () => {};
-  const held = new Promise<void>((resolve) => (go = resolve));
-  let read = () => {};
-  const isRead = new Promise<void>((resolve) => (read = resolve));
-  await page.route('**/api/posts/page?**', async (route) => {
-    const old = await route.fetch();
-    read();
-    await held;
-    await route.fulfill({ response: old });
+  test('a like and its number outlive an older answer that was on its way, and the older posts that are read again', async ({ page }) => {
+    test.slow();
+    const at = await workPage(8, 'en');
+    const [author, me] = [await member('e2e লেখক'), await member()];
+    const ids: string[] = [];
+    for (let i = 0; i < 24; i++) ids.push(await seed(author, at, { body: `${RUN} no. ${24 - i};`, createdAt: new Date(Date.now() - (30 - i) * 60_000) }));
+    await reads(page, 'en', me);
+    await page.goto(`/w/${at.id}`);
+    await page.getByTestId('posts-older-button').click();
+    await expect(page.getByTestId('post-card')).toHaveCount(24);
+    const far = heart(card(page, `${RUN} no. 23;`));
+
+    // The page is drawn again; the older posts are read behind it, and their answer waits at the door.
+    let go = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    let read = () => {};
+    const isRead = new Promise<void>((resolve) => (read = resolve));
+    await page.route('**/api/posts/page?**', async (route) => {
+      const old = await route.fetch();
+      read();
+      await held;
+      await route.fulfill({ response: old });
+    });
+    await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+    await isRead;
+    const liked = page.waitForResponse('**/api/posts/*/like');
+    await far.click();
+    await (await liked).finished();
+    await expect(far).toHaveText('1 like');
+    const older = page.waitForResponse('**/api/posts/page?**');
+    go();
+    await (await older).finished();
+    await page.waitForTimeout(300);
+    await expect(far).toHaveAttribute('aria-pressed', 'true');
+    await expect(far).toHaveText('1 like');
+
+    // To another page and Back: the list is the one that was kept, the heart the one that was given.
+    await card(page, `${RUN} no. 23;`).getByTestId('post-comments').click();
+    await page.waitForURL('**/p/*');
+    await expect(heart(page.getByTestId('open-post'))).toHaveAttribute('aria-pressed', 'true');
+    await page.goBack();
+    await expect(far).toHaveAttribute('aria-pressed', 'true');
+    await expect(far).toHaveText('1 like');
+    expect((await e2eDb()`select 1 from app.post_like where post_id = ${ids[1]!}`).count).toBe(1);
   });
-  await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
-  await isRead;
-  const liked = page.waitForResponse('**/api/posts/*/like');
-  await far.click();
-  await (await liked).finished();
-  await expect(far).toHaveText('1 like');
-  const older = page.waitForResponse('**/api/posts/page?**');
-  go();
-  await (await older).finished();
-  await page.waitForTimeout(300);
-  await expect(far).toHaveAttribute('aria-pressed', 'true');
-  await expect(far).toHaveText('1 like');
-
-  // To another page and Back: the list is the one that was kept, the heart the one that was given.
-  await card(page, `${RUN} no. 23;`).getByTestId('post-comments').click();
-  await page.waitForURL('**/p/*');
-  await expect(heart(page.getByTestId('open-post'))).toHaveAttribute('aria-pressed', 'true');
-  await page.goBack();
-  await expect(far).toHaveAttribute('aria-pressed', 'true');
-  await expect(far).toHaveText('1 like');
-  expect((await e2eDb()`select 1 from app.post_like where post_id = ${ids[1]!}`).count).toBe(1);
 });
 
 test('who liked a post stands nowhere: not in a page, a list, the feed or an answer, for its author neither', async ({ page }) => {
@@ -638,6 +642,13 @@ test('back from another tab where somebody else signed in, or everybody signed o
   await comeBack();
   await expect(who).toHaveText(WORDS.en.who(me.name));
   await expect(words).toBeFocused();
+  // A window beside this one: nobody comes back, so the box hears of it only from the server.
+  await reads(page, 'en', other);
   await send.click();
-  await expect(comment(page, 'Whose words?').getByTestId('comment-name')).toHaveText(me.name);
+  await expect(problem).toHaveText('Another member is signed in here now. Look at the name before you send it.');
+  await expect(who).toHaveText(WORDS.en.who(other.name));
+  await expect(words).toHaveValue('Whose words?');
+  expect((await e2eDb()`select 1 from app.post_comment where post_id = ${postId}`).count).toBe(0);
+  await send.click();
+  await expect(comment(page, 'Whose words?').getByTestId('comment-name')).toHaveText(other.name);
 });

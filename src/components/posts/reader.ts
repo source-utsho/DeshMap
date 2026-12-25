@@ -5,32 +5,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { takeName } from './my-name';
 
-/** Being asked, known, nobody's any more, or not to be had. */
-export type Reader = { at: 'asked' | 'signedOut' | 'failed' } | { at: 'known'; name: string };
+/** Being asked, known, nobody's any more, or not to be had. `member`: the tag that tells them from another of the same name, for what is sent (WRITTEN_BY). */
+export type Reader = { at: 'asked' | 'signedOut' | 'failed' } | { at: 'known'; name: string; member: string };
 
 async function readName(): Promise<Reader> {
   try {
     const answer = await takeName();
     if (answer.status === 401) return { at: 'signedOut' };
-    const said = answer.ok ? ((await answer.json()) as { displayName?: unknown } | null) : null;
-    return typeof said?.displayName === 'string' ? { at: 'known', name: said.displayName } : { at: 'failed' };
+    const said = answer.ok ? ((await answer.json()) as { displayName?: unknown; member?: unknown } | null) : null;
+    return typeof said?.displayName === 'string' && typeof said.member === 'string' ? { at: 'known', name: said.displayName, member: said.member } : { at: 'failed' };
   } catch {
     return { at: 'failed' };
   }
 }
 
 /**
- * Asked at once, again when the page is drawn for a visitor or a member (`member`), and whenever the
+ * Asked at once, again when the page is drawn for a visitor or a member (`signedIn`), and whenever the
  * reader comes back to this tab: in another one somebody may have signed out, or in. A name that was
  * known is then unknown until the answer is there, and nothing may be sent without one: it would go
  * under a name that the reader has not seen. `look` asks once more. Only the last answer counts.
  */
-export function useReader(onName: (name: string) => void, member?: boolean): { reader: Reader; look: () => Promise<Reader> } {
+export function useReader(onKnown: (member: string) => void, signedIn?: boolean): { reader: Reader; look: () => Promise<Reader> } {
   const [reader, setReader] = useState<Reader>({ at: 'asked' });
   const looks = useRef(0);
-  const named = useRef(onName);
+  const known = useRef(onKnown);
   useEffect(() => {
-    named.current = onName;
+    known.current = onKnown;
   });
 
   const look = useCallback(async () => {
@@ -38,7 +38,7 @@ export function useReader(onName: (name: string) => void, member?: boolean): { r
     const who = await readName();
     if (nth === looks.current) {
       setReader(who);
-      if (who.at === 'known') named.current(who.name);
+      if (who.at === 'known') known.current(who.member);
     }
     return who;
   }, []);
@@ -54,7 +54,7 @@ export function useReader(onName: (name: string) => void, member?: boolean): { r
       looks.current += 1;
       document.removeEventListener('visibilitychange', back);
     };
-  }, [look, member]);
+  }, [look, signedIn]);
 
   return { reader, look };
 }

@@ -2,9 +2,11 @@
 // (network step 2) the name is the public name and a name that claims to be DeshMap or its
 // moderator is refused (SPEC B13, `name_reserved`); with the switch off the rule is as before.
 //
-// GET /api/auth/account — a member's own name, and nothing else, for the post sheet (network step 3, C4,
-// C5): no page holds it, because the phone keeps the pages it has seen. 401 for a visitor. While posts
-// are off it does not exist. Like every read of /api/, only DeshMap's own pages may ask (src/proxy.ts).
+// GET /api/auth/account — a member's own name, for the post sheet and the box of a comment (network step
+// 3, C4, C5), and the tag by which these tell them from another member (memberTag): what is written or
+// photographed goes with it (WRITTEN_BY). No page holds either, because the phone keeps the pages it has
+// seen. 401 for a visitor. While posts are off it does not exist. Like every read of /api/, only
+// DeshMap's own pages may ask (src/proxy.ts).
 
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -15,6 +17,7 @@ import { LIMITS } from '@/lib/contrib/limits';
 import { checkDisplayName, checkPublicName } from '@/lib/contrib/rules';
 import { json, notFound, readJson } from '@/lib/http';
 import { postsLive } from '@/lib/posts/live';
+import { memberTag } from '@/lib/posts/mark';
 import { netSignup } from '@/lib/switches';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +28,7 @@ export async function GET(): Promise<Response> {
   if (!postsLive()) return notFound();
   const account = await currentAccount();
   if (!account) return refuse(401, 'signed_out');
-  return json({ displayName: account.displayName }, { cache: 'private, no-store' });
+  return json({ displayName: account.displayName, member: memberTag(account.accountId) }, { cache: 'private, no-store' });
 }
 
 export async function PATCH(request: NextRequest): Promise<Response> {

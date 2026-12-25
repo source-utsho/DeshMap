@@ -6,7 +6,8 @@
 // (./blur-canvas.ts). Without a finger: "Add a part", then the arrow keys, plus and minus.
 //
 // Before a photo is in a post the new picture is made here, from what is on screen, and the clear one goes
-// from memory with this sheet. Of a photo in a post the marks go to the server, which destroys the clear picture.
+// from memory with this sheet. Of a photo that the server has, in a post or since a first try to make one,
+// the marks go there, and it destroys the clear picture.
 
 import { LoaderCircle, Plus, Undo2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -40,6 +41,9 @@ const TAP = 8;
 const FRAME = 'absolute rounded-lg shadow-[inset_0_0_0_2px_#fff,inset_0_0_0_3.5px_rgb(0_0_0/0.7)]';
 
 const place = ({ x, y, w, h }: BlurRect): CSSProperties => ({ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+
+/** What becomes of the clear picture, above the button. Never better than it is: a try without an answer may have made it public. */
+const FATE = { server: 'compose.blur.forGood', sent: 'compose.blur.wasSent', unheard: 'compose.blur.unheard', phone: 'compose.blur.onPhone' } as const;
 
 /** The picture as it is on screen, as a new JPEG with nothing else in it; null when the phone makes none. */
 const jpegOf = (canvas: HTMLCanvasElement) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
@@ -170,7 +174,7 @@ function Editor(props: BlurPartProps) {
 
   /** The phone's Back closes the sheet also while the server works. */
   const here = useRef(true);
-  /** What is on the page behind may be another picture by now, or gone: it is asked for again on closing. */
+  /** What is on the page behind may be another picture by now, or gone: it is asked for again on closing. Not so under the post sheet, which shows the phone's own. */
   const stale = useRef(false);
   useEffect(() => {
     here.current = true;
@@ -180,10 +184,12 @@ function Editor(props: BlurPartProps) {
     };
   }, [router]);
 
-  const onPhone = async (done: (blurred: Blob) => void): Promise<BlurProblem | null> => {
+  const act = async (): Promise<BlurProblem | null> => {
+    if (props.mode === 'server') return props.onDone(marks);
     const blurred = canvas.current && (await jpegOf(canvas.current));
     if (!blurred) return { key: 'failed' };
-    done(blurred);
+    if (props.mode === 'sent') return props.onDone(blurred, marks);
+    props.onDone(blurred);
     return null;
   };
 
@@ -192,8 +198,8 @@ function Editor(props: BlurPartProps) {
     setBusy(true);
     hold(true);
     setProblem(null);
-    const answer = props.mode === 'server' ? await props.onDone(marks) : await onPhone(props.onDone);
-    if (answer?.key === 'gone' || answer?.key === 'network') stale.current = true;
+    const answer = await act();
+    if (mode === 'server' && (answer?.key === 'gone' || answer?.key === 'network')) stale.current = true;
     if (!answer) close();
     if (mode === 'server' && (!answer || !here.current)) toast(t(answer ? 'compose.blur.late' : 'compose.blur.done'), SAID);
     if (!answer || !here.current) return;
@@ -298,11 +304,13 @@ function Editor(props: BlurPartProps) {
         </p>
         <div>
           <p className="mb-2 text-small text-muted" data-testid="blur-clear">
-            {t(props.mode === 'server' ? 'compose.blur.forGood' : props.sent ? 'compose.blur.wasSent' : 'compose.blur.onPhone')}
+            {t(FATE[props.mode === 'phone' && props.unheard ? 'unheard' : mode])}
           </p>
           <div role="alert" className="text-small text-fg empty:absolute" data-testid="blur-problem">
             {problem && (
-              <p className="mb-2 rounded-xl bg-surface-2 px-3 py-2">{problem.key === 'limit' ? t('compose.blur.limit', { time: problem.time }) : t(`compose.blur.${problem.key}`)}</p>
+              <p className="mb-2 rounded-xl bg-surface-2 px-3 py-2">
+                {problem.key === 'limit' ? t('compose.blur.limit', { time: problem.time }) : t(`compose.blur.${problem.key === 'another' ? 'gone' : problem.key}`)}
+              </p>
             )}
             {/* In a tab of its own: the marks stay here. */}
             {problem?.key === 'signedOut' && (
@@ -319,7 +327,7 @@ function Editor(props: BlurPartProps) {
             onClick={() => void finish()}
             data-testid="blur-yes"
           >
-            {t(busy ? 'compose.blur.busy' : retry ? 'common.action.retry' : mode === 'server' ? 'compose.blur.yes' : 'compose.blur.use')}
+            {t(busy ? 'compose.blur.busy' : retry ? 'common.action.retry' : mode === 'phone' ? 'compose.blur.use' : 'compose.blur.yes')}
           </Button>
         </div>
       </div>

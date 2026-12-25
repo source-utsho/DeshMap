@@ -95,6 +95,11 @@ describe('what the shutter waits for', () => {
     expect(at({ at: NOW - 61_000, accuracy: 6000 })).toBe('old');
   });
 
+  it('a better one also when a rough one lies abroad: near the border the phone may be on this side', () => {
+    expect(at({ lat: 24.1, lng: 87.5, accuracy: 40_000 })).toBe('rough');
+    expect(at({ lat: 24.1, lng: 87.5, accuracy: 5000 })).toBe('outside');
+  });
+
   it('a new one when the phone’s clock was turned back meanwhile', () => {
     expect(at({ at: NOW + 61_000 })).toBe('old');
   });

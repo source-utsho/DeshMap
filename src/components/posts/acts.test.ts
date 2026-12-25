@@ -21,7 +21,7 @@ describe('a request', () => {
     answer(200, { liked: true, likes: 3, readAt: 5 });
     expect(await sendLike('p1', true, 'en')).toEqual({ liked: true, likes: 3, readAt: 5 });
     answer(201, { comment: { id: 'c' }, state: 'public', comments: 1, readAt: 5 });
-    expect(await sendComment('p1', { key: 'k', body: 'কথা' }, 'en')).toMatchObject({ comments: 1 });
+    expect(await sendComment('p1', { key: 'k', body: 'কথা' }, 'tag-of-alo', 'en')).toMatchObject({ comments: 1 });
     answer(200, { comments: 0, readAt: 5 });
     expect(await dropComment('c1', 'en')).toEqual({ comments: 0, readAt: 5 });
     answer(200, { comments: [], next: null });
@@ -32,6 +32,8 @@ describe('a request', () => {
       ['DELETE', '/api/comments/c1', undefined],
       ['GET', '/api/posts/p1/comments?cursor=a%2Fb%2Bc', undefined],
     ]);
+    // Of these a comment alone has words, and says whose they are.
+    expect(fetched.mock.calls.map(([, init]) => new Headers(init.headers).get('x-deshmap-member'))).toEqual([null, 'tag-of-alo', null, null]);
   });
 
   it('that did not go through says why', async () => {
@@ -41,6 +43,8 @@ describe('a request', () => {
       [403, { type: 'not_yours' }, { key: 'notYours' }],
       [403, { type: 'forbidden' }, { key: 'failed' }],
       [404, { type: 'no_such_post' }, { key: 'gone' }],
+      [409, { type: 'another_member' }, { key: 'another' }],
+      [409, { type: 'conflict' }, { key: 'failed' }],
       [422, { type: 'comment_too_long' }, { key: 'failed' }],
       [429, { type: 'comments_per_day' }, { key: 'day', time: '3 hours' }, { 'retry-after': '7300' }],
       [429, { type: 'rate_limited' }, { key: 'limit', time: '2 minutes' }, { 'retry-after': '61' }],
@@ -63,7 +67,7 @@ describe('a request', () => {
   });
 
   it('has a line in both languages for each of them, with the time in it', () => {
-    const problems: ActProblem[] = [...(['signedOut', 'blocked', 'notYours', 'gone', 'offline', 'network', 'failed'] as const).map((key) => ({ key })), { key: 'limit', time: 'T1' }, { key: 'day', time: 'T2' }];
+    const problems: ActProblem[] = [...(['signedOut', 'another', 'blocked', 'notYours', 'gone', 'offline', 'network', 'failed'] as const).map((key) => ({ key })), { key: 'limit', time: 'T1' }, { key: 'day', time: 'T2' }];
     for (const lang of ['bn', 'en'] as const) {
       const lines = problems.map((p) => actLine(p, translator(lang)));
       expect(new Set(lines).size).toBe(problems.length);

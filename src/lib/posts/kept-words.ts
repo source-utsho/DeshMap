@@ -1,12 +1,13 @@
 // The words of a post that is not known to be there, for when its page is left: loaded again in the
 // middle of "Posting…", a link followed, a sign-in on Facebook (docs/specs/network-3-posts, C5, C6). They
 // wait in this tab, with the page they are for, whose they are, and the key of their last try, or the
-// same post could be made twice. Nothing else of a post is written down: no photo and no position.
+// same post could be made twice. Nothing else of a post is written down: no photo and no position, only
+// that there were photos, so that the sheet can say that they are gone.
 
 import { KEPT_MS, tab, type Store } from './intent';
 import { PAGE_KINDS, type PageRef, type PostPage } from './types';
 
-/** A try whose post is not known to be there: the same post goes under the same key. */
+/** A try whose post is not known to be there: the next one goes under the same key. */
 export interface Tried {
   /** What was sent, letter by letter, but for its photos. */
   post: string;
@@ -16,18 +17,20 @@ export interface Tried {
 export interface KeptWords {
   page: PostPage;
   words: string;
-  /** The name of the member who wrote them. Without one they are for whoever signs in here next. */
+  /** The member who wrote them, by their tag (WRITTEN_BY). Without one they are for whoever signs in here next. */
   by?: string;
+  /** Photos went with them. */
+  photos?: boolean;
   tried?: Tried;
 }
 
 const KEY = 'deshmap.words';
 
-export function keepWords({ page: { kind, id, name }, words, by, tried }: KeptWords, now = Date.now(), store: Store | null = tab()): void {
+export function keepWords({ page: { kind, id, name }, words, by, photos, tried }: KeptWords, now = Date.now(), store: Store | null = tab()): void {
   if (!words.trim()) return;
   try {
     // Of a try its words and its key alone, whatever else is handed over with it: the photos of a post are part of it, with where they were taken.
-    store?.setItem(KEY, JSON.stringify({ page: { kind, id, name }, words, by, tried: tried && { post: tried.post, key: tried.key }, at: now }));
+    store?.setItem(KEY, JSON.stringify({ page: { kind, id, name }, words, by, photos: photos === true || undefined, tried: tried && { post: tried.post, key: tried.key }, at: now }));
   } catch {
     // Not kept: there is no storage in this browser.
   }
@@ -36,11 +39,12 @@ export function keepWords({ page: { kind, id, name }, words, by, tried }: KeptWo
 /** What is kept, for whichever page and whomever; null when it is older than half an hour, or not ours. */
 function kept(now: number, store: Store | null): KeptWords | null {
   try {
-    const { page, words, by, tried, at } = JSON.parse(store?.getItem(KEY) ?? 'null') as {
+    const { page, words, by, photos, tried, at } = JSON.parse(store?.getItem(KEY) ?? 'null') as {
       page: { [is in keyof PostPage]?: unknown };
       tried?: { [is in keyof Tried]?: unknown };
       words?: unknown;
       by?: unknown;
+      photos?: unknown;
       at?: unknown;
     };
     const kind = PAGE_KINDS.find((one) => one === page.kind);
@@ -49,6 +53,7 @@ function kept(now: number, store: Store | null): KeptWords | null {
       page: { kind, id: page.id, name: page.name },
       words,
       by: typeof by === 'string' ? by : undefined,
+      photos: photos === true || undefined,
       tried: typeof tried?.post === 'string' && typeof tried.key === 'string' ? { post: tried.post, key: tried.key } : undefined,
     };
   } catch {

@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, { params }: Context): Promise<R
   if (refused) return refused;
   const input = await readJson(request, CommentBody);
   if (!input.ok) return input.response;
-  const member = await requireMember();
+  const member = await requireMember(request);
   if (member instanceof Response) return member;
 
   const answer = await createComment({ accountId: member.accountId, postId: (await params).postId, ...input.data });

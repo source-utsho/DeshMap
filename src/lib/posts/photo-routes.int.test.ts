@@ -35,8 +35,10 @@ const { makeJpeg } = await import('../contrib/testing/images');
 const { ipKey } = await import('../http');
 const { rateLimit } = await import('../http/rate-limit');
 const { sessionKey, signedValue, newIdentityId } = await import('../identity/token');
+const { memberTag } = await import('./mark');
 const { blurOwnPhoto, storePostPhoto } = await import('./photos');
 const { cleanPosts, seedMember, seedPost } = await import('./testing');
+const { WRITTEN_BY } = await import('./types');
 const postRoute = await import('@/app/api/posts/route');
 const uploadRoute = await import('@/app/api/posts/photo/route');
 const photoRoute = await import('@/app/api/posts/photo/[photoId]/route');
@@ -76,8 +78,8 @@ const get = (photoId: string, { query = '', ...ask }: Ask & { query?: string } =
   photoRoute.GET(request('GET', `/api/posts/photo/${encodeURIComponent(photoId)}${query}`, ask), { params: Promise.resolve({ photoId }) });
 const blur = (photoId: string, body: unknown = { spots: SPOTS }, ask: Ask = {}) =>
   blurRoute.POST(request('POST', `/api/posts/photo/${encodeURIComponent(photoId)}/blur`, { ...ask, body: typeof body === 'string' ? body : JSON.stringify(body) }), { params: Promise.resolve({ photoId }) });
-const post = (over: object) =>
-  postRoute.POST(request('POST', '/api/posts', { body: JSON.stringify({ key: newIdentityId(), page: { kind: 'place', id: 'U-166' }, body: '', ...over }) }));
+const post = (over: object, ask: Ask = {}) =>
+  postRoute.POST(request('POST', '/api/posts', { ...ask, body: JSON.stringify({ key: newIdentityId(), page: { kind: 'place', id: 'U-166' }, body: '', ...over }) }));
 const photo = (photoId: string, over: object = {}) => ({ photoId, position: { ...POINT, accuracy: 10, at: +NOW - 8_000 }, takenAt: +NOW - 5_000, ...over });
 
 async function member(): Promise<string> {
@@ -173,6 +175,28 @@ describe('POST /api/posts/photo', () => {
     await full(LIMITS.postPhotoAccount, other);
     expect(await says(await upload())).toBe('429 rate_limited');
   });
+});
+
+// Two windows of one browser share the cookie: somebody signs in in the second while the first still
+// holds the photos and the words of another member.
+it('what one member made does not go out under another’s name: the photo, the post and the blur say whose they are', async () => {
+  const [first, second] = [await member(), await member()];
+  const by = (accountId: string): Ask => ({ from: { ...OURS, [WRITTEN_BY]: memberTag(accountId) } });
+  await signIn(first);
+  const { photoId } = (await answer(await upload(undefined, by(first)))).body as { photoId: string };
+  await signIn(second);
+  const files = await readdir(dir);
+  expect(await says(await upload('x', by(first))), 'before the file is looked at').toBe('409 another_member');
+  expect(await says(await upload(undefined, by(first)))).toBe('409 another_member');
+  expect(await says(await blur(photoId, { spots: SPOTS }, by(first)))).toBe('409 another_member');
+  expect(await says(await post({ body: 'e2e কথা', photos: [photo(photoId)] }, by(first)))).toBe('409 another_member');
+  expect(await readdir(dir)).toEqual(files);
+  expect(await db`select 1 from app.post where account_id = any(${[first, second]})`).toHaveLength(0);
+  // Back: the photo is still theirs, and its post is made.
+  await signIn(first);
+  expect(await says(await post({ photos: [photo(photoId)] }, by(first)))).toBe('201 ok');
+  // Who says nothing of it is taken at the cookie's word, as every other request is.
+  expect(await says(await upload())).toBe('201 ok');
 });
 
 describe('GET /api/posts/photo/[photoId]', () => {

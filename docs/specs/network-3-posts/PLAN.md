@@ -189,7 +189,8 @@ averages of its cells, computed in our own code (sharp's reduction also weighs t
 cell) and then softened with sharp; encoded as today, the thumb made again from the blurred photo.
 How coarse is one rule for the phone and the server, `markBox` in `src/lib/posts/blur-cells.ts`. A
 grid of squares lies over the photo, each a fiftieth of its longer side. A mark takes every square it
-touches, and its cells are whole squares, at most 12 cells along its longer side. So whatever the
+touches, and its cells are whole squares, at most 5 cells along its longer side (the review of cards 9a
+and 9b still saw glasses, a beard and the hairline of a face in 12). So whatever the
 marks, no more is left there than the average of each square: many tiny marks beside each other once
 left a face readable (card 8a's review), and marks of a few pixels moved on step by step gave up the
 strips between them by plain arithmetic (card 8's review). (This plan first said one eighth and one sixteenth of the size: in a large
@@ -402,7 +403,7 @@ own-pages-only by the proxy; all answer `private, no-store` except the photo).
 | `POST /api/posts` | member, not blocked | make a post: `{ page, body, photos: [{ photoId, position, takenAt, tag?, pinHere? }] }`; answers the post's address and state | 2, 8 |
 | `DELETE /api/posts/[postId]` | its author | delete at once, with its comments (C7); 403 `not_yours` for somebody else's that everybody can read, else 404 | 2 |
 | `GET /api/posts/page?kind&id&cursor` | anybody | 20 posts of a page, newest first, sealed cursor | 4 |
-| `GET /api/auth/account` | member | `{ displayName }`, for the line "under the name …" of a sheet (no page holds the name); 401 `signed_out`, 404 while posts are off | 7 |
+| `GET /api/auth/account` | member | `{ displayName, member }`, for the line "under the name …" of a sheet (no page holds the name) and for telling this member from the next one on the same phone: `member` is a tag of the account's id, given to that member alone. A post, a photo, a blur and a comment send it back in `x-deshmap-member`; 409 `another_member` when somebody else is signed in by then; 401 `signed_out`, 404 while posts are off | 7 |
 | `POST /api/posts/photo` | member | upload one photo (raw bytes ≤ `MAX_UPLOAD_BYTES`), unattached | 8 |
 | `GET /api/posts/photo/[photoId]?size=thumb` | by state (decision f, C74) | the WebP, `private, no-cache`, `ETag` | 8 |
 | `POST /api/posts/photo/[photoId]/blur` | its author | blur rectangles of an own photo; clear files destroyed (C17) | 8 |

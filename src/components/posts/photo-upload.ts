@@ -2,6 +2,7 @@
 // XMLHttpRequest, as fetch does not say how much has gone: on a slow network a photo takes minutes, and
 // only one that stands still has failed.
 
+import { WRITTEN_BY } from '@/lib/posts/types';
 import type { DraftProblem } from './post-draft';
 
 /** Nothing has moved for this long: the member can try again. */
@@ -12,7 +13,8 @@ export const overAt = (retryAfter: unknown): number => Math.round((Date.now() + 
 
 export type Uploaded = { photoId: string } | { unusable: true } | DraftProblem;
 
-export function uploadPhoto(picture: Blob, onPct: (pct: number) => void): Promise<Uploaded> {
+/** `by`: the member who took it (WRITTEN_BY). */
+export function uploadPhoto(picture: Blob, by: string | undefined, onPct: (pct: number) => void): Promise<Uploaded> {
   return new Promise((resolve) => {
     const request = new XMLHttpRequest();
     let timer: ReturnType<typeof setTimeout>;
@@ -26,6 +28,7 @@ export function uploadPhoto(picture: Blob, onPct: (pct: number) => void): Promis
     };
     request.open('POST', '/api/posts/photo');
     request.setRequestHeader('content-type', picture.type || 'image/jpeg');
+    if (by) request.setRequestHeader(WRITTEN_BY, by);
     request.responseType = 'json';
     request.upload.onprogress = ({ lengthComputable, loaded, total }) => {
       moved();
@@ -46,6 +49,7 @@ function answerOf(request: XMLHttpRequest): Uploaded {
   if (status >= 200 && status < 300) return typeof said?.photoId === 'string' ? { photoId: said.photoId } : { key: 'network' };
   if (status === 401) return { key: 'signedOut' };
   if (said?.type === 'blocked') return { key: 'blocked' };
+  if (said?.type === 'another_member') return { key: 'another' };
   if (said?.type === 'too_many_unsent') return { key: 'unsent' };
   if (status === 429) return { key: 'photos', from: overAt(said?.retryAfter ?? request.getResponseHeader('retry-after')) };
   return status === 413 || status === 415 || status === 422 ? { unusable: true } : { key: 'failed' };

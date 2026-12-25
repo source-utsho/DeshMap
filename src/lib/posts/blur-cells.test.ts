@@ -54,15 +54,16 @@ describe('markBox', () => {
     expect(markBox({ x: 0, y: 0, w: 1, h: 1 }, 1000, 12)).toMatchObject({ left: 0, top: 0, width: 1000, height: 12, ys: [0, 12] });
   });
 
-  it('has at most 12 cells along its longer side, each of as few squares as that allows', () => {
+  it('has at most 5 cells along its longer side, each of as few squares as that allows', () => {
     const across = (squares: number) => sizes(markBox(mark(0, 0, squares * 32, 32), W, H)!.xs).map((size) => size / 32);
-    expect(across(12)).toEqual(Array(12).fill(1));
-    expect(across(13)).toEqual([2, 2, 2, 2, 2, 2, 1]);
-    expect(across(24)).toEqual(Array(12).fill(2));
-    expect(across(50)).toEqual(Array(10).fill(5));
+    expect(across(5)).toEqual(Array(5).fill(1));
+    expect(across(6)).toEqual([2, 2, 2]);
+    expect(across(12)).toEqual([3, 3, 3, 3]);
+    expect(across(13)).toEqual([3, 3, 3, 3, 1]);
+    expect(across(50)).toEqual(Array(5).fill(10));
     // As coarse the other way: a long mark is not finer across its narrow side.
     const whole = markBox({ x: 0, y: 0, w: 1, h: 1 }, W, H)!;
-    expect([whole.xs.length - 1, whole.ys.length - 1]).toEqual([10, 8]);
+    expect([whole.xs.length - 1, whole.ys.length - 1]).toEqual([5, 4]);
   });
 
   it('covers its mark with cells of whole squares, whatever the mark and the photo', () => {
@@ -77,7 +78,7 @@ describe('markBox', () => {
         expect(b.left <= x + 0.01 && b.top <= y + 0.01 && b.left + b.width >= right - 0.01 && b.top + b.height >= bottom - 0.01, `covers ${what}`).toBe(true);
         for (const side of ['xs', 'ys'] as const) {
           expect(b[side].every((line) => lines[side].has(line)), `whole squares ${what}`).toBe(true);
-          expect(b[side].length - 1, what).toBeLessThanOrEqual(12);
+          expect(b[side].length - 1, what).toBeLessThanOrEqual(5);
           expect(Math.min(...sizes(b[side])), `in order ${what}`).toBeGreaterThan(0);
         }
         expect([b.xs[0], b.xs.at(-1), b.ys[0], b.ys.at(-1)], what).toEqual([b.left, b.left + b.width, b.top, b.top + b.height]);
