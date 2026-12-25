@@ -69,7 +69,10 @@ export const test = base.extend<Fixtures>({
   page: async ({ page, baseURL, problems, thirdParty, allowProblems }, provide, testInfo) => {
     const origin = new URL(baseURL as string).origin;
     page.on('console', (message) => {
-      if (message.type() === 'error') problems.push(`console: ${message.text()}`);
+      // Lists that all tests share show the photo of a post whose own test is just ending. That photos do come
+      // is checked where a test waits for its own (net3-post-card, net3-post-page).
+      const gone = message.text().includes('404') && message.location().url.includes('/api/posts/photo/');
+      if (message.type() === 'error' && !gone) problems.push(`console: ${message.text()}`);
     });
     page.on('pageerror', (error) => problems.push(`exception: ${error.message}`));
     page.on('request', (request) => {
