@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkDisplayName,
+  checkPublicName,
   checkReportText,
   cleanLine,
   cleanReason,
@@ -91,6 +92,137 @@ describe('checkDisplayName', () => {
     expect(checkDisplayName('x'.repeat(41))).toEqual({ ok: false, reason: 'too_long' });
     // 30 conjuncts are 30 letters but 90 code points: more than the column holds.
     expect(checkDisplayName('ক্ষ'.repeat(30))).toEqual({ ok: false, reason: 'too_long' });
+  });
+});
+
+describe('checkPublicName', () => {
+  it('takes an ordinary name as checkDisplayName does', () => {
+    expect(checkPublicName(' রহিম\nউদ্দিন ')).toEqual({ ok: true, text: 'রহিম উদ্দিন' });
+    expect(checkPublicName('Desh Rahman')).toEqual({ ok: true, text: 'Desh Rahman' });
+    expect(checkPublicName('Mapmaker')).toEqual({ ok: true, text: 'Mapmaker' });
+    expect(checkPublicName('দেশপ্রেমিক')).toEqual({ ok: true, text: 'দেশপ্রেমিক' });
+    // "admin" across two words is in many real names.
+    for (const real of ['Muhammad Mintu', 'Ahmad Minhaz', 'Mohammad Minhaj', 'মোহাম্মদ মিন্টু', 'আহমদ মিনহাজ', 'Ramesh Mapu']) {
+      expect(checkPublicName(real), real).toEqual({ ok: true, text: real });
+    }
+    expect(checkPublicName('a')).toEqual({ ok: false, reason: 'too_short' });
+    expect(checkPublicName('x'.repeat(41))).toEqual({ ok: false, reason: 'too_long' });
+  });
+
+  // Review of C1: a word boundary hid a match when the whole name was folded with spaces removed.
+  it.each([
+    // the reviewer's five
+    'Rajdesh Mapa',
+    'Sadesh Mapan',
+    'Nodesh Mapi',
+    'সুদেশ মপা',
+    'আদমনগর',
+    // made-up combinations of common given names and surnames, Latin
+    'Rahim Uddin',
+    'Karim Mia',
+    'Nasrin Akter',
+    'Shahida Begum',
+    'Fatema Khatun',
+    'Mizanur Rahman',
+    'Sumon Das',
+    'Dipankar Das',
+    'Debashish Mondal',
+    'Madhuri Roy',
+    'Adnan Mahmud',
+    'Ahmed Minhaz',
+    'Mridul Dey',
+    'Moushumi Akter',
+    'Tanvir Hasan',
+    'Desh Mapu',
+    'Edmund Gomes',
+    'A. K. M. Rahman',
+    // the same in Bangla
+    'রহিম উদ্দিন',
+    'করিম মিয়া',
+    'নাসরিন আক্তার',
+    'শাহিদা বেগম',
+    'মিজানুর রহমান',
+    'সুমন দাস',
+    'দীপঙ্কর দাস',
+    'দেবাশীষ মণ্ডল',
+    'মাধুরী রায়',
+    'আদনান মাহমুদ',
+    'মৌসুমী আক্তার',
+    'এডমন্ড গোমেজ',
+    // place-like names
+    'Adamdighi',
+    'Modhupur',
+    'Deshbandhu',
+    'Madaripur',
+    'Dinajpur',
+    'আদমদীঘি',
+    'মধুপুর',
+    'দেশবন্ধু',
+    'মাদারীপুর',
+    'দশমীপুর',
+  ])('passes the ordinary name %s', (real) => {
+    expect(checkPublicName(real)).toEqual({ ok: true, text: real });
+  });
+
+  it('refuses a name that claims to be DeshMap or its moderators, in any close form', () => {
+    const reserved = [
+      'DeshMap',
+      'deshmap',
+      'DESHMAP',
+      'Desh Map',
+      'Desh-Map',
+      'D e s h m a p',
+      'DeshMap AI',
+      'Deshmap Official',
+      'D3shMap',
+      'De$hMap',
+      'Deeshmaap',
+      'Dеshмap', // Cyrillic е and м
+      'Ｄｅｓｈｍａｐ', // full-width
+      'Désh Máp',
+      'দেশম্যাপ',
+      'দেশ ম্যাপ',
+      'দেশম্যাপ এআই',
+      'দেসম্যাপ',
+      'ডেশম্যাপ',
+      'Moderator',
+      'MODERATOR',
+      'm0derat0r',
+      'DeshMap moderator',
+      'মডারেটর',
+      'মোডারেটর',
+      'Admin',
+      'অ্যাডমিন',
+      'এডমিন',
+      'D e s h M a p',
+      'DeshMap Team',
+      'DeshMapOfficial',
+      'deshmapofficial',
+      'deshmap_support',
+      'TheDeshMap',
+      'Site admin',
+      'admin123',
+      'AdmIn',
+      'Adm1n',
+      'Admln',
+      '@dmin',
+      'M0derat0r',
+      'Moderators',
+      'Mode-rator',
+      // mixed scripts and the obvious look-alikes
+      'ডেশ Map',
+      'Desh ম্যাপ',
+      'দেশMap',
+      'DɛshMap',
+      'De5h Map',
+      'D3sh M@p',
+      'দেশ মাপ',
+    ];
+    for (const name of reserved) expect(checkPublicName(name), name).toEqual({ ok: false, reason: 'reserved' });
+  });
+
+  it('checks the length before the reserved words', () => {
+    expect(checkPublicName('')).toEqual({ ok: false, reason: 'empty' });
   });
 });
 

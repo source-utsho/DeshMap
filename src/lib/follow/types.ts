@@ -60,4 +60,10 @@ export interface FollowOp {
   id: string;
   /** When the change was made on the device (ISO). */
   at: string;
+  /**
+   * The device's whole list sent again when it starts keeping it on the server (state.ts
+   * startSync), not a tap: it never makes a follow "Keep my area where I am" made automatic into
+   * the member's own (store.ts byHand; C15 item 39).
+   */
+  resend?: true;
 }

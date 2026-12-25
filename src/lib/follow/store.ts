@@ -47,11 +47,21 @@ export interface ApplyResult {
 /**
  * Applies the device's changes in order, in one transaction. Adding something already followed and
  * removing something not followed are no-ops, so a change sent twice does no harm.
+ *
+ * `byHand`: the ops are the member's own taps (POST /api/follow), not the whole list sent again
+ * (alerts, POST /api/push). An add by hand of a place "Keep my area where I am" follows (`auto`)
+ * makes that follow the member's own, so turning "here" off or moving on leaves it (C9b). An op
+ * marked `resend` (the device's list sent again when it starts syncing) is never by hand (C15 39).
  */
-export async function applyFollowOps(db: Sql, owner: FollowOwner, ops: readonly FollowOp[]): Promise<ApplyResult> {
+export async function applyFollowOps(db: Sql, owner: FollowOwner, ops: readonly FollowOp[], { byHand = false }: { byHand?: boolean } = {}): Promise<ApplyResult> {
   return db.begin(async (tx) => {
     // One device's requests one after the other: two tabs flushing at once cannot both pass the cap.
     await tx`select pg_advisory_xact_lock(hashtext(${`follow:${owner.accountId ?? owner.identityId}`}))`;
+    // An account deleted a moment ago (deleteAccount takes the same lock): write nothing for it.
+    if (owner.accountId) {
+      const [alive] = await tx`select 1 from app.account where account_id = ${owner.accountId}`;
+      if (!alive) return { items: [], refused: 0 };
+    }
     let refused = 0;
     for (const op of ops) {
       if (op.op === 'remove') {
@@ -70,7 +80,13 @@ export async function applyFollowOps(db: Sql, owner: FollowOwner, ops: readonly 
         : await tx<{ n: number; has: boolean }[]>`
             select count(*)::int as n, coalesce(bool_or(kind = ${op.kind} and target_id = ${op.id}), false) as has from app.follow
              where identity_id = ${owner.identityId} and account_id is null`;
-      if (has) continue;
+      if (has) {
+        // A re-send of the device's list (startSync) is not a tap, even inside a by-hand request.
+        if (byHand && !op.resend && owner.accountId) {
+          await tx`update app.follow set auto = false where account_id = ${owner.accountId} and kind = ${op.kind} and target_id = ${op.id} and auto`;
+        }
+        continue;
+      }
       if (n >= MAX_FOLLOWS) {
         refused++;
         continue;

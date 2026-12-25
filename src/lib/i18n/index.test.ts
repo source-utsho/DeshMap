@@ -83,7 +83,8 @@ describe('message files', () => {
     for (const key of MESSAGE_KEYS) if (typeof enOf(key) !== 'string') expect(placeholders(bnOf(key)), key).toContain('{n}');
   });
   it('keep Bangla in Bangla and English free of Bangla', () => {
-    const brandNames = new Set(['map.attribution.osm', 'map.attribution.protomaps']);
+    // Facebook is written in Latin letters in Bangla too (C17 m17).
+    const brandNames = new Set(['map.attribution.osm', 'map.attribution.protomaps', 'admin.signup.made.facebook']);
     for (const key of MESSAGE_KEYS) {
       if (!brandNames.has(key)) expect(BENGALI.test(bnOf(key)), key).toBe(true);
       for (const form of forms(enOf(key))) expect(BENGALI.test(form), key).toBe(false);

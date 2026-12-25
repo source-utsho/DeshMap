@@ -3,6 +3,7 @@
 // each message with the subscription's keys — so what a phone would show is what is checked.
 // VAPID keys are generated here, for this process only.
 
+import { randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { generateVAPIDKeys } from 'web-push';
@@ -27,6 +28,7 @@ let base = '';
 const inbox = new Map<string, Buffer[]>();
 let status = 201;
 const identities: string[] = [];
+const accounts: string[] = [];
 let browser: TestSubscription;
 let identityId = '';
 let place = '';
@@ -82,6 +84,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await app`delete from app.account where account_id = any(${accounts}::text[])`;
   await app`delete from app.identity where identity_id = any(${identities}::text[])`;
   await app`delete from app.watch_target where (kind, target_id) in ((${'place'}, ${place}), (${'firm'}, ${firm}), (${'work'}, ${work}))`;
   await app`delete from app.follow_event where (kind, target_id) in ((${'place'}, ${place}), (${'firm'}, ${firm}), (${'work'}, ${work}))`;
@@ -181,5 +184,68 @@ describe('alerts after a refresh', () => {
     const [{ n }] = await app<{ n: number }[]>`
       select count(*)::int as n from app.watch_target where (kind, target_id) in ((${'place'}, ${place}), (${'firm'}, ${firm}), (${'work'}, ${work}))`;
     expect(n).toBe(0);
+  });
+});
+
+// Network step 2 (C16, review M4): an account's follows go only to the devices signed in to it now,
+// and a follow "Keep my area where I am" made (`auto`) sends nothing at all: a phone that signed out,
+// or was sold or shared, must not learn the member's present upazila from its digests.
+describe("an account's follows", () => {
+  let accountId = '';
+  let live: TestSubscription;
+  let ended: TestSubscription;
+  let expired: TestSubscription;
+  const mine: string[] = [];
+
+  async function device(): Promise<{ identityId: string; sub: TestSubscription }> {
+    const id = (await createIdentity(app)).identityId;
+    identities.push(id);
+    mine.push(id);
+    const sub = makeTestSubscription(`http://${base}/push/${id}`);
+    await saveSubscription(app, id, sub.subscription, 'bn');
+    return { identityId: id, sub };
+  }
+  const session = (identity: string, expiresAt: Date) =>
+    app`insert into app.session (token_hash, account_id, identity_id, expires_at)
+        values (${randomBytes(32).toString('base64url')}, ${accountId}, ${identity}, ${expiresAt})`;
+
+  beforeAll(async () => {
+    accountId = randomBytes(16).toString('base64url');
+    accounts.push(accountId);
+    await app`insert into app.account (account_id, display_name, webauthn_user_id)
+              values (${accountId}, ${`e2e alerts ${randomBytes(3).toString('hex')}`}, ${randomBytes(32).toString('base64url')})`;
+    const a = await device();
+    const b = await device();
+    const c = await device();
+    [live, ended, expired] = [a.sub, b.sub, c.sub];
+    // Signed in now; signed in once and signed out (no session row left); a session that ran out.
+    await session(a.identityId, at(10_000));
+    await session(c.identityId, at(60));
+    // The firm was followed on the device that has since signed out: the row still carries its id.
+    await app`insert into app.follow (identity_id, kind, target_id, account_id, created_at)
+              values (${b.identityId}, 'firm', ${firm}, ${accountId}, ${at(-48)})`;
+    // "Here now" followed the upazila on the device signed in now.
+    await app`insert into app.follow (identity_id, kind, target_id, account_id, auto, created_at)
+              values (${a.identityId}, 'place', ${place}, ${accountId}, true, ${at(-48)})`;
+  });
+
+  it('go only to a device signed in to the account now, and an automatic follow sends nothing', async () => {
+    // Back near the start (the open tenders of pub are today's); the targets were forgotten at 400 h.
+    await runAlerts({ app, pub, vapid, now: at(70) });
+    await makeNews(at(71));
+    await runAlerts({ app, pub, vapid, now: at(71) });
+    expect(received(live).map((m) => m.tag)).toEqual([`firm:${firm}`]);
+    expect(received(ended)).toEqual([]);
+    expect(received(expired)).toEqual([]);
+    const logged = await app<{ identity_id: string; kind: string }[]>`select identity_id, kind from app.push_log where identity_id = any(${mine}::text[])`;
+    expect(logged).toEqual([{ identity_id: mine[0], kind: 'firm' }]);
+  });
+
+  it('a target only an automatic follow or a signed-out device holds is not watched', async () => {
+    await app`delete from app.session where account_id = ${accountId}`;
+    await runAlerts({ app, pub, vapid, now: at(72) });
+    const watched = await app<{ kind: string }[]>`
+      select kind from app.watch_target where (kind, target_id) in ((${'place'}, ${place}), (${'firm'}, ${firm}))`;
+    expect(watched).toEqual([]);
   });
 });

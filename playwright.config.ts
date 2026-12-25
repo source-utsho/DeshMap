@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes, randomInt } from 'node:crypto';
+import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
 // End-to-end tests run against the development server on port 3220 with the basemap tile server on
@@ -35,6 +37,40 @@ if (PORT === 3220 && productionServiceRunning()) {
 const NET1 = process.env.E2E_NET1 === '1';
 const NET1_TESTS = /net1-(?!off)[^/]*\.spec\.ts$/;
 
+// E2E_NET2=1 runs the network step 2 tests (e2e/net2-*.spec.ts but net2-off) against a server with
+// both network switches on, and only those (docs/specs/network-2-sign-up/PLAN.md §5). Email codes
+// go to an outbox folder under the test output, text codes come back on the screen (the server
+// always has a preview key here), and the contact key is made at random once per run, so no mark a
+// test makes can equal a real person's. It is kept in this process's settings so the workers, which
+// load this file again, use the same key as the server (src/lib/auth/testing/e2e.ts reads it).
+const NET2 = process.env.E2E_NET2 === '1';
+const NET2_TESTS = /net2-(?!off)[^/]*\.spec\.ts$/;
+// Facebook is a fake (e2e/fake-facebook.mjs) on 127.0.0.1, port E2E_FB_PORT or E2E_PORT + 500, with
+// an app id and secret made at random for the run: no test reaches facebook.com.
+if (NET2) {
+  process.env.E2E_CONTACT_KEY ||= randomBytes(32).toString('hex');
+  process.env.E2E_OUTBOX_DIR ||= join(process.cwd(), 'test-results', 'net2-outbox');
+  process.env.E2E_FB_PORT ||= String(PORT + 500);
+  process.env.E2E_FB_APP_ID ||= `9${randomInt(1e13, 1e14)}`;
+  process.env.E2E_FB_APP_SECRET ||= randomBytes(16).toString('hex');
+}
+const FAKE_FB = `http://127.0.0.1:${process.env.E2E_FB_PORT}`;
+const NET2_ENV: Record<string, string> = NET2
+  ? {
+      DESHMAP_NET_SIGNUP: 'on',
+      DESHMAP_CONTACT_KEY: process.env.E2E_CONTACT_KEY!,
+      DESHMAP_EMAIL_TRANSPORT: 'file',
+      DESHMAP_OUTBOX_DIR: process.env.E2E_OUTBOX_DIR!,
+      // The file sender works in a production build (E2E_PROD=1) only with this marker.
+      DESHMAP_E2E: '1',
+      DESHMAP_SMS_TRANSPORT: 'screen',
+      DESHMAP_FB_APP_ID: process.env.E2E_FB_APP_ID!,
+      DESHMAP_FB_APP_SECRET: process.env.E2E_FB_APP_SECRET!,
+      DESHMAP_FB_DIALOG_URL: FAKE_FB,
+      DESHMAP_FB_GRAPH_URL: FAKE_FB,
+    }
+  : { DESHMAP_NET_SIGNUP: 'off' };
+
 // The gate is always on in these tests, so that it is tested. Without settings, a throwaway key is used.
 export const PREVIEW_KEY = process.env.DESHMAP_PREVIEW_KEY || 'e2e-preview-key';
 
@@ -43,7 +79,7 @@ const WEBGL_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '-
 
 export default defineConfig({
   testDir: './e2e',
-  ...(NET1 ? { testMatch: NET1_TESTS } : { testIgnore: NET1_TESTS }),
+  ...(NET2 ? { testMatch: NET2_TESTS } : NET1 ? { testMatch: NET1_TESTS } : { testIgnore: [NET1_TESTS, NET2_TESTS] }),
   outputDir: './test-results',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -99,7 +135,19 @@ export default defineConfig({
       // DESHMAP_ORIGIN blank ("none configured"): the server takes the host each request came to.
       // With the settings loaded it was the deployed site's, and every POST from a test page was
       // refused 403 (25 Dec 2026). Not BASE_URL: auth-passkey runs on localhost, not 127.0.0.1.
-      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 ? 'on' : 'off', DESHMAP_ORIGIN: '' },
+      env: { DESHMAP_PREVIEW_KEY: PREVIEW_KEY, DESHMAP_NET_PAGES_FEED: NET1 || NET2 ? 'on' : 'off', DESHMAP_ORIGIN: '', ...NET2_ENV },
     },
+    // Started fresh each run (never reused): it must hold this run's app secret.
+    ...(NET2
+      ? [
+          {
+            command: 'node e2e/fake-facebook.mjs',
+            url: `${FAKE_FB}/health`,
+            reuseExistingServer: false,
+            timeout: 15_000,
+            env: { FAKE_FB_PORT: process.env.E2E_FB_PORT!, FAKE_FB_APP_ID: process.env.E2E_FB_APP_ID!, FAKE_FB_APP_SECRET: process.env.E2E_FB_APP_SECRET! },
+          },
+        ]
+      : []),
   ],
 });
