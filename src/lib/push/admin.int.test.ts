@@ -77,7 +77,8 @@ describe('the queue alert', () => {
     const { report, sent, rows, empty } = outcome!;
     expect(empty).toEqual({ waiting: 0, sent: 0, failed: 0, gone: 0 });
     expect(report).toEqual({ waiting: 1, sent: 1, failed: 1, gone: 1 });
-    expect(sent.map((s) => s.endpoint)).toEqual([sub(2).endpoint, sub(3).endpoint, sub(4).endpoint]);
+    // In whatever order the database gives them.
+    expect(sent.map((s) => s.endpoint).sort()).toEqual([sub(2).endpoint, sub(3).endpoint, sub(4).endpoint]);
     expect(sent[0].message.url).toBe('/admin');
     expect(rows).toEqual([
       { endpoint: sub(2).endpoint, failures: 0, sent: true },
