@@ -8,12 +8,17 @@ session, 25 Dec 2026. No migration; the build and the gate are untouched.
 - **`etl/check/about.ts`**: `ABOUT_CHECKS`, 15 checks (label and SQL, with the schema and the table of markers
   as parameters), and `aboutChecks()`, which runs them. They read the records, places, answers and
   gazetteer again, not `etl.about_rows` or the build's helper tables.
-- **`etl/check/reconcile.ts`**: a part `aboutHere` of the step `locationEngine`.
+- **`etl/check/reconcile.ts`**: a step `aboutHere` of its own; **`etl/check/summary.ts`**: the summary line and exit status.
 - **The 15:** the PLAN's 14, and "markers of works with a pin or line on any of their records" (the build reads
   `work_place`, this reads `record_place` through every record of the work).
-- **On the rows the closed gate keeps back:** `work_about` is empty until the gate opens, so the 14 rule checks
-  also run on `bld.about_would`. One line, "about-here checks that fail on the markers the closed gate
-  keeps back", gives how many fail, and its note names them.
+- **What blocks (the lead's ruling, 25 Dec 2026):** a bad row of `pub_next.work_about` blocks the swap like any
+  other check. `work_about` is empty while the gate is closed, so the 14 rule checks then also run on
+  `bld.about_would`; a bad row there only prints, one line per failing check, under the table:
+  `ABOUT-HERE (gate closed, not blocking): <check>: <count>; work ids (up to 5): …`
+- **"On works drawn exactly"** blocks on `pub_next`. On the live `pub` it prints, with the prefix
+  **`ABOUT-HERE (live pub, not blocking):`**, since there the gate may be open.
+- The summary line counts these apart: `202 passed, 0 failed, 1 ABOUT-HERE not blocking`.
+- Still blocking with the gate closed: any row in `work_about`, and a missing `bld.about_would`.
 - **`bld` is available there:** `etl/refresh.sh` runs the checks after the build and before the swap, in the same
   database. A check of the live `pub` leaves `bld` alone, as it may be of another build. With the gate open
   the two tables are the same rows, so the second run is skipped.
@@ -22,34 +27,41 @@ session, 25 Dec 2026. No migration; the build and the gate are untouched.
 
 ## What holds, and how it is known
 
-- `about.int.test.ts`: 30 of 30 (5 new). All checks pass with the gate closed and open. 30 breakages, at least one
-  per check: with the gate open each fails its own check and no other; with it closed, the 29 that are not
-  about the gate each fail the kept-back line, which names that one check.
+- `about.int.test.ts`: 33 of 33 (8 new); `etl/check`: 27 of 27 (3 new). 30 breakages, at least one per check:
+  gate open, each fails its own check and no other; gate closed, the 29 on `bld.about_would` each print their one
+  line and fail nothing; on a `pub`, each still fails, but for "drawn exactly", which prints.
 - **At scale** (throwaway database, dropped: live places, works, records and items, the readers' answers of
-  `deshmap_test`; 15,405 markers, the same as AH2's count): 0 bad rows in every check. **2.7 s with the gate closed,
-  2.2 s open**, beside the running refresh. Two planted rows (a pin on a record, a centre on a marker) were found.
-- Live `pub`, read-only: "not built yet", ok.
+  `deshmap_test`; 15,405 markers, the same as AH2's count): 0 bad rows in every check. **about 3 s with the gate
+  closed, 2.2 s open**, beside the running refresh. `reconcile.ts --only aboutHere` was run there: 7 planted pins gave one
+  ABOUT-HERE line and exit 0 with the gate closed, a failed check and exit 1 with it open.
+- Live `pub`, read-only (`--only aboutHere`): "not built yet", exit 0.
 - On live `pub`, of 25,497 works with a site item none has a pin or line on a record and not on the work.
 
 ## Where the plan and the code differ
 
+- `aboutHere` is a step, not a part of `locationEngine`: a part's lines are dropped when an earlier part of its step
+  fails, and `--only aboutHere` runs it alone in seconds.
 - The checks are in `about.ts`, not exported from `reconcile.ts`: importing that file starts a run.
 - "Whose places differ" counts every agreed pick on a current hash, as rule 7 was built (handoff 96), and also
   the places of the markers themselves.
 - "Gone, flagged or not a site" also fails on `admin_conflict` and on a feature with only an outline; "on
   purchases" also on a marker of no work; "holding coordinates" also on the feature id anywhere.
 
+## Operator rules
+
+- **Read the `ABOUT-HERE` lines of the last refresh before drawing any read sample.** The sample comes from
+  `bld.about_would`, and a bad row there stops nothing by itself.
+- **Import no reader answers between step 65 and the checks.** Live loads happen only while no build runs.
+  An import can also make `pnpm test:data` fail on the live `pub`, until the next build, once the gate is open.
+
 ## For the lead
 
-- **The kept-back line fails the nightly, though nobody sees those rows.** A fault there would otherwise first
-  stop a refresh on the night the gate opens. To make it print only, pass `true` as its `ok` in `aboutChecks()`.
-- Reader answers imported between step 65 and the checks can fail "without two agreeing readers" or "whose
-  places differ" (as for the agent pins): do not import during a refresh.
-- On the live `pub`, an hourly update can give a marked work a pin; `pnpm test:data` then fails "on works drawn
-  exactly" until the next build. The tile and the page already hide such a marker.
+- **No hourly update gives a work a pin today.** `etl/build/tenders.sql`, the only writer of `pub.work_place` between
+  builds, adds only P6 and P4 rows, for new works. (PLAN decision 5 says it can.) So an `ABOUT-HERE (live pub …)`
+  line would today mean something else changed `pub`: look into it. "A pin or line on any of their records"
+  still fails on the live `pub`.
 
 ## Not done
 
-- `reconcile.ts --only locationEngine` was not run on live (minutes of load beside the refresh). The new part was
-  run on its own there.
+- The other steps of `reconcile.ts` were not run (minutes of load beside the refresh); they are unchanged.
 - PLAN section 9 (measured) is left to AH9.

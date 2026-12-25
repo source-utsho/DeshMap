@@ -5,7 +5,8 @@
 
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ABOUT_CHECKS, ABOUT_GATE_CHECK, ABOUT_WOULD_CHECK, aboutChecks } from '../../../etl/check/about';
+import { ABOUT_CHECKS, ABOUT_DRAWN_CHECK, ABOUT_GATE_CHECK, aboutChecks } from '../../../etl/check/about';
+import { summarise } from '../../../etl/check/summary';
 import { testSql } from '../../test/db';
 import type { Sql } from '../db';
 import { LOC_PROMPT_VERSION } from './prompt';
@@ -459,12 +460,14 @@ describe('same rule as step 37', () => {
 });
 
 describe('the nightly checks (etl/check/about.ts)', () => {
-  type Result = { name: string; value: number | string; ok: boolean; note?: string };
+  type Result = { name: string; value: number | string; ok: boolean; note?: string; notice?: boolean };
   const check = async (tx: Sql, schema = 'pub_next'): Promise<Result[]> => {
     const out: Result[] = [];
-    await aboutChecks(async (q) => [...(await tx.unsafe(q))], schema, (name, value, _expected, ok, note) => out.push({ name, value, ok, note }));
+    await aboutChecks(async (q) => [...(await tx.unsafe(q))], schema, (name, value, _expected, ok, note) => out.push({ name, value, ok, note }),
+      (line) => out.push({ name: line, value: '', ok: true, notice: true }));
     return out;
   };
+  const notices = (rs: Result[]) => rs.filter((r) => r.notice).map((r) => r.name);
   const failed = (rs: Result[]) => rs.filter((r) => !r.ok).map((r) => r.name);
   const built = (o: { open: boolean }, body: (tx: Sql) => Promise<void>) => inWorld(async (tx) => {
     if (o.open) await openGate(tx, 'agent_site_about');
@@ -477,7 +480,7 @@ describe('the nightly checks (etl/check/about.ts)', () => {
       await built({ open }, async (tx) => {
         const rs = await check(tx);
         expect(failed(rs)).toEqual([]);
-        expect(rs.map((r) => r.name)).toEqual([...ABOUT_CHECKS.map((c) => c.label), ...(open ? [] : [ABOUT_WOULD_CHECK]), 'about-here markers by list', 'about-here markers the rules allow, by list (whatever the gate says)']);
+        expect(rs.map((r) => r.name)).toEqual([...ABOUT_CHECKS.map((c) => c.label), ...(open ? [] : ['bld.about_would made by step 65']), 'about-here markers by list', 'about-here markers the rules allow, by list (whatever the gate says)']);
         expect(rs.at(-2)!.value === '0').toBe(!open);
         expect(rs.at(-1)!.value).toMatch(/^dghs_loc 1, nsdi \d+, osm 1$/);
       });
@@ -494,7 +497,11 @@ describe('the nightly checks (etl/check/about.ts)', () => {
     for (const open of [false, true])
       await built({ open }, async (tx) => {
         await tx`drop schema gz cascade`;
-        expect(failed(await check(tx))).toEqual(open ? ABOUT_CHECKS.filter((c) => c.needs?.includes('gz')).map((c) => c.label) : [ABOUT_WOULD_CHECK]);
+        const labels = ABOUT_CHECKS.filter((c) => c.needs?.includes('gz')).map((c) => c.label);
+        const rs = await check(tx);
+        expect(failed(rs)).toEqual(open ? labels : []);
+        expect(notices(rs)).toHaveLength(open ? 0 : labels.length);
+        if (!open) expect(notices(rs)[0]).toContain('cannot be read: no gz');
       });
   });
 
@@ -542,26 +549,81 @@ describe('the nightly checks (etl/check/about.ts)', () => {
       for (const [label, sql] of breaks('pub_next.work_about')) {
         await tx.unsafe('savepoint broken');
         await tx.unsafe(sql);
-        expect(failed(await check(tx)), sql).toEqual([label]);
+        const rs = await check(tx);
+        expect(failed(rs), sql).toEqual([label]);
+        expect(notices(rs), sql).toEqual([]);
         await tx.unsafe('rollback to savepoint broken');
       }
       expect(failed(await check(tx))).toEqual([]);
     });
   }, 60_000);
 
-  it('each fails on the markers a closed gate keeps back, too', async () => {
+  it('while the gate is closed each prints one line on the markers kept back, and blocks nothing', async () => {
     await built({ open: false }, async (tx) => {
+      const clean = summarise(await check(tx));
+      expect(clean).toMatchObject({ failed: 0, notices: [] });
+      const judged = clean.line.split(', ')[0];
       for (const [label, sql] of breaks('bld.about_would').filter((b) => b[0] !== ABOUT_GATE_CHECK)) {
         await tx.unsafe('savepoint broken');
         await tx.unsafe(sql);
         const rs = await check(tx);
-        expect(failed(rs), sql).toEqual([ABOUT_WOULD_CHECK]);
-        expect(rs.find((r) => !r.ok), sql).toMatchObject({ value: 1, note: expect.stringMatching(/^[^;]+: \d+$/) });
-        expect(rs.find((r) => !r.ok)!.note, sql).toContain(label);
+        expect(failed(rs), sql).toEqual([]);
+        expect(notices(rs), sql).toHaveLength(1);
+        expect(notices(rs)[0], sql).toMatch(/^ABOUT-HERE \(gate closed, not blocking\): .+: \d+; work ids \(up to 5\): \d+(, \d+){0,4}$/);
+        expect(notices(rs)[0], sql).toContain(`: ${label}: `);
+        expect(summarise(rs).line, sql).toBe(`${judged}, 0 failed, 1 ABOUT-HERE not blocking`);
         await tx.unsafe('rollback to savepoint broken');
       }
+    });
+  }, 60_000);
+
+  it('names at most five works, each once', async () => {
+    await built({ open: false }, async (tx) => {
+      await tx`update bld.about_would set geom = st_translate(geom, 0.00001, 0)`;
+      const ids = [...(await tx<{ w: string }[]>`select distinct work_id as w from bld.about_would order by 1 limit 5`)].map((r) => r.w);
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from bld.about_would`;
+      expect(notices(await check(tx))).toEqual([`ABOUT-HERE (gate closed, not blocking): about-here markers not at their feature's own point: ${n}; work ids (up to 5): ${ids.join(', ')}`]);
+      expect(ids).toHaveLength(5);
+    });
+  });
+
+  it('a build without bld.about_would, or with a marker published behind a closed gate, is blocked', async () => {
+    await built({ open: false }, async (tx) => {
+      await tx`insert into pub_next.work_about select * from bld.about_would limit 1`;
+      expect(failed(await check(tx))).toEqual([ABOUT_GATE_CHECK]);
+      await tx`truncate pub_next.work_about`;
       await tx`drop table bld.about_would`;
-      expect((await check(tx)).filter((r) => !r.ok)).toMatchObject([{ name: ABOUT_WOULD_CHECK, note: 'bld.about_would is missing' }]);
+      expect(failed(await check(tx))).toEqual(['bld.about_would made by step 65']);
+    });
+  });
+
+  it('a marker on a work drawn exactly blocks a new build and is only printed on the live pub; every other check fails there too', async () => {
+    await built({ open: true }, async (tx) => {
+      const all = breaks('pub_next.work_about');
+      const [, drawn] = all.find((b) => b[0] === ABOUT_DRAWN_CHECK)!;
+      await tx.unsafe('savepoint broken');
+      await tx.unsafe(drawn);
+      const next = await check(tx);
+      expect(failed(next)).toEqual([ABOUT_DRAWN_CHECK]);
+      expect(notices(next)).toEqual([]);
+      await tx.unsafe('rollback to savepoint broken');
+
+      await tx`alter schema pub_next rename to pub`;
+      expect(summarise(await check(tx, 'pub'))).toMatchObject({ failed: 0, notices: [] });
+      for (const [label, sql] of all) {
+        await tx.unsafe('savepoint live');
+        await tx.unsafe(sql.replaceAll('pub_next.', 'pub.'));
+        const rs = await check(tx, 'pub');
+        if (label === ABOUT_DRAWN_CHECK) {
+          expect(failed(rs)).toEqual([]);
+          expect(notices(rs)).toEqual([`ABOUT-HERE (live pub, not blocking): ${label}: 1; the site does not show them; work ids (up to 5): ${id('nsdi')}`]);
+          expect(summarise(rs)).toMatchObject({ failed: 0, line: expect.stringContaining(' 0 failed, 1 ABOUT-HERE not blocking') });
+        } else {
+          expect(failed(rs), sql).toEqual([label]);
+          expect(notices(rs), sql).toEqual([]);
+        }
+        await tx.unsafe('rollback to savepoint live');
+      }
     });
   }, 60_000);
 });

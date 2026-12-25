@@ -19,6 +19,7 @@ import postgres from 'postgres';
 import { aboutChecks } from './about';
 import { FS, RS, splitRows } from './psql-rows';
 import { NO_OFFICE_OLD_DAYS, noOfficeBar, noOfficeOk, noOfficeText } from './no-office';
+import { summarise } from './summary';
 import { joinInOrder, runLimited, serialQueue, slowest, type UnitResult } from './schedule';
 
 type Row = Record<string, unknown>;
@@ -47,7 +48,8 @@ const L1_POU_ALLOWED = 1; // C-364056, "Tetulia Union" pinned in Tentulia (a let
 const L1_TWIN_ALLOWED = 0;
 // seconds: since the unit's previous check (or its start); whSeconds: of those, spent waiting for
 // the warehouse queue while another unit's warehouse query ran
-type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; note?: string; seconds: number; whSeconds: number; step: string };
+// (a notice is a line that is printed under the table and blocks nothing: ./summary.ts)
+type Check = { name: string; deshmap: string; warehouse: string; ok: boolean; notice?: boolean; note?: string; seconds: number; whSeconds: number; step: string };
 
 const args = process.argv.slice(2);
 const schemaArg = args.includes('--schema') ? args[args.indexOf('--schema') + 1] : 'pub';
@@ -150,7 +152,7 @@ const whNumber = async (q: string): Promise<number> => Number((await wh(q))[0]?.
 // ------------------------------------------------------------------------------------------------
 
 const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(n));
-function add(name: string, deshmap: number | string, warehouse: number | string, ok: boolean, note?: string) {
+function add(name: string, deshmap: number | string, warehouse: number | string, ok: boolean, note?: string, notice = false) {
   const unit = unitNow.getStore();
   const now = performance.now();
   const c: Check = {
@@ -158,6 +160,7 @@ function add(name: string, deshmap: number | string, warehouse: number | string,
     deshmap: typeof deshmap === 'number' ? fmt(deshmap) : deshmap,
     warehouse: typeof warehouse === 'number' ? fmt(warehouse) : warehouse,
     ok,
+    notice,
     note,
     seconds: unit ? (now - unit.last) / 1000 : 0,
     whSeconds: unit?.whWait ?? 0,
@@ -167,7 +170,7 @@ function add(name: string, deshmap: number | string, warehouse: number | string,
     unit.last = now;
     unit.whWait = 0;
     unit.checks.push(c);
-    process.stderr.write(`check ${c.seconds.toFixed(1).padStart(7)} s  ${c.step}: ${name}\n`);
+    if (!notice) process.stderr.write(`check ${c.seconds.toFixed(1).padStart(7)} s  ${c.step}: ${name}\n`);
   } else {
     checks.push(c);
   }
@@ -1868,7 +1871,7 @@ async function locationEngine() {
 
 // The "about here" markers: rows beside the work, never a place of it (./about.ts).
 async function aboutHere() {
-  await aboutChecks(async (q) => (await sql.unsafe(q)) as Row[], S, add);
+  await aboutChecks(async (q) => (await sql.unsafe(q)) as Row[], S, add, (line) => add(line, '', '', true, undefined, true));
 }
 
 // Round 2, R1 (docs/DATA.md "Other sources (round 2, R1)", etl/build/12_sources.sql): each source
@@ -2430,7 +2433,9 @@ const STEPS: [string, (() => Promise<void>)[]][] = [
   ['placement', [placement]],
   ['integrity', [integrity]],
   ['placeHonesty', [placeHonesty, placeHonestyFarPins, placeHonestyFarTypedUpz, placeHonestyUnionRows, placeHonestyOtherUnion, placeHonestyRest]],
-  ['locationEngine', [locationEngine, aboutHere]],
+  ['locationEngine', [locationEngine]],
+  // (a step of its own: a fault in the one above must not drop its lines, and --only can run it alone)
+  ['aboutHere', [aboutHere]],
   ['otherSources', [otherSources]],
   ['stages', [stages]],
   ['linking', [linking]],
@@ -2478,27 +2483,29 @@ async function main() {
   checks.push(...joinInOrder(results));
   await sql.end();
 
-  const w0 = Math.max(...checks.map((c) => c.name.length), 5);
-  const w1 = Math.max(...checks.map((c) => c.deshmap.length), 7);
-  const w2 = Math.max(...checks.map((c) => c.warehouse.length), 9);
+  const rows = checks.filter((c) => !c.notice);
+  const w0 = Math.max(...rows.map((c) => c.name.length), 5);
+  const w1 = Math.max(...rows.map((c) => c.deshmap.length), 7);
+  const w2 = Math.max(...rows.map((c) => c.warehouse.length), 9);
   const line = (a: string, b: string, c: string, d: string) =>
     `${a.padEnd(w0)} | ${b.padStart(w1)} | ${c.padStart(w2)} | ${d}`;
   console.log(`DeshMap reconciliation, schema ${S}, ${new Date().toISOString()}`);
   console.log(line('check', 'DeshMap', 'warehouse', 'result'));
   console.log('-'.repeat(w0 + w1 + w2 + 16));
-  for (const c of checks) {
+  for (const c of rows) {
     console.log(line(c.name, c.deshmap, c.warehouse, c.ok ? 'ok' : 'FAIL'));
     if (c.note && (!c.ok || c.note.length < 400)) console.log(`${''.padEnd(w0)}   ${c.note}`);
   }
   // Seconds are wall time while other units ran beside it, so they add up to more than the run.
   console.log(`\nslowest checks (seconds since the previous check of the same step part; "wh" = of those, waiting for the warehouse queue), ${POOL} at a time:`);
-  for (const c of slowest(checks, 15)) {
+  for (const c of slowest(rows, 15)) {
     const wait = c.whSeconds >= 0.5 ? `, wh ${c.whSeconds.toFixed(0)}` : '';
     console.log(`${c.seconds.toFixed(1).padStart(8)} s${wait.padEnd(8)}  ${c.step}: ${c.name}`);
   }
   console.log(`warehouse: ${whStats.queries} queries one at a time, ${whStats.seconds.toFixed(1)} s`);
-  const failed = checks.filter((c) => !c.ok).length;
-  console.log(`\n${checks.length - failed} passed, ${failed} failed, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const { failed, notices, line: summary } = summarise(checks);
+  if (notices.length) console.log(`\n${notices.join('\n')}`);
+  console.log(`\n${summary}, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   process.exit(failed ? 1 : 0);
 }
 
