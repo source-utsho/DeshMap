@@ -26,6 +26,33 @@ export const compose = {
   // — card 8: photos on the server —
 
   // — card 9: the post camera and the member’s own blur —
+  // The blur editor. “blur.forGood” stands there before a photo of a post is blurred, “blur.onPhone” before one is sent.
+  'blur.photo': 'ছবি, যার ওপর দাগ দেওয়া যায়',
+  'blur.hint': 'যে অংশ ঝাপসা করতে চান, তার ওপর আঙুল টানুন। দাগ তুলতে দাগের ওপর চাপ দিন।',
+  'blur.keys': 'তীর চিহ্নের বোতামে দাগটি সরে, + ও - বোতামে বড় বা ছোট হয়।',
+  'blur.mark': 'ঝাপসা অংশ {n}, সরিয়ে দিন',
+  'blur.undo': 'শেষটি তুলুন',
+  'blur.add': 'দাগ যোগ করুন',
+  'blur.count': '{n}টি অংশ ঝাপসা হবে।',
+  'blur.full': 'একবারে এর বেশি নয়। বাকিটা পরে আবার করতে পারবেন।',
+  'blur.forGood': 'এরপর পরিষ্কার ছবিটি একেবারে মুছে যাবে, আর ফেরানো যাবে না।',
+  'blur.onPhone': 'পরিষ্কার ছবিটি আপনার ফোন থেকে কোথাও যায় না।',
+  'blur.yes': 'এই অংশগুলো ঝাপসা করুন',
+  'blur.use': 'ঠিক আছে',
+  'blur.busy': 'ঝাপসা হচ্ছে…',
+  'blur.done': 'ঝাপসা করা হয়েছে। পরিষ্কার ছবিটি আর নেই।',
+  // Said on the page when the sheet was closed before the answer came.
+  'blur.late': 'ছবিটি হয়তো ঝাপসা হয়নি। পোস্টের মেনু থেকে আবার চেষ্টা করুন।',
+  'blur.missing': 'ছবিটি আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+  // What can go wrong. No line says that nothing was blurred when no answer came: nobody knows.
+  'blur.signedOut': 'আপনি বেরিয়ে গেছেন। আবার ঢুকে এখানে ফিরে আসুন, দাগগুলো থাকবে।',
+  'blur.signIn': 'ঢুকুন',
+  'blur.blocked': 'এই ফোন বা অ্যাকাউন্ট থেকে ছবি বদলানো বন্ধ আছে। পোস্টটি মুছে ফেলতে পারবেন।',
+  'blur.gone': 'ছবিটি আর নেই, অথবা এখানে এখন অন্য একজন সদস্য ঢুকে আছেন।',
+  'blur.offline': 'ইন্টারনেট সংযোগ নেই। দাগগুলো এখানেই আছে, সংযোগ পেলে আবার চেষ্টা করুন।',
+  'blur.network': 'উত্তর আসার আগেই সংযোগ ভেঙে গেছে। দাগগুলো এখানেই আছে, আবার চেষ্টা করুন।',
+  'blur.failed': 'কিছু একটা কাজ করেনি। দাগগুলো এখানেই আছে, আবার চেষ্টা করুন।',
+  'blur.limit': 'অনেকবার চেষ্টা হয়েছে। {time} পরে আবার চেষ্টা করুন।',
 
   // — card 10: the camera-first flow —
 

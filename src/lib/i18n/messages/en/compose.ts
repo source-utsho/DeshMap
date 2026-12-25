@@ -22,6 +22,33 @@ export const compose: Translation<typeof source> = {
   // — card 8: photos on the server —
 
   // — card 9: the post camera and the member’s own blur —
+  // The blur editor. “blur.forGood” stands there before a photo of a post is blurred, “blur.onPhone” before one is sent.
+  'blur.photo': 'The photo, to mark parts on',
+  'blur.hint': 'Draw a finger over the part to blur. Tap a mark to take it away.',
+  'blur.keys': 'The arrow keys move the mark, + and - make it larger or smaller.',
+  'blur.mark': 'Blurred part {n}, remove',
+  'blur.undo': 'Undo',
+  'blur.add': 'Add a mark',
+  'blur.count': { one: '{n} part will be blurred.', other: '{n} parts will be blurred.' },
+  'blur.full': 'That is the most at one time. You can blur more afterwards.',
+  'blur.forGood': 'The clear picture is then destroyed. It cannot be brought back.',
+  'blur.onPhone': 'The clear picture does not leave your phone.',
+  'blur.yes': 'Blur these parts',
+  'blur.use': 'Done',
+  'blur.busy': 'Blurring…',
+  'blur.done': 'Blurred. The clear picture is gone.',
+  // Said on the page when the sheet was closed before the answer came.
+  'blur.late': 'The photo may not have been blurred. Try again from the post’s menu.',
+  'blur.missing': 'The photo could not be loaded. Check the internet connection and try again.',
+  // What can go wrong. No line says that nothing was blurred when no answer came: nobody knows.
+  'blur.signedOut': 'You are signed out. Sign in again and come back here: your marks stay.',
+  'blur.signIn': 'Sign in',
+  'blur.blocked': 'Changing photos from this phone or account is blocked. You can still delete the post.',
+  'blur.gone': 'The photo is no longer there, or another member is signed in here now.',
+  'blur.offline': 'No internet connection. Your marks are still here. Try again when you are connected.',
+  'blur.network': 'The connection broke before an answer came. Your marks are still here. Try again.',
+  'blur.failed': 'Something did not work. Your marks are still here. Try again.',
+  'blur.limit': 'Too many tries. Try again in {time}.',
 
   // — card 10: the camera-first flow —
 

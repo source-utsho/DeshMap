@@ -11,6 +11,7 @@ import { useI18n } from '@/components/providers/I18nProvider';
 import { partOr } from '@/components/ui/lazy-part';
 import { postPath } from '@/lib/posts/paths';
 import type { PageRef, PostItem } from '@/lib/posts/types';
+import { usePictures } from './blur-photo';
 import { CommentsWords, Likes, PostCard } from './PostCard';
 
 // The menu is code of its own: most readers of a page open none. Fetched when a finger comes down.
@@ -34,8 +35,9 @@ export interface LivePostProps {
   onGone: (id: string, how: 'deleted' | 'gone') => void;
 }
 
-export function LivePost({ post, here, whole, onGone }: LivePostProps) {
+export function LivePost({ post: given, here, whole, onGone }: LivePostProps) {
   const { lang, t } = useI18n();
+  const post = usePictures(given);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();

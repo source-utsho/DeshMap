@@ -68,6 +68,9 @@ export const posts: Translation<typeof source> = {
   // — card 8: photos on the server —
 
   // — card 9: the post camera and the member’s own blur —
+  'blur': 'Blur part of a photo',
+  'blur.which': 'Which photo?',
+  'blur.photo': 'Photo {n}/{total}',
 
   // — card 10: the camera-first flow —
 

@@ -91,6 +91,19 @@ async function openAddress(page: Page, { baseURL, after }: Parameters<Screen['op
   return page.locator('main');
 }
 
+/** The blur editor over a post's own address, with a mark the size of a finger in the corner and one in the middle. */
+async function openBlur(page: Page, at: Parameters<Screen['open']>[1]): Promise<Locator> {
+  const main = await openAddress(page, at);
+  await main.getByTestId('post-menu-button').click();
+  await main.getByTestId('post-blur').click();
+  await main.getByTestId('post-blur-photo').first().click();
+  const sheet = page.getByTestId('blur-sheet');
+  await sheet.getByTestId('blur-photo').tap({ position: { x: 3, y: 3 } });
+  await sheet.getByTestId('blur-add').click();
+  await expect(sheet.getByTestId('blur-mark')).toHaveCount(2);
+  return sheet;
+}
+
 const SCREENS: Screen[] = [
   // The example: a page that was there before, opened by a member made for it.
   {
@@ -241,6 +254,34 @@ const SCREENS: Screen[] = [
   // — card 8: photos on the server —
 
   // — card 9: the post camera and the member’s own blur —
+  {
+    name: 'which photo to blur',
+    async open(page, at) {
+      const main = await openAddress(page, at);
+      await main.getByTestId('post-menu-button').click();
+      await main.getByTestId('post-blur').click();
+      await expect(main.getByTestId('post-blur-photo')).toHaveCount(2);
+      return main;
+    },
+  },
+  {
+    name: 'blurring parts of a photo',
+    async open(page, at) {
+      return openBlur(page, at);
+    },
+  },
+  {
+    name: 'a blur that did not go through',
+    fails: true,
+    async open(page, at) {
+      const sheet = await openBlur(page, at);
+      // Signed out meanwhile: a long line, with a link under it.
+      await page.route('**/blur', (route) => route.fulfill({ status: 401, json: { type: 'signed_out' } }));
+      await sheet.getByTestId('blur-yes').click();
+      await expect(sheet.getByTestId('blur-problem').getByRole('link')).toBeVisible();
+      return sheet;
+    },
+  },
 
   // — card 10: the camera-first flow —
 
