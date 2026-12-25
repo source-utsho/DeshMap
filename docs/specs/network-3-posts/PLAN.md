@@ -525,10 +525,11 @@ in `CLIENT_NAMESPACES`.
 to finish merges the step branch in, as in step 2):
 
 - Part 1: 1 → (2 ∥ 3 ∥ 4) → (5 ∥ 6 ∥ 8) → (7 ∥ 12) → (9 ∥ 13 ∥ 14) → (10 ∥ 15) → (11 ∥ 16).
-- Cards 3 and 8 are built in two parts. **3a** (the shared page facts: `facts.tsx` and the four
-  headers) and **8a** (the photo rules as plain functions: the lock, `photo-position.ts`,
-  `at-site.ts`, the blur) need nothing from card 1 and run beside it. Cards 3 and 8 then build on
-  them, and each check stays with its card.
+- Three cards are built in two parts, because short sessions cost less than long ones. **3a** (the
+  shared page facts: `facts.tsx` and the four headers) and **8a** (the photo rules as plain
+  functions: the lock, `photo-position.ts`, `at-site.ts`, the blur) need nothing from card 1 and run
+  beside it; cards 3 and 8 then build on them. **5a** (the post card and the four pages) runs with 6
+  and 8; **5b** (the post's own address, sharing) runs with 7 and 12. Each check stays with its card.
 - **Part 1 ends after cards 11 and 16.** With the switch on in a test run, members can then post
   words and photos on every page, comment, like and delete, and read posts on pages, in the feed
   and on the map; nothing yet hides or removes a post, so the switch is **not** turned on in the
@@ -713,24 +714,25 @@ spec §7 and no others):
 - Touch: `JoinSheet.tsx`, `JoinSheetLazy.tsx` (`lead` prop); new `src/lib/posts/intent.ts` (the
   `do` grammar, + test); new `src/components/posts/member-action.ts` (`useMemberAction`: member →
   run; visitor → put `do` in the address and open the sheet; after refresh, run and clear); new
-  `src/components/posts/PostButton.tsx` (opens `PostSheetLazy`, a stub until card 7); `compose`
-  words (the lead line); new `e2e/net3-join-action.spec.ts`.
+  `src/components/posts/PostButton.tsx` (opens `PostSheetLazy`, a stub until card 7);
+  `src/components/contrib/ContributeEntry.tsx` (with the switch on: "Post", "Place", "Site check", so
+  that this card has a button to test); `compose` words (the lead line); new
+  `e2e/net3-join-action.spec.ts`.
 - Tests first: `intent.test.ts` — `post`, `like.<id>`, `comment.<id>`, `report.<id>` parse; anything
-  else is dropped. `net3-join-action.spec.ts` — a visitor taps "Post" on a place page, the sheet
+  else is dropped. `net3-join-action.spec.ts` — a visitor taps "Post" on a work's page, the sheet
   shows the lead line, joins by email code (step 2's file sender), and is back on the same page,
   signed in, with the post sheet open; the same through the fake Facebook (intent in the address).
 - Out of bounds: the post sheet itself.
 
 ### Card 7 — The post sheet, words only
 - Goal: "Post" on every page and on a work's entry opens the sheet; a post of words goes live.
-- Read: card 6's `PostButton`; `src/components/contrib/ContributeEntry.tsx`;
+- Read: card 6's `PostButton`;
   `HomeSheetLazy.tsx` (the lazy pattern); `src/components/ui/lazy-part.tsx`.
 - Touch: new `src/components/posts/PostSheetLazy.tsx`, `PostSheet.tsx` (the page, the name, "everybody
   sees it at once", the private-details line, the link to `/post-rules`, words box with the count,
   "Post", "Posted" line, "Try again" on failure; a `photos` slot for card 9; a `page` prop, and
   without it `PageChooser`), `PageChooser.tsx` (the work or place offered first, then search
-  through `/api/search`); `PostButton.tsx`; `PostsSection.tsx` (mount "Post");
-  `ContributeEntry.tsx` (with the switch on: "Post", "Place", "Site check"); `compose` words; new
+  through `/api/search`); `PostButton.tsx`; `PostsSection.tsx` (mount "Post"); `compose` words; new
   `e2e/net3-post-sheet.spec.ts`; `e2e/net3-layout.spec.ts`.
 - Tests first: `net3-post-sheet.spec.ts` — the sheet shows the page, the member's name in the line,
   the private-details line and the rules link before anything is typed; a post of words appears at
