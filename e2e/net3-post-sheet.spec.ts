@@ -218,6 +218,7 @@ for (const lang of LANGS) {
 
     // The next post is a new one, and stands above.
     await openSheet(page, who.displayName);
+    await expect(page.getByTestId('post-title')).toHaveText(w.post);
     await expect(box(page)).toHaveValue('');
     await box(page).fill('e2e দ্বিতীয়');
     await send(page).click();
@@ -439,8 +440,8 @@ test('a double tap sends once, and does not close what it has just sent', async 
   await page.waitForTimeout(500);
   await expect(sheet(page)).toBeVisible();
   expect(sent).toHaveLength(1);
-  // A slower double tap finds the answer there: "Close" in the place of "Post", and the post's address.
-  for (const id of ['post-done', 'post-see']) await page.getByTestId(id).dispatchEvent('click', { detail: 2 });
+  // A slower double tap finds the answer there: "Close" in the place of "Post", and the post's address. Or the cross.
+  for (const id of ['post-done', 'post-see', 'post-close']) await page.getByTestId(id).dispatchEvent('click', { detail: 2 });
   await page.waitForTimeout(300);
   await expect(page.getByTestId('post-sent')).toBeVisible();
   expect(await postsOf(who)).toEqual(['e2e দুই চাপ']);
@@ -462,6 +463,16 @@ test('closed by mistake, in each of the four ways: the words are there again', a
     await expect(opener(page)).toBeFocused();
     await expect.poll(() => entryIndex(page)).toBe(first);
   }
+  // Drawn again under the open sheet (a refresh that was still on its way when it opened): no entry is left behind.
+  await openSheet(page, who.displayName);
+  const drawn = page.waitForResponse((r) => r.request().headers().rsc === '1');
+  await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+  await (await drawn).finished();
+  await page.waitForTimeout(500);
+  await expect(box(page)).toHaveValue(words);
+  await page.getByTestId('post-close').click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect.poll(() => entryIndex(page)).toBe(first);
   expect(await postsOf(who)).toEqual([]);
 });
 

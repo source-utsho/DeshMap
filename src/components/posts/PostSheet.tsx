@@ -23,6 +23,7 @@ import { compose as composeBn } from '@/lib/i18n/messages/bn/compose';
 import { compose as composeEn } from '@/lib/i18n/messages/en/compose';
 import { postPath } from '@/lib/posts/paths';
 import { checkPostText, MAX_POST_LETTERS } from '@/lib/posts/text';
+import type { PostState } from '@/lib/posts/types';
 import { takeName } from './my-name';
 import { keepWords, PostDraft, type DraftProblem } from './post-draft';
 import type { PostSheetPartProps } from './PostSheetLazy';
@@ -51,6 +52,9 @@ async function readName(): Promise<Reader> {
     return { at: 'failed' };
   }
 }
+
+/** Only a post that everybody can see is said to be live. */
+const saidOf = (state: PostState) => (state === 'public' ? 'compose.sheet.sent' : 'compose.sheet.sent.notShown');
 
 function problemLine(problem: DraftProblem, lang: Lang, t: Translator): string {
   if (!('from' in problem)) return t(`compose.sheet.${problem.key}`);
@@ -91,7 +95,7 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
     };
   }, []);
 
-  const sentLine = sent && t(sent.state === 'public' ? 'compose.sheet.sent' : 'compose.sheet.sent.notShown');
+  const sentLine = sent && t(saidOf(sent.state));
   useEffect(() => {
     if (sentLine) onSent(sentLine, () => router.refresh());
   }, [sentLine, onSent, router]);
@@ -110,16 +114,15 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
       : problem && problemLine(problem, lang, t);
 
   const post = async () => {
-    await draft.send(page);
-    if (draft.shown) return;
+    const became = await draft.send(page);
+    if (!became || draft.shown) return;
     // The sheet was closed while the post was on its way.
-    const { sent, words } = draft.get();
-    if (sent) {
-      toast(t(sent.state === 'public' ? 'compose.sheet.sent' : 'compose.sheet.sent.notShown'), SAID);
+    if ('id' in became) {
+      toast(t(saidOf(became.state)), SAID);
       // Under another sheet that is open by now a refresh would leave that one's history entry behind.
       if (!document.querySelector('dialog[open]')) router.refresh();
     } else {
-      keepWords(page, words); // The page may have been left as well.
+      keepWords(page, draft.get().words); // The page may have been left as well.
       toast(t('compose.sheet.later'), SAID);
     }
   };
@@ -141,16 +144,7 @@ function Sheet({ page, draft: given, onDraft, onSignIn, close, onSent }: PostShe
 
   if (sent) {
     return (
-      <div
-        className="flex flex-none flex-col gap-2 px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]"
-        // The second click of a double tap on "Post" lands on what took its place: it asks for neither.
-        onClickCapture={(event) => {
-          if (event.detail < 2) return;
-          event.preventDefault();
-          event.stopPropagation();
-        }}
-        data-testid="post-sent"
-      >
+      <div className="flex flex-none flex-col gap-2 px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]" data-testid="post-sent">
         {/* In place of the sheet's own history entry, so that one step back is the page; and that page is drawn anew. */}
         <Link href={postPath(sent.id)} replace prefetch={false} onNavigate={() => void setTimeout(() => router.refresh())} className={buttonClass('outline', 'w-full no-underline')} data-testid="post-see">
           {t('compose.sheet.see')}

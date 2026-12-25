@@ -43,17 +43,21 @@ export class PostDraft {
     for (const look of this.#seen) look();
   }
 
-  /** A sheet opens: what was over when the last one closed is not said again, and words kept for a way back are here. */
   open(page: PageRef): void {
     this.shown = true;
     this.#stay();
-    const { words, problem } = this.#now;
+    this.#forget();
     const kept = takeWords(page);
-    this.#set({ sent: null, problem: problem && 'from' in problem && problem.from > Date.now() ? problem : null, words: words || (kept ?? '') });
+    if (kept && !this.#now.words) this.#set({ words: kept });
   }
-
   close(): void {
     this.shown = false;
+    this.#forget();
+  }
+  /** What is over is not said again by the sheet that opens next: only a limit that still holds. */
+  #forget(): void {
+    const { problem } = this.#now;
+    this.#set({ sent: null, problem: problem && 'from' in problem && problem.from > Date.now() ? problem : null });
   }
 
   write(words: string): void {
@@ -62,22 +66,24 @@ export class PostDraft {
     this.#set({ words, problem: problem && OF_THE_TRY.includes(problem.key) ? null : problem });
   }
 
-  /** Sends the post, once, however often it is called meanwhile. */
-  async send({ kind, id }: PageRef): Promise<void> {
+  /** Sends the post, once, however often it is called meanwhile. What became of it is in the state for a sheet that is open, and else for whoever sent it. */
+  async send({ kind, id }: PageRef): Promise<DraftState['sent'] | DraftProblem> {
     const check = checkPostText(this.#now.words);
-    if (this.#now.sending || !check.ok) return;
-    if (navigator.onLine === false) return this.#set({ problem: { key: 'offline' } });
+    if (this.#now.sending || !check.ok) return null;
+    if (navigator.onLine === false) return this.#failed({ key: 'offline' });
     const post = { page: { kind, id }, body: check.text };
     const same = JSON.stringify(post);
     if (this.#tried?.post !== same) this.#tried = { post: same, key: newKey() };
     this.#set({ sending: true, problem: null });
     const became = await ask({ key: this.#tried.key, ...post });
-    if ('id' in became) {
-      this.#tried = null;
-      this.#set({ sending: false, words: '', sent: became });
-    } else {
-      this.#set({ sending: false, problem: became });
-    }
+    if (!('id' in became)) return this.#failed(became);
+    this.#tried = null;
+    this.#set({ sending: false, words: '', sent: this.shown ? became : null });
+    return became;
+  }
+  #failed(problem: DraftProblem): DraftProblem {
+    this.#set({ sending: false, problem });
+    return problem;
   }
 
   /** The member goes to sign in again. On the way to Facebook the page is left, and the words wait in this tab. */

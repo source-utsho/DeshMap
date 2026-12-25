@@ -22,6 +22,7 @@ const keys = () => sent.map((one) => one.body.key);
 
 function draft(words = 'রাস্তার কাজ বন্ধ'): PostDraft {
   const one = new PostDraft();
+  one.open(PAGE); // a sheet shows it
   one.write(words);
   return one;
 }
@@ -90,6 +91,39 @@ describe('sending', () => {
     stop();
     one.write('x');
     expect(seen).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a sheet that was closed while the post was on its way', () => {
+  it('whoever sent it hears that it is there, and the sheet that opens next begins anew', async () => {
+    const one = draft();
+    const became = one.send(PAGE);
+    one.close();
+    expect(await became).toEqual({ id: 'AbCdEfGhIjKlMnOpQrStUv', state: 'public' });
+    expect(one.get()).toEqual({ words: '', sending: false, problem: null, sent: null });
+  });
+
+  it('or what went wrong, and the words are there', async () => {
+    answers = ['cut'];
+    const one = draft('এক');
+    const became = one.send(PAGE);
+    one.close();
+    expect(await became).toEqual({ key: 'network' });
+    expect(one.get()).toMatchObject({ words: 'এক', sending: false });
+    one.open(PAGE);
+    expect(one.get()).toEqual({ words: 'এক', sending: false, problem: null, sent: null });
+  });
+
+  it('opened again while it is still on its way, the sheet hears it itself', async () => {
+    const one = draft();
+    const became = one.send(PAGE);
+    one.close();
+    one.open(PAGE);
+    expect(one.get().sending).toBe(true);
+    await became;
+    expect(one.get().sent).not.toBeNull();
+    one.close();
+    expect(one.get().sent).toBeNull(); // not said again by the next one
   });
 });
 

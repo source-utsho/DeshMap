@@ -57,6 +57,8 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const then = useRef<(() => void) | null>(null);
+  /** The sheet's own history entry is still there. Its mark alone does not tell: a refresh that was on its way when the sheet opened wipes it. */
+  const entry = useRef(false);
   const [sheet, setSheet] = useState(() => (part ? { Part: part } : null));
   const [failed, setFailed] = useState(false);
   const [trying, setTrying] = useState(false);
@@ -92,8 +94,11 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
     if (!d.open) d.showModal();
     heading.current?.focus({ preventScroll: true });
     if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '');
+    entry.current = true;
     const onPop = () => {
-      if (history.state?.[MARK] !== true) d.close();
+      if (history.state?.[MARK] === true) return;
+      entry.current = false;
+      d.close();
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -122,7 +127,8 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
   const closed = () => {
     const next = then.current;
     then.current = null;
-    if (history.state?.[MARK] === true) {
+    if (entry.current) {
+      entry.current = false;
       if (next) window.addEventListener('popstate', next, { once: true });
       history.back();
     } else {
@@ -151,9 +157,15 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
         event.preventDefault();
         close();
       }}
-      // The second click of a double tap on "Post" lands here, on the backdrop: it is not a wish to close.
+      // The second click of a double tap on "Post", on the page or in the sheet, lands on whatever took
+      // its place: the backdrop, the cross, "Close". It asks for nothing.
+      onClickCapture={(event) => {
+        if (event.detail < 2) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && event.detail < 2) close();
+        if (event.target === event.currentTarget) close();
       }}
       aria-labelledby="post-heading"
       data-testid="post-sheet"
