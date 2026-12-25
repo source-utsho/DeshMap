@@ -9,6 +9,7 @@ import { PageFrame } from '@/components/shell/PageFrame';
 import { Mark } from '@/components/ui/Mark';
 import { toDigits } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
+import { postsLive } from '@/lib/posts/live';
 import { ABOUT_CONTENT } from './content';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -29,6 +30,7 @@ function Heading({ id, children }: { id: string; children: ReactNode }) {
 export default async function AboutPage() {
   const { lang, t } = await getT();
   const c = ABOUT_CONTENT[lang];
+  const privacy = postsLive() ? [...c.privacy.slice(0, -1), c.privacyPosts] : c.privacy;
   return (
     <PageFrame>
       <article data-testid="about-page" className="flex flex-col gap-10">
@@ -116,7 +118,7 @@ export default async function AboutPage() {
             {c.privacyTitle}
           </h2>
           <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-small text-fg marker:text-accent">
-            {c.privacy.map((line) => (
+            {privacy.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>

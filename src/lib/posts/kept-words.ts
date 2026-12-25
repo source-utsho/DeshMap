@@ -6,7 +6,10 @@
 
 import { WORDS_KEY as KEY } from './forget-reader';
 import { KEPT_MS, tab, type Store } from './intent';
-import { PAGE_KINDS, type PageRef, type PostPage } from './types';
+import { PAGE_KINDS, type SheetPage } from './types';
+
+/** Which page, without its name. */
+type Which = Pick<SheetPage, 'kind' | 'id'>;
 
 /** A try whose post is not known to be there: the next one goes under the same key. */
 export interface Tried {
@@ -16,7 +19,7 @@ export interface Tried {
 }
 
 export interface KeptWords {
-  page: PostPage;
+  page: SheetPage;
   words: string;
   /** The member who wrote them, by their tag (WRITTEN_BY). Without one they are for whoever signs in here next. */
   by?: string;
@@ -39,17 +42,17 @@ export function keepWords({ page: { kind, id, name }, words, by, photos, tried }
 function kept(now: number, store: Store | null): KeptWords | null {
   try {
     const { page, words, by, photos, tried, at } = JSON.parse(store?.getItem(KEY) ?? 'null') as {
-      page: { [is in keyof PostPage]?: unknown };
+      page: { [is in keyof SheetPage]?: unknown };
       tried?: { [is in keyof Tried]?: unknown };
       words?: unknown;
       by?: unknown;
       photos?: unknown;
       at?: unknown;
     };
-    const kind = PAGE_KINDS.find((one) => one === page.kind);
+    const kind = [...PAGE_KINDS, 'here' as const].find((one) => one === page.kind);
     if (!kind || typeof page.id !== 'string' || typeof page.name !== 'string' || typeof words !== 'string' || typeof at !== 'number' || now - at > KEPT_MS) return null;
     return {
-      page: { kind, id: page.id, name: page.name },
+      page: { kind, id: page.id, name: page.name } as SheetPage,
       words,
       by: typeof by === 'string' ? by : undefined,
       photos: photos === true || undefined,
@@ -61,7 +64,7 @@ function kept(now: number, store: Store | null): KeptWords | null {
 }
 
 /** The page that words were kept for. They stay where they are, for takeWords(). */
-export function keptPage(now = Date.now(), store: Store | null = tab()): PostPage | null {
+export function keptPage(now = Date.now(), store: Store | null = tab()): SheetPage | null {
   return kept(now, store)?.page ?? null;
 }
 
@@ -69,7 +72,7 @@ export function keptPage(now = Date.now(), store: Store | null = tab()): PostPag
  * What waited for this page and this member, once; else null. What nobody can have any more goes too:
  * another member's words, and old ones. Words for another page stay, for it.
  */
-export function takeWords(page: PageRef, by: string, now = Date.now(), store: Store | null = tab()): KeptWords | null {
+export function takeWords(page: Which, by: string, now = Date.now(), store: Store | null = tab()): KeptWords | null {
   const was = kept(now, store);
   if (was && (was.page.kind !== page.kind || was.page.id !== page.id)) return null;
   forgetWords(undefined, store);

@@ -5,7 +5,8 @@
 // find. The phone picks the places from the map's own place tiles (findItPlaceIds) and asks for
 // them by id (/api/findit): its position is never sent. Each work offers "I know where this is"
 // (the capture flow with "Pin it here" offered, off by default) and "Add a photo". Loaded on demand
-// by the live map's chip (src/components/live/LiveLayer.tsx).
+// by the live map's chip (src/components/live/LiveLayer.tsx). While people's posts are on, /capture sends the
+// first on to "Place" on the contribute page: a pin with no photo (network step 3, C67).
 
 import { Camera, MapPinPlus, RotateCcw, X } from 'lucide-react';
 import Link from 'next/link';

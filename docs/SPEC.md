@@ -257,14 +257,20 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   (`source = 'citizen'`).
 - **Photos:** up to 4 per submission, taken now or from the gallery; tagged before / during / after;
   stored re-encoded (WebP, max 1600 px) with metadata stripped after capture time and GPS are read.
+  With posts on (network step 3; docs/specs/network-3-posts, C9 to C11, C66): taken now, with the live
+  camera, with the phone's position.
 - **Report:** a category (work not started, stopped, poor quality, finished well, wrong information,
-  other) and up to 500 characters.
+  other) and up to 500 characters. With posts on (network step 3, C66) this and the open report below
+  give way to the post.
 - Sign-in (network step 2, owner ruling 17; while `DESHMAP_NET_SIGNUP` is off, passkey only, as
   before): by a **code** sent to an email address or a Bangladesh mobile number, or by **Facebook**,
   or by a **passkey** (WebAuthn); any one is enough, and a passkey can be added as an extra. No
   password. The email, number and Facebook identity are shown to nobody and are kept locked
   (docs/specs/network-2-sign-up/SPEC.md B10, B17, B21). Contributing
-  without an account is allowed from a device-bound anonymous identity, rate-limited.
+  without an account is allowed from a device-bound anonymous identity, rate-limited. With posts on
+  (network step 3): without an account a person can still suggest where a work is, report a mistake in
+  the record, and ask for a blur or a removal. Photos and words about a work are members' posts (C66 to
+  C68).
 - **Accounts** (network step 2, switch on; docs/SIGNUP.md):
   - Joining: "Join DeshMap" on the Feed, `/following` and `/me` opens one sheet: mobile number,
     email or Facebook (only the ways set up on the server; a way at its daily stop is shut for the
@@ -335,7 +341,8 @@ As built (map session, 9 Dec 2026; code map in docs/ARCHITECTURE.md "The map rou
   (`/open-report/[id]`: photos, what they show, road by name, area, date), on its union's (or
   pourashava's, city corporation's) page, and in the capture flow under the road it is on. It is
   never a pin or a line, is counted in no figure and changes no official record. A report whose
-  photos were all taken down is listed nowhere.
+  photos were all taken down is listed nowhere. With posts on (network step 3, C66) open reports and
+  their answers take nothing new; what was approved before stays to be read.
 - **Answers** (card 3b, 20 Dec 2026): on an approved open report anyone can say "this is work X"
   (kind `answer`). The chooser on the report's page lists the works on its road (by road code, and
   the works naming the road while `road_named` is open) and in its union, pourashava or city

@@ -4,12 +4,15 @@
 // approved open report: "this is work X" (src/lib/contrib/answer.ts). Stored as
 // pending: nobody but its author and the moderators sees it until a moderator approves it.
 // Works from the anonymous device identity; a signed-in account is recorded too.
+//
+// While people's posts are on (network step 3, C66) a pin and a site check are all it takes. Anything else is
+// refused as `closed`, also from a form that was left open from before: it would be a member's post.
 
 import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
 import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
-import { checkReportText, MAX_PENDING_PER_IDENTITY, MIN_PIN_ZOOM, pinInBangladesh, roundCoord } from '@/lib/contrib/rules';
+import { checkReportText, MAX_PENDING_PER_IDENTITY, MIN_PIN_ZOOM, pinInBangladesh, roundCoord, takenWithPosts } from '@/lib/contrib/rules';
 import { contributionBody } from '@/lib/contrib/bodies';
 import { answerableReport, ContribError, countPending, createContribution, ownAnswer, pendingConfirm, type NewContribution } from '@/lib/contrib/store';
 import { getWork, workIdOfRecord } from '@/lib/data';
@@ -17,6 +20,7 @@ import { checkOpenWhere } from '@/lib/data/open-reports';
 import { json, readJson } from '@/lib/http';
 import { identityOrRefusal } from '@/lib/identity';
 import { parseRecordId } from '@/lib/ids/record';
+import { postsLive } from '@/lib/posts/live';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +30,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const body = await readJson(request, contributionBody, 8_192);
   if (!body.ok) return body.response;
   const input = body.data;
+  if (postsLive() && !takenWithPosts(input.kind)) return refuse(403, 'closed');
 
   // Every kind is about a work but an open report, which is about a place (and maybe a road).
   let recordId: string | null = null;

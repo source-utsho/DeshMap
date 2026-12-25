@@ -35,6 +35,7 @@ export const contrib: Translation<typeof source> = {
   'pin.mapLabel': 'Map for showing the site',
   'pin.mapLoading': 'Loading the map…',
   'pin.mapError': 'The map could not be opened. Try again later, or send photos or a report.',
+  'pin.mapError.posts': 'The map could not be opened. Try again later.', // while people's posts are on
   'pin.zoomInButton': 'Zoom in',
 
   'photos.howTo': 'Up to 4 photos. For each, say whether it shows the work before, during or after.',
@@ -96,6 +97,8 @@ export const contrib: Translation<typeof source> = {
   'error.outside_bangladesh': 'The pin is outside Bangladesh.',
   'error.photos_not_found': 'The photos could not be found. Please choose them again.',
   'error.no_such_work': 'This work can no longer be found.',
+  // A form left open from before people's posts went on (network step 3, C66).
+  'error.closed': 'Not sent. Photos and words about a work are posts now: open the work’s page and press “Post”.',
 
   'status.pending': 'Waiting for review',
   'status.approved': 'Published',

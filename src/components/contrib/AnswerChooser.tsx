@@ -32,6 +32,8 @@ function errorKey(code: string) {
       return 'contrib.error.no_such_report' as const;
     case 'report_answered':
       return 'contrib.error.report_answered' as const;
+    case 'closed':
+      return 'contrib.error.closed' as const;
     default:
       return 'contrib.error.generic' as const;
   }

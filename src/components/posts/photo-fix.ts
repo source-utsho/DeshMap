@@ -56,6 +56,17 @@ export function inPhoneTime(clocks: Clocks, reading: Reading, now: number, { max
   return from(now, { strange: null, behind });
 }
 
+/** The newest position, reading after reading. */
+export interface Timed {
+  clocks: Clocks;
+  position: TimedPosition | null;
+}
+export const NO_POSITION: Timed = { clocks: NO_CLOCKS, position: null };
+export function withReading(was: Timed, { reading, now, limits }: { reading: Reading; now: number; limits: PhotoLimits }): Timed {
+  const { clocks, position } = inPhoneTime(was.clocks, reading, now, limits);
+  return { clocks, position: position ?? was.position };
+}
+
 export type Wait = 'none' | 'old' | 'outside' | 'rough';
 
 /** What the shutter waits for with this as the newest position; null when a photo can be taken now. Written so that a limit that is no number lets nothing through. A rough position does not say yet on which side of the border the phone is. */

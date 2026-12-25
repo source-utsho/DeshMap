@@ -26,6 +26,13 @@ describe('nearTile', () => {
       }
     }
   });
+  it('gives the source’s own titles only when they are asked for (while people’s posts are on)', async () => {
+    const [plain, titled] = [await nearTile(3075, 1769), await nearTile(3075, 1769, { titles: true })];
+    expect(plain.filter((w) => 'title' in w)).toEqual([]);
+    expect(titled.map((w) => ({ ...w, title: undefined }))).toEqual(plain);
+    const [record] = await sql<{ title: string }[]>`select title_en as title from pub.work where anchor_record_id = 'C-410849'`;
+    expect(titled.find((w) => w.rid === 'C-410849')?.title).toContain(record.title.trim().slice(0, 20));
+  });
   it('leaves out cancelled works, as the camera does', async () => {
     // A tile with two cancelled works that have an exact site (19 Dec 2026: 36 in the country).
     const [x, y] = [3062, 1780];

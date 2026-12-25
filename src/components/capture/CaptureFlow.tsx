@@ -380,6 +380,7 @@ export function CaptureFlow({ photo: given = null, fix: givenFix = null, near: g
       no_such_work: 'contrib.error.no_such_work',
       no_such_site: 'contrib.error.no_such_site',
       already_answered: 'contrib.error.already_answered',
+      closed: 'contrib.error.closed',
       no_such_place: 'capture.open.error.no_such_place',
       no_such_road: 'capture.open.error.no_such_road',
       not_an_image: 'contrib.photos.notImage',
