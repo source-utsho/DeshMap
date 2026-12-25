@@ -11,7 +11,7 @@ export const join = {
   // Entry points (server pages hand these to JoinButton).
   'entry.button': 'যোগ দিন',
   'entry.lead': 'যোগ দিলে আপনার এলাকা আর যা অনুসরণ করেন, সব যেকোনো ফোনে আপনার সাথে থাকবে। কোনো পাসওয়ার্ড লাগবে না।',
-  'entry.following': 'যোগ দিলে এই অনুসরণগুলো আপনার অ্যাকাউন্টে থাকবে, অন্য ফোনেও পাবেন।',
+  'entry.following': 'যোগ দিলে যা অনুসরণ করেন, তা যেকোনো ফোনে পাবেন।', // true with nothing followed yet too (C18 N11)
 
   // The sheet.
   title: 'DeshMap-এ যোগ দিন', // SPEC §5
@@ -125,6 +125,7 @@ export const join = {
   'area.helper': 'DeshMap খুললে এই এলাকার মানচিত্র ও ফিড আগে আসবে।', // SPEC §5
   'area.follows': 'বেছে নিলে এলাকাটি আপনার অনুসরণের তালিকাতেও যোগ হবে।', // C11c
   'area.offered': 'মানচিত্রে আপনি যে এলাকা দেখছিলেন',
+  'area.offered.choose': '{place} বেছে নিন', // the offered place as a button with a verb (C18 item 3)
   'area.search.label': 'অথবা অন্য এলাকা খুঁজুন',
   'area.search.first': 'আপনার এলাকা খুঁজুন',
   'area.search.hint': 'জেলা, উপজেলা, ইউনিয়ন, সিটি বা পৌরসভার নাম লিখুন',
@@ -134,6 +135,7 @@ export const join = {
   'area.search.failed': 'খোঁজা গেল না।',
   'area.search.again': 'আবার খুঁজুন',
   'area.skip': 'এখন নয়',
+  'area.continue': 'এগিয়ে যান', // "Keep my area where I am" on, the place known (C18 item 2)
   'area.later': 'পরে “আমার পাতা” থেকেও বেছে নিতে পারবেন।',
   'area.not.place': 'এই জায়গাটি এলাকা হিসেবে বেছে নেওয়া যায় না। একটি জেলা, উপজেলা বা ইউনিয়ন বেছে নিন।',
   'area.blocked': 'এই অ্যাকাউন্টে এখন এলাকা বেছে নেওয়া যাচ্ছে না।',
@@ -148,6 +150,10 @@ export const join = {
   'offer.cancelled': 'পাসকি যোগ হয়নি। আবার চেষ্টা করুন, অথবা “এখন নয়” বেছে নিন।',
   'offer.area': 'আপনার এলাকা {place}। আপনি এখন এটি অনুসরণ করছেন, “যা অনুসরণ করছেন” পাতায় দেখবেন।',
   'offer.area.full': 'আপনার এলাকা {place}। অনুসরণের তালিকা পূর্ণ, তাই এটি অনুসরণ করা হয়নি।', // C15 item 19
+  // Where the member is now ("Keep my area where I am"), in the switch's own words (contrib position.here.*): the area step's card and the passkey offer; not a chosen area (C18 item 2).
+  'here.place': 'এখন এখানে: {place}। আপনি এখানে থাকা পর্যন্ত এটি অনুসরণ করা হচ্ছে।',
+  'here.place.full': 'এখন এখানে: {place}। আপনার অনুসরণের তালিকা ভরা, তাই এটি অনুসরণ করা হয়নি।',
+  'here.now': 'এখন এখানে: {place}।',
 
   // Done.
   'done.joined': 'DeshMap-এ স্বাগতম, {name}।',
@@ -160,7 +166,7 @@ export const join = {
   'delete.button': 'অ্যাকাউন্ট মুছুন',
   'delete.title': 'অ্যাকাউন্টটি মুছে ফেলবেন?',
   'delete.what':
-    'অ্যাকাউন্ট, ঢোকার উপায় (জমা রাখা নম্বর, ইমেইল ও Facebook সহ), অনুসরণ ও এলাকা এখনই মুছে যাবে। অপেক্ষায় থাকা জমা তুলে নেওয়া হবে। অনুমোদিত ছবি ও রিপোর্ট থাকবে, তবে আপনার সাথে কোনো যোগ থাকবে না।', // SPEC §5
+    'অ্যাকাউন্ট, ঢোকার উপায় (জমা রাখা নম্বর, ইমেইল ও Facebook সহ), অনুসরণ ও এলাকা এখনই মুছে যাবে। অপেক্ষায় থাকা পাঠানো তথ্য তুলে নেওয়া হবে। অনুমোদিত ছবি ও রিপোর্ট থাকবে, তবে আপনার সাথে কোনো যোগ থাকবে না।', // SPEC §5
   'delete.also': 'জমা রাখা অবস্থান ও পাসকিও মুছে যাবে, সব ফোন ও কম্পিউটার থেকে আপনি বেরিয়ে যাবেন, আর এই ডিভাইসের অনুসরণ-তালিকা খালি হবে।',
   'delete.final': 'এটি ফেরানো যায় না। পরে আবার যোগ দিলে একটি নতুন অ্যাকাউন্ট হবে।',
   'delete.final.blocked': 'এটি ফেরানো যায় না, আর একই নম্বর, ইমেইল বা Facebook দিয়ে আবার যোগ দেওয়া যাবে না।',

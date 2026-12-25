@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PlaceResult, SearchResponse } from '@/lib/search/types';
 import { CATALOG } from '@/lib/i18n/messages';
-import { AREA_CHOICE_TIERS, areaLine, areaProblemLine, areaResults, enterChoice, isAreaChoice, offeredPlace, offerProblemLine, registrationProblem } from './area-client';
+import { AREA_CHOICE_TIERS, areaLine, areaOfferKey, areaProblemLine, hereKey, areaResults, enterChoice, isAreaChoice, offeredPlace, offerProblemLine, registrationProblem } from './area-client';
 
 const place = (placeId: string, tier: PlaceResult['tier'], extra: Partial<PlaceResult> = {}): PlaceResult => ({
   placeId,
@@ -135,5 +135,27 @@ describe('enterChoice (C15 item 21)', () => {
     expect(enterChoice({ status: 'error' }, [toke])).toBeNull();
     expect(enterChoice({ status: 'idle' }, [toke])).toBeNull();
     expect(enterChoice({ status: 'done' }, [])).toBeNull();
+  });
+});
+
+describe('areaOfferKey and hereKey (C18 item 2)', () => {
+  it('a chosen area says "your area"; where the member is now says "here now" in the switch’s own words', () => {
+    expect(areaOfferKey({ followed: true })).toBe('join.offer.area');
+    expect(areaOfferKey({ followed: false })).toBe('join.offer.area.full');
+    expect(areaOfferKey({ followed: true, here: true })).toBe('join.here.place');
+    expect(areaOfferKey({ followed: false, here: true })).toBe('join.here.place.full');
+    expect(areaOfferKey({ followed: null, here: true })).toBe('join.here.now');
+    expect(hereKey(true)).toBe('join.here.place');
+    for (const lang of ['bn', 'en'] as const) {
+      for (const k of ['place', 'place.full', 'now'] as const) {
+        expect(CATALOG[lang].join[`here.${k}`], `${lang} here.${k}`).toBe(CATALOG[lang].contrib[`position.here.${k}`]);
+      }
+      expect(CATALOG[lang].join['here.place']).not.toContain(lang === 'bn' ? 'আপনার এলাকা' : 'Your area');
+    }
+  });
+
+  it('the offered place is a button with a verb (C18 item 3)', () => {
+    expect(CATALOG.bn.join['area.offered.choose']).toBe('{place} বেছে নিন');
+    expect(CATALOG.en.join['area.offered.choose']).toBe('Choose {place}');
   });
 });

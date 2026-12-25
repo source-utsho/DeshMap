@@ -170,7 +170,16 @@ export function AccountPanel({ account, passkeys, join, ways }: AccountPanelProp
   const first = passkeys.length === 0;
   const addPasskey = supported && (
     <div>
-      <Button variant="soft" onClick={() => void register()} busy={busy === 'add'} disabled={busy !== null} icon={<Plus aria-hidden className="size-5" />} data-testid="add-passkey">
+      {/* The look of the ways' add buttons above it (WaysPanel's ADD_BUTTON, C18 N4): one style, one width. */}
+      <Button
+        variant="outline"
+        className="min-h-12 w-full justify-start gap-3 text-left"
+        onClick={() => void register()}
+        busy={busy === 'add'}
+        disabled={busy !== null}
+        icon={<Plus aria-hidden className="size-5 text-accent" />}
+        data-testid="add-passkey"
+      >
         {t(first ? 'contrib.me.passkey.add.first' : 'contrib.me.passkey.add')}
       </Button>
       <p className="mt-1.5 text-caption text-muted">{t(first ? 'contrib.me.passkey.addHint.first' : 'contrib.me.passkey.addHint.ways')}</p>

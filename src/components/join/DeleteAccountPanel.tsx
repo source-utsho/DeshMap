@@ -108,7 +108,8 @@ function Panel({ blocked, onClose }: DeleteAccountPanelProps) {
         <Button ref={keepRef} variant="primary" className="min-h-11" onClick={onClose} disabled={busy} data-testid="delete-keep">
           {t('join.delete.keep')}
         </Button>
-        <Button variant="outline" className="min-h-11" onClick={() => void remove()} busy={busy} data-testid="delete-confirm">
+        {/* Deleting is the dangerous answer: the red outline of the ways' "Remove" (C18 N5); keeping is the primary one, with the focus. */}
+        <Button variant="outline" className="min-h-11 border-st-overdue! text-st-overdue!" onClick={() => void remove()} busy={busy} data-testid="delete-confirm">
           {t('join.delete.confirm')}
         </Button>
       </div>

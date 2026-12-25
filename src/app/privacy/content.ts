@@ -538,7 +538,7 @@ function signupBn(setup: SignupSetup): SignupWords {
           body: [
             {
               list: [
-                `ইমেইল বা নম্বর দিয়ে ঢুকতে চাইলে দেশম্যাপ তার জন্য ${n(CODE_FACTS.digits)} অঙ্কের একটি কোড বানায়। কোডটি চলে ${d(CODE_FACTS.validSec)}, আর ${n(CODE_FACTS.tries)} বারের বেশি চেষ্টা করা যায় না। সার্ভার কোডটি নিজে রাখে না, রাখে শুধু তার এমন একটি গোপন চিহ্ন, যা থেকে কোডটি ফেরানো যায় না; কোড ব্যবহার হলে, বা ফুরোনোর ${d(CODE_FACTS.keptAfterEndSec)} পরে, তা মুছে যায়।`,
+                `ইমেইল বা নম্বর দিয়ে ঢুকতে চাইলে দেশম্যাপ তার জন্য ${n(CODE_FACTS.digits)} সংখ্যার একটি কোড বানায়। কোডটি চলে ${d(CODE_FACTS.validSec)}, আর ${n(CODE_FACTS.tries)} বারের বেশি চেষ্টা করা যায় না। সার্ভার কোডটি নিজে রাখে না, রাখে শুধু তার এমন একটি গোপন চিহ্ন, যা থেকে কোডটি ফেরানো যায় না; কোড ব্যবহার হলে, বা ফুরোনোর ${d(CODE_FACTS.keptAfterEndSec)} পরে, তা মুছে যায়।`,
                 delivery('email'),
                 delivery('mobile'),
                 'দেশম্যাপ কখনো ফোন করে কোড চায় না। কোড কাউকে বলবেন না।',
@@ -584,12 +584,12 @@ function signupBn(setup: SignupSetup): SignupWords {
                 passkeys: 'এই অ্যাকাউন্টের পাসকি মুছে যায়।',
                 position: 'অ্যাকাউন্টের সঙ্গে রাখা অবস্থান মুছে যায়।',
                 follows: 'অ্যাকাউন্টের অনুসরণ আর বেছে নেওয়া এলাকা মুছে যায়।',
-                sessions: 'সব ব্রাউজার থেকে আপনি বেরিয়ে যান।',
+                sessions: 'সব ফোন ও কম্পিউটার থেকে আপনি বেরিয়ে যান।',
                 codes: 'এর জন্য পাঠানো যে কোড বাকি ছিল, তা মুছে যায়।',
                 waiting: 'যা পাঠিয়েছিলেন আর এখনো অপেক্ষায় আছে, তা ফিরিয়ে নেওয়া হয়, যেমন আপনি নিজে [আমার পাতা](/me) থেকে ফেরাতে পারতেন।',
                 approved: 'অনুমোদিত ছবি ও রিপোর্ট থেকে যায়, কারণ সেগুলো কাজটি নিয়ে সবার জন্য খোলা তথ্যের অংশ; আপনার সঙ্গে সেগুলোর কোনো যোগ আর থাকে না।',
                 decisions: 'মডারেটরদের সিদ্ধান্তের খাতা থেকে যায়, অ্যাকাউন্ট ছাড়া।',
-                device: 'এই ব্রাউজারের ফোনের পরিচয় অ্যাকাউন্ট নয়, তাই থেকে যায় (আর কোনো মডারেটর সেটি আটকে দিয়ে থাকলে সেই আটকও থাকে); বের হলে তা মুছে যায়।',
+                device: 'এই ব্রাউজারের নিজস্ব পরিচয়টি কোনো অ্যাকাউন্ট নয়, তাই থেকে যায় (আর কোনো মডারেটর সেটি আটকে দিয়ে থাকলে সেই আটকও থাকে); বের হলে তা মুছে যায়।',
                 corrections: 'ভুল জানানোর অনুরোধ থেকে যায়, যেমন সবসময় থাকে।',
                 alerts: 'এই ফোনে সতর্কবার্তা চালু থাকলে তা আসতে থাকে, যত দিন না আপনি বন্ধ করেন।',
                 refused: 'কোনো মডারেটর আপনাকে আটকে দিয়ে থাকলে আপনার নম্বর, ইমেইল বা Facebook পরিচয়ের শুধু চিহ্নটুকু রাখা হয়, যাতে সেগুলো দিয়ে আবার অ্যাকাউন্ট খোলা না যায়। নম্বর বা ইমেইল নিজে রাখা হয় না।',
@@ -759,7 +759,7 @@ function signupEn(setup: SignupSetup): SignupWords {
                 passkeys: 'The account’s passkeys are deleted.',
                 position: 'The position kept with the account is deleted.',
                 follows: 'The account’s follows and its chosen area are deleted.',
-                sessions: 'Every browser is signed out.',
+                sessions: 'You are signed out on every phone and computer.',
                 codes: 'Any sign-in code still open for it is deleted.',
                 waiting: 'What you sent that is still waiting is withdrawn, as you could do yourself from [My page](/me).',
                 approved: 'Approved photos and reports stay, because they are part of the public picture of a work; nothing links them to you any more.',

@@ -901,14 +901,21 @@ toast, sheet, search overlay, filter panel, follow button, share button, languag
     (Bangla digits too); "Send a new code" counts down the minute. The preview code is drawn large
     and spaced under "Preview: no message was sent".
   - Area (`AreaChooser`, the same on `/me`): the helper line, the place on screen offered first as
-    one focused tap, a search field with results that say where each place lies ("কাপাসিয়া উপজেলা,
+    one focused tap, drawn as a button with a verb and a chevron ("{place} বেছে নিন" / "Choose
+    {place}", "the place you were looking at on the map" under it; the filled green look only once
+    chosen), a search field with results that say where each place lies ("কাপাসিয়া উপজেলা,
     গাজীপুর"), "Where I am now" beside the search inside its form (hidden while a search is typed)
     with SPEC's two lines under it before any tap (what is sent; "Only your latest position is
     kept…"), "Not now". After "Where I am now": the upazila (or city corporation) found and
     followed, the union or pourashava one tap away with "{place} stays in what you follow." under
     it, "Your position is stored (only the latest)…" under the place, then "Continue". Under the choice, "Keep my area
     where I am" as a 48 px switch (`role="switch"`), what it came to directly under it, then SPEC's
-    line, then "আরও জানুন" / "More" (a `<details>`) folding the follow and battery lines.
+    line, then "আরও জানুন" / "More" (a `<details>`) folding the follow and battery lines. With the
+    switch on and its place known, the step shows that place at the top in the switch's words ("এখন
+    এখানে: …") and a primary "এগিয়ে যান" / "Continue" above "Not now"; the passkey offer then says
+    "এখন এখানে", never "your area". Every position line tells the present state: a line about an
+    earlier press goes when another control stores or deletes the position, and `/me`'s
+    stored-position row changes at once (`position-said.ts`).
 - Area and position on `/me` (two sections after the account, h2 like it): the area or "none" with
   Choose / Change (opens the chooser in place) and the switch; the position row says only "Stored,
   last sent <date, time>" or "No position stored", with "Delete it". Never the point.

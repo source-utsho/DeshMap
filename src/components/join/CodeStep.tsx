@@ -167,7 +167,8 @@ export function CodeStep({
         >
           {left > 0 ? t('join.code.resend.wait', { n: left }) : t('join.code.resend')}
         </Button>
-        <Button type="button" variant="ghost" onClick={onChange} data-testid="join-change" className="w-full text-small text-muted">
+        {/* A way back, drawn as a link so it does not read like the countdown above it: the accent, underlined, 44 px (C18 N9). */}
+        <Button type="button" variant="ghost" onClick={onChange} data-testid="join-change" className="min-h-11 w-full text-small text-accent underline underline-offset-4">
           {t(way === 'mobile' ? 'join.code.change.mobile' : 'join.code.change.email')}
         </Button>
       </div>

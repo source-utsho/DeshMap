@@ -133,7 +133,7 @@ Each check is tested on a phone screen of 360×740, in Bangla and in English.
 | Preview sender | প্রিভিউ: কোনো বার্তা পাঠানো হয়নি। আপনার কোড {code} | Preview: no message was sent. Your code is {code} |
 | Text message | (English only) | DeshMap code: 123456. Valid for 10 minutes. DeshMap never asks for this code by phone. |
 | Way already used | এটি দিয়ে আগে থেকেই একটি অ্যাকাউন্ট আছে। সেটি দিয়ে ঢুকুন। | An account already uses this. Sign in with it instead. |
-| Delete, what happens | অ্যাকাউন্ট, ঢোকার উপায় (জমা রাখা নম্বর, ইমেইল ও Facebook সহ), অনুসরণ ও এলাকা এখনই মুছে যাবে। অপেক্ষায় থাকা জমা তুলে নেওয়া হবে। অনুমোদিত ছবি ও রিপোর্ট থাকবে, তবে আপনার সাথে কোনো যোগ থাকবে না। | The account, its ways to sign in (with the stored number, email and Facebook), its follows and its areas are deleted now. What is still waiting is withdrawn. Approved photos and reports stay, with no link to you. |
+| Delete, what happens | অ্যাকাউন্ট, ঢোকার উপায় (জমা রাখা নম্বর, ইমেইল ও Facebook সহ), অনুসরণ ও এলাকা এখনই মুছে যাবে। অপেক্ষায় থাকা পাঠানো তথ্য তুলে নেওয়া হবে। অনুমোদিত ছবি ও রিপোর্ট থাকবে, তবে আপনার সাথে কোনো যোগ থাকবে না। | The account, its ways to sign in (with the stored number, email and Facebook), its follows and its areas are deleted now. What is still waiting is withdrawn. Approved photos and reports stay, with no link to you. |
 
 The line "Way already used" is shown only to a person who is signed in and has just proved, with a
 code or on Facebook's screen, that the email, number or Facebook identity is theirs. It is never
