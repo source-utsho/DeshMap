@@ -98,7 +98,7 @@ async function refresh(page: Page) {
   await page.waitForTimeout(300);
 }
 
-/** Every request the page makes for the ways to join: the Join sheet asks once each time it opens. */
+/** Every request the page makes for the ways to join: the Join sheet asks each time it opens (twice in development, where React runs its effects twice). */
 function asksForWays(page: Page): string[] {
   const asked: string[] = [];
   page.on('request', (r) => {
@@ -153,10 +153,16 @@ async function goesOn(page: Page, name: string, id = work) {
   await expect(postSheet(page)).toHaveCount(1);
   await expect(postSheet(page)).toHaveAttribute('data-page', `work:${id}`);
   // Signed in as this member, and the page does not tell the name: it is kept for reading offline, and a phone is often shared.
-  const read = async (address: string) => (await page.request.get(address)).text();
+  const read = async (address: string) => (await page.request.get(address, { maxRetries: 2 })).text();
   expect(await read('/me')).toContain(name);
   expect(await read(page.url())).not.toContain(name);
   await expect(joinSheet(page)).toHaveCount(0);
+}
+
+/** The reader is where they tapped: Facebook brings the page back standing at its top. */
+async function atTheButton(page: Page) {
+  await expect(postButton(page)).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500); // it stands far down a work's page
 }
 
 /** Nothing opened, and nothing is on its way. */
@@ -196,6 +202,17 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
+/** The page's next drawing is held back until the answer is called. */
+async function holdBack(page: Page, address: string): Promise<() => void> {
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route(address, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return go;
+}
+
 /* ───────────── the journeys ───────────── */
 
 for (const lang of LANGS) {
@@ -226,7 +243,7 @@ for (const lang of LANGS) {
       // Why, said with the sheet's title to a screen reader too. The tap is in the address, for Facebook, and in this tab.
       await expect(joinSheet(page)).toHaveAccessibleDescription(WORDS[lang].lead);
       expect((await now(page)).at).toBe(`${at}&do=post`);
-      expect(JSON.parse((await now(page)).kept!)).toMatchObject({ do: 'post', path: `/w/${work}` });
+      expect(JSON.parse((await now(page)).kept!)).toMatchObject({ do: 'post', page: `/w/${work}` });
       await shot(page, `${lang}-2-join`);
 
       const name = newName();
@@ -267,6 +284,9 @@ for (const lang of LANGS) {
       await notNow(page);
       await goesOn(page, name);
       await asItWas(page, at);
+      await page.getByTestId('post-close').click();
+      await expect(postSheet(page)).toHaveCount(0);
+      await atTheButton(page);
       onlyTheFake(thirdParty);
     });
 
@@ -282,6 +302,7 @@ for (const lang of LANGS) {
       await waysWithLead(page, lang);
       await expect(page.getByTestId('join-error')).toContainText(WORDS[lang].facebookNo);
       expect((await now(page)).at).toBe(`${at}?do=post`); // still there for the second try
+      await atTheButton(page);
       await shot(page, `${lang}-4-back-no`);
 
       // An account that is there already: "done", and no step in between.
@@ -291,6 +312,7 @@ for (const lang of LANGS) {
       await page.keyboard.press('Escape');
       await expect(postSheet(page)).toHaveCount(0);
       await expect(postButton(page)).toBeFocused();
+      await atTheButton(page);
       // The router knows the address without `do` too: a refresh does not write the old one back.
       await refresh(page);
       await asItWas(page, at);
@@ -400,8 +422,12 @@ test.describe('without joining', () => {
   test('every way to close the Join sheet leaves the page as it was, with the focus on the button', async ({ page, context, baseURL }) => {
     test.slow();
     await visitor(context, baseURL!);
-    const at = `/w/${work}?record=${work}#records`; // as after a jump on the page
-    await page.goto(at);
+    // As after a tap on a link within the page, which leaves a history entry that Next's router knows nothing of.
+    await page.goto(`/w/${work}?record=${work}`);
+    const jump = page.locator('a[href^="#record-"]').first();
+    const at = `/w/${work}?record=${work}${await jump.getAttribute('href')}`;
+    await jump.click();
+    await asItWas(page, at);
     const ways: [string, () => Promise<unknown>][] = [
       ['the cross', () => page.getByTestId('join-close').click()],
       ['Escape', () => page.keyboard.press('Escape')],
@@ -423,6 +449,24 @@ test.describe('without joining', () => {
         expect(await entryIndex(page)).toBe(first);
       });
     }
+    // The router never took the sheet's address for the page's: drawn again, the page stands at the address
+    // the router knows (the jump was none of its business), and nothing of the tap comes back.
+    await refresh(page);
+    await asItWas(page, `/w/${work}?record=${work}`);
+    await atTheButton(page);
+
+    // And joining after such a jump leaves the reader where they were.
+    await jump.click();
+    await asItWas(page, at);
+    const member = await account();
+    await tapPost(page);
+    await byEmail(page, member.detail);
+    await goesOn(page, member.displayName);
+    await page.keyboard.press('Escape');
+    await expect(postSheet(page)).toHaveCount(0);
+    await atTheButton(page);
+    await asItWas(page, `/w/${work}?record=${work}`);
+    await context.clearCookies({ name: 'dm_session' });
 
     // With no fragment in the way the page has not moved by a pixel.
     await page.goto(`/w/${work}?record=${work}`);
@@ -446,6 +490,46 @@ test.describe('without joining', () => {
     await page.keyboard.press('Escape');
     await expect(joinSheet(page)).toHaveCount(0);
     await expect.poll(async () => (await now(page)).at).not.toContain('do=');
+  });
+
+  test('the second tap of a double tap does nothing in the sheet that has just opened', async ({ page, context, baseURL }) => {
+    test.slow();
+    await visitor(context, baseURL!);
+    await page.goto(`/w/${work}`);
+    await tapPost(page); // the sheet's code is here from now on
+    await page.keyboard.press('Escape');
+    await expect(joinSheet(page)).toHaveCount(0);
+    // The cross is there at once: if a second tap counted, it would close the sheet. A first tap does.
+    const second = (detail: number) =>
+      page.evaluate(async (n) => {
+        const part = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        part('post-button')!.click();
+        while (!part('join-close')) await new Promise(requestAnimationFrame);
+        part('join-close')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: n }));
+      }, detail);
+    await second(2);
+    await waysWithLead(page);
+    await page.waitForTimeout(600); // later, a second click means what it does anywhere
+    await page.getByTestId('join-close').dblclick();
+    await expect(joinSheet(page)).toHaveCount(0);
+    await second(1);
+    await expect(joinSheet(page)).toHaveCount(0);
+  });
+
+  test('a page drawn again under the open sheet: Facebook still knows the way back, and a new account gets its name step', async ({ page, context, baseURL, thirdParty }) => {
+    test.slow();
+    await visitor(context, baseURL!);
+    await steer(page, newDetail('facebook'));
+    await page.goto(`/w/${work}`);
+    await tapPost(page);
+    await refresh(page); // the router writes its own address, without `do`
+    await expect.poll(async () => (await now(page)).at).toBe(`/w/${work}`);
+    await answerOnFacebook(page, 'yes');
+    const name = newName();
+    await chooseName(page, name);
+    await notNow(page);
+    await goesOn(page, name);
+    onlyTheFake(thirdParty);
   });
 
   test('a member needs no Join sheet, and closes the post sheet the same four ways', async ({ page, context, baseURL }) => {
@@ -524,20 +608,18 @@ test.describe('in the middle of joining', () => {
     await visitor(context, baseURL!);
     await page.goto(`/w/${work}`);
     const member = await account();
+    const asked = asksForWays(page);
     await tapPost(page);
-    // The page's next drawing is held back.
-    let go = () => {};
-    const held = new Promise<void>((resolve) => (go = resolve));
-    await page.route(`**/w/${work}?*`, async (route) => {
-      await held;
-      await route.continue();
-    });
+    const go = await holdBack(page, `**/w/${work}?*`);
     await byEmail(page, member.detail);
     await expect(joinSheet(page)).toHaveCount(0, { timeout: 30_000 });
     await expect(postButton(page)).toHaveAttribute('aria-busy', 'true');
     await expect(postButton(page)).toBeFocused();
+    const once = asked.length;
     await postButton(page).click();
+    await page.waitForTimeout(400);
     await expect(page.locator('dialog')).toHaveCount(0);
+    expect(asked).toHaveLength(once); // nor one that opened and closed again
     go();
     await goesOn(page, member.displayName);
     await expect(postButton(page)).not.toHaveAttribute('aria-busy', /.*/);
@@ -628,6 +710,30 @@ test.describe('two “Post” buttons on one page', () => {
     await page.goBack();
     await expect(postSheet(page)).toHaveCount(0);
     await expect(buttons(page).nth(0)).toBeFocused();
+    await asItWas(page, '/styleguide');
+  });
+
+  test('while the page comes back for the one, a tap on the other opens nothing', async ({ page, context, baseURL }) => {
+    await visitor(context, baseURL!);
+    await page.goto('/styleguide');
+    const member = await account();
+    const asked = asksForWays(page);
+    await buttons(page).nth(0).click();
+    await waysWithLead(page);
+    const go = await holdBack(page, '**/styleguide?*');
+    await byEmail(page, member.detail);
+    await expect(joinSheet(page)).toHaveCount(0, { timeout: 30_000 });
+    await expect(buttons(page).nth(0)).toHaveAttribute('aria-busy', 'true');
+    const once = asked.length;
+    await buttons(page).nth(1).click();
+    await page.waitForTimeout(400);
+    await expect(page.locator('dialog')).toHaveCount(0);
+    expect(asked).toHaveLength(once);
+    go();
+    await expect(postSheet(page)).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await nothingOpens(page);
     await asItWas(page, '/styleguide');
   });
 

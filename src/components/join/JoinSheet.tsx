@@ -57,6 +57,8 @@ import { PasskeyOffer, type ChosenArea } from './PasskeyOffer';
 import { WaysStep, type WaysState } from './WaysStep';
 
 const MARK = '__deshmapJoin';
+/** The second tap of a double tap on the button that opened the sheet comes within this time. */
+const DOUBLE_TAP_MS = 500;
 /** The server lets a new code be asked for a minute after the last (handoff 80, `wait`). */
 const RESEND_MS = 60_000;
 
@@ -101,6 +103,7 @@ function Sheet({ back, lead, address: own, onClose }: JoinSheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef<(() => void) | null>(null);
+  const openedAt = useRef(0);
   // Preview codes shown in this sheet by address, so a send again inside the minute still shows one.
   // Memory only: gone when the sheet closes, never in storage.
   const keptCodes = useRef<KeptCodes>(new Map());
@@ -201,6 +204,7 @@ function Sheet({ back, lead, address: own, onClose }: JoinSheetProps) {
     const d = dialog.current;
     if (!d) return;
     if (!d.open) d.showModal();
+    openedAt.current ||= performance.now();
     heading.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -208,7 +212,9 @@ function Sheet({ back, lead, address: own, onClose }: JoinSheetProps) {
       d.close();
     };
     d.addEventListener('keydown', onKey);
-    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '', own);
+    // `__NA` is the mark of Next's router. The page's own entry has none after a tap on a link within the
+    // page (#record-…); without it the router would take the sheet's address for the page's.
+    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, __NA: true, [MARK]: true }, '', own);
     // An entry of the sheet's from before (the browser's Forward, a page loaded again): it is taken over.
     else if (own) history.replaceState(history.state, '', own);
     const onPop = () => {
@@ -488,6 +494,12 @@ function Sheet({ back, lead, address: own, onClose }: JoinSheetProps) {
     <dialog
       ref={dialog}
       onClose={closed}
+      // The sheet is there before a double tap has ended: its second tap is not for what now lies under the finger.
+      onClickCapture={(event) => {
+        if (event.detail < 2 || event.timeStamp - openedAt.current > DOUBLE_TAP_MS) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
       }}
@@ -542,6 +554,7 @@ function Sheet({ back, lead, address: own, onClose }: JoinSheetProps) {
                 busy={busy}
                 error={error}
                 facebookError={facebookLine ? say(facebookLine) : null}
+                returnTo={own}
                 onWay={(way) => go({ at: 'address', way })}
                 onPasskey={signInWithPasskey}
                 onLine={(next) => {

@@ -32,7 +32,7 @@ export function FacebookMark({ className }: { className?: string }) {
 export interface FacebookButtonProps {
   /** join: sign in or start an account; add: add Facebook to the signed-in account. */
   purpose: 'join' | 'add';
-  /** The DeshMap screen to come back to (path and query, no fragment). Default: this screen. */
+  /** The DeshMap screen to come back to (path and query, no fragment). Default: what the address bar says. */
   returnTo?: string;
   /** Default "Continue with Facebook". */
   label?: string;
@@ -73,8 +73,8 @@ export function FacebookButton({ purpose, returnTo, label, disabled = false, onL
     started.current = true;
     setGoing(true);
     onLine(null);
-    const candidates = returnTo ? [returnTo] : returnCandidates(window.location.pathname, window.location.search);
-    for (const candidate of candidates) {
+    const { pathname, search } = returnTo ? new URL(returnTo, window.location.origin) : window.location;
+    for (const candidate of returnCandidates(pathname, search)) {
       const answer = await post<{ url: string }>(START, { purpose, returnTo: candidate });
       if (answer.ok && typeof answer.data.url === 'string') {
         // Kept "going" on purpose: the page is leaving.

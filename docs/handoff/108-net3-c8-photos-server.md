@@ -13,9 +13,9 @@ Card `docs/specs/network-3-posts/cards/08-photos-server.md`, branch `net3-c8-pho
 | `GET /api/posts/photo/<id>?v=<v>`, small: `&size=thumb` | WebP, asked about again each time (304) · 404 for whoever may not have it |
 | `POST /api/posts/photo/<id>/blur` `{ spots: [{ x, y, w, h }] }`, 1 to 50 | 200 `{ id, v }`, the new `v` · 404 not theirs |
 
-Types: `NewPhoto`, `PhotoRefusal` (`photos.ts`), `BlurRect`, `PixelBox`, `markBox`, `MAX_MARKS` (`blur-cells.ts`, safe in the browser).
+Types: `NewPhoto`, `PhotoRefusal` (`photos.ts`), `BlurRect`, `MarkBox`, `markBox`, `drawCells`, `MAX_MARKS` (`blur-cells.ts`, safe in the browser).
 **Cards 9b, 10:** 8 unsent photos a member, and 30 uploads an hour: upload with the post, not at each press of the shutter.
-**Card 9a:** draw a mark as `markBox` gives it: null means no part of the photo. **Card 26:** a member's own blur destroys the clear
+**Card 9a:** draw a mark with `markBox` and `drawCells`, as the server does: null means no part of the photo. **Card 26:** a member's own blur destroys the clear
 copy kept for somebody else's request too, so "put back" can find nothing. **Card 5b:** add `/p/<id>` to `ofThePlace` in
 `net3-photo-place`. **Card 33:** the job `posts` and the limits `posts:photo:*` are in no document yet.
 Tests: `seedPost({ photos: [{ picture }] })` writes files too. `cleanPosts({ accounts })` does not find a post without an account: give its id.
@@ -39,6 +39,15 @@ Tests: `seedPost({ photos: [{ picture }] })` writes files too. `cleanPosts({ acc
 - Where the outlines know the district alone, the place stays empty, for the column takes no district. Today no point of the country is so.
 - A blocked member cannot blur, as they cannot post. They can delete.
 - Within a kilometre outside the border, or the phone's own accuracy, a point counts for the nearest upazila: the card's rule holds there too.
+
+## Changed after the review, by the lead
+
+- **The squares of a blur lie on one grid over the whole photo** (each 1/50 of its longer side), and every mark is widened to whole squares.
+  Before, each mark had squares of its own, and somebody with many small marks and the clear edges could work part of the picture out.
+- **A new file is announced in `app.photo_trash` before it is written**, due an hour later; the photo's row takes the line out. So a server
+  that stops in between leaves no picture behind. The sweep takes only lines whose time has come, by the database's clock.
+- The time a photo was taken is never later than now, whatever the phone's clock says. A test holds that the lookup of a place logs no position.
+- Known and left: 12 uploads at the same instant can pass the limit of 8; of 8 blurs of one photo at the same instant some answer "not found".
 
 ## Files outside the card's list
 

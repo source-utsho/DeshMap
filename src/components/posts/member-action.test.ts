@@ -17,7 +17,7 @@ let where: { pathname: string; search: string; hash: string };
 let held: Map<string, string>;
 const fetched = vi.fn();
 
-function open(address: string, { state = {}, kept }: { state?: object; kept?: { do: Intent; path?: string; at?: number } } = {}) {
+function open(address: string, { state = {}, kept }: { state?: object; kept?: { do: Intent; page?: string; at?: number } } = {}) {
   const set = (to: string) => {
     const url = new URL(to, 'https://deshmap.invalid');
     where = { pathname: url.pathname, search: url.search, hash: url.hash };
@@ -25,7 +25,7 @@ function open(address: string, { state = {}, kept }: { state?: object; kept?: { 
   };
   set(address);
   held = new Map();
-  if (kept) held.set('deshmap.do', JSON.stringify({ path: where.pathname, at: Date.now(), ...kept }));
+  if (kept) held.set('deshmap.do', JSON.stringify({ page: where.pathname, at: Date.now(), ...kept }));
   const history = {
     state: { __NA: true, tree: 'next', ...state } as Record<string, unknown>,
     replaceState(next: Record<string, unknown>, _: string, url: string) {
@@ -41,7 +41,7 @@ function open(address: string, { state = {}, kept }: { state?: object; kept?: { 
 
 /** A button of the page, as useMemberAction puts it in. */
 function button(id: string, member: boolean, intent: Intent = 'post') {
-  const part = { intent, member, run: vi.fn(), join: vi.fn<Part['join']>(() => void desk.takeSheet(id)) } satisfies Part;
+  const part = { intent, member, run: vi.fn(), show: vi.fn(), join: vi.fn<Part['join']>(() => void desk.takeSheet(id)) } satisfies Part;
   return { ...part, id, leave: desk.enter(id, part) };
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -67,6 +67,10 @@ describe('a page that opens with a `do`', () => {
     expect(one.run).toHaveBeenCalledTimes(1);
     expect(two.run).not.toHaveBeenCalled();
     expect(one.join).not.toHaveBeenCalled();
+    // The page has come back standing at its top: its button is brought into view, and before anything opens over it.
+    expect(one.show).toHaveBeenCalledTimes(1);
+    expect(one.show.mock.invocationCallOrder[0]).toBeLessThan(one.run.mock.invocationCallOrder[0]);
+    expect(two.show).not.toHaveBeenCalled();
     // Out of the address and out of the tab. The router is told, or its next refresh would write it back.
     expect(writes).toEqual([{ url: '/w/C-1?record=C-1', told: true }]);
     expect(held.size).toBe(0);
@@ -110,7 +114,7 @@ describe('a page that opens with a `do`', () => {
       ['/w/C-1?do=post#join=done', {}],
       [`/w/C-1?do=${LIKE}#join=done`, {}],
       [`/w/C-1?do=${LIKE}#join=done`, { kept: { do: 'post' } }],
-      ['/w/C-1?do=post#join=done', { kept: { do: 'post', path: '/w/C-2' } }],
+      ['/w/C-1?do=post#join=done', { kept: { do: 'post', page: '/w/C-2' } }],
       ['/w/C-1?do=post#join=done', { kept: { do: 'post', at: Date.now() - day } }],
       ['/w/C-1?do=post#join=done', { kept: { do: 'post', at: Date.now() + day } }],
       ['/w/C-1?do=post&do=post#join=done', { kept: { do: 'post' } }],
@@ -127,12 +131,24 @@ describe('a page that opens with a `do`', () => {
         for (const b of parts) {
           expect(b.run, `${address} ${member}`).not.toHaveBeenCalled();
           expect(b.join, `${address} ${member}`).not.toHaveBeenCalled();
+          expect(b.show, `${address} ${member}`).not.toHaveBeenCalled();
         }
         expect(writes, `${address} ${member}`).toEqual([{ url: '/w/C-1', told: true }]);
         expect(held.size).toBe(0);
       }
     }
     expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('on the map a tap is for the place that is open there, not for another one', async () => {
+    for (const [address, times] of [['/?place=U-166&do=post#join=done', 1], ['/?place=U-167&do=post#join=done', 0], ['/?do=post#join=done', 0]] as const) {
+      vi.resetModules();
+      desk = await import('./member-action');
+      open(address, { kept: { do: 'post', page: '/?place=U-166' } });
+      const b = button('1', true);
+      await settled();
+      expect(b.run, address).toHaveBeenCalledTimes(times);
+    }
   });
 
   it('an address without one is not touched, whatever else it carries', async () => {
@@ -173,6 +189,7 @@ describe('a page that opens with a `do`', () => {
     const [one, two] = [button('1', false), button('2', false)];
     await settled();
     expect(one.join.mock.calls).toEqual([['#join=no', true]]);
+    expect(one.show.mock.invocationCallOrder[0]).toBeLessThan(one.join.mock.invocationCallOrder[0]);
     expect(two.join).not.toHaveBeenCalled();
     // The page's own entry is clean. The router is not told: the sheet stands at the address with
     // `do`, and its closing puts the router right; a write of the router's in between must not take
@@ -322,7 +339,7 @@ describe('signed out meanwhile, though the page was drawn for a member', () => {
     await settled();
     expect(two.join).toHaveBeenCalledExactlyOnceWith('', true);
     expect(one.join).not.toHaveBeenCalled();
-    expect(JSON.parse(held.get('deshmap.do')!)).toMatchObject({ do: 'post', path: '/w/C-1' });
+    expect(JSON.parse(held.get('deshmap.do')!)).toMatchObject({ do: 'post', page: '/w/C-1' });
   });
 });
 

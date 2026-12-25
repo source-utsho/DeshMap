@@ -93,7 +93,8 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
     if (!d) return;
     if (!d.open) d.showModal();
     heading.current?.focus({ preventScroll: true });
-    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '');
+    // `__NA` is the mark of Next's router, which a page's entry lacks after a tap on a link within the page (JoinSheet.tsx).
+    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, __NA: true, [MARK]: true }, '');
     entry.current = true;
     const onPop = () => {
       if (history.state?.[MARK] === true) return;
