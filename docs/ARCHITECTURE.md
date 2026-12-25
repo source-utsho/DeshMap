@@ -1206,7 +1206,8 @@ used exactly as before. Without the memory switch a read-only server answers eve
   Use `&` instead of `?` if the URL already has parameters.
 - On a read-only server, a work page without AI text still calls `requestAiText()` from the browser.
   Its insert into `app.ai_request` is refused, the server logs "ai request not recorded", and the
-  page is unaffected. This queues a work for the AI worker; it never makes a paid call.
+  page is unaffected. (On a server that may write, that call only puts the work in the AI worker's
+  queue; it never makes a paid call.)
 
 Integration tests write only to `deshmap_test` (`src/test/db.ts` `testSql()`), which
 `src/test/int-setup.ts` migrates before they run. `pub` may be swapped by a nightly build while
