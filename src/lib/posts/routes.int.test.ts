@@ -220,6 +220,15 @@ describe('DELETE /api/posts/[postId]', () => {
     expect(await db`select 1 from app.post where account_id = ${me}`).toHaveLength(0);
   });
 
+  it('uses up nothing of what a member may post', async () => {
+    const me = await member();
+    await signIn(me);
+    vi.stubEnv('DESHMAP_POSTS_PER_HOUR', '2');
+    vi.stubEnv('DESHMAP_POSTS_PER_DAY', '2');
+    for (let i = 0; i < 3; i++) expect((await remove((await seedPost({ accountId: me }, db)).postId)).status).toBe(204);
+    expect([(await send()).status, (await send()).status, (await send()).status]).toEqual([201, 201, 429]);
+  });
+
   it('is open to a member who is blocked: what one has posted can be deleted at any time (C7)', async () => {
     const me = await member();
     await signIn(me);

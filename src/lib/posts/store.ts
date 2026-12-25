@@ -8,6 +8,7 @@
 
 import 'server-only';
 import { sql as defaultSql, type Sql } from '../db';
+import { quietly } from '../db/quietly';
 import { rateLimit } from '../http/rate-limit';
 import { IDENTITY_ID, newIdentityId } from '../identity/token';
 import { resolvePage } from './page';
@@ -103,8 +104,7 @@ export async function createPost({ accountId, key, page: ref, body }: NewPost, c
   if (!words.ok) return { ok: false, reason: words.reason === 'empty' ? 'empty_post' : 'post_too_long' };
 
   try {
-    return await db.begin(async (raw): Promise<CreatePost> => {
-      const tx = raw as unknown as Sql;
+    return await quietly(async (tx): Promise<CreatePost> => {
       // Held until the end: an account that is deleted or blocked now is so before this post or after
       // it, and whoever then takes away its posts finds this one.
       const [account] = await tx<{ blocked: boolean }[]>`select blocked_at is not null as blocked from app.account where account_id = ${accountId} for share`;
@@ -134,7 +134,7 @@ export async function createPost({ accountId, key, page: ref, body }: NewPost, c
 
       await tally(tx, 'made', now);
       return { ok: true, made: true, postId, state: row.state };
-    });
+    }, db);
   } catch (error) {
     if (error instanceof NotMade) return error.answer;
     throw error;

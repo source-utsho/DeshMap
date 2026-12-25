@@ -24,7 +24,9 @@ live for everyone now.", a way to the post, and "Close"; behind the sheet the pa
   waits. Letters are counted with `letterCount`, as the server does.
 - **Nothing typed is lost.** Closing the sheet by mistake keeps the words while the page stays open.
 - **The same words, the same key.** Every try with unchanged words sends the same `key`, so a second try
-  after a lost answer posts once. Changed words get a new key.
+  after a lost answer posts once. Changed words get a new key. Once an answer has come the key is dropped, and
+  nothing is sent again without a tap: a key is free again when its post is deleted, so a late second try
+  would bring the post back.
 - **Each answer has its line, and the words stay:** no network or a server error ("Try again"); signed out in
   the meantime (a way to sign in and come back to the same words); blocked; a limit, with the time from
   which the member can post again, in Dhaka time; a page that is gone.
