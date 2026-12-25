@@ -67,7 +67,7 @@ describe.each(['bn', 'en'] as const)('one’s own post or comment (%s)', (lang) 
     expect(new Set(said).size, 'each rule has its own words').toBe(RULE_KEYS.length);
     for (const words of [...said, line('some_old_rule')]) {
       expect(words.startsWith(lang === 'bn' ? 'যে নিয়মে:' : 'The rule:'), words).toBe(true);
-      expect(words, 'words, not the key').not.toMatch(/some_old_rule|posts\.|undefined/);
+      expect(words, 'words, not the key').not.toMatch(/some_old_rule|posts\.\w|undefined/);
       // Being about an election is no reason (C49).
       expect(words).not.toMatch(/election|campaign|candidate|নির্বাচন|ভোট|প্রার্থী|প্রচার/i);
     }
@@ -86,7 +86,7 @@ describe.each(['bn', 'en'] as const)('one’s own post or comment (%s)', (lang) 
       for (const kind of NOTICE_KINDS) {
         if (kind === 'blurred' && about === 'comment') continue; // a comment has no photo
         const line = told([notice({ kind, about })]);
-        expect(line, `${kind} ${about}`).not.toMatch(/posts\.|undefined|\{/);
+        expect(line, `${kind} ${about}`).not.toMatch(/posts\.\w|undefined|\{/);
         expect(line, `${kind} ${about}`).toMatch(lang === 'bn' ? (about === 'post' ? /পোস্ট/ : /মন্তব্য/) : about === 'post' ? /\bpost\b/ : /\bcomment\b/);
         all.push(line);
       }

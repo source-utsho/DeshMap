@@ -4,7 +4,7 @@
 
 import { ArrowLeft, ArrowRight, Navigation, X } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { FeedSections } from '@/components/feed/FeedSections';
 import { buttonClass } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -83,7 +83,17 @@ export function NowSummary({ lang, t, now, chosen, headingId, compact = false }:
           ))}
         </ul>
       )}
-      {money.length > 0 && <p className={cn('num text-small text-muted', !compact && 'mt-1')}>{money.join(' · ')}</p>}
+      {money.length > 0 && (
+        <p className={cn('num text-small text-muted', !compact && 'mt-1')}>
+          {/* Where the line is too short for both, each stays whole. */}
+          {money.map((fact, i) => (
+            <Fragment key={fact}>
+              {i > 0 && ' · '}
+              <span className="inline-block">{fact}</span>
+            </Fragment>
+          ))}
+        </p>
+      )}
       {/* A place's sheet leaves this out (it said the same on every place and pushed the works down;
           the layers panel says it): review round 2. */}
       {!compact && <p className="mt-1.5 text-caption text-muted">{t('map.now.explain')}</p>}
@@ -257,10 +267,21 @@ export function PlaceBody({
   me,
 }: Words & { place: SheetPlace; feed: PlaceFeed; now: NowNumbers; chosen: boolean; posts?: ReactNode; me?: ReactNode }) {
   const name = placeName(place, lang);
+  const summary = <NowSummary lang={lang} t={t} now={now} chosen={chosen} compact />;
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-8">
       <NearMeCard placeId={place.placeId} />
-      <NowSummary lang={lang} t={t} now={now} chosen={chosen} compact />
+      {/* The way to "My page" stands at the end of the money line, under the closing cross: the row of
+          buttons below is full at 360 px. Its 44 px reach from the top of the sheet's body, which cuts
+          what stands out of it, to just above those buttons. */}
+      {me ? (
+        <div className="flex items-end gap-1">
+          {summary}
+          <div className="-mt-1 -mr-2 -mb-3 ml-auto">{me}</div>
+        </div>
+      ) : (
+        summary
+      )}
       {/* One row of fixed height: the follow and share buttons arrive after the page (HomeSheetLazy)
           and must not move the feed when they do (no layout shift; review round 1). */}
       <div className="flex h-11 flex-nowrap items-center gap-2 whitespace-nowrap" data-testid="place-actions">
@@ -270,7 +291,6 @@ export function PlaceBody({
         </Link>
         <FollowButton kind="place" id={place.placeId} className="min-h-11 px-4 text-small" />
         <ShareButton kind="place" id={place.placeId} title={name} iconOnly />
-        {me}
       </div>
       {/* The posts under the first list of works: the sheet opens on what it always showed, and they are
           within reach, which the end of a feed that grows as it is read is not (network step 3, C26). */}

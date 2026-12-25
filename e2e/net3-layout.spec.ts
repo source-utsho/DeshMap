@@ -4,7 +4,7 @@ import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { makeJpeg } from '../src/lib/contrib/testing/images';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
-import { cleanPosts, seedComment, seedPost, type SeedPost } from '../src/lib/posts/testing';
+import { cleanPosts, seedComment, seedNotice, seedPost, type SeedPost } from '../src/lib/posts/testing';
 import { expect, test } from './fixtures';
 
 // Network step 3, check C69: every screen of the step on a phone, 360 px wide, in Bangla and in
@@ -163,6 +163,17 @@ async function openSheet(page: Page, { lang, after }: Parameters<Screen['open']>
     sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
   });
   return section;
+}
+
+/** A member with something new on "My page", signed in here: one hidden post. */
+async function toldMember(page: Page, { baseURL, after }: Parameters<Screen['open']>[1]) {
+  const member = await e2eAccount({ displayName: 'e2e মোহাম্মদ আনোয়ারুল ইসলাম চৌধুরী' });
+  after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+  after(() => cleanPosts({ accounts: [member.accountId] }));
+  const { postId } = await seedPost({ accountId: member.accountId, state: 'hidden', createdAt: new Date(Date.now() - 86_400_000) });
+  await seedNotice({ accountId: member.accountId, kind: 'hidden', postId });
+  await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+  return member;
 }
 
 const SCREENS: Screen[] = [
@@ -428,6 +439,96 @@ const SCREENS: Screen[] = [
   },
 
   // — card 15: My page and the way to it —
+  {
+    name: 'my posts and comments in every state, some with something new',
+    async open(page, at) {
+      const { accountId } = await toldMember(page, at);
+      const photo = { placeId: 'U-166', rough: true, picture: await sharp(await makeJpeg(480, 360)).webp().toBuffer() };
+      const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+      const open = await seedPost({ accountId, page: { kind: 'place', id: 'U-166' }, body: 'রাস্তার কাজ তিন মাস ধরে বন্ধ।', photos: [photo], createdAt: ago(9) });
+      await seedPost({ accountId, state: 'waiting', body: 'দীর্ঘশব্দ'.repeat(9), createdAt: ago(8) });
+      const removed = await seedPost({ accountId, page: { kind: 'place', id: 'U-166' }, state: 'removed', removedRule: 'crime', createdAt: ago(7) });
+      await seedNotice({ accountId, kind: 'removed', postId: removed.postId, rule: 'crime', note: `${'কোনো সূত্র ছিল না। '.repeat(5)}${'long-'.repeat(14)}`, seenAt: ago(1) });
+      await seedNotice({ accountId, kind: 'report_decided', postId: open.postId.split('').reverse().join(''), rule: 'hate' });
+      for (const state of ['public', 'hidden', 'removed'] as const) await seedComment({ postId: open.postId, accountId, state, removedRule: 'pretend', body: `https://example.com/${'long-'.repeat(12)}`, createdAt: ago(6) });
+      await page.goto('/me');
+      const mine = page.getByTestId('my-posts');
+      await expect(mine.getByTestId('own-item')).toHaveCount(7);
+      await mine.locator('[data-item]').last().getByTestId('post-menu-button').click();
+      await expect(mine.getByTestId('post-delete')).toBeVisible();
+      return mine;
+    },
+  },
+  {
+    name: 'my page with nothing on it yet',
+    async open(page, { baseURL, after }) {
+      const member = await e2eAccount();
+      after(() => cleanSignup({ accounts: [member.accountId], details: [member] }));
+      await page.context().addCookies([{ ...member.cookie, url: baseURL }]);
+      await page.goto('/me');
+      return page.getByTestId('my-posts');
+    },
+  },
+  {
+    name: 'the way to my page in the bar of a page',
+    async open(page, at) {
+      await toldMember(page, at);
+      await page.goto('/about');
+      return page.getByTestId('my-page-link');
+    },
+  },
+  {
+    name: 'the way to my page in the sheet of a place',
+    async open(page, at) {
+      await toldMember(page, at);
+      await page.goto('/?place=U-166');
+      const buttons = page.getByTestId('place-actions').locator('a, button');
+      await expect(buttons, 'Follow and Share come with the page’s code').toHaveCount(3);
+      expect(await buttons.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)), 'words that stand out of their button').toEqual([]);
+      // The link reaches beyond the line it stands in: a finger at any edge of it, or of what is around it, meets the right one.
+      const missed = await page
+        .getByTestId('sheet')
+        .locator('[data-testid="place-close"], [data-testid="my-page-link"], [data-testid="place-actions"] :is(a, button)')
+        .evaluateAll((all) =>
+          all.filter((el) => {
+            const { left, right, top, bottom } = el.getBoundingClientRect();
+            const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+            return ([[x, top + 1], [x, bottom - 1], [left + 1, y], [right - 1, y]] as const).some(([px, py]) => !el.contains(document.elementFromPoint(px, py)));
+          }).map((el) => el.outerHTML.slice(0, 120)),
+        );
+      expect(missed, 'covered at an edge').toEqual([]);
+      return page.getByTestId('my-page-link').locator('xpath=../..');
+    },
+  },
+  {
+    name: 'the way to my page in the sheet of a work',
+    async open(page, at) {
+      await toldMember(page, at);
+      const [work] = await e2eDb()<{ id: string }[]>`select anchor_record_id as id from pub.work where upazila_id = 'U-166' and anchor_record_id like 'C-%' order by work_id limit 1`;
+      await page.goto(`/?work=${work!.id}`);
+      return page.getByTestId('work-open').locator('..');
+    },
+  },
+  {
+    name: 'the way to my page in the sheet of the country',
+    async open(page, at) {
+      await toldMember(page, at);
+      await page.goto('/');
+      await page.getByTestId('sheet-handle').focus();
+      await page.keyboard.press('ArrowUp');
+      const link = page.getByTestId('my-page-link');
+      await expect(link).toBeVisible();
+      return link.locator('xpath=ancestor::nav');
+    },
+  },
+  {
+    name: 'the way to my page in the feed',
+    async open(page, at) {
+      await toldMember(page, at);
+      await page.goto('/?pane=stories');
+      return page.getByTestId('feed-pane').getByTestId('feed-tabs').locator('..');
+    },
+  },
 
   // — card 16: latest posts on the map’s sheets —
   {

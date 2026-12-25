@@ -38,7 +38,7 @@ function withNews(before: Own['news'], now: Own['news']): Own['news'] {
 }
 
 export function MyPosts({ first, news, told }: Own) {
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   /** What gets the focus once it is drawn: an item by its id, or the section's title. */
@@ -159,9 +159,10 @@ export function MyPosts({ first, news, told }: Own) {
           <p className="text-body text-fg" data-testid="my-posts-none">
             {t('posts.mine.none')}
           </p>
-          <Link href={paneHref('/', 'stories')} className={buttonClass('soft', 'no-underline')}>
+          {/* Loaded anew, not by the router: the panes of the map look at the address when they are made, and then it is still this page's. */}
+          <a href={paneHref('/', 'stories')} className={buttonClass('soft', 'no-underline')}>
             {t('posts.mine.start')}
-          </Link>
+          </a>
         </div>
       )}
       {told.length > 0 && (

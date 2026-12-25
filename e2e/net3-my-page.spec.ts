@@ -65,6 +65,12 @@ const link = (page: Page) => page.getByTestId('my-page-link').filter({ visible: 
 /** What it calls itself to a screen reader: the mark in words too. */
 const called = (lang: Lang, news: boolean) => (news ? new RegExp(`^${WORDS[lang].me}.+${WORDS[lang]['me.news']}$`) : WORDS[lang].me);
 
+/** Of the whole country the map's sheet is low at first; what is in it comes up with a pull at its handle. */
+async function raise(page: Page): Promise<void> {
+  await page.getByTestId('sheet-handle').focus();
+  await page.keyboard.press('ArrowUp');
+}
+
 async function marked(page: Page, lang: Lang, news: boolean, where: string): Promise<void> {
   await expect(link(page), where).toHaveCount(1);
   await expect(link(page), where).toHaveAccessibleName(called(lang, news));
@@ -159,6 +165,7 @@ for (const lang of LANGS) {
     for (const address of ['/', '/?place=U-166', `/?work=${at.id}`, `/w/${at.id}`, '/place/U-166', '/about', '/?pane=stories']) {
       await page.goto(address);
       if (address.includes('pane')) await expect(page.getByTestId('feed-pane')).toBeVisible();
+      if (address === '/') await raise(page);
       await marked(page, lang, true, address);
     }
     const tab = await context.newPage();
