@@ -70,9 +70,10 @@ badge's second line, the preview, the work page, /data).
 **A ring is always visible and tappable; base-map names give way to it; it stays below roads; a tap
 on a ring opens the work before the place.** Where a base-map name would lie over a ring, the name
 is not drawn; the ring is never moved. A pin, a road line or a chip drawn over a ring keeps its own
-tap. (Built in AH6b. One side effect, for the lead: a count chip whose box would cover a ring gives
-way to it as a name does, because the map places the base map's names before the chips; the place
-stays shaded and its tap is unchanged.)
+tap. A count chip whose box would cover a ring gives way to it, as it already gives way to a
+base-map name (the map places the base map's names before the chips); the place stays shaded, its
+tap and its sheet carry the count, and the selected place's chip is never hidden (ruled by the lead,
+25 Dec 2026; built in AH6b).
 
 It also differs from the place hint's 14 px hollow **diamond** (◇) on the work page's small map. That
 diamond is "a place with a similar name", not the work.

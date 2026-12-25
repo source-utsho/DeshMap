@@ -68,7 +68,7 @@ and a tap there opened the union. Built to the lead's ruling (SPEC §4 line and 
   - A circle layer was not used: it cannot draw the dashed stroke.
 - **Rings may now overlap each other** where they crowd. Before, one hid the other. The SPEC's
   crowding cell now says so.
-- **Side effect, for the lead to rule on.** A count chip whose box would cover a ring now gives way
+- **Side effect, ruled by the lead, 25 Dec 2026: accepted.** A count chip whose box would cover a ring now gives way
   to the ring, just as a name does. The chips sit below the base-map labels, so they are placed
   after them, and the room has to come before the names. No layer order can put the room after the
   chips and before the names. The place stays shaded and its tap is unchanged, and the selected
