@@ -1,6 +1,6 @@
 // DELETE /api/posts/<id> — a member takes their own post away, at once and for everybody, with its
-// comments and photos (docs/specs/network-3-posts, C7). There is no editing. Somebody else's post, an
-// unknown id and a malformed one get the same 404.
+// comments and photos (docs/specs/network-3-posts, C7). There is no editing. Somebody else's post is
+// refused, 403, where everybody can read it; a hidden one, an unknown and a malformed id get the same 404.
 
 import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
@@ -29,6 +29,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (!account) return refuse(401, 'signed_out');
   const limited = await limitByKey(account.accountId, LIMITS.postsDeleteAccount);
   if (limited) return limited;
-  const gone = await deletePost({ accountId: account.accountId, postId: (await params).postId });
-  return gone ? new Response(null, { status: 204, headers: { 'cache-control': 'private, no-store' } }) : notFound();
+  const answer = await deletePost({ accountId: account.accountId, postId: (await params).postId });
+  if (answer === 'not_yours') return refuse(403, answer);
+  return answer === 'deleted' ? new Response(null, { status: 204, headers: { 'cache-control': 'private, no-store' } }) : notFound();
 }

@@ -82,6 +82,7 @@ Server
     **no page holds the reader's name**; it says that they are a member, and a sheet asks for the name when it
     opens. `mine` and `liked` may stand in a page: signing out empties what was kept. What nobody but the
     reader may see (a hidden post, as its author sees it) carries `data-dm-private`: that page is not kept.
+    When a photo was taken is told to nobody but the moderator, as its spot is.
     The answers of `/api/feed` and `/api/stories` are kept too, and signing out does not empty them: nothing of
     a post goes into those two.
 17. Every read of a post, a comment or a photo goes through `src/lib/posts/visible.ts`.
@@ -106,6 +107,8 @@ Tests
 - PLAN §6, "Every card", holds for you: words in both languages, 360 px, 44 px, lazy parts, nothing
   new in the first JavaScript of `/`, same-origin and limited writes, text only as text, paged and
   sealed lists.
+- A member's name and words stand in an element with the class `own-words` (`globals.css`), wherever they are
+  drawn: letters piled up or a word without an end stay inside their own box.
 - Add your words, screens and addresses under the marker of your card in the shared files
   (`src/lib/i18n/messages/*/{posts,compose,asks,postrules}.ts`, `e2e/net3-layout.spec.ts`,
   `e2e/net3-requests.spec.ts`), so that cards side by side do not meet.

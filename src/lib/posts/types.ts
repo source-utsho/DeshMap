@@ -62,8 +62,6 @@ export interface PostPhotoView {
   thumbWidth: number;
   thumbHeight: number;
   tag: PhotoTag | null;
-  /** When the phone took it (ISO). */
-  takenAt: string;
   /** "Shimultoli Union, Alopara Upazila", or the upazila alone when `rough`; null when that place is no longer in the data. */
   placeBn: string | null;
   placeEn: string | null;

@@ -3,13 +3,16 @@
 // The posts of a page (docs/specs/network-3-posts, C18): the first 20 come with the page, drawn on
 // the server; "Older" adds 20 at a time down to the newest 200 (C73). A post its member deletes goes
 // at once, and the page is asked for again behind it: its counts, and the copy that Back shows.
+// However often the page is drawn again, the older posts that were loaded stay where the reader is,
+// and are read again behind them. So they do when a visitor signs in far down: what they tapped there
+// goes on at the same post.
 
 import { Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/components/providers/I18nProvider';
 import type { PageRef, PostItemList } from '@/lib/posts/types';
-import { beside, goOn, withOlder } from './list';
+import { beside, deletedHere, endOf, goOn, keepList, keptList, readAgain, withOlder, type End } from './list';
 import { LivePost } from './LivePost';
 import { OlderPosts } from './OlderPosts';
 
@@ -17,18 +20,21 @@ export interface PostListProps {
   page: PageRef;
   /** The newest posts, as the server has them at this drawing of the page. */
   first: PostItemList;
+  /** The reader is signed in. */
+  member: boolean;
 }
 
-export function PostList({ page, first }: PostListProps) {
+export function PostList({ page, first, member }: PostListProps) {
   const { t } = useI18n();
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   /** What gets the focus once it is drawn: a post by its id, or the section's title. */
   const focus = useRef<string | 'title' | null>(null);
-  const [shown, setShown] = useState(first);
+  // Nothing is kept while a page is loaded anew, so the server's drawing and the first one here are the same.
+  const [shown, setShown] = useState(() => goOn(keptList(page, member) ?? first, first));
   const [drawn, setDrawn] = useState(first);
-  /** Deleted here. An answer that was already on its way may still bring them. */
-  const [gone, setGone] = useState<readonly string[]>([]);
+  /** Deleted in this tab. An answer that was already on its way may still bring them, and so does Back. */
+  const [gone, setGone] = useState(deletedHere);
   /** The line in the place of the last one that went, under the post `after` (null: at the top). */
   const [line, setLine] = useState<{ how: 'done' | 'gone'; after: string | null } | null>(null);
   const posts = shown.posts.filter((p) => !gone.includes(p.id));
@@ -38,15 +44,30 @@ export function PostList({ page, first }: PostListProps) {
   if (drawn !== first) {
     setDrawn(first);
     setShown(goOn(shown, first));
-    // Something new stands here now: what was said of an older act goes.
-    if (first.posts[0] && !shown.posts.some((p) => p.id === first.posts[0]!.id)) setLine(null);
+    // The reader has posted something new: what was said of their older act goes.
+    const top = first.posts[0];
+    if (top?.mine && !shown.posts.some((p) => p.id === top.id)) setLine(null);
   }
 
   /** What is on screen, for an answer that comes after more has changed. */
-  const now = useRef(posts);
+  const now = useRef({ shown, posts });
   useEffect(() => {
-    now.current = posts;
+    now.current = { shown, posts };
   });
+
+  const { kind, id } = page;
+  useEffect(() => keepList({ kind, id }, member, shown), [kind, id, member, shown]);
+  // Under a page that was just drawn, the older posts are as they were: read again, without a word.
+  useEffect(() => {
+    const many = now.current.shown.posts.length;
+    if (many <= first.posts.length) return;
+    const request = new AbortController();
+    readAgain({ kind, id }, first, many, request.signal).then(
+      (list) => request.signal.aborted || setShown((shown) => goOn(shown, list)),
+      () => {}, // no answer: they stay as they are
+    );
+    return () => request.abort();
+  }, [kind, id, first]);
 
   useEffect(() => {
     const to = focus.current;
@@ -59,18 +80,25 @@ export function PostList({ page, first }: PostListProps) {
   }, [shown, gone]);
 
   const onGone = (id: string, how: 'deleted' | 'gone') => {
-    const { before, after } = beside(now.current, id);
-    focus.current = after ?? 'title';
+    const { before, after } = beside(now.current.posts, id);
+    focus.current = after ?? before ?? 'title';
     setGone((ids) => [...ids, id]);
     setLine({ how: how === 'deleted' ? 'done' : 'gone', after: before });
     router.refresh();
   };
 
-  const onPart = (part: PostItemList, follow: boolean) => {
-    if (follow) focus.current = (part.posts[0] ?? now.current.at(-1))?.id ?? 'title';
-    setShown((list) => withOlder(list, part));
+  const onPart = (part: PostItemList, from: End, follow: boolean): boolean => {
+    const list = withOlder(now.current.shown, part, from);
+    if (!list) return false;
+    if (follow) {
+      const fresh = list.posts.slice(now.current.shown.posts.length).find((p) => !gone.includes(p.id));
+      focus.current = (fresh ?? now.current.posts.at(-1))?.id ?? 'title';
+    }
+    setShown((shown) => withOlder(shown, part, from) ?? shown);
+    return true;
   };
 
+  const end = endOf(shown);
   const said = line && t(`posts.delete.${line.how}`);
   // Seen where the post was; a screen reader hears it from the status line below.
   const place = said && (
@@ -98,12 +126,12 @@ export function PostList({ page, first }: PostListProps) {
           ))}
         </ul>
       )}
-      {posts.length === 0 && !shown.next && (
+      {posts.length === 0 && !end && (
         <p className="rounded-card border border-dashed border-line px-4 py-5 text-center text-body text-fg" data-testid="posts-none">
           {t('posts.none')}
         </p>
       )}
-      {shown.next && <OlderPosts key={shown.next} page={page} cursor={shown.next} onPart={onPart} />}
+      {end && <OlderPosts page={page} end={end} onPart={onPart} />}
       {shown.ended && (
         <p className="text-center text-small text-balance text-muted" data-testid="posts-ended">
           {t('posts.ended', { n: posts.length })}

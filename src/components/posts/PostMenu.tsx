@@ -48,15 +48,15 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
     panel.current?.scrollIntoView({ block: 'nearest' }); // new browsers answer a promise: never returned from here
   }, [step, problem]);
 
+  // While a post is being deleted the menu stays: the answer belongs in it.
   useEffect(() => {
-    // While a post is being deleted the menu stays: the answer belongs in it.
-    if (busy) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault(); // Panes reads an unclaimed Escape as "back to the map"
-      onClose();
+      if (!busy) onClose();
     };
     const onPointer = (event: PointerEvent) => {
+      if (busy) return;
       const target = event.target as Node;
       if (!panel.current?.contains(target) && !opener.current?.contains(target)) onClose(false);
     };
@@ -100,10 +100,13 @@ export function PostMenu({ id, post, opener, onClose, onGone }: PostMenuProps) {
     >
       {step === 'rows' && (
         <>
-          <button type="button" className={SHARE_ROW} onClick={() => void share()} data-testid="post-share">
-            <Share2 aria-hidden className="size-5 flex-none text-accent" />
-            {t('share.button')}
-          </button>
+          {/* Of a post that waits or is hidden its address tells others nothing: it is not sent round. */}
+          {post.state === 'public' && (
+            <button type="button" className={SHARE_ROW} onClick={() => void share()} data-testid="post-share">
+              <Share2 aria-hidden className="size-5 flex-none text-accent" />
+              {t('share.button')}
+            </button>
+          )}
           {post.mine && (
             <button type="button" className={cn(SHARE_ROW, 'text-st-overdue')} onClick={() => setStep('delete')} data-testid="post-delete">
               <Trash2 aria-hidden className="size-5 flex-none" />

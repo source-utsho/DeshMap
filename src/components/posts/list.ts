@@ -1,9 +1,9 @@
 // The plain half of PostList and PostMenu: what a list of posts does when the page is drawn again,
-// and what the answer to "Delete" is in words. Pure but for one fetch; tested beside it.
+// what this tab remembers of the lists it has shown, and what the answer to "Delete" is in words.
 
 import { roundedWait } from '@/components/join/join-client';
 import type { Lang } from '@/lib/i18n/lang';
-import type { PostItem, PostItemList } from '@/lib/posts/types';
+import type { PageRef, PostItem, PostItemList } from '@/lib/posts/types';
 
 /** The posts on screen and where the older ones start. */
 export type Shown = PostItemList;
@@ -20,10 +20,51 @@ export function goOn(shown: Shown, first: Shown): Shown {
   return older.length > 0 ? { ...shown, posts: [...first.posts, ...older] } : first;
 }
 
-/** The list with its next part under it. A post that is there already is not added again. */
-export function withOlder(shown: Shown, part: PostItemList): Shown {
+/** Where a part was asked for: the cursor, and the post that stood last then. */
+export interface End {
+  cursor: string;
+  last: string | null;
+}
+
+/** Where the older posts start; null when there are none. */
+export function endOf(shown: Shown): End | null {
+  return shown.next ? { cursor: shown.next, last: shown.posts.at(-1)?.id ?? null } : null;
+}
+
+/**
+ * The list with its next part under it, each post once. Null where the two do not meet: the page was
+ * drawn again while the part was on its way, with a new post on top, and the post it goes on from is no
+ * longer among the first. Put together, a post would be missing between them, and nobody would see it.
+ */
+export function withOlder(shown: Shown, part: PostItemList, from: End): Shown | null {
   const seen = new Set(shown.posts.map((p) => p.id));
-  return { ...part, posts: [...shown.posts, ...part.posts.filter((p) => !seen.has(p.id))] };
+  const meet = shown.next === from.cursor || (from.last !== null && seen.has(from.last)) || part.posts.some((p) => seen.has(p.id));
+  return meet ? { ...part, posts: [...shown.posts, ...part.posts.filter((p) => !seen.has(p.id))] } : null;
+}
+
+/** The next part of a page's posts. Rejects with a TypeError when no answer came. */
+export async function askPart(page: PageRef, cursor: string, signal: AbortSignal): Promise<PostItemList> {
+  const response = await fetch(`/api/posts/page?${new URLSearchParams({ kind: page.kind, id: page.id, cursor })}`, { signal, credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`posts ${response.status}`);
+  return (await response.json()) as PostItemList;
+}
+
+/** More parts than a list has (C73: 200 posts, 20 at a time). */
+const MAX_PARTS = 10;
+
+/**
+ * A page's first part, as it was drawn just now, and the older posts under it read again, until there are
+ * `many`. What was loaded before is older than the page: a moderator may have taken a post away since, or
+ * another member may be signed in, who can delete other posts.
+ */
+export async function readAgain(page: PageRef, first: Shown, many: number, signal: AbortSignal): Promise<Shown> {
+  let list = first;
+  for (let parts = 1; parts < MAX_PARTS && list.posts.length < many; parts++) {
+    const end = endOf(list);
+    if (!end) break;
+    list = withOlder(list, await askPart(page, end.cursor, signal), end) ?? list;
+  }
+  return list;
 }
 
 /** The posts on both sides of one: `before` is null for the first, `after` for the last. */
@@ -32,12 +73,43 @@ export function beside(posts: readonly PostItem[], id: string): { before: string
   return { before: posts[at - 1]?.id ?? null, after: at < 0 ? null : (posts[at + 1]?.id ?? null) };
 }
 
+/* ───────────── what this tab remembers ───────────── */
+
+// In memory alone: gone when the page is loaded anew. A phone is often shared, so nothing of it is written down.
+
+const lists = new Map<string, Shown>();
+const deleted = new Set<string>();
+
+/** Whose list it is: the same posts are another list to somebody who has signed out since. */
+const nameOf = (page: PageRef, member: boolean) => `${page.kind} ${page.id} ${member}`;
+
+/** For Back to this page: the posts that were loaded, so that the reader finds the one they left from. */
+export function keepList(page: PageRef, member: boolean, shown: Shown): void {
+  lists.set(nameOf(page, member), shown);
+}
+
+export function keptList(page: PageRef, member: boolean): Shown | null {
+  return lists.get(nameOf(page, member)) ?? null;
+}
+
+/** A post its author has deleted in this tab. The copy of a page that Back shows was drawn before that. */
+export function keepDeleted(id: string): void {
+  deleted.add(id);
+}
+
+export function deletedHere(): readonly string[] {
+  return [...deleted];
+}
+
+/* ───────────── "Delete" ───────────── */
+
 /** Why "Delete" did not go through: a key of the `posts` words, and what goes into it. */
-export type DeleteProblem = { key: 'signedOut' | 'offline' | 'network' | 'failed' } | { key: 'limit'; time: string };
+export type DeleteProblem = { key: 'signedOut' | 'notYours' | 'offline' | 'network' | 'failed' } | { key: 'limit'; time: string };
 
 /**
  * Deletes a post of one's own. `deleted`; `gone`: it was not there any more; or the line to show.
- * No line says that nothing was deleted: an answer that never came does not tell.
+ * No line says that nothing was deleted: an answer that never came does not tell. `notYours`: another
+ * member has signed in here since the page was drawn, in another tab.
  */
 export async function deletePost(id: string, lang: Lang): Promise<'deleted' | 'gone' | DeleteProblem> {
   if (navigator.onLine === false) return { key: 'offline' };
@@ -47,15 +119,25 @@ export async function deletePost(id: string, lang: Lang): Promise<'deleted' | 'g
   } catch {
     return { key: 'network' };
   }
-  if (response.ok) return 'deleted';
+  if (response.ok) {
+    keepDeleted(id);
+    return 'deleted';
+  }
   switch (response.status) {
     case 404:
       return 'gone';
     case 401:
       return { key: 'signedOut' };
+    case 403:
+      return { key: await whyRefused(response) };
     case 429:
       return { key: 'limit', time: roundedWait(Number(response.headers.get('retry-after')) || 60, lang) };
     default:
       return { key: 'failed' };
   }
+}
+
+async function whyRefused(response: Response): Promise<'notYours' | 'failed'> {
+  const said = (await response.json().catch(() => null)) as { type?: unknown } | null;
+  return said?.type === 'not_yours' ? 'notYours' : 'failed';
 }

@@ -453,7 +453,7 @@ describe('a post', () => {
         c.db,
       );
       await seedPost({ accountId: null, page: work('T-102'), photos: [{ placeId: 'UN-2' }, { placeId: 'CC-1' }] }, c.db);
-      const size = { width: 1600, height: 1200, thumbWidth: 480, thumbHeight: 360, takenAt: takenAt.toISOString() };
+      const size = { width: 1600, height: 1200, thumbWidth: 480, thumbHeight: 360 };
       const post = await only(c, work('C-101'));
       expect(post.id).toBe(postId);
       expect(post.photos).toEqual([
@@ -501,7 +501,7 @@ describe('a post', () => {
       const post = list!.posts[0]!;
       expect(Object.keys(post).sort()).toEqual(['at', 'body', 'comments', 'id', 'liked', 'likes', 'mark', 'mine', 'name', 'page', 'photos', 'planStaleThen', 'stageThen', 'state']);
       expect(Object.keys(post.page).sort()).toEqual(['gone', 'id', 'kind', 'titleBn', 'titleEn']);
-      expect(Object.keys(post.photos[0]!).sort()).toEqual(['atSite', 'height', 'id', 'placeBn', 'placeEn', 'rough', 'tag', 'takenAt', 'thumbHeight', 'thumbWidth', 'v', 'width']);
+      expect(Object.keys(post.photos[0]!).sort()).toEqual(['atSite', 'height', 'id', 'placeBn', 'placeEn', 'rough', 'tag', 'thumbHeight', 'thumbWidth', 'v', 'width']);
       const [photo] = await c.db<{ stored_name: string; clear_name: string }[]>`select stored_name, clear_name from app.post_photo where post_id = ${post.id}`;
       const answer = JSON.stringify([list, await getPost(post.id, { accountId: author }, c.db)]);
       for (const secret of [author, reader, photo!.stored_name, photo!.clear_name, 'UN-1', 'spot']) expect(answer).not.toContain(secret);
