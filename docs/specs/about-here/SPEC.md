@@ -170,6 +170,15 @@ at every nightly build and the tile reads it live (A8).
     **One marker per institution per work.** Two records of one work that agree on the feature give
     one marker. Two records of one work that picked different features for the same part give none
     (fail closed).
+11. **No better-fitting look-alike.** (added 25 Dec 2026 after read 1 failed, card AH2c) No institution of a
+    name-only list (BANBEIS, the DGHS registry: the item's look-alikes, which have no position) has more of
+    the words of the institution's name in the work's texts than every name the list gives the picked
+    institution. Kind, level and status words (Govt., Registered, Model, Pilot, High, Degree), a kind word
+    the texts put first and a title before a person's name (Dr., Md., Alhaj, Begum …) do not count.
+    Spelling does not count either: the words are compared by their consonants (one consonant more or
+    less, h left out, two words written as one, a run of initials as one word, the usual spellings of the
+    four directions). One consonant for another does count ("Dhalipur" is not "Dhanipur"). With rule 10,
+    a work loses all its markers when one of its institutions is refused; rule 7 still counts the pick.
 
 **Where it sits.** At the list's own point, never moved, never snapped, never averaged with another
 list, never a centroid. Where the list gives an outline and no point, there is no marker.
@@ -334,6 +343,20 @@ unsure, a missing answer) counts as **wrong**.
 - A list whose stratum alone fails may be taken out (decision D1/D4) and the read repeated for the
   rest, on the second seed.
 - After two failed reads the step stops and goes back to the owner.
+
+(added 25 Dec 2026, after read 1) **Read 1 failed, recorded.** On seed `dm-about-read-1`, 193 of 200 were
+right (Wilson lower bound 0.930, above 0.92), but NSDI had 6 wrong of 140 (OpenStreetMap 1 of 30, DGHS 0 of
+30), over the floor of 2. Five of the seven wrong were one pattern: the work's texts carry a word (a
+village, a person's name, a pair of initials) that the list's name for the picked institution lacks, while
+a name-only look-alike shown to the readers has it; one more was the same with one letter that makes
+another place name. One had the list's name carry a word more than the texts while a look-alike matched
+them exactly, and one record's location words named another upazila and district than its places. Card
+AH2c added rule 11 (section 5) for the first pattern, measured on read 1's 200 as a tuning set: it refuses 5
+of the 7 wrong and none of the 193 right, and 339 of the 15,359 would-draw markers (2.2%). The other two
+patterns got no rule: the first because refusing a list's name with a word more refused 3 right markers of
+read 1 for its 1 wrong (and one reader judged that item right); the second because the build holds no clean
+signal for it (handoff 107). The second read runs on seed `dm-about-read-2:` and leaves out every work of
+read 1; no bar, size, floor or counting rule changed.
 
 **What the read can and cannot test.**
 - It **can** test identity: that the marker is at the institution the work names, and that nothing in

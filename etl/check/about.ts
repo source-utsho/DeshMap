@@ -118,6 +118,15 @@ export const ABOUT_CHECKS: AboutCheck[] = [
        where etl.loc_landmark_only(f.kind, concat_ws(' ', r.title_en, r.title_bn))`,
   },
   {
+    // Rule 11 (card AH2c): on the item the marker was read from, as the readers saw it (a marker with no item
+    // fails the check of the two readers)
+    label: "about-here markers where a look-alike fits the work's words better than the institution",
+    needs: ['loc_candidate', 'alike_rule'],
+    sql: (s, t) => `select a.work_id from ${t} a
+       join ${s}.loc_candidate c on c.record_id = a.record_id and c.task = 'site' and c.part = a.part
+       where etl.about_alike_fits_better(c.payload, a.feature_id)`,
+  },
+  {
     label: "about-here markers whose record is not one of the work's",
     sql: (s, t) => `select a.work_id from ${t} a
        where not exists (select 1 from ${s}.record r where r.record_id = a.record_id and r.work_id = a.work_id)`,
@@ -196,6 +205,7 @@ export async function aboutChecks(query: Query, s: string, add: Add, notice: Not
   const [has] = await query(`select to_regclass('${s}.work_about') is not null as about, to_regclass('bld.about_would') is not null as would,
       to_regclass('gz.feature') is not null as gz, to_regclass('${s}.loc_candidate') is not null as loc_candidate,
       to_regprocedure('etl.loc_decisions(regclass)') is not null as decisions,
+      to_regprocedure('etl.about_alike_fits_better(jsonb, text)') is not null as alike_rule,
       coalesce((select g.enabled ${GATE}), false) as open`);
   if (!has.about) {
     add('about-here markers (work_about)', s === 'pub' ? 'not built yet' : 'missing', '-', s === 'pub');

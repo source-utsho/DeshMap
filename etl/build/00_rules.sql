@@ -3068,7 +3068,125 @@ begin
    where d.n = d.n_parts and d.n_features = d.n_parts;
 end $$;
 
--- "About here" (docs/specs/about-here/SPEC.md section 5; card AH2): the markers that rules 1-10 allow,
+-- "About here" rule 11 (card AH2c): the key of a word of a name (public.dm_norm, as etl.inst_core writes it),
+-- the same for two spellings of one word. Its consonant skeleton (public.dm_skel, or public.dm_bn_skel for a
+-- Bangla word) without h, so "Habib" is "Hobib", "Rahaman" is "Rahman" and "Ubhal" is "Ubahal"; the four
+-- directions and "middle" by meaning, in either language and their usual spellings ("Dakkhin" is "Dakshin");
+-- a run of initials (etl.about_initials: "=bmd") and a word with no skeleton by themselves. Skeletons
+-- collide easily: they are only compared between the names of one item. (The directions are written as
+-- public.dm_norm writes uttar / uttor, dakshin / dakkhin / dokkhin / dhokkin, pashchim / poschim, moddho /
+-- moddha / maddha / madhya / madhyo / moddhya, middle, দক্ষিণ, পূর্ব: test_rules.sql holds each spelling to its
+-- key. Spelt out, not normalised at each call: this runs for every word of every name of every marker.)
+create or replace function etl.about_word_key(w text) returns text
+language sql immutable parallel safe as $$
+  select case
+    when w in ('utar', 'utor', 'north', 'উত্তর') then '#n'
+    when w in ('daksin', 'dakhin', 'dokhin', 'dhokin', 'south', 'দক্ষিন') then '#s'
+    when w in ('purba', 'purbo', 'east', 'পুর্ব') then '#e'
+    when w in ('paschim', 'poschim', 'west', 'পশ্চিম') then '#w'
+    when w in ('modho', 'modha', 'madha', 'madhia', 'madhio', 'modhia', 'midle', 'মধ্য') then '#m'
+    when w like '=%' then w
+    else coalesce(nullif(replace(case when w ~ '[a-z]' then public.dm_skel(w) else public.dm_bn_skel(w) end, 'h', ''), ''), w) end $$;
+
+-- "About here" rule 11: a name's words with each run of single Latin letters made one word, marked "=": "B. M. D."
+-- and "M.U." are "=bmd" and "=mu" (etl.about_word_key keeps them as they are).
+create or replace function etl.about_initials(w text[]) returns text[]
+language plpgsql immutable parallel safe as $$
+declare
+  o text[] := '{}';
+  run text := '';
+  x text;
+begin
+  foreach x in array coalesce(w, '{}') loop
+    if x ~ '^[a-z]$' then
+      run := run || x;
+    else
+      if run <> '' then o := o || ('=' || run); run := ''; end if;
+      o := o || x;
+    end if;
+  end loop;
+  if run <> '' then o := o || ('=' || run); end if;
+  return o;
+end $$;
+
+-- "About here" rule 11: a name's word nw (key nk, etl.about_word_key) stands for the phrase's word qw (key qk).
+-- The same key; or one consonant more or less in a key of three or more ("Kolmapur" and "Kolapur"), but not
+-- one consonant for another, which often makes another place ("Dhalipur" is not "Dhanipur"). A run of
+-- initials (etl.about_initials) stands for the word of its letters, or of its letters' skeleton ("=bmd" for
+-- "BMD", "=bb" for "Bibi"); two runs for each other when one begins the other or they are one without c, n
+-- and s (etl.inst_core leaves out a lone c, n or s, which "&" and "and" leave behind: "K.C" and "K").
+create or replace function etl.about_keys_close(nw text, nk text, qw text, qk text) returns boolean
+language sql immutable parallel safe as $$
+  select coalesce(
+    nk = qk
+    or case
+         when qw like '=%' and nw like '=%' then qw like nw || '%' or nw like qw || '%'
+                                                 or translate(qw, 'cns', '') = translate(nw, 'cns', '')
+         when qw like '=%' then substr(qw, 2) in (nw, nk)
+         when nw like '=%' then substr(nw, 2) in (qw, qk)
+         else nk !~ '^#' and qk !~ '^#' and abs(length(nk) - length(qk)) = 1 and least(length(nk), length(qk)) >= 3
+              and exists (select 1 from generate_series(1, greatest(length(nk), length(qk))) i
+                           where overlay(case when length(nk) > length(qk) then nk else qk end placing '' from i for 1)
+                                 = case when length(nk) > length(qk) then qk else nk end)
+       end,
+    false) $$;
+
+-- "About here" rule 11: how many of the words q (the phrase the readers were asked about) a name's words n
+-- lack (both as public.dm_norm writes them). A word is there when a word of n stands for it
+-- (etl.about_keys_close); or two words written as one or one as two, with the same key ("Tilakchor" and
+-- "Tilak Char", "Bakulhat" and "Bakul Hat"; never a run of initials); or a word of n begins with it, when it
+-- has four letters or more ("Rimpa" in "RimpaGrils"). A kind word the phrase keeps at its start ("Madrasa
+-- … Madrasa") and a title before a person's name (Dr., Md., Mohd., Mst., Alhaj, Haji, Begum) are never
+-- lacking, as status words are not (rule J). An empty name lacks every other word.
+create or replace function etl.about_words_missing(q text[], n text[]) returns integer
+language sql immutable parallel safe as $$
+  -- (each key worked out once: written inline, the planner works out q's keys again for every key of n)
+  with nw as materialized (select etl.about_initials(n) as w),
+  qw as materialized (select etl.about_initials(q) as w),
+  nk as materialized (
+    select nw.w[i] as w, etl.about_word_key(nw.w[i]) as k, false as joined from nw, generate_subscripts(nw.w, 1) i
+    union
+    select null, etl.about_word_key(nw.w[i] || nw.w[i + 1]), true from nw, generate_subscripts(nw.w, 1) i
+     where i < cardinality(nw.w) and nw.w[i] !~ '^=' and nw.w[i + 1] !~ '^='
+  ), qk as materialized (
+    select qw.w[i] as w, etl.about_word_key(qw.w[i]) as k,
+           array[case when qw.w[i] !~ '^=' and qw.w[i + 1] !~ '^=' then etl.about_word_key(qw.w[i] || qw.w[i + 1]) end,
+                 case when qw.w[i] !~ '^=' and qw.w[i - 1] !~ '^=' then etl.about_word_key(qw.w[i - 1] || qw.w[i]) end] as joined
+      from qw, generate_subscripts(qw.w, 1) i
+  )
+  select count(*)::integer
+    from qk
+   where qk.w not in ('dr', 'md', 'mohd', 'mst', 'alhaj', 'haji', 'begum')
+     and qk.w !~ '^(madras[a-z]*|madrsa|school|colege|bidyal[a-z]*|masjid|mosque)$'
+     and not exists (select 1 from nk where (not nk.joined and etl.about_keys_close(nk.w, nk.k, qk.w, qk.k))
+                                           or (nk.joined and nk.k = qk.k) or (not nk.joined and nk.k = any (qk.joined)))
+     and not (length(qk.w) >= 4 and qk.w !~ '^=' and exists (select 1 from nw, unnest(nw.w) x where x like qk.w || '%'))
+$$;
+
+-- "About here" rule 11 (card AH2c, after read 1 of 25 Dec 2026): a look-alike of a name-only list (BANBEIS,
+-- the DGHS registry; the item's `alikes`, no position) has more of the words of the phrase the readers were
+-- asked about than every name of the picked institution has: "Kolapara Dr. Habib High School" is asked
+-- about, the list's point is "Dr. Habib High School", and BANBEIS knows a "Kolapara Dr. Hobib High School";
+-- "Dhalipur Rahmania Alim Madrasa", the point "Dhanipur Rahmania …", BANBEIS "Dhalipur Rahmania …" (made-up
+-- names, the shapes of read 1's wrong items). The readers' sheet says no or unsure to both (rules D, E and
+-- H): the marker would claim the one institution where the texts may mean the other. The words are etl.inst_core's (kind, level and
+-- status words - Govt., Registered, Model, Pilot, High, Degree - do not count: rules D and J) and the
+-- phrase's own core; a look-alike of the picked institution's own name has no more words and is ignored.
+-- Only the payload is read; nothing in it changes. A pick missing from the item's candidates is refused
+-- (fail closed); an item with no look-alike, or a phrase of generic words only, is never refused.
+create or replace function etl.about_alike_fits_better(payload jsonb, pick text) returns boolean
+language sql immutable parallel safe as $$
+  select case when coalesce(jsonb_array_length(payload -> 'alikes'), 0) = 0 then false else coalesce((
+    with q as (select string_to_array(public.dm_norm(coalesce(payload -> 'phrase' ->> 'core', '')), ' ') as w),
+    p as (select min(etl.about_words_missing(q.w, string_to_array(etl.inst_core(n), ' '))) as m
+            from q, jsonb_array_elements(payload -> 'candidates') c, jsonb_array_elements_text(c -> 'names') n
+           where c ->> 'feature_id' = pick),
+    a as materialized (select etl.inst_core(x ->> 'name') as core from jsonb_array_elements(payload -> 'alikes') x)
+    select p.m is null
+           or exists (select 1 from a where a.core <> '' and etl.about_words_missing(q.w, string_to_array(a.core, ' ')) < p.m)
+      from q, p), true) end $$;
+
+-- "About here" (docs/specs/about-here/SPEC.md section 5; card AH2): the markers that rules 1-11 allow,
 -- one row per work and part, whatever the gate says (step 65, 65_about_here.sql, keeps them as
 -- bld.about_would and publishes them only while agent_site_about is on). Runs after step 60: rule 8
 -- needs every method's pins and lines, rule 9 the work's kind.
@@ -3089,7 +3207,11 @@ end $$;
 --            was meant, not where a marker may stand;
 --   rule 7   counted over every agreed pick on a current hash, also one another rule refuses (the
 --            lead's ruling of 25 Dec 2026): stricter than step 37's shared_point, which counts what it would draw;
---   rules 8, 9, 10   on the work: no pin or line, no purchase, its records do not contradict each other.
+--   rules 8, 9, 10   on the work: no pin or line, no purchase, its records do not contradict each other;
+--   rule 11  no look-alike of a name-only list has more of the words the readers were asked about than the
+--            picked institution's names (etl.about_alike_fits_better; card AH2c, after read 1 failed). Like
+--            rule 6 it refuses in `good`, so rule 7 still counts the pick, and with rule 10 a work loses
+--            all its markers when one of its institutions is refused.
 -- Rule 10 over several records of a work fails closed: when two of them have different accepted
 -- picks for one part (even a pick another rule refuses), or name different numbers of institutions, the
 -- work gets none; when they agree, the lowest record id stands for them.
@@ -3187,6 +3309,8 @@ begin
          and not exists (select 1 from pub_next.work_place x where x.work_id = p.work_id and x.precision <= 2)
          and p.feature_id not in (select feature_id from shared)
          and p.work_id not in (select work_id from contradicted)
+         and not etl.about_alike_fits_better((select c.payload from %1$s c
+                                               where c.record_id = p.record_id and c.task = 'site' and c.part = p.part), p.feature_id)
     )
     select distinct on (g.work_id, g.part)
            g.work_id, g.part::smallint, g.n_parts::smallint, g.record_id, g.feature_id, f.source_id, s.licence, f.pt,

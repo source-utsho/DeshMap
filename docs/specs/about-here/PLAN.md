@@ -165,7 +165,7 @@ The key is `(work_id, part)`, with an index on `work_id` and a gist index on `ge
 - reads `etl.loc_site_placements(p_candidates)`, `pub_next.record`, `pub_next.record_place` (the best
   P3/P4 per record, as 37's `best`), `bld.place_up`, `pub_next.place`, `pub_next.work` (`site_kind`),
   `pub_next.work_place` (no P1/P2), `gz.feature`, `gz.source`;
-- applies rules 1-10 of the spec;
+- applies rules 1-10 of the spec (rule 11 added by card AH2c);
 - returns one row per (work, part).
 
 The two small helpers it uses each get a `test_rules.sql` case: `etl.about_list_ok(source_id, ext_ids,
@@ -548,6 +548,7 @@ New, in `aboutHere()`:
 | `about-here markers not at their feature's own point` | `not st_equals(a.geom, gz.feature.pt)` (never moved) |
 | `about-here markers whose feature is gone, flagged or not a site` | as 1744 plus flags |
 | `about-here markers where the landmark rule holds` | `etl.loc_landmark_only(kind, title)` true for the record's title |
+| `about-here markers where a look-alike fits the work's words better than the institution` | `etl.about_alike_fits_better(payload, feature)` true for the marker's item (rule 11, card AH2c) |
 | `about-here markers outside the work's finest place, or far outside their record's` | outside the outline of the work's union, pourashava or upazila (no allowance: tightened 25 Dec 2026) |
 | `about-here features marking works whose places differ` | one feature in rows of two different best places |
 | `about-here works with only some of their parts` | `count(*) < n_parts` per work |
