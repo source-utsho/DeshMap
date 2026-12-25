@@ -35,7 +35,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (member instanceof Response) return member;
 
   const post = await createPost({ accountId: member.accountId, ...input.data });
-  if (post.ok) return json({ id: post.postId, path: `/p/${post.postId}`, state: post.state }, { status: post.made ? 201 : 200 });
+  if (post.ok) {
+    const answer = { id: post.postId, path: `/p/${post.postId}`, state: post.state };
+    return json(answer, { status: post.made ? 201 : 200, cache: 'private, no-store' });
+  }
   if ('retryAfterSec' in post) return limitReached(post.reason, post.retryAfterSec);
   return refuse(STATUS[post.reason], post.reason);
 }

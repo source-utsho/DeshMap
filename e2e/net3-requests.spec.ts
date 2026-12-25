@@ -60,7 +60,7 @@ const WRITES: Write[] = [
     address: '/api/posts/[postId]',
     who: 'member',
     blockedToo: true,
-    limits: { address: LIMITS.postsIp },
+    limits: { address: LIMITS.postsIp, member: LIMITS.postsDeleteAccount },
     make: async ({ member }) => ({ path: `/api/posts/${(await seedPost({ accountId: member.accountId })).postId}` }),
   },
 

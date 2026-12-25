@@ -4,7 +4,7 @@
 
 import type { NextRequest } from 'next/server';
 import { currentAccount } from '@/lib/auth/session';
-import { guardWrite, refuse } from '@/lib/contrib/http';
+import { guardWrite, limitByKey, refuse } from '@/lib/contrib/http';
 import { LIMITS } from '@/lib/contrib/limits';
 import { notFound } from '@/lib/http';
 import { postsLive } from '@/lib/posts/live';
@@ -27,6 +27,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   // time", as they may their position and their account.
   const account = await currentAccount();
   if (!account) return refuse(401, 'signed_out');
+  const limited = await limitByKey(account.accountId, LIMITS.postsDeleteAccount);
+  if (limited) return limited;
   const gone = await deletePost({ accountId: account.accountId, postId: (await params).postId });
-  return gone ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : notFound();
+  return gone ? new Response(null, { status: 204, headers: { 'cache-control': 'private, no-store' } }) : notFound();
 }

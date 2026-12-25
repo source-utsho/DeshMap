@@ -138,10 +138,10 @@ describe('POST /api/posts', () => {
     const body = good();
     const first = await send(body);
     expect(first.status).toBe(201);
-    expect(first.headers.get('cache-control')).toBe('no-store');
+    expect(first.headers.get('cache-control')).toBe('private, no-store');
     expect(first.body).toEqual({ id: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/), path: `/p/${first.body.id}`, state: 'public' });
     const again = await send(body);
-    expect([again.status, again.body]).toEqual([200, first.body]);
+    expect([again.status, again.body, again.headers.get('cache-control')]).toEqual([200, first.body, 'private, no-store']);
     expect(await db`select post_id, page_kind, page_id, body from app.post where account_id = ${me}`).toEqual([{ post_id: first.body.id, page_kind: 'place', page_id: 'U-166', body: 'রাস্তা ভাঙা' }]);
   });
 
@@ -199,17 +199,23 @@ describe('DELETE /api/posts/[postId]', () => {
     expect(await says({ ip })).toBe('429 rate_limited');
     expect(await says()).toBe('401 signed_out');
     await signIn(me);
+    await rateLimit({ ...LIMITS.postsDeleteAccount, key: me, cost: LIMITS.postsDeleteAccount.limit }, db);
+    expect(await says()).toBe('429 rate_limited');
+    await db`delete from app.rate_limit where bucket = ${LIMITS.postsDeleteAccount.bucket} and window_start < '2006-01-01'`;
     const answers = [];
     for (const postId of [theirs, newIdentityId(), 'x', `${mine}\u0000`]) answers.push(await remove(postId));
     for (const { status, body } of answers) expect([status, body]).toEqual([404, { type: 'not_found', title: 'Not found', status: 404 }]);
     expect(await db`select post_id from app.post where post_id = any(${[mine, theirs]})`).toHaveLength(2);
   });
 
-  it('answers 204 once; after that there is no such post', async () => {
+  it('answers 204 once, also to a member who may not post for now; after that there is no such post', async () => {
     const me = await member();
     await signIn(me);
+    vi.stubEnv('DESHMAP_POSTS_PER_HOUR', '1');
     const { body } = await send();
-    expect(await remove(body.id)).toMatchObject({ status: 204, body: null });
+    expect((await send()).status).toBe(429);
+    const gone = await remove(body.id);
+    expect([gone.status, gone.body, gone.headers.get('cache-control')]).toEqual([204, null, 'private, no-store']);
     expect((await remove(body.id)).status).toBe(404);
     expect(await db`select 1 from app.post where account_id = ${me}`).toHaveLength(0);
   });
