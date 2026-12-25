@@ -180,14 +180,22 @@ for (const lang of LANGS) {
 
   test(`“Delete” on one’s own comment: a second step, then it goes, the number with it, and the focus has a place (${lang})`, async ({ page, browser, allowProblems }) => {
     allowProblems.value = true;
+    test.slow();
     const [author, me] = [await member('e2e লেখক'), await member()];
-    const postId = await seed(author, await workPage(1, lang));
+    const at = await workPage(1, lang);
+    const postId = await seed(author, at);
     await say(postId, me, 'এক', 40);
     await say(postId, author, 'দুই', 30);
     await say(postId, me, 'তিন', 20);
     await say(postId, me, 'চার', 10);
     await reads(page, lang, me);
     await page.goto(`/p/${postId}`);
+    await counted(page, w.comments(w.n[4]));
+    // To the work's page and here again: the history has this page twice.
+    await page.getByTestId('open-post').locator(`a[href^="/w/${at.id}"]`).first().click();
+    await page.waitForURL('**/w/**');
+    await card(page).getByTestId('post-comments').click();
+    await page.waitForURL(`**/p/${postId}`);
     await counted(page, w.comments(w.n[4]));
     await expect(page.getByTestId('comment-delete')).toHaveCount(3);
     await expect(comment(page, 'দুই').getByTestId('comment-delete')).toHaveCount(0);
@@ -222,26 +230,41 @@ for (const lang of LANGS) {
     await setOffline(page, false);
     await expect(comments(page)).toHaveCount(4);
 
-    let again = drawnAgain(page);
+    // It goes at once: nobody waits for the page that is asked for again behind it.
+    const arrive = await holdBack(page, `/p/${postId}`);
+    const again = drawnAgain(page);
     await page.getByTestId('comment-delete-yes').click();
     await expect(comments(page)).toHaveCount(3);
     await expect(comment(page, 'দুই')).toBeFocused();
     await expect(page.getByText(w.deleted)).toBeVisible();
     await counted(page, w.comments(w.n[3]));
-    await (await again).finished();
     expect(await everybody(browser, page, `/p/${postId}`)).not.toContain('>এক<');
+    arrive();
+    await (await again).finished();
+    await page.waitForTimeout(300);
+    await expect(comment(page, 'দুই')).toBeFocused();
 
-    // The last one: the focus goes to the heading. And one that was deleted in another tab.
-    again = drawnAgain(page);
+    // The last one: the focus goes to the heading.
     await remove('চার');
     await expect(page.getByTestId('comments-title')).toBeFocused();
     await counted(page, w.comments(w.n[2]));
-    await (await again).finished();
+
+    // And one that was deleted in another tab.
     await e2eDb()`delete from app.post_comment where post_id = ${postId} and body = 'তিন'`;
     await remove('তিন');
     await expect(page.getByText(w.notThere)).toBeVisible();
     await counted(page, w.comments(w.n[1]));
     expect(await bodies(page)).toEqual(['দুই']);
+
+    // The first visit to this page, two steps back, had all four: they stay away there too.
+    await page.goBack();
+    await page.waitForURL('**/w/**');
+    await expect(card(page).getByTestId('post-comments')).toHaveText(w.comments(w.n[1]));
+    await page.goBack();
+    await page.waitForURL(`**/p/${postId}`);
+    await expect(comment(page, 'দুই')).toBeVisible();
+    expect(await bodies(page)).toEqual(['দুই']);
+    await counted(page, w.comments(w.n[1]));
   });
 
   test(`each thing that can go wrong with a comment has its line, and the words stay (${lang})`, async ({ page, allowProblems }) => {

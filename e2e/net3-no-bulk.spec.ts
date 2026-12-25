@@ -1,11 +1,12 @@
 import { cleanSignup, e2eAccount, type E2eAccount } from '../src/lib/auth/testing/e2e';
 import { e2eDb, testIp } from '../src/lib/contrib/testing/e2e';
 import { cleanPosts, refuseLive, seedPost } from '../src/lib/posts/testing';
-import type { PageRef, PostList } from '../src/lib/posts/types';
+import type { CommentList, PageRef, PostList } from '../src/lib/posts/types';
 import { expect, OWN_PAGE, test } from './fixtures';
 
 // Network step 3, check C73: nothing in bulk. A list of posts comes 20 at a time and ends at the
-// page's newest 200 (the whole country's at 100), a cursor works only for the list it came from,
+// page's newest 200 (the whole country's at 100), the comments of a post 50 at a time and end at the
+// oldest 500, a cursor works only for the list it came from,
 // nobody can ask for a member's posts or for more at once, and an answer holds a name and words,
 // never an account id or a coordinate. Which posts a page lists is tested in
 // src/lib/posts/read.int.test.ts; here one post of a real work is read on every one of its pages.
@@ -163,4 +164,40 @@ test('a work’s post is on the pages of its places, its office and its firm, wi
     }
     expect(found, `${ref.kind} ${ref.id}`).toBe(true);
   }
+});
+
+test('the comments of a post come 50 at a time and end at the oldest 500; a cursor is for that post alone, and no answer says whose account', async ({ context }) => {
+  const [{ postId }, other] = [withPhoto, await seedPost({ accountId: author.accountId, page: { kind: 'work', id: works[1]!.work }, body: SAID, createdAt: new Date('2020-01-01T00:00:00Z') })];
+  await e2eDb()`
+    insert into app.post_comment (comment_id, post_id, account_id, body, created_at)
+    select left(md5(${SAID} || 'comment' || i::text), 22), ${postId}, ${author.accountId}, 'no. ' || i, '2020-01-03T00:00:00Z'::timestamptz + i * interval '1 second' from generate_series(1, 505) i`;
+  const ask = (query: Record<string, string> = {}, { post = postId, headers = OWN_PAGE as Record<string, string> } = {}) => context.request.get(`/api/posts/${post}/comments?${new URLSearchParams(query)}`, { headers });
+
+  const read: string[] = [];
+  let list: CommentList = { comments: [], next: null };
+  for (let request = 1; request <= 10; request++) {
+    const answer = await ask(list.next ? { cursor: list.next } : {});
+    expect(answer.status(), `request ${request}`).toBe(200);
+    expect(answer.headers()['cache-control']).toBe('private, no-store');
+    const text = await answer.text();
+    for (const secret of [author.accountId, 'account']) expect(text).not.toContain(secret);
+    list = JSON.parse(text) as CommentList;
+    expect(list.comments, `request ${request}`).toHaveLength(50);
+    expect(Object.keys(list.comments[0]!).sort()).toEqual(['at', 'body', 'id', 'mark', 'mine', 'name']);
+    read.push(...list.comments.map((c) => c.body));
+    if (request > 1) continue;
+    const [raw, depth, seal] = list.next!.split('.');
+    for (const [cursor, post] of [
+      [list.next!, other.postId],
+      [`${raw}.0.${seal}`, postId], // as if it were the first request
+      [`${raw}A.${depth}.${seal}`, postId],
+      ['AAAAAAAAAAAA', postId],
+    ] as const)
+      expect((await ask({ cursor }, { post })).status(), cursor).toBe(400);
+  }
+  expect(read).toEqual(Array.from({ length: 500 }, (_, i) => `no. ${i + 1}`));
+  expect([list.next, list.ended]).toEqual([null, true]);
+
+  for (const query of [{ limit: '500' }, { offset: '50' }, { by: author.accountId }] as Record<string, string>[]) expect((await ask(query)).status(), JSON.stringify(query)).toBe(400);
+  for (const headers of [{}, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'none' }, { origin: 'https://elsewhere.example.com' }] as Record<string, string>[]) expect((await ask({}, { headers })).status(), JSON.stringify(headers)).toBe(403);
 });

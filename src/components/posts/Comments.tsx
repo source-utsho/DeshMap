@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/Toast';
 import { formatDateTime } from '@/lib/format';
 import type { CommentList, CommentView, PostItem } from '@/lib/posts/types';
 import { actLine, askComments, dropComment, goOnReading, type ActProblem, type SentComment } from './acts';
-import { countsOf, deletedHere, keepCounts, keepDeleted, useCounts } from './list';
+import { countsOf, keepCounts, useCounts } from './list';
 import { useMemberAction } from './member-action';
 import { askName } from './my-name';
 import { Mark } from './PostCard';
@@ -56,8 +56,8 @@ export function Comments({ post, first, member }: CommentsProps) {
   const [drawn, setDrawn] = useState(first);
   /** Written here, until the list has them. */
   const [added, setAdded] = useState<CommentView[]>([]);
-  /** Deleted in this tab: an answer that was on its way may still bring them, and so does Back. */
-  const [gone, setGone] = useState(deletedHere);
+  /** Deleted here: an answer that was on its way may still bring them. */
+  const [gone, setGone] = useState<readonly string[]>([]);
   const [writing, setWriting] = useState(false);
   if (drawn !== first) {
     setDrawn(first);
@@ -95,7 +95,6 @@ export function Comments({ post, first, member }: CommentsProps) {
   };
 
   const onGone = (id: string, left: { comments: number; readAt: number } | null) => {
-    keepDeleted(id);
     if (left) keepCounts(post.id, { ...countsOf(post), ...left });
     const all = [...listed, ...mine];
     focus.current = all[all.findIndex((c) => c.id === id) + 1]?.id ?? 'title';
