@@ -1089,11 +1089,36 @@ insert into check_case values
   ('lgcrrp_photo_tier: 500 m is C', etl.lgcrrp_photo_tier(500), 'C'),
   ('lgcrrp_photo_tier: 501 m is D', etl.lgcrrp_photo_tier(501), 'D'),
   ('lgcrrp_photo_tier: no photo position', etl.lgcrrp_photo_tier(null), 'B'),
-  -- (points on the equator, no real place: a line of five vertices gives its first, third and last)
-  ('lgcrrp_test_points: first, middle and last vertex of each line, and every marker',
-   st_astext(etl.lgcrrp_test_points('MULTILINESTRING((0 0,1 0,2 0,3 0,4 0),(9 9,9 8))'::geometry, 'MULTIPOINT((5 5))'::geometry)),
-   'MULTIPOINT((0 0),(2 0),(4 0),(9 9),(9 8),(9 8),(5 5))'),
-  ('lgcrrp_test_points: markers only', st_astext(etl.lgcrrp_test_points(null, 'MULTIPOINT((5 5),(6 6))'::geometry)), 'MULTIPOINT((5 5),(6 6))');
+  ('lgcrrp_verdict: part of the drawing outside the upazila', etl.lgcrrp_verdict(true, true, true, false, null), 'lgcrrp_outside_upazila'),
+  -- the site's district spellings against BBS's
+  ('lgcrrp_district_agrees: the same name', etl.lgcrrp_district_agrees('Bogura', 'Bogura')::text, 'true'),
+  ('lgcrrp_district_agrees: gonj is ganj', etl.lgcrrp_district_agrees('Narayangonj', 'Narayanganj')::text, 'true'),
+  ('lgcrrp_district_agrees: Laxmipur is Lakshmipur', etl.lgcrrp_district_agrees('Laxmipur', 'Lakshmipur')::text, 'true'),
+  ('lgcrrp_district_agrees: Coxsbazar is Cox''s Bazar', etl.lgcrrp_district_agrees('Coxsbazar', 'Cox''s Bazar')::text, 'true'),
+  ('lgcrrp_district_agrees: Chapainawabganj is Chapainababganj', etl.lgcrrp_district_agrees('Chapainawabganj', 'Chapainababganj')::text, 'true'),
+  ('lgcrrp_district_agrees: Jhalokathi, Netrokona, Panchagar', (etl.lgcrrp_district_agrees('Jhalokathi', 'Jhalokati')
+     and etl.lgcrrp_district_agrees('Netrokona', 'Netrakona') and etl.lgcrrp_district_agrees('Panchagar', 'Panchagarh'))::text, 'true'),
+  ('lgcrrp_district_agrees: Sherpur town of Bogura is not Sherpur district', etl.lgcrrp_district_agrees('Bogura', 'Sherpur')::text, 'false'),
+  ('lgcrrp_district_agrees: Faridpur town of Pabna is not Faridpur district', etl.lgcrrp_district_agrees('Pabna', 'Faridpur')::text, 'false'),
+  ('lgcrrp_district_agrees: no district is not agreeing', etl.lgcrrp_district_agrees(null, 'Bogura')::text, 'false'),
+  ('lgcrrp_district_agrees: no place district is not agreeing', etl.lgcrrp_district_agrees('Bogura', null)::text, 'false'),
+  -- marker-only items that are not a site
+  ('lgcrrp_marker_not_site: an E&S safeguard sector', etl.lgcrrp_marker_not_site('E&S Safeguard', 'E&S Safeguard', 'Tree plantation')::text, 'true'),
+  ('lgcrrp_marker_not_site: an E&S safeguard sub-sector', etl.lgcrrp_marker_not_site('Water Supply', 'E&S Safeguard', 'Water point')::text, 'true'),
+  ('lgcrrp_marker_not_site: mechanical works', etl.lgcrrp_marker_not_site('Mechanical works associated with subproject', 'Mechanical Works', 'Lift')::text, 'true'),
+  ('lgcrrp_marker_not_site: electrical works', etl.lgcrrp_marker_not_site('Electrical works associated with subproject', 'Electrical Works', 'Wiring')::text, 'true'),
+  ('lgcrrp_marker_not_site: a signboard', etl.lgcrrp_marker_not_site('Protective Work', 'ProtectiveWorks', 'Supply and fixing of sign board')::text, 'true'),
+  ('lgcrrp_marker_not_site: general site facilities', etl.lgcrrp_marker_not_site('Market', 'Market', 'General Site Facilities')::text, 'true'),
+  ('lgcrrp_marker_not_site: a public toilet is a site', etl.lgcrrp_marker_not_site('Public Toilet', 'Public Toilet', 'Construction of public toilet')::text, 'false'),
+  ('lgcrrp_marker_not_site: a street light pole is a site', etl.lgcrrp_marker_not_site('Street Light', 'Street Light', 'Street light at ward 3')::text, 'false'),
+  ('lgcrrp_marker_not_site: nothing known', etl.lgcrrp_marker_not_site(null, null, null)::text, 'false'),
+  -- the scheme name in "how": none when it holds a coordinate-shaped number or a cut-out phone number
+  ('lgcrrp_name_shown: a plain name', etl.lgcrrp_name_shown(' Construction of drain at ward 4 '), 'Construction of drain at ward 4'),
+  ('lgcrrp_name_shown: a chainage that lost its dash', coalesce(etl.lgcrrp_name_shown('Road from Ch 00.0019.50m to bazar'), 'none'), 'none'),
+  ('lgcrrp_name_shown: ch00.00335m', coalesce(etl.lgcrrp_name_shown('Drain ch00.00335m'), 'none'), 'none'),
+  ('lgcrrp_name_shown: a decimal of three places stays', etl.lgcrrp_name_shown('Road 12.500 km'), 'Road 12.500 km'),
+  ('lgcrrp_name_shown: [removed]', coalesce(etl.lgcrrp_name_shown('House of Mr X ([removed]) to school'), 'none'), 'none'),
+  ('lgcrrp_name_shown: empty', coalesce(etl.lgcrrp_name_shown('  '), 'none'), 'none');
 
 do $$
 declare r record; bad int := 0;

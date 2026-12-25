@@ -1,7 +1,7 @@
 -- Step 37 (after 37_compound.sql, before 37_loc_agent.sql and 37_rhd.sql): method 11, LGED's urban
 -- schemes (docs/LOCATE.md "Method 11 — LGED urban schemes", card LG1). Reads src.lgcrrp_scheme,
 -- the schemes of LGED's urban programme (LGCRRP) with the line or marker each town's engineer drew
--- on the programme's site, copied once on 25 Dec 2026 before the site closed (licence lgcrrp-mis: a
+-- on the programme's site, copied once on 25 Dec 2026 before the site closes on 31 Dec (licence lgcrrp-mis: a
 -- private matching aid, never in a file or an API: src/lib/loc/licence.ts). Writes bld.lgcrrp_*
 -- (everything read and decided: the yields and the gate's sample come from there) and, only while
 -- the gate lgcrrp_scheme is on, one row per passing scheme drawing to bld.record_place.
@@ -13,12 +13,16 @@
 --                  one such package only, and the copied schemes' contracted amounts add up to an
 --                  e-GP contract's value within 1%
 --   the check      per scheme drawing, etl.lgcrrp_verdict: (1) the engineer ticked it correct;
---                  (2) every tested point (etl.lgcrrp_test_points) inside the one upazila the work's
---                  records name; (3) where both exist, the drawn length 0.8 to 1.25 of the stated
+--                  (2) the whole drawing (every line, every marker) inside one upazila the work's
+--                  records name at P3/P4 (which may be the buying office's own: office_upazila);
+--                  (3) where both exist, the drawn length 0.8 to 1.25 of the stated
+--   and            the site's district for the scheme agrees with that upazila's district (a town
+--                  name stands in two districts; the key has none)
 --   then           a work already drawn (a pin or a line from any record) is left as it is; a work
 --                  whose records match two packages is refused; a marker is a pin only alone (one
---                  point, not on a place's centre); each passing scheme is its own row (a line P2,
---                  a marker P1), never one merged shape
+--                  point, not on a place's centre, not a safeguard, mechanical, electrical or
+--                  signboard item); each passing scheme is its own row (a line P2, a marker P1),
+--                  never one merged shape; its how says how many of the package's schemes are drawn
 --   photo tier     the engineer's nearest photo position to the drawing (etl.lgcrrp_photo_tier);
 --                  the gate's threshold "tiers" names the tiers drawn (none named: A only)
 -- Variables (for a private run): b (bld), pn (pub_next), sx (src).
@@ -137,12 +141,14 @@ update :b.lgcrrp_key_match m
                            and r.record_kind = 'contract');
 update :b.lgcrrp_key_match set strong = tier in ('exact', 'kind_missing') or (tier = 'town_spelling' and amount_agrees is true);
 
--- each matched record with each scheme of its package
+-- each matched record with each scheme of its package (and how many schemes the package lists)
 create table :b.lgcrrp_pair as
-select r.record_id, r.work_id, s.scheme_id, m.tier, m.c_town || '/' || m.year || '/' || m.c_kind || m.num || m.suf as pkg_key
+select r.record_id, r.work_id, s.scheme_id, m.tier, m.c_town || '/' || m.year || '/' || m.c_kind || m.num || m.suf as pkg_key,
+       k.n_schemes
   from :b.lgcrrp_key_match m
   join :b.lgcrrp_rec r on (r.town, r.year, r.kind, r.num, r.suf) = (m.d_town, m.year, m.d_kind, m.num, m.suf)
   join :b.lgcrrp_sch s on (s.town, s.year, s.kind, s.num, s.suf) = (m.c_town, m.year, m.c_kind, m.num, m.suf)
+  join :b.lgcrrp_pkg k on (k.town, k.year, k.kind, k.num, k.suf) = (m.c_town, m.year, m.c_kind, m.num, m.suf)
  where m.strong;
 create index on :b.lgcrrp_pair (work_id);
 
@@ -167,12 +173,14 @@ select w.work_id, w.n_packages, w.anchor_record_id,
 -- every (work, scheme) pair with a drawing, judged
 create table :b.lgcrrp_judged as
 with p as (
-  select work_id, scheme_id, min(tier) as tier from :b.lgcrrp_pair group by 1, 2
+  select work_id, scheme_id, min(tier) as tier, max(n_schemes) as n_schemes from :b.lgcrrp_pair group by 1, 2
 )
-select p.work_id, w.anchor_record_id, p.scheme_id, p.tier as match_tier, w.n_packages, w.drawn, w.purchase,
-       w.upazilas, t.upazila_id,
+select p.work_id, w.anchor_record_id, p.scheme_id, p.tier as match_tier, p.n_schemes, w.n_packages, w.drawn, w.purchase,
+       w.upazilas, t.upazila_id, s.district_name, dn.name_en as upazila_district,
+       etl.lgcrrp_district_agrees(s.district_name, dn.name_en) as district_ok,
+       etl.lgcrrp_marker_not_site(s.sector, s.sub_sector, s.scheme_name) as marker_not_site,
        s.n_lines, s.n_markers, s.scheme_length_m, s.drawn_m, s.geo_tags_correct, s.in_bangladesh_box,
-       s.n_photo_pos, s.photo_min_m, s.photo_max_m, st_numgeometries(etl.lgcrrp_test_points(s.line_geom, s.marker_geom)) as n_points,
+       s.n_photo_pos, s.photo_min_m, s.photo_max_m,
        t.upazila_id is not null as all_inside,
        etl.lgcrrp_length_ok(s.n_lines, s.scheme_length_m, s.drawn_m) as length_ok,
        etl.lgcrrp_verdict(s.geo_tags_correct, s.in_bangladesh_box, cardinality(w.upazilas) > 0, t.upazila_id is not null,
@@ -183,26 +191,30 @@ select p.work_id, w.anchor_record_id, p.scheme_id, p.tier as match_tier, w.n_pac
   from p
   join :b.lgcrrp_work w using (work_id)
   join :b.lgcrrp_sch s using (scheme_id)
-  -- part 2: the upazila (of those the work's records name; nearly always one) that holds every
-  -- tested point, none when no one of them holds them all
+  -- part 2: the upazila (of those the work's records name; nearly always one) that holds the whole
+  -- drawing, every line and every marker; none when no one of them holds it all
   left join lateral (select u.place_id as upazila_id
                        from unnest(w.upazilas) x(place_id)
                        join :pn.place u on u.place_id = x.place_id and u.geom is not null
-                      where (select bool_and(st_contains(u.geom, d.geom))
-                               from st_dump(etl.lgcrrp_test_points(s.line_geom, s.marker_geom)) d)
+                      where (s.line_geom is null or st_covers(u.geom, s.line_geom))
+                        and (s.marker_geom is null or st_covers(u.geom, s.marker_geom))
                       order by u.place_id limit 1) t on true
+  left join :b.place_up tu on tu.place_id = t.upazila_id
+  left join :pn.place dn on dn.place_id = tu.district_id
  where s.line_geom is not null or s.marker_geom is not null;
 
 -- what becomes of each: the three-part verdict first, then the rules every drawn place keeps
 alter table :b.lgcrrp_judged add column status text, add column place_id text;
 update :b.lgcrrp_judged j
    set status = case when j.verdict <> 'lgcrrp_scheme' then j.verdict
+                     when not j.district_ok then 'lgcrrp_district_differs'
                      when j.n_packages > 1 then 'lgcrrp_records_differ'
                      when j.drawn then 'record_has_pin_or_line'
                      when j.purchase then 'purchase'
                      -- a line of repeated points has no length and is no line (one today)
                      when j.n_lines > 0 and (coalesce(j.drawn_m, 0) <= 0 or st_length(j.geom) = 0) then 'lgcrrp_line_empty'
                      when j.n_lines = 0 and j.n_markers > 1 then 'lgcrrp_several_markers'
+                     when j.n_lines = 0 and j.marker_not_site then 'lgcrrp_marker_not_site'
                      -- (docs/LOCATE.md rule 3: never a centroid; 30 m as the pin checks of 30_place.sql)
                      when j.n_lines = 0 and exists (select 1 from :b.place_centre c where st_dwithin(j.geom, c.c, 0.0003))
                        then 'point_on_place_centre'
@@ -217,6 +229,16 @@ update :b.lgcrrp_judged j
  where j.status = 'lgcrrp_scheme';
 create index on :b.lgcrrp_judged (work_id);
 
+-- how many of the package's schemes this work draws (the rows below, whatever the gate): the how
+-- says so when some are not drawn
+alter table :b.lgcrrp_judged add column parts_drawn int;
+update :b.lgcrrp_judged j set parts_drawn = d.n
+  from (select work_id, count(*)::int as n from :b.lgcrrp_judged
+         where status = 'lgcrrp_scheme'
+           and coalesce((select threshold -> 'tiers' from app.loc_gate where method = 'lgcrrp_scheme'), '["A"]') ? photo_tier
+         group by 1) d
+ where d.work_id = j.work_id;
+
 -- the rows, while the gate is on, for the photo tiers its threshold names; each matched record of
 -- the work gets the row (step 40 keeps one per work and drawing: feature_id is the scheme)
 insert into :b.record_place (record_id, precision, place_id, geom, evidence, confidence, source,
@@ -225,11 +247,12 @@ select r.record_id, j.precision, j.place_id, j.geom, 'lgcrrp_scheme', 'medium', 
        up.district_id is distinct from od.office_district_id, od.office_district_id, 'lgcrrp_scheme', 'lgcrrp:' || j.scheme_id,
        'lgcrrp-mis', 'site',
        jsonb_strip_nulls(jsonb_build_object(
-         'method', 'lgcrrp_scheme', 'scheme_id', j.scheme_id, 'scheme_name', s.scheme_name, 'town', s.unit_name,
+         'method', 'lgcrrp_scheme', 'scheme_id', j.scheme_id, 'scheme_name', etl.lgcrrp_name_shown(s.scheme_name), 'town', s.unit_name,
          'package_no', s.package_name, 'sector', s.sector, 'drawing', case when j.precision = 2 then 'line' else 'marker' end,
          'stated_m', round(j.scheme_length_m)::int, 'drawn_m', round(j.drawn_m)::int,
          'length', case when j.length_ok then 'agrees' else 'not_stated' end,
-         'photo_tier', j.photo_tier, 'photo_m', j.photo_min_m, 'copied', '2026-12-25'))
+         'photo_tier', j.photo_tier, 'photo_m', j.photo_min_m, 'parts', j.n_schemes, 'parts_drawn', j.parts_drawn,
+         'copied', '2026-12-25'))
   from :b.lgcrrp_judged j
   join :b.lgcrrp_pair r on r.work_id = j.work_id and r.scheme_id = j.scheme_id
   join :b.lgcrrp_sch s on s.scheme_id = j.scheme_id

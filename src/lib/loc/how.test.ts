@@ -215,16 +215,16 @@ describe('how we know where', () => {
     const raw = {
       method: 'lgcrrp_scheme', scheme_id: 101, scheme_name: 'Construction of RCC Road from Testpur Bazar to Demo School',
       town: 'Testpur Paurashava', package_no: 'LGCRRP/TESTPUR/2022-23/W-03', sector: 'Road', drawing: 'line',
-      stated_m: 1200, drawn_m: 1180, length: 'agrees', photo_tier: 'A', photo_m: 35, copied: '2026-12-25',
+      stated_m: 1200, drawn_m: 1180, length: 'agrees', photo_tier: 'A', photo_m: 35, parts: 3, parts_drawn: 3, copied: '2026-12-25',
     };
     const how = parseHow(raw);
     expect(how).toEqual(raw);
     const p = place({ precision: 2, evidence: 'lgcrrp_scheme', source: 'lgcrrp_mis', method: 'lgcrrp_scheme', how });
     expect(howLine(p, 'en', en)).toBe(
-      'The town’s engineer drew this line for “Construction of RCC Road from Testpur Bazar to Demo School” (package LGCRRP/TESTPUR/2022-23/W-03, Testpur Paurashava) on the website of LGED’s urban programme, LGCRRP. That website was due to close on 31 December 2026; DeshMap copied the drawing on 25 December 2026. DeshMap checked it three ways: the engineer marked it as correct, it lies inside Kapasia Upazila, and its length on the map, 1,180 m, is close to the 1,200 m the work states. One of the engineer’s photos of the work was taken 35 m from it.',
+      'The town’s engineer drew this line for “Construction of RCC Road from Testpur Bazar to Demo School” (package LGCRRP/TESTPUR/2022-23/W-03, Testpur Paurashava) on the website of LGED’s urban programme, LGCRRP. That website was due to close on 31 December 2026; DeshMap copied the drawing on 25 December 2026. DeshMap checked it three ways: the engineer marked it as correct, it lies inside Kapasia Upazila, and its length on the map, 1,180 m, is close to the 1,200 m the scheme states. One of the engineer’s photos of the work was taken 35 m from it.',
     );
     expect(howLine(p, 'bn', bn)).toBe(
-      'এই রেখাটি শহরের প্রকৌশলী এঁকেছেন এলজিইডির নগর কর্মসূচি LGCRRP-এর ওয়েবসাইটে, “Construction of RCC Road from Testpur Bazar to Demo School” কাজের জন্য (প্যাকেজ LGCRRP/TESTPUR/2022-23/W-03, Testpur Paurashava)। ওয়েবসাইটটি ৩১ ডিসেম্বর ২০২৬ বন্ধ হওয়ার কথা ছিল; দেশম্যাপ আঁকাটি ২৫ ডিসেম্বর ২০২৬ কপি করে রেখেছে। দেশম্যাপ তিনভাবে মিলিয়ে দেখেছে: প্রকৌশলী আঁকাটিকে সঠিক বলে চিহ্নিত করেছেন, এটি কাপাসিয়া উপজেলার ভেতরে, আর মানচিত্রে এর দৈর্ঘ্য ১,১৮০ মিটার, কাজে লেখা ১,২০০ মিটারের কাছাকাছি। প্রকৌশলীর তোলা কাজের একটি ছবি এর ৩৫ মিটারের মধ্যে তোলা।',
+      'এই রেখাটি শহরের প্রকৌশলী এঁকেছেন এলজিইডির নগর কর্মসূচি LGCRRP-এর ওয়েবসাইটে, “Construction of RCC Road from Testpur Bazar to Demo School” কাজের জন্য (প্যাকেজ LGCRRP/TESTPUR/2022-23/W-03, Testpur Paurashava)। ওয়েবসাইটটি ৩১ ডিসেম্বর ২০২৬ বন্ধ হওয়ার কথা ছিল; দেশম্যাপ আঁকাটি ২৫ ডিসেম্বর ২০২৬ কপি করে রেখেছে। দেশম্যাপ তিনভাবে মিলিয়ে দেখেছে: প্রকৌশলী আঁকাটিকে সঠিক বলে চিহ্নিত করেছেন, এটি কাপাসিয়া উপজেলার ভেতরে, আর মানচিত্রে এর দৈর্ঘ্য ১,১৮০ মিটার, প্রকল্পে লেখা ১,২০০ মিটারের কাছাকাছি। প্রকৌশলীর তোলা কাজের একটি ছবির অবস্থান এখান থেকে ৩৫ মিটারের মধ্যে।',
     );
     // the source's own drawing for the record's own package: typed, like RHD's
     expect(basisOf(2, 'lgcrrp_scheme')).toBe('typed');
@@ -237,9 +237,26 @@ describe('how we know where', () => {
     const union: PlaceRef = { placeId: 'N-1', tier: 'union', nameBn: 'ঘাগটিয়া', nameEn: 'Ghagotia', slug: 'ghagotia' };
     const p = place({ precision: 1, evidence: 'lgcrrp_scheme', source: 'lgcrrp_mis', method: 'lgcrrp_scheme', how, place: union });
     expect(howLine(p, 'en', en)).toBe(
-      'The town’s engineer marked this point for package LGCRRP/TESTPUR/2022-23/W-04 (Testpur Paurashava) on the website of LGED’s urban programme, LGCRRP. That website was due to close on 31 December 2026; DeshMap copied the drawing on 25 December 2026. DeshMap checked it: the engineer marked it as correct, and it lies inside the work’s upazila. No length is stated to compare. The engineer’s photos give no position.',
+      'The town’s engineer marked this point for package LGCRRP/TESTPUR/2022-23/W-04 (Testpur Paurashava) on the website of LGED’s urban programme, LGCRRP. That website was due to close on 31 December 2026; DeshMap copied the drawing on 25 December 2026. DeshMap checked it: the engineer marked it as correct, and it lies inside Ghagotia Union. No length is stated to compare. The engineer’s photos give no position.',
     );
-    expect(howLine(p, 'bn', bn)).toContain('কাজটির উপজেলার ভেতরে');
+    expect(howLine(p, 'bn', bn)).toContain('ঘাগটিয়া ইউনিয়নের ভেতরে');
+  });
+  it('an LGED urban scheme: a photo on the drawing, and the parts of the package not drawn here', () => {
+    const how = parseHow({ method: 'lgcrrp_scheme', scheme_id: 11, town: 'Testpur Paurashava', package_no: 'LGCRRP/TESTPUR/2022-23/W-05',
+      drawing: 'line', stated_m: 300, drawn_m: 310, length: 'agrees', photo_tier: 'A', photo_m: 4, parts: 5, parts_drawn: 2, copied: '2026-12-25' });
+    const p = place({ precision: 2, evidence: 'lgcrrp_scheme', source: 'lgcrrp_mis', method: 'lgcrrp_scheme', how });
+    const en1 = howLine(p, 'en', en)!;
+    expect(en1).toContain('One of the engineer’s photos of the work was taken on it. This package has 5 parts in the programme’s list; 2 are drawn here.');
+    expect(en1).not.toContain('4 m');
+    const bn1 = howLine(p, 'bn', bn)!;
+    expect(bn1).toContain('ছবির অবস্থান ঠিক এর ওপরেই। কর্মসূচির তালিকায় এই প্যাকেজের ৫টি অংশ আছে; এখানে আঁকা আছে ২টি।');
+    // 10 m is said in metres; all parts drawn, or the counts missing, says nothing of parts
+    const at10 = parseHow({ ...(how as object), photo_m: 10, parts_drawn: 5 });
+    const l10 = howLine(place({ precision: 2, method: 'lgcrrp_scheme', evidence: 'lgcrrp_scheme', how: at10 }), 'en', en)!;
+    expect(l10).toContain('taken 10 m from it.');
+    expect(l10).not.toContain('parts');
+    const noCount = parseHow({ ...(how as object), parts: null, parts_drawn: null });
+    expect(howLine(place({ precision: 2, method: 'lgcrrp_scheme', evidence: 'lgcrrp_scheme', how: noCount }), 'en', en)).not.toContain('parts');
   });
   it('an LGED urban scheme: a long name is cut at a word; a farther photo is said as the nearest; bad shapes say nothing', () => {
     const long = `Construction of drain ${'and road works at ward '.repeat(10)}end`;

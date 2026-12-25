@@ -1999,7 +1999,7 @@ the fix round):
 
 Status: **built · gate off** (`lgcrrp_scheme`, migration 310). LGED's urban programme (LGCRRP, 339
 pourashavas and city corporations) shows, for every scheme of every package, the line or marker the
-town's engineer drew. The site was switched off on 31 Dec 2026; the warehouse copied it once, on 25
+town's engineer drew. The site closes on 31 Dec 2026; the warehouse copied it once, on 25
 Dec 2026, into `public.lgcrrp_scheme`, and DeshMap copies that frozen table to `src.lgcrrp_scheme`
 (docs/SOURCE.md). Owner's ruling (decision 12, 25 Dec 2026): match by package number, draw a scheme
 only when it passes the three-part check. Licence `lgcrrp-mis` ("Licences"); source `lgcrrp_mis`;
@@ -2016,16 +2016,21 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
    copied packages refuse the work (`lgcrrp_records_differ`).
 3. **The check**, per scheme drawing (`etl.lgcrrp_verdict`, in order): the engineer ticked it correct
    (`lgcrrp_not_marked_correct`) and every point is in Bangladesh's box (`lgcrrp_outside_bangladesh`);
-   every tested point (`etl.lgcrrp_test_points`: the first, middle and last vertex of each line, and
-   every marker) lies inside one upazila or city corporation that the work's records name at P3/P4
-   (not the office's territory; none: `lgcrrp_no_upazila`, none holding them all:
+   the whole drawing, every line (`st_covers`, not a few vertices: since the review of LG1) and
+   every marker, lies inside one upazila or city corporation of the work's P3/P4 rows (not the
+   office's territory; the upazila may be the buying office's own, evidence `office_upazila`, for
+   114 of the works it would draw; none: `lgcrrp_no_upazila`, none holding it all:
    `lgcrrp_outside_upazila`); where a length is stated and a line drawn, the drawn length is 0.8 to
-   1.25 of it (`etl.lgcrrp_length_ok`; `lgcrrp_length_differs`).
+   1.25 of it (`etl.lgcrrp_length_ok`; `lgcrrp_length_differs`). Then the site's district for the
+   scheme agrees with that upazila's district (`etl.lgcrrp_district_agrees`, BBS spellings;
+   `lgcrrp_district_differs`): six town names stand in two districts and the key has none.
 4. **Then the rules every drawn place keeps**: a work already drawn by any of its records (a P1/P2
    row from steps 30-37 before this one) is left as it is (`record_has_pin_or_line`); a purchase is
    not drawn (`purchase`: 20 works, mostly street-light extensions, whose type says goods); a marker
-   is a pin only alone (`lgcrrp_several_markers`) and never within 30 m of a place's centre
-   (`point_on_place_centre`, rule 3); a line of repeated points with no length is no line
+   is a pin only alone (`lgcrrp_several_markers`), never for an item that is not a site
+   (`lgcrrp_marker_not_site`, `etl.lgcrrp_marker_not_site`: E&S safeguard items, a subproject's
+   mechanical or electrical works, site facilities and signboards) and never within 30 m of a
+   place's centre (`point_on_place_centre`, rule 3); a line of repeated points with no length is no line
    (`lgcrrp_line_empty`). Method 9 (step 52) does not draw over these rows: it draws only
    works with no P1/P2.
 5. **Rows.** Each passing scheme is its own row under the work, never one merged shape: a line is P2
@@ -2039,9 +2044,15 @@ confidence medium; basis `typed` (the source's own drawing of the record's own p
    names them.
 
 `how` = `{method, scheme_id, scheme_name, town, package_no, sector, drawing (line | marker),
-stated_m, drawn_m, length (agrees | not_stated), photo_tier, photo_m, copied}`, shown by
-`src/lib/loc/how.ts` (`loc.how.lgcrrp.*`): who drew it, where, the day DeshMap copied it (the site is
-gone, so no link), the three checks, the nearest photo. Tables: `bld.lgcrrp_sch` (schemes with key
+stated_m, drawn_m, length (agrees | not_stated), photo_tier, photo_m, parts, parts_drawn, copied}`,
+shown by `src/lib/loc/how.ts` (`loc.how.lgcrrp.*`): who drew it, where, the day DeshMap copied it
+(the site is gone, so no link), the three checks ("it lies inside {place}": the place the row is
+listed under, which holds the whole drawing), the nearest photo ("on it" under 10 m), and, when the
+package lists schemes not drawn for this work, how many (`parts` the package's schemes,
+`parts_drawn` this work's drawn ones). `scheme_name` is left out (`etl.lgcrrp_name_shown`) when it
+holds a number shaped like a coordinate (two digits, a point, four or more: the site's chainages
+lose their dash, "Ch 00.0019.50m"; the nightly check refuses any such `how`) or a cut-out phone
+number ("[removed]"); the line then names the package only. Tables: `bld.lgcrrp_sch` (schemes with key
 and photo distances), `bld.lgcrrp_pkg`, `bld.lgcrrp_rec`, `bld.lgcrrp_key_match`, `bld.lgcrrp_pair`,
 `bld.lgcrrp_work`, `bld.lgcrrp_judged` (every (work, scheme) pair with a drawing: `verdict`, the
 three-part result, and `status`, what became of it).
@@ -2052,15 +2063,16 @@ kept as `bld.lgcrrp_sample`), "the drawing is this work's site", unclear counted
 ≥ 95% and Wilson lower bound ≥ 92% (192 or more of 200), recorded with
 `etl/build/loc_gate_eval.sh lgcrrp_scheme hand_read_200 200 <hits> "…"`, which judges `wilson_lo`
 since card LG1. The sample shows the reader the work's title, office and value, the scheme's name,
-town, sector, stated and drawn length, the checks, the photo distances, and the nearest LGED road
-(500 m) and gazetteer place (300 m) by name and metres; never a coordinate. (DeshMap holds no
-OpenStreetMap roads.)
+town, sector, stated and drawn length, the checks, the photo distances, the package's scheme count
+and how many are drawn, the nearest LGED road (500 m), gazetteer place (1 km) and village (3 km)
+by name and metres, and the union or pourashava holding it; never a coordinate. (DeshMap holds no
+OpenStreetMap road lines.)
 
 **Dry run** (25 Dec 2026, private schemas against the pub of 25 Dec, gate closed; card LG1's
 handoff, docs/handoff/81): 2,637 of 2,880 copied packages match a record (2,620 strongly); 2,770
-works; 7,244 drawings; 6,306 pass the three parts in 2,435 works (2,434 not drawn today); photo tier
-A 4,803 drawings in 2,028 works; with the gate open (tier A, after rule 4) it would draw 4,729
-(4,474 lines, 255 lone markers) in 1,998 works. 137 drawings of 46 works
+works; 7,244 drawings; 6,305 pass the three parts in 2,435 works (2,434 not drawn today); photo tier
+A 4,802 drawings in 2,028 works; with the gate open (tier A, after rule 4) it would draw 4,714
+(4,473 lines, 241 lone markers) in 1,997 works. 137 drawings of 46 works
 fail part 2 only because step 40 moves those works out of a Sadar upazila after this step runs
 (their records name the Sadar; the pourashava lies in another upazila): open.
 

@@ -3497,22 +3497,11 @@ language sql immutable parallel safe as $$
               then drawn_m / stated_m between 0.8 and 1.25 end
 $$;
 
--- The points of a drawing the inside test reads: the first, middle and last vertex of every line
--- (the middle one is vertex n/2 + 1 of n) and every marker.
-create or replace function etl.lgcrrp_test_points(lines geometry, markers geometry) returns geometry
-language sql immutable parallel safe as $$
-  select st_collect(pt) from (
-    select x.pt from st_dump(lines) d
-     cross join lateral (values (st_startpoint(d.geom)), (st_pointn(d.geom, st_npoints(d.geom) / 2 + 1)), (st_endpoint(d.geom))) x(pt)
-    union all
-    select m.geom from st_dump(markers) m
-  ) p where pt is not null
-$$;
-
 -- The three-part check of one scheme's drawing against the work it is matched to, first refusal
 -- that applies: (1) the town engineer ticked the drawing as correct; (a point outside Bangladesh's
--- box is refused here too); (2) every tested point lies inside the upazila DeshMap holds for the
--- work (none known: refused); (3) the drawn length agrees with the stated one where both exist.
+-- box is refused here too); (2) the whole drawing (every line, every marker) lies inside one upazila
+-- DeshMap holds for the work (none known: refused); (3) the drawn length agrees with the stated one
+-- where both exist.
 -- 'lgcrrp_scheme' passes.
 create or replace function etl.lgcrrp_verdict(geo_tags_correct bool, in_bangladesh_box bool, has_upazila bool,
                                               all_inside bool, length_ok bool) returns text
@@ -3531,6 +3520,44 @@ $$;
 create or replace function etl.lgcrrp_photo_tier(nearest_m float8) returns text
 language sql immutable parallel safe as $$
   select case when nearest_m is null then 'B' when nearest_m <= 100 then 'A' when nearest_m <= 500 then 'C' else 'D' end
+$$;
+
+-- The district the site names for a scheme against the district of the upazila the drawing lies
+-- in: a town name stands in two districts (Durgapur, Faridpur, Gopalpur, Pirganj, Sherpur,
+-- Shibganj) and the package key has no district. Letters only, lower case, the site's spellings
+-- made BBS's ("…gonj" for "…ganj", Laxmipur, Jhalokathi …). Unknown on either side: not agreeing.
+create or replace function etl.lgcrrp_district_key(name text) returns text
+language sql immutable parallel safe as $$
+  select case k when 'laxmipur' then 'lakshmipur' when 'jhalokathi' then 'jhalokati'
+                when 'khagrachari' then 'khagrachhari' when 'moulovibazar' then 'moulvibazar'
+                when 'netrokona' then 'netrakona' when 'panchagar' then 'panchagarh'
+                when 'chapainawabganj' then 'chapainababganj' else k end
+    from (select regexp_replace(regexp_replace(lower(name), '[^a-z]', '', 'g'), 'gonj$', 'ganj') as k) x
+   where nullif(x.k, '') is not null
+$$;
+create or replace function etl.lgcrrp_district_agrees(site_district text, place_district text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(etl.lgcrrp_district_key(site_district) = etl.lgcrrp_district_key(place_district), false)
+$$;
+
+-- A marker-only scheme that is not a place to put a pin on: the environmental and social safeguard
+-- items (sector or sub-sector "E&S Safeguard"), the mechanical and electrical works of a subproject,
+-- and the site's own facilities and signboards. The marker then shows where the item was booked, not
+-- a work someone could find.
+create or replace function etl.lgcrrp_marker_not_site(sector text, sub_sector text, scheme_name text) returns bool
+language sql immutable parallel safe as $$
+  select coalesce(sector, '') ~* '^\s*E\s*&\s*S\s+safeguard' or coalesce(sub_sector, '') ~* '^\s*E\s*&\s*S\s+safeguard'
+      or coalesce(sector, '') ~* '^(mechanical|electrical)\s+works?' or coalesce(sub_sector, '') ~* '^(mechanical|electrical)\s+works?'
+      or coalesce(scheme_name, '') ~* '(general\s+site\s+facilit|sign\s*-?\s*board)'
+$$;
+
+-- The scheme's name as the "how we know" line may give it, or null: a name holding a number of the
+-- shape of a coordinate (two digits, a point, four or more: the site's chainages lose their dash,
+-- "Ch 00.0019.50m") would trip the nightly check that no such text holds one, and a name the
+-- warehouse cut a phone number out of ("[removed]") reads badly. The line then names the package only.
+create or replace function etl.lgcrrp_name_shown(name text) returns text
+language sql immutable parallel safe as $$
+  select case when name ~ '\d{2}\.\d{4,}' or name ilike '%[removed]%' then null else nullif(btrim(name), '') end
 $$;
 
 -- ------------------------------------------------------------------------------------------

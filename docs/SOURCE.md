@@ -831,7 +831,7 @@ Found by the second independent check of R1 (11 Dec 2026):
   (LGCRRP MIS, 339 towns), key `scheme_id`; a package (one contract, one DeshMap work) has several
   schemes. 7,945 rows, 7,709 with a drawing (7,047 with lines, 820 with markers, 158 both; 236
   none), 2,880 package keys as `etl.lgcrrp_key` reads them. The warehouse copied the site's public
-  town pages once, on 25 Dec 2026, before the site closed on 31 Dec 2026: the table is frozen, and
+  town pages once, on 25 Dec 2026, before the site closes on 31 Dec 2026: the table is frozen, and
   copying it each night is the simplest correct thing. Join key `package_name` as the site writes it
   (`LGCRRP/<town>/2021-22/W-01`, spacing, commas, padding and town spellings vary; e-GP writes the
   same number its own way), read by `etl.lgcrrp_key` on both sides. Drawing: `lines` (GeoJSON
@@ -842,7 +842,12 @@ Found by the second independent check of R1 (11 Dec 2026):
   (`photo_before|during|final_lat|lon`) are positions only: the files are not on the public site.
   Traps: a stated length whose unit says Kilometer for a figure that is metres ("150 Kilometer" for
   a 151 m drain) fails the length part, as it should; town and district ids are the site's own,
-  not BBS codes; `scheme_status` and `is_road_map` are the site's codes with no stated meaning and
+  not BBS codes; six town names stand in two districts (Durgapur, Faridpur, Gopalpur, Pirganj,
+  Sherpur, Shibganj: `unit_name` says which, "Sherpur Paurashava (Bogura)") and the package number
+  has no district, so a match is checked against `district_name` (spelt the site's way: Laxmipur,
+  Coxsbazar, Jhalokathi, Netrokona, Panchagar, Chapainawabganj, "…gonj"; `etl.lgcrrp_district_key`
+  makes them BBS's); scheme names hold chainages whose dash was lost ("Ch 00.0019.50m"), shaped
+  like coordinates; `scheme_status` and `is_road_map` are the site's codes with no stated meaning and
   are not copied. Its terms: none stated (licence `lgcrrp-mis`, a private matching aid: the rows
   never leave DeshMap).
 

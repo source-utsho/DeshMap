@@ -204,8 +204,9 @@ export interface RhdStretchHow {
  * `work_place.how` of a row method 11 gave (37_lgcrrp.sql, card LG1): a scheme of the record's own
  * package in LGED's urban programme (LGCRRP); the line (or the point, `drawing` 'marker') is the one
  * the town's engineer drew on the programme's website, which DeshMap copied on `copied` before the
- * site closed. Every such row passed the three-part check: marked correct by the engineer, inside the
- * work's upazila, and (`length` 'agrees') a drawn length close to the stated one.
+ * site closes (31 Dec 2026). Every such row passed the three-part check: marked correct by the engineer, the whole
+ * drawing inside the upazila it is listed under, and (`length` 'agrees') a drawn length close to the
+ * stated one.
  */
 export interface LgcrrpSchemeHow {
   method: 'lgcrrp_scheme';
@@ -224,6 +225,9 @@ export interface LgcrrpSchemeHow {
   photo_tier: 'A' | 'B' | 'C' | 'D';
   /** Metres from the drawing to the engineer's nearest photo position; null with none. */
   photo_m: number | null;
+  /** The schemes the package lists in the programme, and how many of them are drawn for this work. */
+  parts: number | null;
+  parts_drawn: number | null;
   /** The day DeshMap copied the drawing (YYYY-MM-DD). */
   copied: string;
 }
@@ -409,6 +413,8 @@ export function parseHow(value: unknown): LocHow | null {
       length: agrees ? 'agrees' : 'not_stated',
       photo_tier: tier,
       photo_m: tier === 'B' ? null : num(o.photo_m),
+      parts: num(o.parts),
+      parts_drawn: num(o.parts_drawn),
       copied,
     };
   }
@@ -536,7 +542,7 @@ export function howLine(p: HowPlace, lang: Lang, t: Translator): string | null {
   }
 
   // method 11 (card LG1): the town engineer's own drawing in LGED's urban programme, copied before
-  // the programme's website closed (so no link: the source and the day of the copy are named)
+  // the programme's website closes on 31 Dec 2026 (so no link: the source and the day of the copy are named)
   if (how?.method === 'lgcrrp_scheme' && (p.precision === 1 || p.precision === 2)) {
     const h = parseHow(how);
     return h?.method === 'lgcrrp_scheme' ? lgcrrpLine(h as LgcrrpSchemeHow, p, lang, t) : null;
@@ -627,26 +633,33 @@ function gazetteerLine(h: GazetteerHow, lang: Lang, t: Translator): string {
 
 /**
  * A scheme drawing (method 11): who drew it and where, when DeshMap copied it, the three checks
- * (the length only when the scheme states one), and how far the engineer's nearest photo was taken.
- * A scheme name runs to several hundred letters on some packages: the sentence keeps about 140.
+ * (the length only when the scheme states one), how far the engineer's nearest photo was taken, and
+ * when the package has schemes not drawn here, how many. A scheme name runs to several hundred
+ * letters on some packages: the sentence keeps about 140.
  */
 function lgcrrpLine(h: LgcrrpSchemeHow, p: HowPlace, lang: Lang, t: Translator): string {
   const scheme = h.scheme_name ? shorten(h.scheme_name, 140) : null;
   const first = t(`loc.how.lgcrrp.${h.drawing}${scheme ? '' : 'NoName'}`, { scheme: scheme ?? '', pkg: h.package_no, town: h.town });
   const copied = t('loc.how.lgcrrp.copied', { date: formatDate(h.copied, lang) });
-  // (the line's row is listed under the upazila the check used; a point's under its union, so the
-  // sentence then says only "the work's upazila")
-  const area = p.place && (p.place.tier === 'upazila' || p.place.tier === 'city_corporation')
-    ? placeName(p.place, lang, lang === 'bn' ? 'of' : 'plain')
-    : t('loc.how.lgcrrp.workUpazila');
+  // (a line's row is listed under the upazila that holds all of it, a point's under the union or
+  // pourashava that holds it: either way "it lies inside" the place named is literally true)
+  const area = p.place ? placeName(p.place, lang, lang === 'bn' ? 'of' : 'plain') : t('loc.how.lgcrrp.workUpazila');
   const checks = h.length === 'agrees' && h.stated_m != null && h.drawn_m != null
     ? t('loc.how.lgcrrp.checks', { place: area, drawn: formatNumber(h.drawn_m, lang), stated: formatNumber(h.stated_m, lang) })
     : t('loc.how.lgcrrp.checksNoLength', { place: area });
   const photo = h.photo_m == null
     ? t('loc.how.lgcrrp.photoNone')
-    : t(h.photo_tier === 'A' ? 'loc.how.lgcrrp.photoNear' : 'loc.how.lgcrrp.photoFar', { m: formatNumber(h.photo_m, lang) });
-  return `${first} ${copied} ${checks} ${photo}`;
+    : h.photo_m < PHOTO_ON_M
+      ? t('loc.how.lgcrrp.photoOn')
+      : t(h.photo_tier === 'A' ? 'loc.how.lgcrrp.photoNear' : 'loc.how.lgcrrp.photoFar', { m: formatNumber(h.photo_m, lang) });
+  const parts = h.parts != null && h.parts_drawn != null && h.parts_drawn >= 1 && h.parts_drawn < h.parts
+    ? ` ${t('loc.how.lgcrrp.parts', { n: formatNumber(h.parts, lang), m: formatNumber(h.parts_drawn, lang) })}`
+    : '';
+  return `${first} ${copied} ${checks} ${photo}${parts}`;
 }
+
+/** Closer than this, a photo position is "on" the drawing: metres are noise at that distance. */
+const PHOTO_ON_M = 10;
 
 /** At most n letters, cut at a word, with an ellipsis. */
 function shorten(text: string, n: number): string {
