@@ -116,7 +116,12 @@ The `proved_by`, code-hash, `dm_join` and `auto` notes are in "Data", "Marks" an
   `proved-by.int.test.ts` (10), 2 in `position.int.test.ts`, 1 in `count.int.test.ts`, 2 in
   `alerts.int.test.ts`.
 - unit: `proved.test.ts` (5), 3 in `join-proof.test.ts`, 1 in `code.test.ts`.
-- e2e: see the reply. The e2e helpers insert ways with `proved_by` null, which is right for `file`.
+- e2e, `E2E_NET2=1 E2E_PORT=3244` (join, account, facebook, delete, position): 169 passed, 13
+  skipped, 2 failed. On rerun both passed (8 of 8). One failure was a console
+  `net::ERR_NETWORK_CHANGED` on the shared machine. The other was a timeout waiting for
+  `join-area-skip` on desktop bn; the same journey passed on phone, in en, and on rerun.
+- e2e `net2-off`: 12 passed (the first run had the same `ERR_NETWORK_CHANGED` once).
+- The e2e helpers insert ways with `proved_by` null, which is right for `file`.
 
 ## Try first
 
