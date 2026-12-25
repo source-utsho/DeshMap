@@ -5,9 +5,11 @@
 // carry as `bs`, and the purchase sentence ("This is a purchase; it has no building site. Bought by
 // X, whose office is in Y."). Pure functions; the page passes its translator.
 
+import type { AboutMark } from '@/lib/data/about';
 import type { PlaceRef } from '@/lib/data/types';
 import { formatDate, formatNumber, toDigits } from '@/lib/format';
 import { isPlaceTier, placeName, type AnyPlaceTier, type Lang, type Translator } from '@/lib/i18n';
+import { aboutListKeys } from './about';
 
 /**
  * How DeshMap knows a pin or a line. `named`: a road line found by the road's name in the title
@@ -786,4 +788,31 @@ export function purchaseLines(office: { name: string } | null, officePlace: Plac
     );
   }
   return lines;
+}
+
+/* ───────────────────────── about here ───────────────────────── */
+
+/** What the words need of an "about here" marker (src/lib/data/about.ts). Its point is never read here. */
+export type AboutRow = Pick<AboutMark, 'list' | 'nameEn' | 'nameBn' | 'kind'>;
+
+/** What kind of institution the list says it is ("primary school"); null when it does not say. */
+export function aboutKind(row: Pick<AboutRow, 'kind'>, t: Translator): string | null {
+  return row.kind && isGzKind(row.kind) ? t(`loc.kind.${row.kind}`) : null;
+}
+
+/** The institution's name as its list gives it, in the page's language when the list has it; else its kind. */
+export function aboutName(row: Omit<AboutRow, 'list'>, lang: Lang, t: Translator): string {
+  return (lang === 'bn' ? row.nameBn ?? row.nameEn : row.nameEn ?? row.nameBn) ?? aboutKind(row, t) ?? t('loc.kind.other');
+}
+
+/** "The work is at …. … shows the institution here.": the marker's own block. */
+export function aboutLead(row: AboutRow, lang: Lang, t: Translator): string {
+  const list = t(aboutListKeys(row.list)!.long);
+  // the list's name opens a sentence here ("The health directorate's list …")
+  return t('loc.about.lead', { name: aboutName(row, lang, t), list: list.charAt(0).toUpperCase() + list.slice(1) });
+}
+
+/** "How we know where" for a marker: how the institution was chosen, and why the mark is not a pin. */
+export function aboutLine(row: AboutRow, lang: Lang, t: Translator): string {
+  return t('loc.about.how', { name: aboutName(row, lang, t), list: t(aboutListKeys(row.list)!.long) });
 }
