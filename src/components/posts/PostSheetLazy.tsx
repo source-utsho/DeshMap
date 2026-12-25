@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from 're
 import { useI18n } from '@/components/providers/I18nProvider';
 import { buttonClass } from '@/components/ui/Button';
 import { again } from '@/components/ui/lazy-part';
+import { takeEntry } from '@/components/ui/sheet-entry';
 import { Skeleton } from '@/components/ui/Skeleton';
 import type { ChosenWork } from '@/components/capture/which-work';
 import type { PhotoLimits, PostPage } from '@/lib/posts/types';
@@ -126,8 +127,7 @@ export function PostSheetLazy({ page, title, onClose, ...rest }: PostSheetProps)
     if (!d) return;
     if (!d.open) d.showModal();
     heading.current?.focus({ preventScroll: true });
-    // `__NA` is the mark of Next's router, which a page's entry lacks after a tap on a link within the page (JoinSheet.tsx).
-    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, __NA: true, [MARK]: true }, '');
+    takeEntry(MARK);
     entry.current = true;
     const onPop = () => {
       if (history.state?.[MARK] === true) return;

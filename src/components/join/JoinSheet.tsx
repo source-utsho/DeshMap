@@ -22,6 +22,7 @@ import { ArrowLeft, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I18nProvider, useI18n } from '@/components/providers/I18nProvider';
+import { takeEntry } from '@/components/ui/sheet-entry';
 import { useToast } from '@/components/ui/Toast';
 import { flushFollows, followItem, serverFollows } from '@/lib/follow/client';
 import { readFollowState, updateFollowState } from '@/lib/follow/device';
@@ -212,11 +213,7 @@ function Sheet({ back, lead, address: own, onClose }: JoinSheetProps) {
       d.close();
     };
     d.addEventListener('keydown', onKey);
-    // `__NA` is the mark of Next's router. The page's own entry has none after a tap on a link within the
-    // page (#record-…); without it the router would take the sheet's address for the page's.
-    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, __NA: true, [MARK]: true }, '', own);
-    // An entry of the sheet's from before (the browser's Forward, a page loaded again): it is taken over.
-    else if (own) history.replaceState(history.state, '', own);
+    takeEntry(MARK, own);
     const onPop = () => {
       if (history.state?.[MARK] !== true) d.close();
     };

@@ -53,7 +53,7 @@ export function PhotoDialog({ name, title, held = false, making = false, leave =
     if (!d) return;
     if (!d.open) d.showModal();
     heading.current?.focus({ preventScroll: true });
-    // `__NA` is the mark of Next's router, which a page's entry lacks after a tap on a link within the page (JoinSheet.tsx).
+    // `__NA` is the mark of Next's router, which a page's entry lacks after a tap on a link within the page (ui/sheet-entry.ts).
     if (history.state?.[mark] !== true) history.pushState({ ...history.state, __NA: true, [mark]: true }, '');
     entry.current = true;
     const onPop = () => {

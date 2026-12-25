@@ -110,6 +110,9 @@ function asksForWays(page: Page): string[] {
   return asked;
 }
 
+/** Where the page stands, and who minds that on the way back from another page: the browser again, once a sheet is closed. */
+const place = (page: Page) => page.evaluate(() => ({ y: Math.round(window.scrollY), by: history.scrollRestoration }));
+
 async function tapPost(page: Page, lang: Lang = 'bn') {
   await postButton(page).click();
   await waysWithLead(page, lang);
@@ -440,6 +443,8 @@ test.describe('without joining', () => {
     for (const [name, close] of ways) {
       await test.step(name, async () => {
         const first = await entryIndex(page);
+        await postButton(page).scrollIntoViewIfNeeded();
+        const stood = await place(page);
         await tapPost(page);
         expect((await now(page)).at).toBe(`/w/${work}?record=${work}&do=post`);
         await close();
@@ -448,7 +453,7 @@ test.describe('without joining', () => {
         await expect(postButton(page)).toBeFocused();
         await page.waitForTimeout(300); // Chrome looks at the fragment a frame or two later
         await expect(postButton(page)).toBeFocused();
-        await expect(postButton(page)).toBeInViewport();
+        expect(await place(page)).toEqual(stood);
         await expect.poll(() => entryIndex(page)).toBe(first);
       });
     }
@@ -544,6 +549,8 @@ test.describe('without joining', () => {
     await page.goto(`/w/${work}#records`);
     const first = await entryIndex(page);
     const ways = [() => page.getByTestId('post-close').click(), () => page.keyboard.press('Escape'), () => page.touchscreen.tap(180, 12), () => page.goBack()];
+    await postButton(page).scrollIntoViewIfNeeded();
+    const stood = await place(page);
     for (const close of ways) {
       await postButton(page).dblclick(); // a double tap opens one, and its second tap does not close it
       await goesOn(page, member.displayName);
@@ -552,6 +559,7 @@ test.describe('without joining', () => {
       await asItWas(page, `/w/${work}#records`);
       await page.waitForTimeout(300);
       await expect(postButton(page)).toBeFocused();
+      expect(await place(page)).toEqual(stood);
       await expect.poll(() => entryIndex(page)).toBe(first);
     }
     expect(asked).toEqual([]);
