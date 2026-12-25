@@ -32,6 +32,9 @@ Card AH5 of `docs/specs/about-here/PLAN.md` (checks A1, A8 and A11, the tile's p
 - **A11 (tile):** the keys are exactly `rid`, `st`, `wt`, `ls`.
 - `about.int.test.ts` runs the real table path on a made-up `pub` in a rolled-back transaction of the
   test database: every gate and table state, and `work_id` as `bigint` and as `text`.
+- The tile route's `route.test.ts`: no tile cut for another state of the markers is served, and a table
+  that goes between the look and the cut gives a tile, not a 503. Each fails when its line (the tag in
+  the cache key, the second look) is taken out; both were tried.
 - `about-fixture.test.ts`: dead in a production build without `DESHMAP_E2E=1`, though the file is there.
 
 ## Where the plan and the code differ
@@ -45,8 +48,10 @@ Card AH5 of `docs/specs/about-here/PLAN.md` (checks A1, A8 and A11, the tile's p
 
 ## For the next cards
 
-- **AH6:** add the map layer only while the switch is on: a browser may keep a tile up to an hour
-  after the switch goes off. A work's `wp.stage` can differ from `work.stage`; the fixture picks works
+- **AH6:** a browser may reuse a tile with markers for 5 minutes, and for up to 65 minutes in all while
+  it asks again (the tile route's `cache-control`), after the switch goes off or the gate closes. So
+  the page asks `aboutSource()` on the server and the map adds the layer, its taps and its legend row
+  only when the answer is not `none`; the switch alone (`aboutHere()`) is not enough. A work's `wp.stage` can differ from `work.stage`; the fixture picks works
   whose `wp.stage` is `under_way`, which the map shows by default.
 - **AH7:** the `loc.about.*` keys of `aboutListKeys` do not exist yet; add them with the words. `about-off.spec.ts` does not open the
   story sheet (nothing on it reads markers yet): add that check with its place line.
