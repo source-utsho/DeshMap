@@ -114,6 +114,8 @@ async function somebodyElse(browser: Browser, path: string, see: (page: Page) =>
 /* ───────────── the sheet ───────────── */
 
 const opener = (page: Page) => page.getByTestId('post-button');
+/** Some firms' first ones stand in a closed part, "How this is worked out". */
+const aWork = (page: Page) => page.locator('main a[href^="/w/"]').filter({ visible: true }).first();
 const sheet = (page: Page) => page.getByTestId('post-sheet');
 const box = (page: Page) => page.getByTestId('post-words');
 const send = (page: Page) => page.getByTestId('post-send');
@@ -593,7 +595,7 @@ test('the page is left while the post is on its way: the words wait there with t
   await expect(send(page)).toHaveText('Posting…');
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toHaveCount(0);
-  await page.locator('main a[href^="/w/"]').first().click();
+  await aWork(page).click();
   await page.waitForURL(/\/w\//, { timeout: 45_000 });
   lose();
   await expect(toast(page, 'may not have gone through')).toBeVisible();
@@ -634,7 +636,7 @@ test('the page is left while the post is on its way: the words wait there with t
   await expect(send(page)).toHaveText('Posting…');
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toHaveCount(0);
-  await page.locator('main a[href^="/w/"]').first().click();
+  await aWork(page).click();
   await page.waitForURL(/\/w\//, { timeout: 45_000 });
   arrive();
   await expect(toast(page, WORDS.en.sent)).toBeVisible();
@@ -887,31 +889,33 @@ test('with the phone’s keyboard open, what is written and “Post” are both 
   expect(words!.height, 'room for a few lines').toBeGreaterThanOrEqual(100);
 });
 
-test('“See your post” leads to it, and one step back is the page, at once and where it stood; then the post is on it', async ({ page }) => {
-  const who = await memberOn(page, 'en');
-  const firm = freshFirm();
-  await page.goto(firm);
-  const first = await entryIndex(page);
-  await page.evaluate(() => Object.assign(window, { e2eSame: true }));
-  await openSheet(page, who.displayName);
-  await box(page).fill('e2e a way to it');
-  await send(page).click();
-  await expect(page.getByTestId('post-see')).toBeVisible({ timeout: 30_000 });
-  const stood = await page.evaluate(() => window.scrollY);
-  expect(stood).toBeGreaterThan(0); // or this would say nothing
-  await slowly(page, firm, 2_500);
-  await page.getByTestId('post-see').click();
-  await page.waitForURL(/\/p\/[\w-]{22}$/, { timeout: 30_000 });
-  await expect(page.getByTestId('open-post').getByTestId('post-body')).toHaveText('e2e a way to it', { timeout: 30_000 });
-  await expect(sheet(page)).toHaveCount(0);
-  await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`${firm}$`));
-  await expect(page.getByTestId('posts-section')).toBeInViewport({ timeout: 1_500 }); // sooner than its new drawing
-  expect(Math.abs((await page.evaluate(() => window.scrollY)) - stood)).toBeLessThan(60);
-  expect(await cards(page).count()).toBe(0);
-  expect(await page.getByTestId('posts-none').count()).toBe(0);
-  await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e a way to it'], { timeout: 30_000 });
-  await expect(sheet(page)).toHaveCount(0);
-  expect(await entryIndex(page)).toBe(first); // the post took the place of the sheet's own entry
-  expect(await page.evaluate(() => 'e2eSame' in window)).toBe(true); // not loaded anew, or all this would prove nothing
-});
+for (const place of ['', '#works']) {
+  test(`“See your post” leads to it, and one step back is the page, at once and where it stood; then the post is on it${place && ` (opened at ${place})`}`, async ({ page }) => {
+    const who = await memberOn(page, 'en');
+    const firm = freshFirm();
+    await page.goto(firm + place);
+    const first = await entryIndex(page);
+    await page.evaluate(() => Object.assign(window, { e2eSame: true }));
+    await openSheet(page, who.displayName);
+    await box(page).fill('e2e a way to it');
+    await send(page).click();
+    await expect(page.getByTestId('post-see')).toBeVisible({ timeout: 30_000 });
+    const stood = await page.evaluate(() => window.scrollY);
+    expect(stood).toBeGreaterThan(0); // or this would say nothing
+    await slowly(page, firm, 2_500);
+    await page.getByTestId('post-see').click();
+    await page.waitForURL(/\/p\/[\w-]{22}$/, { timeout: 30_000 });
+    await expect(page.getByTestId('open-post').getByTestId('post-body')).toHaveText('e2e a way to it', { timeout: 30_000 });
+    await expect(sheet(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${firm}$`));
+    await expect(page.getByTestId('posts-section')).toBeInViewport({ timeout: 1_500 }); // sooner than its new drawing
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - stood)).toBeLessThan(60);
+    expect(await cards(page).count()).toBe(0);
+    expect(await page.getByTestId('posts-none').count()).toBe(0);
+    await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e a way to it'], { timeout: 30_000 });
+    await expect(sheet(page)).toHaveCount(0);
+    expect(await entryIndex(page)).toBe(first); // the post took the place of the sheet's own entry
+    expect(await page.evaluate(() => 'e2eSame' in window)).toBe(true); // not loaded anew, or all this would prove nothing
+  });
+}

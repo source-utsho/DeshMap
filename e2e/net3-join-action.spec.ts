@@ -110,8 +110,8 @@ function asksForWays(page: Page): string[] {
   return asked;
 }
 
-/** Where the page stands, and who minds that on the way back from another page: the browser again, once a sheet is closed. */
-const place = (page: Page) => page.evaluate(() => ({ y: Math.round(window.scrollY), by: history.scrollRestoration }));
+/** Where the page stands. */
+const place = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
 async function tapPost(page: Page, lang: Lang = 'bn') {
   await postButton(page).click();
@@ -428,12 +428,10 @@ test.describe('without joining', () => {
   test('every way to close the Join sheet leaves the page as it was, with the focus on the button', async ({ page, context, baseURL }) => {
     test.slow();
     await visitor(context, baseURL!);
-    // As after a tap on a link within the page, which leaves a history entry that Next's router knows nothing of.
-    await page.goto(`/w/${work}?record=${work}`);
+    const plain = `/w/${work}?record=${work}`;
+    await page.goto(plain);
     const jump = page.locator('a[href^="#record-"]').first();
-    const at = `/w/${work}?record=${work}${await jump.getAttribute('href')}`;
-    await jump.click();
-    await asItWas(page, at);
+    const at = plain + (await jump.getAttribute('href'));
     const ways: [string, () => Promise<unknown>][] = [
       ['the cross', () => page.getByTestId('join-close').click()],
       ['Escape', () => page.keyboard.press('Escape')],
@@ -442,25 +440,29 @@ test.describe('without joining', () => {
     ];
     for (const [name, close] of ways) {
       await test.step(name, async () => {
+        // A tap on a link within the page leaves a history entry that Next's router knows nothing of. The sheet takes the `#…`
+        // off it, or Chrome would jump there as the sheet closes (ui/sheet-entry.ts).
+        await jump.click();
+        await asItWas(page, at);
         const first = await entryIndex(page);
         await postButton(page).scrollIntoViewIfNeeded();
         const stood = await place(page);
         await tapPost(page);
-        expect((await now(page)).at).toBe(`/w/${work}?record=${work}&do=post`);
+        expect((await now(page)).at).toBe(`${plain}&do=post`);
         await close();
         await expect(joinSheet(page)).toHaveCount(0);
-        await asItWas(page, at);
+        await asItWas(page, plain);
         await expect(postButton(page)).toBeFocused();
-        await page.waitForTimeout(300); // Chrome looks at the fragment a frame or two later
+        await page.waitForTimeout(300); // Chrome looks at a fragment a frame or two later
         await expect(postButton(page)).toBeFocused();
-        expect(await place(page)).toEqual(stood);
+        expect(await place(page)).toBe(stood);
         await expect.poll(() => entryIndex(page)).toBe(first);
       });
     }
     // The router never took the sheet's address for the page's: drawn again, the page stands at the address
     // the router knows (the jump was none of its business), and nothing of the tap comes back.
     await refresh(page);
-    await asItWas(page, `/w/${work}?record=${work}`);
+    await asItWas(page, plain);
     await atTheButton(page);
 
     // And joining after such a jump leaves the reader where they were.
@@ -546,20 +548,20 @@ test.describe('without joining', () => {
     const member = await account();
     await signIn(context, baseURL!, member);
     const asked = asksForWays(page);
-    await page.goto(`/w/${work}#records`);
-    const first = await entryIndex(page);
     const ways = [() => page.getByTestId('post-close').click(), () => page.keyboard.press('Escape'), () => page.touchscreen.tap(180, 12), () => page.goBack()];
-    await postButton(page).scrollIntoViewIfNeeded();
-    const stood = await place(page);
     for (const close of ways) {
+      await page.goto(`/w/${work}#records`); // a load at first, and then a step within the page
+      const first = await entryIndex(page);
+      await postButton(page).scrollIntoViewIfNeeded();
+      const stood = await place(page);
       await postButton(page).dblclick(); // a double tap opens one, and its second tap does not close it
       await goesOn(page, member.displayName);
       await close();
       await expect(postSheet(page)).toHaveCount(0);
-      await asItWas(page, `/w/${work}#records`);
+      await asItWas(page, `/w/${work}`);
       await page.waitForTimeout(300);
       await expect(postButton(page)).toBeFocused();
-      expect(await place(page)).toEqual(stood);
+      expect(await place(page)).toBe(stood);
       await expect.poll(() => entryIndex(page)).toBe(first);
     }
     expect(asked).toEqual([]);

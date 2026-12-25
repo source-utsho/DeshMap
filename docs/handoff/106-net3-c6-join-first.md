@@ -60,6 +60,10 @@ closing drops it. A page that opens with a `do` takes it out of the address, onc
 - **The second tap of a double tap** does nothing in the Join sheet in its first half second (`detail`), as in the post sheet.
 - **While one action goes on after joining,** a tap on another button of the page opens nothing (two sheets could stand open).
 - Facebook gets the address the sheet was given (`returnTo`), not the address bar's: a refresh under the open sheet takes `do` out of that.
+- **The page stands still when a sheet closes.** With a place in its address (`/w/…#records`) Chrome went back to that place as the sheet
+  closed, by 412 and 526 px in the tests. `ui/sheet-entry.ts` takes the history entry for the Join sheet and the post sheet, and takes the
+  `#…` off the page's own address before: it has done its work. Do not use `history.scrollRestoration = 'manual'` for it: that also holds
+  for the way back from the post ("See your post"), which then ended at the page's top.
 - **On the map a tap belongs to the place or work that is open there** (`pageOf`), for cards 13b and 14.
 - Known and left, each one more tap for the reader: the page's refresh after joining fails (Next then loads the page anew: signed in, at
   its top, the tap forgotten); the page loaded again between the account and the sheet's end (one Back that does nothing).
@@ -68,6 +72,5 @@ closing drops it. A page that opens with a `do` takes it out of the address, onc
 
 - No production build, no whole e2e suite. Only Chromium and the stand-in Facebook: no iPhone, no Facebook app that opens another browser.
 - A like, a comment and a report have no button yet: their way through is tested by unit tests alone.
-- With a fragment in the page's address, Chrome moves the page by 20 px the first time a sheet closes. The button stays in view.
 
 **Reviewer, first:** `arrivalOf`, then `arrive` and `clean` in `member-action.tsx`, then "an address that this tab did not make" in the spec.
