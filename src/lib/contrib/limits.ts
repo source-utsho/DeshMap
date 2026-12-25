@@ -46,4 +46,20 @@ export const LIMITS = {
    * so failed tries never stop a member removing a way (C15 item 32).
    */
   wayAccount: { bucket: 'way:acct', limit: 20, windowSec: 3600 },
+  /**
+   * Posts (network step 3, docs/specs/network-3-posts/PLAN.md §4), per network address: loose,
+   * because a mobile operator puts many phones behind one. What one member may do in a day is a
+   * setting of the owner's instead (src/lib/posts/settings.ts). Requests for removal or a blur share
+   * `contribIp` (C45), and a moderator's acts `adminIp`.
+   */
+  postsIp: { bucket: 'posts:ip', limit: 60, windowSec: 3600 },
+  /** Uploading a photo for a post, as today's upload. */
+  postPhotoIp: { bucket: 'posts:photo:ip', limit: 60, windowSec: 3600 },
+  commentsIp: { bucket: 'comments:ip', limit: 200, windowSec: 3600 },
+  likesIp: { bucket: 'likes:ip', limit: 600, windowSec: 3600 },
+  /** Likes given and taken back by one member (key: the account id). */
+  likesAccount: { bucket: 'likes:acct', limit: 300, windowSec: 3600 },
+  reportsIp: { bucket: 'reports:ip', limit: 60, windowSec: 3600 },
+  /** Reading lists of posts and comments, as the feed (bucket feed:ip). */
+  postsReadIp: { bucket: 'posts:read:ip', limit: 200, windowSec: 600 },
 } as const satisfies Record<string, Rule>;
