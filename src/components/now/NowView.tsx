@@ -17,7 +17,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GoneLine } from '@/components/posts/GoneLine';
 import { beside, deletedHere } from '@/components/posts/list';
-import { LivePost } from '@/components/posts/LivePost';
+import { LivePostLazy } from '@/components/posts/LivePostLazy';
 import { useI18n } from '@/components/providers/I18nProvider';
 import { rememberOpener } from '@/components/story/queue';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -362,7 +362,7 @@ export function NowView({ view, first, posts = false, member = false, posted = n
         <Fragment key={item.key}>
           <li data-key={item.key}>
             {item.type === 'post' ? (
-              <LivePost post={item.post} member={member} note={mark(item) && <NowMark />} onGone={onGone} />
+              <LivePostLazy post={item.post} member={member} note={mark(item) && <NowMark />} onGone={onGone} />
             ) : item.type === 'event' ? (
               <NowItemCard item={item} marked={mark(item)} onOpen={(rid) => open(rid)} />
             ) : (

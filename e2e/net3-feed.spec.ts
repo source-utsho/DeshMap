@@ -154,7 +154,7 @@ for (const lang of LANGS) {
           const { top, height } = li.firstElementChild!.getBoundingClientRect();
           return `${li.dataset.key} ${Math.round(top)} ${Math.round(height)}`;
         });
-        const words = [...(box?.querySelectorAll<HTMLElement>('[data-testid^="post-"]:is([data-testid$=name], [data-testid$=time], [data-testid$=page], [data-testid$=body], [data-testid$=place], [data-testid$=comments])') ?? [])].map((el) => el.textContent);
+        const words = [...(box?.querySelectorAll<HTMLElement>('[data-testid^="post-"]:is([data-testid$=name], [data-testid$=time], [data-testid$=page], [data-testid$=body], [data-testid$=place], [data-testid$=likes], [data-testid$=comments])') ?? [])].map((el) => `${el.textContent} ${Math.round(el.getBoundingClientRect().x)}`);
         // "Post" above the list (card 13b), in both.
         const button = (copy ?? document.querySelector('[data-testid="feed-pane"]'))?.querySelector('[data-testid="post-button"]');
         const { x = 0, y = 0, width = 0, height = 0 } = button?.getBoundingClientRect() ?? {};
@@ -177,7 +177,11 @@ for (const lang of LANGS) {
     expect(live.words).toBe(copy.words);
     expect(copy.post).toMatch(new RegExp(`^${w.post} \\d+ \\d+ [1-9]\\d+ 4\\d$`));
     expect(live.post).toBe(copy.post);
-    expect([...new Set(frames.slice(over).map((f) => f.rows))], 'and nothing moves after it').toHaveLength(1);
+    // Also when the heart and the menu come, whose code is not there yet.
+    await expect(view.getByTestId('post-like').first()).toBeVisible({ timeout: 30_000 });
+    await expect(view.getByTestId('post-menu-button')).toHaveCount(await view.getByTestId('post-card').count());
+    const after = (await page.evaluate(() => (window as unknown as { __frames: { copy: boolean; rows: string; words: string }[] }).__frames)).slice(over);
+    expect([...new Set(after.map((f) => `${f.rows}\n${f.words}`))], 'and nothing moves after it').toHaveLength(1);
     expect(await keys(view)).toEqual(live.rows.split('\n').map((row) => row.split(' ')[0]));
   });
 
@@ -427,6 +431,52 @@ test('without scripts the feed reads the posts too, and each leads to its own ad
   } finally {
     await context.close();
   }
+});
+
+test.describe('the code of the heart and the menu does not come', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('the posts stand there all the same, and nothing moves once it does', async ({ page, allowProblems }) => {
+    allowProblems.value = true; // the aborted file
+    const area = await areaOf(12, 'en');
+    const author = await member();
+    const liked = await seed(author, { kind: 'work', id: area.work }, 1, { likeCount: 40 });
+    const quiet = await seed(author, { kind: 'place', id: area.upazila }, 2);
+    await follow(page, [{ kind: 'place', id: area.upazila }]);
+    let blocking = true;
+    const blocked: string[] = [];
+    await page.route('**/_next/static/**/*.js', async (route) => {
+      if (!blocking) return route.continue();
+      const response = await route.fetch();
+      const body = await response.text();
+      if (!/["']post-like-problem["']/.test(body)) return route.fulfill({ response, body });
+      blocked.push(new URL(route.request().url()).pathname);
+      return route.abort('internetdisconnected');
+    });
+    const view = await open(page, area.upazila, 'en');
+    await expect.poll(() => blocked.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(2_500); // It is tried once more after a moment, each time twice (Turbopack's own way).
+    expect(new Set(blocked).size).toBe(1);
+    expect(blocked.length, 'not once for each post').toBeLessThanOrEqual(4);
+    await expect(view.getByTestId('post-card')).toHaveCount(2);
+    await expect(view.getByTestId('post-like')).toHaveCount(0);
+    await expect(card(view, liked)).toContainText(WORDS.en.likes);
+    await expect(card(view, quiet).getByTestId('post-comments')).toHaveAttribute('href', `/p/${quiet}`);
+    for (const id of [liked, quiet]) await expect(card(view, id).getByTestId('now-mark')).toBeVisible();
+    const places = () =>
+      view.locator('li[data-key], [data-testid="post-likes"], [data-testid="post-comments"]').evaluateAll((all) =>
+        all.map((el) => {
+          const { x, y, height } = el.getBoundingClientRect();
+          return [x, y, height].map(Math.round).join(' ');
+        }),
+      );
+    const before = await places();
+    blocking = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(view.getByTestId('post-like')).toHaveCount(2, { timeout: 30_000 });
+    await expect(view.getByTestId('post-menu-button')).toHaveCount(2);
+    expect(await places()).toEqual(before);
+  });
 });
 
 test('who joins with the feed open keeps their place, and their own posts can be deleted', async ({ page }) => {
