@@ -7,29 +7,20 @@ import 'server-only';
 import sharp from 'sharp';
 import { decode, encode, PhotoError, sniffImageType, withDecodeSlot, type EncodedImage } from '../contrib/image';
 import { PHOTO_MAX_SIDE, THUMB_MAX_SIDE } from '../contrib/rules';
-import { blurCells, type BlurRect } from './blur-cells';
+import { blurCells, markBox, type BlurRect, type PixelBox } from './blur-cells';
 
 export type { BlurRect };
 
 type Pixels = Awaited<ReturnType<typeof decode>>;
-interface Box {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
 
-/** The pixels a mark touches, clipped to the photo. Rounded outwards: no marked pixel stays clear. */
-function boxOf({ x, y, w, h }: BlurRect, width: number, height: number): Box {
-  const [x0, y0, x1, y1] = [Math.max(0, x), Math.max(0, y), Math.min(1, x + w), Math.min(1, y + h)];
-  if (![x, y, w, h].every(Number.isFinite) || !(x1 > x0 && y1 > y0)) throw new RangeError('blur: a rectangle with no area on the photo');
-  const left = Math.floor(x0 * width);
-  const top = Math.floor(y0 * height);
-  return { left, top, width: Math.ceil(x1 * width) - left, height: Math.ceil(y1 * height) - top };
+function boxOf(rect: BlurRect, width: number, height: number): PixelBox {
+  const box = markBox(rect, width, height);
+  if (!box) throw new RangeError('blur: a rectangle with no area on the photo');
+  return box;
 }
 
 /** The average of each cell's pixels, as a picture of `cols` × `rows` pixels. (sharp's own reduction also weighs the pixels around a cell.) */
-function averages({ data, raw }: Pixels, box: Box, cols: number, rows: number): Buffer {
+function averages({ data, raw }: Pixels, box: PixelBox, cols: number, rows: number): Buffer {
   const { width, channels } = raw;
   const out = Buffer.alloc(cols * rows * channels);
   const edge = (i: number, side: number, n: number) => Math.round((i * side) / n);
@@ -51,7 +42,7 @@ function averages({ data, raw }: Pixels, box: Box, cols: number, rows: number): 
 }
 
 /** Replaces one box of `pixels` by its blurred form. */
-async function blurBox(pixels: Pixels, box: Box): Promise<void> {
+async function blurBox(pixels: Pixels, box: PixelBox): Promise<void> {
   const { data, raw } = pixels;
   const { width, height, channels } = raw;
   const { cols, rows } = blurCells(box.width, box.height, Math.max(width, height));
