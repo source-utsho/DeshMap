@@ -310,6 +310,9 @@ sharpened row never lowers precision already established, records `source = 'awa
 ## 6. Refresh
 
 - `etl/refresh.sh full` — nightly 07:10 Asia/Dhaka: export → load `src` → build staging → checks → swap.
+  Its unit (`deploy/units/deshmap-refresh.service`) stops it after 6 h, the wait for the refresh lock
+  (up to 2 h) included; a run on a busy machine has passed 3 h. A run stopped there has not swapped
+  unless it had reached that step: the previous `pub` stays.
 - `etl/refresh.sh tenders` — hourly: tenders published or changed since the last high-water mark, their
   lots, notice extras and plan links; upserted into `pub` in place.
 - A refresh that fails any check in §7 leaves the previous `pub` in place and exits non-zero.
