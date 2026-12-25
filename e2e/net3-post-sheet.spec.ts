@@ -137,6 +137,15 @@ function tries(page: Page): { key: string; body: string }[] {
   });
   return all;
 }
+/** Each time the page at `path` is asked for anew, without being left. */
+function drawnAgain(page: Page, path: string): string[] {
+  const all: string[] = [];
+  page.on('request', (r) => {
+    const headers = r.headers();
+    if (headers.rsc && !headers['next-hmr-refresh'] && new URL(r.url()).pathname === path) all.push(path);
+  });
+  return all;
+}
 const posting = (url: URL) => url.pathname === '/api/posts';
 const answer = (status: number, type: string, more: object = {}) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify({ type, title: type, status, ...more }) });
@@ -171,6 +180,7 @@ for (const lang of LANGS) {
 
     const name = await page.getByRole('heading', { level: 1 }).innerText();
     const first = await entryIndex(page);
+    const again = drawnAgain(page, firm);
     await openSheet(page);
     await expect(page.getByTestId('post-title')).toHaveText(w.post);
     await expect(page.getByTestId('post-title')).toBeFocused(); // no keyboard over the lines that are to be read first
@@ -207,8 +217,9 @@ for (const lang of LANGS) {
       await expect(cards(other).first().getByRole('heading')).toHaveText(who.displayName);
     });
 
-    // The page behind is drawn again once the sheet has closed.
-    await expect(cards(page)).toHaveCount(0);
+    // The page behind is asked for again once the sheet has closed, and not before: the step back that
+    // closes the sheet would throw the answer away.
+    expect(again).toEqual([]);
     await page.getByTestId('post-done').click();
     await expect(sheet(page)).toHaveCount(0);
     await expect(cards(page).first().getByTestId('post-body')).toContainText('রাস্তা', { timeout: 30_000 });
@@ -465,10 +476,10 @@ test('closed by mistake, in each of the four ways: the words are there again', a
   }
   // Drawn again under the open sheet (a refresh that was still on its way when it opened): no entry is left behind.
   await openSheet(page, who.displayName);
-  const drawn = page.waitForResponse((r) => r.request().headers().rsc === '1');
+  const marked = () => page.evaluate(() => '__deshmapPost' in (history.state as object));
+  expect(await marked()).toBe(true);
   await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
-  await (await drawn).finished();
-  await page.waitForTimeout(500);
+  await expect.poll(marked, { timeout: 30_000 }).toBe(false);
   await expect(box(page)).toHaveValue(words);
   await page.getByTestId('post-close').click();
   await expect(sheet(page)).toHaveCount(0);
@@ -637,10 +648,18 @@ test('the name does not come: “Post” waits, and “Try again” asks for it'
   allowProblems.value = true; // the cut
   const who = await memberOn(page, 'en');
   await page.goto(freshFirm());
-  await page.route('**/api/auth/account', (route) => route.abort('connectionreset'));
+  let cut: () => void = () => {};
+  const onItsWay = new Promise<void>((resolve) => (cut = resolve));
+  await page.route('**/api/auth/account', async (route) => {
+    await onItsWay;
+    return route.abort('connectionreset');
+  });
   await openSheet(page);
-  await expect(problem(page)).toHaveText('Your name could not be loaded. Check the internet connection and try again.', { timeout: 30_000 });
   await box(page).fill('e2e under no name');
+  await expect(send(page)).toHaveText('Post');
+  await expect(send(page)).toBeDisabled(); // nobody posts under a name they have not seen
+  cut();
+  await expect(problem(page)).toHaveText('Your name could not be loaded. Check the internet connection and try again.', { timeout: 30_000 });
   await expect(send(page)).toHaveText('Try again');
   const sent = tries(page);
   await page.unroute('**/api/auth/account');
@@ -674,11 +693,18 @@ test('with the phone’s keyboard open, what is written and “Post” are both 
   expect(words!.height, 'room for a few lines').toBeGreaterThanOrEqual(100);
 });
 
-test('“See your post” leads to it, and one step back is the page with the post on it', async ({ page, allowProblems }) => {
-  allowProblems.value = true; // the post's own address is card 5b's
+test('“See your post” leads to it, and one step back is the page with the post on it', async ({ page }) => {
   const who = await memberOn(page, 'en');
   const firm = freshFirm();
+  // The post's own address is card 5b's. Until it is there, a page that answers stands in for it: at an
+  // address that does not, Next loads the whole page anew, and the way back would show the post by itself.
+  await page.route(/\/p\/[\w-]{22}/, (route) => {
+    const { origin, search } = new URL(route.request().url());
+    return route.continue({ url: `${origin}/privacy${search}` });
+  });
   await page.goto(firm);
+  const first = await entryIndex(page);
+  await page.evaluate(() => Object.assign(window, { e2eSame: true }));
   await openSheet(page, who.displayName);
   await box(page).fill('e2e a way to it');
   await send(page).click();
@@ -691,4 +717,6 @@ test('“See your post” leads to it, and one step back is the page with the po
   await expect(page).toHaveURL(new RegExp(`${firm}$`));
   await expect(cards(page).getByTestId('post-body')).toHaveText(['e2e a way to it'], { timeout: 30_000 });
   await expect(sheet(page)).toHaveCount(0);
+  expect(await entryIndex(page)).toBe(first); // the post took the place of the sheet's own entry
+  expect(await page.evaluate(() => 'e2eSame' in window)).toBe(true); // not loaded anew, or all this would prove nothing
 });

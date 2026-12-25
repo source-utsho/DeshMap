@@ -36,7 +36,7 @@ export interface PostSheetProps {
 
 /** What the sheet's own code gets from the frame. */
 export interface PostSheetPartProps extends Omit<PostSheetProps, 'title' | 'onClose'> {
-  /** Closes the sheet; `then` comes once its history entry is gone: a refresh before that would leave the entry behind. */
+  /** Closes the sheet; `then` comes once its history entry is gone: that step back throws away a refresh that is still on its way. */
   close: (then?: () => void) => void;
   /** The post is there: the title says so, and `then` comes when the sheet is closed, however that is done. */
   onSent: (title: string, then: () => void) => void;
