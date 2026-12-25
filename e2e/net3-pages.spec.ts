@@ -24,6 +24,7 @@ const WORDS = {
     title: 'পোস্ট',
     intro: 'পোস্ট মানুষের নিজের কথা, তাঁদের বেছে নেওয়া নামে। DeshMap আগে থেকে যাচাই করে না।',
     none: 'এই পাতায় এখনো কোনো পোস্ট নেই।',
+    post: 'পোস্ট করুন',
     works: 'কাজের তালিকা',
     record: {
       work: 'এই পাতা সরকারি নথি থেকে তৈরি।',
@@ -36,6 +37,7 @@ const WORDS = {
     title: 'Posts',
     intro: 'Posts are people’s own words, under names they chose. DeshMap does not check them first.',
     none: 'No posts on this page yet.',
+    post: 'Post',
     works: 'List of works',
     record: {
       work: 'This page is made from the public record.',
@@ -133,7 +135,8 @@ for (const lang of LANGS) {
       await expect(section.getByRole('heading', { level: 2 })).toHaveText(w.title);
       await expect(section.getByTestId('posts-intro')).toHaveText(w.intro);
       await expect(section.getByTestId('post-card')).toHaveCount(0);
-      await expect(section.getByRole('button')).toHaveCount(0); // "Post" comes with card 7
+      // The one thing to do there (a work's page offers it right above the section).
+      await expect(section.getByRole('button')).toHaveText(kind === 'work' ? [] : [w.post]);
       if (kind !== 'work') await expect(page.getByTestId('jump-nav').getByRole('link').first()).toHaveText(w.title);
     }
   });
