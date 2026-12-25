@@ -94,7 +94,7 @@ under the selected chip and above the pins, chips and roads). In `e2e/about-map.
   takes the tap.
 - unchanged: a road over a ring is drawn on top and takes the tap.
 
-**Not run: the browser run.** With the database opened read-only (`DATABASE_URL` with
+**First try at the browser run (stopped).** With the database opened read-only (`DATABASE_URL` with
 `default_transaction_read_only=on`, which `postgres` passes on as a startup setting; checked: a
 write is refused with 25006), the dev server on 3391 served `/api/health` and `/` (200). Every map
 tile gave 500, though. `rateLimit()` (`src/lib/http/rate-limit.ts`) runs
@@ -105,3 +105,21 @@ tests run without live writes: in `rateLimit()` and `giveBackHit()`, when `DESHM
 `DESHMAP_RATE_LIMIT=memory`, count in a per-process `Map` instead of the table (about 15 lines and
 a unit test), with the dev server started read-only as above. The e2e specs were type-checked and
 linted but not run.
+
+**The browser run, after PR #54 (`e2e-no-live-writes`) was merged in.** `playwright.config.ts` started
+the server itself on port 3391, with `E2E_DB=read-only`: `default_transaction_read_only=on` in
+`DATABASE_URL`, plus `DESHMAP_E2E=1` and `DESHMAP_RATE_LIMIT=memory`. Every server logged "rate limit:
+in memory (e2e)". AI keys, VAPID and the admin key were unset, and mail went to a local outbox
+folder. One worker, phone first.
+- The first phone run of `about-map` and `about-work`: 11 passed, 5 failed. Two fixes:
+  - **The new name test found no name.** The fixture's union (picked afresh from `pub`) has no
+    base-map name on screen at zoom 14 around the marker. The test now looks a screen at a time
+    around the marker, and at each zoom starts from the name found one zoom out.
+  - **The `about-work` small-map test expected exactly one place name.** AH7's fix round 3 (the
+    lead's ruling) leaves the name out where there is no clean spot, so it now accepts at most one,
+    still never under a ring and never cut.
+  - The five failed tests then passed on the phone.
+- Desktop, `about-map` and `about-work`: 15 passed, 1 skipped (that test is phone only).
+- `about-off`, unchanged: 5 passed on the phone and 5 on the desktop.
+- The only write refused in all runs was `app.ai_request` (`requestAiText()`, from the work page's
+  beacon). It is caught, and the page is unaffected. No other request answered 500.

@@ -252,11 +252,9 @@ test.describe('about here, the map', () => {
     const put = (feature: unknown) =>
       page.evaluate((data) => (window.__deshmap!.getMap().getSource('test-about') as unknown as { setData(d: unknown): void }).setData(data), feature ?? { type: 'FeatureCollection', features: [] });
     let spot: { x: number; y: number; client: { x: number; y: number } } | null = null;
-    for (const zoom of [14, 15, 17]) {
-      await put(null);
-      await show(page, point(work), zoom);
-      // a spot of the open map under a drawn base-map name, with no pin, road or chip within 30 px to take the tap
-      const found = await page.evaluate(() => {
+    // a spot of the open map under a drawn base-map name, with no pin, road or chip within 30 px to take the tap
+    const scan = () =>
+      page.evaluate(() => {
         const map = window.__deshmap!.getMap();
         const canvas = map.getCanvas();
         const r = canvas.getBoundingClientRect();
@@ -273,8 +271,32 @@ test.describe('about here, the map', () => {
           }
         return null;
       });
-      expect(found, `a base-map name on the open map at zoom ${zoom}`).not.toBeNull();
-      await put({ type: 'Feature', properties: { rid: work.recordId, st: 'under_way' }, geometry: { type: 'Point', coordinates: found!.at } });
+    // Rural unions have stretches with no name at all: look around the made-up marker, a screen at a time.
+    const STEPS: [number, number][] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]];
+    let before = point(work);
+    for (const zoom of [14, 15, 17]) {
+      await put(null);
+      let found: Awaited<ReturnType<typeof scan>> = null;
+      // first round the name found one zoom out: closer in, it is most likely still drawn there
+      for (const [dx, dy] of STEPS) {
+        await show(page, before, zoom);
+        const centre = await page.evaluate(
+          ({ at, dx, dy }) => {
+            const map = window.__deshmap!.getMap();
+            const p = map.project(at);
+            const c = map.unproject([p.x + dx * 300, p.y + dy * 300]);
+            return [c.lng, c.lat] as [number, number];
+          },
+          { at: before, dx, dy },
+        );
+        await show(page, centre, zoom);
+        found = await scan();
+        if (found) break;
+      }
+      expect(found, `a base-map name on the open map near the marker at zoom ${zoom}`).not.toBeNull();
+      const here = found!;
+      before = here.at;
+      await put({ type: 'Feature', properties: { rid: work.recordId, st: 'under_way' }, geometry: { type: 'Point', coordinates: here.at } });
       await mapIdle(page);
       await mapAtRest(page);
       await page.waitForTimeout(500);
@@ -285,10 +307,10 @@ test.describe('about here, the map', () => {
           ring: map.queryRenderedFeatures([x, y], { layers: ['dm-about'] }).map((f) => f.properties.rid as string),
           names: map.queryRenderedFeatures([x, y], { layers: names }).length,
         };
-      }, found!);
+      }, here);
       expect(drawn, `zoom ${zoom}`).toEqual({ ring: [work.recordId], names: 0 });
       await page.screenshot({ path: `${SCREENSHOTS}/about-map-under-name-z${zoom}-${info.project.name}.png` });
-      spot = found;
+      spot = here;
     }
     // the tap, at zoom 17, on the ring's middle: the work, not the place
     const clicked = page.evaluate(
