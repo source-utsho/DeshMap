@@ -1186,6 +1186,28 @@ but `net2-off`, with a random contact key, the `file` and `screen` senders and a
 it `net2-off.spec.ts` runs with the sign-up switch off. Details and the rule about `app.send_count`:
 docs/SIGNUP.md "Tests".
 
+**Browser tests never write to the live database.** The settings' `DATABASE_URL` is the live
+database. A dev server started with it counted every tile request in `app.rate_limit`, and once
+wrote an `app.ai_request` row (25 Dec 2026). So browser tests run with the database read-only:
+`DATABASE_URL` with `default_transaction_read_only=on` (`postgres` sends an unknown URL parameter
+as a session setting, and Postgres refuses every write), plus `DESHMAP_E2E=1` and
+`DESHMAP_RATE_LIMIT=memory`. With both switches set, `rateLimit()`, `giveBackHit()` and `hitsNow()`
+in `src/lib/http/rate-limit.ts` keep their counts in the server's memory, with the same limits and
+windows, and log "rate limit: in memory (e2e)" once. With only one of them, or neither, the table is
+used exactly as before. Without the memory switch a read-only server answers every tile with a 500.
+- `playwright.config.ts` does this by itself, for the server it starts and for the tests' own reads,
+  when `E2E_DB=read-only`. That is the default for `E2E_ABOUT=1`. Set it by hand for any other run
+  that needs no writes.
+- `E2E_DB=live` (the default otherwise) is for the suites that must write: contributions, accounts,
+  moderation, network step 2. They write to the database in `DATABASE_URL`.
+- When `E2E_PORT` points at a server that is already running, Playwright reuses it as it was
+  started, and the config cannot check it. Start such a server yourself the same way:
+  `DATABASE_URL="$DATABASE_URL?default_transaction_read_only=on" DESHMAP_E2E=1 DESHMAP_RATE_LIMIT=memory pnpm exec next dev --hostname 127.0.0.1 --port <port>`.
+  Use `&` instead of `?` if the URL already has parameters.
+- On a read-only server, a work page without AI text still calls `requestAiText()` from the browser.
+  Its insert into `app.ai_request` is refused, the server logs "ai request not recorded", and the
+  page is unaffected. This queues a work for the AI worker; it never makes a paid call.
+
 Integration tests write only to `deshmap_test` (`src/test/db.ts` `testSql()`), which
 `src/test/int-setup.ts` migrates before they run. `pub` may be swapped by a nightly build while
 you work: a "relation does not exist" error goes away after a minute.
