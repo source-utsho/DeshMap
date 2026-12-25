@@ -183,6 +183,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
   const shown = active && uncovered;
   // Posts: a sheet is open over the camera (the Join sheet, the post sheet, which has a camera of its own).
   const [held, setHeld] = useState(false);
+  const [picture, setPicture] = useState(false);
   const running = shown && visible && phase !== 'start' && !held;
   const runningRef = useRef(running);
   useEffect(() => {
@@ -248,6 +249,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
       stream.current?.getTracks().forEach((tr) => tr.stop());
       stream.current = null;
       if (el) el.srcObject = null;
+      setPicture(false);
     };
     // phase changes from starting to on must not stop the camera it just opened
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -514,7 +516,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
   return (
     <div ref={root} className="relative h-full w-full overflow-hidden" style={{ background: showVideo ? '#000' : 'var(--bg)' }} data-testid="camera-pane" data-phase={phase} data-active={active || undefined} data-running={running || undefined} data-floating={floating || undefined}>
       {/* The picture is only shown, never animated; the shutter's still leaves only on "পাঠান". */}
-      <video ref={video} hidden={!showVideo} muted playsInline autoPlay aria-hidden onPlay={(e) => capturingRef.current && e.currentTarget.pause()} className="absolute inset-0 h-full w-full object-cover" data-testid="camera-video" />
+      <video ref={video} hidden={!showVideo} muted playsInline autoPlay aria-hidden onPlay={(e) => capturingRef.current && e.currentTarget.pause()} onLoadedData={() => setPicture(true)} className="absolute inset-0 h-full w-full object-cover" data-testid="camera-video" />
 
       {phase === 'start' ? (
         <div className="dm-pane-scroll flex items-center justify-center px-4">
@@ -662,7 +664,7 @@ function CameraView({ active, onList, onMap, version, openStory, onPlace, posts 
               {posts ? (
                 <PostShutterLazy
                   posts={posts}
-                  on={phase === 'on' && running}
+                  on={phase === 'on' && running && picture}
                   video={video}
                   position={timed.position}
                   trouble={trouble}

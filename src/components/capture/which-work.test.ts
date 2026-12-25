@@ -24,7 +24,9 @@ describe('what is asked about the site', () => {
   it.each([
     ['the nearest of its sites, close by', { sites: [pin(280), pin(90)], purchase: false }, AT, { key: 'typed:90' }],
     ['nothing far from it', { sites: [pin(2_000)], purchase: false }, AT, null],
-    ['as today, where the position names no spot', { sites: [pin(2_000)], purchase: false }, null, { key: 'typed:2000' }],
+    ['a rough position widens “close by” by its size, up to 100 m', { sites: [pin(390)], purchase: false }, { ...AT, accuracy: 3_000 }, { key: 'typed:390' }],
+    ['and no more', { sites: [pin(420)], purchase: false }, { ...AT, accuracy: 3_000 }, null],
+    ['nothing with no photo', { sites: [pin(90)], purchase: false }, null, null],
     ['where it is, when nobody knows', { sites: [], purchase: false }, AT, 'pin'],
     ['also from a rough position: then the switch says why it is off', { sites: [], purchase: false }, null, 'pin'],
     ['nothing of goods or a service', { sites: [], purchase: true }, AT, null],
@@ -36,6 +38,7 @@ describe('what is asked about the site', () => {
 it('a work is called as its page calls it, and by its number where it has no name', () => {
   const names = { rid: 'C-1', headlineBn: 'সেতু', headlineEn: null };
   expect([workPage(names, 'bn').name, workPage(names, 'en').name, workPage({ ...names, headlineBn: null }, 'en').name]).toEqual(['সেতু', 'সেতু', 'C-1']);
+  expect(workPage({ ...names, headlineBn: null, title: 'Repair of a bridge' }, 'bn').name).toBe('Repair of a bridge');
   expect(workPage(names, 'bn')).toMatchObject({ kind: 'work', id: 'C-1' });
 });
 

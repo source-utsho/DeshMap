@@ -13,6 +13,8 @@ export interface NearWork {
   rid: string;
   headlineBn: string | null;
   headlineEn: string | null;
+  /** The source's own title: only while people's posts are on. */
+  title?: string | null;
   stage: string | null;
   workType: string | null;
   sites: NearSite[];

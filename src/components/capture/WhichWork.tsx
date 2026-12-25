@@ -57,8 +57,9 @@ function Which({ draft: given, photoFirst, ...frame }: PostSheetPartProps) {
   const photo = photos.at(-1);
 
   const { onTitle } = frame;
-  const question = t(photo ? 'compose.which.title' : 'compose.choose.title');
-  useEffect(() => onTitle(page ? null : question), [onTitle, page, question]);
+  // Once a page is chosen the title is the sheet's own: it says "Posted" too, when the photo has gone from the draft.
+  const question = page ? null : t(photo ? 'compose.which.title' : 'compose.choose.title');
+  useEffect(() => onTitle(question), [onTitle, question]);
 
   const turnTo = (to: SheetPage | null) => {
     draft.turnTo(to);
@@ -138,7 +139,13 @@ function Question({ photo, written, onChoose }: { photo: DraftPhoto; written: bo
               <li key={work.rid}>
                 <PageRow
                   page={workPage(work, lang)}
-                  line={away(distanceM)}
+                  // Works by one office at one place often share a name: the source's own title tells them apart.
+                  line={
+                    <>
+                      {work.title && <span className="clamp-2 break-words text-fg">{work.title}</span>}
+                      <span className="block">{away(distanceM)}</span>
+                    </>
+                  }
                   onChoose={(page) => {
                     known.set(work.rid, { sites: work.sites, purchase: false });
                     onChoose(page);
@@ -242,7 +249,7 @@ function AboutSite({ work, draft }: { work: WorkSites; draft: PostDraft }) {
   const id = useId();
   const { photos, sending, site: said } = useSyncExternalStore(draft.subscribe, draft.get, draft.get);
   // Asked by the photo the work was chosen for, and it stays the same question whatever photos come later.
-  const [asked] = useState(() => aboutSite(work, closeFix(photos.at(-1)?.position)));
+  const [asked] = useState(() => aboutSite(work, photos.at(-1)?.position ?? null));
 
   if (asked === null) return null;
   if (asked !== 'pin') {
@@ -263,7 +270,7 @@ function AboutSite({ work, draft }: { work: WorkSites; draft: PostDraft }) {
                 aria-pressed={on}
                 // The same again takes it back.
                 onClick={() => draft.answerSite(on ? null : { placeKey: asked.key, answer })}
-                className={cn('pressable flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 text-center text-small font-medium text-fg', on ? 'border-accent bg-accent-soft' : 'border-line')}
+                className={cn('pressable flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-1.5 text-center text-small font-medium text-fg', on ? 'border-accent bg-accent-soft' : 'border-line')}
                 data-testid={`site-${answer}`}
               >
                 <Icon aria-hidden className="size-4" />

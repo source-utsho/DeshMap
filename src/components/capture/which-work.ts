@@ -1,6 +1,6 @@
 // "Which work is this photo of?" by where the photo was taken (docs/specs/network-3-posts, C15, C16):
-// the plain half of WhichWork.tsx. The post takes any position within the setting; what is asked and
-// offered here takes a good one alone, as the camera view and the pin always did.
+// the plain half of WhichWork.tsx. The post takes any position within the setting; the works near
+// and the pin take a good one alone, as the camera view and the pin always did.
 
 import { PIN_HERE_MAX_ACCURACY_METRES, shouldAsk, type Fix } from '@/lib/contrib/confirm';
 import type { Lang } from '@/lib/i18n/lang';
@@ -23,14 +23,18 @@ export function closeFix<F extends Fix>(fix: F | null | undefined): F | null {
   return fix && fix.accuracy <= PIN_HERE_MAX_ACCURACY_METRES ? fix : null;
 }
 
-/** What is asked about the site of the work that was chosen: whether this is it, or where it is ("Pin it here"); or nothing. */
+/**
+ * What is asked about the site of the work that was chosen: whether this is it, or where it is ("Pin it here");
+ * or nothing. By the photo's own position, whatever its size: today's rule widens for a rough one. With no
+ * photo (`null`) nobody is known to stand near a site.
+ */
 export function aboutSite({ sites, purchase }: WorkSites, at: Fix | null): { key: string } | 'pin' | null {
   const site = siteToAsk(sites, at);
-  if (site) return shouldAsk(at, shapeOf(site)) ? { key: site.key } : null;
+  if (site) return at && shouldAsk(at, shapeOf(site)) ? { key: site.key } : null;
   return purchase ? null : 'pin';
 }
 
 /** A work's page, called as its own header calls it. */
-export function workPage({ rid, headlineBn, headlineEn }: { rid: string; headlineBn: string | null; headlineEn: string | null }, lang: Lang): PostPage {
-  return { kind: 'work', id: rid, name: (lang === 'bn' ? (headlineBn ?? headlineEn) : (headlineEn ?? headlineBn)) ?? rid };
+export function workPage({ rid, headlineBn, headlineEn, title }: { rid: string; headlineBn: string | null; headlineEn: string | null; title?: string | null }, lang: Lang): PostPage {
+  return { kind: 'work', id: rid, name: (lang === 'bn' ? (headlineBn ?? headlineEn) : (headlineEn ?? headlineBn)) ?? title ?? rid };
 }
