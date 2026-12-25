@@ -862,6 +862,26 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
     onlyTheFake(thirdParty);
   });
 
+  test('joining from the heart of an older post gives the like there, and the list stays as long as it was', async ({ page, context, baseURL }) => {
+    // A page of its own: 22 newer posts would push those of the other tests out of the first 20.
+    const [{ id }] = await e2eDb()<{ id: string }[]>`select anchor_record_id as id from pub.work where anchor_record_id like 'C-%' and upazila_id is not null order by work_id desc limit 1 offset 400`;
+    const yesterday = Date.now() - 86_400_000;
+    const seed = async (minute: number) => (await seedPost({ accountId: author.accountId, page: { kind: 'work', id }, body: `e2e minute ${minute}`, createdAt: new Date(yesterday + minute * 60_000) })).postId;
+    postId = await seed(0);
+    for (let minute = 1; minute <= 22; minute++) await seed(minute);
+    await visitor(context, baseURL!, 'en');
+    await page.goto(`/w/${id}`);
+    await page.getByTestId('posts-older-button').click();
+    await expect(page.getByTestId('post-card')).toHaveCount(23);
+    const member = await account();
+    await heart(page).click();
+    await withLead(page, LEAD.en.like);
+    await byEmail(page, member.detail);
+    await given(page, '1 like');
+    await expect(page.getByTestId('post-card')).toHaveCount(23);
+    await asItWas(page, `/w/${id}`);
+  });
+
   test('an address with a like in it gives none, to a member or a visitor', async ({ page, context, baseURL }) => {
     await visitor(context, baseURL!, 'en');
     for (const who of ['a visitor', 'a member']) {
@@ -930,7 +950,7 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
       expect(await likes()).toEqual({ kept: 0, rows: 0 });
       await byEmail(page, member.detail);
       await given(page, count);
-      await expect(line).toBeEmpty();
+      await expect(line).toHaveCount(0);
       await asItWas(page, `/w/${work}`);
 
       // Signed out again. This tap takes the like back: whoever signs in next has not asked for one.
@@ -944,7 +964,7 @@ test.describe('a visitor taps a heart, or the box for a comment', () => {
       // The next tap is a visitor's. The sheet closed without joining leaves no entry of its own behind: one Back leaves the page.
       await heart(page).click();
       await withLead(page, LEAD[lang].like);
-      await expect(line).toBeEmpty();
+      await expect(line).toHaveCount(0);
       await page.keyboard.press('Escape');
       await asItWas(page, `/w/${work}`);
       await page.goBack();

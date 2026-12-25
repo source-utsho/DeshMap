@@ -87,10 +87,11 @@ export function LikeButton({ post, member }: LikeButtonProps) {
         {count ? <span data-testid="post-likes">{count}</span> : t('posts.like')}
       </button>
       {joinSheet}
-      {/* Under the whole row, wherever it stands in it. */}
-      <p role="alert" className="order-last basis-full pb-2 text-small text-fg empty:absolute empty:p-0" data-testid="post-like-problem">
-        {problem && actLine(problem, t)}
-      </p>
+      {problem && ( // Under the whole row, wherever it stands in it; no empty line waits for it in every post of a list.
+        <p role="alert" className="order-last basis-full pb-2 text-small text-fg" data-testid="post-like-problem">
+          {actLine(problem, t)}
+        </p>
+      )}
     </>
   );
 }
