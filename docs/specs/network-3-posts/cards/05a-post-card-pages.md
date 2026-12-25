@@ -13,8 +13,8 @@ with what the record says under each. A visitor reads all of it without an accou
 page files where sections and `JumpNav` are built; `PageHeader.tsx` line 47; `docs/DESIGN.md` on cards and
 colours (grep).
 
-**Touch:** new in `src/components/posts/`: `PostCard.tsx`, `PostList.tsx`, `PostsSection.tsx`,
-`OlderPosts.tsx`, `PostMenu.tsx`; new `src/lib/posts/items.ts` (with a test);
+**Touch:** new in `src/components/posts/`: `PostCard.tsx`, `LivePost.tsx`, `PostList.tsx`,
+`PostsSection.tsx`, `OlderPosts.tsx`, `PostMenu.tsx`; new `src/lib/posts/items.ts` (with a test);
 `src/app/api/posts/page/route.ts` (answers items); the four page files; `PageHeader.tsx`;
 `src/app/globals.css` (the eight mark colours); `posts` words under your marker; `docs/SPEC.md` (the
 display-name row, in the words of SPEC §7); new `e2e/net3-pages.spec.ts`, `e2e/net3-post-card.spec.ts`;
@@ -23,8 +23,11 @@ display-name row, in the words of SPEC §7); new `e2e/net3-pages.spec.ts`, `e2e/
 **What to make**
 - `postItems(views, …)`: `PostView` with its strip. The section, "Older" and the later screens all use it.
 - `PostCard`: the mark and the name; the time; the page it is for, when shown away from that page; the
-  words; the photos and where they were taken (C12, C13, the words of §5); the strip; the counts of likes
-  and comments; and two slots, `menu` and `actions`.
+  words; the photos and where they were taken (C12, C13, the words of §5); the strip; and two slots, `menu`
+  and `actions`. With nothing in them it shows the counts of likes and comments as plain text.
+- `LivePost` (client): `PostCard` with its slots filled: the menu, and the counts, the comments' a link to the
+  post's address. Every screen where scripts run draws posts with it, the feed too. Card 14 makes the
+  heart a button there, in one place.
 - `PostsSection`: the title with the count, the line of §5 that posts are people's own words, the first 20,
   "আরও পুরোনো" / "Older", and a slot for "Post" (card 7 fills it). With no post: one line that says so.
 - `PostMenu`: "Share" and, for the author, "Delete" with a second step. Loaded on the first tap.
@@ -33,7 +36,7 @@ display-name row, in the words of SPEC §7); new `e2e/net3-pages.spec.ts`, `e2e/
 **Mind**
 - **`PostCard` imports no client component and uses no hook.** On `/` the first feed is server HTML: one
   client import there would land in the map's first JavaScript, which has half a kilobyte left. What
-  needs a tap comes in through the slots.
+  needs a tap comes in through the slots, and only `LivePost` fills them.
 - **Where the section stands.** Before any list that grows by itself as one scrolls (the works of an office
   or a firm): nothing below such a list can be reached. It is the first link of the page's `JumpNav`, with
   the count. On a work's page it follows "Have you seen this work yourself?".

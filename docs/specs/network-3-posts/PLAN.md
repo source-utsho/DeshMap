@@ -302,7 +302,8 @@ without an account are switched to new words (`contrib`, `capture` word files).
 action rides in the address as `?do=post`, `?do=like.<id>`, `?do=comment.<id>` or
 `?do=report.<id>` (a short fixed grammar, refused otherwise), because a Facebook sign-in leaves the
 page. After `router.refresh()` the screen reads `do`, removes it from the address and goes on with
-the action. Alternative weighed: a callback only. Not chosen: it is lost on the Facebook way.
+the action, but only when this tab made it: the tap keeps the same value in `sessionStorage`. An
+address alone never acts for a member, or a shared link could make somebody like a post. Alternative weighed: a callback only. Not chosen: it is lost on the Facebook way.
 
 **o. Limits as settings (decision 15).** `src/lib/posts/settings.ts` `postSettings(env)` reads, at
 request time, with the default when a setting is missing or not a whole number:
@@ -529,7 +530,9 @@ to finish merges the step branch in, as in step 2):
   shared page facts: `facts.tsx` and the four headers) and **8a** (the photo rules as plain
   functions: the lock, `photo-position.ts`, `at-site.ts`, the blur) need nothing from card 1 and run
   beside it; cards 3 and 8 then build on them. **5a** (the post card and the four pages) runs with 6
-  and 8; **5b** (the post's own address, sharing) runs with 7 and 12. Each check stays with its card.
+  and 8; **5b** (the post's own address, sharing) runs with 7 and 12. **13a** (post items and the chip
+  in the feed) and **13b** (the feed's "Post" and the page chooser, which moves there from card 7)
+  touch different files. Each check stays with its card.
 - **Part 1 ends after cards 11 and 16.** With the switch on in a test run, members can then post
   words and photos on every page, comment, like and delete, and read posts on pages, in the feed
   and on the map; nothing yet hides or removes a post, so the switch is **not** turned on in the
@@ -731,8 +734,8 @@ spec §7 and no others):
 - Touch: new `src/components/posts/PostSheetLazy.tsx`, `PostSheet.tsx` (the page, the name, "everybody
   sees it at once", the private-details line, the link to `/post-rules`, words box with the count,
   "Post", "Posted" line, "Try again" on failure; a `photos` slot for card 9; a `page` prop, and
-  without it `PageChooser`), `PageChooser.tsx` (the work or place offered first, then search
-  through `/api/search`); `PostButton.tsx`; `PostsSection.tsx` (mount "Post"); `compose` words; new
+  without it `PageChooser`, which card 13b makes); `PostButton.tsx`; `PostsSection.tsx` (mount
+  "Post"); `compose` words; new
   `e2e/net3-post-sheet.spec.ts`; `e2e/net3-layout.spec.ts`.
 - Tests first: `net3-post-sheet.spec.ts` — the sheet shows the page, the member's name in the line,
   the private-details line and the rules link before anything is typed; a post of words appears at
@@ -1208,12 +1211,12 @@ release.
 | C20 | 5 | `e2e/net3-pages.spec.ts`: an empty page says so in one line and offers "Post"; no sample anywhere |
 | C21 | 5 | `e2e/net3-post-card.spec.ts`: name with its colour mark (the same on every post of one member; two seeded members of one name whose marks differ are told apart), time, page away from it, words, photos and place, strip, counts, "Share", menu; the name is not a link and follows a rename |
 | C22 | 3 | `src/lib/posts/strip.int.test.ts`: the strip equals the header's facts for each kind and links to the page; the stage of that day when it changed |
-| C23 | 5 | `e2e/net3-post-card.spec.ts`: the post's address shows it whole with its comments and the line under the strip |
+| C23 | 5 | `e2e/net3-post-page.spec.ts`: the post's address shows it whole with its comments and the line under the strip |
 | C24 | 12 | `src/lib/data/now-posts.int.test.ts` and `src/lib/now/rules.test.ts`: one list, day by day, posts first within a day, likes change nothing, reaches as C24, following, 50 at most, never folded, thin counts events |
 | C25 | 13 | `e2e/net3-feed.spec.ts`: the chip shows posts only; the server copy equals the client list for a page with a post |
 | C26 | 16 | `e2e/net3-map-sheet.spec.ts`: the latest three posts on a work's and a place's sheet with a way to the page; the map's style gains nothing |
 | C27 | 15 | `e2e/net3-my-page.spec.ts`: own posts and comments with every state and the moderator's words; a "My page" link on the map, every page frame and the feed, with a mark for a new notice |
-| C28 | 5 | `e2e/net3-post-card.spec.ts`: "Share" gives `/p/<id>` with the page's share card; ids are random (two posts' ids share no pattern) |
+| C28 | 5 | `e2e/net3-post-page.spec.ts`: "Share" gives `/p/<id>` with the page's share card; ids are random (two posts' ids share no pattern) |
 | C29 | 5 | `src/lib/posts/neutral.test.ts`: no word or component sums up posts; a count of posts only |
 | C30 | 4 | `src/lib/posts/read.int.test.ts`: a post whose record is gone is read at its address and on "My page" with its stored title and the line |
 | C31 | 14 | `src/lib/posts/comments.int.test.ts`: 300 letters, public at once, oldest first, 50 a page |

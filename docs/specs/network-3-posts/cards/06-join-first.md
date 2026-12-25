@@ -20,9 +20,9 @@ your marker; new `e2e/net3-join-action.spec.ts`; your screen in `e2e/net3-layout
 **What to make**
 - `intent.ts`: `do=post`, `do=like.<id>`, `do=comment.<id>`, `do=report.<id>`, an id being 22 characters of
   base64url. Anything else is nothing.
-- `useMemberAction(member)`: a member's tap runs the action. A visitor's tap puts `do` in the address and
-  opens the Join sheet with the lead line; signed in, the page is refreshed, `do` leaves the address and
-  the action runs.
+- `useMemberAction(member)`: a member's tap runs the action. A visitor's tap puts `do` in the address, keeps
+  the same value in this tab (`sessionStorage`) and opens the Join sheet with the lead line; signed in, the
+  page is refreshed, both are cleared and the action runs.
 - `PostButton`: "পোস্ট করুন" / "Post", told by the server whether the reader is a member.
 - On a work's page, with posts on, "Have you seen this work yourself?" offers "Post", "Place" and, as today,
   "Site check"; "Photos" and "Report" go (C2, C67). With posts off it is today's, to the byte. (The plan gave
@@ -32,8 +32,9 @@ your marker; new `e2e/net3-join-action.spec.ts`; your screen in `e2e/net3-layout
 - A Facebook sign-in leaves the page and comes back with `#join=…` in the address. A work's page has no
   `JoinButton` to read it, so your part does, in the same way: `done` goes on with the action; any other
   answer opens the sheet with its line.
-- `do` in an address that nobody here made (a shared or crafted link): a member gets the post sheet and
-  nothing is sent; a visitor gets the page and nothing opens. It is read once and removed.
+- **An address never acts for a member.** `do` runs only when this tab holds the same value, put there by
+  the tap. Otherwise it is removed and nothing happens: a shared link must not open a sheet, and must
+  never give a like. It is read once, on every screen that knows it.
 - A page can hold two "Post" buttons (this one and the section's). One tap, or one `do`, opens one sheet.
 - "Not now" and every other way to close the Join sheet leave the page as it was, without `do`, with the
   focus on the button.
@@ -41,8 +42,8 @@ your marker; new `e2e/net3-join-action.spec.ts`; your screen in `e2e/net3-layout
 - Nothing of the Join sheet reaches the page's first JavaScript: it is fetched on pointer-down, as today.
 
 **Tests first:** those of the PLAN block (on a work's page; card 7 adds the place's), and: the way back from
-Facebook with "done", with "cancelled" and with a new account; a crafted `do`, signed in and signed out; "Not
-now"; two buttons on one page.
+Facebook with "done", with "cancelled" and with a new account; a `do` this tab did not make, signed in and
+signed out; "Not now"; two buttons on one page.
 
 **Done means:** your spec passes with `E2E_NET3=1` in both languages at 360×740; step 2's join specs pass
 (`E2E_NET2=1`, the files that open the Join sheet); `net3-off` passes; `pnpm typecheck`, `pnpm lint` and
