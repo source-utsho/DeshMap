@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { cleanSignup, e2eAccount } from '../src/lib/auth/testing/e2e';
+import { e2eDb } from '../src/lib/contrib/testing/e2e';
 import { LANG_COOKIE, LANGS, type Lang } from '../src/lib/i18n/lang';
 import { expect, test } from './fixtures';
 
@@ -20,6 +21,14 @@ interface Screen {
    * given runs first, whatever happens.
    */
   open(page: Page, at: { lang: Lang; baseURL: string; after: (clean: () => Promise<unknown>) => void }): Promise<Locator>;
+}
+
+/** A work with a pin: its page has every part a work's page can have. */
+async function workPath(): Promise<string> {
+  const [{ id }] = await e2eDb()<{ id: string }[]>`
+    select w.anchor_record_id as id from pub.work w join pub.work_place p using (work_id)
+     where p.precision = 1 and p.feature_id is not null and w.anchor_record_id like 'C-%' and w.stage = 'under_way' order by w.work_id limit 1`;
+  return `/w/${id}`;
 }
 
 const SCREENS: Screen[] = [
@@ -44,6 +53,25 @@ const SCREENS: Screen[] = [
   // — card 5: the post card and the pages —
 
   // — card 6: join before acting —
+  {
+    name: 'the ways in on a work’s page',
+    async open(page) {
+      await page.goto(await workPath());
+      const entry = page.getByTestId('contribute-entry');
+      await entry.scrollIntoViewIfNeeded();
+      return entry;
+    },
+  },
+  {
+    name: 'the Join sheet with its reason',
+    async open(page) {
+      await page.goto(await workPath());
+      await page.getByTestId('contribute-entry').getByTestId('post-button').click();
+      await expect(page.getByTestId('join-lead')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('join-way-email')).toBeVisible({ timeout: 30_000 });
+      return page.getByTestId('join-sheet');
+    },
+  },
 
   // — card 7: the post sheet —
 

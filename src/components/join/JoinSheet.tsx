@@ -73,6 +73,13 @@ export interface JoinSheetProps {
   /** The `#join=…` fragment the address came with ("" for a tap). Card C10b fills the Facebook ones. */
   back: string;
   open?: boolean;
+  /** Why the person is asked to join, over the first step: what they tapped needs a name (network step 3, C1). */
+  lead?: string;
+  /**
+   * Where the sheet's own history entry stands (path and query); default: the page's address. What was tapped
+   * rides here for Facebook (`?do=…`, src/lib/posts/intent.ts), and goes when the sheet closes.
+   */
+  address?: string;
   /** `signedIn`: the sheet closed with the person signed in (joined, or back in), so its host can go at once (C17 item 2). */
   onClose: (signedIn?: boolean) => void;
 }
@@ -86,7 +93,7 @@ export function JoinSheet(props: JoinSheetProps) {
   );
 }
 
-function Sheet({ back, onClose }: JoinSheetProps) {
+function Sheet({ back, lead, address: own, onClose }: JoinSheetProps) {
   const { t, lang } = useI18n();
   const say = useSay();
   const toast = useToast();
@@ -201,7 +208,9 @@ function Sheet({ back, onClose }: JoinSheetProps) {
       d.close();
     };
     d.addEventListener('keydown', onKey);
-    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '');
+    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '', own);
+    // An entry of the sheet's from before (the browser's Forward, a page loaded again): it is taken over.
+    else if (own) history.replaceState(history.state, '', own);
     const onPop = () => {
       if (history.state?.[MARK] !== true) d.close();
     };
@@ -210,7 +219,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
       d.removeEventListener('keydown', onKey);
       window.removeEventListener('popstate', onPop);
     };
-  }, []);
+  }, [own]);
 
   // The keyboard covers the bottom of the screen without resizing the page (Android Chrome's
   // default): lift the sheet by what the visible part lost.
@@ -483,6 +492,7 @@ function Sheet({ back, onClose }: JoinSheetProps) {
         if (event.target === event.currentTarget) close();
       }}
       aria-labelledby="join-heading"
+      aria-describedby={lead && step.at === 'ways' ? 'join-lead' : undefined}
       data-testid="join-sheet"
       data-step={step.at}
       className="m-0 h-[100dvh] max-h-none w-full max-w-none bg-transparent p-0 pb-[var(--join-kb,0px)] backdrop:bg-black/40 sm:pb-0"
@@ -520,6 +530,11 @@ function Sheet({ back, onClose }: JoinSheetProps) {
             </button>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]">
+            {step.at === 'ways' && lead && (
+              <p id="join-lead" className="mb-4 text-body font-medium text-fg" data-testid="join-lead">
+                {lead}
+              </p>
+            )}
             {step.at === 'ways' && (
               <WaysStep
                 state={ways}

@@ -19,7 +19,7 @@ import type { JoinSheetProps } from './JoinSheet';
 
 const load = () => import('./JoinSheet');
 /** The sheet's own history entry (JoinSheet.tsx MARK): the stand-in takes the same one, so a sheet opened by "Try again" finds it and adds none. */
-const MARK = '__deshmapJoin';
+export const MARK = '__deshmapJoin';
 
 export const JoinSheetLazy = dynamic<JoinSheetProps>(
   () =>
@@ -40,6 +40,7 @@ function JoinSheetFailed(props: JoinSheetProps) {
   const [sheet, setSheet] = useState<{ C: ComponentType<JoinSheetProps> } | null>(null);
   const [failed, setFailed] = useState(false);
   const [trying, setTrying] = useState(false);
+  const { address } = props;
 
   // next/dynamic keeps this stand-in once it was given it, so each showing first tries once more.
   useEffect(() => {
@@ -59,13 +60,13 @@ function JoinSheetFailed(props: JoinSheetProps) {
     const d = dialog.current;
     if (!failed || !d) return;
     if (!d.open) d.showModal();
-    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '');
+    if (history.state?.[MARK] !== true) history.pushState({ ...history.state, [MARK]: true }, '', address);
     const onPop = () => {
       if (history.state?.[MARK] !== true) d.close();
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [failed]);
+  }, [failed, address]);
 
   if (sheet) return <sheet.C {...props} />;
   if (!failed) return null;
